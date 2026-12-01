@@ -17,6 +17,9 @@ import { showOf, sayOf, emptyField, putShow, putNoise, decodedAt, COLS, WIDTH, H
 import { makeWaiting } from '../utils/trayWaiting';
 import { totalIn } from '../sheets/rollTotal';
 import { SendTo } from './SendTo';
+import { WaitingApply } from './WaitingApply';
+import { useWaitingLines } from '../hooks/useWaitingLines';
+import { rollIdOf, rollIdsOf } from '../sheets/waitingLines';
 import { sendOf, withSendNews, type RollSend, type SendTarget } from '../sheets/sendTo';
 
 // ─── CharacterBoard ──────────────────────────────────────────────────────────
@@ -286,6 +289,8 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
   const motionNow = useRef(motion);
   useEffect(() => { motionNow.current = motion; }, [motion]);
   const [history, setHistory] = useState<DiceRoll[]>([]);
+  // The lines a hit waits under that this person may APPLY or DISMISS from here (8w1).
+  const lines = useWaitingLines(socketRef, rollIdsOf(history));
   const [isHistoryOpen, setIsHistoryOpen] = useState(openHistory);
   const [latestRoll, setLatestRoll] = useState<TrayRoll | null>(null);
   /** The rolls on the board once landed, a group's together, and when they came down. */
@@ -475,6 +480,7 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
               // "SHORT REST · cody: rolled 1d4 ...") is shown as written, never "cody::".
               const match = h.historyString.match(/^([^:]*?) rolled (.*)$/);
               const send = sendOf(h);
+              const rollId = rollIdOf(h);
               return (
                 <React.Fragment key={i}>
                   <div style={{ marginBottom: '8px', color: themedRollColor(h.color, theme), textShadow: '1px 1px 2px #000, 0 0 8px #000, 0 0 4px #000', wordBreak: 'break-word' }}>
@@ -482,6 +488,9 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
                     {send && (
                       <SendTo send={send} targets={sendTargets} socketRef={socketRef} open={sendOpen === send.rollId}
                         onOpen={() => setSendOpen(send.rollId)} onClose={() => setSendOpen((o) => (o === send.rollId ? null : o))} />
+                    )}
+                    {rollId !== null && (
+                      <WaitingApply line={lines.waiting.get(rollId)} done={lines.done[rollId]} error={lines.error[rollId]} onAct={lines.act} />
                     )}
                   </div>
                   {i < history.length - 1 && <div style={{ borderBottom: '1px solid var(--green)', opacity: 0.4, margin: '12px 0' }} />}

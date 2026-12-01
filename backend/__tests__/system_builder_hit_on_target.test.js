@@ -164,6 +164,8 @@ describe('AUTO', () => {
     const said = await t.damage();
     expect(said.gm).toBe(`${ROLLED} → ASH · RESISTS FIRE: 6 → 3 · TAKES 7 OF 10`);
     expect(said.kes).toBe(said.gm);
+    // Taken at once (AUTO): nothing waits, so the line says no roll for the tray to ask about (8w1).
+    expect(t.shared.filter((e) => e.event === 'diceRollBroadcast').at(-1).data.rollId).toBeUndefined();
     expect((await get(db, 'SELECT COUNT(*) AS n FROM locations WHERE owner = \'ash\' AND hp_current = 15 AND hp_temp = 0')).n).toBe(2);
     expect(t.shared.some((e) => e.event === 'sheetUpdated' && e.data.username === 'ash')).toBe(true);
   });

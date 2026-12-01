@@ -42,7 +42,7 @@ const { emitRoll, historyFor } = require('../utils/rollSeen');
 const { hitOnTarget, targetOf, takeOff, HIT_WAITS_MS } = require('../tokens/hitOnTarget');
 const { setAnnouncer: setDyingAnnouncer, rollDeathSave, turnGoesBy, stabilizeToken, byHandToken } = require('../tokens/dyingTable');
 const { luckRuleOf, luckOf, luckOn, withLuck, LUCK_KEY, LIMITS: LUCK_LIMITS } = require('../systemBuilder/luck');
-const { hitsOn, mayApply, shownTo, appliedWords, dismissedWords, keepHit, rowWords } = require('../tokens/waitingHits');
+const { hitsOn, mayApply, shownTo, appliedWords, dismissedWords, keepHit, rowWords, onLine, waitingOnLines } = require('../tokens/waitingHits');
 const { sendableGear, sendableField, targetsOf, sentWords, sendShown, keepSendable, sendsOf, claimSend, nameSend, dropSend } = require('../tokens/sendTo');
 const { attackAsProblem, characterKey, createHitsWaiting } = require('../tokens/attackAs');
 const { damageRulesOf, BUILT_IN_APPLY_SETTING } = require('../systemBuilder/damageTypes');
@@ -335,12 +335,20 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           // The last five this person may read: a line kept for some (a dying token's, 8c1b1) only theirs.
           const lines = rows.filter((r) => seesLine(socket, r.seen_by)).slice(0, 5).reverse();
           // The GM's lines that may be sent on, with where each went (SEND TO, 8b7a); nobody else's.
-          const done = (sends) => socket.emit('diceRollHistory', lines.map(r => ({
-            userName: r.username, total: r.total, results: JSON.parse(r.results), color: r.color, historyString: historyFor(r, gm),
-            ...(sends.has(r.id) ? { send: sends.get(r.id) } : {}),
-          })));
-          if (!gm) return done(new Map());
-          sendsOf(db, lines.map((r) => r.id), done);
+          const ids = lines.map((r) => r.id);
+          // A line a hit waits under says which roll it is (8w1), for the tray to ask whether this person may APPLY it.
+          const withWaiting = (cb) => (ids.length
+            ? db.all(`SELECT DISTINCT roll_id FROM waiting_hits WHERE roll_id IN (${ids.map(() => '?').join(', ')})`, ids, (e, w) => cb(new Set(e ? [] : (w || []).map((x) => x.roll_id))))
+            : cb(new Set()));
+          withWaiting((waits) => {
+            const done = (sends) => socket.emit('diceRollHistory', lines.map(r => ({
+              userName: r.username, total: r.total, results: JSON.parse(r.results), color: r.color, historyString: historyFor(r, gm),
+              ...(sends.has(r.id) ? { send: sends.get(r.id) } : {}),
+              ...(waits.has(r.id) ? { rollId: r.id } : {}),
+            })));
+            if (!gm) return done(new Map());
+            sendsOf(db, ids, done);
+          });
         }
       });
     });
@@ -1812,9 +1820,14 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 [info.userName, made.value, JSON.stringify(results), color, history, players ? players.historyText : null],
                 function saved(err3) {
                   if (err3) console.error('Error saving gear roll:', err3);
-                  // A DAMAGE that reached no target, kept for the GM to send on (8b7a).
-                  offerSend(err3 || hit ? null : this.lastID, sendableGear(made), { system, from: from.name, user: info.userName },
-                    (gm) => emitRoll(io, connections, isGmSocket, gm ? { ...broadcastData, gm } : broadcastData));
+                  // A hit waiting under it (8w1): the line says which roll it is, tied to the hit first so the tray's ask finds it.
+                  const rollId = !err3 && hit && hit.waiting ? this.lastID : null;
+                  const lined = rollId ? { ...broadcastData, rollId } : broadcastData;
+                  onLine(db, hit && hit.hitId, rollId, () => {
+                    // A DAMAGE that reached no target, kept for the GM to send on (8b7a).
+                    offerSend(err3 || hit ? null : this.lastID, sendableGear(made), { system, from: from.name, user: info.userName },
+                      (gm) => emitRoll(io, connections, isGmSocket, gm ? { ...lined, gm } : lined));
+                  });
                 }
               );
             };
@@ -2999,17 +3012,32 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     /** Who is asking, as the routes' tokenAccess.callerOf says it: the GM (or an editor), or a named player. */
     const callerOfSocket = (info) => (isAdminSocket(socket) ? { editor: true, player: null } : { editor: false, player: info.userName });
     /** A line in the dice log saying what was done, no dice: the GM's words, and the players' where they are told less. */
-    const sayDone = (info, said) => {
+    const sayDone = (info, said, hitId = null) => {
       const who = identity.displayName(info.userName);
       db.run('INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)',
-        [info.userName, 0, '{}', '#00ff00', said.words, said.players || null], (e) => {
+        [info.userName, 0, '{}', '#00ff00', said.words, said.players || null], function kept(e) {
           if (e) console.error('Error saving a waiting hit\'s line:', e);
-          emitRoll(io, connections, isGmSocket, withThrow({
+          // A hit left waiting under this line (SEND TO's, 8w1): the line says which roll it is.
+          const rollId = !e && Number.isInteger(hitId) ? this.lastID : null;
+          onLine(db, hitId, rollId, () => emitRoll(io, connections, isGmSocket, withThrow({
             userName: who, account: info.userName, results: {}, modifiers: [], color: '#00ff00', total: 0, historyString: said.words, quiet: true,
             ...(said.players ? { players: { historyText: said.players } } : {}),
-          }));
+            ...(rollId ? { rollId } : {}),
+          })));
         });
     };
+
+    // The tray's lines whose hit still waits and the asker may APPLY (8w1; approved mockup waiting-hits-quicker, answer 1 A),
+    // answered to them alone: [{ rollId, hitId, locationId }]. APPLY and DISMISS then go through waitingHitAct, which checks again.
+    socket.on('waitingOnLines', (payload, ack) => {
+      if (typeof ack !== 'function') return;
+      const info = userSockets.get(socket.id);
+      if (!info || !info.userName || !payload || typeof payload !== 'object') return ack({ ok: false, lines: [] });
+      getGameSystem((err, system) => {
+        if (err || !customSystems.definitionOf(system)) return ack({ ok: true, lines: [] });
+        waitingOnLines(db, payload.rollIds, system, callerOfSocket(info), (lines) => ack({ ok: true, lines }));
+      });
+    });
 
     // A token's waiting hits as the asker may see them (tokens/waitingHits.js shownTo), answered to them alone.
     socket.on('waitingHits', (payload, ack) => {
@@ -3247,7 +3275,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                   if (hit.owner) io.emit('sheetUpdated', { username: hit.owner });
                 }
                 sent.push(named);
-                sayDone(info, { words: sentWords(roll, hit.words), players: hit.players ? sentWords(roll, hit.players) : null });
+                sayDone(info, { words: sentWords(roll, hit.words), players: hit.players ? sentWords(roll, hit.players) : null }, hit.waiting ? hit.hitId : null);
                 step(k + 1);
               });
             });

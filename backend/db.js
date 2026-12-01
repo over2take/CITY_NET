@@ -509,6 +509,8 @@ db.serialize(() => {
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`);
   db.run('CREATE INDEX IF NOT EXISTS waiting_hits_by_token ON waiting_hits(location_id)');
+  // The tray's line it was said on (8w1), so APPLY and DISMISS can sit under that line; none where it has no line yet.
+  db.run('ALTER TABLE waiting_hits ADD COLUMN roll_id INTEGER', () => {});
   db.run(`CREATE TRIGGER IF NOT EXISTS waiting_hits_token_gone AFTER DELETE ON locations
     BEGIN DELETE FROM waiting_hits WHERE location_id = OLD.id; END`);
 
