@@ -33,6 +33,18 @@ describe('who the picker offers', () => {
     expect(sendTargets([{ id: 3, name: 'kes', shape: 'enemy_rhombus', owner: 'kes', battle_map_id: null }], { battleMapId: null, floorIndex: null }, [{ id: 'kes' }, { id: 'npc:4' }])[0].inFight).toBe(false);
     expect(sendTargets([{ id: 10, shape: 'enemy_rhombus' }], { battleMapId: null, floorIndex: null })[0].name).toBe('TOKEN');
   });
+
+  it("a player's token only while they are signed in; NPCs always (the user, 2026-11-30)", () => {
+    const here = { battleMapId: 5, floorIndex: 0 };
+    // Kes signed in (any case), Ash not: Ash's token left out, the NPCs kept.
+    expect(sendTargets(locations, here, null, ['KES']).map((t) => t.id)).toEqual([1, 2, 3, 9]);
+    // Nobody signed in: only the NPCs.
+    expect(sendTargets(locations, here, null, []).map((t) => t.id)).toEqual([1, 2, 9]);
+    // Names matched in any case, the owner's too.
+    expect(sendTargets([{ id: 12, name: 'Vex', shape: 'rhombus', owner: 'Vex', battle_map_id: null }], { battleMapId: null, floorIndex: null }, null, ['vex']).map((t) => t.id)).toEqual([12]);
+    // A player's token with no owner isn't anyone's to wait on.
+    expect(sendTargets([{ id: 11, name: 'Spare', shape: 'rhombus', battle_map_id: null }], { battleMapId: null, floorIndex: null }, null, []).map((t) => t.id)).toEqual([11]);
+  });
 });
 
 describe('its words and what it sends', () => {

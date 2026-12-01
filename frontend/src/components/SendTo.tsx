@@ -77,7 +77,7 @@ export function SendTo({ send, targets, socketRef, open, onOpen, onClose }: {
           style={{ border: '1px solid var(--cyan)', padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: '5px', color: 'var(--green)',
             background: 'color-mix(in srgb, var(--cyan) 5%, var(--panel-bg))', textShadow: 'none' }}>
           <span style={{ fontSize: '0.65rem', letterSpacing: '1px' }}>{sendHeading(send)}</span>
-          {targets.length === 0 && <span style={{ fontSize: '0.6rem', opacity: 0.8 }}>No tokens on this map.</span>}
+          {targets.length === 0 && <span style={{ fontSize: '0.6rem', opacity: 0.8 }}>Nobody here to send to.</span>}
           {fighting.length > 0 && others.length > 0
             ? <>{group('IN THE FIGHT', fighting)}{group('ALSO ON THIS MAP', others)}</>
             : targets.map(row)}

@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **SEND TO lists only who is here.** The GM's SEND TO offers a player's token only while that player is signed in; NPCs on the map and floor as before. With nobody to send to it says NOBODY HERE TO SEND TO.
 - **Condition icons on the map read now.** The icons above a token are half again as big, and its +N (more than four on) is the same square, its number bold and centered in every theme.
 - **A condition icon floating where an offline player's token should be.** While a player is offline their token isn't drawn, and its health bar already went with it, but its condition icons (and a vehicle's tag) stayed hanging over the empty spot. They now come and go with the token.
 - **A line of gear's card said NO TYPE while using its item's SLASHING dice.** Open ✎ on a Bone Striker line that uses the item's own damage and the TYPE picker said NO TYPE (or the column's MOST LINES ARE), so it read as if the weapon had no damage type, and dice typed there lost the item's type. It now shows the item's type faintly, with THE ITEM'S beside it, until the line has its own, and dice typed there keep it. An item with several parts says THE ITEM'S.

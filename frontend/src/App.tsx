@@ -2580,7 +2580,7 @@ function App() {
                     openHistory={rollFlash.openOnHistory}
                     openingRoll={trayOpener}
                     // SEND TO (8b7b): the GM's map and floor, its fight first; only the GM's tray is told a line may be sent.
-                    sendTargets={isAdmin ? sendTargets(locations, mapLevel, initiative.state?.combatants) : undefined}
+                    sendTargets={isAdmin ? sendTargets(locations, mapLevel, initiative.state?.combatants, (activeUsers || []).filter((u: { isNPC?: boolean }) => !u.isNPC).map((u: { userName?: string }) => u.userName ?? '').filter(Boolean)) : undefined}
                 />
             )}
             {(() => {

@@ -36,19 +36,23 @@ export const sendOf = (line: unknown): RollSend | null => {
 /**
  * The tokens the picker offers: every token on the map and floor the GM is looking at (`battleMapId` null for the city's),
  * as the map draws them; those in the fight running there first (`combatants`: an NPC's "npc:12", a player's their
- * name), the rest after, each kept in map order.
+ * name), the rest after, each kept in map order. A player's token only while that player is signed in (`online`, their names;
+ * the user, 2026-11-30: offline players' tokens filled the list); NPCs whenever they are there. No `online`: every token.
  */
 export function sendTargets(
   locations: { id: number; name?: string | null; shape?: string; owner?: string | null; battle_map_id?: number | null; floor_index?: number | null }[],
   scene: { battleMapId: number | null; floorIndex: number | null },
   combatants?: { id: string }[] | null,
+  online?: string[] | null,
 ): SendTarget[] {
+  const signedIn = online ? new Set(online.map((n) => n.toLowerCase())) : null;
+  const away = (l: (typeof locations)[number]) => !!signedIn && l.shape === 'rhombus' && !!l.owner && !signedIn.has(String(l.owner).toLowerCase());
   const fighting = new Set((combatants ?? []).map((c) => String(c.id)));
   const here = (l: (typeof locations)[number]) => (scene.battleMapId === null
     ? l.battle_map_id == null
     : Number(l.battle_map_id) === Number(scene.battleMapId) && Number(l.floor_index ?? 0) === Number(scene.floorIndex ?? 0));
   const all = locations
-    .filter((l) => TOKEN_SHAPES.includes(String(l.shape)) && here(l))
+    .filter((l) => TOKEN_SHAPES.includes(String(l.shape)) && here(l) && !away(l))
     .map((l) => ({
       id: l.id,
       name: String(l.name || (l.shape === 'rhombus' ? l.owner : '') || 'TOKEN').toUpperCase(),

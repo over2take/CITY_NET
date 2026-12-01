@@ -156,7 +156,7 @@ describe('SEND TO under a line', () => {
     cleanup();
     const none = tray([line(MIRA, FIRE)], []);
     fireEvent.click(screen.getByRole('button', { name: 'Send Fireball to' }));
-    expect(within(picker()).getByText('No tokens on this map.')).toBeTruthy();
+    expect(within(picker()).getByText('Nobody here to send to.')).toBeTruthy();
     expect(none.emit.mock.calls.some((c) => c[0] === 'sendRollPreview')).toBe(false);
   });
 });
