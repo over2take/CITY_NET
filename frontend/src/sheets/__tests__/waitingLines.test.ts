@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rollIdOf, rollIdsOf, linesByRoll, doneWords } from '../waitingLines';
+import { rollIdOf, rollIdsOf, linesByRoll, doneWords, tokenIdsOf } from '../waitingLines';
 
 /** The tray's waiting lines (8w1; mockup waiting-hits-quicker, approved 2026-12-01): which roll a line says, and the server's answer. */
 
@@ -23,6 +23,12 @@ describe('a waiting hit\'s line in the tray', () => {
     expect([...got.entries()]).toEqual([[4, { rollId: 4, hitId: 9, locationId: 3 }]]);
     expect(linesByRoll({ ok: false }).size).toBe(0);
     expect(linesByRoll(null).size).toBe(0);
+  });
+
+  it('the tokens the map\'s ! goes on (8w2): whole numbers only, from the answer', () => {
+    expect([...tokenIdsOf({ ok: true, ids: [3, '4', 5.5, 7] })]).toEqual([3, 7]);
+    expect(tokenIdsOf({ ok: false }).size).toBe(0);
+    expect(tokenIdsOf(null).size).toBe(0);
   });
 
   it('what is said once done', () => {

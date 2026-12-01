@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, within, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react';
 import { createRequire } from 'module';
 
 vi.mock('@react-three/fiber', () => ({
@@ -48,6 +48,31 @@ const common = (gameSystem = HEARTH) => ({ onClick: vi.fn(), isSelected: false, 
   socket: socket(), roads: [], isBattleMap: false, measureMode: false, gameSystem });
 
 describe('a token\'s condition icons', () => {
+  it("a blinking ! first in the row while a hit waits the viewer may apply; clicked, it opens the token's HEALTH, not the token (8w2)", async () => {
+    const onWaitingHit = vi.fn();
+    const shared = common();
+    render(<EnemyRhombus location={loc(1, 'enemy_rhombus', [{ id: 'prone' }])} token="" {...shared} waitingHit onWaitingHit={onWaitingHit} />);
+    const icons = await screen.findByTestId('map-conditions');
+    const bang = within(icons).getByRole('button', { name: 'A hit waits: open its HEALTH' });
+    expect(icons.firstElementChild).toBe(bang);
+    expect(bang.className).toBe('waiting-bang');
+    expect(bang.textContent).toBe('!');
+    // Clickable though the row above the token isn't.
+    expect(bang.style.pointerEvents).toBe('auto');
+    fireEvent.click(bang);
+    expect(onWaitingHit).toHaveBeenCalledTimes(1);
+    expect(shared.onClick).not.toHaveBeenCalled();
+  });
+
+  it('the ! with no conditions on: the row is drawn for it alone; no hit waiting, no !', async () => {
+    render(<>
+      <FriendlyRhombus location={loc(1, 'friendly_rhombus', [])} token="" userName="vex" {...common()} waitingHit onWaitingHit={vi.fn()} />
+      <FriendlyRhombus location={loc(2, 'friendly_rhombus', [{ id: 'prone' }])} token="" userName="vex" {...common()} />
+    </>);
+    await waitFor(() => expect(screen.getAllByTestId('map-conditions')).toHaveLength(2));
+    expect(screen.getAllByRole('button', { name: 'A hit waits: open its HEALTH' })).toHaveLength(1);
+  });
+
   it('draws up to four, then +N naming the rest, each named when pointed at', async () => {
     const six = ['blinded', 'bleeding', 'poisoned', 'prone', 'stunned', 'glitching'].map((id) => ({ id }));
     render(<EnemyRhombus location={loc(1, 'enemy_rhombus', six)} token="" {...common()} />);

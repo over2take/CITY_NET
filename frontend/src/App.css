@@ -1390,6 +1390,20 @@ button.choice-off:disabled {
   .gift-row, .gift-box { animation: none; transition: none; }
 }
 
+/* A hit waiting on a token (8w2; mockup waiting-hits-quicker, answer 4 A): its ! box blinks once a second, lit and still where
+   the viewer's system asks for less motion. Told by its shape (a heavy !), never by its color alone. */
+@keyframes waiting-bang {
+  50% { background: var(--danger); color: var(--black); }
+}
+
+.waiting-bang {
+  animation: waiting-bang 1s steps(1, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting-bang { animation: none; background: var(--danger) !important; color: var(--black) !important; }
+}
+
 /* FIND on GEAR (G4) has its own × in the theme; the browser's is blue whatever the theme. */
 .gear-find::-webkit-search-cancel-button {
   -webkit-appearance: none;

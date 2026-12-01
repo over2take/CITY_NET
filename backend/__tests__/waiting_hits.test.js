@@ -358,3 +358,41 @@ describe('the tray\'s waiting lines (8w1)', () => {
     expect((await linesOf(t.gm, [rollId, rollId])).lines).toHaveLength(1);
   });
 });
+
+// The map's ! (8w2; approved mockup docs/mockups/waiting-hits-quicker.html, answers 2 A and 3 A): the tokens a hit waits on that
+// the asker may apply, a player's character on every copy of their token.
+describe('the tokens the map\'s ! goes on (8w2)', () => {
+  const tokensOf = (who) => new Promise((resolve) => who.handlers.waitingTokens({}, resolve));
+  const hitRow = (locationId, system = ID) => run(db, `INSERT INTO waiting_hits (location_id, system, target_name, taken, rolled, from_name, what, words, by_user)
+    VALUES (?, ?, 'X', 3, 3, 'Kes', 'Club', 'WOULD TAKE 3', 'kes')`, [locationId, system]);
+
+  it('the GM: each token a hit waits on; Kes, who made it, none; a player who controls the NPC, it; once applied, none', async () => {
+    const t = await setUp({ controllers: JSON.stringify({ all: false, users: ['ash'] }) });
+    expect(await tokensOf(t.gm)).toEqual({ ok: true, ids: [] });
+    await t.hitWith();
+    expect(await tokensOf(t.gm)).toEqual({ ok: true, ids: [t.ghoul] });
+    expect(await tokensOf(t.kes)).toEqual({ ok: true, ids: [] });
+    const ash = await t.join('ash', 'ash');
+    expect(await tokensOf(ash)).toEqual({ ok: true, ids: [t.ghoul] });
+    const [hit] = (await t.gm.list()).hits;
+    await t.gm.act({ act: 'apply', hitId: hit.id });
+    expect(await tokensOf(t.gm)).toEqual({ ok: true, ids: [] });
+  });
+
+  it('a player\'s character: every copy of their token, to the GM and to them; another game\'s hits never', async () => {
+    const t = await setUp();
+    const city = (await run(db, "INSERT INTO locations (name, shape, owner, x, z) VALUES ('Mira', 'rhombus', 'mira', 0, 0)")).lastID;
+    const onMap = (await run(db, "INSERT INTO locations (name, shape, owner, x, z, battle_map_id, floor_index) VALUES ('Mira', 'rhombus', 'mira', 0, 0, 7, 0)")).lastID;
+    await hitRow(onMap);
+    await hitRow(t.ghoul, 'sys_anothergameanoth1');
+    const mira = await t.join('mira', 'mira');
+    expect((await tokensOf(t.gm)).ids.sort()).toEqual([city, onMap].sort());
+    expect((await tokensOf(mira)).ids.sort()).toEqual([city, onMap].sort());
+    expect(await tokensOf(t.kes)).toEqual({ ok: true, ids: [] });
+  });
+
+  it('asked without an answer to give: nothing, never a throw', async () => {
+    const t = await setUp();
+    expect(() => t.gm.handlers.waitingTokens({})).not.toThrow();
+  });
+});
