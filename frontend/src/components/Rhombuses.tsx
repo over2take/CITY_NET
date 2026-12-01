@@ -67,20 +67,23 @@ function ConditionIcons({ raw, gameSystem, height, isBattleMap }: { raw: string 
       occlude={!isBattleMap}
       style={{ pointerEvents: 'none', userSelect: 'none' }}
     >
-      <div data-testid="map-conditions" style={{ display: 'flex', gap: '2px', transform: isBattleMap ? 'translateY(-56px)' : undefined }}>
+      <div data-testid="map-conditions" style={{ display: 'flex', gap: '3px', transform: isBattleMap ? 'translateY(-60px)' : undefined }}>
         {icons.map((c) => (
           <span key={c.id} title={c.name} style={{
-            width: '16px', height: '16px', display: 'grid', placeItems: 'center', boxSizing: 'border-box',
+            // Half again the first size (the user, 2026-11-30: twice, then 25% less), so they read on the map.
+            width: '24px', height: '24px', display: 'grid', placeItems: 'center', boxSizing: 'border-box',
             border: '1px solid var(--warning)', color: 'var(--warning)', background: 'var(--black)',
           }}>
-            <ConditionIcon icon={c.icon} drawn={c.drawn} size={11} title={c.name} />
+            <ConditionIcon icon={c.icon} drawn={c.drawn} size={16} title={c.name} />
           </span>
         ))}
         {more > 0 && (
           <span title={moreNames.join(', ')} style={{
-            height: '16px', padding: '0 3px', display: 'grid', placeItems: 'center', boxSizing: 'border-box',
-            border: '1px solid var(--warning)', color: 'var(--warning)', background: 'var(--black)', fontFamily: 'monospace', fontSize: '9px',
-          }}>+{more}</span>
+            // The same square as an icon, its words centered whatever the theme's spacing (the user: not centered, not readable).
+            minWidth: '24px', height: '24px', padding: '0 3px', display: 'grid', placeItems: 'center', boxSizing: 'border-box',
+            border: '1px solid var(--warning)', color: 'var(--warning)', background: 'var(--black)', fontFamily: 'monospace',
+            fontSize: '12px', fontWeight: 'bold', lineHeight: 1, letterSpacing: 0, textIndent: 0,
+          }} data-testid="map-conditions-more">+{more}</span>
         )}
       </div>
     </Html>

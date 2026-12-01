@@ -56,6 +56,12 @@ describe('a token\'s condition icons', () => {
     expect(marks.map((m) => m.getAttribute('title')).filter((t, i, all) => all.indexOf(t) === i)).toEqual(['Blinded', 'Bleeding', 'Poisoned', 'Prone', 'Stunned, Glitching']);
     expect(within(icons).getByText('+2').getAttribute('title')).toBe('Stunned, Glitching');
     expect(icons.querySelectorAll('svg')).toHaveLength(4);
+    // Half again the first size (twice, then 25% less), +N the same square, its words centered and readable (the user, 2026-11-30).
+    const box = icons.querySelector('span') as HTMLElement;
+    expect([box.style.width, box.style.height]).toEqual(['24px', '24px']);
+    const more = screen.getByTestId('map-conditions-more');
+    expect(more.style).toMatchObject({ minWidth: '24px', height: '24px', fontSize: '12px', lineHeight: '1', placeItems: 'center' });
+    expect(more.style.letterSpacing).toMatch(/^0(px)?$/);
   });
 
   it('shows on every kind of token to anyone, enemies included, with token health off', async () => {
