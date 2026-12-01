@@ -9,7 +9,8 @@ import type { Definition } from './systemsApi';
 import { idFor } from './setup';
 import { allStats, formulaList } from './statsRules';
 
-export const LIMITS = { conditions: 60, name: 30, short: 8, description: 300, rounds: 99, modifiers: 10, amount: 99, number: 9999, times: 100, formula: 200, eachTurn: 3, endsOn: 9999 } as const;
+// numberMost: a condition's NUMBER at its highest (8d1a; the builder's part is 8d2).
+export const LIMITS = { numberMost: 99, conditions: 60, name: 30, short: 8, description: 300, rounds: 99, modifiers: 10, amount: 99, number: 9999, times: 100, formula: 200, eachTurn: 3, endsOn: 9999 } as const;
 export const ALL_ROLLS = 'all_rolls';
 
 /** How a condition ends: when removed, after a number of rounds, at any of the rests named in `at` (4f, rests.ts), or AT THE END

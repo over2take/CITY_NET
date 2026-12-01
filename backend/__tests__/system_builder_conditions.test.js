@@ -151,7 +151,7 @@ describe('the checks', () => {
   });
 
   it('ends when removed or after 1 to 99 rounds, and has rounds only then', () => {
-    expect(messages({ prone: { ends: 'scene' } })).toEqual(['condition prone, ends: Ends when removed, after rounds, at a rest, or at the end of its next turn']);
+    expect(messages({ prone: { ends: 'scene' } })).toEqual(['condition prone, ends: Ends when removed, after rounds, at a rest, at the end of its next turn, or when its number reaches 0']);
     for (const rounds of [0, 100, 2.5, '3', undefined]) {
       expect(messages({ prone: { ends: 'rounds', rounds } }), String(rounds)).toEqual(['condition prone, rounds: A whole number from 1 to 99']);
     }
