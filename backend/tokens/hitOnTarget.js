@@ -110,7 +110,10 @@ const hitOnTarget = (db, { system, definition, health, targetId, made, from = {}
       const parts = half ? halved(rolledParts) : rolledParts;
       const taken = damageTaken(parts, worked, { worksOut: worksOutOf(definition), workOut: rules.workOut });
       const of = half ? damageTaken(rolledParts, null, { worksOut: {}, workOut: false }).rolled : taken.rolled;
-      const name = row.name || 'THE TARGET';
+      // A player's token by its character, the sheet's name (the user, 2026-11-30: "use the character name not the player for
+      // the damage"), so SEND TO's list and the log say SAM, never the account; an NPC's by its token.
+      const named = player && typeof data.name === 'string' ? data.name.trim() : '';
+      const name = named || row.name || 'THE TARGET';
       // The players' words: an NPC's resistances only as revealed, and nothing of what it took where the table keeps that
       // to the GM (on unless the table switched it off); a player's character's all.
       const gmOnly = !player && settings[HIT_TOTALS_SETTING] !== '0';

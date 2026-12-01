@@ -14,7 +14,11 @@ export interface RollSend {
 }
 
 /** One the picker offers: a token, its name, whether it is in the fight running here. */
-export interface SendTarget { id: number; name: string; inFight: boolean }
+export interface SendTarget {
+  id: number; name: string; inFight: boolean;
+  /** A player's token: their account, said small after the character's name to tell two SAMs apart. */
+  player?: string;
+}
 
 /** What the server says one would take (sockets sendRollPreview), FULL or HALF, and whether it went there already. */
 export interface SendPreview { locationId: number; half: boolean; name: string; taken: number; words: string; sent: boolean }
@@ -36,23 +40,28 @@ export const sendOf = (line: unknown): RollSend | null => {
 /**
  * The tokens the picker offers: every token on the map and floor the GM is looking at (`battleMapId` null for the city's),
  * as the map draws them; those in the fight running there first (`combatants`: an NPC's "npc:12", a player's their
- * name), the rest after, each kept in map order.
+ * name), the rest after, each kept in map order. A player's token only while that player is signed in (`online`, their names;
+ * the user, 2026-11-30: offline players' tokens filled the list); NPCs whenever they are there. No `online`: every token.
  */
 export function sendTargets(
   locations: { id: number; name?: string | null; shape?: string; owner?: string | null; battle_map_id?: number | null; floor_index?: number | null }[],
   scene: { battleMapId: number | null; floorIndex: number | null },
   combatants?: { id: string }[] | null,
+  online?: string[] | null,
 ): SendTarget[] {
+  const signedIn = online ? new Set(online.map((n) => n.toLowerCase())) : null;
+  const away = (l: (typeof locations)[number]) => !!signedIn && l.shape === 'rhombus' && !!l.owner && !signedIn.has(String(l.owner).toLowerCase());
   const fighting = new Set((combatants ?? []).map((c) => String(c.id)));
   const here = (l: (typeof locations)[number]) => (scene.battleMapId === null
     ? l.battle_map_id == null
     : Number(l.battle_map_id) === Number(scene.battleMapId) && Number(l.floor_index ?? 0) === Number(scene.floorIndex ?? 0));
   const all = locations
-    .filter((l) => TOKEN_SHAPES.includes(String(l.shape)) && here(l))
+    .filter((l) => TOKEN_SHAPES.includes(String(l.shape)) && here(l) && !away(l))
     .map((l) => ({
       id: l.id,
       name: String(l.name || (l.shape === 'rhombus' ? l.owner : '') || 'TOKEN').toUpperCase(),
       inFight: fighting.has(`npc:${l.id}`) || (l.shape === 'rhombus' && !!l.owner && fighting.has(String(l.owner))),
+      ...(l.shape === 'rhombus' && l.owner ? { player: String(l.owner) } : {}),
     }));
   return [...all.filter((t) => t.inFight), ...all.filter((t) => !t.inFight)];
 }

@@ -40,7 +40,7 @@ let sendAnswer: unknown;
 const tray = (lines: unknown[], targets: SendTarget[] = TARGETS) => {
   const emit = vi.fn((event: string, payload: { rollId: number; targets: { locationId: number; half: boolean }[] }, ack?: (a: unknown) => void) => {
     if (event === 'sendRollPreview' && ack) {
-      ack({ ok: true, targets: payload.targets.map((t) => ({ ...t, name: '', ...WOULD(t.locationId, t.half), sent: t.locationId === 3 })) });
+      ack({ ok: true, targets: payload.targets.map((t) => ({ ...t, name: t.locationId === 4 ? 'SAM' : '', ...WOULD(t.locationId, t.half), sent: t.locationId === 3 })) });
     }
     if (event === 'sendRoll' && ack) ack(sendAnswer);
   });
@@ -58,6 +58,17 @@ beforeEach(() => { sendAnswer = { ok: true, sent: ['GOBLIN A'] }; });
 afterEach(() => cleanup());
 
 describe('SEND TO under a line', () => {
+  it("a player's token by its character, as the server names it, the account small after (the user, 2026-11-30)", async () => {
+    tray([line(MIRA, FIRE)], [...TARGETS, { id: 4, name: 'CODY', inFight: false, player: 'cody' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Send Fireball to' }));
+    const p = picker();
+    await waitFor(() => expect(within(p).getByRole('checkbox', { name: 'SAM' })).toBeTruthy());
+    expect(within(p).queryByRole('checkbox', { name: 'CODY' })).toBeNull();
+    expect(within(p).getByTestId('send-player').textContent).toBe(' · cody');
+    // An NPC has no account said.
+    expect(within(p).getAllByTestId('send-player')).toHaveLength(1);
+  });
+
   it('only under a line kept to send; opened, the GM\'s map\'s tokens, the fight\'s first, and what each would take FULL and HALF', () => {
     const t = tray([line('Kes rolled 1d20 [(15) + 6 = 21]'), line(MIRA, FIRE)]);
     expect(screen.getAllByRole('button', { name: /^Send .* to$/ })).toHaveLength(1);
@@ -156,7 +167,7 @@ describe('SEND TO under a line', () => {
     cleanup();
     const none = tray([line(MIRA, FIRE)], []);
     fireEvent.click(screen.getByRole('button', { name: 'Send Fireball to' }));
-    expect(within(picker()).getByText('No tokens on this map.')).toBeTruthy();
+    expect(within(picker()).getByText('Nobody here to send to.')).toBeTruthy();
     expect(none.emit.mock.calls.some((c) => c[0] === 'sendRollPreview')).toBe(false);
   });
 });
