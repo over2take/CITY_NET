@@ -97,4 +97,26 @@ const waitingOnLines = (db, rollIds, system, caller, cb) => {
   );
 };
 
-module.exports = { WAITING, rowWords, keepHit, hitsOn, mayApply, shownTo, appliedWords, dismissedWords, onLine, waitingOnLines, MOST_LINES };
+/**
+ * The tokens with a hit waiting in `system` that `caller` may apply (8w2; approved mockup waiting-hits-quicker, answers 2 A and
+ * 3 A): the map's ! goes on each. A player's character's on every copy of their token (each battle map's), as its health and
+ * its waiting hits are one; an NPC's on that token alone. Calls back token ids, each once.
+ */
+const waitingTokens = (db, system, caller, cb) => {
+  db.all(
+    `SELECT DISTINCT l.id, l.shape, l.owner, l.controllers FROM waiting_hits w JOIN locations l ON l.id = w.location_id WHERE w.system = ?`,
+    [system],
+    (err, rows) => {
+      const hit = (err ? [] : rows || []).filter((r) => mayApply(r, caller));
+      const owners = [...new Set(hit.filter((r) => r.shape === 'rhombus' && r.owner).map((r) => r.owner))];
+      const ids = new Set(hit.map((r) => r.id));
+      if (!owners.length) return cb([...ids]);
+      db.all(`SELECT id FROM locations WHERE shape = 'rhombus' AND owner IN (${owners.map(() => '?').join(', ')})`, owners, (e, copies) => {
+        for (const c of e ? [] : copies || []) ids.add(c.id);
+        cb([...ids]);
+      });
+    },
+  );
+};
+
+module.exports = { WAITING, rowWords, keepHit, hitsOn, mayApply, shownTo, appliedWords, dismissedWords, onLine, waitingOnLines, waitingTokens, MOST_LINES };

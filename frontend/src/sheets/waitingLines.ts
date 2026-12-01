@@ -29,5 +29,11 @@ export const linesByRoll = (answer: unknown): Map<number, WaitingLine> => {
   return out;
 };
 
+/** The tokens the map's ! goes on (8w2; sockets waitingTokens), from the server's answer: whole numbers only. */
+export const tokenIdsOf = (answer: unknown): Set<number> => {
+  const ids = answer && typeof answer === 'object' && Array.isArray((answer as { ids?: unknown }).ids) ? (answer as { ids: unknown[] }).ids : [];
+  return new Set(ids.filter((n): n is number => Number.isInteger(n)));
+};
+
 /** Under a line once done from the tray (as the token's HEALTH says APPLIED BY and DISMISSED BY). */
 export const doneWords = (done: LineDone) => (done === 'apply' ? 'APPLIED' : 'DISMISSED');

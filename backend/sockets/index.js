@@ -42,7 +42,7 @@ const { emitRoll, historyFor } = require('../utils/rollSeen');
 const { hitOnTarget, targetOf, takeOff, HIT_WAITS_MS } = require('../tokens/hitOnTarget');
 const { setAnnouncer: setDyingAnnouncer, rollDeathSave, turnGoesBy, stabilizeToken, byHandToken } = require('../tokens/dyingTable');
 const { luckRuleOf, luckOf, luckOn, withLuck, LUCK_KEY, LIMITS: LUCK_LIMITS } = require('../systemBuilder/luck');
-const { hitsOn, mayApply, shownTo, appliedWords, dismissedWords, keepHit, rowWords, onLine, waitingOnLines } = require('../tokens/waitingHits');
+const { hitsOn, mayApply, shownTo, appliedWords, dismissedWords, keepHit, rowWords, onLine, waitingOnLines, waitingTokens } = require('../tokens/waitingHits');
 const { sendableGear, sendableField, targetsOf, sentWords, sendShown, keepSendable, sendsOf, claimSend, nameSend, dropSend } = require('../tokens/sendTo');
 const { attackAsProblem, characterKey, createHitsWaiting } = require('../tokens/attackAs');
 const { damageRulesOf, BUILT_IN_APPLY_SETTING } = require('../systemBuilder/damageTypes');
@@ -3029,6 +3029,18 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
 
     // The tray's lines whose hit still waits and the asker may APPLY (8w1; approved mockup waiting-hits-quicker, answer 1 A),
     // answered to them alone: [{ rollId, hitId, locationId }]. APPLY and DISMISS then go through waitingHitAct, which checks again.
+    // The tokens the map's ! goes on for the asker (8w2; approved mockup waiting-hits-quicker, answer 2 A): a hit waits on each
+    // that they may APPLY. Answered to them alone: { ok, ids }.
+    socket.on('waitingTokens', (_payload, ack) => {
+      if (typeof ack !== 'function') return;
+      const info = userSockets.get(socket.id);
+      if (!info || !info.userName) return ack({ ok: false, ids: [] });
+      getGameSystem((err, system) => {
+        if (err || !customSystems.definitionOf(system)) return ack({ ok: true, ids: [] });
+        waitingTokens(db, system, callerOfSocket(info), (ids) => ack({ ok: true, ids }));
+      });
+    });
+
     socket.on('waitingOnLines', (payload, ack) => {
       if (typeof ack !== 'function') return;
       const info = userSockets.get(socket.id);
