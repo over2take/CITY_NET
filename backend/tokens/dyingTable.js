@@ -12,7 +12,7 @@
 
 const { dyingRuleOf, goesDown, afterHealth, aTurn, deathSave, stateOf, stabilizeTarget, afterStabilize, byHand } = require('../systemBuilder/dying');
 const { rollField } = require('../systemBuilder/tableRolls');
-const { parseTokenConditions, checkTokenConditions } = require('./conditions');
+const { parseTokenConditions, putOnAgain, atMost } = require('./conditions');
 const { effectiveData } = require('../systemBuilder/choices');
 const { outNow } = require('../systemBuilder/health');
 
@@ -215,10 +215,13 @@ const dyingTurns = async (db, { runtime = require('../systemBuilder/runtime'), m
 /** A condition put on a token (every copy of a player's alike), as + CONDITION would; a player's sheet told. Nothing if it is on. */
 const putOn = async (db, { runtime, system, row, id, io }) => {
   const now = parseTokenConditions(row.conditions);
-  if (now.some((c) => c.id === id)) return false;
-  const made = checkTokenConditions([{ id }], runtime.conditionsIn(system));
-  if (!made.ok) return false;
-  const text = JSON.stringify([...now, ...made.value]);
+  const offered = runtime.conditionsIn(system);
+  const c = offered.find((x) => x.id === id);
+  if (!c) return false;
+  // On already: one with a number gets it again (8d1b1), adding or keeping the higher; any other stays as it is.
+  const again = putOnAgain(now, c);
+  if (!again.changed) return false;
+  const text = JSON.stringify(atMost(now, again.list, offered).list);
   if (isPlayer(row)) await run(db, "UPDATE locations SET conditions = ? WHERE shape = 'rhombus' AND owner = ?", [text, row.owner]);
   else await run(db, 'UPDATE locations SET conditions = ? WHERE id = ?', [text, row.id]);
   if (isPlayer(row) && io) await require('../sheets/conditionsOnSheet').syncConditionsOnSheet(db, { username: row.owner, io, runtime }).catch(() => null);

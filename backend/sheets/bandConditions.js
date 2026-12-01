@@ -14,7 +14,7 @@
 const { mutateSheet } = require('./mutate');
 const { carriedOf, bandAt, namesCondition, encumbranceOf, CAPACITY, BAND_KEY } = require('../systemBuilder/encumbrance');
 const { CONDITIONS_KEY } = require('../systemBuilder/choices');
-const { parseTokenConditions } = require('../tokens/conditions');
+const { parseTokenConditions, entryFor } = require('../tokens/conditions');
 const { withThrow } = require('../utils/diceThrow');
 
 /** The table's switch: '0' turns band conditions off; anything else, or nothing, leaves them on. */
@@ -97,7 +97,8 @@ const bandConditionHook = ({ io, runtime }) => (db, sheetId, data) => {
     const step = bandStep({ want, had: held, onToken: new Set(list.map((c) => c.id)) });
     if (step.remove || step.add) {
       const c = step.add ? offered.get(step.add) : null;
-      const next = [...list.filter((x) => x.id !== step.remove), ...(c ? [c.ends === 'rounds' && Number.isInteger(c.rounds) ? { id: c.id, left: c.rounds } : { id: c.id }] : [])];
+      // As any condition goes on (tokens/conditions.js entryFor): its rounds, or its number at its PUT ON AT (8d1b1).
+      const next = [...list.filter((x) => x.id !== step.remove), ...(c ? [entryFor(c)] : [])];
       await run(db, "UPDATE locations SET conditions = ? WHERE shape = 'rhombus' AND owner = ?", [JSON.stringify(next), sheet.username]);
       // A band's condition APPLIED changes their numbers too (8a5e1), worked out after the band is kept.
       changedToken = true;

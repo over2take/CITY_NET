@@ -16,7 +16,7 @@ const { shopsOpen } = require('../shops/availability');
 const { selectByIds, deleteByIds } = require('../bulk');
 const { canReadNpcSheets, redactLocation } = require('../sheets/npcPrivacy');
 const tokenAccess = require('../tokens/tokenAccess');
-const { checkTokenConditions, publicTokenConditions, parseTokenConditions } = require('../tokens/conditions');
+const { checkTokenConditions, publicTokenConditions, parseTokenConditions, atMost } = require('../tokens/conditions');
 const { syncConditionsOnSheet } = require('../sheets/conditionsOnSheet');
 const { poolAfter } = require('../tokens/poolHealth');
 const { withMaxSet } = require('../systemBuilder/tokenMax');
@@ -933,9 +933,12 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         const hidden = customSystems.hiddenConditionsIn(system);
         const kept = parseTokenConditions(row.conditions).filter((c) => hidden.has(c.id));
         // What it has now, so a condition kept keeps the turn it started (8a9a, AT THE END OF ITS NEXT TURN).
-        const checked = checkTokenConditions(req.body && req.body.conditions, customSystems.conditionsIn(system), kept, parseTokenConditions(row.conditions));
+        const offered = customSystems.conditionsIn(system);
+        const checked = checkTokenConditions(req.body && req.body.conditions, offered, kept, parseTokenConditions(row.conditions));
         if (!checked.ok) return res.status(400).json({ error: checked.error });
-        const json = JSON.stringify(checked.value);
+        // A number come to its most (8d1b1): AT THE MOST's condition put on too, or its words said back.
+        const topped = atMost(parseTokenConditions(row.conditions), checked.value, offered);
+        const json = JSON.stringify(topped.list);
         const query = row.shape === 'rhombus' && row.owner
           ? ['UPDATE locations SET conditions = ? WHERE shape = "rhombus" AND owner = ?', [json, row.owner]]
           : ['UPDATE locations SET conditions = ? WHERE id = ?', [json, id]];
@@ -948,7 +951,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
             io.emit('sheetUpdated', { username: row.owner });
             syncConditionsOnSheet(db, { username: row.owner, io, runtime: customSystems });
           }
-          res.json({ id: Number(id), conditions: checked.value });
+          res.json({ id: Number(id), conditions: topped.list, ...(topped.reached.length ? { reached: topped.reached } : {}) });
         });
       });
     });
