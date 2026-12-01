@@ -20,7 +20,7 @@
 
 const { cryptoRng } = require('../utils/random');
 const { withThrow, boardOf } = require('../utils/diceThrow');
-const { parseTokenConditions } = require('./conditions');
+const { parseTokenConditions, lowerNumbers } = require('./conditions');
 const { poolAfter } = require('./poolHealth');
 const { onTurns } = require('../systemBuilder/conditions');
 const { rollAmount } = require('../systemBuilder/tierRolls');
@@ -102,6 +102,11 @@ const nextTurnStep = (when, onToken, offered) => {
   }
   return { list: onToken, ended: [], changed: false };
 };
+
+/** A number LOWERED AT THE END OF THE BEARER'S TURN (8d1b2, pure): lowered by its BY at the turn's end, off at 0. */
+const numberTurnStep = (when, onToken, offered) => (when === 'turn_end'
+  ? lowerNumbers(onToken, offered, (n) => (n.turn ? n.turn.by : 0))
+  : { list: onToken, moved: [] });
 
 /** An effect's name in the log: the condition's, and SAVE for a ROLL TO END. */
 const effectName = (condition, effect) => `${condition.name.toUpperCase()}${effect.does === 'roll_to_end' ? ' SAVE' : ''}`;
@@ -312,6 +317,11 @@ const fireTurnMoments = async (db, { io, emitUpdate = () => {}, runtime, system,
         const c = offered.find((x) => x.id === ended);
         lines.push({ line: `${who} · ${String(c ? c.name : ended).toUpperCase()}: ENDED (the end of its next turn)`, value: 0, dice: [] });
       }
+      const lowered = numberTurnStep(when, list, offered);
+      if (lowered.moved.length) { list = lowered.list; listChanged = true; }
+      for (const m of lowered.moved) {
+        lines.push({ line: `${who} · ${m.name.toUpperCase()}: ${m.to ? `${m.from} → ${m.to}` : 'ENDED, its number reached 0'} (the end of its turn)`, value: 0, dice: [] });
+      }
       await settle(db, { io, emitUpdate, runtime }, token, { pool, hpChanged, hurt, list, listChanged, lines });
     }
   }
@@ -400,4 +410,4 @@ const dropAsks = async (db, sceneKeys) => {
   for (const key of sceneKeys) await run(db, 'DELETE FROM turn_asks WHERE scene_key = ?', [key]);
 };
 
-module.exports = { TURN_EFFECTS_SETTING, WHEN_WORDS, yourWords, momentsOfNext, momentsOfBegin, effectsAt, nextTurnStep, rollEffect, fireTurnMoments, asksFor, rollAsk, dropAsks, sceneName };
+module.exports = { TURN_EFFECTS_SETTING, WHEN_WORDS, yourWords, momentsOfNext, momentsOfBegin, effectsAt, nextTurnStep, numberTurnStep, rollEffect, fireTurnMoments, asksFor, rollAsk, dropAsks, sceneName };

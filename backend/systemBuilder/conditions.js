@@ -289,10 +289,10 @@ const eachTurnOf = (c) => (Array.isArray(c.each_turn) ? c.each_turn : []).slice(
   }));
 
 /**
- * Whether any of `conditions` (as conditionsOf gives them) does anything on initiative turns (8a9c): an EACH TURN, or an
- * ending AT THE END OF ITS NEXT TURN. Where none does, round 1 needs no BEGIN.
+ * Whether any of `conditions` (as conditionsOf gives them) does anything on initiative turns (8a9c): an EACH TURN, an
+ * ending AT THE END OF ITS NEXT TURN, or a number lowered at the end of the bearer's turn (8d1b2). Where none does, round 1 needs no BEGIN.
  */
-const onTurns = (conditions) => conditions.some((c) => c.ends === 'next_turn' || (Array.isArray(c.each_turn) && c.each_turn.length > 0));
+const onTurns = (conditions) => conditions.some((c) => c.ends === 'next_turn' || (Array.isArray(c.each_turn) && c.each_turn.length > 0) || !!(c.number && c.number.turn));
 
 /**
  * A condition's NUMBER as the running game reads it (8d1a), or null where it has none worth the name: THE MOST, PUT ON AT (1

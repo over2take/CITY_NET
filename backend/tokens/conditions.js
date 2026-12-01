@@ -135,6 +135,27 @@ const atMost = (before, after, offered) => {
 };
 
 /**
+ * Numbers lowered (8d1b2): each condition on a token whose number `byOf` lowers (given its number, answering its rest's or its
+ * turn's LOWERED BY, or 0) goes down by that, and comes off at 0. `{ list, moved: [{ id, name, from, to }] }`, `to` 0 for one
+ * that came off; one kept with no number counts from its PUT ON AT.
+ */
+const lowerNumbers = (list, offered, byOf) => {
+  const byId = new Map(offered.map((c) => [c.id, c]));
+  const moved = [];
+  const next = [];
+  for (const x of list) {
+    const c = byId.get(x.id);
+    const by = c && c.number ? byOf(c.number) : 0;
+    if (!by) { next.push(x); continue; }
+    const from = Number.isInteger(x.value) ? x.value : c.number.start;
+    const to = Math.max(0, from - by);
+    moved.push({ id: c.id, name: c.name, from, to });
+    if (to > 0) next.push({ ...x, value: to });
+  }
+  return { list: next, moved };
+};
+
+/**
  * A token's conditions one round on (4e2a2): every one with rounds left loses one, and those that
  * reach none come off. Answers the list to store, the ids that ended, and whether anything changed.
  */
@@ -204,4 +225,4 @@ const tickCombat = (db, combatants, cb = () => {}) => {
   step(0);
 };
 
-module.exports = { entryFor, putOnAgain, atMost, LIMITS, parseTokenConditions, checkTokenConditions, publicTokenConditions, tickRound, combatTokens, tickCombat };
+module.exports = { entryFor, putOnAgain, atMost, lowerNumbers, LIMITS, parseTokenConditions, checkTokenConditions, publicTokenConditions, tickRound, combatTokens, tickCombat };
