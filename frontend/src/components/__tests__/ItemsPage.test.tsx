@@ -337,7 +337,7 @@ describe('ITEM TYPES (8a2)', () => {
     fireEvent.change(type('WEAPONS').getByLabelText('NAME'), { target: { value: 'ARMS' } });
     fireEvent.change(type('ARMS').getByLabelText('ONE'), { target: { value: 'Arm' } });
     expect(last().items!.types![1]).toMatchObject({ id: 'weapons', label: 'ARMS', one: 'Arm' });
-    expect(type('ARMS').getAllByTestId(/^column-/).map((r) => (within(r).getAllByRole('textbox')[0] as HTMLInputElement).value)).toEqual(['DAMAGE', 'RANGE', 'AMMO', 'WEIGHT', 'PRICE']);
+    expect(type('ARMS').getAllByTestId(/^column-/).map((r) => (within(r).getAllByRole('textbox')[0] as HTMLInputElement).value)).toEqual(['HIT', 'DAMAGE', 'RANGE', 'AMMO', 'WEIGHT', 'PRICE']);
     // GEAR again, by its tab.
     await userEvent.click(tab('GEAR'));
     expect(type('GEAR').getByLabelText('PRICE kind')).toBeTruthy();

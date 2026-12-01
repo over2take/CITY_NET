@@ -51,6 +51,8 @@ test('ITEM TYPES: WEAPONS from its preset with AMMO and a GRADE, and a Pistol fi
   await page.keyboard.type('Pistol');
   const pistol = page.getByRole('region', { name: 'Pistol item' });
   await expect(pistol.getByRole('combobox', { name: 'TYPE', exact: true })).toHaveValue('weapons');
+  // HIT, first in the preset (its to-hit, a DICE column), then DAMAGE.
+  await pistol.getByRole('textbox', { name: 'Pistol HIT' }).fill('1d20 + @might');
   await pistol.getByRole('textbox', { name: 'Pistol DAMAGE' }).fill('2d6 + @might');
   await pistol.getByRole('textbox', { name: 'RANGE' }).fill('30 m');
   await pistol.getByRole('spinbutton', { name: 'AMMO' }).fill('6');
@@ -74,7 +76,7 @@ test('ITEM TYPES: WEAPONS from its preset with AMMO and a GRADE, and a Pistol fi
       { id: 'gear', label: 'GEAR', one: 'Gear', columns: [{ id: 'weight', label: 'WEIGHT', kind: 'number', unit: 'LB' }, { id: 'price', label: 'PRICE', kind: 'number' }] },
       // Sold at the Gun Shop, as its preset suggests (8a7b2).
       { id: 'weapons', label: 'WEAPONS', one: 'Weapon', on_sheet: 'equipped', sold_at: ['gun_shop'], columns: [
-        { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'range', label: 'RANGE', kind: 'text' },
+        { id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'range', label: 'RANGE', kind: 'text' },
         { id: 'ammo', label: 'AMMO', kind: 'count', button: 'FIRE', refill: 'long_rest', reload: ['rounds'] },
         { id: 'weight', label: 'WEIGHT', kind: 'number', unit: 'LB' }, { id: 'price', label: 'PRICE', kind: 'number' },
         { id: 'new_column', label: 'GRADE', kind: 'pick', options: ['LIGHT', 'HEAVY'] },
@@ -82,7 +84,7 @@ test('ITEM TYPES: WEAPONS from its preset with AMMO and a GRADE, and a Pistol fi
     ],
     list: [
       { id: 'rounds', label: 'Pistol Rounds' },
-      { id: 'new_item', label: 'Pistol', type: 'weapons', values: { damage: '2d6 + @might', range: '30 m', ammo: 6, weight: 2, new_column: 'LIGHT', price: 200 }, in_shops: true },
+      { id: 'new_item', label: 'Pistol', type: 'weapons', values: { hit: '1d20 + @might', damage: '2d6 + @might', range: '30 m', ammo: 6, weight: 2, new_column: 'LIGHT', price: 200 }, in_shops: true },
     ],
   });
 

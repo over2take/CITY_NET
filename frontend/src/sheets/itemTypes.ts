@@ -59,8 +59,9 @@ export const GEAR: ItemType = { id: 'gear', label: 'GEAR', one: 'Gear', columns:
  * unsaid. SPELL is sold nowhere, a Magic Shop suggested under + NEW SHOP (PRESET_NEW_SHOP) for a game that sells them.
  */
 export const PRESETS: { id: string; label: string; type: ItemType }[] = [
+  // HIT first, empty: where a weapon's to-hit goes (1d20 + @might_mod), its +n button on GEAR (8e) before its DAMAGE.
   { id: 'weapon', label: 'WEAPON', type: { id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [
-    { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'range', label: 'RANGE', kind: 'text' },
+    { id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'range', label: 'RANGE', kind: 'text' },
     { id: 'ammo', label: 'AMMO', kind: 'count', button: 'FIRE' }, weight, price], on_sheet: 'equipped', sold_at: ['gun_shop'] } },
   { id: 'armor', label: 'ARMOR', type: { id: 'armor', label: 'ARMOR', one: 'Armor', columns: [
     { id: 'defense', label: 'DEFENSE', kind: 'number' }, { id: 'type', label: 'TYPE', kind: 'pick', options: ['LIGHT', 'MEDIUM', 'HEAVY'] }, weight, price], on_sheet: 'equipped', sold_at: ['armorer'] } },

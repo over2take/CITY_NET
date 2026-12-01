@@ -47,10 +47,11 @@ describe('the types', () => {
     const made = withNewType(BASE, 'weapon')!;
     expect(made.id).toBe('weapons');
     expect(typesIn(made.definition)!.map((t) => t.id)).toEqual(['gear', 'weapons']);
-    expect(typesIn(made.definition)![1].columns.map((c) => `${c.id}:${c.kind}`)).toEqual(['damage:damage', 'range:text', 'ammo:count', 'weight:number', 'price:number']);
+    expect(typesIn(made.definition)![1].columns.map((c) => `${c.id}:${c.kind}`)).toEqual(['hit:dice', 'damage:damage', 'range:text', 'ammo:count', 'weight:number', 'price:number']);
     sound(made.definition);
     typesIn(made.definition)![1].columns[0].label = 'CHANGED';
-    expect(PRESETS[0].type.columns[0].label).toBe('DAMAGE');
+    // WEAPON's HIT first (a DICE column, its to-hit), then DAMAGE.
+    expect(PRESETS[0].type.columns.slice(0, 2).map((c) => `${c.label}:${c.kind}`)).toEqual(['HIT:dice', 'DAMAGE:damage']);
     let def = BASE;
     for (const p of PRESETS) def = withNewType(def, p.id)!.definition;
     expect(typesIn(def)!.map((t) => t.id)).toEqual(['gear', 'weapons', 'armor', 'gear_2', 'consumables', 'spells']);
@@ -138,15 +139,15 @@ describe('the columns', () => {
     def = withItemValue(def, 'sword', 'ammo', 6);
     def = withItemValue(def, 'sword', 'range', 'melee');
     def = withColumn(def, 'weapons', 'ammo', { refill: 'long_rest', reload: ['rounds'] });
-    expect(itemTypes(def)[1].columns[2]).toEqual({ id: 'ammo', label: 'AMMO', kind: 'count', button: 'FIRE', refill: 'long_rest', reload: ['rounds'] });
+    expect(itemTypes(def)[1].columns[3]).toEqual({ id: 'ammo', label: 'AMMO', kind: 'count', button: 'FIRE', refill: 'long_rest', reload: ['rounds'] });
     sound(def);
     const text = withColumn(def, 'weapons', 'ammo', { kind: 'text' });
-    expect(itemTypes(text)[1].columns[2]).toEqual({ id: 'ammo', label: 'AMMO', kind: 'text' });
+    expect(itemTypes(text)[1].columns[3]).toEqual({ id: 'ammo', label: 'AMMO', kind: 'text' });
     expect(listIn(text)[0].values).toEqual({ range: 'melee' });
     sound(text);
     // PICK ONE starts with no words, which the server asks for.
     const pick = withColumn(def, 'weapons', 'range', { kind: 'pick' });
-    expect(itemTypes(pick)[1].columns[1]).toEqual({ id: 'range', label: 'RANGE', kind: 'pick', options: [] });
+    expect(itemTypes(pick)[1].columns[2]).toEqual({ id: 'range', label: 'RANGE', kind: 'pick', options: [] });
     expect(checkDefinition(pick).problems).toEqual([{ where: 'type weapons, column range, options', message: 'The words to pick one of' }]);
     expect(listIn(pick)[0].values).toEqual({ ammo: 6 });
     // The same kind again changes nothing of the items.
@@ -163,9 +164,9 @@ describe('the columns', () => {
     def = withColumn(def, 'gear', 'weight', { unit: ' ' });
     expect(itemTypes(def)[0].columns[0]).not.toHaveProperty('unit');
     def = withColumn(weapons(), 'weapons', 'ammo', { button: '' });
-    expect(itemTypes(def)[1].columns[2]).not.toHaveProperty('button');
+    expect(itemTypes(def)[1].columns[3]).not.toHaveProperty('button');
     def = withColumn(def, 'weapons', 'ammo', { button: 'X'.repeat(40), refill: '' });
-    expect(itemTypes(def)[1].columns[2]).toEqual({ id: 'ammo', label: 'AMMO', kind: 'count', button: 'X'.repeat(LIMITS.word) });
+    expect(itemTypes(def)[1].columns[3]).toEqual({ id: 'ammo', label: 'AMMO', kind: 'count', button: 'X'.repeat(LIMITS.word) });
     sound(def);
     expect(withColumn(BASE, 'gear', 'gone', { label: 'X' })).toBe(BASE);
   });
@@ -173,8 +174,8 @@ describe('the columns', () => {
   it('the items it reloads from: each once, at most ten', () => {
     const many = Array.from({ length: 12 }, (_, i) => `r${i}`);
     const def = withColumn(weapons(), 'weapons', 'ammo', { reload: ['rounds', 'rounds', ...many] });
-    expect(itemTypes(def)[1].columns[2].reload).toEqual(['rounds', ...many.slice(0, 9)]);
-    expect(itemTypes(withColumn(def, 'weapons', 'ammo', { reload: [] }))[1].columns[2]).not.toHaveProperty('reload');
+    expect(itemTypes(def)[1].columns[3].reload).toEqual(['rounds', ...many.slice(0, 9)]);
+    expect(itemTypes(withColumn(def, 'weapons', 'ammo', { reload: [] }))[1].columns[3]).not.toHaveProperty('reload');
   });
 
   it('PICK ONE\'s words: typed with commas; a word gone goes from the items', () => {
@@ -238,11 +239,11 @@ describe('what goes with a rest or an item', () => {
     let def = withColumn(rested, 'weapons', 'ammo', { refill: restId, reload: ['rounds', 'sword'] });
     sound(def);
     def = withoutRest(def, restId);
-    expect(itemTypes(def)[1].columns[2]).toEqual({ id: 'ammo', label: 'AMMO', kind: 'count', button: 'FIRE', reload: ['rounds', 'sword'] });
+    expect(itemTypes(def)[1].columns[3]).toEqual({ id: 'ammo', label: 'AMMO', kind: 'count', button: 'FIRE', reload: ['rounds', 'sword'] });
     def = withoutItem(def, 'rounds');
-    expect(itemTypes(def)[1].columns[2].reload).toEqual(['sword']);
+    expect(itemTypes(def)[1].columns[3].reload).toEqual(['sword']);
     def = withoutItem(def, 'sword');
-    expect(itemTypes(def)[1].columns[2]).not.toHaveProperty('reload');
+    expect(itemTypes(def)[1].columns[3]).not.toHaveProperty('reload');
     sound(def);
     // Nothing to change: the same definition back.
     expect(withoutRefillBy(BASE, 'x')).toBe(BASE);
