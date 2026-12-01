@@ -54,6 +54,8 @@ test("a player answers their MELEE with their weapon's HIT from GEAR: the attack
   await openToken(page, rat);
   await page.getByRole('button', { name: /MELEE/ }).first().click();
   await expect(page.getByText(/AWAITING_ROLL/).first()).toBeVisible({ timeout: 15_000 });
+  // The attack box says it may be a weapon's HIT from GEAR.
+  await expect(page.getByTestId('attack-hit-hint')).toHaveText("ROLL A d20 BELOW, OR A WEAPON'S HIT ON YOUR CHARACTER SHEET'S GEAR");
   await page.locator('.win95-window').filter({ hasText: `ID.EXE · ${rat}` }).locator('.win95-close-btn', { hasText: '×' }).first().click();
 
   // The Cleaver's HIT from GEAR answers it.

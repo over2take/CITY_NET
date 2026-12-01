@@ -156,6 +156,17 @@ describe('ATTACK AS, a game made in the builder', () => {
     expect([...picker().options].map((o) => o.textContent)).toEqual(['YOU', 'OGRE', 'GOBLIN']);
   });
 
+  it("says the to-hit may be a weapon's HIT from GEAR: YOUR sheet's, or ITS as an NPC (the user, 2026-12-01)", async () => {
+    gmBox();
+    expect(screen.getByTestId('attack-hit-hint').textContent).toBe("ROLL A d20 BELOW, OR A WEAPON'S HIT ON YOUR CHARACTER SHEET'S GEAR");
+    await userEvent.selectOptions(picker(), '12');
+    expect(screen.getByTestId('attack-hit-hint').textContent).toBe("ROLL A d20 BELOW, OR A WEAPON'S HIT ON ITS CHARACTER SHEET'S GEAR");
+    cleanup();
+    // A built-in game resolves from its weapon rows: nothing said.
+    gmBox({ gameSystem: 'generic' });
+    expect(screen.queryByTestId('attack-hit-hint')).toBeNull();
+  });
+
   it('picking one tells the server, and back to YOU', async () => {
     const socket = gmBox();
     await userEvent.selectOptions(picker(), '12');
