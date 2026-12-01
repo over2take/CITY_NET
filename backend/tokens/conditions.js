@@ -1,6 +1,10 @@
 // A token's conditions (4e2a; approved mockup docs/mockups/builder-conditions.html, 2026-10-09).
 //
-//   locations.conditions = '[{"id":"prone"},{"id":"poisoned","left":2}]'
+//   locations.conditions = '[{"id":"prone"},{"id":"poisoned","left":2},{"id":"exhaustion","value":3}]'
+//
+// A condition with a NUMBER (8d1b1; approved mockup docs/mockups/condition-number.html) keeps it as `value`, 1 to its most: put
+// on at its PUT ON AT, changed by whoever may change the token, 0 taking it off; got again, it adds or keeps the higher; reaching
+// its most, AT THE MOST puts another condition on or says its words.
 //
 // Each entry names one of the conditions the running system offers (systemBuilder/runtime.js
 // conditionsIn), with the rounds it has left when it ends after rounds. Each new round of a combat
@@ -17,8 +21,9 @@ const LIMITS = { conditions: 60, rounds: 99 };
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /**
- * A token's stored conditions, whatever the column holds: a list of { id, left?, started? }, never a throw. `started` marks
- * one that ends AT THE END OF ITS NEXT TURN once that turn has begun (8a9a, tokens/turnEffects.js).
+ * A token's stored conditions, whatever the column holds: a list of { id, left?, started?, value? }, never a throw. `started` marks
+ * one that ends AT THE END OF ITS NEXT TURN once that turn has begun (8a9a, tokens/turnEffects.js); `value` a condition's number
+ * (8d1b1).
  */
 const parseTokenConditions = (text) => {
   let list;
@@ -26,7 +31,8 @@ const parseTokenConditions = (text) => {
   if (!Array.isArray(list)) return [];
   return list
     .filter((c) => isPlainObject(c) && typeof c.id === 'string')
-    .map((c) => ({ id: c.id, ...(Number.isInteger(c.left) && c.left > 0 ? { left: c.left } : {}), ...(c.started === true ? { started: true } : {}) }));
+    .map((c) => ({ id: c.id, ...(Number.isInteger(c.left) && c.left > 0 ? { left: c.left } : {}), ...(c.started === true ? { started: true } : {}),
+      ...(Number.isInteger(c.value) && c.value > 0 ? { value: c.value } : {}) }));
 };
 
 /**
@@ -39,6 +45,9 @@ const parseTokenConditions = (text) => {
  * stored, out of sight, whether or not they were asked for, and none can be put on while hidden.
  *
  * `now` is what the token has: a condition kept keeps its `started` (8a9a), whatever is sent; one put on starts fresh.
+ *
+ * A condition with a NUMBER (8d1b1): its `value` as sent, 1 to its most, 0 taking it off; unsent, the number it has, or put on
+ * at its PUT ON AT.
  */
 const checkTokenConditions = (asked, offered, kept = [], now = []) => {
   if (!Array.isArray(asked)) return { ok: false, error: 'Conditions must be a list' };
@@ -61,11 +70,68 @@ const checkTokenConditions = (asked, offered, kept = [], now = []) => {
       return { ok: false, error: `Rounds left on ${c.name} must be a whole number from 1 to ${LIMITS.rounds}` };
     }
     const turn = started.has(c.id) ? { started: true } : {};
+    if (c.number) {
+      const sent = entry.value;
+      if (sent !== undefined && sent !== null && (!Number.isInteger(sent) || sent < 0 || sent > c.number.most)) {
+        return { ok: false, error: `${c.name}'s number must be a whole number from 0 to ${c.number.most}` };
+      }
+      // Lowered to 0, it comes off (ENDS WHEN ITS NUMBER REACHES 0).
+      if (sent === 0) continue;
+      const had = now.find((x) => x.id === c.id);
+      value.push({ id: c.id, value: Number.isInteger(sent) ? sent : had && had.value ? had.value : c.number.start, ...turn });
+      continue;
+    }
     if (c.ends === 'rounds') value.push({ id: c.id, left: Number.isInteger(entry.left) ? entry.left : c.rounds, ...turn });
     else if (Number.isInteger(entry.left)) value.push({ id: c.id, left: entry.left, ...turn });
     else value.push({ id: c.id, ...turn });
   }
   return { ok: true, value: [...value, ...kept] };
+};
+
+/** A condition as it goes on a token (8d1b1): its rounds where it ends after rounds, its number (as given, or its PUT ON AT). */
+const entryFor = (c, value) => ({
+  id: c.id,
+  ...(c.ends === 'rounds' && Number.isInteger(c.rounds) ? { left: c.rounds } : {}),
+  ...(c.number ? { value: Math.min(c.number.most, Math.max(1, Number.isInteger(value) ? value : c.number.start)) } : {}),
+});
+
+/**
+ * `c` put on a token whose conditions are `list` (8d1b1; the mockup's answer 3 A): on already, a condition with a number adds
+ * `value` (its PUT ON AT unsaid) or keeps the higher, never past its most; any other stays as it is. Answers the list to store,
+ * and whether anything changed.
+ */
+const putOnAgain = (list, c, value) => {
+  const had = list.find((x) => x.id === c.id);
+  if (!had) return { list: [...list, entryFor(c, value)], changed: true };
+  if (!c.number) return { list, changed: false };
+  const more = Number.isInteger(value) && value > 0 ? value : c.number.start;
+  const was = had.value || c.number.start;
+  const next = Math.min(c.number.most, c.number.again === 'higher' ? Math.max(was, more) : was + more);
+  if (next === had.value) return { list, changed: false };
+  return { list: list.map((x) => (x.id === c.id ? { ...x, value: next } : x)), changed: true };
+};
+
+/**
+ * AT THE MOST (8d1b1; the mockup's answer 5 A): each condition with a number that has come to its most since `before` puts its
+ * AT THE MOST condition on (one the game offers, not on already), or has words to say. Answers the list to store and what was
+ * reached: [{ id, name, put?, words? }], for the log.
+ */
+const atMost = (before, after, offered) => {
+  const byId = new Map(offered.map((c) => [c.id, c]));
+  const was = new Map(before.map((x) => [x.id, x.value]));
+  let list = after;
+  const reached = [];
+  for (const x of after) {
+    const c = byId.get(x.id);
+    const top = c && c.number;
+    if (!top || !top.at_most || x.value !== top.most || (was.get(x.id) || 0) >= top.most) continue;
+    if (top.at_most.words) { reached.push({ id: c.id, name: c.name, words: top.at_most.words }); continue; }
+    const put = byId.get(top.at_most.condition);
+    if (!put) continue;
+    if (!list.some((y) => y.id === put.id)) list = [...list, entryFor(put)];
+    reached.push({ id: c.id, name: c.name, put: put.name });
+  }
+  return { list, reached };
 };
 
 /**
@@ -138,4 +204,4 @@ const tickCombat = (db, combatants, cb = () => {}) => {
   step(0);
 };
 
-module.exports = { LIMITS, parseTokenConditions, checkTokenConditions, publicTokenConditions, tickRound, combatTokens, tickCombat };
+module.exports = { entryFor, putOnAgain, atMost, LIMITS, parseTokenConditions, checkTokenConditions, publicTokenConditions, tickRound, combatTokens, tickCombat };
