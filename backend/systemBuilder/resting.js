@@ -15,6 +15,7 @@
 const { restsOf, reachOf, amountNames, SECTION } = require('./rests');
 const { usesOf, USES_KEY, effectiveData } = require('./choices');
 const { conditionsOf } = require('./conditions');
+const { lowerNumbers } = require('../tokens/conditions');
 const { applyHealthAction } = require('./health');
 const { effectiveSheet, fieldsOf } = require('./sheet');
 const { ownWords } = require('./terms');
@@ -241,9 +242,13 @@ const restOn = ({ definition, restId, sheet = {}, token = null, conditions = [],
     const now = luckOf(definition, luckRule, data);
     if (now.current < now.most) { note('luck', luckRule.name, now.current, now.most); setField(LUCK_KEY, null); }
   }
-  const wearsOff = new Set(conditionsOf(definition).filter((c) => c.ends === 'rest' && c.at.some((a) => ends.has(a))).map((c) => c.id));
-  const kept = list(conditions).filter((c) => !wearsOff.has(c.id));
-  const gone = list(conditions).filter((c) => wearsOff.has(c.id)).map((c) => c.id);
+  const offered = conditionsOf(definition);
+  const wearsOff = new Set(offered.filter((c) => c.ends === 'rest' && c.at.some((a) => ends.has(a))).map((c) => c.id));
+  // A number LOWERED BY this rest, or one it counts as (8d1b2), once: "Exhaustion 3 → 2", and off at 0 as one that wore off.
+  const lowered = lowerNumbers(list(conditions).filter((c) => !wearsOff.has(c.id)), offered, (n) => (n.rest && n.rest.at.some((a) => ends.has(a)) ? n.rest.by : 0));
+  for (const m of lowered.moved) if (m.to > 0) note(`condition:${m.id}`, m.name, m.from, m.to);
+  const kept = lowered.list;
+  const gone = [...list(conditions).filter((c) => wearsOff.has(c.id)).map((c) => c.id), ...lowered.moved.filter((m) => m.to === 0).map((m) => m.id)];
 
   return {
     ok: true,
