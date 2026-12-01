@@ -6,7 +6,7 @@
 // reminder: none written. Nothing is written for a system whose conditions apply nothing, nor when nothing changed.
 
 const { mutateSheet } = require('./mutate');
-const { CONDITIONS_KEY } = require('../systemBuilder/choices');
+const { CONDITIONS_KEY, CONDITION_VALUES_KEY } = require('../systemBuilder/choices');
 const { conditionsOf } = require('../systemBuilder/conditions');
 const { parseTokenConditions } = require('../tokens/conditions');
 
@@ -19,6 +19,11 @@ const all = (db, sql, args) => new Promise((ok, no) => db.all(sql, args, (e, row
 /** What the sheet should hold (pure): the token's condition ids, sorted, with the table's switch on; none with it off. */
 const conditionsToKeep = (tokenConditions, on) => (on ? [...new Set(parseTokenConditions(tokenConditions).map((c) => c.id))].sort() : []);
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+/** Their numbers (8d1b3, pure): { id: value } for each with one, with the table's switch on; none with it off. */
+const valuesToKeep = (tokenConditions, on) => (on
+  ? Object.fromEntries(parseTokenConditions(tokenConditions).filter((c) => Number.isInteger(c.value)).map((c) => [c.id, c.value]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+  : {});
+const sameValues = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * One player's sheet given their token's conditions, worked out again where they changed. `runtime` is the running systems
@@ -37,13 +42,17 @@ const syncConditionsOnSheet = async (db, { username, io, runtime }) => {
     if (!conditionsOf(definition).some((c) => c.applied) && had === undefined) return;
     const token = await get(db, "SELECT conditions FROM locations WHERE shape = 'rhombus' AND owner = ? LIMIT 1", [username]);
     const setting = await get(db, 'SELECT value FROM global_settings WHERE key = ?', [CONDITIONS_SETTING]);
-    const want = conditionsToKeep(token ? token.conditions : '[]', !(setting && setting.value === '0'));
-    if (same(want, Array.isArray(had) ? had : [])) return;
+    const on = !(setting && setting.value === '0');
+    const want = conditionsToKeep(token ? token.conditions : '[]', on);
+    const numbers = valuesToKeep(token ? token.conditions : '[]', on);
+    const hadNumbers = JSON.parse(sheet.data || '{}')[CONDITION_VALUES_KEY];
+    if (same(want, Array.isArray(had) ? had : []) && sameValues(numbers, hadNumbers && typeof hadNumbers === 'object' ? hadNumbers : {})) return;
     // Loaded here: the sheet templates load the running systems, which load this module's neighbours.
     const sheetTemplates = require('./templates');
     await new Promise((ok) => mutateSheet(db, sheet.id, (d) => {
       const next = { ...d };
       if (want.length) next[CONDITIONS_KEY] = want; else delete next[CONDITIONS_KEY];
+      if (Object.keys(numbers).length) next[CONDITION_VALUES_KEY] = numbers; else delete next[CONDITION_VALUES_KEY];
       sheetTemplates.applyDerived(system, next);
       return next;
     }, () => ok()));
@@ -59,4 +68,4 @@ const syncAllConditionsOnSheets = async (db, { io, runtime }) => {
   for (const p of players) await syncConditionsOnSheet(db, { username: p.owner, io, runtime });
 };
 
-module.exports = { CONDITIONS_SETTING, conditionsToKeep, syncConditionsOnSheet, syncAllConditionsOnSheets };
+module.exports = { CONDITIONS_SETTING, conditionsToKeep, valuesToKeep, syncConditionsOnSheet, syncAllConditionsOnSheets };

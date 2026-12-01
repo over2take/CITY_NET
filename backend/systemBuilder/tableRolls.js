@@ -244,10 +244,24 @@ const trayOf = (result, symbols = [], dice = []) => {
  * null; historyText and board are then the GM's) } or { ok: false, error } (nothing rolled). `terms` (8c5a): more named terms
  * added to the roll, as luck spent (+ 2 LUCK).
  */
-/** A condition's modifiers on all rolls, each a term named by its short name: HURT -1. */
-const termsOf = (conditions) => (Array.isArray(conditions) ? conditions : []).flatMap((c) => (isPlainObject(c) && Array.isArray(c.modifiers) ? c.modifiers : [])
-  .filter((m) => isPlainObject(m) && m.target === ALL_ROLLS && Number.isInteger(m.amount) && m.amount !== 0)
-  .map((m) => ({ label: c.short || c.name || c.id, amount: m.amount })));
+/**
+ * A condition's modifiers on all rolls, each a term named by its short name: HURT -1. One with a number (8d1b3) may say it as
+ * formula text, worked out with @value its number (`value`, else its PUT ON AT) and the sheet's numbers `reads`, rounded.
+ */
+const termsOf = (conditions, reads = {}) => (Array.isArray(conditions) ? conditions : []).flatMap((c) => {
+  if (!isPlainObject(c) || !Array.isArray(c.modifiers)) return [];
+  const value = c.number ? (Number.isInteger(c.value) ? c.value : c.number.start) : null;
+  const amountOf = (m) => {
+    if (Number.isInteger(m.amount)) return m.amount;
+    if (value === null || typeof m.amount !== 'string') return 0;
+    try {
+      const n = evaluate(parse(m.amount), { field: (name) => (name === 'value' ? value : Number(reads[name]) || 0), rule: () => 0, table: () => 0 });
+      return Number.isFinite(n) ? Math.round(n) : 0;
+    } catch { return 0; }
+  };
+  return c.modifiers.filter((m) => isPlainObject(m) && m.target === ALL_ROLLS)
+    .map((m) => ({ label: c.short || c.name || c.id, amount: amountOf(m) })).filter((t) => t.amount !== 0);
+});
 
 /** How much of `roll`'s target players see (6c4h): its own setting, or the system's, or SHOWN. */
 const seenOf = (definition, roll) => (SEEN.includes(roll?.seen) ? roll.seen : SEEN.includes(definition?.target_seen) ? definition.target_seen : 'shown');
@@ -284,7 +298,7 @@ const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, f
 
   const symbols = symbolsOf(definition);
   const reads = effectiveData(definition, data);
-  const result = makeRoll(roll, valueOf(definition, fieldsFor(definition, reads, fieldId), reads), rng, picks, [...termsOf(conditions), ...more], { dice: diceOf(definition), symbols });
+  const result = makeRoll(roll, valueOf(definition, fieldsFor(definition, reads, fieldId), reads), rng, picks, [...termsOf(conditions, reads), ...more], { dice: diceOf(definition), symbols });
   const label = roll.label || roll.id;
   const what = typeof fieldId === 'string' ? (statOf(definition, fieldId)?.label || formulaOf(definition, fieldId)?.label || fieldId) : null;
   const read = { ...result, read: roll.read ?? 'sum' };

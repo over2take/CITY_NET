@@ -110,12 +110,12 @@ const text = (value, where, max, problems, { required = false } = {}) => {
 };
 
 /**
- * A modifier's amount, as checked: ALL ROLLS adds a whole number; a stat or formula takes a number (TIMES 0 to so many) or
- * formula text that `parse` reads (8a5e1).
+ * A modifier's amount, as checked: ALL ROLLS adds a whole number, or on a condition with a number (`numbered`, 8d1b3) formula
+ * text too (−2 × @value); a stat or formula takes a number (TIMES 0 to so many) or formula text that `parse` reads (8a5e1).
  */
-const checkAmount = (m, mw, problems, parse) => {
+const checkAmount = (m, mw, problems, parse, numbered = false) => {
   const way = m.way === undefined ? 'add' : m.way;
-  if (m.target === ALL_ROLLS) {
+  if (m.target === ALL_ROLLS && !(numbered && typeof m.amount === 'string')) {
     if (!Number.isInteger(m.amount) || m.amount === 0 || Math.abs(m.amount) > LIMITS.amount) problems.push({ where: `${mw}, amount`, message: `A whole number from -${LIMITS.amount} to ${LIMITS.amount}, not 0` });
     return;
   }
@@ -131,7 +131,7 @@ const checkAmount = (m, mw, problems, parse) => {
   else if (way === 'add' && m.amount === 0) problems.push({ where: `${mw}, amount`, message: 'Adding 0 changes nothing' });
 };
 
-const checkModifiers = (modifiers, where, targets, problems, parse) => {
+const checkModifiers = (modifiers, where, targets, problems, parse, numbered = false) => {
   if (modifiers === undefined) return;
   if (!Array.isArray(modifiers)) { problems.push({ where, message: 'Must be a list of modifiers' }); return; }
   if (modifiers.length > LIMITS.modifiers) problems.push({ where, message: `At most ${LIMITS.modifiers} modifiers` });
@@ -144,7 +144,7 @@ const checkModifiers = (modifiers, where, targets, problems, parse) => {
     }
     if (m.way !== undefined && !WAYS.includes(m.way)) problems.push({ where: `${mw}, way`, message: 'ADD, TIMES, SET TO or AT MOST' });
     else if (m.target === ALL_ROLLS && m.way !== undefined && m.way !== 'add') problems.push({ where: `${mw}, way`, message: 'All rolls only take an ADD' });
-    checkAmount(m, mw, problems, parse);
+    checkAmount(m, mw, problems, parse, numbered);
   });
 };
 
@@ -268,7 +268,8 @@ const checkConditions = (conditions, targets, problems, rests = new Set(), parse
       problems.push({ where: `${where}, at`, message: 'Only a condition that ends at a rest names rests' });
     }
     if (has(c, 'applied') && typeof c.applied !== 'boolean') problems.push({ where: `${where}, applied`, message: 'Whether its modifiers are applied: true or false' });
-    checkModifiers(c.modifiers, `${where}, modifier`, targets, problems, parse);
+    // A condition with a number: its modifiers read it as @value (8d1b3), ALL ROLLS's too.
+    checkModifiers(c.modifiers, `${where}, modifier`, targets, problems, parse, c.ends === 'number');
     checkEachTurn(c.each_turn, `${where}, each turn`, problems, readRoll);
     // Its RESISTANCE row (8b3a), checked against the system's damage types; a built-in game's own conditions have none.
     if (c.resistances !== undefined) {

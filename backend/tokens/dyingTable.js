@@ -12,7 +12,7 @@
 
 const { dyingRuleOf, goesDown, afterHealth, aTurn, deathSave, stateOf, stabilizeTarget, afterStabilize, byHand } = require('../systemBuilder/dying');
 const { rollField } = require('../systemBuilder/tableRolls');
-const { parseTokenConditions, putOnAgain, atMost } = require('./conditions');
+const { parseTokenConditions, putOnAgain, atMost, onTokenWhole } = require('./conditions');
 const { effectiveData } = require('../systemBuilder/choices');
 const { outNow } = require('../systemBuilder/health');
 
@@ -242,11 +242,10 @@ const stabilizeToken = (db, { runtime = require('../systemBuilder/runtime'), hit
   if (!helper || !helper.row) return { ok: false, error: 'Who helps?' };
   if (helper.row.id === row.id || (isPlayer(row) && isPlayer(helper.row) && helper.row.owner === row.owner)) return { ok: false, error: 'Someone else stabilizes them' };
   const definition = runtime.definitionOf(system);
-  const on = new Set(parseTokenConditions(helper.row.conditions).map((c) => c.id));
   const helperData = await sheetOf(db, helper.row, system);
   const rolled = rollField({
     definition, data: helperData, fieldId: rule.stabilize.field, rollId: rule.stabilize.roll || undefined, rng, who: whoOf(helper.row),
-    conditions: runtime.conditionsIn(system).filter((c) => on.has(c.id)),
+    conditions: onTokenWhole(runtime.conditionsIn(system), parseTokenConditions(helper.row.conditions)),
   });
   if (!rolled.ok) return { ok: false, error: rolled.error };
   const target = stabilizeTarget(definition, rule, st, effectiveData(definition, await sheetOf(db, row, system)));
