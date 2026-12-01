@@ -15,7 +15,7 @@ process.env.JWT_SECRET = 'test-secret';
 process.env.DICE_ANIM_MS = '0';
 const require_ = createRequire(import.meta.url);
 const runtime = require_('../systemBuilder/runtime');
-const { sameScene, attackAsProblem, characterKey, createHitsWaiting } = require_('../tokens/attackAs');
+const { sameScene, attackAsProblem, characterKey, createHitsWaiting, isToHit } = require_('../tokens/attackAs');
 const socketsFactory = (await import('../sockets/index.js')).default;
 
 describe('the rules (tokens/attackAs.js)', () => {
@@ -41,6 +41,18 @@ describe('the rules (tokens/attackAs.js)', () => {
     expect(attackAsProblem({ token: ogre, target: undefined, isGm: true, controls: true })).toBe('No target');
     expect(attackAsProblem({ token: at(1, 'enemy_rhombus', 7, 0), target: at(1, 'enemy_rhombus', 7, 0), isGm: true, controls: true })).toBe('Not the target itself');
   });
+  it('a to-hit from the sheet: a DICE line of one d20 and what is added; never a DAMAGE, two dice, another die, or a failed roll', () => {
+    const made = (kind, dice) => ({ ok: true, kind, dice, value: 12 });
+    expect(isToHit(made('dice', [{ sides: 20, rolls: [7] }]))).toBe(true);
+    expect(isToHit(made('damage', [{ sides: 20, rolls: [7] }]))).toBe(false);
+    expect(isToHit(made('dice', [{ sides: 20, rolls: [7, 9] }]))).toBe(false);
+    expect(isToHit(made('dice', [{ sides: 20, rolls: [7] }, { sides: 6, rolls: [2] }]))).toBe(false);
+    expect(isToHit(made('dice', [{ sides: 12, rolls: [7] }]))).toBe(false);
+    expect(isToHit({ ...made('dice', [{ sides: 20, rolls: [7] }]), ok: false })).toBe(false);
+    expect(isToHit(made('dice', []))).toBe(false);
+    expect(isToHit(null)).toBe(false);
+  });
+
   it('whose a hit is: the roller\'s own, or an NPC\'s by its token', () => {
     expect(characterKey(null)).toBe('self');
     expect(characterKey(undefined)).toBe('self');
@@ -73,8 +85,9 @@ const SYSTEM = {
   format: 1, name: 'Attack As', core: { health: { model: 'pool' } },
   stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }] }],
   items: {
-    types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }] }],
-    list: [{ id: 'axe', label: 'Greataxe', type: 'weapons', values: { damage: '5' } }, { id: 'bow', label: 'Shortbow', type: 'weapons', values: { damage: '3' } }],
+    // A HIT for the to-hit from the sheet: the Greataxe's always hits AC 0, the Shortbow's never does.
+    types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'hit', label: 'HIT', kind: 'dice' }] }],
+    list: [{ id: 'axe', label: 'Greataxe', type: 'weapons', values: { damage: '5', hit: '1d20 + 30' } }, { id: 'bow', label: 'Shortbow', type: 'weapons', values: { damage: '3', hit: '1d20 - 30' } }],
   },
   damage: { apply: 'auto' },
 };
@@ -293,5 +306,81 @@ describe('a built-in game\'s sheet attack as an NPC: the target\'s scene asked t
     expect(gm.heard.find((e) => e.event === 'sheetAttackError').data.message).toBe("CAN'T ATTACK AS THAT NPC // NOT IN THE TARGET'S SCENE");
     await drain(db);
     expect(t.lines().length).toBe(n);
+  });
+});
+
+// The to-hit from the sheet (the user, 2026-12-01: "I attack as me and roll the HIT option on the sheet but it remains"): while an
+// attack waits, a gear line's HIT, one d20 and what is added, rolled for the character attacking, answers it as DICE_ROLLER's d20
+// does: HIT or MISS, said with what it was aimed at, the animation, and a HIT's damage to come.
+describe('the to-hit from the sheet', () => {
+  /** `by` attacks `targetId` as the NPC `as`, and leaves it waiting for its roll. */
+  const aim = async (t, by, targetId, as) => {
+    const before = by.heard.filter((e) => e.event === 'attackPending').length;
+    by.handlers.initiateAttack({ targetId, attackType: 'melee' });
+    await until(() => by.heard.filter((e) => e.event === 'attackPending').length > before, { label: 'the attack waiting for its roll' });
+    by.handlers.attackAs({ locationId: as });
+    await drain(db);
+  };
+  /** `by` rolls the NPC `as`'s first line's HIT from its sheet: the line that says it. */
+  const rollHit = async (t, by, as) => {
+    const n = t.lines().length;
+    by.handlers.requestSheetRoll({ gear: { line: 0, column: 'hit' }, location_id: as });
+    await until(() => t.lines().length > n && / HIT /.test(t.lines().at(-1)), { label: 'the HIT heard' });
+    return t.lines().at(-1);
+  };
+  const results = (t) => t.shared.filter((e) => e.event === 'attackResult').map((e) => e.data);
+
+  it('a HIT: said with its target, the animation drawn, and the damage after it reaching the target', async () => {
+    const t = await setUp();
+    const gm = await t.join('gm', { userName: 'gm', isAdmin: true, token: GM });
+    await aim(t, gm, t.kes, t.ogre);
+    expect(await rollHit(t, gm, t.ogre)).toMatch(/Greataxe HIT .* → KES · VS AC 0 · HIT$/);
+    await until(() => results(t).length > 0, { label: 'the attack resolved' });
+    expect(results(t).at(-1)).toMatchObject({ hit: true, targetId: t.kes, attackerPos: { x: 3, z: 4 } });
+    expect(await t.damage(gm, t.ogre)).toMatch(/Greataxe DAMAGE .* → KES · TAKES 5$/);
+    expect(await t.hp(t.kes)).toBe(15);
+  });
+
+  it('a MISS: said, the attack over, nothing waiting for the damage; a d20 after it answers nothing', async () => {
+    const t = await setUp();
+    const gm = await t.join('gm', { userName: 'gm', isAdmin: true, token: GM });
+    await aim(t, gm, t.mira, t.goblin);
+    expect(await rollHit(t, gm, t.goblin)).toMatch(/Shortbow HIT .* → MIRA · VS AC 0 · MISS$/);
+    await until(() => results(t).length > 0, { label: 'the attack resolved' });
+    expect(results(t).at(-1)).toMatchObject({ hit: false, targetId: t.mira });
+    expect(await t.damage(gm, t.goblin)).not.toMatch(/→/);
+    expect(await t.hp(t.mira)).toBe(20);
+    const n = t.lines().length;
+    gm.handlers.requestDiceRoll({ userName: 'gm', diceCounts: { 20: 1 }, modifiers: [], color: '#0f0' });
+    await until(() => t.lines().length > n, { label: 'the d20' });
+    expect(t.lines().at(-1)).not.toMatch(/→/);
+    expect(results(t)).toHaveLength(1);
+  });
+
+  it('another character\'s HIT, or the attacker\'s DAMAGE, answers nothing: the attack still waits for its own to-hit', async () => {
+    const t = await setUp();
+    const gm = await t.join('gm', { userName: 'gm', isAdmin: true, token: GM });
+    await aim(t, gm, t.kes, t.ogre);
+    // The Goblin's HIT, the Ogre attacking: only rolled.
+    expect(await rollHit(t, gm, t.goblin)).not.toMatch(/→/);
+    // The Ogre's DAMAGE before any to-hit: only rolled.
+    expect(await t.damage(gm, t.ogre)).not.toMatch(/→/);
+    expect(results(t)).toHaveLength(0);
+    expect(await t.hp(t.kes)).toBe(20);
+    // Its own HIT still answers it.
+    expect(await rollHit(t, gm, t.ogre)).toMatch(/→ KES · VS AC 0 · HIT$/);
+    await until(() => results(t).length > 0, { label: 'the attack resolved' });
+  });
+
+  it('players are told HIT or MISS and the target, not what it was against', async () => {
+    const t = await setUp();
+    const gm = await t.join('gm', { userName: 'gm', isAdmin: true, token: GM });
+    const kes = await t.join('kes', 'kes');
+    await aim(t, gm, t.kes, t.ogre);
+    await rollHit(t, gm, t.ogre);
+    await until(() => kes.heard.some((e) => e.event === 'diceRollBroadcast' && / HIT /.test(e.data.historyString)), { label: 'Kes told' });
+    const theirs = kes.heard.filter((e) => e.event === 'diceRollBroadcast').at(-1).data;
+    expect(theirs.historyString).toMatch(/Greataxe HIT .* → KES · HIT$/);
+    expect(theirs.historyString).not.toMatch(/VS AC/);
   });
 });

@@ -44,7 +44,7 @@ const { setAnnouncer: setDyingAnnouncer, rollDeathSave, turnGoesBy, stabilizeTok
 const { luckRuleOf, luckOf, luckOn, withLuck, LUCK_KEY, LIMITS: LUCK_LIMITS } = require('../systemBuilder/luck');
 const { hitsOn, mayApply, shownTo, appliedWords, dismissedWords, keepHit, rowWords, onLine, waitingOnLines, waitingTokens } = require('../tokens/waitingHits');
 const { sendableGear, sendableField, targetsOf, sentWords, sendShown, keepSendable, sendsOf, claimSend, nameSend, dropSend } = require('../tokens/sendTo');
-const { attackAsProblem, characterKey, createHitsWaiting } = require('../tokens/attackAs');
+const { attackAsProblem, characterKey, createHitsWaiting, isToHit } = require('../tokens/attackAs');
 const { damageRulesOf, BUILT_IN_APPLY_SETTING } = require('../systemBuilder/damageTypes');
 const { notTakenTail } = require('../systemBuilder/damageTaken');
 const { healthView } = require('../systemBuilder/healthView');
@@ -829,6 +829,46 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       io.emit('measurementUpdated', formatMeasurementPayload(data, info ? info.userName : null, socket.id));
     });
 
+    // An attack picked on the map answered by its to-hit (6c4d2, 8b5c): a d20 in DICE_ROLLER, or a gear line's HIT from the
+    // sheet (the user, 2026-12-01). HIT or MISS against what it was aimed at; a HIT waits for its character's damage (8b5c,
+    // 8b6a), from now, in place of that character's last; a MISS lets it go. Said in the log (the user, 2026-11-25): the target
+    // and HIT or MISS, what it was against the GM's alone. Gives what each line adds.
+    const settleAttack = (attack, total) => {
+      const hit = total >= attack.ac;
+      if (hit) hitsWaiting.set(socket.id, characterKey(attack.as), { targetId: attack.targetId, until: Date.now() + HIT_WAITS_MS });
+      else hitsWaiting.letGo(socket.id, characterKey(attack.as));
+      const verdict = hit ? 'HIT' : 'MISS';
+      const aimedAt = ` → ${String(attack.targetName || 'THE TARGET').toUpperCase()}`;
+      return { hit, gmTail: `${aimedAt} · VS ${attack.defense || 'AC'} ${attack.ac} · ${verdict}`, playersTail: `${aimedAt} · ${verdict}`, board: boardOf('TO HIT', verdict) };
+    };
+    /** The attack's animation for everyone: from the attacker's token on the target's map to the target, HIT or MISS. */
+    const announceAttack = (attack, hit, total) => {
+      const info = userSockets.get(socket.id);
+      // The attacker's rhombus on the same map as the target (players get one rhombus per battle map + world).
+      const onBattleMap = attack.targetBattleMapId !== null && attack.targetBattleMapId !== undefined;
+      const attackerSql = attack.as != null ? 'SELECT x, z FROM locations WHERE id = ?' : onBattleMap
+        ? 'SELECT x, z FROM locations WHERE shape = "rhombus" AND owner = ? AND battle_map_id = ? AND floor_index = ?'
+        : 'SELECT x, z FROM locations WHERE shape = "rhombus" AND owner = ? AND battle_map_id IS NULL';
+      const attackerParams = attack.as != null ? [attack.as] : onBattleMap
+        ? [info ? info.userName : null, attack.targetBattleMapId, attack.targetFloorIndex]
+        : [info ? info.userName : null];
+      db.get(attackerSql, attackerParams, (posErr, attackerRow) => {
+        io.emit('attackResult', {
+          hit,
+          attackerId: socket.id,
+          attackerName: info ? info.userName : 'Unknown',
+          targetId: attack.targetId,
+          targetName: attack.targetName,
+          attackType: attack.attackType,
+          roll: total,
+          ac: attack.ac,
+          attackerPos: attackerRow ? { x: attackerRow.x, z: attackerRow.z } : null,
+          targetPos: { x: attack.targetX, z: attack.targetZ },
+          isBattleMap: onBattleMap,
+        });
+      });
+    };
+
     socket.on('requestDiceRoll', (data) => {
       const { userName, diceCounts, modifiers, color } = data;
       const results = {};
@@ -866,15 +906,10 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       if (modTotal !== 0) finalString += ` ${modTotal > 0 ? '+' : '-'} ${Math.abs(modTotal)}`;
       finalString += ` = ${grandTotal}]`;
 
-      const hit = !!attack && grandTotal >= attack.ac;
-      // A HIT waits for its character's damage (8b5c, 8b6a), from now, in place of that character's last; a MISS lets it go.
-      if (hit) hitsWaiting.set(socket.id, characterKey(attack.as), { targetId: attack.targetId, until: Date.now() + HIT_WAITS_MS });
-      else if (attack) hitsWaiting.letGo(socket.id, characterKey(attack.as));
-      // Said in the log (8b5c; the user, 2026-11-25): the target and HIT or MISS; what it was against the GM's alone.
-      const verdict = attack ? (hit ? 'HIT' : 'MISS') : null;
-      const aimedAt = attack ? ` → ${String(attack.targetName || 'THE TARGET').toUpperCase()}` : '';
-      const history = attack ? `${finalString}${aimedAt} · VS ${attack.defense || 'AC'} ${attack.ac} · ${verdict}` : finalString;
-      const players = attack ? { historyText: `${finalString}${aimedAt} · ${verdict}`, board: boardOf('TO HIT', verdict) } : null;
+      const settled = attack ? settleAttack(attack, grandTotal) : null;
+      const hit = !!settled && settled.hit;
+      const history = settled ? `${finalString}${settled.gmTail}` : finalString;
+      const players = settled ? { historyText: `${finalString}${settled.playersTail}`, board: settled.board } : null;
       const broadcastData = {
         userName: identity.displayName(userName), account: userName, results, modifiers, color, total: grandTotal, historyString: history,
         ...(players ? { players } : {}),
@@ -882,37 +917,10 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       db.run('INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)',
         [userName, grandTotal, JSON.stringify(results), color, history, players ? players.historyText : null], (err) => {
           if (err) console.error('Error saving dice roll:', err);
-          const board = attack ? { board: boardOf('TO HIT', verdict) } : {};
+          const board = settled ? { board: settled.board } : {};
           emitRoll(io, connections, isGmSocket, withThrow({ ...broadcastData, ...board }));
-
           // If this player had a pending attack, resolve it.
-          if (attack) {
-            const info = userSockets.get(socket.id);
-            // Look up attacker position for animation — the attacker's rhombus on the
-            // same map as the target (players get one rhombus per battle map + world).
-            const onBattleMap = attack.targetBattleMapId !== null && attack.targetBattleMapId !== undefined;
-            const attackerSql = attack.as != null ? 'SELECT x, z FROM locations WHERE id = ?' : onBattleMap
-              ? 'SELECT x, z FROM locations WHERE shape = "rhombus" AND owner = ? AND battle_map_id = ? AND floor_index = ?'
-              : 'SELECT x, z FROM locations WHERE shape = "rhombus" AND owner = ? AND battle_map_id IS NULL';
-            const attackerParams = attack.as != null ? [attack.as] : onBattleMap
-              ? [info ? info.userName : null, attack.targetBattleMapId, attack.targetFloorIndex]
-              : [info ? info.userName : null];
-            db.get(attackerSql, attackerParams, (posErr, attackerRow) => {
-              io.emit('attackResult', {
-                hit,
-                attackerId: socket.id,
-                attackerName: info ? info.userName : 'Unknown',
-                targetId: attack.targetId,
-                targetName: attack.targetName,
-                attackType: attack.attackType,
-                roll: grandTotal,
-                ac: attack.ac,
-                attackerPos: attackerRow ? { x: attackerRow.x, z: attackerRow.z } : null,
-                targetPos: { x: attack.targetX, z: attack.targetZ },
-                isBattleMap: onBattleMap,
-              });
-            });
-          }
+          if (attack) announceAttack(attack, hit, grandTotal);
         });
     });
 
@@ -1795,6 +1803,12 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             try { data = JSON.parse(row.data || '{}'); } catch { return; }
             const made = rollGear(custom0, data, gear.line, gear.column, { rng: cryptoRng, who: identity.displayName(info.userName), forName });
             if (!made.ok) return;
+            // A waiting attack's to-hit from the sheet (the user, 2026-12-01): a line's HIT, one d20 and what is added, rolled for
+            // the character attacking (their own sheet, or the NPC's they attack AS).
+            const waitingAttack = pendingAttacks.get(socket.id);
+            const aimed = waitingAttack && isToHit(made) && characterKey(waitingAttack.as) === characterKey(tokenId) ? waitingAttack : null;
+            if (aimed) pendingAttacks.delete(socket.id);
+            const settled = aimed ? settleAttack(aimed, made.value) : null;
             const color = typeof payload.color === 'string' ? payload.color : '#00ff00';
             const results = made.dice.flatMap((d) => d.rolls);
             // Who made it, by their character's name where the sheet has one (an NPC's is already its own).
@@ -1802,8 +1816,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             const from = { name: forName || own || identity.displayName(info.userName), what: made.line, user: info.userName };
             const send = (hit) => {
               // A HIT's damage (8b5c): what it did, said after the roll; the players' words where they differ.
-              const history = hit ? `${made.history} → ${hit.words}` : made.history;
-              const players = hit && hit.players ? { historyText: `${made.history} → ${hit.players}` } : null;
+              const history = settled ? `${made.history}${settled.gmTail}` : hit ? `${made.history} → ${hit.words}` : made.history;
+              const players = settled ? { historyText: `${made.history}${settled.playersTail}`, board: settled.board }
+                : hit && hit.players ? { historyText: `${made.history} → ${hit.players}` } : null;
               const broadcastData = {
                 userName: identity.displayName(info.userName),
                 account: info.userName,
@@ -1814,12 +1829,14 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 total: made.value,
                 historyString: history,
                 ...(players ? { players } : {}),
+                ...(settled ? { board: settled.board } : {}),
               };
               db.run(
                 'INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)',
                 [info.userName, made.value, JSON.stringify(results), color, history, players ? players.historyText : null],
                 function saved(err3) {
                   if (err3) console.error('Error saving gear roll:', err3);
+                  if (aimed) announceAttack(aimed, settled.hit, made.value);
                   // A hit waiting under it (8w1): the line says which roll it is, tied to the hit first so the tray's ask finds it.
                   const rollId = !err3 && hit && hit.waiting ? this.lastID : null;
                   const lined = rollId ? { ...broadcastData, rollId } : broadcastData;

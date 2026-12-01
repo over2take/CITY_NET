@@ -953,6 +953,13 @@ export function DiceMenu({ userName, token, writeToken, locations = [], socketRe
           {!hasSheetCombat(gameSystem) && isCustomSystem(gameSystem) && (
             <AttackAsPicker options={attackAs} value={attackingAs} onChange={attackAsPicked} />
           )}
+          {/* The to-hit from the sheet, said where the roll is chosen (the user, 2026-12-01: "it's not clear that you can use a hit
+              roll from the gear tab"): a weapon's HIT answers the attack as the d20 here does. */}
+          {!hasSheetCombat(gameSystem) && isCustomSystem(gameSystem) && (
+            <div data-testid="attack-hit-hint" style={{ color: 'var(--green)', opacity: 0.8, fontSize: '0.65rem', letterSpacing: '0.5px', margin: '6px 0' }}>
+              ROLL A d20 BELOW, OR A WEAPON'S HIT ON {attackingAs !== null ? 'ITS' : 'YOUR'} CHARACTER SHEET'S GEAR
+            </div>
+          )}
           {hasSheetCombat(gameSystem) && (
             <SheetAttackPanel
               system={gameSystem}

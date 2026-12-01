@@ -61,4 +61,11 @@ const createHitsWaiting = () => {
   };
 };
 
-module.exports = { NPC_SHAPES, sameScene, attackAsProblem, characterKey, createHitsWaiting };
+/**
+ * Whether a gear line's roll (systemBuilder/gearRolls.js rollGear) is a to-hit that answers a waiting attack (the user,
+ * 2026-12-01): a DICE column's roll of one d20 and what is added, as the sheet shows it +n. A DAMAGE never is.
+ */
+const isToHit = (made) => !!made && made.ok === true && made.kind === 'dice' && Array.isArray(made.dice) && made.dice.length === 1
+  && made.dice[0].sides === 20 && Array.isArray(made.dice[0].rolls) && made.dice[0].rolls.length === 1;
+
+module.exports = { NPC_SHAPES, sameScene, attackAsProblem, characterKey, createHitsWaiting, isToHit };
