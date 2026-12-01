@@ -39,11 +39,13 @@ export function SendTo({ send, targets, socketRef, open, onOpen, onClose }: {
     const full = previews[previewKey(t.id, false)];
     const shown = previews[previewKey(t.id, pick === 'half')];
     const done = !!full?.sent;
+    // The server's name for it (a player's token by its character, SAM), the list's until it answers; the account small after.
+    const name = full?.name || t.name;
     return (
       <div key={t.id} style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) auto', gap: '2px 6px', alignItems: 'center' }}>
-        <input type="checkbox" aria-label={t.name} checked={!!pick} disabled={done || busy} onChange={() => setPicks((p) => withTicked(p, t.id))} style={{ accentColor: 'var(--green)', margin: 0 }} />
-        <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{t.name}</span>
-        <span role="group" aria-label={`${t.name} full or half`} style={{ display: 'inline-flex', border: '1px solid var(--green)' }}>
+        <input type="checkbox" aria-label={name} checked={!!pick} disabled={done || busy} onChange={() => setPicks((p) => withTicked(p, t.id))} style={{ accentColor: 'var(--green)', margin: 0 }} />
+        <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{name}{t.player && <span data-testid="send-player" style={{ opacity: 0.6, fontSize: '0.85em' }}> · {t.player}</span>}</span>
+        <span role="group" aria-label={`${name} full or half`} style={{ display: 'inline-flex', border: '1px solid var(--green)' }}>
           {(['full', 'half'] as const).map((k) => (
             <button key={k} type="button" disabled={!pick || busy} aria-pressed={pick === k} onClick={() => setPicks((p) => ({ ...p, [t.id]: k }))}
               style={{ ...small, border: 0, cursor: pick ? 'pointer' : 'default', fontFamily: 'inherit', opacity: pick ? 1 : 0.4,

@@ -22,9 +22,9 @@ describe('who the picker offers', () => {
     const fight = [{ id: 'kes' }, { id: 'npc:2' }, { id: 'npc:6' }];
     expect(sendTargets(locations, { battleMapId: 5, floorIndex: 0 }, fight)).toEqual([
       { id: 2, name: 'POWDER BARREL', inFight: true },
-      { id: 3, name: 'KES', inFight: true },
+      { id: 3, name: 'KES', inFight: true, player: 'kes' },
       { id: 1, name: 'GOBLIN A', inFight: false },
-      { id: 4, name: 'ASH', inFight: false },
+      { id: 4, name: 'ASH', inFight: false, player: 'ash' },
       { id: 9, name: 'GROUND', inFight: false },
     ]);
     expect(sendTargets(locations, { battleMapId: 5, floorIndex: 1 }).map((t) => t.id)).toEqual([5]);

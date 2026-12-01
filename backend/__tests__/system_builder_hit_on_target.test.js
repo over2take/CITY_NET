@@ -168,6 +168,18 @@ describe('AUTO', () => {
     expect(t.shared.some((e) => e.event === 'sheetUpdated' && e.data.username === 'ash')).toBe(true);
   });
 
+  it("a player's token named by its character, the sheet's name, not the token's or the account's (the user, 2026-11-30)", async () => {
+    const t = await setUp();
+    await run(db, "UPDATE locations SET name = 'cody' WHERE owner = 'ash'");
+    await run(db, "UPDATE character_sheets SET data = ? WHERE username = 'ash'", [JSON.stringify({ name: '  Sam  ', ...FIRE_RESISTED })]);
+    await t.attack(t.ash);
+    expect((await t.damage()).gm).toBe(`${ROLLED} → SAM · RESISTS FIRE: 6 → 3 · TAKES 7 OF 10`);
+    // No name on the sheet: the token's, as before.
+    await run(db, "UPDATE character_sheets SET data = ? WHERE username = 'ash'", [JSON.stringify({ name: ' ', ...FIRE_RESISTED })]);
+    await t.attack(t.ash);
+    expect((await t.damage()).gm).toMatch(/ → CODY · /);
+  });
+
   it('another health model: its own rule on the sheet as written; one that can\'t take it says why and takes nothing', async () => {
     const typed = { model: 'typed', types: [{ id: 'bashing', label: 'Bashing' }, { id: 'lethal', label: 'Lethal' }] };
     const t = await setUp({ system: SYSTEM({ core: { health: typed }, derived: [{ id: 'hurt', label: 'Hurt', formula: '@bashing + @lethal' }] }) });

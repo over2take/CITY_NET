@@ -14,7 +14,11 @@ export interface RollSend {
 }
 
 /** One the picker offers: a token, its name, whether it is in the fight running here. */
-export interface SendTarget { id: number; name: string; inFight: boolean }
+export interface SendTarget {
+  id: number; name: string; inFight: boolean;
+  /** A player's token: their account, said small after the character's name to tell two SAMs apart. */
+  player?: string;
+}
 
 /** What the server says one would take (sockets sendRollPreview), FULL or HALF, and whether it went there already. */
 export interface SendPreview { locationId: number; half: boolean; name: string; taken: number; words: string; sent: boolean }
@@ -57,6 +61,7 @@ export function sendTargets(
       id: l.id,
       name: String(l.name || (l.shape === 'rhombus' ? l.owner : '') || 'TOKEN').toUpperCase(),
       inFight: fighting.has(`npc:${l.id}`) || (l.shape === 'rhombus' && !!l.owner && fighting.has(String(l.owner))),
+      ...(l.shape === 'rhombus' && l.owner ? { player: String(l.owner) } : {}),
     }));
   return [...all.filter((t) => t.inFight), ...all.filter((t) => !t.inFight)];
 }
