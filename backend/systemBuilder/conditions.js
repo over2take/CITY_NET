@@ -10,6 +10,12 @@
 //                  description: 'Chrome misfiring.' },          // one of the system's own
 //     hacked: { name: 'Hacked', drawn: ['0000', ...] },           // a picture from the 16 x 16 pad (drawings.js)
 //     petrified: { resistances: [{ kind: 'resist', type: 'all' }] }, // while it is on (8b3a, resistances.js)
+//     exhaustion: { name: 'Exhaustion', ends: 'number',               // A NUMBER (8d1a): ends when its number reaches 0
+//                   number: { start: 1, most: 6, again: 'adds',      //   put on at, the most, getting it again adds or 'higher'
+//                             at_most: { condition: 'dead' },          //   at the most: another condition put on, or { words }
+//                             rest: { at: ['long_rest'], by: 1 },      //   lowered by a rest the GM calls, by so much
+//                             turn: { by: 1 },                         //   lowered at the end of the bearer's turn, by so much
+//                             steps: ['Disadvantage on checks.', ...] } }, // what each number means, 1 first
 //   }
 //
 // Every system starts with the standard set below; a definition stores only what it changes, as
@@ -48,7 +54,7 @@
 const { isDrawn, DRAWN_PROBLEM } = require('./drawings');
 
 const NAME = /^[a-z][a-z0-9_]{0,39}$/;
-const LIMITS = { conditions: 60, name: 30, short: 8, description: 300, rounds: 99, modifiers: 10, amount: 99, number: 9999, times: 100, formula: 200, eachTurn: 3, endsOn: 9999 };
+const LIMITS = { numberMost: 99, conditions: 60, name: 30, short: 8, description: 300, rounds: 99, modifiers: 10, amount: 99, number: 9999, times: 100, formula: 200, eachTurn: 3, endsOn: 9999 };
 
 /** The icons drawn for CITY_NET (frontend/src/sheets/conditionIcons.ts holds the drawings). */
 const ICONS = [
@@ -61,7 +67,7 @@ const UPLOADED_ICON = /^\/uploads\/condition_icons\/[0-9a-f]{64}\.(png|webp|svg)
 const isIcon = (icon) => typeof icon === 'string' && (ICONS.includes(icon) || UPLOADED_ICON.test(icon));
 
 /** How a condition ends: when someone takes it off, after a number of rounds, at a rest, or at the end of its next turn (8a9a). */
-const ENDS = ['removed', 'rounds', 'rest', 'next_turn'];
+const ENDS = ['removed', 'rounds', 'rest', 'next_turn', 'number'];
 /** EACH TURN (8a9a): when it fires, what it does, and who rolls it. */
 const WHENS = ['turn_start', 'turn_end', 'round_start', 'round_end'];
 const DOES = ['damage', 'heal', 'roll_to_end', 'just_roll'];
@@ -87,8 +93,12 @@ const STANDARD = [
 const STANDARD_IDS = new Set(STANDARD.map((c) => c.id));
 
 // only_with, the house rule a condition waits on, is houseRules.js's to check.
-const STANDARD_KEYS = new Set(['on', 'name', 'short', 'icon', 'drawn', 'description', 'ends', 'rounds', 'at', 'modifiers', 'only_with', 'applied', 'each_turn', 'resistances']);
-const OWN_KEYS = new Set(['name', 'short', 'icon', 'drawn', 'description', 'ends', 'rounds', 'at', 'modifiers', 'only_with', 'applied', 'each_turn', 'resistances']);
+const STANDARD_KEYS = new Set(['number', 'on', 'name', 'short', 'icon', 'drawn', 'description', 'ends', 'rounds', 'at', 'modifiers', 'only_with', 'applied', 'each_turn', 'resistances']);
+const OWN_KEYS = new Set(['number', 'name', 'short', 'icon', 'drawn', 'description', 'ends', 'rounds', 'at', 'modifiers', 'only_with', 'applied', 'each_turn', 'resistances']);
+/** A condition's NUMBER (8d1a; approved mockup docs/mockups/condition-number.html, every recommended answer, 2026-11-27). */
+const NUMBER_KEYS = new Set(['start', 'most', 'again', 'at_most', 'rest', 'turn', 'steps']);
+/** Getting it again: ADDS ITS NUMBER (Exhaustion) or KEEPS THE HIGHER (Frightened). */
+const AGAIN = ['adds', 'higher'];
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
@@ -168,6 +178,54 @@ const checkEachTurn = (list, where, problems, readRoll) => {
  * modifier may name: the system's stats and formulas; `rests` the ids a condition may end at; `parse` reads a modifier's
  * formula (8a5e1), none checking only that it is text.
  */
+const wholeIn = (n, low, high) => Number.isInteger(n) && n >= low && n <= high;
+
+/**
+ * A condition's NUMBER's problems (8d1a): PUT ON AT and THE MOST whole numbers, the first no more than the second; GETTING IT
+ * AGAIN adds or keeps the higher; AT THE MOST another of the system's conditions (never itself) or words; LOWERED BY rests of the
+ * system's and the end of the bearer's turn, each by a whole number; words AT EACH NUMBER, no more of them than THE MOST. A
+ * number's condition ends WHEN ITS NUMBER REACHES 0 (answer 2 A), so it says ends: 'number'.
+ */
+const checkNumber = (n, where, problems, { rests, conditionIds, self, ends }) => {
+  if (!isPlainObject(n)) { problems.push({ where, message: 'Must say how its number works' }); return; }
+  for (const key of Object.keys(n)) if (!NUMBER_KEYS.has(key)) problems.push({ where: `${where}, ${key}`, message: 'Not part of a number' });
+  if (ends !== 'number') problems.push({ where, message: 'A condition with a number ends when its number reaches 0 (ends: number)' });
+  const most = wholeIn(n.most, 1, LIMITS.numberMost) ? n.most : null;
+  if (most === null) problems.push({ where: `${where}, most`, message: `The most: a whole number from 1 to ${LIMITS.numberMost}` });
+  if (n.start !== undefined && !wholeIn(n.start, 1, most ?? LIMITS.numberMost)) problems.push({ where: `${where}, start`, message: 'Put on at: a whole number from 1 to the most' });
+  if (n.again !== undefined && !AGAIN.includes(n.again)) problems.push({ where: `${where}, again`, message: 'Getting it again adds its number or keeps the higher' });
+  if (n.at_most !== undefined) {
+    const a = n.at_most;
+    const okCondition = isPlainObject(a) && Object.keys(a).length === 1 && typeof a.condition === 'string';
+    const okWords = isPlainObject(a) && Object.keys(a).length === 1 && typeof a.words === 'string' && a.words.trim().length > 0 && a.words.length <= LIMITS.description;
+    if (!okCondition && !okWords) problems.push({ where: `${where}, at_most`, message: `At the most: another condition put on, or words of up to ${LIMITS.description} characters` });
+    else if (okCondition && (a.condition === self || !conditionIds.has(a.condition))) {
+      problems.push({ where: `${where}, at_most`, message: a.condition === self ? 'Another condition, not itself' : 'Not one of this system\'s conditions' });
+    }
+  }
+  if (n.rest !== undefined) {
+    const r = n.rest;
+    if (!isPlainObject(r) || !Array.isArray(r.at) || !r.at.length) problems.push({ where: `${where}, rest`, message: 'Name the rests that lower it' });
+    else {
+      r.at.forEach((rest, i) => { if (!rests.has(rest)) problems.push({ where: `${where}, rest ${i + 1}`, message: 'Not one of this system\'s rests' }); });
+      if (!wholeIn(r.by, 1, most ?? LIMITS.numberMost)) problems.push({ where: `${where}, rest, by`, message: 'Lowered by: a whole number from 1 to the most' });
+      for (const key of Object.keys(r)) if (key !== 'at' && key !== 'by') problems.push({ where: `${where}, rest, ${key}`, message: 'Not part of a rest that lowers it' });
+    }
+  }
+  if (n.turn !== undefined) {
+    if (!isPlainObject(n.turn) || Object.keys(n.turn).some((k) => k !== 'by') || !wholeIn(n.turn.by, 1, most ?? LIMITS.numberMost)) {
+      problems.push({ where: `${where}, turn`, message: 'Lowered at the end of the bearer\'s turn by a whole number from 1 to the most' });
+    }
+  }
+  if (n.steps !== undefined) {
+    if (!Array.isArray(n.steps)) problems.push({ where: `${where}, steps`, message: 'Words at each number, a list' });
+    else {
+      if (most !== null && n.steps.length > most) problems.push({ where: `${where}, steps`, message: 'No more words than the most' });
+      n.steps.forEach((s, i) => { if (typeof s !== 'string' || s.length > LIMITS.description) problems.push({ where: `${where}, step ${i + 1}`, message: `Words of up to ${LIMITS.description} characters` }); });
+    }
+  }
+};
+
 const checkConditions = (conditions, targets, problems, rests = new Set(), parse = null, readRoll = null, checkResist = null) => {
   if (conditions === undefined) return;
   if (!isPlainObject(conditions)) { problems.push({ where: 'conditions', message: 'Must be a set of conditions' }); return; }
@@ -175,6 +233,8 @@ const checkConditions = (conditions, targets, problems, rests = new Set(), parse
   if (STANDARD.length + own.length > LIMITS.conditions) {
     problems.push({ where: 'conditions', message: `At most ${LIMITS.conditions} conditions, the ${STANDARD.length} standard ones included` });
   }
+  // The conditions a number's AT THE MOST may put on: every one the system has, the standard ones not turned off.
+  const conditionIds = new Set([...STANDARD.map((s) => s.id).filter((s) => !(isPlainObject(conditions[s]) && conditions[s].on === false)), ...own.filter((o) => NAME.test(o))]);
   for (const [id, c] of Object.entries(conditions)) {
     const where = `condition ${id}`;
     const standard = STANDARD_IDS.has(id);
@@ -191,7 +251,9 @@ const checkConditions = (conditions, targets, problems, rests = new Set(), parse
     if (c.icon !== undefined && !isIcon(c.icon)) problems.push({ where: `${where}, icon`, message: 'Must be one of the drawn icons or an uploaded one' });
     if (c.drawn !== undefined && !isDrawn(c.drawn)) problems.push({ where: `${where}, drawn`, message: DRAWN_PROBLEM });
     if (c.icon !== undefined && c.drawn !== undefined) problems.push({ where: `${where}, drawn`, message: 'An icon or a drawing, not both' });
-    if (c.ends !== undefined && !ENDS.includes(c.ends)) problems.push({ where: `${where}, ends`, message: 'Ends when removed, after rounds, at a rest, or at the end of its next turn' });
+    if (c.ends !== undefined && !ENDS.includes(c.ends)) problems.push({ where: `${where}, ends`, message: 'Ends when removed, after rounds, at a rest, at the end of its next turn, or when its number reaches 0' });
+    if (c.ends === 'number' && c.number === undefined) problems.push({ where: `${where}, number`, message: 'Ending when its number reaches 0 needs a number' });
+    if (c.number !== undefined) checkNumber(c.number, `${where}, number`, problems, { rests, conditionIds, self: id, ends: c.ends });
     if (c.ends === 'rounds') {
       if (!Number.isInteger(c.rounds) || c.rounds < 1 || c.rounds > LIMITS.rounds) {
         problems.push({ where: `${where}, rounds`, message: `A whole number from 1 to ${LIMITS.rounds}` });
@@ -232,6 +294,28 @@ const eachTurnOf = (c) => (Array.isArray(c.each_turn) ? c.each_turn : []).slice(
  */
 const onTurns = (conditions) => conditions.some((c) => c.ends === 'next_turn' || (Array.isArray(c.each_turn) && c.each_turn.length > 0));
 
+/**
+ * A condition's NUMBER as the running game reads it (8d1a), or null where it has none worth the name: THE MOST, PUT ON AT (1
+ * unsaid, never past the most), GETTING IT AGAIN (adds unsaid), and what is said of AT THE MOST, LOWERED BY and AT EACH NUMBER.
+ */
+const numberOf = (n) => {
+  if (!isPlainObject(n) || !wholeIn(n.most, 1, LIMITS.numberMost)) return null;
+  const most = n.most;
+  const a = isPlainObject(n.at_most) ? n.at_most : null;
+  const atMost = a && typeof a.condition === 'string' ? { condition: a.condition } : a && typeof a.words === 'string' && a.words.trim() ? { words: a.words.trim() } : null;
+  const rest = isPlainObject(n.rest) && Array.isArray(n.rest.at) && n.rest.at.length && wholeIn(n.rest.by, 1, most)
+    ? { at: n.rest.at.filter((r) => typeof r === 'string'), by: n.rest.by } : null;
+  return {
+    start: wholeIn(n.start, 1, most) ? n.start : 1,
+    most,
+    again: n.again === 'higher' ? 'higher' : 'adds',
+    ...(atMost ? { at_most: atMost } : {}),
+    ...(rest ? { rest } : {}),
+    ...(isPlainObject(n.turn) && wholeIn(n.turn.by, 1, most) ? { turn: { by: n.turn.by } } : {}),
+    steps: Array.isArray(n.steps) ? n.steps.slice(0, most).map((s) => (typeof s === 'string' ? s : '')) : [],
+  };
+};
+
 /** A label for a chip from a name: its first word in capitals, cut to fit. */
 const shortFrom = (name) => String(name).trim().split(/\s+/)[0].toUpperCase().slice(0, LIMITS.short);
 
@@ -255,6 +339,8 @@ const conditionsOf = (definition) => {
       ends,
       ...(ends === 'rounds' && Number.isInteger(c.rounds) ? { rounds: c.rounds } : {}),
       ...(ends === 'rest' ? { at: Array.isArray(c.at) ? c.at.filter((id) => typeof id === 'string') : [] } : {}),
+      // Its NUMBER (8d1a), whole, where it ends when that reaches 0.
+      ...(ends === 'number' && numberOf(c.number) ? { number: numberOf(c.number) } : {}),
       modifiers: Array.isArray(c.modifiers) ? c.modifiers.filter((m) => isPlainObject(m)).map((m) => ({ target: m.target, amount: m.amount, ...(WAYS.includes(m.way) && m.way !== 'add' ? { way: m.way } : {}) })) : [],
       // Its modifiers change the sheet's numbers (8a5e1), or are a reminder.
       ...(c.applied === true ? { applied: true } : {}),
@@ -278,4 +364,4 @@ const conditionsOf = (definition) => {
   return out.slice(0, LIMITS.conditions);
 };
 
-module.exports = { STANDARD, ICONS, ENDS, ALL_ROLLS, WAYS, WHENS, DOES, ROLLED_BY, LIMITS, UPLOADED_ICON, isIcon, checkConditions, conditionsOf, eachTurnOf, onTurns };
+module.exports = { STANDARD, ICONS, ENDS, ALL_ROLLS, WAYS, WHENS, DOES, ROLLED_BY, AGAIN, LIMITS, UPLOADED_ICON, isIcon, checkConditions, conditionsOf, eachTurnOf, onTurns, numberOf };
