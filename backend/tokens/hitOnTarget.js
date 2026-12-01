@@ -138,9 +138,10 @@ const hitOnTarget = (db, { system, definition, health, targetId, made, from = {}
           from_name: String(from.name || 'SOMEONE'), what: String(from.what || 'DAMAGE'),
           words: rowWords(name, said.words), players: said.players ? rowWords(name, said.players) : null,
           totals_hidden: seen.total ? 0 : 1, by_user: from.user || null,
-        }, (e) => cb(e
+        }, (e, hitId) => cb(e
           ? { targetName: name, applied: false, ...say('WOULD TAKE', [NOT_APPLIED.confirm]) }
-          : { targetName: name, applied: false, waiting: true, ...said }));
+          // Its id, for the tray's line to name it (8w1).
+          : { targetName: name, applied: false, waiting: true, hitId, ...said }));
       }
       if (rules.apply !== 'auto') return cb({ targetName: name, applied: false, ...say('WOULD TAKE', [NOT_APPLIED[rules.apply]]) });
       takeOff(db, { system, health, target, amount: taken.taken }, (done) => cb(done.ok

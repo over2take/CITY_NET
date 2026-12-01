@@ -303,6 +303,10 @@ describe('the GM\'s SEND', () => {
     const waiting = await get(db, 'SELECT * FROM waiting_hits WHERE location_id = ?', [t.ghoul]);
     expect(waiting).toMatchObject({ taken: 3, rolled: 10, from_name: 'Kes', what: 'Flame Tongue', by_user: 'kes', words: 'SAVED: HALF · RESISTS FIRE: 3 → 1 · HIDDEN FROM PLAYERS · WOULD TAKE 3 OF 10' });
     expect(t.kes.heard.some((e) => e.event === 'waitingHitsChanged' && e.data.locationId === t.ghoul)).toBe(true);
+    // Its own line says which roll it is, the hit kept with it, for the tray's APPLY (8w1).
+    const sentLine = t.gm.rolls().at(-1);
+    expect(sentLine.rollId).toBe(waiting.roll_id);
+    expect((await get(db, 'SELECT historyString FROM dice_rolls WHERE id = ?', [waiting.roll_id])).historyString).toBe(sentLine.historyString);
     expect(await t.hp(t.ghoul)).toEqual({ hp_current: 20, hp_temp: 0 });
     expect(t.emitUpdate).not.toHaveBeenCalledWith({ isRhombusOnly: true });
   });

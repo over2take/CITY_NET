@@ -221,8 +221,11 @@ describe('APPLY, DISMISS, APPLY ALL', () => {
     const t = await setUp({ system: SYSTEM({ core: { health: typed } }), ghoulSheet: null });
     await t.hitWith(1);
     const [hit] = (await t.gm.list()).hits;
+    const rollId = (await get(db, 'SELECT roll_id FROM waiting_hits WHERE id = ?', [hit.id])).roll_id;
     expect(await t.gm.act({ act: 'apply', hitId: hit.id })).toEqual({ ok: false, error: 'This token has no sheet to keep that on', done: 0 });
     expect((await t.gm.list()).hits.map((h) => h.what)).toEqual(['Club']);
+    // Kept again under the same line (8w1): the tray still offers it there.
+    expect((await new Promise((r) => t.gm.handlers.waitingOnLines({ rollIds: [rollId] }, r))).lines).toHaveLength(1);
     expect(await t.gm.act({ act: 'nothing' })).toEqual({ ok: false, error: 'Nothing to do' });
     expect(await t.gm.act({ act: 'apply' })).toEqual({ ok: false, error: 'No such hit waiting' });
     expect(await new Promise((r) => t.gm.handlers.waitingHitAct({ locationId: 9999, act: 'apply_all' }, r))).toEqual({ ok: false, error: 'No such token' });
@@ -285,5 +288,73 @@ describe('who made it', () => {
     await run(db, 'UPDATE character_sheets SET data = ? WHERE username = \'kes\'', [JSON.stringify({ name: '  ', ...LINES })]);
     await nameless.hitWith();
     expect((await nameless.gm.list()).hits[0].from).toBe('Kes');
+  });
+});
+
+// APPLY and DISMISS from the dice tray (8w1; approved mockup docs/mockups/waiting-hits-quicker.html, answer 1 A): the line a hit
+// waits under says which roll it is, the hit kept with it; the tray asks which of its lines this person may apply.
+describe('the tray\'s waiting lines (8w1)', () => {
+  const linesOf = (who, rollIds) => new Promise((resolve) => who.handlers.waitingOnLines({ rollIds }, resolve));
+  const lastBroadcast = (who) => who.heard.filter((e) => e.event === 'diceRollBroadcast').at(-1).data;
+
+  it('the damage line says its roll, the hit kept with it; the GM may apply it from there, Kes (who made it) may not', async () => {
+    const t = await setUp();
+    await t.hitWith();
+    const line = lastBroadcast(t.gm);
+    const row = await get(db, 'SELECT id FROM dice_rolls WHERE historyString = ?', [line.historyString]);
+    expect(line.rollId).toBe(row.id);
+    // Every copy of the line says it, players' too: who may apply is asked, not told.
+    expect(lastBroadcast(t.kes).rollId).toBe(row.id);
+    const hit = await get(db, 'SELECT id, roll_id FROM waiting_hits');
+    expect(hit.roll_id).toBe(row.id);
+    expect(await linesOf(t.gm, [row.id])).toEqual({ ok: true, lines: [{ rollId: row.id, hitId: hit.id, locationId: t.ghoul }] });
+    expect(await linesOf(t.kes, [row.id])).toEqual({ ok: true, lines: [] });
+  });
+
+  it('a player who controls the NPC may; once applied or dismissed the line has nothing waiting', async () => {
+    const t = await setUp({ controllers: JSON.stringify({ all: false, users: ['kes'] }) });
+    await t.hitWith();
+    const rollId = lastBroadcast(t.gm).rollId;
+    const [mine] = (await linesOf(t.kes, [rollId])).lines;
+    expect(mine).toMatchObject({ rollId, locationId: t.ghoul });
+    expect(await t.kes.act({ act: 'apply', hitId: mine.hitId })).toEqual({ ok: true, done: 1 });
+    expect(await linesOf(t.gm, [rollId])).toEqual({ ok: true, lines: [] });
+    // The APPLIED line says no roll: nothing waits under it.
+    await until(() => /APPLIED/.test(lastBroadcast(t.gm).historyString), { label: 'the APPLIED line' });
+    expect(lastBroadcast(t.gm).rollId).toBeUndefined();
+    await t.hitWith(1);
+    const second = lastBroadcast(t.gm).rollId;
+    const [hit] = (await linesOf(t.gm, [second])).lines;
+    expect(await t.gm.act({ act: 'dismiss', hitId: hit.hitId })).toEqual({ ok: true, done: 1 });
+    expect(await linesOf(t.gm, [second])).toEqual({ ok: true, lines: [] });
+  });
+
+  it('the history replayed says the roll only while a hit waits under it', async () => {
+    const t = await setUp();
+    await t.hitWith();
+    const rollId = lastBroadcast(t.gm).rollId;
+    const replay = async () => {
+      const n = t.kes.heard.filter((e) => e.event === 'diceRollHistory').length;
+      t.kes.handlers.requestDiceHistory();
+      await until(() => t.kes.heard.filter((e) => e.event === 'diceRollHistory').length > n, { label: 'the history' });
+      return t.kes.heard.filter((e) => e.event === 'diceRollHistory').at(-1).data;
+    };
+    expect((await replay()).filter((l) => l.rollId === rollId)).toHaveLength(1);
+    const [hit] = (await linesOf(t.gm, [rollId])).lines;
+    await t.gm.act({ act: 'dismiss', hitId: hit.hitId });
+    expect((await replay()).some((l) => l.rollId !== undefined)).toBe(false);
+  });
+
+  it('asked anything else: nothing, never a throw', async () => {
+    const t = await setUp();
+    await t.hitWith();
+    const rollId = lastBroadcast(t.gm).rollId;
+    expect(await linesOf(t.gm, 'all')).toEqual({ ok: true, lines: [] });
+    expect(await linesOf(t.gm, [String(rollId), -1, 1.5])).toEqual({ ok: true, lines: [] });
+    expect(await linesOf(t.gm, [9999])).toEqual({ ok: true, lines: [] });
+    expect(await new Promise((r) => t.gm.handlers.waitingOnLines(null, r))).toEqual({ ok: false, lines: [] });
+    expect(() => t.gm.handlers.waitingOnLines({ rollIds: [rollId] })).not.toThrow();
+    // Each roll once, however often named.
+    expect((await linesOf(t.gm, [rollId, rollId])).lines).toHaveLength(1);
   });
 });

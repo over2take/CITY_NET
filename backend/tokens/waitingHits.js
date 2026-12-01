@@ -18,11 +18,14 @@ const rowWords = (targetName, words) => {
   return said.split(' · ').filter((w) => w !== WAITING).join(' · ');
 };
 
-/** Keeps a hit on its target. `hit`: { location_id, system, target_name, taken, rolled, from_name, what, words, players, totals_hidden, by_user }. */
+/**
+ * Keeps a hit on its target. `hit`: { location_id, system, target_name, taken, rolled, from_name, what, words, players, totals_hidden,
+ * by_user, roll_id? }; `roll_id` the tray's line it was said on (8w1), kept again with it after an APPLY that couldn't be saved.
+ */
 const keepHit = (db, hit, cb) => db.run(
-  `INSERT INTO waiting_hits (location_id, system, target_name, taken, rolled, from_name, what, words, players, totals_hidden, by_user)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  [hit.location_id, hit.system, hit.target_name, hit.taken, hit.rolled, hit.from_name, hit.what, hit.words, hit.players ?? null, hit.totals_hidden ? 1 : 0, hit.by_user ?? null],
+  `INSERT INTO waiting_hits (location_id, system, target_name, taken, rolled, from_name, what, words, players, totals_hidden, by_user, roll_id)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  [hit.location_id, hit.system, hit.target_name, hit.taken, hit.rolled, hit.from_name, hit.what, hit.words, hit.players ?? null, hit.totals_hidden ? 1 : 0, hit.by_user ?? null, hit.roll_id ?? null],
   function kept(err) { cb(err || null, err ? null : this.lastID); },
 );
 
@@ -68,4 +71,30 @@ const appliedWords = (hit, who) => {
 /** The log's line for a DISMISS: "DISMISSED BY MIRA · Claws on MIRA". */
 const dismissedWords = (hit, who) => ({ words: `DISMISSED BY ${String(who).toUpperCase()} · ${hit.what} on ${String(hit.target_name).toUpperCase()}` });
 
-module.exports = { WAITING, rowWords, keepHit, hitsOn, mayApply, shownTo, appliedWords, dismissedWords };
+/** Ties a kept hit to the tray's line it was said on (8w1), once that line is kept. cb() always. */
+const onLine = (db, hitId, rollId, cb = () => {}) => {
+  if (!Number.isInteger(hitId) || !Number.isInteger(rollId)) return cb();
+  db.run('UPDATE waiting_hits SET roll_id = ? WHERE id = ?', [rollId, hitId], () => cb());
+};
+
+/** The most lines one ask may name (the tray shows a few dozen). */
+const MOST_LINES = 100;
+
+/**
+ * The tray's lines (8w1; approved mockup waiting-hits-quicker, answer 1 A) whose hit still waits in `system` and `caller` may
+ * apply: [{ rollId, hitId, locationId }]. `rollIds` from the asker, checked; anything else is left out.
+ */
+const waitingOnLines = (db, rollIds, system, caller, cb) => {
+  const ids = [...new Set((Array.isArray(rollIds) ? rollIds : []).filter((n) => Number.isInteger(n) && n > 0))].slice(0, MOST_LINES);
+  // None: nothing asked (an empty IN () is no SQL).
+  if (!ids.length) return cb([]);
+  db.all(
+    `SELECT w.id AS hit_id, w.roll_id, w.location_id, l.id, l.shape, l.owner, l.controllers FROM waiting_hits w JOIN locations l ON l.id = w.location_id
+     WHERE w.system = ? AND w.roll_id IN (${ids.map(() => '?').join(', ')}) ORDER BY w.id`,
+    [system, ...ids],
+    // A line has one hit under it at most (a map attack's damage, or one SEND TO target's line).
+    (err, rows) => cb((err ? [] : rows || []).filter((r) => mayApply(r, caller)).map((r) => ({ rollId: r.roll_id, hitId: r.hit_id, locationId: r.location_id }))),
+  );
+};
+
+module.exports = { WAITING, rowWords, keepHit, hitsOn, mayApply, shownTo, appliedWords, dismissedWords, onLine, waitingOnLines, MOST_LINES };
