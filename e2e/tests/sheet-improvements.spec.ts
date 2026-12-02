@@ -11,7 +11,7 @@ test('an improvement asked for at each of its levels, each its own line; one for
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
   await runningSystem(request, gm, {
-    format: 1, name: `Improvefall${again}`, core: { health: { model: 'pool' }, advancement: ['levels'] },
+    format: 1, name: `Ascendfall${again}`, core: { health: { model: 'pool' }, advancement: ['levels'] },
     stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }, { id: 'wits', label: 'Wits' }] }],
     levels: { top: 5, first: 100, ranges: [{ to: 5, x: 2 }], improvements: [
       { id: 'asi', label: 'Ability Score Improvement', increase: { points: 2, stats: 'abilities', cap: 20 } },
@@ -22,7 +22,7 @@ test('an improvement asked for at each of its levels, each its own line; one for
       { id: 'feats', one: 'Feat', many: 'Feats', picked: 'features', options: [{ id: 'tough', label: 'Tough' }, { id: 'quick', label: 'Quick' }] },
     ],
   });
-  const player = { username: `e2e_improver${again}`, password: 'e2e-player-password' };
+  const player = { username: `e2e_ascender${again}`, password: 'e2e-player-password' };
   await approvedPlayer(request, gm, player);
   const sheetOf = async () => (await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data;
 
