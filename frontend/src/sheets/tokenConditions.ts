@@ -5,6 +5,11 @@
 // (requestTokenConditions). Pure: the HEALTH folder and the stream overlay draw what this gives.
 // The server checks and stores (backend/tokens/conditions.js).
 
+/**
+ * A condition's modifier as the server sends it: a number or formula text (8a5e1), and its way, ADD where unsaid.
+ */
+export interface TokenModifier { target: string; amount: number | string; way?: 'times' | 'set' | 'most' }
+
 /** One of the running game's conditions, as the server describes it (systemBuilder/conditions.js conditionsOf). */
 export interface GameCondition {
   id: string;
@@ -16,13 +21,13 @@ export interface GameCondition {
   description: string;
   ends: 'removed' | 'rounds';
   rounds?: number;
-  modifiers: { target: string; amount: number }[];
+  modifiers: TokenModifier[];
   standard: boolean;
 }
 /** One condition on a token, as stored or sent: its id, and the rounds it has left where known. */
-export interface OnToken { id: string; left?: number; modifiers?: { target: string; amount: number }[] }
+export interface OnToken { id: string; left?: number; modifiers?: TokenModifier[] }
 /** A condition on a token, whole: what it is, with its rounds left and modifiers where this viewer may see them. */
-export interface Shown { condition: GameCondition; left?: number; modifiers: { target: string; amount: number }[] }
+export interface Shown { condition: GameCondition; left?: number; modifiers: TokenModifier[] }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -72,9 +77,20 @@ export const withTakenOff = (onToken: OnToken[], detail: OnToken[] | null | unde
 /** The game's conditions not on the token yet, to put on. */
 export const notOnYet = (onToken: OnToken[], game: GameCondition[]) => game.filter((c) => !onToken.some((t) => t.id === c.id));
 
-/** A modifier as the HEALTH folder says it: "ALL ROLLS −1", "STR +2". */
-export const modifierText = (m: { target: string; amount: number }) =>
-  `${m.target === 'all_rolls' ? 'ALL ROLLS' : m.target.replace(/_/g, ' ').toUpperCase()} ${m.amount > 0 ? '+' : '−'}${Math.abs(m.amount)}`;
+/** The builder's words for a modifier's way, said before formula text: "SPEED ADD −5 × @value". */
+const WAY_WORDS = { add: 'ADD', times: 'TIMES', set: 'SET TO', most: 'AT MOST' } as const;
+
+/**
+ * A modifier as the HEALTH folder says it, with its way as the sheet says it (choicesShown.ts conditionWords): "ALL ROLLS −1",
+ * "STR +2", "SPEED ×0.5", "SPEED to 0", "CARRY at most 40"; formula text as written, after the way's word, its * as ×.
+ */
+export const modifierText = (m: TokenModifier) => {
+  const target = m.target === 'all_rolls' ? 'ALL ROLLS' : m.target.replace(/_/g, ' ').toUpperCase();
+  if (typeof m.amount === 'string') return `${target} ${WAY_WORDS[m.way ?? 'add']} ${m.amount.trim().replace(/\s*\*\s*/g, ' × ').replace(/^-/, '−')}`;
+  const n = Math.round(m.amount * 100) / 100;
+  const how = m.way === 'times' ? `×${n}` : m.way === 'set' ? `to ${n}` : m.way === 'most' ? `at most ${n}` : `${n >= 0 ? '+' : '−'}${Math.abs(n)}`;
+  return `${target} ${how}`;
+};
 
 /** How many condition icons a token draws on the map before the rest become +N (4e2b2). */
 export const MAP_ICONS = 4;
