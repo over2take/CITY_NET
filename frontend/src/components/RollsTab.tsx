@@ -502,6 +502,12 @@ export function RollEditor({ definition, edit, roll, onRemoved, api }: Props & {
   );
 }
 
+/** A condition's − or + in TEST ROLL (8d3c): one box with its number between, dimmed at its end as well as off. */
+const stepButton = (off: boolean): React.CSSProperties => ({
+  background: 'none', border: 0, color: 'var(--warning)', fontFamily: 'monospace', fontSize: 15, lineHeight: 1, width: 24, padding: '3px 0',
+  cursor: off ? 'default' : 'pointer', opacity: off ? 0.35 : 1,
+});
+
 /**
  * TEST ROLL: the roll made by the server's engine for the sample character, for a field it is rolled
  * by, with changes picked, and under the conditions that change every roll (6b3b; the mockup's HURT).
@@ -559,9 +565,10 @@ export function TestRoll({ definition, api, roll }: { definition: Definition; ap
             return (
               <span key={c.id} style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
                 {toggle}
-                <span role="group" aria-label={`${c.short}: its number`} style={{ display: 'inline-flex', gap: 2 }}>
-                  <button type="button" className="utility-btn" style={{ ...btn, padding: '1px 8px', fontSize: 14, lineHeight: 1 }} aria-label={`Lower ${c.short}`} disabled={n <= 1} onClick={() => step(-1)}>−</button>
-                  <button type="button" className="utility-btn" style={{ ...btn, padding: '1px 8px', fontSize: 14, lineHeight: 1 }} aria-label={`Raise ${c.short}`} disabled={n >= c.number.most} onClick={() => step(1)}>+</button>
+                <span role="group" aria-label={`${c.short}: its number`} style={{ display: 'inline-flex', alignItems: 'center', border: '1px solid var(--warning)' }}>
+                  <button type="button" style={stepButton(n <= 1)} aria-label={`Lower ${c.short}`} disabled={n <= 1} onClick={() => step(-1)}>−</button>
+                  <b aria-hidden style={{ minWidth: '1.6em', textAlign: 'center', fontSize: 12, color: 'var(--warning)' }}>{n}</b>
+                  <button type="button" style={stepButton(n >= c.number.most)} aria-label={`Raise ${c.short}`} disabled={n >= c.number.most} onClick={() => step(1)}>+</button>
                 </span>
               </span>
             );
