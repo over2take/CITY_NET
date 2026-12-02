@@ -137,6 +137,9 @@ describe('levelRecord: increases', () => {
 
   it('a spread in words: a stat the increase doesn\'t name by its id; nothing on one left out', () => {
     expect(spreadWords(ASI.increase, { mgt: 2, luck: 1, wit: 0 })).toBe('+2 MIGHT, +1 LUCK');
+    // In the increase's order of its stats, whatever order they were spent in (8L3); one it doesn't name last.
+    expect(spreadWords(ASI.increase, { luck: 1, wit: 1, mgt: 1 })).toBe(spreadWords(ASI.increase, { mgt: 1, wit: 1, luck: 1 }));
+    expect(spreadWords(ASI.increase, { luck: 1, mgt: 1 })).toBe('+1 MIGHT, +1 LUCK');
   });
 });
 

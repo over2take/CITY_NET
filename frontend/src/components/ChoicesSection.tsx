@@ -4,6 +4,7 @@ import { pickLabel,
   type ChoiceListShown, type ChoicesAction, type FeatureShown, type OptionShown, type PickShown, type Worked,
 } from '../sheets/choicesShown';
 import { RecoveryDice } from './RecoveryDice';
+import { spreadWords } from '../sheets/levelRecord';
 import { GiftsHeld, GiftsOffered } from './OptionGifts';
 
 // A character sheet's CHOICES block (7a3b1; approved mockup docs/mockups/builder-choices.html,
@@ -93,6 +94,8 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', fontSize: '0.68rem' }}>
       <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
         <span>{f.label}</span>
+        {/* An improvement's time (8L3): each its own line, named by its level. */}
+        {f.improvement && f.at !== undefined && <span style={small}>· LV {f.at}</span>}
         {does.map((d) => <span key={d} style={tag('var(--cyan)')}>{d}</span>)}
         {f.uses && use && (
           <span role="group" aria-label={`${f.label} uses`} style={{ display: 'inline-flex', gap: '3px', alignItems: 'center' }}>
@@ -110,6 +113,14 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
         )}
       </div>
       {f.text && <span style={{ ...small, opacity: 0.65 }}>{f.text}</span>}
+      {/* An improvement's time (8L3; approved mockup feature-at-levels): what its points were spent on, or that they wait. */}
+      {f.improvement && f.increase && (() => {
+        const spent = (ctx.data._increases as Record<string, Record<string, unknown>> | undefined)?.[f.id];
+        const words = spent ? spreadWords(f.increase, spent) : '';
+        if (words) return <span style={{ ...small, textAlign: 'left', color: 'var(--cyan)', opacity: 1 }}>SPENT · {words}</span>;
+        if (!ctx.worked.increasesOpen.includes(f.id)) return null;
+        return <span style={{ ...small, textAlign: 'left', color: 'var(--warning)', opacity: 1 }}>{f.increase.points} {f.increase.points === 1 ? 'POINT' : 'POINTS'} TO SPEND</span>;
+      })()}
     </div>
   );
 }
@@ -221,8 +232,11 @@ function LockedPick({ list, p, ctx }: { list: ChoiceListShown; p: PickShown; ctx
 /** One pick: its name, level and DROP, its features (each with what it opens under it), and the next to come. */
 function Pick({ list, p, ctx, fixed = false }: { list: ChoiceListShown; p: PickShown; ctx: Ctx; fixed?: boolean }) {
   const locked = p.option.features.filter((f) => !p.unlocked.includes(f));
+  // Nothing under it (8L3, the user: "the feats seem to be in a big box"): no level, no features, nothing it gives, not
+  // locked. One line, its name and DROP, not a card saying nothing is unlocked.
+  const plain = p.level === null && !p.option.features.length && !p.locked && !(ctx.gifts && p.option.gives);
   return (
-    <div role="group" aria-label={p.option.label} style={card}>
+    <div role="group" aria-label={p.option.label} style={plain ? undefined : card}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center' }}>
         <span title={p.option.description} style={{ fontSize: '0.72rem', letterSpacing: '1px' }}>{p.option.label.toUpperCase()}</span>
         {p.level !== null && (
@@ -246,7 +260,7 @@ function Pick({ list, p, ctx, fixed = false }: { list: ChoiceListShown; p: PickS
         </React.Fragment>
       ))}
       {locked.flatMap((f) => listsUnder(f).map((id) => <Under key={`${f.id} ${id}`} f={f} listId={id} unlocked={false} ctx={ctx} />))}
-      {!p.unlocked.length && <span style={small}>Nothing unlocked yet.</span>}
+      {!p.unlocked.length && !plain && <span style={small}>Nothing unlocked yet.</span>}
       {p.next && <span style={{ ...small, opacity: 0.5 }}>NEXT · LV {p.next.at ?? 1}: {p.next.label}</span>}
     </div>
   );

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { canRaise, increasesSpent, insteadAsked, insteadTaken, pointsLeft, statNow, withRaised, withoutSpread, rankStepNow, raisedTo } from '../levelUpFlow';
-import { LEVEL_UP_STEP_NAMES, gmLevelingLine, healthGain, healthRolledFor, chosenTarget, levelUpSteps, levelUpTitle, newClasses, picksAsked, picksMade, picksWanted, unlockedBy, withPickToggled, type Unlocked } from '../levelUpFlow';
+import { fromWords, LEVEL_UP_STEP_NAMES, gmLevelingLine, healthGain, healthRolledFor, chosenTarget, levelUpSteps, levelUpTitle, newClasses, picksAsked, picksMade, picksWanted, unlockedBy, withPickToggled, type Unlocked } from '../levelUpFlow';
 import { WORKED_KEY } from '../choicesShown';
 import { levelUpOffer, type LevelUpOffer } from '../xpMeter';
 import type { SheetTemplate } from '../types';
@@ -489,5 +489,30 @@ describe('a ranked stat raised by an increase (7f1c2)', () => {
     expect(canRaise({ lore_rank: '0' }, SPARK, { lore: 2 }, 'lore')).toBe(true);
     expect(canRaise(data, SPARK, {}, 'might')).toBe(true);
     expect(canRaise(data, SPARK, { might: 1 }, 'might')).toBe(false);
+  });
+});
+
+describe('an improvement\'s time (8L3)', () => {
+  const IMPROVED = {
+    levels: { top: 20 },
+    choices: [
+      { id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'fighter', label: 'Fighter', features: [
+        { id: 'asi@fighter@4', label: 'ASI', at: 4, improvement: 'asi' }, { id: 'asi@fighter@8', label: 'ASI', at: 8, improvement: 'asi' },
+        { id: 'grit', label: 'Grit', at: 8 }, { id: 'feat@fighter@8', label: 'Feat', at: 8, improvement: 'feat' },
+      ] }] },
+      { id: '_improvements', one: 'Improvement', many: 'Improvements', levelled: false, picked: 'everyone', options: [{ id: '_improvements', label: 'Level', features: [
+        { id: 'talent@2', label: 'Talent', at: 2, improvement: 'talent' }, { id: 'talent@8', label: 'Talent', at: 8, improvement: 'talent' }, { id: 'talent@14', label: 'Talent', at: 14, improvement: 'talent' },
+      ] }] },
+    ],
+  } as unknown as SheetTemplate;
+  const picks = [{ list: 'classes', option: 'fighter', level: 7 }, { list: '_improvements', option: '_improvements' }];
+  it('which time of how many on what it comes from, a class\'s by its level, everyone\'s by the character\'s', () => {
+    const up = unlockedBy(IMPROVED, sheet(picks, 7), { list: 'classes', option: 'fighter', name: 'Fighter', level: 7 });
+    expect(up.map((u) => [u.id, u.time, fromWords(u)])).toEqual([
+      ['asi@fighter@8', { level: 8, n: 2, of: 2 }, 'Fighter 8 · 2 OF 2'],
+      ['grit', undefined, 'Fighter'],
+      ['feat@fighter@8', { level: 8, n: 1, of: 1 }, 'Fighter 8 · 1 OF 1'],
+      ['talent@8', { level: 8, n: 2, of: 3 }, 'Level 8 · 2 OF 3'],
+    ]);
   });
 });
