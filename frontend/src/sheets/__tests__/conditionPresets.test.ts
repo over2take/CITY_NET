@@ -45,17 +45,21 @@ describe('the presets', () => {
     const r = into(FULL, 'exhaustion_2024');
     expect(r.missing).toEqual([]);
     expect(r.patch.modifiers).toEqual([{ target: 'all_rolls', amount: '-2 * @value' }, { target: 'walk', amount: '-5 * @value' }]);
+    // Its Speed modifier made: APPLIED, so the sheet's Speed follows it.
+    expect(r.patch.applied).toBe(true);
+    expect(number(r.def, 'exhausted').applied).toBe(true);
     expect(r.patch.number).not.toHaveProperty('steps');
     expect(checkDefinition(r.def).problems).toEqual([]);
   });
 
   it('FRIGHTENED, CLUMSY, DRAINED: 1 to 4, keeping the higher; lowered at the end of the turn, by nothing, by a long rest', () => {
     const f = into(FULL, 'frightened', 'frightened');
+    // ALL ROLLS alone reaches every roll: left as it was.
     expect(f.patch).toEqual({ name: 'Frightened', short: 'FRI', ends: 'number', number: { most: 4, again: 'higher', turn: { by: 1 } }, modifiers: [{ target: 'all_rolls', amount: '-@value' }] });
     const c = into(FULL, 'clumsy', 'clumsy_x');
-    expect(c.patch).toEqual({ name: 'Clumsy', short: 'CLU', ends: 'number', number: { most: 4, again: 'higher' }, modifiers: [{ target: 'dex', amount: '-@value' }] });
+    expect(c.patch).toEqual({ name: 'Clumsy', short: 'CLU', ends: 'number', number: { most: 4, again: 'higher' }, modifiers: [{ target: 'dex', amount: '-@value' }], applied: true });
     const d = into(FULL, 'drained', 'drained_x');
-    expect(d.patch).toEqual({ name: 'Drained', short: 'DRN', ends: 'number', number: { most: 4, again: 'higher', rest: { at: ['long_rest'], by: 1 } }, modifiers: [{ target: 'hp_max', amount: '-@value * @level' }] });
+    expect(d.patch).toEqual({ name: 'Drained', short: 'DRN', ends: 'number', number: { most: 4, again: 'higher', rest: { at: ['long_rest'], by: 1 } }, modifiers: [{ target: 'hp_max', amount: '-@value * @level' }], applied: true });
     for (const r of [f, c, d]) { expect(r.missing).toEqual([]); expect(checkDefinition(r.def).problems).toEqual([]); }
   });
 
@@ -64,8 +68,10 @@ describe('the presets', () => {
     expect(e.patch.number).toMatchObject({ at_most: { words: 'Death.' } });
     expect(e.patch.modifiers).toEqual([{ target: 'all_rolls', amount: '-2 * @value' }]);
     expect(e.missing).toEqual(['SPEED −5 × @value: no Speed in this system']);
+    expect(e.patch).not.toHaveProperty('applied');
     const c = into(BARE, 'clumsy', 'clumsy_x');
     expect(c.patch).not.toHaveProperty('modifiers');
+    expect(c.patch).not.toHaveProperty('applied');
     expect(c.missing).toEqual(['DEXTERITY −@value: no Dexterity in this system']);
     expect(into(BARE, 'drained', 'drained_x').missing).toEqual(['MAX HP −@value × @level: no Max HP stat or formula in this system']);
     const noLevel = { ...FULL, stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'dex', label: 'Dexterity' }] }], derived: [{ id: 'hp_max', label: 'Max HP', formula: '10' }] } as Definition;

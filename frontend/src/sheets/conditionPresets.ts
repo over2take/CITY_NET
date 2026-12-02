@@ -3,7 +3,7 @@
 // its name and chip, its number whole, and its modifiers where it has some. Fitted to the system it goes into: a rest that lowers
 // it is the system's LONG REST (or its first rest on), AT THE MOST's DEAD is the system's own Dead (else the words "Death."), and a
 // modifier is made only where the system has what it changes (a SPEED, a DEXTERITY, a MAX HP and a LEVEL); what it can't place,
-// it says. Pure: components/ConditionNumber.tsx offers them.
+// it says. One that changes a stat or formula turns ITS MODIFIERS APPLIED (the user, 2026-12-01: the sheet's Speed follows it). Pure: components/ConditionNumber.tsx offers them.
 
 import { conditionsOf, type ConditionPatch, type Modifier, type NumberRule, ALL_ROLLS } from './conditions';
 import { restList } from './rests';
@@ -40,12 +40,8 @@ const restOf = (def: Definition): string | null => {
   return (on.find((r) => r.id === 'long_rest') ?? on[0])?.id ?? null;
 };
 
-/**
- * A preset for the condition `id` of `def`: `{ patch, missing }`. The patch ends it WHEN ITS NUMBER REACHES 0 with the preset's
- * number; it names it and its chip; and where the preset has modifiers, they take the place of the condition's own (one with
- * none, EXHAUSTION 2014, says its steps instead and leaves them).
- */
-export const presetFor = (def: Definition, id: string, preset: PresetId): Preset => {
+/** A preset's patch and what it couldn't place, before APPLIED. */
+const presetOf = (def: Definition, id: string, preset: PresetId): Preset => {
   const missing: string[] = [];
   const mods: Modifier[] = [];
   const modifier = (target: string | null, amount: string, what: string) => {
@@ -82,4 +78,16 @@ export const presetFor = (def: Definition, id: string, preset: PresetId): Preset
   modifier(maxHp && hasLevel(def) ? maxHp : null, '-@value * @level',
     maxHp ? 'MAX HP −@value × @level: no LEVEL in this system' : 'MAX HP −@value × @level: no Max HP stat or formula in this system');
   return { patch: { name: 'Drained', short: 'DRN', ends: 'number', number: { most: 4, again: 'higher', ...lowered(1) }, ...(mods.length ? { modifiers: mods } : {}) }, missing };
+};
+
+/**
+ * A preset for the condition `id` of `def`: `{ patch, missing }`. The patch ends it WHEN ITS NUMBER REACHES 0 with the preset's
+ * number; it names it and its chip; and where the preset has modifiers, they take the place of the condition's own (one with
+ * none, EXHAUSTION 2014, says its steps instead and leaves them). A modifier on a stat or formula made turns ITS MODIFIERS APPLIED,
+ * so the sheet's number follows it; ALL ROLLS alone reaches every roll either way, and leaves it as it was.
+ */
+export const presetFor = (def: Definition, id: string, preset: PresetId): Preset => {
+  const made = presetOf(def, id, preset);
+  const onStats = (made.patch.modifiers ?? []).some((m) => m.target !== ALL_ROLLS);
+  return onStats ? { ...made, patch: { ...made.patch, applied: true } } : made;
 };
