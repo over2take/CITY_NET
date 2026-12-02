@@ -69,7 +69,8 @@ function ConditionIcons({ raw, gameSystem, height, isBattleMap, waiting = false,
       occlude={!isBattleMap}
       style={{ pointerEvents: 'none', userSelect: 'none' }}
     >
-      <div data-testid="map-conditions" style={{ display: 'flex', gap: '3px', transform: isBattleMap ? 'translateY(-60px)' : undefined }}>
+      {/* A number hangs off its icon's corner (8d3a): the row spaced wider while one shows, so it never touches the next icon. */}
+      <div data-testid="map-conditions" style={{ display: 'flex', gap: icons.some((c) => c.value !== undefined) ? '8px' : '3px', transform: isBattleMap ? 'translateY(-60px)' : undefined }}>
         {waiting && (
           <button type="button" className="waiting-bang" title="A hit waits: open its HEALTH" aria-label="A hit waits: open its HEALTH"
             onClick={(e) => { e.stopPropagation(); onWaiting?.(); }}
@@ -79,12 +80,20 @@ function ConditionIcons({ raw, gameSystem, height, isBattleMap, waiting = false,
             }}>!</button>
         )}
         {icons.map((c) => (
-          <span key={c.id} title={c.name} style={{
+          <span key={c.id} title={c.value === undefined ? c.name : `${c.name} ${c.value}`} style={{
             // Half again the first size (the user, 2026-11-30: twice, then 25% less), so they read on the map.
-            width: '24px', height: '24px', display: 'grid', placeItems: 'center', boxSizing: 'border-box',
+            position: 'relative', width: '24px', height: '24px', display: 'grid', placeItems: 'center', boxSizing: 'border-box',
             border: '1px solid var(--warning)', color: 'var(--warning)', background: 'var(--black)',
           }}>
             <ConditionIcon icon={c.icon} drawn={c.drawn} size={16} title={c.name} />
+            {/* Its number (8d3a), in the corner, filled so it reads over the icon. */}
+            {c.value !== undefined && (
+              <span data-testid="map-condition-number" style={{
+                position: 'absolute', right: '-5px', bottom: '-5px', minWidth: '13px', height: '13px', padding: '0 2px', boxSizing: 'border-box',
+                display: 'grid', placeItems: 'center', background: 'var(--warning)', color: 'var(--black)', fontFamily: 'monospace',
+                fontSize: '10px', fontWeight: 'bold', lineHeight: 1, letterSpacing: 0, textIndent: 0,
+              }}>{c.value}</span>
+            )}
           </span>
         ))}
         {more > 0 && (

@@ -23,6 +23,8 @@ const GAME = conditionsOf({
   conditions: {
     poisoned: { ends: 'rounds', rounds: 3, modifiers: [{ target: 'all_rolls', amount: -1 }] },
     glitching: { name: 'Glitching', short: 'GLITCH', icon: 'signal', description: 'Chrome misfiring.' },
+    // A number (8d3a), with words at 2 and a modifier reading it.
+    exhaustion: { name: 'Exhaustion', short: 'EXH', ends: 'number', number: { most: 6, steps: ['Slow.', 'Speed halved.'] } },
   },
 });
 
@@ -99,6 +101,26 @@ describe('for whoever may change the token\'s health', () => {
     expect(section().queryByRole('group', { name: 'Glitching' })).toBeNull();
     expect(listAsked[0]).toEqual({ url: `/api/systems/conditions/${HEARTH}`, auth: 'Bearer gm-token' });
     expect(socket.asked).toEqual([{ location_id: 7 }]);
+  });
+
+  it('a number (8d3a): on its chip, opened with its name, its words at that number, and its modifiers reading it', async () => {
+    const socket = fakeSocket([{ id: 'exhaustion', value: 2, modifiers: [{ target: 'walk', label: 'Speed', amount: '-5 * @value' }] }]);
+    render(<TokenConditions location={token('[{"id":"exhaustion","value":2}]')} gameSystem={HEARTH} socket={socket} canChange authToken="gm-token" />);
+    const chip = await section().findByRole('button', { name: 'Exhaustion 2' });
+    expect(chip.textContent).toBe('EXH2');
+    expect(within(chip).getByTestId('condition-number').textContent).toBe('2');
+    await waitFor(() => expect(chip.getAttribute('title')).toBe('EXHAUSTION 2\nAt 2: Speed halved.\nSPEED ADD −5 × 2'));
+    await userEvent.click(chip);
+    expect(section().getByRole('group', { name: 'Exhaustion' }).textContent).toBe('EXHAUSTION 2At 2: Speed halved.SPEED ADD −5 × 2CLOSETAKE OFF');
+  });
+
+  it('a number for anyone else too, from the token as the map has it (8d3a)', async () => {
+    render(<TokenConditions location={token('[{"id":"exhaustion","value":1}]')} gameSystem={HEARTH} socket={fakeSocket(null, { partial: [{ id: 'exhaustion', value: 1 }] })} canChange={false} />);
+    // Drawn once the game's list is in: nothing to show this viewer before.
+    await screen.findByRole('region', { name: 'Conditions' });
+    const chip = await section().findByRole('button', { name: 'Exhaustion 1' });
+    await userEvent.click(chip);
+    expect(within(section().getByRole('group', { name: 'Exhaustion' })).getByTestId('condition-step').textContent).toBe('At 1: Slow.');
   });
 
   it('a chip opened closes with CLOSE, Escape or + CONDITION, and the list closes when one is opened (8a6d)', async () => {

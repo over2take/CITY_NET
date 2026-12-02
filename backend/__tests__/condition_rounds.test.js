@@ -160,7 +160,11 @@ describe('a token\'s conditions, asked for over the socket', () => {
   let ids;
   beforeEach(async () => {
     db = await makeTestDb();
-    const def = JSON.stringify({ format: 1, name: 'Hearth', conditions: { poisoned: { ends: 'rounds', rounds: 3, modifiers: [{ target: 'all_rolls', amount: -1 }] } } });
+    // DRAINED, with a number (8d3a), changing Might.
+    const def = JSON.stringify({ format: 1, name: 'Hearth', stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }] }], conditions: {
+      poisoned: { ends: 'rounds', rounds: 3, modifiers: [{ target: 'all_rolls', amount: -1 }] },
+      drained: { name: 'Drained', ends: 'number', number: { most: 4 }, modifiers: [{ target: 'might', amount: '-@value' }, { target: 'all_rolls', amount: -1 }] },
+    } });
     await run(db, 'INSERT INTO custom_systems (id, name, draft, published, version) VALUES (?, ?, ?, ?, 1)', [HEARTH, 'Hearth', def, def]);
     await new Promise((resolve) => runtime.load(db, resolve));
     await run(db, `INSERT INTO global_settings (key, value) VALUES ('game_system', ?)`, [HEARTH]);
@@ -190,6 +194,16 @@ describe('a token\'s conditions, asked for over the socket', () => {
     expect(await ask(ash, ids.vex)).toEqual({ location_id: ids.vex, full: false, conditions: [{ id: 'poisoned' }, { id: 'prone' }] });
     const vex = await connect('vex');
     expect(await ask(vex, ids.ganger)).toEqual({ location_id: ids.ganger, full: false, conditions: [{ id: 'poisoned' }, { id: 'prone' }] });
+  });
+
+  it('a number (8d3a): everyone told it; whoever may change it told each modifier in the game\'s words', async () => {
+    await run(db, 'UPDATE locations SET conditions = ? WHERE id = ?', [JSON.stringify([{ id: 'drained', value: 2 }, { id: 'prone' }]), ids.ganger]);
+    const gm = await connect('gm', { admin: true });
+    // Strictly: ALL ROLLS, no stat of the game's, carries no label at all.
+    expect((await ask(gm, ids.ganger)).conditions).toStrictEqual([
+      { id: 'drained', value: 2, modifiers: [{ target: 'might', amount: '-@value', label: 'Might' }, { target: 'all_rolls', amount: -1 }] }, { id: 'prone', modifiers: [] }]);
+    const ash = await connect('ash');
+    expect(await ask(ash, ids.ganger)).toEqual({ location_id: ids.ganger, full: false, conditions: [{ id: 'drained', value: 2 }, { id: 'prone' }] });
   });
 
   it('answers nothing for what isn\'t a token, or someone who never said who they are', async () => {
