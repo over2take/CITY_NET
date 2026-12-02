@@ -93,6 +93,18 @@ describe('what it says', () => {
   it('says a modifier and the rounds left as the HEALTH folder does', () => {
     expect(modifierText({ target: 'all_rolls', amount: -1 })).toBe('ALL ROLLS −1');
     expect(modifierText({ target: 'dex_mod', amount: 2 })).toBe('DEX MOD +2');
+    // Its way, as the sheet says it (pre-existing bug, found 8d1b3: SLOWED's ×0.5 read "SPEED +0.5").
+    expect(modifierText({ target: 'speed', amount: 0.5, way: 'times' })).toBe('SPEED ×0.5');
+    expect(modifierText({ target: 'speed', amount: 0, way: 'set' })).toBe('SPEED to 0');
+    expect(modifierText({ target: 'carry', amount: 40, way: 'most' })).toBe('CARRY at most 40');
+    expect(modifierText({ target: 'speed', amount: 1 / 3, way: 'times' })).toBe('SPEED ×0.33');
+    expect(modifierText({ target: 'speed', amount: 0 })).toBe('SPEED +0');
+    // Formula text as written, after the way's word (it read "SPEED −NaN").
+    expect(modifierText({ target: 'speed', amount: '-5*@value' })).toBe('SPEED ADD −5 × @value');
+    expect(modifierText({ target: 'all_rolls', amount: ' 0 - @value ' })).toBe('ALL ROLLS ADD 0 - @value');
+    expect(modifierText({ target: 'speed', amount: '0.25', way: 'times' })).toBe('SPEED TIMES 0.25');
+    expect(modifierText({ target: 'speed', amount: '@base', way: 'set' })).toBe('SPEED SET TO @base');
+    expect(modifierText({ target: 'carry', amount: '@might * 10', way: 'most' })).toBe('CARRY AT MOST @might × 10');
     expect(roundsText(1)).toBe('1 ROUND LEFT');
     expect(roundsText(3)).toBe('3 ROUNDS LEFT');
   });

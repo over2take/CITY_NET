@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A condition's changes read right in HEALTH.** A condition that multiplies, sets or caps a number now says so ("SPEED ×0.5", "SPEED to 0", "CARRY at most 40") instead of "SPEED +0.5", and one worked out from a formula shows its formula instead of "NaN".
 - **SEND TO lists only who is here, by character.** The GM's SEND TO offers a player's token only while that player is signed in, named by their character (SAM · cody, the account small after it, so two characters of one name are told apart); NPCs on the map and floor as before. With nobody to send to it says NOBODY HERE TO SEND TO.
 - **Damage names the character, not the account.** A hit or a sent roll on a player's token says the character's name from their sheet (→ SAM · TAKES 6), the token's name only where the sheet has none.
 - **Condition icons on the map read now.** The icons above a token are half again as big, and its +N (more than four on) is the same square, its number bold and centered in every theme.
