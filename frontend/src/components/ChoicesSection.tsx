@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { pickLabel,
-  workedOn, listShown, spentAfterClick, featureDoes, pickedOf, listsOnTheirOwn, underFeature, listsUnder, keptAside, rolledOf, rollOffer,
+  workedOn, listShown, onlyEarned, earnedWords, type Creation, spentAfterClick, featureDoes, pickedOf, listsOnTheirOwn, underFeature, listsUnder, keptAside, rolledOf, rollOffer,
   type ChoiceListShown, type ChoicesAction, type FeatureShown, type OptionShown, type PickShown, type Worked,
 } from '../sheets/choicesShown';
 import { RecoveryDice } from './RecoveryDice';
@@ -23,6 +23,9 @@ import { GiftsHeld, GiftsOffered } from './OptionGifts';
 // with a RESTS section has them there instead (R3b); one made before it keeps them here.
 //
 // What an option gives (7c4e, OptionGifts.tsx) shows only for NEW_CHARACTER.EXE, as only finishing there gives it.
+//
+// Only when earned (8p): a character made, in a system with its own way up, is offered no PICK A on a list of its own; the list
+// says where the next comes from (LEVEL UP, or a feature that opens one), as the server refuses it.
 
 interface Props {
   lists: ChoiceListShown[];
@@ -48,6 +51,8 @@ interface Props {
   levelsFixed?: boolean;
   /** Making a character: what each option gives shows, with its money to roll (7c4e). */
   gifts?: GiftsAt;
+  /** Where the character is with NEW CHARACTER (8p): made, a player's own picks are only earned. 'off' unsaid. */
+  creation?: Creation;
 }
 
 /** What drawing an option's gifts needs: the system, for its money's words, and asking for a roll. */
@@ -247,7 +252,7 @@ function Pick({ list, p, ctx, fixed = false }: { list: ChoiceListShown; p: PickS
   );
 }
 
-export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false }: Props) {
+export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false, creation = 'off' }: Props) {
   const worked = workedOn(data);
   // The pick the GM asked to take away, waiting for YES: "list:option".
   const [dropping, setDropping] = useState<string | null>(null);
@@ -291,9 +296,10 @@ export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm =
                 <span key={option.id} style={{ ...small, opacity: 0.45 }}>{option.label.toUpperCase()} · NEEDS {unmet}</span>
               ))}
               {!everyone && !view.picks.length && <span style={small}>No {list.one || list.many} picked yet.</span>}
-              {can && view.room && view.open.length > 0 && (
-                <Offer label={pickLabel(list.one)} list={list} open={view.open} ctx={ctx}
-                  onPick={(option) => ctx.ask({ kind: 'pick', list: list.id, option })} />
+              {can && view.room && view.open.length > 0 && (onlyEarned({ gm, levelsFixed, creation, list, worked })
+                ? <span data-testid="earned-words" style={{ ...small, color: 'var(--cyan)', opacity: 1 }}>{earnedWords(list)}</span>
+                : <Offer label={pickLabel(list.one)} list={list} open={view.open} ctx={ctx}
+                    onPick={(option) => ctx.ask({ kind: 'pick', list: list.id, option })} />
               )}
             </>}
           </section>

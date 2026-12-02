@@ -230,6 +230,23 @@ const pickShown = (list: ChoiceListShown, p: Worked['picks'][number]): PickShown
   };
 };
 
+/** Where a character is with NEW CHARACTER (8p): the system has none ('off'), it is being made ('going'), or it is made ('done'). */
+export type Creation = 'off' | 'going' | 'done';
+
+/**
+ * Whether a player's own picks in `list` are only earned now (8p; the server's picking.js notEarned, the user, 2026-12-02: "only
+ * when earned"): in a system with its own way up (`levelsFixed`), a character made picks a new class through LEVEL UP and
+ * anything else where a feature opens it; with no NEW CHARACTER, a list's first pick of its own is free. The GM picks as before.
+ */
+export const onlyEarned = ({ gm, levelsFixed, creation, list, worked }: { gm: boolean; levelsFixed: boolean; creation: Creation; list: ChoiceListShown; worked: Worked }): boolean =>
+  !gm && levelsFixed && creation !== 'going' && (creation === 'done' || worked.picks.some((p) => p.list === list.id && !p.from));
+
+/** Said in a list's place of PICK A while only earned (8p): where the next one comes from. */
+export const earnedWords = (list: ChoiceListShown): string => {
+  const one = (list.one || list.many).toUpperCase();
+  return list.levelled ? `A NEW ${one} COMES WITH LEVEL UP` : `A ${one} COMES WHEN A FEATURE OPENS ONE, OR FROM YOUR GM`;
+};
+
 export const listShown = (list: ChoiceListShown, worked: Worked): ListShown => {
   // A list's own picks: those under a feature hang there instead, and waiting ones are said apart.
   const picks = worked.picks.filter((p) => p.list === list.id && !p.from && !p.waiting)

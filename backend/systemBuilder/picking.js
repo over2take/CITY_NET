@@ -3,7 +3,8 @@
 // the server, the sheet as stored the only thing trusted.
 //
 //   pick   a player picks for their own character while the list has room and the option's
-//          requirement is met; the GM may pick past a requirement, never past the list's room, and
+//          requirement is met; once the character is made, in a system with its own way up, only what is earned (8p): under
+//          a feature that opens the list, or a new class through LEVEL UP, the GM's otherwise; the GM may pick past a requirement, never past the list's room, and
 //          on a list a player can roll on, what the GM picks is locked as a roll is.
 //          A list picked through features (7a5a) is picked under one that opens it (`from`), while
 //          that feature is unlocked and has room; a list picked both ways takes either. Nothing
@@ -34,7 +35,7 @@ const {
   PICKS_KEY, USES_KEY, ROLLED_KEY, LIMITS,
 } = require('./choices');
 const { poolsOf, RECOVERY_KEY } = require('./recovery');
-const { creatingNow, ROLLED_KEPT } = require('./creation');
+const { creatingNow, creationOf, ROLLED_KEPT } = require('./creation');
 const { advances } = require('./levels');
 const crypto = require('crypto');
 
@@ -82,12 +83,27 @@ const noRoom = (definition, held, c, from, data = null) => {
 };
 
 /**
+ * Why a player's own pick in `c` (not under a feature) isn't theirs to make, or null (8p; the user, 2026-12-02: "only when
+ * earned, some levels may not offer a feat"). In a system with its own way up, a character made picks only what is earned: a
+ * new class comes with LEVEL UP, anything else when a feature opens it, or from the GM. While being made (NEW CHARACTER) every
+ * pick is theirs; a system with no NEW CHARACTER lets a list's first pick be made, to set the character up. A system with no way
+ * up keeps picking while a list has room.
+ */
+const notEarned = (definition, sheet, held, c) => {
+  if (!advances(definition) || creatingNow(definition, sheet)) return null;
+  if (!creationOf(definition).on && !held.some((p) => p.list === c && !p.from)) return null;
+  const one = c.one || c.id;
+  return c.levelled === true ? `A new ${one} comes with LEVEL UP` : `A ${one} comes when a feature opens one, or from the GM`;
+};
+
+/**
  * One action on a sheet's picks. `action` is { kind: 'pick' | 'drop' | 'level' | 'clear', list, option, level, from },
  * { kind: 'roll', list, from, again }, or { kind: 'use', feature, spent }; `gm` says whether the GM asks;
  * `rng` rolls a roll's dice, 0 to 1 (the secure source unless one is handed in). Returns { ok: true, data } or { ok: false,
- * error } in words for the person who asked; a roll also { rolled: { list, dice, rolls, total, option } }.
+ * error } in words for the person who asked; a roll also { rolled: { list, dice, rolls, total, option } }. `levelUp` (8p): asked by
+ * LEVEL UP's FINISH, its new class and the picks its level opens earned by the level itself.
  */
-const pickAction = (definition, data, action, { gm = false, rng = cryptoRng } = {}) => {
+const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, levelUp = false } = {}) => {
   const sheet = isPlainObject(data) ? data : {};
   if (!isPlainObject(action)) return fail('Nothing to do');
 
@@ -124,6 +140,8 @@ const pickAction = (definition, data, action, { gm = false, rng = cryptoRng } = 
     const before = heldOf(definition, base);
     const room = noRoom(definition, before, c, from, base);
     if (room) return fail(room);
+    const unearned = !gm && !from && !levelUp ? notEarned(definition, base, before, c) : null;
+    if (unearned) return fail(unearned);
     if (!gm && rolledOf(base, c.id, from)) return fail(ROLLED_KEPT);
     const rolls = Array.from({ length: table.count }, () => Math.floor(rng() * table.sides) + 1);
     const total = rolls.reduce((a, b) => a + b, 0);
@@ -155,6 +173,8 @@ const pickAction = (definition, data, action, { gm = false, rng = cryptoRng } = 
     if (taken) return fail(`${name} is already picked`);
     const room = noRoom(definition, held, c, from, sheet);
     if (room) return fail(room);
+    const unearned = !gm && !from && !levelUp ? notEarned(definition, sheet, held, c) : null;
+    if (unearned) return fail(unearned);
     // Rolled only (7a5b2): a player takes what was rolled; the GM picks anything.
     const rolled = rolledOf(sheet, c.id, from);
     if (!gm && rolled && rolled.option !== option.id) return fail(ROLLED_KEPT);

@@ -33,7 +33,10 @@ test('XP reaches a level: READY blinks, the player goes up, one class of two, an
   const pick = mine.getByRole('group', { name: 'Pick a Class' });
   await pick.getByRole('button', { name: 'SOLDIER' }).click();
   await expect(mine.getByRole('group', { name: 'Soldier' }).getByText('LV 1')).toBeVisible({ timeout: 15_000 });
-  await pick.getByRole('button', { name: 'MAGE' }).click();
+  // Picks only when earned (8p): the first class was theirs, a second comes with LEVEL UP or from the GM, who gives MAGE here.
+  await expect(pick).toHaveCount(0);
+  await expect(mine.getByRole('region', { name: 'Classes' }).getByTestId('earned-words')).toHaveText('A NEW CLASS COMES WITH LEVEL UP');
+  await asGm(request, gm, 'put', `/api/sheets/user/${wren.username}`, { fields: { _choices: { classes: [{ option: 'soldier', level: 1 }, { option: 'mage', level: 1 }] } } });
   await expect(mine.getByRole('group', { name: 'Mage' }).getByText('LV 1')).toBeVisible({ timeout: 15_000 });
   const meter = mine.getByTestId('xp-meter');
   await expect(meter.getByText('0 / 300 · 300 TO LEVEL 3')).toBeVisible({ timeout: 15_000 });
