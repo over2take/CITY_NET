@@ -11,6 +11,7 @@ import { useFormulaBox } from '../hooks/useFormulaBox';
 import { itemFeatures, withNewItemFeature, withItemFeature, withoutItemFeature, LIMITS as ITEM_LIMITS, type Item } from '../sheets/items';
 import { ResistanceRows } from './ResistanceRows';
 import { IncreaseRows } from './IncreaseRows';
+import { TurnIntoImprovement } from './TurnIntoImprovement';
 
 // An option's features on the CHOICES page (7a2b2; approved mockup docs/mockups/builder-choices.html,
 // 2026-10-27): what a pick gives, grouped by the level each unlocks at in a levelled list. Each row
@@ -281,6 +282,8 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
         </>}
       </div>
       <div style={{ ...row, justifyContent: 'flex-end' }}>
+        {/* A class's INCREASE (8L4): the button shows itself only there. */}
+        {inc && <TurnIntoImprovement definition={definition} edit={edit} featureId={feature.id} name={name} />}
         {asking
           ? <span role="group" aria-label={`Delete ${name}`} style={row}>
               <span style={{ ...why, color: 'var(--danger)' }}>Delete {name}?</span>
