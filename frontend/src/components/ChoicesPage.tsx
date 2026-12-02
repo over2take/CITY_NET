@@ -16,6 +16,9 @@ import { restingOf, DIE_CHOICES } from '../sheets/recovery';
 import { moneyRows, parseKitItems } from '../sheets/newCharacter';
 import { kitItemsText } from '../sheets/newCharacterFlow';
 import { partIsOn } from '../sheets/wordsFeatures';
+import { improvementsOf, onOf, classLevels, withClassLevels } from '../sheets/improvements';
+import { levelsSet } from '../sheets/levels';
+import { LevelsAtField } from './LevelsAtField';
 
 // The builder's CHOICES page (7a2b1; approved mockup docs/mockups/builder-choices.html, 2026-10-27):
 // the lists a character picks from (classes, backgrounds, feats), named in the game's own words. The
@@ -316,6 +319,14 @@ function OptionPanel({ list, option, definition, edit, api }: Props & { list: Ch
         {list.levelled && <>
         <FieldName beside hint={HINTS['choices.die']} style={small}>HIT DIE</FieldName>
         <DiePicker die={option.die} onChange={(die) => set({ die })} />
+        {/* Each improvement ON EACH CLASS (8L2a, made on LEVELS): this class's levels for it. */}
+        {improvementsOf(definition).filter((imp) => onOf(imp) === 'class').map((imp) => (
+          <React.Fragment key={imp.id}>
+            <FieldName beside hint={HINTS['choices.impAt']} style={small}>{(imp.label.trim() || imp.id).toUpperCase()}</FieldName>
+            <LevelsAtField name={imp.label.trim() || imp.id} value={classLevels(option, imp.id)} top={levelsSet(definition).top} none
+              whose={`${option.label.trim() || option.id} `} onChange={(at) => edit(withClassLevels(definition, list.id, option.id, imp.id, at))} />
+          </React.Fragment>
+        ))}
         </>}
       </div>
       {list.levelled && <p style={{ ...why, fontSize: 11, opacity: 0.7 }}>

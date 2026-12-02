@@ -15,13 +15,15 @@ import { FieldName } from './HelpHint';
 import { WholeBox } from './WholeBox';
 import { SpendXpSection } from './SpendXpSection';
 import { ImproveByUseSection } from './ImproveByUseSection';
+import { ImprovementsSection } from './ImprovementsSection';
 
 // The builder's LEVELS page (7d1; approved mockup docs/mockups/level-up.html, 2026-11-07): how a system's
 // characters advance, the highest level, and the XP table, filled from what level 2 costs and a multiplier per
 // range of levels, with any level typed over. What it reads and writes is sheets/levels.ts, and every change
 // goes through the builder's `edit`. The meter (7d2), the window (7d3), health and increases come with their pieces.
 // SPEND XP (7f2b): its own button beside them, and what XP buys in a section of its own (SpendXpSection). IMPROVE BY USE
-// (7f3a2) the same (ImproveByUseSection).
+// (7f3a2) the same (ImproveByUseSection). IMPROVEMENTS (8L2a, ImprovementsSection) under MAX HEALTH: made once here, placed by
+// each class on CHOICES or by character level.
 
 interface Props {
   definition: Definition;
@@ -184,6 +186,7 @@ export function LevelsPage({ definition, edit, onGoTo, api }: Props) {
             : 'The number on each token, as the GM or the player sets it.'}</p>
         {health.how !== 'as_is' && !tokenHealth && <p role="note" style={note}>TOKEN HEALTH is off on SETUP, so there is no token health to set. It waits until that is on.</p>}
       </section>
+      <ImprovementsSection definition={definition} edit={edit} onGoTo={onGoTo} />
       {xp && (
         <section aria-label="The XP table" style={panel}>
           <div style={grid}>
