@@ -233,6 +233,16 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await improve.getByRole('button', { name: 'Help writing Improvement roll' }).click();
       await expect(improve.getByRole('group', { name: 'Help writing Improvement roll' })).toBeVisible();
       missed['LEVELS, improve by use'] = await faults(page);
+      // IMPROVEMENTS (8L2a): one made, POINTS OR A PICK, ONE FOR ALL, so its levels, their strip and words are there.
+      const imps = page.getByRole('region', { name: 'Improvements' });
+      await imps.getByRole('button', { name: '+ IMPROVEMENT' }).click();
+      const imp = imps.getByRole('group', { name: 'Improvement IMPROVEMENT' });
+      await imp.getByRole('button', { name: 'POINTS OR A PICK' }).click();
+      await imp.getByRole('button', { name: 'ONE FOR ALL' }).click();
+      await expect(imp.getByLabel('IMPROVEMENT: where it comes')).toBeVisible();
+      missed['LEVELS, improvements'] = await faults(page);
+      // ON EACH CLASS, for the class's row on CHOICES, swept below.
+      await imp.getByRole('button', { name: 'ON EACH CLASS' }).click();
     }
     if (p === 'NEW CHARACTER') {
       // THE STATS open, so how they are asked and the groups are there (7c3a), and a fixed array's numbers (7c3b).
@@ -393,6 +403,13 @@ test('every control in the builder takes a click, on every page', async ({ page 
   missed['STATS & RULES · GRAPH · CHOICES PANEL'] = await faults(page);
   await page.keyboard.press('Escape');
   await mapView.getByRole('button', { name: 'FORMS' }).click();
+  // A class's row for an improvement ON EACH CLASS (8L2a), made on LEVELS: its levels LISTED, their strip and words.
+  await builderPage(page, 'CHOICES');
+  await page.getByRole('list', { name: 'Lists' }).getByRole('button', { name: /LEVELLED/ }).click();
+  const levelled = page.getByRole('region', { name: 'NEW OPTION option' });
+  await levelled.getByRole('group', { name: 'IMPROVEMENT: its levels' }).getByRole('button', { name: 'LISTED' }).click();
+  await expect(levelled.getByLabel('IMPROVEMENT: where it comes')).toBeVisible();
+  missed['CHOICES · an improvement\'s levels'] = await faults(page);
   // HELP's WHO SEES THE TARGET (6c4h), opened as a GM would from the ROLLS tab: its settings,
   // ROLL AGAIN and the two trays.
   await builderPage(page, 'STATS & RULES');

@@ -31,7 +31,13 @@ const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Arra
  */
 /** What holding an option gives a new character as they finish (7c4e). */
 export interface OptionGives { items?: { name: string; qty: number }[]; money?: Record<string, { how: 'number'; amount: number } | { how: 'roll'; each: string }> }
-export interface ChoiceOption { id: string; label: string; description?: string; requires?: string; die?: number; roll?: string; gives?: OptionGives; features?: unknown[] }
+/** An improvement's levels (8L2a, improvements.ts): LISTED, or EVERY n LEVELS FROM m. */
+export type LevelsAt = number[] | { every: number; from: number };
+export interface ChoiceOption {
+  id: string; label: string; description?: string; requires?: string; die?: number; roll?: string; gives?: OptionGives; features?: unknown[];
+  /** A class's levels for each improvement ON EACH CLASS (8L2a). */
+  improvements?: Record<string, LevelsAt>;
+}
 /** How a list is picked (backend choices.js PICKED); on its own when it says nothing. */
 export type Picked = 'own' | 'features' | 'both' | 'everyone';
 /** How players pick from a list with a table (backend choices.js PLAYERS): by hand, by hand or rolled, rolled only. */
@@ -88,6 +94,9 @@ export const takenIds = (def: Definition): string[] => [
   ...(isObject(def.items) && Array.isArray((def.items as Obj).list) ? ((def.items as Obj).list as unknown[]) : []).filter(isObject)
     .flatMap((i) => [i.id, ...(Array.isArray(i.features) ? i.features : []).filter(isObject).map((f) => f.id)]).filter((id): id is string => typeof id === 'string'),
   ...[...allStats(def).map((s) => s.id), ...formulaList(def).map((f) => f.id)].filter((id) => typeof id === 'string' && id.endsWith('_level')).map((id) => id.slice(0, -'_level'.length)),
+  // Improvements' (8L2a): has(asi) reads them too.
+  ...(isObject(def.levels) && Array.isArray((def.levels as Obj).improvements) ? ((def.levels as Obj).improvements as unknown[]) : []).filter(isObject)
+    .map((i) => i.id).filter((id): id is string => typeof id === 'string'),
 ];
 
 /** The lists the GRAPH shows (7a5c): one with levels, or a feature that changes a number. The rest stay off the map. */

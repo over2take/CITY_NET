@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
-  featureList, levelOf, kindsOf, withNewFeature, withFeature, withoutFeature, modifierTargets, tokenMaxTarget, withHow, withCap, refillRests, rollChoices, choiceLists, pickedOf, unlocksByLevel, increaseGroups, increaseWords, LIMITS, NEW_INCREASE,
+  featureList, levelOf, kindsOf, withNewFeature, withFeature, withoutFeature, modifierTargets, tokenMaxTarget, withHow, withCap, refillRests, rollChoices, choiceLists, pickedOf, unlocksByLevel, increaseGroups, LIMITS, NEW_INCREASE,
   type ChoiceList, type ChoiceOption, type Feature, type FeatureKind, type FeaturePatch,
 } from '../sheets/choices';
 import { HINTS } from '../sheets/builderHelp';
@@ -10,6 +10,7 @@ import { ToggleSwitch } from './ToggleSwitch';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { itemFeatures, withNewItemFeature, withItemFeature, withoutItemFeature, LIMITS as ITEM_LIMITS, type Item } from '../sheets/items';
 import { ResistanceRows } from './ResistanceRows';
+import { IncreaseRows } from './IncreaseRows';
 
 // An option's features on the CHOICES page (7a2b2; approved mockup docs/mockups/builder-choices.html,
 // 2026-10-27): what a pick gives, grouped by the level each unlocks at in a levelled list. Each row
@@ -141,8 +142,6 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
   const id = (part: string) => `feature-${feature.id}-${part}`;
   const groups = increaseGroups(definition);
   const inc = feature.increase;
-  // Whole numbers only: a box left empty, or typed past a limit, keeps what it had or its limit.
-  const whole = (v: string) => { const n = Math.trunc(Number(v)); return v.trim() && Number.isFinite(n) ? n : null; };
   const name = feature.label.trim() || 'this feature';
   // Made whether or not it has uses (a hook can't wait behind HAS USES); shown only when it does.
   const usesBox = useFormulaBox({
@@ -190,27 +189,7 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
           {!groups.length && <span style={{ ...why, fontSize: 11 }}>No stats yet to raise: make them on STATS &amp; RULES.</span>}
         </div>
         {inc && <>
-          <FieldName beside htmlFor={id('points')} hint={HINTS['choices.increasePoints']} style={small}>POINTS</FieldName>
-          <span style={row}>
-            <input id={id('points')} type="number" min={1} max={LIMITS.increase} step={1} value={inc.points} style={{ ...input, width: 64 }}
-              onChange={(e) => { const n = whole(e.target.value); if (n !== null) set({ increase: { ...inc, points: n } }); }} />
-            <label htmlFor={id('most')} style={small}>AT MOST ON ONE</label>
-            <input id={id('most')} type="number" min={1} max={inc.points} step={1} value={inc.most ?? inc.points} style={{ ...input, width: 64 }}
-              onChange={(e) => { const n = whole(e.target.value); if (n !== null) set({ increase: { ...inc, most: n } }); }} />
-          </span>
-          <FieldName beside htmlFor={id('stats')} hint={HINTS['choices.increaseStats']} style={small}>FROM</FieldName>
-          <select id={id('stats')} value={inc.stats ?? ''} style={{ ...input, justifySelf: 'start' }}
-            onChange={(e) => set({ increase: { ...inc, stats: e.target.value } })}>
-            <option value="">ANY STAT</option>
-            {inc.stats && !groups.some((g) => g.id === inc.stats) && <option value={inc.stats}>{inc.stats}</option>}
-            {groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
-          </select>
-          <FieldName beside htmlFor={id('cap')} hint={HINTS['choices.increaseCap']} style={small}>STOPS AT</FieldName>
-          <span style={row}>
-            <input id={id('cap')} type="number" min={-LIMITS.cap} max={LIMITS.cap} step={1} value={inc.cap ?? ''} placeholder="NO LIMIT" style={{ ...input, width: 90 }}
-              onChange={(e) => { const n = whole(e.target.value); set({ increase: { ...inc, cap: n ?? undefined } }); }} />
-            <span style={{ ...why, fontSize: 11 }} aria-label="The increase in words">{increaseWords(definition, inc)}</span>
-          </span>
+          <IncreaseRows definition={definition} inc={inc} onChange={(increase) => set({ increase })} idOf={id} input={input} />
           <FieldName beside htmlFor={id('instead')} hint={HINTS['choices.increaseInstead']} style={small}>OR INSTEAD</FieldName>
           <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <select id={id('instead')} value={inc.instead ?? ''} style={{ ...input, justifySelf: 'start', alignSelf: 'start' }} onChange={(e) => set({ increase: { ...inc, instead: e.target.value } })}>
