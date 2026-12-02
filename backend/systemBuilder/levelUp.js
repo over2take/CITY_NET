@@ -262,7 +262,8 @@ const moved = (definition, data, target, by, gm) => {
   if (target.stat) return { data: { ...data, level: target.level + by } };
   const pick = { list: target.list.id, option: target.option.id };
   // Down from a class's level 1 (7d7d): the class goes, the picks under its features waiting.
-  const done = target.new ? pickAction(definition, data, { kind: 'pick', ...pick }, { gm })
+  // Earned by the level itself (8p): a new class comes this way.
+  const done = target.new ? pickAction(definition, data, { kind: 'pick', ...pick }, { gm, levelUp: true })
     : target.level + by < 1 ? pickAction(definition, data, { kind: 'drop', ...pick }, { gm: true })
       : pickAction(definition, data, { kind: 'level', ...pick, level: target.level + by }, { gm: true });
   if (!done.ok) return { error: done.error };
@@ -273,7 +274,7 @@ const moved = (definition, data, target, by, gm) => {
 const withPicksMade = (definition, data, picks, gm) => {
   let sheet = data;
   for (const p of picks) {
-    const done = pickAction(definition, sheet, { kind: 'pick', ...p }, { gm });
+    const done = pickAction(definition, sheet, { kind: 'pick', ...p }, { gm, levelUp: true });
     if (!done.ok) return { error: done.error };
     sheet = done.data;
   }

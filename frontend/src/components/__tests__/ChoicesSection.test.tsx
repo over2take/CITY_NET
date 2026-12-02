@@ -171,6 +171,64 @@ describe('the CHOICES block', () => {
   });
 });
 
+describe('only when earned (8p)', () => {
+  // Classes, a Soldier's BONUS FEAT opening one Feat at level 1, and Feats picked either way, any number.
+  const EARN = {
+    format: 1, name: 'Earned', stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'int', label: 'Intellect' }] }],
+    choices: [
+      { id: 'classes', one: 'Class', many: 'Classes', levelled: true, again: true, options: [
+        { id: 'soldier', label: 'Soldier', features: [{ id: 'bonus_feat', label: 'Bonus Feat', at: 1, choice: 'feats' }] }, { id: 'warden', label: 'Warden' }] },
+      { id: 'feats', one: 'Feat', many: 'Feats', picks: 'any', picked: 'both', options: [{ id: 'fireproof', label: 'Fireproof' }, { id: 'tough', label: 'Tough' }] },
+    ],
+  };
+  const data = { _choices: { classes: [{ option: 'soldier', level: 1 }] } };
+  const shown = backend.choicesShown(EARN, data) as ChoiceListShown[];
+  const worked = { ...data, [WORKED_KEY]: backend.workedOf(EARN, data) };
+  const block = (more: Partial<React.ComponentProps<typeof ChoicesSection>> = {}) => {
+    const ask = vi.fn();
+    render(<ChoicesSection lists={shown} data={worked} onChoices={ask} levelsFixed creation="done" {...more} />);
+    return ask;
+  };
+  const list = (name: string) => within(screen.getByRole('region', { name }));
+
+  it('a character made: no PICK A on a list of its own, the list saying where the next comes from; a feature\'s opening still offered', async () => {
+    const ask = block();
+    expect(list('Classes').queryByText('PICK A CLASS')).toBeNull();
+    expect(list('Classes').getByTestId('earned-words').textContent).toBe('A NEW CLASS COMES WITH LEVEL UP');
+    expect(list('Feats').queryByText('PICK A FEAT')).toBeNull();
+    expect(list('Feats').getByTestId('earned-words').textContent).toBe('A FEAT COMES WHEN A FEATURE OPENS ONE, OR FROM YOUR GM');
+    // Under BONUS FEAT, earned: a Feat to pick there, asked of the server with where it came from.
+    await userEvent.click(within(screen.getByRole('group', { name: 'Soldier' })).getByRole('button', { name: 'FIREPROOF' }));
+    expect(ask).toHaveBeenCalledWith({ kind: 'pick', list: 'feats', option: 'fireproof', from: 'bonus_feat' });
+  });
+
+  it('offered as before: to the GM, while being made, in a system with no way up, and a list\'s first with no NEW CHARACTER', () => {
+    for (const more of [{ gm: true }, { creation: 'going' as const }, { levelsFixed: false }]) {
+      block(more);
+      expect(list('Classes').getByText('PICK A CLASS'), JSON.stringify(more)).toBeTruthy();
+      expect(screen.queryAllByTestId('earned-words'), JSON.stringify(more)).toHaveLength(0);
+      cleanup();
+    }
+    // No NEW CHARACTER: a Class held, so the next comes with LEVEL UP; no Feat of its own yet, so the first is theirs.
+    block({ creation: 'off' });
+    expect(list('Classes').getByTestId('earned-words')).toBeTruthy();
+    expect(list('Feats').getByText('PICK A FEAT')).toBeTruthy();
+  });
+
+  it('on the sheet: made, as NEW CHARACTER finished says; while making it, offered', () => {
+    const made = { ...template, choices: shown, levels: {}, creation: {} } as unknown as SheetTemplate;
+    render(<SheetRenderer template={made} data={{ ...worked, _creating: { done: true } } as never} onFieldChange={() => {}} onChoices={vi.fn()} />);
+    expect(screen.getAllByTestId('earned-words')).toHaveLength(2);
+    cleanup();
+    render(<SheetRenderer template={made} data={{ ...worked, _creating: { step: 1 } } as never} onFieldChange={() => {}} onChoices={vi.fn()} />);
+    expect(screen.queryAllByTestId('earned-words')).toHaveLength(0);
+    cleanup();
+    // No NEW CHARACTER in the system: 'off', the Class held still earned only.
+    render(<SheetRenderer template={{ ...made, creation: undefined } as SheetTemplate} data={worked as never} onFieldChange={() => {}} onChoices={vi.fn()} />);
+    expect(screen.getAllByTestId('earned-words')).toHaveLength(1);
+  });
+});
+
 describe('the GM (7a3b2)', () => {
   it('takes a pick away, asked first; KEEP keeps it', async () => {
     const onChoices = draw({ _choices: { classes: [{ option: 'soldier', level: 2 }] } }, { gm: true });

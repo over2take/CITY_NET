@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A character's picks only when earned.** A player could pick another class or a feat on their sheet at any time, whenever a list had room. Now, once a character is made in a game that has its own way to level up, a new class comes with LEVEL UP and anything else when a feature opens it (a level that grants a feat), or from the GM. Picks while making the character, and in a game without levelling, work as before.
 - **A condition's changes read right in HEALTH.** A condition that multiplies, sets or caps a number now says so ("SPEED ×0.5", "SPEED to 0", "CARRY at most 40") instead of "SPEED +0.5", and one worked out from a formula shows its formula instead of "NaN".
 - **SEND TO lists only who is here, by character.** The GM's SEND TO offers a player's token only while that player is signed in, named by their character (SAM · cody, the account small after it, so two characters of one name are told apart); NPCs on the map and floor as before. With nobody to send to it says NOBODY HERE TO SEND TO.
 - **Damage names the character, not the account.** A hit or a sent roll on a player's token says the character's name from their sheet (→ SAM · TAKES 6), the token's name only where the sheet has none.
