@@ -139,6 +139,7 @@ const CONDITION_VALUES_KEY = '_condition_values';
 const stronger = (way, a, b) => (way === 'add' ? Math.abs(a) > Math.abs(b)
   : way === 'times' ? (a <= 0 ? Infinity : Math.abs(Math.log(a))) > (b <= 0 ? Infinity : Math.abs(Math.log(b))) : a < b);
 const { wornNamesOf, wornSumsOf, checkWornSums } = require('./wornSums');
+const { LIMITS: IMPROVEMENT_LIMITS, KEYS: IMPROVEMENT_KEYS, ONS, improvementsOf, onOf, checkAt } = require('./improvements');
 
 /** Where a sheet keeps its picks: starting with _, so no stat, formula or field can be called it. */
 const PICKS_KEY = '_choices';
@@ -182,7 +183,7 @@ const PICKED = ['own', 'features', 'both', 'everyone'];
 /** How players pick from a list with a table (7a5b): by hand only, by hand or rolled, or rolled only. */
 const PLAYERS = ['hand', 'either', 'roll'];
 const LIST_KEYS = new Set(['id', 'one', 'many', 'picks', 'levelled', 'again', 'picked', 'table', 'players', 'options']);
-const OPTION_KEYS = new Set(['id', 'label', 'description', 'requires', 'die', 'roll', 'gives', 'features']);
+const OPTION_KEYS = new Set(['id', 'label', 'description', 'requires', 'die', 'roll', 'gives', 'features', 'improvements']);
 const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'rolls', 'changes', 'choice', 'choice_count', 'increase', 'resistances']);
 const INCREASE_KEYS = new Set(['points', 'most', 'stats', 'cap', 'instead']);
 
@@ -500,6 +501,20 @@ const checkChoices = (definition, problems) => {
         if (c.levelled !== true) problems.push({ where: `${at}, die`, message: 'Only an option of a levelled list has a die' });
         else if (!Number.isInteger(o.die) || o.die < LIMITS.dieLeast || o.die > LIMITS.dieMost) problems.push({ where: `${at}, die`, message: `A die of ${LIMITS.dieLeast} to ${LIMITS.dieMost} sides` });
       }
+      // Where a class places an improvement (8L1, improvements.js): at its own levels, LISTED or EVERY n FROM m.
+      if (o.improvements !== undefined) {
+        const iw = `${at}, improvements`;
+        if (c.levelled !== true) problems.push({ where: iw, message: 'Only a class, an option of a levelled list, places improvements at its levels' });
+        else if (!isPlainObject(o.improvements)) problems.push({ where: iw, message: 'Must name improvements and their levels' });
+        else {
+          for (const [impId, impAt] of Object.entries(o.improvements)) {
+            const imp = improvementsOf(definition).find((x) => x.id === impId);
+            if (!imp) problems.push({ where: `${iw}, ${impId}`, message: 'Not one of this system\'s improvements' });
+            else if (onOf(imp) !== 'class') problems.push({ where: `${iw}, ${impId}`, message: 'ONE FOR ALL: its levels are set on LEVELS, by character level' });
+            else checkAt(impAt, `${iw}, ${impId}`, problems);
+          }
+        }
+      }
       if (o.features === undefined) return;
       if (!Array.isArray(o.features)) { problems.push({ where: `${at}, features`, message: 'Must be a list of features' }); return; }
       if (o.features.length > LIMITS.features) problems.push({ where: `${at}, features`, message: `At most ${LIMITS.features} features` });
@@ -509,6 +524,34 @@ const checkChoices = (definition, problems) => {
         checkFeature(f, fw, byLevel.has(c.id), c.id);
       });
     });
+  });
+  // Improvements (8L1, improvements.js): what each gives checked as a feature's INCREASE and OPENS A LIST, its id in the
+  // set options and features share (has(asi)), and where its levels are set.
+  const imps = isPlainObject(definition.levels) ? definition.levels.improvements : undefined;
+  if (imps !== undefined && !Array.isArray(imps)) problems.push({ where: 'levels, improvements', message: 'Must be a list of improvements' });
+  if (Array.isArray(imps) && imps.length > IMPROVEMENT_LIMITS.improvements) problems.push({ where: 'levels, improvements', message: `At most ${IMPROVEMENT_LIMITS.improvements} improvements` });
+  list(imps).slice(0, IMPROVEMENT_LIMITS.improvements).forEach((imp, i) => {
+    const where = isPlainObject(imp) && typeof imp.id === 'string' && NAME.test(imp.id) ? `levels, improvement ${imp.id}` : `levels, improvement ${i + 1}`;
+    if (!isPlainObject(imp)) { problems.push({ where, message: 'Must be an improvement' }); return; }
+    keys(imp, IMPROVEMENT_KEYS, where, 'an improvement');
+    const { on, at } = imp;
+    // Its own keys only: one not part of an improvement is said once, above.
+    const asFeature = Object.fromEntries(Object.entries(imp).filter(([k]) => IMPROVEMENT_KEYS.has(k) && k !== 'on' && k !== 'at'));
+    checkFeature(asFeature, where, false, null);
+    if (imp.increase === undefined && imp.choice === undefined) problems.push({ where, message: 'Gives points, a pick, or points or a pick' });
+    if (imp.increase !== undefined && imp.choice !== undefined) problems.push({ where, message: 'Points or a pick: a pick in place of the points is its OR INSTEAD' });
+    // A pick from a list like feats or talents, through features: a class's list has levels of its own.
+    const picked = choicesOf(definition).find((c) => c.id === imp.choice);
+    if (picked && picked.levelled === true) problems.push({ where: `${where}, choice`, message: `${String(picked.many || picked.id).toUpperCase()} has levels of its own: an improvement gives a pick from a list like feats or talents` });
+    else if (picked && !['features', 'both'].includes(pickedOf(picked))) problems.push({ where: `${where}, choice`, message: `${String(picked.many || picked.id).toUpperCase()} is picked on its own: set it to THROUGH FEATURES or BOTH` });
+    const instead = isPlainObject(imp.increase) ? choicesOf(definition).find((c) => c.id === imp.increase.instead) : null;
+    if (instead && instead.levelled === true) problems.push({ where: `${where}, increase, instead`, message: `${String(instead.many || instead.id).toUpperCase()} has levels of its own: an improvement gives a pick from a list like feats or talents` });
+    if (on !== undefined && !ONS.includes(on)) problems.push({ where: `${where}, on`, message: 'class (on each class) or all (one for all, by character level)' });
+    else if (onOf(imp) === 'all') {
+      if (at === undefined) problems.push({ where: `${where}, at`, message: 'Needs its levels: ONE FOR ALL sets them here' });
+      else checkAt(at, `${where}, at`, problems);
+      if (!levelledOf(definition).length && !targets.has('level')) problems.push({ where, message: 'There is no character level here: a list with levels, or a stat called level' });
+    } else if (at !== undefined) problems.push({ where: `${where}, at`, message: 'ON EACH CLASS: each class sets its levels' });
   });
   checkItems(definition, problems, {
     id, text, keys, named, labelMost: LIMITS.label, descriptionMost: LIMITS.description,
@@ -746,7 +789,11 @@ const unlockedOf = (picks) => picks.flatMap((p) => list(p.option.features)
 function ownedBy(picks) {
   const owned = {};
   for (const p of picks) owned[`has:${p.option.id}`] = 1;
-  for (const { feature } of unlockedOf(picks)) owned[`has:${feature.id}`] = 1;
+  for (const { feature } of unlockedOf(picks)) {
+    owned[`has:${feature.id}`] = 1;
+    // An improvement's time (8L1): has(asi) once it has come at least once.
+    if (typeof feature.improvement === 'string') owned[`has:${feature.improvement}`] = 1;
+  }
   return owned;
 }
 
@@ -754,7 +801,8 @@ function ownedBy(picks) {
 const ownableOf = (definition) => new Map([...choicesOf(definition).flatMap((c) => optionsOf(c)), ...itemsOf(definition)].flatMap((o) => [
   [o.id, o.label || o.id],
   ...list(o.features).filter((f) => isPlainObject(f) && typeof f.id === 'string').map((f) => [f.id, f.label || f.id]),
-]));
+// An improvement (8L1): has(asi) once it has come.
+]).concat(improvementsOf(definition).map((i) => [i.id, i.label || i.id])));
 
 /** The keys of a definition that hold formula text, wherever they sit. */
 const FORMULA_KEYS = new Set(['formula', 'when', 'then', 'else', 'requires', 'amount', 'count', 'add', 'against', 'plus']);
