@@ -22,7 +22,7 @@ export interface GameCondition {
   ends: 'removed' | 'rounds' | 'rest' | 'next_turn' | 'number';
   rounds?: number;
   /** Its NUMBER (8d1a), where it ends when that reaches 0: THE MOST, and words AT EACH NUMBER. */
-  number?: { most: number; steps?: string[] };
+  number?: { most: number; start?: number; steps?: string[] };
   modifiers: TokenModifier[];
   standard: boolean;
 }
@@ -66,21 +66,33 @@ export const shownConditions = (onToken: OnToken[], game: GameCondition[], detai
   });
 };
 
-/**
- * The list to send when one is put on: every condition already there with the rounds it has left
- * (so putting one on never resets another's), then the new one, starting at its own rounds.
- */
-export const withPutOn = (onToken: OnToken[], detail: OnToken[] | null | undefined, id: string): OnToken[] => {
-  const left = new Map((detail ?? onToken).map((d) => [d.id, d.left]));
-  const kept = onToken.filter((t) => t.id !== id).map((t) => (Number.isInteger(left.get(t.id)) ? { id: t.id, left: left.get(t.id) } : { id: t.id }));
-  return [...kept, { id }];
+/** Each condition on the token as it is sent back: its id, with the rounds it has left and its number (8d3b) where known. */
+const keptAs = (onToken: OnToken[], detail: OnToken[] | null | undefined) => {
+  const known = new Map((detail ?? onToken).map((d) => [d.id, d]));
+  return (t: OnToken): OnToken => {
+    const d = known.get(t.id);
+    const left = d ? d.left : t.left;
+    const value = d?.value ?? t.value;
+    return { id: t.id, ...(Number.isInteger(left) ? { left } : {}), ...(Number.isInteger(value) ? { value } : {}) };
+  };
 };
 
+/**
+ * The list to send when one is put on: every condition already there with the rounds it has left and its number
+ * (so putting one on never resets another's), then the new one, starting at its own rounds, or at `value` (8d3b: how many).
+ */
+export const withPutOn = (onToken: OnToken[], detail: OnToken[] | null | undefined, id: string, value?: number): OnToken[] => [
+  ...onToken.filter((t) => t.id !== id).map(keptAs(onToken, detail)),
+  value === undefined ? { id } : { id, value },
+];
+
+/** The list to send when one's number is changed (8d3b, − and +): 0 takes it off, as the server does. */
+export const withValue = (onToken: OnToken[], detail: OnToken[] | null | undefined, id: string, value: number): OnToken[] =>
+  onToken.map(keptAs(onToken, detail)).map((t) => (t.id === id ? { ...t, value } : t));
+
 /** The list to send when one is taken off, the rest keeping their rounds left. */
-export const withTakenOff = (onToken: OnToken[], detail: OnToken[] | null | undefined, id: string): OnToken[] => {
-  const left = new Map((detail ?? onToken).map((d) => [d.id, d.left]));
-  return onToken.filter((t) => t.id !== id).map((t) => (Number.isInteger(left.get(t.id)) ? { id: t.id, left: left.get(t.id) } : { id: t.id }));
-};
+export const withTakenOff = (onToken: OnToken[], detail: OnToken[] | null | undefined, id: string): OnToken[] =>
+  onToken.filter((t) => t.id !== id).map(keptAs(onToken, detail));
 
 /** The game's conditions not on the token yet, to put on. */
 export const notOnYet = (onToken: OnToken[], game: GameCondition[]) => game.filter((c) => !onToken.some((t) => t.id === c.id));

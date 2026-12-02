@@ -111,7 +111,59 @@ describe('for whoever may change the token\'s health', () => {
     expect(within(chip).getByTestId('condition-number').textContent).toBe('2');
     await waitFor(() => expect(chip.getAttribute('title')).toBe('EXHAUSTION 2\nAt 2: Speed halved.\nSPEED ADD −5 × 2'));
     await userEvent.click(chip);
-    expect(section().getByRole('group', { name: 'Exhaustion' }).textContent).toBe('EXHAUSTION 2At 2: Speed halved.SPEED ADD −5 × 2CLOSETAKE OFF');
+    expect(section().getByRole('group', { name: 'Exhaustion' }).textContent).toBe('EXHAUSTION 2−2+At 2: Speed halved.SPEED ADD −5 × 2CLOSETAKE OFF');
+  });
+
+  it('− and + on the opened chip (8d3b): each sends its number changed, + stopping at the most, − to 0 taking it off', async () => {
+    render(<TokenConditions location={token('[{"id":"exhaustion","value":5},{"id":"poisoned"}]')} gameSystem={HEARTH}
+      socket={fakeSocket([{ id: 'exhaustion', value: 5, modifiers: [] }, { id: 'poisoned', left: 2, modifiers: [] }])} canChange authToken="gm-token" />);
+    await userEvent.click(await section().findByRole('button', { name: 'Exhaustion 5' }));
+    const number = within(section().getByRole('group', { name: 'Exhaustion\'s number' }));
+    await waitFor(() => expect(number.getByRole('button', { name: 'Raise Exhaustion' })).toBeTruthy());
+    await userEvent.click(number.getByRole('button', { name: 'Raise Exhaustion' }));
+    expect(puts[0].body).toEqual({ conditions: [{ id: 'exhaustion', value: 6 }, { id: 'poisoned', left: 2 }] });
+    await userEvent.click(number.getByRole('button', { name: 'Lower Exhaustion' }));
+    expect(puts[1].body).toEqual({ conditions: [{ id: 'exhaustion', value: 4 }, { id: 'poisoned', left: 2 }] });
+  });
+
+  it('+ stops at the most and − at 1 sends 0; no − or + for someone who may not change it (8d3b)', async () => {
+    render(<TokenConditions location={token('[{"id":"exhaustion","value":6}]')} gameSystem={HEARTH} socket={fakeSocket([{ id: 'exhaustion', value: 6, modifiers: [] }])} canChange authToken="t" />);
+    await userEvent.click(await section().findByRole('button', { name: 'Exhaustion 6' }));
+    expect((section().getByRole('button', { name: 'Raise Exhaustion' }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    render(<TokenConditions location={token('[{"id":"exhaustion","value":1}]')} gameSystem={HEARTH} socket={fakeSocket([{ id: 'exhaustion', value: 1, modifiers: [] }])} canChange authToken="t" />);
+    await userEvent.click(await section().findByRole('button', { name: 'Exhaustion 1' }));
+    await userEvent.click(section().getByRole('button', { name: 'Lower Exhaustion' }));
+    expect(puts.at(-1)!.body).toEqual({ conditions: [{ id: 'exhaustion', value: 0 }] });
+    cleanup();
+    render(<TokenConditions location={token('[{"id":"exhaustion","value":1}]')} gameSystem={HEARTH} socket={fakeSocket(null, { partial: [{ id: 'exhaustion', value: 1 }] })} canChange={false} />);
+    await screen.findByRole('region', { name: 'Conditions' });
+    await userEvent.click(await section().findByRole('button', { name: 'Exhaustion 1' }));
+    expect(section().queryByRole('group', { name: 'Exhaustion\'s number' })).toBeNull();
+  });
+
+  it('one with a number put on asks HOW MANY first, from its PUT ON AT to the most; CANCEL puts nothing on (8d3b)', async () => {
+    render(<TokenConditions location={token('[{"id":"poisoned"}]')} gameSystem={HEARTH} socket={fakeSocket([{ id: 'poisoned', left: 2, modifiers: [] }])} canChange authToken="t" />);
+    await userEvent.click(await section().findByRole('button', { name: '+ CONDITION' }));
+    await userEvent.click(within(section().getByRole('listbox', { name: 'Put on a condition' })).getByRole('option', { name: 'EXHAUSTION' }));
+    expect(puts).toEqual([]);
+    const ask = within(section().getByRole('group', { name: 'Put on Exhaustion' }));
+    const count = within(ask.getByRole('group', { name: 'How many Exhaustion' }));
+    expect(count.getByText('1')).toBeTruthy();
+    expect((count.getByRole('button', { name: 'Lower Exhaustion' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(count.getByRole('button', { name: 'Raise Exhaustion' }));
+    await userEvent.click(count.getByRole('button', { name: 'Raise Exhaustion' }));
+    await userEvent.click(ask.getByRole('button', { name: 'PUT ON' }));
+    expect(puts.at(-1)!.body).toEqual({ conditions: [{ id: 'poisoned', left: 2 }, { id: 'exhaustion', value: 3 }] });
+    expect(section().queryByRole('group', { name: 'Put on Exhaustion' })).toBeNull();
+    // Again, cancelled: nothing more sent.
+    await userEvent.click(within(section().getByRole('listbox', { name: 'Put on a condition' })).getByRole('option', { name: 'EXHAUSTION' }));
+    await userEvent.click(section().getByRole('button', { name: 'CANCEL' }));
+    expect(puts).toHaveLength(1);
+    expect(section().getByRole('listbox', { name: 'Put on a condition' })).toBeTruthy();
+    // One without a number still goes straight on.
+    await userEvent.click(within(section().getByRole('listbox', { name: 'Put on a condition' })).getByRole('option', { name: 'GLITCHING' }));
+    expect(puts.at(-1)!.body).toEqual({ conditions: [{ id: 'poisoned', left: 2 }, { id: 'glitching' }] });
   });
 
   it('a number for anyone else too, from the token as the map has it (8d3a)', async () => {

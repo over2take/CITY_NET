@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import {
-  parseOnToken, shownConditions, withPutOn, withTakenOff, notOnYet, modifierText, roundsText, mapIcons, MAP_ICONS, chipsThatFit, type GameCondition,
+  parseOnToken, shownConditions, withPutOn, withTakenOff, withValue, notOnYet, modifierText, roundsText, mapIcons, MAP_ICONS, chipsThatFit, type GameCondition,
   withNumber, stepWords,
 } from '../tokenConditions';
 
@@ -108,6 +108,22 @@ describe('what it says', () => {
     expect(modifierText({ target: 'carry', amount: '@might * 10', way: 'most' })).toBe('CARRY AT MOST @might × 10');
     expect(roundsText(1)).toBe('1 ROUND LEFT');
     expect(roundsText(3)).toBe('3 ROUNDS LEFT');
+  });
+});
+
+describe('a condition\'s number changed (8d3b)', () => {
+  const on = [{ id: 'tired', value: 2 }, { id: 'poisoned' }];
+  it('every list sent keeps each one\'s number and rounds left; the socket\'s first, the token\'s where it has none', () => {
+    const detail = [{ id: 'tired', value: 3 }, { id: 'poisoned', left: 2 }];
+    expect(withPutOn(on, detail, 'prone')).toEqual([{ id: 'tired', value: 3 }, { id: 'poisoned', left: 2 }, { id: 'prone' }]);
+    expect(withPutOn(on, null, 'prone')).toEqual([{ id: 'tired', value: 2 }, { id: 'poisoned' }, { id: 'prone' }]);
+    expect(withTakenOff(on, detail, 'poisoned')).toEqual([{ id: 'tired', value: 3 }]);
+    expect(withTakenOff([{ id: 'tired', value: 2, left: 4 }], [], 'x')).toEqual([{ id: 'tired', left: 4, value: 2 }]);
+  });
+  it('put on at how many asked; a number changed, the others as they were; 0 sent for the server to take it off', () => {
+    expect(withPutOn(on, null, 'frightened', 3)).toEqual([{ id: 'tired', value: 2 }, { id: 'poisoned' }, { id: 'frightened', value: 3 }]);
+    expect(withValue(on, [{ id: 'poisoned', left: 2 }], 'tired', 3)).toEqual([{ id: 'tired', value: 3 }, { id: 'poisoned', left: 2 }]);
+    expect(withValue(on, null, 'tired', 0)).toEqual([{ id: 'tired', value: 0 }, { id: 'poisoned' }]);
   });
 });
 

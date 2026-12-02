@@ -16,7 +16,10 @@ const { shopsOpen } = require('../shops/availability');
 const { selectByIds, deleteByIds } = require('../bulk');
 const { canReadNpcSheets, redactLocation } = require('../sheets/npcPrivacy');
 const tokenAccess = require('../tokens/tokenAccess');
-const { checkTokenConditions, publicTokenConditions, parseTokenConditions, atMost } = require('../tokens/conditions');
+const { checkTokenConditions, publicTokenConditions, parseTokenConditions, atMost, numberWords } = require('../tokens/conditions');
+const { withThrow } = require('../utils/diceThrow');
+/** A number's change in the log (8d3b), green as the game's other quiet lines (bandConditions.js, rests.js). */
+const NUMBER_LOG_COLOR = '#00ff00';
 const { syncConditionsOnSheet } = require('../sheets/conditionsOnSheet');
 const { poolAfter } = require('../tokens/poolHealth');
 const { withMaxSet } = require('../systemBuilder/tokenMax');
@@ -922,7 +925,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
    */
   router.put('/:id/conditions', optionalAuthenticate, (req, res) => {
     const { id } = req.params;
-    db.get('SELECT shape, owner, controllers, conditions FROM locations WHERE id = ?', [id], (err, row) => {
+    db.get('SELECT name, shape, owner, controllers, conditions FROM locations WHERE id = ?', [id], (err, row) => {
       if (err) return res.status(500).json({ error: err.message });
       if (!row) return res.status(404).json({ error: 'Not found' });
       const caller = tokenAccess.callerOf(req);
@@ -945,6 +948,16 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         db.run(query[0], query[1], (err2) => {
           if (err2) return res.status(500).json({ error: err2.message });
           emitUpdate();
+          // A number changed (8d3b), said in the log for everyone, as the number shows to everyone: "MIRA · EXHAUSTION 2 → 3".
+          const said = numberWords(parseTokenConditions(row.conditions), topped.list, offered, topped.reached);
+          if (said.length) {
+            const player = row.shape === 'rhombus' && !!row.owner;
+            const who = `${String(row.name || row.owner || 'TOKEN').toUpperCase()}${player ? '' : ' (NPC)'}`;
+            const historyString = `${who} · ${said.join(', ')}`;
+            db.run('INSERT INTO dice_rolls (username, total, results, color, historyString) VALUES (?, ?, ?, ?, ?)', [player ? row.owner : who, 0, '{}', NUMBER_LOG_COLOR, historyString], () => {
+              io.emit('diceRollBroadcast', withThrow({ userName: who, account: player ? row.owner : who, results: {}, modifiers: [], color: NUMBER_LOG_COLOR, total: 0, historyString, quiet: true }));
+            });
+          }
           // A player's open sheets re-read: their vitals strip shows the token's conditions (8s3a); and one APPLIED changes
           // their numbers (8a5e1), worked out again.
           if (row.shape === 'rhombus' && row.owner) {
