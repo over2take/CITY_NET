@@ -135,6 +135,32 @@ const atMost = (before, after, offered) => {
 };
 
 /**
+ * A token's numbers changed, in the log's words (8d3b; approved mockup docs/mockups/condition-number.html): for each condition with a
+ * number that went on, moved or came off, "EXHAUSTION ON AT 2", "EXHAUSTION 2 → 3", "EXHAUSTION 2 → 0 · OFF", and where it came to
+ * its most, what AT THE MOST did (`reached`, atMost's): "· AT THE MOST: DEAD ON" or its words. Those without a number say nothing.
+ * `[]` where no number changed.
+ */
+const numberWords = (before, after, offered, reached = []) => {
+  const byId = new Map(offered.map((c) => [c.id, c]));
+  const was = new Map(before.map((x) => [x.id, x]));
+  const now = new Map(after.map((x) => [x.id, x]));
+  const valueOf = (x, c) => (Number.isInteger(x.value) ? x.value : c.number.start);
+  const words = [];
+  for (const id of [...new Set([...was.keys(), ...now.keys()])]) {
+    const c = byId.get(id);
+    if (!c || !c.number) continue;
+    const name = c.name.toUpperCase();
+    const from = was.has(id) ? valueOf(was.get(id), c) : null;
+    const to = now.has(id) ? valueOf(now.get(id), c) : null;
+    if (from === to) continue;
+    const top = reached.find((r) => r.id === id);
+    const most = top ? ` · AT THE MOST: ${top.put ? `${top.put.toUpperCase()} ON` : top.words}` : '';
+    words.push(from === null ? `${name} ON AT ${to}${most}` : to === null ? `${name} ${from} → 0 · OFF` : `${name} ${from} → ${to}${most}`);
+  }
+  return words;
+};
+
+/**
  * The conditions on a token as the game runs them (8d1b3): those of `offered` on it, whole, each with a number carrying it as
  * `value` (its PUT ON AT where kept without one), for ALL ROLLS to read as @value.
  */
@@ -234,4 +260,4 @@ const tickCombat = (db, combatants, cb = () => {}) => {
   step(0);
 };
 
-module.exports = { entryFor, putOnAgain, atMost, lowerNumbers, onTokenWhole, LIMITS, parseTokenConditions, checkTokenConditions, publicTokenConditions, tickRound, combatTokens, tickCombat };
+module.exports = { entryFor, putOnAgain, atMost, numberWords, lowerNumbers, onTokenWhole, LIMITS, parseTokenConditions, checkTokenConditions, publicTokenConditions, tickRound, combatTokens, tickCombat };

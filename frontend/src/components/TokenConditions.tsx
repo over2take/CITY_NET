@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Location } from '../types';
 import { useConditionList, useConditionDetail } from '../hooks/useConditionList';
-import { parseOnToken, shownConditions, withPutOn, withTakenOff, notOnYet, modifierText, roundsText, chipsThatFit, withNumber, stepWords } from '../sheets/tokenConditions';
+import { parseOnToken, shownConditions, withPutOn, withTakenOff, withValue, notOnYet, modifierText, roundsText, chipsThatFit, withNumber, stepWords, type GameCondition } from '../sheets/tokenConditions';
 import { ConditionIcon } from './ConditionIcon';
 
 // A token's CONDITIONS in its HEALTH folder (4e2b1; approved mockup docs/mockups/builder-conditions.html,
@@ -11,7 +11,9 @@ import { ConditionIcon } from './ConditionIcon';
 // modifiers; everyone else sees which conditions and what they mean, as with injuries.
 // The logic is sheets/tokenConditions.ts; the server checks every change (PUT /:id/conditions).
 // A condition's NUMBER (8d3a; approved mockup docs/mockups/condition-number.html): on its chip (EXH 2) for everyone, and opened,
-// its name with it, the words AT EACH NUMBER for it, and its modifiers with @value put in.
+// its name with it, the words AT EACH NUMBER for it, and its modifiers with @value put in. Whoever may change the token (8d3b):
+// − and + on the opened chip (to 0 takes it off, + stops at THE MOST), and putting one with a number on asks HOW MANY first;
+// the server says each change in the log.
 
 interface Props {
   location: Location & { conditions?: string };
@@ -51,6 +53,8 @@ export function TokenConditions({ location, gameSystem, socket, canChange, authT
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A condition with a number picked to put on (8d3b): how many, asked before it goes on.
+  const [asking, setAsking] = useState<{ condition: GameCondition; count: number } | null>(null);
   const onToken = parseOnToken(raw);
   const shown = shownConditions(onToken, game, detail);
   // The strip's row (8a6c): the chip opened under it (or "+N"'s list), and how many fit in two lines, measured.
@@ -104,7 +108,8 @@ export function TokenConditions({ location, gameSystem, socket, canChange, authT
       {offered.length === 0
         ? <span style={{ fontSize: '0.7rem', opacity: 0.6, padding: '6px' }}>Every condition is on already.</span>
         : offered.map((c) => (
-          <button key={c.id} type="button" role="option" aria-selected={false} disabled={busy} onClick={() => send(withPutOn(onToken, detail, c.id))}
+          <button key={c.id} type="button" role="option" aria-selected={false} disabled={busy}
+            onClick={() => (c.number ? setAsking({ condition: c, count: Math.min(c.number.most, c.number.start ?? 1) }) : send(withPutOn(onToken, detail, c.id)))}
             style={{
               display: 'grid', gridTemplateColumns: '16px minmax(0, 1fr)', gap: '8px', alignItems: 'center', padding: '4px 8px', textAlign: 'left',
               background: 'none', border: 0, borderBottom: '1px solid color-mix(in srgb, var(--dark-green) 60%, transparent)',
@@ -114,6 +119,27 @@ export function TokenConditions({ location, gameSystem, socket, canChange, authT
             <span>{c.name.toUpperCase()}{c.ends === 'rounds' && c.rounds ? <span style={{ opacity: 0.6 }}> · {c.rounds}R</span> : null}</span>
           </button>
         ))}
+    </div>
+  );
+  // − and + beside a number (8d3b): the chip's, or HOW MANY's.
+  const stepBtn: React.CSSProperties = { fontSize: '0.7rem', padding: '0 7px', lineHeight: 1.4 };
+  const stepper = (name: string, value: number, most: number, lowest: number, onStep: (next: number) => void, label: string) => (
+    <span role="group" aria-label={label} style={{ display: 'inline-flex', gap: '4px', alignItems: 'center' }}>
+      <button type="button" className="utility-btn" aria-label={`Lower ${name}`} disabled={busy || value <= lowest} style={stepBtn} onClick={() => onStep(value - 1)}>−</button>
+      <b style={{ minWidth: '1.4em', textAlign: 'center' }}>{value}</b>
+      <button type="button" className="utility-btn" aria-label={`Raise ${name}`} disabled={busy || value >= most} style={stepBtn} onClick={() => onStep(value + 1)}>+</button>
+    </span>
+  );
+  const howMany = asking && picking && canChange && (
+    <div role="group" aria-label={`Put on ${asking.condition.name}`} style={{ border: '1px solid var(--warning)', padding: '6px 8px', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', fontSize: '0.7rem', color: 'var(--warning)' }}>
+      <ConditionIcon icon={asking.condition.icon} drawn={asking.condition.drawn} size={15} />
+      <b>{asking.condition.name.toUpperCase()} · HOW MANY</b>
+      {stepper(asking.condition.name, asking.count, asking.condition.number!.most, 1, (count) => setAsking({ ...asking, count }), `How many ${asking.condition.name}`)}
+      <span style={{ display: 'flex', gap: '6px', marginLeft: 'auto' }}>
+        <button type="button" className="utility-btn" style={{ fontSize: '0.55rem', padding: '1px 8px' }} onClick={() => setAsking(null)}>CANCEL</button>
+        <button type="button" className="utility-btn" disabled={busy} style={{ fontSize: '0.55rem', padding: '1px 8px' }}
+          onClick={() => { const { condition, count } = asking; setAsking(null); void send(withPutOn(onToken, detail, condition.id, count)); }}>PUT ON</button>
+      </span>
     </div>
   );
   const chip: React.CSSProperties = {
@@ -151,6 +177,11 @@ export function TokenConditions({ location, gameSystem, socket, canChange, authT
           <ConditionIcon icon={open.condition.icon} drawn={open.condition.drawn} size={15} />
           <b>{withNumber(open.condition.name.toUpperCase(), open.value)}</b>
           {open.left !== undefined && <span style={{ opacity: 0.75 }}>· {roundsText(open.left)}</span>}
+          {canChange && open.value !== undefined && open.condition.number && (
+            <span style={{ marginLeft: 'auto' }}>
+              {stepper(open.condition.name, open.value, open.condition.number.most, 0, (next) => { void send(withValue(onToken, detail, open.condition.id, next)); }, `${open.condition.name}'s number`)}
+            </span>
+          )}
         </span>
         {stepWords(open) && <span data-testid="condition-step">{stepWords(open)}</span>}
         {open.condition.description && <span>{open.condition.description}</span>}
@@ -182,7 +213,7 @@ export function TokenConditions({ location, gameSystem, socket, canChange, authT
         ))}
       </div>
     ) : null;
-    const under = picker || drawer;
+    const under = howMany || picker || drawer;
     return (
       <section aria-label="Conditions" onKeyDown={closeOnEscape} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
         {shown.length > 0 && (
@@ -204,7 +235,7 @@ export function TokenConditions({ location, gameSystem, socket, canChange, authT
           {canChange && (
             // Opened and closed as the strip's REST ▾ and HP DETAILS ▾ are (the user, 2026-11-17): the same name, ▾ / ▴.
             <button type="button" aria-label="Put on a condition" aria-expanded={picking} disabled={busy}
-              title="Put on a condition" onClick={() => { setOpened(null); setPicking((p) => !p); }}
+              title="Put on a condition" onClick={() => { setOpened(null); setAsking(null); setPicking((p) => !p); }}
               style={{
                 ...chip, cursor: 'pointer', fontFamily: 'inherit', borderStyle: 'solid', borderColor: 'var(--green)',
                 background: picking ? 'var(--green)' : 'none', color: picking ? 'var(--black)' : 'var(--green)',
@@ -227,7 +258,7 @@ export function TokenConditions({ location, gameSystem, socket, canChange, authT
         <span style={small}>CONDITIONS</span>
         {canChange && (
           <button type="button" className="utility-btn" style={{ fontSize: '0.6rem', padding: '2px 8px' }} aria-expanded={picking}
-            disabled={busy} onClick={() => { setOpened(null); setPicking((p) => !p); }}>
+            disabled={busy} onClick={() => { setOpened(null); setAsking(null); setPicking((p) => !p); }}>
             {picking ? 'DONE' : '+ CONDITION'}
           </button>
         )}
@@ -235,7 +266,7 @@ export function TokenConditions({ location, gameSystem, socket, canChange, authT
       {shown.length === 0
         ? <span style={{ fontSize: '0.7rem', opacity: 0.6 }}>None.</span>
         : <div role="group" aria-label="On this token" style={{ display: 'flex', flexWrap: 'wrap', gap: `${GAP}px` }}>{shown.map(chipButton)}</div>}
-      {picker}
+      {howMany || picker}
       {openBox}
       {error && <span role="alert" style={{ color: 'var(--danger)', fontSize: '0.7rem' }}>{error}</span>}
     </section>
