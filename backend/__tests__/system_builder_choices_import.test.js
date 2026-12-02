@@ -300,7 +300,7 @@ describe('a line with a mistake is skipped, named by its line, and the rest goes
     ));
     expect(r.skipped).toEqual([
       { line: 1, message: '[spells] isn\'t read here: a file has [options] and [features]' },
-      { line: 5, message: '[options] needs a name column: its first line names the columns (name, description, requires, die, roll, gives, money)' },
+      { line: 5, message: '[options] needs a name column: its first line names the columns (name, description, requires, die, roll, gives, money, improvements)' },
     ]);
     expect(r.notes).toEqual([{ line: 8, message: 'The cost column isn\'t read: only option, feature, level, words, uses, refill' }]);
     expect(featureIn(r, 'Mage', 'Spellbook')).toHaveLength(1);

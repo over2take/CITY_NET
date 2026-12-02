@@ -81,6 +81,20 @@ export const classLevels = (option: ChoiceList['options'][number], impId: string
   return Array.isArray(placed) || isObject(placed) ? placed as LevelsAt : null;
 };
 
+/** The improvements a class places, ON EACH CLASS. */
+export const classImprovements = (def: Definition): Improvement[] => improvementsOf(def).filter((i) => onOf(i) === 'class');
+
+/**
+ * A class's improvements in one cell of CHOICES' files (8L2b; backend improvements.js improvementsText, held equal by a test):
+ * "Ability Score Improvement: 4 8 12 16 19; Talent: every 2 from 2", in the order LEVELS has them.
+ */
+export const improvementsText = (def: Definition, placed: unknown): string => classImprovements(def)
+  .filter((i) => isObject(placed) && placed[i.id] !== undefined)
+  .map((i) => {
+    const at = (placed as Obj)[i.id];
+    return `${i.label || i.id}: ${Array.isArray(at) ? at.join(' ') : isObject(at) ? `every ${at.every} from ${at.from}` : ''}`;
+  }).join('; ');
+
 /** Each class's levels for an improvement ON EACH CLASS, in words: FIGHTER 4 6 8 · ROGUE 4 8 10. */
 export const eachClassWords = (def: Definition, imp: Improvement, top: number): string => {
   const placed = classesOf(def).map(({ option }) => ({ name: (option.label || option.id).toUpperCase(), ls: levelsAt(classLevels(option, imp.id), top) })).filter((c) => c.ls.length);
