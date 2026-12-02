@@ -280,6 +280,9 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await open.getByRole('combobox', { name: 'ENDS' }).selectOption('next_turn');
       // A NUMBER (8d2a), swept with every part showing: then it ends when its number reaches 0, and ALL ROLLS takes a formula box.
       await open.getByRole('switch', { name: 'A number' }).click();
+      // A preset put in (8d2b), so its line is there; the sweep's system has no Speed, so it says what it couldn't place.
+      await open.getByRole('group', { name: 'Presets' }).getByRole('button', { name: 'EXHAUSTION (D&D 5E 2024)' }).click();
+      await expect(page.getByRole('status', { name: 'Preset put in' })).toBeVisible();
       await open.getByRole('button', { name: 'ANOTHER CONDITION' }).click();
       await open.getByRole('switch', { name: 'Lowered by a rest' }).click();
       await open.getByRole('switch', { name: 'Lowered at the end of their turn' }).click();

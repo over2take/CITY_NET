@@ -235,8 +235,9 @@ describe('the "?"', () => {
   };
     // The first one with A NUMBER on, so its own two show too.
     open({ ...H, conditions: { blinded: { ends: 'number', number: { most: 6 } } } } as Definition);
-    // ITS MODIFIERS and MODIFIERS joined them in 8a5e2, EACH TURN in 8a9b, RESISTANCES in 8b3b, A NUMBER and AT EACH NUMBER in 8d2a.
-    allShown('conditions', 10);
+    // ITS MODIFIERS and MODIFIERS joined them in 8a5e2, EACH TURN in 8a9b, RESISTANCES in 8b3b, A NUMBER and AT EACH NUMBER in 8d2a,
+    // PRESETS in 8d2b.
+    allShown('conditions', 11);
     for (const name of ['ON THE CHIP', 'DESCRIPTION']) expect(screen.getByRole('textbox', { name }), name).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'ENDS' })).toBeTruthy();
   });
@@ -502,6 +503,28 @@ describe('A NUMBER (8d2a)', () => {
     expect(stored(last())!.exhausted.number).not.toHaveProperty('again');
     await userEvent.click(d().getByRole('button', { name: 'NOTHING MORE' }));
     expect(stored(last())!.exhausted.number).not.toHaveProperty('at_most');
+  });
+
+  it('PRESETS (8d2b): one put in, said with what this system lacks; its words at each number shown; the server agrees', async () => {
+    const { last } = open();
+    await pick('EXHAUSTED');
+    await userEvent.click(d().getByRole('switch', { name: 'A number' }));
+    // An empty box for words added before: gone with the preset's own.
+    await userEvent.click(d().getByRole('button', { name: '+ WORDS AT 1' }));
+    const presets = within(d().getByRole('group', { name: 'Presets' }));
+    await userEvent.click(presets.getByRole('button', { name: 'EXHAUSTION (D&D 5E 2014)' }));
+    const stillThere = () => detail('Exhaustion condition');
+    expect(stored(last())!.exhausted).toMatchObject({ name: 'Exhaustion', short: 'EXH', ends: 'number', number: { most: 6, at_most: { words: 'Death.' } } });
+    expect(stillThere().getByRole('status', { name: 'Preset put in' }).textContent).toBe('EXHAUSTION (D&D 5E 2014) put in.');
+    expect(stillThere().getAllByRole('textbox', { name: /^At \d, words$/ })).toHaveLength(6);
+    expect(checkDefinition(last()).problems).toEqual([]);
+    // Hearth has no Speed: 2024's Speed modifier isn't placed, and says so.
+    await userEvent.click(within(stillThere().getByRole('group', { name: 'Presets' })).getByRole('button', { name: 'EXHAUSTION (D&D 5E 2024)' }));
+    expect(stillThere().getByRole('status', { name: 'Preset put in' }).textContent)
+      .toBe('EXHAUSTION (D&D 5E 2024) put in; not placed: SPEED −5 × @value: no Speed in this system');
+    expect(stored(last())!.exhausted.modifiers).toEqual([{ target: 'all_rolls', amount: '-2 * @value' }]);
+    expect(stillThere().queryAllByRole('textbox', { name: /^At \d, words$/ })).toHaveLength(0);
+    expect(checkDefinition(last()).problems).toEqual([]);
   });
 
   it('words past THE MOST said, kept for the GM to fix; + WORDS stops at THE MOST', async () => {
