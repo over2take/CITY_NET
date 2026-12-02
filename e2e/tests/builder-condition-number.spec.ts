@@ -4,9 +4,10 @@ import { signInAsGm, openBuilder, builderPage, gmToken, asGm } from './helpers';
 // A condition's NUMBER on the builder's CONDITIONS page (8d2a; approved mockup docs/mockups/condition-number.html, 2026-11-27):
 // EXHAUSTED switched to A NUMBER by clicks, THE MOST 6, UNCONSCIOUS put on at the most, lowered by 1 at a long rest, the
 // words at 1, and ALL ROLLS -2 × @value. FRIGHTENED ending WHEN ITS NUMBER REACHES 0, keeping the higher, lowered at the end of
-// its turn. Saved as made, the server with nothing to fix, there after a reload. At the table it is 8d3's.
+// its turn. CLUMSY, one of the system's own, from the PF2E preset (8d2b): this system has no Dexterity, which it says. Saved as
+// made, the server with nothing to fix, there after a reload. At the table it is 8d3's.
 
-test('CONDITIONS: EXHAUSTED and FRIGHTENED with a number; saved and kept (8d2a)', async ({ page, request }, info) => {
+test('CONDITIONS: EXHAUSTED and FRIGHTENED with a number, CLUMSY from a preset; saved and kept (8d2a, 8d2b)', async ({ page, request }, info) => {
   const name = `Weariness ${info.retry + 1}`;
   const token = await gmToken(request);
   const { id } = await asGm(request, token, 'post', '/api/systems', { definition: { format: 1, name, core: { health: { model: 'pool' } },
@@ -45,6 +46,15 @@ test('CONDITIONS: EXHAUSTED and FRIGHTENED with a number; saved and kept (8d2a)'
   await scared.getByRole('button', { name: 'KEEPS THE HIGHER' }).click();
   await scared.getByRole('switch', { name: 'Lowered at the end of their turn' }).click();
 
+  // CLUMSY (PF2E), a preset into one of the system's own: no Dexterity here, so its modifier isn't placed, and it says so.
+  await page.getByTestId('conditions-page').getByRole('button', { name: '+ CONDITION' }).click();
+  const fresh = page.getByRole('region', { name: 'New condition condition' });
+  await fresh.getByRole('switch', { name: 'A number' }).click();
+  await fresh.getByRole('group', { name: 'Presets' }).getByRole('button', { name: 'CLUMSY (PF2E)' }).click();
+  const clumsy = page.getByRole('region', { name: 'Clumsy condition' });
+  await expect(clumsy.getByRole('status', { name: 'Preset put in' })).toHaveText('CLUMSY (PF2E) put in; not placed: DEXTERITY −@value: no Dexterity in this system');
+  await expect(clumsy.getByRole('button', { name: 'KEEPS THE HIGHER' })).toHaveAttribute('aria-pressed', 'true');
+
   await expect(page.getByTestId('save-status')).toHaveText(/· SAVED /, { timeout: 15_000 });
   const saved = await asGm(request, token, 'get', `/api/systems/${id}`);
   expect(saved.problems).toEqual([]);
@@ -52,6 +62,7 @@ test('CONDITIONS: EXHAUSTED and FRIGHTENED with a number; saved and kept (8d2a)'
     exhausted: { ends: 'number', number: { most: 6, at_most: { condition: 'unconscious' }, rest: { at: ['long_rest'], by: 1 }, steps: ['Disadvantage on checks'] },
       modifiers: [{ target: 'all_rolls', amount: '-2 * @value' }] },
     frightened: { ends: 'number', number: { most: 4, again: 'higher', turn: { by: 1 } } },
+    new_condition: { name: 'Clumsy', short: 'CLU', ends: 'number', number: { most: 4, again: 'higher' } },
   });
 
   // Kept: a reload finds each as made.

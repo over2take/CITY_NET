@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Definition } from '../sheets/systemsApi';
 import { conditionsOf, withNumber, NEW_NUMBER, LIMITS, type Listed, type ConditionPatch, type NumberRule } from '../sheets/conditions';
 import { restList } from '../sheets/rests';
+import { PRESETS, presetFor } from '../sheets/conditionPresets';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
 import { ToggleSwitch } from './ToggleSwitch';
@@ -12,7 +13,8 @@ import { small, why, btn, input, row, choice, restChip, boxStyle } from './condi
 // answer): a part of the condition's own editor under ENDS, its rows beside the editor's names. Switched on, the condition ends
 // WHEN ITS NUMBER REACHES 0; PUT ON AT, THE MOST, AT THE MOST (nothing more, another condition, words), GETTING IT AGAIN (adds,
 // keeps the higher), LOWERED BY (rests, the end of their turn, each by an amount, or neither: only by hand) and AT EACH NUMBER.
-// The rules are sheets/conditions.ts withNumber; the server's conditions.js checks and runs them. The presets are 8d2b.
+// The rules are sheets/conditions.ts withNumber; the server's conditions.js checks and runs them. PRESETS (8d2b) put a game's
+// own in at a click, fitted to the system (sheets/conditionPresets.ts), saying what it couldn't place.
 
 type AtMostWay = 'nothing' | 'condition' | 'words';
 const atMostWayOf = (n: NumberRule): AtMostWay => (!n.at_most ? 'nothing' : 'condition' in n.at_most ? 'condition' : 'words');
@@ -24,6 +26,8 @@ export function ConditionNumber({ c, definition, set }: { c: Listed; definition:
   const steps = n.steps ?? [];
   // AT EACH NUMBER's boxes shown: those with words, and any added since that are empty yet.
   const [added, setAdded] = useState(0);
+  // The preset last put in, and what it couldn't place in this system.
+  const [lastPreset, setPut] = useState<{ label: string; missing: string[] } | null>(null);
   const shown = Math.max(steps.length, added);
   const others = conditionsOf(definition).filter((x) => x.id !== c.id);
   const way = atMostWayOf(n);
@@ -38,6 +42,24 @@ export function ConditionNumber({ c, definition, set }: { c: Listed; definition:
         <span style={{ ...why, fontSize: 11 }}>{on ? 'its modifiers read the number as @value, ALL ROLLS too' : 'a level, like Exhaustion 1 to 6'}</span>
       </span>
       {on && <>
+        <FieldName beside hint={HINTS['conditions.presets']} style={small}>PRESETS</FieldName>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+          <span role="group" aria-label="Presets" style={{ ...row, gap: 4 }}>
+            {PRESETS.map((p) => (
+              <button key={p.id} type="button" className="utility-btn" style={btn} onClick={() => {
+                const made = presetFor(definition, c.id, p.id);
+                set(made.patch);
+                setAdded(0);
+                setPut({ label: p.label, missing: made.missing });
+              }}>{p.label}</button>
+            ))}
+          </span>
+          {lastPreset && (
+            <span role="status" aria-label="Preset put in" style={{ ...why, fontSize: 11, ...(lastPreset.missing.length ? { color: 'var(--warning)' } : {}) }}>
+              {lastPreset.label} put in{lastPreset.missing.length ? `; not placed: ${lastPreset.missing.join('; ')}` : '.'}
+            </span>
+          )}
+        </div>
         <FieldName beside style={small}>PUT ON AT</FieldName>
         <span style={row}>
           <WholeBox label="Put on at" value={n.start ?? 1} style={boxStyle} onChange={(v) => put({ start: v })} />
