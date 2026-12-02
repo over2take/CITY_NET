@@ -232,8 +232,11 @@ function LockedPick({ list, p, ctx }: { list: ChoiceListShown; p: PickShown; ctx
 /** One pick: its name, level and DROP, its features (each with what it opens under it), and the next to come. */
 function Pick({ list, p, ctx, fixed = false }: { list: ChoiceListShown; p: PickShown; ctx: Ctx; fixed?: boolean }) {
   const locked = p.option.features.filter((f) => !p.unlocked.includes(f));
+  // Nothing under it (8L3, the user: "the feats seem to be in a big box"): no level, no features, nothing it gives, not
+  // locked. One line, its name and DROP, not a card saying nothing is unlocked.
+  const plain = p.level === null && !p.option.features.length && !p.locked && !(ctx.gifts && p.option.gives);
   return (
-    <div role="group" aria-label={p.option.label} style={card}>
+    <div role="group" aria-label={p.option.label} style={plain ? undefined : card}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center' }}>
         <span title={p.option.description} style={{ fontSize: '0.72rem', letterSpacing: '1px' }}>{p.option.label.toUpperCase()}</span>
         {p.level !== null && (
@@ -257,7 +260,7 @@ function Pick({ list, p, ctx, fixed = false }: { list: ChoiceListShown; p: PickS
         </React.Fragment>
       ))}
       {locked.flatMap((f) => listsUnder(f).map((id) => <Under key={`${f.id} ${id}`} f={f} listId={id} unlocked={false} ctx={ctx} />))}
-      {!p.unlocked.length && <span style={small}>Nothing unlocked yet.</span>}
+      {!p.unlocked.length && !plain && <span style={small}>Nothing unlocked yet.</span>}
       {p.next && <span style={{ ...small, opacity: 0.5 }}>NEXT · LV {p.next.at ?? 1}: {p.next.label}</span>}
     </div>
   );

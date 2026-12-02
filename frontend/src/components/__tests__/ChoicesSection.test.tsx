@@ -443,7 +443,12 @@ describe('an improvement\'s times on the sheet (8L3)', () => {
     const featData = { _choices: { classes: [{ option: 'soldier', level: 2 }], feats: [{ option: 'tough', from: 'asi@soldier@2' }] } };
     render(<SheetRenderer template={{ ...template, choices: backend.choicesShown(FEATED) } as SheetTemplate} data={{ ...featData, [WORKED_KEY]: backend.workedOf(FEATED, featData) } as never} onFieldChange={() => {}} onChoices={vi.fn()} />);
     expect(soldier().getByText('· LV 2')).toBeTruthy();
-    expect(soldier().getByRole('group', { name: 'Tough' })).toBeTruthy();
+    // A feat with nothing under it: one line, no card saying nothing is unlocked (8L3).
+    const tough = soldier().getByRole('group', { name: 'Tough' });
+    expect(tough.style.border).toBe('');
+    expect(within(tough).queryByText('Nothing unlocked yet.')).toBeNull();
+    // A class, with a level and features, keeps its card.
+    expect(screen.getByRole('group', { name: 'Soldier' }).style.border).not.toBe('');
     expect(soldier().queryByText(/TO SPEND$/)).toBeNull();
     expect(soldier().queryByText(/^SPENT/)).toBeNull();
     cleanup();
