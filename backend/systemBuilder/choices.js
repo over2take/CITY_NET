@@ -1135,6 +1135,8 @@ const featuresShownBy = (definition) => {
     id: f.id, label: f.label || f.id,
     ...(typeof f.text === 'string' && f.text.trim() ? { text: f.text } : {}),
     ...(levelled ? { at: Number.isInteger(f.at) && f.at >= 1 ? f.at : 1 } : {}),
+    // An improvement's time (8L3, improvements.js): which one, for the sheet's · LV 8 and LEVEL UP's 3 OF 7.
+    ...(typeof f.improvement === 'string' ? { improvement: f.improvement } : {}),
     ...(list(f.modifiers).length ? { modifies: [...new Set(list(f.modifiers).map((m) => String(names.get(m.target) || m.target)))] } : {}),
     ...(isPlainObject(f.uses) ? { uses: { refill: typeof f.uses.refill === 'string' ? (restName.get(f.uses.refill) || STANDARD_REST[f.uses.refill] || f.uses.refill) : null } } : {}),
     ...(Array.isArray(f.rolls) && f.rolls.length ? { rolls: f.rolls.map((id) => (rolls.get(id) ? rolls.get(id).label || id : id)) } : {}),

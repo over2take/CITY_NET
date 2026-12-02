@@ -55,7 +55,7 @@ describe('as the game runs it', () => {
     expect(fighter.features[1]).toEqual({ id: 'asi@fighter@4', label: 'Ability Score Improvement', text: 'Raise two, or take a feat.', at: 4, improvement: 'asi', increase: ASI.increase });
     expect(classes.options[1].features.map((f) => f.id)).toEqual(['asi@rogue@4', 'asi@rogue@8', 'asi@rogue@12', 'asi@rogue@16', 'asi@rogue@20', 'asi@rogue@24', 'asi@rogue@28']);
     expect(feats).toEqual(SYSTEM().choices[1]);
-    expect(all).toEqual({ id: ALL_LIST, one: 'Level', many: 'Level', picked: 'everyone', options: [{ id: ALL_LIST, label: 'Level',
+    expect(all).toEqual({ id: ALL_LIST, one: 'Improvement', many: 'Improvements', picked: 'everyone', options: [{ id: ALL_LIST, label: 'Level',
       features: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30].map((n) => ({ id: `talent@${n}`, label: 'Talent', at: n, improvement: 'talent', choice: 'feats' })) }] });
     // Untouched where there are none, and never written back into the system as made.
     const plain = SYSTEM({ levels: {} });
@@ -217,7 +217,9 @@ describe('the running game', () => {
     const fighter = runtime.definitionOf(ID).choices[0].options[0];
     expect(fighter.features.map((f) => f.id)).toEqual(['second_wind', 'asi@fighter@4', 'asi@fighter@6', 'asi@fighter@8']);
     const shown = runtime.render(ID).choices.find((c) => c.id === 'classes').options.find((o) => o.id === 'fighter');
-    expect(shown.features.map((f) => [f.id, f.at])).toEqual([['second_wind', 1], ['asi@fighter@4', 4], ['asi@fighter@6', 6], ['asi@fighter@8', 8]]);
+    expect(shown.features.map((f) => [f.id, f.at, f.improvement])).toEqual([['second_wind', 1, undefined], ['asi@fighter@4', 4, 'asi'], ['asi@fighter@6', 6, 'asi'], ['asi@fighter@8', 8, 'asi']]);
+    // ONE FOR ALL's under IMPROVEMENTS, every character's (8L3).
+    expect(runtime.render(ID).choices.find((c) => c.id === ALL_LIST)).toMatchObject({ one: 'Improvement', many: 'Improvements', picked: 'everyone' });
   });
 });
 

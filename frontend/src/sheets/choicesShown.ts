@@ -25,6 +25,8 @@ export interface FeatureShown {
   /** How many picks it opens (7a5a): 1 when it says nothing. */
   opensCount?: number;
   increase?: IncreaseShown;
+  /** An improvement's time (8L3): which improvement, made on LEVELS; its level is `at`. */
+  improvement?: string;
 }
 /** An option as the sheet draws it; on a list with a table, the roll that gives it (7a5b2). */
 export interface OptionShown { id: string; label: string; description?: string; needs?: string; roll?: string; gives?: GiftsShown; features: FeatureShown[] }

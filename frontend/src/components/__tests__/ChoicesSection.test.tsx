@@ -418,3 +418,37 @@ describe('ROLL FOR IT (7a5b2)', () => {
     expect(screen.getByRole('button', { name: 'ROLL FOR IT' })).toBeTruthy();
   });
 });
+
+describe('an improvement\'s times on the sheet (8L3)', () => {
+  const { withImprovements } = req('../../../../backend/systemBuilder/improvements.js');
+  const IMPROVED = withImprovements({ ...HEARTH, levels: { improvements: [{ id: 'asi', label: 'Ability Score Improvement', increase: { points: 2 } }] },
+    choices: [{ ...HEARTH.choices[0], options: [{ ...HEARTH.choices[0].options[0], improvements: { asi: [2, 4, 6] } }] }] });
+  const shown = { ...template, choices: backend.choicesShown(IMPROVED) } as SheetTemplate;
+  it('each its own line with · LV, what it was spent on or that it waits, the next one named, as any feature', () => {
+    const data = { int: 10, _choices: { classes: [{ option: 'soldier', level: 4 }] }, _increases: { 'asi@soldier@2': { int: 2 } } };
+    render(<SheetRenderer template={shown} data={{ ...data, [WORKED_KEY]: backend.workedOf(IMPROVED, data) } as never} onFieldChange={() => {}} onChoices={vi.fn()} />);
+    expect(soldier().getAllByText('Ability Score Improvement')).toHaveLength(2);
+    expect(soldier().getByText('· LV 2')).toBeTruthy();
+    expect(soldier().getByText('· LV 4')).toBeTruthy();
+    expect(soldier().queryByText('· LV 6')).toBeNull();
+    // LV 2 spent; LV 4 waiting.
+    expect(soldier().getByText('SPENT · +2 INTELLECT')).toBeTruthy();
+    expect(soldier().getAllByText('2 POINTS TO SPEND')).toHaveLength(1);
+    expect(soldier().getByText('NEXT · LV 5: Veteran')).toBeTruthy();
+    cleanup();
+    // A feat taken in place of the points: nothing to spend there, the feat under it.
+    const FEATED = withImprovements({ ...HEARTH, levels: { improvements: [{ id: 'asi', label: 'Ability Score Improvement', increase: { points: 2, instead: 'feats' } }] },
+      choices: [{ ...HEARTH.choices[0], options: [{ ...HEARTH.choices[0].options[0], improvements: { asi: [2] } }] },
+        { id: 'feats', one: 'Feat', many: 'Feats', picked: 'features', options: [{ id: 'tough', label: 'Tough' }] }] });
+    const featData = { _choices: { classes: [{ option: 'soldier', level: 2 }], feats: [{ option: 'tough', from: 'asi@soldier@2' }] } };
+    render(<SheetRenderer template={{ ...template, choices: backend.choicesShown(FEATED) } as SheetTemplate} data={{ ...featData, [WORKED_KEY]: backend.workedOf(FEATED, featData) } as never} onFieldChange={() => {}} onChoices={vi.fn()} />);
+    expect(soldier().getByText('· LV 2')).toBeTruthy();
+    expect(soldier().getByRole('group', { name: 'Tough' })).toBeTruthy();
+    expect(soldier().queryByText(/TO SPEND$/)).toBeNull();
+    expect(soldier().queryByText(/^SPENT/)).toBeNull();
+    cleanup();
+    render(<SheetRenderer template={shown} data={{ ...data, [WORKED_KEY]: backend.workedOf(IMPROVED, data) } as never} onFieldChange={() => {}} onChoices={vi.fn()} />);
+    // A feature that is no improvement has no · LV.
+    expect(soldier().getByText('Guard Stance').parentElement!.textContent).not.toContain('· LV');
+  });
+});

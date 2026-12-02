@@ -97,7 +97,8 @@ const withImprovements = (definition) => {
     .flatMap((i) => levelsAt(i.at).map((level) => featureAt(i, `${i.id}@${level}`, level)))
     .sort((a, b) => a.at - b.at);
   if (all.length) {
-    choices.push({ id: ALL_LIST, one: 'Level', many: 'Level', picked: 'everyone', options: [{ id: ALL_LIST, label: 'Level', features: all }] });
+    // On the sheet (8L3): IMPROVEMENTS, every character has these, LEVEL with the character's level.
+    choices.push({ id: ALL_LIST, one: 'Improvement', many: 'Improvements', picked: 'everyone', options: [{ id: ALL_LIST, label: 'Level', features: all }] });
   }
   return { ...definition, choices };
 };
