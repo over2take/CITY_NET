@@ -987,6 +987,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Under the hood
 
+- **Improvements, made once (8L1).** The server's half of improvements: an Ability Score Improvement, boosts or a talent made once on LEVELS and placed at a class's levels, or by character level for everyone, each time it comes spent or picked on its own. The builder's page for them comes next.
 - **Conditions with a number, read as @value (8d1b3).** A condition's modifiers may read its number as @value (SPEED −5 × @value), and on a condition with a number ALL ROLLS may be a formula too (−2 × @value), added to every roll at the token's number.
 - **Conditions with a number, lowered (8d1b2).** A number goes down by its LOWERED BY at a rest it names (or one that counts as it, once), shown in the rest's line as "Exhaustion 3 → 2", and at the end of the bearer's turn, said in the log. It comes off when its number reaches 0.
 - **Conditions with a number, on a token (8d1b1).** A token keeps a condition's number; it goes on at its PUT ON AT, may be changed (0 takes it off), and got again adds or keeps the higher, never past the most. Reaching the most puts on what AT THE MOST names (DEAD at Exhaustion 6), or says its words. Stabilize's condition and encumbrance bands put one on the same way.

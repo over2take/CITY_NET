@@ -39,6 +39,7 @@ const { loadTableConditions, tableConditionsOf } = require('./tableConditions');
 const { bankOf } = require('./bank');
 const { distanceOf } = require('./core');
 const { houseRulesOf, houseRulesOn, withHouseRules, choicesFrom } = require('./houseRules');
+const { withImprovements } = require('./improvements');
 const { dyingShown } = require('./dying');
 const { luckShown, luckRuleOf, luckOf } = require('./luck');
 const { damageRulesOf } = require('./damageTypes');
@@ -244,12 +245,15 @@ const costShown = (definition, cost) => {
   };
 };
 
-/** A published system, held as the game runs it: its house rules applied, by the table's `chosen` (rule -> on). */
+/**
+ * A published system, held as the game runs it: its house rules applied, by the table's `chosen` (rule -> on), and its
+ * improvements as features, one at each level it comes at (8L1, improvements.js).
+ */
 const put = (id, publishedText, version, chosen = {}) => {
   const published = parse(publishedText);
   if (!published) { loaded.delete(id); return; }
   const on = houseRulesOn(published, chosen);
-  const definition = withHouseRules(published, on);
+  const definition = withImprovements(withHouseRules(published, on));
   const meta = metaOf(definition);
   loaded.set(id, {
     name: definition.name, version: version || 0, published, definition, meta,

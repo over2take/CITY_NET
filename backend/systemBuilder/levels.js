@@ -28,7 +28,7 @@ const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const XP_KEY = '_xp';
 
 const LIMITS = { top: 30, xp: 1000000000000, ranges: 30, times: 100, formula: 1000 };
-const KEYS = new Set(['top', 'first', 'ranges', 'typed', 'health']);
+const KEYS = new Set(['top', 'first', 'ranges', 'typed', 'health', 'improvements']);
 /** MAX HEALTH (7d4): AS IT IS, the token's own number, A FORMULA it is worked out from, or PER LEVEL (7d5a). */
 const HEALTH_HOWS = ['as_is', 'formula', 'level'];
 const HEALTH_KEYS = new Set(['how', 'formula', 'die_on', 'die', 'gain', 'adds', 'beat_way', 'pool_count', 'pool_die', 'gain_die']);
