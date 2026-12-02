@@ -13,6 +13,10 @@
 //
 //   and on a levelled list's option: improvements: { asi: [4, 6, 8, 12, 14, 16, 19] }, or { asi: { every: 4, from: 4 } }
 //
+// TURN INTO AN IMPROVEMENT (8L4): copies of one feature, a class's at each level, made one improvement. It keeps each copy's
+// id for the class and level it was at, was: { fighter: { 4: 'asi', 8: 'asi_8' } }, so the time there runs under that id and
+// every point spent and feat picked on a sheet stays where it is, before PUBLISH and after, with nothing on a sheet written.
+//
 // Its levels are LISTED (whole levels, each once) or EVERY n LEVELS FROM m. What it gives is checked as a feature's
 // INCREASE and OPENS A LIST are (choices.js checkChoices), its id in the one set options and features share, so
 // has(asi) reads whether a character has had it at least once.
@@ -24,7 +28,7 @@
 // the sheet) works for it unchanged.
 
 const LIMITS = { improvements: 30, level: 30, label: 40 };
-const KEYS = new Set(['id', 'label', 'text', 'increase', 'choice', 'choice_count', 'on', 'at']);
+const KEYS = new Set(['id', 'label', 'text', 'increase', 'choice', 'choice_count', 'on', 'at', 'was']);
 const ONS = ['class', 'all'];
 const EVERY_KEYS = new Set(['every', 'from']);
 /** The list ONE FOR ALL improvements are held on as the game runs: no list the builder makes starts with _. */
@@ -65,6 +69,12 @@ const checkAt = (at, where, problems) => {
   if (!whole(at.from, 1, LIMITS.level)) problems.push({ where: `${where}, from`, message: `From a level of 1 to ${LIMITS.level}` });
 };
 
+/** The id a copy had at a class's level, kept when it was turned into this improvement (8L4), or null. */
+const wasId = (imp, optionId, level) => {
+  const kept = isPlainObject(imp.was) && isPlainObject(imp.was[optionId]) ? imp.was[optionId][level] : undefined;
+  return typeof kept === 'string' ? kept : null;
+};
+
 /** The feature an improvement is at one level, with its own id. */
 const featureAt = (imp, id, level) => ({
   id, label: imp.label, ...(typeof imp.text === 'string' ? { text: imp.text } : {}), at: level, improvement: imp.id,
@@ -88,7 +98,7 @@ const withImprovements = (definition) => {
       options: c.options.map((o) => {
         if (!isPlainObject(o) || typeof o.id !== 'string' || !isPlainObject(o.improvements)) return o;
         const added = Object.entries(o.improvements).filter(([id]) => byClass.has(id))
-          .flatMap(([id, at]) => levelsAt(at).map((level) => featureAt(byClass.get(id), `${id}@${o.id}@${level}`, level)));
+          .flatMap(([id, at]) => levelsAt(at).map((level) => featureAt(byClass.get(id), wasId(byClass.get(id), o.id, level) || `${id}@${o.id}@${level}`, level)));
         return added.length ? { ...o, features: [...list(o.features), ...added] } : o;
       }),
     };
@@ -143,4 +153,4 @@ const improvementsFrom = (definition, text) => {
   return { placed };
 };
 
-module.exports = { LIMITS, KEYS, ONS, ALL_LIST, improvementsOf, classImprovementsOf, onOf, levelsAt, checkAt, withImprovements, improvementsText, improvementsFrom };
+module.exports = { LIMITS, KEYS, ONS, ALL_LIST, improvementsOf, classImprovementsOf, onOf, levelsAt, checkAt, wasId, withImprovements, improvementsText, improvementsFrom };

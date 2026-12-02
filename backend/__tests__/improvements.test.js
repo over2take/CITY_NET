@@ -271,3 +271,59 @@ describe('CHOICES\' IMPORT\'s improvements column (8L2b)', () => {
     expect(none.changes).toBe(0);
   });
 });
+
+describe('TURN INTO AN IMPROVEMENT: the copies\' ids kept (8L4)', () => {
+  // As a system was made before improvements: a copy of the same feature at each level.
+  const COPIES = SYSTEM({ levels: {}, choices: [
+    { ...SYSTEM().choices[0], options: [{ id: 'fighter', label: 'Fighter', features: [
+      { id: 'second_wind', label: 'Second Wind', at: 1 },
+      { id: 'asi', label: 'Ability Score Improvement', at: 4, increase: ASI.increase },
+      { id: 'asi_8', label: 'Ability Score Improvement', at: 8, increase: ASI.increase },
+    ] }] },
+    SYSTEM().choices[1],
+  ] });
+  // Turned, as the builder turns it: one improvement on the Fighter at 4 and 8, the copies' ids kept.
+  const TURNED = SYSTEM({ levels: { improvements: [{ ...ASI, was: { fighter: { 4: 'asi', 8: 'asi_8' } } }] }, choices: [
+    { ...SYSTEM().choices[0], options: [{ id: 'fighter', label: 'Fighter', features: [{ id: 'second_wind', label: 'Second Wind', at: 1 }], improvements: { asi_score: [4, 8, 12] } }] },
+    SYSTEM().choices[1],
+  ] });
+  TURNED.levels.improvements[0].id = 'asi_score';
+  const sheet = { ...at(['fighter', 8]), [INCREASES_KEY]: { asi: { might: 2 } }, [PICKS_KEY]: { classes: [{ option: 'fighter', level: 8 }], feats: [{ option: 'tough', from: 'asi_8' }] } };
+
+  it('each time a copy was runs under its id; a new level under the improvement\'s', () => {
+    expect(checkDefinition(COPIES).problems).toEqual([]);
+    expect(checkDefinition(TURNED).problems).toEqual([]);
+    expect(withImprovements(TURNED).choices[0].options[0].features.map((f) => [f.id, f.at, f.improvement]))
+      .toEqual([['second_wind', 1, undefined], ['asi', 4, 'asi_score'], ['asi_8', 8, 'asi_score'], ['asi_score@fighter@12', 12, 'asi_score']]);
+  });
+
+  it('a character keeps what they spent and picked, before and after: nothing on the sheet moves', () => {
+    for (const def of [COPIES, withImprovements(TURNED)]) {
+      expect(effectiveData(def, sheet).might).toBe(12 + 2);
+      expect(picksOf(def, sheet).filter((p) => p.list.id === 'feats').map((p) => [p.option.id, p.from])).toEqual([['tough', 'asi_8']]);
+    }
+  });
+
+  it('checked: classes of the system, levels, ids no option or feature has', () => {
+    const was = (w) => checkDefinition({ ...TURNED, levels: { improvements: [{ ...TURNED.levels.improvements[0], was: w }] } }).problems;
+    expect(was('asi')).toEqual([{ where: 'levels, improvement asi_score, was', message: 'The ids its copies had, by class and level' }]);
+    expect(was({ wizard: { 4: 'asi' } })).toEqual([{ where: 'levels, improvement asi_score, was, wizard', message: 'Not one of this system\'s classes' }]);
+    expect(was({ fighter: [4] })).toEqual([{ where: 'levels, improvement asi_score, was, fighter', message: 'Must name an id at each level' }]);
+    expect(was({ fighter: { 0: 'asi', four: 'asi_8' } })).toEqual([
+      { where: 'levels, improvement asi_score, was, fighter, 0', message: 'A level from 1 to 30' },
+      { where: 'levels, improvement asi_score, was, fighter, four', message: 'A level from 1 to 30' },
+    ]);
+    expect(was({ fighter: { 4: 'second_wind' } })).toEqual([{ where: 'levels, improvement asi_score, was, fighter, 4', message: 'Another option or feature has this id already' }]);
+    expect(was({ fighter: { 4: 'Not An Id' } })).toEqual([{ where: 'levels, improvement asi_score, was, fighter, 4', message: 'Ids use lowercase letters, digits and _, starting with a letter' }]);
+    // Kept while ONE FOR ALL, for switching back; the game reads them on each class only.
+    const all = { ...TURNED, levels: { improvements: [{ ...TURNED.levels.improvements[0], on: 'all', at: [4] }] }, choices: [{ ...TURNED.choices[0], options: [{ ...TURNED.choices[0].options[0], improvements: undefined }] }, TURNED.choices[1]] };
+    expect(checkDefinition(all).problems).toEqual([]);
+    expect(withImprovements(all).choices.find((c) => c.id === ALL_LIST).options[0].features.map((f) => f.id)).toEqual(['asi_score@4']);
+  });
+
+  it('carried out and back in the system file', () => {
+    const read = citysys.readFile(JSON.stringify(citysys.buildFile({ definition: TURNED, version: 1, origin: 'sys_improvedimproved1' })));
+    expect(read.problems).toEqual([]);
+    expect(read.file.definition.levels.improvements[0].was).toEqual({ fighter: { 4: 'asi', 8: 'asi_8' } });
+  });
+});

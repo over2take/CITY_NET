@@ -132,6 +132,11 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await feature.getByRole('switch', { name: 'RAISES STATS' }).click();
       // The INCREASE's own: a modifier's is named by it (Modifier 1: stops at, 7e1b).
       await expect(feature.getByRole('spinbutton', { name: 'STOPS AT', exact: true })).toBeVisible();
+      // TURN INTO AN IMPROVEMENT asked (8L4), swept, and kept as it is.
+      await feature.getByRole('button', { name: 'TURN INTO AN IMPROVEMENT' }).click();
+      await expect(feature.getByRole('group', { name: 'Turn NEW FEATURE into an improvement' })).toBeVisible();
+      missed['CHOICES · turn into an improvement'] = await faults(page);
+      await feature.getByRole('button', { name: 'KEEP AS THEY ARE' }).click();
       // The modifier's formula box with its help open, so SHAPE and INSERT are there (formula box 1).
       await feature.getByRole('button', { name: 'Help writing Modifier 1: by' }).click();
       await expect(feature.getByRole('group', { name: 'Help writing Modifier 1: by' })).toBeVisible();

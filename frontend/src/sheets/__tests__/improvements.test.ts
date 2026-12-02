@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import {
   levelsAt, parseLevels, atWords, givesOf, givesWords, improvementsOf, onOf, pickLists, picksHere, classesOf, classLevels, eachClassWords,
-  withNewImprovement, withImprovement, withGives, withoutImprovement, withClassLevels, LIMITS,
+  withNewImprovement, withImprovement, withGives, withoutImprovement, withClassLevels, LIMITS, copiesOf, copiesWords, withTurnedIntoImprovement,
 } from '../improvements';
 import { choiceLists, takenIds, increaseGroups } from '../choices';
 import type { Definition } from '../systemsApi';
@@ -14,6 +14,8 @@ import type { Definition } from '../systemsApi';
 
 const require_ = createRequire(import.meta.url);
 const server = require_('../../../../backend/systemBuilder/improvements.js');
+const { checkDefinition } = require_('../../../../backend/systemBuilder/definition.js');
+const problems = (def: Definition) => checkDefinition(def).problems;
 
 const ASI = { id: 'asi', label: 'Ability Score Improvement', increase: { points: 2, stats: 'abilities', cap: 20, instead: 'feats' } };
 const DEF = (over: Partial<Definition> = {}): Definition => ({
@@ -144,5 +146,60 @@ describe('made and changed', () => {
     expect(choiceLists(none)[0].options[2].improvements).toEqual({ asi: [4, 8] });
     // As the server reads it: a system the builder made this way has no problems there.
     expect(server.withImprovements(none).choices[0].options[2].features.map((f: { id: string }) => f.id)).toEqual(['asi@mage@4', 'asi@mage@8']);
+  });
+});
+
+describe('TURN INTO AN IMPROVEMENT (8L4)', () => {
+  const INC = { points: 2, stats: 'abilities', instead: 'feats' };
+  const COPIES = DEF({ levels: { top: 20 }, choices: [
+    { id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [
+      { id: 'fighter', label: 'Fighter', features: [
+        { id: 'grit', label: 'Grit', at: 1 },
+        { id: 'asi', label: 'Ability Score Improvement', at: 4, text: 'Raise two.', increase: INC },
+        { id: 'asi_8', label: 'ability score improvement ', at: 8, increase: { ...INC, most: 2 } },
+        { id: 'asi_8b', label: 'Ability Score Improvement', at: 8, increase: INC },
+        { id: 'asi_12', label: 'Ability Score Improvement', at: 12, increase: INC, modifiers: [{ target: 'might', amount: '1' }] },
+      ] },
+      { id: 'rogue', label: 'Rogue', features: [
+        { id: 'asi_r4', label: 'Ability Score Improvement', at: 4, increase: INC },
+        { id: 'asi_r10', label: 'Ability Score Improvement', at: 10, increase: { points: 1 } },
+      ] },
+    ] },
+    DEF().choices![1],
+    // A feat's feature of the same name isn't a class's: not a copy.
+    { id: 'boons', one: 'Boon', many: 'Boons', picked: 'features', options: [{ id: 'blessed', label: 'Blessed', features: [{ id: 'asi_boon', label: 'Ability Score Improvement', increase: INC }] }] },
+  ] });
+
+  it('the copies of the same name and increase in every class; those that differ left, with why', () => {
+    const found = copiesOf(COPIES, 'asi')!;
+    expect(found.turned.map((c) => [c.option, c.feature, c.at])).toEqual([['fighter', 'asi', 4], ['fighter', 'asi_8', 8], ['rogue', 'asi_r4', 4]]);
+    expect(found.left).toEqual([
+      { name: 'FIGHTER', at: 8, why: 'a second at that level' },
+      { name: 'FIGHTER', at: 12, why: 'it also has modifiers' },
+      { name: 'ROGUE', at: 10, why: 'another increase' },
+    ]);
+    expect(copiesWords(found.turned)).toBe('FIGHTER 4 8 · ROGUE 4');
+    // Only a class's feature with an increase.
+    expect(copiesOf(COPIES, 'grit')).toBeNull();
+    expect(copiesOf(COPIES, 'asi_boon')).toBeNull();
+    expect(copiesOf(COPIES, 'gone')).toBeNull();
+  });
+
+  it('turned: one improvement ON EACH CLASS at the copies\' levels, the copies gone, their ids kept; the server runs it under them', () => {
+    const made = withTurnedIntoImprovement(COPIES, 'asi')!;
+    expect(made.id).toBe('ability_score_improvement');
+    expect(improvementsOf(made.definition)).toEqual([{ id: 'ability_score_improvement', label: 'Ability Score Improvement', text: 'Raise two.', increase: INC,
+      was: { fighter: { 4: 'asi', 8: 'asi_8' }, rogue: { 4: 'asi_r4' } } }]);
+    const [fighter, rogue] = choiceLists(made.definition)[0].options;
+    expect(fighter.features!.map((f) => (f as { id: string }).id)).toEqual(['grit', 'asi_8b', 'asi_12']);
+    expect(fighter.improvements).toEqual({ ability_score_improvement: [4, 8] });
+    expect(rogue.features!.map((f) => (f as { id: string }).id)).toEqual(['asi_r10']);
+    expect(rogue.improvements).toEqual({ ability_score_improvement: [4] });
+    expect(problems(made.definition)).toEqual([]);
+    expect(server.withImprovements(made.definition).choices[0].options[0].features.map((f: { id: string }) => f.id)).toEqual(['grit', 'asi_8b', 'asi_12', 'asi', 'asi_8']);
+    // At the most improvements, nothing.
+    const full = { ...COPIES, levels: { improvements: Array.from({ length: 30 }, (_, i) => ({ id: `i${i}`, label: 'I', increase: { points: 1 } })) } } as Definition;
+    expect(withTurnedIntoImprovement(full, 'asi')).toBeNull();
+    expect(withTurnedIntoImprovement(COPIES, 'grit')).toBeNull();
   });
 });

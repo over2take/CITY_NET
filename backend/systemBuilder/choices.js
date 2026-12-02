@@ -536,7 +536,7 @@ const checkChoices = (definition, problems) => {
     keys(imp, IMPROVEMENT_KEYS, where, 'an improvement');
     const { on, at } = imp;
     // Its own keys only: one not part of an improvement is said once, above.
-    const asFeature = Object.fromEntries(Object.entries(imp).filter(([k]) => IMPROVEMENT_KEYS.has(k) && k !== 'on' && k !== 'at'));
+    const asFeature = Object.fromEntries(Object.entries(imp).filter(([k]) => IMPROVEMENT_KEYS.has(k) && !['on', 'at', 'was'].includes(k)));
     checkFeature(asFeature, where, false, null);
     if (imp.increase === undefined && imp.choice === undefined) problems.push({ where, message: 'Gives points, a pick, or points or a pick' });
     if (imp.increase !== undefined && imp.choice !== undefined) problems.push({ where, message: 'Points or a pick: a pick in place of the points is its OR INSTEAD' });
@@ -552,6 +552,23 @@ const checkChoices = (definition, problems) => {
       else checkAt(at, `${where}, at`, problems);
       if (!levelledOf(definition).length && !targets.has('level')) problems.push({ where, message: 'There is no character level here: a list with levels, or a stat called level' });
     } else if (at !== undefined) problems.push({ where: `${where}, at`, message: 'ON EACH CLASS: each class sets its levels' });
+    // The ids of the copies it was turned from (8L4): a class of this system, a level, an id in the shared set. Kept while it is
+    // ONE FOR ALL too, so switching back brings them back; the game reads them ON EACH CLASS only.
+    if (imp.was !== undefined) {
+      const ww = `${where}, was`;
+      const classIds = new Set(levelledOf(definition).flatMap((c) => optionsOf(c).map((o) => o.id)));
+      if (!isPlainObject(imp.was)) problems.push({ where: ww, message: 'The ids its copies had, by class and level' });
+      else {
+        for (const [optionId, byLevel] of Object.entries(imp.was)) {
+          if (!classIds.has(optionId)) { problems.push({ where: `${ww}, ${optionId}`, message: 'Not one of this system\'s classes' }); continue; }
+          if (!isPlainObject(byLevel)) { problems.push({ where: `${ww}, ${optionId}`, message: 'Must name an id at each level' }); continue; }
+          for (const [level, keptId] of Object.entries(byLevel)) {
+            if (!/^\d+$/.test(level) || Number(level) < 1 || Number(level) > LIMITS.level) problems.push({ where: `${ww}, ${optionId}, ${level}`, message: `A level from 1 to ${LIMITS.level}` });
+            else id(keptId, `${ww}, ${optionId}, ${level}`, named, 'Another option or feature');
+          }
+        }
+      }
+    }
   });
   checkItems(definition, problems, {
     id, text, keys, named, labelMost: LIMITS.label, descriptionMost: LIMITS.description,

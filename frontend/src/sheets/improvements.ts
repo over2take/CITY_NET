@@ -4,7 +4,7 @@
 // The server's copy is backend systemBuilder/improvements.js; levelsAt is held to it by the test.
 
 import type { Definition } from './systemsApi';
-import { choiceLists, pickedOf, takenIds, NEW_INCREASE, type ChoiceList, type Increase, type LevelsAt } from './choices';
+import { choiceLists, featureList, kindsOf, levelOf, pickedOf, takenIds, NEW_INCREASE, type ChoiceList, type Feature, type FeatureKind, type Increase, type LevelsAt } from './choices';
 import { idFor } from './setup';
 
 export type { LevelsAt };
@@ -12,6 +12,8 @@ export type Gives = 'points' | 'pick' | 'either';
 export type ImprovementOn = 'class' | 'all';
 export interface Improvement {
   id: string; label: string; text?: string; increase?: Increase; choice?: string; choice_count?: number; on?: ImprovementOn; at?: LevelsAt;
+  /** The ids of the copies it was turned from (8L4), by class and level, kept for the sheets that hold them. */
+  was?: Record<string, Record<string, string>>;
 }
 
 export const LIMITS = { improvements: 30, level: 30, label: 40 };
@@ -162,3 +164,62 @@ export const withClassLevels = (def: Definition, listId: string, optionId: strin
   ...def,
   choices: choiceLists(def).map((c) => (c.id !== listId ? c : { ...c, options: c.options.map((o) => (o.id === optionId ? withPlacement(o, impId, at) : o)) })),
 });
+
+// TURN INTO AN IMPROVEMENT (8L4; approved mockup feature-at-levels, section 2B): copies of one feature with an INCREASE, a class's
+// at each level, made one improvement ON EACH CLASS at those levels. Each copy's id is kept by class and level (was), so the time
+// there runs under it on the server and every point spent and feat picked on a sheet stays where it is: nothing on a sheet is
+// written. A copy with another increase, or more than its increase, is left as it is, and said.
+
+/** A copy found: where it is, and its level. */
+export interface Copy { list: string; option: string; name: string; feature: string; at: number }
+/** One left as it is: where, and why. */
+export interface Left { name: string; at: number; why: string }
+
+const ALSO: Partial<Record<FeatureKind, string>> = { modifier: 'modifiers', resistance: 'resistances', uses: 'uses', roll: 'rolls', change: 'roll changes', choice: 'a list it opens' };
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** An increase as it counts, what it says nothing about filled in, to compare two. */
+const increaseKey = (inc: Increase | undefined) => (inc ? JSON.stringify([inc.points, inc.most ?? inc.points, inc.stats ?? '', inc.cap ?? null, inc.instead ?? '']) : '');
+
+/** The copies a feature has across the classes: those turned, and those left with why. Null for a feature that is no class's increase. */
+export const copiesOf = (def: Definition, featureId: string): { feature: Feature; turned: Copy[]; left: Left[] } | null => {
+  const all = classesOf(def).flatMap(({ list, option }) => featureList(option).map((f) => ({ list: list.id, option: option.id, name: (option.label || option.id).toUpperCase(), f })));
+  const own = all.find((c) => c.f.id === featureId);
+  if (!own || !own.f.increase) return null;
+  const turned: Copy[] = [];
+  const left: Left[] = [];
+  for (const c of all.filter((x) => sameName(x.f.label, own.f.label))) {
+    const at = levelOf(c.f);
+    const also = kindsOf(c.f).map((k) => ALSO[k]).filter((w): w is string => !!w);
+    const why = increaseKey(c.f.increase) !== increaseKey(own.f.increase) ? 'another increase'
+      : also.length ? `it also has ${also.join(', ')}`
+        : turned.some((t) => t.option === c.option && t.at === at) ? 'a second at that level' : '';
+    if (why) left.push({ name: c.name, at, why }); else turned.push({ list: c.list, option: c.option, name: c.name, feature: c.f.id, at });
+  }
+  return { feature: own.f, turned, left };
+};
+
+/** The copies in words, by class: FIGHTER 4 6 8 · ROGUE 4 8 10. */
+export const copiesWords = (turned: Copy[]): string => [...new Set(turned.map((c) => c.name))]
+  .map((name) => `${name} ${turned.filter((c) => c.name === name).map((c) => c.at).sort((a, b) => a - b).join(' ')}`).join(' · ');
+
+/** The copies turned into one improvement ON EACH CLASS, each class at its copies' levels, the copies gone, their ids kept. */
+export const withTurnedIntoImprovement = (def: Definition, featureId: string): { definition: Definition; id: string } | null => {
+  const found = copiesOf(def, featureId);
+  if (!found || improvementsOf(def).length >= LIMITS.improvements) return null;
+  const { feature, turned } = found;
+  const id = idFor(feature.label || 'improvement', [...takenIds(def), ...improvementsOf(def).map((i) => i.id)]);
+  const was: Record<string, Record<string, string>> = {};
+  for (const c of turned) was[c.option] = { ...was[c.option], [String(c.at)]: c.feature };
+  const gone = new Set(turned.map((c) => c.feature));
+  const choices = choiceLists(def).map((c) => (c.levelled !== true ? c : {
+    ...c,
+    options: c.options.map((o) => {
+      const levels = turned.filter((t) => t.list === c.id && t.option === o.id).map((t) => t.at).sort((a, b) => a - b);
+      if (!levels.length) return o;
+      const kept = featureList(o).filter((f) => !gone.has(f.id));
+      return withPlacement({ ...o, features: kept }, id, levels);
+    }),
+  }));
+  const imp: Improvement = { id, label: feature.label, ...(feature.text ? { text: feature.text } : {}), increase: { ...feature.increase! }, was };
+  return { definition: withImprovements({ ...def, choices }, [...improvementsOf(def), imp]), id };
+};

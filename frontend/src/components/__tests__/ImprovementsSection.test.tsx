@@ -176,3 +176,41 @@ describe('each class\'s row on CHOICES, under HIT DIE', () => {
     expect(option('Tough').queryByText('ABILITY SCORE IMPROVEMENT')).toBeNull();
   });
 });
+
+describe('TURN INTO AN IMPROVEMENT on a class\'s feature (8L4)', () => {
+  const INC = { points: 2, instead: 'feats' };
+  const COPIES = { ...SYSTEM, choices: [
+    { ...SYSTEM.choices![0] as object, options: [
+      { id: 'fighter', label: 'Fighter', features: [{ id: 'asi', label: 'Ability Score Improvement', at: 4, increase: INC }, { id: 'asi_8', label: 'Ability Score Improvement', at: 8, increase: INC }] },
+      { id: 'rogue', label: 'Rogue', features: [{ id: 'asi_r', label: 'Ability Score Improvement', at: 10, increase: { points: 1 } }] },
+    ] },
+    SYSTEM.choices![1], SYSTEM.choices![2],
+  ] } as Definition;
+
+  it('asks first, saying the copies, those left and that characters keep theirs; KEEP AS THEY ARE changes nothing; TURN THEM makes it', async () => {
+    held.current = COPIES;
+    render(<Choices start={COPIES} />);
+    const fighter = () => within(screen.getByRole('region', { name: 'Fighter option' }));
+    await userEvent.click(fighter().getAllByRole('button', { name: /ABILITY SCORE IMPROVEMENT/ })[0]);
+    await userEvent.click(fighter().getByRole('button', { name: 'TURN INTO AN IMPROVEMENT' }));
+    const asking = within(screen.getByRole('group', { name: 'Turn Ability Score Improvement into an improvement' }));
+    expect(asking.getByText('2 copies of Ability Score Improvement, the same increase: FIGHTER 4 8.')).toBeTruthy();
+    expect(asking.getByText(/Characters who have them keep every point spent and every feat picked: nothing on their sheets changes\./)).toBeTruthy();
+    expect(asking.getByText('Left as they are: ROGUE 10 (another increase).')).toBeTruthy();
+    await userEvent.click(asking.getByRole('button', { name: 'KEEP AS THEY ARE' }));
+    expect(screen.queryByRole('group', { name: 'Turn Ability Score Improvement into an improvement' })).toBeNull();
+    expect(imps()).toEqual([]);
+    await userEvent.click(fighter().getByRole('button', { name: 'TURN INTO AN IMPROVEMENT' }));
+    await userEvent.click(screen.getByRole('button', { name: 'TURN THEM' }));
+    expect(imps()).toEqual([{ id: 'ability_score_improvement', label: 'Ability Score Improvement', increase: INC, was: { fighter: { 4: 'asi', 8: 'asi_8' } } }]);
+    // The class's row under HIT DIE now says its levels; the copies gone from its features.
+    expect(fighter().getByRole('status').textContent).toBe('At Fighter levels 4 and 8: 2 times by level 20.');
+    expect(fighter().queryAllByRole('button', { name: /ABILITY SCORE IMPROVEMENT/ })).toHaveLength(0);
+  });
+
+  it('not on a feature without an increase, nor on a list without levels', async () => {
+    render(<Choices start={{ ...COPIES, choices: [{ ...(COPIES.choices![0] as object), options: [{ id: 'fighter', label: 'Fighter', features: [{ id: 'grit', label: 'Grit', at: 1 }] }] }, SYSTEM.choices![1]] } as Definition} />);
+    await userEvent.click(within(screen.getByRole('region', { name: 'Fighter option' })).getByRole('button', { name: /GRIT/ }));
+    expect(screen.queryByRole('button', { name: 'TURN INTO AN IMPROVEMENT' })).toBeNull();
+  });
+});
