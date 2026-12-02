@@ -102,4 +102,44 @@ const withImprovements = (definition) => {
   return { ...definition, choices };
 };
 
-module.exports = { LIMITS, KEYS, ONS, ALL_LIST, improvementsOf, onOf, levelsAt, checkAt, withImprovements };
+/** The improvements a class places, ON EACH CLASS, as a file names them: by name. */
+const classImprovementsOf = (definition) => improvementsOf(definition).filter((i) => onOf(i) === 'class');
+const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+
+/**
+ * A class's improvements as CHOICES' IMPORT writes them in one cell (8L2b), in the order LEVELS has them:
+ * "Ability Score Improvement: 4 8 12 16 19; Talent: every 2 from 2". The frontend's DOWNLOAD THIS LIST writes the same.
+ */
+const improvementsText = (definition, placed) => classImprovementsOf(definition)
+  .filter((i) => isPlainObject(placed) && placed[i.id] !== undefined)
+  .map((i) => {
+    const at = placed[i.id];
+    return `${i.label || i.id}: ${Array.isArray(at) ? at.join(' ') : isPlainObject(at) ? `every ${at.every} from ${at.from}` : ''}`;
+  }).join('; ');
+
+/**
+ * A cell read back (8L2b): { placed } by each improvement's id, or { error } naming the first part that doesn't read. Each
+ * part is a name, a colon, and LISTED levels (4 8 12, or 4, 8, 12) or EVERY n FROM m.
+ */
+const improvementsFrom = (definition, text) => {
+  const placed = {};
+  for (const part of String(text).split(';').map((p) => p.trim()).filter(Boolean)) {
+    const colon = part.lastIndexOf(':');
+    const name = colon < 0 ? part : part.slice(0, colon).trim();
+    const levels = colon < 0 ? '' : part.slice(colon + 1).trim();
+    const imp = classImprovementsOf(definition).find((i) => sameName(i.label || i.id, name));
+    if (!imp) return { error: `${name}: no improvement ON EACH CLASS is called that` };
+    const every = /^every\s+(\d+)\s+(?:levels?\s+)?from\s+(\d+)$/i.exec(levels);
+    let at = null;
+    if (every) at = { every: Number(every[1]), from: Number(every[2]) };
+    else if (/^\d+(?:[\s,]+\d+)*$/.test(levels)) at = levels.split(/[\s,]+/).map(Number);
+    const wrong = [];
+    if (at) checkAt(at, '', wrong);
+    if (!at || wrong.length) return { error: `${name}: levels like 4 8 12, or every 4 from 4${wrong.length ? ` (${wrong[0].message.toLowerCase()})` : ''}` };
+    if (placed[imp.id] !== undefined) return { error: `${name}: named twice` };
+    placed[imp.id] = at;
+  }
+  return { placed };
+};
+
+module.exports = { LIMITS, KEYS, ONS, ALL_LIST, improvementsOf, classImprovementsOf, onOf, levelsAt, checkAt, withImprovements, improvementsText, improvementsFrom };

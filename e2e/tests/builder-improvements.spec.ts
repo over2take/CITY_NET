@@ -4,9 +4,10 @@ import { signInAsGm, openBuilder, builderPage, gmToken, asGm } from './helpers';
 // IMPROVEMENTS on LEVELS and each class's row on CHOICES (8L2a; approved mockup docs/mockups/feature-at-levels.html,
 // 2026-12-02). By clicks: ABILITY SCORE IMPROVEMENT made, 2 points from ABILITIES or a FEAT instead, ON EACH CLASS; the Fighter
 // gives it at 4, 6, 8, 12, 14, 16 and 19, the Rogue every 4 levels from 4. TALENT, a pick from Feats, ONE FOR ALL every 2 levels
-// from 2. Saved as made, the server with nothing to fix. At the table it is 8L3's.
+// from 2. The Rogue's then changed by a file on CHOICES' IMPORT (8L2b). Saved as made, the server with nothing to fix. At the table
+// it is 8L3's.
 
-test('LEVELS: ABILITY SCORE IMPROVEMENT on each class, TALENT for all; the Fighter\'s and Rogue\'s levels on CHOICES (8L2a)', async ({ page, request }, info) => {
+test('LEVELS: ABILITY SCORE IMPROVEMENT on each class, TALENT for all; the Fighter\'s and Rogue\'s levels on CHOICES, the Rogue\'s by a file (8L2a, 8L2b)', async ({ page, request }, info) => {
   const name = `Betterment ${info.retry + 1}`;
   const token = await gmToken(request);
   const { id } = await asGm(request, token, 'post', '/api/systems', { definition: { format: 1, name, core: { advancement: ['milestone'] }, levels: { top: 20 },
@@ -56,10 +57,19 @@ test('LEVELS: ABILITY SCORE IMPROVEMENT on each class, TALENT for all; the Fight
   await rogue.getByRole('group', { name: 'Ability Score Improvement: its levels' }).getByRole('button', { name: 'EVERY' }).click();
   await expect(rogue.getByRole('status')).toHaveText('Every 4 levels from Rogue level 4: 5 times by level 20 (4, 8, 12, 16 and 20).');
 
+  // IMPORT (8L2b): the Rogue's levels changed by a file's improvements column, said in the preview, applied.
+  await page.getByRole('region', { name: 'Classes list' }).getByRole('button', { name: 'IMPORT' }).click();
+  const panel = page.getByRole('region', { name: 'Import Classes' });
+  await panel.getByRole('textbox', { name: 'Text to import' }).fill('[options]\nname, improvements\nRogue, Ability Score Improvement: 4 8 10 12 16 19\n');
+  await panel.getByRole('button', { name: 'PREVIEW' }).click();
+  await expect(panel.getByRole('group', { name: 'CHANGED', exact: true })).toContainText('ROGUE · IMPROVEMENTS Ability Score Improvement: every 4 from 4 → Ability Score Improvement: 4 8 10 12 16 19');
+  await panel.getByRole('button', { name: 'APPLY 1 CHANGE' }).click();
+  await expect(rogue.getByRole('status')).toHaveText('At Rogue levels 4, 8, 10, 12, 16 and 19: 6 times by level 20.');
+
   // LEVELS says where each class gives it.
   await builderPage(page, 'LEVELS');
   await section.getByRole('button', { name: 'Edit Ability Score Improvement' }).click();
-  await expect(asi.getByLabel('Ability Score Improvement in words')).toHaveText('2 points across Abilities, up to 20, or a Feat instead. FIGHTER 4 6 8 12 14 16 19 · ROGUE 4 8 12 16 20');
+  await expect(asi.getByLabel('Ability Score Improvement in words')).toHaveText('2 points across Abilities, up to 20, or a Feat instead. FIGHTER 4 6 8 12 14 16 19 · ROGUE 4 8 10 12 16 19');
 
   await expect(page.getByTestId('save-status')).toHaveText(/· SAVED /, { timeout: 15_000 });
   const saved = await asGm(request, token, 'get', `/api/systems/${id}`);
@@ -69,6 +79,6 @@ test('LEVELS: ABILITY SCORE IMPROVEMENT on each class, TALENT for all; the Fight
     { id: 'improvement_2', label: 'Talent', choice: 'feats', on: 'all', at: { every: 2, from: 2 } },
   ]);
   expect(saved.draft.choices[0].options.map((o: { improvements?: object }) => o.improvements)).toEqual([
-    { improvement: [4, 6, 8, 12, 14, 16, 19] }, { improvement: { every: 4, from: 4 } },
+    { improvement: [4, 6, 8, 12, 14, 16, 19] }, { improvement: [4, 8, 10, 12, 16, 19] },
   ]);
 });

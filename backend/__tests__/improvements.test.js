@@ -8,7 +8,7 @@ import { createRequire } from 'module';
 import { makeTestDb, run } from './helpers/testDb.js';
 
 const require_ = createRequire(import.meta.url);
-const { levelsAt, withImprovements, improvementsOf, ALL_LIST } = require_('../systemBuilder/improvements');
+const { levelsAt, withImprovements, improvementsOf, ALL_LIST, improvementsText, improvementsFrom } = require_('../systemBuilder/improvements');
 const { checkDefinition } = require_('../systemBuilder/definition');
 const { PICKS_KEY, INCREASES_KEY, heldOf, unlockedOf, picksOf, effectiveData, workedOf, ownableOf } = require_('../systemBuilder/choices');
 const { pickAction } = require_('../systemBuilder/picking');
@@ -218,5 +218,54 @@ describe('the running game', () => {
     expect(fighter.features.map((f) => f.id)).toEqual(['second_wind', 'asi@fighter@4', 'asi@fighter@6', 'asi@fighter@8']);
     const shown = runtime.render(ID).choices.find((c) => c.id === 'classes').options.find((o) => o.id === 'fighter');
     expect(shown.features.map((f) => [f.id, f.at])).toEqual([['second_wind', 1], ['asi@fighter@4', 4], ['asi@fighter@6', 6], ['asi@fighter@8', 8]]);
+  });
+});
+
+describe('CHOICES\' IMPORT\'s improvements column (8L2b)', () => {
+  const file = (...rows) => ['[options]', 'name, improvements', ...rows].join('\n');
+  const read = (text, def = SYSTEM()) => readChoicesFile(def, 'classes', text);
+  const levels = (r) => Object.fromEntries(r.list.options.map((o) => [o.id, o.improvements]));
+
+  it('a cell as written and read: each ON EACH CLASS by name, LISTED or EVERY n FROM m', () => {
+    expect(improvementsText(SYSTEM(), { asi: [4, 6, 8] })).toBe('Ability Score Improvement: 4 6 8');
+    expect(improvementsText(SYSTEM(), { asi: { every: 4, from: 4 }, talent: [2] })).toBe('Ability Score Improvement: every 4 from 4');
+    expect(improvementsText(SYSTEM(), undefined)).toBe('');
+    expect(improvementsText(SYSTEM(), {})).toBe('');
+    expect(improvementsFrom(SYSTEM(), ' ability score improvement : 4, 8 12 ')).toEqual({ placed: { asi: [4, 8, 12] } });
+    expect(improvementsFrom(SYSTEM(), 'Ability Score Improvement: every 4 levels from 2')).toEqual({ placed: { asi: { every: 4, from: 2 } } });
+    expect(improvementsFrom(SYSTEM(), 'Ability Score Improvement: Every 1 From 1;')).toEqual({ placed: { asi: { every: 1, from: 1 } } });
+    expect(improvementsFrom(SYSTEM(), 'Talent: 2')).toEqual({ error: 'Talent: no improvement ON EACH CLASS is called that' });
+    expect(improvementsFrom(SYSTEM(), 'Talents : 2')).toEqual({ error: 'Talents: no improvement ON EACH CLASS is called that' });
+    expect(improvementsFrom(SYSTEM(), 'Ability Score Improvement')).toEqual({ error: 'Ability Score Improvement: levels like 4 8 12, or every 4 from 4' });
+    expect(improvementsFrom(SYSTEM(), 'Ability Score Improvement: four')).toEqual({ error: 'Ability Score Improvement: levels like 4 8 12, or every 4 from 4' });
+    expect(improvementsFrom(SYSTEM(), 'Ability Score Improvement: 4 4')).toEqual({ error: 'Ability Score Improvement: levels like 4 8 12, or every 4 from 4 (each level once)' });
+    expect(improvementsFrom(SYSTEM(), 'Ability Score Improvement: every 0 from 4')).toEqual({ error: 'Ability Score Improvement: levels like 4 8 12, or every 4 from 4 (every 1 to 30 levels)' });
+    expect(improvementsFrom(SYSTEM(), 'Ability Score Improvement: 4; Ability Score Improvement: 8')).toEqual({ error: 'Ability Score Improvement: named twice' });
+  });
+
+  it('a class added with its levels, one changed, one taken away with -; an empty cell leaves them', () => {
+    const r = read(file('Fighter, Ability Score Improvement: 4 8', 'Rogue, -', 'Monk, Ability Score Improvement: every 5 from 5', 'Wizard, '));
+    expect(r.skipped).toEqual([]);
+    expect(levels(r)).toEqual({ fighter: { asi: [4, 8] }, rogue: undefined, monk: { asi: { every: 5, from: 5 } }, wizard: undefined });
+    expect(r.changed.options).toEqual([
+      { line: 3, option: 'Fighter', parts: [{ part: 'improvements', from: 'Ability Score Improvement: 4 6 8', to: 'Ability Score Improvement: 4 8' }] },
+      { line: 4, option: 'Rogue', parts: [{ part: 'improvements', from: 'Ability Score Improvement: every 4 from 4', to: '' }] },
+    ]);
+    // The same again changes nothing.
+    expect(read(file('Fighter, Ability Score Improvement: 4 6 8', 'Rogue,')).changes).toBe(0);
+  });
+
+  it('a row with a mistake skipped and named, the rest going in', () => {
+    const r = read(file('Fighter, Talent: 2', 'Rogue, Ability Score Improvement: 8'));
+    expect(r.skipped).toEqual([{ line: 3, message: 'Fighter: improvements: Talent: no improvement ON EACH CLASS is called that' }]);
+    expect(levels(r)).toEqual({ fighter: { asi: [4, 6, 8] }, rogue: { asi: [8] } });
+  });
+
+  it('ignored, and said, on a list without levels or in a system with none ON EACH CLASS', () => {
+    expect(readChoicesFile(SYSTEM(), 'feats', ['[options]', 'name, improvements', 'Tough, Ability Score Improvement: 4'].join('\n')).notes)
+      .toEqual([{ line: 2, message: 'FEATS isn\'t levelled, so the improvements column is ignored' }]);
+    const none = read(file('Fighter, Ability Score Improvement: 4'), SYSTEM({ levels: { improvements: [TALENT] } }));
+    expect(none.notes).toEqual([{ line: 2, message: 'This system has no improvement ON EACH CLASS, made on LEVELS, so the improvements column is ignored' }]);
+    expect(none.changes).toBe(0);
   });
 });
