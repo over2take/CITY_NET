@@ -3,6 +3,7 @@ import { createRequire } from 'module';
 import {
   STANDARD, LIMITS, conditionList, conditionsOf, conditionCount, withCondition, withNewCondition, withoutCondition,
   modifierTargets, shortFrom, onAllRolls, amountFrom, withModifier, withEachTurn, eachTurnWords, rollNamed, NEW_EACH_TURN, WHENS, DOES, type EachTurn,
+  withNumber, NEW_NUMBER,
 } from '../conditions';
 import type { Definition } from '../systemsApi';
 
@@ -190,6 +191,64 @@ describe('a modifier as the builder writes it (8a5e2)', () => {
     const on = withCondition(H, 'prone', { applied: true });
     expect((on.conditions as Record<string, object>).prone).toEqual({ applied: true });
     expect(withCondition(on, 'prone', { applied: false })).toEqual(H);
+  });
+});
+
+describe('A NUMBER as the page changes it (8d2a)', () => {
+  it('ending WHEN ITS NUMBER REACHES 0 gives it a number, THE MOST 6; kept through another edit; another ending takes it off', () => {
+    const on = withCondition(H, 'exhausted', { ends: 'number' });
+    expect(stored(on)).toEqual({ exhausted: { ends: 'number', number: { most: 6 } } });
+    expect(conditionList(on).find((c) => c.id === 'exhausted')).toMatchObject({ ends: 'number', number: { most: 6 } });
+    expect(problems(on)).toEqual([]);
+    expect(server.conditionsOf(on).find((c: { id: string }) => c.id === 'exhausted').number).toMatchObject({ start: 1, most: 6, again: 'adds' });
+    const renamed = withCondition(on, 'exhausted', { name: 'Exhaustion', number: { most: 4, start: 2 } });
+    expect(stored(renamed)!.exhausted).toEqual({ name: 'Exhaustion', ends: 'number', number: { most: 4, start: 2 } });
+    expect(stored(withCondition(renamed, 'exhausted', { ends: 'rounds' }))!.exhausted).toEqual({ name: 'Exhaustion', ends: 'rounds', rounds: 1 });
+    expect(stored(withCondition(renamed, 'exhausted', { ends: 'removed' }))!.exhausted).toEqual({ name: 'Exhaustion' });
+    // A number without its ending (an old file): not kept.
+    expect(stored(withCondition({ ...H, conditions: { exhausted: { number: { most: 3 } } } } as Definition, 'exhausted', { name: 'X' }))!.exhausted).toEqual({ name: 'X' });
+    expect(NEW_NUMBER).toEqual({ most: 6 });
+  });
+
+  it('kept storing only what differs; whole numbers 1 to 99; nothing cut to THE MOST as it is typed', () => {
+    const n = { most: 6 };
+    expect(withNumber(n, { start: 1, again: 'adds' })).toEqual({ most: 6 });
+    expect(withNumber(n, { start: 3, again: 'higher' })).toEqual({ most: 6, start: 3, again: 'higher' });
+    expect(withNumber(n, { most: 0 })).toEqual({ most: 1 });
+    expect(withNumber(n, { most: 500 })).toEqual({ most: 99 });
+    expect(withNumber(n, { most: 2.5 })).toEqual({ most: 6 });
+    expect(withNumber(n, { start: 0 })).toEqual({ most: 6 });
+    expect(withNumber(n, { start: 2.5 })).toEqual({ most: 6 });
+    // THE MOST typed as 12, passing through 1: PUT ON AT, a BY and the words stay.
+    const full = { most: 6, start: 4, rest: { at: ['long_rest'], by: 3 }, steps: ['a', 'b', 'c', 'd', 'e'] };
+    expect(withNumber(full, { most: 1 })).toEqual({ ...full, most: 1 });
+    expect(withNumber(n, { start: 300 })).toEqual({ most: 6, start: 99 });
+    expect(withNumber(n, { at_most: { condition: 'dead' } })).toEqual({ most: 6, at_most: { condition: 'dead' } });
+    expect(withNumber({ most: 6, at_most: { words: 'x' } }, { at_most: undefined })).toStrictEqual({ most: 6 });
+    expect(withNumber(n, { rest: { at: ['long_rest'], by: 0 }, turn: { by: 2.5 } })).toEqual({ most: 6, rest: { at: ['long_rest'], by: 1 }, turn: { by: 1 } });
+    expect(withNumber({ most: 6, rest: { at: [], by: 1 }, turn: { by: 1 } }, { rest: undefined, turn: undefined })).toEqual({ most: 6 });
+    // The words at each number: the empty ones at the end let go, an empty one between kept in its place.
+    expect(withNumber(n, { steps: ['a', '', 'c', '', ''] })).toEqual({ most: 6, steps: ['a', '', 'c'] });
+    expect(withNumber({ most: 6, steps: ['a'] }, { steps: [''] })).toEqual({ most: 6 });
+  });
+
+  it('what the server takes, a whole one: the checks agree', () => {
+    const def = withCondition(H, 'exhausted', { ends: 'number', number: withNumber({ most: 6 }, {
+      start: 2, again: 'higher', at_most: { condition: 'unconscious' }, rest: { at: ['long_rest'], by: 1 }, turn: { by: 2 }, steps: ['Slow', 'Weak'],
+    }) });
+    expect(problems(def)).toEqual([]);
+    expect(server.conditionsOf(def).find((c: { id: string }) => c.id === 'exhausted').number)
+      .toEqual({ start: 2, most: 6, again: 'higher', at_most: { condition: 'unconscious' }, rest: { at: ['long_rest'], by: 1 }, turn: { by: 2 }, steps: ['Slow', 'Weak'] });
+  });
+
+  it('ALL ROLLS on a condition with a number takes formula text, as the server does; elsewhere a whole number still', () => {
+    const m = { target: 'all_rolls', amount: -1 };
+    expect(withModifier(m, { amount: '-2 * @value' }, true)).toEqual({ target: 'all_rolls', amount: '-2 * @value' });
+    expect(withModifier(m, { amount: '-2 * @value' })).toEqual({ target: 'all_rolls', amount: -1 });
+    expect(withModifier(m, { amount: 0.5 }, true)).toEqual({ target: 'all_rolls', amount: -1 });
+    expect(withModifier({ target: 'str', amount: '@value', way: 'most' }, { target: 'all_rolls' }, true)).toEqual({ target: 'all_rolls', amount: '@value' });
+    const def = withCondition(withCondition(H, 'exhausted', { ends: 'number' }), 'exhausted', { modifiers: [withModifier(m, { amount: '-2 * @value' }, true)] });
+    expect(problems(def)).toEqual([]);
   });
 });
 

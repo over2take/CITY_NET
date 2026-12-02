@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   conditionList, conditionCount, withCondition, withNewCondition, withoutCondition, modifierTargets, withModifier, amountFrom,
@@ -14,6 +14,9 @@ import { ResistanceRows } from './ResistanceRows';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
 import { ToggleSwitch } from './ToggleSwitch';
+import { ConditionNumber } from './ConditionNumber';
+import { WholeBox } from './WholeBox';
+import { small, why, btn, input, row, choice, restChip, boxStyle } from './conditionStyles';
 
 // The builder's CONDITIONS page (4e1b; approved mockup docs/mockups/builder-conditions.html,
 // 2026-10-09): what can happen to a character besides losing health. The standard set, each with
@@ -29,6 +32,9 @@ import { ToggleSwitch } from './ToggleSwitch';
 // EACH TURN (8a9b; approved mockup docs/mockups/condition-turn-effects.html, 2026-11-19): up to three things a condition does on
 // initiative turns, none to start: WHEN, DOES, its ROLL (a dice box reading the sheet), ENDS ON for a save, CHANGES HP for
 // damage and healing, ROLLED BY, and the line in the GM's words. And ENDS AT THE END OF ITS NEXT TURN.
+//
+// A NUMBER (8d2a; approved mockup docs/mockups/condition-number.html, 2026-11-27): components/ConditionNumber.tsx under ENDS, and
+// ENDS WHEN ITS NUMBER REACHES 0; on such a condition ALL ROLLS takes a formula box too, reading its number as @value.
 
 interface Props {
   definition: Definition;
@@ -37,31 +43,9 @@ interface Props {
   api?: ReturnType<typeof systemsApi>;
 }
 
-const small: React.CSSProperties = { fontSize: 10, letterSpacing: 2, opacity: 0.75 };
-const why: React.CSSProperties = { fontSize: 12, lineHeight: 1.45, opacity: 0.85, margin: 0 };
-const btn: React.CSSProperties = { fontFamily: 'monospace', fontSize: 11, letterSpacing: 1, padding: '4px 9px' };
-const input: React.CSSProperties = {
-  background: 'var(--black)', color: 'var(--green)', border: '1px solid var(--green)', fontFamily: 'monospace', fontSize: 12, padding: '4px 6px', minWidth: 0, boxSizing: 'border-box',
-};
-const row: React.CSSProperties = { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' };
-const choice = (on: boolean): React.CSSProperties => ({ ...btn, padding: '3px 10px', border: '1px solid var(--dark-green)', cursor: 'pointer',
-  background: on ? 'var(--green)' : 'none', color: on ? 'var(--black)' : 'var(--green)' });
 
-/**
- * A whole number box that keeps what is typed: a lone minus sign, or a field cleared to type
- * again, stays as typed rather than becoming 0 under the cursor.
- */
-function WholeBox({ aria, value, min, max, width = 64, onChange }: { aria: string; value: number; min: number; max: number; width?: number; onChange: (n: number) => void }) {
-  const [text, setText] = useState(String(value));
-  useEffect(() => { setText((t) => (Number(t) === value ? t : String(value))); }, [value]);
-  return (
-    <input type="text" inputMode="numeric" aria-label={aria} value={text} style={{ ...input, width }}
-      onChange={(e) => {
-        setText(e.target.value);
-        if (/^-?\d+$/.test(e.target.value.trim())) onChange(Math.max(min, Math.min(max, parseInt(e.target.value, 10))));
-      }} />
-  );
-}
+/** A whole number kept within `min` and `max` (the shared box writes any whole number typed). */
+const within = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 
 
 /**
@@ -80,9 +64,7 @@ function EndsAt({ c, definition, set }: { c: Listed; definition: Definition; set
           return (
             <button key={r.id} type="button" role="checkbox" aria-checked={on}
               onClick={() => set({ ends: 'rest', at: on ? at.filter((a) => a !== r.id) : [...at, r.id] })}
-              style={{ ...btn, cursor: 'pointer', fontWeight: 'normal', opacity: r.on ? 1 : 0.5,
-                border: `1px solid ${on ? 'var(--warning)' : 'var(--dark-green)'}`, color: on ? 'var(--warning)' : 'var(--green)',
-                background: on ? 'color-mix(in srgb, var(--warning) 10%, transparent)' : 'none' }}>
+              style={restChip(on, r.on)}>
               {(r.name || r.id).toUpperCase()}{!r.on && ' (OFF)'}
             </button>
           );
@@ -100,36 +82,38 @@ const WAY_WORDS: [ModifierWay, string][] = [['add', 'ADD'], ['times', 'TIMES'], 
 
 /**
  * One modifier (8a5e2): what it changes, its way, its amount and ×. ALL ROLLS only adds a whole number; a stat or formula takes a
- * formula box, eˣ to help write it, a number kept as a number.
+ * formula box, eˣ to help write it, a number kept as a number. On a condition with a number (`numbered`, 8d2a) every amount may
+ * read @value, and ALL ROLLS takes the formula box too.
  */
-function ModifierRow({ m, i, definition, api, targets, put, remove }: {
-  m: Modifier; i: number; definition: Definition; api?: Props['api']; targets: { id: string; label: string }[];
+function ModifierRow({ m, i, definition, api, targets, numbered, put, remove }: {
+  m: Modifier; i: number; definition: Definition; api?: Props['api']; targets: { id: string; label: string }[]; numbered: boolean;
   put: (next: Modifier) => void; remove: () => void;
 }) {
   const rolls = m.target === ALL_ROLLS;
+  const whole = rolls && !numbered;
   const amount = useFormulaBox({
     // Its sample said its way (8a5e2): ×0.5, to 0, at most 10; an ADD signed, as a formula's is.
-    definition, api, kind: m.way && m.way !== 'add' ? m.way : 'formula', value: String(m.amount), onChange: (text) => put(withModifier(m, { amount: amountFrom(text) })),
-    label: `Modifier ${i + 1} amount`, placeholder: '0.5', maxLength: LIMITS.formula, inputStyle: { ...input, width: '100%' },
+    definition, api, kind: m.way && m.way !== 'add' ? m.way : 'formula', value: String(m.amount), onChange: (text) => put(withModifier(m, { amount: amountFrom(text) }, numbered)),
+    label: `Modifier ${i + 1} amount`, placeholder: rolls ? '-2 * @value' : '0.5', maxLength: LIMITS.formula, inputStyle: { ...input, width: '100%' }, number: numbered,
   });
   return (
     <div role="group" aria-label={`Modifier ${i + 1}`} style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 100px minmax(0, 1fr) auto', gap: 6, alignItems: 'center' }}>
-        <select aria-label={`Modifier ${i + 1} target`} value={m.target} style={input} onChange={(e) => put(withModifier(m, { target: e.target.value }))}>
+        <select aria-label={`Modifier ${i + 1} target`} value={m.target} style={input} onChange={(e) => put(withModifier(m, { target: e.target.value }, numbered))}>
           {targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
           {!targets.some((t) => t.id === m.target) && <option value={m.target}>{m.target} (GONE)</option>}
         </select>
         <select aria-label={`Modifier ${i + 1} way`} value={rolls ? 'add' : m.way ?? 'add'} disabled={rolls} title={rolls ? 'All rolls only take an ADD' : undefined} style={input}
-          onChange={(e) => put(withModifier(m, { way: e.target.value as ModifierWay }))}>
+          onChange={(e) => put(withModifier(m, { way: e.target.value as ModifierWay }, numbered))}>
           {WAY_WORDS.map(([w, word]) => <option key={w} value={w}>{word}</option>)}
         </select>
-        {rolls
-          ? <WholeBox aria={`Modifier ${i + 1} amount`} value={typeof m.amount === 'number' ? m.amount : -1} min={-LIMITS.amount} max={LIMITS.amount} width={70}
-              onChange={(n) => put(withModifier(m, { amount: n }))} />
+        {whole
+          ? <WholeBox label={`Modifier ${i + 1} amount`} value={typeof m.amount === 'number' ? m.amount : -1} width={70} style={boxStyle}
+              onChange={(n) => put(withModifier(m, { amount: within(n, -LIMITS.amount, LIMITS.amount) }))} />
           : amount.field}
         <button type="button" className="utility-btn danger-btn" style={btn} aria-label={`Remove modifier ${i + 1}`} onClick={remove}>×</button>
       </div>
-      {!rolls && amount.help}
+      {!whole && amount.help}
     </div>
   );
 }
@@ -161,7 +145,7 @@ function EachTurnRow({ e, i, name, definition, api, put, remove }: {
       {e.does === 'roll_to_end' && (
         <span style={row}>
           <span style={small}>ENDS ON</span>
-          <WholeBox aria={`${label} ends on`} value={e.ends_on ?? 10} min={-LIMITS.endsOn} max={LIMITS.endsOn} onChange={(n) => put(withEachTurn(e, { ends_on: n }))} />
+          <WholeBox label={`${label} ends on`} value={e.ends_on ?? 10} style={boxStyle} onChange={(n) => put(withEachTurn(e, { ends_on: within(n, -LIMITS.endsOn, LIMITS.endsOn) }))} />
           <span style={{ ...why, fontSize: 11 }}>or more takes it off</span>
         </span>
       )}
@@ -225,14 +209,17 @@ function Detail({ c, definition, edit, api }: Props & { c: Listed }) {
             <option value="rounds">AFTER ROUNDS</option>
             <option value="rest">AT A REST</option>
             <option value="next_turn">AT THE END OF ITS NEXT TURN</option>
+            <option value="number">WHEN ITS NUMBER REACHES 0</option>
           </select>
+          {c.ends === 'number' && <span style={{ ...why, fontSize: 11 }}>with a number, it comes off at 0</span>}
           {c.ends === 'next_turn' && <span style={{ ...why, fontSize: 11 }}>comes off on its own when NEXT ends this character&apos;s next turn</span>}
           {c.ends === 'rounds' && <>
-            <WholeBox aria="Rounds" value={c.rounds ?? 1} min={1} max={LIMITS.rounds} onChange={(n) => set({ rounds: n })} />
+            <WholeBox label="Rounds" value={c.rounds ?? 1} style={boxStyle} onChange={(n) => set({ rounds: within(n, 1, LIMITS.rounds) })} />
             <span style={{ ...why, fontSize: 11 }}>rounds, unless changed when it&apos;s put on</span>
           </>}
           {c.ends === 'rest' && <EndsAt c={c} definition={definition} set={set} />}
         </div>
+        <ConditionNumber c={c} definition={definition} set={set} />
         <OnlyWith definition={definition} value={typeof stored.only_with === 'string' ? stored.only_with : undefined} style={small} beside
           selectStyle={{ ...input, justifySelf: 'start' }} onChange={(rule) => set({ only_with: rule })} />
         <FieldName beside hint={HINTS['conditions.applied']} style={small}>ITS MODIFIERS</FieldName>
@@ -243,7 +230,7 @@ function Detail({ c, definition, edit, api }: Props & { c: Listed }) {
         <FieldName beside hint={HINTS['conditions.modifiers']} style={small}>MODIFIERS</FieldName>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
           {c.modifiers.map((m, i) => (
-            <ModifierRow key={i} m={m} i={i} definition={definition} api={api} targets={targets}
+            <ModifierRow key={i} m={m} i={i} definition={definition} api={api} targets={targets} numbered={c.ends === 'number'}
               put={(next) => set({ modifiers: c.modifiers.map((x, j) => (j === i ? next : x)) })}
               remove={() => set({ modifiers: c.modifiers.filter((_, j) => j !== i) })} />
           ))}

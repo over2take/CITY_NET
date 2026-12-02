@@ -9,13 +9,30 @@ import type { Definition } from './systemsApi';
 import { idFor } from './setup';
 import { allStats, formulaList } from './statsRules';
 
-// numberMost: a condition's NUMBER at its highest (8d1a; the builder's part is 8d2).
+// numberMost: a condition's NUMBER at its highest (8d1a; the builder's A NUMBER part, 8d2a).
 export const LIMITS = { numberMost: 99, conditions: 60, name: 30, short: 8, description: 300, rounds: 99, modifiers: 10, amount: 99, number: 9999, times: 100, formula: 200, eachTurn: 3, endsOn: 9999 } as const;
 export const ALL_ROLLS = 'all_rolls';
 
-/** How a condition ends: when removed, after a number of rounds, at any of the rests named in `at` (4f, rests.ts), or AT THE END
- * OF ITS NEXT TURN (8a9a). */
-export type Ends = 'removed' | 'rounds' | 'rest' | 'next_turn';
+/** How a condition ends: when removed, after a number of rounds, at any of the rests named in `at` (4f, rests.ts), AT THE END
+ * OF ITS NEXT TURN (8a9a), or WHEN ITS NUMBER REACHES 0 (8d1a, a condition with a number). */
+export type Ends = 'removed' | 'rounds' | 'rest' | 'next_turn' | 'number';
+
+/**
+ * A condition's NUMBER (8d1a; the builder's part 8d2a, approved mockup docs/mockups/condition-number.html), as the server's
+ * conditions.js checks it: PUT ON AT (1 unsaid), THE MOST, AT THE MOST another condition or words, GETTING IT AGAIN (ADDS
+ * unsaid), LOWERED BY rests and the end of the bearer's turn, and words AT EACH NUMBER.
+ */
+export interface NumberRule {
+  start?: number;
+  most: number;
+  again?: 'adds' | 'higher';
+  at_most?: { condition: string } | { words: string };
+  rest?: { at: string[]; by: number };
+  turn?: { by: number };
+  steps?: string[];
+}
+/** What a new number starts as: THE MOST 6, as Exhaustion. */
+export const NEW_NUMBER: NumberRule = { most: 6 };
 
 /** EACH TURN (8a9a; the builder's boxes 8a9b): when it fires, what it does, and who rolls it, as the server's conditions.js. */
 export type EachTurnWhen = 'turn_start' | 'turn_end' | 'round_start' | 'round_end';
@@ -48,13 +65,15 @@ export interface Condition {
   each_turn?: EachTurn[];
   /** 8b3b: what it resists while on (sheets/resistances.ts). */
   resistances?: Resistance[];
+  /** Its NUMBER (8d2a), where it ends when that reaches 0: as stored, the GM's typing kept. */
+  number?: NumberRule;
   standard: boolean;
 }
 /** A condition as the page lists it: whole, and whether it is on. */
 export type Listed = Condition & { on: boolean };
 /** What the page changes on one condition. */
 /** `only_with`: the house rule it waits on (4j), or null for none. */
-export type ConditionPatch = Partial<Pick<Condition, 'name' | 'short' | 'icon' | 'drawn' | 'description' | 'ends' | 'rounds' | 'at' | 'modifiers' | 'applied' | 'resistances'>> & { on?: boolean; only_with?: string | null; each_turn?: EachTurn[] };
+export type ConditionPatch = Partial<Pick<Condition, 'name' | 'short' | 'icon' | 'drawn' | 'description' | 'ends' | 'rounds' | 'at' | 'modifiers' | 'applied' | 'resistances' | 'number'>> & { on?: boolean; only_with?: string | null; each_turn?: EachTurn[] };
 
 /** The standard set every system starts with, as the server has it. */
 export const STANDARD: Omit<Condition, 'ends' | 'modifiers' | 'standard'>[] = [
@@ -94,7 +113,7 @@ export const eachTurnOf = (c: Record<string, unknown>): EachTurn[] => (Array.isA
 
 const whole = (base: { id: string; name: string; short?: string; icon?: string; description?: string }, c: Record<string, unknown>, standard: boolean): Condition => {
   const text = (v: unknown) => (typeof v === 'string' ? v : undefined);
-  const ends: Ends = c.ends === 'rounds' || c.ends === 'rest' || c.ends === 'next_turn' ? c.ends : 'removed';
+  const ends: Ends = c.ends === 'rounds' || c.ends === 'rest' || c.ends === 'next_turn' || c.ends === 'number' ? c.ends : 'removed';
   return {
     id: base.id,
     name: text(c.name)?.trim() || base.name,
@@ -111,6 +130,7 @@ const whole = (base: { id: string; name: string; short?: string; icon?: string; 
     ...(c.applied === true ? { applied: true } : {}),
     ...(eachTurnOf(c).length ? { each_turn: eachTurnOf(c) } : {}),
     ...(resistancesIn(c.resistances).length ? { resistances: resistancesIn(c.resistances) } : {}),
+    ...(ends === 'number' && isObject(c.number) ? { number: c.number as unknown as NumberRule } : {}),
     standard,
   };
 };
@@ -177,11 +197,18 @@ export const withCondition = (def: Definition, id: string, patch: ConditionPatch
     // Kept through any other edit (8a9a); it has no rounds or rests.
     delete entry.rounds;
     delete entry.at;
+  } else if (entry.ends === 'number') {
+    // WHEN ITS NUMBER REACHES 0 (8d2a): it has a number, a new one THE MOST 6; no rounds or rests of its own.
+    if (!isObject(entry.number)) entry.number = { ...NEW_NUMBER };
+    delete entry.rounds;
+    delete entry.at;
   } else {
     delete entry.ends;
     delete entry.rounds;
     delete entry.at;
   }
+  // Only a condition that ends when its number reaches 0 has one, as the server checks.
+  if (entry.ends !== 'number') delete entry.number;
   if (Array.isArray(entry.modifiers) && entry.modifiers.length === 0) delete entry.modifiers;
   if (Array.isArray(entry.each_turn) && entry.each_turn.length === 0) delete entry.each_turn;
   if (Array.isArray(entry.resistances) && entry.resistances.length === 0) delete entry.resistances;
@@ -214,14 +241,37 @@ export const amountFrom = (typed: string): number | string => (/^\s*-?\d+(\.\d+)
 
 /**
  * A modifier changed (8a5e2): an ADD says no way; ALL ROLLS only adds, a whole number (a formula or a fraction there becomes -1,
- * as + MODIFIER starts one).
+ * as + MODIFIER starts one), or on a condition with a number (`numbered`, 8d2a) formula text too, −2 × @value.
  */
-export const withModifier = (m: Modifier, patch: Partial<Modifier>): Modifier => {
+export const withModifier = (m: Modifier, patch: Partial<Modifier>, numbered = false): Modifier => {
   const next: Modifier = { ...m, ...patch };
   if (next.target === ALL_ROLLS) {
     delete next.way;
-    if (!Number.isInteger(next.amount) || next.amount === 0) next.amount = -1;
+    const formula = numbered && typeof next.amount === 'string';
+    if (!formula && (!Number.isInteger(next.amount) || next.amount === 0)) next.amount = -1;
   } else if (!next.way || next.way === 'add') delete next.way;
+  return next;
+};
+
+/**
+ * A number changed (8d2a), storing only what differs: PUT ON AT 1, ADDS, NOTHING MORE, no rest and no turn say nothing; THE MOST,
+ * PUT ON AT and each BY whole numbers from 1 to 99; AT EACH NUMBER's empty words at its end let go. A key patched `undefined` is
+ * taken off. Nothing is cut to THE MOST, which passes through 1 on the way to 12 as it is typed: what is past it the PROBLEMS
+ * page says, as the server checks it.
+ */
+export const withNumber = (n: NumberRule, patch: Partial<Record<keyof NumberRule, unknown>>): NumberRule => {
+  const next = { ...n, ...patch } as NumberRule & Record<string, unknown>;
+  const most = Number.isInteger(next.most) ? Math.max(1, Math.min(LIMITS.numberMost, next.most)) : NEW_NUMBER.most;
+  next.most = most;
+  const within = (v: number) => Math.max(1, Math.min(LIMITS.numberMost, v));
+  if (!Number.isInteger(next.start) || within(next.start as number) === 1) delete next.start; else next.start = within(next.start as number);
+  if (next.again !== 'higher') delete next.again;
+  if (next.rest) next.rest = { at: next.rest.at, by: within(Number.isInteger(next.rest.by) ? next.rest.by : 1) }; else delete next.rest;
+  if (next.turn) next.turn = { by: within(Number.isInteger(next.turn.by) ? next.turn.by : 1) }; else delete next.turn;
+  const steps = Array.isArray(next.steps) ? [...next.steps] : [];
+  while (steps.length && !steps[steps.length - 1]) steps.pop();
+  if (steps.length) next.steps = steps; else delete next.steps;
+  for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
   return next;
 };
 

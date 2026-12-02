@@ -82,6 +82,12 @@ describe('INSERT', () => {
     expect(groups[5].items.map((i) => i.token)).not.toContain('has()');
   });
 
+  it('offers ITS NUMBER, @value, first on a condition with a number\'s modifier (8d2a), and nowhere else', () => {
+    const groups = insertGroups(DEF, 'formula', true);
+    expect(groups[0]).toEqual({ title: 'ITS NUMBER', items: [{ token: '@value', label: 'ITS NUMBER' }] });
+    expect(insertGroups(DEF, 'formula').map((g) => g.title)).not.toContain('ITS NUMBER');
+  });
+
   it('offers has() for each option and each of its features; a system without lists has none (7b)', () => {
     const def = { ...DEF, choices: [{ id: 'c', one: 'C', many: 'Cs', options: [{ id: 'mage', label: 'Mage', features: [{ id: 'ward', label: 'Ward' }, { id: 'nameless', label: '' }] }, { id: 'bare', label: '' }] }] } as unknown as Definition;
     expect(hasTokens(def)).toEqual([
