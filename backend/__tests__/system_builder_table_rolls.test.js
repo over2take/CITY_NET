@@ -413,6 +413,20 @@ describe('TEST ROLL, the builder route (6b1a)', () => {
     expect((await post({ definition: 'nope', rollId: 'skill' })).status).toBe(400);
   });
 
+  it('tries a condition with a number at the number asked, its ALL ROLLS formula worked out there, within 1 and its most (8d3c)', async () => {
+    const EXHAUSTED = { ...DRAFT, conditions: { ...DRAFT.conditions, exhausted: { name: 'Exhausted', short: 'EXH', ends: 'number', number: { start: 2, most: 6 }, modifiers: [{ target: 'all_rolls', amount: '-2 * @value' }] } } };
+    const brawl = async (conditions) => (await post({ definition: EXHAUSTED, rollId: 'brawl', conditions })).body.historyText;
+    // Brawl: 1d6 + @this, Fight 2.
+    expect(await brawl([{ id: 'exhausted', value: 3 }])).toMatch(/^The sample rolled Brawl \(Fight\) \[\d \+ 2 - 6 \(EXH\) = -?\d+\]$/);
+    // By its id alone, at its PUT ON AT; past its most, at the most; below 1, at 1.
+    expect(await brawl(['exhausted'])).toMatch(/ \+ 2 - 4 \(EXH\) = /);
+    expect(await brawl([{ id: 'exhausted', value: 9 }])).toMatch(/ \+ 2 - 12 \(EXH\) = /);
+    expect(await brawl([{ id: 'exhausted', value: 0 }])).toMatch(/ \+ 2 - 2 \(EXH\) = /);
+    // A number on one without, or not a whole number: as by its id, in the system's order. EXH at its 2, HURT -1.
+    expect(await brawl([{ id: 'hurt', value: 3 }, { id: 'exhausted', value: 1.5 }])).toMatch(/ \+ 2 - 4 \(EXH\) - 1 \(HURT\) = /);
+    expect(await brawl([{ id: 'gone', value: 2 }, 7, null])).toMatch(/^The sample rolled Brawl \(Fight\) \[\d \+ 2 = \d+\]$/);
+  });
+
   it('is the main admin\'s, as every builder route is: never an editor\'s or a player\'s', async () => {
     expect((await post({ definition: DRAFT, rollId: 'skill' }, EDITOR)).status).toBe(403);
     expect((await post({ definition: DRAFT, rollId: 'skill' }, PLAYER)).status).toBe(403);

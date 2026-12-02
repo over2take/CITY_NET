@@ -10,7 +10,7 @@ import {
 import { small, why, btn, field } from './statsRulesStyles';
 import { dieList, symbolList } from '../sheets/dice';
 import { FaceShown } from './DiceLook';
-import { onAllRolls } from '../sheets/conditions';
+import { allRollsWords, onAllRolls } from '../sheets/conditions';
 import { FieldName, HelpHint } from './HelpHint';
 import { HINTS } from '../sheets/builderHelp';
 import { SEEN_LEVELS, systemSeen, rollSeen, seenLabel, seenLine, withSystemSeen, withRollSeen, previewOf, type Seen } from '../sheets/targetSeen';
@@ -502,8 +502,6 @@ export function RollEditor({ definition, edit, roll, onRemoved, api }: Props & {
   );
 }
 
-const signedWord = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
-
 /**
  * TEST ROLL: the roll made by the server's engine for the sample character, for a field it is rolled
  * by, with changes picked, and under the conditions that change every roll (6b3b; the mockup's HURT).
@@ -515,13 +513,16 @@ export function TestRoll({ definition, api, roll }: { definition: Definition; ap
   const [pickedField, setField] = useState<string>('');
   const [chosen, setChosen] = useState<string[]>([]);
   const [under, setUnder] = useState<string[]>([]);
+  // A condition's number to try it at (8d3c), by id: its PUT ON AT until changed.
+  const [values, setValues] = useState<Record<string, number>>({});
+  const valueOf = (c: (typeof conditions)[number]) => (c.number ? values[c.id] ?? c.number.start : undefined);
   const [shown, setShown] = useState<{ tested?: TestedRoll; error?: string; busy?: boolean }>({});
   const fieldNow = fields.includes(pickedField) ? pickedField : fields[0] ?? '';
   const run = async () => {
     if (!api) return;
     setShown({ busy: true });
     const r = await api.testRoll(definition, roll.id, fieldNow || null, chosen.filter((c) => (roll.changes ?? []).some((x) => x.id === c)),
-      under.filter((id) => conditions.some((c) => c.id === id)));
+      conditions.filter((c) => under.includes(c.id)).map((c) => (c.number ? { id: c.id, value: valueOf(c)! } : c.id)));
     setShown(r.ok ? { tested: r.value } : { error: r.error });
   };
   const res = shown.tested?.result;
@@ -550,7 +551,20 @@ export function TestRoll({ definition, api, roll }: { definition: Definition; ap
         <div role="group" aria-label="Conditions on the sample" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {conditions.map((c) => {
             const on = under.includes(c.id);
-            return <ToggleSwitch key={c.id} label={`${c.short} · ALL ROLLS ${signedWord(c.amount)}`} on={on} color="var(--warning)" onChange={() => setUnder(on ? under.filter((x) => x !== c.id) : [...under, c.id])} />;
+            const toggle = <ToggleSwitch key={c.id} label={allRollsWords(c, valueOf(c))} on={on} color="var(--warning)" onChange={() => setUnder(on ? under.filter((x) => x !== c.id) : [...under, c.id])} />;
+            if (!c.number) return toggle;
+            // Its number (8d3c): − and +, off at 1 and at the most (the server keeps it within them too).
+            const n = valueOf(c)!;
+            const step = (by: number) => setValues({ ...values, [c.id]: n + by });
+            return (
+              <span key={c.id} style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                {toggle}
+                <span role="group" aria-label={`${c.short}: its number`} style={{ display: 'inline-flex', gap: 2 }}>
+                  <button type="button" className="utility-btn" style={{ ...btn, padding: '1px 8px', fontSize: 14, lineHeight: 1 }} aria-label={`Lower ${c.short}`} disabled={n <= 1} onClick={() => step(-1)}>−</button>
+                  <button type="button" className="utility-btn" style={{ ...btn, padding: '1px 8px', fontSize: 14, lineHeight: 1 }} aria-label={`Raise ${c.short}`} disabled={n >= c.number.most} onClick={() => step(1)}>+</button>
+                </span>
+              </span>
+            );
           })}
         </div>
       )}

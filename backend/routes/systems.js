@@ -339,9 +339,18 @@ module.exports = (db, io = null) => {
    * changes and all, made for its sample character (its samples, and its formulas worked out on
    * them) by the table's own engine on the secure dice, for the field asked or the first it is
    * rolled by. A roll with problems is refused with the first; changes that cost something are
-   * tried, since nothing is taken; `conditions` names the draft's conditions to try it under (6b3b).
+   * tried, since nothing is taken; `conditions` names the draft's conditions to try it under (6b3b), each by its id, or
+   * (8d3c) one with a number as { id, value }, its ALL ROLLS formula worked out at that number, from 1 to its most.
    * Changes nothing, logs nothing.
    */
+  /** The draft's conditions TEST ROLL tries the sample under (6b3b, 8d3c): named by id, or { id, value } at a number of its own. */
+  const testedUnder = (definition, asked) => (Array.isArray(asked) ? conditionsOf(definition).flatMap((c) => {
+    const entry = asked.slice(0, 60).find((x) => x === c.id || (x && typeof x === 'object' && x.id === c.id));
+    if (entry === undefined) return [];
+    const value = entry && typeof entry === 'object' && Number.isInteger(entry.value) && c.number ? Math.min(c.number.most, Math.max(1, entry.value)) : null;
+    return [value === null ? c : { ...c, value }];
+  }) : []);
+
   router.post('/test-roll', gm, (req, res) => {
     const { definition, rollId, fieldId, changes, conditions } = req.body || {};
     const checked = checkDefinition(definition);
@@ -359,8 +368,8 @@ module.exports = (db, io = null) => {
     const made = tableRolls.rollField({
       definition, data: { ...samples, ...values }, fieldId: field, roll,
       chosen: Array.isArray(changes) ? changes.slice(0, 20) : [], rng: cryptoRng, who: 'The sample', tryCosts: true,
-      // The draft's conditions the sample is tried under (6b3b), by id.
-      conditions: Array.isArray(conditions) ? conditionsOf(definition).filter((c) => conditions.includes(c.id)) : [],
+      // The draft's conditions the sample is tried under (6b3b), by id; one with a number at the number asked (8d3c).
+      conditions: testedUnder(definition, conditions),
     });
     if (!made.ok) return res.status(400).json({ error: made.error });
     res.json({ field, fields, result: made.result, historyText: made.historyText, total: made.total });

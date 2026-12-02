@@ -38,15 +38,21 @@ const HEARTH: Definition = {
 };
 
 /** The server's engine on dice that show 4 then 5, as the route would roll for the sample, under the conditions asked. */
-const testRoll = vi.fn(async (definition: Definition, rollId: string, fieldId?: string | null, changes: string[] = [], conditions: string[] = []) => {
+const testRoll = vi.fn(async (definition: Definition, rollId: string, fieldId?: string | null, changes: string[] = [], conditions: (string | { id: string; value: number })[] = []) => {
   const roll = (definition.rolls as { id: string }[]).find((r) => r.id === rollId);
   const faces = [4, 5, 2];
   let i = 0;
   const made = tableRolls.rollField({ definition, data: definition.samples, fieldId: fieldId ?? null, roll, chosen: changes, rng: () => (faces[i++ % 3] - 0.5) / 6, who: 'The sample', tryCosts: true,
-    conditions: serverConditions.conditionsOf(definition).filter((c: { id: string }) => conditions.includes(c.id)) });
+    // As the route reads them (8d3c): by id, or { id, value } at a number.
+    conditions: serverConditions.conditionsOf(definition).flatMap((c: { id: string }) => {
+      const e = conditions.find((x) => x === c.id || (typeof x === 'object' && x.id === c.id));
+      return e === undefined ? [] : [typeof e === 'object' ? { ...c, value: e.value } : c];
+    }) });
   return { ok: true as const, value: { field: fieldId ?? null, fields: [], result: made.result, historyText: made.historyText, total: made.total } };
 });
-const api = { previewValues: vi.fn(async () => ({ ok: true as const, value: { values: {}, problems: [] } })), testRoll } as never;
+// The formula boxes' words, asked a moment after they are drawn: a longer test (8d3c) is still running when they are.
+const previewFormulas = vi.fn(async (_d: Definition, fs: { text: string }[]) => ({ ok: true as const, value: { results: fs.map(() => ({ ok: true, value: 0, reads: [] })), sampleLevel: 1 } }));
+const api = { previewValues: vi.fn(async () => ({ ok: true as const, value: { values: {}, problems: [] } })), previewFormulas, testRoll } as never;
 
 const open = (start: Definition = HEARTH, onHelp?: (topic: string) => void) => {
   const edits: Definition[] = [];
@@ -246,6 +252,33 @@ describe('TEST ROLL', () => {
     await userEvent.click(within(under).getByRole('switch', { name: 'HURT · ALL ROLLS −1' }));
     await userEvent.click(within(test).getByRole('button', { name: 'TEST ROLL ▸' }));
     expect(testRoll).toHaveBeenLastCalledWith(expect.anything(), 'skill', 'fight', [], []);
+  });
+
+  it('a condition with a number (8d3c): its ALL ROLLS at the number tried, − and + from 1 to its most, sent with it', async () => {
+    open({ ...HEARTH, conditions: {
+      hurt: { name: 'Hurt', short: 'HURT', modifiers: [{ target: 'all_rolls', amount: -1 }] },
+      exhausted: { name: 'Exhausted', short: 'EXH', ends: 'number', number: { start: 2, most: 3 }, modifiers: [{ target: 'all_rolls', amount: '-2 * @value' }] },
+    } } as Definition);
+    await toRolls();
+    const test = screen.getByTestId('test-roll');
+    const under = within(test).getByRole('group', { name: 'Conditions on the sample' });
+    // In the system's order: Exhausted is a standard one.
+    expect(within(under).getAllByRole('switch').map((s) => s.textContent)).toEqual(['EXH 2 · ALL ROLLS −2 × 2', 'HURT · ALL ROLLS −1']);
+    const number = within(under).getByRole('group', { name: 'EXH: its number' });
+    await userEvent.click(within(number).getByRole('button', { name: 'Raise EXH' }));
+    expect(within(number).getByRole('button', { name: 'Raise EXH' })).toHaveProperty('disabled', true);
+    await userEvent.click(within(under).getByRole('switch', { name: 'EXH 3 · ALL ROLLS −2 × 3' }));
+    await userEvent.click(within(test).getByRole('button', { name: 'TEST ROLL ▸' }));
+    expect(testRoll).toHaveBeenLastCalledWith(expect.anything(), 'skill', 'fight', [], [{ id: 'exhausted', value: 3 }]);
+    // 4 + 5 = 9, FIGHT 2, EXH 3: −6.
+    await waitFor(() => expect(within(test).getByTestId('test-working').textContent).toMatch(/^\[\(4, 5\) \| 9 \+ 2 - 6 \(EXH\) = 5\]/));
+    for (let i = 0; i < 3; i += 1) await userEvent.click(within(number).getByRole('button', { name: 'Lower EXH' }));
+    expect(within(number).getByRole('button', { name: 'Lower EXH' })).toHaveProperty('disabled', true);
+    expect(within(under).getByRole('switch', { name: 'EXH 1 · ALL ROLLS −2 × 1' })).toBeTruthy();
+    // HURT, no number: sent by its id, as before.
+    await userEvent.click(within(under).getByRole('switch', { name: 'HURT · ALL ROLLS −1' }));
+    await userEvent.click(within(test).getByRole('button', { name: 'TEST ROLL ▸' }));
+    expect(testRoll).toHaveBeenLastCalledWith(expect.anything(), 'skill', 'fight', [], [{ id: 'exhausted', value: 1 }, 'hurt']);
   });
 
   it('offers no condition switches when none changes every roll', async () => {

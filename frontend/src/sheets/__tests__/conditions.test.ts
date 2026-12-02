@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import {
   STANDARD, LIMITS, conditionList, conditionsOf, conditionCount, withCondition, withNewCondition, withoutCondition,
-  modifierTargets, shortFrom, onAllRolls, amountFrom, withModifier, withEachTurn, eachTurnWords, rollNamed, NEW_EACH_TURN, WHENS, DOES, type EachTurn,
+  modifierTargets, shortFrom, onAllRolls, allRollsWords, amountFrom, withModifier, withEachTurn, eachTurnWords, rollNamed, NEW_EACH_TURN, WHENS, DOES, type EachTurn,
   withNumber, NEW_NUMBER,
 } from '../conditions';
 import type { Definition } from '../systemsApi';
@@ -40,6 +40,29 @@ describe('the conditions that change every roll (6b3b)', () => {
   it('those the game offers with a modifier on all rolls, each with what they come to', () => {
     expect(onAllRolls(D)).toEqual([{ id: 'poisoned', short: 'POISON', amount: -1 }, { id: 'hurt', short: 'HURT', amount: -2 }, { id: 'lucky', short: 'LUCKY', amount: 0 }]);
     expect(onAllRolls(H)).toEqual([]);
+  });
+
+  it('one with a number (8d3c): its formulas, where it starts and its most; its words at a number, as the server works it out', () => {
+    const N: Definition = { ...H, conditions: {
+      exhausted: { name: 'Exhausted', short: 'EXH', ends: 'number', number: { start: 2, most: 6 }, modifiers: [{ target: 'all_rolls', amount: '-2 * @value' }, { target: 'all_rolls', amount: 1 }] },
+      frightened: { name: 'Frightened', short: 'FRI', ends: 'number', number: { most: 4 }, modifiers: [{ target: 'all_rolls', amount: '-@value' }] },
+      // Formula text on one without a number reads nothing, as the server's checks refuse it.
+      odd: { name: 'Odd', short: 'ODD', modifiers: [{ target: 'all_rolls', amount: '-@value' }] },
+    } };
+    // In the system's order, the standard ones first.
+    expect(onAllRolls(N)).toEqual([
+      { id: 'frightened', short: 'FRI', amount: 0, formulas: ['-@value'], number: { start: 1, most: 4 } },
+      { id: 'exhausted', short: 'EXH', amount: 1, formulas: ['-2 * @value'], number: { start: 2, most: 6 } },
+    ]);
+    const [fri, exh] = onAllRolls(N);
+    expect(allRollsWords(exh)).toBe('EXH 2 · ALL ROLLS +1 −2 × 2');
+    expect(allRollsWords(exh, 5)).toBe('EXH 5 · ALL ROLLS +1 −2 × 5');
+    expect(allRollsWords(fri, 3)).toBe('FRI 3 · ALL ROLLS −3');
+    expect(allRollsWords({ id: 'hurt', short: 'HURT', amount: -2 })).toBe('HURT · ALL ROLLS −2');
+    expect(allRollsWords({ id: 'lucky', short: 'LUCKY', amount: 0 })).toBe('LUCKY · ALL ROLLS +0');
+    // What the server adds at that number.
+    const terms = tableRolls.termsOf([{ ...server.conditionsOf(N).find((c: { id: string }) => c.id === 'exhausted'), value: 5 }]) as { amount: number }[];
+    expect(terms.map((t) => t.amount)).toEqual([-10, 1]);
   });
 
   it('adds up to what the server adds for each, the table\'s own engine', () => {
