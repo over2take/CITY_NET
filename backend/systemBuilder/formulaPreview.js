@@ -42,6 +42,8 @@ const SAMPLE_OLD = 2;
  * What a formula box holds: a modifier's amount, an option's requirement, a feature's uses; a roll's
  * ADD and AGAINST; a rest's refill amount; a formula of STATS & RULES (formula box 3).
  */
+/** A condition's number as the sample has it (8d2a): @value 2, so −2 × @value reads −4. */
+const NUMBER_SAMPLE = 2;
 const KINDS = new Set(['amount', 'requires', 'uses', 'add', 'against', 'refill', 'damage', 'formula', 'cost', 'improve']);
 /** What a roll's own names are called in words. */
 const ROLL_OWN = new Map([['this', 'rolled stat'], ['this_mod', 'rolled stat\'s modifier'], ['tie', 'tied stat'], ['tie_mod', 'tied stat\'s modifier']]);
@@ -148,7 +150,7 @@ const previewDamage = (definition, text, sample) => {
  * A roll's box (`kind` add or against) names its roll in `roll`; it says the stat it samples in
  * `rolling`.
  */
-const previewFormula = (definition, text, kind, sample = sampleOf(definition), roll = null) => {
+const previewFormula = (definition, text, kind, sample = sampleOf(definition), roll = null, number = false) => {
   if (typeof text !== 'string' || !text.trim()) return { ok: false, problem: 'Empty' };
   if (kind === 'refill') return previewRefill(definition, text, sample);
   if (kind === 'damage') return previewDamage(definition, text, sample);
@@ -165,7 +167,8 @@ const previewFormula = (definition, text, kind, sample = sampleOf(definition), r
   try { tree = parse(text, isTable); } catch (e) { return { ok: false, problem: e.message }; }
   const rolled = kind === 'add' || kind === 'against';
   const costs = kind === 'cost';
-  const names = new Map([...namesOf(definition), ...(rolled ? ROLL_OWN : []), ...(costs ? COST_OWN : [])]);
+  // A condition with a number's modifier (8d2a): @value its number, the sample's at NUMBER_SAMPLE.
+  const names = new Map([...namesOf(definition), ...(rolled ? ROLL_OWN : []), ...(costs ? COST_OWN : []), ...(number ? [['value', 'its number']] : [])]);
   const fields = [...references(tree).fields];
   const unknown = fields.find((n) => !names.has(n));
   if (unknown) return unknownName(unknown, names.keys());
@@ -185,7 +188,8 @@ const previewFormula = (definition, text, kind, sample = sampleOf(definition), r
   const found = rolled && Array.isArray(definition.rolls) ? definition.rolls.find((r) => isPlainObject(r) && r.id === roll) : null;
   const stat = found ? fieldsRolledBy(definition, found)[0] : undefined;
   const field = rolled ? fieldsFor(definition, sample, stat)
-    : costs ? (name) => (own(COST_SAMPLE, name) ? COST_SAMPLE[name] : num(sample[name])) : (name) => num(sample[name]);
+    : costs ? (name) => (own(COST_SAMPLE, name) ? COST_SAMPLE[name] : num(sample[name]))
+      : number ? (name) => (name === 'value' ? NUMBER_SAMPLE : num(sample[name])) : (name) => num(sample[name]);
   const value = evaluate(tree, {
     field,
     rule: (name) => ruleValue(name, sample),
@@ -200,13 +204,13 @@ const previewFormula = (definition, text, kind, sample = sampleOf(definition), r
   };
 };
 
-/** Up to MOST formulas, `{ text, kind, roll? }` each, read against one sample: the box's request. */
+/** Up to MOST formulas, `{ text, kind, roll?, number? }` each, read against one sample: the box's request. */
 const previewFormulas = (definition, formulas) => {
   const sample = sampleOf(definition);
   return (Array.isArray(formulas) ? formulas : []).slice(0, MOST).map((f) => previewFormula(
     definition, isPlainObject(f) ? f.text : undefined, isPlainObject(f) && KINDS.has(f.kind) ? f.kind : 'requires', sample,
-    isPlainObject(f) && typeof f.roll === 'string' ? f.roll : null,
+    isPlainObject(f) && typeof f.roll === 'string' ? f.roll : null, isPlainObject(f) && f.number === true,
   ));
 };
 
-module.exports = { previewFormula, previewFormulas, SAMPLE_LEVEL, SAMPLE_OLD, MOST, distance, nearest };
+module.exports = { previewFormula, previewFormulas, NUMBER_SAMPLE, SAMPLE_LEVEL, SAMPLE_OLD, MOST, distance, nearest };

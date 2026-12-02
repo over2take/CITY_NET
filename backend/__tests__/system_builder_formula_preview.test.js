@@ -66,6 +66,12 @@ describe('a formula read for the box', () => {
     expect(previewFormula(DEF, '@con >= 15', 'requires').value).toBe(0);
   });
 
+  it('a condition with a number\'s modifier (8d2a): @value its number, 2 for the sample; without saying so, a name it hasn\'t', () => {
+    expect(previewFormula(DEF, '-2 * @value', 'formula', undefined, null, true)).toEqual({ ok: true, value: -4, reads: [{ id: 'value', label: 'its number', value: 2 }] });
+    expect(previewFormula(DEF, '@value', 'formula')).toMatchObject({ ok: false, name: 'value' });
+    expect(previewFormulas(DEF, [{ text: '@value', kind: 'formula', number: true }, { text: '@value', kind: 'formula', number: 'yes' }]).map((r) => r.ok)).toEqual([true, false]);
+  });
+
   it('says a name the system hasn\'t got, and the nearest real one when there is one', () => {
     expect(previewFormula(DEF, '2 * @lvl', 'amount')).toEqual({ ok: false, problem: "@lvl isn't one of this system's names", name: 'lvl', suggest: 'level' });
     expect(previewFormula(DEF, '@strenght', 'requires')).toEqual({ ok: false, problem: "@strenght isn't one of this system's names", name: 'strenght' });

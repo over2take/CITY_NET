@@ -278,6 +278,14 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await open.getByRole('button', { name: '+ EACH TURN' }).click();
       await expect(open.getByRole('group', { name: 'Each turn 2 changes HP' })).toBeVisible();
       await open.getByRole('combobox', { name: 'ENDS' }).selectOption('next_turn');
+      // A NUMBER (8d2a), swept with every part showing: then it ends when its number reaches 0, and ALL ROLLS takes a formula box.
+      await open.getByRole('switch', { name: 'A number' }).click();
+      await open.getByRole('button', { name: 'ANOTHER CONDITION' }).click();
+      await open.getByRole('switch', { name: 'Lowered by a rest' }).click();
+      await open.getByRole('switch', { name: 'Lowered at the end of their turn' }).click();
+      await open.getByRole('button', { name: '+ WORDS AT 1' }).click();
+      await expect(open.getByRole('textbox', { name: 'At 1, words' })).toBeVisible();
+      await expect(open.getByRole('button', { name: 'Help writing Modifier 1 amount' })).toBeVisible();
     }
     if (p === 'DAMAGE TYPES') {
       // One of the system's own, open with the pad drawn on, so DELETE, DRAW · EDIT and the pad with its preview are there (8b1b).
