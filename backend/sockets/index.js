@@ -25,7 +25,7 @@ const skillplugs = require('../sheets/cwnSkillplugs');
 const awardXpModule = require('../sheets/awardXp');
 const tokenControl = require('./tokenControl');
 const tokenAccess = require('../tokens/tokenAccess');
-const { parseTokenConditions } = require('../tokens/conditions');
+const { parseTokenConditions, onTokenWhole } = require('../tokens/conditions');
 const attackSr6 = require('../sheets/attackSr6');
 const npcTiers = require('../sheets/npcTiers');
 const customSystems = require('../systemBuilder/runtime');
@@ -1870,8 +1870,6 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           rollSheetOf(info, payload, system, ({ row, forName, updated, conditions }) => {
             let data;
             try { data = JSON.parse(row.data || '{}'); } catch { return; }
-            // The token's conditions as the game runs them (6b3b): HURT -1 on all rolls.
-            const on = new Set(conditions.map((c) => c.id));
             // LUCK set aside on the strip (8c5a): spent on this roll, where the game's luck is on it and there are enough; refused
             // (nothing rolled) otherwise, as the strip only offers what may be spent.
             const luckRule = luckRuleOf(custom);
@@ -1888,7 +1886,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
               rollId: typeof payload.rollId === 'string' ? payload.rollId : undefined,
               chosen: [...(Array.isArray(payload.changes) ? payload.changes.slice(0, 20) : []), ...(lucky ? lucky.chosen : [])],
               rng: cryptoRng, who: identity.displayName(info.userName), forName,
-              conditions: customSystems.conditionsIn(system).filter((c) => on.has(c.id)),
+              // The token's conditions as the game runs them (6b3b): HURT -1 on all rolls; each with its number (8d1b3), for @value.
+              conditions: onTokenWhole(customSystems.conditionsIn(system), conditions),
               ...(lucky ? { roll: lucky.roll, terms: lucky.terms } : {}),
             });
             if (!made.ok) return;

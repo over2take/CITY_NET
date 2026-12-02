@@ -135,6 +135,15 @@ const atMost = (before, after, offered) => {
 };
 
 /**
+ * The conditions on a token as the game runs them (8d1b3): those of `offered` on it, whole, each with a number carrying it as
+ * `value` (its PUT ON AT where kept without one), for ALL ROLLS to read as @value.
+ */
+const onTokenWhole = (offered, list) => {
+  const on = new Map(list.map((x) => [x.id, x]));
+  return offered.filter((c) => on.has(c.id)).map((c) => (c.number ? { ...c, value: Number.isInteger(on.get(c.id).value) ? on.get(c.id).value : c.number.start } : c));
+};
+
+/**
  * Numbers lowered (8d1b2): each condition on a token whose number `byOf` lowers (given its number, answering its rest's or its
  * turn's LOWERED BY, or 0) goes down by that, and comes off at 0. `{ list, moved: [{ id, name, from, to }] }`, `to` 0 for one
  * that came off; one kept with no number counts from its PUT ON AT.
@@ -225,4 +234,4 @@ const tickCombat = (db, combatants, cb = () => {}) => {
   step(0);
 };
 
-module.exports = { entryFor, putOnAgain, atMost, lowerNumbers, LIMITS, parseTokenConditions, checkTokenConditions, publicTokenConditions, tickRound, combatTokens, tickCombat };
+module.exports = { entryFor, putOnAgain, atMost, lowerNumbers, onTokenWhole, LIMITS, parseTokenConditions, checkTokenConditions, publicTokenConditions, tickRound, combatTokens, tickCombat };

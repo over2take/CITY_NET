@@ -133,6 +133,8 @@ const { checkResistances, resistancesIn, resistancesWorked, HAND_KEY, handIn } =
 
 /** The token's conditions whose modifiers change this sheet's numbers (8a5e1), kept on the sheet by sheets/conditionsOnSheet.js. */
 const CONDITIONS_KEY = '_conditions_applied';
+/** Their numbers (8d1b3), { id: value }, for those with one: what their modifiers read as @value. */
+const CONDITION_VALUES_KEY = '_condition_values';
 /** Whether one condition's amount, counted `way`, changes a number more than another's: conditions don't stack (8a5e1). */
 const stronger = (way, a, b) => (way === 'add' ? Math.abs(a) > Math.abs(b)
   : way === 'times' ? (a <= 0 ? Infinity : Math.abs(Math.log(a))) > (b <= 0 ? Infinity : Math.abs(Math.log(b))) : a < b);
@@ -843,14 +845,18 @@ const overlayOf = (definition, data) => {
   const appliedIds = new Set(list(sheet[CONDITIONS_KEY]).filter((x) => typeof x === 'string'));
   if (appliedIds.size) {
     const strongest = new Map();
+    const values = isPlainObject(sheet[CONDITION_VALUES_KEY]) ? sheet[CONDITION_VALUES_KEY] : {};
     for (const c of conditionsOf(definition)) {
       if (!c.applied || !appliedIds.has(c.id)) continue;
+      // One with a number (8d1b3): @value its number on the token, or its PUT ON AT; the system's own @value elsewhere.
+      const at = c.number ? (Number.isInteger(values[c.id]) && values[c.id] > 0 ? values[c.id] : c.number.start) : null;
+      const read = at === null ? env : { ...env, field: (name) => (name === 'value' ? at : env.field(name)) };
       for (const m of c.modifiers) {
         // ALL ROLLS is no stat or formula: it reaches the rolls (tableRolls.js), not the sheet.
         if (!targets.has(m.target)) continue;
         // A number as checked, or formula text worked out (a division by 0 reads 0, so never more than a number).
         let amount = m.amount;
-        if (typeof amount === 'string') { try { amount = evaluate(parse(amount, isTable), env); } catch { continue; } }
+        if (typeof amount === 'string') { try { amount = evaluate(parse(amount, isTable), read); } catch { continue; } }
         const way = m.way || 'add';
         const key = `${m.target}|${way}`;
         if (!strongest.has(key) || stronger(way, amount, strongest.get(key).amount)) strongest.set(key, { target: m.target, way, amount, feature: c.name });
@@ -1159,5 +1165,5 @@ module.exports = {
   LIMITS, PICKED, PLAYERS, PICKS_KEY, USES_KEY, INCREASES_KEY, increaseOf, spentOf, WORKED_KEY, ROLLED_KEY, rolledOn, rolledKey, rolledOf, checkChoices, checkHasNames, ownableOf, choicesOf, heldOf, picksOf, pickedOf, unlocksByLevelOf, openingsOf, loopsOf, levelsOf, levelNamesOf, unlockedOf, overlayOf, effectiveData, resistanceSourcesOf, resistancesOf,
   tableOf, rollRangeOf, playersOf,
   capOf, valueOn, meets, namesOf, needsText, usesOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, tokenMaxFieldOf,
-  MAIN_MONEY, moneyCurrencies, giftItemsOf, giftMoneyOf, openCountOf, targetsOf, CONDITIONS_KEY,
+  MAIN_MONEY, moneyCurrencies, giftItemsOf, giftMoneyOf, openCountOf, targetsOf, CONDITIONS_KEY, CONDITION_VALUES_KEY,
 };
