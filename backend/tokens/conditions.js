@@ -199,7 +199,7 @@ const combatTokens = (combatants) => {
 };
 
 /** What everyone but the GM and a granted editor sees of a token's conditions: which, not for how long. */
-const publicTokenConditions = (text) => JSON.stringify(parseTokenConditions(text).map(({ id }) => ({ id })));
+const publicTokenConditions = (text) => JSON.stringify(parseTokenConditions(text).map(({ id, value }) => (value ? { id, value } : { id })));
 
 /**
  * A new round for a combat (4e2a2): its tokens' conditions with rounds left each lose one, and those

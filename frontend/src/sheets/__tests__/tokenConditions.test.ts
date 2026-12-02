@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import {
   parseOnToken, shownConditions, withPutOn, withTakenOff, notOnYet, modifierText, roundsText, mapIcons, MAP_ICONS, chipsThatFit, type GameCondition,
+  withNumber, stepWords,
 } from '../tokenConditions';
 
 /**
@@ -107,6 +108,41 @@ describe('what it says', () => {
     expect(modifierText({ target: 'carry', amount: '@might * 10', way: 'most' })).toBe('CARRY AT MOST @might × 10');
     expect(roundsText(1)).toBe('1 ROUND LEFT');
     expect(roundsText(3)).toBe('3 ROUNDS LEFT');
+  });
+});
+
+describe('a condition\'s number at the table (8d3a)', () => {
+  const tired: GameCondition = { id: 'tired', name: 'Tired', short: 'TIRED', icon: 'battery', description: '', ends: 'number', number: { most: 6, steps: ['Slow.', '', 'Weak.'] }, modifiers: [], standard: false };
+  const plain: GameCondition = { ...tired, id: 'prone', name: 'Prone', ends: 'removed', number: undefined };
+  it('read from the token, a whole number above 0, beside its rounds left', () => {
+    expect(parseOnToken('[{"id":"tired","value":3,"left":2},{"id":"prone","value":0},{"id":"x","value":1.5},{"id":"y","value":"2"}]'))
+      .toEqual([{ id: 'tired', left: 2, value: 3 }, { id: 'prone' }, { id: 'x' }, { id: 'y' }]);
+  });
+  it('shown on one with a number, the socket\'s answer first; never on one without', () => {
+    expect(shownConditions([{ id: 'tired', value: 2 }], [tired])[0].value).toBe(2);
+    expect(shownConditions([{ id: 'tired', value: 2 }], [tired], [{ id: 'tired', value: 4 }])[0].value).toBe(4);
+    expect(shownConditions([{ id: 'tired', value: 2 }], [tired], [{ id: 'tired' }])[0].value).toBe(2);
+    expect(shownConditions([{ id: 'prone', value: 2 }], [plain])[0]).not.toHaveProperty('value');
+    expect(shownConditions([{ id: 'tired' }], [tired])[0]).not.toHaveProperty('value');
+  });
+  it('its name with it, its words at that number, its modifiers with @value put in and named in the game\'s words', () => {
+    expect(withNumber('EXHAUSTION', 2)).toBe('EXHAUSTION 2');
+    expect(withNumber('EXHAUSTION')).toBe('EXHAUSTION');
+    expect(stepWords({ condition: tired, value: 1, modifiers: [] })).toBe('At 1: Slow.');
+    expect(stepWords({ condition: tired, value: 2, modifiers: [] })).toBeNull();
+    expect(stepWords({ condition: tired, value: 5, modifiers: [] })).toBeNull();
+    expect(stepWords({ condition: tired, modifiers: [] })).toBeNull();
+    expect(stepWords({ condition: plain, value: 1, modifiers: [] })).toBeNull();
+    expect(modifierText({ target: 'walk', label: 'Speed', amount: '-5 * @value' }, 2)).toBe('SPEED ADD −5 × 2');
+    expect(modifierText({ target: 'all_rolls', amount: '-@value' }, 3)).toBe('ALL ROLLS ADD −3');
+    expect(modifierText({ target: 'walk', label: 'Speed', amount: '@valued' }, 3)).toBe('SPEED ADD @valued');
+    expect(modifierText({ target: 'walk', amount: '-@value' })).toBe('WALK ADD −@value');
+    expect(modifierText({ target: 'str_mod', label: 'Strength mod', amount: 2 })).toBe('STRENGTH MOD +2');
+  });
+  it('on the map, each icon with its number', () => {
+    const { icons } = mapIcons([{ condition: tired, value: 3, modifiers: [] }, { condition: plain, modifiers: [] }]);
+    expect(icons.map((c) => [c.id, c.value])).toEqual([['tired', 3], ['prone', undefined]]);
+    expect(icons[1]).toBe(plain);
   });
 });
 

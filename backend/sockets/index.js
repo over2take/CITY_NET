@@ -2260,14 +2260,18 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         if (e1 || !loc || !RHOMBUS_SHAPES.includes(loc.shape)) return;
         const full = isAdminSocket(socket) || (loc.shape === 'rhombus' && !!loc.owner && loc.owner === info.userName) || tokenAccess.controls(loc, info.userName);
         const on = parseTokenConditions(loc.conditions);
-        if (!full) return socket.emit('tokenConditions', { location_id: locationId, full: false, conditions: on.map(({ id }) => ({ id })) });
+        // Which, and each one's number (8d3a: everyone sees it, as on the map); the rounds left and the modifiers for whoever may change it.
+        if (!full) return socket.emit('tokenConditions', { location_id: locationId, full: false, conditions: on.map(({ id, value }) => (value ? { id, value } : { id })) });
         getGameSystem((err, system) => {
           if (err) return;
           const offered = new Map(customSystems.conditionsIn(system).map((c) => [c.id, c]));
+          // Each modifier with what it changes in the game's words (8d3a): SPEED, not its id.
+          const def = customSystems.definitionOf(system);
+          const names = def ? namesOf(def) : new Map();
           socket.emit('tokenConditions', {
             location_id: locationId,
             full: true,
-            conditions: on.map((c) => ({ ...c, modifiers: offered.has(c.id) ? offered.get(c.id).modifiers : [] })),
+            conditions: on.map((c) => ({ ...c, modifiers: offered.has(c.id) ? offered.get(c.id).modifiers.map((m) => (names.has(m.target) ? { ...m, label: names.get(m.target) } : m)) : [] })),
           });
         });
       });

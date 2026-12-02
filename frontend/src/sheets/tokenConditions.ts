@@ -8,7 +8,7 @@
 /**
  * A condition's modifier as the server sends it: a number or formula text (8a5e1), and its way, ADD where unsaid.
  */
-export interface TokenModifier { target: string; amount: number | string; way?: 'times' | 'set' | 'most' }
+export interface TokenModifier { target: string; amount: number | string; way?: 'times' | 'set' | 'most'; /** What it changes in the game's words (8d3a). */ label?: string }
 
 /** One of the running game's conditions, as the server describes it (systemBuilder/conditions.js conditionsOf). */
 export interface GameCondition {
@@ -19,15 +19,17 @@ export interface GameCondition {
   /** A drawing on the pad (8b1b), drawn instead of the icon. */
   drawn?: string[];
   description: string;
-  ends: 'removed' | 'rounds';
+  ends: 'removed' | 'rounds' | 'rest' | 'next_turn' | 'number';
   rounds?: number;
+  /** Its NUMBER (8d1a), where it ends when that reaches 0: THE MOST, and words AT EACH NUMBER. */
+  number?: { most: number; steps?: string[] };
   modifiers: TokenModifier[];
   standard: boolean;
 }
-/** One condition on a token, as stored or sent: its id, and the rounds it has left where known. */
-export interface OnToken { id: string; left?: number; modifiers?: TokenModifier[] }
+/** One condition on a token, as stored or sent: its id, the rounds it has left where known, and its number (8d3a). */
+export interface OnToken { id: string; left?: number; value?: number; modifiers?: TokenModifier[] }
 /** A condition on a token, whole: what it is, with its rounds left and modifiers where this viewer may see them. */
-export interface Shown { condition: GameCondition; left?: number; modifiers: TokenModifier[] }
+export interface Shown { condition: GameCondition; left?: number; value?: number; modifiers: TokenModifier[] }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -38,7 +40,12 @@ export const parseOnToken = (raw: unknown): OnToken[] => {
   if (!Array.isArray(list)) return [];
   return list
     .filter((c): c is Record<string, unknown> => isObject(c) && typeof c.id === 'string')
-    .map((c) => (Number.isInteger(c.left) && (c.left as number) > 0 ? { id: c.id as string, left: c.left as number } : { id: c.id as string }));
+    .map((c) => ({
+      id: c.id as string,
+      ...(Number.isInteger(c.left) && (c.left as number) > 0 ? { left: c.left as number } : {}),
+      // Its number (8d3a), a whole number above 0, as the server keeps it.
+      ...(Number.isInteger(c.value) && (c.value as number) > 0 ? { value: c.value as number } : {}),
+    }));
 };
 
 /**
@@ -54,7 +61,8 @@ export const shownConditions = (onToken: OnToken[], game: GameCondition[], detai
     if (!condition) return [];
     const d = detailed.get(t.id);
     const left = d ? d.left : t.left;
-    return [{ condition, ...(Number.isInteger(left) ? { left } : {}), modifiers: d?.modifiers ?? [] }];
+    const value = d?.value ?? t.value;
+    return [{ condition, ...(Number.isInteger(left) ? { left } : {}), ...(condition.number && Number.isInteger(value) ? { value } : {}), modifiers: d?.modifiers ?? [] }];
   });
 };
 
@@ -84,9 +92,14 @@ const WAY_WORDS = { add: 'ADD', times: 'TIMES', set: 'SET TO', most: 'AT MOST' }
  * A modifier as the HEALTH folder says it, with its way as the sheet says it (choicesShown.ts conditionWords): "ALL ROLLS −1",
  * "STR +2", "SPEED ×0.5", "SPEED to 0", "CARRY at most 40"; formula text as written, after the way's word, its * as ×.
  */
-export const modifierText = (m: TokenModifier) => {
-  const target = m.target === 'all_rolls' ? 'ALL ROLLS' : m.target.replace(/_/g, ' ').toUpperCase();
-  if (typeof m.amount === 'string') return `${target} ${WAY_WORDS[m.way ?? 'add']} ${m.amount.trim().replace(/\s*\*\s*/g, ' × ').replace(/^-/, '−')}`;
+export const modifierText = (m: TokenModifier, value?: number) => {
+  // What it changes in the game's words where sent (8d3a), else its id as words.
+  const target = m.target === 'all_rolls' ? 'ALL ROLLS' : (m.label ?? m.target.replace(/_/g, ' ')).toUpperCase();
+  if (typeof m.amount === 'string') {
+    // Its condition's number put in for @value (8d3a): "SPEED ADD −5 × 2".
+    const text = value === undefined ? m.amount : m.amount.replace(/@value\b/g, String(value));
+    return `${target} ${WAY_WORDS[m.way ?? 'add']} ${text.trim().replace(/\s*\*\s*/g, ' × ').replace(/^-/, '−')}`;
+  }
   const n = Math.round(m.amount * 100) / 100;
   const how = m.way === 'times' ? `×${n}` : m.way === 'set' ? `to ${n}` : m.way === 'most' ? `at most ${n}` : `${n >= 0 ? '+' : '−'}${Math.abs(n)}`;
   return `${target} ${how}`;
@@ -100,10 +113,20 @@ export const MAP_ICONS = 4;
  * their names, for the +N to list when pointed at. Everyone sees these, as with the HEALTH folder.
  */
 export const mapIcons = (shown: Shown[], max = MAP_ICONS) => ({
-  icons: shown.slice(0, max).map((s) => s.condition),
+  // Each with its number (8d3a), drawn on its icon.
+  icons: shown.slice(0, max).map((s): GameCondition & { value?: number } => (s.value === undefined ? s.condition : { ...s.condition, value: s.value })),
   more: Math.max(0, shown.length - max),
   moreNames: shown.slice(max).map((s) => s.condition.name),
 });
+
+/** A condition's name with its number (8d3a): "EXHAUSTION 2", or the name alone. */
+export const withNumber = (name: string, value?: number) => (value === undefined ? name : `${name} ${value}`);
+
+/** The words AT EACH NUMBER for its number (8d3a): "At 2: Speed halved.", or null where none are written for it. */
+export const stepWords = (s: Shown): string | null => {
+  const words = s.value !== undefined ? s.condition.number?.steps?.[s.value - 1]?.trim() : '';
+  return words ? `At ${s.value}: ${words}` : null;
+};
 
 /** Rounds left as the chip says it. */
 export const roundsText = (left: number) => `${left} ROUND${left === 1 ? '' : 'S'} LEFT`;

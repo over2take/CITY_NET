@@ -23,7 +23,7 @@ import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/custo
 
 const { conditionsOf } = createRequire(import.meta.url)('../../../../backend/systemBuilder/conditions.js');
 const HEARTH = 'sys_aaaaaaaaaaaaaaaa';
-const GAME = conditionsOf({ conditions: { glitching: { name: 'Glitching', icon: 'signal' } } });
+const GAME = conditionsOf({ conditions: { glitching: { name: 'Glitching', icon: 'signal' }, tired: { name: 'Tired', ends: 'number', number: { most: 6 } } } });
 
 let asked: string[];
 beforeEach(() => {
@@ -81,12 +81,27 @@ describe('a token\'s condition icons', () => {
     expect(marks.map((m) => m.getAttribute('title')).filter((t, i, all) => all.indexOf(t) === i)).toEqual(['Blinded', 'Bleeding', 'Poisoned', 'Prone', 'Stunned, Glitching']);
     expect(within(icons).getByText('+2').getAttribute('title')).toBe('Stunned, Glitching');
     expect(icons.querySelectorAll('svg')).toHaveLength(4);
+    // No number on any: the row as close as before (8d3a).
+    expect(icons.style.gap).toBe('3px');
     // Half again the first size (twice, then 25% less), +N the same square, its words centered and readable (the user, 2026-11-30).
     const box = icons.querySelector('span') as HTMLElement;
     expect([box.style.width, box.style.height]).toEqual(['24px', '24px']);
     const more = screen.getByTestId('map-conditions-more');
     expect(more.style).toMatchObject({ minWidth: '24px', height: '24px', fontSize: '12px', lineHeight: '1', placeItems: 'center' });
     expect(more.style.letterSpacing).toMatch(/^0(px)?$/);
+  });
+
+  it('a number on its icon, in the corner, filled to read over it; named with it when pointed at (8d3a)', async () => {
+    render(<EnemyRhombus location={loc(1, 'enemy_rhombus', [{ id: 'tired', value: 3 }, { id: 'prone' }])} token="" {...common()} />);
+    const icons = await screen.findByTestId('map-conditions');
+    const marks = within(icons).getAllByTestId('map-condition-number');
+    expect(marks.map((m) => m.textContent)).toEqual(['3']);
+    expect(marks[0].style).toMatchObject({ position: 'absolute', background: 'var(--warning)', color: 'var(--black)', fontSize: '10px' });
+    expect((marks[0].parentElement as HTMLElement).getAttribute('title')).toBe('Tired 3');
+    expect((marks[0].parentElement as HTMLElement).style.position).toBe('relative');
+    expect(within(icons).getByTitle('Prone')).toBeTruthy();
+    // Spaced wider while a number shows, so it never touches the next icon; as before without one.
+    expect(icons.style.gap).toBe('8px');
   });
 
   it('shows on every kind of token to anyone, enemies included, with token health off', async () => {

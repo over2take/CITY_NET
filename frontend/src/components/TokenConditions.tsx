@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Location } from '../types';
 import { useConditionList, useConditionDetail } from '../hooks/useConditionList';
-import { parseOnToken, shownConditions, withPutOn, withTakenOff, notOnYet, modifierText, roundsText, chipsThatFit } from '../sheets/tokenConditions';
+import { parseOnToken, shownConditions, withPutOn, withTakenOff, notOnYet, modifierText, roundsText, chipsThatFit, withNumber, stepWords } from '../sheets/tokenConditions';
 import { ConditionIcon } from './ConditionIcon';
 
 // A token's CONDITIONS in its HEALTH folder (4e2b1; approved mockup docs/mockups/builder-conditions.html,
@@ -10,6 +10,8 @@ import { ConditionIcon } from './ConditionIcon';
 // the token's health (`canChange`) puts them on and takes them off, and sees the rounds left and the
 // modifiers; everyone else sees which conditions and what they mean, as with injuries.
 // The logic is sheets/tokenConditions.ts; the server checks every change (PUT /:id/conditions).
+// A condition's NUMBER (8d3a; approved mockup docs/mockups/condition-number.html): on its chip (EXH 2) for everyone, and opened,
+// its name with it, the words AT EACH NUMBER for it, and its modifiers with @value put in.
 
 interface Props {
   location: Location & { conditions?: string };
@@ -56,7 +58,7 @@ export function TokenConditions({ location, gameSystem, socket, canChange, authT
   const [keep, setKeep] = useState(Infinity);
   const rowRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
-  const showing = shown.map((s) => `${s.condition.id}:${s.condition.short}:${s.left ?? ''}`).join(',');
+  const showing = shown.map((s) => `${s.condition.id}:${s.condition.short}:${s.left ?? ''}:${s.value ?? ''}`).join(',');
   useLayoutEffect(() => {
     if (!compact) return;
     const fit = () => {
@@ -123,16 +125,17 @@ export function TokenConditions({ location, gameSystem, socket, canChange, authT
   // and changes, and TAKE OFF for whoever may change the token, where its × was. The strip's and HEALTH's alike (8a6d, the
   // user, 2026-11-19: "A: click a chip").
   const tinted = (on: boolean): React.CSSProperties => ({ ...chip, flexShrink: 0, cursor: 'pointer', fontFamily: 'inherit', background: on ? 'color-mix(in srgb, var(--warning) 20%, transparent)' : 'none' });
-  const face = ({ condition: c, left }: typeof shown[number]) => (
+  const face = ({ condition: c, left, value }: typeof shown[number]) => (
     <>
       <ConditionIcon icon={c.icon} drawn={c.drawn} size={13} />
       <span>{c.short}</span>
+      {value !== undefined && <b data-testid="condition-number">{value}</b>}
       {left !== undefined && <span style={{ opacity: 0.75 }}>{left}R</span>}
     </>
   );
   const chipButton = (s: typeof shown[number]) => (
-    <button key={s.condition.id} type="button" aria-label={s.condition.name} aria-expanded={opened === s.condition.id}
-      title={[s.condition.name.toUpperCase() + (s.left !== undefined ? ` · ${roundsText(s.left)}` : ''), s.condition.description, s.modifiers.map(modifierText).join(' · ')].filter(Boolean).join('\n')}
+    <button key={s.condition.id} type="button" aria-label={withNumber(s.condition.name, s.value)} aria-expanded={opened === s.condition.id}
+      title={[withNumber(s.condition.name.toUpperCase(), s.value) + (s.left !== undefined ? ` · ${roundsText(s.left)}` : ''), stepWords(s), s.condition.description, s.modifiers.map((m) => modifierText(m, s.value)).join(' · ')].filter(Boolean).join('\n')}
       onClick={() => { setPicking(false); setOpened((o) => (o === s.condition.id ? null : s.condition.id)); }}
       style={tinted(opened === s.condition.id)}>
       {face(s)}
@@ -146,11 +149,12 @@ export function TokenConditions({ location, gameSystem, socket, canChange, authT
       <div role="group" aria-label={open.condition.name} style={box}>
         <span style={{ display: 'flex', gap: '6px', alignItems: 'center', color: 'var(--warning)', letterSpacing: '1px' }}>
           <ConditionIcon icon={open.condition.icon} drawn={open.condition.drawn} size={15} />
-          <b>{open.condition.name.toUpperCase()}</b>
+          <b>{withNumber(open.condition.name.toUpperCase(), open.value)}</b>
           {open.left !== undefined && <span style={{ opacity: 0.75 }}>· {roundsText(open.left)}</span>}
         </span>
+        {stepWords(open) && <span data-testid="condition-step">{stepWords(open)}</span>}
         {open.condition.description && <span>{open.condition.description}</span>}
-        {open.modifiers.length > 0 && <span style={{ color: 'var(--cyan)' }}>{open.modifiers.map(modifierText).join(' · ')}</span>}
+        {open.modifiers.length > 0 && <span style={{ color: 'var(--cyan)' }}>{open.modifiers.map((m) => modifierText(m, open.value)).join(' · ')}</span>}
         <span style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
           <button type="button" className="utility-btn" style={{ fontSize: '0.55rem', padding: '1px 8px' }} onClick={() => setOpened(null)}>CLOSE</button>
           {canChange && (
@@ -173,7 +177,7 @@ export function TokenConditions({ location, gameSystem, socket, canChange, authT
           <button key={s.condition.id} type="button" onClick={() => setOpened(s.condition.id)}
             style={{ display: 'flex', gap: '8px', alignItems: 'center', padding: '4px 8px', background: 'none', border: 0, borderBottom: '1px solid color-mix(in srgb, var(--dark-green) 60%, transparent)', color: 'var(--warning)', fontFamily: 'inherit', fontSize: '0.65rem', letterSpacing: '1px', cursor: 'pointer', textAlign: 'left' }}>
             <ConditionIcon icon={s.condition.icon} drawn={s.condition.drawn} size={15} />
-            {s.condition.name.toUpperCase()}{s.left !== undefined ? ` · ${s.left}R` : ''}
+            {withNumber(s.condition.name.toUpperCase(), s.value)}{s.left !== undefined ? ` · ${s.left}R` : ''}
           </button>
         ))}
       </div>
