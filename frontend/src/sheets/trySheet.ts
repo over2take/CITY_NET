@@ -7,6 +7,7 @@ import type { Definition, TrySheetAction, TriedSheet } from './systemsApi';
 import { itemList } from './items';
 import { conditionsOf, modifierTargets, ALL_ROLLS, type Condition } from './conditions';
 import { modifierText, type GameCondition, type OnToken } from './tokenConditions';
+import { typeChoices, resistancesIn, rowWords, ALL, type Resistance } from './resistances';
 import type { SheetToken, SheetTemplate } from './types';
 import { advancesBy } from './levels';
 import type { CountAnswer, CountKind } from './gearTypes';
@@ -141,6 +142,21 @@ export const pretendToken = (token: PretendToken, on: TryCondition[], template: 
     conditions: JSON.stringify(on), injuries: null, melee_ac: numberOf('token_ac'), ranged_ac: numberOf('token_ac_ranged'), dying: null,
   };
 };
+
+/** The resistances THE GM'S HAND gave TRY IT's character (8t3b), as the sheet keeps them. */
+export const handRows = (sheet: Record<string, unknown>): Resistance[] => resistancesIn(sheet._resistances);
+
+/** One added by hand: the GM's, a type no row names yet (as the HEALTH window keeps them); none past the most. */
+export const withHandRow = (rows: Resistance[], row: Resistance): Resistance[] =>
+  (rows.some((r) => r.type === row.type) || rows.length >= 10 ? rows : [...rows, row]);
+
+/** The types DAMAGE may carry on TRY IT (8t3b): NO TYPE, then the draft's that are on. */
+export const damageTypeChoices = (def: Definition): { id: string; name: string }[] => [
+  { id: '', name: 'NO TYPE' }, ...typeChoices(def).filter((t) => t.id !== ALL).map(({ id, name }) => ({ id, name })),
+];
+
+/** A row by hand in words, for THE GM'S HAND and its log: "RESIST FIRE", "IMMUNE TO ALL". */
+export const handWords = (def: Definition, r: Resistance): string => rowWords(def, r);
 
 /** What THE GM'S HAND gives to go up: XP where the game keeps it (LEVELS or SPEND XP), a level where the GM says (MILESTONE). */
 export const goesUpBy = (def: Definition): 'xp' | 'level' | null =>

@@ -28,7 +28,10 @@ const { typesOf, ownTypes } = require('./itemTypes');
 const { placeUploaded, addToInventory } = require('../shops/placement');
 const { validate: awardProblem, applyAward } = require('../sheets/awardXp');
 const { XP_KEY } = require('./levels');
-const { CONDITIONS_KEY, CONDITION_VALUES_KEY } = require('./choices');
+const { CONDITIONS_KEY, CONDITION_VALUES_KEY, resistancesOf } = require('./choices');
+const { handProblem, handIn, HAND_KEY } = require('./resistances');
+const { damageTaken, takenWords } = require('./damageTaken');
+const { damageTypesOf, worksOutOf, damageRulesOf } = require('./damageTypes');
 
 const cryptoRng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -37,7 +40,9 @@ const TRY_COLOR = '#00ff00';
 /** Whose roll it is to the tray's grouping: nobody's at the table. */
 const TRY_ACCOUNT = 'try-it';
 /** What TRY IT's sheet may ask, each by the socket it stands in for. */
-const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp'];
+const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken'];
+/** The most parts of one hit TRY IT works out. */
+const MOST_PARTS = 10;
 /** TRY IT's words for an item the draft doesn't have. */
 const NO_SUCH_ITEM = 'Not one of this draft\'s items';
 /** The most conditions read off a made-up character. */
@@ -83,7 +88,8 @@ const withConditionsOn = (sheet, on) => ({
  * One action on a made-up character's sheet. `sheet` is its values; `action` is what its socket would get, with `act`
  * naming which ('choices', 'level', 'item', 'count', 'spend', 'improve'; 'roll' { fieldId, rollId?, changes?, luck? } and
  * 'gear' { line, column }; 'typed', the sheet as typed only worked out, and 'give' { item } or { every: true }, the draft's
- * items onto the gear, 8t2a; 'xp' { amount }, THE GM'S HAND's GIVE XP, 8t3a); `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
+ * items onto the gear, 8t2a; 'xp' { amount }, THE GM'S HAND's GIVE XP, 8t3a; 'resistances' { rows }, the GM's by hand, and
+ * 'taken' { parts: [{ value, type? }] }, what a typed hit comes to, answered as `hit`, 8t3b); `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
  * recovery dice; `conditions` the character's, [{ id, value? }], which its rolls are made under and, sent, are written onto
  * its sheet as the table writes them (8t3a). Answers { ok: true, sheet, rolls } (a count also
  * { now, most }), { ok: false, ask } when a RELOAD has several lines to fill from, or { ok: false, error } in the words
@@ -98,6 +104,8 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   recompute(data);
   const who = (typeof data.name === 'string' && data.name.trim()) || 'Sample';
   const rolls = [];
+  /** A typed hit worked out ('taken'): what it would take, and the words for the log. */
+  let hit = null;
   let done;
   if (action.act === 'choices') {
     if (action.kind === 'recovery' && !maySpend(definition, { gm, open: recoveryOpen })) return { ok: false, error: CLOSED };
@@ -137,6 +145,26 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     const given = action.every === true ? items : items.filter((i) => i.id === action.item);
     if (!given.length) return { ok: false, error: NO_SUCH_ITEM };
     done = { ok: true, data: given.reduce((s, item) => givenTo(definition, s, item), data) };
+  } else if (action.act === 'resistances') {
+    // THE GM'S HAND's resistances by hand (8t3b): the whole list, as the HEALTH window's route keeps the GM's, checked as it checks
+    // them; none, and the list goes.
+    const problem = handProblem(definition, action.rows);
+    if (problem) return { ok: false, error: problem };
+    const rows = handIn(action.rows).map(({ kind, type }) => ({ kind, type }));
+    const rest = { ...data };
+    delete rest[HAND_KEY];
+    done = { ok: true, data: rows.length ? { ...rest, [HAND_KEY]: rows } : rest };
+  } else if (action.act === 'taken') {
+    // A typed hit (8t3b): what each part comes to through the character's resistances from every source (features, items,
+    // its conditions, by hand), as the table works one out (tokens/hitOnTarget.js), and the log's words; the sheet unchanged,
+    // the health it takes TRY IT's to change.
+    const names = new Map(damageTypesOf(definition).map((t) => [t.id, t.name]));
+    const parts = (Array.isArray(action.parts) ? action.parts : []).slice(0, MOST_PARTS).filter(isPlainObject)
+      .map((p) => ({ value: p.value, ...(typeof p.type === 'string' && names.has(p.type) ? { type: p.type, label: names.get(p.type) } : {}) }));
+    const worked = resistancesOf(definition, data, on.map((c) => c.id));
+    const taken = damageTaken(parts, worked, { worksOut: worksOutOf(definition), workOut: damageRulesOf(definition).workOut });
+    hit = { rolled: taken.rolled, taken: taken.taken, words: takenWords(who, taken) };
+    done = { ok: true, data };
   } else if (action.act === 'xp') {
     // THE GM'S HAND's GIVE XP (8t3a): as AWARD_EXPERIENCE gives it, never below none, refused as it refuses.
     const problem = awardProblem({ system: '', definition, usernames: ['try'], amount: action.amount });
@@ -155,6 +183,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   return {
     ok: true, sheet: done.data, rolls,
     ...(action.act === 'count' ? { now: done.now, most: done.most } : {}),
+    ...(hit ? { hit } : {}),
   };
 };
 
