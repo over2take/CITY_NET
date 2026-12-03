@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   rollAction, gearAction, countAction, sheetAction, giveAction, givableItems, countAnswerOf, withLogged, shownData, MOST_LOGGED,
-  withTryPutOn, withTryValue, withTryTakenOff, conditionsShown, notOnYet, goesUpBy,
+  withTryPutOn, withTryValue, withTryTakenOff, conditionsShown, notOnYet, goesUpBy, gameConditionsOf, fromStrip, conditionChanges, pretendToken,
 } from '../trySheet';
 import type { Definition } from '../systemsApi';
+import type { SheetTemplate } from '../types';
 
 /**
  * TRY IT's sheet (8t2a). Approved mockup try-it-catch-up (2026-12-02): SHEET.EXE's own actions made into what the server's
@@ -94,6 +95,41 @@ describe('THE GM\'S HAND\'s conditions (8t3a)', () => {
     expect(goesUpBy({ format: 1, name: 'S', core: { advancement: ['spend'] } })).toBe('xp');
     expect(goesUpBy({ format: 1, name: 'M', core: { advancement: ['milestone'] } })).toBe('level');
     expect(goesUpBy({ format: 1, name: 'N' })).toBeNull();
+  });
+});
+
+describe('the sheet\'s own strip on TRY IT (8t3c)', () => {
+  it('the draft\'s conditions as + CONDITION offers a running game\'s, in the game\'s words', () => {
+    const offered = gameConditionsOf(CONDITIONED);
+    const exhausted = offered.find((c) => c.id === 'exhausted')!;
+    // EXHAUSTED is one of the standard set, made the draft's own here.
+    expect(exhausted).toMatchObject({ name: 'Exhausted', short: 'EXH', ends: 'number', number: { most: 4, start: 2 }, standard: true });
+    expect(exhausted.modifiers).toEqual([{ target: 'wits', amount: '-1 * @value', label: 'Wits' }, { target: 'all_rolls', amount: -1, label: 'ALL ROLLS' }]);
+    expect(offered.find((c) => c.id === 'weak')!.modifiers).toEqual([{ target: 'grit_pts', amount: 0.5, way: 'times', label: 'Grit' }]);
+    expect(offered.find((c) => c.id === 'weak')!.number).toBeUndefined();
+    expect(offered.find((c) => c.id === 'weak')!.standard).toBe(false);
+  });
+
+  it('the strip\'s list kept as TRY IT keeps it: each by id, its number where it has one', () => {
+    // No value key at all on one without a number.
+    expect(fromStrip([{ id: 'weak', modifiers: [] }, { id: 'exhausted', value: 3, left: 2 }])).toStrictEqual([{ id: 'weak' }, { id: 'exhausted', value: 3 }]);
+  });
+
+  it('what changed, in the log\'s words: put on, a number moved, taken off; nothing changed, nothing said', () => {
+    expect(conditionChanges(CONDITIONED, [{ id: 'weak' }], [{ id: 'weak' }, { id: 'exhausted', value: 2 }])).toEqual(['PUT ON EXHAUSTED 2']);
+    expect(conditionChanges(CONDITIONED, [{ id: 'exhausted', value: 2 }], [{ id: 'exhausted', value: 3 }])).toEqual(['EXHAUSTED 2 → 3']);
+    expect(conditionChanges(CONDITIONED, [{ id: 'exhausted', value: 2 }, { id: 'weak' }], [])).toEqual(['TOOK OFF EXHAUSTED 2', 'TOOK OFF WEAK']);
+    expect(conditionChanges(CONDITIONED, [{ id: 'weak' }], [{ id: 'weak' }])).toEqual([]);
+  });
+
+  it('the pretend token as the strip reads a player\'s: health, conditions, the armor class from a sheet field linked to it', () => {
+    const template = { sections: [{ fields: [{ id: 'ac', source: 'token_ac' }, { id: 'name' }] }] } as unknown as SheetTemplate;
+    const t = pretendToken({ current: 7, max: 10, temp: 2 }, [{ id: 'weak' }], template, { name: 'Wren', ac: '15' });
+    expect(t).toMatchObject({ id: -1, name: 'Wren', hp_current: 7, hp_max: 10, hp_temp: 2, melee_ac: 15, ranged_ac: null, dying: null });
+    expect(JSON.parse(t.conditions!)).toEqual([{ id: 'weak' }]);
+    // No field linked, or nothing in it: none, and the strip shows the token's own 10.
+    expect(pretendToken({ current: 7, max: 10, temp: 0 }, [], { sections: [] } as unknown as SheetTemplate, {}).melee_ac).toBeNull();
+    expect(pretendToken({ current: 7, max: 10, temp: 0 }, [], template, { ac: 'x' }).melee_ac).toBeNull();
   });
 });
 

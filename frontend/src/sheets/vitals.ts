@@ -2,7 +2,10 @@
 // player's token through the HEALTH window's own route (PUT /api/locations/:id/health), so the token, the map and every
 // open sheet move together; the component (components/VitalsStrip.tsx) only draws this.
 
+import type { ReactNode } from 'react';
 import type { SheetToken, SheetTemplate } from './types';
+import type { GameCondition, OnToken } from './tokenConditions';
+import type { HealthView } from '../hooks/useHealthView';
 import { partOn } from './parts';
 
 /** The armor class the box shows: its name; a ranged one's, shown always or (`rangedWhenSet`) only when it differs. */
@@ -40,6 +43,23 @@ export interface SheetVitals {
   socket: { emit: (event: string, ...args: unknown[]) => unknown; on: (event: string, fn: (...args: never[]) => void) => unknown; off: (event: string, fn: (...args: never[]) => void) => unknown } | null;
   /** Ask for the sheet again, the token with it. */
   reload: () => void;
+  /** TRY IT's made-up character (8t3c): the same strip, nothing sent to the table. */
+  pretend?: PretendVitals;
+}
+
+/**
+ * The strip on TRY IT's made-up character (8t3c; the user, 2026-12-02: the sheet "still missing a bit from the player's
+ * sheet"): every change goes to TRY IT's own pretend token and conditions instead of the table's routes. `view` is the
+ * HEALTH folder's for a custom model, as the try route works it out; `send` a health change, answering what HEALTH's
+ * route would; `conditions` the draft's own to put on, `setConditions` the character's after a change; `details` what
+ * HP DETAILS ▾ opens in place of the table's HEALTH panel.
+ */
+export interface PretendVitals {
+  view: HealthView | null;
+  send: (action: VitalsAction, amount: number, track?: string) => Promise<{ error?: string; overflow?: number }>;
+  conditions: GameCondition[];
+  setConditions: (on: OnToken[]) => void;
+  details?: ReactNode;
 }
 
 export type VitalsAction = 'damage' | 'heal' | 'set_temp' | 'set_max' | 'stim_heal';

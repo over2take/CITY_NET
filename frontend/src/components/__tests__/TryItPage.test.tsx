@@ -377,6 +377,35 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     expect(conds.queryByRole('group', { name: 'Exhausted on the character' })).toBeNull();
   });
 
+  it('the players\' vitals strip on the sheet (8t3c): DAMAGE there moves HEALTH\'s numbers too, said in the log; + CONDITION there is THE GM\'S HAND\'s', async () => {
+    const { api } = open({ ...PLAYED, conditions: { exhausted: { name: 'Exhausted', short: 'EXH', ends: 'number', number: { most: 3 }, modifiers: [{ target: 'all_rolls', amount: -1 }] } } });
+    const strip = await character().findByRole('group', { name: 'Vitals' });
+    fireEvent.change(within(strip).getByRole('spinbutton', { name: 'Amount of HP' }), { target: { value: '4' } });
+    fireEvent.click(within(strip).getByRole('button', { name: 'DAMAGE' }));
+    await waitFor(() => expect(health().getByText(/^6 \/ 10/)).toBeTruthy());
+    expect(within(strip).getByLabelText('Current HP').textContent).toBe('6');
+    expect(screen.getByTestId('try-log').textContent).toContain('DAMAGE 4 → 6/10');
+    expect(api!.tryHealth.mock.calls.at(-1)![1]).toMatchObject({ action: { kind: 'damage', amount: 4 } });
+    // TEMP typed in place on the strip: set on the pretend token as the route sets it, outside the model's rules.
+    fireEvent.click(within(strip).getByRole('button', { name: /^Temp HP/ }));
+    const temp = within(strip).getByRole('spinbutton', { name: 'Temp HP' });
+    fireEvent.change(temp, { target: { value: '3' } });
+    fireEvent.keyDown(temp, { key: 'Enter' });
+    await waitFor(() => expect(within(strip).getByRole('button', { name: /^Temp HP: 3/ })).toBeTruthy());
+    expect(screen.getByTestId('try-log').textContent).toContain('TEMP → 3');
+    expect(api!.tryHealth.mock.calls.at(-1)![1]).toEqual({ token: { current: 6, max: 10, temp: 3 }, sheet: {} });
+    // + CONDITION on the strip: the draft's own offered, put on at its number, and THE GM'S HAND shows it with its − and +.
+    fireEvent.click(character().getByRole('button', { name: 'Put on a condition' }));
+    fireEvent.click(await character().findByRole('option', { name: /EXHAUSTED/ }));
+    const asked = await character().findByRole('group', { name: 'Put on Exhausted' });
+    fireEvent.click(within(asked).getByRole('button', { name: /PUT ON/ }));
+    await waitFor(() => expect(within(screen.getByRole('group', { name: 'Conditions' })).getByRole('group', { name: 'Exhausted on the character' })).toBeTruthy());
+    expect(screen.getByTestId('try-log').textContent).toContain('THE SHEETPUT ON EXHAUSTED 1');
+    // Taken off in THE GM'S HAND: gone from the strip's chips too.
+    fireEvent.click(screen.getByRole('button', { name: 'Take off Exhausted' }));
+    await waitFor(() => expect(character().queryByRole('button', { name: 'Exhausted' })).toBeNull());
+  });
+
   it('the server\'s refusal said on the sheet, in the table\'s words', async () => {
     const { api } = open(PLAYED);
     fireEvent.click(await character().findByRole('button', { name: 'CHARACTER', exact: true } as never));

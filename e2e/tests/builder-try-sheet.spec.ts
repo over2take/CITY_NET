@@ -6,7 +6,8 @@ import { signInAsGm, openBuilder, builderPage, gmToken, asGm } from './helpers';
 // and levelled with the draft's improvement asked for, THE GM'S HAND's ADD EVERY ITEM with a pistol FIRED and its DAMAGE
 // rolled, then RESET TO THE SAMPLE. Its rolls (8t2b) thrown in the players' own DICE_TRAY.EXE, the draft's own dice too,
 // everything else in the TRY IT LOG. THE GM'S HAND (8t3a): GIVE XP to LEVEL UP READY and LEVEL_UP.EXE shown in front of the
-// builder, and a condition put on at a number, raised, and rolled under.
+// builder, and a condition put on at a number, raised, and rolled under. The players' vitals strip on the sheet (8t3c):
+// DAMAGE and TEMP there, HEALTH's numbers following, and + CONDITION putting on what THE GM'S HAND then shows.
 
 const TRYFALL = (name: string) => ({
   format: 1, name,
@@ -178,4 +179,34 @@ test('THE GM\'S HAND: XP to a level, LEVEL_UP.EXE in front of the builder, and a
   await sheet.getByRole('button', { name: 'STATS', exact: true }).click();
   await sheet.getByRole('button', { name: 'Roll Check' }).click();
   await expect((await trayLines(page)).last()).toContainText(/rolled Check \(Might\) \[\d+ \+ 2 - 6 \(EXH\) = -?\d+\]/);
+});
+
+test('the players\' vitals strip on TRY IT\'s sheet: DAMAGE, TEMP and + CONDITION, HEALTH and THE GM\'S HAND in step', async ({ page, request }, info) => {
+  const name = `Stripfall Try ${info.retry + 1}`;
+  const token = await gmToken(request);
+  await asGm(request, token, 'post', '/api/systems', { definition: CONDITIONFALL(name) });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsGm(page);
+  await openSystem(page, name);
+
+  const sheet = page.getByRole('region', { name: 'Made-up character' });
+  const strip = sheet.getByRole('group', { name: 'Vitals' });
+  await strip.getByRole('spinbutton', { name: 'Amount of HP' }).fill('3');
+  await strip.getByRole('button', { name: 'DAMAGE' }).click();
+  await expect(strip.getByLabel('Current HP')).toHaveText('7');
+  await expect(page.getByRole('region', { name: 'Health' }).getByText(/^7 \/ 10/)).toBeVisible();
+  await expect(page.getByTestId('try-log')).toContainText('DAMAGE 3 → 7/10');
+  // TEMP typed in place, as on SHEET.EXE.
+  await strip.getByRole('button', { name: /^Temp HP/ }).click();
+  await strip.getByRole('spinbutton', { name: 'Temp HP' }).fill('2');
+  await strip.getByRole('spinbutton', { name: 'Temp HP' }).press('Enter');
+  await expect(strip.getByRole('button', { name: /^Temp HP: 2/ })).toBeVisible();
+
+  // + CONDITION: the draft's EXHAUSTED, at its number; THE GM'S HAND shows it, with what it does.
+  await sheet.getByRole('button', { name: 'Put on a condition' }).click();
+  await sheet.getByRole('option', { name: /EXHAUSTED/ }).click();
+  await sheet.getByRole('group', { name: 'Put on Exhausted' }).getByRole('button', { name: /PUT ON/ }).click();
+  const chip = page.getByRole('region', { name: 'The GM\'s hand' }).getByRole('group', { name: 'Exhausted on the character' });
+  await expect(chip.getByText('ALL ROLLS ADD −2 × 1')).toBeVisible();
+  await expect(page.getByTestId('try-log')).toContainText('PUT ON EXHAUSTED 1');
 });

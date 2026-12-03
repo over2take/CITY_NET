@@ -5,11 +5,11 @@ import { fieldsOn } from '../sheets/sheetDesigner';
 import { tierList, settableFields, triedText } from '../sheets/npcs';
 import {
   withTyped, withCharacterAsData, differsFromSample, withCharacterAsSample,
-  startingToken, asLocation, withMax, afterRest, type Character, type PretendToken,
+  startingToken, asLocation, withMax, withTemp, afterRest, type Character, type PretendToken,
 } from '../sheets/tryIt';
 import {
   shownData, givableItems, withLogged, withTryPutOn, withTryValue, withTryTakenOff, conditionsShown, notOnYet, goesUpBy,
-  type Logged, type TryCondition,
+  gameConditionsOf, fromStrip, conditionChanges, pretendToken, type Logged, type TryCondition,
 } from '../sheets/trySheet';
 import { pretendTraySocket, rollFor, type PretendTraySocket } from '../sheets/tryTray';
 import { DiceTrayWindow } from './DiceTray';
@@ -20,6 +20,7 @@ import { houseRuleList, withHouseRules, rulesOnAtStart } from '../sheets/houseRu
 import { SheetRenderer } from './SheetRenderer';
 import { HeartMonitor } from './HitPoints';
 import { ModelHealthEditor, ModelHealthDescription, NoHealthNotice, monitorBandFor, type SendHealth } from './HealthModelPanels';
+import { healthBody, type SheetVitals } from '../sheets/vitals';
 import type { HealthView } from '../hooks/useHealthView';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
@@ -159,8 +160,10 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     // The token's own maximum is set outside the model's rules, as the health route sets it for
     // every system; only a second track's maximum goes through them.
     const ownMax = action === 'set_max' && typeof extra.hp_max === 'number';
-    const r = ownMax
-      ? await api.tryHealth(definition, { token: withMax(token, extra.hp_max as number), sheet: healthSheet })
+    // TEMP too (8t3c, the strip's): set on the token by the route itself, never through the model.
+    const ownTemp = action === 'set_temp' && typeof extra.hp_temp === 'number';
+    const r = ownMax || ownTemp
+      ? await api.tryHealth(definition, { token: ownMax ? withMax(token, extra.hp_max as number) : withTemp(token, extra.hp_temp as number), sheet: healthSheet })
       : await api.tryHealth(definition, { token, sheet: healthSheet, action: { kind: action, ...extra } });
     if (!r.ok) return refuse(r.error);
     const tried = r.value;
@@ -170,7 +173,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     setHealthSheet(tried.sheet);
     setHealth(tried);
     const amount = typeof extra.amount === 'number' ? ` ${extra.amount}` : '';
-    logged('HEALTH', ownMax ? `MAX → ${tried.token.max}`
+    logged('HEALTH', ownMax ? `MAX → ${tried.token.max}` : ownTemp ? `TEMP → ${tried.token.temp}`
       : `${action.toUpperCase()}${amount} → ${tried.token.current}/${tried.token.max}${tried.token.current <= 0 ? ' — DOWN' : ''}`);
     return { ok: true, body: tried.result ?? {} };
   };
@@ -197,6 +200,39 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const fullView = health ? ({ location_id: -1, ...health.full } as unknown as HealthView) : null;
   const othersView = health ? ({ location_id: -1, ...health.others } as unknown as HealthView) : null;
   const location = asLocation(token) as never;
+
+  // The players' vitals strip on the sheet (8t3c; the user, 2026-12-02), every change to TRY IT's pretend token and conditions:
+  // HEAL, DAMAGE, TEMP and MAX through the HEALTH folder's own rules, + CONDITION from the draft's, REST ▾ as A REST does.
+  const othersSee = health && othersView && model !== 'none' && (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <FieldName hint={HINTS['try.othersSee']} style={small}>WHAT OTHERS SEE</FieldName>
+      <HeartMonitor band={monitorBandFor(othersView, location)} />
+      <ModelHealthDescription view={othersView} target={location} />
+    </div>
+  );
+  const vitals: SheetVitals | undefined = template ? {
+    token: pretendToken(token, conditions, template, data), owner: '', system: 'sys_0000000000000000', authToken: '', socket: null, reload: () => {},
+    pretend: {
+      view: fullView,
+      send: async (action, amount, track) => {
+        // What HEALTH's route is sent, its action said apart (try-health takes it as the action's kind).
+        const extra: Record<string, unknown> = { ...healthBody(action, amount) };
+        delete extra.action;
+        const r = await send(action, { ...extra, ...(track ? { track } : {}) });
+        const body = r.body as { error?: string; overflow?: number };
+        return r.ok ? { overflow: body.overflow } : { error: body.error ?? 'NOT CHANGED' };
+      },
+      conditions: gameConditionsOf(definition),
+      setConditions: (list) => changeConditions(fromStrip(list), 'THE SHEET'),
+      // HP DETAILS ▾: what the table's HEALTH panel there holds for this model, and what others see of it.
+      details: (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {fullView && model !== 'pool' && model !== 'none' && <ModelHealthEditor view={fullView} target={location} send={send} gm />}
+          {othersSee}
+        </div>
+      ),
+    },
+  } : undefined;
 
   const makeNpc = async () => {
     if (!api || !pickedTier) return;
@@ -230,32 +266,25 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const [putId, setPutId] = useState('');
   const picked = toPutOn.find((c) => c.id === putId) ?? toPutOn[0] ?? null;
   const [putAt, setPutAt] = useState('');
-  const named = (s: { name: string; value?: number }) => `${s.name.toUpperCase()}${s.value === undefined ? '' : ` ${s.value}`}`;
+  /** The conditions changed, by THE GM'S HAND or the sheet's strip (8t3c): each change said in the log, by who made it. */
+  const changeConditions = (next: TryCondition[], who: string) => {
+    for (const words of conditionChanges(definition, conditions, next)) logged(who, words);
+    setConditions(next);
+  };
   const putOn = () => {
     if (!picked) return;
-    const next = withTryPutOn(definition, conditions, picked.id, putAt.trim() === '' ? undefined : Number(putAt));
-    setConditions(next);
-    const now = conditionsShown(definition, next).find((s) => s.id === picked.id);
-    if (now) logged('THE GM', `PUT ON ${named(now)}`);
+    changeConditions(withTryPutOn(definition, conditions, picked.id, putAt.trim() === '' ? undefined : Number(putAt)), 'THE GM');
     setPutAt('');
   };
-  const step = (s: { id: string; name: string; value?: number }, by: number) => {
-    const next = withTryValue(definition, conditions, s.id, (s.value ?? 0) + by);
-    setConditions(next);
-    const now = conditionsShown(definition, next).find((x) => x.id === s.id);
-    if (now && now.value !== s.value) logged('THE GM', `${s.name.toUpperCase()} ${s.value} → ${now.value}`);
-  };
-  const takeOff = (s: { id: string; name: string; value?: number }) => {
-    setConditions(withTryTakenOff(conditions, s.id));
-    logged('THE GM', `TOOK OFF ${named(s)}`);
-  };
+  const step = (s: { id: string; value?: number }, by: number) => changeConditions(withTryValue(definition, conditions, s.id, (s.value ?? 0) + by), 'THE GM');
+  const takeOff = (s: { id: string }) => changeConditions(withTryTakenOff(conditions, s.id), 'THE GM');
 
   const rests = restsOf(definition);
   const pickedRest = rests.some((r) => r.id === restPick) ? restPick : rests[0]?.id ?? '';
-  /** One of the draft's rests on the character and its token, rolled; the game's line into the log. */
-  const callRest = async () => {
-    if (!api || !pickedRest) return;
-    const r = await api.tryRest(definition, { rest: pickedRest, sheet: { ...character, ...healthSheet }, token, conditions, roll: true });
+  /** One of the draft's rests on the character and its token, rolled; the game's line into the log. A REST's pick, or the strip's (8t3c). */
+  const callRest = async (restId: string = pickedRest) => {
+    if (!api || !restId) return;
+    const r = await api.tryRest(definition, { rest: restId, sheet: { ...character, ...healthSheet }, token, conditions, roll: true });
     if (!r.ok) { setRestError(r.error); return; }
     setRestError(null);
     const after = afterRest(definition, character, healthSheet, r.value);
@@ -311,6 +340,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                 }}
                 onFieldsChange={(changed) => played.type({ ...played.sheet, ...changed })}
                 gm={asGm}
+                vitals={vitals}
+                onRestTake={(restId) => { void callRest(restId); }}
                 choicesRefused={played.refused}
                 onLevelUp={() => setLevelUpAt({ x: 120, y: 80 })}
                 {...played.actions} />
@@ -358,7 +389,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                 <select aria-label="Rest" value={pickedRest} style={input} onChange={(e) => setRestPick(e.target.value)}>
                   {rests.map((r) => <option key={r.id} value={r.id}>{r.name.toUpperCase()}</option>)}
                 </select>
-                <button type="button" className="utility-btn" style={{ ...btn, background: 'var(--green)', color: 'var(--black)' }} disabled={!api} onClick={callRest}>CALL A REST</button>
+                <button type="button" className="utility-btn" style={{ ...btn, background: 'var(--green)', color: 'var(--black)' }} disabled={!api} onClick={() => { void callRest(); }}>CALL A REST</button>
               </div>
             )}
             {restError && <p role="alert" style={{ color: 'var(--danger)', fontSize: 11, margin: 0 }}>{restError}</p>}

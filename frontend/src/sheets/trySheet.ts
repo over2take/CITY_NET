@@ -6,7 +6,8 @@ import type { RollPick } from './types';
 import type { Definition, TrySheetAction, TriedSheet } from './systemsApi';
 import { itemList } from './items';
 import { conditionsOf, modifierTargets, ALL_ROLLS, type Condition } from './conditions';
-import { modifierText } from './tokenConditions';
+import { modifierText, type GameCondition, type OnToken } from './tokenConditions';
+import type { SheetToken, SheetTemplate } from './types';
 import { advancesBy } from './levels';
 import type { CountAnswer, CountKind } from './gearTypes';
 import type { PretendToken } from './tryIt';
@@ -90,6 +91,56 @@ export const conditionsShown = (def: Definition, on: TryCondition[]): TryConditi
 
 /** The draft's conditions not on the character yet, to PUT ON. */
 export const notOnYet = (def: Definition, on: TryCondition[]): Condition[] => conditionsOf(def).filter((c) => !on.some((x) => x.id === c.id));
+
+/**
+ * The draft's conditions as the vitals strip's + CONDITION offers a running game's (8t3c; backend conditions.js conditionsOf,
+ * as GET /api/systems/conditions/:system sends them): what each changes named in the game's words, ADD unsaid.
+ */
+export const gameConditionsOf = (def: Definition): GameCondition[] => {
+  const labels = new Map(modifierTargets(def).map((t) => [t.id, t.label]));
+  return conditionsOf(def).map((c) => ({
+    id: c.id, name: c.name, short: c.short, icon: c.icon, ...(c.drawn ? { drawn: c.drawn } : {}), description: c.description, ends: c.ends,
+    ...(c.rounds ? { rounds: c.rounds } : {}),
+    ...(c.number ? { number: { most: c.number.most, ...(c.number.start ? { start: c.number.start } : {}), ...(c.number.steps ? { steps: c.number.steps } : {}) } } : {}),
+    modifiers: c.modifiers.map((m) => ({ target: m.target, amount: m.amount, ...(m.way && m.way !== 'add' ? { way: m.way } : {}), label: labels.get(m.target) })),
+    standard: c.standard,
+  }));
+};
+
+/** The strip's list of conditions after a change, as TRY IT keeps them: each by its id, with its number where it has one. */
+export const fromStrip = (list: OnToken[]): TryCondition[] => list.map((x) => (Number.isInteger(x.value) ? { id: x.id, value: x.value } : { id: x.id }));
+
+/** What changed from `before` to `after`, in the TRY IT LOG's words: PUT ON, a number moved, TOOK OFF. */
+export const conditionChanges = (def: Definition, before: TryCondition[], after: TryCondition[]): string[] => {
+  const was = new Map(conditionsShown(def, before).map((s) => [s.id, s]));
+  const now = conditionsShown(def, after);
+  const named = (s: TryConditionShown) => `${s.name.toUpperCase()}${s.value === undefined ? '' : ` ${s.value}`}`;
+  return [
+    ...now.flatMap((s) => {
+      const old = was.get(s.id);
+      if (!old) return [`PUT ON ${named(s)}`];
+      return old.value !== s.value ? [`${s.name.toUpperCase()} ${old.value} → ${s.value}`] : [];
+    }),
+    ...[...was.values()].filter((s) => !now.some((n) => n.id === s.id)).map((s) => `TOOK OFF ${named(s)}`),
+  ];
+};
+
+/**
+ * TRY IT's pretend token as the vitals strip reads a player's (8t3c): its health, its conditions, and its armor class from
+ * the sheet field linked to it where the draft has one (none, and the strip shows the token's own 10).
+ */
+export const pretendToken = (token: PretendToken, on: TryCondition[], template: SheetTemplate, data: Record<string, unknown>): SheetToken => {
+  const fields = template.sections.flatMap((s) => s.fields ?? []);
+  const numberOf = (source: string) => {
+    const f = fields.find((x) => x.source === source);
+    const n = f ? Number(data[f.id]) : NaN;
+    return Number.isFinite(n) ? n : null;
+  };
+  return {
+    id: -1, name: String(data.name ?? ''), shape: 'rhombus', owner: '', hp_current: token.current, hp_max: token.max, hp_temp: token.temp,
+    conditions: JSON.stringify(on), injuries: null, melee_ac: numberOf('token_ac'), ranged_ac: numberOf('token_ac_ranged'), dying: null,
+  };
+};
 
 /** What THE GM'S HAND gives to go up: XP where the game keeps it (LEVELS or SPEND XP), a level where the GM says (MILESTONE). */
 export const goesUpBy = (def: Definition): 'xp' | 'level' | null =>
