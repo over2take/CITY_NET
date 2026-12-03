@@ -273,6 +273,8 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
   it('ROLL: made by the table\'s engine on what is typed, thrown in the players\' tray, fixed on the page (8t2b)', async () => {
     const { api } = open(PLAYED);
     expect(screen.getByTestId('try-tray').getAttribute('data-docked')).toBe('true');
+    // Centered under the sheet (the user, 2026-12-03).
+    expect(screen.getByTestId('try-tray-dock').style.alignSelf).toBe('center');
     const str = await character().findByLabelText('Strength');
     fireEvent.change(str, { target: { value: '4' } });
     fireEvent.click(await character().findByRole('button', { name: 'Roll Check' }));

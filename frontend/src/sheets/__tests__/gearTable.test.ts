@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tablePlan, gridTemplate, reserveOf, reserveWords, WIDE_AT, NAME_ROOM } from '../gearTable';
+import { tablePlan, gridTemplate, reserveOf, reserveWords, WIDE_AT, NAME_ROOM, WORDS_ROOM, RELOADS_ROOM } from '../gearTable';
 import type { ColumnShown, TypeShown } from '../gearTypes';
 import type { InventoryItem } from '../inventory';
 
@@ -17,10 +17,16 @@ const heads = (t: TypeShown, w: number) => tablePlan(t, w).heads.map((h) => h.la
 const folded = (t: TypeShown, w: number) => tablePlan(t, w).folded.map((c) => c.id);
 
 describe('the table\'s heads', () => {
-  it('wide: every column its head, every DAMAGE under one, where the first is', () => {
-    expect(heads(WEAPONS, WIDE_AT)).toEqual(['HIT', 'DAMAGE', 'RANGE', 'AMMO', 'NOTES']);
-    expect(folded(WEAPONS, WIDE_AT)).toEqual([]);
-    expect(tablePlan(WEAPONS, WIDE_AT).heads[1].columns.map((c) => c.id)).toEqual(['one', 'two']);
+  it('wide: every column its head while the row has room, words and a COUNT that reloads too; every DAMAGE under one, where the first is', () => {
+    const all = NAME_ROOM + 80 + 160 + WORDS_ROOM + RELOADS_ROOM + WORDS_ROOM;
+    expect(heads(WEAPONS, all)).toEqual(['HIT', 'DAMAGE', 'RANGE', 'AMMO', 'NOTES']);
+    expect(folded(WEAPONS, all)).toEqual([]);
+    expect(tablePlan(WEAPONS, all).heads[1].columns.map((c) => c.id)).toEqual(['one', 'two']);
+    expect(tablePlan(WEAPONS, all).wide).toBe(true);
+    // A row too full (8t5a: a weapon of seven columns ran into itself at 800px): what has no room folds, never squeezed.
+    expect(heads(WEAPONS, all - 1)).toEqual(['HIT', 'DAMAGE', 'RANGE', 'AMMO']);
+    expect(heads(WEAPONS, WIDE_AT)).toEqual(['HIT', 'DAMAGE', 'RANGE']);
+    expect(folded(WEAPONS, WIDE_AT)).toEqual(['ammo', 'notes']);
     expect(tablePlan(WEAPONS, WIDE_AT).wide).toBe(true);
   });
   it('one DAMAGE: its own name for its head', () => {
@@ -55,7 +61,7 @@ describe('the table\'s heads', () => {
     expect(folded(WEAPONS, 0)).toEqual(['hit', 'one', 'two', 'range', 'ammo', 'notes']);
   });
   it('its columns: the name\'s, then words given room to wrap, the rest as wide as their cells', () => {
-    expect(gridTemplate(tablePlan(WEAPONS, WIDE_AT))).toBe('minmax(110px, 1fr) auto auto minmax(0, 1.2fr) auto minmax(0, 1.2fr)');
+    expect(gridTemplate(tablePlan(WEAPONS, 2000))).toBe('minmax(110px, 1fr) auto auto minmax(64px, 1.2fr) auto minmax(64px, 1.2fr)');
     expect(gridTemplate(tablePlan(WEAPONS, 0))).toBe('minmax(110px, 1fr)');
   });
 });

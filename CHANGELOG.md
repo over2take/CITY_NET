@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **GEAR's columns no longer run into each other.** On a sheet between about 620 and 1000 pixels wide (the CHARACTER_SHEET tab, TRY IT), a weapon with many columns squeezed its words to nothing and its heads overlapped. What has no room now folds under the line, as on a narrow sheet.
 - **TRY IT's dice stay in the tray.** The 3D dice in TRY IT's tray no longer draw over the builder's sidebar when it opens over them.
 - **The HP bar no longer runs off the sheet.** It drew one segment per hit point, so a character with hundreds of hit points pushed the bar and its numbers out of the sheet (SHEET.EXE, the sheet tab and TRY IT alike). Up to 40 it still draws a segment a point; past that it is one bar filled to the share left. The HEALTH window's wound dots do the same past 20.
 - **A character's picks only when earned.** A player could pick another class or a feat on their sheet at any time, whenever a list had room. Now, once a character is made in a game that has its own way to level up, a new class comes with LEVEL UP and anything else when a feature opens it (a level that grants a feat), or from the GM. Picks while making the character, and in a game without levelling, work as before.
@@ -861,6 +862,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **TRY IT's sheet has more room.** The page grows wider on a wide screen, so the GEAR tab fits more in a row, and the dice tray sits centered under the sheet.
 - **TRY IT tries resistances.** THE GM'S HAND gives the TRY IT character a resistance, immunity or vulnerability by hand, and HEALTH's DAMAGE takes a damage type: the hit is worked out through every resistance the character has (its features and items, conditions on it, and those given by hand) as the table works one out, the line saying what met it ("RESISTS FIRE: 6 → 3 · TAKES 3 OF 6"). HEAL, TEMP and MAX are the sheet's own strip's now.
 - **TRY IT's sheet has the players' vitals strip.** Under the HP bar, as on SHEET.EXE: HEAL, DAMAGE, CURRENT / MAX, TEMP typed in place, HP DETAILS, + CONDITION, the AC and REST. Each works on TRY IT's made-up character, in step with the HEALTH panel and THE GM'S HAND, and nothing reaches the table.
 - **THE GM'S HAND on TRY IT: XP and conditions.** GIVE XP (or GIVE A LEVEL in a milestone game) to the TRY IT character, as the GM whichever way the switch is, then LEVEL UP as a player would. PUT ON any of the draft's conditions at a number, change it with − and +, TAKE OFF: each shows what it does at its number, the character's rolls and rests go by them, and an APPLIED one changes the sheet's numbers. Each is said in the TRY IT LOG.

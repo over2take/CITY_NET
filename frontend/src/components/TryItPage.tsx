@@ -463,7 +463,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   };
 
   return (
-    <div data-testid="try-it-page" style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 1200 }}>
+    <div data-testid="try-it-page" style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 1440 }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: '8px 12px', border: '1px solid var(--dark-green)' }}>
         <span style={{ ...small, opacity: 1 }}>THE DRAFT AS IT STANDS</span>
         <span style={why}>Unsaved changes included. What you type here isn&apos;t saved.</span>
@@ -535,7 +535,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
           )}
           <p style={{ ...why, margin: 0, fontSize: 11 }}>Type to try it: formulas from STATS &amp; RULES work themselves out a moment later, by the game&apos;s own engine. Every button on the sheet works as at the table, and nothing is saved.</p>
           {/* Under the sheet (the user, 2026-12-02), as wide as the table's tray window: its floor keeps one shape, so wider is taller. */}
-          <div style={{ width: '100%', maxWidth: TRAY_WIDTH }}>
+          <div data-testid="try-tray-dock" style={{ width: '100%', maxWidth: TRAY_WIDTH, alignSelf: 'center' }}>
             <DiceTrayWindow docked socketRef={trayRef} pos={NOWHERE} setPos={ignore} onClose={ignore} />
           </div>
           {levelUpAt && template && (
