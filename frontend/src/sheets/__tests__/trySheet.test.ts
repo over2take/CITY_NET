@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { rollAction, gearAction, countAction, sheetAction, giveAction, givableItems, countAnswerOf, withLogged, shownData, MOST_LOGGED } from '../trySheet';
+import {
+  rollAction, gearAction, countAction, sheetAction, giveAction, givableItems, countAnswerOf, withLogged, shownData, MOST_LOGGED,
+  withTryPutOn, withTryValue, withTryTakenOff, conditionsShown, notOnYet, goesUpBy,
+} from '../trySheet';
+import type { Definition } from '../systemsApi';
 
 /**
  * TRY IT's sheet (8t2a). Approved mockup try-it-catch-up (2026-12-02): SHEET.EXE's own actions made into what the server's
@@ -35,6 +39,61 @@ describe('THE GM\'S HAND\'s GIVE AN ITEM', () => {
     expect(givableItems({ format: 1, name: 'A', items: { list: [{ id: 'pistol', label: 'Pistol' }, { id: 'rope', label: '  ' }, { label: 'No id' }] } }))
       .toEqual([{ id: 'pistol', label: 'Pistol' }, { id: 'rope', label: 'rope' }]);
     expect(givableItems({ format: 1, name: 'B' })).toEqual([]);
+  });
+});
+
+// Two of the draft's own conditions (8t3a): EXHAUSTED with a number from 2 to 4, WEAK on Might; the standard ones besides.
+const CONDITIONED: Definition = {
+  format: 1, name: 'Conditioned',
+  stats: [{ id: 'a', label: 'A', stats: [{ id: 'might', label: 'Might' }, { id: 'wits', label: 'Wits' }, { id: 'grit_pts', label: 'Grit' }] }],
+  conditions: {
+    exhausted: { name: 'Exhausted', short: 'EXH', applied: true, ends: 'number', number: { start: 2, most: 4 }, modifiers: [{ target: 'wits', amount: '-1 * @value' }, { target: 'all_rolls', amount: -1 }] },
+    weak: { name: 'Weak', short: 'WEAK', modifiers: [{ target: 'grit_pts', amount: 0.5, way: 'times' }] },
+  },
+};
+
+describe('THE GM\'S HAND\'s conditions (8t3a)', () => {
+  it('PUT ON at its start, or at a number kept from 1 to its most; one without a number, none; one again, in place', () => {
+    expect(withTryPutOn(CONDITIONED, [], 'exhausted')).toEqual([{ id: 'exhausted', value: 2 }]);
+    expect(withTryPutOn(CONDITIONED, [], 'exhausted', 9)).toEqual([{ id: 'exhausted', value: 4 }]);
+    expect(withTryPutOn(CONDITIONED, [], 'exhausted', 0)).toEqual([{ id: 'exhausted', value: 1 }]);
+    expect(withTryPutOn(CONDITIONED, [], 'weak', 3)).toEqual([{ id: 'weak' }]);
+    expect(withTryPutOn(CONDITIONED, [{ id: 'exhausted', value: 2 }, { id: 'weak' }], 'exhausted', 3)).toEqual([{ id: 'weak' }, { id: 'exhausted', value: 3 }]);
+    const on = [{ id: 'weak' }];
+    expect(withTryPutOn(CONDITIONED, on, 'nope')).toBe(on);
+  });
+
+  it('− and + kept from 1 to its most; one without a number unchanged; TAKE OFF', () => {
+    const on = [{ id: 'exhausted', value: 2 }, { id: 'weak' }];
+    expect(withTryValue(CONDITIONED, on, 'exhausted', 3)).toEqual([{ id: 'exhausted', value: 3 }, { id: 'weak' }]);
+    expect(withTryValue(CONDITIONED, on, 'exhausted', 7)[0]).toEqual({ id: 'exhausted', value: 4 });
+    expect(withTryValue(CONDITIONED, on, 'exhausted', 0)[0]).toEqual({ id: 'exhausted', value: 1 });
+    expect(withTryValue(CONDITIONED, on, 'weak', 3)).toBe(on);
+    expect(withTryTakenOff(on, 'exhausted')).toEqual([{ id: 'weak' }]);
+  });
+
+  it('shown with what each does at its number, in the game\'s words; a reminder where it changes a stat but isn\'t APPLIED', () => {
+    expect(conditionsShown(CONDITIONED, [{ id: 'exhausted', value: 3 }, { id: 'weak' }, { id: 'gone' }])).toEqual([
+      { id: 'exhausted', name: 'Exhausted', value: 3, most: 4, reminder: false, words: ['WITS ADD −1 × 3', 'ALL ROLLS −1'] },
+      // In the game's own name for the stat, not its id (GRIT PTS).
+      { id: 'weak', name: 'Weak', reminder: true, words: ['GRIT ×0.5'] },
+    ]);
+    // ALL ROLLS alone counts on every roll, APPLIED or not: no reminder.
+    const rolls: Definition = { ...CONDITIONED, conditions: { dazed: { name: 'Dazed', short: 'DAZE', modifiers: [{ target: 'all_rolls', amount: -1 }] } } };
+    expect(conditionsShown(rolls, [{ id: 'dazed' }])[0].reminder).toBe(false);
+  });
+
+  it('the draft\'s conditions not on yet, to PUT ON', () => {
+    const ids = notOnYet(CONDITIONED, [{ id: 'weak' }]).map((c) => c.id);
+    expect(ids).toContain('exhausted');
+    expect(ids).not.toContain('weak');
+  });
+
+  it('XP where the game keeps it, a level where the GM says, nothing where it doesn\'t go up', () => {
+    expect(goesUpBy({ format: 1, name: 'L', core: { advancement: ['levels'] } })).toBe('xp');
+    expect(goesUpBy({ format: 1, name: 'S', core: { advancement: ['spend'] } })).toBe('xp');
+    expect(goesUpBy({ format: 1, name: 'M', core: { advancement: ['milestone'] } })).toBe('level');
+    expect(goesUpBy({ format: 1, name: 'N' })).toBeNull();
   });
 });
 

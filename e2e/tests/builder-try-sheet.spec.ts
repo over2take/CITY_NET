@@ -5,7 +5,8 @@ import { signInAsGm, openBuilder, builderPage, gmToken, asGm } from './helpers';
 // draft, every button tried on the server by the table's rules, nothing saved. A ROLL on what was typed, a class picked
 // and levelled with the draft's improvement asked for, THE GM'S HAND's ADD EVERY ITEM with a pistol FIRED and its DAMAGE
 // rolled, then RESET TO THE SAMPLE. Its rolls (8t2b) thrown in the players' own DICE_TRAY.EXE, the draft's own dice too,
-// everything else in the TRY IT LOG.
+// everything else in the TRY IT LOG. THE GM'S HAND (8t3a): GIVE XP to LEVEL UP READY and LEVEL_UP.EXE shown in front of the
+// builder, and a condition put on at a number, raised, and rolled under.
 
 const TRYFALL = (name: string) => ({
   format: 1, name,
@@ -31,6 +32,17 @@ const DICEFALL = (name: string) => ({
   dice: [{ id: 'good', name: 'Good', faces: [{}, { s: ['hit'] }, { s: ['hit', 'hit'] }] }, { id: 'bad', name: 'Bad', color: 'danger', faces: [{}, { s: ['miss'] }] }],
   rolls: [{ id: 'push', label: 'Push', dice: [{ count: '2', die: 'good' }, { count: '1', die: 'bad' }], read: 'symbols', by: ['grit'] }],
   samples: { grit: 2 },
+});
+
+/** A draft that goes up by XP, with a class to level and EXHAUSTED on every roll at its number (8t3a). */
+const CONDITIONFALL = (name: string) => ({
+  format: 1, name, core: { advancement: ['levels'] },
+  stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }] }],
+  rolls: [{ id: 'check', label: 'Check', dice: [{ count: '1', sides: 20 }], add: '@this', by: ['might'] }],
+  choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'soldier', label: 'Soldier' }] }],
+  levels: { top: 5, first: 100, ranges: [{ to: 5, x: 2 }] },
+  conditions: { exhausted: { name: 'Exhausted', short: 'EXH', ends: 'number', number: { start: 1, most: 6 }, modifiers: [{ target: 'all_rolls', amount: '-2 * @value' }] } },
+  samples: { might: 2 },
 });
 
 const openSystem = async (page: Page, name: string) => {
@@ -128,4 +140,42 @@ test('a draft\'s own dice thrown in TRY IT\'s tray, unpublished, AS THE PLAYER a
   await expect(as.getByRole('button', { name: 'AS THE GM' })).toHaveAttribute('aria-pressed', 'true');
   await sheet.getByRole('button', { name: 'Roll Push' }).click();
   await expect(await trayLines(page)).toHaveCount(2);
+});
+
+test('THE GM\'S HAND: XP to a level, LEVEL_UP.EXE in front of the builder, and a condition at a number rolled under', async ({ page, request }, info) => {
+  const name = `Conditionfall Try ${info.retry + 1}`;
+  const token = await gmToken(request);
+  await asGm(request, token, 'post', '/api/systems', { definition: CONDITIONFALL(name) });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsGm(page);
+  await openSystem(page, name);
+
+  const sheet = page.getByRole('region', { name: 'Made-up character' });
+  const hand = page.getByRole('region', { name: 'The GM\'s hand' });
+  await sheet.getByRole('button', { name: 'CHARACTER', exact: true }).click();
+  await sheet.getByRole('group', { name: 'Pick a Class' }).getByRole('button', { name: 'SOLDIER' }).click();
+  await expect(sheet.getByRole('group', { name: 'Soldier' }).getByText('LV 1')).toBeVisible();
+
+  // GIVE XP, as the GM even AS THE PLAYER: enough for level 2, and LEVEL UP READY opens the players' LEVEL_UP.EXE, shown.
+  await hand.getByLabel('XP to give').fill('150');
+  await hand.getByRole('button', { name: 'GIVE XP' }).click();
+  await expect(page.getByTestId('try-log')).toContainText('GAVE 150 XP');
+  await sheet.getByRole('button', { name: 'LEVEL UP READY' }).click();
+  await expect(page.getByText('LEVEL_UP.EXE · SAMPLE CHARACTER · SOLDIER 2')).toBeVisible();
+  await page.getByRole('button', { name: 'LEAVE FOR NOW' }).click();
+  await expect(page.getByText('LEVEL_UP.EXE · SAMPLE CHARACTER · SOLDIER 2')).toHaveCount(0);
+
+  // EXHAUSTED put on at 2, raised to 3: a d20 + 2 − 6 (EXH) in the tray.
+  const conds = hand.getByRole('group', { name: 'Conditions' });
+  await conds.getByLabel('Condition to put on').selectOption({ label: 'EXHAUSTED' });
+  await conds.getByLabel('Put on at').fill('2');
+  await conds.getByRole('button', { name: 'PUT ON' }).click();
+  const chip = conds.getByRole('group', { name: 'Exhausted on the character' });
+  await expect(chip.getByText('ALL ROLLS ADD −2 × 2')).toBeVisible();
+  await chip.getByRole('button', { name: 'Raise Exhausted' }).click();
+  await expect(chip.getByLabel('Exhausted at')).toHaveText('3');
+  await expect(page.getByTestId('try-log')).toContainText('EXHAUSTED 2 → 3');
+  await sheet.getByRole('button', { name: 'STATS', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Roll Check' }).click();
+  await expect((await trayLines(page)).last()).toContainText(/rolled Check \(Might\) \[\d+ \+ 2 - 6 \(EXH\) = -?\d+\]/);
 });

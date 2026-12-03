@@ -139,6 +139,17 @@ describe('CALL A REST', () => {
     expect(screen.getByTestId('try-log').textContent).toContain('END OF SESSION · Sample: Strength 2 → 3');
   });
 
+  it('goes by the conditions on the character: one that ends at it is gone after (8t3a)', async () => {
+    const { api } = open({ ...RESTED, conditions: { tired: { name: 'Tired', short: 'TIRED', ends: 'rest', at: ['short_rest'] } } });
+    const conds = within(screen.getByRole('group', { name: 'Conditions' }));
+    fireEvent.change(conds.getByLabelText('Condition to put on'), { target: { value: 'tired' } });
+    fireEvent.click(conds.getByRole('button', { name: 'PUT ON' }));
+    expect(conds.getByRole('group', { name: 'Tired on the character' })).toBeTruthy();
+    await userEvent.click(restBox().getByRole('button', { name: 'CALL A REST' }));
+    await waitFor(() => expect(conds.queryByRole('group', { name: 'Tired on the character' })).toBeNull());
+    expect(api!.tryRest.mock.calls[0][1]).toMatchObject({ rest: 'short_rest', conditions: [{ id: 'tired' }] });
+  });
+
   it('says when no rest is on, and what the server refused', async () => {
     open({ ...H, rests: { short_rest: { on: false }, long_rest: { on: false }, end_of_scene: { on: false }, end_of_session: { on: false } } });
     expect(await restBox().findByText('No rest is on: turn one on in RESTS.')).toBeTruthy();
@@ -314,6 +325,56 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     cleanup();
     open(PLAYED);
     expect(within(screen.getByRole('region', { name: 'The GM\'s hand' })).getByText('No items yet: make some in ITEMS.')).toBeTruthy();
+  });
+
+  it('GIVE XP as the GM, whichever way the switch is, said in the log; a milestone game GIVES A LEVEL instead (8t3a)', async () => {
+    const { api } = open({ ...PLAYED, core: { advancement: ['levels'] }, levels: { top: 5, first: 100, ranges: [{ to: 5, x: 2 }] } });
+    const hand = within(screen.getByRole('region', { name: 'The GM\'s hand' }));
+    fireEvent.change(hand.getByLabelText('XP to give'), { target: { value: '250' } });
+    fireEvent.click(hand.getByRole('button', { name: 'GIVE XP' }));
+    await waitFor(() => expect(screen.getByTestId('try-log').textContent).toContain('GAVE 250 XP'));
+    expect(api!.trySheet.mock.calls.map((c) => c[1] as { action: { act: string; amount?: number }; gm?: boolean }).filter((c) => c.action.act === 'xp'))
+      .toEqual([expect.objectContaining({ action: { act: 'xp', amount: 250 }, gm: true })]);
+    expect(hand.queryByRole('button', { name: 'GIVE A LEVEL' })).toBeNull();
+    cleanup();
+    open({ ...PLAYED, core: { advancement: ['milestone'] } });
+    const milestone = within(screen.getByRole('region', { name: 'The GM\'s hand' }));
+    expect(milestone.queryByLabelText('XP to give')).toBeNull();
+    fireEvent.click(milestone.getByRole('button', { name: 'GIVE A LEVEL' }));
+    await waitFor(() => expect(screen.getByTestId('try-log').textContent).toContain('GAVE A LEVEL'));
+  });
+
+  it('PUT ON a condition at a number, − and + on it within 1 to its most, TAKE OFF: each in the log, and the rolls made under it (8t3a)', async () => {
+    const { api } = open({ ...PLAYED, conditions: { exhausted: { name: 'Exhausted', short: 'EXH', applied: true, ends: 'number', number: { start: 1, most: 3 }, modifiers: [{ target: 'all_rolls', amount: '-2 * @value' }] } } });
+    const conds = within(screen.getByRole('group', { name: 'Conditions' }));
+    fireEvent.change(conds.getByLabelText('Condition to put on'), { target: { value: 'exhausted' } });
+    fireEvent.change(conds.getByLabelText('Put on at'), { target: { value: '2' } });
+    fireEvent.click(conds.getByRole('button', { name: 'PUT ON' }));
+    const chip = within(conds.getByRole('group', { name: 'Exhausted on the character' }));
+    expect(chip.getByLabelText('Exhausted at').textContent).toBe('2');
+    expect(chip.getByText('ALL ROLLS ADD −2 × 2')).toBeTruthy();
+    expect(screen.getByTestId('try-log').textContent).toContain('PUT ON EXHAUSTED 2');
+    fireEvent.click(chip.getByRole('button', { name: 'Raise Exhausted' }));
+    expect(chip.getByLabelText('Exhausted at').textContent).toBe('3');
+    expect((chip.getByRole('button', { name: 'Raise Exhausted' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId('try-log').textContent).toContain('EXHAUSTED 2 → 3');
+    // Rolled under it, at 3.
+    fireEvent.click(await character().findByRole('button', { name: 'Roll Check' }));
+    await waitFor(() => expect(within(screen.getByTestId('try-tray')).getByText(/- 6 \(EXH\)/)).toBeTruthy());
+    expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { act: 'roll' }, conditions: [{ id: 'exhausted', value: 3 }] });
+    fireEvent.click(chip.getByRole('button', { name: 'Lower Exhausted' }));
+    fireEvent.click(chip.getByRole('button', { name: 'Lower Exhausted' }));
+    expect(chip.getByLabelText('Exhausted at').textContent).toBe('1');
+    expect((chip.getByRole('button', { name: 'Lower Exhausted' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(chip.getByRole('button', { name: 'Take off Exhausted' }));
+    expect(conds.queryByRole('group', { name: 'Exhausted on the character' })).toBeNull();
+    expect(screen.getByTestId('try-log').textContent).toContain('TOOK OFF EXHAUSTED 1');
+    // RESET TO THE SAMPLE takes them off too.
+    fireEvent.change(conds.getByLabelText('Condition to put on'), { target: { value: 'exhausted' } });
+    fireEvent.click(conds.getByRole('button', { name: 'PUT ON' }));
+    expect(conds.getByRole('group', { name: 'Exhausted on the character' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'RESET TO THE SAMPLE' }));
+    expect(conds.queryByRole('group', { name: 'Exhausted on the character' })).toBeNull();
   });
 
   it('the server\'s refusal said on the sheet, in the table\'s words', async () => {

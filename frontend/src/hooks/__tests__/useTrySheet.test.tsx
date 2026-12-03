@@ -148,6 +148,39 @@ describe('the made-up character', () => {
     expect(went).toBe(false);
   });
 
+  it('the conditions on the character go with every ask, and the sheet is worked out again when they change (8t3a)', async () => {
+    vi.useFakeTimers();
+    const fake = fakeApi(worked);
+    const { result, rerender } = renderHook(({ conditions }) => useTrySheet(fake.api, DEF, { conditions }), { initialProps: { conditions: [] as { id: string; value?: number }[] } });
+    await settle();
+    expect((fake.calls[0] as unknown as { conditions: unknown }).conditions).toEqual([]);
+    const asked = fake.calls.length;
+    rerender({ conditions: [{ id: 'exhausted', value: 2 }] });
+    await act(async () => { await vi.advanceTimersByTimeAsync(TYPED_DELAY_MS); });
+    expect(fake.calls.length).toBe(asked + 1);
+    expect(fake.calls.at(-1)).toMatchObject({ action: { act: 'typed' }, conditions: [{ id: 'exhausted', value: 2 }] });
+    // The same list again: nothing asked.
+    rerender({ conditions: [{ id: 'exhausted', value: 2 }] });
+    await act(async () => { await vi.advanceTimersByTimeAsync(TYPED_DELAY_MS); });
+    expect(fake.calls.length).toBe(asked + 1);
+    await act(async () => { result.current.actions.onRoll('str'); await vi.advanceTimersByTimeAsync(1); });
+    expect(fake.calls.at(-1)).toMatchObject({ action: { act: 'roll' }, conditions: [{ id: 'exhausted', value: 2 }] });
+  });
+
+  it('THE GM\'S HAND asks as the GM whichever way the switch is, and says whether it went', async () => {
+    vi.useFakeTimers();
+    const fake = fakeApi((c) => (c.action.amount === 0 ? { ok: false, error: 'Amount must not be zero.', status: 400 } : worked(c)));
+    const { result } = renderHook(() => useTrySheet(fake.api, DEF, { gm: false }));
+    await settle();
+    let went: boolean | undefined;
+    await act(async () => { went = await result.current.gmDoes({ act: 'xp', amount: 100 }); });
+    expect(fake.calls.at(-1)).toMatchObject({ action: { act: 'xp', amount: 100 }, gm: true });
+    expect(went).toBe(true);
+    await act(async () => { went = await result.current.gmDoes({ act: 'xp', amount: 0 }); });
+    expect(went).toBe(false);
+    expect(result.current.refused).toBe('Amount must not be zero.');
+  });
+
   it('RESET: the sample again, its refusal forgotten', async () => {
     vi.useFakeTimers();
     const { api } = fakeApi((c) => (c.action.act === 'choices' ? { ok: false, error: 'No', status: 400 }

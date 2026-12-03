@@ -72,7 +72,7 @@ export interface TestedRoll {
 
 /** A tier worked out for a level (tierRolls.js rollTier). */
 /** What TRY IT's sheet asks the server (backend systemBuilder/trySheet.js ACTS): `act` and what its socket would get. */
-export type TrySheetAction = { act: 'choices' | 'level' | 'item' | 'count' | 'spend' | 'improve' | 'roll' | 'gear' | 'typed' | 'give' } & Record<string, unknown>;
+export type TrySheetAction = { act: 'choices' | 'level' | 'item' | 'count' | 'spend' | 'improve' | 'roll' | 'gear' | 'typed' | 'give' | 'xp' } & Record<string, unknown>;
 /** A roll from TRY IT's sheet as the dice tray hears one (a diceRollBroadcast). */
 export type TryRoll = { historyString: string; total: number } & Record<string, unknown>;
 /** TRY IT's sheet after an action: the sheet worked out and its rolls, a count's left and most; or a RELOAD asking which. */
@@ -89,7 +89,7 @@ export interface TriedRest {
   /** The character after the rest, its formulas worked out again. */
   sheet: Record<string, unknown>;
   token: { current: number; max: number; temp: number } | null;
-  conditions: { id: string; left?: number }[];
+  conditions: { id: string; left?: number; value?: number }[];
   changes: { what: string; label: string; from: number; to: number | null; pending?: string[] }[];
   gone: string[];
   rolls: { amount: string; value: number; dice: { count: number; sides: number; rolls: number[] }[] }[];

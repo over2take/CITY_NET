@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Definition, systemsApi, TriedSheet, TrySheetAction, TryRoll } from '../sheets/systemsApi';
 import type { PlayerSheetActions } from './usePlayerSheet';
-import { rollAction, gearAction, countAction, sheetAction, giveAction, countAnswerOf } from '../sheets/trySheet';
+import { rollAction, gearAction, countAction, sheetAction, giveAction, countAnswerOf, type TryCondition } from '../sheets/trySheet';
 import { sampleCharacter } from '../sheets/tryIt';
+
+/** No conditions on: one list, so the effect working the sheet out isn't started again for a new empty one each draw. */
+const NONE: TryCondition[] = [];
 
 /** How long after the last keystroke what was typed is worked out again. */
 export const TYPED_DELAY_MS = 400;
@@ -16,9 +19,12 @@ export type TrySheetActions = Pick<PlayerSheetActions, 'onRoll' | 'onGearRoll' |
  * against the draft (sheets/trySheet.ts), the sheet it answers kept here with what it last refused, and its rolls handed on
  * (onRolled) for TRY IT's tray (8t2b).
  * Typing is kept at once and worked out a moment later; a late answer to typing never replaces what was typed since.
- * Nothing is saved.
+ * `conditions` (8t3a), the character's, go with every ask, so its rolls are made under them and the sheet is worked out with
+ * them, again whenever they change. Nothing is saved.
  */
-export function useTrySheet(api: Api | undefined, definition: Definition, { gm = false, onRolled }: { gm?: boolean; onRolled?: (rolls: TryRoll[]) => void } = {}) {
+export function useTrySheet(api: Api | undefined, definition: Definition, { gm = false, onRolled, conditions = NONE }: {
+  gm?: boolean; onRolled?: (rolls: TryRoll[]) => void; conditions?: TryCondition[];
+} = {}) {
   const [sheet, setSheet] = useState<Record<string, unknown>>(() => sampleCharacter(definition));
   const [refused, setRefused] = useState<string | null>(null);
   // The sheet as it stands for the next ask, and how many times it was typed into: read and written in handlers only.
@@ -27,11 +33,11 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
 
   const keep = (next: Record<string, unknown>) => { current.current = next; setSheet(next); };
 
-  /** One action tried: the sheet it leaves and its rolls kept; a refusal said; null when nothing came back. */
-  const send = async (action: TrySheetAction): Promise<{ tried: TriedSheet | null; error: string | null }> => {
+  /** One action tried, AS THE GM where the switch says or `asGm` (THE GM'S HAND): the sheet it leaves and its rolls kept; a refusal said. */
+  const send = async (action: TrySheetAction, asGm = gm): Promise<{ tried: TriedSheet | null; error: string | null }> => {
     if (!api) return { tried: null, error: 'No server to try it on' };
     const typedAt = typedTimes.current;
-    const r = await api.trySheet(definition, { sheet: current.current, action, gm });
+    const r = await api.trySheet(definition, { sheet: current.current, action, gm: asGm, conditions });
     if (!r.ok) { setRefused(r.error); return { tried: null, error: r.error }; }
     const tried = r.value;
     if (!tried.ok) return { tried, error: null };
@@ -42,14 +48,16 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     return { tried, error: null };
   };
 
-  // Worked out at the start, and whenever the draft changes (a house rule switched, the draft edited), a moment later.
+  // Worked out at the start, and whenever the draft changes (a house rule switched, the draft edited) or the conditions on it
+  // do, a moment later.
   const first = useRef(true);
+  const conditionsKey = JSON.stringify(conditions);
   useEffect(() => {
     if (!api) return undefined;
     const timer = setTimeout(() => { void send({ act: 'typed' }); }, first.current ? 0 : TYPED_DELAY_MS);
     first.current = false;
     return () => clearTimeout(timer);
-  }, [api, definition]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api, definition, conditionsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // What was typed: kept at once, worked out once typing stops.
   const typedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -85,5 +93,8 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
   /** THE GM'S HAND's GIVE AN ITEM: one of the draft's items onto the gear, or every one of them with none named; whether it went. */
   const give = async (item: string | null) => (await send(giveAction(item))).error === null;
 
-  return { sheet, type, reset, refused, actions, give };
+  /** What THE GM'S HAND does (GIVE XP, GIVE A LEVEL), always as the GM, whichever way the switch is; whether it went. */
+  const gmDoes = async (action: TrySheetAction) => (await send(action, true)).error === null;
+
+  return { sheet, type, reset, refused, actions, give, gmDoes };
 }
