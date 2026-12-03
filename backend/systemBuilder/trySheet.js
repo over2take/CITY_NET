@@ -31,7 +31,7 @@ const TRY_COLOR = '#00ff00';
 /** Whose roll it is to the tray's grouping: nobody's at the table. */
 const TRY_ACCOUNT = 'try-it';
 /** What TRY IT's sheet may ask, each by the socket it stands in for. */
-const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear'];
+const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed'];
 /** The most conditions read off a made-up character. */
 const MOST_CONDITIONS = 60;
 /** The socket's own words, while the GM hasn't opened spending recovery dice. */
@@ -54,7 +54,7 @@ const conditionsOn = (definition, list) => onTokenWhole(conditionsOf(definition)
 /**
  * One action on a made-up character's sheet. `sheet` is its values; `action` is what its socket would get, with `act`
  * naming which ('choices', 'level', 'item', 'count', 'spend', 'improve'; 'roll' { fieldId, rollId?, changes?, luck? } and
- * 'gear' { line, column }); `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
+ * 'gear' { line, column }; 'typed', the sheet as typed only worked out, 8t2a); `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
  * recovery dice; `conditions` the character's, [{ id, value? }], which its rolls are made under. Answers { ok: true, sheet, rolls } (a count also
  * { now, most }), { ok: false, ask } when a RELOAD has several lines to fill from, or { ok: false, error } in the words
  * the table would say.
@@ -99,6 +99,9 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     const made = rollGear(definition, data, action.line, action.column, { rng, who });
     if (!made.ok) return { ok: false, error: made.error };
     rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...gearHeard(made) }));
+    done = { ok: true, data };
+  } else if (action.act === 'typed') {
+    // What was typed, worked out as a save works it out (8t2a): nothing else done.
     done = { ok: true, data };
   } else if (action.act === 'spend') {
     done = spendAction(definition, data, action, { gm, now });

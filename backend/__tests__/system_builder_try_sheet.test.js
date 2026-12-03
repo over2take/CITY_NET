@@ -65,6 +65,14 @@ describe('the draft as the game would run it', () => {
     expect(trySheet(IMPROVED, { sheet: at4, action: alert, gm: true }).sheet[PICKS_KEY].feats).toEqual([{ option: 'alert', from: 'asi@fighter@4' }]);
   });
 
+  it('what was typed, only worked out (8t2a): the formulas and what the sheet shows of its picks', () => {
+    const done = trySheet(IMPROVED, { sheet: fighter(4, { [INCREASES_KEY]: { 'asi@fighter@4': { might: 2 } } }), action: { act: 'typed' } });
+    expect(done.ok).toBe(true);
+    expect(done.rolls).toEqual([]);
+    expect(done.sheet.might).toBe(12);
+    expect(done.sheet[WORKED_KEY].from.might).toEqual([{ feature: 'Ability Score Improvement', amount: 2 }]);
+  });
+
   it('the sheet is worked out before the action reads it, as a stored one is: a requirement on a formula', () => {
     const WARDED = {
       format: 1, name: 'Warded', stats: [{ id: 'a', label: 'A', stats: [{ id: 'might', label: 'Might' }] }],
@@ -245,7 +253,7 @@ describe('the rest of the sheet', () => {
   });
 
   it('nothing but the sheet\'s own actions', () => {
-    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear']);
+    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed']);
     for (const action of [null, 'level', { kind: 'up' }, { act: 'rest' }, { act: 'toString' }]) {
       expect(trySheet(IMPROVED, { sheet: {}, action }), JSON.stringify(action)).toEqual({ ok: false, error: 'Not something the sheet does' });
     }
@@ -403,6 +411,17 @@ describe('the route', () => {
     expect(res.status).toBe(200);
     expect(res.body.ok).toBe(false);
     expect(res.body.ask.length).toBe(2);
+  });
+
+  it('the draft\'s render copy, as the players\' sheet is drawn, its improvements as features (8t2a)', async () => {
+    const res = await request(app).post('/api/systems/preview-render').set({ Authorization: `Bearer ${GM}` }).send({ definition: IMPROVED });
+    expect(res.status).toBe(200);
+    expect(res.body.render.id).toBe('sys_0000000000000000');
+    expect(res.body.render.name).toBe('Improved');
+    const fighterShown = res.body.render.choices.find((l) => l.id === 'classes').options.find((o) => o.id === 'fighter');
+    expect(fighterShown.features.filter((x) => x.improvement === 'asi').map((x) => x.id)).toEqual(['asi@fighter@4', 'asi@fighter@8']);
+    expect((await request(app).post('/api/systems/preview-render').set({ Authorization: `Bearer ${GM}` }).send({ definition: 'nope' })).status).toBe(400);
+    expect((await request(app).post('/api/systems/preview-render').set({ Authorization: `Bearer ${PLAYER}` }).send({ definition: IMPROVED })).status).toBe(403);
   });
 
   it('a draft it cannot read, a player, nobody', async () => {

@@ -22,6 +22,9 @@ const { tryHealth } = req('../../../../backend/systemBuilder/tryHealth.js');
 const { npcSheetOf } = req('../../../../backend/systemBuilder/npc.js');
 const { rollTier } = req('../../../../backend/systemBuilder/tierRolls.js');
 const { tryRest } = req('../../../../backend/systemBuilder/tryRest.js');
+const { trySheet } = req('../../../../backend/systemBuilder/trySheet.js');
+const { renderOf } = req('../../../../backend/systemBuilder/runtime.js');
+const { withImprovements } = req('../../../../backend/systemBuilder/improvements.js');
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -42,6 +45,12 @@ type Api = ReturnType<typeof systemsApi>;
 const serverApi = () => ({
   previewSheet: vi.fn(async (def: Definition) => ({ ok: true as const, value: { sheet: effectiveSheet(def), starter: starterSheet(def) } })),
   previewValues: vi.fn(async (def: Definition) => ({ ok: true as const, value: previewDerived({ lookups: def.lookups, derived: def.derived }, (def.samples ?? {}) as object) })),
+  // The players' sheet as drawn, and what it does (8t2a): the server's own render copy and try route, every die its highest face.
+  previewRender: vi.fn(async (def: Definition) => ({ ok: true as const, value: { render: renderOf('sys_0000000000000000', withImprovements(def)) } })),
+  trySheet: vi.fn(async (def: Definition, state: { gm?: boolean; recoveryOpen?: boolean } & object) => {
+    const r = trySheet(def, { ...state, gm: state.gm === true, recoveryOpen: state.recoveryOpen !== false }, { rng: () => 0.999999 });
+    return r.ok || r.ask ? { ok: true as const, value: r } : { ok: false as const, error: r.error, status: 400 };
+  }),
   tryHealth: vi.fn(async (def: Definition, state: object) => ({ ok: true as const, value: tryHealth(def, state) })),
   tryTier: vi.fn(async (def: Definition, tier: string, level: number) => {
     const t = tierList(def).find((x) => x.id === tier);
@@ -198,15 +207,62 @@ describe('the made-up character', () => {
     vi.useFakeTimers();
     const { api } = open();
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
-    const before = api!.previewValues.mock.calls.length;
+    // Worked out by the try route as a save is (8t2a); the formulas' problems read beside it.
+    const typed = () => api!.trySheet.mock.calls.filter((c) => (c[1] as { action: { act: string } }).action.act === 'typed');
+    const before = typed().length;
+    const problemsBefore = api!.previewValues.mock.calls.length;
     const str = character().getByLabelText('Strength');
     fireEvent.change(str, { target: { value: '4' } });
     fireEvent.change(str, { target: { value: '5' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(TRY_IT_DELAY_MS - 1); });
-    expect(api!.previewValues.mock.calls.length).toBe(before);
+    expect(typed().length).toBe(before);
+    expect(api!.previewValues.mock.calls.length).toBe(problemsBefore);
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
-    expect(api!.previewValues.mock.calls.length).toBe(before + 1);
-    expect(api!.previewValues.mock.calls.at(-1)![0].samples).toEqual({ level: 3, str: 5 });
+    expect(typed().length).toBe(before + 1);
+    expect((typed().at(-1)![1] as { sheet: Record<string, unknown> }).sheet).toMatchObject({ level: 3, str: 5 });
+    expect(api!.previewValues.mock.calls.length).toBe(problemsBefore + 1);
+    expect(api!.previewValues.mock.calls.at(-1)![0].samples).toMatchObject({ level: 3, str: 5 });
+  });
+});
+
+// A roll and a class list (8t2a): the players' sheet, played.
+const PLAYED: Definition = {
+  ...H,
+  rolls: [{ id: 'check', label: 'Check', dice: [{ count: '1', sides: 20 }], add: '@this', by: ['str'] }],
+  choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [
+    { id: 'soldier', label: 'Soldier', features: [{ id: 'rally', label: 'Rally', at: 2, uses: { count: '1' } }] },
+  ] }],
+};
+
+describe('the players\' own sheet, every button tried on the server (8t2a)', () => {
+  it('ROLL: made by the table\'s engine on what is typed, its line in the log', async () => {
+    const { api } = open(PLAYED);
+    const str = await character().findByLabelText('Strength');
+    fireEvent.change(str, { target: { value: '4' } });
+    fireEvent.click(await character().findByRole('button', { name: 'Roll Check' }));
+    await waitFor(() => expect(screen.getByTestId('health-log').textContent).toMatch(/Sample character rolled Check .*= 24/));
+    expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { act: 'roll', fieldId: 'str' }, gm: false });
+  });
+
+  it('a pick and a level, as on SHEET.EXE; RESET TO THE SAMPLE forgets them', async () => {
+    open(PLAYED);
+    fireEvent.click(await character().findByRole('button', { name: 'CHARACTER', exact: true } as never));
+    const classes = await character().findByRole('region', { name: 'Classes' });
+    fireEvent.click(within(within(classes).getByRole('group', { name: 'Pick a Class' })).getByRole('button', { name: 'SOLDIER' }));
+    const soldier = await within(classes).findByRole('group', { name: 'Soldier' });
+    fireEvent.click(within(soldier).getByRole('button', { name: 'Soldier level up' }));
+    await waitFor(() => expect(within(character().getByRole('region', { name: 'Classes' })).getByLabelText('Level 2: SOLDIER 2')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'RESET TO THE SAMPLE' }));
+    await waitFor(() => expect(within(character().getByRole('region', { name: 'Classes' })).getByRole('group', { name: 'Pick a Class' })).toBeTruthy());
+  });
+
+  it('the server\'s refusal said on the sheet, in the table\'s words', async () => {
+    const { api } = open(PLAYED);
+    fireEvent.click(await character().findByRole('button', { name: 'CHARACTER', exact: true } as never));
+    const classes = await character().findByRole('region', { name: 'Classes' });
+    api!.trySheet.mockImplementationOnce(async () => ({ ok: false as const, error: 'That is the GM\'s to do', status: 400 }));
+    fireEvent.click(within(within(classes).getByRole('group', { name: 'Pick a Class' })).getByRole('button', { name: 'SOLDIER' }));
+    expect(await character().findByText('That is the GM\'s to do')).toBeTruthy();
   });
 });
 

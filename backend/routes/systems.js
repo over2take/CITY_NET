@@ -28,6 +28,9 @@ const { rollTier } = require('../systemBuilder/tierRolls');
 const { tryHealth } = require('../systemBuilder/tryHealth');
 const { tryRest } = require('../systemBuilder/tryRest');
 const { trySheet } = require('../systemBuilder/trySheet');
+const { withImprovements } = require('../systemBuilder/improvements');
+/** The id a draft's render copy goes by in TRY IT (8t2a), as its sheet always has (TryItPage.tsx): a system's shape, all noughts. */
+const DRAFT_RENDER_ID = 'sys_0000000000000000';
 const { readChoicesFile } = require('../systemBuilder/choicesImport');
 const { readItemsFile } = require('../systemBuilder/itemsImport');
 const { exampleList, exampleDefinition, exampleKind, KINDS } = require('../systemBuilder/examples');
@@ -453,6 +456,17 @@ module.exports = (db, io = null) => {
     if (!tier) return res.status(404).json({ error: 'No such tier' });
     const fields = new Map(fieldsOf(npcSheetOf(definition)).filter((f) => f && typeof f.id === 'string').map((f) => [f.id, f]));
     res.json(rollTier(tier, level, fields, NPC_LIMITS));
+  });
+
+  /**
+   * TRY IT's sheet as the players' is drawn (8t2a): the draft's render copy, as GET /:id/render gives a published system's,
+   * its improvements as features (8L1). Changes nothing.
+   */
+  router.post('/preview-render', gm, (req, res) => {
+    const definition = req.body && req.body.definition;
+    const checked = checkDefinition(definition);
+    if (checked.fatal) return res.status(400).json({ error: checked.fatal });
+    res.json({ render: runtime.renderOf(DRAFT_RENDER_ID, withImprovements(definition)) });
   });
 
   /**
