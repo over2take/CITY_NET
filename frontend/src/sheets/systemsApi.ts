@@ -239,10 +239,11 @@ export const systemsApi = (token: string, fetcher: typeof fetch = fetch) => {
       call<TriedHealth>(fetcher, token, '/api/systems/try-health', 'POST', { definition, ...state }),
     /**
      * TRY IT's sheet (8t1a, 8t1b, 8t2a): one thing SHEET.EXE does, done to a made-up character on the draft by the table's own
-     * rules, AS THE GM when `gm`; its rolls under `conditions`. The sheet after, worked out, and any roll as the tray hears it;
+     * rules, AS THE GM when `gm`; its rolls under `conditions`, their APPLIED changes made unless `conditionModifiers` is false
+     * (THE TABLE's, 8t4c). The sheet after, worked out, and any roll as the tray hears it;
      * a RELOAD with several lines to fill from answers `ask`. Changes nothing.
      */
-    trySheet: (definition: Definition, state: { sheet: Record<string, unknown>; action: TrySheetAction; gm?: boolean; recoveryOpen?: boolean; conditions?: { id: string; value?: number; left?: number; started?: boolean }[] }) =>
+    trySheet: (definition: Definition, state: { sheet: Record<string, unknown>; action: TrySheetAction; gm?: boolean; recoveryOpen?: boolean; conditions?: { id: string; value?: number; left?: number; started?: boolean }[]; conditionModifiers?: boolean }) =>
       call<TriedSheet>(fetcher, token, '/api/systems/try-sheet', 'POST', { definition, ...state }),
     /** TRY IT's sheet as the players' is drawn (8t2a): the draft's render copy, its improvements as features. */
     previewRender: (definition: Definition) =>

@@ -22,9 +22,10 @@ export type TrySheetActions = Pick<PlayerSheetActions, 'onRoll' | 'onGearRoll' |
  * Typing is kept at once and worked out a moment later; a late answer to typing never replaces what was typed since.
  * `conditions` (8t3a), the character's, go with every ask, so its rolls are made under them and the sheet is worked out with
  * them, again whenever they change. Nothing is saved.
+ * `conditionModifiers` (8t4c), THE TABLE's CONDITION MODIFIERS: off, every condition a reminder, the sheet worked out again.
  */
-export function useTrySheet(api: Api | undefined, definition: Definition, { gm = false, onRolled, conditions = NONE }: {
-  gm?: boolean; onRolled?: (rolls: TryRoll[]) => void; conditions?: TryCondition[];
+export function useTrySheet(api: Api | undefined, definition: Definition, { gm = false, onRolled, conditions = NONE, conditionModifiers = true }: {
+  gm?: boolean; onRolled?: (rolls: TryRoll[]) => void; conditions?: TryCondition[]; conditionModifiers?: boolean;
 } = {}) {
   const [sheet, setSheet] = useState<Record<string, unknown>>(() => sampleCharacter(definition));
   const [refused, setRefused] = useState<string | null>(null);
@@ -41,7 +42,7 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
   const send = async (action: TrySheetAction, asGm = gm, quiet = false): Promise<{ tried: TriedSheet | null; error: string | null }> => {
     if (!api) return { tried: null, error: 'No server to try it on' };
     const typedAt = typedTimes.current;
-    const r = await api.trySheet(definition, { sheet: current.current, action, gm: asGm, conditions });
+    const r = await api.trySheet(definition, { sheet: current.current, action, gm: asGm, conditions, conditionModifiers });
     if (!r.ok) { if (!quiet) setRefused(r.error); return { tried: null, error: r.error }; }
     const tried = r.value;
     if (!tried.ok) return { tried, error: null };
@@ -61,7 +62,7 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     const timer = setTimeout(() => { void send({ act: 'typed' }); }, first.current ? 0 : TYPED_DELAY_MS);
     first.current = false;
     return () => clearTimeout(timer);
-  }, [api, definition, conditionsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api, definition, conditionsKey, conditionModifiers]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // What was typed: kept at once, worked out once typing stops.
   const typedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

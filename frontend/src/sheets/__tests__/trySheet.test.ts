@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   rollAction, gearAction, countAction, sheetAction, giveAction, givableItems, countAnswerOf, withLogged, shownData, MOST_LOGGED,
   withTryPutOn, withTryValue, withTryTakenOff, conditionsShown, notOnYet, goesUpBy, gameConditionsOf, fromStrip, conditionChanges, pretendToken,
-  handRows, withHandRow, damageTypeChoices, handWords, tryConditionsOf, turnsAfter, turnsWords, MOMENT_WORDS,
+  handRows, withHandRow, damageTypeChoices, handWords, tryConditionsOf, turnsAfter, turnsWords, MOMENT_WORDS, tableSwitchesOf, TABLE_START,
 } from '../trySheet';
 import type { Definition } from '../systemsApi';
 import type { SheetTemplate } from '../types';
@@ -219,5 +219,18 @@ describe('TURNS (8t4a)', () => {
     expect(turnsAfter({ round: 4, turn: 2 }, 'begin')).toEqual({ round: 1, turn: 1 });
     expect(turnsWords({ round: 2, turn: 3 })).toBe('ROUND 2 · TURN 3');
     expect(MOMENT_WORDS).toEqual({ begin: 'BEGIN', next: 'NEXT TURN', round: 'END OF ROUND' });
+  });
+});
+
+describe('THE TABLE\'s switches (8t4c)', () => {
+  it('the GAME tab\'s, in the mockup\'s order and words, each where the draft has something for it; its words for what it does', () => {
+    const all = { encumbrance: true, band_conditions: true, applied_conditions: true, turn_effects: true, gear: true, damage: { apply: 'auto' as const, work_out: true } };
+    expect(tableSwitchesOf(all).map((s) => [s.key, s.label])).toEqual([
+      ['modifiers', 'CONDITION MODIFIERS'], ['turnEffects', 'TURN EFFECTS'], ['encumbrance', 'SHOW ENCUMBRANCE'], ['gear', 'PLAYERS CHANGE GEAR'],
+    ]);
+    expect(tableSwitchesOf(all)[0].title).toMatch(/^A condition marked APPLIED changes the numbers/);
+    expect(tableSwitchesOf({ ...all, applied_conditions: false, gear: false }).map((s) => s.key)).toEqual(['turnEffects', 'encumbrance']);
+    expect(tableSwitchesOf(null)).toEqual([]);
+    expect(TABLE_START).toEqual({ modifiers: true, turnEffects: true, encumbrance: true, gear: true });
   });
 });

@@ -450,6 +450,62 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     expect(screen.getByTestId('try-log').textContent).toContain('SAMPLE CHARACTER · BACK UP');
   });
 
+  it('THE TABLE (8t4c): the GAME tab\'s switches the draft has, all on; each off does what it does at the table, said in the log', async () => {
+    const TABLED = {
+      ...PLAYED,
+      stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'level', label: 'Level' }, { id: 'str', label: 'Strength' }] }],
+      derived: [{ id: 'guard', label: 'Guard', formula: '10 + @str' }],
+      conditions: {
+        weak: { name: 'Weak', applied: true, modifiers: [{ target: 'str', amount: -2 }] },
+        burning: { name: 'Burning', each_turn: [{ when: 'turn_start', does: 'damage', roll: '2' }] },
+      },
+      items: {
+        types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'weight', label: 'WEIGHT', kind: 'number', unit: 'LB' }] }],
+        list: [{ id: 'axe', label: 'Axe', type: 'weapons', values: { weight: 6 } }],
+        encumbrance: { column: 'weight', unit: 'LB', capacity: '50' },
+      },
+    } as unknown as Definition;
+    const { api } = open(TABLED);
+    const table = within(await screen.findByRole('group', { name: 'The table' }));
+    for (const s of ['CONDITION MODIFIERS', 'TURN EFFECTS', 'SHOW ENCUMBRANCE', 'PLAYERS CHANGE GEAR']) {
+      expect(table.getByRole('switch', { name: `${s} on` }).getAttribute('aria-checked')).toBe('true');
+    }
+    const flip = (s: string) => fireEvent.click(table.getByRole('switch', { name: `${s} on` }));
+    const log = () => screen.getByTestId('try-log').textContent;
+    // CONDITION MODIFIERS off: the sheet worked out again with every condition a reminder.
+    flip('CONDITION MODIFIERS');
+    expect(log()).toContain('CONDITION MODIFIERS OFF');
+    await waitFor(() => expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { act: 'typed' }, conditionModifiers: false }));
+    // TURN EFFECTS off: BEGIN rolls nothing, the HP as it was.
+    const conds = within(screen.getByRole('group', { name: 'Conditions' }));
+    fireEvent.change(conds.getByLabelText('Condition to put on'), { target: { value: 'burning' } });
+    fireEvent.click(conds.getByRole('button', { name: 'PUT ON' }));
+    flip('TURN EFFECTS');
+    fireEvent.click(within(screen.getByRole('region', { name: 'Turns' })).getByRole('button', { name: 'BEGIN' }));
+    await waitFor(() => expect(screen.getByTestId('try-turns-at').textContent).toBe('ROUND 1 · TURN 1'));
+    expect(api!.trySheet.mock.calls.filter((c) => (c[1] as { action: { act: string } }).action.act === 'turn').at(-1)![1]).toMatchObject({ action: { effects: false } });
+    expect(within(await character().findByRole('group', { name: 'Vitals' })).getByLabelText('Current HP').textContent).toBe('10');
+    // SHOW ENCUMBRANCE and PLAYERS CHANGE GEAR: CARRYING hidden, and the gear's columns the GM's alone.
+    fireEvent.click(within(screen.getByRole('region', { name: 'The GM\'s hand' })).getByRole('button', { name: 'ADD EVERY ITEM' }));
+    fireEvent.click(character().getByRole('button', { name: 'GEAR', exact: true } as never));
+    // A typed line opens to show its boxes.
+    fireEvent.click(await character().findByText('Axe'));
+    expect(character().getByTestId('sheet-carrying')).toBeTruthy();
+    expect((character().getByLabelText('Item 1 WEIGHT') as HTMLInputElement).readOnly).toBe(false);
+    flip('SHOW ENCUMBRANCE');
+    expect(character().queryByTestId('sheet-carrying')).toBeNull();
+    flip('PLAYERS CHANGE GEAR');
+    expect((character().getByLabelText('Item 1 WEIGHT') as HTMLInputElement).readOnly).toBe(true);
+    // AS THE GM, the gear is the GM's to change whatever the switch.
+    fireEvent.click(screen.getByRole('button', { name: 'AS THE GM' }));
+    expect((character().getByLabelText('Item 1 WEIGHT') as HTMLInputElement).readOnly).toBe(false);
+    expect(log()).toContain('PLAYERS CHANGE GEAR OFF');
+    // A draft with nothing for any: no THE TABLE.
+    cleanup();
+    open(H);
+    expect(screen.queryByRole('group', { name: 'The table' })).toBeNull();
+  });
+
   it('PUT ON a condition at a number, − and + on it within 1 to its most, TAKE OFF: each in the log, and the rolls made under it (8t3a)', async () => {
     const { api } = open({ ...PLAYED, conditions: { exhausted: { name: 'Exhausted', short: 'EXH', applied: true, ends: 'number', number: { start: 1, most: 3 }, modifiers: [{ target: 'all_rolls', amount: '-2 * @value' }] } } });
     const conds = within(screen.getByRole('group', { name: 'Conditions' }));
@@ -658,15 +714,16 @@ describe('without the server', () => {
 });
 
 describe('the "?"', () => {
-  it('explains the health, what others see, the level an NPC is made at, the rules to try, and TURNS', async () => {
+  it('explains the health, what others see, the level an NPC is made at, the rules to try, TURNS and THE TABLE', async () => {
   const allShown = (page: string, count: number) => {
     const keys = Object.keys(HINTS).filter((k) => k.startsWith(`${page}.`)) as (keyof typeof HINTS)[];
     expect(keys).toHaveLength(count);
     for (const k of keys) expect(screen.getByRole('note', { name: HINTS[k] }), k).toBeTruthy();
   };
-    open({ ...WITH_TIERS, house_rules: [{ id: 'magic', name: 'MAGIC' }] } as Definition);
+    open({ ...WITH_TIERS, house_rules: [{ id: 'magic', name: 'MAGIC' }], conditions: { weak: { name: 'Weak', applied: true, modifiers: [{ target: 'str', amount: -1 }] } } } as Definition);
     await screen.findByText('WHAT OTHERS SEE');
-    allShown('try', 5);
+    await screen.findByRole('group', { name: 'The table' });
+    allShown('try', 6);
     expect(screen.getByRole('spinbutton', { name: 'NPC level' })).toBeTruthy();
   });
 });

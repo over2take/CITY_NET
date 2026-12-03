@@ -425,6 +425,18 @@ describe('THE GM\'S HAND\'s XP and conditions (8t3a)', () => {
     expect(cleared.sheet.guard).toBe(13);
   });
 
+  it('THE TABLE\'s CONDITION MODIFIERS off (8t4c): every condition a reminder, none written, as APPLY CONDITION MODIFIERS off; a turn the same', () => {
+    const off = trySheet(CONDITIONED, { sheet: { might: 3, wits: 4 }, action: { act: 'typed' }, conditions: [{ id: 'weak' }, { id: 'exhausted', value: 3 }], modifiers: false });
+    expect(off.sheet._conditions_applied).toEqual([]);
+    expect(off.sheet._condition_values).toEqual({});
+    expect(off.sheet.guard).toBe(13);
+    const turned = trySheet(CONDITIONED, { sheet: { might: 3 }, action: { act: 'turn', moment: 'next', token: { current: 5, max: 10 } }, conditions: [{ id: 'weak' }], modifiers: false });
+    expect(turned.sheet._conditions_applied).toEqual([]);
+    expect(turned.sheet.guard).toBe(13);
+    const on = trySheet(CONDITIONED, { sheet: { might: 3 }, action: { act: 'turn', moment: 'next', token: { current: 5, max: 10 } }, conditions: [{ id: 'weak' }] });
+    expect(on.sheet.guard).toBe(11);
+  });
+
   it('GIVE XP as AWARD_EXPERIENCE gives it: added, never below none, refused as it refuses', () => {
     expect(trySheet(CONDITIONED, { sheet: { might: 3 }, action: { act: 'xp', amount: 250 } }).sheet[XP_KEY]).toBe(250);
     expect(trySheet(CONDITIONED, { sheet: { [XP_KEY]: 100 }, action: { act: 'xp', amount: 50 } }).sheet[XP_KEY]).toBe(150);
@@ -678,6 +690,15 @@ describe('the route', () => {
     expect(asGm.body.ok).toBe(true);
     expect(asGm.body.sheet[PICKS_KEY].feats).toEqual([{ option: 'alert', from: 'asi@fighter@4' }]);
     expect(asGm.body.rolls).toEqual([]);
+  });
+
+  it('CONDITION MODIFIERS off when said, on otherwise (8t4c)', async () => {
+    const DRAFT = { format: 1, name: 'Weakly', stats: [{ id: 'a', label: 'A', stats: [{ id: 'might', label: 'Might' }] }], derived: [{ id: 'guard', label: 'Guard', formula: '10 + @might' }],
+      conditions: { weak: { name: 'Weak', applied: true, modifiers: [{ target: 'might', amount: -2 }] } } };
+    const body = { definition: DRAFT, sheet: { might: 3 }, action: { act: 'typed' }, conditions: [{ id: 'weak' }] };
+    expect((await post(body)).body.sheet.guard).toBe(11);
+    expect((await post({ ...body, conditionModifiers: 'no' })).body.sheet.guard).toBe(11);
+    expect((await post({ ...body, conditionModifiers: false })).body.sheet.guard).toBe(13);
   });
 
   it('rolls under the conditions sent', async () => {

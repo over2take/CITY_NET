@@ -11,7 +11,7 @@ import { signInAsGm, openBuilder, builderPage, gmToken, asGm } from './helpers';
 // by hand and typed DAMAGE (8t3b): RESIST FIRE given, 6 FIRE taken as 3. TURNS (8t4a): BEGIN, NEXT TURN and END OF ROUND, a burn
 // rolled into the tray and taken off the HP, a condition ending at the end of its next turn, and the rounds counted down.
 // DYING (8t4b): down at 0 by the draft's dying rule, the sheet's DYING box on the strip, DEATH SAVE into the tray, a save due on
-// its turn, back up when healed.
+// its turn, back up when healed. THE TABLE (8t4c): the GAME tab's switches, TURN EFFECTS off and BEGIN rolls nothing.
 
 const TRYFALL = (name: string) => ({
   format: 1, name,
@@ -67,6 +67,17 @@ const DOWNFALL = (name: string) => ({
   format: 1, name,
   stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }] }],
   dying: { way: 'count', save: { dice: '1d20', way: 'at_least', target: '10' }, to_live: 3, to_die: 3 },
+  samples: { might: 2 },
+});
+
+/** A draft with something for THE TABLE's switches (8t4c): an APPLIED condition and one with an EACH TURN. */
+const TABLEFALL = (name: string) => ({
+  format: 1, name,
+  stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }] }],
+  conditions: {
+    weak: { name: 'Weak', applied: true, modifiers: [{ target: 'might', amount: -1 }] },
+    burning: { name: 'Burning', each_turn: [{ when: 'turn_start', does: 'damage', roll: '2' }] },
+  },
   samples: { might: 2 },
 });
 
@@ -330,4 +341,32 @@ test('DYING on TRY IT\'s character: down at 0, the DYING box on the strip, DEATH
   await hit('HEAL', 5);
   await expect(box).toHaveCount(0);
   await expect(page.getByTestId('try-log')).toContainText('SAMPLE CHARACTER · BACK UP');
+});
+
+test('THE TABLE on TRY IT: the GAME tab\'s switches the draft has, all on; TURN EFFECTS off and a turn rolls nothing', async ({ page, request }, info) => {
+  const name = `Tablefall Try ${info.retry + 1}`;
+  const token = await gmToken(request);
+  await asGm(request, token, 'post', '/api/systems', { definition: TABLEFALL(name) });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsGm(page);
+  await openSystem(page, name);
+
+  const table = page.getByRole('group', { name: 'The table' });
+  await expect(table.getByRole('switch', { name: 'CONDITION MODIFIERS on' })).toHaveAttribute('aria-checked', 'true');
+  await expect(table.getByRole('switch', { name: 'TURN EFFECTS on' })).toHaveAttribute('aria-checked', 'true');
+  // Nothing in this draft for the other two.
+  await expect(table.getByRole('switch')).toHaveCount(2);
+  const conditions = page.getByRole('region', { name: 'The GM\'s hand' }).getByRole('group', { name: 'Conditions' });
+  await conditions.getByLabel('Condition to put on').selectOption('burning');
+  await conditions.getByRole('button', { name: 'PUT ON' }).click();
+  await table.getByRole('switch', { name: 'TURN EFFECTS on' }).click();
+  await expect(page.getByTestId('try-log')).toContainText('TURN EFFECTS OFF');
+  await page.getByRole('region', { name: 'Turns' }).getByRole('button', { name: 'BEGIN' }).click();
+  await expect(page.getByTestId('try-turns-at')).toHaveText('ROUND 1 · TURN 1');
+  const strip = page.getByRole('region', { name: 'Made-up character' }).getByRole('group', { name: 'Vitals' });
+  await expect(strip.getByLabel('Current HP')).toHaveText('10');
+  // Back on: the next turn burns.
+  await table.getByRole('switch', { name: 'TURN EFFECTS on' }).click();
+  await page.getByRole('region', { name: 'Turns' }).getByRole('button', { name: 'NEXT TURN' }).click();
+  await expect(strip.getByLabel('Current HP')).toHaveText('8');
 });
