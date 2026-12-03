@@ -173,7 +173,7 @@ export const systemsApi = (token: string, fetcher: typeof fetch = fetch) => {
      * engine, for `fieldId` or the first field it is rolled by, with the changes picked. Changes
      * nothing, logs nothing.
      */
-    testRoll: (definition: Definition, rollId: string, fieldId?: string | null, changes: string[] = [], conditions: string[] = []) =>
+    testRoll: (definition: Definition, rollId: string, fieldId?: string | null, changes: string[] = [], conditions: (string | { id: string; value: number })[] = []) =>
       call<TestedRoll>(fetcher, token, '/api/systems/test-roll', 'POST', { definition, rollId, fieldId: fieldId ?? undefined, changes, conditions }),
     /** The DICE tab's TEST (6c2a): a handful of a draft's own die thrown on the server, its faces as the log writes them and its symbols counted. */
     /** The table's dice from CUSTOM_DIE.EXE (routes/custom_dice.js), for COPY FROM THE TABLE'S DICE. */

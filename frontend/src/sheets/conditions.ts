@@ -154,15 +154,37 @@ export const conditionsOf = (def: Definition): Condition[] => conditionList(def)
   .map((c) => { const whole: Partial<Listed> = { ...c }; delete whole.on; return whole as Condition; })
   .slice(0, LIMITS.conditions);
 
+/** A condition changing every roll, as TEST ROLL offers it: its whole numbers added up, and (8d3c) on one with a number, its formulas. */
+export interface OnAllRolls { id: string; short: string; amount: number; formulas?: string[]; number?: { start: number; most: number } }
+
 /**
  * The conditions that change every roll (6b3b): those the game offers with a modifier on all rolls,
  * each with what its modifiers on all rolls come to, for TEST ROLL's switches. As the server's
- * tableRolls.termsOf reads them: whole numbers, never 0.
+ * tableRolls.termsOf reads them: whole numbers, never 0, and on a condition with a number (8d3c) formula
+ * text reading @value, with where its number starts and the most it reaches.
  */
-export const onAllRolls = (def: Definition): { id: string; short: string; amount: number }[] => conditionsOf(def).flatMap((c) => {
+export const onAllRolls = (def: Definition): OnAllRolls[] => conditionsOf(def).flatMap((c) => {
   const counted = c.modifiers.filter((m): m is Modifier & { amount: number } => m.target === ALL_ROLLS && Number.isInteger(m.amount) && m.amount !== 0);
-  return counted.length ? [{ id: c.id, short: c.short, amount: counted.reduce((n, m) => n + m.amount, 0) }] : [];
+  // A number only where it ends WHEN ITS NUMBER REACHES 0 (conditionsOf), as the server's rule for formula text.
+  const formulas = c.number
+    ? c.modifiers.filter((m) => m.target === ALL_ROLLS && typeof m.amount === 'string' && m.amount.trim()).map((m) => (m.amount as string).trim()) : [];
+  if (!counted.length && !formulas.length) return [];
+  return [{
+    id: c.id, short: c.short, amount: counted.reduce((n, m) => n + m.amount, 0),
+    ...(formulas.length && c.number ? { formulas, number: { start: c.number.start ?? 1, most: c.number.most } } : {}),
+  }];
 });
+
+const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
+/** What it does to every roll in words, at its number where it has one (8d3c): "EXH 2 · ALL ROLLS −2 × 2". */
+export const allRollsWords = (c: OnAllRolls, value?: number): string => {
+  const at = c.number ? value ?? c.number.start : undefined;
+  const parts = [
+    ...(c.amount || !c.formulas?.length ? [signed(c.amount)] : []),
+    ...(c.formulas ?? []).map((f) => f.replace(/@value\b/g, String(at)).replace(/\s*\*\s*/g, ' × ').replace(/^-\s*/, '−')),
+  ];
+  return `${c.short}${at === undefined ? '' : ` ${at}`} · ALL ROLLS ${parts.join(' ')}`;
+};
 
 /** How many conditions a system has, the standard ones included, against the limit of 60. */
 export const conditionCount = (def: Definition) => STANDARD.length + Object.keys(storedOf(def)).filter((id) => !standardOf(id)).length;
