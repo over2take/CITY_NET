@@ -1,18 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import { targetOf, attackAfter, struckTarget, ATTACK_WORDS, type TryTarget } from '../tryTarget';
+import { targetOf, attackAfter, struckTarget, afterStrike, applyWaiting, dismissWaiting, rowWords, ATTACK_WORDS, TRY_WAITING, MOST_WAITING, type TryTarget } from '../tryTarget';
 
 /**
  * TRY IT's NPC as a target (8t5a; approved mockup try-it-catch-up): a tier made into something to hit, and ATTACK IT taking the
  * sheet's rolls as the map's attack takes them, a to-hit against its DEFENSE, then a HIT's DAMAGE.
  */
 
-const BRUTE: TryTarget = { name: 'Brute', current: 18, max: 18, defense: 11, hand: [] };
+const BRUTE: TryTarget = { name: 'Brute', current: 18, max: 18, defense: 11, hand: [], waiting: [] };
 
 describe('the NPC as a target', () => {
   it('made from a tier: full HP, its DEFENSE, no resistances; a box it couldn\'t roll is 0', () => {
     expect(targetOf('Brute', { level: 3, hp: { value: 18, dice: [] }, defense: { value: 11, dice: [] }, values: {} }))
-      .toEqual({ name: 'Brute', current: 18, max: 18, defense: 11, hand: [] });
-    expect(targetOf(' ', { level: 1, hp: { error: 'x' }, defense: { blank: true }, values: {} })).toEqual({ name: 'THE NPC', current: 0, max: 0, defense: 0, hand: [] });
+      .toEqual({ name: 'Brute', current: 18, max: 18, defense: 11, hand: [], waiting: [] });
+    expect(targetOf(' ', { level: 1, hp: { error: 'x' }, defense: { blank: true }, values: {} })).toEqual({ name: 'THE NPC', current: 0, max: 0, defense: 0, hand: [], waiting: [] });
     expect(targetOf('Brute', { level: 1, hp: { value: '7.6', dice: [] }, defense: { value: -2, dice: [] }, values: {} })).toMatchObject({ current: 8, max: 8, defense: 0 });
   });
 
@@ -34,15 +34,49 @@ describe('ATTACK IT', () => {
   });
 
   it('a HIT: the next DAMAGE strikes with its parts (its total where it has none); a ROLL meanwhile is no damage', () => {
-    expect(attackAfter('hit', { kind: 'damage', total: 7, parts: [{ value: 5, type: 'slashing' }, { value: 2 }] }, BRUTE, 'Kes'))
-      .toEqual({ stage: null, strike: [{ value: 5, type: 'slashing' }, { value: 2 }] });
-    expect(attackAfter('hit', { kind: 'damage', total: 7 }, BRUTE, 'Kes')).toEqual({ stage: null, strike: [{ value: 7 }] });
-    expect(attackAfter('hit', { kind: 'damage', total: 7, parts: [] }, BRUTE, 'Kes')).toEqual({ stage: null, strike: [{ value: 7 }] });
+    expect(attackAfter('hit', { kind: 'damage', total: 7, what: 'Sword', parts: [{ value: 5, type: 'slashing' }, { value: 2 }] }, BRUTE, 'Kes'))
+      .toEqual({ stage: null, strike: [{ value: 5, type: 'slashing' }, { value: 2 }], what: 'Sword' });
+    expect(attackAfter('hit', { kind: 'damage', total: 7 }, BRUTE, 'Kes')).toEqual({ stage: null, strike: [{ value: 7 }], what: 'DAMAGE' });
+    expect(attackAfter('hit', { kind: 'damage', total: 7, parts: [] }, BRUTE, 'Kes')).toEqual({ stage: null, strike: [{ value: 7 }], what: 'DAMAGE' });
     expect(attackAfter('hit', { kind: 'roll', total: 20 }, BRUTE, 'Kes')).toEqual({ stage: 'hit' });
     expect(attackAfter(null, { kind: 'roll', total: 20 }, BRUTE, 'Kes')).toEqual({ stage: null });
   });
 
   it('says what it waits for', () => {
     expect(ATTACK_WORDS).toEqual({ aim: 'ROLL THE ATTACK: THE SHEET\'S NEXT ROLL', hit: 'HIT: ROLL ITS DAMAGE FROM THE GEAR' });
+  });
+});
+
+describe('APPLY DAMAGE (8t5b)', () => {
+  const from = { who: 'Kes', what: 'Sword' };
+  const struck = (apply: 'auto' | 'confirm' | 'off', taken = 5) => ({ rolled: 10, taken, apply, words: apply === 'confirm' ? `BRUTE · RESISTS SLASHING: 10 → 5 · ${TRY_WAITING} · WOULD TAKE 5 OF 10` : 'BRUTE · TAKES 5 OF 10' });
+
+  it('AUTO taken off; OFF only said; CONFIRM kept waiting in its row\'s words', () => {
+    expect(afterStrike(BRUTE, struck('auto'), from).current).toBe(13);
+    expect(afterStrike(BRUTE, struck('off'), from)).toBe(BRUTE);
+    const kept = afterStrike(BRUTE, struck('confirm'), from);
+    expect(kept.current).toBe(18);
+    expect(kept.waiting).toEqual([{ taken: 5, rolled: 10, from: 'Kes', what: 'Sword', row: 'RESISTS SLASHING: 10 → 5 · WOULD TAKE 5 OF 10' }]);
+    expect(rowWords('Brute', 'OGRE · TAKES 3')).toBe('OGRE · TAKES 3');
+  });
+
+  it('APPLY: taken off, the table\'s words; DISMISS: let go; the rest kept, the most kept at once', () => {
+    let t = afterStrike(BRUTE, struck('confirm'), from);
+    t = afterStrike(t, struck('confirm', 4), { who: 'Kes', what: 'Club' });
+    const applied = applyWaiting(t, 0)!;
+    expect(applied.line).toBe('APPLIED BY GM · BRUTE TAKES 5 OF 10 (from KES · Sword)');
+    expect(applied.target.current).toBe(13);
+    expect(applied.target.waiting.map((h) => h.what)).toEqual(['Club']);
+    const dismissed = dismissWaiting(applied.target, 0)!;
+    expect(dismissed.line).toBe('DISMISSED BY GM · Club on BRUTE');
+    expect(dismissed.target).toEqual({ ...applied.target, waiting: [] });
+    expect(applyWaiting(BRUTE, 0)).toBeNull();
+    expect(dismissWaiting(BRUTE, 3)).toBeNull();
+    // All of it: no OF.
+    expect(applyWaiting(afterStrike(BRUTE, { rolled: 6, taken: 6, apply: 'confirm', words: 'BRUTE · WOULD TAKE 6' }, from), 0)!.line).toBe('APPLIED BY GM · BRUTE TAKES 6 (from KES · Sword)');
+    let full = BRUTE;
+    for (let i = 0; i < MOST_WAITING + 2; i += 1) full = afterStrike(full, { ...struck('confirm'), taken: i }, from);
+    expect(full.waiting).toHaveLength(MOST_WAITING);
+    expect(full.waiting[0].taken).toBe(2);
   });
 });

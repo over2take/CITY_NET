@@ -30,8 +30,8 @@ const { validate: awardProblem, applyAward } = require('../sheets/awardXp');
 const { XP_KEY } = require('./levels');
 const { CONDITIONS_KEY, CONDITION_VALUES_KEY, resistancesOf } = require('./choices');
 const { handProblem, handIn, HAND_KEY } = require('./resistances');
-const { damageTaken, takenWords } = require('./damageTaken');
-const { damageTypesOf, worksOutOf, damageRulesOf } = require('./damageTypes');
+const { damageTaken, takenWords, NOT_APPLIED } = require('./damageTaken');
+const { damageTypesOf, worksOutOf, damageRulesOf, APPLY_DAMAGE_SETTING } = require('./damageTypes');
 const { turnOn } = require('./tryTurn');
 const { dyingOn } = require('./tryDying');
 const { isToHit } = require('../tokens/attackAs');
@@ -44,6 +44,8 @@ const TRY_COLOR = '#00ff00';
 const TRY_ACCOUNT = 'try-it';
 /** What TRY IT's sheet may ask, each by the socket it stands in for. */
 const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying', 'strike'];
+/** Where a hit kept under CONFIRM waits on TRY IT (8t5b): the NPC's panel, with APPLY and DISMISS. */
+const TRY_WAITING = 'WAITING: APPLY OR DISMISS';
 /** The most parts of one hit TRY IT works out. */
 const MOST_PARTS = 10;
 /** TRY IT's words for an item the draft doesn't have. */
@@ -107,7 +109,8 @@ const withConditionsOn = (sheet, on) => ({
  * TURNS' BEGIN, NEXT TURN or END OF ROUND on the character and its pretend token, answered as `turn`, 8t4a, its `dying` too;
  * 'dying' { kind, dying, ... }, the character down (tryDying.js): its health just changed, DEATH SAVE or A TURN GOES BY,
  * answered as `down`, 8t4b; 'strike' { target: { name, hand }, parts }, ATTACK IT's DAMAGE on the NPC to fight, worked out
- * through the resistances it was given by hand, answered as `struck`, 8t5a). A ROLL or a gear line's roll also answers `made`
+ * through the resistances it was given by hand, answered as `struck`, 8t5a; `apply`, THE TABLE's APPLY DAMAGE, AUTO taken off,
+ * CONFIRM kept waiting, OFF only said, the draft's own where not sent, 8t5b). A ROLL or a gear line's roll also answers `made`
  * ({ kind, total, parts? }: 'roll', a field's; 'hit', a gear line's one-d20 HIT, as the table takes a to-hit; 'damage' or 'dice'),
  * for ATTACK IT to take as the map's attack takes its rolls; `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
  * recovery dice; `conditions` the character's, [{ id, value? }], which its rolls are made under and, sent, are written onto
@@ -171,7 +174,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     if (!made.ok) return { ok: false, error: made.error };
     rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...gearHeard(made) }));
     madeRoll = {
-      kind: isToHit(made) ? 'hit' : made.kind, total: made.value,
+      kind: isToHit(made) ? 'hit' : made.kind, total: made.value, what: made.line,
       ...(made.kind === 'damage' ? { parts: Array.isArray(made.parts) && made.parts.length ? made.parts.map(({ value, type }) => ({ value, ...(type ? { type } : {}) })) : [{ value: made.value }] } : {}),
     };
     done = { ok: true, data };
@@ -206,7 +209,11 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     const rows = handIn(target.hand).map(({ kind, type }) => ({ kind, type }));
     const taken = workedThrough(definition, action.parts, resistancesOf(definition, rows.length ? { [HAND_KEY]: rows } : {}, []));
     const name = typeof target.name === 'string' && target.name.trim() ? target.name.trim().slice(0, 60) : 'THE NPC';
-    struck = { rolled: taken.rolled, taken: taken.taken, words: takenWords(name, taken) };
+    // APPLY DAMAGE (8t5b): THE TABLE's, as the table's setting overrides the draft's; said as the table says each.
+    const { apply } = damageRulesOf(definition, { [APPLY_DAMAGE_SETTING]: action.apply });
+    const words = apply === 'auto' ? takenWords(name, taken)
+      : takenWords(name, taken, { verb: 'WOULD TAKE', notes: [apply === 'confirm' ? TRY_WAITING : NOT_APPLIED.off] });
+    struck = { rolled: taken.rolled, taken: taken.taken, apply, words };
     done = { ok: true, data };
   } else if (action.act === 'turn') {
     // TURNS (8t4a): what the tracker's turn does to a token, done to the character's (tryTurn.js); its rolls to the tray, the
@@ -262,4 +269,4 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   };
 };
 
-module.exports = { trySheet, ACTS, TRY_COLOR, NO_SUCH_ITEM };
+module.exports = { trySheet, ACTS, TRY_COLOR, NO_SUCH_ITEM, TRY_WAITING };

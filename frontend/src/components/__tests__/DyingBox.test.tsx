@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen, cleanup, within } from '@testing-library/react';
+import { render, screen, cleanup, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRequire } from 'module';
 import { DyingBox, DownWord, StabilizeOffer } from '../DyingBox';
@@ -164,6 +164,19 @@ describe("STABILIZE in the token's HEALTH window (8c4b2)", () => {
     render(<StabilizeOffer rule={HEALING} dying={'{"state":"dying"}'} locationId={9} socket={socketAnswering({ ok: false, error: 'Your character has no token on the map' })} />);
     await userEvent.click(screen.getByRole('button', { name: 'STABILIZE' }));
     expect(screen.getByRole('alert').textContent).toBe('YOUR CHARACTER HAS NO TOKEN ON THE MAP');
+  });
+
+  it('the answer still said when the map says they are stable before it arrives; nothing more to press', async () => {
+    let answer: ((a: unknown) => void) | null = null;
+    const socket = { emit: vi.fn((_e: string, _p: unknown, ack: (a: unknown) => void) => { answer = ack; }) };
+    const { rerender } = render(<StabilizeOffer rule={HEALING} dying={'{"state":"dying"}'} locationId={9} socket={socket} />);
+    await userEvent.click(screen.getByRole('button', { name: 'STABILIZE' }));
+    rerender(<StabilizeOffer rule={HEALING} dying={'{"state":"stable"}'} locationId={9} socket={socket} />);
+    act(() => { answer!({ ok: true, made: true }); });
+    const offer = within(screen.getByRole('group', { name: 'Stabilize them' }));
+    expect(offer.getByRole('status').textContent).toBe('STABILIZED');
+    expect(offer.queryByRole('button', { name: 'STABILIZE' })).toBeNull();
+    expect(offer.queryByText('YOUR HEAL VS 10')).toBeNull();
   });
 
   it('nothing to offer: not dying, no STABILIZE, or no connection yet', () => {

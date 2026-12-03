@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **STABILIZE says how it went.** A player who stabilizes someone sees STABILIZED (or NOT THIS TIME) even when the map shows them STABLE first; before, the answer could vanish along with the STABILIZE button.
 - **GEAR's columns no longer run into each other.** On a sheet between about 620 and 1000 pixels wide (the CHARACTER_SHEET tab, TRY IT), a weapon with many columns squeezed its words to nothing and its heads overlapped. What has no room now folds under the line, as on a narrow sheet.
 - **TRY IT's dice stay in the tray.** The 3D dice in TRY IT's tray no longer draw over the builder's sidebar when it opens over them.
 - **The HP bar no longer runs off the sheet.** It drew one segment per hit point, so a character with hundreds of hit points pushed the bar and its numbers out of the sheet (SHEET.EXE, the sheet tab and TRY IT alike). Up to 40 it still draws a segment a point; past that it is one bar filled to the share left. The HEALTH window's wound dots do the same past 20.
@@ -121,6 +122,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **APPLY DAMAGE on TRY IT.** THE TABLE on TRY IT has APPLY DAMAGE, starting as the draft's DAMAGE TYPES says, wherever the draft has NPCs to fight. AUTO takes ATTACK IT's hit off the NPC at once; CONFIRM keeps it waiting on the NPC with APPLY and DISMISS, as a hit waits on a token's HEALTH at the table; OFF only says it.
 - **ATTACK IT on TRY IT.** The NPC made on TRY IT is now something to hit: its HP, and resistances given it by hand as the GM gives an NPC's at the table. ATTACK IT takes the sheet's next roll (a roll, or a gear line's HIT) against its DEFENSE, HIT or MISS; a HIT's DAMAGE from the gear is worked out through what it resists and taken off its HP, each step in the TRY IT LOG.
 - **TRY IT's THE TABLE switches.** Beside RULES on TRY IT, the GM's switches from the GAME tab, tried without changing the table: CONDITION MODIFIERS, TURN EFFECTS, SHOW ENCUMBRANCE and PLAYERS CHANGE GEAR, each where the draft has something for it, all on to start. Off, each does what it does at the table: conditions only remind, turns roll nothing, CARRYING hides, and AS THE PLAYER the gear's columns are the GM's.
 - **STABLE MEANS.** WHEN HEALTH RUNS OUT on the RULE LIBRARY takes the GM's own words for what stable means in their game ("Unconscious at 0 HP. Back with 1 HP after 1d4 hours."), shown in the DYING box once a character is stable, for the table to do by hand.
