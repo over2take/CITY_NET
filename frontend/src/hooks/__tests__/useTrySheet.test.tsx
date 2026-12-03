@@ -248,6 +248,28 @@ describe('the made-up character', () => {
     expect(fake.calls.at(-1)).toMatchObject({ conditionModifiers: false });
   });
 
+  it('ATTACK IT (8t5a): each roll made handed on; a strike asked with the target, what it took given back, a refusal kept off the sheet', async () => {
+    vi.useFakeTimers();
+    const made = { kind: 'roll', total: 14 };
+    const struck = { rolled: 7, taken: 4, words: 'BRUTE · TAKES 4 OF 7' };
+    const fake = fakeApi((c) => (c.action.act === 'strike' && !c.action.target.name ? { ok: false, error: 'No such target', status: 400 }
+      : { ok: true, value: { ok: true, sheet: c.sheet, rolls: [], ...(c.action.act === 'roll' ? { made } : {}), ...(c.action.act === 'strike' ? { struck } : {}) } }));
+    const onMade = vi.fn();
+    const { result } = renderHook(() => useTrySheet(fake.api, DEF, { onMade }));
+    await settle();
+    expect(onMade).not.toHaveBeenCalled();
+    await act(async () => { result.current.actions.onRoll('str'); });
+    await settle();
+    expect(onMade).toHaveBeenCalledWith(made);
+    let got: unknown;
+    await act(async () => { got = await result.current.strike({ name: 'Brute', hand: [] }, [{ value: 7 }]); });
+    expect(fake.calls.at(-1)!.action).toEqual({ act: 'strike', target: { name: 'Brute', hand: [] }, parts: [{ value: 7 }] });
+    expect(got).toEqual({ struck, error: null });
+    await act(async () => { got = await result.current.strike({ name: '', hand: [] }, [{ value: 7 }]); });
+    expect(got).toEqual({ struck: null, error: 'No such target' });
+    expect(result.current.refused).toBeNull();
+  });
+
   it('RESET: the sample again, its refusal forgotten', async () => {
     vi.useFakeTimers();
     const { api } = fakeApi((c) => (c.action.act === 'choices' ? { ok: false, error: 'No', status: 400 }

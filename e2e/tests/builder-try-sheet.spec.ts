@@ -11,7 +11,8 @@ import { signInAsGm, openBuilder, builderPage, gmToken, asGm } from './helpers';
 // by hand and typed DAMAGE (8t3b): RESIST FIRE given, 6 FIRE taken as 3. TURNS (8t4a): BEGIN, NEXT TURN and END OF ROUND, a burn
 // rolled into the tray and taken off the HP, a condition ending at the end of its next turn, and the rounds counted down.
 // DYING (8t4b): down at 0 by the draft's dying rule, the sheet's DYING box on the strip, DEATH SAVE into the tray, a save due on
-// its turn, back up when healed. THE TABLE (8t4c): the GAME tab's switches, TURN EFFECTS off and BEGIN rolls nothing.
+// its turn, back up when healed. THE TABLE (8t4c): the GAME tab's switches, TURN EFFECTS off and BEGIN rolls nothing. ATTACK IT
+// (8t5a): the NPC given RESIST SLASHING, the sheet's Check against its DEFENSE, the Sword's DAMAGE halved and off its HP.
 
 const TRYFALL = (name: string) => ({
   format: 1, name,
@@ -77,6 +78,20 @@ const TABLEFALL = (name: string) => ({
   conditions: {
     weak: { name: 'Weak', applied: true, modifiers: [{ target: 'might', amount: -1 }] },
     burning: { name: 'Burning', each_turn: [{ when: 'turn_start', does: 'damage', roll: '2' }] },
+  },
+  samples: { might: 2 },
+});
+
+/** A draft with an NPC to fight (8t5a): a tier too easy to miss, a Check to attack with, a Sword that slashes. */
+const FIGHTFALL = (name: string) => ({
+  format: 1, name,
+  stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }] }],
+  rolls: [{ id: 'check', label: 'Check', dice: [{ count: '1', sides: 20 }], add: '@this', by: ['might'] }],
+  damage: { types: { slashing: { on: true } }, resist: { works_out: 'half' } },
+  npc: { tiers: [{ id: 'brute', label: 'BRUTE', hp: 18, defense: 1 }] },
+  items: {
+    types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }] }],
+    list: [{ id: 'sword', label: 'Sword', type: 'weapons', values: { damage: '1d8+2 slashing' } }],
   },
   samples: { might: 2 },
 });
@@ -321,7 +336,9 @@ test('DYING on TRY IT\'s character: down at 0, the DYING box on the strip, DEATH
   if (!(await history.isVisible())) await page.getByTitle('TOGGLE_HISTORY').click();
   await expect(history.locator('> div').filter({ hasText: 'DEATH SAVE 1d20' })).toHaveCount(1);
   await expect(box.getByRole('img', { name: /^(SAVES|FAILS) 1 of 3$/ })).toBeVisible();
-  // The tray's dice stay under the builder's sidebar when it opens over them (the user, 2026-12-03: they drew over it).
+  // The tray's dice stay under the builder's sidebar when it opens over them (the user, 2026-12-03: they drew over it). Narrow,
+  // where the tray (centered under the sheet) reaches under the sidebar.
+  await page.setViewportSize({ width: 900, height: 900 });
   const nav = page.getByRole('navigation', { name: 'Builder' });
   const floor = page.getByTestId('dice-tray-floor');
   await floor.scrollIntoViewIfNeeded();
@@ -332,7 +349,8 @@ test('DYING on TRY IT\'s character: down at 0, the DYING box on the strip, DEATH
     if (!n || !at || n.x + n.width <= at.x + 4) return 'the sidebar not over the floor';
     return page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('nav'), [at.x + 2, at.y + at.height / 2]);
   }).toBe(true);
-  await page.mouse.move(1400, 450);
+  await page.mouse.move(880, 450);
+  await page.setViewportSize({ width: 1440, height: 900 });
   // BEGIN: its turn brings the save due.
   await page.getByRole('region', { name: 'Turns' }).getByRole('button', { name: 'BEGIN' }).click();
   await expect(box.getByText('THEIR TURN')).toBeVisible();
@@ -369,4 +387,36 @@ test('THE TABLE on TRY IT: the GAME tab\'s switches the draft has, all on; TURN 
   await table.getByRole('switch', { name: 'TURN EFFECTS on' }).click();
   await page.getByRole('region', { name: 'Turns' }).getByRole('button', { name: 'NEXT TURN' }).click();
   await expect(strip.getByLabel('Current HP')).toHaveText('8');
+});
+
+test('ATTACK IT on TRY IT: the NPC given a resistance, the sheet\'s roll against its DEFENSE, a HIT\'s DAMAGE through it and off its HP', async ({ page, request }, info) => {
+  const name = `Fightfall Try ${info.retry + 1}`;
+  const token = await gmToken(request);
+  await asGm(request, token, 'post', '/api/systems', { definition: FIGHTFALL(name) });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsGm(page);
+  await openSystem(page, name);
+
+  const npc = page.getByRole('region', { name: 'An NPC to fight' });
+  await npc.getByRole('button', { name: 'MAKE AN NPC' }).click();
+  const target = npc.getByRole('group', { name: 'As a target' });
+  await expect(target.getByTestId('try-target-hp')).toHaveText('18/18');
+  const its = target.getByRole('group', { name: 'Its resistances' });
+  await its.getByLabel('To what').selectOption('slashing');
+  await its.getByRole('button', { name: 'ADD' }).click();
+  await expect(its).toContainText('RESIST SLASHING');
+
+  const log = page.getByTestId('try-log');
+  await target.getByRole('button', { name: 'ATTACK IT' }).click();
+  await expect(target.getByTestId('try-attack-at')).toHaveText('ROLL THE ATTACK: THE SHEET\'S NEXT ROLL');
+  const sheet = page.getByRole('region', { name: 'Made-up character' });
+  await sheet.getByRole('button', { name: 'Roll Check' }).click();
+  await expect(log).toContainText(/SAMPLE CHARACTER → BRUTE · \d+ VS DEFENSE 1 · HIT/);
+  await expect(target.getByTestId('try-attack-at')).toHaveText('HIT: ROLL ITS DAMAGE FROM THE GEAR');
+  await page.getByRole('region', { name: 'The GM\'s hand' }).getByRole('button', { name: 'ADD EVERY ITEM' }).click();
+  await sheet.getByRole('button', { name: 'GEAR', exact: true }).click();
+  await sheet.getByRole('button', { name: /^Roll .*DAMAGE/ }).click();
+  await expect(log).toContainText(/BRUTE · RESISTS SLASHING: \d+ → \d+ · TAKES \d+ OF \d+/);
+  await expect(target.getByTestId('try-target-hp')).toHaveText(/^1[0-7]\/18$/);
+  await expect(target.getByTestId('try-attack-at')).toHaveCount(0);
 });

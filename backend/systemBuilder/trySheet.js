@@ -34,6 +34,7 @@ const { damageTaken, takenWords } = require('./damageTaken');
 const { damageTypesOf, worksOutOf, damageRulesOf } = require('./damageTypes');
 const { turnOn } = require('./tryTurn');
 const { dyingOn } = require('./tryDying');
+const { isToHit } = require('../tokens/attackAs');
 
 const cryptoRng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -42,7 +43,7 @@ const TRY_COLOR = '#00ff00';
 /** Whose roll it is to the tray's grouping: nobody's at the table. */
 const TRY_ACCOUNT = 'try-it';
 /** What TRY IT's sheet may ask, each by the socket it stands in for. */
-const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying'];
+const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying', 'strike'];
 /** The most parts of one hit TRY IT works out. */
 const MOST_PARTS = 10;
 /** TRY IT's words for an item the draft doesn't have. */
@@ -72,6 +73,17 @@ const givenTo = (definition, sheet, item) => {
   return { ...sheet, ...(type ? placeUploaded(null, `type:${type.id}`, entry, sheet, type.columns.map((c) => c.id)).patch : addToInventory(sheet, entry.name, '')) };
 };
 
+/**
+ * A hit's parts ([{ value, type? }], the most MOST_PARTS, a type the draft's own) worked out through `worked` resistances, as the
+ * table works one out (tokens/hitOnTarget.js): the character's typed DAMAGE (8t3b) and ATTACK IT's on the NPC (8t5a).
+ */
+const workedThrough = (definition, given, worked) => {
+  const names = new Map(damageTypesOf(definition).map((t) => [t.id, t.name]));
+  const parts = (Array.isArray(given) ? given : []).slice(0, MOST_PARTS).filter(isPlainObject)
+    .map((p) => ({ value: p.value, ...(typeof p.type === 'string' && names.has(p.type) ? { type: p.type, label: names.get(p.type) } : {}) }));
+  return damageTaken(parts, worked, { worksOut: worksOutOf(definition), workOut: damageRulesOf(definition).workOut });
+};
+
 /** The character's conditions as the game runs them, from TRY IT's [{ id, value? }]: the draft's own, whole, each with its number. */
 const conditionsOn = (definition, list) => onTokenWhole(conditionsOf(definition),
   (Array.isArray(list) ? list.slice(0, MOST_CONDITIONS) : []).filter(isPlainObject));
@@ -94,7 +106,10 @@ const withConditionsOn = (sheet, on) => ({
  * 'taken' { parts: [{ value, type? }] }, what a typed hit comes to, answered as `hit`, 8t3b; 'turn' { moment, token, effects? },
  * TURNS' BEGIN, NEXT TURN or END OF ROUND on the character and its pretend token, answered as `turn`, 8t4a, its `dying` too;
  * 'dying' { kind, dying, ... }, the character down (tryDying.js): its health just changed, DEATH SAVE or A TURN GOES BY,
- * answered as `down`, 8t4b); `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
+ * answered as `down`, 8t4b; 'strike' { target: { name, hand }, parts }, ATTACK IT's DAMAGE on the NPC to fight, worked out
+ * through the resistances it was given by hand, answered as `struck`, 8t5a). A ROLL or a gear line's roll also answers `made`
+ * ({ kind, total, parts? }: 'roll', a field's; 'hit', a gear line's one-d20 HIT, as the table takes a to-hit; 'damage' or 'dice'),
+ * for ATTACK IT to take as the map's attack takes its rolls; `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
  * recovery dice; `conditions` the character's, [{ id, value? }], which its rolls are made under and, sent, are written onto
  * its sheet as the table writes them (8t3a), unless `modifiers` is off: THE TABLE's CONDITION MODIFIERS (8t4c), as the table's
  * APPLY CONDITION MODIFIERS '0' keeps every condition a reminder (sheets/conditionsOnSheet.js), its rolls still made under them.
@@ -117,6 +132,10 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   let turned = null;
   /** The character down ('dying'): its state after, the log's line, and HP a natural gives back. */
   let down = null;
+  /** A roll made, for ATTACK IT (8t5a): what kind, its total, a DAMAGE's parts. */
+  let madeRoll = null;
+  /** ATTACK IT's DAMAGE on the NPC ('strike'): what it takes and the log's words. */
+  let struck = null;
   let done;
   if (action.act === 'choices') {
     if (action.kind === 'recovery' && !maySpend(definition, { gm, open: recoveryOpen })) return { ok: false, error: CLOSED };
@@ -140,7 +159,9 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     });
     if (!rolled.ok) return { ok: false, error: rolled.error };
     const { made } = rolled;
-    rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...fieldHeard(made) }, made.own));
+    const heardRoll = fieldHeard(made);
+    rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...heardRoll }, made.own));
+    madeRoll = { kind: 'roll', total: heardRoll.total };
     // What the roll leaves on the sheet, as the socket writes it after: the luck spent, IMPROVE BY USE's mark, what a change cost.
     let after = rolled.luck ? luckSpent(definition, data, rolled.luck) : data;
     after = markedByRoll(definition, after, action.fieldId, made.result.success) || after;
@@ -149,6 +170,10 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     const made = rollGear(definition, data, action.line, action.column, { rng, who });
     if (!made.ok) return { ok: false, error: made.error };
     rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...gearHeard(made) }));
+    madeRoll = {
+      kind: isToHit(made) ? 'hit' : made.kind, total: made.value,
+      ...(made.kind === 'damage' ? { parts: Array.isArray(made.parts) && made.parts.length ? made.parts.map(({ value, type }) => ({ value, ...(type ? { type } : {}) })) : [{ value: made.value }] } : {}),
+    };
     done = { ok: true, data };
   } else if (action.act === 'give') {
     // THE GM'S HAND's GIVE AN ITEM, or ADD EVERY ITEM (8t2a): one of each, each onto the gear as the last left it.
@@ -169,12 +194,19 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     // A typed hit (8t3b): what each part comes to through the character's resistances from every source (features, items,
     // its conditions, by hand), as the table works one out (tokens/hitOnTarget.js), and the log's words; the sheet unchanged,
     // the health it takes TRY IT's to change.
-    const names = new Map(damageTypesOf(definition).map((t) => [t.id, t.name]));
-    const parts = (Array.isArray(action.parts) ? action.parts : []).slice(0, MOST_PARTS).filter(isPlainObject)
-      .map((p) => ({ value: p.value, ...(typeof p.type === 'string' && names.has(p.type) ? { type: p.type, label: names.get(p.type) } : {}) }));
-    const worked = resistancesOf(definition, data, on.map((c) => c.id));
-    const taken = damageTaken(parts, worked, { worksOut: worksOutOf(definition), workOut: damageRulesOf(definition).workOut });
+    const taken = workedThrough(definition, action.parts, resistancesOf(definition, data, on.map((c) => c.id)));
     hit = { rolled: taken.rolled, taken: taken.taken, words: takenWords(who, taken) };
+    done = { ok: true, data };
+  } else if (action.act === 'strike') {
+    // ATTACK IT's DAMAGE (8t5a): worked out on the NPC to fight through the resistances it was given by hand, as the table works
+    // a hit out on an NPC's token (tokens/hitOnTarget.js); what it takes TRY IT's to take off.
+    const target = isPlainObject(action.target) ? action.target : {};
+    const problem = handProblem(definition, target.hand);
+    if (problem) return { ok: false, error: problem };
+    const rows = handIn(target.hand).map(({ kind, type }) => ({ kind, type }));
+    const taken = workedThrough(definition, action.parts, resistancesOf(definition, rows.length ? { [HAND_KEY]: rows } : {}, []));
+    const name = typeof target.name === 'string' && target.name.trim() ? target.name.trim().slice(0, 60) : 'THE NPC';
+    struck = { rolled: taken.rolled, taken: taken.taken, words: takenWords(name, taken) };
     done = { ok: true, data };
   } else if (action.act === 'turn') {
     // TURNS (8t4a): what the tracker's turn does to a token, done to the character's (tryTurn.js); its rolls to the tray, the
@@ -225,6 +257,8 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     ...(hit ? { hit } : {}),
     ...(turned ? { turn: turned } : {}),
     ...(down ? { down } : {}),
+    ...(madeRoll ? { made: madeRoll } : {}),
+    ...(struck ? { struck } : {}),
   };
 };
 

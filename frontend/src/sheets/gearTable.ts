@@ -1,16 +1,22 @@
 // A type's gear as a table (8e2a; approved mockup docs/mockups/gear-table.html, answered 2026-11-25): heads once, each line
 // a row, every DAMAGE column under one DAMAGE head, a button each. What fits the width stays in the row; the rest folds
 // under it, named, as today's line names it: words (TEXT) always in a narrow width, and a COUNT that reloads, which says
-// what is carried to reload it from beside it. In a wide width every column has its own head. Measured, not by window, so
-// SHEET.EXE and the CHARACTER_SHEET tab are the one table. Pure; GearTypeTables draws it.
+// what is carried to reload it from beside it. In a wide width those keep their heads too, while the row has room for them
+// (8t5a, the user, 2026-12-03: a weapon of seven columns ran into itself at 800px, RANGE squeezed to nothing). Measured, not
+// by window, so SHEET.EXE and the CHARACTER_SHEET tab are the one table. Pure; GearTypeTables draws it.
 
 import type { ColumnShown, TypeShown } from './gearTypes';
 import type { InventoryItem } from './inventory';
 
-/** At or past this width every column has its head: the CHARACTER_SHEET tab's, not SHEET.EXE's. */
+/** At or past this width words and a COUNT that reloads may have their heads too: the CHARACTER_SHEET tab's, not SHEET.EXE's. */
 export const WIDE_AT = 620;
 /** The name's cell: what is left for the columns once it has this. */
 export const NAME_ROOM = 150;
+/** In a wide width (8t5a): words' least room, and a COUNT that reloads, its buttons and what is carried said beside it. */
+export const WORDS_ROOM = 90;
+export const RELOADS_ROOM = 200;
+/** The least a words column is drawn, so it is never squeezed to nothing. */
+export const WORDS_LEAST = 64;
 
 /** About how much room a column's cell takes in the row, by its kind: a short number, a button, a group of buttons. */
 export const roomOf = (c: ColumnShown, damages: number): number => {
@@ -28,7 +34,7 @@ export type Head = { key: string; label: string; columns: ColumnShown[]; damage:
 /**
  * The heads of a type's table and what folds under each row, for `width` (0, not measured, is narrow). In the columns'
  * order; the DAMAGE head where the first DAMAGE column is. A narrow width keeps the row's cells while they fit, never a TEXT
- * column nor a COUNT that reloads; a wide one keeps them all.
+ * column nor a COUNT that reloads; a wide one keeps those too, each while the row has room.
  */
 export const tablePlan = (type: TypeShown, width: number): { heads: Head[]; folded: ColumnShown[]; wide: boolean } => {
   const wide = width >= WIDE_AT;
@@ -41,16 +47,16 @@ export const tablePlan = (type: TypeShown, width: number): { heads: Head[]; fold
     }
     all.push({ key: c.id, label: c.label.toUpperCase(), columns: [c], damage: false });
   }
-  if (wide) return { heads: all, folded: [], wide };
   let room = Math.max(0, width - NAME_ROOM);
   const heads: Head[] = [];
   const folded: ColumnShown[] = [];
   for (const h of all) {
     const c = h.columns[0];
-    const words = !h.damage && (c.kind === 'text' || (c.kind === 'count' && (c.reload?.length ?? 0) > 0));
-    const need = roomOf(c, damages.length);
+    const reloads = !h.damage && c.kind === 'count' && (c.reload?.length ?? 0) > 0;
+    const words = !h.damage && (c.kind === 'text' || reloads);
+    const need = !wide || !words ? roomOf(c, damages.length) : reloads ? RELOADS_ROOM : WORDS_ROOM;
     // The first that won't fit folds, and the rest after it, so the row never skips one to fit a later one.
-    if (words || need > room || folded.length) { folded.push(...h.columns); continue; }
+    if ((words && !wide) || need > room || folded.length) { folded.push(...h.columns); continue; }
     room -= need;
     heads.push(h);
   }
@@ -61,7 +67,7 @@ export type TablePlan = ReturnType<typeof tablePlan>;
 
 /** The table's columns: the name's, then each head's, words given room to wrap, the rest as wide as their cells. */
 export const gridTemplate = (plan: TablePlan): string =>
-  ['minmax(110px, 1fr)', ...plan.heads.map((h) => (!h.damage && h.columns[0].kind === 'text' ? 'minmax(0, 1.2fr)' : 'auto'))].join(' ');
+  ['minmax(110px, 1fr)', ...plan.heads.map((h) => (!h.damage && h.columns[0].kind === 'text' ? `minmax(${WORDS_LEAST}px, 1.2fr)` : 'auto'))].join(' ');
 
 const key = (name: unknown) => (typeof name === 'string' ? name.trim().toLowerCase() : '');
 const carried = (line: InventoryItem) => line.carry === 'readied' || line.carry === 'stowed';
