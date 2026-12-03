@@ -4,20 +4,20 @@ import { render, screen, act, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('../DraggableWindow', () => ({
-  DraggableWindow: ({ children, title, titleControls }: any) => (
+  DraggableWindow: ({ children, title, titleControls }: { children?: React.ReactNode; title?: React.ReactNode; titleControls?: React.ReactNode }) => (
     <div>
       <div data-testid="window-title">{title}</div>
       <div data-testid="title-controls">{titleControls}</div>
       {children}
     </div>
   ),
-  NotifyBell: ({ enabled, onToggle }: any) => <button title="TOGGLE_NOTIFICATIONS" aria-pressed={enabled} onClick={onToggle} />,
+  NotifyBell: ({ enabled, onToggle }: { enabled?: boolean; onToggle?: () => void }) => <button title="TOGGLE_NOTIFICATIONS" aria-pressed={enabled} onClick={onToggle} />,
 }));
 
 // A test can hand the scene a real three.js scene and camera (`three.current`) and step its frames.
-const three = vi.hoisted(() => ({ current: null as any, frame: null as null | (() => void) }));
+const three = vi.hoisted(() => ({ current: null as null | { scene: unknown; camera: unknown }, frame: null as null | (() => void) }));
 vi.mock('@react-three/fiber', () => ({
-  Canvas: ({ children }: any) => <div data-testid="canvas">{children}</div>,
+  Canvas: ({ children }: { children?: React.ReactNode }) => <div data-testid="canvas">{children}</div>,
   useThree: () => three.current ?? { scene: { children: [], add: vi.fn(), remove: vi.fn() }, camera: { lookAt: vi.fn(), position: { set: vi.fn() } } },
   useFrame: (cb: () => void) => { three.frame = cb; },
 }));
@@ -152,6 +152,26 @@ describe('DiceTrayWindow', () => {
     const socketRef = makeSocketRef();
     render(<DiceTrayWindow pos={basePos} setPos={setPos} onClose={onClose} socketRef={socketRef} />);
     expect(screen.getByTestId('window-title').textContent).toBe('DICE_TRAY.EXE');
+  });
+
+  it('docked in a page (8t2b, TRY IT): the same tray in a plain frame, nothing to drag or close, its history under the floor', async () => {
+    const socketRef = makeSocketRef();
+    render(<DiceTrayWindow docked pos={basePos} setPos={setPos} onClose={onClose} socketRef={socketRef} />);
+    expect(screen.queryByTestId('window-title')).toBeNull();
+    const tray = screen.getByRole('region', { name: 'Dice tray' });
+    expect(within(tray).getByText('DICE_TRAY.EXE')).toBeTruthy();
+    expect(within(tray).queryByText('×')).toBeNull();
+    expect(socketRef.current.emit).toHaveBeenCalledWith('requestDiceHistory');
+    await userEvent.click(within(tray).getByTitle('TOGGLE_HISTORY'));
+    const history = within(tray).getByTestId('dice-history');
+    expect(history.style.position).toBe('');
+    expect(history.style.maxHeight).toBe('220px');
+  });
+
+  it('a window\'s history beside it, to the left', async () => {
+    render(<DiceTrayWindow pos={basePos} setPos={setPos} onClose={onClose} socketRef={makeSocketRef()} />);
+    await userEvent.click(screen.getByTitle('TOGGLE_HISTORY'));
+    expect(screen.getByTestId('dice-history').style.position).toBe('absolute');
   });
 
   it('requests dice history on mount', () => {
@@ -309,7 +329,7 @@ describe('each roll in the record once (the user found a gear roll twice, 2026-1
     render(<DiceTrayWindow pos={basePos} setPos={setPos} onClose={onClose} socketRef={socketRef} openHistory openingRoll={opening} />);
     // Thrown: the board says it is rolling, as for any roll that arrives.
     expect(screen.getByTestId('dice-board').getAttribute('aria-label')).toBe('Rolling');
-    const histHandler = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: any[]) => call[0] === 'diceRollHistory')[1];
+    const histHandler = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: unknown[]) => call[0] === 'diceRollHistory')[1];
     act(() => { histHandler([opening]); });
     act(() => { vi.advanceTimersByTime(10_000); });
     expect(within(screen.getByTestId('dice-history')).getAllByText(/RECOVERY DICE · cody: spent 3 Fighter d6/)).toHaveLength(1);
@@ -337,7 +357,7 @@ describe('each roll in the record once (the user found a gear roll twice, 2026-1
   it('bolds who rolled, but leaves a rest\'s line with its own colon as written', () => {
     const socketRef = makeSocketRef();
     render(<DiceTrayWindow pos={basePos} setPos={setPos} onClose={onClose} socketRef={socketRef} openHistory />);
-    const histHandler = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: any[]) => call[0] === 'diceRollHistory')[1];
+    const histHandler = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: unknown[]) => call[0] === 'diceRollHistory')[1];
     act(() => {
       histHandler([
         { total: 8, results: { 6: [3, 5] }, color: '#0f0', historyString: 'cody rolled 2d6 [(3+5) = 8]' },
@@ -377,7 +397,7 @@ describe('each roll in the record once (the user found a gear roll twice, 2026-1
   it('populates history when diceRollHistory event fires', () => {
     const socketRef = makeSocketRef();
     render(<DiceTrayWindow pos={basePos} setPos={setPos} onClose={onClose} socketRef={socketRef} />);
-    const histHandler = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: any[]) => call[0] === 'diceRollHistory')[1];
+    const histHandler = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: unknown[]) => call[0] === 'diceRollHistory')[1];
     act(() => {
       histHandler([{ total: 17, results: { 20: [17] }, color: '#0f0', historyString: 'GHOST rolled d20: 17 = 17' }]);
     });
@@ -390,7 +410,7 @@ describe('each roll in the record once (the user found a gear roll twice, 2026-1
     const socketRef = makeSocketRef();
     const ocean = THEMES.ocean;
     render(<ThemeContext.Provider value={ocean}><DiceTrayWindow pos={basePos} setPos={setPos} onClose={onClose} socketRef={socketRef} /></ThemeContext.Provider>);
-    const histHandler = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: any[]) => call[0] === 'diceRollHistory')[1];
+    const histHandler = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: unknown[]) => call[0] === 'diceRollHistory')[1];
     act(() => {
       histHandler([
         { total: 17, results: { 20: [17] }, color: '#00ff00', historyString: 'GHOST rolled a plain d20' },
@@ -415,7 +435,7 @@ describe('each roll in the record once (the user found a gear roll twice, 2026-1
     const socketRef = makeSocketRef();
     render(<DiceTrayWindow pos={basePos} setPos={setPos} onClose={onClose} socketRef={socketRef} />);
     await user.click(screen.getByTitle('TOGGLE_HISTORY'));
-    const broadcast = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: any[]) => call[0] === 'diceRollBroadcast')[1];
+    const broadcast = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: unknown[]) => call[0] === 'diceRollBroadcast')[1];
     vi.useFakeTimers();
     try {
       const rook = { total: 15, results: { 20: [15] }, color: '#0f0', historyString: 'rook rolled', group: 'a', throw: { seed: 11, dice: [{ key: '20', sides: 20, landed: [14] }] } };
@@ -443,7 +463,7 @@ describe('each roll in the record once (the user found a gear roll twice, 2026-1
     const socketRef = makeSocketRef();
     render(<DiceTrayWindow pos={basePos} setPos={setPos} onClose={onClose} socketRef={socketRef} />);
     await user.click(screen.getByTitle('TOGGLE_HISTORY'));
-    const broadcast = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: any[]) => call[0] === 'diceRollBroadcast')[1];
+    const broadcast = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: unknown[]) => call[0] === 'diceRollBroadcast')[1];
     vi.useFakeTimers();
     try {
       const rook = { total: 15, results: { 20: [15] }, color: '#0f0', historyString: 'rook rolled', group: 'a', throw: { seed: 11, dice: [{ key: '20', sides: 20, landed: [14] }] } };
@@ -467,7 +487,7 @@ describe('each roll in the record once (the user found a gear roll twice, 2026-1
     const socketRef = makeSocketRef();
     render(<DiceTrayWindow pos={basePos} setPos={setPos} onClose={onClose} socketRef={socketRef} />);
     await user.click(screen.getByTitle('TOGGLE_HISTORY'));
-    const broadcast = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: any[]) => call[0] === 'diceRollBroadcast')[1];
+    const broadcast = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: unknown[]) => call[0] === 'diceRollBroadcast')[1];
     vi.useFakeTimers();
     try {
       const toHit = { total: 15, results: { 20: [15] }, color: '#00ff00', historyString: 'to-hit', group: 'g', throw: { seed: 11, dice: [{ key: '20', sides: 20, landed: [14] }] }, board: { label: 'TO HIT', outcome: 'HIT' } };
@@ -498,7 +518,7 @@ describe('each roll in the record once (the user found a gear roll twice, 2026-1
     const socketRef = makeSocketRef();
     render(<DiceTrayWindow pos={basePos} setPos={setPos} onClose={onClose} socketRef={socketRef} />);
     await user.click(screen.getByTitle('TOGGLE_HISTORY'));
-    const broadcast = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: any[]) => call[0] === 'diceRollBroadcast')[1];
+    const broadcast = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: unknown[]) => call[0] === 'diceRollBroadcast')[1];
 
     vi.useFakeTimers();
     try {
@@ -632,7 +652,7 @@ describe("the tray's dice", () => {
 
 describe('ROLL or LANDED', () => {
   const ok = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
-  const fetchMock = vi.fn((..._args: unknown[]) => ok({ trayMotion: 'roll' }));
+  const fetchMock = vi.fn<(...args: unknown[]) => Promise<Response>>(() => ok({ trayMotion: 'roll' }));
   beforeEach(() => { vi.stubGlobal('fetch', fetchMock); fetchMock.mockClear(); localStorage.clear(); });
 
   it('is an ANIMATION toggle in the title bar, on (the dice roll) to start, turned off (they land) and saved to whoever is signed in', async () => {
@@ -667,7 +687,7 @@ describe('ROLL or LANDED', () => {
     const socketRef = makeSocketRef();
     render(<DiceTrayWindow pos={{ x: 0, y: 0 }} setPos={vi.fn()} onClose={vi.fn()} socketRef={socketRef} />);
     await user.click(screen.getByTitle('TOGGLE_HISTORY'));
-    const broadcast = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: any[]) => call[0] === 'diceRollBroadcast')[1];
+    const broadcast = (socketRef.current.on as ReturnType<typeof vi.fn>).mock.calls.find((call: unknown[]) => call[0] === 'diceRollBroadcast')[1];
     vi.useFakeTimers();
     try {
       act(() => { broadcast({ total: 15, results: { 20: [15] }, color: '#0f0', historyString: 'landed at once', throw: { seed: 11, dice: [{ key: '20', sides: 20, landed: [14] }] } }); });

@@ -4,7 +4,7 @@
 // keeps the solid title bar and answers Esc; the rest show an outlined, inactive bar. Kept
 // outside React so every window can read it without a provider wrapped round the app.
 
-import { useSyncExternalStore } from 'react';
+import { useSyncExternalStore, createContext } from 'react';
 
 const stacked = new Map<symbol, number>();
 const listeners = new Set<() => void>();
@@ -55,6 +55,12 @@ const subscribeBuilder = (fn: () => void) => {
 
 /** Whether the builder is open, kept up to date. */
 export const useBuilderOpen = () => useSyncExternalStore(subscribeBuilder, () => builderOpen);
+
+/**
+ * Inside the builder (8t2b): the windows it opens itself (TRY IT's DICE_TRAY.EXE and LEVEL_UP.EXE) are its own, shown while
+ * the map's are hidden. Given by BuilderScreen to everything in it.
+ */
+export const InBuilderContext = createContext(false);
 
 /**
  * Where each kind of window was last left, per browser.

@@ -51,7 +51,6 @@ describe('the made-up character', () => {
     expect(calls.at(-1)!.action).toEqual({ act: 'roll', fieldId: 'str', luck: 1, rollId: 'check', changes: [] });
     expect(calls.at(-1)!.gm).toBe(false);
     expect(calls.at(-1)!.sheet.n).toBe(1);
-    expect(result.current.rolls).toEqual([roll]);
     expect(onRolled).toHaveBeenCalledWith([roll]);
     rerender({ gm: true });
     await act(async () => { result.current.actions.onChoices({ kind: 'pick', list: 'classes', option: 'soldier' }); await vi.advanceTimersByTimeAsync(1); });
@@ -133,30 +132,33 @@ describe('the made-up character', () => {
     expect(fake.calls.at(-1)!.sheet.str).toBe(5);
   });
 
-  it('GIVE AN ITEM and ADD EVERY ITEM asked of the try route', async () => {
+  it('GIVE AN ITEM and ADD EVERY ITEM asked of the try route, saying whether each went', async () => {
     vi.useFakeTimers();
-    const fake = fakeApi(worked);
+    const fake = fakeApi((c) => (c.action.item === 'nope' ? { ok: false, error: 'Not one of this draft\'s items', status: 400 } : worked(c)));
     const { result } = renderHook(() => useTrySheet(fake.api, DEF));
     await settle();
-    await act(async () => { result.current.give('pistol'); await vi.advanceTimersByTimeAsync(1); });
+    let went: boolean | undefined;
+    await act(async () => { went = await result.current.give('pistol'); });
     expect(fake.calls.at(-1)!.action).toEqual({ act: 'give', item: 'pistol' });
-    await act(async () => { result.current.give(null); await vi.advanceTimersByTimeAsync(1); });
+    expect(went).toBe(true);
+    await act(async () => { went = await result.current.give(null); });
     expect(fake.calls.at(-1)!.action).toEqual({ act: 'give', every: true });
+    expect(went).toBe(true);
+    await act(async () => { went = await result.current.give('nope'); });
+    expect(went).toBe(false);
   });
 
-  it('RESET: the sample again, its rolls and refusal forgotten', async () => {
+  it('RESET: the sample again, its refusal forgotten', async () => {
     vi.useFakeTimers();
     const { api } = fakeApi((c) => (c.action.act === 'choices' ? { ok: false, error: 'No', status: 400 }
       : { ok: true, value: { ok: true, sheet: { ...c.sheet }, rolls: c.action.act === 'roll' ? [{ historyString: 'r', total: 1 }] : [] } }));
     const { result } = renderHook(() => useTrySheet(api, DEF));
     await settle();
     act(() => { result.current.type({ ...result.current.sheet, str: 9 }); });
-    await act(async () => { result.current.actions.onRoll('str'); result.current.actions.onChoices({}); await vi.advanceTimersByTimeAsync(1); });
-    expect(result.current.rolls).toHaveLength(1);
+    await act(async () => { result.current.actions.onChoices({}); await vi.advanceTimersByTimeAsync(1); });
     expect(result.current.refused).toBe('No');
     await act(async () => { result.current.reset(); await vi.advanceTimersByTimeAsync(1); });
     expect(result.current.sheet).toEqual({ name: 'Sample character', str: 2 });
-    expect(result.current.rolls).toEqual([]);
     expect(result.current.refused).toBeNull();
   });
 

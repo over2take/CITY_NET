@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DraggableWindow } from '../DraggableWindow';
-import { windowKey, setBuilderOpen, isBuilderOpen } from '../windowFocus';
+import { windowKey, setBuilderOpen, isBuilderOpen, InBuilderContext } from '../windowFocus';
 
 const baseProps = {
   title: 'TEST_WINDOW',
@@ -131,6 +131,16 @@ describe('like a desktop', () => {
     expect(onCloseA).not.toHaveBeenCalled();
   });
 
+  it('Esc closes with what the window was last given to close with', () => {
+    const first = vi.fn();
+    const later = vi.fn();
+    const { rerender } = render(<DraggableWindow {...baseProps} onClose={first}><span /></DraggableWindow>);
+    rerender(<DraggableWindow {...baseProps} onClose={later}><span /></DraggableWindow>);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+  });
+
   it('leaves Esc to a field being typed in', () => {
     const { onCloseA, onCloseB } = two();
     const field = screen.getByLabelText('field');
@@ -214,6 +224,24 @@ describe('while the system builder is open (the map\'s windows over the builder,
     act(() => { window.dispatchEvent(new Event('resize')); });
     expect(setPos).not.toHaveBeenCalled();
     act(() => setBuilderOpen(false));
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(setPos).toHaveBeenCalled();
+  });
+
+  it('never hides one the builder opened itself (8t2b: TRY IT\'s tray, LEVEL_UP.EXE), which still answers Esc and fits a resize', () => {
+    const onClose = vi.fn();
+    const setPos = vi.fn();
+    render(
+      <InBuilderContext.Provider value>
+        <DraggableWindow {...baseProps} pos={{ x: 5000, y: 5000 }} setPos={setPos} onClose={onClose}><span /></DraggableWindow>
+      </InBuilderContext.Provider>,
+    );
+    const win = screen.getByText('TEST_WINDOW').closest('.win95-window') as HTMLElement;
+    act(() => setBuilderOpen(true));
+    expect(win.style.display).toBe('');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    setPos.mockClear();
     act(() => { window.dispatchEvent(new Event('resize')); });
     expect(setPos).toHaveBeenCalled();
   });

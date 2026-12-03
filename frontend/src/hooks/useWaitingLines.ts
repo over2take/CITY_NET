@@ -4,8 +4,8 @@ import { linesByRoll, type LineDone, type WaitingLine } from '../sheets/waitingL
 /** What the hook needs of a socket: to ask with an answer, and to hear. Held by a ref, read when asking. */
 type LinesSocket = {
   emit: (event: string, payload: unknown, ack?: (answer: never) => void) => void;
-  on: (event: string, fn: (...args: never[]) => void) => void;
-  off: (event: string, fn: (...args: never[]) => void) => void;
+  on: (event: string, fn: (...args: unknown[]) => void) => void;
+  off: (event: string, fn: (...args: unknown[]) => void) => void;
 } | null | undefined;
 
 /**
