@@ -13,7 +13,7 @@ import { makeTestDb } from './helpers/testDb.js';
 
 process.env.JWT_SECRET = 'test-secret';
 const require_ = createRequire(import.meta.url);
-const { trySheet, ACTS, TRY_COLOR, NO_SUCH_ITEM } = require_('../systemBuilder/trySheet');
+const { trySheet, ACTS, TRY_COLOR, NO_SUCH_ITEM, TRY_WAITING } = require_('../systemBuilder/trySheet');
 const { PICKS_KEY, INCREASES_KEY, WORKED_KEY, CONDITIONS_KEY, CONDITION_VALUES_KEY } = require_('../systemBuilder/choices');
 const { OWED_KEY } = require_('../systemBuilder/levelUp');
 const { XP_KEY } = require_('../systemBuilder/levels');
@@ -685,26 +685,38 @@ describe('ATTACK IT (8t5a), as the map\'s attack takes its rolls and a hit reach
 
   it('each roll says what kind it was and its total: a field\'s ROLL, a gear line\'s one-d20 HIT, its DAMAGE with its parts, other dice', () => {
     expect(run({ act: 'roll', fieldId: 'aim' }).made).toEqual({ kind: 'roll', total: 14 });
-    expect(run({ act: 'gear', line: 0, column: 'hit' }).made).toEqual({ kind: 'hit', total: 15 });
-    expect(run({ act: 'gear', line: 0, column: 'spray' }).made).toEqual({ kind: 'dice', total: 8 });
+    expect(run({ act: 'gear', line: 0, column: 'hit' }).made).toEqual({ kind: 'hit', total: 15, what: 'Sword' });
+    expect(run({ act: 'gear', line: 0, column: 'spray' }).made).toEqual({ kind: 'dice', total: 8, what: 'Sword' });
     const sword = run({ act: 'gear', line: 0, column: 'damage' }).made;
-    expect(sword).toEqual({ kind: 'damage', total: 7, parts: [{ value: 7, type: 'slashing' }] });
-    expect(run({ act: 'gear', line: 1, column: 'damage' }).made).toEqual({ kind: 'damage', total: 4, parts: [{ value: 4 }] });
+    expect(sword).toEqual({ kind: 'damage', total: 7, what: 'Sword', parts: [{ value: 7, type: 'slashing' }] });
+    expect(run({ act: 'gear', line: 1, column: 'damage' }).made).toEqual({ kind: 'damage', total: 4, what: 'Club', parts: [{ value: 4 }] });
     // Nothing rolled, nothing made.
     expect(run({ act: 'typed' })).not.toHaveProperty('made');
   });
 
   it('its DAMAGE on the NPC, through the resistances it was given by hand, in the table\'s words; the sheet left as it was', () => {
-    const struck = run({ act: 'strike', target: { name: 'Brute', hand: [{ kind: 'resist', type: 'slashing' }] }, parts: [{ value: 5, type: 'slashing' }, { value: 2, type: 'nope' }] });
+    const struck = run({ act: 'strike', apply: 'auto', target: { name: 'Brute', hand: [{ kind: 'resist', type: 'slashing' }] }, parts: [{ value: 5, type: 'slashing' }, { value: 2, type: 'nope' }] });
     expect(struck.ok).toBe(true);
-    expect(struck.struck).toEqual({ rolled: 7, taken: 4, words: 'BRUTE · RESISTS SLASHING: 5 → 2 · TAKES 4 OF 7' });
+    expect(struck.struck).toEqual({ rolled: 7, taken: 4, apply: 'auto', words: 'BRUTE · RESISTS SLASHING: 5 → 2 · TAKES 4 OF 7' });
     expect(struck.sheet.inventory).toBe(LINES);
     expect(struck.rolls).toEqual([]);
-    expect(run({ act: 'strike', target: {}, parts: [{ value: 3 }] }).struck).toEqual({ rolled: 3, taken: 3, words: 'THE NPC · TAKES 3' });
+    expect(run({ act: 'strike', apply: 'auto', target: {}, parts: [{ value: 3 }] }).struck).toEqual({ rolled: 3, taken: 3, apply: 'auto', words: 'THE NPC · TAKES 3' });
     expect(run({ act: 'strike', target: { name: 'Brute', hand: [{ kind: 'resist', type: 'nope' }] }, parts: [{ value: 3 }] }))
       .toEqual({ ok: false, error: 'resistance 1, type: Not one of this system\'s damage types, or all' });
     // The character's own resistances never reach the NPC.
     expect(trySheet(STRIKER, { sheet: { _resistances: [{ kind: 'resist', type: 'fire' }] }, action: { act: 'strike', target: { name: 'Brute' }, parts: [{ value: 4, type: 'fire' }] } }).struck.taken).toBe(4);
+  });
+
+  it('THE TABLE\'s APPLY DAMAGE (8t5b): CONFIRM kept waiting, OFF only said, each in the table\'s words; the draft\'s own where not sent', () => {
+    const strike = (apply, draft = STRIKER) => trySheet(draft, { sheet: {}, action: { act: 'strike', apply, target: { name: 'Brute' }, parts: [{ value: 6 }] } }).struck;
+    expect(strike('confirm')).toEqual({ rolled: 6, taken: 6, apply: 'confirm', words: `BRUTE · ${TRY_WAITING} · WOULD TAKE 6` });
+    expect(strike('off')).toEqual({ rolled: 6, taken: 6, apply: 'off', words: 'BRUTE · NOT APPLIED: APPLY DAMAGE IS OFF · WOULD TAKE 6' });
+    // Not sent, or not one of the three: the draft's, CONFIRM where it says nothing.
+    expect(strike(undefined).apply).toBe('confirm');
+    expect(strike('later').apply).toBe('confirm');
+    expect(strike(undefined, { ...STRIKER, damage: { ...STRIKER.damage, apply: 'auto' } }).apply).toBe('auto');
+    expect(strike('off', { ...STRIKER, damage: { ...STRIKER.damage, apply: 'auto' } }).apply).toBe('off');
+    expect(TRY_WAITING).toBe('WAITING: APPLY OR DISMISS');
   });
 });
 

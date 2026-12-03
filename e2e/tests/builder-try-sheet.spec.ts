@@ -12,7 +12,8 @@ import { signInAsGm, openBuilder, builderPage, gmToken, asGm } from './helpers';
 // rolled into the tray and taken off the HP, a condition ending at the end of its next turn, and the rounds counted down.
 // DYING (8t4b): down at 0 by the draft's dying rule, the sheet's DYING box on the strip, DEATH SAVE into the tray, a save due on
 // its turn, back up when healed. THE TABLE (8t4c): the GAME tab's switches, TURN EFFECTS off and BEGIN rolls nothing. ATTACK IT
-// (8t5a): the NPC given RESIST SLASHING, the sheet's Check against its DEFENSE, the Sword's DAMAGE halved and off its HP.
+// (8t5a): the NPC given RESIST SLASHING, the sheet's Check against its DEFENSE, the Sword's DAMAGE halved, waiting under APPLY
+// DAMAGE's CONFIRM (8t5b, the draft saying nothing) until APPLY takes it off its HP; OFF then only says the next.
 
 const TRYFALL = (name: string) => ({
   format: 1, name,
@@ -416,7 +417,12 @@ test('ATTACK IT on TRY IT: the NPC given a resistance, the sheet\'s roll against
   await page.getByRole('region', { name: 'The GM\'s hand' }).getByRole('button', { name: 'ADD EVERY ITEM' }).click();
   await sheet.getByRole('button', { name: 'GEAR', exact: true }).click();
   await sheet.getByRole('button', { name: /^Roll .*DAMAGE/ }).click();
-  await expect(log).toContainText(/BRUTE · RESISTS SLASHING: \d+ → \d+ · TAKES \d+ OF \d+/);
+  // APPLY DAMAGE (8t5b): the draft says nothing, so CONFIRM; the hit waits until APPLY.
+  await expect(page.getByRole('group', { name: 'Apply damage' }).getByRole('button', { name: 'CONFIRM' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(log).toContainText(/BRUTE · RESISTS SLASHING: \d+ → \d+ · WAITING: APPLY OR DISMISS · WOULD TAKE \d+ OF \d+/);
+  await expect(target.getByTestId('try-target-hp')).toHaveText('18/18');
+  await target.getByRole('group', { name: 'Waiting hit 1' }).getByRole('button', { name: 'APPLY' }).click();
+  await expect(log).toContainText(/APPLIED BY GM · BRUTE TAKES \d+ OF \d+ \(from SAMPLE CHARACTER · Sword\)/);
   await expect(target.getByTestId('try-target-hp')).toHaveText(/^1[0-7]\/18$/);
   await expect(target.getByTestId('try-attack-at')).toHaveCount(0);
 });

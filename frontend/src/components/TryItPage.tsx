@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { Definition, DownKept, systemsApi, TriedHealth, TriedMade, TriedTier } from '../sheets/systemsApi';
-import { targetOf, attackAfter, struckTarget, ATTACK_WORDS, type TryTarget, type AttackStage } from '../sheets/tryTarget';
+import type { ApplyDamage, Definition, DownKept, systemsApi, TriedHealth, TriedMade, TriedTier } from '../sheets/systemsApi';
+import { targetOf, attackAfter, afterStrike, applyWaiting, dismissWaiting, ATTACK_WORDS, type TryTarget, type AttackStage } from '../sheets/tryTarget';
 import { templateFromRender, type CustomRender, type CustomRenderSheet } from '../sheets/customTemplates';
 import { fieldsOn } from '../sheets/sheetDesigner';
 import { tierList, settableFields, triedText } from '../sheets/npcs';
@@ -159,6 +159,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const [conditions, setConditions] = useState<TryCondition[]>([]);
   // THE TABLE's switches (8t4c): the GAME tab's, all on as at a new table.
   const [table, setTable] = useState<TryTable>(TABLE_START);
+  // APPLY DAMAGE (8t5b): THE TABLE's pick, none to start, the draft's then.
+  const [applyPicked, setApplyPicked] = useState<ApplyDamage | null>(null);
   // The NPC to fight as a target, and where ATTACK IT stands (8t5a); read by a roll's answer at once, before React draws them.
   const [target, setTargetShown] = useState<TryTarget | null>(null);
   const targetNow = useRef<TryTarget | null>(null);
@@ -289,6 +291,9 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const data = shownData(played.sheet, token, healthSheet);
   const fields = sheet ? fieldsOn(sheet) : [];
   const tableSwitches = tableSwitchesOf(template?.switches);
+  // APPLY DAMAGE (8t5b): where the draft has NPCs to fight; THE TABLE's pick, or the draft's own.
+  const applyOffered = !!template?.switches?.damage && tierList(definition).length > 0;
+  const applyDamage: ApplyDamage | null = applyOffered ? applyPicked ?? template?.switches?.damage?.apply ?? 'confirm' : null;
   const tiers = tierList(definition);
   const pickedTier = tiers.some((t) => t.id === tier) ? tier : tiers[0]?.id ?? '';
   const model = health?.model ?? null;
@@ -339,6 +344,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
       setNpcError(null);
       // A new one to fight (8t5a): full HP, the resistances given the last kept; nothing waiting on the old.
       setTarget({ ...targetOf(tiers.find((t) => t.id === pickedTier)?.label ?? pickedTier, r.value), hand: targetNow.current?.hand ?? [] });
+      // Its hits kept on the old one go with it.
       setAttack(null);
     } else setNpcError(r.error);
   };
@@ -355,11 +361,12 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     setAttack(out.stage);
     if (out.line) logged('ATTACK', out.line);
     if (!out.strike) return;
-    const { struck, error } = await played.strike({ name: aimed.name, hand: aimed.hand }, out.strike);
+    const { struck, error } = await played.strike({ name: aimed.name, hand: aimed.hand }, out.strike, applyDamage ?? undefined);
     if (!struck) { logged('ATTACK', `NOT TAKEN: ${error}`); return; }
     logged('ATTACK', struck.words);
+    // As APPLY DAMAGE says (8t5b): taken off, kept waiting for APPLY or DISMISS, or only said.
     const now = targetNow.current;
-    if (now) setTarget(struckTarget(now, struck.taken));
+    if (now) setTarget(afterStrike(now, struck, { who: String(played.sheet.name ?? '').trim() || 'SAMPLE', what: out.what ?? 'DAMAGE' }));
   };
   const npcNumbers = settableFields(definition, sheet).filter((f) => f.type === 'number' && npc?.values[f.id]);
 
@@ -480,7 +487,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
         <button type="button" className="utility-btn" style={btn} onClick={reset}>RESET TO THE SAMPLE</button>
       </div>
 
-      {(rules.length > 0 || tableSwitches.length > 0) && (
+      {(rules.length > 0 || tableSwitches.length > 0 || applyOffered) && (
         <div style={{ display: 'flex', gap: 24, alignItems: 'center', flexWrap: 'wrap', padding: '6px 12px', border: '1px solid var(--dark-green)' }}>
           {rules.length > 0 && (
             <div role="group" aria-label="House rules to try" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -494,7 +501,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
             </div>
           )}
           {/* THE TABLE (8t4c): the GAME tab's switches, beside the house rules, each said in the log when switched. */}
-          {tableSwitches.length > 0 && (
+          {(tableSwitches.length > 0 || applyOffered) && (
             <div role="group" aria-label="The table" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
               <FieldName hint={HINTS['try.table']} style={{ ...small, opacity: 1 }}>THE TABLE</FieldName>
               {tableSwitches.map((s) => (
@@ -503,6 +510,18 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                   {s.label}
                 </span>
               ))}
+              {applyDamage && (
+                <span role="group" aria-label="Apply damage" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 11, letterSpacing: 1 }}>
+                  APPLY DAMAGE
+                  <span style={{ display: 'inline-flex', border: '1px solid var(--green)' }}>
+                    {(['auto', 'confirm', 'off'] as const).map((a) => (
+                      <button key={a} type="button" aria-pressed={applyDamage === a}
+                        onClick={() => { setApplyPicked(a); logged('THE TABLE', `APPLY DAMAGE ${a.toUpperCase()}`); }}
+                        style={{ ...btn, fontSize: 10, padding: '2px 7px', border: 0, background: applyDamage === a ? 'var(--green)' : 'none', color: applyDamage === a ? 'var(--black)' : 'var(--green)', cursor: 'pointer' }}>{a.toUpperCase()}</button>
+                    ))}
+                  </span>
+                </span>
+              )}
             </div>
           )}
         </div>
@@ -698,6 +717,15 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                       <span style={{ flex: 1 }} />
                       <span data-testid="try-target-hp" style={{ color: target.current > 0 ? 'var(--green)' : 'var(--danger)' }}>{target.current}/{target.max}{target.current > 0 ? '' : ' · DOWN'}</span>
                     </div>
+                    {target.waiting.map((h, i) => (
+                      <div key={i} role="group" aria-label={`Waiting hit ${i + 1}`} style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: 11, color: 'var(--warning)' }}>
+                        <span style={{ flex: 1, minWidth: 0 }}>{h.what}: {h.row}</span>
+                        <button type="button" className="utility-btn" style={{ ...btn, fontSize: 9, padding: '1px 6px' }}
+                          onClick={() => { const done = applyWaiting(target, i); if (done) { setTarget(done.target); logged('ATTACK', done.line); } }}>APPLY</button>
+                        <button type="button" className="utility-btn" style={{ ...btn, fontSize: 9, padding: '1px 6px' }}
+                          onClick={() => { const done = dismissWaiting(target, i); if (done) { setTarget(done.target); logged('ATTACK', done.line); } }}>DISMISS</button>
+                      </div>
+                    ))}
                     <ResistPicker name="Its resistances" label="RESISTS" definition={definition} rows={target.hand} disabled={!api}
                       onChange={(rows, words) => { setTarget({ ...target, hand: rows }); logged('THE GM', `${target.name.toUpperCase()} ${words}`); }} />
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>

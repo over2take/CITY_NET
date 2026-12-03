@@ -455,7 +455,7 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
   it('ATTACK IT (8t5a): the sheet\'s next roll against its DEFENSE, a HIT\'s DAMAGE through what it RESISTS and off its HP, all in the log', async () => {
     const FIGHT = {
       ...PLAYED,
-      damage: { types: { slashing: { on: true }, fire: { on: true } }, resist: { works_out: 'half' } },
+      damage: { types: { slashing: { on: true }, fire: { on: true } }, resist: { works_out: 'half' }, apply: 'auto' },
       npc: { tiers: [{ id: 'brute', label: 'BRUTE', hp: 18, defense: 30 }] },
       items: {
         types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }] }],
@@ -508,6 +508,75 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     fireEvent.click(target.getByRole('button', { name: 'ATTACK IT' }));
     fireEvent.click(screen.getByRole('button', { name: 'RESET TO THE SAMPLE' }));
     expect(target.queryByTestId('try-attack-at')).toBeNull();
+  });
+
+  it('APPLY DAMAGE (8t5b) on THE TABLE, the draft\'s to start: CONFIRM keeps the hit waiting for APPLY or DISMISS, OFF only says it', async () => {
+    const FIGHT = {
+      ...PLAYED,
+      npc: { tiers: [{ id: 'brute', label: 'BRUTE', hp: 18, defense: 1 }] },
+      items: {
+        types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }] }],
+        list: [{ id: 'axe', label: 'Axe', type: 'weapons', values: { damage: '1d6' } }],
+      },
+    } as unknown as Definition;
+    const { api } = open(FIGHT);
+    const applying = within(await screen.findByRole('group', { name: 'Apply damage' }));
+    // The draft says nothing: CONFIRM, as the game would.
+    expect(applying.getByRole('button', { name: 'CONFIRM' }).getAttribute('aria-pressed')).toBe('true');
+    const npc = within(screen.getByRole('region', { name: 'An NPC to fight' }));
+    fireEvent.click(npc.getByRole('button', { name: 'MAKE AN NPC' }));
+    const target = within(await npc.findByRole('group', { name: 'As a target' }));
+    // Check, on whichever tab of the sheet it is.
+    await character().findByRole('button', { name: 'Roll Check' });
+    const toCheck = () => {
+      for (const tab of ['CHARACTER', 'STATS', 'NOTES']) {
+        if (character().queryByRole('button', { name: 'Roll Check' })) return;
+        const b = character().queryByRole('button', { name: tab, exact: true } as never);
+        if (b) fireEvent.click(b);
+      }
+    };
+    fireEvent.click(within(screen.getByRole('region', { name: 'The GM\'s hand' })).getByRole('button', { name: 'ADD EVERY ITEM' }));
+    const log = () => screen.getByTestId('try-log').textContent;
+    const hitIt = async () => {
+      fireEvent.click(target.getByRole('button', { name: 'ATTACK IT' }));
+      toCheck();
+      fireEvent.click(await character().findByRole('button', { name: 'Roll Check' }));
+      await waitFor(() => expect(target.getByTestId('try-attack-at').textContent).toBe('HIT: ROLL ITS DAMAGE FROM THE GEAR'));
+      fireEvent.click(character().getByRole('button', { name: 'GEAR', exact: true } as never));
+      fireEvent.click(await character().findByRole('button', { name: /^Roll .*DAMAGE/ }));
+    };
+    // CONFIRM: kept, its HP as it was; APPLY takes it off.
+    await hitIt();
+    const waiting = within(await target.findByRole('group', { name: 'Waiting hit 1' }));
+    expect(waiting.getByText('Axe: WOULD TAKE 6')).toBeTruthy();
+    expect(log()).toContain('BRUTE · WAITING: APPLY OR DISMISS · WOULD TAKE 6');
+    expect(target.getByTestId('try-target-hp').textContent).toBe('18/18');
+    expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { act: 'strike', apply: 'confirm' } });
+    fireEvent.click(waiting.getByRole('button', { name: 'APPLY' }));
+    expect(target.getByTestId('try-target-hp').textContent).toBe('12/18');
+    expect(log()).toContain('APPLIED BY GM · BRUTE TAKES 6 (from SAMPLE CHARACTER · Axe)');
+    expect(target.queryByRole('group', { name: 'Waiting hit 1' })).toBeNull();
+    // Again: DISMISS lets it go.
+    await hitIt();
+    fireEvent.click(within(await target.findByRole('group', { name: 'Waiting hit 1' })).getByRole('button', { name: 'DISMISS' }));
+    expect(log()).toContain('DISMISSED BY GM · Axe on BRUTE');
+    expect(target.getByTestId('try-target-hp').textContent).toBe('12/18');
+    // OFF: only said.
+    fireEvent.click(applying.getByRole('button', { name: 'OFF' }));
+    expect(log()).toContain('APPLY DAMAGE OFF');
+    await hitIt();
+    await waitFor(() => expect(log()).toContain('BRUTE · NOT APPLIED: APPLY DAMAGE IS OFF · WOULD TAKE 6'));
+    expect(target.getByTestId('try-target-hp').textContent).toBe('12/18');
+    expect(target.queryByRole('group', { name: 'Waiting hit 1' })).toBeNull();
+    // AUTO: taken off at once.
+    fireEvent.click(applying.getByRole('button', { name: 'AUTO' }));
+    await hitIt();
+    await waitFor(() => expect(target.getByTestId('try-target-hp').textContent).toBe('6/18'));
+    // No tiers, nothing to hit: no APPLY DAMAGE.
+    cleanup();
+    open(PLAYED);
+    await character().findByRole('group', { name: 'Vitals' });
+    expect(screen.queryByRole('group', { name: 'Apply damage' })).toBeNull();
   });
 
   it('THE TABLE (8t4c): the GAME tab\'s switches the draft has, all on; each off does what it does at the table, said in the log', async () => {

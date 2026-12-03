@@ -264,6 +264,9 @@ describe('the made-up character', () => {
     let got: unknown;
     await act(async () => { got = await result.current.strike({ name: 'Brute', hand: [] }, [{ value: 7 }]); });
     expect(fake.calls.at(-1)!.action).toEqual({ act: 'strike', target: { name: 'Brute', hand: [] }, parts: [{ value: 7 }] });
+    // THE TABLE's APPLY DAMAGE with it (8t5b).
+    await act(async () => { await result.current.strike({ name: 'Brute', hand: [] }, [{ value: 7 }], 'off'); });
+    expect(fake.calls.at(-1)!.action).toMatchObject({ act: 'strike', apply: 'off' });
     expect(got).toEqual({ struck, error: null });
     await act(async () => { got = await result.current.strike({ name: '', hand: [] }, [{ value: 7 }]); });
     expect(got).toEqual({ struck: null, error: 'No such target' });

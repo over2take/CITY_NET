@@ -127,9 +127,12 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     return tried && tried.ok && tried.down ? { made: tried.down, error: null } : { made: null, error: error ?? 'NOT DONE' };
   };
 
-  /** ATTACK IT's DAMAGE (8t5a) on the NPC to fight, `target` its name and resistances by hand: what it takes, or the refusal. */
-  const strike = async (target: { name: string; hand: unknown[] }, parts: { value: number; type?: string }[]) => {
-    const { tried, error } = await send({ act: 'strike', target, parts }, gm, true);
+  /**
+   * ATTACK IT's DAMAGE (8t5a) on the NPC to fight, `target` its name and resistances by hand, under THE TABLE's APPLY DAMAGE (8t5b,
+   * the draft's where not given): what it takes, or the refusal.
+   */
+  const strike = async (target: { name: string; hand: unknown[] }, parts: { value: number; type?: string }[], apply?: string) => {
+    const { tried, error } = await send({ act: 'strike', target, parts, ...(apply ? { apply } : {}) }, gm, true);
     return tried && tried.ok && tried.struck ? { struck: tried.struck, error: null } : { struck: null, error: error ?? 'NOT DONE' };
   };
 

@@ -84,7 +84,11 @@ export interface TriedTurn {
   lines: string[];
 }
 /** A roll made on TRY IT's sheet, for ATTACK IT (8t5a): a field's ROLL, a gear line's one-d20 HIT, its DAMAGE (with its parts), other dice. */
-export interface TriedMade { kind: 'roll' | 'hit' | 'damage' | 'dice'; total: number; parts?: { value: number; type?: string }[] }
+export interface TriedMade { kind: 'roll' | 'hit' | 'damage' | 'dice'; total: number; what?: string; parts?: { value: number; type?: string }[] }
+/** APPLY DAMAGE (8t5b): AUTO taken off, CONFIRM kept waiting for APPLY or DISMISS, OFF only said. */
+export type ApplyDamage = 'auto' | 'confirm' | 'off';
+/** ATTACK IT's DAMAGE on the NPC (8t5a), under APPLY DAMAGE (8t5b): what it takes and the log's words. */
+export interface TriedStruck { rolled: number; taken: number; apply: ApplyDamage; words: string }
 /** TRY IT's character down (8t4b), as the table keeps a token's `dying` (backend systemBuilder/dying.js stateOf). */
 export interface DownKept { state: 'dying' | 'stable' | 'dead'; saves: number; fails: number; made: number; turns: number; due: boolean }
 /** What the DYING box's ask did (8t4b): the state after, the log's line, and HP a natural gives back. */
@@ -93,7 +97,7 @@ export interface TriedDown { dying: DownKept | null; line: string | null; heal: 
 export type TryRoll = { historyString: string; total: number } & Record<string, unknown>;
 /** TRY IT's sheet after an action: the sheet worked out and its rolls, a count's left and most; or a RELOAD asking which. */
 export type TriedSheet =
-  | { ok: true; sheet: Record<string, unknown>; rolls: TryRoll[]; now?: number; most?: number; hit?: TriedHit; turn?: TriedTurn; down?: TriedDown; made?: TriedMade; struck?: TriedHit }
+  | { ok: true; sheet: Record<string, unknown>; rolls: TryRoll[]; now?: number; most?: number; hit?: TriedHit; turn?: TriedTurn; down?: TriedDown; made?: TriedMade; struck?: TriedStruck }
   | { ok: false; ask: { line: number; name: string; qty: number }[] };
 
 export interface TriedTier { level: number; hp: TriedBox; defense: TriedBox; values: Record<string, TriedBox> }
