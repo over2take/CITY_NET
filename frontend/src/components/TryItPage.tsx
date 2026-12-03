@@ -334,23 +334,6 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
         </section>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <section aria-label="TRY IT log" style={box}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={small}>TRY IT LOG</span>
-              <span style={{ flex: 1 }} />
-              {log.length > 0 && <button type="button" className="utility-btn" style={{ ...btn, fontSize: 9, padding: '1px 6px' }} onClick={() => setLog([])}>CLEAR</button>}
-            </div>
-            {log.length === 0 ? <p style={{ ...why, margin: 0, fontSize: 11 }}>Health, rests and what the GM gives land here. Rolls go to the dice tray, as at the table. Never the table&apos;s log.</p> : (
-              <div data-testid="try-log" style={{ fontSize: 11, display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 220, overflowY: 'auto' }}>
-                {log.map((l, i) => (
-                  <div key={i} style={{ borderLeft: '2px solid var(--dark-green)', paddingLeft: 6 }}>
-                    <span style={{ ...small, display: 'block' }}>{l.what}</span>{l.text}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
           <section aria-label="Health" style={box}>
             <FieldName hint={HINTS['try.health']} style={small}>HEALTH{model ? ` · ${model.toUpperCase()}` : ''}</FieldName>
             {!health || !fullView ? <p style={why}>{api ? 'LOADING…' : 'No health without the server.'}</p>
@@ -379,7 +362,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
               </div>
             )}
             {restError && <p role="alert" style={{ color: 'var(--danger)', fontSize: 11, margin: 0 }}>{restError}</p>}
-            <p style={{ ...why, margin: 0, fontSize: 11 }}>On this character and its token, through the game&apos;s own rules, dice rolled. The line the game would log goes in the log above.</p>
+            <p style={{ ...why, margin: 0, fontSize: 11 }}>On this character and its token, through the game&apos;s own rules, dice rolled. The line the game would log goes in the TRY IT LOG.</p>
           </section>
 
           <section aria-label="The GM's hand" style={box}>
@@ -477,6 +460,24 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                   </div>
                 ) : <p style={{ ...why, margin: 0 }}>As GENERATE_SHEET would make it, rolled for the level.</p>}
               </>
+            )}
+          </section>
+
+          {/* At the bottom of the column (the user, 2026-12-02): it grows as things happen, and nothing above it moves while used. */}
+          <section aria-label="TRY IT log" style={box}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={small}>TRY IT LOG</span>
+              <span style={{ flex: 1 }} />
+              {log.length > 0 && <button type="button" className="utility-btn" style={{ ...btn, fontSize: 9, padding: '1px 6px' }} onClick={() => setLog([])}>CLEAR</button>}
+            </div>
+            {log.length === 0 ? <p style={{ ...why, margin: 0, fontSize: 11 }}>Health, rests and what the GM gives land here. Rolls go to the dice tray, as at the table. Never the table&apos;s log.</p> : (
+              <div data-testid="try-log" style={{ fontSize: 11, display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 220, overflowY: 'auto' }}>
+                {log.map((l, i) => (
+                  <div key={i} style={{ borderLeft: '2px solid var(--dark-green)', paddingLeft: 6 }}>
+                    <span style={{ ...small, display: 'block' }}>{l.what}</span>{l.text}
+                  </div>
+                ))}
+              </div>
             )}
           </section>
         </div>
