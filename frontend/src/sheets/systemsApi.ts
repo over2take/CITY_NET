@@ -72,12 +72,14 @@ export interface TestedRoll {
 
 /** A tier worked out for a level (tierRolls.js rollTier). */
 /** What TRY IT's sheet asks the server (backend systemBuilder/trySheet.js ACTS): `act` and what its socket would get. */
-export type TrySheetAction = { act: 'choices' | 'level' | 'item' | 'count' | 'spend' | 'improve' | 'roll' | 'gear' | 'typed' | 'give' | 'xp' } & Record<string, unknown>;
+export type TrySheetAction = { act: 'choices' | 'level' | 'item' | 'count' | 'spend' | 'improve' | 'roll' | 'gear' | 'typed' | 'give' | 'xp' | 'resistances' | 'taken' } & Record<string, unknown>;
+/** What a typed hit comes to on TRY IT's character (8t3b): as rolled, as taken, and the log's words. */
+export interface TriedHit { rolled: number; taken: number; words: string }
 /** A roll from TRY IT's sheet as the dice tray hears one (a diceRollBroadcast). */
 export type TryRoll = { historyString: string; total: number } & Record<string, unknown>;
 /** TRY IT's sheet after an action: the sheet worked out and its rolls, a count's left and most; or a RELOAD asking which. */
 export type TriedSheet =
-  | { ok: true; sheet: Record<string, unknown>; rolls: TryRoll[]; now?: number; most?: number }
+  | { ok: true; sheet: Record<string, unknown>; rolls: TryRoll[]; now?: number; most?: number; hit?: TriedHit }
   | { ok: false; ask: { line: number; name: string; qty: number }[] };
 
 export interface TriedTier { level: number; hp: TriedBox; defense: TriedBox; values: Record<string, TriedBox> }

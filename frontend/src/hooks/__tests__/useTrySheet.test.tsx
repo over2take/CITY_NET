@@ -181,6 +181,21 @@ describe('the made-up character', () => {
     expect(result.current.refused).toBe('Amount must not be zero.');
   });
 
+  it('a typed hit worked out by the try route, what it would take given back; none when refused (8t3b)', async () => {
+    vi.useFakeTimers();
+    const hit = { rolled: 8, taken: 4, words: 'SAMPLE · RESISTS FIRE: 8 → 4 · TAKES 4 OF 8' };
+    const fake = fakeApi((c) => (c.action.act === 'taken' && (c.action.parts as { value: number }[])[0].value === 0
+      ? { ok: false, error: 'No', status: 400 } : { ok: true, value: { ok: true, sheet: c.sheet, rolls: [], ...(c.action.act === 'taken' ? { hit } : {}) } }));
+    const { result } = renderHook(() => useTrySheet(fake.api, DEF));
+    await settle();
+    let got: unknown;
+    await act(async () => { got = await result.current.workOut([{ value: 8, type: 'fire' }]); });
+    expect(fake.calls.at(-1)!.action).toEqual({ act: 'taken', parts: [{ value: 8, type: 'fire' }] });
+    expect(got).toEqual(hit);
+    await act(async () => { got = await result.current.workOut([{ value: 0 }]); });
+    expect(got).toBeNull();
+  });
+
   it('RESET: the sample again, its refusal forgotten', async () => {
     vi.useFakeTimers();
     const { api } = fakeApi((c) => (c.action.act === 'choices' ? { ok: false, error: 'No', status: 400 }

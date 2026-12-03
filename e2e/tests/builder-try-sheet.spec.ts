@@ -7,7 +7,8 @@ import { signInAsGm, openBuilder, builderPage, gmToken, asGm } from './helpers';
 // rolled, then RESET TO THE SAMPLE. Its rolls (8t2b) thrown in the players' own DICE_TRAY.EXE, the draft's own dice too,
 // everything else in the TRY IT LOG. THE GM'S HAND (8t3a): GIVE XP to LEVEL UP READY and LEVEL_UP.EXE shown in front of the
 // builder, and a condition put on at a number, raised, and rolled under. The players' vitals strip on the sheet (8t3c):
-// DAMAGE and TEMP there, HEALTH's numbers following, and + CONDITION putting on what THE GM'S HAND then shows.
+// DAMAGE and TEMP there, HEALTH's numbers following, and + CONDITION putting on what THE GM'S HAND then shows. A resistance
+// by hand and typed DAMAGE (8t3b): RESIST FIRE given, 6 FIRE taken as 3.
 
 const TRYFALL = (name: string) => ({
   format: 1, name,
@@ -209,4 +210,18 @@ test('the players\' vitals strip on TRY IT\'s sheet: DAMAGE, TEMP and + CONDITIO
   const chip = page.getByRole('region', { name: 'The GM\'s hand' }).getByRole('group', { name: 'Exhausted on the character' });
   await expect(chip.getByText('ALL ROLLS ADD −2 × 1')).toBeVisible();
   await expect(page.getByTestId('try-log')).toContainText('PUT ON EXHAUSTED 1');
+
+  // THE GM'S HAND: RESIST FIRE by hand; HEALTH's DAMAGE of 6 FIRE takes 3 (the standard HALF), said in the log.
+  const resist = page.getByRole('region', { name: 'The GM\'s hand' }).getByRole('group', { name: 'Resistances' });
+  await resist.getByLabel('What kind').selectOption('resist');
+  await resist.getByLabel('To what').selectOption({ label: 'FIRE' });
+  await resist.getByRole('button', { name: 'ADD' }).click();
+  await expect(resist.getByText('RESIST FIRE')).toBeVisible();
+  const health = page.getByRole('region', { name: 'Health' });
+  await health.getByLabel('Amount').fill('6');
+  await health.getByLabel('Damage type').selectOption({ label: 'FIRE' });
+  await health.getByRole('button', { name: 'DAMAGE' }).click();
+  await expect(page.getByTestId('try-log')).toContainText('RESISTS FIRE: 6 → 3 · TAKES 3 OF 6');
+  // 3 taken: the 2 TEMP first, then 1 off 7.
+  await expect(strip.getByLabel('Current HP')).toHaveText('6');
 });

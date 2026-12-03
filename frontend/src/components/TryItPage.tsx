@@ -9,7 +9,8 @@ import {
 } from '../sheets/tryIt';
 import {
   shownData, givableItems, withLogged, withTryPutOn, withTryValue, withTryTakenOff, conditionsShown, notOnYet, goesUpBy,
-  gameConditionsOf, fromStrip, conditionChanges, pretendToken, type Logged, type TryCondition,
+  gameConditionsOf, fromStrip, conditionChanges, pretendToken, handRows, withHandRow, damageTypeChoices, handWords,
+  type Logged, type TryCondition,
 } from '../sheets/trySheet';
 import { pretendTraySocket, rollFor, type PretendTraySocket } from '../sheets/tryTray';
 import { DiceTrayWindow } from './DiceTray';
@@ -22,6 +23,7 @@ import { HeartMonitor } from './HitPoints';
 import { ModelHealthEditor, ModelHealthDescription, NoHealthNotice, type SendHealth } from './HealthModelPanels';
 import { monitorBandFor } from './healthBands';
 import { healthBody, type SheetVitals } from '../sheets/vitals';
+import { typeChoices, KIND_WORDS, type Resistance } from '../sheets/resistances';
 import type { HealthView } from '../hooks/useHealthView';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
@@ -69,24 +71,31 @@ const input: React.CSSProperties = {
 };
 const box: React.CSSProperties = { border: '1px solid var(--dark-green)', padding: 10, display: 'flex', flexDirection: 'column', gap: 8 };
 
-/** One-pool health, as the built-in HEALTH folder offers it: DAMAGE, HEAL, temp HP and the maximum. */
-function PoolPanel({ token, send }: { token: PretendToken; send: SendHealth }) {
+/**
+ * One pool's health beside the sheet (8t3b): its numbers, and DAMAGE of a type, worked out through the character's
+ * resistances; HEAL, TEMP and MAX are the sheet's own strip's. `hit` takes a typed amount (none untyped).
+ */
+function PoolPanel({ token, send, types, hit }: {
+  token: PretendToken; send: SendHealth; types: { id: string; name: string }[];
+  hit: (amount: number, type: string) => Promise<void>;
+}) {
   const [amount, setAmount] = useState(5);
-  const [max, setMaxText] = useState(String(token.max));
+  const [type, setType] = useState('');
+  const picked = types.some((t) => t.id === type) ? type : '';
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{ fontSize: '1.6rem', color: 'var(--green)', fontWeight: 'bold', textAlign: 'center' }}>
         {token.current} / {token.max}{token.temp > 0 && <span style={{ fontSize: 12, opacity: 0.7 }}> +{token.temp} TEMP</span>}
       </div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-        <input type="number" aria-label="Amount" min={1} value={amount} style={{ ...input, width: 64 }} onChange={(e) => setAmount(parseInt(e.target.value, 10) || 0)} />
-        <button type="button" className="upload-btn danger-btn" style={{ width: 'auto', margin: 0 }} onClick={() => { void send('damage', { amount }); }}>DAMAGE</button>
-        <button type="button" className="upload-btn" style={{ width: 'auto', margin: 0 }} onClick={() => { void send('heal', { amount }); }}>HEAL</button>
-      </div>
-      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-        <span style={small}>MAX</span>
-        <input type="number" aria-label="Max HP" min={0} value={max} style={{ ...input, width: 64 }} onChange={(e) => setMaxText(e.target.value)} />
-        <button type="button" className="utility-btn" style={btn} onClick={() => { void send('set_max', { hp_max: Number(max) }); }}>SET</button>
+        <input type="number" className="in-place-number" aria-label="Amount" min={1} value={amount} style={{ ...input, width: 56 }} onChange={(e) => setAmount(parseInt(e.target.value, 10) || 0)} />
+        {types.length > 1 && (
+          <select aria-label="Damage type" value={picked} style={input} onChange={(e) => setType(e.target.value)}>
+            {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        )}
+        <button type="button" className="upload-btn danger-btn" style={{ width: 'auto', margin: 0 }}
+          onClick={() => { void (picked ? hit(amount, picked) : send('damage', { amount })); }}>DAMAGE</button>
       </div>
     </div>
   );
@@ -280,6 +289,26 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const step = (s: { id: string; value?: number }, by: number) => changeConditions(withTryValue(definition, conditions, s.id, (s.value ?? 0) + by), 'THE GM');
   const takeOff = (s: { id: string }) => changeConditions(withTryTakenOff(conditions, s.id), 'THE GM');
 
+  // Typed DAMAGE (8t3b): worked out through every resistance the character has, the line said, then the health taken.
+  const damageTypes = damageTypeChoices(definition);
+  const typedHit = async (amount: number, type: string) => {
+    const hit = await played.workOut([{ value: amount, type }]);
+    if (!hit) return;
+    logged('HEALTH', hit.words);
+    if (hit.taken > 0) await send('damage', { amount: hit.taken });
+  };
+
+  // THE GM'S HAND's resistances by hand (8t3b), kept on the character's sheet as the HEALTH window keeps the GM's.
+  const hand = handRows(played.sheet);
+  const resistTypes = typeChoices(definition).filter((t) => !t.off);
+  const [resistKind, setResistKind] = useState<Resistance['kind']>('resist');
+  const [resistType, setResistType] = useState('');
+  const resistPicked = resistTypes.find((t) => t.id === resistType && !hand.some((r) => r.type === t.id))?.id
+    ?? resistTypes.find((t) => !hand.some((r) => r.type === t.id))?.id ?? null;
+  const setHand = async (rows: Resistance[], words: string) => {
+    if (await played.gmDoes({ act: 'resistances', rows })) logged('THE GM', words);
+  };
+
   const rests = restsOf(definition);
   const pickedRest = rests.some((r) => r.id === restPick) ? restPick : rests[0]?.id ?? '';
   /** One of the draft's rests on the character and its token, rolled; the game's line into the log. A REST's pick, or the strip's (8t3c). */
@@ -371,7 +400,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
             {!health || !fullView ? <p style={why}>{api ? 'LOADING…' : 'No health without the server.'}</p>
               : model === 'none' ? <NoHealthNotice editing />
                 : model === 'pool'
-                  ? <PoolPanel token={token} send={send} />
+                  ? <PoolPanel token={token} send={send} types={damageTypes} hit={typedHit} />
                   : <ModelHealthEditor view={fullView} target={location} send={send} gm />}
             {healthError && model === 'pool' && <p role="alert" style={{ color: 'var(--danger)', fontSize: 11, margin: 0 }}>{healthError}</p>}
             {health && othersView && model !== 'none' && (
@@ -402,7 +431,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
             {upBy === 'xp' && (
               <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                 <span style={small}>GIVE XP</span>
-                <input type="number" aria-label="XP to give" value={xpText} style={{ ...input, width: 72 }} onChange={(e) => setXpText(e.target.value)} />
+                <input type="number" className="in-place-number" aria-label="XP to give" value={xpText} style={{ ...input, width: 72 }} onChange={(e) => setXpText(e.target.value)} />
                 <button type="button" className="utility-btn" style={btn} disabled={!api} onClick={() => { void giveXp(); }}>GIVE XP</button>
               </div>
             )}
@@ -423,7 +452,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                     {picked.number && (
                       <>
                         <span style={small}>AT</span>
-                        <input type="number" aria-label="Put on at" min={1} max={picked.number.most} placeholder={String(picked.number.start ?? 1)} value={putAt}
+                        <input type="number" className="in-place-number" aria-label="Put on at" min={1} max={picked.number.most} placeholder={String(picked.number.start ?? 1)} value={putAt}
                           style={{ ...input, width: 52 }} onChange={(e) => setPutAt(e.target.value)} />
                       </>
                     )}
@@ -445,6 +474,30 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                       <button type="button" className="utility-btn" aria-label={`Take off ${s.name}`} style={{ ...btn, fontSize: 9, padding: '1px 6px' }} onClick={() => takeOff(s)}>TAKE OFF</button>
                     </div>
                     {s.words.length > 0 && <span style={{ fontSize: 10, opacity: 0.85 }}>{s.words.join(' · ')}{s.reminder ? ' (a reminder: not on the sheet\'s numbers)' : ''}</span>}
+                  </div>
+                ))}
+              </div>
+            )}
+            {resistTypes.length > 1 && (
+              <div role="group" aria-label="Resistances" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={small}>RESISTANCE</span>
+                  <select aria-label="What kind" value={resistKind} style={input} onChange={(e) => setResistKind(e.target.value as Resistance['kind'])}>
+                    {(['resist', 'immune', 'vulnerable'] as const).map((k) => <option key={k} value={k}>{KIND_WORDS[k]}</option>)}
+                  </select>
+                  {resistPicked !== null && (
+                    <select aria-label="To what" value={resistPicked} style={input} onChange={(e) => setResistType(e.target.value)}>
+                      {resistTypes.filter((t) => !hand.some((r) => r.type === t.id)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    </select>
+                  )}
+                  <button type="button" className="utility-btn" style={btn} disabled={!api || resistPicked === null}
+                    onClick={() => { if (resistPicked !== null) { const row = { kind: resistKind, type: resistPicked }; void setHand(withHandRow(hand, row), `ADDED ${handWords(definition, row)}`); } }}>ADD</button>
+                </div>
+                {hand.map((r) => (
+                  <div key={r.type} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 11, color: r.kind === 'vulnerable' ? 'var(--danger)' : 'var(--cyan)' }}>
+                    <span>{handWords(definition, r)}</span>
+                    <button type="button" className="utility-btn" aria-label={`Take off ${handWords(definition, r)}`} style={{ ...btn, fontSize: 9, padding: '1px 6px' }}
+                      onClick={() => { void setHand(hand.filter((x) => x.type !== r.type), `TOOK OFF ${handWords(definition, r)}`); }}>TAKE OFF</button>
                   </div>
                 ))}
               </div>
@@ -471,7 +524,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                     {tiers.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
                   </select>
                   <FieldName hint={HINTS['try.level']} style={small}>LEVEL</FieldName>
-                  <input type="number" aria-label="NPC level" min={0} max={99} value={level} style={{ ...input, width: 56 }}
+                  <input type="number" className="in-place-number" aria-label="NPC level" min={0} max={99} value={level} style={{ ...input, width: 56 }}
                     onChange={(e) => { if (e.target.value.trim() !== '') setLevel(Math.max(0, Math.min(99, Math.round(Number(e.target.value) || 0)))); }} />
                   <button type="button" className="utility-btn" style={{ ...btn, background: 'var(--green)', color: 'var(--black)' }} disabled={!api} onClick={makeNpc}>
                     {npc ? 'ROLL AGAIN' : 'MAKE AN NPC'}

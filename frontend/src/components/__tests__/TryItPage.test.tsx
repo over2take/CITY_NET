@@ -31,6 +31,7 @@ import { TryItPage, TRY_IT_DELAY_MS } from '../TryItPage';
 import type { Definition, systemsApi } from '../../sheets/systemsApi';
 import { tierList } from '../../sheets/npcs';
 import { HINTS } from '../../sheets/builderHelp';
+import { STANDARD as DAMAGE_TYPES } from '../../sheets/damageTypes';
 
 /**
  * The builder's TRY IT page (4c3). Approved mockup builder-try-it (2026-10-08): a throwaway
@@ -417,19 +418,57 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
 });
 
 describe('health on a pretend token', () => {
-  it('one pool: DAMAGE takes temp HP first, HEAL, and the maximum as the game sets it', async () => {
+  it('one pool: DAMAGE here; HEAL and the maximum on the sheet\'s strip, the game setting it, HEALTH following (8t3b)', async () => {
     open();
     const amount = await health().findByLabelText('Amount');
     fireEvent.change(amount, { target: { value: '4' } });
     await userEvent.click(health().getByRole('button', { name: 'DAMAGE' }));
     await waitFor(() => expect(health().getByText('6 / 10')).toBeTruthy());
-    await userEvent.click(health().getByRole('button', { name: 'HEAL' }));
+    // No HEAL or MAX here any more: the strip's.
+    expect(health().queryByRole('button', { name: 'HEAL' })).toBeNull();
+    expect(health().queryByLabelText('Max HP')).toBeNull();
+    const strip = await character().findByRole('group', { name: 'Vitals' });
+    fireEvent.change(within(strip).getByRole('spinbutton', { name: 'Amount of HP' }), { target: { value: '4' } });
+    await userEvent.click(within(strip).getByRole('button', { name: 'HEAL' }));
     await waitFor(() => expect(health().getByText('10 / 10')).toBeTruthy());
-    fireEvent.change(health().getByLabelText('Max HP'), { target: { value: '7' } });
-    await userEvent.click(health().getByRole('button', { name: 'SET' }));
+    await userEvent.click(within(strip).getByRole('button', { name: 'Max HP' }));
+    const max = within(strip).getByRole('spinbutton', { name: 'Max HP' });
+    fireEvent.change(max, { target: { value: '7' } });
+    fireEvent.keyDown(max, { key: 'Enter' });
     await waitFor(() => expect(health().getByText('7 / 7')).toBeTruthy());
     expect(screen.getByTestId('try-log').textContent).toContain('DAMAGE 4 → 6/10');
     expect(screen.getByTestId('try-log').lastElementChild!.textContent).toBe('HEALTHMAX → 7');
+  });
+
+  it('DAMAGE of a type, worked out through the character\'s resistances; none of a type, the panel as before (8t3b)', async () => {
+    const { api } = open({ ...H, damage: { types: { fire: { on: true } }, resist: { works_out: 'half' } } });
+    // THE GM'S HAND gives RESIST FIRE by hand.
+    const resist = within(screen.getByRole('group', { name: 'Resistances' }));
+    fireEvent.change(resist.getByLabelText('What kind'), { target: { value: 'resist' } });
+    fireEvent.change(resist.getByLabelText('To what'), { target: { value: 'fire' } });
+    fireEvent.click(resist.getByRole('button', { name: 'ADD' }));
+    await waitFor(() => expect(resist.getByText('RESIST FIRE')).toBeTruthy());
+    expect(screen.getByTestId('try-log').textContent).toContain('ADDED RESIST FIRE');
+    // 8 FIRE: 4 taken.
+    fireEvent.change(await health().findByLabelText('Amount'), { target: { value: '8' } });
+    fireEvent.change(health().getByLabelText('Damage type'), { target: { value: 'fire' } });
+    await userEvent.click(health().getByRole('button', { name: 'DAMAGE' }));
+    await waitFor(() => expect(health().getByText('6 / 10')).toBeTruthy());
+    expect(screen.getByTestId('try-log').textContent).toContain('SAMPLE CHARACTER · RESISTS FIRE: 8 → 4 · TAKES 4 OF 8');
+    expect(api!.trySheet.mock.calls.some((c) => (c[1] as { action: { act: string } }).action.act === 'taken')).toBe(true);
+    // Taken off: the type comes back to pick, and 8 FIRE is 8.
+    fireEvent.click(resist.getByRole('button', { name: 'Take off RESIST FIRE' }));
+    await waitFor(() => expect(resist.queryByText('RESIST FIRE')).toBeNull());
+    expect(screen.getByTestId('try-log').textContent).toContain('TOOK OFF RESIST FIRE');
+    await userEvent.click(health().getByRole('button', { name: 'DAMAGE' }));
+    await waitFor(() => expect(health().getByText('0 / 10')).toBeTruthy());
+  });
+
+  it('every damage type turned off in the draft: no TYPE to pick, no resistances to give', async () => {
+    open({ ...H, damage: { types: Object.fromEntries(DAMAGE_TYPES.map((t) => [t.id, { on: false }])) } });
+    expect(await health().findByLabelText('Amount')).toBeTruthy();
+    expect(health().queryByLabelText('Damage type')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Resistances' })).toBeNull();
   });
 
   it('says why the server refused', async () => {

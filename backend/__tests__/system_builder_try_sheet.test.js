@@ -253,7 +253,7 @@ describe('the rest of the sheet', () => {
   });
 
   it('nothing but the sheet\'s own actions', () => {
-    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp']);
+    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken']);
     for (const action of [null, 'level', { kind: 'up' }, { act: 'rest' }, { act: 'toString' }]) {
       expect(trySheet(IMPROVED, { sheet: {}, action }), JSON.stringify(action)).toEqual({ ok: false, error: 'Not something the sheet does' });
     }
@@ -432,6 +432,55 @@ describe('THE GM\'S HAND\'s XP and conditions (8t3a)', () => {
     expect(trySheet(CONDITIONED, { sheet: {}, action: { act: 'xp', amount: 0 } })).toEqual({ ok: false, error: 'Amount must not be zero.' });
     expect(trySheet(CONDITIONED, { sheet: {}, action: { act: 'xp', amount: 1.5 } })).toEqual({ ok: false, error: 'Experience is whole points.' });
     expect(trySheet({ format: 1, name: 'Flat' }, { sheet: {}, action: { act: 'xp', amount: 5 } })).toEqual({ ok: false, error: 'This system does not track experience.' });
+  });
+});
+
+describe('resistances by hand and a typed hit (8t3b)', () => {
+  const BURN = {
+    format: 1, name: 'Burn', core: { health: { model: 'pool' } },
+    damage: { types: { fire: { on: true }, slashing: { on: true }, cold: { on: true } }, resist: { works_out: 'half' }, vulnerable: { works_out: 'double' } },
+    conditions: { scorched: { name: 'Scorched', short: 'SCR', resistances: [{ kind: 'vulnerable', type: 'slashing' }] } },
+    choices: [{ id: 'feats', one: 'Feat', many: 'Feats', picks: 'any', options: [{ id: 'icy', label: 'Icy', features: [{ id: 'cold_skin', label: 'Cold Skin', resistances: [{ kind: 'immune', type: 'cold' }] }] }] }],
+  };
+
+  it('THE GM\'S HAND\'s rows kept on the sheet as the GM\'s, checked as the HEALTH window checks them; none, and the list goes', () => {
+    const set = trySheet(BURN, { sheet: { name: 'Kes' }, action: { act: 'resistances', rows: [{ kind: 'resist', type: 'fire' }] } });
+    expect(set.ok).toBe(true);
+    expect(set.sheet._resistances).toStrictEqual([{ kind: 'resist', type: 'fire' }]);
+    expect(trySheet(BURN, { sheet: {}, action: { act: 'resistances', rows: [{ kind: 'resist', type: 'nope' }] } }))
+      .toEqual({ ok: false, error: 'resistance 1, type: Not one of this system\'s damage types, or all' });
+    const cleared = trySheet(BURN, { sheet: set.sheet, action: { act: 'resistances', rows: [] } });
+    expect(cleared.ok).toBe(true);
+    expect('_resistances' in cleared.sheet).toBe(false);
+  });
+
+  it('a hit worked out through every source: by hand, a condition on, a feature picked; the sheet left as it was', () => {
+    const sheet = { name: 'Kes', _resistances: [{ kind: 'resist', type: 'fire' }], _choices: { feats: [{ option: 'icy' }] } };
+    const done = trySheet(BURN, {
+      sheet, conditions: [{ id: 'scorched' }],
+      action: { act: 'taken', parts: [{ value: 9, type: 'fire' }, { value: 4, type: 'slashing' }, { value: 6, type: 'cold' }] },
+    }, { rng: () => 0.5 });
+    expect(done.ok).toBe(true);
+    expect(done.hit).toEqual({ rolled: 19, taken: 12, words: 'KES · RESISTS FIRE: 9 → 4 · VULNERABLE TO SLASHING: 4 → 8 · IMMUNE TO COLD: 6 → 0 · TAKES 12 OF 19' });
+    expect(done.sheet._resistances).toEqual(sheet._resistances);
+    expect(done.rolls).toEqual([]);
+  });
+
+  it('a part with no type, or one the draft hasn\'t, taken as rolled; WORK IT OUT off, every part as rolled', () => {
+    expect(trySheet(BURN, { sheet: {}, action: { act: 'taken', parts: [{ value: 5 }, { value: 3, type: 'acid' }] } }).hit)
+      .toEqual({ rolled: 8, taken: 8, words: 'SAMPLE · TAKES 8' });
+    const off = { ...BURN, damage: { ...BURN.damage, work_out: false } };
+    expect(trySheet(off, { sheet: { _resistances: [{ kind: 'resist', type: 'fire' }] }, action: { act: 'taken', parts: [{ value: 9, type: 'fire' }] } }).hit)
+      .toEqual({ rolled: 9, taken: 9, words: 'SAMPLE · RESISTS FIRE (TAKEN AS ROLLED) · TAKES 9' });
+    // A type the draft renamed, in its own name.
+    const flame = { ...BURN, damage: { ...BURN.damage, types: { fire: { on: true, name: 'Flame' } } } };
+    expect(trySheet(flame, { sheet: { _resistances: [{ kind: 'resist', type: 'fire' }] }, action: { act: 'taken', parts: [{ value: 9, type: 'fire' }] } }).hit.words)
+      .toBe('SAMPLE · RESISTS FLAME: 9 → 4 · TAKES 4 OF 9');
+    // At most ten parts read.
+    const many = Array.from({ length: 12 }, () => ({ value: 1 }));
+    expect(trySheet(BURN, { sheet: {}, action: { act: 'taken', parts: many } }).hit.rolled).toBe(10);
+    // Any other action answers no hit.
+    expect(trySheet(BURN, { sheet: {}, action: { act: 'typed' } }).hit).toBeUndefined();
   });
 });
 

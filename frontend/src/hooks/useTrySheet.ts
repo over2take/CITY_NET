@@ -96,5 +96,11 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
   /** What THE GM'S HAND does (GIVE XP, GIVE A LEVEL), always as the GM, whichever way the switch is; whether it went. */
   const gmDoes = async (action: TrySheetAction) => (await send(action, true)).error === null;
 
-  return { sheet, type, reset, refused, actions, give, gmDoes };
+  /** What a typed hit would take through the character's resistances (8t3b); none when the server says no. */
+  const workOut = async (parts: { value: number; type?: string }[]) => {
+    const { tried } = await send({ act: 'taken', parts });
+    return tried && tried.ok ? tried.hit ?? null : null;
+  };
+
+  return { sheet, type, reset, refused, actions, give, gmDoes, workOut };
 }

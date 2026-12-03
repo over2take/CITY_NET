@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   rollAction, gearAction, countAction, sheetAction, giveAction, givableItems, countAnswerOf, withLogged, shownData, MOST_LOGGED,
   withTryPutOn, withTryValue, withTryTakenOff, conditionsShown, notOnYet, goesUpBy, gameConditionsOf, fromStrip, conditionChanges, pretendToken,
+  handRows, withHandRow, damageTypeChoices, handWords,
 } from '../trySheet';
 import type { Definition } from '../systemsApi';
 import type { SheetTemplate } from '../types';
@@ -130,6 +131,33 @@ describe('the sheet\'s own strip on TRY IT (8t3c)', () => {
     // No field linked, or nothing in it: none, and the strip shows the token's own 10.
     expect(pretendToken({ current: 7, max: 10, temp: 0 }, [], { sections: [] } as unknown as SheetTemplate, {}).melee_ac).toBeNull();
     expect(pretendToken({ current: 7, max: 10, temp: 0 }, [], template, { ac: 'x' }).melee_ac).toBeNull();
+  });
+});
+
+describe('resistances by hand and typed DAMAGE (8t3b)', () => {
+  const BURN: Definition = { format: 1, name: 'Burn', damage: { types: { fire: { on: true }, cold: { on: false } } } };
+
+  it('the rows on the sheet, as kept; one added once a type, none past ten', () => {
+    expect(handRows({ _resistances: [{ kind: 'resist', type: 'fire' }, { kind: 'bad', type: 'x' }] })).toEqual([{ kind: 'resist', type: 'fire' }]);
+    expect(handRows({})).toEqual([]);
+    const rows = withHandRow([], { kind: 'immune', type: 'fire' });
+    expect(rows).toEqual([{ kind: 'immune', type: 'fire' }]);
+    expect(withHandRow(rows, { kind: 'resist', type: 'fire' })).toBe(rows);
+    const ten = Array.from({ length: 10 }, (_, i) => ({ kind: 'resist' as const, type: `t${i}` }));
+    expect(withHandRow(ten, { kind: 'resist', type: 'new' })).toBe(ten);
+  });
+
+  it('DAMAGE\'s types: NO TYPE, then the draft\'s that are on; ALL never a hit\'s', () => {
+    const types = damageTypeChoices(BURN);
+    expect(types[0]).toEqual({ id: '', name: 'NO TYPE' });
+    expect(types.map((t) => t.id)).toContain('fire');
+    expect(types.map((t) => t.id)).not.toContain('cold');
+    expect(types.map((t) => t.id)).not.toContain('all');
+  });
+
+  it('a row in words', () => {
+    expect(handWords(BURN, { kind: 'resist', type: 'fire' })).toBe('RESIST FIRE');
+    expect(handWords(BURN, { kind: 'immune', type: 'all' })).toBe('IMMUNE TO ALL');
   });
 });
 
