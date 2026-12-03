@@ -12,6 +12,7 @@ import type { SheetToken, SheetTemplate } from './types';
 import { advancesBy } from './levels';
 import type { CountAnswer, CountKind } from './gearTypes';
 import type { PretendToken } from './tryIt';
+import { switchRules, APPLY_CONDITION_MODIFIERS, CONDITION_TURN_EFFECTS, SHOW_ENCUMBRANCE, PLAYERS_CHANGE_GEAR, type TableSwitches } from './tableSwitches';
 
 /** A stat's ROLL, with the luck set aside and the roll and changes picked, as the socket's requestSheetRoll gets it. */
 export const rollAction = (fieldId: string, luck?: number, pick?: RollPick): TrySheetAction => ({
@@ -177,6 +178,30 @@ export const pretendToken = (token: PretendToken, on: TryCondition[], template: 
     id: -1, name: String(data.name ?? ''), shape: 'rhombus', owner: '', hp_current: token.current, hp_max: token.max, hp_temp: token.temp,
     conditions: JSON.stringify(on), injuries: null, melee_ac: numberOf('token_ac'), ranged_ac: numberOf('token_ac_ranged'), dying: down ? JSON.stringify(down) : null,
   };
+};
+
+/** THE TABLE's switches on TRY IT (8t4c; approved mockup try-it-catch-up): which of the GAME tab's, each kept here. */
+export type TryTableKey = 'modifiers' | 'turnEffects' | 'encumbrance' | 'gear';
+export type TryTable = Record<TryTableKey, boolean>;
+/** All on, as at a new table. */
+export const TABLE_START: TryTable = { modifiers: true, turnEffects: true, encumbrance: true, gear: true };
+
+/**
+ * THE TABLE's switches for a draft (8t4c), in the mockup's order and words, each offered only where the draft has something for
+ * it to switch, as the GAME tab offers them (sheets/tableSwitches.ts switchRules), with its words for what it does.
+ */
+export const tableSwitchesOf = (has: TableSwitches | null | undefined): { key: TryTableKey; label: string; title: string }[] => {
+  const rules = switchRules(has);
+  const of = (setting: string, key: TryTableKey, label: string) => {
+    const r = rules.find((x) => x.settingKey === setting);
+    return r ? [{ key, label, title: r.title }] : [];
+  };
+  return [
+    ...of(APPLY_CONDITION_MODIFIERS, 'modifiers', 'CONDITION MODIFIERS'),
+    ...of(CONDITION_TURN_EFFECTS, 'turnEffects', 'TURN EFFECTS'),
+    ...of(SHOW_ENCUMBRANCE, 'encumbrance', 'SHOW ENCUMBRANCE'),
+    ...of(PLAYERS_CHANGE_GEAR, 'gear', 'PLAYERS CHANGE GEAR'),
+  ];
 };
 
 /** The resistances THE GM'S HAND gave TRY IT's character (8t3b), as the sheet keeps them. */

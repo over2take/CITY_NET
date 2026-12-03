@@ -434,10 +434,11 @@ module.exports = (db, io = null) => {
    * Changes nothing, logs nothing.
    */
   router.post('/try-sheet', gm, (req, res) => {
-    const { definition, sheet, action, gm: asGm, recoveryOpen, conditions } = req.body || {};
+    const { definition, sheet, action, gm: asGm, recoveryOpen, conditions, conditionModifiers } = req.body || {};
     const checked = checkDefinition(definition);
     if (checked.fatal) return res.status(400).json({ error: checked.fatal });
-    const tried = trySheet(definition, { sheet, action, gm: asGm === true, recoveryOpen: recoveryOpen !== false, conditions });
+    // THE TABLE's CONDITION MODIFIERS (8t4c): on unless said off.
+    const tried = trySheet(definition, { sheet, action, gm: asGm === true, recoveryOpen: recoveryOpen !== false, conditions, modifiers: conditionModifiers !== false });
     if (tried.ask) return res.json(tried);
     if (!tried.ok) return res.status(400).json({ error: tried.error });
     res.json(tried);

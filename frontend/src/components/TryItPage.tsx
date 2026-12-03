@@ -11,6 +11,7 @@ import {
   shownData, givableItems, withLogged, withTryPutOn, withTryValue, withTryTakenOff, conditionsShown, notOnYet, goesUpBy,
   gameConditionsOf, fromStrip, conditionChanges, pretendToken, handRows, withHandRow, damageTypeChoices, handWords,
   tryConditionsOf, turnsAfter, turnsWords, MOMENT_WORDS, type TryTurns, type TurnMoment,
+  tableSwitchesOf, TABLE_START, type TryTable,
   type Logged, type TryCondition,
 } from '../sheets/trySheet';
 import { pretendTraySocket, rollFor, type PretendTraySocket } from '../sheets/tryTray';
@@ -120,9 +121,12 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   // The conditions on the character (8t3a): THE GM'S HAND puts them on at a number, − and + change it; its rolls, rests and
   // sheet go by them.
   const [conditions, setConditions] = useState<TryCondition[]>([]);
+  // THE TABLE's switches (8t4c): the GAME tab's, all on as at a new table.
+  const [table, setTable] = useState<TryTable>(TABLE_START);
   const played = useTrySheet(api, definition, {
     gm: asGm,
     conditions,
+    conditionModifiers: table.modifiers,
     // Heard by the tray and thrown, in the words the one trying it would be sent.
     onRolled: (rolled) => { for (const r of rolled) traySocket.hear(rollFor(r, asGm)); },
   });
@@ -239,6 +243,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const template = useMemo(() => (render ? templateFromRender({ ...render, id: 'sys_0000000000000000' } as unknown as CustomRender) : null), [render]);
   const data = shownData(played.sheet, token, healthSheet);
   const fields = sheet ? fieldsOn(sheet) : [];
+  const tableSwitches = tableSwitchesOf(template?.switches);
   const tiers = tierList(definition);
   const pickedTier = tiers.some((t) => t.id === tier) ? tier : tiers[0]?.id ?? '';
   const model = health?.model ?? null;
@@ -373,7 +378,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
    * the tray; the button and what ended or went down to the log, under where the fight stands; the HP it changed onto the token.
    */
   const takeTurn = async (moment: TurnMoment) => {
-    const { made, error } = await played.turn(moment, token, true, downNow.current);
+    const { made, error } = await played.turn(moment, token, table.turnEffects, downNow.current);
     if (!made) { setTurnError(error); return; }
     setTurnError(null);
     // Down by a burn, hurt while down, a death save come due (8t4b).
@@ -410,15 +415,31 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
         <button type="button" className="utility-btn" style={btn} onClick={reset}>RESET TO THE SAMPLE</button>
       </div>
 
-      {rules.length > 0 && (
-        <div role="group" aria-label="House rules to try" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', padding: '6px 12px', border: '1px solid var(--dark-green)' }}>
-          <FieldName hint={HINTS['try.rules']} style={{ ...small, opacity: 1 }}>RULES</FieldName>
-          {rules.map((r) => (
-            <span key={r.id} style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 11, letterSpacing: 1 }}>
-              <ToggleSwitch on={onKey.split(',').includes(r.id)} name={`${(r.name.trim() || r.id).toUpperCase()} on`} onChange={(v) => setSwitched((s) => ({ ...s, [r.id]: v }))} />
-              {(r.name.trim() || r.id).toUpperCase()}
-            </span>
-          ))}
+      {(rules.length > 0 || tableSwitches.length > 0) && (
+        <div style={{ display: 'flex', gap: 24, alignItems: 'center', flexWrap: 'wrap', padding: '6px 12px', border: '1px solid var(--dark-green)' }}>
+          {rules.length > 0 && (
+            <div role="group" aria-label="House rules to try" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+              <FieldName hint={HINTS['try.rules']} style={{ ...small, opacity: 1 }}>RULES</FieldName>
+              {rules.map((r) => (
+                <span key={r.id} style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 11, letterSpacing: 1 }}>
+                  <ToggleSwitch on={onKey.split(',').includes(r.id)} name={`${(r.name.trim() || r.id).toUpperCase()} on`} onChange={(v) => setSwitched((s) => ({ ...s, [r.id]: v }))} />
+                  {(r.name.trim() || r.id).toUpperCase()}
+                </span>
+              ))}
+            </div>
+          )}
+          {/* THE TABLE (8t4c): the GAME tab's switches, beside the house rules, each said in the log when switched. */}
+          {tableSwitches.length > 0 && (
+            <div role="group" aria-label="The table" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+              <FieldName hint={HINTS['try.table']} style={{ ...small, opacity: 1 }}>THE TABLE</FieldName>
+              {tableSwitches.map((s) => (
+                <span key={s.key} title={s.title} style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 11, letterSpacing: 1 }}>
+                  <ToggleSwitch on={table[s.key]} name={`${s.label} on`} onChange={(v) => { setTable((t) => ({ ...t, [s.key]: v })); logged('THE TABLE', `${s.label} ${v ? 'ON' : 'OFF'}`); }} />
+                  {s.label}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -434,6 +455,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                 onFieldsChange={(changed) => played.type({ ...played.sheet, ...changed })}
                 gm={asGm}
                 vitals={vitals}
+                carryingShown={table.encumbrance}
+                playersChangeGear={table.gear}
                 onRestTake={(restId) => { void callRest(restId); }}
                 choicesRefused={played.refused}
                 onLevelUp={() => setLevelUpAt({ x: 120, y: 80 })}

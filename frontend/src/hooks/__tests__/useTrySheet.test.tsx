@@ -233,6 +233,21 @@ describe('the made-up character', () => {
     expect(fake.calls.at(-1)!.action).toMatchObject({ act: 'turn', dying: st });
   });
 
+  it('THE TABLE\'s CONDITION MODIFIERS (8t4c): sent with every ask, on to start; switched, the sheet worked out again', async () => {
+    vi.useFakeTimers();
+    const fake = fakeApi((c) => ({ ok: true, value: { ok: true, sheet: c.sheet, rolls: [] } }));
+    const { result, rerender } = renderHook(({ on }) => useTrySheet(fake.api, DEF, { conditionModifiers: on }), { initialProps: { on: true } });
+    await settle();
+    expect(fake.calls.at(-1)).toMatchObject({ action: { act: 'typed' }, conditionModifiers: true });
+    const asked = fake.calls.length;
+    rerender({ on: false });
+    await act(async () => { await vi.advanceTimersByTimeAsync(TYPED_DELAY_MS); });
+    expect(fake.calls.length).toBe(asked + 1);
+    expect(fake.calls.at(-1)).toMatchObject({ action: { act: 'typed' }, conditionModifiers: false });
+    await act(async () => { await result.current.gmDoes({ act: 'xp', amount: 5 }); });
+    expect(fake.calls.at(-1)).toMatchObject({ conditionModifiers: false });
+  });
+
   it('RESET: the sample again, its refusal forgotten', async () => {
     vi.useFakeTimers();
     const { api } = fakeApi((c) => (c.action.act === 'choices' ? { ok: false, error: 'No', status: 400 }

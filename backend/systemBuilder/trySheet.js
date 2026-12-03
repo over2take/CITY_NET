@@ -96,16 +96,18 @@ const withConditionsOn = (sheet, on) => ({
  * 'dying' { kind, dying, ... }, the character down (tryDying.js): its health just changed, DEATH SAVE or A TURN GOES BY,
  * answered as `down`, 8t4b); `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
  * recovery dice; `conditions` the character's, [{ id, value? }], which its rolls are made under and, sent, are written onto
- * its sheet as the table writes them (8t3a). Answers { ok: true, sheet, rolls } (a count also
+ * its sheet as the table writes them (8t3a), unless `modifiers` is off: THE TABLE's CONDITION MODIFIERS (8t4c), as the table's
+ * APPLY CONDITION MODIFIERS '0' keeps every condition a reminder (sheets/conditionsOnSheet.js), its rolls still made under them.
+ * Answers { ok: true, sheet, rolls } (a count also
  * { now, most }), { ok: false, ask } when a RELOAD has several lines to fill from, or { ok: false, error } in the words
  * the table would say.
  */
-const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, conditions } = {}, { rng = cryptoRng, now = Date.now() } = {}) => {
+const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, conditions, modifiers = true } = {}, { rng = cryptoRng, now = Date.now() } = {}) => {
   if (!isPlainObject(action) || !ACTS.includes(action.act)) return { ok: false, error: 'Not something the sheet does' };
   const definition = withImprovements(draft);
   const { recompute } = metaOf(definition);
   const on = conditionsOn(definition, conditions);
-  const data = Array.isArray(conditions) ? withConditionsOn({ ...(isPlainObject(sheet) ? sheet : {}) }, on) : { ...(isPlainObject(sheet) ? sheet : {}) };
+  const data = Array.isArray(conditions) ? withConditionsOn({ ...(isPlainObject(sheet) ? sheet : {}) }, modifiers ? on : []) : { ...(isPlainObject(sheet) ? sheet : {}) };
   recompute(data);
   const who = (typeof data.name === 'string' && data.name.trim()) || 'Sample';
   const rolls = [];
@@ -187,7 +189,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
       rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, results, modifiers: [], color: TRY_COLOR, total: r.value, historyString: r.line, board: boardOf(r.board) }));
     }
     turned = { token: made.token, conditions: made.list, dying: made.dying, lines: made.lines };
-    done = { ok: true, data: withConditionsOn(data, conditionsOn(definition, made.list)) };
+    done = { ok: true, data: withConditionsOn(data, modifiers ? conditionsOn(definition, made.list) : []) };
   } else if (action.act === 'dying') {
     // The character down (8t4b): what the DYING box asks, as the table's dyingTable.js does it to a player's token; a death
     // save's roll to the tray.
