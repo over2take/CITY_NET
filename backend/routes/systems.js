@@ -27,6 +27,7 @@ const { npcSheetOf, LIMITS: NPC_LIMITS } = require('../systemBuilder/npc');
 const { rollTier } = require('../systemBuilder/tierRolls');
 const { tryHealth } = require('../systemBuilder/tryHealth');
 const { tryRest } = require('../systemBuilder/tryRest');
+const { trySheet } = require('../systemBuilder/trySheet');
 const { readChoicesFile } = require('../systemBuilder/choicesImport');
 const { readItemsFile } = require('../systemBuilder/itemsImport');
 const { exampleList, exampleDefinition, exampleKind, KINDS } = require('../systemBuilder/examples');
@@ -419,6 +420,21 @@ module.exports = (db, io = null) => {
     const checked = checkDefinition(definition);
     if (checked.fatal) return res.status(400).json({ error: checked.fatal });
     const tried = tryRest(definition, { rest, sheet, token, conditions, roll: roll === true });
+    if (!tried.ok) return res.status(400).json({ error: tried.error });
+    res.json(tried);
+  });
+
+  /**
+   * TRY IT's sheet (8t1a): one thing done on a made-up character's sheet, as SHEET.EXE's socket would do it, the draft's
+   * improvements included, AS THE GM when `gm` is true. Answers the sheet worked out and any roll as the tray hears it.
+   * Changes nothing, logs nothing.
+   */
+  router.post('/try-sheet', gm, (req, res) => {
+    const { definition, sheet, action, gm: asGm, recoveryOpen } = req.body || {};
+    const checked = checkDefinition(definition);
+    if (checked.fatal) return res.status(400).json({ error: checked.fatal });
+    const tried = trySheet(definition, { sheet, action, gm: asGm === true, recoveryOpen: recoveryOpen !== false });
+    if (tried.ask) return res.json(tried);
     if (!tried.ok) return res.status(400).json({ error: tried.error });
     res.json(tried);
   });
