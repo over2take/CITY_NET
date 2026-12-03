@@ -5,11 +5,11 @@ import userEvent from '@testing-library/user-event';
 
 vi.mock('../../utils/locationHelpers', () => ({
   isUserDefinedName: (name: string) => !!name && name.trim() !== '',
-  getStructLabel: (loc: any) => `STRUCT_${loc.id}`,
+  getStructLabel: (loc: { id: number | string }) => `STRUCT_${loc.id}`,
 }));
 vi.mock('../../assets/Credits.png', () => ({ default: 'credits.png' }));
 vi.mock('../DraggableWindow', () => ({
-  DraggableWindow: ({ children, title }: any) => <div><div data-testid="window-title">{title}</div>{children}</div>,
+  DraggableWindow: ({ children, title }: { children?: React.ReactNode; title?: React.ReactNode }) => <div><div data-testid="window-title">{title}</div>{children}</div>,
 }));
 
 import { BuilderScreen } from '../BuilderScreen';
@@ -801,14 +801,15 @@ describe('the GAME tab', () => {
     }));
   });
   afterEach(() => vi.unstubAllGlobals());
-  const props = (onOpenSystems?: () => void): any => ({
+  // Only what the GAME tab's TTRPG_SYSTEM reads; the rest of AdminPanel's props aren't reached.
+  const props = (onOpenSystems?: () => void) => ({
     socketRef: { current: { emit: vi.fn(), on: vi.fn(), off: vi.fn() } }, token: 'admintoken', onLogout: vi.fn(),
     refreshLocations: vi.fn(), refreshRoads: vi.fn(), locations: [], roads: [], editData: {}, setEditData: vi.fn(),
     editId: null, setEditId: vi.fn(), view: 'list', setView: vi.fn(), pendingRequests: [], setPendingRequests: vi.fn(),
     selectedIds: [], setSelectedIds: vi.fn(), districts: [], fetchDistricts: vi.fn(), districtConfig: {}, setDistrictConfig: vi.fn(),
     fetchGlobalSettings: vi.fn(), activeUsers: [], setIsAdminPayOpen: vi.fn(), handleSaveDefault: vi.fn(), handleLoadDefault: vi.fn(),
     globalSettings: { game_system: 'generic' }, gameSystem: 'generic', onOpenSystems,
-  });
+  }) as unknown as React.ComponentProps<typeof AdminPanel>;
   const ttrpg = async (onOpenSystems?: () => void) => {
     render(<AdminPanel {...props(onOpenSystems)} />);
     await userEvent.click(screen.getByText('GAME'));
