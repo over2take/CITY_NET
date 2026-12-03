@@ -37,7 +37,7 @@ import { withTempHp } from '../sheets/tempHp';
 import { VitalsStrip } from './VitalsStrip';
 import { LuckPoints } from './LuckPoints';
 import { luckNowOf, spendsOn } from '../sheets/luckPoints';
-import { defenseOf, type SheetVitals } from '../sheets/vitals';
+import { defenseOf, marksFor, MOST_BAR_SEGMENTS, type SheetVitals } from '../sheets/vitals';
 import { choiceEffects, effectsWorked, restSection, WORKED_KEY, type ChoicesAction } from '../sheets/choicesShown';
 
 function DiceIcon({ size = 14 }: { size?: number }) {
@@ -550,9 +550,11 @@ function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, onPortraitUp
           <div style={{ fontSize: '0.65rem', opacity: 0.65, marginTop: '1px', letterSpacing: '1px' }}>{subtitle.toUpperCase()}</div>
         )}
         {h.hpField && (() => {
-          // One segment per max HP point; color shifts as health drops
+          // One segment per max HP point up to MOST_BAR_SEGMENTS, one bar filled to its share past that (8t3c); color shifts
+          // as health drops.
           const max = hpMax ?? 0;
           const cur = Math.max(0, Math.min(hp ?? 0, max));
+          const segments = marksFor(max, MOST_BAR_SEGMENTS);
           const ratio = max > 0 ? cur / max : 0;
           const hpColor = ratio > 0.5 ? 'var(--green)' : ratio > 0.25 ? 'var(--warning)' : 'var(--danger)';
           // The system's own words for hit points, if it renamed them; today's text otherwise.
@@ -569,8 +571,8 @@ function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, onPortraitUp
               style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px', cursor: onBar ? 'pointer' : 'default' }}
             >
               <span style={{ ...barLabel }}>{wordFor(template.id, 'hp', 'short', 'HP').toUpperCase()}</span>
-              <div style={{ flex: 1, display: 'flex', gap: max > 40 ? '1px' : '2px', height: '12px', border: `1px solid ${hpColor}`, background: 'color-mix(in srgb, var(--black) 60%, transparent)', padding: '1px', transition: 'border-color 0.3s' }}>
-                {max > 0 ? Array.from({ length: max }, (_, i) => (
+              <div data-testid="hp-bar" style={{ flex: 1, minWidth: 0, display: 'flex', gap: '2px', height: '12px', border: `1px solid ${hpColor}`, background: 'color-mix(in srgb, var(--black) 60%, transparent)', padding: '1px', transition: 'border-color 0.3s' }}>
+                {segments !== null ? Array.from({ length: segments }, (_, i) => (
                   <div
                     key={i}
                     style={{
@@ -580,10 +582,10 @@ function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, onPortraitUp
                     }}
                   />
                 )) : (
-                  <div style={{ width: `${hpPct}%`, height: '100%', background: 'var(--green)' }} />
+                  <div data-testid="hp-bar-fill" style={{ width: `${hpPct}%`, height: '100%', background: max > 0 ? hpColor : 'var(--green)', transition: 'width 0.2s, background 0.2s' }} />
                 )}
               </div>
-              <span style={{ ...barValue, color: hpColor, transition: 'color 0.3s' }}>{hp ?? 0}/{hpMax ?? 0}</span>
+              <span style={{ ...barValue, color: hpColor, transition: 'color 0.3s', flexShrink: 0 }}>{hp ?? 0}/{hpMax ?? 0}</span>
             </div>
           );
         })()}
@@ -946,7 +948,7 @@ function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, onPortraitUp
  * to roll, so the name, what it hits for, what it would cost to pick up, and where it is
  * are the whole story. Its full stat block travels with it and comes back intact.
  */
-function WeaponStashSection({ section, data, readOnly, onFieldChange, onFieldsChange, rows }: {
+function WeaponStashSection({ data, readOnly, onFieldChange, onFieldsChange, rows }: {
   section: SheetSection; data: SheetData; readOnly: boolean;
   onFieldChange: (fieldId: string, value: SheetFieldValue) => void;
   onFieldsChange?: (fields: Record<string, string | number>) => void;
@@ -1941,11 +1943,9 @@ export function SheetRenderer({ onLevelUp, template, data, readOnly = false, onF
       .filter((f) => /^weapon\d+_name$/.test(f.id)).length,
     [template],
   );
-  // If the active tab gets hidden (house rule toggled off), fall back to the
-  // first visible one.
-  useEffect(() => {
-    if (!tabs.includes(activeTab) && tabs.length > 0) setActiveTab(firstTab);
-  }, [tabs.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  // If the active tab gets hidden (house rule toggled off), the first visible one is shown: worked out while drawing, never set
+  // in an effect (react-hooks/set-state-in-effect), and back on the one picked if it shows again.
+  const shownTab = tabs.includes(activeTab) || tabs.length === 0 ? activeTab : firstTab;
   // LUCK declared for the next roll (CP:R: declare before rolling; any spend
   // also negates a natural-1 fumble). Consumed and reset by the next roll.
   const effectiveAllowFumbleShield = allowFumbleShield && template.allowFumbleShield !== false;
@@ -2066,7 +2066,7 @@ export function SheetRenderer({ onLevelUp, template, data, readOnly = false, onF
   }, [template.id, data, onFieldsChange, applyPharma]);
 
   const sectionsForTab = template.sections
-    .filter(s => (s.tab ?? tabs[0]) === activeTab)
+    .filter(s => (s.tab ?? tabs[0]) === shownTab)
     // With the strip's REST ▾, the RESTS section isn't drawn as well: one place to rest (the user, 2026-11-17).
     .filter(s => !(stripRests && s.layout === 'rests'))
     // Nor a section that is only the token's HP and max, which the box shows (the user, 2026-11-17); one with more stays.
@@ -2184,12 +2184,12 @@ export function SheetRenderer({ onLevelUp, template, data, readOnly = false, onF
               key={tab}
               onClick={() => setActiveTab(tab)}
               style={{
-                flex: 1, padding: '7px 4px', background: activeTab === tab ? 'color-mix(in srgb, var(--black) 50%, transparent)' : 'none',
+                flex: 1, padding: '7px 4px', background: shownTab === tab ? 'color-mix(in srgb, var(--black) 50%, transparent)' : 'none',
                 border: 'none',
                 borderRight: i < tabs.length - 1 ? '1px solid var(--green)' : 'none',
                 color: 'var(--green)',
                 fontFamily: 'inherit', fontSize: '0.62rem', letterSpacing: '1px', cursor: 'pointer',
-                opacity: activeTab === tab ? 1 : 0.55,
+                opacity: shownTab === tab ? 1 : 0.55,
               }}
             >
               {tab}

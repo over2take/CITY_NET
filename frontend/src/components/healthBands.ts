@@ -6,6 +6,9 @@
 // rhythm use the same thresholds, so they always agree. Every system's monitor draws from
 // this, the built-in ones included.
 
+import type { Location } from '../types';
+import type { HealthView } from '../hooks/useHealthView';
+
 export type HealthBand = 'steady' | 'fast' | 'critical' | 'down';
 
 /** The band for a current and max. No max reads as badly hurt, as the color always has. */
@@ -64,3 +67,8 @@ export const beatPoints = (offset: number, beats: [number, number][]): string =>
   [[offset, 25], ...beats.flatMap(([x, strength]) => BEAT.map(([bx, by]) => [offset + x + bx, 25 + (by - 25) * strength])), [offset + 280, 25]]
     .map(([x, y]) => `${fmt(x)},${fmt(y)}`)
     .join(' ');
+
+/** The monitor's band for a HEALTH folder's view: from the token's HP, except harm, which has no pool and reads its worst level. */
+export const monitorBandFor = (view: HealthView, target: Pick<Location, 'hp_current' | 'hp_max'>): HealthBand => (view.model === 'harm'
+  ? harmBand(view.worst ?? -1, view.levels?.length ?? view.levelCount ?? 0, !!view.out)
+  : bandOf(target.hp_current ?? 0, target.hp_max ?? 0));

@@ -49,6 +49,19 @@ describe('the tab a sheet opens on', () => {
   });
 });
 
+describe('a tab hidden by a house rule (8t3c: worked out while drawing)', () => {
+  it('shows the first one while the one picked is hidden, and the one picked again once it shows', () => {
+    const { rerender } = draw({ hp: 30, hp_max: 45 });
+    expect(screen.getByText('─── HEALTH ───', { exact: false })).toBeTruthy();
+    const at = (hiddenTabs: string[]) => <SheetRenderer template={template} data={{ name: 'Rook', hp: 30, hp_max: 45 } as never} onFieldChange={() => {}} hiddenTabs={hiddenTabs} />;
+    rerender(at(['STATS']));
+    expect(screen.getByText(/IDENTITY/)).toBeTruthy();
+    expect(screen.queryByText('─── HEALTH ───', { exact: false })).toBeNull();
+    rerender(at([]));
+    expect(screen.getByText('─── HEALTH ───', { exact: false })).toBeTruthy();
+  });
+});
+
 describe('the HEALTH box', () => {
   it('has the name alone over CURRENT / MAX, each under its own number', () => {
     draw({ hp: 30, hp_max: 45 });

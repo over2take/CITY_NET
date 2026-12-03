@@ -772,3 +772,17 @@ describe('on TRY IT\'s made-up character (8t3c)', () => {
     expect(within(screen.getByRole('region', { name: 'Health' })).getByText('WHAT OTHERS SEE HERE')).toBeTruthy();
   });
 });
+
+describe('the HP bar over the strip (8t3c; the user, 2026-12-03: 600 HP ran it out of the sheet)', () => {
+  it('a segment a point up to 40; past that one bar filled to its share, the numbers kept beside it', () => {
+    draw({}, { data: { hp: 7, hp_max: 10 } });
+    expect(screen.getByTestId('hp-bar').children).toHaveLength(10);
+    cleanup();
+    draw({}, { data: { hp: 10, hp_max: 600 } });
+    const bar = screen.getByTestId('hp-bar');
+    expect(bar.children).toHaveLength(1);
+    expect(bar.style.minWidth).toBe('0px');
+    expect(screen.getByTestId('hp-bar-fill').style.width).toMatch(/^1\.66/);
+    expect(screen.getByText('10/600')).toBeTruthy();
+  });
+});

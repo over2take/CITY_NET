@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import type { Location } from '../types';
 import type { HealthView } from '../hooks/useHealthView';
-import { bandOf, harmBand, type HealthBand } from './healthBands';
+import { monitorBandFor } from './healthBands';
+import { marksFor, filledPercent, MOST_WOUND_DOTS } from '../sheets/vitals';
 import { asLabel, todaysWords, type WordLookup } from '../sheets/words';
 
 // The HEALTH folder under a custom system's health model, as in the approved mockup
@@ -10,13 +11,14 @@ import { asLabel, todaysWords, type WordLookup } from '../sheets/words';
 // system never come here. What each model does is the server's (systemBuilder/health.js);
 // this only asks and shows.
 
-/** Send a health action; resolves with whether it worked and what the server said. */
-export type SendHealth = (action: string, extra?: Record<string, unknown>) => Promise<{ ok: boolean; body: any }>;
+/**
+ * What the health route says back (backend health.js applyHealthAction's report): its refusal, or what happened beyond the
+ * numbers (a track spilling over, boxes turned heavier, harm moved up, out of action).
+ */
+export interface HealthAnswer { error?: string; overflow?: number; out?: boolean; turned?: number; placed?: string; [more: string]: unknown }
 
-/** The monitor's band: from the token's HP, except harm, which has no pool and reads its worst level. */
-export const monitorBandFor = (view: HealthView, target: Pick<Location, 'hp_current' | 'hp_max'>): HealthBand => (view.model === 'harm'
-  ? harmBand(view.worst ?? -1, view.levels?.length ?? view.levelCount ?? 0, !!view.out)
-  : bandOf(target.hp_current ?? 0, target.hp_max ?? 0));
+/** Send a health action; resolves with whether it worked and what the server said. */
+export type SendHealth = (action: string, extra?: Record<string, unknown>) => Promise<{ ok: boolean; body: HealthAnswer }>;
 
 const label: React.CSSProperties = { fontSize: '0.6rem', letterSpacing: '2px', opacity: 0.75 };
 const readout: React.CSSProperties = { fontSize: '2rem', color: 'var(--green)', textShadow: 'var(--glow)', fontWeight: 'bold', textAlign: 'center' };
@@ -83,7 +85,7 @@ export function ModelHealthEditor({ view, target, send, gm, words = todaysWords,
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
 
   const say = (text: string, bad = false) => setMessage({ text, bad });
-  const run = async (action: string, extra: Record<string, unknown>, onOk: (body: any) => string) => {
+  const run = async (action: string, extra: Record<string, unknown>, onOk: (body: HealthAnswer) => string) => {
     const res = await send(action, extra);
     if (!res.ok) return say(res.body?.error || 'Could not change health', true);
     const text = onOk(res.body || {});
@@ -197,9 +199,14 @@ export function ModelHealthEditor({ view, target, send, gm, words = todaysWords,
     return (
       <>
         <div aria-label="Wounds left" role="img" style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
-          {Array.from({ length: max }, (_, i) => (
+          {/* A dot a wound up to MOST_WOUND_DOTS; past that one bar filled to what is left, as the HP bar is (8t3c). */}
+          {marksFor(max, MOST_WOUND_DOTS) !== null ? Array.from({ length: max }, (_, i) => (
             <span key={i} style={{ width: 16, height: 16, borderRadius: '50%', border: `1px solid ${i >= cur ? 'var(--danger)' : 'var(--green)'}`, background: i >= cur ? 'var(--danger)' : 'transparent' }} />
-          ))}
+          )) : (
+            <span data-testid="wounds-bar" style={{ flex: 1, height: 12, border: '1px solid var(--green)', padding: 1, display: 'flex' }}>
+              <span style={{ width: `${filledPercent(cur, max)}%`, background: 'var(--green)' }} />
+            </span>
+          )}
         </div>
         <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={word}>{cur} OF {max} WOUNDS LEFT</span>

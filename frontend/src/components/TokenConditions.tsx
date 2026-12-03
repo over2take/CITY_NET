@@ -20,7 +20,7 @@ interface Props {
   /** The running game system, whose conditions these are. */
   gameSystem?: string;
   /** The game's connection, to hear the token's conditions in full (useConditionDetail); methods, so socket.io's own fits. */
-  socket?: { emit(event: string, ...args: unknown[]): unknown; on(event: string, fn: (...args: never[]) => void): unknown; off(event: string, fn: (...args: never[]) => void): unknown } | null;
+  socket?: { emit(event: string, ...args: unknown[]): unknown; on(event: string, fn: (...args: unknown[]) => void): unknown; off(event: string, fn: (...args: unknown[]) => void): unknown } | null;
   /** Whoever may change the token's health may change its conditions. */
   canChange: boolean;
   /** The login sent with a change: the GM's, or the player's own. */

@@ -64,6 +64,20 @@ export interface PretendVitals {
 
 export type VitalsAction = 'damage' | 'heal' | 'set_temp' | 'set_max' | 'stim_heal';
 
+/** The most segments the sheet's HP bar draws, one a point (the user, 2026-12-03: "limit the max size of growing bars"). */
+export const MOST_BAR_SEGMENTS = 40;
+/** The most dots HEALTH draws for wounds, one a wound. */
+export const MOST_WOUND_DOTS = 20;
+
+/**
+ * How many marks a bar of `max` points draws, one a point, or null past `most`: drawn as one bar filled to its share
+ * instead, so 600 hit points never push the bar and its numbers out of the sheet. None for nothing to draw.
+ */
+export const marksFor = (max: number, most: number): number | null => (max > 0 && max <= most ? max : null);
+
+/** How full a bar is, 0 to 100: `cur` of `max`, none where there is no max. */
+export const filledPercent = (cur: number, max: number): number => (max > 0 ? Math.max(0, Math.min(100, (cur / max) * 100)) : 0);
+
 /**
  * Whether the strip offers STIM: CWN's field healing (stims, medkits), which heals and adds +1 System Strain, refused
  * once strain is maxed. As the HEALTH window's STIM_HEAL; the strip has it since the panel under it leaves it out.

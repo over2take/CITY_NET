@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { amountOf, healthBody, takesAnAmount, hasHealth, defenseOf } from '../vitals';
+import { amountOf, healthBody, takesAnAmount, hasHealth, defenseOf, marksFor, filledPercent, MOST_BAR_SEGMENTS, MOST_WOUND_DOTS } from '../vitals';
 import { getTemplate, type SheetTemplate } from '..';
 import { registerCustomTemplate, clearCustomTemplates } from '../customTemplates';
 
@@ -55,5 +55,25 @@ describe('the armor class the box shows, as each game has it (8s3c)', () => {
     try {
       expect(defenseOf(sheet([]))).toBeNull();
     } finally { clearCustomTemplates(); }
+  });
+});
+
+describe('bars that grow with their points (8t3c; the user, 2026-12-03: "limit the max size of growing bars")', () => {
+  it('a mark a point up to the most, one bar past it, none for nothing', () => {
+    expect(MOST_BAR_SEGMENTS).toBe(40);
+    expect(MOST_WOUND_DOTS).toBe(20);
+    expect(marksFor(10, MOST_BAR_SEGMENTS)).toBe(10);
+    expect(marksFor(40, MOST_BAR_SEGMENTS)).toBe(40);
+    expect(marksFor(41, MOST_BAR_SEGMENTS)).toBeNull();
+    expect(marksFor(600, MOST_BAR_SEGMENTS)).toBeNull();
+    expect(marksFor(0, MOST_BAR_SEGMENTS)).toBeNull();
+  });
+
+  it('how full, from none to all, never past either', () => {
+    expect(filledPercent(10, 600)).toBeCloseTo(1.667, 2);
+    expect(filledPercent(600, 600)).toBe(100);
+    expect(filledPercent(700, 600)).toBe(100);
+    expect(filledPercent(-5, 600)).toBe(0);
+    expect(filledPercent(5, 0)).toBe(0);
   });
 });
