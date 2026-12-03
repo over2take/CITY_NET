@@ -256,6 +256,22 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     await waitFor(() => expect(within(character().getByRole('region', { name: 'Classes' })).getByRole('group', { name: 'Pick a Class' })).toBeTruthy());
   });
 
+  it('THE GM\'S HAND: GIVE AN ITEM and ADD EVERY ITEM onto the gear; none to give, it says where to make them', async () => {
+    const { api } = open({ ...PLAYED, items: { list: [{ id: 'rope', label: 'Rope' }, { id: 'lamp', label: 'Lamp' }] } });
+    const hand = within(screen.getByRole('region', { name: 'The GM\'s hand' }));
+    fireEvent.change(hand.getByLabelText('Item to give'), { target: { value: 'lamp' } });
+    fireEvent.click(hand.getByRole('button', { name: 'GIVE' }));
+    await waitFor(() => expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { act: 'give', item: 'lamp' } }));
+    fireEvent.click(hand.getByRole('button', { name: 'ADD EVERY ITEM' }));
+    await waitFor(() => expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { act: 'give', every: true } }));
+    fireEvent.click(character().getByRole('button', { name: 'GEAR', exact: true } as never));
+    await waitFor(() => expect(character().getByDisplayValue('Lamp')).toBeTruthy());
+    expect(character().getByDisplayValue('Rope')).toBeTruthy();
+    cleanup();
+    open(PLAYED);
+    expect(within(screen.getByRole('region', { name: 'The GM\'s hand' })).getByText('No items yet: make some in ITEMS.')).toBeTruthy();
+  });
+
   it('the server\'s refusal said on the sheet, in the table\'s words', async () => {
     const { api } = open(PLAYED);
     fireEvent.click(await character().findByRole('button', { name: 'CHARACTER', exact: true } as never));

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Definition, systemsApi, TriedSheet, TrySheetAction, TryRoll } from '../sheets/systemsApi';
 import type { PlayerSheetActions } from './usePlayerSheet';
-import { rollAction, gearAction, countAction, sheetAction, countAnswerOf, withRolls } from '../sheets/trySheet';
+import { rollAction, gearAction, countAction, sheetAction, giveAction, countAnswerOf, withRolls } from '../sheets/trySheet';
 import { sampleCharacter } from '../sheets/tryIt';
 
 /** How long after the last keystroke what was typed is worked out again. */
@@ -84,5 +84,8 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     onImprove: (action) => { void send(sheetAction('improve', action)); },
   };
 
-  return { sheet, type, reset, refused, rolls, actions };
+  /** THE GM'S HAND's GIVE AN ITEM: one of the draft's items onto the gear, or every one of them with none named. */
+  const give = (item: string | null) => { void send(giveAction(item)); };
+
+  return { sheet, type, reset, refused, rolls, actions, give };
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rollAction, gearAction, countAction, sheetAction, countAnswerOf, withRolls, shownData, MOST_ROLLS } from '../trySheet';
+import { rollAction, gearAction, countAction, sheetAction, giveAction, givableItems, countAnswerOf, withRolls, shownData, MOST_ROLLS } from '../trySheet';
 import type { TryRoll } from '../systemsApi';
 
 /**
@@ -23,6 +23,19 @@ describe('what the sheet asks', () => {
   it('a socket\'s own action, named by the socket it stands in for', () => {
     expect(sheetAction('choices', { kind: 'pick', list: 'classes', option: 'soldier' })).toEqual({ act: 'choices', kind: 'pick', list: 'classes', option: 'soldier' });
     expect(sheetAction('level', { kind: 'up', act: 'nonsense' })).toEqual({ kind: 'up', act: 'level' });
+  });
+});
+
+describe('THE GM\'S HAND\'s GIVE AN ITEM', () => {
+  it('one item by its id, or every one with none', () => {
+    expect(giveAction('pistol')).toEqual({ act: 'give', item: 'pistol' });
+    expect(giveAction(null)).toEqual({ act: 'give', every: true });
+  });
+
+  it('offers the draft\'s items by name, or by id where it has none', () => {
+    expect(givableItems({ format: 1, name: 'A', items: { list: [{ id: 'pistol', label: 'Pistol' }, { id: 'rope', label: '  ' }, { label: 'No id' }] } }))
+      .toEqual([{ id: 'pistol', label: 'Pistol' }, { id: 'rope', label: 'rope' }]);
+    expect(givableItems({ format: 1, name: 'B' })).toEqual([]);
   });
 });
 

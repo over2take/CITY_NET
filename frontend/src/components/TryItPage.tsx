@@ -7,7 +7,7 @@ import {
   withTyped, withCharacterAsData, differsFromSample, withCharacterAsSample,
   startingToken, asLocation, withMax, afterRest, type Character, type PretendToken,
 } from '../sheets/tryIt';
-import { shownData } from '../sheets/trySheet';
+import { shownData, givableItems } from '../sheets/trySheet';
 import { useTrySheet } from '../hooks/useTrySheet';
 import { LevelUpFlow } from './LevelUpWindow';
 import { restsOf } from '../sheets/rests';
@@ -171,6 +171,10 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   };
   const npcNumbers = settableFields(definition, sheet).filter((f) => f.type === 'number' && npc?.values[f.id]);
 
+  const givable = givableItems(definition);
+  const [giveId, setGiveId] = useState('');
+  const pickedItem = givable.some((i) => i.id === giveId) ? giveId : givable[0]?.id ?? '';
+
   const rests = restsOf(definition);
   const pickedRest = rests.some((r) => r.id === restPick) ? restPick : rests[0]?.id ?? '';
   /** One of the draft's rests on the character and its token, rolled; the game's line into the log. */
@@ -276,6 +280,21 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
             )}
             {restError && <p role="alert" style={{ color: 'var(--danger)', fontSize: 11, margin: 0 }}>{restError}</p>}
             <p style={{ ...why, margin: 0, fontSize: 11 }}>On this character and its token, through the game&apos;s own rules, dice rolled. The line the game would log goes in the log above.</p>
+          </section>
+
+          <section aria-label="The GM's hand" style={box}>
+            <span style={small}>THE GM&apos;S HAND</span>
+            {givable.length === 0 ? <p style={{ ...why, margin: 0 }}>No items yet: make some in ITEMS.</p> : (
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span style={small}>GIVE AN ITEM</span>
+                <select aria-label="Item to give" value={pickedItem} style={input} onChange={(e) => setGiveId(e.target.value)}>
+                  {givable.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
+                </select>
+                <button type="button" className="utility-btn" style={{ ...btn, background: 'var(--green)', color: 'var(--black)' }} disabled={!api} onClick={() => played.give(pickedItem)}>GIVE</button>
+                <button type="button" className="utility-btn" style={btn} disabled={!api} onClick={() => played.give(null)}>ADD EVERY ITEM</button>
+              </div>
+            )}
+            <p style={{ ...why, margin: 0, fontSize: 11 }}>Onto the character&apos;s gear, as a shop or GIVE.EXE lands it at the table: a line of its type with its own values.</p>
           </section>
 
           <section aria-label="An NPC to fight" style={box}>

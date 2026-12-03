@@ -133,6 +133,17 @@ describe('the made-up character', () => {
     expect(fake.calls.at(-1)!.sheet.str).toBe(5);
   });
 
+  it('GIVE AN ITEM and ADD EVERY ITEM asked of the try route', async () => {
+    vi.useFakeTimers();
+    const fake = fakeApi(worked);
+    const { result } = renderHook(() => useTrySheet(fake.api, DEF));
+    await settle();
+    await act(async () => { result.current.give('pistol'); await vi.advanceTimersByTimeAsync(1); });
+    expect(fake.calls.at(-1)!.action).toEqual({ act: 'give', item: 'pistol' });
+    await act(async () => { result.current.give(null); await vi.advanceTimersByTimeAsync(1); });
+    expect(fake.calls.at(-1)!.action).toEqual({ act: 'give', every: true });
+  });
+
   it('RESET: the sample again, its rolls and refusal forgotten', async () => {
     vi.useFakeTimers();
     const { api } = fakeApi((c) => (c.action.act === 'choices' ? { ok: false, error: 'No', status: 400 }

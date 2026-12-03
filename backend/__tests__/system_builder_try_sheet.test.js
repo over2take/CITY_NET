@@ -13,7 +13,7 @@ import { makeTestDb } from './helpers/testDb.js';
 
 process.env.JWT_SECRET = 'test-secret';
 const require_ = createRequire(import.meta.url);
-const { trySheet, ACTS, TRY_COLOR } = require_('../systemBuilder/trySheet');
+const { trySheet, ACTS, TRY_COLOR, NO_SUCH_ITEM } = require_('../systemBuilder/trySheet');
 const { PICKS_KEY, INCREASES_KEY, WORKED_KEY } = require_('../systemBuilder/choices');
 const { OWED_KEY } = require_('../systemBuilder/levelUp');
 const { XP_KEY } = require_('../systemBuilder/levels');
@@ -253,7 +253,7 @@ describe('the rest of the sheet', () => {
   });
 
   it('nothing but the sheet\'s own actions', () => {
-    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed']);
+    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give']);
     for (const action of [null, 'level', { kind: 'up' }, { act: 'rest' }, { act: 'toString' }]) {
       expect(trySheet(IMPROVED, { sheet: {}, action }), JSON.stringify(action)).toEqual({ ok: false, error: 'Not something the sheet does' });
     }
@@ -350,6 +350,47 @@ describe('ROLL and the gear\'s dice (8t1b), as the table rolls them', () => {
     expect(trySheet(ROLLER, { sheet: KES, action: { act: 'gear', line: 0, column: 'note' } })).toEqual({ ok: false, error: 'Not a DAMAGE or DICE column' });
     // Nothing added: no modifier.
     expect(trySheet(ROLLER, { sheet: KES, action: { act: 'gear', line: 1, column: 'damage' } }, { rng: () => 0.5 }).rolls[0]).toMatchObject({ modifiers: [], total: 3 });
+  });
+});
+
+describe('GIVE AN ITEM and ADD EVERY ITEM (8t2a), as a shop lands one', () => {
+  const ARMORY = {
+    format: 1, name: 'Armory', core: { health: { model: 'pool' } },
+    items: {
+      types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'ammo', label: 'Ammo', kind: 'count', button: 'Fire' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }] },
+        { id: 'gear', label: 'GEAR', columns: [] }],
+      list: [{ id: 'pistol', label: 'Pistol', type: 'weapons', values: { ammo: 6, damage: '1d6' } }, { id: 'rope', label: 'Rope', type: 'gear' }],
+    },
+  };
+  const lines = (sheet) => JSON.parse(sheet.inventory);
+  const stowed = { qty: 1, enc: '', bundled: false, carry: 'stowed', location: '' };
+
+  it('one: a line of its type with its own values, stacked when given again; FIRE works on it', () => {
+    const one = trySheet(ARMORY, { sheet: { name: 'Kes' }, action: { act: 'give', item: 'pistol' } });
+    expect(one.ok).toBe(true);
+    expect(lines(one.sheet)).toEqual([{ ...stowed, name: 'Pistol', type: 'weapons', values: { ammo: 6, damage: '1d6' } }]);
+    expect(lines(trySheet(ARMORY, { sheet: one.sheet, action: { act: 'give', item: 'pistol' } }).sheet)[0].qty).toBe(2);
+    expect(trySheet(ARMORY, { sheet: one.sheet, action: { act: 'count', kind: 'spend', line: 0, column: 'ammo' } })).toMatchObject({ ok: true, now: 5, most: 6 });
+  });
+
+  it('ADD EVERY ITEM: one of each, in the list\'s order', () => {
+    const all = trySheet(ARMORY, { sheet: {}, action: { act: 'give', every: true } });
+    expect(lines(all.sheet).map((l) => [l.name, l.type])).toEqual([['Pistol', 'weapons'], ['Rope', 'gear']]);
+    // every: true only, not anything that reads as true.
+    expect(trySheet(ARMORY, { sheet: {}, action: { act: 'give', every: 'yes' } })).toEqual({ ok: false, error: NO_SUCH_ITEM });
+  });
+
+  it('in a game with no types of its own, a plain line, worn as at the table', () => {
+    const WORN = { format: 1, name: 'Worn', core: { health: { model: 'pool' } }, items: { list: [{ id: 'ring', label: 'Ring', needs: 'worn', type: 'gear' }] } };
+    const given = trySheet(WORN, { sheet: {}, action: { act: 'give', item: 'ring' } });
+    expect(lines(given.sheet)).toEqual([{ ...stowed, name: 'Ring' }]);
+    expect(trySheet(WORN, { sheet: given.sheet, action: { act: 'item', kind: 'wear', item: 'ring' } }).sheet[WORN_KEY]).toEqual({ ring: { worn: true } });
+  });
+
+  it('an item the draft doesn\'t have, or none at all', () => {
+    expect(NO_SUCH_ITEM).toBe('Not one of this draft\'s items');
+    expect(trySheet(ARMORY, { sheet: {}, action: { act: 'give', item: 'sword' } })).toEqual({ ok: false, error: NO_SUCH_ITEM });
+    expect(trySheet({ format: 1, name: 'Bare' }, { sheet: {}, action: { act: 'give', every: true } })).toEqual({ ok: false, error: NO_SUCH_ITEM });
   });
 });
 
