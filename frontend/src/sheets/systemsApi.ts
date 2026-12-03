@@ -72,7 +72,7 @@ export interface TestedRoll {
 
 /** A tier worked out for a level (tierRolls.js rollTier). */
 /** What TRY IT's sheet asks the server (backend systemBuilder/trySheet.js ACTS): `act` and what its socket would get. */
-export type TrySheetAction = { act: 'choices' | 'level' | 'item' | 'count' | 'spend' | 'improve' | 'roll' | 'gear' | 'typed' | 'give' | 'xp' | 'resistances' | 'taken' | 'turn' | 'dying' } & Record<string, unknown>;
+export type TrySheetAction = { act: 'choices' | 'level' | 'item' | 'count' | 'spend' | 'improve' | 'roll' | 'gear' | 'typed' | 'give' | 'xp' | 'resistances' | 'taken' | 'turn' | 'dying' | 'strike' } & Record<string, unknown>;
 /** What a typed hit comes to on TRY IT's character (8t3b): as rolled, as taken, and the log's words. */
 export interface TriedHit { rolled: number; taken: number; words: string }
 /** What a turn left on TRY IT's character (8t4a): its pretend token, its conditions as a token keeps them, the log's lines. */
@@ -83,6 +83,8 @@ export interface TriedTurn {
   dying?: DownKept | null;
   lines: string[];
 }
+/** A roll made on TRY IT's sheet, for ATTACK IT (8t5a): a field's ROLL, a gear line's one-d20 HIT, its DAMAGE (with its parts), other dice. */
+export interface TriedMade { kind: 'roll' | 'hit' | 'damage' | 'dice'; total: number; parts?: { value: number; type?: string }[] }
 /** TRY IT's character down (8t4b), as the table keeps a token's `dying` (backend systemBuilder/dying.js stateOf). */
 export interface DownKept { state: 'dying' | 'stable' | 'dead'; saves: number; fails: number; made: number; turns: number; due: boolean }
 /** What the DYING box's ask did (8t4b): the state after, the log's line, and HP a natural gives back. */
@@ -91,7 +93,7 @@ export interface TriedDown { dying: DownKept | null; line: string | null; heal: 
 export type TryRoll = { historyString: string; total: number } & Record<string, unknown>;
 /** TRY IT's sheet after an action: the sheet worked out and its rolls, a count's left and most; or a RELOAD asking which. */
 export type TriedSheet =
-  | { ok: true; sheet: Record<string, unknown>; rolls: TryRoll[]; now?: number; most?: number; hit?: TriedHit; turn?: TriedTurn; down?: TriedDown }
+  | { ok: true; sheet: Record<string, unknown>; rolls: TryRoll[]; now?: number; most?: number; hit?: TriedHit; turn?: TriedTurn; down?: TriedDown; made?: TriedMade; struck?: TriedHit }
   | { ok: false; ask: { line: number; name: string; qty: number }[] };
 
 export interface TriedTier { level: number; hp: TriedBox; defense: TriedBox; values: Record<string, TriedBox> }

@@ -120,6 +120,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **ATTACK IT on TRY IT.** The NPC made on TRY IT is now something to hit: its HP, and resistances given it by hand as the GM gives an NPC's at the table. ATTACK IT takes the sheet's next roll (a roll, or a gear line's HIT) against its DEFENSE, HIT or MISS; a HIT's DAMAGE from the gear is worked out through what it resists and taken off its HP, each step in the TRY IT LOG.
 - **TRY IT's THE TABLE switches.** Beside RULES on TRY IT, the GM's switches from the GAME tab, tried without changing the table: CONDITION MODIFIERS, TURN EFFECTS, SHOW ENCUMBRANCE and PLAYERS CHANGE GEAR, each where the draft has something for it, all on to start. Off, each does what it does at the table: conditions only remind, turns roll nothing, CARRYING hides, and AS THE PLAYER the gear's columns are the GM's.
 - **STABLE MEANS.** WHEN HEALTH RUNS OUT on the RULE LIBRARY takes the GM's own words for what stable means in their game ("Unconscious at 0 HP. Back with 1 HP after 1d4 hours."), shown in the DYING box once a character is stable, for the table to do by hand.
 - **TRY IT's character can go down.** Where the draft has a dying rule (DEATH SAVES), TRY IT's character goes down at 0 as a player's does at the table: the sheet's DYING box shows on its vitals strip, DEATH SAVE rolls into TRY IT's dice tray, a hit while down and healing back up count as they do in play, and in a TURNS fight its turn brings the save due.

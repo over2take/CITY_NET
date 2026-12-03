@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Definition, DownKept, systemsApi, TriedSheet, TrySheetAction, TryRoll } from '../sheets/systemsApi';
+import type { Definition, DownKept, systemsApi, TriedMade, TriedSheet, TrySheetAction, TryRoll } from '../sheets/systemsApi';
 import type { PlayerSheetActions } from './usePlayerSheet';
 import { rollAction, gearAction, countAction, sheetAction, giveAction, countAnswerOf, type TryCondition, type TurnMoment } from '../sheets/trySheet';
 import type { PretendToken } from '../sheets/tryIt';
@@ -23,9 +23,10 @@ export type TrySheetActions = Pick<PlayerSheetActions, 'onRoll' | 'onGearRoll' |
  * `conditions` (8t3a), the character's, go with every ask, so its rolls are made under them and the sheet is worked out with
  * them, again whenever they change. Nothing is saved.
  * `conditionModifiers` (8t4c), THE TABLE's CONDITION MODIFIERS: off, every condition a reminder, the sheet worked out again.
+ * `onMade` (8t5a), each roll made, what kind and its total, for ATTACK IT.
  */
-export function useTrySheet(api: Api | undefined, definition: Definition, { gm = false, onRolled, conditions = NONE, conditionModifiers = true }: {
-  gm?: boolean; onRolled?: (rolls: TryRoll[]) => void; conditions?: TryCondition[]; conditionModifiers?: boolean;
+export function useTrySheet(api: Api | undefined, definition: Definition, { gm = false, onRolled, conditions = NONE, conditionModifiers = true, onMade }: {
+  gm?: boolean; onRolled?: (rolls: TryRoll[]) => void; conditions?: TryCondition[]; conditionModifiers?: boolean; onMade?: (made: TriedMade) => void;
 } = {}) {
   const [sheet, setSheet] = useState<Record<string, unknown>>(() => sampleCharacter(definition));
   const [refused, setRefused] = useState<string | null>(null);
@@ -50,6 +51,7 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     // Typed into since it was asked: what was typed stands, and is worked out again when typing stops.
     if (!(action.act === 'typed' && typedTimes.current !== typedAt)) keep(tried.sheet);
     if (tried.rolls.length && onRolled) onRolled(tried.rolls);
+    if (tried.made && onMade) onMade(tried.made);
     return { tried, error: null };
   };
 
@@ -125,5 +127,11 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     return tried && tried.ok && tried.down ? { made: tried.down, error: null } : { made: null, error: error ?? 'NOT DONE' };
   };
 
-  return { sheet, type, reset, refused, actions, give, gmDoes, workOut, turn, down };
+  /** ATTACK IT's DAMAGE (8t5a) on the NPC to fight, `target` its name and resistances by hand: what it takes, or the refusal. */
+  const strike = async (target: { name: string; hand: unknown[] }, parts: { value: number; type?: string }[]) => {
+    const { tried, error } = await send({ act: 'strike', target, parts }, gm, true);
+    return tried && tried.ok && tried.struck ? { struck: tried.struck, error: null } : { struck: null, error: error ?? 'NOT DONE' };
+  };
+
+  return { sheet, type, reset, refused, actions, give, gmDoes, workOut, turn, down, strike };
 }

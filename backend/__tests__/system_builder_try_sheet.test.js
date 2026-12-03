@@ -253,7 +253,7 @@ describe('the rest of the sheet', () => {
   });
 
   it('nothing but the sheet\'s own actions', () => {
-    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying']);
+    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying', 'strike']);
     for (const action of [null, 'level', { kind: 'up' }, { act: 'rest' }, { act: 'toString' }]) {
       expect(trySheet(IMPROVED, { sheet: {}, action }), JSON.stringify(action)).toEqual({ ok: false, error: 'Not something the sheet does' });
     }
@@ -661,6 +661,50 @@ describe('the character down (8t4b), as the table runs a player\'s token', () =>
     expect(up.turn.lines).toEqual(['KES · BACK UP']);
     expect(up.turn.dying).toBeNull();
     expect(turn('next', at(9)).turn).toMatchObject({ lines: [], dying: null });
+  });
+});
+
+describe('ATTACK IT (8t5a), as the map\'s attack takes its rolls and a hit reaches an NPC', () => {
+  const STRIKER = {
+    format: 1, name: 'Striker', core: { health: { model: 'pool' } },
+    stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'aim', label: 'Aim' }] }],
+    rolls: [{ id: 'shoot', label: 'Shoot', dice: [{ count: '1', sides: 20 }], add: '@this', by: ['aim'] }],
+    damage: { types: { slashing: { on: true }, fire: { on: true } }, resist: { works_out: 'half' } },
+    items: {
+      types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [
+        { id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'spray', label: 'SPRAY', kind: 'dice' },
+      ] }],
+      list: [
+        { id: 'sword', label: 'Sword', type: 'weapons', values: { hit: '1d20+4', damage: '1d8+2 slashing', spray: '2d6' } },
+        { id: 'club', label: 'Club', type: 'weapons', values: { damage: '1d6' } },
+      ],
+    },
+  };
+  const LINES = JSON.stringify(['Sword', 'Club'].map((name) => ({ name, qty: 1, enc: '', bundled: false, carry: 'readied', location: '' })));
+  const run = (action, more = {}) => trySheet(STRIKER, { sheet: { name: 'Kes', aim: 3, inventory: LINES }, action, ...more }, { rng: () => 0.5 });
+
+  it('each roll says what kind it was and its total: a field\'s ROLL, a gear line\'s one-d20 HIT, its DAMAGE with its parts, other dice', () => {
+    expect(run({ act: 'roll', fieldId: 'aim' }).made).toEqual({ kind: 'roll', total: 14 });
+    expect(run({ act: 'gear', line: 0, column: 'hit' }).made).toEqual({ kind: 'hit', total: 15 });
+    expect(run({ act: 'gear', line: 0, column: 'spray' }).made).toEqual({ kind: 'dice', total: 8 });
+    const sword = run({ act: 'gear', line: 0, column: 'damage' }).made;
+    expect(sword).toEqual({ kind: 'damage', total: 7, parts: [{ value: 7, type: 'slashing' }] });
+    expect(run({ act: 'gear', line: 1, column: 'damage' }).made).toEqual({ kind: 'damage', total: 4, parts: [{ value: 4 }] });
+    // Nothing rolled, nothing made.
+    expect(run({ act: 'typed' })).not.toHaveProperty('made');
+  });
+
+  it('its DAMAGE on the NPC, through the resistances it was given by hand, in the table\'s words; the sheet left as it was', () => {
+    const struck = run({ act: 'strike', target: { name: 'Brute', hand: [{ kind: 'resist', type: 'slashing' }] }, parts: [{ value: 5, type: 'slashing' }, { value: 2, type: 'nope' }] });
+    expect(struck.ok).toBe(true);
+    expect(struck.struck).toEqual({ rolled: 7, taken: 4, words: 'BRUTE · RESISTS SLASHING: 5 → 2 · TAKES 4 OF 7' });
+    expect(struck.sheet.inventory).toBe(LINES);
+    expect(struck.rolls).toEqual([]);
+    expect(run({ act: 'strike', target: {}, parts: [{ value: 3 }] }).struck).toEqual({ rolled: 3, taken: 3, words: 'THE NPC · TAKES 3' });
+    expect(run({ act: 'strike', target: { name: 'Brute', hand: [{ kind: 'resist', type: 'nope' }] }, parts: [{ value: 3 }] }))
+      .toEqual({ ok: false, error: 'resistance 1, type: Not one of this system\'s damage types, or all' });
+    // The character's own resistances never reach the NPC.
+    expect(trySheet(STRIKER, { sheet: { _resistances: [{ kind: 'resist', type: 'fire' }] }, action: { act: 'strike', target: { name: 'Brute' }, parts: [{ value: 4, type: 'fire' }] } }).struck.taken).toBe(4);
   });
 });
 

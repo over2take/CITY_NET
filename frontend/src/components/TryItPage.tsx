@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { Definition, DownKept, systemsApi, TriedHealth, TriedTier } from '../sheets/systemsApi';
+import type { Definition, DownKept, systemsApi, TriedHealth, TriedMade, TriedTier } from '../sheets/systemsApi';
+import { targetOf, attackAfter, struckTarget, ATTACK_WORDS, type TryTarget, type AttackStage } from '../sheets/tryTarget';
 import { templateFromRender, type CustomRender, type CustomRenderSheet } from '../sheets/customTemplates';
 import { fieldsOn } from '../sheets/sheetDesigner';
 import { tierList, settableFields, triedText } from '../sheets/npcs';
@@ -103,6 +104,41 @@ function PoolPanel({ token, send, types, hit }: {
   );
 }
 
+/** Resistances by hand (8t3b; the NPC's too, 8t5a): a kind and a type to ADD, each row with TAKE OFF; `onChange` the rows after, in words. */
+function ResistPicker({ name, label, definition, rows, disabled, onChange }: {
+  name: string; label: string; definition: Definition; rows: Resistance[]; disabled: boolean; onChange: (rows: Resistance[], words: string) => void;
+}) {
+  const types = typeChoices(definition).filter((t) => !t.off);
+  const [kind, setKind] = useState<Resistance['kind']>('resist');
+  const [type, setType] = useState('');
+  const picked = types.find((t) => t.id === type && !rows.some((r) => r.type === t.id))?.id ?? types.find((t) => !rows.some((r) => r.type === t.id))?.id ?? null;
+  if (types.length <= 1) return null;
+  return (
+    <div role="group" aria-label={name} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span style={small}>{label}</span>
+        <select aria-label="What kind" value={kind} style={input} onChange={(e) => setKind(e.target.value as Resistance['kind'])}>
+          {(['resist', 'immune', 'vulnerable'] as const).map((k) => <option key={k} value={k}>{KIND_WORDS[k]}</option>)}
+        </select>
+        {picked !== null && (
+          <select aria-label="To what" value={picked} style={input} onChange={(e) => setType(e.target.value)}>
+            {types.filter((t) => !rows.some((r) => r.type === t.id)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        )}
+        <button type="button" className="utility-btn" style={btn} disabled={disabled || picked === null}
+          onClick={() => { if (picked !== null) { const row = { kind, type: picked }; onChange(withHandRow(rows, row), `ADDED ${handWords(definition, row)}`); } }}>ADD</button>
+      </div>
+      {rows.map((r) => (
+        <div key={r.type} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 11, color: r.kind === 'vulnerable' ? 'var(--danger)' : 'var(--cyan)' }}>
+          <span>{handWords(definition, r)}</span>
+          <button type="button" className="utility-btn" aria-label={`Take off ${handWords(definition, r)}`} style={{ ...btn, fontSize: 9, padding: '1px 6px' }}
+            onClick={() => onChange(rows.filter((x) => x.type !== r.type), `TOOK OFF ${handWords(definition, r)}`)}>TAKE OFF</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function TryItPage({ definition: draft, edit, api }: Props) {
   // RULES (4j5b; approved mockup docs/mockups/optional-rules.html, 2026-10-14): the draft is tried
   // with its house rules switched here, each starting as its STARTS says. Everything below works on
@@ -123,10 +159,18 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const [conditions, setConditions] = useState<TryCondition[]>([]);
   // THE TABLE's switches (8t4c): the GAME tab's, all on as at a new table.
   const [table, setTable] = useState<TryTable>(TABLE_START);
+  // The NPC to fight as a target, and where ATTACK IT stands (8t5a); read by a roll's answer at once, before React draws them.
+  const [target, setTargetShown] = useState<TryTarget | null>(null);
+  const targetNow = useRef<TryTarget | null>(null);
+  const setTarget = (t: TryTarget | null) => { targetNow.current = t; setTargetShown(t); };
+  const [attack, setAttackShown] = useState<AttackStage | null>(null);
+  const attackNow = useRef<AttackStage | null>(null);
+  const setAttack = (s: AttackStage | null) => { attackNow.current = s; setAttackShown(s); };
   const played = useTrySheet(api, definition, {
     gm: asGm,
     conditions,
     conditionModifiers: table.modifiers,
+    onMade: (made) => { void attackTook(made); },
     // Heard by the tray and thrown, in the words the one trying it would be sent.
     onRolled: (rolled) => { for (const r of rolled) traySocket.hear(rollFor(r, asGm)); },
   });
@@ -234,6 +278,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     setTurns(null);
     setTurnError(null);
     setDown(null);
+    setAttack(null);
     traySocket.clear();
     setHealthError(null);
     if (api) api.tryHealth(definition, { token: fresh, sheet: {} }).then((r) => { if (r.ok) setHealth(r.value); });
@@ -289,7 +334,32 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const makeNpc = async () => {
     if (!api || !pickedTier) return;
     const r = await api.tryTier(definition, pickedTier, level);
-    if (r.ok) { setNpc(r.value); setNpcError(null); } else setNpcError(r.error);
+    if (r.ok) {
+      setNpc(r.value);
+      setNpcError(null);
+      // A new one to fight (8t5a): full HP, the resistances given the last kept; nothing waiting on the old.
+      setTarget({ ...targetOf(tiers.find((t) => t.id === pickedTier)?.label ?? pickedTier, r.value), hand: targetNow.current?.hand ?? [] });
+      setAttack(null);
+    } else setNpcError(r.error);
+  };
+
+  /**
+   * A roll made on the sheet, taken by ATTACK IT where it waits (8t5a): the to-hit said HIT or MISS in the log; a HIT's DAMAGE worked
+   * out through the NPC's resistances on the server, said, and taken off its HP (APPLY DAMAGE's AUTO).
+   */
+  const attackTook = async (made: TriedMade) => {
+    const aimed = targetNow.current;
+    // Nothing waiting, nothing taken (attackAfter).
+    if (!aimed) return;
+    const out = attackAfter(attackNow.current, made, aimed, String(played.sheet.name ?? '').trim() || 'SAMPLE');
+    setAttack(out.stage);
+    if (out.line) logged('ATTACK', out.line);
+    if (!out.strike) return;
+    const { struck, error } = await played.strike({ name: aimed.name, hand: aimed.hand }, out.strike);
+    if (!struck) { logged('ATTACK', `NOT TAKEN: ${error}`); return; }
+    logged('ATTACK', struck.words);
+    const now = targetNow.current;
+    if (now) setTarget(struckTarget(now, struck.taken));
   };
   const npcNumbers = settableFields(definition, sheet).filter((f) => f.type === 'number' && npc?.values[f.id]);
 
@@ -342,11 +412,6 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
 
   // THE GM'S HAND's resistances by hand (8t3b), kept on the character's sheet as the HEALTH window keeps the GM's.
   const hand = handRows(played.sheet);
-  const resistTypes = typeChoices(definition).filter((t) => !t.off);
-  const [resistKind, setResistKind] = useState<Resistance['kind']>('resist');
-  const [resistType, setResistType] = useState('');
-  const resistPicked = resistTypes.find((t) => t.id === resistType && !hand.some((r) => r.type === t.id))?.id
-    ?? resistTypes.find((t) => !hand.some((r) => r.type === t.id))?.id ?? null;
   const setHand = async (rows: Resistance[], words: string) => {
     if (await played.gmDoes({ act: 'resistances', rows })) logged('THE GM', words);
   };
@@ -581,29 +646,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                 ))}
               </div>
             )}
-            {resistTypes.length > 1 && (
-              <div role="group" aria-label="Resistances" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span style={small}>RESISTANCE</span>
-                  <select aria-label="What kind" value={resistKind} style={input} onChange={(e) => setResistKind(e.target.value as Resistance['kind'])}>
-                    {(['resist', 'immune', 'vulnerable'] as const).map((k) => <option key={k} value={k}>{KIND_WORDS[k]}</option>)}
-                  </select>
-                  {resistPicked !== null && (
-                    <select aria-label="To what" value={resistPicked} style={input} onChange={(e) => setResistType(e.target.value)}>
-                      {resistTypes.filter((t) => !hand.some((r) => r.type === t.id)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                    </select>
-                  )}
-                  <button type="button" className="utility-btn" style={btn} disabled={!api || resistPicked === null}
-                    onClick={() => { if (resistPicked !== null) { const row = { kind: resistKind, type: resistPicked }; void setHand(withHandRow(hand, row), `ADDED ${handWords(definition, row)}`); } }}>ADD</button>
-                </div>
-                {hand.map((r) => (
-                  <div key={r.type} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 11, color: r.kind === 'vulnerable' ? 'var(--danger)' : 'var(--cyan)' }}>
-                    <span>{handWords(definition, r)}</span>
-                    <button type="button" className="utility-btn" aria-label={`Take off ${handWords(definition, r)}`} style={{ ...btn, fontSize: 9, padding: '1px 6px' }}
-                      onClick={() => { void setHand(hand.filter((x) => x.type !== r.type), `TOOK OFF ${handWords(definition, r)}`); }}>TAKE OFF</button>
-                  </div>
-                ))}
-              </div>
+            {(
+              <ResistPicker name="Resistances" label="RESISTANCE" definition={definition} rows={hand} disabled={!api} onChange={(rows, words) => { void setHand(rows, words); }} />
             )}
             {givable.length === 0 ? <p style={{ ...why, margin: 0 }}>No items yet: make some in ITEMS.</p> : (
               <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -647,6 +691,23 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                     })}
                   </div>
                 ) : <p style={{ ...why, margin: 0 }}>As GENERATE_SHEET would make it, rolled for the level.</p>}
+                {target && (
+                  <div role="group" aria-label="As a target" style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid var(--dark-green)', paddingTop: 6 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <FieldName hint={HINTS['try.attack']} style={small}>AS A TARGET</FieldName>
+                      <span style={{ flex: 1 }} />
+                      <span data-testid="try-target-hp" style={{ color: target.current > 0 ? 'var(--green)' : 'var(--danger)' }}>{target.current}/{target.max}{target.current > 0 ? '' : ' · DOWN'}</span>
+                    </div>
+                    <ResistPicker name="Its resistances" label="RESISTS" definition={definition} rows={target.hand} disabled={!api}
+                      onChange={(rows, words) => { setTarget({ ...target, hand: rows }); logged('THE GM', `${target.name.toUpperCase()} ${words}`); }} />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <button type="button" className="utility-btn" aria-pressed={attack !== null} disabled={!api}
+                        style={attack ? { ...btn, background: 'var(--green)', color: 'var(--black)' } : btn}
+                        onClick={() => { if (attack) { setAttack(null); logged('ATTACK', 'CALLED OFF'); } else setAttack('aim'); }}>{attack ? 'CALL IT OFF' : 'ATTACK IT'}</button>
+                      {attack && <span role="status" data-testid="try-attack-at" style={{ ...small, opacity: 1, color: 'var(--warning)' }}>{ATTACK_WORDS[attack]}</span>}
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </section>
