@@ -116,6 +116,13 @@ describe('reading a file', () => {
     expect(file.manifest).toEqual({ name: 'n'.repeat(80), author: '', license: '', builder: '', version: 0, origin: 'o1' });
   });
 
+  it('carries the dying rule\'s STABLE MEANS out and back unchanged (8t4b)', () => {
+    const dying = { way: 'count', stable_means: 'Unconscious at 0 HP. If unhealed, back with 1 HP after 1d4 hours.' };
+    const read = citysys.readFile(fileOf({ ...VAULT, dying }));
+    expect(read.problems).toEqual([]);
+    expect(read.file.definition.dying).toEqual(dying);
+  });
+
   it('passes the definition through the editor\'s own checks', () => {
     const { problems } = citysys.readFile(fileOf({ ...VAULT, derived: [{ id: 'a', formula: '@b' }, { id: 'b', formula: '@a' }] }));
     expect(problems.length).toBeGreaterThan(0);

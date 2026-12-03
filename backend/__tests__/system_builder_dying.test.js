@@ -69,6 +69,19 @@ describe('the dying section, checked', () => {
     expect(problemsOf({ harder: '1' })).toHaveLength(1);
   });
 
+  it('STABLE MEANS (8t4b): the GM\'s words, trimmed, not too long; nothing, and the box says its own', () => {
+    const words = 'Unconscious at 0 HP. If unhealed, back with 1 HP after 1d4 hours.';
+    expect(problemsOf({ stable_means: words })).toEqual([]);
+    expect(problemsOf({ stable_means: '' })).toEqual([]);
+    expect(problemsOf({ stable_means: 3 })).toEqual(['dying, stable_means: Words, or nothing']);
+    expect(problemsOf({ stable_means: 'x'.repeat(LIMITS.text + 1) })).toEqual([`dying, stable_means: Longer than ${LIMITS.text} characters`]);
+    expect(problemsOf({ stable_means: ` ${'x'.repeat(LIMITS.text)} ` })).toEqual([]);
+    expect(ruleOf({ stable_means: `  ${words} ` }).stable_means).toBe(words);
+    expect(ruleOf({ stable_means: 7 }).stable_means).toBe('');
+    expect(dyingShown({ ...OWN, dying: { ...DND, stable_means: words } }).stable_means).toBe(words);
+    expect(dyingShown({ ...OWN, dying: { ...DND, stable_means: '  ' } })).not.toHaveProperty('stable_means');
+  });
+
   it('the word: as the sheet says it, letters and the like, not too long', () => {
     for (const ok of ['DYING', 'Mortally Wounded', "Death's Door", 'Out-cold 2']) expect(problemsOf({ word: ok })).toEqual([]);
     expect(problemsOf({ word: ' ' })).toEqual(['dying, word: Needs a word, as DYING']);
@@ -127,10 +140,10 @@ describe('the rule a game plays by', () => {
   });
 
   it('every key filled in: as written, or as a game starts', () => {
-    expect(ruleOf({})).toEqual({ ...START, stabilize: null });
+    expect(ruleOf({})).toEqual({ ...START, stabilize: null, stable_means: '' });
     expect(START).toEqual({ word: 'DYING', way: 'count', save: { dice: '1d20', way: 'at_least', target: '10' }, to_live: 3, to_die: 3, harder: 0, naturals: [], turns: 6, hurt: 'nothing', npcs: { friendly: false, enemy: false } });
-    expect(ruleOf(CPR)).toEqual({ ...START, stabilize: null, word: 'MORTALLY WOUNDED', way: 'once', save: { dice: '1d10', way: 'under', target: '@body' }, harder: 1, naturals: [{ face: 10, then: 'dead' }] });
-    expect(ruleOf({ save: { target: 12 }, to_live: 0, naturals: [{ face: 0, then: 'dead' }, { face: 3, then: 'dead' }] })).toEqual({ ...START, stabilize: null, save: { ...START.save, target: '12' }, naturals: [{ face: 3, then: 'dead' }] });
+    expect(ruleOf(CPR)).toEqual({ ...START, stabilize: null, stable_means: '', word: 'MORTALLY WOUNDED', way: 'once', save: { dice: '1d10', way: 'under', target: '@body' }, harder: 1, naturals: [{ face: 10, then: 'dead' }] });
+    expect(ruleOf({ save: { target: 12 }, to_live: 0, naturals: [{ face: 0, then: 'dead' }, { face: 3, then: 'dead' }] })).toEqual({ ...START, stabilize: null, stable_means: '', save: { ...START.save, target: '12' }, naturals: [{ face: 3, then: 'dead' }] });
   });
 
   it("WHO GOES DOWN: players' characters always; friendly and enemy NPCs each as the GM ticks, both off to start", () => {

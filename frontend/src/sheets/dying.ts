@@ -161,6 +161,25 @@ const presetStabilize = (def: Definition, id: PresetId): Stabilize | null => {
   return { field, vs: p.vs, then: p.then, ...(gets ? { gets, ...(p.again ? { again: true } : {}) } : {}) };
 };
 
+/** What the DYING box says once they are STABLE where the GM writes nothing: as sheets/dyingBox.ts says it. */
+export const STABLE_SAID = 'No more saves. Healing above 0 clears it.';
+
+/**
+ * STABLE MEANS (8t4b; the user, 2026-12-03): the GM's own words for what stable means in their game ("back with 1 HP after 1d4
+ * hours"), shown in the DYING box once they are stable; the table does it by hand. Kept beside the preset's numbers, so a preset
+ * picked keeps it and never counts it.
+ */
+export const stableMeansOf = (def: Definition): string => {
+  const d = isObject(def.dying) ? def.dying : {};
+  return typeof d.stable_means === 'string' ? d.stable_means : '';
+};
+export const withStableMeans = (def: Definition, text: string): Definition => {
+  const d: Obj = { ...(isObject(def.dying) ? def.dying : {}) };
+  if (text.trim()) d.stable_means = text.slice(0, LIMITS.text);
+  else delete d.stable_means;
+  return { ...def, dying: d };
+};
+
 /** Whether the rule is on: DEATH SAVES on PARTS, and the section written. */
 export const dyingOn = (def: Definition): boolean => partIsOn(def, 'death') && isObject(def.dying);
 

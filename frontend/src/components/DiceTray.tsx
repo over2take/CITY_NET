@@ -462,7 +462,9 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
         </div>
 
         {/* One shape on every screen (TRAY_ASPECT), so the walls, and the throw, are everyone's. */}
-        <div data-testid="dice-tray-floor" style={{ width: '100%', aspectRatio: String(TRAY_ASPECT), position: 'relative' }}>
+        {/* Its own stacking context: App.css lifts every canvas to z-index 5 (the map's), which docked on TRY IT, outside a
+            window's own, put the dice over the builder's sidebar (the user, 2026-12-03). */}
+        <div data-testid="dice-tray-floor" style={{ width: '100%', aspectRatio: String(TRAY_ASPECT), position: 'relative', isolation: 'isolate' }}>
           <Canvas camera={{ position: [...TRAY_VIEW.position], fov: TRAY_VIEW.fov, near: 0.1, far: 100 }}>
             <ambientLight intensity={0.6} />
             <directionalLight position={[-3, 8, 5]} intensity={0.9} />

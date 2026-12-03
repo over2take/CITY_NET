@@ -310,6 +310,18 @@ test('DYING on TRY IT\'s character: down at 0, the DYING box on the strip, DEATH
   if (!(await history.isVisible())) await page.getByTitle('TOGGLE_HISTORY').click();
   await expect(history.locator('> div').filter({ hasText: 'DEATH SAVE 1d20' })).toHaveCount(1);
   await expect(box.getByRole('img', { name: /^(SAVES|FAILS) 1 of 3$/ })).toBeVisible();
+  // The tray's dice stay under the builder's sidebar when it opens over them (the user, 2026-12-03: they drew over it).
+  const nav = page.getByRole('navigation', { name: 'Builder' });
+  const floor = page.getByTestId('dice-tray-floor');
+  await floor.scrollIntoViewIfNeeded();
+  await nav.hover();
+  await expect.poll(async () => {
+    const n = await nav.boundingBox();
+    const at = await floor.boundingBox();
+    if (!n || !at || n.x + n.width <= at.x + 4) return 'the sidebar not over the floor';
+    return page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('nav'), [at.x + 2, at.y + at.height / 2]);
+  }).toBe(true);
+  await page.mouse.move(1400, 450);
   // BEGIN: its turn brings the save due.
   await page.getByRole('region', { name: 'Turns' }).getByRole('button', { name: 'BEGIN' }).click();
   await expect(box.getByText('THEIR TURN')).toBeVisible();

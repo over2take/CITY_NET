@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **TRY IT's dice stay in the tray.** The 3D dice in TRY IT's tray no longer draw over the builder's sidebar when it opens over them.
 - **The HP bar no longer runs off the sheet.** It drew one segment per hit point, so a character with hundreds of hit points pushed the bar and its numbers out of the sheet (SHEET.EXE, the sheet tab and TRY IT alike). Up to 40 it still draws a segment a point; past that it is one bar filled to the share left. The HEALTH window's wound dots do the same past 20.
 - **A character's picks only when earned.** A player could pick another class or a feat on their sheet at any time, whenever a list had room. Now, once a character is made in a game that has its own way to level up, a new class comes with LEVEL UP and anything else when a feature opens it (a level that grants a feat), or from the GM. Picks while making the character, and in a game without levelling, work as before.
 - **A condition's changes read right in HEALTH.** A condition that multiplies, sets or caps a number now says so ("SPEED ×0.5", "SPEED to 0", "CARRY at most 40") instead of "SPEED +0.5", and one worked out from a formula shows its formula instead of "NaN".
@@ -119,6 +120,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **STABLE MEANS.** WHEN HEALTH RUNS OUT on the RULE LIBRARY takes the GM's own words for what stable means in their game ("Unconscious at 0 HP. Back with 1 HP after 1d4 hours."), shown in the DYING box once a character is stable, for the table to do by hand.
 - **TRY IT's character can go down.** Where the draft has a dying rule (DEATH SAVES), TRY IT's character goes down at 0 as a player's does at the table: the sheet's DYING box shows on its vitals strip, DEATH SAVE rolls into TRY IT's dice tray, a hit while down and healing back up count as they do in play, and in a TURNS fight its turn brings the save due.
 - **TRY IT runs turns.** A TURNS panel on TRY IT: BEGIN, then NEXT TURN and END OF ROUND, with the round and turn shown. Each does to the TRY IT character what the initiative tracker does to a token at the table: each condition's EACH TURN is rolled (into TRY IT's dice tray, its HP changed), one that ends at the end of its next turn comes off, numbers lowered at the end of a turn go down, and at END OF ROUND conditions that last rounds count one down. A condition's rounds left now show in THE GM'S HAND.
 - **TEST ROLL with a condition's number.** On STATS & RULES' ROLLS tab, TEST ROLL now offers a condition with a number, like Exhaustion with ALL ROLLS −2 × its number, as a switch with − and + to pick the number tried (from 1 to its most): "EXH 3 · ALL ROLLS −2 × 3", worked out by the server as at the table.

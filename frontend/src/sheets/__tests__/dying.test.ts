@@ -3,7 +3,7 @@ import { createRequire } from 'module';
 import {
   dyingOn, dyingOf, withDyingOn, withPreset, presetNow, withDying, withSave, withNpcs, wholeTyped, withNaturalAdded, withNatural, withoutNatural,
   asks, startsWhen, START, LIMITS, PRESETS, WAYS, HURTS, NATURAL_THENS,
-  helperFields, stabilizeConditions, stabilizeOf, withStabilize, withStabilizePart, STABILIZE_THENS,
+  helperFields, stabilizeConditions, stabilizeOf, withStabilize, withStabilizePart, STABILIZE_THENS, stableMeansOf, withStableMeans, STABLE_SAID,
 } from '../dying';
 import type { Definition } from '../systemsApi';
 
@@ -105,6 +105,22 @@ describe('each number', () => {
     expect(server.dyingRuleOf(made)).toMatchObject({ word: 'DOWN', way: 'once', harder: 2, to_live: 4, turns: 9, hurt: 'dead', save: { dice: '1d20 + 1', way: 'under', target: '@body' } });
     // Dice that can't show a natural kept from the preset: the server says so.
     expect(problems(withSave(made, { dice: '2d6' }))).toEqual(['dying, natural 1, face: 2d6 never shows 20']);
+  });
+
+  it('STABLE MEANS (8t4b): the GM\'s words kept beside the numbers, through a preset and its match; empty takes it off', () => {
+    const words = 'Unconscious at 0 HP. If unhealed, back with 1 HP after 1d4 hours.';
+    const def = withStableMeans(withPreset(on(), 'dnd'), words);
+    expect(stableMeansOf(def)).toBe(words);
+    expect(problems(def)).toEqual([]);
+    expect(server.dyingRuleOf(def).stable_means).toBe(words);
+    // A preset neither writes nor counts it.
+    expect(presetNow(def)).toBe('dnd');
+    expect(stableMeansOf(withPreset(def, 'cpr'))).toBe(words);
+    expect(stableMeansOf(withDying(def, { to_live: 2 }))).toBe(words);
+    expect(withStableMeans(def, '  ').dying as Record<string, unknown>).not.toHaveProperty('stable_means');
+    expect(stableMeansOf(withStableMeans(def, 'x'.repeat(LIMITS.text + 5)))).toHaveLength(LIMITS.text);
+    expect(stableMeansOf(BARE)).toBe('');
+    expect(STABLE_SAID).toBe('No more saves. Healing above 0 clears it.');
   });
 
   it('a whole number typed: held to its range, what it was for anything else', () => {

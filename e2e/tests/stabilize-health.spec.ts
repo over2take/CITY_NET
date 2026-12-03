@@ -25,7 +25,7 @@ test('a player stabilizes a friendly NPC down from its HEALTH (YOUR HEAL VS 1), 
     format: 1, name: `Stablefall${again}`, core: { health: { model: 'pool' } },
     stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'heal', label: 'Heal' }] }],
     rolls: [{ id: 'check', label: 'Check', dice: [{ count: '1', sides: 20 }], add: '@this', by: ['heal'] }],
-    dying: { word: 'Dying', way: 'count', npcs: { friendly: true }, stabilize: { field: 'heal', vs: '1' } },
+    dying: { word: 'Dying', way: 'count', npcs: { friendly: true }, stabilize: { field: 'heal', vs: '1' }, stable_means: 'Unconscious at 0 HP. Back with 1 HP after 1d4 hours.' },
   });
   const player = { username: `e2e_medic${again}`, password: 'e2e-player-password' };
   await approvedPlayer(request, gm, player);
@@ -68,6 +68,8 @@ test('a player stabilizes a friendly NPC down from its HEALTH (YOUR HEAL VS 1), 
   await window(page, npc).getByRole('tab', { name: /HEALTH/ }).click();
   const box = window(page, npc).getByRole('region', { name: 'STABLE' });
   await expect(box).toBeVisible({ timeout: 15_000 });
+  // STABLE MEANS (8t4b): the GM's words for what stable means, in the box.
+  await expect(box).toContainText('Back with 1 HP after 1d4 hours.');
   await box.getByRole('group', { name: 'By hand' }).getByRole('button', { name: 'DEAD' }).click();
   await expect.poll(downNow, { timeout: 15_000 }).toMatchObject({ state: 'dead' });
   await expect(window(page, npc).getByRole('region', { name: 'DEAD' })).toBeVisible({ timeout: 15_000 });

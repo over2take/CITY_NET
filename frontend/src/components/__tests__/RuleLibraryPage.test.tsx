@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { describe, it, expect, afterEach } from 'vitest';
-import { render, screen, cleanup, within } from '@testing-library/react';
+import { render, screen, cleanup, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRequire } from 'module';
 
@@ -123,6 +123,18 @@ describe('the card', () => {
     await userEvent.click(within(card().getByRole('group', { name: 'Hurt while down' })).getByRole('button', { name: 'DEAD' }));
     expect(dying(last()).hurt).toBe('dead');
     expect(checkDefinition(last()).problems).toEqual([]);
+  });
+
+  it('STABLE MEANS (8t4b): the GM\'s words for STABLE, typed; the box\'s own as the placeholder; emptied, gone', async () => {
+    const { last } = open();
+    await turnOn();
+    const box = card().getByLabelText('STABLE MEANS');
+    expect(box.getAttribute('placeholder')).toBe('No more saves. Healing above 0 clears it.');
+    fireEvent.change(box, { target: { value: 'Back with 1 HP after 1d4 hours.' } });
+    expect(dying(last()).stable_means).toBe('Back with 1 HP after 1d4 hours.');
+    expect(card().getByRole('button', { name: 'D&D 5E' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.change(box, { target: { value: '' } });
+    expect(dying(last())).not.toHaveProperty('stable_means');
   });
 
   it('WHO GOES DOWN: friendly and enemy NPCs each ticked, kept through a preset', async () => {

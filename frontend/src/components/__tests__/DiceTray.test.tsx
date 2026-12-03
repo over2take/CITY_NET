@@ -166,6 +166,9 @@ describe('DiceTrayWindow', () => {
     const history = within(tray).getByTestId('dice-history');
     expect(history.style.position).toBe('');
     expect(history.style.maxHeight).toBe('220px');
+    // Its dice kept to the floor (the user, 2026-12-03): every canvas is lifted to z-index 5, which docked, outside a window's
+    // own, put them over the builder's sidebar.
+    expect(within(tray).getByTestId('dice-tray-floor').style.isolation).toBe('isolate');
   });
 
   it('a window\'s history beside it, to the left', async () => {
