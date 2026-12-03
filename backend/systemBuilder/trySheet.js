@@ -26,6 +26,9 @@ const { onTokenWhole } = require('../tokens/conditions');
 const { itemsOf } = require('./items');
 const { typesOf, ownTypes } = require('./itemTypes');
 const { placeUploaded, addToInventory } = require('../shops/placement');
+const { validate: awardProblem, applyAward } = require('../sheets/awardXp');
+const { XP_KEY } = require('./levels');
+const { CONDITIONS_KEY, CONDITION_VALUES_KEY } = require('./choices');
 
 const cryptoRng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -34,7 +37,7 @@ const TRY_COLOR = '#00ff00';
 /** Whose roll it is to the tray's grouping: nobody's at the table. */
 const TRY_ACCOUNT = 'try-it';
 /** What TRY IT's sheet may ask, each by the socket it stands in for. */
-const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give'];
+const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp'];
 /** TRY IT's words for an item the draft doesn't have. */
 const NO_SUCH_ITEM = 'Not one of this draft\'s items';
 /** The most conditions read off a made-up character. */
@@ -67,11 +70,22 @@ const conditionsOn = (definition, list) => onTokenWhole(conditionsOf(definition)
   (Array.isArray(list) ? list.slice(0, MOST_CONDITIONS) : []).filter(isPlainObject));
 
 /**
+ * The character's conditions onto its sheet (8t3a), as the table writes a token's (sheets/conditionsOnSheet.js): their ids,
+ * sorted, and each number, so what an APPLIED condition does to the sheet is worked out with the rest.
+ */
+const withConditionsOn = (sheet, on) => ({
+  ...sheet,
+  [CONDITIONS_KEY]: [...new Set(on.map((c) => c.id))].sort(),
+  [CONDITION_VALUES_KEY]: Object.fromEntries(on.filter((c) => Number.isInteger(c.value)).map((c) => [c.id, c.value]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
+});
+
+/**
  * One action on a made-up character's sheet. `sheet` is its values; `action` is what its socket would get, with `act`
  * naming which ('choices', 'level', 'item', 'count', 'spend', 'improve'; 'roll' { fieldId, rollId?, changes?, luck? } and
  * 'gear' { line, column }; 'typed', the sheet as typed only worked out, and 'give' { item } or { every: true }, the draft's
- * items onto the gear, 8t2a); `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
- * recovery dice; `conditions` the character's, [{ id, value? }], which its rolls are made under. Answers { ok: true, sheet, rolls } (a count also
+ * items onto the gear, 8t2a; 'xp' { amount }, THE GM'S HAND's GIVE XP, 8t3a); `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
+ * recovery dice; `conditions` the character's, [{ id, value? }], which its rolls are made under and, sent, are written onto
+ * its sheet as the table writes them (8t3a). Answers { ok: true, sheet, rolls } (a count also
  * { now, most }), { ok: false, ask } when a RELOAD has several lines to fill from, or { ok: false, error } in the words
  * the table would say.
  */
@@ -79,7 +93,8 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   if (!isPlainObject(action) || !ACTS.includes(action.act)) return { ok: false, error: 'Not something the sheet does' };
   const definition = withImprovements(draft);
   const { recompute } = metaOf(definition);
-  const data = { ...(isPlainObject(sheet) ? sheet : {}) };
+  const on = conditionsOn(definition, conditions);
+  const data = Array.isArray(conditions) ? withConditionsOn({ ...(isPlainObject(sheet) ? sheet : {}) }, on) : { ...(isPlainObject(sheet) ? sheet : {}) };
   recompute(data);
   const who = (typeof data.name === 'string' && data.name.trim()) || 'Sample';
   const rolls = [];
@@ -102,7 +117,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   } else if (action.act === 'roll') {
     const rolled = fieldRoll(definition, data, {
       fieldId: action.fieldId, rollId: action.rollId, changes: action.changes, luck: action.luck,
-      conditions: conditionsOn(definition, conditions), rng, who,
+      conditions: on, rng, who,
     });
     if (!rolled.ok) return { ok: false, error: rolled.error };
     const { made } = rolled;
@@ -122,6 +137,11 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     const given = action.every === true ? items : items.filter((i) => i.id === action.item);
     if (!given.length) return { ok: false, error: NO_SUCH_ITEM };
     done = { ok: true, data: given.reduce((s, item) => givenTo(definition, s, item), data) };
+  } else if (action.act === 'xp') {
+    // THE GM'S HAND's GIVE XP (8t3a): as AWARD_EXPERIENCE gives it, never below none, refused as it refuses.
+    const problem = awardProblem({ system: '', definition, usernames: ['try'], amount: action.amount });
+    if (problem) return { ok: false, error: problem };
+    done = { ok: true, data: { ...data, [XP_KEY]: applyAward(data[XP_KEY], action.amount).to } };
   } else if (action.act === 'typed') {
     // What was typed, worked out as a save works it out (8t2a): nothing else done.
     done = { ok: true, data };

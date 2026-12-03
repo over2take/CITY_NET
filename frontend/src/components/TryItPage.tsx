@@ -7,7 +7,10 @@ import {
   withTyped, withCharacterAsData, differsFromSample, withCharacterAsSample,
   startingToken, asLocation, withMax, afterRest, type Character, type PretendToken,
 } from '../sheets/tryIt';
-import { shownData, givableItems, withLogged, type Logged } from '../sheets/trySheet';
+import {
+  shownData, givableItems, withLogged, withTryPutOn, withTryValue, withTryTakenOff, conditionsShown, notOnYet, goesUpBy,
+  type Logged, type TryCondition,
+} from '../sheets/trySheet';
 import { pretendTraySocket, rollFor, type PretendTraySocket } from '../sheets/tryTray';
 import { DiceTrayWindow } from './DiceTray';
 import { useTrySheet } from '../hooks/useTrySheet';
@@ -40,6 +43,12 @@ interface Props {
   edit?: (next: Definition) => void;
   api?: ReturnType<typeof systemsApi>;
 }
+
+/** A condition's − or +, as TEST ROLL's (8d3c): one box with its number between, dimmed at its end as well as off. */
+const stepButton = (off: boolean): React.CSSProperties => ({
+  background: 'none', border: 0, color: 'var(--warning)', fontFamily: 'monospace', fontSize: 14, lineHeight: 1, width: 22, padding: '2px 0',
+  cursor: off ? 'default' : 'pointer', opacity: off ? 0.35 : 1,
+});
 
 /** The docked tray has no place of its own to keep, nor anything to close. */
 const NOWHERE = { x: 0, y: 0 };
@@ -96,8 +105,12 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   // The tray: its own pretend socket, kept for the page's life; fixed under the sheet (the user, 2026-12-02), always there.
   const [traySocket] = useState<PretendTraySocket>(pretendTraySocket);
   const trayRef = useRef(traySocket);
+  // The conditions on the character (8t3a): THE GM'S HAND puts them on at a number, − and + change it; its rolls, rests and
+  // sheet go by them.
+  const [conditions, setConditions] = useState<TryCondition[]>([]);
   const played = useTrySheet(api, definition, {
     gm: asGm,
+    conditions,
     // Heard by the tray and thrown, in the words the one trying it would be sent.
     onRolled: (rolled) => { for (const r of rolled) traySocket.hear(rollFor(r, asGm)); },
   });
@@ -168,6 +181,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     setToken(fresh);
     setHealthSheet({});
     setLog([]);
+    setConditions([]);
     traySocket.clear();
     setHealthError(null);
     if (api) api.tryHealth(definition, { token: fresh, sheet: {} }).then((r) => { if (r.ok) setHealth(r.value); });
@@ -199,17 +213,56 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     if (await played.give(item)) logged('THE GM', item === null ? 'GAVE EVERY ITEM' : `GAVE ${givable.find((i) => i.id === item)?.label ?? item}`);
   };
 
+  // GIVE XP or GIVE A LEVEL (8t3a), always as the GM.
+  const upBy = goesUpBy(definition);
+  const [xpText, setXpText] = useState('100');
+  const giveXp = async () => {
+    const amount = Number(xpText);
+    if (await played.gmDoes({ act: 'xp', amount })) logged('THE GM', `GAVE ${amount} XP`);
+  };
+  const giveLevel = async () => {
+    if (await played.gmDoes({ act: 'level', kind: 'give' })) logged('THE GM', 'GAVE A LEVEL');
+  };
+
+  // PUT ON a condition at a number, − and + on it, TAKE OFF: each said in the log.
+  const shownOn = conditionsShown(definition, conditions);
+  const toPutOn = notOnYet(definition, conditions);
+  const [putId, setPutId] = useState('');
+  const picked = toPutOn.find((c) => c.id === putId) ?? toPutOn[0] ?? null;
+  const [putAt, setPutAt] = useState('');
+  const named = (s: { name: string; value?: number }) => `${s.name.toUpperCase()}${s.value === undefined ? '' : ` ${s.value}`}`;
+  const putOn = () => {
+    if (!picked) return;
+    const next = withTryPutOn(definition, conditions, picked.id, putAt.trim() === '' ? undefined : Number(putAt));
+    setConditions(next);
+    const now = conditionsShown(definition, next).find((s) => s.id === picked.id);
+    if (now) logged('THE GM', `PUT ON ${named(now)}`);
+    setPutAt('');
+  };
+  const step = (s: { id: string; name: string; value?: number }, by: number) => {
+    const next = withTryValue(definition, conditions, s.id, (s.value ?? 0) + by);
+    setConditions(next);
+    const now = conditionsShown(definition, next).find((x) => x.id === s.id);
+    if (now && now.value !== s.value) logged('THE GM', `${s.name.toUpperCase()} ${s.value} → ${now.value}`);
+  };
+  const takeOff = (s: { id: string; name: string; value?: number }) => {
+    setConditions(withTryTakenOff(conditions, s.id));
+    logged('THE GM', `TOOK OFF ${named(s)}`);
+  };
+
   const rests = restsOf(definition);
   const pickedRest = rests.some((r) => r.id === restPick) ? restPick : rests[0]?.id ?? '';
   /** One of the draft's rests on the character and its token, rolled; the game's line into the log. */
   const callRest = async () => {
     if (!api || !pickedRest) return;
-    const r = await api.tryRest(definition, { rest: pickedRest, sheet: { ...character, ...healthSheet }, token, roll: true });
+    const r = await api.tryRest(definition, { rest: pickedRest, sheet: { ...character, ...healthSheet }, token, conditions, roll: true });
     if (!r.ok) { setRestError(r.error); return; }
     setRestError(null);
     const after = afterRest(definition, character, healthSheet, r.value);
     const nextToken = after.token ?? token;
     played.type(after.character);
+    // What wore off or went down at it (8t3a): the conditions as the rest left them.
+    setConditions(r.value.conditions.map((c) => (Number.isInteger(c.value) ? { id: c.id, value: c.value } : { id: c.id })));
     setHealthSheet(after.healthSheet);
     setToken(nextToken);
     logged('REST', r.value.line);
@@ -281,23 +334,6 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
         </section>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <section aria-label="TRY IT log" style={box}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={small}>TRY IT LOG</span>
-              <span style={{ flex: 1 }} />
-              {log.length > 0 && <button type="button" className="utility-btn" style={{ ...btn, fontSize: 9, padding: '1px 6px' }} onClick={() => setLog([])}>CLEAR</button>}
-            </div>
-            {log.length === 0 ? <p style={{ ...why, margin: 0, fontSize: 11 }}>Health, rests and what the GM gives land here. Rolls go to the dice tray, as at the table. Never the table&apos;s log.</p> : (
-              <div data-testid="try-log" style={{ fontSize: 11, display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 220, overflowY: 'auto' }}>
-                {log.map((l, i) => (
-                  <div key={i} style={{ borderLeft: '2px solid var(--dark-green)', paddingLeft: 6 }}>
-                    <span style={{ ...small, display: 'block' }}>{l.what}</span>{l.text}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
           <section aria-label="Health" style={box}>
             <FieldName hint={HINTS['try.health']} style={small}>HEALTH{model ? ` · ${model.toUpperCase()}` : ''}</FieldName>
             {!health || !fullView ? <p style={why}>{api ? 'LOADING…' : 'No health without the server.'}</p>
@@ -326,11 +362,61 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
               </div>
             )}
             {restError && <p role="alert" style={{ color: 'var(--danger)', fontSize: 11, margin: 0 }}>{restError}</p>}
-            <p style={{ ...why, margin: 0, fontSize: 11 }}>On this character and its token, through the game&apos;s own rules, dice rolled. The line the game would log goes in the log above.</p>
+            <p style={{ ...why, margin: 0, fontSize: 11 }}>On this character and its token, through the game&apos;s own rules, dice rolled. The line the game would log goes in the TRY IT LOG.</p>
           </section>
 
           <section aria-label="The GM's hand" style={box}>
             <span style={small}>THE GM&apos;S HAND</span>
+            {upBy === 'xp' && (
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span style={small}>GIVE XP</span>
+                <input type="number" aria-label="XP to give" value={xpText} style={{ ...input, width: 72 }} onChange={(e) => setXpText(e.target.value)} />
+                <button type="button" className="utility-btn" style={btn} disabled={!api} onClick={() => { void giveXp(); }}>GIVE XP</button>
+              </div>
+            )}
+            {upBy === 'level' && (
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <button type="button" className="utility-btn" style={btn} disabled={!api} onClick={() => { void giveLevel(); }}>GIVE A LEVEL</button>
+                <span style={{ ...why, fontSize: 11 }}>Then LEVEL UP on the sheet, as a player would.</span>
+              </div>
+            )}
+            {(toPutOn.length > 0 || shownOn.length > 0) && (
+              <div role="group" aria-label="Conditions" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {toPutOn.length > 0 && picked && (
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span style={small}>PUT ON</span>
+                    <select aria-label="Condition to put on" value={picked.id} style={input} onChange={(e) => { setPutId(e.target.value); setPutAt(''); }}>
+                      {toPutOn.map((c) => <option key={c.id} value={c.id}>{c.name.toUpperCase()}</option>)}
+                    </select>
+                    {picked.number && (
+                      <>
+                        <span style={small}>AT</span>
+                        <input type="number" aria-label="Put on at" min={1} max={picked.number.most} placeholder={String(picked.number.start ?? 1)} value={putAt}
+                          style={{ ...input, width: 52 }} onChange={(e) => setPutAt(e.target.value)} />
+                      </>
+                    )}
+                    <button type="button" className="utility-btn" style={btn} onClick={putOn}>PUT ON</button>
+                  </div>
+                )}
+                {shownOn.map((s) => (
+                  <div key={s.id} role="group" aria-label={`${s.name} on the character`} style={{ border: '1px solid var(--warning)', padding: '4px 6px', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--warning)', fontSize: 11, letterSpacing: 1 }}>
+                      <b style={{ fontWeight: 'normal' }}>{s.name.toUpperCase()}</b>
+                      {s.value !== undefined && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', border: '1px solid var(--warning)' }}>
+                          <button type="button" aria-label={`Lower ${s.name}`} disabled={s.value <= 1} onClick={() => step(s, -1)} style={stepButton(s.value <= 1)}>−</button>
+                          <b aria-label={`${s.name} at`} style={{ minWidth: '1.6em', textAlign: 'center' }}>{s.value}</b>
+                          <button type="button" aria-label={`Raise ${s.name}`} disabled={s.value >= (s.most ?? s.value)} onClick={() => step(s, 1)} style={stepButton(s.value >= (s.most ?? s.value))}>+</button>
+                        </span>
+                      )}
+                      <span style={{ flex: 1 }} />
+                      <button type="button" className="utility-btn" aria-label={`Take off ${s.name}`} style={{ ...btn, fontSize: 9, padding: '1px 6px' }} onClick={() => takeOff(s)}>TAKE OFF</button>
+                    </div>
+                    {s.words.length > 0 && <span style={{ fontSize: 10, opacity: 0.85 }}>{s.words.join(' · ')}{s.reminder ? ' (a reminder: not on the sheet\'s numbers)' : ''}</span>}
+                  </div>
+                ))}
+              </div>
+            )}
             {givable.length === 0 ? <p style={{ ...why, margin: 0 }}>No items yet: make some in ITEMS.</p> : (
               <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                 <span style={small}>GIVE AN ITEM</span>
@@ -341,7 +427,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                 <button type="button" className="utility-btn" style={btn} disabled={!api} onClick={() => { void give(null); }}>ADD EVERY ITEM</button>
               </div>
             )}
-            <p style={{ ...why, margin: 0, fontSize: 11 }}>Onto the character&apos;s gear, as a shop or GIVE.EXE lands it at the table: a line of its type with its own values.</p>
+            {givable.length > 0 && <p style={{ ...why, margin: 0, fontSize: 11 }}>Onto the character&apos;s gear, as a shop or GIVE.EXE lands it at the table: a line of its type with its own values.</p>}
           </section>
 
           <section aria-label="An NPC to fight" style={box}>
@@ -374,6 +460,24 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                   </div>
                 ) : <p style={{ ...why, margin: 0 }}>As GENERATE_SHEET would make it, rolled for the level.</p>}
               </>
+            )}
+          </section>
+
+          {/* At the bottom of the column (the user, 2026-12-02): it grows as things happen, and nothing above it moves while used. */}
+          <section aria-label="TRY IT log" style={box}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={small}>TRY IT LOG</span>
+              <span style={{ flex: 1 }} />
+              {log.length > 0 && <button type="button" className="utility-btn" style={{ ...btn, fontSize: 9, padding: '1px 6px' }} onClick={() => setLog([])}>CLEAR</button>}
+            </div>
+            {log.length === 0 ? <p style={{ ...why, margin: 0, fontSize: 11 }}>Health, rests and what the GM gives land here. Rolls go to the dice tray, as at the table. Never the table&apos;s log.</p> : (
+              <div data-testid="try-log" style={{ fontSize: 11, display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 220, overflowY: 'auto' }}>
+                {log.map((l, i) => (
+                  <div key={i} style={{ borderLeft: '2px solid var(--dark-green)', paddingLeft: 6 }}>
+                    <span style={{ ...small, display: 'block' }}>{l.what}</span>{l.text}
+                  </div>
+                ))}
+              </div>
             )}
           </section>
         </div>

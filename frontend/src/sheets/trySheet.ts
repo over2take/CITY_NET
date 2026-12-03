@@ -5,6 +5,9 @@
 import type { RollPick } from './types';
 import type { Definition, TrySheetAction, TriedSheet } from './systemsApi';
 import { itemList } from './items';
+import { conditionsOf, modifierTargets, ALL_ROLLS, type Condition } from './conditions';
+import { modifierText } from './tokenConditions';
+import { advancesBy } from './levels';
 import type { CountAnswer, CountKind } from './gearTypes';
 import type { PretendToken } from './tryIt';
 
@@ -36,6 +39,61 @@ export const countAnswerOf = (tried: TriedSheet | null, error: string | null): C
   if (!tried) return null;
   return tried.ok ? { ok: true, now: tried.now ?? 0, most: tried.most ?? 0 } : { ok: false, ask: tried.ask };
 };
+
+/** A condition on TRY IT's character (8t3a): one of the draft's, with its number where it has one. */
+export interface TryCondition { id: string; value?: number }
+
+/** A number kept from 1 to the condition's most, as the table keeps a token's (backend tokens/conditions.js atMost). */
+const keptNumber = (c: Condition, value: number | undefined): number | undefined => {
+  if (!c.number) return undefined;
+  const n = Number.isInteger(value) ? value as number : c.number.start ?? 1;
+  return Math.min(c.number.most, Math.max(1, n));
+};
+
+/** THE GM'S HAND's PUT ON: the condition on at a number (its own where it has one, from 1 to its most), in place of one on. */
+export const withTryPutOn = (def: Definition, on: TryCondition[], id: string, value?: number): TryCondition[] => {
+  const c = conditionsOf(def).find((x) => x.id === id);
+  if (!c) return on;
+  const n = keptNumber(c, value);
+  return [...on.filter((x) => x.id !== id), n === undefined ? { id } : { id, value: n }];
+};
+
+/** A condition's number changed by − or +, kept from 1 to its most; one without a number unchanged. */
+export const withTryValue = (def: Definition, on: TryCondition[], id: string, value: number): TryCondition[] => {
+  const c = conditionsOf(def).find((x) => x.id === id);
+  return c && c.number ? on.map((x) => (x.id === id ? { id, value: keptNumber(c, value) } : x)) : on;
+};
+
+/** A condition taken off. */
+export const withTryTakenOff = (on: TryCondition[], id: string): TryCondition[] => on.filter((x) => x.id !== id);
+
+/**
+ * A condition on as TRY IT shows it: its name, its number and most, what each modifier does at it, and `reminder` where it
+ * changes a stat but isn't APPLIED, so the sheet's numbers don't move (ALL ROLLS always counts, on every roll).
+ */
+export interface TryConditionShown { id: string; name: string; value?: number; most?: number; words: string[]; reminder: boolean }
+export const conditionsShown = (def: Definition, on: TryCondition[]): TryConditionShown[] => {
+  const all = conditionsOf(def);
+  const labels = new Map(modifierTargets(def).map((t) => [t.id, t.label]));
+  return on.flatMap((x) => {
+    const c = all.find((y) => y.id === x.id);
+    if (!c) return [];
+    const value = keptNumber(c, x.value);
+    return [{
+      id: c.id, name: c.name, ...(value === undefined ? {} : { value, most: c.number!.most }),
+      reminder: c.applied !== true && c.modifiers.some((m) => m.target !== ALL_ROLLS),
+      // ADD is a modifier's way unsaid, as the HEALTH folder's chips have it.
+      words: c.modifiers.map((m) => modifierText({ target: m.target, amount: m.amount, ...(m.way && m.way !== 'add' ? { way: m.way } : {}), label: labels.get(m.target) }, value)),
+    }];
+  });
+};
+
+/** The draft's conditions not on the character yet, to PUT ON. */
+export const notOnYet = (def: Definition, on: TryCondition[]): Condition[] => conditionsOf(def).filter((c) => !on.some((x) => x.id === c.id));
+
+/** What THE GM'S HAND gives to go up: XP where the game keeps it (LEVELS or SPEND XP), a level where the GM says (MILESTONE). */
+export const goesUpBy = (def: Definition): 'xp' | 'level' | null =>
+  (advancesBy(def, 'levels') || advancesBy(def, 'spend') ? 'xp' : advancesBy(def, 'milestone') ? 'level' : null);
 
 /** One line of the TRY IT LOG (8t2b): who or what did it (HEALTH, REST, THE GM), and what happened. Rolls go to the tray. */
 export interface Logged { what: string; text: string }

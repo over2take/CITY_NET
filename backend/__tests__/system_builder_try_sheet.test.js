@@ -253,7 +253,7 @@ describe('the rest of the sheet', () => {
   });
 
   it('nothing but the sheet\'s own actions', () => {
-    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give']);
+    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp']);
     for (const action of [null, 'level', { kind: 'up' }, { act: 'rest' }, { act: 'toString' }]) {
       expect(trySheet(IMPROVED, { sheet: {}, action }), JSON.stringify(action)).toEqual({ ok: false, error: 'Not something the sheet does' });
     }
@@ -391,6 +391,47 @@ describe('GIVE AN ITEM and ADD EVERY ITEM (8t2a), as a shop lands one', () => {
     expect(NO_SUCH_ITEM).toBe('Not one of this draft\'s items');
     expect(trySheet(ARMORY, { sheet: {}, action: { act: 'give', item: 'sword' } })).toEqual({ ok: false, error: NO_SUCH_ITEM });
     expect(trySheet({ format: 1, name: 'Bare' }, { sheet: {}, action: { act: 'give', every: true } })).toEqual({ ok: false, error: NO_SUCH_ITEM });
+  });
+});
+
+describe('THE GM\'S HAND\'s XP and conditions (8t3a)', () => {
+  const CONDITIONED = {
+    format: 1, name: 'Conditioned', core: { advancement: ['levels'] }, levels: { top: 5, first: 100, ranges: [{ to: 5, x: 2 }] },
+    stats: [{ id: 'a', label: 'A', stats: [{ id: 'might', label: 'Might' }, { id: 'wits', label: 'Wits' }] }],
+    derived: [{ id: 'guard', label: 'Guard', formula: '10 + @might' }],
+    conditions: {
+      weak: { name: 'Weak', short: 'WEAK', applied: true, modifiers: [{ target: 'might', amount: -2 }] },
+      exhausted: { name: 'Exhausted', short: 'EXH', applied: true, ends: 'number', number: { start: 1, most: 6 }, modifiers: [{ target: 'wits', amount: '-1 * @value' }] },
+      shaken: { name: 'Shaken', short: 'SHK', modifiers: [{ target: 'wits', amount: -1 }] },
+    },
+  };
+
+  it('the conditions sent written onto the sheet as the table writes them, sorted, each number kept, and worked out with it', () => {
+    const done = trySheet(CONDITIONED, { sheet: { might: 3, wits: 4 }, action: { act: 'typed' }, conditions: [{ id: 'weak' }, { id: 'exhausted', value: 3 }, { id: 'shaken' }, { id: 'nope' }, null] });
+    expect(done.ok).toBe(true);
+    expect(done.sheet._conditions_applied).toEqual(['exhausted', 'shaken', 'weak']);
+    // Only those with a number: no SHAKEN or WEAK key at all.
+    expect(done.sheet._condition_values).toStrictEqual({ exhausted: 3 });
+    // WEAK's −2 Might reaches Guard; EXHAUSTED at 3 is −3 Wits; SHAKEN only reminds (not APPLIED).
+    expect(done.sheet.guard).toBe(11);
+    expect(done.sheet[WORKED_KEY].from).toEqual({ might: [{ feature: 'Weak', amount: -2, condition: true }], wits: [{ feature: 'Exhausted', amount: -3, condition: true }] });
+  });
+
+  it('none sent, none written; an empty list sent, none on', () => {
+    expect(trySheet(CONDITIONED, { sheet: { might: 3 }, action: { act: 'typed' } }).sheet._conditions_applied).toBeUndefined();
+    const cleared = trySheet(CONDITIONED, { sheet: { might: 3, _conditions_applied: ['weak'], _condition_values: { exhausted: 2 } }, action: { act: 'typed' }, conditions: [] });
+    expect(cleared.sheet._conditions_applied).toEqual([]);
+    expect(cleared.sheet._condition_values).toEqual({});
+    expect(cleared.sheet.guard).toBe(13);
+  });
+
+  it('GIVE XP as AWARD_EXPERIENCE gives it: added, never below none, refused as it refuses', () => {
+    expect(trySheet(CONDITIONED, { sheet: { might: 3 }, action: { act: 'xp', amount: 250 } }).sheet[XP_KEY]).toBe(250);
+    expect(trySheet(CONDITIONED, { sheet: { [XP_KEY]: 100 }, action: { act: 'xp', amount: 50 } }).sheet[XP_KEY]).toBe(150);
+    expect(trySheet(CONDITIONED, { sheet: { [XP_KEY]: 10 }, action: { act: 'xp', amount: -50 } }).sheet[XP_KEY]).toBe(0);
+    expect(trySheet(CONDITIONED, { sheet: {}, action: { act: 'xp', amount: 0 } })).toEqual({ ok: false, error: 'Amount must not be zero.' });
+    expect(trySheet(CONDITIONED, { sheet: {}, action: { act: 'xp', amount: 1.5 } })).toEqual({ ok: false, error: 'Experience is whole points.' });
+    expect(trySheet({ format: 1, name: 'Flat' }, { sheet: {}, action: { act: 'xp', amount: 5 } })).toEqual({ ok: false, error: 'This system does not track experience.' });
   });
 });
 
