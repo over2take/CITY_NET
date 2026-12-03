@@ -993,6 +993,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Under the hood
 
+- **TRY IT's sheet, on the server (8t1a).** A route that does one thing the players' sheet does (picks and ROLL FOR IT, LEVEL UP with the draft's improvements, wearing, attuning and installing, FIRE and RELOAD, spending XP, IMPROVE BY USE's marks) to a made-up character on the draft, by the same rules the table runs, as the player or as the GM, and saves nothing. A roll comes back as the dice tray hears it. TRY IT starts using it in 8t2.
 - **Improvements, made once (8L1).** The server's half of improvements: an Ability Score Improvement, boosts or a talent made once on LEVELS and placed at a class's levels, or by character level for everyone, each time it comes spent or picked on its own. The builder's page for them comes next.
 - **Conditions with a number, read as @value (8d1b3).** A condition's modifiers may read its number as @value (SPEED −5 × @value), and on a condition with a number ALL ROLLS may be a formula too (−2 × @value), added to every roll at the token's number.
 - **Conditions with a number, lowered (8d1b2).** A number goes down by its LOWERED BY at a rest it names (or one that counts as it, once), shown in the rest's line as "Exhaustion 3 → 2", and at the end of the bearer's turn, said in the log. It comes off when its number reaches 0.
