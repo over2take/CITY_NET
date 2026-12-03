@@ -41,7 +41,8 @@ const tableRolls = require('../systemBuilder/tableRolls');
 const { emitRoll, historyFor } = require('../utils/rollSeen');
 const { hitOnTarget, targetOf, takeOff, HIT_WAITS_MS } = require('../tokens/hitOnTarget');
 const { setAnnouncer: setDyingAnnouncer, rollDeathSave, turnGoesBy, stabilizeToken, byHandToken } = require('../tokens/dyingTable');
-const { luckRuleOf, luckOf, luckOn, withLuck, LUCK_KEY, LIMITS: LUCK_LIMITS } = require('../systemBuilder/luck');
+const { luckRuleOf, LUCK_KEY } = require('../systemBuilder/luck');
+const { fieldRoll, fieldHeard, gearHeard, luckSpent, costsPaid } = require('../systemBuilder/sheetRoll');
 const { hitsOn, mayApply, shownTo, appliedWords, dismissedWords, keepHit, rowWords, onLine, waitingOnLines, waitingTokens } = require('../tokens/waitingHits');
 const { sendableGear, sendableField, targetsOf, sentWords, sendShown, keepSendable, sendsOf, claimSend, nameSend, dropSend } = require('../tokens/sendTo');
 const { attackAsProblem, characterKey, createHitsWaiting, isToHit } = require('../tokens/attackAs');
@@ -1810,7 +1811,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             if (aimed) pendingAttacks.delete(socket.id);
             const settled = aimed ? settleAttack(aimed, made.value) : null;
             const color = typeof payload.color === 'string' ? payload.color : '#00ff00';
-            const results = made.dice.flatMap((d) => d.rolls);
+            const heard = gearHeard(made);
+            const { results } = heard;
             // Who made it, by their character's name where the sheet has one (an NPC's is already its own).
             const own = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : null;
             const from = { name: forName || own || identity.displayName(info.userName), what: made.line, user: info.userName };
@@ -1822,11 +1824,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
               const broadcastData = {
                 userName: identity.displayName(info.userName),
                 account: info.userName,
-                results,
-                diceSides: made.dice.flatMap((d) => d.rolls.map(() => d.sides)),
-                modifiers: made.add !== 0 ? [made.add] : [],
+                ...heard,
                 color,
-                total: made.value,
                 historyString: history,
                 ...(players ? { players } : {}),
                 ...(settled ? { board: settled.board } : {}),
@@ -1871,29 +1870,18 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             let data;
             try { data = JSON.parse(row.data || '{}'); } catch { return; }
             // LUCK set aside on the strip (8c5a): spent on this roll, where the game's luck is on it and there are enough; refused
-            // (nothing rolled) otherwise, as the strip only offers what may be spent.
-            const luckRule = luckRuleOf(custom);
-            const asked = Number.isInteger(payload.luck) && payload.luck > 0 ? Math.min(payload.luck, LUCK_LIMITS.spend) : 0;
-            let lucky = null;
-            if (asked) {
-              const options = tableRolls.rollsFor(custom, payload.fieldId);
-              const rolled = typeof payload.rollId === 'string' ? options.find((r) => r.id === payload.rollId) : options[0];
-              if (!luckRule || !rolled || !luckOn(luckRule, rolled.id) || luckOf(custom, luckRule, data).current < asked) return;
-              lucky = withLuck(luckRule, rolled, asked);
-            }
-            const made = tableRolls.rollField({
-              definition: custom, data, fieldId: payload.fieldId,
-              rollId: typeof payload.rollId === 'string' ? payload.rollId : undefined,
-              chosen: [...(Array.isArray(payload.changes) ? payload.changes.slice(0, 20) : []), ...(lucky ? lucky.chosen : [])],
+            // (nothing rolled) otherwise, as the strip only offers what may be spent. Worked out as TRY IT works it (8t1b, sheetRoll.js).
+            const rolled = fieldRoll(custom, data, {
+              fieldId: payload.fieldId, rollId: payload.rollId, changes: payload.changes, luck: payload.luck,
               rng: cryptoRng, who: identity.displayName(info.userName), forName,
               // The token's conditions as the game runs them (6b3b): HURT -1 on all rolls; each with its number (8d1b3), for @value.
               conditions: onTokenWhole(customSystems.conditionsIn(system), conditions),
-              ...(lucky ? { roll: lucky.roll, terms: lucky.terms } : {}),
             });
-            if (!made.ok) return;
+            if (!rolled.ok) return;
+            const { made } = rolled;
             // The points spent, off the sheet as it is now.
-            if (lucky) {
-              mutateSheet(db, row.id, (d) => ({ ...d, [LUCK_KEY]: Math.max(0, luckOf(custom, luckRule, d).current - asked) }), (e5) => {
+            if (rolled.luck) {
+              mutateSheet(db, row.id, (d) => luckSpent(custom, d, rolled.luck), (e5) => {
                 if (!e5) io.emit('sheetUpdated', updated);
               });
             }
@@ -1908,7 +1896,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             if (made.spends.length) {
               patchSheet(
                 db, row.id,
-                (d) => Object.fromEntries(made.spends.map((s) => [s.from, (Number.isFinite(Number(d[s.from])) ? Number(d[s.from]) : 0) + s.by])),
+                (d) => costsPaid(d, made.spends),
                 () => io.emit('sheetUpdated', updated)
               );
             }
@@ -1916,17 +1904,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             const broadcastData = {
               userName: identity.displayName(info.userName),
               account: info.userName,
-              results: made.results,
-              diceSides: made.diceSides,
-              modifiers: [...(made.result.add !== 0 ? [made.result.add] : []), ...(made.result.terms ?? []).map((t) => t.amount)],
               color,
-              total: made.total,
-              historyString: made.historyText,
-              glitch: made.glitch,
-              criticalGlitch: made.criticalGlitch,
-              ...(made.board ? { board: made.board } : {}),
-              // What players see where the target is kept from them (6c4h): each sent their own.
-              players: made.players,
+              // Its dice, the working and the board, and what players see where the target is kept from them (6c4h): each sent their own.
+              ...fieldHeard(made),
             };
             db.run(
               'INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)',

@@ -1,5 +1,5 @@
 /**
- * TRY IT's sheet (8t1a). Approved mockup try-it-catch-up (2026-12-02): what a player or the GM does on SHEET.EXE, done
+ * TRY IT's sheet (8t1a; its rolls 8t1b). Approved mockup try-it-catch-up (2026-12-02): what a player or the GM does on SHEET.EXE, done
  * to a made-up character on the draft by the very actions the sockets run, the draft's improvements included; a roll
  * given back as the tray hears it. Nothing read or written.
  */
@@ -21,6 +21,8 @@ const { WORN_KEY } = require_('../systemBuilder/items');
 const { SPENT_KEY } = require_('../systemBuilder/spendXp');
 const { MARKS_KEY } = require_('../systemBuilder/improveByUse');
 const { RECOVERY_KEY } = require_('../systemBuilder/recovery');
+const { LUCK_KEY } = require_('../systemBuilder/luck');
+const { NO_LUCK, luckSpent } = require_('../systemBuilder/sheetRoll');
 const { elevatedUsers } = require_('../middleware/auth');
 const systemsRoute = require_('../routes/systems.js');
 
@@ -243,10 +245,103 @@ describe('the rest of the sheet', () => {
   });
 
   it('nothing but the sheet\'s own actions', () => {
-    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve']);
+    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear']);
     for (const action of [null, 'level', { kind: 'up' }, { act: 'rest' }, { act: 'toString' }]) {
       expect(trySheet(IMPROVED, { sheet: {}, action }), JSON.stringify(action)).toEqual({ ok: false, error: 'Not something the sheet does' });
     }
+  });
+});
+
+// A roll with a change that costs, luck on it, a condition with a number on ALL ROLLS, IMPROVE BY USE, and a gear line's DAMAGE.
+const ROLLER = {
+  format: 1, name: 'Roller', core: { health: { model: 'pool' }, advancement: ['use'] },
+  stats: [
+    { id: 'abilities', label: 'ABILITIES', stats: [{ id: 'aim', label: 'Aim' }, { id: 'luck', label: 'Luck' }, { id: 'stress', label: 'Stress' }] },
+    { id: 'skills', label: 'SKILLS', stats: [{ id: 'lore', label: 'Lore' }] },
+  ],
+  rolls: [
+    { id: 'shoot', label: 'Shoot', dice: [{ count: '2', sides: 6 }], add: '@this', by: ['aim'],
+      changes: [{ id: 'push', label: 'Push', add: '2', cost: { from: 'stress', amount: 2 } }] },
+    { id: 'check', label: 'Check', dice: [{ count: '1', sides: 100 }], against: '@this', by: ['lore'] },
+    { id: 'steady', label: 'Steady', dice: [{ count: '1', sides: 6 }], add: '@this', by: ['aim'] },
+  ],
+  luck: { name: 'Luck', most: '@luck', each: 'plus', on: ['shoot'] },
+  conditions: { exhausted: { name: 'Exhausted', short: 'EXH', ends: 'number', number: { start: 2, most: 6 }, modifiers: [{ target: 'all_rolls', amount: '-2 * @value' }] } },
+  rests: { long_rest: { counts_as: ['end_of_session'] } },
+  improve: { stats: 'skills', marked: 'success', at: 'end_of_session', roll: 'd100', over: '@this', gain: '1d10', most: 99 },
+  items: {
+    types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'note', label: 'NOTE', kind: 'text' }] }],
+    list: [{ id: 'pistol', label: 'Pistol', type: 'weapons', values: { damage: '1d6+1' } }, { id: 'knife', label: 'Knife', type: 'weapons', values: { damage: '1d4' } }],
+  },
+};
+const KES = { name: 'Kes', aim: 3, luck: 3, stress: 4, lore: 40, inventory: JSON.stringify(['Pistol', 'Knife'].map((name) => ({ name, qty: 1, enc: '', bundled: false, carry: 'readied', location: '' }))) };
+
+describe('ROLL and the gear\'s dice (8t1b), as the table rolls them', () => {
+  it('ROLL with a change, luck set aside, under a condition at its number: the tray\'s roll, and what it leaves on the sheet', () => {
+    const done = trySheet(ROLLER, {
+      sheet: KES, action: { act: 'roll', fieldId: 'aim', changes: ['push'], luck: 2 },
+      conditions: [{ id: 'exhausted', value: 3 }, null, { id: 5 }, 'exhausted'],
+    }, { rng: () => 0.5 });
+    expect(done.ok).toBe(true);
+    expect(done.rolls).toHaveLength(1);
+    expect(done.rolls[0]).toMatchObject({
+      userName: 'Kes', account: 'try-it', color: TRY_COLOR, results: { 6: [4, 4] }, modifiers: [5, -6, 2], total: 9,
+      historyString: 'Kes rolled Shoot (Aim) (Push: −2 STRESS) [(4, 4) | 8 + 5 - 6 (EXH) + 2 (LUCK) = 9]', board: { label: 'AIM' }, players: null,
+    });
+    expect(done.rolls[0].throw).toBeTruthy();
+    // Two of three luck spent; Push's 2 STRESS paid.
+    expect(done.sheet[LUCK_KEY]).toBe(1);
+    expect(done.sheet.stress).toBe(2);
+  });
+
+  it('a condition with no number sent rolls at its start; none, none at all', () => {
+    const at = (conditions) => trySheet(ROLLER, { sheet: KES, action: { act: 'roll', fieldId: 'aim' }, conditions }, { rng: () => 0.5 }).rolls[0].historyString;
+    expect(at([{ id: 'exhausted' }])).toBe('Kes rolled Shoot (Aim) [(4, 4) | 8 + 3 - 4 (EXH) = 7]');
+    expect(at(undefined)).toBe('Kes rolled Shoot (Aim) [(4, 4) | 8 + 3 = 11]');
+    expect(at(Array.from({ length: 61 }, (_, i) => (i === 60 ? { id: 'exhausted' } : { id: `x${i}` })))).toBe('Kes rolled Shoot (Aim) [(4, 4) | 8 + 3 = 11]');
+  });
+
+  it('more luck than there is, or on a roll it isn\'t on, is refused, as the strip never offers it', () => {
+    expect(trySheet(ROLLER, { sheet: KES, action: { act: 'roll', fieldId: 'aim', luck: 4 } })).toEqual({ ok: false, error: NO_LUCK });
+    expect(trySheet(ROLLER, { sheet: KES, action: { act: 'roll', fieldId: 'lore', luck: 1 } })).toEqual({ ok: false, error: NO_LUCK });
+    // Aim's second roll, which luck isn't on; its first is.
+    expect(trySheet(ROLLER, { sheet: KES, action: { act: 'roll', fieldId: 'aim', rollId: 'steady', luck: 1 } })).toEqual({ ok: false, error: NO_LUCK });
+    expect(trySheet(ROLLER, { sheet: KES, action: { act: 'roll', fieldId: 'aim', rollId: 'shoot', luck: 1 } }).ok).toBe(true);
+    expect(NO_LUCK).toBe('Not that much luck to spend on this roll');
+    expect(trySheet(ROLLER, { sheet: KES, action: { act: 'roll', fieldId: 'nope' } })).toEqual({ ok: false, error: 'That field has no such roll' });
+  });
+
+  it('never more luck spent at once than the most a roll takes, 20; never below none', () => {
+    const lucky = { ...KES, luck: 50 };
+    const done = trySheet(ROLLER, { sheet: lucky, action: { act: 'roll', fieldId: 'aim', luck: 30 } }, { rng: () => 0.5 });
+    expect(done.rolls[0].historyString).toMatch(/ \+ 20 \(LUCK\) = /);
+    expect(done.sheet[LUCK_KEY]).toBe(30);
+    // The socket spends it off the sheet as it is by then, which may hold less.
+    expect(luckSpent(ROLLER, { luck: 3, [LUCK_KEY]: 1 }, 2)[LUCK_KEY]).toBe(0);
+  });
+
+  it('IMPROVE BY USE: a success marks the stat; a failure doesn\'t', () => {
+    const hit = trySheet(ROLLER, { sheet: KES, action: { act: 'roll', fieldId: 'lore' } }, { rng: () => 0.9 });
+    expect(hit.rolls[0].historyString).toBe('Kes rolled Check (Lore) [91] — vs 40: SUCCESS');
+    expect(hit.sheet[MARKS_KEY]).toEqual({ lore: true });
+    const miss = trySheet(ROLLER, { sheet: KES, action: { act: 'roll', fieldId: 'lore' } }, { rng: () => 0.1 });
+    expect(miss.sheet[MARKS_KEY]).toBeUndefined();
+    expect(miss.sheet[LUCK_KEY]).toBeUndefined();
+    expect(miss.sheet.stress).toBe(4);
+  });
+
+  it('a gear line\'s DAMAGE: rolled as the tray hears it, the sheet left as it was', () => {
+    const done = trySheet(ROLLER, { sheet: KES, action: { act: 'gear', line: 0, column: 'damage' } }, { rng: () => 0.5 });
+    expect(done.ok).toBe(true);
+    expect(done.rolls[0]).toMatchObject({
+      userName: 'Kes', account: 'try-it', color: TRY_COLOR, results: [4], diceSides: [6], modifiers: [1], total: 5,
+      historyString: 'Kes rolled Pistol DAMAGE 1d6+1 [4 + 1 = 5]',
+    });
+    expect(done.rolls[0].throw).toBeTruthy();
+    expect(done.sheet.inventory).toBe(KES.inventory);
+    expect(trySheet(ROLLER, { sheet: KES, action: { act: 'gear', line: 0, column: 'note' } })).toEqual({ ok: false, error: 'Not a DAMAGE or DICE column' });
+    // Nothing added: no modifier.
+    expect(trySheet(ROLLER, { sheet: KES, action: { act: 'gear', line: 1, column: 'damage' } }, { rng: () => 0.5 }).rolls[0]).toMatchObject({ modifiers: [], total: 3 });
   });
 });
 
@@ -276,6 +371,12 @@ describe('the route', () => {
     expect(asGm.body.ok).toBe(true);
     expect(asGm.body.sheet[PICKS_KEY].feats).toEqual([{ option: 'alert', from: 'asi@fighter@4' }]);
     expect(asGm.body.rolls).toEqual([]);
+  });
+
+  it('rolls under the conditions sent', async () => {
+    const res = await post({ definition: ROLLER, sheet: KES, action: { act: 'roll', fieldId: 'aim' }, conditions: [{ id: 'exhausted', value: 1 }] });
+    expect(res.status).toBe(200);
+    expect(res.body.rolls[0].historyString).toMatch(/ \+ 3 - 2 \(EXH\) = /);
   });
 
   it('recovery dice open unless said closed', async () => {
