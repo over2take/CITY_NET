@@ -993,6 +993,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Under the hood
 
+- **TRY IT's sheet rolls, on the server (8t1b).** The try route now rolls as the table does: a stat's ROLL with its changes, luck set aside and the character's conditions at their numbers (what a change cost and the luck spent come off the sheet, and IMPROVE BY USE marks a success), and a gear line's DAMAGE or DICE. The roll's working moved out of the socket into one module both use, so a roll tried in TRY IT is the roll made at the table.
 - **TRY IT's sheet, on the server (8t1a).** A route that does one thing the players' sheet does (picks and ROLL FOR IT, LEVEL UP with the draft's improvements, wearing, attuning and installing, FIRE and RELOAD, spending XP, IMPROVE BY USE's marks) to a made-up character on the draft, by the same rules the table runs, as the player or as the GM, and saves nothing. A roll comes back as the dice tray hears it. TRY IT starts using it in 8t2.
 - **Improvements, made once (8L1).** The server's half of improvements: an Ability Score Improvement, boosts or a talent made once on LEVELS and placed at a class's levels, or by character level for everyone, each time it comes spent or picked on its own. The builder's page for them comes next.
 - **Conditions with a number, read as @value (8d1b3).** A condition's modifiers may read its number as @value (SPEED −5 × @value), and on a condition with a number ALL ROLLS may be a formula too (−2 × @value), added to every roll at the token's number.

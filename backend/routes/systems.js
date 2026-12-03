@@ -426,14 +426,15 @@ module.exports = (db, io = null) => {
 
   /**
    * TRY IT's sheet (8t1a): one thing done on a made-up character's sheet, as SHEET.EXE's socket would do it, the draft's
-   * improvements included, AS THE GM when `gm` is true. Answers the sheet worked out and any roll as the tray hears it.
+   * improvements included, AS THE GM when `gm` is true; its rolls (8t1b) under `conditions`, [{ id, value? }]. Answers the sheet
+   * worked out and any roll as the tray hears it.
    * Changes nothing, logs nothing.
    */
   router.post('/try-sheet', gm, (req, res) => {
-    const { definition, sheet, action, gm: asGm, recoveryOpen } = req.body || {};
+    const { definition, sheet, action, gm: asGm, recoveryOpen, conditions } = req.body || {};
     const checked = checkDefinition(definition);
     if (checked.fatal) return res.status(400).json({ error: checked.fatal });
-    const tried = trySheet(definition, { sheet, action, gm: asGm === true, recoveryOpen: recoveryOpen !== false });
+    const tried = trySheet(definition, { sheet, action, gm: asGm === true, recoveryOpen: recoveryOpen !== false, conditions });
     if (tried.ask) return res.json(tried);
     if (!tried.ok) return res.status(400).json({ error: tried.error });
     res.json(tried);

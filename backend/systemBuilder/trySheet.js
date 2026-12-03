@@ -1,5 +1,6 @@
 // TRY IT's sheet actions (8t1a; approved mockup docs/mockups/try-it-catch-up.html, 2026-12-02): what a player or the GM
-// does on SHEET.EXE (picks, LEVEL UP, wearing and attuning, FIRE and RELOAD, spending XP, IMPROVE BY USE's marks), done
+// does on SHEET.EXE (picks, LEVEL UP, wearing and attuning, FIRE and RELOAD, spending XP, IMPROVE BY USE's marks; and, 8t1b,
+// ROLL with its changes and luck under the character's conditions, and a gear line's DAMAGE or DICE), done
 // to a made-up character on a draft by the very actions the sockets run (sockets/choices.js), so TRY IT's sheet plays
 // as the table's does. Pure: nothing is read or written. The sheet comes in and goes back worked out as a save works it
 // out (runtime.js metaOf), on the draft as the game would hold it, its improvements as features (8L1). A roll comes back
@@ -17,13 +18,22 @@ const { spendCount, reloadCount } = require('./gearCounts');
 const { valueOn } = require('./choices');
 const { maySpend } = require('./recovery');
 const { withThrow, boardOf } = require('../utils/diceThrow');
+const { fieldRoll, fieldHeard, gearHeard, luckSpent, costsPaid } = require('./sheetRoll');
+const { rollGear } = require('./gearRolls');
+const { markedByRoll } = require('./improveByUse');
+const { conditionsOf } = require('./conditions');
+const { onTokenWhole } = require('../tokens/conditions');
 
 const cryptoRng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 /** The color of a roll in TRY IT's tray: the log's own, as a character with no token rolls in. */
 const TRY_COLOR = '#00ff00';
+/** Whose roll it is to the tray's grouping: nobody's at the table. */
+const TRY_ACCOUNT = 'try-it';
 /** What TRY IT's sheet may ask, each by the socket it stands in for. */
-const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve'];
+const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear'];
+/** The most conditions read off a made-up character. */
+const MOST_CONDITIONS = 60;
 /** The socket's own words, while the GM hasn't opened spending recovery dice. */
 const CLOSED = 'The GM hasn\'t opened spending recovery dice';
 
@@ -33,18 +43,23 @@ const heard = (who, rolled, lineOf, board) => {
   // Dice of one size, or a reroll's of several (7d5c), as sockets/choices.js announceRoll sends them.
   const results = rolled.results || { [rolled.sides]: rolled.rolls };
   return withThrow({
-    userName: who, account: 'try-it', results, modifiers: [], color: TRY_COLOR, total: rolled.total, historyString: line, board: boardOf(board),
+    userName: who, account: TRY_ACCOUNT, results, modifiers: [], color: TRY_COLOR, total: rolled.total, historyString: line, board: boardOf(board),
   });
 };
 
+/** The character's conditions as the game runs them, from TRY IT's [{ id, value? }]: the draft's own, whole, each with its number. */
+const conditionsOn = (definition, list) => onTokenWhole(conditionsOf(definition),
+  (Array.isArray(list) ? list.slice(0, MOST_CONDITIONS) : []).filter(isPlainObject));
+
 /**
  * One action on a made-up character's sheet. `sheet` is its values; `action` is what its socket would get, with `act`
- * naming which ('choices', 'level', 'item', 'count', 'spend', 'improve'); `gm` says whether it is asked AS THE GM;
- * `recoveryOpen` whether the GM has opened spending recovery dice. Answers { ok: true, sheet, rolls } (a count also
+ * naming which ('choices', 'level', 'item', 'count', 'spend', 'improve'; 'roll' { fieldId, rollId?, changes?, luck? } and
+ * 'gear' { line, column }); `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
+ * recovery dice; `conditions` the character's, [{ id, value? }], which its rolls are made under. Answers { ok: true, sheet, rolls } (a count also
  * { now, most }), { ok: false, ask } when a RELOAD has several lines to fill from, or { ok: false, error } in the words
  * the table would say.
  */
-const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true } = {}, { rng = cryptoRng, now = Date.now() } = {}) => {
+const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, conditions } = {}, { rng = cryptoRng, now = Date.now() } = {}) => {
   if (!isPlainObject(action) || !ACTS.includes(action.act)) return { ok: false, error: 'Not something the sheet does' };
   const definition = withImprovements(draft);
   const { recompute } = metaOf(definition);
@@ -68,6 +83,23 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true } = {}
     else if (action.kind === 'reload') done = reloadCount(definition, data, action.line, action.column, from);
     else return { ok: false, error: 'Not something the sheet does' };
     if (done.ask) return { ok: false, ask: done.ask };
+  } else if (action.act === 'roll') {
+    const rolled = fieldRoll(definition, data, {
+      fieldId: action.fieldId, rollId: action.rollId, changes: action.changes, luck: action.luck,
+      conditions: conditionsOn(definition, conditions), rng, who,
+    });
+    if (!rolled.ok) return { ok: false, error: rolled.error };
+    const { made } = rolled;
+    rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...fieldHeard(made) }, made.own));
+    // What the roll leaves on the sheet, as the socket writes it after: the luck spent, IMPROVE BY USE's mark, what a change cost.
+    let after = rolled.luck ? luckSpent(definition, data, rolled.luck) : data;
+    after = markedByRoll(definition, after, action.fieldId, made.result.success) || after;
+    done = { ok: true, data: { ...after, ...costsPaid(after, made.spends) } };
+  } else if (action.act === 'gear') {
+    const made = rollGear(definition, data, action.line, action.column, { rng, who });
+    if (!made.ok) return { ok: false, error: made.error };
+    rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...gearHeard(made) }));
+    done = { ok: true, data };
   } else if (action.act === 'spend') {
     done = spendAction(definition, data, action, { gm, now });
   } else {
