@@ -410,4 +410,4 @@ const dropAsks = async (db, sceneKeys) => {
   for (const key of sceneKeys) await run(db, 'DELETE FROM turn_asks WHERE scene_key = ?', [key]);
 };
 
-module.exports = { TURN_EFFECTS_SETTING, WHEN_WORDS, yourWords, momentsOfNext, momentsOfBegin, effectsAt, nextTurnStep, numberTurnStep, rollEffect, fireTurnMoments, asksFor, rollAsk, dropAsks, sceneName };
+module.exports = { TURN_EFFECTS_SETTING, WHEN_WORDS, yourWords, momentsOfNext, momentsOfBegin, effectsAt, effectName, nextTurnStep, numberTurnStep, rollEffect, fireTurnMoments, asksFor, rollAsk, dropAsks, sceneName };

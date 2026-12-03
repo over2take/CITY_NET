@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   rollAction, gearAction, countAction, sheetAction, giveAction, givableItems, countAnswerOf, withLogged, shownData, MOST_LOGGED,
   withTryPutOn, withTryValue, withTryTakenOff, conditionsShown, notOnYet, goesUpBy, gameConditionsOf, fromStrip, conditionChanges, pretendToken,
-  handRows, withHandRow, damageTypeChoices, handWords,
+  handRows, withHandRow, damageTypeChoices, handWords, tryConditionsOf, turnsAfter, turnsWords, MOMENT_WORDS,
 } from '../trySheet';
 import type { Definition } from '../systemsApi';
 import type { SheetTemplate } from '../types';
@@ -51,6 +51,7 @@ const CONDITIONED: Definition = {
   conditions: {
     exhausted: { name: 'Exhausted', short: 'EXH', applied: true, ends: 'number', number: { start: 2, most: 4 }, modifiers: [{ target: 'wits', amount: '-1 * @value' }, { target: 'all_rolls', amount: -1 }] },
     weak: { name: 'Weak', short: 'WEAK', modifiers: [{ target: 'grit_pts', amount: 0.5, way: 'times' }] },
+    poisoned: { name: 'Poisoned', ends: 'rounds', rounds: 3 },
   },
 };
 
@@ -113,7 +114,23 @@ describe('the sheet\'s own strip on TRY IT (8t3c)', () => {
 
   it('the strip\'s list kept as TRY IT keeps it: each by id, its number where it has one', () => {
     // No value key at all on one without a number.
-    expect(fromStrip([{ id: 'weak', modifiers: [] }, { id: 'exhausted', value: 3, left: 2 }])).toStrictEqual([{ id: 'weak' }, { id: 'exhausted', value: 3 }]);
+    expect(fromStrip(CONDITIONED, [], [{ id: 'weak', modifiers: [] }, { id: 'exhausted', value: 3, left: 2 }])).toStrictEqual([{ id: 'weak' }, { id: 'exhausted', value: 3 }]);
+  });
+
+  it('rounds left and a next turn begun (8t4a): kept from before, a new one ending after rounds given its own', () => {
+    const before = [{ id: 'poisoned', left: 1 }, { id: 'weak', started: true }];
+    expect(fromStrip(CONDITIONED, before, [{ id: 'poisoned' }, { id: 'weak' }])).toStrictEqual([{ id: 'poisoned', left: 1 }, { id: 'weak', started: true }]);
+    expect(fromStrip(CONDITIONED, [], [{ id: 'poisoned' }])).toStrictEqual([{ id: 'poisoned', left: 3 }]);
+    // PUT ON gives it its rounds; − and + keep them.
+    expect(withTryPutOn(CONDITIONED, [], 'poisoned')).toStrictEqual([{ id: 'poisoned', left: 3 }]);
+    expect(withTryValue(CONDITIONED, [{ id: 'exhausted', value: 2, started: true }], 'exhausted', 3)).toStrictEqual([{ id: 'exhausted', value: 3, started: true }]);
+    expect(conditionsShown(CONDITIONED, [{ id: 'poisoned', left: 2 }])[0].left).toBe(2);
+    expect(conditionsShown(CONDITIONED, [{ id: 'weak' }])[0]).not.toHaveProperty('left');
+  });
+
+  it('the server\'s conditions kept as TRY IT keeps them: no 0 rounds, no started that isn\'t', () => {
+    expect(tryConditionsOf([{ id: 'a', value: 2, left: 0, started: false }, { id: 'b', left: 2, started: true }, { id: 'c', started: 'yes' as never }]))
+      .toStrictEqual([{ id: 'a', value: 2 }, { id: 'b', left: 2, started: true }, { id: 'c' }]);
   });
 
   it('what changed, in the log\'s words: put on, a number moved, taken off; nothing changed, nothing said', () => {
@@ -186,5 +203,17 @@ describe('what comes back', () => {
       .toEqual({ name: 'Wren', hp: 7, hp_max: 10, str: 2, stun: 3 });
     // What the health model wrote has the last word.
     expect(shownData({}, { current: 7, max: 10, temp: 0 }, { hp_max: 12 }).hp_max).toBe(12);
+  });
+});
+
+describe('TURNS (8t4a)', () => {
+  it('BEGIN starts round 1 turn 1; NEXT TURN the round\'s next; END OF ROUND the next round\'s first', () => {
+    const begun = turnsAfter(null, 'begin');
+    expect(begun).toEqual({ round: 1, turn: 1 });
+    expect(turnsAfter(begun, 'next')).toEqual({ round: 1, turn: 2 });
+    expect(turnsAfter({ round: 1, turn: 2 }, 'round')).toEqual({ round: 2, turn: 1 });
+    expect(turnsAfter({ round: 4, turn: 2 }, 'begin')).toEqual({ round: 1, turn: 1 });
+    expect(turnsWords({ round: 2, turn: 3 })).toBe('ROUND 2 · TURN 3');
+    expect(MOMENT_WORDS).toEqual({ begin: 'BEGIN', next: 'NEXT TURN', round: 'END OF ROUND' });
   });
 });

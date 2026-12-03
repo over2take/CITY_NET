@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Definition, systemsApi, TriedSheet, TrySheetAction, TryRoll } from '../sheets/systemsApi';
 import type { PlayerSheetActions } from './usePlayerSheet';
-import { rollAction, gearAction, countAction, sheetAction, giveAction, countAnswerOf, type TryCondition } from '../sheets/trySheet';
+import { rollAction, gearAction, countAction, sheetAction, giveAction, countAnswerOf, type TryCondition, type TurnMoment } from '../sheets/trySheet';
+import type { PretendToken } from '../sheets/tryIt';
 import { sampleCharacter } from '../sheets/tryIt';
 
 /** No conditions on: one list, so the effect working the sheet out isn't started again for a new empty one each draw. */
@@ -102,5 +103,14 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     return tried && tried.ok ? tried.hit ?? null : null;
   };
 
-  return { sheet, type, reset, refused, actions, give, gmDoes, workOut };
+  /**
+   * TURNS' BEGIN, NEXT TURN or END OF ROUND (8t4a) on the character and its pretend `token`, EACH TURN rolled unless `effects` is
+   * off: the token and conditions it leaves and the log's lines, or the server's refusal.
+   */
+  const turn = async (moment: TurnMoment, token: PretendToken, effects = true) => {
+    const { tried, error } = await send({ act: 'turn', moment, token, effects });
+    return tried && tried.ok && tried.turn ? { made: tried.turn, error: null } : { made: null, error: error ?? 'NOT DONE' };
+  };
+
+  return { sheet, type, reset, refused, actions, give, gmDoes, workOut, turn };
 }

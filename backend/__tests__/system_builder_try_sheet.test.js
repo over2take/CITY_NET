@@ -14,7 +14,7 @@ import { makeTestDb } from './helpers/testDb.js';
 process.env.JWT_SECRET = 'test-secret';
 const require_ = createRequire(import.meta.url);
 const { trySheet, ACTS, TRY_COLOR, NO_SUCH_ITEM } = require_('../systemBuilder/trySheet');
-const { PICKS_KEY, INCREASES_KEY, WORKED_KEY } = require_('../systemBuilder/choices');
+const { PICKS_KEY, INCREASES_KEY, WORKED_KEY, CONDITIONS_KEY, CONDITION_VALUES_KEY } = require_('../systemBuilder/choices');
 const { OWED_KEY } = require_('../systemBuilder/levelUp');
 const { XP_KEY } = require_('../systemBuilder/levels');
 const { WORN_KEY } = require_('../systemBuilder/items');
@@ -253,7 +253,7 @@ describe('the rest of the sheet', () => {
   });
 
   it('nothing but the sheet\'s own actions', () => {
-    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken']);
+    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn']);
     for (const action of [null, 'level', { kind: 'up' }, { act: 'rest' }, { act: 'toString' }]) {
       expect(trySheet(IMPROVED, { sheet: {}, action }), JSON.stringify(action)).toEqual({ ok: false, error: 'Not something the sheet does' });
     }
@@ -484,6 +484,95 @@ describe('resistances by hand and a typed hit (8t3b)', () => {
   });
 });
 
+describe('TURNS (8t4a), as the tracker runs a turn on a token', () => {
+  const TURNY = {
+    format: 1, name: 'Turny', core: { health: { model: 'pool' } },
+    stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'con', label: 'Con' }] }],
+    conditions: {
+      burning: { name: 'Burning', each_turn: [{ when: 'turn_start', does: 'damage', roll: '2' }] },
+      regenerating: { name: 'Regenerating', each_turn: [{ when: 'round_start', does: 'heal', roll: '3' }] },
+      cursed: { name: 'Cursed', each_turn: [{ when: 'turn_end', does: 'roll_to_end', roll: '@con', ends_on: 3, rolled_by: 'player' }] },
+      doomed: { name: 'Doomed', each_turn: [{ when: 'round_end', does: 'just_roll', roll: '1d6' }] },
+      hexed: { name: 'Hexed', each_turn: [{ when: 'turn_start', does: 'just_roll', roll: '@nope' }] },
+      shaken: { name: 'Shaken', each_turn: [{ when: 'turn_end', does: 'roll_to_end', roll: '5', ends_on: 1 }, { when: 'turn_end', does: 'just_roll', roll: '1' }] },
+      dazed: { name: 'Dazed', ends: 'next_turn' },
+      poisoned: { name: 'Poisoned', ends: 'rounds', rounds: 2 },
+      bleeding: { name: 'Bleeding', ends: 'number', number: { start: 2, most: 5, turn: { by: 1 } } },
+    },
+  };
+  const turn = (moment, conditions, more = {}) => trySheet(TURNY, {
+    sheet: { name: 'Kes', con: 4 }, conditions, gm: more.gm, action: { act: 'turn', moment, token: { current: 5, max: 10, temp: 0 }, ...more.action },
+  }, { rng: () => 0.5 });
+
+  it('BEGIN: START OF ROUND, then START OF ITS TURN, each roll as the tray hears it and the HP it changes', () => {
+    const done = turn('begin', [{ id: 'regenerating' }, { id: 'burning' }, { id: 'dazed' }]);
+    expect(done.ok).toBe(true);
+    expect(done.rolls.map((r) => r.historyString)).toEqual([
+      'KES · REGENERATING, START OF ROUND · rolled by the table: 3 → 3 HEALED · HP 5 → 8',
+      'KES · BURNING, START OF ITS TURN · rolled by the table: 2 → 2 DAMAGE · HP 8 → 6',
+    ]);
+    expect(done.rolls[0]).toMatchObject({ account: 'try-it', color: TRY_COLOR, total: 3, userName: 'Kes' });
+    expect(done.turn.token).toEqual({ current: 6, max: 10, temp: 0 });
+    // DAZED ends at the end of its next turn: marked started now its turn has begun.
+    expect(done.turn.conditions).toStrictEqual([{ id: 'regenerating' }, { id: 'burning' }, { id: 'dazed', started: true }]);
+    expect(done.turn.lines).toEqual([]);
+  });
+
+  it('NEXT TURN: the end of its turn (a save asked of the player rolled by them, the next turn\'s ending, a number lowered), then the start of the next', () => {
+    const done = turn('next', [{ id: 'cursed' }, { id: 'dazed', started: true }, { id: 'bleeding', value: 2 }, { id: 'burning' }, { id: 'regenerating' }]);
+    expect(done.rolls.map((r) => r.historyString)).toEqual([
+      'KES · CURSED SAVE, END OF ITS TURN · rolled by KES: @con → 4 vs 3 · CURSED OFF',
+      'KES · BURNING, START OF ITS TURN · rolled by the table: 2 → 2 DAMAGE · HP 5 → 3',
+    ]);
+    expect(done.turn.lines).toEqual(['KES · DAZED: ENDED (the end of its next turn)', 'KES · BLEEDING: 2 → 1 (the end of its turn)']);
+    expect(done.turn.conditions).toStrictEqual([{ id: 'bleeding', value: 1 }, { id: 'burning' }, { id: 'regenerating' }]);
+    // The round goes on: no START OF ROUND, and the conditions left written onto the sheet as the table writes a token's.
+    expect(done.sheet[CONDITIONS_KEY]).toEqual(['bleeding', 'burning', 'regenerating']);
+    expect(done.sheet[CONDITION_VALUES_KEY]).toEqual({ bleeding: 1 });
+    // AS THE GM, the GM rolls what is asked of the player.
+    expect(turn('next', [{ id: 'cursed' }], { gm: true }).rolls[0].historyString).toBe('KES · CURSED SAVE, END OF ITS TURN · rolled by the GM: @con → 4 vs 3 · CURSED OFF');
+  });
+
+  it('END OF ROUND: the round\'s end, its rounds counted down between, the new round\'s start; a number at 0 comes off', () => {
+    const once = turn('round', [{ id: 'poisoned', left: 2 }, { id: 'doomed' }, { id: 'bleeding', value: 1 }]);
+    expect(once.rolls.map((r) => r.historyString)).toEqual(['KES · DOOMED, END OF ROUND · rolled by the table: 1d6 → 4']);
+    expect(once.rolls[0].board).toBeTruthy();
+    expect(once.turn.lines).toEqual(['KES · BLEEDING: ENDED, its number reached 0 (the end of its turn)']);
+    expect(once.turn.conditions).toStrictEqual([{ id: 'poisoned', left: 1 }, { id: 'doomed' }]);
+    const twice = turn('round', once.turn.conditions);
+    expect(twice.turn.lines).toEqual(['KES · POISONED: ENDED, its rounds ran out']);
+    // NEXT TURN never counts the rounds down, nor BEGIN's START OF ROUND, the round's first.
+    expect(turn('next', [{ id: 'poisoned', left: 1 }]).turn.conditions).toStrictEqual([{ id: 'poisoned', left: 1 }]);
+    expect(turn('begin', [{ id: 'poisoned', left: 2 }]).turn.conditions).toStrictEqual([{ id: 'poisoned', left: 2 }]);
+  });
+
+  it('with CONDITION TURN EFFECTS off nothing rolls, and the endings still go on', () => {
+    const done = turn('next', [{ id: 'burning' }, { id: 'dazed', started: true }, { id: 'bleeding', value: 2 }], { action: { effects: false } });
+    expect(done.rolls).toEqual([]);
+    expect(done.turn.token).toEqual({ current: 5, max: 10, temp: 0 });
+    expect(done.turn.lines).toEqual(['KES · DAZED: ENDED (the end of its next turn)', 'KES · BLEEDING: 2 → 1 (the end of its turn)']);
+  });
+
+  it('a roll it can\'t read said, where the table says nothing; HP left for HEALTH where there is no pool of it', () => {
+    expect(turn('begin', [{ id: 'hexed' }]).turn.lines).toEqual(['KES · HEXED: NOT ROLLED, @nope isn\'t one of this system\'s names']);
+    const pooless = trySheet({ ...TURNY, parts: { token_health: { on: false } } }, {
+      sheet: { name: 'Kes' }, conditions: [{ id: 'burning' }], action: { act: 'turn', moment: 'begin', token: { current: 5, max: 10 } },
+    }, { rng: () => 0.5 });
+    expect(pooless.rolls[0].historyString).toBe('KES · BURNING, START OF ITS TURN · rolled by the table: 2 → 2 DAMAGE · NOT APPLIED, this game\'s health changes in HEALTH');
+    expect(pooless.turn.token).toEqual({ current: 5, max: 10, temp: 0 });
+  });
+
+  it('a condition its own save took off does nothing more that turn, as at the table; TEMP never below none', () => {
+    expect(turn('next', [{ id: 'shaken' }]).rolls.map((r) => r.historyString)).toEqual(['KES · SHAKEN SAVE, END OF ITS TURN · rolled by the table: 5 → 5 vs 1 · SHAKEN OFF']);
+    expect(turn('next', [], { action: { token: { current: 5, max: 10, temp: -3 } } }).turn.token).toEqual({ current: 5, max: 10, temp: 0 });
+  });
+
+  it('only the draft\'s conditions, each once; a moment it doesn\'t know refused', () => {
+    expect(turn('next', [{ id: 'nope' }, { id: 'poisoned', left: 2 }, { id: 'poisoned' }, 'x']).turn.conditions).toStrictEqual([{ id: 'poisoned', left: 2 }]);
+    expect(turn('later', [])).toEqual({ ok: false, error: 'Not a turn' });
+  });
+});
+
 describe('the route', () => {
   const GM = jwt.sign({ id: 1, username: 'gm', role: 'admin' }, 'test-secret');
   const PLAYER = jwt.sign({ id: 2, username: 'pat', role: 'player' }, 'test-secret');
@@ -553,6 +642,13 @@ describe('the route', () => {
     expect(fighterShown.features.filter((x) => x.improvement === 'asi').map((x) => x.id)).toEqual(['asi@fighter@4', 'asi@fighter@8']);
     expect((await request(app).post('/api/systems/preview-render').set({ Authorization: `Bearer ${GM}` }).send({ definition: 'nope' })).status).toBe(400);
     expect((await request(app).post('/api/systems/preview-render').set({ Authorization: `Bearer ${PLAYER}` }).send({ definition: IMPROVED })).status).toBe(403);
+  });
+
+  it('a turn on the character, its token and conditions answered (8t4a)', async () => {
+    const DAZE = { format: 1, name: 'Daze', core: { health: { model: 'pool' } }, conditions: { dazed: { name: 'Dazed', ends: 'next_turn' } } };
+    const res = await post({ definition: DAZE, sheet: { name: 'Kes' }, conditions: [{ id: 'dazed', started: true }], action: { act: 'turn', moment: 'next', token: { current: 4, max: 9 } } });
+    expect(res.status).toBe(200);
+    expect(res.body.turn).toEqual({ token: { current: 4, max: 9, temp: 0 }, conditions: [], lines: ['KES · DAZED: ENDED (the end of its next turn)'] });
   });
 
   it('a draft it cannot read, a player, nobody', async () => {

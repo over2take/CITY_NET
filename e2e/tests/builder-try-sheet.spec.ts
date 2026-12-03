@@ -8,7 +8,8 @@ import { signInAsGm, openBuilder, builderPage, gmToken, asGm } from './helpers';
 // everything else in the TRY IT LOG. THE GM'S HAND (8t3a): GIVE XP to LEVEL UP READY and LEVEL_UP.EXE shown in front of the
 // builder, and a condition put on at a number, raised, and rolled under. The players' vitals strip on the sheet (8t3c):
 // DAMAGE and TEMP there, HEALTH's numbers following, and + CONDITION putting on what THE GM'S HAND then shows. A resistance
-// by hand and typed DAMAGE (8t3b): RESIST FIRE given, 6 FIRE taken as 3.
+// by hand and typed DAMAGE (8t3b): RESIST FIRE given, 6 FIRE taken as 3. TURNS (8t4a): BEGIN, NEXT TURN and END OF ROUND, a burn
+// rolled into the tray and taken off the HP, a condition ending at the end of its next turn, and the rounds counted down.
 
 const TRYFALL = (name: string) => ({
   format: 1, name,
@@ -44,6 +45,18 @@ const CONDITIONFALL = (name: string) => ({
   choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'soldier', label: 'Soldier' }] }],
   levels: { top: 5, first: 100, ranges: [{ to: 5, x: 2 }] },
   conditions: { exhausted: { name: 'Exhausted', short: 'EXH', ends: 'number', number: { start: 1, most: 6 }, modifiers: [{ target: 'all_rolls', amount: '-2 * @value' }] } },
+  samples: { might: 2 },
+});
+
+/** A draft whose conditions do something on a turn (8t4a): a burn at its start, one gone at the end of the next, one for rounds. */
+const TURNFALL = (name: string) => ({
+  format: 1, name,
+  stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }] }],
+  conditions: {
+    burning: { name: 'Burning', each_turn: [{ when: 'turn_start', does: 'damage', roll: '2' }] },
+    dazed: { name: 'Dazed', ends: 'next_turn' },
+    poisoned: { name: 'Poisoned', ends: 'rounds', rounds: 2 },
+  },
   samples: { might: 2 },
 });
 
@@ -224,4 +237,41 @@ test('the players\' vitals strip on TRY IT\'s sheet: DAMAGE, TEMP and + CONDITIO
   await expect(page.getByTestId('try-log')).toContainText('RESISTS FIRE: 6 → 3 · TAKES 3 OF 6');
   // 3 taken: the 2 TEMP first, then 1 off 7.
   await expect(strip.getByLabel('Current HP')).toHaveText('6');
+});
+
+test('TURNS on TRY IT\'s character: BEGIN, NEXT TURN and END OF ROUND do what a turn does at the table', async ({ page, request }, info) => {
+  const name = `Turnfall Try ${info.retry + 1}`;
+  const token = await gmToken(request);
+  await asGm(request, token, 'post', '/api/systems', { definition: TURNFALL(name) });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsGm(page);
+  await openSystem(page, name);
+
+  const conditions = page.getByRole('region', { name: 'The GM\'s hand' }).getByRole('group', { name: 'Conditions' });
+  for (const id of ['burning', 'dazed', 'poisoned']) {
+    await conditions.getByLabel('Condition to put on').selectOption(id);
+    await conditions.getByRole('button', { name: 'PUT ON' }).click();
+  }
+  const poisoned = conditions.getByRole('group', { name: 'Poisoned on the character' });
+  await expect(poisoned.getByText('2 ROUNDS LEFT')).toBeVisible();
+
+  const turns = page.getByRole('region', { name: 'Turns' });
+  const at = page.getByTestId('try-turns-at');
+  const strip = page.getByRole('region', { name: 'Made-up character' }).getByRole('group', { name: 'Vitals' });
+  await expect(at).toHaveText('NOT IN A FIGHT');
+  // BEGIN: the burn at the start of its turn, rolled into the tray and off the HP.
+  await turns.getByRole('button', { name: 'BEGIN' }).click();
+  await expect(at).toHaveText('ROUND 1 · TURN 1');
+  await expect(strip.getByLabel('Current HP')).toHaveText('8');
+  await expect((await trayLines(page)).filter({ hasText: 'BURNING, START OF ITS TURN' }).first()).toContainText('HP 10 → 8');
+  // NEXT TURN: DAZED ends at the end of the turn it began; burned again.
+  await turns.getByRole('button', { name: 'NEXT TURN' }).click();
+  await expect(at).toHaveText('ROUND 1 · TURN 2');
+  await expect(page.getByTestId('try-log')).toContainText('DAZED: ENDED (the end of its next turn)');
+  await expect(conditions.getByRole('group', { name: 'Dazed on the character' })).toHaveCount(0);
+  await expect(strip.getByLabel('Current HP')).toHaveText('6');
+  // END OF ROUND: the rounds counted down.
+  await turns.getByRole('button', { name: 'END OF ROUND' }).click();
+  await expect(at).toHaveText('ROUND 2 · TURN 1');
+  await expect(poisoned.getByText('1 ROUND LEFT')).toBeVisible();
 });
