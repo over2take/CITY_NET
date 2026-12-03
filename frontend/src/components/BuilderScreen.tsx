@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { systemsApi, type Definition, type SystemCopies, type BuilderView } from '../sheets/systemsApi';
 import { lockControls, suggestedName, LOCKED_MESSAGE } from '../sheets/examples';
 import {
   createAutosave, saveStatus, exitWarning, leaveNeedsAsking, publishBlocked, publishedMessage,
-  BUILDER_PAGES, type Autosave, type BuilderPage,
+  BUILDER_PAGES, type Autosave, type BuilderPage, type SaveState,
 } from '../sheets/builderSession';
 import { SYSTEMS_CHANGED_EVENT } from '../sheets/systemsLibrary';
 import { ITEMS_ADDED_EVENT, withAddedItems, type ItemsAdded } from '../sheets/catalogueItems';
@@ -220,8 +220,10 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
   const [exitError, setExitError] = useState<{ error: string; then: () => void } | null>(null);
   const [busy, setBusy] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
-  const [, redraw] = useReducer((n: number) => n + 1, 0);
   const autosave = useRef<Autosave<Definition> | null>(null);
+  // What the page shows of the autosave, its state and problems, copied from it at each change it tells of: the page draws
+  // from this, never from the ref (react-hooks/refs). None until the system's draft is loaded and autosave made.
+  const [saving, setSaving] = useState<{ state: SaveState; problems: Autosave<Definition>['problems'] } | null>(null);
   /** The draft as the pages edit it; the server's copy catches up as autosave saves it. */
   const [definition, setDefinition] = useState<Definition | null>(null);
   /** What PUBLISH would change, while its page is open, and the page to go back to. */
@@ -242,30 +244,37 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
   useLayoutEffect(() => { setBuilderOpen(true); return () => setBuilderOpen(false); }, []);
   const tourRoot = useCallback(() => rootRef.current, []);
 
-  const load = useCallback(async () => {
-    if (!systemId) return null;
+  /** The system read again (after PUBLISH): what the server has now, or why not. */
+  const load = async () => {
+    if (!systemId) return;
     const r = await api.get(systemId);
-    if (!r.ok) { setLoadError(r.error); return null; }
+    if (!r.ok) { setLoadError(r.error); return; }
     setSystem(r.value);
-    return r.value;
-  }, [api, systemId]);
+  };
 
+  // The system's draft, and its autosave once it has come. Set in the answer's callback, never in the effect itself.
   useEffect(() => {
+    if (!systemId) return undefined;
     let live = true;
-    load().then((sys) => {
-      if (!live || !sys || !systemId) return;
-      autosave.current = createAutosave<Definition>({
+    api.get(systemId).then((r) => {
+      if (!live) return;
+      if (!r.ok) { setLoadError(r.error); return; }
+      const sys = r.value;
+      setSystem(sys);
+      const made: Autosave<Definition> = createAutosave<Definition>({
         save: async (definition) => {
-          const r = await api.saveDraft(systemId, definition);
-          return r.ok ? { ok: true, problems: r.value.problems } : { ok: false, error: r.error };
+          const saved = await api.saveDraft(systemId, definition);
+          return saved.ok ? { ok: true, problems: saved.value.problems } : { ok: false, error: saved.error };
         },
-        onChange: redraw,
+        onChange: () => setSaving({ state: made.state, problems: made.problems }),
         initialProblems: sys.problems,
       });
+      autosave.current = made;
+      setSaving({ state: made.state, problems: made.problems });
       setDefinition(sys.draft);
     });
     return () => { live = false; autosave.current?.dispose(); };
-  }, [api, load, systemId]);
+  }, [api, systemId]);
 
   // The tour, the first time: only once the server says it hasn't been seen, never on a doubt.
   useEffect(() => {
@@ -347,8 +356,8 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
     return () => window.removeEventListener('beforeunload', ask);
   }, []);
 
-  const state = autosave.current?.state ?? null;
-  const problems = autosave.current?.problems ?? system?.problems ?? [];
+  const state = saving?.state ?? null;
+  const problems = saving?.problems ?? system?.problems ?? [];
   const name = definition?.name || system?.name || '';
 
   /** Save, then leave; if saving fails, say so and let the GM choose. */
@@ -477,8 +486,8 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
         </div>
         <div style={{ padding: '10px 0', display: 'flex', flexDirection: 'column', gap: 4, borderTop: '1px solid var(--dark-green)', flexShrink: 0 }}>
           <RailButton icon={Icons.help} label="HELP" title={HELP_PAGE.what} active={page === 'help'} onClick={() => { setPage('help'); setStatus(null); }} />
-          <RailButton icon={Icons.save} label="SAVE" disabled={!autosave.current || busy} onClick={save} place="publish" lit={lit === 'publish'} />
-          <RailButton icon={Icons.publish} label="PUBLISH" active={page === 'publish'} disabled={!autosave.current || busy} onClick={publish} place="publish" lit={lit === 'publish'}
+          <RailButton icon={Icons.save} label="SAVE" disabled={!saving || busy} onClick={save} place="publish" lit={lit === 'publish'} />
+          <RailButton icon={Icons.publish} label="PUBLISH" active={page === 'publish'} disabled={!saving || busy} onClick={publish} place="publish" lit={lit === 'publish'}
             title={publishBlocked(problems) ?? 'Make this the version the game runs'} />
         </div>
       </nav>
