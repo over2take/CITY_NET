@@ -265,7 +265,7 @@ describe('the builder', () => {
     open({ startPage: 'try' });
     await ready();
     await userEvent.click(await screen.findByRole('button', { name: 'DAMAGE' }));
-    expect((await screen.findByTestId('health-log')).textContent).toContain('DAMAGE 5 → 5/10');
+    expect((await screen.findByTestId('try-log')).textContent).toContain('DAMAGE 5 → 5/10');
     await new Promise((r) => setTimeout(r, 50));
     expect(drafts).toEqual([]);
   });
@@ -623,7 +623,7 @@ describe('looking at a built-in example (4d1b)', () => {
     fireEvent.change(str, { target: { value: '18' } });
     expect(screen.queryByRole('button', { name: 'SAVE AS THE SAMPLE CHARACTER' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'DAMAGE' }));
-    expect((await screen.findByTestId('health-log')).textContent).toContain('DAMAGE 5');
+    expect((await screen.findByTestId('try-log')).textContent).toContain('DAMAGE 5');
     expect(screen.queryByTestId('locked-page')).toBeNull();
   });
 

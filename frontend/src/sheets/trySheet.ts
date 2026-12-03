@@ -3,7 +3,7 @@
 // props the players' sheet gets and the draft plays as the table would, nothing saved. The hook is hooks/useTrySheet.ts.
 
 import type { RollPick } from './types';
-import type { Definition, TrySheetAction, TriedSheet, TryRoll } from './systemsApi';
+import type { Definition, TrySheetAction, TriedSheet } from './systemsApi';
 import { itemList } from './items';
 import type { CountAnswer, CountKind } from './gearTypes';
 import type { PretendToken } from './tryIt';
@@ -37,9 +37,11 @@ export const countAnswerOf = (tried: TriedSheet | null, error: string | null): C
   return tried.ok ? { ok: true, now: tried.now ?? 0, most: tried.most ?? 0 } : { ok: false, ask: tried.ask };
 };
 
-/** The most rolls TRY IT keeps, the newest last. */
-export const MOST_ROLLS = 50;
-export const withRolls = (kept: TryRoll[], more: TryRoll[]): TryRoll[] => (more.length ? [...kept, ...more].slice(-MOST_ROLLS) : kept);
+/** One line of the TRY IT LOG (8t2b): who or what did it (HEALTH, REST, THE GM), and what happened. Rolls go to the tray. */
+export interface Logged { what: string; text: string }
+/** The most lines the TRY IT LOG keeps, the newest last. */
+export const MOST_LOGGED = 30;
+export const withLogged = (log: Logged[], what: string, text: string): Logged[] => [...log, { what, text }].slice(-MOST_LOGGED);
 
 /** What TRY IT's sheet shows: the character, its pretend token's health over it, and what health wrote on its sheet. */
 export const shownData = (sheet: Record<string, unknown>, token: PretendToken, healthSheet: Record<string, unknown>): Record<string, unknown> => ({

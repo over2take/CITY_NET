@@ -4,6 +4,29 @@ import { render, screen, cleanup, within, fireEvent, waitFor, act } from '@testi
 import userEvent from '@testing-library/user-event';
 import { createRequire } from 'module';
 
+// The players' tray (8t2b), stood in for: as the real one, it asks its socket for the history, hears rolls, and shows each
+// one's line; the 3D throw itself is the browser journey's (builder-try-sheet).
+vi.mock('../DiceTray', async () => {
+  const R = await import('react');
+  type Row = { historyString: string };
+  type Sock = { on: (e: string, f: (x: never) => void) => void; off: (e: string, f: (x: never) => void) => void; emit: (e: string) => void };
+  return {
+    DiceTrayWindow: ({ socketRef, docked }: { socketRef: { current: Sock }; docked?: boolean }) => {
+      const [lines, setLines] = R.useState<string[]>([]);
+      R.useEffect(() => {
+        const s = socketRef.current;
+        const history = (rows: Row[]) => setLines(rows.map((r) => r.historyString));
+        const heard = (r: Row) => setLines((l) => [...l, r.historyString]);
+        s.on('diceRollHistory', history as never);
+        s.on('diceRollBroadcast', heard as never);
+        s.emit('requestDiceHistory');
+        return () => { s.off('diceRollHistory', history as never); s.off('diceRollBroadcast', heard as never); };
+      }, [socketRef]);
+      return R.createElement('div', { 'data-testid': 'try-tray', 'data-docked': String(!!docked) }, ...lines.map((l, i) => R.createElement('div', { key: i }, l)));
+    },
+  };
+});
+
 import { TryItPage, TRY_IT_DELAY_MS } from '../TryItPage';
 import type { Definition, systemsApi } from '../../sheets/systemsApi';
 import { tierList } from '../../sheets/npcs';
@@ -99,7 +122,7 @@ describe('CALL A REST', () => {
     await userEvent.click(restBox().getByRole('button', { name: 'CALL A REST' }));
     // 2 + a 6 + level 3, held to the maximum of 10.
     await waitFor(() => expect(health().getByText(/^10 \/ 10/)).toBeTruthy());
-    expect(screen.getByTestId('health-log').textContent).toContain('SHORT REST · Sample: HP 2 → 10; rolled 1d6 + @level = 9 (1d6: 6)');
+    expect(screen.getByTestId('try-log').textContent).toContain('SHORT REST · Sample: HP 2 → 10; rolled 1d6 + @level = 9 (1d6: 6)');
     expect(api!.tryRest.mock.calls[0][1]).toMatchObject({ rest: 'short_rest', roll: true, token: { current: 2, max: 10 } });
     // What others see is asked for again, for the token as the rest left it: a steady heartbeat.
     await waitFor(() => expect(api!.tryHealth).toHaveBeenLastCalledWith(expect.anything(), { token: { current: 10, max: 10, temp: 0 }, sheet: {} }));
@@ -113,7 +136,7 @@ describe('CALL A REST', () => {
     await userEvent.click(restBox().getByRole('button', { name: 'CALL A REST' }));
     await waitFor(() => expect(valueOf('Strength')).toBe('3'));
     await waitFor(() => expect(valueOf('Save')).toBe('10'));
-    expect(screen.getByTestId('health-log').textContent).toContain('END OF SESSION · Sample: Strength 2 → 3');
+    expect(screen.getByTestId('try-log').textContent).toContain('END OF SESSION · Sample: Strength 2 → 3');
   });
 
   it('says when no rest is on, and what the server refused', async () => {
@@ -191,10 +214,10 @@ describe('the made-up character', () => {
     await waitFor(() => expect(valueOf('Save')).toBe('11'));
     fireEvent.change(character().getByLabelText('Strength'), { target: { value: '6' } });
     await userEvent.click(await health().findByRole('button', { name: 'DAMAGE' }));
-    await health().findByTestId('health-log');
+    await screen.findByTestId('try-log');
     await userEvent.click(screen.getByRole('button', { name: 'RESET TO THE SAMPLE' }));
     expect(valueOf('Strength')).toBe('2');
-    expect(health().queryByTestId('health-log')).toBeNull();
+    expect(screen.queryByTestId('try-log')).toBeNull();
     expect(health().getByText('10 / 10')).toBeTruthy();
   });
 
@@ -235,13 +258,32 @@ const PLAYED: Definition = {
 };
 
 describe('the players\' own sheet, every button tried on the server (8t2a)', () => {
-  it('ROLL: made by the table\'s engine on what is typed, its line in the log', async () => {
+  it('ROLL: made by the table\'s engine on what is typed, thrown in the players\' tray, fixed on the page (8t2b)', async () => {
     const { api } = open(PLAYED);
+    expect(screen.getByTestId('try-tray').getAttribute('data-docked')).toBe('true');
     const str = await character().findByLabelText('Strength');
     fireEvent.change(str, { target: { value: '4' } });
     fireEvent.click(await character().findByRole('button', { name: 'Roll Check' }));
-    await waitFor(() => expect(screen.getByTestId('health-log').textContent).toMatch(/Sample character rolled Check .*= 24/));
+    await waitFor(() => expect(screen.getByTestId('try-tray').textContent).toMatch(/Sample character rolled Check .*= 24/));
     expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { act: 'roll', fieldId: 'str' }, gm: false });
+    // Open, a second roll is heard and thrown; the log is for everything else.
+    fireEvent.click(character().getByRole('button', { name: 'Roll Check' }));
+    await waitFor(() => expect(within(screen.getByTestId('try-tray')).getAllByText(/rolled Check/)).toHaveLength(2));
+    expect(screen.queryByTestId('try-log')).toBeNull();
+    // RESET TO THE SAMPLE forgets them.
+    fireEvent.click(screen.getByRole('button', { name: 'RESET TO THE SAMPLE' }));
+    await waitFor(() => expect(within(screen.getByTestId('try-tray')).queryAllByText(/rolled Check/)).toHaveLength(0));
+  });
+
+  it('AS THE PLAYER to start; AS THE GM asks the server as the GM, the sheet and tray the GM\'s', async () => {
+    const { api } = open(PLAYED);
+    const as = within(screen.getByRole('group', { name: 'Try it as' }));
+    expect(as.getByRole('button', { name: 'AS THE PLAYER' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(as.getByRole('button', { name: 'AS THE GM' }));
+    expect(as.getByRole('button', { name: 'AS THE GM' }).getAttribute('aria-pressed')).toBe('true');
+    expect(as.getByRole('button', { name: 'AS THE PLAYER' }).getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(await character().findByRole('button', { name: 'Roll Check' }));
+    await waitFor(() => expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { act: 'roll' }, gm: true }));
   });
 
   it('a pick and a level, as on SHEET.EXE; RESET TO THE SAMPLE forgets them', async () => {
@@ -262,8 +304,10 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     fireEvent.change(hand.getByLabelText('Item to give'), { target: { value: 'lamp' } });
     fireEvent.click(hand.getByRole('button', { name: 'GIVE' }));
     await waitFor(() => expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { act: 'give', item: 'lamp' } }));
+    await waitFor(() => expect(screen.getByTestId('try-log').textContent).toContain('GAVE Lamp'));
     fireEvent.click(hand.getByRole('button', { name: 'ADD EVERY ITEM' }));
     await waitFor(() => expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { act: 'give', every: true } }));
+    await waitFor(() => expect(screen.getByTestId('try-log').textContent).toContain('GAVE EVERY ITEM'));
     fireEvent.click(character().getByRole('button', { name: 'GEAR', exact: true } as never));
     await waitFor(() => expect(character().getByDisplayValue('Lamp')).toBeTruthy());
     expect(character().getByDisplayValue('Rope')).toBeTruthy();
@@ -294,8 +338,8 @@ describe('health on a pretend token', () => {
     fireEvent.change(health().getByLabelText('Max HP'), { target: { value: '7' } });
     await userEvent.click(health().getByRole('button', { name: 'SET' }));
     await waitFor(() => expect(health().getByText('7 / 7')).toBeTruthy());
-    expect(health().getByTestId('health-log').textContent).toContain('DAMAGE 4 → 6/10');
-    expect(health().getByTestId('health-log').lastElementChild!.textContent).toBe('MAX → 7');
+    expect(screen.getByTestId('try-log').textContent).toContain('DAMAGE 4 → 6/10');
+    expect(screen.getByTestId('try-log').lastElementChild!.textContent).toBe('HEALTHMAX → 7');
   });
 
   it('says why the server refused', async () => {
@@ -317,7 +361,7 @@ describe('health on a pretend token', () => {
     fireEvent.change(health().getByLabelText('Amount'), { target: { value: '3' } });
     await userEvent.click(health().getByRole('button', { name: 'DAMAGE' }));
     await waitFor(() => expect(health().getByTestId('second-track').textContent).toContain('STUN'));
-    expect(health().getByTestId('health-log').textContent).toContain('DAMAGE 3');
+    expect(screen.getByTestId('try-log').textContent).toContain('DAMAGE 3');
   });
 
   it('sets the token\'s own maximum outside the model\'s rules, and a second track\'s through them', async () => {

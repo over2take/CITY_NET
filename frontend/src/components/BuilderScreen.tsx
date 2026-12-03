@@ -30,7 +30,7 @@ import { TryItPage } from './TryItPage';
 import { PublishPreviewPage } from './PublishPreviewPage';
 import { HelpPage } from './HelpPage';
 import { BuilderTour } from './BuilderTour';
-import { setBuilderOpen } from './windowFocus';
+import { setBuilderOpen, InBuilderContext } from './windowFocus';
 import { TOUR, type TourPlace } from '../sheets/builderHelp';
 import type { PublishPreview } from '../sheets/versionPreview';
 
@@ -412,6 +412,8 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
   const graphOn = ready && page === 'rules' && rulesView === 'graph';
 
   return (
+    // The windows it opens itself (TRY IT's tray, LEVEL_UP.EXE) are shown while the map's are hidden (8t2b).
+    <InBuilderContext.Provider value>
     <div
       ref={rootRef}
       role="main"
@@ -650,5 +652,6 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
         );
       })()}
     </div>
+    </InBuilderContext.Provider>
   );
 }

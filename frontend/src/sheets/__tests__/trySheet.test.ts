@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rollAction, gearAction, countAction, sheetAction, giveAction, givableItems, countAnswerOf, withRolls, shownData, MOST_ROLLS } from '../trySheet';
-import type { TryRoll } from '../systemsApi';
+import { rollAction, gearAction, countAction, sheetAction, giveAction, givableItems, countAnswerOf, withLogged, shownData, MOST_LOGGED } from '../trySheet';
 
 /**
  * TRY IT's sheet (8t2a). Approved mockup try-it-catch-up (2026-12-02): SHEET.EXE's own actions made into what the server's
@@ -49,16 +48,14 @@ describe('what comes back', () => {
     expect(countAnswerOf(null, null)).toBeNull();
   });
 
-  it('the rolls kept, the newest last, at most 50', () => {
-    const roll = (n: number): TryRoll => ({ historyString: `r${n}`, total: n });
-    const kept = [roll(1)];
-    expect(withRolls(kept, [])).toBe(kept);
-    expect(withRolls(kept, [roll(2)]).map((r) => r.total)).toEqual([1, 2]);
-    const many = withRolls(Array.from({ length: MOST_ROLLS }, (_, i) => roll(i)), [roll(99)]);
-    expect(MOST_ROLLS).toBe(50);
-    expect(many).toHaveLength(50);
-    expect(many[0].total).toBe(1);
-    expect(many.at(-1)!.total).toBe(99);
+  it('the TRY IT LOG: each line what did it and what happened, the newest last, at most 30 (8t2b)', () => {
+    expect(withLogged([], 'HEALTH', 'DAMAGE 5 → 5/10')).toEqual([{ what: 'HEALTH', text: 'DAMAGE 5 → 5/10' }]);
+    const many = Array.from({ length: MOST_LOGGED }, (_, i) => ({ what: 'REST', text: String(i) }));
+    const after = withLogged(many, 'THE GM', 'GAVE Rope');
+    expect(MOST_LOGGED).toBe(30);
+    expect(after).toHaveLength(30);
+    expect(after[0].text).toBe('1');
+    expect(after.at(-1)).toEqual({ what: 'THE GM', text: 'GAVE Rope' });
   });
 
   it('the sheet shown: the character, its token\'s health over it, and what health wrote', () => {

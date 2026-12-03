@@ -7,7 +7,9 @@ import {
   withTyped, withCharacterAsData, differsFromSample, withCharacterAsSample,
   startingToken, asLocation, withMax, afterRest, type Character, type PretendToken,
 } from '../sheets/tryIt';
-import { shownData, givableItems } from '../sheets/trySheet';
+import { shownData, givableItems, withLogged, type Logged } from '../sheets/trySheet';
+import { pretendTraySocket, rollFor, type PretendTraySocket } from '../sheets/tryTray';
+import { DiceTrayWindow } from './DiceTray';
 import { useTrySheet } from '../hooks/useTrySheet';
 import { LevelUpFlow } from './LevelUpWindow';
 import { restsOf } from '../sheets/rests';
@@ -29,7 +31,8 @@ import { ToggleSwitch } from './ToggleSwitch';
 // typed stats back to STATS & RULES. The logic is sheets/tryIt.ts.
 // The sheet (8t2a; approved mockup docs/mockups/try-it-catch-up.html, 2026-12-02) is the players' own, drawn from the draft's
 // render copy as SHEET.EXE draws a published system's, and every one of its buttons works: each asked of the server's try
-// route (hooks/useTrySheet.ts), LEVEL UP in LEVEL_UP.EXE's own flow.
+// route (hooks/useTrySheet.ts), LEVEL UP in LEVEL_UP.EXE's own flow. Its rolls (8t2b) go to the players' own DICE_TRAY.EXE on a
+// pretend socket (sheets/tryTray.ts), everything else to the TRY IT LOG; AS THE PLAYER or AS THE GM says whose eyes and hands.
 
 interface Props {
   definition: Definition;
@@ -37,6 +40,10 @@ interface Props {
   edit?: (next: Definition) => void;
   api?: ReturnType<typeof systemsApi>;
 }
+
+/** The docked tray has no place of its own to keep, nor anything to close. */
+const NOWHERE = { x: 0, y: 0 };
+const ignore = () => {};
 
 /** How long after the last keystroke formulas are worked out again. */
 export const TRY_IT_DELAY_MS = 400;
@@ -80,8 +87,18 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const [switched, setSwitched] = useState<Record<string, boolean>>({});
   const onKey = rulesOnAtStart(draft, switched).join(',');
   const definition = useMemo(() => withHouseRules(draft, new Set(onKey ? onKey.split(',') : [])), [draft, onKey]);
-  const [log, setLog] = useState<string[]>([]);
-  const played = useTrySheet(api, definition, { onRolled: (rolled) => setLog((l) => [...l, ...rolled.map((r) => r.historyString)].slice(-8)) });
+  const [log, setLog] = useState<Logged[]>([]);
+  const logged = (what: string, text: string) => setLog((l) => withLogged(l, what, text));
+  // AS THE PLAYER (the start, Q2 A) or AS THE GM: what the sheet lets them do, and what the tray tells them.
+  const [asGm, setAsGm] = useState(false);
+  // The tray: its own pretend socket, kept for the page's life; fixed in the side column (the user, 2026-12-02), always there.
+  const [traySocket] = useState<PretendTraySocket>(pretendTraySocket);
+  const trayRef = useRef(traySocket);
+  const played = useTrySheet(api, definition, {
+    gm: asGm,
+    // Heard by the tray and thrown, in the words the one trying it would be sent.
+    onRolled: (rolled) => { for (const r of rolled) traySocket.hear(rollFor(r, asGm)); },
+  });
   const character = played.sheet as Character;
   const [problems, setProblems] = useState<{ where: string; message: string }[]>([]);
   const [render, setRender] = useState<Record<string, unknown> | null>(null);
@@ -138,8 +155,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     setHealthSheet(tried.sheet);
     setHealth(tried);
     const amount = typeof extra.amount === 'number' ? ` ${extra.amount}` : '';
-    setLog((l) => [...l, ownMax ? `MAX → ${tried.token.max}`
-      : `${action.toUpperCase()}${amount} → ${tried.token.current}/${tried.token.max}${tried.token.current <= 0 ? ' — DOWN' : ''}`].slice(-8));
+    logged('HEALTH', ownMax ? `MAX → ${tried.token.max}`
+      : `${action.toUpperCase()}${amount} → ${tried.token.current}/${tried.token.max}${tried.token.current <= 0 ? ' — DOWN' : ''}`);
     return { ok: true, body: tried.result ?? {} };
   };
 
@@ -149,6 +166,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     setToken(fresh);
     setHealthSheet({});
     setLog([]);
+    traySocket.clear();
     setHealthError(null);
     if (api) api.tryHealth(definition, { token: fresh, sheet: {} }).then((r) => { if (r.ok) setHealth(r.value); });
   };
@@ -174,6 +192,10 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const givable = givableItems(definition);
   const [giveId, setGiveId] = useState('');
   const pickedItem = givable.some((i) => i.id === giveId) ? giveId : givable[0]?.id ?? '';
+  /** GIVE AN ITEM, or every one: said in the log once it went. */
+  const give = async (item: string | null) => {
+    if (await played.give(item)) logged('THE GM', item === null ? 'GAVE EVERY ITEM' : `GAVE ${givable.find((i) => i.id === item)?.label ?? item}`);
+  };
 
   const rests = restsOf(definition);
   const pickedRest = rests.some((r) => r.id === restPick) ? restPick : rests[0]?.id ?? '';
@@ -188,7 +210,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     played.type(after.character);
     setHealthSheet(after.healthSheet);
     setToken(nextToken);
-    setLog((l) => [...l, r.value.line].slice(-8));
+    logged('REST', r.value.line);
     const h = await api.tryHealth(definition, { token: nextToken, sheet: after.healthSheet });
     if (h.ok) setHealth(h.value);
   };
@@ -199,6 +221,12 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
         <span style={{ ...small, opacity: 1 }}>THE DRAFT AS IT STANDS</span>
         <span style={why}>Unsaved changes included. What you type here isn&apos;t saved.</span>
         <span style={{ flex: 1 }} />
+        <span role="group" aria-label="Try it as" style={{ display: 'inline-flex', border: '1px solid var(--green)' }}>
+          {([[false, 'AS THE PLAYER'], [true, 'AS THE GM']] as const).map(([gm, label]) => (
+            <button key={label} type="button" aria-pressed={asGm === gm} onClick={() => setAsGm(gm)}
+              style={{ ...btn, border: 0, background: asGm === gm ? 'var(--green)' : 'none', color: asGm === gm ? 'var(--black)' : 'var(--green)', cursor: 'pointer' }}>{label}</button>
+          ))}
+        </span>
         {edit && differsFromSample(draft, character) && (
           <button type="button" className="utility-btn" style={btn} onClick={() => edit(withCharacterAsSample(draft, character))}>SAVE AS THE SAMPLE CHARACTER</button>
         )}
@@ -227,6 +255,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                   if (field) played.type(withTyped(character, field, value));
                 }}
                 onFieldsChange={(changed) => played.type({ ...played.sheet, ...changed })}
+                gm={asGm}
                 choicesRefused={played.refused}
                 onLevelUp={() => setLevelUpAt({ x: 120, y: 80 })}
                 {...played.actions} />
@@ -240,12 +269,31 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
           <p style={{ ...why, margin: 0, fontSize: 11 }}>Type to try it: formulas from STATS &amp; RULES work themselves out a moment later, by the game&apos;s own engine. Every button on the sheet works as at the table, and nothing is saved.</p>
           {levelUpAt && template && (
             <LevelUpFlow sheet={{ data: played.sheet }} template={template} refused={played.refused} name={String(played.sheet.name ?? '')}
-              emit={(action) => played.actions.onLevel(action)} pos={levelUpAt} setPos={setLevelUpAt}
+              emit={(action) => played.actions.onLevel(action)} gm={asGm} pos={levelUpAt} setPos={setLevelUpAt}
               onLeave={() => setLevelUpAt(null)} onDone={() => setLevelUpAt(null)} />
           )}
         </section>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <DiceTrayWindow docked socketRef={trayRef} pos={NOWHERE} setPos={ignore} onClose={ignore} />
+
+          <section aria-label="TRY IT log" style={box}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={small}>TRY IT LOG</span>
+              <span style={{ flex: 1 }} />
+              {log.length > 0 && <button type="button" className="utility-btn" style={{ ...btn, fontSize: 9, padding: '1px 6px' }} onClick={() => setLog([])}>CLEAR</button>}
+            </div>
+            {log.length === 0 ? <p style={{ ...why, margin: 0, fontSize: 11 }}>Health, rests and what the GM gives land here. Rolls go to the dice tray, as at the table. Never the table&apos;s log.</p> : (
+              <div data-testid="try-log" style={{ fontSize: 11, display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 220, overflowY: 'auto' }}>
+                {log.map((l, i) => (
+                  <div key={i} style={{ borderLeft: '2px solid var(--dark-green)', paddingLeft: 6 }}>
+                    <span style={{ ...small, display: 'block' }}>{l.what}</span>{l.text}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
           <section aria-label="Health" style={box}>
             <FieldName hint={HINTS['try.health']} style={small}>HEALTH{model ? ` · ${model.toUpperCase()}` : ''}</FieldName>
             {!health || !fullView ? <p style={why}>{api ? 'LOADING…' : 'No health without the server.'}</p>
@@ -259,11 +307,6 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                 <FieldName hint={HINTS['try.othersSee']} style={small}>WHAT OTHERS SEE</FieldName>
                 <HeartMonitor band={monitorBandFor(othersView, location)} />
                 <ModelHealthDescription view={othersView} target={location} />
-              </div>
-            )}
-            {log.length > 0 && (
-              <div data-testid="health-log" style={{ fontSize: 11, display: 'flex', flexDirection: 'column', gap: 2, borderTop: '1px solid var(--dark-green)', paddingTop: 6 }}>
-                {log.map((l, i) => <span key={i}>{l}</span>)}
               </div>
             )}
           </section>
@@ -290,8 +333,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                 <select aria-label="Item to give" value={pickedItem} style={input} onChange={(e) => setGiveId(e.target.value)}>
                   {givable.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
                 </select>
-                <button type="button" className="utility-btn" style={{ ...btn, background: 'var(--green)', color: 'var(--black)' }} disabled={!api} onClick={() => played.give(pickedItem)}>GIVE</button>
-                <button type="button" className="utility-btn" style={btn} disabled={!api} onClick={() => played.give(null)}>ADD EVERY ITEM</button>
+                <button type="button" className="utility-btn" style={{ ...btn, background: 'var(--green)', color: 'var(--black)' }} disabled={!api} onClick={() => { void give(pickedItem); }}>GIVE</button>
+                <button type="button" className="utility-btn" style={btn} disabled={!api} onClick={() => { void give(null); }}>ADD EVERY ITEM</button>
               </div>
             )}
             <p style={{ ...why, margin: 0, fontSize: 11 }}>Onto the character&apos;s gear, as a shop or GIVE.EXE lands it at the table: a line of its type with its own values.</p>

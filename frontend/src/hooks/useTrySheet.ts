@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Definition, systemsApi, TriedSheet, TrySheetAction, TryRoll } from '../sheets/systemsApi';
 import type { PlayerSheetActions } from './usePlayerSheet';
-import { rollAction, gearAction, countAction, sheetAction, giveAction, countAnswerOf, withRolls } from '../sheets/trySheet';
+import { rollAction, gearAction, countAction, sheetAction, giveAction, countAnswerOf } from '../sheets/trySheet';
 import { sampleCharacter } from '../sheets/tryIt';
 
 /** How long after the last keystroke what was typed is worked out again. */
@@ -13,14 +13,14 @@ export type TrySheetActions = Pick<PlayerSheetActions, 'onRoll' | 'onGearRoll' |
 
 /**
  * TRY IT's made-up character played as SHEET.EXE plays a real one (8t2a): every action asked of the server's try route
- * against the draft (sheets/trySheet.ts), the sheet it answers kept here, with the rolls it made and what it last refused.
+ * against the draft (sheets/trySheet.ts), the sheet it answers kept here with what it last refused, and its rolls handed on
+ * (onRolled) for TRY IT's tray (8t2b).
  * Typing is kept at once and worked out a moment later; a late answer to typing never replaces what was typed since.
  * Nothing is saved.
  */
 export function useTrySheet(api: Api | undefined, definition: Definition, { gm = false, onRolled }: { gm?: boolean; onRolled?: (rolls: TryRoll[]) => void } = {}) {
   const [sheet, setSheet] = useState<Record<string, unknown>>(() => sampleCharacter(definition));
   const [refused, setRefused] = useState<string | null>(null);
-  const [rolls, setRolls] = useState<TryRoll[]>([]);
   // The sheet as it stands for the next ask, and how many times it was typed into: read and written in handlers only.
   const current = useRef(sheet);
   const typedTimes = useRef(0);
@@ -38,7 +38,6 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     setRefused(null);
     // Typed into since it was asked: what was typed stands, and is worked out again when typing stops.
     if (!(action.act === 'typed' && typedTimes.current !== typedAt)) keep(tried.sheet);
-    setRolls((kept) => withRolls(kept, tried.rolls));
     if (tried.rolls.length && onRolled) onRolled(tried.rolls);
     return { tried, error: null };
   };
@@ -62,10 +61,9 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     typedTimer.current = setTimeout(() => { void send({ act: 'typed' }); }, TYPED_DELAY_MS);
   };
 
-  /** Back to the sample character: nothing it did kept, its rolls forgotten. */
+  /** Back to the sample character: nothing it did kept, its refusal forgotten. */
   const reset = () => {
     keep(sampleCharacter(definition));
-    setRolls([]);
     setRefused(null);
     void send({ act: 'typed' });
   };
@@ -84,8 +82,8 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     onImprove: (action) => { void send(sheetAction('improve', action)); },
   };
 
-  /** THE GM'S HAND's GIVE AN ITEM: one of the draft's items onto the gear, or every one of them with none named. */
-  const give = (item: string | null) => { void send(giveAction(item)); };
+  /** THE GM'S HAND's GIVE AN ITEM: one of the draft's items onto the gear, or every one of them with none named; whether it went. */
+  const give = async (item: string | null) => (await send(giveAction(item))).error === null;
 
-  return { sheet, type, reset, refused, rolls, actions, give };
+  return { sheet, type, reset, refused, actions, give };
 }
