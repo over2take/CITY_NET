@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Definition, systemsApi, TriedSheet, TrySheetAction, TryRoll } from '../sheets/systemsApi';
+import type { Definition, DownKept, systemsApi, TriedSheet, TrySheetAction, TryRoll } from '../sheets/systemsApi';
 import type { PlayerSheetActions } from './usePlayerSheet';
 import { rollAction, gearAction, countAction, sheetAction, giveAction, countAnswerOf, type TryCondition, type TurnMoment } from '../sheets/trySheet';
 import type { PretendToken } from '../sheets/tryIt';
@@ -34,12 +34,15 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
 
   const keep = (next: Record<string, unknown>) => { current.current = next; setSheet(next); };
 
-  /** One action tried, AS THE GM where the switch says or `asGm` (THE GM'S HAND): the sheet it leaves and its rolls kept; a refusal said. */
-  const send = async (action: TrySheetAction, asGm = gm): Promise<{ tried: TriedSheet | null; error: string | null }> => {
+  /**
+   * One action tried, AS THE GM where the switch says or `asGm` (THE GM'S HAND): the sheet it leaves and its rolls kept; a refusal
+   * said, unless `quiet` (one the asker says itself, as the DYING box does).
+   */
+  const send = async (action: TrySheetAction, asGm = gm, quiet = false): Promise<{ tried: TriedSheet | null; error: string | null }> => {
     if (!api) return { tried: null, error: 'No server to try it on' };
     const typedAt = typedTimes.current;
     const r = await api.trySheet(definition, { sheet: current.current, action, gm: asGm, conditions });
-    if (!r.ok) { setRefused(r.error); return { tried: null, error: r.error }; }
+    if (!r.ok) { if (!quiet) setRefused(r.error); return { tried: null, error: r.error }; }
     const tried = r.value;
     if (!tried.ok) return { tried, error: null };
     setRefused(null);
@@ -107,10 +110,19 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
    * TURNS' BEGIN, NEXT TURN or END OF ROUND (8t4a) on the character and its pretend `token`, EACH TURN rolled unless `effects` is
    * off: the token and conditions it leaves and the log's lines, or the server's refusal.
    */
-  const turn = async (moment: TurnMoment, token: PretendToken, effects = true) => {
-    const { tried, error } = await send({ act: 'turn', moment, token, effects });
+  const turn = async (moment: TurnMoment, token: PretendToken, effects = true, dying: DownKept | null = null) => {
+    const { tried, error } = await send({ act: 'turn', moment, token, effects, dying });
     return tried && tried.ok && tried.turn ? { made: tried.turn, error: null } : { made: null, error: error ?? 'NOT DONE' };
   };
 
-  return { sheet, type, reset, refused, actions, give, gmDoes, workOut, turn };
+  /**
+   * The character down (8t4b): its health just changed ('health'), DEATH SAVE ('save') or A TURN GOES BY ('turn'), with its state as
+   * TRY IT keeps it; what the server made of it, or its refusal, said by the DYING box.
+   */
+  const down = async (ask: { kind: 'health' | 'save' | 'turn'; dying: DownKept | null } & Record<string, unknown>) => {
+    const { tried, error } = await send({ act: 'dying', ...ask }, gm, true);
+    return tried && tried.ok && tried.down ? { made: tried.down, error: null } : { made: null, error: error ?? 'NOT DONE' };
+  };
+
+  return { sheet, type, reset, refused, actions, give, gmDoes, workOut, turn, down };
 }

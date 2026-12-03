@@ -3,7 +3,7 @@ import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   dyingOn, dyingOf, withDyingOn, withPreset, presetNow, withDying, withSave, withNpcs, wholeTyped, withNaturalAdded, withNatural, withoutNatural,
   asks, startsWhen, LIMITS, WAYS, HURTS, NATURAL_THENS, PRESETS, type NaturalThen,
-  helperFields, stabilizeConditions, stabilizeOf, withStabilizePart, STABILIZE_THENS,
+  helperFields, stabilizeConditions, stabilizeOf, withStabilizePart, STABILIZE_THENS, stableMeansOf, withStableMeans, STABLE_SAID,
 } from '../sheets/dying';
 import * as L from '../sheets/luck';
 import { useFormulaBox } from '../hooks/useFormulaBox';
@@ -177,6 +177,10 @@ function DyingCard({ definition, edit, api }: Props) {
 
           <FieldName beside hint={HINTS['library.hurt']} style={small}>HURT WHILE DOWN</FieldName>
           <Segs name="Hurt while down" of={HURTS} value={d.hurt} onPick={(h) => edit(withDying(definition, { hurt: h }))} />
+
+          <FieldName beside htmlFor="dying-stable" hint={HINTS['library.stable']} style={small}>STABLE MEANS</FieldName>
+          <input id="dying-stable" type="text" maxLength={LIMITS.text} value={stableMeansOf(definition)} placeholder={STABLE_SAID}
+            style={{ ...input, width: '100%', boxSizing: 'border-box' }} onChange={(e) => edit(withStableMeans(definition, e.target.value))} />
 
           <FieldName beside hint={HINTS['library.who']} style={small}>WHO GOES DOWN</FieldName>
           <span style={row}>

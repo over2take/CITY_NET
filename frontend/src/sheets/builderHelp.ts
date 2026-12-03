@@ -402,6 +402,7 @@ export const HINTS = {
   // RULE LIBRARY (8c2)
   'library.presets': 'A game\'s numbers written in for you: D&D 5E (three successes or three failures), CYBERPUNK RED (a save each turn, under BODY, harder each time), CITIES WITHOUT NUMBER (six turns, then dead) or NO ROLL. Change anything after; WHO GOES DOWN stays as you set it.',
   'library.word': 'What the sheet and the token say while a character is down: DYING, MORTALLY WOUNDED, TAKEN OUT. Everyone at the table sees the word; only the character\'s player and the GM see the count.',
+  'library.stable': 'What stable means in your game, in your words: shown in the DYING box once they are stable, for the table to do by hand. Back with 1 HP after 1d4 hours; 10 HP after 4d4 hours. Left empty, the box says: no more saves, and healing above 0 clears it.',
   'library.way': 'SAVES COUNTED: successes to be stable, failures to be dead. ONE FAIL IS DEATH: a save each turn until stabilized, one miss is death. TURNS LEFT: no roll, dead after so many turns. NO ROLL: only the word.',
   'library.save': 'The dice rolled, which may add the character\'s numbers (1d20 + @wis_mod), and what they must be AT LEAST or UNDER: a number or a formula of their own (@body). Rolled on the server with the character\'s sheet.',
   'library.count': 'How many successes make them stable (still at 0, no more saves), and how many failures kill them. Each from 1 to 10.',
@@ -456,7 +457,7 @@ export const HINTS = {
   // TRY IT
   'try.health': 'The health model from SETUP on a pretend token, through the game\'s own rules: what the HEALTH folder shows the GM and the token\'s owner.',
   'try.othersSee': 'What everyone else sees of the token\'s health: the heart monitor and words like WOUNDED, never the numbers or the notes.',
-  'try.turns': 'A fight with the character alone in it. BEGIN starts the first round; NEXT TURN ends its turn and starts its next; END OF ROUND ends the round too, and conditions that last rounds count one down. What each condition does on a turn happens, as at the table.',
+  'try.turns': 'A fight with the character alone in it. BEGIN starts the first round; NEXT TURN ends its turn and starts its next; END OF ROUND ends the round too, and conditions that last rounds count one down. What each condition does on a turn happens, as at the table. Down under the dying rule of the game, the DYING box shows on the sheet and its turn brings a death save due.',
   'try.rules': 'Try the draft with each house rule on or off. Only here: the game keeps the GM\'s choice. Each starts as its STARTS says.',
   'try.level': 'The level the NPC is made at, what @level reads in its tier\'s boxes. In play the GM picks it in ID.EXE.',
 } as const;

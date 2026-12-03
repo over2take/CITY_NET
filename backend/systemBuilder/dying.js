@@ -17,6 +17,9 @@
 //                                                              // vs a number or formula (@turns, how long they've been down),
 //                                                              // then STABLE or BACK WITH 1 HP, a condition after, and dead at
 //                                                              // once down again with it on; none: the GM says, by hand
+//     stable_means: 'Unconscious at 0 HP. Back with 1 HP after 1d4 hours.', // STABLE MEANS (8t4b, the user, 2026-12-03): the GM's
+//                                                              // words for what stable means in their game, shown in the DYING
+//                                                              // box once stable; the table does it by hand
 //   }
 //
 // The rule is on when the PARTS row DEATH SAVES (parts.death) is and the section is written; a system without it has its
@@ -48,7 +51,7 @@ const NATURAL_WORDS = { back_up: 'BACK WITH 1 HP', stable: 'STABLE', two_failure
 const LIMITS = { word: 30, text: 200, count: 10, turns: 100, harder: 20, naturals: 6, face: 1000 };
 const START = { word: 'DYING', way: 'count', save: { dice: '1d20', way: 'at_least', target: '10' }, to_live: 3, to_die: 3, harder: 0, naturals: [], turns: 6, hurt: 'nothing', npcs: { friendly: false, enemy: false } };
 
-const DYING_KEYS = new Set(['word', 'way', 'save', 'to_live', 'to_die', 'harder', 'naturals', 'turns', 'hurt', 'npcs', 'stabilize']);
+const DYING_KEYS = new Set(['word', 'way', 'save', 'to_live', 'to_die', 'harder', 'naturals', 'turns', 'hurt', 'npcs', 'stabilize', 'stable_means']);
 const STABILIZE_KEYS = new Set(['field', 'roll', 'vs', 'then', 'gets', 'again']);
 /** What a stabilize made does: STABLE, AT 0, or BACK WITH 1 HP. */
 const THENS = ['stable', 'back_up'];
@@ -89,6 +92,10 @@ const checkDying = (definition, problems) => {
     }
   }
   if (dying.hurt !== undefined && !HURT.includes(dying.hurt)) problems.push({ where: 'dying, hurt', message: `One of ${HURT.join(', ')}` });
+  if (dying.stable_means !== undefined) {
+    if (typeof dying.stable_means !== 'string') problems.push({ where: 'dying, stable_means', message: 'Words, or nothing' });
+    else if (dying.stable_means.trim().length > LIMITS.text) problems.push({ where: 'dying, stable_means', message: `Longer than ${LIMITS.text} characters` });
+  }
   for (const key of ['to_live', 'to_die']) {
     if (dying[key] !== undefined && !whole(dying[key], 1, LIMITS.count)) problems.push({ where: `dying, ${key}`, message: `A whole number from 1 to ${LIMITS.count}` });
   }
@@ -201,6 +208,7 @@ const dyingRuleOf = (definition) => {
     hurt: HURT.includes(d.hurt) ? d.hurt : START.hurt,
     npcs: { friendly: isPlainObject(d.npcs) && d.npcs.friendly === true, enemy: isPlainObject(d.npcs) && d.npcs.enemy === true },
     stabilize: stabilizeOf(d),
+    stable_means: typeof d.stable_means === 'string' ? d.stable_means.trim().slice(0, LIMITS.text) : '',
   };
 };
 
@@ -325,6 +333,8 @@ const dyingShown = (definition) => {
     word: rule.word, way: rule.way,
     save: { dice: rule.save.dice, way: rule.save.way, target: said(rule.save.target) },
     to_live: rule.to_live, to_die: rule.to_die, harder: rule.harder, turns: rule.turns,
+    // STABLE MEANS (8t4b): the GM's words for the box once stable; none, and the box says its own.
+    ...(rule.stable_means ? { stable_means: rule.stable_means } : {}),
     // STABILIZE (8c4a), for the HEALTH window to offer: the field rolled by its name, VS in words (@turns as TURNS); null where
     // the GM says, by hand.
     stabilize: rule.stabilize ? {

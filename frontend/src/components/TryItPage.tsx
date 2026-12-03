@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { Definition, systemsApi, TriedHealth, TriedTier } from '../sheets/systemsApi';
+import type { Definition, DownKept, systemsApi, TriedHealth, TriedTier } from '../sheets/systemsApi';
 import { templateFromRender, type CustomRender, type CustomRenderSheet } from '../sheets/customTemplates';
 import { fieldsOn } from '../sheets/sheetDesigner';
 import { tierList, settableFields, triedText } from '../sheets/npcs';
@@ -143,6 +143,10 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   // TURNS (8t4a): where TRY IT's fight stands, none till BEGIN.
   const [turns, setTurns] = useState<TryTurns | null>(null);
   const [turnError, setTurnError] = useState<string | null>(null);
+  // Down under the draft's dying rule (8t4b), as a token keeps it; read by the next ask at once, before React draws it.
+  const [down, setDownShown] = useState<DownKept | null>(null);
+  const downNow = useRef<DownKept | null>(null);
+  const setDown = (d: DownKept | null) => { downNow.current = d; setDownShown(d); };
   const first = useRef(true);
 
   // The sheet as the server draws the players' (8t2a), and the formulas' problems from what is typed: at once the first time,
@@ -189,7 +193,31 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     const amount = typeof extra.amount === 'number' ? ` ${extra.amount}` : '';
     logged('HEALTH', ownMax ? `MAX → ${tried.token.max}` : ownTemp ? `TEMP → ${tried.token.temp}`
       : `${action.toUpperCase()}${amount} → ${tried.token.current}/${tried.token.max}${tried.token.current <= 0 ? ' — DOWN' : ''}`);
+    // Down, hurt while down or back up (8t4b), as the health route notices it: hurt by a DAMAGE of something.
+    await noticeHealth(tried.token, tried.sheet, action === 'damage' && !(typeof extra.amount === 'number' && extra.amount <= 0));
     return { ok: true, body: tried.result ?? {} };
+  };
+
+  /** A change to the character's health seen by the draft's dying rule (8t4b): its state kept, its words in the log. */
+  const noticeHealth = async (after: PretendToken, sheetAfter: Record<string, unknown>, hurt: boolean) => {
+    const { made } = await played.down({ kind: 'health', dying: downNow.current, token: after, sheet: sheetAfter, hurt });
+    if (!made) return;
+    setDown(made.dying);
+    if (made.line) logged('HEALTH', made.line);
+  };
+
+  /**
+   * What the DYING box on TRY IT's strip asks (8t4b), answered as the table's socket answers it: DEATH SAVE rolled into the tray (in
+   * TRY IT's fight, waiting for the character's turn unless AS THE GM), a natural's HP healed as HEAL heals; A TURN GOES BY, the GM's.
+   */
+  const dyingAsked = async (event: string, answer: (a: { ok: boolean; error?: string }) => void) => {
+    // The strip's box asks only these two: STABILIZE and BY HAND are the table's HEALTH window's, with someone else to help.
+    const { made, error } = await played.down({ kind: event === 'deathSave' ? 'save' : 'turn', dying: downNow.current, inFight: turns !== null });
+    if (!made) { answer({ ok: false, error: error ?? 'Not done' }); return; }
+    setDown(made.dying);
+    if (made.line) logged('THE GM', made.line);
+    if (made.heal > 0) await send('heal', { amount: made.heal });
+    answer({ ok: true });
   };
 
   const reset = () => {
@@ -201,6 +229,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     setConditions([]);
     setTurns(null);
     setTurnError(null);
+    setDown(null);
     traySocket.clear();
     setHealthError(null);
     if (api) api.tryHealth(definition, { token: fresh, sheet: {} }).then((r) => { if (r.ok) setHealth(r.value); });
@@ -227,7 +256,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     </div>
   );
   const vitals: SheetVitals | undefined = template ? {
-    token: pretendToken(token, conditions, template, data), owner: '', system: 'sys_0000000000000000', authToken: '', socket: null, reload: () => {},
+    token: pretendToken(token, conditions, template, data, down), owner: '', system: 'sys_0000000000000000', authToken: '', socket: null, reload: () => {},
     pretend: {
       view: fullView,
       send: async (action, amount, track) => {
@@ -240,6 +269,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
       },
       conditions: gameConditionsOf(definition),
       setConditions: (list) => changeConditions(fromStrip(definition, conditions, list), 'THE SHEET'),
+      // The DYING box (8t4b): asked as the table's socket is, answered by TRY IT.
+      dying: { emit: (event: string, ...args: unknown[]) => { void dyingAsked(event, args[1] as (a: { ok: boolean; error?: string }) => void); } },
       // HP DETAILS ▾: what the table's HEALTH panel there holds for this model, and what others see of it.
       details: (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -333,6 +364,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     logged('REST', r.value.line);
     const h = await api.tryHealth(definition, { token: nextToken, sheet: after.healthSheet });
     if (h.ok) setHealth(h.value);
+    // Back up at a rest that heals them (8t4b), as the table's rests notice it.
+    await noticeHealth(nextToken, after.healthSheet, false);
   };
 
   /**
@@ -340,9 +373,11 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
    * the tray; the button and what ended or went down to the log, under where the fight stands; the HP it changed onto the token.
    */
   const takeTurn = async (moment: TurnMoment) => {
-    const { made, error } = await played.turn(moment, token);
+    const { made, error } = await played.turn(moment, token, true, downNow.current);
     if (!made) { setTurnError(error); return; }
     setTurnError(null);
+    // Down by a burn, hurt while down, a death save come due (8t4b).
+    setDown(made.dying ?? null);
     const at = turnsAfter(turns, moment);
     setTurns(at);
     setConditions(tryConditionsOf(made.conditions));
@@ -467,7 +502,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
               ))}
             </div>
             {turnError && <p role="alert" style={{ color: 'var(--danger)', fontSize: 11, margin: 0 }}>{turnError}</p>}
-            <p style={{ ...why, margin: 0, fontSize: 11 }}>What a turn does at the table: each condition&apos;s EACH TURN rolled into the tray, one ending at the end of its next turn taken off, numbers lowered, and at END OF ROUND the rounds left counted down.</p>
+            <p style={{ ...why, margin: 0, fontSize: 11 }}>What a turn does at the table: each condition&apos;s EACH TURN rolled into the tray, one ending at the end of its next turn taken off, numbers lowered, and at END OF ROUND the rounds left counted down. Down under the game&apos;s dying rule, its turn brings a death save due on the sheet.</p>
           </section>
 
           <section aria-label="The GM's hand" style={box}>

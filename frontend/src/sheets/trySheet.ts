@@ -3,7 +3,7 @@
 // props the players' sheet gets and the draft plays as the table would, nothing saved. The hook is hooks/useTrySheet.ts.
 
 import type { RollPick } from './types';
-import type { Definition, TrySheetAction, TriedSheet } from './systemsApi';
+import type { Definition, DownKept, TrySheetAction, TriedSheet } from './systemsApi';
 import { itemList } from './items';
 import { conditionsOf, modifierTargets, ALL_ROLLS, type Condition } from './conditions';
 import { modifierText, type GameCondition, type OnToken } from './tokenConditions';
@@ -163,9 +163,10 @@ export const conditionChanges = (def: Definition, before: TryCondition[], after:
 
 /**
  * TRY IT's pretend token as the vitals strip reads a player's (8t3c): its health, its conditions, and its armor class from
- * the sheet field linked to it where the draft has one (none, and the strip shows the token's own 10).
+ * the sheet field linked to it where the draft has one (none, and the strip shows the token's own 10); its state down (8t4b) as a
+ * token keeps it, for the DYING box.
  */
-export const pretendToken = (token: PretendToken, on: TryCondition[], template: SheetTemplate, data: Record<string, unknown>): SheetToken => {
+export const pretendToken = (token: PretendToken, on: TryCondition[], template: SheetTemplate, data: Record<string, unknown>, down: DownKept | null = null): SheetToken => {
   const fields = template.sections.flatMap((s) => s.fields ?? []);
   const numberOf = (source: string) => {
     const f = fields.find((x) => x.source === source);
@@ -174,7 +175,7 @@ export const pretendToken = (token: PretendToken, on: TryCondition[], template: 
   };
   return {
     id: -1, name: String(data.name ?? ''), shape: 'rhombus', owner: '', hp_current: token.current, hp_max: token.max, hp_temp: token.temp,
-    conditions: JSON.stringify(on), injuries: null, melee_ac: numberOf('token_ac'), ranged_ac: numberOf('token_ac_ranged'), dying: null,
+    conditions: JSON.stringify(on), injuries: null, melee_ac: numberOf('token_ac'), ranged_ac: numberOf('token_ac_ranged'), dying: down ? JSON.stringify(down) : null,
   };
 };
 

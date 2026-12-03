@@ -186,8 +186,9 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
       {pretend ? pretend.details : <HitPointsPanel target={token as unknown as Location} token={authToken} refreshLocations={reload} gameSystem={system} socket={socket} underStrip />}
     </div>
   );
-  // Down (8c3): the DYING box, right under the box, over everything else under it.
-  const downBox = dying && !pretend && <DyingBox rule={dying} dying={token.dying} locationId={token.id} gm={gm} socket={socket} />;
+  // Down (8c3): the DYING box, right under the box, over everything else under it; on TRY IT (8t4b) asking TRY IT, where it can.
+  const boxSocket = pretend ? pretend.dying ?? null : socket;
+  const downBox = dying && boxSocket && <DyingBox rule={dying} dying={token.dying} locationId={token.id} gm={gm} socket={boxSocket} />;
   const alert = refused
     ? <span role="alert" style={{ color: 'var(--danger)', fontSize: '0.6rem', letterSpacing: '1px' }}>{refused}</span>
     : said && <span role="status" aria-label="What happened" style={{ color: 'var(--cyan)', fontSize: '0.6rem', letterSpacing: '1px' }}>{said}</span>;

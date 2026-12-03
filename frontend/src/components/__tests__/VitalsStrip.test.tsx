@@ -720,6 +720,21 @@ describe('the DYING box (8c3)', () => {
     expect(screen.getByRole('group', { name: 'Vitals' })).toBeTruthy();
   });
 
+  it('on TRY IT\'s character (8t4b): asked of TRY IT, never the table\'s socket; none where TRY IT can\'t answer', async () => {
+    const pretendDown = (dying?: { emit: ReturnType<typeof vi.fn> }) => {
+      const pretend = { view: null, send: vi.fn(async () => ({})), conditions: [], setConditions: vi.fn(), ...(dying ? { dying } : {}) };
+      const vitals: SheetVitals = { token: { ...TOKEN, hp_current: 0, dying: down }, owner: '', system: 'generic', authToken: '', socket: null, reload: vi.fn(), pretend };
+      render(<SheetRenderer template={{ ...template, dying: DYING } as unknown as SheetTemplate} data={{ name: 'Kes', hp: 0, hp_max: 20 } as never} onFieldChange={() => {}} vitals={vitals} />);
+    };
+    const emit = vi.fn();
+    pretendDown({ emit });
+    await userEvent.click(within(screen.getByRole('region', { name: 'DYING' })).getByRole('button', { name: 'DEATH SAVE' }));
+    expect(emit).toHaveBeenCalledWith('deathSave', { locationId: 7 }, expect.any(Function));
+    cleanup();
+    pretendDown();
+    expect(screen.queryByRole('region', { name: 'DYING' })).toBeNull();
+  });
+
   it('the GM\'s A TURN GOES BY where turns are counted; nothing while the token is up', () => {
     drawDown(JSON.stringify({ state: 'dying', saves: 0, fails: 0, made: 0, turns: 2, due: false }), true, 'turns');
     expect(screen.getByRole('button', { name: 'A TURN GOES BY' })).toBeTruthy();

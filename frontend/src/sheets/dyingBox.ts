@@ -16,6 +16,8 @@ export interface DyingShown {
   turns: number;
   /** STABILIZE (8c4a), as the server shows it: the field by its name, VS in words; null or absent: the GM says, by hand. */
   stabilize?: { field: string; label: string; roll: string | null; vs: string; then: 'stable' | 'back_up'; gets: string | null } | null;
+  /** STABLE MEANS (8t4b): the GM's words for what stable means, said once they are; absent, the box says its own. */
+  stable_means?: string;
 }
 export type DownState = 'dying' | 'stable' | 'dead';
 /** A token's state, as kept: the word alone for anyone but its player and the GM. */
@@ -77,7 +79,7 @@ export interface Box {
 
 export const boxOf = (rule: DyingShown, down: Down, { gm }: { gm: boolean }): Box => {
   const word = downWord(rule, down);
-  if (down.state === 'stable') return { word, state: 'stable', turnButton: false, note: 'No more saves. Healing above 0 clears it.' };
+  if (down.state === 'stable') return { word, state: 'stable', turnButton: false, note: rule.stable_means?.trim() || 'No more saves. Healing above 0 clears it.' };
   if (down.state === 'dead') return { word, state: 'dead', turnButton: false, note: 'Any heal above 0 brings them back: a potion, a spell, a rest. Nothing on the sheet is lost.' };
   const base = { word, state: 'dying' as const, turnButton: false };
   const save = { words: saveWords(rule, down), lit: down.due === true };

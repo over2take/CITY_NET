@@ -205,12 +205,32 @@ describe('the made-up character', () => {
     await settle();
     let got: unknown;
     await act(async () => { got = await result.current.turn('next', { current: 5, max: 10, temp: 0 }); });
-    expect(fake.calls.at(-1)!.action).toEqual({ act: 'turn', moment: 'next', token: { current: 5, max: 10, temp: 0 }, effects: true });
+    expect(fake.calls.at(-1)!.action).toEqual({ act: 'turn', moment: 'next', token: { current: 5, max: 10, temp: 0 }, effects: true, dying: null });
     expect(got).toEqual({ made: turn, error: null });
     await act(async () => { got = await result.current.turn('round', { current: 5, max: 10, temp: 0 }, false); });
     expect(fake.calls.at(-1)!.action).toMatchObject({ moment: 'round', effects: false });
     await act(async () => { got = await result.current.turn('later' as never, { current: 5, max: 10, temp: 0 }); });
     expect(got).toEqual({ made: null, error: 'Not a turn' });
+  });
+
+  it('DYING (8t4b): what the DYING box asks, with the state kept, and what it made given back; a refusal left to the box, never the sheet', async () => {
+    vi.useFakeTimers();
+    const down = { dying: { state: 'dying', saves: 1, fails: 0, made: 0, turns: 1, due: false }, line: null, heal: 0 };
+    const fake = fakeApi((c) => (c.action.kind === 'turn' ? { ok: false, error: 'In a fight the tracker counts their turns', status: 400 }
+      : { ok: true, value: { ok: true, sheet: c.sheet, rolls: [], ...(c.action.act === 'dying' ? { down } : {}) } }));
+    const { result } = renderHook(() => useTrySheet(fake.api, DEF));
+    await settle();
+    const st = { state: 'dying' as const, saves: 0, fails: 0, made: 0, turns: 0, due: false };
+    let got: unknown;
+    await act(async () => { got = await result.current.down({ kind: 'save', dying: st, inFight: false }); });
+    expect(fake.calls.at(-1)!.action).toEqual({ act: 'dying', kind: 'save', dying: st, inFight: false });
+    expect(got).toEqual({ made: down, error: null });
+    await act(async () => { got = await result.current.down({ kind: 'turn', dying: st, inFight: true }); });
+    expect(got).toEqual({ made: null, error: 'In a fight the tracker counts their turns' });
+    expect(result.current.refused).toBeNull();
+    // A turn takes the state with it.
+    await act(async () => { await result.current.turn('next', { current: 0, max: 10, temp: 0 }, true, st); });
+    expect(fake.calls.at(-1)!.action).toMatchObject({ act: 'turn', dying: st });
   });
 
   it('RESET: the sample again, its refusal forgotten', async () => {

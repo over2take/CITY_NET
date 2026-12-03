@@ -52,7 +52,8 @@ export interface SheetVitals {
  * sheet"): every change goes to TRY IT's own pretend token and conditions instead of the table's routes. `view` is the
  * HEALTH folder's for a custom model, as the try route works it out; `send` a health change, answering what HEALTH's
  * route would; `conditions` the draft's own to put on, `setConditions` the character's after a change; `details` what
- * HP DETAILS ▾ opens in place of the table's HEALTH panel.
+ * HP DETAILS ▾ opens in place of the table's HEALTH panel; `dying` what the DYING box asks instead of the table's socket (8t4b),
+ * answering as the socket would.
  */
 export interface PretendVitals {
   view: HealthView | null;
@@ -60,6 +61,7 @@ export interface PretendVitals {
   conditions: GameCondition[];
   setConditions: (on: OnToken[]) => void;
   details?: ReactNode;
+  dying?: { emit: (event: string, ...args: unknown[]) => unknown };
 }
 
 export type VitalsAction = 'damage' | 'heal' | 'set_temp' | 'set_max' | 'stim_heal';

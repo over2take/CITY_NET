@@ -253,7 +253,7 @@ describe('the rest of the sheet', () => {
   });
 
   it('nothing but the sheet\'s own actions', () => {
-    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn']);
+    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying']);
     for (const action of [null, 'level', { kind: 'up' }, { act: 'rest' }, { act: 'toString' }]) {
       expect(trySheet(IMPROVED, { sheet: {}, action }), JSON.stringify(action)).toEqual({ ok: false, error: 'Not something the sheet does' });
     }
@@ -573,6 +573,85 @@ describe('TURNS (8t4a), as the tracker runs a turn on a token', () => {
   });
 });
 
+describe('the character down (8t4b), as the table runs a player\'s token', () => {
+  const DOWNY = {
+    format: 1, name: 'Downy', core: { health: { model: 'pool' } },
+    stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'con', label: 'Con' }] }],
+    dying: { way: 'count', save: { dice: '1d20', way: 'at_least', target: '10' }, to_live: 3, to_die: 3, hurt: 'failure', naturals: [{ face: 20, then: 'back_up' }], stabilize: { field: 'con', gets: 'frail', again: true } },
+    conditions: { burning: { name: 'Burning', each_turn: [{ when: 'turn_start', does: 'damage', roll: '2' }] }, frail: { name: 'Frail' } },
+  };
+  const DOWN = { state: 'dying', saves: 0, fails: 0, made: 0, turns: 0, due: false };
+  const ask = (action, more = {}) => trySheet(more.draft || DOWNY, {
+    sheet: { name: 'Kes', con: 4 }, conditions: more.conditions, gm: more.gm, action: { act: 'dying', ...action },
+  }, { rng: more.rng || (() => 0.5) });
+  const at = (current) => ({ current, max: 10, temp: 0 });
+
+  it('its health changed: down at 0, hurt while down a failure, back up when healed; nothing said otherwise', () => {
+    expect(ask({ kind: 'health', token: at(0), hurt: true }).down).toEqual({ dying: DOWN, line: 'KES · DYING', heal: 0 });
+    expect(ask({ kind: 'health', dying: DOWN, token: at(0), hurt: true }).down)
+      .toEqual({ dying: { ...DOWN, fails: 1 }, line: 'KES · HURT WHILE DOWN · A FAILURE · 0 OF 3 SAVES · 1 OF 3 FAILS', heal: 0 });
+    // Not hurt (TEMP, MAX) while down: nothing more.
+    expect(ask({ kind: 'health', dying: DOWN, token: at(0), hurt: false }).down).toEqual({ dying: DOWN, line: null, heal: 0 });
+    expect(ask({ kind: 'health', dying: JSON.stringify(DOWN), token: at(3) }).down).toEqual({ dying: null, line: 'KES · BACK UP', heal: 0 });
+    expect(ask({ kind: 'health', token: at(3), hurt: true }).down).toEqual({ dying: null, line: null, heal: 0 });
+    // STABILIZE's condition on, where it kills them down again.
+    expect(ask({ kind: 'health', token: at(0), hurt: true }, { conditions: [{ id: 'frail' }] }).down.line).toBe('KES · DOWN AGAIN · DEAD');
+    // A draft with DEATH SAVES off: never down.
+    expect(ask({ kind: 'health', token: at(0), hurt: true }, { draft: { ...DOWNY, parts: { death: { on: false } } } }).down).toEqual({ dying: null, line: null, heal: 0 });
+    // One kept from before the rule went off is let go, as the table lets it go.
+    expect(ask({ kind: 'health', dying: DOWN, token: at(0), hurt: true }, { draft: { ...DOWNY, parts: { death: { on: false } } } }).down.dying).toBeNull();
+  });
+
+  it('DEATH SAVE: rolled into the tray with the character\'s numbers, waiting for its turn in a fight unless AS THE GM', () => {
+    const made = ask({ kind: 'save', dying: DOWN });
+    expect(made.rolls).toHaveLength(1);
+    expect(made.rolls[0]).toMatchObject({ userName: 'Kes', account: 'try-it', color: TRY_COLOR, total: 11, results: { 20: [11] },
+      historyString: 'KES: KES · DEATH SAVE 1d20 [11 = 11] · 10 OR MORE · SUCCESS · 1 OF 3 SAVES · 0 OF 3 FAILS' });
+    // Out of a fight each save is a turn.
+    expect(made.down).toEqual({ dying: { ...DOWN, saves: 1, turns: 1 }, line: null, heal: 0 });
+    expect(ask({ kind: 'save', dying: DOWN, inFight: true })).toEqual({ ok: false, error: 'A death save waits for their turn' });
+    const byGm = ask({ kind: 'save', dying: DOWN, inFight: true }, { gm: true });
+    expect(byGm.rolls[0]).toMatchObject({ userName: 'GM', historyString: expect.stringMatching(/^GM: KES · DEATH SAVE/) });
+    // In a fight the tracker has counted the turn.
+    expect(ask({ kind: 'save', dying: { ...DOWN, due: true }, inFight: true }).down.dying).toEqual({ ...DOWN, saves: 1 });
+    // A natural 20 brings them back with 1 HP, for TRY IT to heal.
+    expect(ask({ kind: 'save', dying: DOWN }, { rng: () => 0.99 }).down.heal).toBe(1);
+    expect(ask({ kind: 'save' })).toEqual({ ok: false, error: 'Not dying' });
+    // The target read with the character's own numbers.
+    const conned = ask({ kind: 'save', dying: DOWN }, { draft: { ...DOWNY, dying: { ...DOWNY.dying, save: { dice: '1d20', way: 'at_least', target: '@con + 10' } } } });
+    expect(conned.rolls[0].historyString).toContain('· 14 OR MORE · FAILURE');
+    expect(ask({ kind: 'save', dying: { ...DOWN, state: 'dead' } })).toEqual({ ok: false, error: 'Already dead' });
+  });
+
+  it('A TURN GOES BY out of a fight, its save never lit by it; refused in one; anything else refused', () => {
+    expect(ask({ kind: 'turn', dying: DOWN }).down).toEqual({ dying: { ...DOWN, turns: 1 }, line: 'KES IS DYING: DEATH SAVE', heal: 0 });
+    expect(ask({ kind: 'turn', dying: DOWN, inFight: true })).toEqual({ ok: false, error: 'In a fight the tracker counts their turns' });
+    expect(ask({ kind: 'turn' })).toEqual({ ok: false, error: 'Not down' });
+    expect(ask({ kind: 'turn', dying: DOWN }, { draft: { ...DOWNY, dying: undefined } })).toEqual({ ok: false, error: 'This game has no dying rule for them' });
+    expect(ask({ kind: 'later', dying: DOWN })).toEqual({ ok: false, error: 'Not something the DYING box does' });
+  });
+
+  it('TURNS: an EACH TURN burn takes them down, then its turn makes a save due; burned again while down, a failure', () => {
+    const turn = (moment, token, dying) => trySheet(DOWNY, {
+      sheet: { name: 'Kes' }, conditions: [{ id: 'burning' }], action: { act: 'turn', moment, token, dying },
+    }, { rng: () => 0.5 });
+    const begun = turn('begin', at(2));
+    expect(begun.turn.token).toEqual(at(0));
+    expect(begun.turn.lines).toEqual(['KES · DYING', 'KES IS DYING: DEATH SAVE']);
+    expect(begun.turn.dying).toEqual({ ...DOWN, turns: 1, due: true });
+    const next = turn('next', at(0), begun.turn.dying);
+    expect(next.turn.lines).toEqual(['KES · HURT WHILE DOWN · A FAILURE · 0 OF 3 SAVES · 1 OF 3 FAILS', 'KES IS DYING: DEATH SAVE']);
+    expect(next.turn.dying).toEqual({ ...DOWN, fails: 1, turns: 2, due: true });
+    // Healed above 0 by its turn: back up. Up all along: nothing.
+    const up = trySheet({ ...DOWNY, conditions: { mending: { name: 'Mending', each_turn: [{ when: 'turn_start', does: 'heal', roll: '3' }] } } }, {
+      sheet: { name: 'Kes' }, conditions: [{ id: 'mending' }], action: { act: 'turn', moment: 'next', token: at(0), dying: DOWN },
+    }, { rng: () => 0.5 });
+    expect(up.turn.lines).toEqual(['KES · BACK UP']);
+    expect(up.turn.dying).toBeNull();
+    expect(turn('next', at(9)).turn).toMatchObject({ lines: [], dying: null });
+  });
+});
+
 describe('the route', () => {
   const GM = jwt.sign({ id: 1, username: 'gm', role: 'admin' }, 'test-secret');
   const PLAYER = jwt.sign({ id: 2, username: 'pat', role: 'player' }, 'test-secret');
@@ -648,7 +727,17 @@ describe('the route', () => {
     const DAZE = { format: 1, name: 'Daze', core: { health: { model: 'pool' } }, conditions: { dazed: { name: 'Dazed', ends: 'next_turn' } } };
     const res = await post({ definition: DAZE, sheet: { name: 'Kes' }, conditions: [{ id: 'dazed', started: true }], action: { act: 'turn', moment: 'next', token: { current: 4, max: 9 } } });
     expect(res.status).toBe(200);
-    expect(res.body.turn).toEqual({ token: { current: 4, max: 9, temp: 0 }, conditions: [], lines: ['KES · DAZED: ENDED (the end of its next turn)'] });
+    expect(res.body.turn).toEqual({ token: { current: 4, max: 9, temp: 0 }, conditions: [], dying: null, lines: ['KES · DAZED: ENDED (the end of its next turn)'] });
+  });
+
+  it('the character down, answered; a refusal in the words the table uses (8t4b)', async () => {
+    const DIE = { format: 1, name: 'Die', core: { health: { model: 'pool' } }, dying: { way: 'once' } };
+    const res = await post({ definition: DIE, sheet: { name: 'Kes' }, action: { act: 'dying', kind: 'health', token: { current: 0, max: 9 }, hurt: true } });
+    expect(res.status).toBe(200);
+    expect(res.body.down).toEqual({ dying: { state: 'dying', saves: 0, fails: 0, made: 0, turns: 0, due: false }, line: 'KES · DYING', heal: 0 });
+    const refused = await post({ definition: DIE, sheet: { name: 'Kes' }, action: { act: 'dying', kind: 'save' } });
+    expect(refused.status).toBe(400);
+    expect(refused.body).toEqual({ error: 'Not dying' });
   });
 
   it('a draft it cannot read, a player, nobody', async () => {

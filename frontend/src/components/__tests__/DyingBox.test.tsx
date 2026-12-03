@@ -65,6 +65,15 @@ describe('the box', () => {
     expect(screen.getByRole('region', { name: 'STABLE' }).textContent).toContain('No more saves.');
     expect(screen.queryByRole('button')).toBeNull();
     unmount();
+    // STABLE MEANS (8t4b): the GM's words in place of the box's own; only while stable.
+    const own = { ...DND, stable_means: 'Unconscious at 0 HP. If unhealed, back with 1 HP after 1d4 hours.' };
+    const mine = render(<DyingBox rule={own} dying={FULL({ state: 'stable' })} locationId={7} gm socket={null} />);
+    expect(screen.getByRole('region', { name: 'STABLE' }).textContent).toContain('back with 1 HP after 1d4 hours');
+    expect(screen.getByRole('region', { name: 'STABLE' }).textContent).not.toContain('No more saves.');
+    mine.unmount();
+    const dyingNow = render(<DyingBox rule={own} dying={FULL({ state: 'dying' })} locationId={7} gm socket={null} />);
+    expect(screen.getByRole('region', { name: 'DYING' }).textContent).not.toContain('1d4 hours');
+    dyingNow.unmount();
     const { container } = render(<DyingBox rule={DND} dying={null} locationId={7} gm socket={null} />);
     expect(container.textContent).toBe('');
   });
