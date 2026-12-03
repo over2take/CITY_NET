@@ -122,13 +122,14 @@ export function DyingBox({ rule, dying, locationId, gm, socket, helpers }: Props
 
 /**
  * Someone else's token down, as a player looks at it (8c4b2; the mockup's section 3): YOUR HEAL VS 8 + TURNS and STABILIZE, rolled
- * as their own character, where the game says how; its answer said.
+ * as their own character, where the game says how; its answer said, and still said once they are no longer dying (the map's word
+ * for them can come before the answer, and took the answer away with the offer: CI, 2026-12-03).
  */
 export function StabilizeOffer({ rule, dying, locationId, socket }: { rule: DyingShown | null | undefined; dying: string | null | undefined; locationId: number; socket: Props['socket'] }) {
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<{ ok: boolean; text: string } | null>(null);
   const offer = offerOf(rule, downOf(dying));
-  if (!offer) return null;
+  if (!offer && !answer) return null;
   const go = () => {
     if (!socket || busy) return;
     setBusy(true);
@@ -140,8 +141,8 @@ export function StabilizeOffer({ rule, dying, locationId, socket }: { rule: Dyin
   };
   return (
     <span role="group" aria-label="Stabilize them" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-      <span style={{ ...label, opacity: 0.9 }}>{offer}</span>
-      <button type="button" disabled={busy || !socket} onClick={go} style={btn('var(--cyan)')}>STABILIZE</button>
+      {offer && <span style={{ ...label, opacity: 0.9 }}>{offer}</span>}
+      {offer && <button type="button" disabled={busy || !socket} onClick={go} style={btn('var(--cyan)')}>STABILIZE</button>}
       {answer && <span role={answer.ok ? 'status' : 'alert'} style={{ ...label, opacity: 1, color: answer.ok ? 'var(--cyan)' : 'var(--danger)' }}>{answer.text}</span>}
     </span>
   );

@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **STABILIZE says how it went.** A player who stabilizes someone sees STABILIZED (or NOT THIS TIME) even when the map shows them STABLE first; before, the answer could vanish along with the STABILIZE button.
 - **GEAR's columns no longer run into each other.** On a sheet between about 620 and 1000 pixels wide (the CHARACTER_SHEET tab, TRY IT), a weapon with many columns squeezed its words to nothing and its heads overlapped. What has no room now folds under the line, as on a narrow sheet.
 - **TRY IT's dice stay in the tray.** The 3D dice in TRY IT's tray no longer draw over the builder's sidebar when it opens over them.
 - **The HP bar no longer runs off the sheet.** It drew one segment per hit point, so a character with hundreds of hit points pushed the bar and its numbers out of the sheet (SHEET.EXE, the sheet tab and TRY IT alike). Up to 40 it still draws a segment a point; past that it is one bar filled to the share left. The HEALTH window's wound dots do the same past 20.
