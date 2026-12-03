@@ -136,5 +136,14 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     return tried && tried.ok && tried.struck ? { struck: tried.struck, error: null } : { struck: null, error: error ?? 'NOT DONE' };
   };
 
-  return { sheet, type, reset, refused, actions, give, gmDoes, workOut, turn, down, strike };
+  /**
+   * IT HITS BACK (8t5c): the NPC's typed attack at the character, its rolls to the tray: whether it hit and what it takes, or the
+   * refusal, said beside the attack.
+   */
+  const hitBack = async (attack: Record<string, unknown>) => {
+    const { tried, error } = await send({ act: 'hitBack', attack }, gm, true);
+    return tried && tried.ok && tried.back ? { back: tried.back, error: null } : { back: null, error: error ?? 'NOT DONE' };
+  };
+
+  return { sheet, type, reset, refused, actions, give, gmDoes, workOut, turn, down, strike, hitBack };
 }

@@ -579,6 +579,60 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     expect(screen.queryByRole('group', { name: 'Apply damage' })).toBeNull();
   });
 
+  it('IT HITS BACK (8t5c): its TO HIT from its Attack against the character\'s AC, a HIT under APPLY DAMAGE into HEALTH, down at 0', async () => {
+    const BACK = {
+      ...PLAYED,
+      stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'level', label: 'Level' }, { id: 'str', label: 'Strength' }, { id: 'attack', label: 'Attack' }] }],
+      npc: { tiers: [{ id: 'brute', label: 'BRUTE', hp: 18, defense: 11, values: { attack: 5 } }] },
+      dying: { way: 'count' },
+    } as unknown as Definition;
+    const { api } = open(BACK);
+    const npc = within(screen.getByRole('region', { name: 'An NPC to fight' }));
+    fireEvent.click(npc.getByRole('button', { name: 'MAKE AN NPC' }));
+    const back = within(await npc.findByRole('group', { name: 'It hits back' }));
+    // TO HIT from its Attack.
+    expect((back.getByLabelText('Its to hit') as HTMLInputElement).value).toBe('5');
+    const log = () => screen.getByTestId('try-log').textContent;
+    const strip = await character().findByRole('group', { name: 'Vitals' });
+    const hp = () => within(strip).getByLabelText('Current HP').textContent;
+    // Every die its highest: 20 + 5 against AC 10, a HIT; 1d6, 6. The draft says nothing: CONFIRM keeps it on the character.
+    fireEvent.click(back.getByRole('button', { name: 'IT HITS BACK' }));
+    const kept = within(await npc.findByRole('group', { name: 'Waiting on the character 1' }));
+    expect(kept.getByText('ON THE CHARACTER: WOULD TAKE 6')).toBeTruthy();
+    expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { act: 'hitBack', attack: { name: 'BRUTE', toHit: '5', damage: '1d6', guard: 10, guardWord: 'AC', apply: 'confirm' } } });
+    await waitFor(() => expect(within(screen.getByTestId('try-tray')).getByText(/BRUTE rolled TO HIT 1d20 \+ 5 \[20 \+ 5 = 25\] → SAMPLE CHARACTER · VS AC 10 · HIT/)).toBeTruthy());
+    expect(hp()).toBe('10');
+    fireEvent.click(kept.getByRole('button', { name: 'APPLY' }));
+    await waitFor(() => expect(hp()).toBe('4'));
+    expect(log()).toContain('APPLIED BY GM · SAMPLE CHARACTER TAKES 6 (from BRUTE · ATTACK)');
+    // AUTO: straight into HEALTH, and at 0 the character goes down.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Apply damage' })).getByRole('button', { name: 'AUTO' }));
+    fireEvent.click(back.getByRole('button', { name: 'IT HITS BACK' }));
+    await waitFor(() => expect(hp()).toBe('0'));
+    await waitFor(() => expect(log()).toContain('SAMPLE CHARACTER · DYING'));
+    expect(await character().findByRole('region', { name: 'DYING' })).toBeTruthy();
+    // A MISS: said, nothing taken.
+    fireEvent.change(back.getByLabelText('Its to hit'), { target: { value: '-30' } });
+    fireEvent.click(back.getByRole('button', { name: 'IT HITS BACK' }));
+    await waitFor(() => expect(log()).toContain('BRUTE → SAMPLE CHARACTER · MISS'));
+    // ROLL AGAIN: a new one, its TO HIT from its Attack again.
+    fireEvent.click(npc.getByRole('button', { name: 'ROLL AGAIN' }));
+    await waitFor(() => expect((back.getByLabelText('Its to hit') as HTMLInputElement).value).toBe('5'));
+    // A DAMAGE it can't read: refused beside it.
+    fireEvent.change(back.getByLabelText('Its damage'), { target: { value: '1d6 + @str' } });
+    fireEvent.click(back.getByRole('button', { name: 'IT HITS BACK' }));
+    expect(await npc.findByRole('alert')).toHaveTextContent('DAMAGE: @str: numbers and dice only');
+    // RESET: none kept on the character.
+    fireEvent.change(back.getByLabelText('Its damage'), { target: { value: '1d6' } });
+    fireEvent.change(back.getByLabelText('Its to hit'), { target: { value: '5' } });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Apply damage' })).getByRole('button', { name: 'CONFIRM' }));
+    fireEvent.click(back.getByRole('button', { name: 'IT HITS BACK' }));
+    await npc.findByRole('group', { name: 'Waiting on the character 1' });
+    fireEvent.click(screen.getByRole('button', { name: 'RESET TO THE SAMPLE' }));
+    expect(npc.queryByRole('group', { name: 'Waiting on the character 1' })).toBeNull();
+    expect(npc.queryByRole('alert')).toBeNull();
+  });
+
   it('THE TABLE (8t4c): the GAME tab\'s switches the draft has, all on; each off does what it does at the table, said in the log', async () => {
     const TABLED = {
       ...PLAYED,

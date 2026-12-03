@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   rollAction, gearAction, countAction, sheetAction, giveAction, givableItems, countAnswerOf, withLogged, shownData, MOST_LOGGED,
   withTryPutOn, withTryValue, withTryTakenOff, conditionsShown, notOnYet, goesUpBy, gameConditionsOf, fromStrip, conditionChanges, pretendToken,
-  handRows, withHandRow, damageTypeChoices, handWords, tryConditionsOf, turnsAfter, turnsWords, MOMENT_WORDS, tableSwitchesOf, TABLE_START,
+  handRows, withHandRow, damageTypeChoices, handWords, tryConditionsOf, turnsAfter, turnsWords, MOMENT_WORDS, tableSwitchesOf, TABLE_START, guardOf,
 } from '../trySheet';
 import type { Definition } from '../systemsApi';
 import type { SheetTemplate } from '../types';
@@ -138,6 +138,13 @@ describe('the sheet\'s own strip on TRY IT (8t3c)', () => {
     expect(conditionChanges(CONDITIONED, [{ id: 'exhausted', value: 2 }], [{ id: 'exhausted', value: 3 }])).toEqual(['EXHAUSTED 2 → 3']);
     expect(conditionChanges(CONDITIONED, [{ id: 'exhausted', value: 2 }, { id: 'weak' }], [])).toEqual(['TOOK OFF EXHAUSTED 2', 'TOOK OFF WEAK']);
     expect(conditionChanges(CONDITIONED, [{ id: 'weak' }], [{ id: 'weak' }])).toEqual([]);
+  });
+
+  it('IT HITS BACK\'s aim (8t5c): the AC a linked field holds, in its own word; the token\'s own 10 where none, or nothing in it', () => {
+    const linked = { id: 'sys_x', sections: [{ fields: [{ id: 'guard', label: 'Guard', source: 'token_ac' }] }] } as unknown as SheetTemplate;
+    expect(guardOf(linked, { guard: '14' })).toEqual({ guard: 14, guardWord: 'GUARD' });
+    expect(guardOf(linked, { guard: 'x' })).toEqual({ guard: 10, guardWord: 'GUARD' });
+    expect(guardOf({ id: 'sys_x', sections: [] } as unknown as SheetTemplate, {})).toEqual({ guard: 10, guardWord: 'AC' });
   });
 
   it('the pretend token as the strip reads a player\'s: health, conditions, the armor class from a sheet field linked to it', () => {

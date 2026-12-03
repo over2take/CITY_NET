@@ -88,5 +88,31 @@ export const dismissWaiting = (target: TryTarget, index: number): { target: TryT
   return { target: { ...target, waiting: target.waiting.filter((_, i) => i !== index) }, line: `DISMISSED BY GM · ${hit.what} on ${target.name.toUpperCase()}` };
 };
 
+/**
+ * IT HITS BACK's TO HIT to start (8t5c; the mockup: "TO HIT starts from a value the tier has called Attack, if it has one"): the
+ * NPC's value of a field called Attack, whole; 0 where it has none.
+ */
+export const attackBonusOf = (npc: TriedTier, fields: { id: string; label: string }[]): number => {
+  const f = fields.find((x) => x.id.toLowerCase() === 'attack' || x.label.trim().toLowerCase() === 'attack');
+  const box = f ? npc.values[f.id] : undefined;
+  const n = box && 'value' in box ? Number(box.value) : NaN;
+  return Number.isFinite(n) ? Math.round(n) : 0;
+};
+
+/** A hit back kept on the character under CONFIRM (8t5c), as one is kept on the NPC: `who` its name, `from` the NPC's. */
+export const withWaitingBack = (list: WaitingHit[], back: TriedStruck, who: string, from: string): WaitingHit[] =>
+  [...list, { taken: back.taken, rolled: back.rolled, from, what: 'ATTACK', row: rowWords(who, back.words) }].slice(-MOST_WAITING);
+
+/** APPLY or DISMISS on a hit kept on the character (8t5c): what it takes (none, dismissed) and the log's line, as the table says it. */
+export const settleBack = (list: WaitingHit[], index: number, who: string, apply: boolean): { list: WaitingHit[]; taken: number; line: string } | null => {
+  const hit = list[index];
+  if (!hit) return null;
+  const rest = list.filter((_, i) => i !== index);
+  const name = who.toUpperCase();
+  if (!apply) return { list: rest, taken: 0, line: `DISMISSED BY GM · ${hit.what} on ${name}` };
+  const took = `${name} TAKES ${hit.taken}${hit.taken !== hit.rolled ? ` OF ${hit.rolled}` : ''}`;
+  return { list: rest, taken: hit.taken, line: `APPLIED BY GM · ${took} (from ${hit.from.toUpperCase()} · ${hit.what})` };
+};
+
 /** The target after a hit took `taken` off it: never below 0. */
 export const struckTarget = (target: TryTarget, taken: number): TryTarget => ({ ...target, current: Math.max(0, target.current - Math.max(0, Math.round(taken))) });

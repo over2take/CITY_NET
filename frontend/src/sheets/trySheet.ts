@@ -12,6 +12,7 @@ import type { SheetToken, SheetTemplate } from './types';
 import { advancesBy } from './levels';
 import type { CountAnswer, CountKind } from './gearTypes';
 import type { PretendToken } from './tryIt';
+import { defenseOf } from './vitals';
 import { switchRules, APPLY_CONDITION_MODIFIERS, CONDITION_TURN_EFFECTS, SHOW_ENCUMBRANCE, PLAYERS_CHANGE_GEAR, type TableSwitches } from './tableSwitches';
 
 /** A stat's ROLL, with the luck set aside and the roll and changes picked, as the socket's requestSheetRoll gets it. */
@@ -202,6 +203,17 @@ export const tableSwitchesOf = (has: TableSwitches | null | undefined): { key: T
     ...of(SHOW_ENCUMBRANCE, 'encumbrance', 'SHOW ENCUMBRANCE'),
     ...of(PLAYERS_CHANGE_GEAR, 'gear', 'PLAYERS CHANGE GEAR'),
   ];
+};
+
+/**
+ * What IT HITS BACK aims at (8t5c): the character's AC as its strip shows it, a sheet field linked to it or the token's own 10, and
+ * the game's word for it.
+ */
+export const guardOf = (template: SheetTemplate, data: Record<string, unknown>): { guard: number; guardWord: string } => {
+  const fields = template.sections.flatMap((s) => s.fields ?? []);
+  const linked = fields.find((x) => x.source === 'token_ac');
+  const n = linked ? Number(data[linked.id]) : NaN;
+  return { guard: Number.isFinite(n) ? n : 10, guardWord: defenseOf(template)?.label ?? 'AC' };
 };
 
 /** The resistances THE GM'S HAND gave TRY IT's character (8t3b), as the sheet keeps them. */
