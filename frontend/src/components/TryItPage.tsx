@@ -10,6 +10,7 @@ import {
 import {
   shownData, givableItems, withLogged, withTryPutOn, withTryValue, withTryTakenOff, conditionsShown, notOnYet, goesUpBy,
   gameConditionsOf, fromStrip, conditionChanges, pretendToken, handRows, withHandRow, damageTypeChoices, handWords,
+  tryConditionsOf, turnsAfter, turnsWords, MOMENT_WORDS, type TryTurns, type TurnMoment,
   type Logged, type TryCondition,
 } from '../sheets/trySheet';
 import { pretendTraySocket, rollFor, type PretendTraySocket } from '../sheets/tryTray';
@@ -139,6 +140,9 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const [npcError, setNpcError] = useState<string | null>(null);
   const [restPick, setRestPick] = useState('');
   const [restError, setRestError] = useState<string | null>(null);
+  // TURNS (8t4a): where TRY IT's fight stands, none till BEGIN.
+  const [turns, setTurns] = useState<TryTurns | null>(null);
+  const [turnError, setTurnError] = useState<string | null>(null);
   const first = useRef(true);
 
   // The sheet as the server draws the players' (8t2a), and the formulas' problems from what is typed: at once the first time,
@@ -195,6 +199,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     setHealthSheet({});
     setLog([]);
     setConditions([]);
+    setTurns(null);
+    setTurnError(null);
     traySocket.clear();
     setHealthError(null);
     if (api) api.tryHealth(definition, { token: fresh, sheet: {} }).then((r) => { if (r.ok) setHealth(r.value); });
@@ -233,7 +239,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
         return r.ok ? { overflow: body.overflow } : { error: body.error ?? 'NOT CHANGED' };
       },
       conditions: gameConditionsOf(definition),
-      setConditions: (list) => changeConditions(fromStrip(list), 'THE SHEET'),
+      setConditions: (list) => changeConditions(fromStrip(definition, conditions, list), 'THE SHEET'),
       // HP DETAILS ▾: what the table's HEALTH panel there holds for this model, and what others see of it.
       details: (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -321,12 +327,34 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     const nextToken = after.token ?? token;
     played.type(after.character);
     // What wore off or went down at it (8t3a): the conditions as the rest left them.
-    setConditions(r.value.conditions.map((c) => (Number.isInteger(c.value) ? { id: c.id, value: c.value } : { id: c.id })));
+    setConditions(tryConditionsOf(r.value.conditions));
     setHealthSheet(after.healthSheet);
     setToken(nextToken);
     logged('REST', r.value.line);
     const h = await api.tryHealth(definition, { token: nextToken, sheet: after.healthSheet });
     if (h.ok) setHealth(h.value);
+  };
+
+  /**
+   * TURNS' BEGIN, NEXT TURN or END OF ROUND (8t4a): what the tracker's turn does to a token, done to the character's. Its rolls go to
+   * the tray; the button and what ended or went down to the log, under where the fight stands; the HP it changed onto the token.
+   */
+  const takeTurn = async (moment: TurnMoment) => {
+    const { made, error } = await played.turn(moment, token);
+    if (!made) { setTurnError(error); return; }
+    setTurnError(null);
+    const at = turnsAfter(turns, moment);
+    setTurns(at);
+    setConditions(tryConditionsOf(made.conditions));
+    logged(turnsWords(at), MOMENT_WORDS[moment]);
+    for (const line of made.lines) logged(turnsWords(at), line);
+    if (made.token.current !== token.current || made.token.temp !== token.temp) {
+      setToken(made.token);
+      if (api) {
+        const h = await api.tryHealth(definition, { token: made.token, sheet: healthSheet });
+        if (h.ok) setHealth(h.value);
+      }
+    }
   };
 
   return (
@@ -426,6 +454,22 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
             <p style={{ ...why, margin: 0, fontSize: 11 }}>On this character and its token, through the game&apos;s own rules, dice rolled. The line the game would log goes in the TRY IT LOG.</p>
           </section>
 
+          <section aria-label="Turns" style={box}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <FieldName hint={HINTS['try.turns']} style={small}>TURNS</FieldName>
+              <span style={{ flex: 1 }} />
+              <span data-testid="try-turns-at" style={{ ...small, opacity: 1 }}>{turns ? turnsWords(turns) : 'NOT IN A FIGHT'}</span>
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {(turns ? (['next', 'round'] as const) : (['begin'] as const)).map((m, i) => (
+                <button key={m} type="button" className="utility-btn" disabled={!api} onClick={() => { void takeTurn(m); }}
+                  style={i === 0 ? { ...btn, background: 'var(--green)', color: 'var(--black)' } : btn}>{MOMENT_WORDS[m]}</button>
+              ))}
+            </div>
+            {turnError && <p role="alert" style={{ color: 'var(--danger)', fontSize: 11, margin: 0 }}>{turnError}</p>}
+            <p style={{ ...why, margin: 0, fontSize: 11 }}>What a turn does at the table: each condition&apos;s EACH TURN rolled into the tray, one ending at the end of its next turn taken off, numbers lowered, and at END OF ROUND the rounds left counted down.</p>
+          </section>
+
           <section aria-label="The GM's hand" style={box}>
             <span style={small}>THE GM&apos;S HAND</span>
             {upBy === 'xp' && (
@@ -463,6 +507,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                   <div key={s.id} role="group" aria-label={`${s.name} on the character`} style={{ border: '1px solid var(--warning)', padding: '4px 6px', display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--warning)', fontSize: 11, letterSpacing: 1 }}>
                       <b style={{ fontWeight: 'normal' }}>{s.name.toUpperCase()}</b>
+                      {s.left !== undefined && <span style={{ fontSize: 10 }}>{s.left} {s.left === 1 ? 'ROUND' : 'ROUNDS'} LEFT</span>}
                       {s.value !== undefined && (
                         <span style={{ display: 'inline-flex', alignItems: 'center', border: '1px solid var(--warning)' }}>
                           <button type="button" aria-label={`Lower ${s.name}`} disabled={s.value <= 1} onClick={() => step(s, -1)} style={stepButton(s.value <= 1)}>−</button>

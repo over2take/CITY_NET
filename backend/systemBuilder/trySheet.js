@@ -32,6 +32,7 @@ const { CONDITIONS_KEY, CONDITION_VALUES_KEY, resistancesOf } = require('./choic
 const { handProblem, handIn, HAND_KEY } = require('./resistances');
 const { damageTaken, takenWords } = require('./damageTaken');
 const { damageTypesOf, worksOutOf, damageRulesOf } = require('./damageTypes');
+const { turnOn } = require('./tryTurn');
 
 const cryptoRng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -40,7 +41,7 @@ const TRY_COLOR = '#00ff00';
 /** Whose roll it is to the tray's grouping: nobody's at the table. */
 const TRY_ACCOUNT = 'try-it';
 /** What TRY IT's sheet may ask, each by the socket it stands in for. */
-const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken'];
+const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn'];
 /** The most parts of one hit TRY IT works out. */
 const MOST_PARTS = 10;
 /** TRY IT's words for an item the draft doesn't have. */
@@ -89,7 +90,8 @@ const withConditionsOn = (sheet, on) => ({
  * naming which ('choices', 'level', 'item', 'count', 'spend', 'improve'; 'roll' { fieldId, rollId?, changes?, luck? } and
  * 'gear' { line, column }; 'typed', the sheet as typed only worked out, and 'give' { item } or { every: true }, the draft's
  * items onto the gear, 8t2a; 'xp' { amount }, THE GM'S HAND's GIVE XP, 8t3a; 'resistances' { rows }, the GM's by hand, and
- * 'taken' { parts: [{ value, type? }] }, what a typed hit comes to, answered as `hit`, 8t3b); `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
+ * 'taken' { parts: [{ value, type? }] }, what a typed hit comes to, answered as `hit`, 8t3b; 'turn' { moment, token, effects? },
+ * TURNS' BEGIN, NEXT TURN or END OF ROUND on the character and its pretend token, answered as `turn`, 8t4a); `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
  * recovery dice; `conditions` the character's, [{ id, value? }], which its rolls are made under and, sent, are written onto
  * its sheet as the table writes them (8t3a). Answers { ok: true, sheet, rolls } (a count also
  * { now, most }), { ok: false, ask } when a RELOAD has several lines to fill from, or { ok: false, error } in the words
@@ -106,6 +108,8 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   const rolls = [];
   /** A typed hit worked out ('taken'): what it would take, and the words for the log. */
   let hit = null;
+  /** A turn gone by ('turn'): the token and conditions it leaves, and the log's lines. */
+  let turned = null;
   let done;
   if (action.act === 'choices') {
     if (action.kind === 'recovery' && !maySpend(definition, { gm, open: recoveryOpen })) return { ok: false, error: CLOSED };
@@ -165,6 +169,20 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     const taken = damageTaken(parts, worked, { worksOut: worksOutOf(definition), workOut: damageRulesOf(definition).workOut });
     hit = { rolled: taken.rolled, taken: taken.taken, words: takenWords(who, taken) };
     done = { ok: true, data };
+  } else if (action.act === 'turn') {
+    // TURNS (8t4a): what the tracker's turn does to a token, done to the character's (tryTurn.js); its rolls to the tray, the
+    // conditions it leaves written onto the sheet as the table writes a token's.
+    const made = turnOn(definition, data, {
+      list: conditions, token: action.token, moment: action.moment, who: who.toUpperCase(), effects: action.effects !== false, gm, rng,
+    });
+    if (!made.ok) return { ok: false, error: made.error };
+    for (const r of made.rolled) {
+      const results = {};
+      for (const d of r.dice) results[d.sides] = [...(results[d.sides] || []), ...d.rolls];
+      rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, results, modifiers: [], color: TRY_COLOR, total: r.value, historyString: r.line, board: boardOf(r.board) }));
+    }
+    turned = { token: made.token, conditions: made.list, lines: made.lines };
+    done = { ok: true, data: withConditionsOn(data, conditionsOn(definition, made.list)) };
   } else if (action.act === 'xp') {
     // THE GM'S HAND's GIVE XP (8t3a): as AWARD_EXPERIENCE gives it, never below none, refused as it refuses.
     const problem = awardProblem({ system: '', definition, usernames: ['try'], amount: action.amount });
@@ -184,6 +202,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     ok: true, sheet: done.data, rolls,
     ...(action.act === 'count' ? { now: done.now, most: done.most } : {}),
     ...(hit ? { hit } : {}),
+    ...(turned ? { turn: turned } : {}),
   };
 };
 

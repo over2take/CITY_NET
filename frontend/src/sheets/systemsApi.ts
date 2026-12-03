@@ -72,14 +72,20 @@ export interface TestedRoll {
 
 /** A tier worked out for a level (tierRolls.js rollTier). */
 /** What TRY IT's sheet asks the server (backend systemBuilder/trySheet.js ACTS): `act` and what its socket would get. */
-export type TrySheetAction = { act: 'choices' | 'level' | 'item' | 'count' | 'spend' | 'improve' | 'roll' | 'gear' | 'typed' | 'give' | 'xp' | 'resistances' | 'taken' } & Record<string, unknown>;
+export type TrySheetAction = { act: 'choices' | 'level' | 'item' | 'count' | 'spend' | 'improve' | 'roll' | 'gear' | 'typed' | 'give' | 'xp' | 'resistances' | 'taken' | 'turn' } & Record<string, unknown>;
 /** What a typed hit comes to on TRY IT's character (8t3b): as rolled, as taken, and the log's words. */
 export interface TriedHit { rolled: number; taken: number; words: string }
+/** What a turn left on TRY IT's character (8t4a): its pretend token, its conditions as a token keeps them, the log's lines. */
+export interface TriedTurn {
+  token: { current: number; max: number; temp: number };
+  conditions: { id: string; value?: number; left?: number; started?: boolean }[];
+  lines: string[];
+}
 /** A roll from TRY IT's sheet as the dice tray hears one (a diceRollBroadcast). */
 export type TryRoll = { historyString: string; total: number } & Record<string, unknown>;
 /** TRY IT's sheet after an action: the sheet worked out and its rolls, a count's left and most; or a RELOAD asking which. */
 export type TriedSheet =
-  | { ok: true; sheet: Record<string, unknown>; rolls: TryRoll[]; now?: number; most?: number; hit?: TriedHit }
+  | { ok: true; sheet: Record<string, unknown>; rolls: TryRoll[]; now?: number; most?: number; hit?: TriedHit; turn?: TriedTurn }
   | { ok: false; ask: { line: number; name: string; qty: number }[] };
 
 export interface TriedTier { level: number; hp: TriedBox; defense: TriedBox; values: Record<string, TriedBox> }
@@ -230,7 +236,7 @@ export const systemsApi = (token: string, fetcher: typeof fetch = fetch) => {
      * rules, AS THE GM when `gm`; its rolls under `conditions`. The sheet after, worked out, and any roll as the tray hears it;
      * a RELOAD with several lines to fill from answers `ask`. Changes nothing.
      */
-    trySheet: (definition: Definition, state: { sheet: Record<string, unknown>; action: TrySheetAction; gm?: boolean; recoveryOpen?: boolean; conditions?: { id: string; value?: number }[] }) =>
+    trySheet: (definition: Definition, state: { sheet: Record<string, unknown>; action: TrySheetAction; gm?: boolean; recoveryOpen?: boolean; conditions?: { id: string; value?: number; left?: number; started?: boolean }[] }) =>
       call<TriedSheet>(fetcher, token, '/api/systems/try-sheet', 'POST', { definition, ...state }),
     /** TRY IT's sheet as the players' is drawn (8t2a): the draft's render copy, its improvements as features. */
     previewRender: (definition: Definition) =>

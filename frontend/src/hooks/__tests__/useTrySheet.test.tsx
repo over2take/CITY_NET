@@ -196,6 +196,23 @@ describe('the made-up character', () => {
     expect(got).toBeNull();
   });
 
+  it('TURNS (8t4a): a turn asked with the pretend token, what it left given back; the refusal when refused', async () => {
+    vi.useFakeTimers();
+    const turn = { token: { current: 3, max: 10, temp: 0 }, conditions: [{ id: 'dazed', started: true }], lines: ['KES · BLEEDING: 2 → 1 (the end of its turn)'] };
+    const fake = fakeApi((c) => (c.action.moment === 'later' ? { ok: false, error: 'Not a turn', status: 400 }
+      : { ok: true, value: { ok: true, sheet: c.sheet, rolls: [], ...(c.action.act === 'turn' ? { turn } : {}) } }));
+    const { result } = renderHook(() => useTrySheet(fake.api, DEF));
+    await settle();
+    let got: unknown;
+    await act(async () => { got = await result.current.turn('next', { current: 5, max: 10, temp: 0 }); });
+    expect(fake.calls.at(-1)!.action).toEqual({ act: 'turn', moment: 'next', token: { current: 5, max: 10, temp: 0 }, effects: true });
+    expect(got).toEqual({ made: turn, error: null });
+    await act(async () => { got = await result.current.turn('round', { current: 5, max: 10, temp: 0 }, false); });
+    expect(fake.calls.at(-1)!.action).toMatchObject({ moment: 'round', effects: false });
+    await act(async () => { got = await result.current.turn('later' as never, { current: 5, max: 10, temp: 0 }); });
+    expect(got).toEqual({ made: null, error: 'Not a turn' });
+  });
+
   it('RESET: the sample again, its refusal forgotten', async () => {
     vi.useFakeTimers();
     const { api } = fakeApi((c) => (c.action.act === 'choices' ? { ok: false, error: 'No', status: 400 }

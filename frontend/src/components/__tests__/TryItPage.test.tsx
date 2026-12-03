@@ -345,6 +345,51 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     await waitFor(() => expect(screen.getByTestId('try-log').textContent).toContain('GAVE A LEVEL'));
   });
 
+  it('TURNS (8t4a): BEGIN, NEXT TURN and END OF ROUND do what a turn does, its rolls in the tray, the rest in the log', async () => {
+    open({ ...PLAYED, conditions: {
+      burning: { name: 'Burning', each_turn: [{ when: 'turn_start', does: 'damage', roll: '2' }] },
+      dazed: { name: 'Dazed', ends: 'next_turn' },
+      poisoned: { name: 'Poisoned', ends: 'rounds', rounds: 2 },
+    } });
+    const turns = within(screen.getByRole('region', { name: 'Turns' }));
+    const at = () => screen.getByTestId('try-turns-at').textContent;
+    expect(at()).toBe('NOT IN A FIGHT');
+    expect(turns.queryByRole('button', { name: 'NEXT TURN' })).toBeNull();
+    const conds = within(screen.getByRole('group', { name: 'Conditions' }));
+    for (const id of ['burning', 'dazed', 'poisoned']) {
+      fireEvent.change(conds.getByLabelText('Condition to put on'), { target: { value: id } });
+      fireEvent.click(conds.getByRole('button', { name: 'PUT ON' }));
+    }
+    const poisoned = within(conds.getByRole('group', { name: 'Poisoned on the character' }));
+    expect(poisoned.getByText('2 ROUNDS LEFT')).toBeTruthy();
+    // BEGIN: the burn rolled into the tray, its HP taken off the token.
+    fireEvent.click(turns.getByRole('button', { name: 'BEGIN' }));
+    await waitFor(() => expect(at()).toBe('ROUND 1 · TURN 1'));
+    await waitFor(() => expect(within(screen.getByTestId('try-tray')).getByText(/BURNING, START OF ITS TURN · rolled by the table: 2 → 2 DAMAGE · HP \d+ → \d+/)).toBeTruthy());
+    expect(screen.getByTestId('try-log').textContent).toContain('ROUND 1 · TURN 1');
+    const strip = await character().findByRole('group', { name: 'Vitals' });
+    await waitFor(() => expect(within(strip).getByLabelText('Current HP').textContent).toBe('8'));
+    // NEXT TURN: DAZED ends at the end of the turn it began; the rounds stay.
+    fireEvent.click(turns.getByRole('button', { name: 'NEXT TURN' }));
+    await waitFor(() => expect(at()).toBe('ROUND 1 · TURN 2'));
+    await waitFor(() => expect(within(strip).getByLabelText('Current HP').textContent).toBe('6'));
+    expect(screen.getByTestId('try-log').textContent).toContain('SAMPLE CHARACTER · DAZED: ENDED (the end of its next turn)');
+    expect(conds.queryByRole('group', { name: 'Dazed on the character' })).toBeNull();
+    expect(poisoned.getByText('2 ROUNDS LEFT')).toBeTruthy();
+    // END OF ROUND: a round counted down.
+    fireEvent.click(turns.getByRole('button', { name: 'END OF ROUND' }));
+    await waitFor(() => expect(at()).toBe('ROUND 2 · TURN 1'));
+    expect(poisoned.getByText('1 ROUND LEFT')).toBeTruthy();
+    // + CONDITION on the strip (one without a number goes straight on) keeps the rounds left of those on.
+    fireEvent.click(character().getByRole('button', { name: 'Put on a condition' }));
+    fireEvent.click(await character().findByRole('option', { name: /DAZED/ }));
+    await waitFor(() => expect(conds.getByRole('group', { name: 'Dazed on the character' })).toBeTruthy());
+    expect(poisoned.getByText('1 ROUND LEFT')).toBeTruthy();
+    // RESET TO THE SAMPLE: out of the fight.
+    fireEvent.click(screen.getByRole('button', { name: 'RESET TO THE SAMPLE' }));
+    expect(at()).toBe('NOT IN A FIGHT');
+  });
+
   it('PUT ON a condition at a number, − and + on it within 1 to its most, TAKE OFF: each in the log, and the rolls made under it (8t3a)', async () => {
     const { api } = open({ ...PLAYED, conditions: { exhausted: { name: 'Exhausted', short: 'EXH', applied: true, ends: 'number', number: { start: 1, most: 3 }, modifiers: [{ target: 'all_rolls', amount: '-2 * @value' }] } } });
     const conds = within(screen.getByRole('group', { name: 'Conditions' }));
@@ -553,7 +598,7 @@ describe('without the server', () => {
 });
 
 describe('the "?"', () => {
-  it('explains the health, what others see, the level an NPC is made at, and the rules to try', async () => {
+  it('explains the health, what others see, the level an NPC is made at, the rules to try, and TURNS', async () => {
   const allShown = (page: string, count: number) => {
     const keys = Object.keys(HINTS).filter((k) => k.startsWith(`${page}.`)) as (keyof typeof HINTS)[];
     expect(keys).toHaveLength(count);
@@ -561,7 +606,7 @@ describe('the "?"', () => {
   };
     open({ ...WITH_TIERS, house_rules: [{ id: 'magic', name: 'MAGIC' }] } as Definition);
     await screen.findByText('WHAT OTHERS SEE');
-    allShown('try', 4);
+    allShown('try', 5);
     expect(screen.getByRole('spinbutton', { name: 'NPC level' })).toBeTruthy();
   });
 });

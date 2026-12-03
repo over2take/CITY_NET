@@ -42,8 +42,22 @@ export const countAnswerOf = (tried: TriedSheet | null, error: string | null): C
   return tried.ok ? { ok: true, now: tried.now ?? 0, most: tried.most ?? 0 } : { ok: false, ask: tried.ask };
 };
 
-/** A condition on TRY IT's character (8t3a): one of the draft's, with its number where it has one. */
-export interface TryCondition { id: string; value?: number }
+/**
+ * A condition on TRY IT's character (8t3a): one of the draft's, with its number where it has one; and, as a token keeps them
+ * (8t4a), its rounds left where it ends after rounds and `started` once the turn it ends at the end of has begun.
+ */
+export interface TryCondition { id: string; value?: number; left?: number; started?: boolean }
+
+/** Conditions as the server answers them (a rest, a turn), kept as TRY IT keeps them. */
+export const tryConditionsOf = (list: { id: string; value?: number; left?: number; started?: boolean }[]): TryCondition[] => list.map((c) => ({
+  id: c.id,
+  ...(Number.isInteger(c.value) ? { value: c.value } : {}),
+  ...(Number.isInteger(c.left) && (c.left as number) > 0 ? { left: c.left } : {}),
+  ...(c.started === true ? { started: true } : {}),
+}));
+
+/** Its rounds, for a condition put on that ends after rounds, as the table starts a token's (backend tokens/conditions.js). */
+const roundsOf = (c: Condition | undefined): { left?: number } => (c && c.rounds ? { left: c.rounds } : {});
 
 /** A number kept from 1 to the condition's most, as the table keeps a token's (backend tokens/conditions.js atMost). */
 const keptNumber = (c: Condition, value: number | undefined): number | undefined => {
@@ -57,13 +71,13 @@ export const withTryPutOn = (def: Definition, on: TryCondition[], id: string, va
   const c = conditionsOf(def).find((x) => x.id === id);
   if (!c) return on;
   const n = keptNumber(c, value);
-  return [...on.filter((x) => x.id !== id), n === undefined ? { id } : { id, value: n }];
+  return [...on.filter((x) => x.id !== id), { id, ...(n === undefined ? {} : { value: n }), ...roundsOf(c) }];
 };
 
 /** A condition's number changed by − or +, kept from 1 to its most; one without a number unchanged. */
 export const withTryValue = (def: Definition, on: TryCondition[], id: string, value: number): TryCondition[] => {
   const c = conditionsOf(def).find((x) => x.id === id);
-  return c && c.number ? on.map((x) => (x.id === id ? { id, value: keptNumber(c, value) } : x)) : on;
+  return c && c.number ? on.map((x) => (x.id === id ? { ...x, value: keptNumber(c, value) } : x)) : on;
 };
 
 /** A condition taken off. */
@@ -73,7 +87,7 @@ export const withTryTakenOff = (on: TryCondition[], id: string): TryCondition[] 
  * A condition on as TRY IT shows it: its name, its number and most, what each modifier does at it, and `reminder` where it
  * changes a stat but isn't APPLIED, so the sheet's numbers don't move (ALL ROLLS always counts, on every roll).
  */
-export interface TryConditionShown { id: string; name: string; value?: number; most?: number; words: string[]; reminder: boolean }
+export interface TryConditionShown { id: string; name: string; value?: number; most?: number; left?: number; words: string[]; reminder: boolean }
 export const conditionsShown = (def: Definition, on: TryCondition[]): TryConditionShown[] => {
   const all = conditionsOf(def);
   const labels = new Map(modifierTargets(def).map((t) => [t.id, t.label]));
@@ -82,7 +96,7 @@ export const conditionsShown = (def: Definition, on: TryCondition[]): TryConditi
     if (!c) return [];
     const value = keptNumber(c, x.value);
     return [{
-      id: c.id, name: c.name, ...(value === undefined ? {} : { value, most: c.number!.most }),
+      id: c.id, name: c.name, ...(value === undefined ? {} : { value, most: c.number!.most }), ...(x.left ? { left: x.left } : {}),
       reminder: c.applied !== true && c.modifiers.some((m) => m.target !== ALL_ROLLS),
       // ADD is a modifier's way unsaid, as the HEALTH folder's chips have it.
       words: c.modifiers.map((m) => modifierText({ target: m.target, amount: m.amount, ...(m.way && m.way !== 'add' ? { way: m.way } : {}), label: labels.get(m.target) }, value)),
@@ -108,8 +122,29 @@ export const gameConditionsOf = (def: Definition): GameCondition[] => {
   }));
 };
 
-/** The strip's list of conditions after a change, as TRY IT keeps them: each by its id, with its number where it has one. */
-export const fromStrip = (list: OnToken[]): TryCondition[] => list.map((x) => (Number.isInteger(x.value) ? { id: x.id, value: x.value } : { id: x.id }));
+/**
+ * The strip's list of conditions after a change, as TRY IT keeps them: each by its id, with its number where it has one, its
+ * rounds left and whether its turn began kept from `before` (8t4a), and one new to it given its rounds.
+ */
+export const fromStrip = (def: Definition, before: TryCondition[], list: OnToken[]): TryCondition[] => list.map((x) => {
+  const was = before.find((b) => b.id === x.id);
+  return {
+    id: x.id,
+    ...(Number.isInteger(x.value) ? { value: x.value } : {}),
+    ...(was ? (was.left ? { left: was.left } : {}) : roundsOf(conditionsOf(def).find((c) => c.id === x.id))),
+    ...(was?.started ? { started: true } : {}),
+  };
+});
+
+/** TURNS (8t4a): where TRY IT's fight stands, the character the only one in it. */
+export interface TryTurns { round: number; turn: number }
+/** TURNS' buttons, as the try route's 'turn' names them. */
+export type TurnMoment = 'begin' | 'next' | 'round';
+export const MOMENT_WORDS: Record<TurnMoment, string> = { begin: 'BEGIN', next: 'NEXT TURN', round: 'END OF ROUND' };
+/** Where the fight stands after a button: BEGIN its first turn, NEXT TURN the round's next, END OF ROUND the next round's first. */
+export const turnsAfter = (at: TryTurns | null, moment: TurnMoment): TryTurns => (moment === 'begin' || !at ? { round: 1, turn: 1 }
+  : moment === 'next' ? { round: at.round, turn: at.turn + 1 } : { round: at.round + 1, turn: 1 });
+export const turnsWords = (at: TryTurns): string => `ROUND ${at.round} · TURN ${at.turn}`;
 
 /** What changed from `before` to `after`, in the TRY IT LOG's words: PUT ON, a number moved, TOOK OFF. */
 export const conditionChanges = (def: Definition, before: TryCondition[], after: TryCondition[]): string[] => {
