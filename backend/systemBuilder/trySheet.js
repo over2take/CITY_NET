@@ -23,6 +23,9 @@ const { rollGear } = require('./gearRolls');
 const { markedByRoll } = require('./improveByUse');
 const { conditionsOf } = require('./conditions');
 const { onTokenWhole } = require('../tokens/conditions');
+const { itemsOf } = require('./items');
+const { typesOf, ownTypes } = require('./itemTypes');
+const { placeUploaded, addToInventory } = require('../shops/placement');
 
 const cryptoRng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -31,7 +34,9 @@ const TRY_COLOR = '#00ff00';
 /** Whose roll it is to the tray's grouping: nobody's at the table. */
 const TRY_ACCOUNT = 'try-it';
 /** What TRY IT's sheet may ask, each by the socket it stands in for. */
-const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear'];
+const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give'];
+/** TRY IT's words for an item the draft doesn't have. */
+const NO_SUCH_ITEM = 'Not one of this draft\'s items';
 /** The most conditions read off a made-up character. */
 const MOST_CONDITIONS = 60;
 /** The socket's own words, while the GM hasn't opened spending recovery dice. */
@@ -47,6 +52,16 @@ const heard = (who, rolled, lineOf, board) => {
   });
 };
 
+/**
+ * One of the draft's items onto the sheet's gear (8t2a), as a shop or GIVE.EXE lands it at the table (shops/placement.js): a
+ * line of its type with its own values in the type's columns, or a plain line where it has no type of the game's.
+ */
+const givenTo = (definition, sheet, item) => {
+  const type = ownTypes(definition) ? typesOf(definition).find((t) => t.id === item.type) : null;
+  const entry = { name: item.label || item.id, fields: isPlainObject(item.values) ? item.values : {} };
+  return { ...sheet, ...(type ? placeUploaded(null, `type:${type.id}`, entry, sheet, type.columns.map((c) => c.id)).patch : addToInventory(sheet, entry.name, '')) };
+};
+
 /** The character's conditions as the game runs them, from TRY IT's [{ id, value? }]: the draft's own, whole, each with its number. */
 const conditionsOn = (definition, list) => onTokenWhole(conditionsOf(definition),
   (Array.isArray(list) ? list.slice(0, MOST_CONDITIONS) : []).filter(isPlainObject));
@@ -54,7 +69,8 @@ const conditionsOn = (definition, list) => onTokenWhole(conditionsOf(definition)
 /**
  * One action on a made-up character's sheet. `sheet` is its values; `action` is what its socket would get, with `act`
  * naming which ('choices', 'level', 'item', 'count', 'spend', 'improve'; 'roll' { fieldId, rollId?, changes?, luck? } and
- * 'gear' { line, column }); `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
+ * 'gear' { line, column }; 'typed', the sheet as typed only worked out, and 'give' { item } or { every: true }, the draft's
+ * items onto the gear, 8t2a); `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
  * recovery dice; `conditions` the character's, [{ id, value? }], which its rolls are made under. Answers { ok: true, sheet, rolls } (a count also
  * { now, most }), { ok: false, ask } when a RELOAD has several lines to fill from, or { ok: false, error } in the words
  * the table would say.
@@ -100,6 +116,15 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     if (!made.ok) return { ok: false, error: made.error };
     rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...gearHeard(made) }));
     done = { ok: true, data };
+  } else if (action.act === 'give') {
+    // THE GM'S HAND's GIVE AN ITEM, or ADD EVERY ITEM (8t2a): one of each, each onto the gear as the last left it.
+    const items = itemsOf(definition);
+    const given = action.every === true ? items : items.filter((i) => i.id === action.item);
+    if (!given.length) return { ok: false, error: NO_SUCH_ITEM };
+    done = { ok: true, data: given.reduce((s, item) => givenTo(definition, s, item), data) };
+  } else if (action.act === 'typed') {
+    // What was typed, worked out as a save works it out (8t2a): nothing else done.
+    done = { ok: true, data };
   } else if (action.act === 'spend') {
     done = spendAction(definition, data, action, { gm, now });
   } else {
@@ -113,4 +138,4 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   };
 };
 
-module.exports = { trySheet, ACTS, TRY_COLOR };
+module.exports = { trySheet, ACTS, TRY_COLOR, NO_SUCH_ITEM };

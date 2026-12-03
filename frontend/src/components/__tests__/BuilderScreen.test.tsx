@@ -5,11 +5,11 @@ import userEvent from '@testing-library/user-event';
 
 vi.mock('../../utils/locationHelpers', () => ({
   isUserDefinedName: (name: string) => !!name && name.trim() !== '',
-  getStructLabel: (loc: any) => `STRUCT_${loc.id}`,
+  getStructLabel: (loc: { id: number | string }) => `STRUCT_${loc.id}`,
 }));
 vi.mock('../../assets/Credits.png', () => ({ default: 'credits.png' }));
 vi.mock('../DraggableWindow', () => ({
-  DraggableWindow: ({ children, title }: any) => <div><div data-testid="window-title">{title}</div>{children}</div>,
+  DraggableWindow: ({ children, title }: { children?: React.ReactNode; title?: React.ReactNode }) => <div><div data-testid="window-title">{title}</div>{children}</div>,
 }));
 
 import { BuilderScreen } from '../BuilderScreen';
@@ -23,6 +23,9 @@ import { createRequire } from 'module';
 const { starterSheet, effectiveSheet } = createRequire(import.meta.url)('../../../../backend/systemBuilder/sheet.js');
 const { tryHealth } = createRequire(import.meta.url)('../../../../backend/systemBuilder/tryHealth.js');
 const { previewDerived } = createRequire(import.meta.url)('../../../../backend/systemBuilder/derived.js');
+const { trySheet } = createRequire(import.meta.url)('../../../../backend/systemBuilder/trySheet.js');
+const { renderOf } = createRequire(import.meta.url)('../../../../backend/systemBuilder/runtime.js');
+const { withImprovements } = createRequire(import.meta.url)('../../../../backend/systemBuilder/improvements.js');
 const { exampleList, exampleDefinition, exampleKind } = createRequire(import.meta.url)('../../../../backend/systemBuilder/examples.js');
 
 /**
@@ -102,6 +105,16 @@ const fakeServer = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
   if (url === '/api/systems/preview-values') {
     const { definition } = JSON.parse(String(init!.body));
     return json(200, previewDerived({ lookups: definition.lookups, derived: definition.derived }, definition.samples ?? {}));
+  }
+  // TRY IT's sheet, the players' own (8t2a): the server's render copy and try route.
+  if (url === '/api/systems/preview-render') {
+    const { definition } = JSON.parse(String(init!.body));
+    return json(200, { render: renderOf('sys_0000000000000000', withImprovements(definition)) });
+  }
+  if (url === '/api/systems/try-sheet') {
+    const body = JSON.parse(String(init!.body));
+    const tried = trySheet(body.definition, body);
+    return tried.ok || tried.ask ? json(200, tried) : json(400, { error: tried.error });
   }
   if (url === '/api/systems/preview-sheet') {
     const { definition } = JSON.parse(String(init!.body));
@@ -788,14 +801,15 @@ describe('the GAME tab', () => {
     }));
   });
   afterEach(() => vi.unstubAllGlobals());
-  const props = (onOpenSystems?: () => void): any => ({
+  // Only what the GAME tab's TTRPG_SYSTEM reads; the rest of AdminPanel's props aren't reached.
+  const props = (onOpenSystems?: () => void) => ({
     socketRef: { current: { emit: vi.fn(), on: vi.fn(), off: vi.fn() } }, token: 'admintoken', onLogout: vi.fn(),
     refreshLocations: vi.fn(), refreshRoads: vi.fn(), locations: [], roads: [], editData: {}, setEditData: vi.fn(),
     editId: null, setEditId: vi.fn(), view: 'list', setView: vi.fn(), pendingRequests: [], setPendingRequests: vi.fn(),
     selectedIds: [], setSelectedIds: vi.fn(), districts: [], fetchDistricts: vi.fn(), districtConfig: {}, setDistrictConfig: vi.fn(),
     fetchGlobalSettings: vi.fn(), activeUsers: [], setIsAdminPayOpen: vi.fn(), handleSaveDefault: vi.fn(), handleLoadDefault: vi.fn(),
     globalSettings: { game_system: 'generic' }, gameSystem: 'generic', onOpenSystems,
-  });
+  }) as unknown as React.ComponentProps<typeof AdminPanel>;
   const ttrpg = async (onOpenSystems?: () => void) => {
     render(<AdminPanel {...props(onOpenSystems)} />);
     await userEvent.click(screen.getByText('GAME'));

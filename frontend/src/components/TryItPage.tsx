@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Definition, systemsApi, TriedHealth, TriedTier } from '../sheets/systemsApi';
 import { templateFromRender, type CustomRender, type CustomRenderSheet } from '../sheets/customTemplates';
-import { formulaList } from '../sheets/statsRules';
 import { fieldsOn } from '../sheets/sheetDesigner';
 import { tierList, settableFields, triedText } from '../sheets/npcs';
 import {
-  sampleCharacter, withTyped, withCharacterAsData, differsFromSample, withCharacterAsSample,
+  withTyped, withCharacterAsData, differsFromSample, withCharacterAsSample,
   startingToken, asLocation, withMax, afterRest, type Character, type PretendToken,
 } from '../sheets/tryIt';
+import { shownData, givableItems } from '../sheets/trySheet';
+import { useTrySheet } from '../hooks/useTrySheet';
+import { LevelUpFlow } from './LevelUpWindow';
 import { restsOf } from '../sheets/rests';
 import { houseRuleList, withHouseRules, rulesOnAtStart } from '../sheets/houseRules';
 import { SheetRenderer } from './SheetRenderer';
@@ -25,6 +27,9 @@ import { ToggleSwitch } from './ToggleSwitch';
 // from a tier at a level; and CALL A REST (4f6c), one of the draft's rests on the character and its
 // token, rolled. Nothing is saved, except SAVE AS THE SAMPLE CHARACTER, which writes the
 // typed stats back to STATS & RULES. The logic is sheets/tryIt.ts.
+// The sheet (8t2a; approved mockup docs/mockups/try-it-catch-up.html, 2026-12-02) is the players' own, drawn from the draft's
+// render copy as SHEET.EXE draws a published system's, and every one of its buttons works: each asked of the server's try
+// route (hooks/useTrySheet.ts), LEVEL UP in LEVEL_UP.EXE's own flow.
 
 interface Props {
   definition: Definition;
@@ -75,14 +80,15 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const [switched, setSwitched] = useState<Record<string, boolean>>({});
   const onKey = rulesOnAtStart(draft, switched).join(',');
   const definition = useMemo(() => withHouseRules(draft, new Set(onKey ? onKey.split(',') : [])), [draft, onKey]);
-  const [character, setCharacter] = useState<Character>(() => sampleCharacter(definition));
-  const [values, setValues] = useState<Record<string, number>>({});
+  const [log, setLog] = useState<string[]>([]);
+  const played = useTrySheet(api, definition, { onRolled: (rolled) => setLog((l) => [...l, ...rolled.map((r) => r.historyString)].slice(-8)) });
+  const character = played.sheet as Character;
   const [problems, setProblems] = useState<{ where: string; message: string }[]>([]);
-  const [sheet, setSheet] = useState<CustomRenderSheet | null>(null);
+  const [render, setRender] = useState<Record<string, unknown> | null>(null);
+  const [levelUpAt, setLevelUpAt] = useState<{ x: number; y: number } | null>(null);
   const [token, setToken] = useState<PretendToken>(() => startingToken(definition));
   const [healthSheet, setHealthSheet] = useState<Record<string, unknown>>({});
   const [health, setHealth] = useState<TriedHealth | null>(null);
-  const [log, setLog] = useState<string[]>([]);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [tier, setTier] = useState('');
   const [level, setLevel] = useState(3);
@@ -92,15 +98,15 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const [restError, setRestError] = useState<string | null>(null);
   const first = useRef(true);
 
-  // The sheet as the server draws it, and the formulas from what is typed: at once the first time,
+  // The sheet as the server draws the players' (8t2a), and the formulas' problems from what is typed: at once the first time,
   // then a moment after the last change. A late answer never replaces a newer one.
   useEffect(() => {
     if (!api) return undefined;
     let live = true;
     const timer = setTimeout(() => {
-      api.previewSheet(definition).then((r) => { if (live && r.ok) setSheet(r.value.sheet); });
+      api.previewRender(definition).then((r) => { if (live && r.ok) setRender(r.value.render); });
       api.previewValues(withCharacterAsData(definition, character)).then((r) => {
-        if (live && r.ok) { setValues(r.value.values); setProblems(r.value.problems); }
+        if (live && r.ok) setProblems(r.value.problems);
       });
     }, first.current ? 0 : TRY_IT_DELAY_MS);
     first.current = false;
@@ -138,7 +144,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   };
 
   const reset = () => {
-    setCharacter(sampleCharacter(definition));
+    played.reset();
     const fresh = startingToken(definition);
     setToken(fresh);
     setHealthSheet({});
@@ -147,10 +153,9 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     if (api) api.tryHealth(definition, { token: fresh, sheet: {} }).then((r) => { if (r.ok) setHealth(r.value); });
   };
 
-  const template = useMemo(() => (sheet ? templateFromRender({
-    id: 'sys_0000000000000000', name: definition.name, derived: formulaList(definition).map((f) => f.id), sheet,
-  } as unknown as CustomRender) : null), [sheet, definition]);
-  const data = { ...character, ...values, hp: token.current, hp_max: token.max, ...healthSheet };
+  const sheet = (render?.sheet ?? null) as CustomRenderSheet | null;
+  const template = useMemo(() => (render ? templateFromRender({ ...render, id: 'sys_0000000000000000' } as unknown as CustomRender) : null), [render]);
+  const data = shownData(played.sheet, token, healthSheet);
   const fields = sheet ? fieldsOn(sheet) : [];
   const tiers = tierList(definition);
   const pickedTier = tiers.some((t) => t.id === tier) ? tier : tiers[0]?.id ?? '';
@@ -166,6 +171,10 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   };
   const npcNumbers = settableFields(definition, sheet).filter((f) => f.type === 'number' && npc?.values[f.id]);
 
+  const givable = givableItems(definition);
+  const [giveId, setGiveId] = useState('');
+  const pickedItem = givable.some((i) => i.id === giveId) ? giveId : givable[0]?.id ?? '';
+
   const rests = restsOf(definition);
   const pickedRest = rests.some((r) => r.id === restPick) ? restPick : rests[0]?.id ?? '';
   /** One of the draft's rests on the character and its token, rolled; the game's line into the log. */
@@ -176,7 +185,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     setRestError(null);
     const after = afterRest(definition, character, healthSheet, r.value);
     const nextToken = after.token ?? token;
-    setCharacter(after.character);
+    played.type(after.character);
     setHealthSheet(after.healthSheet);
     setToken(nextToken);
     setLog((l) => [...l, r.value.line].slice(-8));
@@ -215,8 +224,12 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
               <SheetRenderer template={template} data={data as never}
                 onFieldChange={(id, value) => {
                   const field = fields.find((f) => f.id === id);
-                  if (field) setCharacter((c) => withTyped(c, field, value));
-                }} />
+                  if (field) played.type(withTyped(character, field, value));
+                }}
+                onFieldsChange={(changed) => played.type({ ...played.sheet, ...changed })}
+                choicesRefused={played.refused}
+                onLevelUp={() => setLevelUpAt({ x: 120, y: 80 })}
+                {...played.actions} />
             </div>
           ) : <p style={why}>{api ? 'LOADING…' : 'No sheet without the server.'}</p>}
           {problems.length > 0 && (
@@ -224,7 +237,12 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
               {problems.slice(0, 5).map((p, i) => <li key={i}><b>{p.where}</b>: {p.message}</li>)}
             </ul>
           )}
-          <p style={{ ...why, margin: 0, fontSize: 11 }}>Type to try it: formulas from STATS &amp; RULES work themselves out a moment later, by the game&apos;s own engine.</p>
+          <p style={{ ...why, margin: 0, fontSize: 11 }}>Type to try it: formulas from STATS &amp; RULES work themselves out a moment later, by the game&apos;s own engine. Every button on the sheet works as at the table, and nothing is saved.</p>
+          {levelUpAt && template && (
+            <LevelUpFlow sheet={{ data: played.sheet }} template={template} refused={played.refused} name={String(played.sheet.name ?? '')}
+              emit={(action) => played.actions.onLevel(action)} pos={levelUpAt} setPos={setLevelUpAt}
+              onLeave={() => setLevelUpAt(null)} onDone={() => setLevelUpAt(null)} />
+          )}
         </section>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -262,6 +280,21 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
             )}
             {restError && <p role="alert" style={{ color: 'var(--danger)', fontSize: 11, margin: 0 }}>{restError}</p>}
             <p style={{ ...why, margin: 0, fontSize: 11 }}>On this character and its token, through the game&apos;s own rules, dice rolled. The line the game would log goes in the log above.</p>
+          </section>
+
+          <section aria-label="The GM's hand" style={box}>
+            <span style={small}>THE GM&apos;S HAND</span>
+            {givable.length === 0 ? <p style={{ ...why, margin: 0 }}>No items yet: make some in ITEMS.</p> : (
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span style={small}>GIVE AN ITEM</span>
+                <select aria-label="Item to give" value={pickedItem} style={input} onChange={(e) => setGiveId(e.target.value)}>
+                  {givable.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
+                </select>
+                <button type="button" className="utility-btn" style={{ ...btn, background: 'var(--green)', color: 'var(--black)' }} disabled={!api} onClick={() => played.give(pickedItem)}>GIVE</button>
+                <button type="button" className="utility-btn" style={btn} disabled={!api} onClick={() => played.give(null)}>ADD EVERY ITEM</button>
+              </div>
+            )}
+            <p style={{ ...why, margin: 0, fontSize: 11 }}>Onto the character&apos;s gear, as a shop or GIVE.EXE lands it at the table: a line of its type with its own values.</p>
           </section>
 
           <section aria-label="An NPC to fight" style={box}>

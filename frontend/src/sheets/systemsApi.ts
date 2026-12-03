@@ -71,6 +71,15 @@ export interface TestedRoll {
 }
 
 /** A tier worked out for a level (tierRolls.js rollTier). */
+/** What TRY IT's sheet asks the server (backend systemBuilder/trySheet.js ACTS): `act` and what its socket would get. */
+export type TrySheetAction = { act: 'choices' | 'level' | 'item' | 'count' | 'spend' | 'improve' | 'roll' | 'gear' | 'typed' | 'give' } & Record<string, unknown>;
+/** A roll from TRY IT's sheet as the dice tray hears one (a diceRollBroadcast). */
+export type TryRoll = { historyString: string; total: number } & Record<string, unknown>;
+/** TRY IT's sheet after an action: the sheet worked out and its rolls, a count's left and most; or a RELOAD asking which. */
+export type TriedSheet =
+  | { ok: true; sheet: Record<string, unknown>; rolls: TryRoll[]; now?: number; most?: number }
+  | { ok: false; ask: { line: number; name: string; qty: number }[] };
+
 export interface TriedTier { level: number; hp: TriedBox; defense: TriedBox; values: Record<string, TriedBox> }
 
 /** A draft's rest tried on a made-up character (backend/systemBuilder/tryRest.js, 4f6a). */
@@ -214,6 +223,16 @@ export const systemsApi = (token: string, fetcher: typeof fetch = fetch) => {
       call<TriedRest>(fetcher, token, '/api/systems/try-rest', 'POST', { definition, ...state }),
     tryHealth: (definition: Definition, state: { token: { current: number; max: number; temp?: number }; sheet?: Record<string, unknown>; action?: Record<string, unknown> }) =>
       call<TriedHealth>(fetcher, token, '/api/systems/try-health', 'POST', { definition, ...state }),
+    /**
+     * TRY IT's sheet (8t1a, 8t1b, 8t2a): one thing SHEET.EXE does, done to a made-up character on the draft by the table's own
+     * rules, AS THE GM when `gm`; its rolls under `conditions`. The sheet after, worked out, and any roll as the tray hears it;
+     * a RELOAD with several lines to fill from answers `ask`. Changes nothing.
+     */
+    trySheet: (definition: Definition, state: { sheet: Record<string, unknown>; action: TrySheetAction; gm?: boolean; recoveryOpen?: boolean; conditions?: { id: string; value?: number }[] }) =>
+      call<TriedSheet>(fetcher, token, '/api/systems/try-sheet', 'POST', { definition, ...state }),
+    /** TRY IT's sheet as the players' is drawn (8t2a): the draft's render copy, its improvements as features. */
+    previewRender: (definition: Definition) =>
+      call<{ render: Record<string, unknown> }>(fetcher, token, '/api/systems/preview-render', 'POST', { definition }),
     /**
      * What PUBLISH would change (4h1b, sheets/versionPreview.ts): the stored draft against the published
      * version, for every character playing it or on the SAMPLE values; `first` for a first version.
