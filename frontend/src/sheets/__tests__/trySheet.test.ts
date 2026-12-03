@@ -148,6 +148,10 @@ describe('the sheet\'s own strip on TRY IT (8t3c)', () => {
     // No field linked, or nothing in it: none, and the strip shows the token's own 10.
     expect(pretendToken({ current: 7, max: 10, temp: 0 }, [], { sections: [] } as unknown as SheetTemplate, {}).melee_ac).toBeNull();
     expect(pretendToken({ current: 7, max: 10, temp: 0 }, [], template, { ac: 'x' }).melee_ac).toBeNull();
+    // Down (8t4b): its state as a token keeps it, for the DYING box; up, none.
+    const st = { state: 'dying' as const, saves: 1, fails: 0, made: 0, turns: 1, due: true };
+    expect(JSON.parse(pretendToken({ current: 0, max: 10, temp: 0 }, [], template, {}, st).dying!)).toEqual(st);
+    expect(pretendToken({ current: 0, max: 10, temp: 0 }, [], template, {}).dying).toBeNull();
   });
 });
 

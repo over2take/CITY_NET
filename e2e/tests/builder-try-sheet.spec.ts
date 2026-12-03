@@ -10,6 +10,8 @@ import { signInAsGm, openBuilder, builderPage, gmToken, asGm } from './helpers';
 // DAMAGE and TEMP there, HEALTH's numbers following, and + CONDITION putting on what THE GM'S HAND then shows. A resistance
 // by hand and typed DAMAGE (8t3b): RESIST FIRE given, 6 FIRE taken as 3. TURNS (8t4a): BEGIN, NEXT TURN and END OF ROUND, a burn
 // rolled into the tray and taken off the HP, a condition ending at the end of its next turn, and the rounds counted down.
+// DYING (8t4b): down at 0 by the draft's dying rule, the sheet's DYING box on the strip, DEATH SAVE into the tray, a save due on
+// its turn, back up when healed.
 
 const TRYFALL = (name: string) => ({
   format: 1, name,
@@ -57,6 +59,14 @@ const TURNFALL = (name: string) => ({
     dazed: { name: 'Dazed', ends: 'next_turn' },
     poisoned: { name: 'Poisoned', ends: 'rounds', rounds: 2 },
   },
+  samples: { might: 2 },
+});
+
+/** A draft with a dying rule (8t4b): death saves counted, as 5e counts them. */
+const DOWNFALL = (name: string) => ({
+  format: 1, name,
+  stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }] }],
+  dying: { way: 'count', save: { dice: '1d20', way: 'at_least', target: '10' }, to_live: 3, to_die: 3 },
   samples: { might: 2 },
 });
 
@@ -274,4 +284,38 @@ test('TURNS on TRY IT\'s character: BEGIN, NEXT TURN and END OF ROUND do what a 
   await turns.getByRole('button', { name: 'END OF ROUND' }).click();
   await expect(at).toHaveText('ROUND 2 · TURN 1');
   await expect(poisoned.getByText('1 ROUND LEFT')).toBeVisible();
+});
+
+test('DYING on TRY IT\'s character: down at 0, the DYING box on the strip, DEATH SAVE into the tray, a save due on its turn, back up', async ({ page, request }, info) => {
+  const name = `Downfall Try ${info.retry + 1}`;
+  const token = await gmToken(request);
+  await asGm(request, token, 'post', '/api/systems', { definition: DOWNFALL(name) });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsGm(page);
+  await openSystem(page, name);
+
+  const sheet = page.getByRole('region', { name: 'Made-up character' });
+  const strip = sheet.getByRole('group', { name: 'Vitals' });
+  const hit = async (button: 'DAMAGE' | 'HEAL', n: number) => {
+    await strip.getByRole('spinbutton', { name: 'Amount of HP' }).fill(String(n));
+    await strip.getByRole('button', { name: button }).click();
+  };
+  await hit('DAMAGE', 10);
+  const box = sheet.getByRole('region', { name: 'DYING' });
+  await expect(box.getByRole('img', { name: 'SAVES 0 of 3' })).toBeVisible();
+  await expect(page.getByTestId('try-log')).toContainText('SAMPLE CHARACTER · DYING');
+  // Out of a fight: the save at once, into the tray; a success or a failure counted.
+  await box.getByRole('button', { name: 'DEATH SAVE' }).click();
+  const history = page.getByTestId('dice-history');
+  if (!(await history.isVisible())) await page.getByTitle('TOGGLE_HISTORY').click();
+  await expect(history.locator('> div').filter({ hasText: 'DEATH SAVE 1d20' })).toHaveCount(1);
+  await expect(box.getByRole('img', { name: /^(SAVES|FAILS) 1 of 3$/ })).toBeVisible();
+  // BEGIN: its turn brings the save due.
+  await page.getByRole('region', { name: 'Turns' }).getByRole('button', { name: 'BEGIN' }).click();
+  await expect(box.getByText('THEIR TURN')).toBeVisible();
+  await expect(page.getByTestId('try-log')).toContainText('SAMPLE CHARACTER IS DYING: DEATH SAVE');
+  // Healed above 0: back up.
+  await hit('HEAL', 5);
+  await expect(box).toHaveCount(0);
+  await expect(page.getByTestId('try-log')).toContainText('SAMPLE CHARACTER · BACK UP');
 });

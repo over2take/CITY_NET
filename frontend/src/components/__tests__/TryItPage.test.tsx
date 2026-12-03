@@ -390,6 +390,66 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     expect(at()).toBe('NOT IN A FIGHT');
   });
 
+  it('DYING (8t4b): down at 0 by the game\'s rule, the sheet\'s DYING box on the strip, DEATH SAVE into the tray, a save due on its turn, back up when healed', async () => {
+    open({ ...PLAYED, dying: { way: 'count' }, conditions: { burning: { name: 'Burning', each_turn: [{ when: 'turn_start', does: 'damage', roll: '4' }] } } });
+    const strip = await character().findByRole('group', { name: 'Vitals' });
+    const hit = (button: 'DAMAGE' | 'HEAL', n: number) => {
+      fireEvent.change(within(strip).getByRole('spinbutton', { name: 'Amount of HP' }), { target: { value: String(n) } });
+      fireEvent.click(within(strip).getByRole('button', { name: button }));
+    };
+    const log = () => screen.getByTestId('try-log').textContent;
+    hit('DAMAGE', 10);
+    const box = within(await character().findByRole('region', { name: 'DYING' }));
+    expect(log()).toContain('SAMPLE CHARACTER · DYING');
+    expect(box.getByRole('img', { name: 'SAVES 0 of 3' })).toBeTruthy();
+    // Out of a fight: DEATH SAVE at once, into the tray (every die its highest here).
+    fireEvent.click(box.getByRole('button', { name: 'DEATH SAVE' }));
+    await waitFor(() => expect(box.getByRole('img', { name: 'SAVES 1 of 3' })).toBeTruthy());
+    expect(within(screen.getByTestId('try-tray')).getByText(/DEATH SAVE 1d20 \[20 = 20\] · 10 OR MORE · SUCCESS/)).toBeTruthy();
+    // In TRY IT's fight its turn brings the save due; one out of turn is refused, as at the table.
+    const conds = within(screen.getByRole('group', { name: 'Conditions' }));
+    fireEvent.change(conds.getByLabelText('Condition to put on'), { target: { value: 'burning' } });
+    fireEvent.click(conds.getByRole('button', { name: 'PUT ON' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Turns' })).getByRole('button', { name: 'BEGIN' }));
+    await waitFor(() => expect(box.getByText('THEIR TURN')).toBeTruthy());
+    expect(log()).toContain('SAMPLE CHARACTER IS DYING: DEATH SAVE');
+    fireEvent.click(box.getByRole('button', { name: 'DEATH SAVE' }));
+    await waitFor(() => expect(box.getByRole('img', { name: 'SAVES 2 of 3' })).toBeTruthy());
+    fireEvent.click(box.getByRole('button', { name: 'DEATH SAVE' }));
+    expect(await box.findByRole('alert')).toHaveTextContent('A DEATH SAVE WAITS FOR THEIR TURN');
+    // Healed above 0: back up, the box gone.
+    hit('HEAL', 3);
+    await waitFor(() => expect(character().queryByRole('region', { name: 'DYING' })).toBeNull());
+    expect(log()).toContain('SAMPLE CHARACTER · BACK UP');
+    // Down again, then RESET TO THE SAMPLE: up.
+    hit('DAMAGE', 10);
+    await character().findByRole('region', { name: 'DYING' });
+    fireEvent.click(screen.getByRole('button', { name: 'RESET TO THE SAMPLE' }));
+    await waitFor(() => expect(character().queryByRole('region', { name: 'DYING' })).toBeNull());
+  });
+
+  it('DYING (8t4b): a natural that brings them back heals 1 HP, as HEAL does, and they are up', async () => {
+    open({ ...PLAYED, dying: { way: 'count', naturals: [{ face: 20, then: 'back_up' }] } });
+    const strip = await character().findByRole('group', { name: 'Vitals' });
+    fireEvent.change(within(strip).getByRole('spinbutton', { name: 'Amount of HP' }), { target: { value: '10' } });
+    fireEvent.click(within(strip).getByRole('button', { name: 'DAMAGE' }));
+    fireEvent.click(within(await character().findByRole('region', { name: 'DYING' })).getByRole('button', { name: 'DEATH SAVE' }));
+    await waitFor(() => expect(within(strip).getByLabelText('Current HP').textContent).toBe('1'));
+    await waitFor(() => expect(character().queryByRole('region', { name: 'DYING' })).toBeNull());
+    expect(screen.getByTestId('try-log').textContent).toContain('HEAL 1 → 1/10');
+  });
+
+  it('DYING (8t4b): a rest that heals them brings them back up', async () => {
+    open({ ...PLAYED, dying: { way: 'count' }, rests: { short_rest: { refills: [{ what: 'health', how: 'full' }] } } });
+    const strip = await character().findByRole('group', { name: 'Vitals' });
+    fireEvent.change(within(strip).getByRole('spinbutton', { name: 'Amount of HP' }), { target: { value: '10' } });
+    fireEvent.click(within(strip).getByRole('button', { name: 'DAMAGE' }));
+    await character().findByRole('region', { name: 'DYING' });
+    await userEvent.click(restBox().getByRole('button', { name: 'CALL A REST' }));
+    await waitFor(() => expect(character().queryByRole('region', { name: 'DYING' })).toBeNull());
+    expect(screen.getByTestId('try-log').textContent).toContain('SAMPLE CHARACTER · BACK UP');
+  });
+
   it('PUT ON a condition at a number, − and + on it within 1 to its most, TAKE OFF: each in the log, and the rolls made under it (8t3a)', async () => {
     const { api } = open({ ...PLAYED, conditions: { exhausted: { name: 'Exhausted', short: 'EXH', applied: true, ends: 'number', number: { start: 1, most: 3 }, modifiers: [{ target: 'all_rolls', amount: '-2 * @value' }] } } });
     const conds = within(screen.getByRole('group', { name: 'Conditions' }));
