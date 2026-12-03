@@ -29,6 +29,8 @@ import { useWaitingHits } from '../hooks/useWaitingHits';
 // size of the number and underlined, no box (the user: "that box just does not fit"). Where a formula works MAX out, the
 // server keeps what was typed as an ADJUST over it.
 // 8c3: under the box, the DYING box while the token is down under the game's dying rule (components/DyingBox.tsx).
+// 8t3c: on TRY IT's made-up character (`vitals.pretend`), the same strip with every change going to TRY IT's pretend token
+// and conditions; no hits wait and no turn asks a roll there, and HP DETAILS ▾ opens what TRY IT hands it.
 
 const small: React.CSSProperties = {
   background: 'none', fontFamily: 'inherit', fontSize: '0.6rem', letterSpacing: '1px', padding: '2px 6px', cursor: 'pointer', whiteSpace: 'nowrap',
@@ -52,7 +54,7 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
   /** The GM looking: A TURN GOES BY in the DYING box. */
   gm?: boolean;
 }) {
-  const { token, system, authToken, socket, reload } = vitals;
+  const { token, system, authToken, socket, reload, pretend } = vitals;
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
@@ -75,9 +77,11 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
     if (restCalled) setRestsOpen(true);
   }
   // A custom system's model, as HEALTH reads it: null for the built-in games, which are one pool.
-  const view = useHealthView(socket, token?.id, isCustomSystem(system));
+  // TRY IT's (8t3c): its own, worked out by the try route; nothing asked of the table.
+  const tableView = useHealthView(pretend ? null : socket, token?.id, isCustomSystem(system) && !pretend);
+  const view = pretend ? pretend.view : tableView;
   // Hits waiting on this character under CONFIRM (8b6b2; mockup waiting-hits, section 4): under the box, folded past two.
-  const waiting = useWaitingHits(socket, token?.id, isCustomSystem(system));
+  const waiting = useWaitingHits(pretend ? null : socket, token?.id, isCustomSystem(system) && !pretend);
   const word = useWords(system);
   const hp = word('hp', 'short', 'HP').toUpperCase();
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` };
@@ -132,12 +136,13 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
   // The token's conditions as chips, its armor class and REST ▾ beside them.
   const below = (
     <>
-      <TurnAskRolls socket={socket} tokenId={token.id} />
-      <WaitingHits view={waiting.view} act={waiting.act} gm={word('gm', 'short', 'GM')} fold />
+      {!pretend && <TurnAskRolls socket={socket} tokenId={token.id} />}
+      {!pretend && <WaitingHits view={waiting.view} act={waiting.act} gm={word('gm', 'short', 'GM')} fold />}
       {/* The conditions in a row of their own over + CONDITION (8a6c), so that line stays put as they come and go; on it
           REST right, and the AC centered between (the user, 2026-11-17). Too narrow for all three (CWN's two ACs in
           SHEET.EXE), the AC wraps to a line of its own rather than overlapping. */}
       <TokenConditions compact pickerHost={pickerHost} location={token as unknown as Location} gameSystem={system} socket={socket} canChange authToken={authToken || undefined} onChanged={reload}
+        pretend={pretend && { conditions: pretend.conditions, set: pretend.setConditions }}
         beside={<><div style={{ flex: '1 0 auto', display: 'flex', justifyContent: 'center' }}>{ac}</div>{restButton}</>} />
       <div ref={setPickerHost} style={{ display: 'contents' }} />
     </>
@@ -155,9 +160,11 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
     setSaid(null);
     try {
       const body = { ...healthBody(action, n), ...(picked && action !== 'set_temp' ? { track: picked.id } : {}) };
-      const res = await fetch(`/api/locations/${token.id}/health`, { method: 'PUT', headers, body: JSON.stringify(body) });
-      const answer = await res.json().catch(() => null);
-      if (!res.ok) {
+      // TRY IT's (8t3c): its pretend token, answered as the route would.
+      const tried = pretend ? await pretend.send(action, n, picked && action !== 'set_temp' ? picked.id : undefined) : null;
+      const res = pretend ? null : await fetch(`/api/locations/${token.id}/health`, { method: 'PUT', headers, body: JSON.stringify(body) });
+      const answer = pretend ? tried : await res!.json().catch(() => null);
+      if (pretend ? !!tried?.error : !res!.ok) {
         setRefused(answer?.error ?? 'NOT CHANGED');
         return;
       }
@@ -176,11 +183,11 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
   const panel = open && (
     <div role="region" aria-label="Health" style={{ border: '1px solid var(--dark-green)', padding: '8px 10px' }}>
       {/* Without what the strip already has: one set of DAMAGE, HEAL and TEMP, not two. */}
-      <HitPointsPanel target={token as unknown as Location} token={authToken} refreshLocations={reload} gameSystem={system} socket={socket} underStrip />
+      {pretend ? pretend.details : <HitPointsPanel target={token as unknown as Location} token={authToken} refreshLocations={reload} gameSystem={system} socket={socket} underStrip />}
     </div>
   );
   // Down (8c3): the DYING box, right under the box, over everything else under it.
-  const downBox = dying && <DyingBox rule={dying} dying={token.dying} locationId={token.id} gm={gm} socket={socket} />;
+  const downBox = dying && !pretend && <DyingBox rule={dying} dying={token.dying} locationId={token.id} gm={gm} socket={socket} />;
   const alert = refused
     ? <span role="alert" style={{ color: 'var(--danger)', fontSize: '0.6rem', letterSpacing: '1px' }}>{refused}</span>
     : said && <span role="status" aria-label="What happened" style={{ color: 'var(--cyan)', fontSize: '0.6rem', letterSpacing: '1px' }}>{said}</span>;

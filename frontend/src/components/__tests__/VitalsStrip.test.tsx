@@ -728,3 +728,61 @@ describe('the DYING box (8c3)', () => {
     expect(screen.queryByRole('region', { name: 'DYING' })).toBeNull();
   });
 });
+
+describe('on TRY IT\'s made-up character (8t3c)', () => {
+  const pretendOf = (over: Partial<NonNullable<SheetVitals['pretend']>> = {}) => ({
+    view: null, send: vi.fn(async () => ({})), conditions: GAME, setConditions: vi.fn(),
+    details: <p>WHAT OTHERS SEE HERE</p>, ...over,
+  });
+
+  it('DAMAGE, HEAL, TEMP and MAX go to TRY IT, never the table\'s route; its refusal said as the route\'s is', async () => {
+    const pretend = pretendOf();
+    draw({ socket: null, authToken: '', pretend });
+    await userEvent.type(amount(), '4');
+    await userEvent.click(screen.getByRole('button', { name: 'DAMAGE' }));
+    expect(pretend.send).toHaveBeenCalledWith('damage', 4, undefined);
+    await userEvent.click(screen.getByRole('button', { name: /^Temp HP/ }));
+    await userEvent.type(screen.getByRole('spinbutton', { name: 'Temp HP' }), '{Control>}a{/Control}6{Enter}');
+    expect(pretend.send).toHaveBeenLastCalledWith('set_temp', 6, undefined);
+    expect(healthCalls()).toEqual([]);
+    pretend.send.mockImplementationOnce(async () => ({ error: 'The draft has no health' }));
+    await userEvent.type(amount(), '2');
+    await userEvent.click(screen.getByRole('button', { name: 'HEAL' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The draft has no health');
+  });
+
+  it('+ CONDITION offers the draft\'s and sets TRY IT\'s list; nothing asked of the table', async () => {
+    const pretend = pretendOf();
+    draw({ socket: null, authToken: '', pretend });
+    await userEvent.click(screen.getByRole('button', { name: 'Put on a condition' }));
+    await userEvent.click(await screen.findByRole('option', { name: /POISONED/ }));
+    expect(pretend.setConditions).toHaveBeenCalledWith([expect.objectContaining({ id: 'poisoned' })]);
+    expect(fetched.filter((f) => f.url.includes('/conditions'))).toEqual([]);
+  });
+
+  it('the health model TRY IT works out, not the table\'s: a draft with no health shows no box, its conditions still', async () => {
+    draw({ socket: null, authToken: '', system: 'sys_0000000000000000', pretend: pretendOf({ view: { location_id: -1, model: 'none' } as never }) });
+    expect(screen.queryByRole('group', { name: 'Vitals' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Put on a condition' })).toBeTruthy();
+  });
+
+  it('HP DETAILS ▾ opens what TRY IT hands it, in place of the table\'s HEALTH panel', async () => {
+    draw({ socket: null, authToken: '', pretend: pretendOf() });
+    await userEvent.click(screen.getByRole('button', { name: /HP DETAILS/ }));
+    expect(within(screen.getByRole('region', { name: 'Health' })).getByText('WHAT OTHERS SEE HERE')).toBeTruthy();
+  });
+});
+
+describe('the HP bar over the strip (8t3c; the user, 2026-12-03: 600 HP ran it out of the sheet)', () => {
+  it('a segment a point up to 40; past that one bar filled to its share, the numbers kept beside it', () => {
+    draw({}, { data: { hp: 7, hp_max: 10 } });
+    expect(screen.getByTestId('hp-bar').children).toHaveLength(10);
+    cleanup();
+    draw({}, { data: { hp: 10, hp_max: 600 } });
+    const bar = screen.getByTestId('hp-bar');
+    expect(bar.children).toHaveLength(1);
+    expect(bar.style.minWidth).toBe('0px');
+    expect(screen.getByTestId('hp-bar-fill').style.width).toMatch(/^1\.66/);
+    expect(screen.getByText('10/600')).toBeTruthy();
+  });
+});

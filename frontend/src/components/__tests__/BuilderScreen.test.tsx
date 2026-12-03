@@ -264,7 +264,8 @@ describe('the builder', () => {
   it('TRY IT tries the draft without saving anything', async () => {
     open({ startPage: 'try' });
     await ready();
-    await userEvent.click(await screen.findByRole('button', { name: 'DAMAGE' }));
+    // HEALTH's own, beside the sheet's strip (8t3c).
+    await userEvent.click(await within(await screen.findByRole('region', { name: 'Health' })).findByRole('button', { name: 'DAMAGE' }));
     expect((await screen.findByTestId('try-log')).textContent).toContain('DAMAGE 5 → 5/10');
     await new Promise((r) => setTimeout(r, 50));
     expect(drafts).toEqual([]);
@@ -622,7 +623,7 @@ describe('looking at a built-in example (4d1b)', () => {
     expect((str as HTMLInputElement).disabled).toBe(false);
     fireEvent.change(str, { target: { value: '18' } });
     expect(screen.queryByRole('button', { name: 'SAVE AS THE SAMPLE CHARACTER' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'DAMAGE' }));
+    await userEvent.click(within(screen.getByRole('region', { name: 'Health' })).getByRole('button', { name: 'DAMAGE' }));
     expect((await screen.findByTestId('try-log')).textContent).toContain('DAMAGE 5');
     expect(screen.queryByTestId('locked-page')).toBeNull();
   });

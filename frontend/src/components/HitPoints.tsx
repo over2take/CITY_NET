@@ -4,7 +4,12 @@ import { bandOf, BAND_COLOR, BAND_WORDS, RHYTHM, beatPoints, type HealthBand } f
 import { useHealthView } from '../hooks/useHealthView';
 import { isCustomSystem } from '../sheets';
 import { useWords, asLabel } from '../sheets/words';
-import { ModelHealthEditor, ModelHealthDescription, NoHealthNotice, monitorBandFor, type SendHealth } from './HealthModelPanels';
+import { ModelHealthEditor, ModelHealthDescription, NoHealthNotice, type SendHealth } from './HealthModelPanels';
+import { monitorBandFor } from './healthBands';
+import { INJURY_ZONES } from './injuryZones';
+
+/** The game's connection, as the HEALTH window's parts hear it; methods, so socket.io's own fits. */
+type PanelSocket = { emit(event: string, ...args: unknown[]): unknown; on(event: string, fn: (...args: unknown[]) => void): unknown; off(event: string, fn: (...args: unknown[]) => void): unknown } | null;
 import { TokenResistances } from './TokenResistances';
 import { TokenConditions } from './TokenConditions';
 import { DyingBox, DownWord, StabilizeOffer } from './DyingBox';
@@ -26,15 +31,6 @@ const BODY_PARTS = ['head', 'right_arm', 'torso', 'left_arm', 'right_leg', 'left
 type BodyPart = typeof BODY_PARTS[number];
 // BLIND and BLEED used to be flags here; they are the Blinded and Bleeding conditions now (4e2b1).
 type Injuries = Partial<Record<BodyPart, boolean>>;
-
-export const INJURY_ZONES: Record<string, React.CSSProperties> = {
-  head:      { left: '38%', top: '9%',  width: '24%', height: '20%' },
-  torso:     { left: '33%', top: '29%', width: '34%', height: '35%' },
-  right_arm: { left: '6%',  top: '29%', width: '26%', height: '35%' },
-  left_arm:  { left: '68%', top: '29%', width: '26%', height: '35%' },
-  right_leg: { left: '26%', top: '65%', width: '22%', height: '30%' },
-  left_leg:  { left: '52%', top: '65%', width: '22%', height: '30%' },
-};
 
 const parseInjuries = (raw: unknown): Injuries => {
   try { return raw ? JSON.parse(String(raw)) : {}; } catch { return {}; }
@@ -117,7 +113,7 @@ interface HitPointsPanelProps {
   /** With no token on the map yet, the panel offers to make one - health needs a row. */
   onCreate?: () => Promise<void> | void;
   /** For a custom system's health model: the detail comes over the socket (useHealthView). */
-  socket?: any;
+  socket?: PanelSocket;
   /**
    * Opened under the sheet's vitals strip (8s3b), which has the amount, HEAL, DAMAGE (CWN's STIM too) and TEMP: one
    * pool's panel leaves those out rather than showing them twice; and, in any model, the conditions, chips on the strip
@@ -139,9 +135,13 @@ export function HitPointsPanel({ target, token, refreshLocations, gameSystem, on
   const [tempAmount, setTempAmount] = useState(0);
   const [maxAmount, setMaxAmount] = useState(0);
   const [injuriesOpen, setInjuriesOpen] = useState(false);
-  const [injuries, setInjuries] = useState<Injuries>({});
   const [healMsg, setHealMsg] = useState<string | null>(null);
-  const rawInjuries = (target as any)?.injuries;
+  const rawInjuries = (target as (Location & { injuries?: string }) | null | undefined)?.injuries;
+  // The map as just changed here, until the token says otherwise: kept for the token and injuries it was changed on, so
+  // another token or a change from elsewhere shows as it is (worked out while drawing, not set in an effect).
+  const injuriesKey = `${target?.id}:${rawInjuries ?? ''}`;
+  const [changedHere, setChangedHere] = useState<{ key: string; injuries: Injuries } | null>(null);
+  const injuries = changedHere && changedHere.key === injuriesKey ? changedHere.injuries : parseInjuries(rawInjuries);
   // A custom system's health model, as the server lets this viewer see it. Null for the
   // built-in systems, which keep the panel below exactly as it was.
   const view = useHealthView(socket, target?.id, isCustomSystem(gameSystem));
@@ -151,7 +151,6 @@ export function HitPointsPanel({ target, token, refreshLocations, gameSystem, on
   const word = useWords(gameSystem);
   const hp = word('hp', 'plural', 'HP');
 
-  useEffect(() => { setInjuries(parseInjuries(rawInjuries)); }, [target?.id, rawInjuries]);
 
   if (!target) {
     return (
@@ -165,7 +164,7 @@ export function HitPointsPanel({ target, token, refreshLocations, gameSystem, on
   }
 
   const saveInjuries = async (next: Injuries) => {
-    setInjuries(next);
+    setChangedHere({ key: injuriesKey, injuries: next });
     await fetch(`/api/locations/${target.id}/injuries`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
@@ -174,7 +173,7 @@ export function HitPointsPanel({ target, token, refreshLocations, gameSystem, on
   };
 
   const updateHealth = async (action: string, amount: number) => {
-    const bodyData: any = { action, amount };
+    const bodyData: Record<string, unknown> = { action, amount };
     if (action === 'set_temp') bodyData.hp_temp = amount;
     if (action === 'set_max') bodyData.hp_max = amount;
     const res = await fetch(`/api/locations/${target.id}/health`, {
@@ -380,7 +379,7 @@ interface HealthReviewPanelProps {
   /** CWN: any player viewing a downed character can attempt to stabilize
    *  them (an ally's Main Action - the server rolls the CLICKING user's
    *  Heal skill). Needs the socket and the active system to show. */
-  socket?: any;
+  socket?: PanelSocket;
   gameSystem?: string;
   /** Called after emitting a roll so the app can pop the dice tray. */
   onRolled?: () => void;
@@ -407,7 +406,8 @@ export function HealthReviewPanel({ location, socket, gameSystem, onRolled, auth
   // SR6: second damage track - Stun lives on the sheet backing this token.
   // Refetches on sheet/token updates so damage shows live.
   useEffect(() => {
-    if (gameSystem !== 'shadowrun_6e') { setStun(null); return; }
+    // Not SR6: none shown (shownStun), nothing fetched.
+    if (gameSystem !== 'shadowrun_6e') return undefined;
     let cancelled = false;
     const load = () => {
       fetch(`/api/sheets/stun/${location.id}`)
@@ -432,6 +432,8 @@ export function HealthReviewPanel({ location, socket, gameSystem, onRolled, auth
   }, [gameSystem, location.id, socket]);
 
   const injuries = parseInjuries(location.injuries);
+  // SR6's stun track, only while the game is SR6: one left from before is never shown in another.
+  const shownStun = gameSystem === 'shadowrun_6e' ? stun : null;
   const hpCurrent = location.hp_current ?? 0;
   const isDead = hpCurrent <= 0;
 
@@ -451,9 +453,9 @@ export function HealthReviewPanel({ location, socket, gameSystem, onRolled, auth
       <WaitingHits view={waiting.view} act={waiting.act} gm={word('gm', 'short', 'GM')} />
 
       {/* SR6 Stun track (Physical is the token HP above) */}
-      {stun && (() => {
-        const stunPct = Math.max(0, Math.min(1, stun.stun_current / stun.stun_monitor));
-        const full = stun.stun_current >= stun.stun_monitor;
+      {shownStun && (() => {
+        const stunPct = Math.max(0, Math.min(1, shownStun.stun_current / shownStun.stun_monitor));
+        const full = shownStun.stun_current >= shownStun.stun_monitor;
         const stunColor = full ? 'var(--danger)' : 'var(--cyan)';
         return (
           <div data-testid="stun-track">

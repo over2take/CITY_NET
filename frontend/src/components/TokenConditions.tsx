@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Location } from '../types';
 import { useConditionList, useConditionDetail } from '../hooks/useConditionList';
-import { parseOnToken, shownConditions, withPutOn, withTakenOff, withValue, notOnYet, modifierText, roundsText, chipsThatFit, withNumber, stepWords, type GameCondition } from '../sheets/tokenConditions';
+import { parseOnToken, shownConditions, withPutOn, withTakenOff, withValue, notOnYet, modifierText, roundsText, chipsThatFit, withNumber, stepWords, type GameCondition, type OnToken } from '../sheets/tokenConditions';
 import { ConditionIcon } from './ConditionIcon';
 
 // A token's CONDITIONS in its HEALTH folder (4e2b1; approved mockup docs/mockups/builder-conditions.html,
@@ -19,7 +19,8 @@ interface Props {
   location: Location & { conditions?: string };
   /** The running game system, whose conditions these are. */
   gameSystem?: string;
-  socket?: any;
+  /** The game's connection, to hear the token's conditions in full (useConditionDetail); methods, so socket.io's own fits. */
+  socket?: { emit(event: string, ...args: unknown[]): unknown; on(event: string, fn: (...args: unknown[]) => void): unknown; off(event: string, fn: (...args: unknown[]) => void): unknown } | null;
   /** Whoever may change the token's health may change its conditions. */
   canChange: boolean;
   /** The login sent with a change: the GM's, or the player's own. */
@@ -38,6 +39,8 @@ interface Props {
   pickerHost?: HTMLElement | null;
   /** The compact form: what sits on + CONDITION's line after it (the strip's AC and REST ▾, 8a6c). */
   beside?: React.ReactNode;
+  /** TRY IT's made-up character (8t3c): the draft's conditions to offer, and its own list set in place of the table's route. */
+  pretend?: { conditions: GameCondition[]; set: (on: OnToken[]) => void };
 }
 
 const small: React.CSSProperties = { fontSize: '9px', letterSpacing: '2px', opacity: 0.75 };
@@ -46,10 +49,12 @@ const GAP = 5;
 /** `opened` while "+N"'s list is open. */
 const MORE = '+more';
 
-export function TokenConditions({ location, gameSystem, socket, canChange, authToken, onChanged, compact = false, pickerHost, beside }: Props) {
+export function TokenConditions({ location, gameSystem, socket, canChange, authToken, onChanged, compact = false, pickerHost, beside, pretend }: Props) {
   const raw = location.conditions ?? '[]';
-  const game = useConditionList(gameSystem, authToken);
-  const detail = useConditionDetail(socket, location.id, raw);
+  // TRY IT's (8t3c): the draft's own, nothing asked of the table.
+  const published = useConditionList(pretend ? undefined : gameSystem, authToken);
+  const game = pretend ? pretend.conditions : published;
+  const detail = useConditionDetail(pretend ? null : socket, location.id, raw);
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -81,6 +86,7 @@ export function TokenConditions({ location, gameSystem, socket, canChange, authT
   }, [compact, showing]);
 
   const send = async (list: ReturnType<typeof withPutOn>) => {
+    if (pretend) { pretend.set(list); setError(null); onChanged?.(); return; }
     setBusy(true);
     try {
       const res = await fetch(`/api/locations/${location.id}/conditions`, {

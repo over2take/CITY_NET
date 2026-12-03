@@ -16,27 +16,28 @@ const SYSTEM = 'sys_0123456789abcdef';
 
 /** A socket that answers requestHealthView with the view given for that token. */
 const fakeSocket = (views: Record<number, Partial<HealthView>>) => {
-  const handlers: Record<string, ((d: any) => void)[]> = {};
-  const emitted: { e: string; d: any }[] = [];
+  const handlers: Record<string, ((d: unknown) => void)[]> = {};
+  const emitted: { e: string; d: unknown }[] = [];
   return {
     emitted,
-    on: (e: string, fn: (d: any) => void) => { (handlers[e] ||= []).push(fn); },
-    off: (e: string, fn: (d: any) => void) => { handlers[e] = (handlers[e] || []).filter((f) => f !== fn); },
-    emit: (e: string, d: any) => {
+    on: (e: string, fn: (d: unknown) => void) => { (handlers[e] ||= []).push(fn); },
+    off: (e: string, fn: (d: unknown) => void) => { handlers[e] = (handlers[e] || []).filter((f) => f !== fn); },
+    emit: (e: string, d: unknown) => {
       emitted.push({ e, d });
       if (e === 'requestHealthView') {
-        const v = views[d.location_id] ?? { model: null };
-        queueMicrotask(() => (handlers.healthView || []).forEach((fn) => fn({ location_id: d.location_id, ...v })));
+        const at = (d as { location_id: number }).location_id;
+        const v = views[at] ?? { model: null };
+        queueMicrotask(() => (handlers.healthView || []).forEach((fn) => fn({ location_id: at, ...v })));
       }
     },
-    fire: (e: string, d?: any) => act(() => { (handlers[e] || []).forEach((fn) => fn(d)); }),
+    fire: (e: string, d?: unknown) => act(() => { (handlers[e] || []).forEach((fn) => fn(d)); }),
     listening: (e: string) => (handlers[e] || []).length,
   };
 };
 
 /** fetch that answers the health route with `reply`, and remembers what it was sent. */
-const stubFetch = (reply: { ok?: boolean; body?: any } = {}) => {
-  const sent: any[] = [];
+const stubFetch = (reply: { ok?: boolean; body?: unknown } = {}) => {
+  const sent: unknown[] = [];
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
     if (init?.body) sent.push(JSON.parse(String(init.body)));
     return { ok: reply.ok ?? true, status: reply.ok === false ? 400 : 200, json: async () => reply.body ?? {} } as Response;
@@ -183,6 +184,15 @@ describe('the editor', () => {
     editor(HARM_FULL, token(2, 5));
     fireEvent.click(await screen.findByRole('button', { name: 'TAKE HARM' }));
     expect((await screen.findByText('Not one of this system\'s harm levels')).style.color).toBe('var(--danger)');
+  });
+
+  it('wound count past 20: one bar filled to what is left, the words saying it (8t3c)', async () => {
+    stubFetch({ body: {} });
+    editor({ model: 'wounds', full: true, penalty: 0 }, token(15, 60), true);
+    const pips = await screen.findByRole('img', { name: 'Wounds left' });
+    expect(pips.children).toHaveLength(1);
+    expect((screen.getByTestId('wounds-bar').firstElementChild as HTMLElement).style.width).toBe('25%');
+    expect(screen.getByText('15 OF 60 WOUNDS LEFT')).toBeTruthy();
   });
 
   it('wound count: pips, the penalty, and TAKE WOUND', async () => {
