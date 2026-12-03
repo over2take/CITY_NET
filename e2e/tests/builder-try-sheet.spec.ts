@@ -58,7 +58,7 @@ test('TRY IT plays the players\' sheet on the draft: a ROLL, a class and its lev
 
   const sheet = page.getByRole('region', { name: 'Made-up character' });
   // Typed, then rolled by the server's engine on what was typed: a d20 and the 5, thrown in the players' own tray, fixed in
-  // the page's side column (the user, 2026-12-02).
+  // the page under the sheet (the user, 2026-12-02).
   await expect(page.getByRole('region', { name: 'Dice tray' }).getByText('DICE_TRAY.EXE', { exact: true })).toBeVisible();
   await sheet.getByLabel('Might', { exact: true }).fill('5');
   await sheet.getByRole('button', { name: 'Roll Check' }).click();

@@ -44,6 +44,8 @@ interface Props {
 /** The docked tray has no place of its own to keep, nor anything to close. */
 const NOWHERE = { x: 0, y: 0 };
 const ignore = () => {};
+/** The docked tray's width at most, as DICE_TRAY.EXE's window opens. */
+const TRAY_WIDTH = 480;
 
 /** How long after the last keystroke formulas are worked out again. */
 export const TRY_IT_DELAY_MS = 400;
@@ -91,7 +93,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const logged = (what: string, text: string) => setLog((l) => withLogged(l, what, text));
   // AS THE PLAYER (the start, Q2 A) or AS THE GM: what the sheet lets them do, and what the tray tells them.
   const [asGm, setAsGm] = useState(false);
-  // The tray: its own pretend socket, kept for the page's life; fixed in the side column (the user, 2026-12-02), always there.
+  // The tray: its own pretend socket, kept for the page's life; fixed under the sheet (the user, 2026-12-02), always there.
   const [traySocket] = useState<PretendTraySocket>(pretendTraySocket);
   const trayRef = useRef(traySocket);
   const played = useTrySheet(api, definition, {
@@ -267,6 +269,10 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
             </ul>
           )}
           <p style={{ ...why, margin: 0, fontSize: 11 }}>Type to try it: formulas from STATS &amp; RULES work themselves out a moment later, by the game&apos;s own engine. Every button on the sheet works as at the table, and nothing is saved.</p>
+          {/* Under the sheet (the user, 2026-12-02), as wide as the table's tray window: its floor keeps one shape, so wider is taller. */}
+          <div style={{ width: '100%', maxWidth: TRAY_WIDTH }}>
+            <DiceTrayWindow docked socketRef={trayRef} pos={NOWHERE} setPos={ignore} onClose={ignore} />
+          </div>
           {levelUpAt && template && (
             <LevelUpFlow sheet={{ data: played.sheet }} template={template} refused={played.refused} name={String(played.sheet.name ?? '')}
               emit={(action) => played.actions.onLevel(action)} gm={asGm} pos={levelUpAt} setPos={setLevelUpAt}
@@ -275,8 +281,6 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
         </section>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <DiceTrayWindow docked socketRef={trayRef} pos={NOWHERE} setPos={ignore} onClose={ignore} />
-
           <section aria-label="TRY IT log" style={box}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={small}>TRY IT LOG</span>

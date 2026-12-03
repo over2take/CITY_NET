@@ -281,8 +281,8 @@ interface DiceTrayWindowProps {
    */
   sendTargets?: SendTarget[];
   /**
-   * Fixed in its page (8t2b, the user: "glue the tray somewhere on the page, just for this page"): TRY IT's, in its side
-   * column, the same tray in a plain frame instead of a window to drag or close, its history under the floor.
+   * Fixed in its page (8t2b, the user: "glue the tray somewhere on the page, just for this page"): TRY IT's, under its
+   * sheet, the same tray in a plain frame instead of a window to drag or close, its history under the floor.
    */
   docked?: boolean;
 }
