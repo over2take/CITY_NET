@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { DirectorState, Location } from '../types';
-import { HeartMonitor, PersonSVG, INJURY_ZONES } from './HitPoints';
+import { HeartMonitor, PersonSVG } from './HitPoints';
+import { INJURY_ZONES } from './injuryZones';
 import { bandOf } from './healthBands';
 import { useParts } from '../sheets/parts';
 import { useConditionList } from '../hooks/useConditionList';
@@ -18,7 +19,10 @@ interface DiceEvent {
 
 // Broadcast HUD for the spectator window: scene title chyron, dice lower-third,
 // optional cinematic letterbox. Pure DOM — sits on top of the Canvas.
-export function StreamerOverlay({ socket, directorState, selectedLocation, battleMapLabel, gameSystem }: { socket: any; directorState: DirectorState; selectedLocation: Location | null; battleMapLabel?: string | null; gameSystem?: string }) {
+/** The spectator window's connection: it only hears rolls. Methods, so socket.io's own fits. */
+type OverlaySocket = { on(event: string, fn: (...args: unknown[]) => void): unknown; off(event: string, fn: (...args: unknown[]) => void): unknown } | null;
+
+export function StreamerOverlay({ socket, directorState, selectedLocation, battleMapLabel, gameSystem }: { socket: OverlaySocket; directorState: DirectorState; selectedLocation: Location | null; battleMapLabel?: string | null; gameSystem?: string }) {
   // No heart monitor or injury map where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
   // The running game's conditions, for the names and icons of a token's (4e2b1).
@@ -27,7 +31,9 @@ export function StreamerOverlay({ socket, directorState, selectedLocation, battl
 
   useEffect(() => {
     if (!socket) return;
-    const onRoll = (data: { userName: string; results: Record<string, number[]>; modifiers: number[]; color: string; total: number; quiet?: boolean }) => {
+    const onRoll = (heard: unknown) => {
+      // Off the wire unchecked: read as what a roll carries.
+      const data = heard as { userName: string; results: Record<string, number[]>; modifiers: number[]; color: string; total: number; quiet?: boolean };
       // A rest that rolled no dice is a line for the log, not a roll for the stream.
       if (data.quiet) return;
       // Delay matches the DiceTray rolling animation (5s) so the result isn't
@@ -129,7 +135,7 @@ export function StreamerOverlay({ socket, directorState, selectedLocation, battl
                 const hpCurrent = selectedLocation.hp_current ?? 0;
                 const hpMax = selectedLocation.hp_max ?? 0;
                 const injuries: Record<string, boolean> = (() => {
-                  try { return JSON.parse((selectedLocation as any).injuries || '{}'); } catch { return {}; }
+                  try { return JSON.parse((selectedLocation as Location & { injuries?: string }).injuries || '{}'); } catch { return {}; }
                 })();
                 const hasInjuries = Object.values(injuries).some(Boolean);
                 const shown = shownConditions(parseOnToken((selectedLocation as Location & { conditions?: string }).conditions), gameConditions);
@@ -143,7 +149,7 @@ export function StreamerOverlay({ socket, directorState, selectedLocation, battl
                       <div data-testid="overlay-conditions" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', justifyContent: 'center' }}>
                         {shown.map(({ condition: c }) => (
                           <span key={c.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--danger)', border: '1px solid var(--danger)', padding: '1px 5px', fontSize: '10px', letterSpacing: '1px' }}>
-                            <ConditionIcon icon={c.icon} size={11} />{c.short}
+                            <ConditionIcon icon={c.icon} drawn={c.drawn} size={11} />{c.short}
                           </span>
                         ))}
                       </div>

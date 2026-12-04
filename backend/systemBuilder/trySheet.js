@@ -1,0 +1,272 @@
+// TRY IT's sheet actions (8t1a; approved mockup docs/mockups/try-it-catch-up.html, 2026-12-02): what a player or the GM
+// does on SHEET.EXE (picks, LEVEL UP, wearing and attuning, FIRE and RELOAD, spending XP, IMPROVE BY USE's marks; and, 8t1b,
+// ROLL with its changes and luck under the character's conditions, and a gear line's DAMAGE or DICE), done
+// to a made-up character on a draft by the very actions the sockets run (sockets/choices.js), so TRY IT's sheet plays
+// as the table's does. Pure: nothing is read or written. The sheet comes in and goes back worked out as a save works it
+// out (runtime.js metaOf), on the draft as the game would hold it, its improvements as features (8L1). A roll comes back
+// as the dice tray hears one (diceRollBroadcast), for TRY IT's own tray.
+
+const crypto = require('crypto');
+const { metaOf } = require('./runtime');
+const { withImprovements } = require('./improvements');
+const { pickAction, rollLine } = require('./picking');
+const { levelAction, healthRollLine } = require('./levelUp');
+const { itemAction } = require('./items');
+const { spendAction } = require('./spendXp');
+const { improveAction } = require('./improveByUse');
+const { spendCount, reloadCount } = require('./gearCounts');
+const { valueOn } = require('./choices');
+const { maySpend } = require('./recovery');
+const { withThrow, boardOf } = require('../utils/diceThrow');
+const { fieldRoll, fieldHeard, gearHeard, luckSpent, costsPaid } = require('./sheetRoll');
+const { rollGear } = require('./gearRolls');
+const { markedByRoll } = require('./improveByUse');
+const { conditionsOf } = require('./conditions');
+const { onTokenWhole } = require('../tokens/conditions');
+const { itemsOf } = require('./items');
+const { typesOf, ownTypes } = require('./itemTypes');
+const { placeUploaded, addToInventory } = require('../shops/placement');
+const { validate: awardProblem, applyAward } = require('../sheets/awardXp');
+const { XP_KEY } = require('./levels');
+const { CONDITIONS_KEY, CONDITION_VALUES_KEY, resistancesOf } = require('./choices');
+const { handProblem, handIn, HAND_KEY } = require('./resistances');
+const { takenWords } = require('./damageTaken');
+const { workedThrough, underApply, hitBack, TRY_WAITING } = require('./tryHits');
+const { turnOn } = require('./tryTurn');
+const { dyingOn } = require('./tryDying');
+const { isToHit } = require('../tokens/attackAs');
+
+const cryptoRng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
+const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+/** The color of a roll in TRY IT's tray: the log's own, as a character with no token rolls in. */
+const TRY_COLOR = '#00ff00';
+/** Whose roll it is to the tray's grouping: nobody's at the table. */
+const TRY_ACCOUNT = 'try-it';
+/** What TRY IT's sheet may ask, each by the socket it stands in for. */
+const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying', 'strike', 'hitBack'];
+/** TRY IT's words for an item the draft doesn't have. */
+const NO_SUCH_ITEM = 'Not one of this draft\'s items';
+/** The most conditions read off a made-up character. */
+const MOST_CONDITIONS = 60;
+/** The socket's own words, while the GM hasn't opened spending recovery dice. */
+const CLOSED = 'The GM hasn\'t opened spending recovery dice';
+
+/** A roll on the sheet as the tray hears it: its line in the game's words, thrown. */
+const heard = (who, rolled, lineOf, board) => {
+  const line = lineOf(who, rolled);
+  // Dice of one size, or a reroll's of several (7d5c), as sockets/choices.js announceRoll sends them.
+  const results = rolled.results || { [rolled.sides]: rolled.rolls };
+  return withThrow({
+    userName: who, account: TRY_ACCOUNT, results, modifiers: [], color: TRY_COLOR, total: rolled.total, historyString: line, board: boardOf(board),
+  });
+};
+
+/**
+ * One of the draft's items onto the sheet's gear (8t2a), as a shop or GIVE.EXE lands it at the table (shops/placement.js): a
+ * line of its type with its own values in the type's columns, or a plain line where it has no type of the game's.
+ */
+const givenTo = (definition, sheet, item) => {
+  const type = ownTypes(definition) ? typesOf(definition).find((t) => t.id === item.type) : null;
+  const entry = { name: item.label || item.id, fields: isPlainObject(item.values) ? item.values : {} };
+  return { ...sheet, ...(type ? placeUploaded(null, `type:${type.id}`, entry, sheet, type.columns.map((c) => c.id)).patch : addToInventory(sheet, entry.name, '')) };
+};
+
+/** The character's conditions as the game runs them, from TRY IT's [{ id, value? }]: the draft's own, whole, each with its number. */
+const conditionsOn = (definition, list) => onTokenWhole(conditionsOf(definition),
+  (Array.isArray(list) ? list.slice(0, MOST_CONDITIONS) : []).filter(isPlainObject));
+
+/**
+ * The character's conditions onto its sheet (8t3a), as the table writes a token's (sheets/conditionsOnSheet.js): their ids,
+ * sorted, and each number, so what an APPLIED condition does to the sheet is worked out with the rest.
+ */
+const withConditionsOn = (sheet, on) => ({
+  ...sheet,
+  [CONDITIONS_KEY]: [...new Set(on.map((c) => c.id))].sort(),
+  [CONDITION_VALUES_KEY]: Object.fromEntries(on.filter((c) => Number.isInteger(c.value)).map((c) => [c.id, c.value]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
+});
+
+/**
+ * One action on a made-up character's sheet. `sheet` is its values; `action` is what its socket would get, with `act`
+ * naming which ('choices', 'level', 'item', 'count', 'spend', 'improve'; 'roll' { fieldId, rollId?, changes?, luck? } and
+ * 'gear' { line, column }; 'typed', the sheet as typed only worked out, and 'give' { item } or { every: true }, the draft's
+ * items onto the gear, 8t2a; 'xp' { amount }, THE GM'S HAND's GIVE XP, 8t3a; 'resistances' { rows }, the GM's by hand, and
+ * 'taken' { parts: [{ value, type? }] }, what a typed hit comes to, answered as `hit`, 8t3b; 'turn' { moment, token, effects? },
+ * TURNS' BEGIN, NEXT TURN or END OF ROUND on the character and its pretend token, answered as `turn`, 8t4a, its `dying` too;
+ * 'dying' { kind, dying, ... }, the character down (tryDying.js): its health just changed, DEATH SAVE or A TURN GOES BY,
+ * answered as `down`, 8t4b; 'strike' { target: { name, hand }, parts }, ATTACK IT's DAMAGE on the NPC to fight, worked out
+ * through the resistances it was given by hand, answered as `struck`, 8t5a; `apply`, THE TABLE's APPLY DAMAGE, AUTO taken off,
+ * CONFIRM kept waiting, OFF only said, the draft's own where not sent, 8t5b; 'hitBack' { attack }, IT HITS BACK, the NPC's typed
+ * attack at the character, answered as `back`, 8t5c). A ROLL or a gear line's roll also answers `made`
+ * ({ kind, total, parts? }: 'roll', a field's; 'hit', a gear line's one-d20 HIT, as the table takes a to-hit; 'damage' or 'dice'),
+ * for ATTACK IT to take as the map's attack takes its rolls; `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
+ * recovery dice; `conditions` the character's, [{ id, value? }], which its rolls are made under and, sent, are written onto
+ * its sheet as the table writes them (8t3a), unless `modifiers` is off: THE TABLE's CONDITION MODIFIERS (8t4c), as the table's
+ * APPLY CONDITION MODIFIERS '0' keeps every condition a reminder (sheets/conditionsOnSheet.js), its rolls still made under them.
+ * Answers { ok: true, sheet, rolls } (a count also
+ * { now, most }), { ok: false, ask } when a RELOAD has several lines to fill from, or { ok: false, error } in the words
+ * the table would say.
+ */
+const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, conditions, modifiers = true } = {}, { rng = cryptoRng, now = Date.now() } = {}) => {
+  if (!isPlainObject(action) || !ACTS.includes(action.act)) return { ok: false, error: 'Not something the sheet does' };
+  const definition = withImprovements(draft);
+  const { recompute } = metaOf(definition);
+  const on = conditionsOn(definition, conditions);
+  const data = Array.isArray(conditions) ? withConditionsOn({ ...(isPlainObject(sheet) ? sheet : {}) }, modifiers ? on : []) : { ...(isPlainObject(sheet) ? sheet : {}) };
+  recompute(data);
+  const who = (typeof data.name === 'string' && data.name.trim()) || 'Sample';
+  const rolls = [];
+  /** A typed hit worked out ('taken'): what it would take, and the words for the log. */
+  let hit = null;
+  /** A turn gone by ('turn'): the token and conditions it leaves, and the log's lines. */
+  let turned = null;
+  /** The character down ('dying'): its state after, the log's line, and HP a natural gives back. */
+  let down = null;
+  /** A roll made, for ATTACK IT (8t5a): what kind, its total, a DAMAGE's parts. */
+  let madeRoll = null;
+  /** ATTACK IT's DAMAGE on the NPC ('strike'): what it takes and the log's words. */
+  let struck = null;
+  /** IT HITS BACK ('hitBack'): whether it hit, and what it takes, under APPLY DAMAGE. */
+  let back = null;
+  let done;
+  if (action.act === 'choices') {
+    if (action.kind === 'recovery' && !maySpend(definition, { gm, open: recoveryOpen })) return { ok: false, error: CLOSED };
+    done = pickAction(definition, data, action, { gm, rng });
+    if (done.ok && done.rolled) rolls.push(heard(who, done.rolled, rollLine, String(done.rolled.list.one || done.rolled.list.id).toUpperCase()));
+  } else if (action.act === 'level') {
+    done = levelAction(definition, data, action, { gm, rng });
+    if (done.ok && done.rolled) rolls.push(heard(who, done.rolled, healthRollLine, 'HEALTH'));
+  } else if (action.act === 'item') {
+    done = itemAction(definition, data, action, { gm, readValue: (text) => valueOn(definition, data, text) });
+  } else if (action.act === 'count') {
+    const from = Number.isInteger(action.from) ? action.from : undefined;
+    if (action.kind === 'spend') done = spendCount(definition, data, action.line, action.column);
+    else if (action.kind === 'reload') done = reloadCount(definition, data, action.line, action.column, from);
+    else return { ok: false, error: 'Not something the sheet does' };
+    if (done.ask) return { ok: false, ask: done.ask };
+  } else if (action.act === 'roll') {
+    const rolled = fieldRoll(definition, data, {
+      fieldId: action.fieldId, rollId: action.rollId, changes: action.changes, luck: action.luck,
+      conditions: on, rng, who,
+    });
+    if (!rolled.ok) return { ok: false, error: rolled.error };
+    const { made } = rolled;
+    const heardRoll = fieldHeard(made);
+    rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...heardRoll }, made.own));
+    madeRoll = { kind: 'roll', total: heardRoll.total };
+    // What the roll leaves on the sheet, as the socket writes it after: the luck spent, IMPROVE BY USE's mark, what a change cost.
+    let after = rolled.luck ? luckSpent(definition, data, rolled.luck) : data;
+    after = markedByRoll(definition, after, action.fieldId, made.result.success) || after;
+    done = { ok: true, data: { ...after, ...costsPaid(after, made.spends) } };
+  } else if (action.act === 'gear') {
+    const made = rollGear(definition, data, action.line, action.column, { rng, who });
+    if (!made.ok) return { ok: false, error: made.error };
+    rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...gearHeard(made) }));
+    madeRoll = {
+      kind: isToHit(made) ? 'hit' : made.kind, total: made.value, what: made.line,
+      ...(made.kind === 'damage' ? { parts: Array.isArray(made.parts) && made.parts.length ? made.parts.map(({ value, type }) => ({ value, ...(type ? { type } : {}) })) : [{ value: made.value }] } : {}),
+    };
+    done = { ok: true, data };
+  } else if (action.act === 'give') {
+    // THE GM'S HAND's GIVE AN ITEM, or ADD EVERY ITEM (8t2a): one of each, each onto the gear as the last left it.
+    const items = itemsOf(definition);
+    const given = action.every === true ? items : items.filter((i) => i.id === action.item);
+    if (!given.length) return { ok: false, error: NO_SUCH_ITEM };
+    done = { ok: true, data: given.reduce((s, item) => givenTo(definition, s, item), data) };
+  } else if (action.act === 'resistances') {
+    // THE GM'S HAND's resistances by hand (8t3b): the whole list, as the HEALTH window's route keeps the GM's, checked as it checks
+    // them; none, and the list goes.
+    const problem = handProblem(definition, action.rows);
+    if (problem) return { ok: false, error: problem };
+    const rows = handIn(action.rows).map(({ kind, type }) => ({ kind, type }));
+    const rest = { ...data };
+    delete rest[HAND_KEY];
+    done = { ok: true, data: rows.length ? { ...rest, [HAND_KEY]: rows } : rest };
+  } else if (action.act === 'taken') {
+    // A typed hit (8t3b): what each part comes to through the character's resistances from every source (features, items,
+    // its conditions, by hand), as the table works one out (tokens/hitOnTarget.js), and the log's words; the sheet unchanged,
+    // the health it takes TRY IT's to change.
+    const taken = workedThrough(definition, action.parts, resistancesOf(definition, data, on.map((c) => c.id)));
+    hit = { rolled: taken.rolled, taken: taken.taken, words: takenWords(who, taken) };
+    done = { ok: true, data };
+  } else if (action.act === 'strike') {
+    // ATTACK IT's DAMAGE (8t5a): worked out on the NPC to fight through the resistances it was given by hand, as the table works
+    // a hit out on an NPC's token (tokens/hitOnTarget.js); what it takes TRY IT's to take off.
+    const target = isPlainObject(action.target) ? action.target : {};
+    const problem = handProblem(definition, target.hand);
+    if (problem) return { ok: false, error: problem };
+    const rows = handIn(target.hand).map(({ kind, type }) => ({ kind, type }));
+    const taken = workedThrough(definition, action.parts, resistancesOf(definition, rows.length ? { [HAND_KEY]: rows } : {}, []));
+    const name = typeof target.name === 'string' && target.name.trim() ? target.name.trim().slice(0, 60) : 'THE NPC';
+    // APPLY DAMAGE (8t5b): THE TABLE's, as the table's setting overrides the draft's; said as the table says each (tryHits.js).
+    const { apply, words } = underApply(definition, name, taken, action.apply);
+    struck = { rolled: taken.rolled, taken: taken.taken, apply, words };
+    done = { ok: true, data };
+  } else if (action.act === 'hitBack') {
+    // IT HITS BACK (8t5c): the NPC's typed attack at the character (tryHits.js), its rolls to the tray; the health it takes,
+    // under APPLY DAMAGE, TRY IT's to change, as HEALTH's DAMAGE would.
+    const made = hitBack(definition, data, { attack: action.attack, on, who: who.toUpperCase(), rng });
+    if (!made.ok) return { ok: false, error: made.error };
+    const attacker = isPlainObject(action.attack) && typeof action.attack.name === 'string' && action.attack.name.trim() ? action.attack.name.trim().slice(0, 60) : 'The NPC';
+    for (const r of made.rolls) {
+      const results = {};
+      for (const d of r.dice) results[d.sides] = [...(results[d.sides] || []), ...d.rolls];
+      rolls.push(withThrow({ userName: attacker, account: TRY_ACCOUNT, results, modifiers: [], color: TRY_COLOR, total: r.value, historyString: r.line }));
+    }
+    back = made.hit ? { hit: true, taken: made.taken, rolled: made.rolled, apply: made.apply, words: made.words } : { hit: false };
+    done = { ok: true, data };
+  } else if (action.act === 'turn') {
+    // TURNS (8t4a): what the tracker's turn does to a token, done to the character's (tryTurn.js); its rolls to the tray, the
+    // conditions it leaves written onto the sheet as the table writes a token's.
+    const made = turnOn(definition, data, {
+      list: conditions, token: action.token, moment: action.moment, who: who.toUpperCase(), effects: action.effects !== false, gm, dying: action.dying, rng,
+    });
+    if (!made.ok) return { ok: false, error: made.error };
+    for (const r of made.rolled) {
+      const results = {};
+      for (const d of r.dice) results[d.sides] = [...(results[d.sides] || []), ...d.rolls];
+      rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, results, modifiers: [], color: TRY_COLOR, total: r.value, historyString: r.line, board: boardOf(r.board) }));
+    }
+    turned = { token: made.token, conditions: made.list, dying: made.dying, lines: made.lines };
+    done = { ok: true, data: withConditionsOn(data, modifiers ? conditionsOn(definition, made.list) : []) };
+  } else if (action.act === 'dying') {
+    // The character down (8t4b): what the DYING box asks, as the table's dyingTable.js does it to a player's token; a death
+    // save's roll to the tray.
+    const made = dyingOn(definition, data, {
+      kind: action.kind, dying: action.dying, token: action.token, sheet: action.sheet, hurt: action.hurt, inFight: action.inFight === true, gm, on, who: who.toUpperCase(), rng,
+    });
+    if (!made.ok) return { ok: false, error: made.error };
+    if (made.roll) {
+      const results = {};
+      for (const d of made.roll.dice) results[d.sides] = [...(results[d.sides] || []), ...d.rolls];
+      rolls.push(withThrow({ userName: gm ? 'GM' : who, account: TRY_ACCOUNT, results, modifiers: [], color: TRY_COLOR, total: made.roll.value, historyString: made.roll.line }));
+    }
+    down = { dying: made.dying, line: made.line || null, heal: made.heal || 0 };
+    done = { ok: true, data };
+  } else if (action.act === 'xp') {
+    // THE GM'S HAND's GIVE XP (8t3a): as AWARD_EXPERIENCE gives it, never below none, refused as it refuses.
+    const problem = awardProblem({ system: '', definition, usernames: ['try'], amount: action.amount });
+    if (problem) return { ok: false, error: problem };
+    done = { ok: true, data: { ...data, [XP_KEY]: applyAward(data[XP_KEY], action.amount).to } };
+  } else if (action.act === 'typed') {
+    // What was typed, worked out as a save works it out (8t2a): nothing else done.
+    done = { ok: true, data };
+  } else if (action.act === 'spend') {
+    done = spendAction(definition, data, action, { gm, now });
+  } else {
+    done = improveAction(definition, data, action);
+  }
+  if (!done.ok) return { ok: false, error: done.error };
+  recompute(done.data);
+  return {
+    ok: true, sheet: done.data, rolls,
+    ...(action.act === 'count' ? { now: done.now, most: done.most } : {}),
+    ...(hit ? { hit } : {}),
+    ...(turned ? { turn: turned } : {}),
+    ...(down ? { down } : {}),
+    ...(madeRoll ? { made: madeRoll } : {}),
+    ...(struck ? { struck } : {}),
+    ...(back ? { back } : {}),
+  };
+};
+
+module.exports = { trySheet, ACTS, TRY_COLOR, NO_SUCH_ITEM, TRY_WAITING };

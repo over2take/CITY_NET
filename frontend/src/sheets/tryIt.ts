@@ -110,6 +110,9 @@ export const asLocation = (token: PretendToken) => ({ id: -1, hp_current: token.
  * A pretend token's maximum set as the game's set_max does it (routes/locations.js): a token at 0
  * fills to the new maximum, and current never stays above it.
  */
+/** The pretend token's temporary health set (8t3c), as the health route sets a token's: a whole number, none below 0. */
+export const withTemp = (token: PretendToken, temp: number): PretendToken => ({ ...token, temp: Math.max(0, Math.floor(Number(temp) || 0)) });
+
 export const withMax = (token: PretendToken, max: number): PretendToken => {
   const m = Math.max(0, Math.round(Number.isFinite(max) ? max : 0));
   return { ...token, max: m, current: token.current === 0 ? m : Math.min(token.current, m) };

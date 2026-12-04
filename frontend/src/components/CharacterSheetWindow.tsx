@@ -1,16 +1,12 @@
-import React, { useState, useCallback } from 'react';
-import { useChoicesRefused } from '../hooks/useChoicesRefused';
-import { useRecoveryOpen } from '../hooks/useRecoveryOpen';
-import ReactDOM from 'react-dom';
+import React, { useCallback } from 'react';
 import { DraggableWindow } from './DraggableWindow';
 import { SheetRenderer } from './SheetRenderer';
-import { ImportSheetDialog } from './ImportSheetDialog';
+import { SheetImportButton } from './SheetImportButton';
 import { usePlayerSheet, uploadSheetPortrait } from '../hooks/usePlayerSheet';
 import { VehicleBadgeButton } from './VehicleBadgeButton';
 import type { SheetLinkSource } from '../sheets';
-import { canImport } from '../sheets/importable';
-import { flowState, withCreationLocks } from '../sheets/newCharacterFlow';
-import { themeRoot } from '../utils/themeRoot';
+import { withCreationLocks } from '../sheets/newCharacterFlow';
+import { SheetCreatingLine } from './SheetCreatingLine';
 
 // The player's own character sheet (in-game floating window). Identity is
 // the socket's registered user - the server only ever returns / edits the
@@ -41,13 +37,8 @@ interface CharacterSheetWindowProps {
 }
 
 export function CharacterSheetWindow({ pos, setPos, onClose, socket, userName, playerToken, adminToken, onOpenLink, onRolled, onOpenVehicles, currentTheme, onContinueCreating, onOpenLevelUp }: CharacterSheetWindowProps) {
-  const [isImportOpen, setIsImportOpen] = useState(false);
-  const [importPos, setImportPos] = useState({ x: pos.x + 60, y: pos.y + 60 });
-  const { sheet, template, handleFieldChange, handleFieldsChange, allowFumbleShield, xpRate, encumbranceEnforced, hiddenTabs, actions } =
-    usePlayerSheet(socket, userName, { onRolled });
-  // Why the server last said no to a pick, a level or a use (7a3b1), under the CHOICES block.
-  const refused = useChoicesRefused(socket);
-  const recoveryOpen = useRecoveryOpen(socket);
+  // Every play prop comes from the shared hook, as the standalone tab's do (8s1a): spread whole, never picked.
+  const { sheet, template, handleFieldChange, handleFieldsChange, sheetProps } = usePlayerSheet(socket, userName, { onRolled, authToken: adminToken || playerToken });
 
   const handlePortraitUpload = useCallback(
     (file: File) => uploadSheetPortrait(adminToken || playerToken, file),
@@ -72,15 +63,8 @@ export function CharacterSheetWindow({ pos, setPos, onClose, socket, userName, p
             onDisembark={(occupant) => socket?.emit('seatOut', { occupant })}
             compact
           />
-          {/* A built-in game with an importer, or a custom system with SHEET IMPORT on (4h2c). */}
-          {canImport(sheet?.system) && <button
-            title="Import from PDF / JSON / text"
-            className="win95-close-btn"
-            style={{ fontSize: '9px', width: 'auto', padding: '0 5px' }}
-            onClick={() => setIsImportOpen(true)}
-          >
-            IMPORT
-          </button>}
+          {/* A built-in game with an importer, or a custom system with SHEET IMPORT on (4h2c); the tab's too (8s1b). */}
+          <SheetImportButton socket={socket} system={sheet?.system} data={sheet?.data} at={{ x: pos.x + 60, y: pos.y + 60 }} />
           {template && (
             <span style={{ border: '1px solid currentColor', padding: '0 6px', fontSize: '0.6rem', letterSpacing: '1px' }}>
               {template.name.toUpperCase()}
@@ -115,12 +99,7 @@ export function CharacterSheetWindow({ pos, setPos, onClose, socket, userName, p
       }}
       contentStyle={{ flex: 1, minHeight: 0, maxHeight: 'none', display: 'flex', flexDirection: 'column', padding: '4px 10px 0' }}
     >
-      {onContinueCreating && flowState(template, sheet?.data) !== 'none' && (
-        <button type="button" onClick={onContinueCreating}
-          style={{ background: 'none', border: '1px solid var(--warning)', color: 'var(--warning)', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.65rem', letterSpacing: '1px', padding: '3px 8px', margin: '4px 0', flexShrink: 0 }}>
-          CREATING · CONTINUE
-        </button>
-      )}
+      <SheetCreatingLine template={template} data={sheet?.data} onContinue={onContinueCreating} />
       {sheet && template ? (
         <SheetRenderer
           template={withCreationLocks(template, sheet.data)}
@@ -132,47 +111,13 @@ export function CharacterSheetWindow({ pos, setPos, onClose, socket, userName, p
           onSectionAction={(id) => { if (id === 'vehicles') onOpenVehicles?.(); }}
           onPortraitUpload={(adminToken || playerToken) ? handlePortraitUpload : undefined}
           onOpenLink={onOpenLink}
-          onRoll={actions.onRoll}
-          onDeathSave={actions.onDeathSave}
-          onStabilize={actions.onStabilize}
-          onCastSpell={actions.onCastSpell}
-          onRollAbility={actions.onRollAbility}
           onLevelUp={onOpenLevelUp}
-          onResistDrain={actions.onResistDrain}
-          allowFumbleShield={allowFumbleShield}
-          xpRate={xpRate}
-          encumbranceEnforced={encumbranceEnforced}
-          hiddenTabs={hiddenTabs}
-          onChoices={(action) => socket?.emit('choicesAction', action)}
-          choicesRefused={refused}
-          onLevel={(action) => socket?.emit('levelAction', action)}
-          onItem={(action) => socket?.emit('itemAction', action)}
-          onSpend={(action) => socket?.emit('spendAction', action)}
-          onImprove={(action) => socket?.emit('improveAction', action)}
-          onRecoverySpend={(pool, count) => socket?.emit('recoverySpend', { pool, count })}
-          onRestTake={(rest) => socket?.emit('restTake', { rest })}
-          recoveryOpen={recoveryOpen}
+          {...sheetProps}
         />
       ) : (
         <div style={{ fontSize: '0.7rem', opacity: 0.6, padding: '10px' }}>ACCESSING RECORD...</div>
       )}
     </DraggableWindow>
-    {isImportOpen && ReactDOM.createPortal(
-      <ImportSheetDialog
-        gameSystem={sheet?.system}
-        currentData={sheet?.data}
-        pos={importPos}
-        setPos={setImportPos}
-        onClose={() => setIsImportOpen(false)}
-        onApply={(fields, opts) => {
-          socket?.emit('importSheetFields', {
-            fields, replace: opts?.replace, cyberware: opts?.cyberware, picks: opts?.picks,
-          });
-        }}
-      />,
-      // Inside the theme, so IMPORT.EXE takes the theme's colors rather than Classic's.
-      themeRoot(),
-    )}
     </>
   );
 }

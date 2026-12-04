@@ -17,7 +17,8 @@
 // A levelled list's options take their die too (R1a: d10, or 10), and a list with a table to roll
 // on, each option's roll (7a5b: 4, or a range, 4-5). Only words, levels, requirements, dice, table
 // rolls and uses come from a file, with what an option gives (7c4e: gives, as Rope, 3x Rations, and money,
-// as Gold: 3d6 * 10; Honor: 5, or bare in a system with the app's single money): modifiers, rolls, roll changes, the
+// as Gold: 3d6 * 10; Honor: 5, or bare in a system with the app's single money), and a class's levels for each improvement
+// made ON EACH CLASS on LEVELS (8L2b: Ability Score Improvement: 4 8 12; Talent: every 2 from 2): modifiers, rolls, roll changes, the
 // list a feature opens and an INCREASE (7d6a) stay as the builder has them. A row with a mistake is skipped and said, by its
 // line, and the rest goes in (the user asked for the GM to be warned of each, 2026-10-28).
 //
@@ -33,12 +34,13 @@ const { tablesOf } = require('./derived');
 const { partOn } = require('./parts');
 const { checkItems, parseItems, giftMoneyText, giftMoneyFrom, kitWords } = require('./creation');
 const { splitRow, delimiterOf, stripBom } = require('../shops/catalogueParse');
+const { classImprovementsOf, improvementsText, improvementsFrom } = require('./improvements');
 
 /** The most a file may be, in bytes: a few hundred options and features with room to spare. */
 const MAX_BYTES = 200_000;
 /** The columns each part reads; the first ones named are required. */
 const COLUMNS = {
-  options: { required: ['name'], read: ['name', 'description', 'requires', 'die', 'roll', 'gives', 'money'] },
+  options: { required: ['name'], read: ['name', 'description', 'requires', 'die', 'roll', 'gives', 'money', 'improvements'] },
   features: { required: ['option', 'feature'], read: ['option', 'feature', 'level', 'words', 'uses', 'refill'] },
 };
 /** What a cell says to clear its part. */
@@ -96,7 +98,7 @@ const formulaProblem = (text, known, isTable) => {
  * The rows of a file by part, each with its line and its cells by column; the problems with whole
  * parts (a missing column, a part this doesn't read) as skipped lines; and notes about columns.
  */
-const rowsOf = (text, levelled, many, ownLevels = levelled, rolled = false, banked = true) => {
+const rowsOf = (text, levelled, many, ownLevels = levelled, rolled = false, banked = true, improving = false) => {
   const delimiter = delimiterOf(text);
   const rows = { options: [], features: [] };
   const skipped = [];
@@ -133,6 +135,7 @@ const rowsOf = (text, levelled, many, ownLevels = levelled, rolled = false, bank
       if (part === 'options' && named.includes('die') && !ownLevels) notes.push({ line, message: `${many} isn't levelled, so the die column is ignored` });
       if (part === 'options' && named.includes('roll') && !rolled) notes.push({ line, message: `${many} has no table to roll on, so the roll column is ignored` });
       if (part === 'options' && named.includes('money') && !banked) notes.push({ line, message: 'This system has the BANK part off, so the money column is ignored' });
+      if (part === 'options' && named.includes('improvements') && !improving) notes.push({ line, message: ownLevels ? 'This system has no improvement ON EACH CLASS, made on LEVELS, so the improvements column is ignored' : `${many} isn't levelled, so the improvements column is ignored` });
       return;
     }
     const cols = columns;
@@ -165,7 +168,9 @@ const readChoicesFile = (definition, listId, input) => {
   // A roll only where the list has a table to roll on (7a5b).
   const table = tableOf(next);
   const banked = partOn(definition, 'bank');
-  const { rows, skipped, notes } = rowsOf(stripBom(input), levelled, many, ownLevels, !!table, banked);
+  // Improvements (8L2b): a class's levels for each made ON EACH CLASS on LEVELS.
+  const improving = ownLevels && classImprovementsOf(definition).length > 0;
+  const { rows, skipped, notes } = rowsOf(stripBom(input), levelled, many, ownLevels, !!table, banked, improving);
   const added = { options: [], features: [] };
   const changed = { options: [], features: [] };
   let unchanged = 0;
@@ -224,6 +229,10 @@ const readChoicesFile = (definition, listId, input) => {
     const moneyCell = banked ? row.get('money') : '';
     const readMoney = moneyCell && !clearing(moneyCell) ? giftMoneyFrom(definition, moneyCell) : null;
     if (readMoney && readMoney.error) { skip(row.line, `${name}: money: ${readMoney.error}`); continue; }
+    // Where this class gives each improvement (8L2b); '-' takes them all away.
+    const improvementsCell = improving ? row.get('improvements') : '';
+    const readImprovements = improvementsCell && !clearing(improvementsCell) ? improvementsFrom(definition, improvementsCell) : null;
+    if (readImprovements && readImprovements.error) { skip(row.line, `${name}: improvements: ${readImprovements.error}`); continue; }
     if (name.length > LIMITS.label) { skip(row.line, `${name.slice(0, 20)}…: a name is ${LIMITS.label} characters at most`); continue; }
     if (description.length > LIMITS.description) { skip(row.line, `${name}: the description is longer than ${LIMITS.description} characters`); continue; }
     if (requires && !clearing(requires)) {
@@ -240,6 +249,7 @@ const readChoicesFile = (definition, listId, input) => {
       if (requires && !clearing(requires)) made.requires = requires;
       if (die !== null) made.die = die;
       if (roll !== null) made.roll = roll;
+      if (readImprovements && Object.keys(readImprovements.placed).length) made.improvements = readImprovements.placed;
       if ((items && items.length) || (readMoney && Object.keys(readMoney.money).length)) {
         made.gives = { ...(items && items.length ? { items } : {}), ...(readMoney && Object.keys(readMoney.money).length ? { money: readMoney.money } : {}) };
       }
@@ -287,6 +297,14 @@ const readChoicesFile = (definition, listId, input) => {
       if (from !== to) {
         parts.push({ part: 'money', from, to });
         if (to) gives.money = readMoney.money; else delete gives.money;
+      }
+    }
+    if (improvementsCell) {
+      const from = improvementsText(definition, option.improvements);
+      const to = clearing(improvementsCell) ? '' : improvementsText(definition, readImprovements.placed);
+      if (from !== to) {
+        parts.push({ part: 'improvements', from, to });
+        if (to) option.improvements = readImprovements.placed; else delete option.improvements;
       }
     }
     if (parts.some((p) => p.part === 'gives' || p.part === 'money')) {
@@ -381,7 +399,7 @@ const readChoicesFile = (definition, listId, input) => {
     if (levelled && parts.some((p) => p.part === 'level')) option.features.sort((a, b) => atOf(a) - atOf(b));
     if (parts.length) changed.features.push({ line: row.line, option: option.label, feature: feature.label, parts });
     else unchanged += 1;
-    const keeps = [['modifiers', 'its modifiers'], ['rolls', 'the rolls it gives'], ['changes', 'the roll changes it allows'], ['choice', 'the list it opens']]
+    const keeps = [['modifiers', 'its modifiers'], ['rolls', 'the rolls it gives'], ['changes', 'the roll changes it allows'], ['choice', 'the list it opens'], ['resistances', 'its resistances']]
       .filter(([k]) => (Array.isArray(feature[k]) ? feature[k].length : feature[k] !== undefined)).map(([, words2]) => words2);
     if (keeps.length) notes.push({ line: row.line, message: `${option.label} · ${feature.label} keeps ${keeps.join(', ')}, set in the builder` });
   }
@@ -392,4 +410,5 @@ const readChoicesFile = (definition, listId, input) => {
   return { ok: true, list: next, added, changed, same: unchanged, skipped, notes, changes };
 };
 
-module.exports = { readChoicesFile, MAX_BYTES };
+// The helpers ITEMS' import (itemsImport.js, 8aL3a) reads its file with too.
+module.exports = { readChoicesFile, MAX_BYTES, CLEAR, idFrom, same, sameWords, refillsOf, formulaProblem };

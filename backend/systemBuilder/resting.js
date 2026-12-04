@@ -15,12 +15,15 @@
 const { restsOf, reachOf, amountNames, SECTION } = require('./rests');
 const { usesOf, USES_KEY, effectiveData } = require('./choices');
 const { conditionsOf } = require('./conditions');
+const { lowerNumbers } = require('../tokens/conditions');
 const { applyHealthAction } = require('./health');
 const { effectiveSheet, fieldsOf } = require('./sheet');
 const { ownWords } = require('./terms');
 const { rollAmount } = require('./tierRolls');
 const { givenBack, restingOf, RECOVERY_KEY, ALL_POOL } = require('./recovery');
 const { improveAt, MARKS_KEY } = require('./improveByUse');
+const { refillCounts } = require('./gearCounts');
+const { luckRuleOf, luckOf, refilledAt, LUCK_KEY } = require('./luck');
 
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -208,6 +211,12 @@ const restOn = ({ definition, restId, sheet = {}, token = null, conditions = [],
     }
     setField(USES_KEY, spent);
   }
+  // A gear line's COUNT whose column this rest refills, or one it counts as (8a4a): full again ("Pistol AMMO 2 → 6").
+  const counts = refillCounts(definition, data, ends);
+  if (counts.inventory !== null) {
+    for (const c of counts.refilled) note(`count:${c.index}:${c.column}`, `${c.line} ${c.label}`, c.from, c.to);
+    setField('inventory', counts.inventory);
+  }
   // Recovery dice it gives back, or one it counts as gives back (R2a): each pool as left after.
   const back = givenBack(definition, data, ends);
   if (back) {
@@ -227,9 +236,19 @@ const restOn = ({ definition, restId, sheet = {}, token = null, conditions = [],
     if (improved.patch[MARKS_KEY]) setField(MARKS_KEY, improved.patch[MARKS_KEY]);
     rolls.push(...improved.rolls);
   }
-  const wearsOff = new Set(conditionsOf(definition).filter((c) => c.ends === 'rest' && c.at.some((a) => ends.has(a))).map((c) => c.id));
-  const kept = list(conditions).filter((c) => !wearsOff.has(c.id));
-  const gone = list(conditions).filter((c) => wearsOff.has(c.id)).map((c) => c.id);
+  // LUCK (8c5a): back to the most at a rest REFILLED BY names, by letting go of what was kept.
+  const luckRule = luckRuleOf(definition);
+  if (refilledAt(luckRule, ends)) {
+    const now = luckOf(definition, luckRule, data);
+    if (now.current < now.most) { note('luck', luckRule.name, now.current, now.most); setField(LUCK_KEY, null); }
+  }
+  const offered = conditionsOf(definition);
+  const wearsOff = new Set(offered.filter((c) => c.ends === 'rest' && c.at.some((a) => ends.has(a))).map((c) => c.id));
+  // A number LOWERED BY this rest, or one it counts as (8d1b2), once: "Exhaustion 3 → 2", and off at 0 as one that wore off.
+  const lowered = lowerNumbers(list(conditions).filter((c) => !wearsOff.has(c.id)), offered, (n) => (n.rest && n.rest.at.some((a) => ends.has(a)) ? n.rest.by : 0));
+  for (const m of lowered.moved) if (m.to > 0) note(`condition:${m.id}`, m.name, m.from, m.to);
+  const kept = lowered.list;
+  const gone = [...list(conditions).filter((c) => wearsOff.has(c.id)).map((c) => c.id), ...lowered.moved.filter((m) => m.to === 0).map((m) => m.id)];
 
   return {
     ok: true,

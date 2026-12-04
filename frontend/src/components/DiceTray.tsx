@@ -16,6 +16,11 @@ import { useTrayMotion } from '../hooks/useTrayMotion';
 import { showOf, sayOf, emptyField, putShow, putNoise, decodedAt, COLS, WIDTH, HEIGHT, SETTLE_MS, HOLD_MS, type BoardRoll } from '../utils/trayBoard';
 import { makeWaiting } from '../utils/trayWaiting';
 import { totalIn } from '../sheets/rollTotal';
+import { SendTo } from './SendTo';
+import { WaitingApply } from './WaitingApply';
+import { useWaitingLines } from '../hooks/useWaitingLines';
+import { rollIdOf, rollIdsOf } from '../sheets/waitingLines';
+import { sendOf, withSendNews, type RollSend, type SendTarget } from '../sheets/sendTo';
 
 // ─── CharacterBoard ──────────────────────────────────────────────────────────
 
@@ -209,7 +214,7 @@ export function DiceScene({ latestRoll, landed = false }: DiceSceneProps) {
       for (const o of owned) o.dispose();
       for (const t of textures.values()) t.dispose();
     };
-  }, [latestRoll, scene, theme.background, theme.danger]);
+  }, [latestRoll, scene, theme]);
 
   useFrame(() => {
     const p = playing.current;
@@ -245,11 +250,19 @@ interface RollBroadcast {
   quiet?: boolean;
 }
 
+/** What the tray needs of a socket: to ask, with an answer or none, and to hear. The table's, or TRY IT's pretend one (8t2b). */
+// What it hears comes off the wire unchecked: each handler reads it as what that event carries.
+type TraySocket = {
+  emit(event: string, payload?: unknown, ack?: (answer: never) => void): void;
+  on(event: string, fn: (...args: unknown[]) => void): void;
+  off(event: string, fn: (...args: unknown[]) => void): void;
+} | null | undefined;
+
 interface DiceTrayWindowProps {
   pos: { x: number; y: number };
   setPos: (pos: { x: number; y: number }) => void;
   onClose: () => void;
-  socketRef: React.MutableRefObject<any>;
+  socketRef: { current: TraySocket };
   /** Whoever is signed in, GM or player: their ROLL or LANDED is kept on their account (6c4b3b). */
   authToken?: string | null;
   /** The tray's bell (6c4g), between ANIMATION and the history button: whether others' rolls flash it while shut. */
@@ -262,22 +275,35 @@ interface DiceTrayWindowProps {
    * thrown as the tray opens. It is in the history the tray asks for already, so never added again.
    */
   openingRoll?: unknown;
+  /**
+   * SEND TO's picker (8b7b): the tokens on the map and floor the GM is looking at, a running fight's first (sheets/sendTo.ts
+   * sendTargets). Only the GM's tray is told a line may be sent.
+   */
+  sendTargets?: SendTarget[];
+  /**
+   * Fixed in its page (8t2b, the user: "glue the tray somewhere on the page, just for this page"): TRY IT's, under its
+   * sheet, the same tray in a plain frame instead of a window to drag or close, its history under the floor.
+   */
+  docked?: boolean;
 }
 
 /** A roll line with its final total in bold, to catch the eye (sheets/rollTotal.ts). */
 function BoldTotal({ line }: { line: string }) {
   const split = totalIn(line);
   if (!split) return <>{line}</>;
-  return <>{split.before}<strong data-testid="roll-total" style={{ fontWeight: 800 }}>{split.total}</strong>{split.after}</>;
+  // What a hit took (8b5c), larger too: the number the table acts on.
+  return <>{split.before}<strong data-testid="roll-total" style={{ fontWeight: 800, ...(split.hit ? { fontSize: '1.3em' } : {}) }}>{split.total}</strong>{split.after}</>;
 }
 
-export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bell, onToggleBell, openHistory = false, openingRoll = null }: DiceTrayWindowProps) {
+export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bell, onToggleBell, openHistory = false, openingRoll = null, sendTargets = [], docked = false }: DiceTrayWindowProps) {
   const theme = useContext(ThemeContext);
   const [motion, setMotion] = useTrayMotion(authToken);
   // Read when a roll arrives, inside the socket handlers set up once.
   const motionNow = useRef(motion);
   useEffect(() => { motionNow.current = motion; }, [motion]);
   const [history, setHistory] = useState<DiceRoll[]>([]);
+  // The lines a hit waits under that this person may APPLY or DISMISS from here (8w1).
+  const lines = useWaitingLines(socketRef, rollIdsOf(history));
   const [isHistoryOpen, setIsHistoryOpen] = useState(openHistory);
   const [latestRoll, setLatestRoll] = useState<TrayRoll | null>(null);
   /** The rolls on the board once landed, a group's together, and when they came down. */
@@ -288,23 +314,37 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
   // No queue (6c4c): a new roll cuts straight in, and the one it cut short goes into the record at
   // once. Rolls the server puts in one group (one person's within a moment, as an attack's to-hit
   // and damage) land in one throw together. Dice-less rolls (shock damage) show briefly.
-  // `inHistory`: the rolls are in the history the tray asked for already (the roll that opened it).
-  const playing = useRef<{ group?: string; rolls: RollBroadcast[]; told: boolean; inHistory?: boolean } | null>(null);
+  const playing = useRef<{ group?: string; rolls: RollBroadcast[]; told: boolean } | null>(null);
+  // The rolls in a history the tray asked for already, never recorded again as they land: the roll that opened it, and
+  // any that history holds (the user found a gear roll twice in it, 2026-11-25: a tray opened by a click, ROLL on a sheet,
+  // asks for it in the moment the roll is made, so the roll may come first and be in it too; in development it asks
+  // twice). Roll by roll, as one throw may hold one kept and one after it.
+  const inHistory = useRef(new WeakSet<RollBroadcast>());
+  /** The rolls heard and not yet told in the record, for a history to say it holds. */
+  const unlanded = useRef(new Set<RollBroadcast>());
   const rollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const opener = useRef(openingRoll as RollBroadcast | null);
+  /** The line whose SEND TO picker is open (8b7b), by its kept roll: one at a time. */
+  const [sendOpen, setSendOpen] = useState<number | null>(null);
 
   useEffect(() => {
     if (!socketRef.current) return;
     socketRef.current.emit('requestDiceHistory');
 
     /** Rolls into the record, in the order they came. */
+    /** A throw told: its rolls into the record, but those a history holds already. */
+    const tell = (rolls: RollBroadcast[]) => {
+      // Told: no history to look for it in any more, nor kept here for the rest of the session.
+      for (const r of rolls) unlanded.current.delete(r);
+      record(rolls.filter((r) => !inHistory.current.has(r)));
+    };
     const record = (rolls: RollBroadcast[]) => setHistory(prev => {
       setTimeout(() => { if (historyContainerRef.current) historyContainerRef.current.scrollTop = historyContainerRef.current.scrollHeight; }, 50);
       return [...prev, ...(rolls as unknown as DiceRoll[])];
     });
 
     /** Throw a group's dice, all its rolls' together, from its first roll's seed; tell its result as they stop. */
-    const play = (group: { rolls: RollBroadcast[]; told: boolean; inHistory?: boolean }) => {
+    const play = (group: { rolls: RollBroadcast[]; told: boolean }) => {
       if (rollTimer.current) clearTimeout(rollTimer.current);
       const first = group.rolls[0];
       const last = group.rolls[group.rolls.length - 1];
@@ -322,13 +362,15 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
         if (group.rolls.some((r) => r.criticalGlitch)) setGlitchState('critical');
         else if (group.rolls.some((r) => r.glitch)) setGlitchState('glitch');
         group.told = true;
-        if (!group.inHistory) record(group.rolls);
+        tell(group.rolls);
       }, thrown && motionNow.current === 'roll' ? revealAfter(thrown) : 800);
     };
 
-    const handleBroadcast = (data: RollBroadcast) => {
+    const handleBroadcast = (heard: unknown) => {
+      const data = heard as RollBroadcast;
       // Nothing to throw: the line joins the record, and the board keeps what it shows.
       if (data.quiet) { record([data]); return; }
+      unlanded.current.add(data);
       const now = playing.current;
       // The same group as the throw under way: thrown with it.
       if (now && !now.told && data.group && now.group === data.group) {
@@ -337,38 +379,48 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
         return;
       }
       // Another: it cuts in, and what it cut short is told in the record at once.
-      if (now && !now.told) { now.told = true; if (!now.inHistory) record(now.rolls); }
+      if (now && !now.told) { now.told = true; tell(now.rolls); }
       playing.current = { group: data.group, rolls: [data], told: false };
       play(playing.current);
     };
 
-    const handleHistory = (data: any[]) => {
+    const handleHistory = (heard: unknown) => {
+      const data = heard as DiceRoll[];
+      // A roll heard and not yet told that it holds, by its line (every roll is kept before it is sent, so two alike heard
+      // before it are both in it).
+      for (const r of unlanded.current) if (data.some((row) => row && row.historyString === r.historyString)) inHistory.current.add(r);
       setHistory(data);
       setTimeout(() => { if (historyContainerRef.current) historyContainerRef.current.scrollTop = historyContainerRef.current.scrollHeight; }, 50);
     };
+
+    // Where a kept roll went (8b7b): SENT → under its line, in every GM tray.
+    const handleSent = (news: unknown) => setHistory((prev) => withSendNews(prev, news as RollSend));
 
     const socket = socketRef.current;
     if (!socket) return;
     socket.on('diceRollBroadcast', handleBroadcast);
     socket.on('diceRollHistory', handleHistory);
+    socket.on('rollSent', handleSent);
     // The roll that opened the tray, thrown now that it is listening; already in the history asked
     // for. Kept, not used up: React starting this twice (strict mode) throws it again rather than
     // leaving the board on ROLLING with its timer gone.
     const first = opener.current;
     if (first && !first.quiet) {
-      playing.current = { group: first.group, rolls: [first], told: false, inHistory: true };
+      inHistory.current.add(first);
+      playing.current = { group: first.group, rolls: [first], told: false };
       play(playing.current);
     }
     return () => {
       socket.off('diceRollBroadcast', handleBroadcast);
       socket.off('diceRollHistory', handleHistory);
+      socket.off('rollSent', handleSent);
       if (rollTimer.current) clearTimeout(rollTimer.current);
       rollTimer.current = null;
       playing.current = null;
       // A throw cut off here never lands: the board isn't left rolling.
       setIsRolling(false);
     };
-  }, [socketRef.current]);
+  }, [socketRef]);
 
   const titleControls = (
     <>
@@ -388,16 +440,7 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
     </>
   );
 
-  return (
-    <DraggableWindow
-      title="DICE_TRAY.EXE"
-      pos={pos}
-      setPos={setPos}
-      onClose={onClose}
-      windowStyle={{ width: '480px', display: 'flex', flexDirection: 'column' }}
-      contentStyle={{ maxHeight: 'none', padding: 0, flex: 1, display: 'flex', flexDirection: 'column', overflow: 'visible' }}
-      titleControls={titleControls}
-    >
+  const tray = (
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, background: 'var(--black)' }}>
         <div style={{ padding: '20px', background: 'var(--black)', borderBottom: '2px solid var(--dark-green)', textAlign: 'center', overflow: 'hidden' }}>
           <CharacterBoard rolls={shown?.rolls ?? null} rolling={isRolling} landedAt={shown?.at ?? 0} />
@@ -419,7 +462,9 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
         </div>
 
         {/* One shape on every screen (TRAY_ASPECT), so the walls, and the throw, are everyone's. */}
-        <div data-testid="dice-tray-floor" style={{ width: '100%', aspectRatio: String(TRAY_ASPECT), position: 'relative' }}>
+        {/* Its own stacking context: App.css lifts every canvas to z-index 5 (the map's), which docked on TRY IT, outside a
+            window's own, put the dice over the builder's sidebar (the user, 2026-12-03). */}
+        <div data-testid="dice-tray-floor" style={{ width: '100%', aspectRatio: String(TRAY_ASPECT), position: 'relative', isolation: 'isolate' }}>
           <Canvas camera={{ position: [...TRAY_VIEW.position], fov: TRAY_VIEW.fov, near: 0.1, far: 100 }}>
             <ambientLight intensity={0.6} />
             <directionalLight position={[-3, 8, 5]} intensity={0.9} />
@@ -432,8 +477,9 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
             ref={historyContainerRef}
             data-testid="dice-history"
             style={{
-              position: 'absolute', left: '-252px', top: 0, bottom: 0, width: '250px',
-              boxSizing: 'border-box', border: '2px solid var(--green)',
+              // Docked, under the floor in the page; a window's, beside it to the left.
+              ...(docked ? { maxHeight: '220px', borderTop: '2px solid var(--green)' } : { position: 'absolute', left: '-252px', top: 0, bottom: 0, width: '250px', border: '2px solid var(--green)' }),
+              boxSizing: 'border-box',
               background: 'var(--panel-bg)', overflowY: 'auto',
               padding: '10px', fontSize: '0.75rem', textAlign: 'left',
             }}
@@ -442,10 +488,19 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
               // "cody rolled 2d6 [...]" bolds who rolled; a line with its own colon first (a rest's
               // "SHORT REST · cody: rolled 1d4 ...") is shown as written, never "cody::".
               const match = h.historyString.match(/^([^:]*?) rolled (.*)$/);
+              const send = sendOf(h);
+              const rollId = rollIdOf(h);
               return (
                 <React.Fragment key={i}>
                   <div style={{ marginBottom: '8px', color: themedRollColor(h.color, theme), textShadow: '1px 1px 2px #000, 0 0 8px #000, 0 0 4px #000', wordBreak: 'break-word' }}>
                     {match ? <><strong style={{ fontWeight: 800 }}>{match[1]}:</strong> rolled <BoldTotal line={match[2]} /></> : <BoldTotal line={h.historyString} />}
+                    {send && (
+                      <SendTo send={send} targets={sendTargets} socketRef={socketRef} open={sendOpen === send.rollId}
+                        onOpen={() => setSendOpen(send.rollId)} onClose={() => setSendOpen((o) => (o === send.rollId ? null : o))} />
+                    )}
+                    {rollId !== null && (
+                      <WaitingApply line={lines.waiting.get(rollId)} done={lines.done[rollId]} error={lines.error[rollId]} onAct={lines.act} />
+                    )}
                   </div>
                   {i < history.length - 1 && <div style={{ borderBottom: '1px solid var(--green)', opacity: 0.4, margin: '12px 0' }} />}
                 </React.Fragment>
@@ -454,6 +509,30 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
           </div>
         )}
       </div>
+  );
+
+  if (docked) {
+    return (
+      <section aria-label="Dice tray" style={{ border: '2px solid var(--green)', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+        <div className="win95-title-bar" style={{ position: 'relative' }}>
+          <div className="win95-title-text" style={{ fontWeight: 'bold' }}>DICE_TRAY.EXE</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>{titleControls}</div>
+        </div>
+        {tray}
+      </section>
+    );
+  }
+  return (
+    <DraggableWindow
+      title="DICE_TRAY.EXE"
+      pos={pos}
+      setPos={setPos}
+      onClose={onClose}
+      windowStyle={{ width: '480px', display: 'flex', flexDirection: 'column' }}
+      contentStyle={{ maxHeight: 'none', padding: 0, flex: 1, display: 'flex', flexDirection: 'column', overflow: 'visible' }}
+      titleControls={titleControls}
+    >
+      {tray}
     </DraggableWindow>
   );
 }

@@ -12,6 +12,8 @@ const { zipBody: readZipBody } = require('../middleware/jsonBody');
 const { previewPublish } = require('../systemBuilder/publishPreview');
 const { buildCustomTemplate } = require('../sheets/pdfTemplate');
 const runtime = require('../systemBuilder/runtime');
+const catalogueDb = require('../shops/catalogueDb');
+const shopPrices = require('../shops/catalogueStore');
 const { checkDefinition, NEW_SYSTEM_SEEN } = require('../systemBuilder/definition');
 const { previewDerived } = require('../systemBuilder/derived');
 const { rankedOf } = require('../systemBuilder/ranks');
@@ -25,12 +27,19 @@ const { npcSheetOf, LIMITS: NPC_LIMITS } = require('../systemBuilder/npc');
 const { rollTier } = require('../systemBuilder/tierRolls');
 const { tryHealth } = require('../systemBuilder/tryHealth');
 const { tryRest } = require('../systemBuilder/tryRest');
+const { trySheet } = require('../systemBuilder/trySheet');
+const { withImprovements } = require('../systemBuilder/improvements');
+/** The id a draft's render copy goes by in TRY IT (8t2a), as its sheet always has (TryItPage.tsx): a system's shape, all noughts. */
+const DRAFT_RENDER_ID = 'sys_0000000000000000';
 const { readChoicesFile } = require('../systemBuilder/choicesImport');
+const { readItemsFile } = require('../systemBuilder/itemsImport');
 const { exampleList, exampleDefinition, exampleKind, KINDS } = require('../systemBuilder/examples');
 const { checkTableConditions, saveTableConditions } = require('../systemBuilder/tableConditions');
 const { isBuiltIn } = require('../sheets/templates');
 const { houseRuleKey } = require('../systemBuilder/houseRules');
 const { syncAllTokenMax } = require('../systemBuilder/tokenMax');
+const locationShops = require('../shops/locationShops');
+const { ownShops } = require('../systemBuilder/buildings');
 
 /** The global_settings key that says the builder's first-time tour has been seen. */
 const TOUR_SEEN = 'builder_tour_seen';
@@ -210,6 +219,17 @@ module.exports = (db, io = null) => {
     });
   });
 
+  /**
+   * How many buildings are each of the system's own shops in it (8a7b3b): what FEATURES' DELETE says before it deletes one.
+   * Read from the map, so it is the same for the draft and the published version.
+   */
+  router.get('/:id/shop-buildings', gm, (req, res) => {
+    store.getSystem(db, req.params.id, (err) => {
+      if (err) return answer(res, err);
+      locationShops.countsIn(db, req.params.id, (cErr, counts) => answer(res, cErr, { counts }));
+    });
+  });
+
   router.put('/:id/draft', gm, (req, res) => {
     const { definition } = req.body || {};
     store.saveDraft(db, req.params.id, definition, (err, saved) => answer(res, err, saved));
@@ -220,12 +240,25 @@ module.exports = (db, io = null) => {
   router.post('/:id/publish', gm, (req, res) => {
     store.publishSystem(db, req.params.id, (err, done) => {
       if (err) return answer(res, err);
-      runtime.refresh(db, req.params.id, () => syncAllTokenMax(db, req.params.id, (moved) => {
-        // A new version may change what a feature adds to the token's maximum (7a5a3, tokenMax.js).
-        if (io && moved) io.emit('dataUpdated', { isRhombusOnly: true });
-        if (io) io.emit('customSystemChanged', { id: req.params.id });
-        answer(res, null, done);
-      }));
+      runtime.refresh(db, req.params.id, () => {
+        // A shop of its own deleted (8a7b3b): its buildings let go of it, each its shared type again, and every screen told.
+        locationShops.dropGone(db, req.params.id, ownShops(runtime.definitionOf(req.params.id)).map((s) => s.id), (gErr, letGo) => {
+        if (io && letGo) io.emit('dataUpdated', { isRhombusOnly: true });
+        // Its catalogue lines now exactly one of its items taken out (8a7a4b), the items selling themselves; the running
+        // game's shops told, so their shelves come again without the copies.
+        catalogueDb.dropItemCopies(db, req.params.id, runtime.definitionOf(req.params.id), (dErr, dropped) => {
+          const reloaded = () => syncAllTokenMax(db, req.params.id, (moved) => {
+            // A new version may change what a feature adds to the token's maximum (7a5a3, tokenMax.js).
+            if (io && moved) io.emit('dataUpdated', { isRhombusOnly: true });
+            if (io) io.emit('customSystemChanged', { id: req.params.id });
+            answer(res, null, { ...done, ...(!dErr && dropped ? { dropped } : {}) });
+          });
+          if (dErr || !dropped) return reloaded();
+          if (shopPrices.systemLoaded() !== req.params.id) return reloaded();
+          catalogueDb.refresh(db, req.params.id, () => { if (io) io.emit('cataloguesChanged', { system: req.params.id }); reloaded(); });
+        });
+        });
+      });
     });
   });
 
@@ -310,9 +343,18 @@ module.exports = (db, io = null) => {
    * changes and all, made for its sample character (its samples, and its formulas worked out on
    * them) by the table's own engine on the secure dice, for the field asked or the first it is
    * rolled by. A roll with problems is refused with the first; changes that cost something are
-   * tried, since nothing is taken; `conditions` names the draft's conditions to try it under (6b3b).
+   * tried, since nothing is taken; `conditions` names the draft's conditions to try it under (6b3b), each by its id, or
+   * (8d3c) one with a number as { id, value }, its ALL ROLLS formula worked out at that number, from 1 to its most.
    * Changes nothing, logs nothing.
    */
+  /** The draft's conditions TEST ROLL tries the sample under (6b3b, 8d3c): named by id, or { id, value } at a number of its own. */
+  const testedUnder = (definition, asked) => (Array.isArray(asked) ? conditionsOf(definition).flatMap((c) => {
+    const entry = asked.slice(0, 60).find((x) => x === c.id || (x && typeof x === 'object' && x.id === c.id));
+    if (entry === undefined) return [];
+    const value = entry && typeof entry === 'object' && Number.isInteger(entry.value) && c.number ? Math.min(c.number.most, Math.max(1, entry.value)) : null;
+    return [value === null ? c : { ...c, value }];
+  }) : []);
+
   router.post('/test-roll', gm, (req, res) => {
     const { definition, rollId, fieldId, changes, conditions } = req.body || {};
     const checked = checkDefinition(definition);
@@ -330,8 +372,8 @@ module.exports = (db, io = null) => {
     const made = tableRolls.rollField({
       definition, data: { ...samples, ...values }, fieldId: field, roll,
       chosen: Array.isArray(changes) ? changes.slice(0, 20) : [], rng: cryptoRng, who: 'The sample', tryCosts: true,
-      // The draft's conditions the sample is tried under (6b3b), by id.
-      conditions: Array.isArray(conditions) ? conditionsOf(definition).filter((c) => conditions.includes(c.id)) : [],
+      // The draft's conditions the sample is tried under (6b3b), by id; one with a number at the number asked (8d3c).
+      conditions: testedUnder(definition, conditions),
     });
     if (!made.ok) return res.status(400).json({ error: made.error });
     res.json({ field, fields, result: made.result, historyText: made.historyText, total: made.total });
@@ -386,6 +428,23 @@ module.exports = (db, io = null) => {
   });
 
   /**
+   * TRY IT's sheet (8t1a): one thing done on a made-up character's sheet, as SHEET.EXE's socket would do it, the draft's
+   * improvements included, AS THE GM when `gm` is true; its rolls (8t1b) under `conditions`, [{ id, value? }]. Answers the sheet
+   * worked out and any roll as the tray hears it.
+   * Changes nothing, logs nothing.
+   */
+  router.post('/try-sheet', gm, (req, res) => {
+    const { definition, sheet, action, gm: asGm, recoveryOpen, conditions, conditionModifiers } = req.body || {};
+    const checked = checkDefinition(definition);
+    if (checked.fatal) return res.status(400).json({ error: checked.fatal });
+    // THE TABLE's CONDITION MODIFIERS (8t4c): on unless said off.
+    const tried = trySheet(definition, { sheet, action, gm: asGm === true, recoveryOpen: recoveryOpen !== false, conditions, modifiers: conditionModifiers !== false });
+    if (tried.ask) return res.json(tried);
+    if (!tried.ok) return res.status(400).json({ error: tried.error });
+    res.json(tried);
+  });
+
+  /**
    * The builder's NPCS page, TRY IT (4b4a2): one of a draft's tiers worked out and rolled for a
    * level, each box with its value and dice, or what is wrong with it. Changes nothing.
    */
@@ -398,6 +457,17 @@ module.exports = (db, io = null) => {
     if (!tier) return res.status(404).json({ error: 'No such tier' });
     const fields = new Map(fieldsOf(npcSheetOf(definition)).filter((f) => f && typeof f.id === 'string').map((f) => [f.id, f]));
     res.json(rollTier(tier, level, fields, NPC_LIMITS));
+  });
+
+  /**
+   * TRY IT's sheet as the players' is drawn (8t2a): the draft's render copy, as GET /:id/render gives a published system's,
+   * its improvements as features (8L1). Changes nothing.
+   */
+  router.post('/preview-render', gm, (req, res) => {
+    const definition = req.body && req.body.definition;
+    const checked = checkDefinition(definition);
+    if (checked.fatal) return res.status(400).json({ error: checked.fatal });
+    res.json({ render: runtime.renderOf(DRAFT_RENDER_ID, withImprovements(definition)) });
   });
 
   /**
@@ -423,6 +493,20 @@ module.exports = (db, io = null) => {
     const checked = checkDefinition(definition);
     if (checked.fatal) return res.status(400).json({ error: checked.fatal });
     const { ok, error, ...read } = readChoicesFile(definition, list, text);
+    if (!ok) return res.status(400).json({ error });
+    res.json(read);
+  });
+
+  /**
+   * The ITEMS tab's IMPORT (8aL3a): a file of items, a section per type, and their features read against a draft;
+   * answers with the items part as it would be, what is added and changed, and each line skipped and why, which the
+   * builder puts into the draft. Changes nothing.
+   */
+  router.post('/import-items', gm, (req, res) => {
+    const { definition, text } = req.body || {};
+    const checked = checkDefinition(definition);
+    if (checked.fatal) return res.status(400).json({ error: checked.fatal });
+    const { ok, error, ...read } = readItemsFile(definition, text);
     if (!ok) return res.status(400).json({ error });
     res.json(read);
   });

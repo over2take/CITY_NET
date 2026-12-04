@@ -16,7 +16,11 @@ const HEARTH = (name: string) => ({
     { id: 'skills', label: 'Skills', stats: [{ id: 'fight', label: 'Fight', tie: 'str', min: 0, max: 4 }, { id: 'lore', label: 'Lore', min: 0, max: 4 }] },
   ],
   samples: { str: 16, fight: 2, lore: 3 },
-  conditions: { hurt: { name: 'Hurt', short: 'HURT', modifiers: [{ target: 'all_rolls', amount: -1 }] } },
+  conditions: {
+    hurt: { name: 'Hurt', short: 'HURT', modifiers: [{ target: 'all_rolls', amount: -1 }] },
+    // A number (8d3c): ALL ROLLS −2 × its number, put on at 1.
+    exhausted: { name: 'Exhausted', short: 'EXH', ends: 'number', number: { most: 6 }, modifiers: [{ target: 'all_rolls', amount: '-2 * @value' }] },
+  },
 });
 
 const openSystem = async (page: Page, name: string) => {
@@ -58,6 +62,14 @@ test('a roll made from a preset, rolled by a group, kept, and test rolled on the
   await test_.getByRole('switch', { name: 'HURT · ALL ROLLS −1' }).click();
   await test_.getByRole('button', { name: 'TEST ROLL ▸' }).click();
   await expect(test_.getByTestId('test-working')).toHaveText(/^\[\(\d, \d\) \| \d+ \+ 4 - 1 \(HURT\) = \d+\] — /);
+
+  // EXHAUSTED at 3 (8d3c): its ALL ROLLS worked out at the number tried, −6.
+  const exh = test_.getByRole('group', { name: 'EXH: its number' });
+  await exh.getByRole('button', { name: 'Raise EXH' }).click();
+  await exh.getByRole('button', { name: 'Raise EXH' }).click();
+  await test_.getByRole('switch', { name: 'EXH 3 · ALL ROLLS −2 × 3' }).click();
+  await test_.getByRole('button', { name: 'TEST ROLL ▸' }).click();
+  await expect(test_.getByTestId('test-working')).toHaveText(/^\[\(\d, \d\) \| \d+ \+ 4 - 6 \(EXH\) - 1 \(HURT\) = -?\d+\] — /);
   if (process.env.GRAPH_SHOTS) await page.screenshot({ path: path.join(SHOTS, 'builder-rolls-tab.png') });
 
   // Kept: after a reload, the roll is there as it was left.
@@ -88,7 +100,7 @@ test('a roll\'s dice, reading, adding and bands edited, and TEST ROLL rolling it
   await roll.getByRole('region', { name: 'ADD AND COMPARE' }).getByRole('button', { name: '+ BANDS' }).click();
   await roll.getByLabel('Band 1: up to').fill('8');
   await roll.getByLabel('Band 2: words').fill('Strong hit');
-  // Step 4: sixes explode, once; a natural 18 is named.
+  // Step 4: sixes explode, each die once; a natural 18 is named.
   const special = roll.getByRole('region', { name: 'SPECIAL RESULTS' });
   await special.getByRole('group', { name: /EXPLODING/ }).getByRole('switch', { name: /ROLLS ANOTHER/ }).click();
   await special.getByRole('switch', { name: 'ONLY ONCE' }).click();
@@ -100,9 +112,10 @@ test('a roll\'s dice, reading, adding and bands edited, and TEST ROLL rolling it
   const test_ = page.getByTestId('test-roll');
   await test_.getByRole('button', { name: 'TEST ROLL ▸' }).click();
   await expect(test_.getByTestId('test-outcome')).toHaveText(/^(MISS|STRONG HIT)$/);
-  // Three dice, or four when a six explodes (once), in a group; those not counted said dropped.
-  await expect(test_.getByTestId('test-working')).toHaveText(/^\[\((\d( dropped)?, ){2,3}\d( dropped)?\) \| \d+ \+ 2 = \d+\] — (MISS|STRONG HIT)( · PERFECT)?$/);
-  expect([3, 4]).toContain(await test_.getByTestId('test-dice').locator('span').count());
+  // Three dice, and one more for each six, as each die explodes once (two sixes in three dice: five, CI 2026-11-25);
+  // those not counted said dropped.
+  await expect(test_.getByTestId('test-working')).toHaveText(/^\[\((\d( dropped)?, ){2,5}\d( dropped)?\) \| \d+ \+ 2 = \d+\] — (MISS|STRONG HIT)( · PERFECT)?$/);
+  expect([3, 4, 5, 6]).toContain(await test_.getByTestId('test-dice').locator('span').count());
   if (process.env.GRAPH_SHOTS) await page.screenshot({ path: path.join(SHOTS, 'builder-rolls-editing.png'), fullPage: true });
 });
 

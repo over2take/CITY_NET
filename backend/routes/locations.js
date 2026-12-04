@@ -1,19 +1,30 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
-const { authenticate, optionalAuthenticate } = require('../middleware/auth');
+const { authenticate, optionalAuthenticate, verifyHeader } = require('../middleware/auth');
 const identity = require('../sheets/identity');
 const { mutateSheet, patchSheet } = require('../sheets/mutate');
 const { DEFAULT_SYSTEM, applyDerived } = require('../sheets/templates');
 const customSystems = require('../systemBuilder/runtime');
 const { applyHealthAction } = require('../systemBuilder/health');
+const { noticeHealth, publicDying } = require('../tokens/dyingTable');
 const { BUILDING_TYPES, isValidType } = require('../buildingTypes');
+const { ownShops, ownShopOf } = require('../systemBuilder/buildings');
 const { readPct } = require('../shops/buyback');
+const locationShops = require('../shops/locationShops');
 const { shopsOpen } = require('../shops/availability');
 const { selectByIds, deleteByIds } = require('../bulk');
 const { canReadNpcSheets, redactLocation } = require('../sheets/npcPrivacy');
 const tokenAccess = require('../tokens/tokenAccess');
-const { checkTokenConditions, publicTokenConditions, parseTokenConditions } = require('../tokens/conditions');
+const { checkTokenConditions, publicTokenConditions, parseTokenConditions, atMost, numberWords } = require('../tokens/conditions');
+const { withThrow } = require('../utils/diceThrow');
+/** A number's change in the log (8d3b), green as the game's other quiet lines (bandConditions.js, rests.js). */
+const NUMBER_LOG_COLOR = '#00ff00';
+const { syncConditionsOnSheet } = require('../sheets/conditionsOnSheet');
+const { poolAfter } = require('../tokens/poolHealth');
+const { withMaxSet } = require('../systemBuilder/tokenMax');
+const { HAND_KEY, REVEALED_KEY, handProblem, handAfter, revealedProblem } = require('../systemBuilder/resistances');
+const { resistancesShown } = require('../systemBuilder/resistancesShown');
 
 /** A change to a token refused (tokens/tokenAccess.js): 401 when nobody said who they are. */
 const refuse = (res, caller, message = 'You can only change your own token') =>
@@ -98,6 +109,14 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
   // those who may open the sheet anyway (sheets/npcPrivacy.js).
   router.get('/', optionalAuthenticate, (req, res) => {
     const canRead = canReadNpcSheets(req.user);
+    // Who is asking, a player too (req.user is an editor's alone): a player's own token's dying is theirs (8c1b1).
+    const viewer = req.headers.authorization ? verifyHeader(req.headers.authorization) : null;
+    // Each building's type in the running game (8a7b3c1): the game's own shop it is there, else its shared type.
+    db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (sErr, setting) => {
+    const system = (!sErr && setting && setting.value) || DEFAULT_SYSTEM;
+    const definition = customSystems.definitionOf(system);
+    locationShops.shopsIn(db, system, (shErr, shops) => {
+    if (shErr) return res.status(500).json({ error: shErr.message });
     db.all(
       `SELECT l.*, COALESCE(npc_cs.portrait_url, CASE WHEN l.shape = 'rhombus' THEN player_cs.portrait_url END) AS portrait_url,
               npc_cs.data AS sheet_data,
@@ -114,9 +133,18 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       (err, rows) => {
         if (err) return res.status(500).json({ error: err.message });
         // Everyone sees which conditions a token has; how many rounds each has left is the GM's.
-        res.json(rows.map((row) => redactLocation(canRead || row.conditions === undefined ? row : { ...row, conditions: publicTokenConditions(row.conditions) }, canRead)));
+        res.json(rows.map((raw) => {
+          const row = shops.has(raw.id) ? { ...raw, building_type: locationShops.typeIn(definition, raw.building_type, shops.get(raw.id)) } : raw;
+          const shown = canRead || row.conditions === undefined ? row : { ...row, conditions: publicTokenConditions(row.conditions) };
+          // Down (8c1b1): the word everyone's, the count its player's and the GM's.
+          const own = !!viewer && row.shape === 'rhombus' && row.owner === viewer.username;
+          const dying = canRead || own || shown.dying === undefined || shown.dying === null ? shown : { ...shown, dying: publicDying(shown.dying) };
+          return redactLocation(dying, canRead);
+        }));
       }
     );
+    });
+    });
   });
 
   router.patch('/:id/toggle-hidden', authenticate, (req, res) => {
@@ -157,9 +185,13 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
    * game has, by its own names (a custom system can rename and turn off types, buildings.js).
    */
   router.get('/building-types', (req, res) =>
-    withShopSystem(res, (system) => res.json(BUILDING_TYPES
-      .filter((t) => customSystems.buildingIn(system, 'types', t.id))
-      .map((t) => ({ ...t, label: customSystems.buildingNameIn(system, 'types', t.id) || t.label })))));
+    withShopSystem(res, (system) => res.json([
+      ...BUILDING_TYPES
+        .filter((t) => customSystems.buildingIn(system, 'types', t.id))
+        .map((t) => ({ ...t, label: customSystems.buildingNameIn(system, 'types', t.id) || t.label })),
+      // The game's own shops (8a7b), after the app's, marked as its own; selling only the types that tick them.
+      ...ownShops(customSystems.definitionOf(system)).filter((s) => s.on).map((s) => ({ id: s.id, label: s.name, shop: true, sells: [], own: true })),
+    ])));
 
   /**
    * What a building is for.
@@ -170,10 +202,6 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
    */
   router.patch('/:id/building-type', authenticate, (req, res) => withShopSystem(res, (system) => {
     const { building_type, buyback_pct } = req.body;
-    // A value nobody recognises would put a SHOP button on a building that cannot sell
-    // anything, so it is refused rather than stored and puzzled over later.
-    if (!isValidType(building_type)) return res.status(400).json({ error: 'Unknown building type' });
-
     const next = building_type === '' || building_type === undefined ? null : building_type;
 
     /**
@@ -187,9 +215,20 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
      */
     const pct = buyback_pct === undefined ? undefined : readPct(buyback_pct);
 
-    db.get('SELECT id, building_type FROM locations WHERE id = ?', [req.params.id], (err, row) => {
+    locationShops.buildingIn(db, req.params.id, system, (err, building) => {
       if (err) return res.status(500).json({ error: err.message });
-      if (!row) return res.status(404).json({ error: 'Not found' });
+      if (!building) return res.status(404).json({ error: 'Not found' });
+      const definition = customSystems.definitionOf(system);
+      // Its type in this game (8a7b3c1): what saving the building sends again, and what counts as no change.
+      const row = { building_type: locationShops.typeIn(definition, building.building_type, building.shop) };
+      const own = next !== null && !!ownShopOf(definition, next);
+      // A value nobody recognises would put a SHOP button on a building that cannot sell
+      // anything, so it is refused rather than stored and puzzled over later: the app's types,
+      // or one of the running game's own shops (8a7b). One the building already has (another
+      // game's own shop, 8a7b3a) is kept, as saving the building sends it again.
+      if (next !== null && next !== row.building_type && !isValidType(next) && !own) {
+        return res.status(400).json({ error: 'Unknown building type' });
+      }
       // A type this game turned off is not one a building can be given here. One already given
       // keeps it, unused, for when the type is turned back on - and saving the building again
       // (the editor sends its type on every save) is not giving it anything new.
@@ -197,20 +236,25 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         return res.status(409).json({ error: 'Not a building type in this game' });
       }
 
-      const sql = pct === undefined
-        ? 'UPDATE locations SET building_type = ? WHERE id = ?'
-        : 'UPDATE locations SET building_type = ?, buyback_pct = ? WHERE id = ?';
-      const args = pct === undefined
-        ? [next, req.params.id]
-        : [next, pct, req.params.id];
+      // One of the game's own shops is this game's alone: kept per game, the shared type left as it is for the rest. One
+      // of the app's (or none) is the shared type, as ever, and this game's own shop comes off, so it shows (8a7b3c1).
+      const sql = own
+        ? (pct === undefined ? 'SELECT 1' : 'UPDATE locations SET buyback_pct = ? WHERE id = ?')
+        : (pct === undefined ? 'UPDATE locations SET building_type = ? WHERE id = ?' : 'UPDATE locations SET building_type = ?, buyback_pct = ? WHERE id = ?');
+      const args = own
+        ? (pct === undefined ? [] : [pct, building.id])
+        : (pct === undefined ? [next, building.id] : [next, pct, building.id]);
 
       db.run(sql, args, (err2) => {
         if (err2) return res.status(500).json({ error: err2.message });
+        locationShops.setShop(db, building.id, system, own ? next : null, (err3) => {
+        if (err3) return res.status(500).json({ error: err3.message });
         emitUpdate();
         res.json({
           id: Number(req.params.id),
           building_type: next,
           ...(pct === undefined ? {} : { buyback_pct: pct }),
+        });
         });
       });
     });
@@ -577,6 +621,10 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         if (err) return res.status(500).json({ error: err.message });
         recordAction('location_update', { id: req.params.id, old_data: oldRow });
         emitUpdate();
+        // A player's token's armor class changed: their open sheets re-read, the vitals box showing it (8s3c).
+        if (oldRow.shape === 'rhombus' && oldRow.owner && (meleAcVal !== oldRow.melee_ac || rangedAcVal !== oldRow.ranged_ac)) {
+          io.emit('sheetUpdated', { username: oldRow.owner });
+        }
         res.json({ id: req.params.id, ...req.body });
         // Mirror name/description to any linked NPC sheet so the sheet stays
         // in sync with the token label (enemy_rhombus / friendly_rhombus only).
@@ -642,6 +690,18 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         });
       };
 
+      /** DAMAGE, HEAL or a track's SET MAX: by the custom model where it isn't one pool, else as before. */
+      const modelOrPool = () => db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (gErr, gRow) => {
+        const system = !gErr && gRow ? gRow.value : null;
+        const health = system ? customSystems.health(system) : null;
+        if (!health || health.model === 'pool') return runHealth(action);
+        if (action === 'set_max') {
+          const second = health.model === 'tracks' && Array.isArray(health.tracks) ? health.tracks[1] : null;
+          if (!second || req.body.track !== second.id) return runHealth(action);
+        }
+        runModelHealth(system, health);
+      });
+
       const runHealth = (effAction) => {
       let newCurrent = hp_current !== undefined ? hp_current : row.hp_current;
       let newMax = hp_max !== undefined ? hp_max : row.hp_max;
@@ -655,24 +715,16 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         newCurrent = newMax;
       }
 
-      // Always clamp current to max — current can never exceed max
-      if (newMax > 0 && newCurrent > newMax) newCurrent = newMax;
-
-      if (effAction === 'damage' && amount > 0) {
-        let remainingDamage = amount;
-        if (newTemp > 0) {
-          if (newTemp >= remainingDamage) { newTemp -= remainingDamage; remainingDamage = 0; }
-          else { remainingDamage -= newTemp; newTemp = 0; }
-        }
-        if (remainingDamage > 0 && newCurrent !== null) newCurrent = Math.max(0, newCurrent - remainingDamage);
-      } else if (effAction === 'heal' && amount > 0 && newCurrent !== null && newMax !== null) {
-        newCurrent = Math.min(newMax, newCurrent + amount);
-      }
+      // Current never over max; damage takes TEMP first, healing stops at MAX (tokens/poolHealth.js, shared with a
+      // condition's EACH TURN, 8a9a).
+      ({ current: newCurrent, max: newMax, temp: newTemp } = poolAfter({ current: newCurrent, max: newMax, temp: newTemp }, effAction, amount));
 
       if (row.shape === 'rhombus' && row.owner) {
         db.run('UPDATE locations SET hp_current = ?, hp_max = ?, hp_temp = ? WHERE shape = "rhombus" AND owner = ?', [newCurrent, newMax, newTemp, row.owner], function(err2) {
           if (err2) return res.status(500).json({ error: err2.message });
           emitUpdate();
+          // Down, hurt while down or back up, under the game's dying rule (8c1b1).
+          noticeHealth(db, { runtime: customSystems, locationId: id, hurt: effAction === 'damage' && amount > 0 });
           // Character sheets mirror token HP - tell open sheets to re-fetch
           io.emit('sheetUpdated', { username: row.owner });
           // Back above 0 HP: no longer mortally wounded, death-save penalty resets
@@ -711,10 +763,32 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         db.run('UPDATE locations SET hp_current = ?, hp_max = ?, hp_temp = ? WHERE id = ?', [newCurrent, newMax, newTemp, id], function(err2) {
           if (err2) return res.status(500).json({ error: err2.message });
           emitUpdate();
+          noticeHealth(db, { runtime: customSystems, locationId: id, hurt: effAction === 'damage' && amount > 0 });
           res.json({ id, hp_current: newCurrent, hp_max: newMax, hp_temp: newTemp });
         });
       }
       }; // runHealth
+
+      /**
+       * MAX set on a player's token in a game whose maximum is worked out (8s4a): kept on their sheet as an ADJUST over the
+       * formula, so the next working out leaves it where it was set; then set on the token as any MAX is. A second track's
+       * maximum, an NPC's, or a game where it is the GM's number: `plain`, as before.
+       */
+      const setMax = (plain) => {
+        const want = Number(hp_max);
+        if (!(row.shape === 'rhombus' && row.owner) || !Number.isFinite(want) || want < 0) return plain();
+        db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (gErr, gRow) => {
+          const system = !gErr && gRow ? gRow.value : null;
+          const definition = system ? customSystems.definitionOf(system) : null;
+          const health = system ? customSystems.health(system) : null;
+          const second = health && health.model === 'tracks' && Array.isArray(health.tracks) ? health.tracks[1] : null;
+          if (!definition || (second && req.body.track === second.id)) return plain();
+          db.get('SELECT id FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [row.owner, system], (sErr, sheet) => {
+            if (sErr || !sheet) return plain();
+            mutateSheet(db, sheet.id, (data) => withMaxSet(definition, data, want) || undefined, () => plain());
+          });
+        });
+      };
 
       // CWN stim heal: field healing costs +1 System Strain, and a character
       // whose strain is maxed gets NO stim benefit (the heal is refused).
@@ -738,21 +812,15 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
             }
           );
         });
+      } else if (action === 'set_max' && hp_max !== undefined) {
+        // MAX set on the token: an ADJUST kept first where the game works it out (8s4a), then as before.
+        setMax(() => (req.body.track !== undefined ? modelOrPool() : runHealth(action)));
       } else if (action === 'damage' || action === 'heal' || (action === 'set_max' && req.body.track !== undefined)) {
         // A custom system whose health is not one pool takes damage by its own model
         // (systemBuilder/health.js). Everything else, the built-in systems included, goes
         // through runHealth exactly as before. So does every SET MAX but a second track's,
         // whose maximum lives on the sheet.
-        db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (gErr, gRow) => {
-          const system = !gErr && gRow ? gRow.value : null;
-          const health = system ? customSystems.health(system) : null;
-          if (!health || health.model === 'pool') return runHealth(action);
-          if (action === 'set_max') {
-            const second = health.model === 'tracks' && Array.isArray(health.tracks) ? health.tracks[1] : null;
-            if (!second || req.body.track !== second.id) return runHealth(action);
-          }
-          runModelHealth(system, health);
-        });
+        modelOrPool();
       } else {
         runHealth(action);
       }
@@ -788,6 +856,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
             // window re-reads on the map update.
             emitUpdate();
             if (row.shape === 'rhombus' && row.owner) io.emit('sheetUpdated', { username: row.owner });
+            noticeHealth(db, { runtime: customSystems, locationId: id, hurt: action === 'damage' });
             res.json({
               id, hp_current: t.current, hp_max: t.max, hp_temp: t.temp, out: result.out,
               ...(result.overflow ? { overflow: result.overflow } : {}),
@@ -841,6 +910,8 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       db.run(query[0], query[1], (err2) => {
         if (err2) return res.status(500).json({ error: err2.message });
         emitUpdate();
+        // A player's open sheets re-read, as on a health change: their vitals strip shows the token (8s3a).
+        if (row.shape === 'rhombus' && row.owner) io.emit('sheetUpdated', { username: row.owner });
         res.json({ id, injuries });
       });
     });
@@ -854,7 +925,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
    */
   router.put('/:id/conditions', optionalAuthenticate, (req, res) => {
     const { id } = req.params;
-    db.get('SELECT shape, owner, controllers, conditions FROM locations WHERE id = ?', [id], (err, row) => {
+    db.get('SELECT name, shape, owner, controllers, conditions FROM locations WHERE id = ?', [id], (err, row) => {
       if (err) return res.status(500).json({ error: err.message });
       if (!row) return res.status(404).json({ error: 'Not found' });
       const caller = tokenAccess.callerOf(req);
@@ -864,17 +935,164 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         const system = (gRow && gRow.value) || DEFAULT_SYSTEM;
         const hidden = customSystems.hiddenConditionsIn(system);
         const kept = parseTokenConditions(row.conditions).filter((c) => hidden.has(c.id));
-        const checked = checkTokenConditions(req.body && req.body.conditions, customSystems.conditionsIn(system), kept);
+        // What it has now, so a condition kept keeps the turn it started (8a9a, AT THE END OF ITS NEXT TURN).
+        const offered = customSystems.conditionsIn(system);
+        const checked = checkTokenConditions(req.body && req.body.conditions, offered, kept, parseTokenConditions(row.conditions));
         if (!checked.ok) return res.status(400).json({ error: checked.error });
-        const json = JSON.stringify(checked.value);
+        // A number come to its most (8d1b1): AT THE MOST's condition put on too, or its words said back.
+        const topped = atMost(parseTokenConditions(row.conditions), checked.value, offered);
+        const json = JSON.stringify(topped.list);
         const query = row.shape === 'rhombus' && row.owner
           ? ['UPDATE locations SET conditions = ? WHERE shape = "rhombus" AND owner = ?', [json, row.owner]]
           : ['UPDATE locations SET conditions = ? WHERE id = ?', [json, id]];
         db.run(query[0], query[1], (err2) => {
           if (err2) return res.status(500).json({ error: err2.message });
           emitUpdate();
-          res.json({ id: Number(id), conditions: checked.value });
+          // A number changed (8d3b), said in the log for everyone, as the number shows to everyone: "MIRA · EXHAUSTION 2 → 3".
+          const said = numberWords(parseTokenConditions(row.conditions), topped.list, offered, topped.reached);
+          if (said.length) {
+            const player = row.shape === 'rhombus' && !!row.owner;
+            const who = `${String(row.name || row.owner || 'TOKEN').toUpperCase()}${player ? '' : ' (NPC)'}`;
+            const historyString = `${who} · ${said.join(', ')}`;
+            db.run('INSERT INTO dice_rolls (username, total, results, color, historyString) VALUES (?, ?, ?, ?, ?)', [player ? row.owner : who, 0, '{}', NUMBER_LOG_COLOR, historyString], () => {
+              io.emit('diceRollBroadcast', withThrow({ userName: who, account: player ? row.owner : who, results: {}, modifiers: [], color: NUMBER_LOG_COLOR, total: 0, historyString, quiet: true }));
+            });
+          }
+          // A player's open sheets re-read: their vitals strip shows the token's conditions (8s3a); and one APPLIED changes
+          // their numbers (8a5e1), worked out again.
+          if (row.shape === 'rhombus' && row.owner) {
+            io.emit('sheetUpdated', { username: row.owner });
+            syncConditionsOnSheet(db, { username: row.owner, io, runtime: customSystems });
+          }
+          res.json({ id: Number(id), conditions: topped.list, ...(topped.reached.length ? { reached: topped.reached } : {}) });
         });
+      });
+    });
+  });
+
+  /**
+   * What the token's character resists, for its HEALTH (8b3c2a): the game's damage types, what each kind means, what it has
+   * by type from its sheet and the token's conditions, the rows added by hand and what the one asking may add. The GM and
+   * editors any token's; a player their own or an NPC given them, as they change its health. A built-in game: { on: false }.
+   * Anyone else (8b4a): another player's character to read, an NPC only as far as the GM has revealed it.
+   */
+  router.get('/:id/resistances', optionalAuthenticate, (req, res) => {
+    const { id } = req.params;
+    const caller = tokenAccess.callerOf(req);
+    db.get('SELECT shape, owner, controllers, conditions FROM locations WHERE id = ?', [id], (err, row) => {
+      if (err) return res.status(500).json({ error: err.message });
+      if (!row) return res.status(404).json({ error: 'Not found' });
+      const player = row.shape === 'rhombus' && !!row.owner;
+      const theirs = caller.editor || (!!caller.player && tokenAccess.mayChangeHealth(row, caller));
+      const look = theirs ? 'full' : player ? 'watch' : 'revealed';
+      db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (gErr, gRow) => {
+        if (gErr) return res.status(500).json({ error: gErr.message });
+        const system = (gRow && gRow.value) || DEFAULT_SYSTEM;
+        const definition = customSystems.definitionOf(system);
+        if (!definition) return res.json({ on: false });
+        const conditionIds = parseTokenConditions(row.conditions).map((c) => c.id);
+        const found = (e, sheet) => {
+          if (e) return res.status(500).json({ error: e.message });
+          let data = null;
+          try { data = sheet ? JSON.parse(sheet.data || '{}') : null; } catch { data = {}; }
+          res.json({ on: true, ...resistancesShown(definition, data, conditionIds, caller.editor ? null : caller.player, { look, npc: !player }) });
+        };
+        if (row.shape === 'rhombus' && row.owner) {
+          db.get('SELECT data FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [row.owner, system], found);
+        } else {
+          db.get(`SELECT cs.data FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id
+            WHERE l.location_id = ? AND cs.system = ?`, [id, system], found);
+        }
+      });
+    });
+  });
+
+  /**
+   * REVEAL (8b4a; the user, 2026-11-24): which of an NPC's resistances its players may see, the whole list, kept on the NPC's
+   * sheet so every token using it shows the same. The GM's and editors' only; an NPC's token with a sheet only.
+   */
+  router.put('/:id/revealed', optionalAuthenticate, (req, res) => {
+    const { id } = req.params;
+    if (!tokenAccess.callerOf(req).editor) return res.status(403).json({ error: 'Only the GM reveals an NPC\'s resistances' });
+    db.get('SELECT shape, owner FROM locations WHERE id = ?', [id], (err, row) => {
+      if (err) return res.status(500).json({ error: err.message });
+      if (!row) return res.status(404).json({ error: 'Not found' });
+      if (row.shape === 'rhombus' && row.owner) return res.status(400).json({ error: 'A player\'s character shows its resistances already: only an NPC\'s are revealed' });
+      db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (gErr, gRow) => {
+        if (gErr) return res.status(500).json({ error: gErr.message });
+        const system = (gRow && gRow.value) || DEFAULT_SYSTEM;
+        const definition = customSystems.definitionOf(system);
+        if (!definition) return res.status(400).json({ error: 'Resistances are for a game made in the builder' });
+        const revealed = req.body ? req.body.revealed : undefined;
+        const wrong = revealedProblem(definition, revealed);
+        if (wrong) return res.status(400).json({ error: wrong });
+        db.get(`SELECT cs.id FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id WHERE l.location_id = ? AND cs.system = ?`, [id, system], (sErr, sheet) => {
+          if (sErr) return res.status(500).json({ error: sErr.message });
+          if (!sheet) return res.status(409).json({ error: 'This token has no sheet to keep that on. Give it one first.' });
+          mutateSheet(db, sheet.id, (data) => {
+            const next = { ...data };
+            if (revealed.length) next[REVEALED_KEY] = revealed; else delete next[REVEALED_KEY];
+            return next;
+          }, (err2) => {
+            if (err2) return res.status(500).json({ error: err2.message });
+            // Every screen watching this NPC asks again.
+            emitUpdate();
+            res.json({ id: Number(id), revealed });
+          });
+        });
+      });
+    });
+  });
+
+  /**
+   * Resistances by hand (8b3c1; the user, 2026-11-23): the whole list, kept on the sheet behind the token (a player's in the
+   * running game, or the NPC's it is linked to), so it is the same list on the sheet and here, and tokens sharing one NPC sheet
+   * share it. The GM and editors change any; a player (the user, 2026-11-24) only on a token whose health they may change, as
+   * with conditions, and only the rows they added. Each row checked against the game's damage types.
+   */
+  router.put('/:id/resistances', optionalAuthenticate, (req, res) => {
+    const { id } = req.params;
+    const caller = tokenAccess.callerOf(req);
+    db.get('SELECT shape, owner, controllers FROM locations WHERE id = ?', [id], (err, row) => {
+      if (err) return res.status(500).json({ error: err.message });
+      if (!row) return res.status(404).json({ error: 'Not found' });
+      // A player by name, so their rows are theirs: never anyone unnamed.
+      if (!caller.editor && !(caller.player && tokenAccess.mayChangeHealth(row, caller))) return res.status(403).json({ error: 'You can only change your own character\'s resistances' });
+      const who = caller.editor ? null : caller.player;
+      db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (gErr, gRow) => {
+        if (gErr) return res.status(500).json({ error: gErr.message });
+        const system = (gRow && gRow.value) || DEFAULT_SYSTEM;
+        const definition = customSystems.definitionOf(system);
+        if (!definition) return res.status(400).json({ error: 'Resistances by hand are for a game made in the builder' });
+        // None sent is no list: said so, as anything else that isn't one.
+        const rows = req.body && req.body.resistances !== undefined ? req.body.resistances : null;
+        const wrong = handProblem(definition, rows);
+        if (wrong) return res.status(400).json({ error: wrong });
+        const found = (e, sheet) => {
+          if (e) return res.status(500).json({ error: e.message });
+          if (!sheet) return res.status(409).json({ error: 'This token has no sheet to keep that on. Give it one first.' });
+          let after = null;
+          mutateSheet(db, sheet.id, (data) => {
+            after = handAfter(data[HAND_KEY], rows, who);
+            if (after.error) return undefined;
+            const next = { ...data };
+            if (after.rows.length) next[HAND_KEY] = after.rows; else delete next[HAND_KEY];
+            return next;
+          }, (err2) => {
+            if (err2) return res.status(500).json({ error: err2.message });
+            if (after && after.error) return res.status(403).json({ error: after.error });
+            // The map redraws, an NPC's sheet window with it; a player's open sheets re-read.
+            emitUpdate();
+            if (!sheet.is_npc) io.emit('sheetUpdated', { username: sheet.username });
+            res.json({ id: Number(id), resistances: after.rows });
+          });
+        };
+        if (row.shape === 'rhombus' && row.owner) {
+          db.get('SELECT id, username, is_npc FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [row.owner, system], found);
+        } else {
+          db.get(`SELECT cs.id, cs.username, cs.is_npc FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id
+            WHERE l.location_id = ? AND cs.system = ?`, [id, system], found);
+        }
       });
     });
   });

@@ -70,6 +70,9 @@ let checkouts: any[] = [];
 let silentServer = false;
 /** What the fake server says a sale came to. */
 let salePayout = 0;
+/** The fake server places what was bought itself, as the real one does when asked (8n6b); and why it wouldn't. */
+let serverPlaces = false;
+let refuseMessage: string | undefined;
 let saleFromBody = 0;
 
 /** The listeners of the socket most recently handed to a window, so a test can push to it. */
@@ -103,9 +106,9 @@ const makeSocket = () => {
         if (payload.sells.length) sold.push({ locationId: payload.locationId, items: payload.sells });
         act(() => (listeners.shopCheckout || []).forEach((f) => f(
           refuseWith
-            ? { ok: false, reason: refuseWith }
+            ? { ok: false, reason: refuseWith, ...(refuseMessage ? { message: refuseMessage } : {}) }
             : {
-              ok: true, payout: salePayout, fromBody: saleFromBody, net: payload.expectedNet,
+              ok: true, placed: serverPlaces, payout: salePayout, fromBody: saleFromBody, net: payload.expectedNet,
               settled: payload.settle ?? 'balance', balance: bank.balance - payload.expectedNet, debt: bank.debt,
             },
         )));
@@ -161,6 +164,8 @@ beforeEach(() => {
   refuseWith = null;
   salePayout = 0;
   saleFromBody = 0;
+  serverPlaces = false;
+  refuseMessage = undefined;
 });
 
 describe('a ripperdoc', () => {
@@ -199,14 +204,14 @@ describe('a ripperdoc', () => {
 
   it('filters the stock by name', async () => {
     show('ripperdoc');
-    await userEvent.type(screen.getByLabelText('Filter stock'), 'cranial');
+    await userEvent.type(screen.getByLabelText('Find in this shop'), 'cranial');
     expect(screen.getByText('Cranial Jack')).toBeInTheDocument();
     expect(screen.queryByText('Skinmod')).not.toBeInTheDocument();
   });
 
   it('says so when a filter matches nothing', async () => {
     show('ripperdoc');
-    await userEvent.type(screen.getByLabelText('Filter stock'), 'zzzz');
+    await userEvent.type(screen.getByLabelText('Find in this shop'), 'zzzz');
     expect(screen.getByText(/NOTHING MATCHES THAT/)).toBeInTheDocument();
   });
 
@@ -222,9 +227,9 @@ describe('looking like the windows it opens from', () => {
     const folders = within(screen.getByRole('tablist', { name: 'Folders' })).getAllByRole('tab');
     expect(folders.map((f) => f.textContent)).toEqual(['BUY', 'SELL', 'CART']);
     // The filter is part of the BUY list, not the window.
-    expect(within(screen.getByRole('tabpanel')).getByLabelText('Filter stock')).toBeInTheDocument();
+    expect(within(screen.getByRole('tabpanel')).getByLabelText('Find in this shop')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('tab', { name: 'SELL' }));
-    expect(screen.queryByLabelText('Filter stock')).toBeNull();
+    expect(screen.queryByLabelText('Find in this shop')).toBeNull();
   });
 
   it('keeps the filter and shelf tabs still while the list scrolls under them', () => {
@@ -245,7 +250,7 @@ describe('looking like the windows it opens from', () => {
     const box = () => screen.getByRole('table').parentElement as HTMLElement;
     // A full shelf's table takes the height and scrolls in it.
     expect(box().style.flex).not.toBe('0 0 auto');
-    await userEvent.type(screen.getByLabelText('Filter stock'), 'zzzz');
+    await userEvent.type(screen.getByLabelText('Find in this shop'), 'zzzz');
     // An empty one does not, so the message follows the header instead of the window's foot.
     expect(box().style.flex).toBe('0 0 auto');
     expect(box().nextElementSibling).toBe(screen.getByTestId('shelf-empty'));
@@ -264,7 +269,7 @@ describe('a shop with no catalogue built yet', () => {
   it('says so rather than showing an empty table', () => {
     show('bar');
     expect(screen.getByText(/NO CATALOGUE FOR THIS SHOP YET/)).toBeInTheDocument();
-    expect(screen.queryByLabelText('Filter stock')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Find in this shop')).not.toBeInTheDocument();
   });
 
   it('sells weapons at the gun shop now, which it did not', () => {
@@ -309,9 +314,10 @@ describe('one tab per catalogue', () => {
   it('clears a filter that belonged to the shelf being left', async () => {
     // Otherwise the new shelf opens already narrowed by something typed about another list.
     show('gun_shop');
-    await userEvent.type(screen.getByLabelText('Filter stock'), 'pistol');
-    await userEvent.click(screen.getByRole('tab', { name: 'WEAPON MODS' }));
-    expect(screen.getByLabelText('Filter stock')).toHaveValue('');
+    await userEvent.type(screen.getByLabelText('Find in this shop'), 'pistol');
+    // Its tab says how many it holds while QUICK FIND has words (8a7c2).
+    await userEvent.click(screen.getByRole('tab', { name: /^WEAPON MODS · \d+$/ }));
+    expect(screen.getByLabelText('Find in this shop')).toHaveValue('');
   });
 
   /**
@@ -601,7 +607,7 @@ describe('the shelf says how many you own', () => {
   it('gives it a column of its own rather than moving the BUY button', () => {
     // Hung off the button, it shifted the button every time somebody bought something.
     show('gun_shop');
-    expect(screen.getByRole('columnheader', { name: 'Sort by OWNED' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sort by OWNED' })).toBeInTheDocument();
   });
 
   it('counts what is in the stash too, since you still own it', () => {
@@ -672,7 +678,25 @@ describe('sorting the shelf', () => {
       .map((b) => b.getAttribute('aria-label')!.replace(/^Add /, '').replace(/ to the cart$/, ''));
 
   const clickHeader = (label: string) =>
-    userEvent.click(screen.getByRole('columnheader', { name: new RegExp(`^Sort by ${label}$`) }));
+    userEvent.click(screen.getByRole('button', { name: new RegExp(`^Sort by ${label}$`) }));
+
+  it('a head is a button, reached by Tab and pressed by Enter, its column saying how it is sorted (8a7c1)', async () => {
+    show('gun_shop');
+    const head = screen.getByRole('button', { name: 'Sort by NAME' });
+    const column = head.closest('th')!;
+    expect(column.getAttribute('aria-sort')).toBe('none');
+    head.focus();
+    expect(head).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    const az = names();
+    expect(az).toEqual([...az].sort((a, b) => a.localeCompare(b)));
+    expect(column.getAttribute('aria-sort')).toBe('ascending');
+    await userEvent.keyboard(' ');
+    expect(column.getAttribute('aria-sort')).toBe('descending');
+    expect(head).toHaveTextContent('NAME ▼');
+    // Another column's head says nothing of it.
+    expect(screen.getByRole('button', { name: 'Sort by PRICE' }).closest('th')!.getAttribute('aria-sort')).toBe('none');
+  });
 
   it('starts in the order the book prints', () => {
     show('gun_shop');
@@ -735,7 +759,7 @@ describe('sorting the shelf', () => {
   it('keeps sorting after a filter is typed', async () => {
     show('gun_shop');
     await clickHeader('NAME');
-    await userEvent.type(screen.getByLabelText('Filter stock'), 'grenade');
+    await userEvent.type(screen.getByLabelText('Find in this shop'), 'grenade');
     const shown = names();
     expect(shown.length).toBeGreaterThan(1);
     expect(shown).toEqual([...shown].sort((a, b) => a.localeCompare(b)));
@@ -804,7 +828,7 @@ describe('showing one kind of weapon', () => {
   it('still sorts and filters what it has narrowed to', async () => {
     show('gun_shop');
     await toggle('MELEE');
-    await userEvent.click(screen.getByRole('columnheader', { name: 'Sort by NAME' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sort by NAME' }));
     const shown = names();
     expect(shown).toEqual([...shown].sort((a, b) => a.localeCompare(b)));
     expect(shown).not.toContain('Heavy Pistol');
@@ -1841,9 +1865,9 @@ describe('a shop in another system\'s game', () => {
     show('gun_shop', 'Vic', RED);
     expect(screen.getByText('Militech Unity')).toBeInTheDocument();
     expect(screen.getByText('100cr')).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: /Sort by ROF/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Sort by ROF/ })).toBeInTheDocument();
     // CWN's columns are not this sheet's.
-    expect(screen.queryByRole('columnheader', { name: /Sort by MAG/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Sort by MAG/ })).toBeNull();
     expect(screen.getByText('GOES INTO ONE OF YOUR 4 WEAPON SLOTS')).toBeInTheDocument();
   });
 
@@ -2212,5 +2236,371 @@ describe('the shop\'s refusals', () => {
     });
     // Reasons with no term in them read the same everywhere.
     for (const reason of ['price', 'no_account', 'write', 'empty', 'not_owned', 'no_system'] as const) expect(theirs[reason]).toBe(today[reason]);
+  });
+});
+
+// ─── The game's own shops (8a7b3a) ──────────────────────────────────────────────
+describe('a shop of the game\'s own (8a7b3a)', () => {
+  const HERBAL = 'sys_beef0beef0beef0b';
+  const POTIONS = { id: 'potions', label: 'POTIONS', one: 'Potion', sold_at: ['apothecary'], columns: [] };
+
+  beforeEach(() => {
+    clearCustomTemplates();
+    registerCustomTemplate({
+      id: HERBAL, name: 'Herbal', parts: {}, derived: [], sheet: { sections: [] }, words: {},
+      buildings: { shops: [{ id: 'apothecary', name: 'Apothecary', on: true }, { id: 'fence', name: 'Fence', on: true, buys: 'anything' }, { id: 'stall', name: 'Stall', on: true }] },
+      items: { slots: [], list: [], types: [POTIONS] },
+    } as never);
+    loadUploaded({ 'type:potions': [{ id: 'item:draught', name: 'Healing Draught', price: 40, fields: {} }], gear: [{ id: 'rope', name: 'Rope', price: 100, fields: {} }] } as never);
+    sheetState.sheet = { system: HERBAL, data: { inventory: JSON.stringify([{ name: 'Rope', qty: 1, carry: 'stowed' }]) } };
+  });
+  afterEach(() => { clearCustomTemplates(); clearUploaded(); });
+
+  it('named as the game names it, selling the types SOLD AT it, on BUY', () => {
+    show('apothecary', 'Moss & Root', HERBAL);
+    expect(screen.getByText(/^APOTHECARY · 1 LINE/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Healing Draught to the cart' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'BUY' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('one that sells nothing and buys anything opens on SELL, its BUY folder saying it only buys', async () => {
+    show('fence', 'Back Door', HERBAL);
+    expect(screen.getByRole('tab', { name: 'SELL' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: 'Add Rope to the cart' })).toBeInTheDocument();
+    await openFolder('BUY');
+    expect(screen.getByTestId('shop-sells-nothing')).toHaveTextContent('THIS SHOP ONLY BUYS: it sells nothing, and takes anything with a price. Open SELL.');
+  });
+
+  it('one selling nothing yet, and buying what it sells, says no type is sold there yet', () => {
+    show('stall', 'Corner', HERBAL);
+    expect(screen.getByTestId('shop-sells-nothing')).toHaveTextContent('NO CATALOGUE FOR THIS SHOP YET. No item type is sold here yet.');
+  });
+});
+
+// ─── What a shop buys (8a7b1b) ──────────────────────────────────────────────────
+describe('a shop that buys anything (8a7b1b)', () => {
+  const PAWN = 'sys_baba0baba0baba0b';
+  const SHEET = { system: PAWN, data: { inventory: JSON.stringify([{ name: 'Rope', qty: 1, carry: 'stowed' }, { name: 'Zip Gun', qty: 1, carry: 'stowed' }]) } };
+  const game = (buys?: 'anything') => registerCustomTemplate({
+    id: PAWN, name: 'Pawn', parts: {}, derived: [], sheet: { sections: [] }, words: {},
+    buildings: { types: buys ? { general_store: { buys } } : {} },
+  });
+
+  beforeEach(() => {
+    clearCustomTemplates();
+    loadUploaded({ gear: [{ id: 'rope', name: 'Rope', price: 100, fields: {} }], weapons: [{ id: 'zip_gun', name: 'Zip Gun', price: 200, fields: {} }] });
+    sheetState.sheet = SHEET;
+  });
+  afterEach(() => { clearCustomTemplates(); clearUploaded(); });
+
+  it('offers to buy back a gun at the General Store, priced at its rate; one on WHAT IT SELLS, only its gear', async () => {
+    game('anything');
+    const { unmount } = show('general_store', 'Pawn', PAWN);
+    await openFolder('SELL');
+    expect(screen.getByRole('button', { name: 'Add Zip Gun to the cart' })).toBeInTheDocument();
+    expect(within(screen.getByText('Zip Gun').closest('tr')!).getByText('90cr')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Rope to the cart' })).toBeInTheDocument();
+    unmount();
+    game();
+    show('general_store', 'Goods', PAWN);
+    await openFolder('SELL');
+    expect(screen.getByRole('button', { name: 'Add Rope to the cart' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add Zip Gun to the cart' })).toBeNull();
+  });
+});
+
+// ─── A shelf of an item type (8a7a2) ────────────────────────────────────────────
+describe('a shelf of an item type (8a7a2)', () => {
+  const TYPED = 'sys_dddddddddddddddd';
+  const GUNS = {
+    id: 'guns', label: 'GUNS', one: 'Gun', sold_at: ['general_store'],
+    // An id that isn't the column's name: the head is the name.
+    columns: [{ id: 'dmg', label: 'DAMAGE', kind: 'damage' }, { id: 'ammo', label: 'AMMO', kind: 'count', button: 'FIRE' }],
+  };
+  const PISTOL = { id: 'pistol', name: 'Pistol', price: 250, fields: { dmg: '2d6', ammo: 6, description: 'Snub.' } };
+
+  beforeEach(() => {
+    clearCustomTemplates();
+    clearUploaded();
+    registerCustomTemplate({ id: TYPED, name: 'Typed', parts: {}, derived: [], sheet: { sections: [] }, words: {}, items: { slots: [], list: [], types: [GUNS] } } as never);
+    loadUploaded({ 'type:guns': [PISTOL] } as never);
+    sheetState.sheet = { system: TYPED, data: { inventory: '[]' } };
+  });
+  afterEach(() => { clearCustomTemplates(); clearUploaded(); });
+
+  it('at the kind of shop it is sold at: its own tab, its columns by name, where it lands; not at another', async () => {
+    const { unmount } = show('general_store', 'Goods', TYPED);
+    // Beside the store's own GEAR shelf.
+    expect(screen.getByRole('tab', { name: 'GEAR' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'GUNS' }));
+    const row = screen.getByText('Pistol').closest('tr')!;
+    expect(within(row).getByText('2d6')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sort by DAMAGE' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sort by AMMO' })).toBeInTheDocument();
+    expect(screen.getByText('GOES INTO YOUR GEAR AS A GUN')).toBeInTheDocument();
+    unmount();
+    show('gun_shop', 'Arms', TYPED);
+    expect(screen.queryByText('Pistol')).toBeNull();
+  });
+
+  it('bought: asked of the server by its shelf; on the gear as a Gun, its columns its values', async () => {
+    show('general_store', 'Goods', TYPED);
+    await userEvent.click(screen.getByRole('tab', { name: 'GUNS' }));
+    await buyNow('Pistol');
+    expect(sent[0]).toMatchObject({ catalogue: 'type:guns', itemId: 'pistol' });
+    const written = handleFieldChange.mock.calls.find((c) => c[0] === 'inventory');
+    expect(JSON.parse(written![1])).toEqual([expect.objectContaining({ name: 'Pistol', qty: 1, type: 'guns', values: { dmg: '2d6', ammo: 6 } })]);
+  });
+});
+
+// ─── Under load (8n3) ───────────────────────────────────────────────────────────
+describe('a shelf of 1000 lines and a long gear list (8n3)', () => {
+  const SYS = 'sys_ssssssssssssssss';
+  const GUNS = { id: 'guns', label: 'GUNS', one: 'Gun', sold_at: ['general_store'], columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'ammo', label: 'AMMO', kind: 'count' }] };
+  const LINES = Array.from({ length: 1000 }, (_, i) => ({ id: `gun_${i}`, name: `Gun ${i}`, price: 10 + i, fields: { damage: `1d${4 + (i % 3) * 2}`, ammo: i % 12 } }));
+  const timed = async (work: () => unknown) => { const t = performance.now(); await work(); return performance.now() - t; };
+  const took: Record<string, number> = {};
+
+  beforeEach(() => {
+    clearCustomTemplates();
+    clearUploaded();
+    registerCustomTemplate({ id: SYS, name: 'Stress', parts: {}, derived: [], sheet: { sections: [] }, words: {}, items: { slots: [], list: [], types: [GUNS] } } as never);
+    loadUploaded({ 'type:guns': LINES } as never);
+    sheetState.sheet = { system: SYS, data: { inventory: '[]' } };
+  });
+  afterEach(() => { clearCustomTemplates(); clearUploaded(); });
+
+  it('drawn a page at a time, filtered as typed and sorted by a column across all of it, each in time', async () => {
+    took.open = await timed(async () => { show('general_store', 'Goods', SYS); await userEvent.click(screen.getByRole('tab', { name: 'GUNS' })); });
+    const rows = () => screen.getAllByRole('button', { name: /^Add Gun \d+ to the cart$/ });
+    console.log('shop window stress, open (ms):', Math.round(took.open));
+    // The first 200, the rest said and a button away.
+    expect(rows()).toHaveLength(200);
+    expect(screen.getByText('SHOWING 200 OF 1000 · SCROLL OR FILTER FOR THE REST')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'SHOW 200 MORE' }));
+    expect(rows()).toHaveLength(400);
+    expect(screen.getByText('SHOWING 400 OF 1000 · SCROLL OR FILTER FOR THE REST')).toBeInTheDocument();
+    // Typed a letter at a time, as a player does: "Gun 99" leaves every gun with 99 in its name, as FIND matches every word
+    // anywhere (8a7c2; it was the phrase, 11): Gun 99, 199 to 899 and 990 to 999, found past the first page.
+    took.filter = await timed(() => userEvent.type(screen.getByLabelText('Find in this shop'), 'Gun 99'));
+    console.log('shop window stress, filter (ms):', Math.round(took.filter));
+    expect(rows()).toHaveLength(19);
+    expect(screen.queryByText(/^SHOWING /)).toBeNull();
+    await userEvent.clear(screen.getByLabelText('Find in this shop'));
+    // A page afresh.
+    expect(rows()).toHaveLength(200);
+    // Sorted by PRICE, then the other way: the cheapest and the dearest of all 1000 at the top in turn; a sort starts
+    // at the first page again.
+    await userEvent.click(screen.getByRole('button', { name: 'SHOW 200 MORE' }));
+    expect(rows()).toHaveLength(400);
+    took.sort = await timed(() => userEvent.click(screen.getByLabelText('Sort by PRICE')));
+    expect(rows()).toHaveLength(200);
+    const first = rows()[0].getAttribute('aria-label');
+    took.reverse = await timed(() => userEvent.click(screen.getByLabelText('Sort by PRICE')));
+    expect([first, rows()[0].getAttribute('aria-label')].sort()).toEqual(['Add Gun 0 to the cart', 'Add Gun 999 to the cart']);
+    console.log('shop window stress (ms):', JSON.stringify(Object.fromEntries(Object.entries(took).map(([k, v]) => [k, Math.round(v)]))));
+    // In a test page (jsdom, slower than a browser); the browser's own times are shop-stress.spec.ts's.
+    expect(took.open).toBeLessThan(10_000);
+    expect(took.filter).toBeLessThan(10_000);
+    expect(took.sort).toBeLessThan(10_000);
+  }, 120_000);
+
+  it('the last page says how many are left; all of them, and the count goes', async () => {
+    loadUploaded({ 'type:guns': LINES.slice(0, 250) } as never);
+    show('general_store', 'Goods', SYS);
+    await userEvent.click(screen.getByRole('tab', { name: 'GUNS' }));
+    expect(screen.getByText('SHOWING 200 OF 250 · SCROLL OR FILTER FOR THE REST')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'SHOW 50 MORE' }));
+    expect(screen.getAllByRole('button', { name: /^Add Gun \d+ to the cart$/ })).toHaveLength(250);
+    expect(screen.queryByText(/^SHOWING /)).toBeNull();
+  });
+
+  it('300 lines of gear on the SELL tab: listed in time, each priced as the shop buys it back', async () => {
+    sheetState.sheet = { system: SYS, data: { inventory: JSON.stringify(LINES.slice(0, 300).map((l) => ({ name: l.name, qty: 1, carry: 'stowed', type: 'guns', values: l.fields }))) } };
+    show('general_store', 'Goods', SYS);
+    const ms = await timed(() => openFolder('SELL'));
+    expect(screen.getAllByRole('button', { name: /^Add Gun \d+ to the cart$/ })).toHaveLength(300);
+    console.log('shop window stress, SELL (ms):', Math.round(ms));
+    expect(ms).toBeLessThan(10_000);
+  }, 120_000);
+});
+
+// ─── Placed by the server (8n6b) ────────────────────────────────────────────────
+describe('what is bought, placed by the server (8n6b)', () => {
+  it('asks the server to place it; placed there, nothing is written here, the receipt still says what was bought', async () => {
+    serverPlaces = true;
+    show('gun_shop');
+    await buyNow('Heavy Pistol');
+    expect(checkouts).toHaveLength(1);
+    expect(checkouts[0]).toMatchObject({ place: true });
+    expect(handleFieldsChange).not.toHaveBeenCalled();
+    expect(handleFieldChange).not.toHaveBeenCalled();
+    expect(screen.getByTestId('cart-receipt')).toHaveTextContent(/Heavy Pistol/);
+  });
+
+  it('a server that didn\'t place it (older): placed here, as before', async () => {
+    show('gun_shop');
+    await buyNow('Heavy Pistol');
+    expect(handleFieldsChange).toHaveBeenCalled();
+  });
+
+  it('no room on the sheet: the server\'s reason, and that nothing was charged', async () => {
+    refuseWith = 'no_room';
+    refuseMessage = 'No free weapon row — all 6 are full. Clear one on the sheet first.';
+    show('gun_shop');
+    await buyNow('Heavy Pistol');
+    expect(screen.getByText('No free weapon row — all 6 are full. Clear one on the sheet first. Nothing was charged.')).toBeInTheDocument();
+    refuseMessage = undefined;
+    await openFolder('CART');
+    await userEvent.click(screen.getByRole('button', { name: 'CHECK OUT' }));
+    expect(screen.getByText('There is no room on your sheet for that. Nothing was charged.')).toBeInTheDocument();
+  });
+});
+
+// ─── QUICK FIND (8a7c2) ─────────────────────────────────────────────────────────
+describe('QUICK FIND across the shop\'s shelves (8a7c2)', () => {
+  const box = () => screen.getByLabelText('Find in this shop');
+  const found = () => within(screen.getByTestId('shop-found'));
+  const tabs = () => screen.getAllByRole('tab', { name: /^WEAPON/ }).map((t) => [t.textContent, t.getAttribute('aria-selected')]);
+
+  it('every shelf looked along, each tab its count and none chosen, the list each match with its type; the header how many', async () => {
+    show('gun_shop');
+    await userEvent.type(box(), 'pistol');
+    const hits = found().getAllByRole('button', { name: / to the cart$/ });
+    expect(hits.length).toBeGreaterThan(1);
+    expect(tabs()).toEqual([[`WEAPONS · ${hits.length}`, 'false'], ['WEAPON MODS · 0', 'false']]);
+    expect(found().getAllByText('WEAPONS').length).toBe(hits.length);
+    expect(screen.getByText(new RegExp(`· ${hits.length} FOUND`))).toBeInTheDocument();
+    // A line said in full beside its name: the Heavy Pistol's damage among it.
+    expect(found().getByText('Heavy Pistol').closest('tr')!.textContent).toMatch(/DMG 1d8/);
+  });
+
+  it('every word, in any order; a shelf\'s name finds its lines; nothing, said', async () => {
+    show('gun_shop');
+    await userEvent.type(box(), 'heavy pistol');
+    const one = found().getAllByRole('button', { name: / to the cart$/ }).map((b) => b.getAttribute('aria-label'));
+    await userEvent.clear(box());
+    await userEvent.type(box(), 'pistol heavy');
+    expect(found().getAllByRole('button', { name: / to the cart$/ }).map((b) => b.getAttribute('aria-label'))).toEqual(one);
+    await userEvent.clear(box());
+    await userEvent.type(box(), 'mods');
+    expect(screen.getByRole('tab', { name: /^WEAPON MODS · / }).textContent).not.toBe('WEAPON MODS · 0');
+    await userEvent.clear(box());
+    await userEvent.type(box(), 'zzzz');
+    expect(screen.getByTestId('shelf-empty')).toHaveTextContent('NOTHING MATCHES THAT, ON ANY SHELF');
+  });
+
+  it('+ CART from the list; cleared, the open shelf back as it was, its tab chosen', async () => {
+    show('gun_shop');
+    await userEvent.type(box(), 'heavy pistol');
+    await userEvent.click(found().getByRole('button', { name: 'Add Heavy Pistol to the cart' }));
+    expect(cartTab()).toBe('CART · 1');
+    expect(found().getByRole('button', { name: 'Add Heavy Pistol to the cart' })).toHaveTextContent('+ CART ×1');
+    await userEvent.clear(box());
+    expect(screen.queryByTestId('shop-found')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'WEAPONS' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('a shop of one shelf: its own table narrows, as before', async () => {
+    show('ripperdoc');
+    await userEvent.type(box(), 'cranial');
+    expect(screen.queryByTestId('shop-found')).toBeNull();
+    expect(screen.getByText('Cranial Jack')).toBeInTheDocument();
+  });
+});
+
+describe('QUICK FIND on a game\'s own shelves (8a7c2)', () => {
+  const OWN = 'sys_d1d1d1d1d1d1d1d1';
+  beforeEach(() => {
+    clearCustomTemplates();
+    registerCustomTemplate({ id: OWN, name: 'Own', parts: {}, derived: [], sheet: { sections: [] }, words: {}, items: { slots: [], list: [], types: [
+      { id: 'guns', label: 'GUNS', one: 'Gun', sold_at: ['general_store'], columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'ammo', label: 'AMMO', kind: 'count' }] },
+      { id: 'potions', label: 'POTIONS', one: 'Potion', sold_at: ['general_store'], columns: [{ id: 'heals', label: 'HEALS', kind: 'dice' }] },
+    ] } } as never);
+    loadUploaded({ 'type:guns': [{ id: 'pistol', name: 'Pistol', price: 250, fields: { damage: '2d6', ammo: 6 } }], 'type:potions': [{ id: 'draught', name: 'Draught', price: 40, fields: { heals: '2d4' } }] } as never);
+    sheetState.sheet = { system: OWN, data: { inventory: '[]' } };
+  });
+  afterEach(() => { clearCustomTemplates(); clearUploaded(); });
+
+  it('a column\'s value finds a line of its type, the type\'s name finds its lines, each line said in full', async () => {
+    show('general_store', 'Goods', OWN);
+    await userEvent.type(screen.getByLabelText('Find in this shop'), '2d6');
+    const list = within(screen.getByTestId('shop-found'));
+    // THE LINE exactly: its columns with values, never its name, price, how many owned, or a column it leaves blank.
+    expect(list.getByText('Pistol').closest('tr')!.querySelectorAll('td')[3].textContent).toBe('DAMAGE 2d6 · AMMO 6');
+    expect(list.queryByText('Draught')).toBeNull();
+    await userEvent.clear(screen.getByLabelText('Find in this shop'));
+    await userEvent.type(screen.getByLabelText('Find in this shop'), 'potions');
+    expect(within(screen.getByTestId('shop-found')).getByText('Draught')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'POTIONS · 1' })).toBeInTheDocument();
+  });
+});
+
+describe('a type\'s quick filters (8a7c3)', () => {
+  const PICKY = 'sys_c3c3c3c3c3c3c3c3';
+  const row = (id: string, name: string, grade: string, finish: string) => ({ id, name, price: 100, fields: { damage: '2d6', grade, finish } });
+  beforeEach(() => {
+    clearCustomTemplates();
+    registerCustomTemplate({ id: PICKY, name: 'Picky', parts: {}, derived: [], sheet: { sections: [] }, words: {}, items: { slots: [], list: [], types: [
+      { id: 'guns', label: 'GUNS', one: 'Gun', sold_at: ['general_store'], columns: [
+        { id: 'damage', label: 'DAMAGE', kind: 'damage' },
+        { id: 'grade', label: 'GRADE', kind: 'pick', options: ['LIGHT', 'HEAVY'] },
+        { id: 'finish', label: 'FINISH', kind: 'pick', options: ['MATTE', 'CHROME'] },
+        { id: 'unused', label: 'UNUSED', kind: 'pick', options: [] },
+      ] },
+      { id: 'potions', label: 'POTIONS', one: 'Potion', sold_at: ['general_store'], columns: [{ id: 'heals', label: 'HEALS', kind: 'dice' }] },
+    ] } } as never);
+    loadUploaded({
+      'type:guns': [row('pistol', 'Pistol', 'LIGHT', 'MATTE'), row('rifle', 'Rifle', 'HEAVY', 'MATTE'), row('cannon', 'Cannon', 'HEAVY', 'CHROME')],
+      'type:potions': [{ id: 'draught', name: 'Draught', price: 40, fields: { heals: '2d4' } }],
+    } as never);
+    sheetState.sheet = { system: PICKY, data: { inventory: '[]' } };
+  });
+  afterEach(() => { clearCustomTemplates(); clearUploaded(); });
+  const open = async () => { show('general_store', 'Goods', PICKY); await userEvent.click(screen.getByRole('tab', { name: 'GUNS' })); };
+  const group = (name: string) => within(screen.getByRole('group', { name }));
+  const pressed = (name: string) => group(name).getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+  const shown = () => ['Pistol', 'Rifle', 'Cannon'].filter((n) => screen.queryByText(n));
+
+  it('each PICK ONE column of the type as buttons, ALL first and pressed; a column with no words none', async () => {
+    await open();
+    expect(group('GRADE').getAllByRole('button').map((b) => b.textContent)).toEqual(['ALL', 'LIGHT', 'HEAVY']);
+    expect(group('FINISH').getAllByRole('button').map((b) => b.textContent)).toEqual(['ALL', 'MATTE', 'CHROME']);
+    expect(pressed('GRADE')).toEqual(['ALL']);
+    expect(screen.queryByRole('group', { name: 'UNUSED' })).toBeNull();
+    expect(shown()).toEqual(['Pistol', 'Rifle', 'Cannon']);
+  });
+
+  it('a word narrows the shelf to the lines of it, and the count says so; the columns together; ALL back to every line', async () => {
+    await open();
+    await userEvent.click(group('GRADE').getByRole('button', { name: 'HEAVY' }));
+    expect(shown()).toEqual(['Rifle', 'Cannon']);
+    expect(pressed('GRADE')).toEqual(['HEAVY']);
+    expect(screen.getByText(/2 LINES/)).toBeInTheDocument();
+    await userEvent.click(group('FINISH').getByRole('button', { name: 'CHROME' }));
+    expect(shown()).toEqual(['Cannon']);
+    expect(screen.getByText(/1 LINE\b/)).toBeInTheDocument();
+    await userEvent.click(group('GRADE').getByRole('button', { name: 'LIGHT' }));
+    expect(shown()).toEqual([]);
+    await userEvent.click(group('GRADE').getByRole('button', { name: 'ALL' }));
+    await userEvent.click(group('FINISH').getByRole('button', { name: 'ALL' }));
+    expect(shown()).toEqual(['Pistol', 'Rifle', 'Cannon']);
+  });
+
+  it('out of the way while QUICK FIND lists every shelf, as picked when it is cleared; another shelf, ALL again', async () => {
+    await open();
+    await userEvent.click(group('GRADE').getByRole('button', { name: 'HEAVY' }));
+    await userEvent.type(screen.getByLabelText('Find in this shop'), 'pistol');
+    expect(screen.queryByTestId('shop-picks')).toBeNull();
+    // QUICK FIND looks along every line, whatever is picked.
+    expect(within(screen.getByTestId('shop-found')).getByText('Pistol')).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText('Find in this shop'));
+    expect(pressed('GRADE')).toEqual(['HEAVY']);
+    expect(shown()).toEqual(['Rifle', 'Cannon']);
+    await userEvent.click(screen.getByRole('tab', { name: 'POTIONS' }));
+    expect(screen.queryByTestId('shop-picks')).toBeNull();
+    await userEvent.click(screen.getByRole('tab', { name: 'GUNS' }));
+    expect(pressed('GRADE')).toEqual(['ALL']);
+    expect(shown()).toEqual(['Pistol', 'Rifle', 'Cannon']);
   });
 });

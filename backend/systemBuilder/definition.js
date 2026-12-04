@@ -25,7 +25,10 @@
 //     spend:   { buys: [...], wait },                    // what XP buys, SPEND XP's price list (spendXp.js)
 //     improve: { stats, marked, at, roll, over, gain, most }, // IMPROVE BY USE (improveByUse.js)
 //     conditions: { blinded: { on: false }, glitching: { name: 'Glitching', ... } }, // (conditions.js)
+//     damage: { types: { fire: { name: 'Flame' }, sonic: { name: 'Sonic' } }, resist: { means } }, // (damageTypes.js, 8b1a)
 //     rests: { long_rest: { counts_as: ['short_rest'], refills: [...] } },          // (rests.js)
+//     dying: { word: 'DYING', way: 'count', save: { dice: '1d20', target: '10' }, ... }, // when health runs out (dying.js, 8c1a)
+//     luck: { name: 'LUCK', most: '@luck', each: 'plus', on: 'all', refills: ['end_of_session'] }, // points spent on a roll (luck.js, 8c5a)
 //     house_rules: [ { id: 'magic', name: 'MAGIC', starts: false } ],  // what waits on one: houseRules.js
 //     choices: [ { id: 'classes', one, many, options: [...] } ],  // lists to pick from and their features (choices.js)
 //   }
@@ -40,6 +43,8 @@
 // are upgraded on read rather than refused.
 
 const { compileSystem } = require('./derived');
+const { derivedOf } = require('./encumbrance');
+const { parse: parseFormula } = require('./expression');
 const { rankedOf, checkRanks } = require('./ranks');
 const { checkSheet } = require('./sheet');
 const { checkNpc } = require('./npc');
@@ -54,12 +59,17 @@ const { checkBuildings } = require('./buildings');
 const { checkCurrencies } = require('./currencies');
 const { checkBank } = require('./bank');
 const { checkConditions } = require('./conditions');
+const { checkDamage } = require('./damageTypes');
+const { checkDying } = require('./dying');
+const { checkLuck } = require('./luck');
+const { checkResistances } = require('./resistances');
 const { checkRests, restIdsOf } = require('./rests');
 const { checkHouseRules } = require('./houseRules');
 const { checkGraph } = require('./graph');
 const { checkRolls, SEEN } = require('./rollStyles');
 const { checkDice } = require('./diceFaces');
-const { checkChoices, checkHasNames } = require('./choices');
+const { checkChoices, checkHasNames, namesOf } = require('./choices');
+const { rollAmount } = require('./tierRolls');
 const { checkCreation, checkGifts } = require('./creation');
 const { checkLevels } = require('./levels');
 const { checkSpend } = require('./spendXp');
@@ -80,7 +90,7 @@ const LIMITS = {
   word: 40,
 };
 
-const SECTIONS = new Set(['improve', 'spend', 'ranks', 'levels', 'format', 'name', 'description', 'author', 'license', 'words', 'parts', 'buildings', 'currencies', 'bank', 'stats', 'samples', 'lookups', 'derived', 'sheet', 'npc', 'core', 'conditions', 'rests', 'house_rules', 'graph', 'rolls', 'symbols', 'dice', 'target_seen', 'choices', 'items', 'resting', 'creation']);
+const SECTIONS = new Set(['improve', 'spend', 'ranks', 'levels', 'format', 'name', 'description', 'author', 'license', 'words', 'parts', 'buildings', 'currencies', 'bank', 'stats', 'samples', 'lookups', 'derived', 'sheet', 'npc', 'core', 'conditions', 'damage', 'dying', 'luck', 'rests', 'house_rules', 'graph', 'rolls', 'symbols', 'dice', 'target_seen', 'choices', 'items', 'resting', 'creation']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
@@ -168,7 +178,10 @@ const checkDefinition = (definition) => {
   checkBank(definition.bank, problems);
 
   if (definition.lookups !== undefined || definition.derived !== undefined || definition.ranks !== undefined) {
-    const compiled = compileSystem({ lookups: definition.lookups, derived: definition.derived ?? [], ranked: rankedOf(definition) });
+    // CAN CARRY (8a5a) among the formulas where it reads: one that doesn't is said where it is (choices.js), and with no
+    // formulas of their own it has none to go round.
+    const isTable = (name) => isPlainObject(definition.lookups) && Object.prototype.hasOwnProperty.call(definition.lookups, name);
+    const compiled = compileSystem({ lookups: definition.lookups, derived: derivedOf(definition, (text) => parseFormula(text, isTable)), ranked: rankedOf(definition) });
     if (!compiled.ok) problems.push(...compiled.problems);
   }
   const derivedIds = new Set(Array.isArray(definition.derived)
@@ -191,7 +204,20 @@ const checkDefinition = (definition) => {
   checkSheet(definition.sheet, derivedIds, problems);
   checkCore(definition.core, derivedIds, problems);
   checkNpc(definition, derivedIds, problems);
-  checkConditions(definition.conditions, new Set([...statIdsOf(definition), ...derivedIds]), problems, restIdsOf(definition));
+  // A modifier's formula (8a5e1) read as any formula is.
+  checkConditions(definition.conditions, new Set([...statIdsOf(definition), ...derivedIds]), problems, restIdsOf(definition),
+    (text) => parseFormula(text, (name) => isPlainObject(definition.lookups) && Object.prototype.hasOwnProperty.call(definition.lookups, name)),
+    // EACH TURN's roll (8a9a), read as a gear line's dice are: dice, numbers and the system's names.
+    (text) => {
+      const names = namesOf(definition);
+      const read = rollAmount(text, {}, { known: (n) => names.has(n), refused: (n) => `@${n} isn't one of this system's names` }, () => 0);
+      return 'error' in read ? read.error : null;
+    },
+    // A RESISTANCE row (8b3a), naming the system's damage types.
+    (value, where) => checkResistances(value, where, definition, problems));
+  checkDamage(definition.damage, problems);
+  checkDying(definition, problems);
+  checkLuck(definition, problems);
   checkRests(definition, problems);
   checkHouseRules(definition, problems);
   checkGraph(definition, problems);

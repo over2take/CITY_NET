@@ -95,6 +95,10 @@ describe('a standard condition', () => {
     fireEvent.change(rounds, { target: { value: '' } });
     fireEvent.change(rounds, { target: { value: '4' } });
     expect(stored(last())).toEqual({ stunned: { ends: 'rounds', rounds: 4 } });
+    // Held from 1 to 99, as the server checks.
+    fireEvent.change(rounds, { target: { value: '500' } });
+    expect(stored(last())).toEqual({ stunned: { ends: 'rounds', rounds: 99 } });
+    fireEvent.change(rounds, { target: { value: '4' } });
     fireEvent.change(detail('Stunned condition').getByLabelText('ENDS'), { target: { value: 'removed' } });
     expect(last()).toEqual(H);
   });
@@ -229,8 +233,11 @@ describe('the "?"', () => {
     expect(keys).toHaveLength(count);
     for (const k of keys) expect(screen.getByRole('note', { name: HINTS[k] }), k).toBeTruthy();
   };
-    open();
-    allShown('conditions', 4);
+    // The first one with A NUMBER on, so its own two show too.
+    open({ ...H, conditions: { blinded: { ends: 'number', number: { most: 6 } } } } as Definition);
+    // ITS MODIFIERS and MODIFIERS joined them in 8a5e2, EACH TURN in 8a9b, RESISTANCES in 8b3b, A NUMBER and AT EACH NUMBER in 8d2a,
+    // PRESETS in 8d2b.
+    allShown('conditions', 11);
     for (const name of ['ON THE CHIP', 'DESCRIPTION']) expect(screen.getByRole('textbox', { name }), name).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'ENDS' })).toBeTruthy();
   });
@@ -253,5 +260,313 @@ describe('ONLY WITH (4j4a)', () => {
   it('isn\'t there in a system with no house rules', () => {
     open();
     expect(screen.queryByRole('combobox', { name: 'ONLY WITH' })).toBeNull();
+  });
+});
+
+describe('ITS MODIFIERS and a modifier\'s way (8a5e2)', () => {
+  it('RESISTANCES (8b3b): while it is on, + RESISTANCE, its kind and type, stored as rows, held to the server\'s checks; × leaves nothing', async () => {
+    const { last } = open();
+    await userEvent.click(list().getByRole('button', { name: 'POISONED' }));
+    const rows = within(detail('Poisoned condition').getByRole('group', { name: 'Resistances' }));
+    await userEvent.click(rows.getByRole('button', { name: '+ RESISTANCE' }));
+    fireEvent.change(rows.getByRole('combobox', { name: 'Resistance 1: kind' }), { target: { value: 'vulnerable' } });
+    fireEvent.change(rows.getByRole('combobox', { name: 'Resistance 1: type' }), { target: { value: 'poison' } });
+    expect(stored(last())).toEqual({ poisoned: { resistances: [{ kind: 'vulnerable', type: 'poison' }] } });
+    expect(rows.getByText('while it is on')).toBeTruthy();
+    expect(screen.getByRole('note', { name: HINTS['conditions.resistances'] })).toBeTruthy();
+    expect(checkDefinition(last()).problems).toEqual([]);
+    await userEvent.click(rows.getByRole('button', { name: 'Remove resistance 1' }));
+    expect(last()).toEqual(H);
+  });
+
+  it('A REMINDER to start; APPLIED stored, the words under the modifiers saying what it does; back, nothing stored', async () => {
+    const { last } = open();
+    await userEvent.click(list().getByRole('button', { name: 'POISONED' }));
+    const d = () => detail('Poisoned condition');
+    const its = () => within(d().getByRole('group', { name: 'Its modifiers' }));
+    expect(its().getByRole('button', { name: 'A REMINDER' }).getAttribute('aria-pressed')).toBe('true');
+    expect(d().getByRole('note', { name: 'What its modifiers do' }).textContent).toBe('A REMINDER: shown to the GM and the token\'s owner, changing no number.');
+    await userEvent.click(its().getByRole('button', { name: 'APPLIED' }));
+    expect(stored(last())).toEqual({ poisoned: { applied: true } });
+    expect(its().getByRole('button', { name: 'APPLIED' }).getAttribute('aria-pressed')).toBe('true');
+    expect(d().getByRole('note', { name: 'What its modifiers do' }).textContent).toMatch(/^APPLIED: a character whose token has it sees these numbers change/);
+    expect(checkDefinition(last()).problems).toEqual([]);
+    await userEvent.click(its().getByRole('button', { name: 'A REMINDER' }));
+    expect(last()).toEqual(H);
+  });
+
+  it('a stat\'s modifier: its way, a number kept a number, a formula kept as text, eˣ to help; all held to the server\'s checks', async () => {
+    const { last } = open();
+    await userEvent.click(list().getByRole('button', { name: 'POISONED' }));
+    const d = () => detail('Poisoned condition');
+    await userEvent.click(d().getByRole('button', { name: '+ MODIFIER' }));
+    fireEvent.change(d().getByLabelText('Modifier 1 target'), { target: { value: 'str' } });
+    fireEvent.change(d().getByLabelText('Modifier 1 way'), { target: { value: 'times' } });
+    fireEvent.change(d().getByLabelText('Modifier 1 amount'), { target: { value: '0.5' } });
+    expect(stored(last())).toEqual({ poisoned: { modifiers: [{ target: 'str', way: 'times', amount: 0.5 }] } });
+    expect(checkDefinition(last()).problems).toEqual([]);
+    fireEvent.change(d().getByLabelText('Modifier 1 amount'), { target: { value: '@str / 2' } });
+    expect(stored(last())).toEqual({ poisoned: { modifiers: [{ target: 'str', way: 'times', amount: '@str / 2' }] } });
+    expect(checkDefinition(last()).problems).toEqual([]);
+    expect(d().getByRole('button', { name: 'Help writing Modifier 1 amount' })).toBeTruthy();
+    // ADD says no way; SET TO and AT MOST each stored.
+    for (const [way, kept] of [['set', { way: 'set' }], ['most', { way: 'most' }], ['add', {}]] as const) {
+      fireEvent.change(d().getByLabelText('Modifier 1 way'), { target: { value: way } });
+      expect(stored(last())!.poisoned.modifiers).toEqual([{ target: 'str', amount: '@str / 2', ...kept }]);
+    }
+  });
+
+  it('ALL ROLLS: an ADD of a whole number only, its way held; one changed to it loses a formula and a way', async () => {
+    const { last } = open();
+    await userEvent.click(list().getByRole('button', { name: 'POISONED' }));
+    const d = () => detail('Poisoned condition');
+    await userEvent.click(d().getByRole('button', { name: '+ MODIFIER' }));
+    const way = d().getByLabelText('Modifier 1 way') as HTMLSelectElement;
+    expect([way.value, way.disabled]).toEqual(['add', true]);
+    expect(d().queryByRole('button', { name: 'Help writing Modifier 1 amount' })).toBeNull();
+    // No formula's words under a whole number: -1 is no formula to read.
+    expect(within(d().getByRole('group', { name: 'Modifier 1' })).queryByTestId('formula-words')).toBeNull();
+    expect(d().getByRole('note', { name: 'What its modifiers do' }).textContent).toContain('ALL ROLLS always reaches every roll');
+    fireEvent.change(d().getByLabelText('Modifier 1 target'), { target: { value: 'save' } });
+    fireEvent.change(d().getByLabelText('Modifier 1 way'), { target: { value: 'most' } });
+    fireEvent.change(d().getByLabelText('Modifier 1 amount'), { target: { value: '@str' } });
+    fireEvent.change(d().getByLabelText('Modifier 1 target'), { target: { value: 'all_rolls' } });
+    expect(stored(last())).toEqual({ poisoned: { modifiers: [{ target: 'all_rolls', amount: -1 }] } });
+    expect(checkDefinition(last()).problems).toEqual([]);
+  });
+});
+
+describe('a modifier\'s words, said its way (8a5e2)', () => {
+  it('TIMES 0.5 reads ×0.5 for the sample, the server asked for a formula; an ADD signed', async () => {
+    const asked: string[] = [];
+    const api = { previewFormulas: vi.fn(async (_d: Definition, fs: { text: string; kind: string }[]) => {
+      asked.push(fs[0].kind);
+      return { ok: true, value: { results: [{ ok: true, value: Number(fs[0].text) || 0, reads: [] }], sampleLevel: 3 } };
+    }) };
+    open({ ...H, conditions: { poisoned: { modifiers: [{ target: 'str', way: 'times', amount: 0.5 }, { target: 'str', amount: -2 }] } } } as Definition, api as unknown as Partial<Api>);
+    await userEvent.click(list().getByRole('button', { name: 'POISONED' }));
+    const d = detail('Poisoned condition');
+    expect(await within(d.getByRole('group', { name: 'Modifier 1' })).findByText(/×0\.5/)).toBeTruthy();
+    expect(await within(d.getByRole('group', { name: 'Modifier 2' })).findByText(/-2/)).toBeTruthy();
+    expect(asked.every((k) => k === 'formula')).toBe(true);
+  });
+});
+
+describe('EACH TURN and the new ending (8a9b)', () => {
+  const pick = async (name: string) => userEvent.click(list().getByRole('button', { name }));
+  const row = (i: number) => within(screen.getByRole('group', { name: `Each turn ${i}` }));
+
+  it('none to start; + EACH TURN adds 1d4 damage at the start of its turn, onto the token, rolled by the table, said in words', async () => {
+    const { last } = open();
+    await pick('BLEEDING');
+    expect(screen.queryByRole('group', { name: 'Each turn 1' })).toBeNull();
+    expect(detail('Bleeding condition').getByText('Nothing on turns: a reminder until someone takes it off.')).toBeTruthy();
+    await userEvent.click(detail('Bleeding condition').getByRole('button', { name: '+ EACH TURN' }));
+    expect(stored(last())).toEqual({ bleeding: { each_turn: [{ when: 'turn_start', does: 'damage', roll: '1d4' }] } });
+    expect((row(1).getByRole('combobox', { name: 'Each turn 1 when' }) as HTMLSelectElement).value).toBe('turn_start');
+    expect(row(1).getByRole('button', { name: 'ON ITS OWN' }).getAttribute('aria-pressed')).toBe('true');
+    // Damage has no ENDS ON: only a save does.
+    expect(row(1).queryByRole('textbox', { name: 'Each turn 1 ends on' })).toBeNull();
+    expect(row(1).getByRole('button', { name: 'THE TABLE' }).getAttribute('aria-pressed')).toBe('true');
+    expect(row(1).getByRole('note', { name: 'Each turn 1 in words' }).textContent).toBe('BLEEDING: 1d4 DAMAGE at the start of its turn, onto the token');
+    expect(checkDefinition(last()).problems).toEqual([]);
+  });
+
+  it('a save: ROLL TO END with ENDS ON, rolled by the player, the end of its turn; the words follow; the server agrees', async () => {
+    const { last } = open();
+    await pick('POISONED');
+    await userEvent.click(detail('Poisoned condition').getByRole('button', { name: '+ EACH TURN' }));
+    await userEvent.selectOptions(row(1).getByRole('combobox', { name: 'Each turn 1 when' }), 'turn_end');
+    await userEvent.selectOptions(row(1).getByRole('combobox', { name: 'Each turn 1 does' }), 'roll_to_end');
+    // A save has no CHANGES HP, and starts at 10.
+    expect(row(1).queryByRole('group', { name: 'Each turn 1 changes HP' })).toBeNull();
+    const endsOn = row(1).getByRole('textbox', { name: 'Each turn 1 ends on' });
+    await userEvent.clear(endsOn);
+    await userEvent.type(endsOn, '13');
+    const box = row(1).getByRole('textbox', { name: 'Each turn 1 roll' });
+    await userEvent.clear(box);
+    await userEvent.type(box, 'd20 + @str');
+    await userEvent.click(row(1).getByRole('button', { name: 'THE PLAYER · THE GM FOR AN NPC' }));
+    expect(stored(last())!.poisoned.each_turn).toEqual([{ when: 'turn_end', does: 'roll_to_end', roll: 'd20 + @str', ends_on: 13, rolled_by: 'player' }]);
+    expect(row(1).getByRole('note', { name: 'Each turn 1 in words' }).textContent)
+      .toBe('POISONED: a save, d20 + Strength, at the end of its turn, the player (the GM for an NPC) asked to roll; off on 13 or more');
+    expect(checkDefinition(last()).problems).toEqual([]);
+    // Back to the table: nothing stored for it.
+    await userEvent.click(row(1).getByRole('button', { name: 'THE TABLE' }));
+    expect(stored(last())!.poisoned.each_turn).toEqual([{ when: 'turn_end', does: 'roll_to_end', roll: 'd20 + @str', ends_on: 13 }]);
+  });
+
+  it('HEAL for the GM to apply, JUST ROLL to the log; up to three; × takes one away, the last leaves nothing', async () => {
+    const { last } = open();
+    await pick('PRONE');
+    const add = () => userEvent.click(detail('Prone condition').getByRole('button', { name: '+ EACH TURN' }));
+    await add();
+    await userEvent.selectOptions(row(1).getByRole('combobox', { name: 'Each turn 1 does' }), 'heal');
+    await userEvent.click(row(1).getByRole('button', { name: 'ROLL ONLY, THE GM APPLIES' }));
+    expect(row(1).getByRole('note', { name: 'Each turn 1 in words' }).textContent).toBe('PRONE: 1d4 HEALED at the start of its turn, for the GM to apply');
+    await add();
+    await userEvent.selectOptions(row(2).getByRole('combobox', { name: 'Each turn 2 does' }), 'just_roll');
+    await userEvent.selectOptions(row(2).getByRole('combobox', { name: 'Each turn 2 when' }), 'round_end');
+    expect(row(2).getByRole('note', { name: 'Each turn 2 in words' }).textContent).toBe('PRONE: 1d4 rolled at the end of the round, to the log');
+    await add();
+    expect(detail('Prone condition').getByRole('button', { name: '+ EACH TURN' })).toBeDisabled();
+    expect(stored(last())!.prone.each_turn).toEqual([
+      { when: 'turn_start', does: 'heal', roll: '1d4', changes_hp: false },
+      { when: 'round_end', does: 'just_roll', roll: '1d4' },
+      { when: 'turn_start', does: 'damage', roll: '1d4' },
+    ]);
+    expect(checkDefinition(last()).problems).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove each turn 2' }));
+    expect(stored(last())!.prone.each_turn.map((e: { does: string }) => e.does)).toEqual(['heal', 'damage']);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove each turn 1' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove each turn 1' }));
+    expect(last()).toEqual(H);
+  });
+
+  it('a roll the system can\'t read is the server\'s to name, and the box says it', async () => {
+    const { last } = open();
+    await pick('BLEEDING');
+    await userEvent.click(detail('Bleeding condition').getByRole('button', { name: '+ EACH TURN' }));
+    const box = row(1).getByRole('textbox', { name: 'Each turn 1 roll' });
+    await userEvent.clear(box);
+    await userEvent.type(box, '1d4 + @nope');
+    expect(checkDefinition(last()).problems).toEqual([{ where: 'condition bleeding, each turn 1, roll', message: '@nope isn\'t one of this system\'s names' }]);
+  });
+
+  it('ENDS AT THE END OF ITS NEXT TURN: stored, said, kept through another edit, the server agrees', async () => {
+    const { last } = open();
+    await pick('STUNNED');
+    await userEvent.selectOptions(detail('Stunned condition').getByRole('combobox', { name: 'ENDS' }), 'next_turn');
+    expect(stored(last())).toEqual({ stunned: { ends: 'next_turn' } });
+    expect(detail('Stunned condition').getByText('comes off on its own when NEXT ends this character\'s next turn')).toBeTruthy();
+    await userEvent.type(detail('Stunned condition').getByRole('textbox', { name: 'DESCRIPTION' }), '!');
+    expect(stored(last())!.stunned.ends).toBe('next_turn');
+    expect(checkDefinition(last()).problems).toEqual([]);
+  });
+});
+
+describe('A NUMBER (8d2a)', () => {
+  const pick = async (name: string) => userEvent.click(list().getByRole('button', { name }));
+  const d = () => detail('Exhausted condition');
+
+  it('switched on: it ends WHEN ITS NUMBER REACHES 0, THE MOST 6; ENDS says so; switched off, nothing stored', async () => {
+    const { last } = open();
+    await pick('EXHAUSTED');
+    expect(d().queryByRole('textbox', { name: 'The most' })).toBeNull();
+    await userEvent.click(d().getByRole('switch', { name: 'A number' }));
+    expect(stored(last())).toEqual({ exhausted: { ends: 'number', number: { most: 6 } } });
+    expect((d().getByRole('combobox', { name: 'ENDS' }) as HTMLSelectElement).value).toBe('number');
+    expect(d().getByText('with a number, it comes off at 0')).toBeTruthy();
+    expect((d().getByRole('textbox', { name: 'The most' }) as HTMLInputElement).value).toBe('6');
+    expect(d().getByText('Neither: only by hand.')).toBeTruthy();
+    expect(checkDefinition(last()).problems).toEqual([]);
+    await userEvent.click(d().getByRole('switch', { name: 'A number' }));
+    expect(stored(last())).toBeUndefined();
+  });
+
+  it('ENDS WHEN ITS NUMBER REACHES 0 does the same; every part set, stored as the server takes it', async () => {
+    const { last } = open();
+    await pick('EXHAUSTED');
+    await userEvent.selectOptions(d().getByRole('combobox', { name: 'ENDS' }), 'number');
+    expect((d().getByRole('switch', { name: 'A number' })).getAttribute('aria-checked')).toBe('true');
+    const typeIn = async (name: string, text: string) => { const box = d().getByRole('textbox', { name }); await userEvent.clear(box); await userEvent.type(box, text); };
+    await typeIn('The most', '12');
+    await typeIn('Put on at', '2');
+    await userEvent.click(d().getByRole('button', { name: 'KEEPS THE HIGHER' }));
+    await userEvent.click(d().getByRole('button', { name: 'ANOTHER CONDITION' }));
+    await userEvent.selectOptions(d().getByRole('combobox', { name: 'At the most, put on' }), 'unconscious');
+    await userEvent.click(d().getByRole('switch', { name: 'Lowered by a rest' }));
+    expect(d().getByText('Pick at least one rest.')).toBeTruthy();
+    const lowered = () => within(d().getByRole('group', { name: 'Lowered at' }));
+    await userEvent.click(lowered().getByRole('checkbox', { name: 'SHORT REST' }));
+    await userEvent.click(lowered().getByRole('checkbox', { name: 'LONG REST' }));
+    expect(stored(last())!.exhausted.number).toMatchObject({ rest: { at: ['short_rest', 'long_rest'] } });
+    await userEvent.click(lowered().getByRole('checkbox', { name: 'SHORT REST' }));
+    await typeIn('Lowered by a rest, by', '2');
+    await userEvent.click(d().getByRole('switch', { name: 'Lowered at the end of their turn' }));
+    await userEvent.click(d().getByRole('button', { name: '+ WORDS AT 1' }));
+    await userEvent.type(d().getByRole('textbox', { name: 'At 1, words' }), 'Slow');
+    await userEvent.click(d().getByRole('button', { name: '+ WORDS AT 2' }));
+    expect(stored(last())!.exhausted.number).toMatchObject({ steps: ['Slow'] });
+    await userEvent.type(d().getByRole('textbox', { name: 'At 2, words' }), 'Weak');
+    expect(stored(last())!.exhausted.number).toMatchObject({ steps: ['Slow', 'Weak'] });
+    await userEvent.clear(d().getByRole('textbox', { name: 'At 2, words' }));
+    expect(stored(last())).toEqual({ exhausted: { ends: 'number', number: {
+      most: 12, start: 2, again: 'higher', at_most: { condition: 'unconscious' }, rest: { at: ['long_rest'], by: 2 }, turn: { by: 1 }, steps: ['Slow'],
+    } } });
+    expect(checkDefinition(last()).problems).toEqual([]);
+    // Back to nothing more and adding; words instead.
+    await userEvent.click(d().getByRole('button', { name: 'WORDS' }));
+    await userEvent.type(d().getByRole('textbox', { name: 'At the most, words' }), 'Falls.');
+    await userEvent.click(d().getByRole('button', { name: 'ADDS ITS NUMBER' }));
+    expect(stored(last())!.exhausted.number).toMatchObject({ at_most: { words: 'Falls.' } });
+    expect(stored(last())!.exhausted.number).not.toHaveProperty('again');
+    await userEvent.click(d().getByRole('button', { name: 'NOTHING MORE' }));
+    expect(stored(last())!.exhausted.number).not.toHaveProperty('at_most');
+  });
+
+  it('PRESETS (8d2b): one put in, said with what this system lacks; its words at each number shown; the server agrees', async () => {
+    const { last } = open();
+    await pick('EXHAUSTED');
+    await userEvent.click(d().getByRole('switch', { name: 'A number' }));
+    // An empty box for words added before: gone with the preset's own.
+    await userEvent.click(d().getByRole('button', { name: '+ WORDS AT 1' }));
+    const presets = within(d().getByRole('group', { name: 'Presets' }));
+    await userEvent.click(presets.getByRole('button', { name: 'EXHAUSTION (D&D 5E 2014)' }));
+    const stillThere = () => detail('Exhaustion condition');
+    expect(stored(last())!.exhausted).toMatchObject({ name: 'Exhaustion', short: 'EXH', ends: 'number', number: { most: 6, at_most: { words: 'Death.' } } });
+    expect(stillThere().getByRole('status', { name: 'Preset put in' }).textContent).toBe('EXHAUSTION (D&D 5E 2014) put in.');
+    expect(stillThere().getAllByRole('textbox', { name: /^At \d, words$/ })).toHaveLength(6);
+    expect(checkDefinition(last()).problems).toEqual([]);
+    // Hearth has no Speed: 2024's Speed modifier isn't placed, and says so.
+    await userEvent.click(within(stillThere().getByRole('group', { name: 'Presets' })).getByRole('button', { name: 'EXHAUSTION (D&D 5E 2024)' }));
+    expect(stillThere().getByRole('status', { name: 'Preset put in' }).textContent)
+      .toBe('EXHAUSTION (D&D 5E 2024) put in; not placed: SPEED −5 × @value: no Speed in this system');
+    expect(stored(last())!.exhausted.modifiers).toEqual([{ target: 'all_rolls', amount: '-2 * @value' }]);
+    expect(stillThere().queryAllByRole('textbox', { name: /^At \d, words$/ })).toHaveLength(0);
+    expect(checkDefinition(last()).problems).toEqual([]);
+  });
+
+  it('words past THE MOST said, kept for the GM to fix; + WORDS stops at THE MOST', async () => {
+    open({ ...H, conditions: { exhausted: { ends: 'number', number: { most: 2, steps: ['a', 'b', 'c'] } } } } as Definition);
+    await pick('EXHAUSTED');
+    expect(d().getByText('Words past THE MOST: take them out, or raise THE MOST.')).toBeTruthy();
+    expect(d().getAllByRole('textbox', { name: /^At \d, words$/ })).toHaveLength(3);
+    expect((d().getByRole('button', { name: '+ WORDS AT 4' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('ALL ROLLS on it takes a formula box, reading @value: kept as text, the server asked with its number, and agreeing', async () => {
+    const asked: { kind: string; number?: boolean }[] = [];
+    const api = { previewFormulas: vi.fn(async (_d: Definition, fs: { text: string; kind: string; number?: boolean }[]) => {
+      asked.push(fs[0]);
+      return { ok: true, value: { results: [{ ok: true, value: -4, reads: [{ id: 'value', label: 'its number', value: 2 }] }], sampleLevel: 3 } };
+    }) };
+    const { last } = open({ ...H, conditions: { exhausted: { ends: 'number', number: { most: 6 } } } } as Definition, api as unknown as Partial<Api>);
+    await pick('EXHAUSTED');
+    await userEvent.click(d().getByRole('button', { name: '+ MODIFIER' }));
+    const box = d().getByRole('textbox', { name: 'Modifier 1 amount' });
+    fireEvent.change(box, { target: { value: '-2 * @value' } });
+    expect(stored(last())!.exhausted.modifiers).toEqual([{ target: 'all_rolls', amount: '-2 * @value' }]);
+    expect(d().getByRole('button', { name: 'Help writing Modifier 1 amount' })).toBeTruthy();
+    await vi.waitFor(() => expect(asked.some((a) => a.number === true)).toBe(true));
+    expect(checkDefinition(last()).problems).toEqual([]);
+  });
+});
+
+describe('a condition drawn on the pad (8b1b)', () => {
+  it('DRAW: the pad, with how it looks on a chip and the map; kept as the server takes it; an icon picked after, the drawing gone', async () => {
+    const { last } = open();
+    const blinded = detail('Blinded condition');
+    await userEvent.click(blinded.getByRole('button', { name: 'DRAW' }));
+    expect(blinded.getByText('ON A CHIP · ON THE MAP')).toBeTruthy();
+    fireEvent.click(within(blinded.getByRole('group', { name: 'Drawing of Blinded' })).getByRole('button', { name: 'Square 2, 1' }), { detail: 0 });
+    expect(stored(last())!.blinded).toEqual({ drawn: ['4000', ...Array(15).fill('0000')] });
+    expect(checkDefinition(last()).problems).toEqual([]);
+    // No icon checked while it is drawn; the list draws the drawing.
+    expect(within(blinded.getByRole('radiogroup', { name: 'Icon' })).getAllByRole('radio').some((r) => r.getAttribute('aria-checked') === 'true')).toBe(false);
+    expect(list().getByText('BLINDED').closest('li')!.querySelectorAll('rect')).toHaveLength(1);
+    await userEvent.click(within(blinded.getByRole('radiogroup', { name: 'Icon' })).getByRole('radio', { name: 'skull' }));
+    expect(stored(last())!.blinded).toEqual({ icon: 'skull' });
+    expect(blinded.queryByRole('group', { name: 'Drawing of Blinded' })).toBeNull();
   });
 });

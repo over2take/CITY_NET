@@ -42,6 +42,17 @@ export interface InventoryItem {
   carry: CarryState;
   /** Where it is, for stashed things. The same note the weapon stash keeps. */
   location: string;
+  /** A custom system's item type it is (8a1), where it says: a line made by hand. Else its item's, or the first. */
+  type?: string;
+  /** Its own column values (8a1), over its item's: { damage: '1d4' }. */
+  values?: Record<string, string | number>;
+  /** How many each COUNT column has left (8a1): { ammo: 4 }. Full where it says nothing. */
+  counts?: Record<string, number>;
+  /**
+   * Who changed each column made its own, away from its item, and when (G5a): the server's, from what was stored; the sheet
+   * only shows it (UNIQUE), and what it sends back is never taken.
+   */
+  changed?: Record<string, { by: string; gm?: true; at: string }>;
 }
 
 const str = (v: unknown): string =>
@@ -52,9 +63,21 @@ const num = (v: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
 const carryOf = (v: unknown): CarryState => {
   const s = str(v).trim().toLowerCase();
   return s === 'readied' || s === 'stowed' ? s : 'stash';
+};
+
+/** Who changed which column (G5a), those well formed: a name and a time; none where none are. */
+const changedOf = (v: unknown): { changed?: InventoryItem['changed'] } => {
+  if (!isObject(v)) return {};
+  const out: NonNullable<InventoryItem['changed']> = {};
+  for (const [id, c] of Object.entries(v)) {
+    if (isObject(c) && typeof c.by === 'string' && typeof c.at === 'string') out[id] = { by: c.by, ...(c.gm === true ? { gm: true as const } : {}), at: c.at };
+  }
+  return Object.keys(out).length ? { changed: out } : {};
 };
 
 /** An item with every field present, whatever it was handed. */
@@ -69,6 +92,11 @@ export const normaliseItem = (raw: unknown): InventoryItem => {
     bundled: r.bundled === true,
     carry: carryOf(r.carry),
     location: str(r.location),
+    // A custom system's type, values and counts (8a1), kept as they are where a line has them; the server reads them.
+    ...(typeof r.type === 'string' && r.type ? { type: r.type } : {}),
+    ...(isObject(r.values) ? { values: { ...r.values } as Record<string, string | number> } : {}),
+    ...(isObject(r.counts) ? { counts: { ...r.counts } as Record<string, number> } : {}),
+    ...changedOf(r.changed),
   };
 };
 

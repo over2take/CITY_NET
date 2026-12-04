@@ -89,7 +89,8 @@ export const readsAs = (def: Definition, row: TermRow): string => {
 
 // ─── PARTS: the parts ───────────────────────────────────────────────────────
 
-export interface PartRow { id: string; label: string; what: string; unused?: true }
+/** `library`: a rule set up on the RULE LIBRARY page (8c2), whose card's switch this row's is. */
+export interface PartRow { id: string; label: string; what: string; unused?: true; library?: true }
 
 /**
  * The parts a system can turn off (parts.js PARTS), in the page's order. `unused` ones have no
@@ -108,8 +109,8 @@ export const PART_ROWS: PartRow[] = [
   { id: 'npc_tiers', label: 'NPC TIERS', what: 'Tiers to pick when generating an NPC sheet.' },
   { id: 'sheet_import', label: 'SHEET IMPORT', what: 'Filling a character sheet from a PDF form or JSON file through IMPORT.' },
   { id: 'xp', label: 'XP AWARDS', what: 'The GM awarding XP from the admin panel.', unused: true },
-  { id: 'death', label: 'DEATH SAVES', what: 'Rolling against death when dying.', unused: true },
-  { id: 'luck', label: 'LUCK', what: 'A pool of luck points to spend on rolls.', unused: true },
+  { id: 'death', label: 'DEATH SAVES', what: 'What happens when a character\'s health runs out: death saves, or the turns they have left.', library: true },
+  { id: 'luck', label: 'LUCK', what: 'A pool of luck points to spend on rolls.', library: true },
 ];
 
 /** Is a part on? Everything is, unless the system turns it off (parts.js partOn). */
@@ -149,7 +150,8 @@ export const termPartOff = (def: Definition, row: TermRow): boolean => !!row.par
 // ─── PARTS: buildings and catalogues ────────────────────────────────────────
 
 export type BuildingKind = 'types' | 'catalogues';
-export interface BuildingSetting { name?: string; on?: boolean; currency?: string }
+/** A shop type may also say it BUYS anything (8a7b1b), kept whatever else changes. */
+export interface BuildingSetting { name?: string; on?: boolean; currency?: string; buys?: 'sells' | 'anything' }
 
 /** The app's shop types, its other buildings, and its catalogues, with the app's names. */
 export const SHOP_TYPES = BUILDING_TYPES.filter((t) => t.shop).map((t) => ({ id: t.id, label: t.label }));
@@ -185,6 +187,7 @@ export const withBuilding = (def: Definition, kind: BuildingKind, id: string, pa
   if (merged.on === false) next.on = false;
   const main = currencyList(def)[0]?.id;
   if (kind === 'catalogues' && merged.currency && merged.currency !== main) next.currency = merged.currency;
+  if (kind === 'types' && merged.buys === 'anything') next.buys = 'anything';
   const buildings = { ...section(def, 'buildings') };
   const entries = { ...(isObject(buildings[kind]) ? buildings[kind] as Obj : {}) };
   if (Object.keys(next).length) entries[id] = next; else delete entries[id];

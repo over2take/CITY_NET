@@ -7,10 +7,15 @@ const { cryptoRng } = require('../utils/random');
 const { withThrow, boardOf } = require('../utils/diceThrow');
 const { registerInitiativeHandlers } = require('./initiative');
 const { registerChoicesHandlers } = require('./choices');
+const { registerTurnAskHandlers } = require('./turnAsks');
 const sheetTemplates = require('../sheets/templates');
-const { mutateSheet, mutateSheetForUser, patchSheet } = require('../sheets/mutate');
+const { mutateSheet, mutateSheetForUser, patchSheet, setAfterWrite } = require('../sheets/mutate');
+const { bandConditionHook } = require('../sheets/bandConditions');
 const cyberware = require('../sheets/cyberware');
+const { ownToken } = require('../sheets/ownToken');
 const sheetRolls = require('../sheets/rolls');
+const { rollGear, readGearDice, readGearLines } = require('../systemBuilder/gearRolls');
+const { withChanges, keepColumns, PLAYERS_GEAR_SETTING } = require('../systemBuilder/uniqueLines');
 const rollEngine = require('../sheets/rollEngine');
 const sheetAttack = require('../sheets/attack');
 const cyberEffects = require('../sheets/cyberwareEffects');
@@ -20,7 +25,7 @@ const skillplugs = require('../sheets/cwnSkillplugs');
 const awardXpModule = require('../sheets/awardXp');
 const tokenControl = require('./tokenControl');
 const tokenAccess = require('../tokens/tokenAccess');
-const { parseTokenConditions } = require('../tokens/conditions');
+const { parseTokenConditions, onTokenWhole } = require('../tokens/conditions');
 const attackSr6 = require('../sheets/attackSr6');
 const npcTiers = require('../sheets/npcTiers');
 const customSystems = require('../systemBuilder/runtime');
@@ -34,6 +39,15 @@ const { xpFrom, withImportedPicks } = require('../systemBuilder/sheetImport');
 const { inventoryAdded } = require('../sheets/inventoryImport');
 const tableRolls = require('../systemBuilder/tableRolls');
 const { emitRoll, historyFor } = require('../utils/rollSeen');
+const { hitOnTarget, targetOf, takeOff, HIT_WAITS_MS } = require('../tokens/hitOnTarget');
+const { setAnnouncer: setDyingAnnouncer, rollDeathSave, turnGoesBy, stabilizeToken, byHandToken } = require('../tokens/dyingTable');
+const { luckRuleOf, LUCK_KEY } = require('../systemBuilder/luck');
+const { fieldRoll, fieldHeard, gearHeard, luckSpent, costsPaid } = require('../systemBuilder/sheetRoll');
+const { hitsOn, mayApply, shownTo, appliedWords, dismissedWords, keepHit, rowWords, onLine, waitingOnLines, waitingTokens } = require('../tokens/waitingHits');
+const { sendableGear, sendableField, targetsOf, sentWords, sendShown, keepSendable, sendsOf, claimSend, nameSend, dropSend } = require('../tokens/sendTo');
+const { attackAsProblem, characterKey, createHitsWaiting, isToHit } = require('../tokens/attackAs');
+const { damageRulesOf, BUILT_IN_APPLY_SETTING } = require('../systemBuilder/damageTypes');
+const { notTakenTail } = require('../systemBuilder/damageTaken');
 const { healthView } = require('../systemBuilder/healthView');
 const { syncTokenMax } = require('../systemBuilder/tokenMax');
 const headshots = require('../sheets/headshots');
@@ -43,18 +57,28 @@ const vehicleSystems = require('../sheets/vehicleSystems');
 const ram = require('../sheets/ram');
 const enemyVehicles = require('../sheets/enemyVehicles');
 const buildingTypes = require('../buildingTypes');
+const { typesOf, ownTypes, typeShelvesAt, boughtAt } = require('../systemBuilder/itemTypes');
+const { namesOf } = require('../systemBuilder/choices');
 // The merged catalogue: what the app ships with, plus whatever a GM uploaded.
 const shopPrices = require('../shops/catalogueStore');
+const { ownStock, againstItems } = require('../shops/ownItems');
+const { itemsFromLines } = require('../systemBuilder/itemsFromCatalogue');
+const systemsStore = require('../systemBuilder/store');
+const { itemsOf, LIMITS: ITEM_LIMITS } = require('../systemBuilder/items');
+// And the running game's own items, priced and IN SHOPS (8a7a3a), under the uploaded lines.
+shopPrices.setOwnSource((system) => ownStock(customSystems.definitionOf(system)));
 const catalogueDb = require('../shops/catalogueDb');
 const catalogueParse = require('../shops/catalogueParse');
 const shopPurchase = require('../shops/purchase');
 const shopCheckout = require('../shops/checkout');
 const shopSell = require('../shops/sell');
 const shopBuyback = require('../shops/buyback');
+const locationShops = require('../shops/locationShops');
 const { shopsOpen } = require('../shops/availability');
 const giving = require('../sheets/giving');
 const givenList = require('../sheets/givenList');
 const { givable } = require('../shops/give');
+const shopGive = require('../shops/give');
 const systemDice = require('../dice/systemDice');
 
 const SECRET = process.env.JWT_SECRET;
@@ -92,6 +116,8 @@ const formatMeasurementPayload = (data, userName, socketId) => ({
 
 module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
   registerInitiativeHandlers(io, db, { emitUpdate });
+  // A band's condition follows every write to a sheet (8a5d1).
+  setAfterWrite(bandConditionHook({ io, runtime: customSystems }));
 
   /**
    * Bring the running system's uploaded catalogues into memory.
@@ -121,10 +147,35 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
   // their own (6c4h, utils/rollSeen.js); and whose is the GM's (the main admin's, not an editor's).
   const connections = new Map();
   const isGmSocket = (s) => !!userSockets.get(s.id)?.isAdmin;
+  /** Whether a line kept for some (`dice_rolls.seen_by`, 8c1b1) reaches this socket: the GM's every one, a player's their own. */
+  const seesLine = (s, seenBy) => seenBy === null || seenBy === undefined || isGmSocket(s) || (!!seenBy && userSockets.get(s.id)?.userName === seenBy);
+
+  // Dying at the table (8c1b1, tokens/dyingTable.js): the map redrawn where a token's state changed, and each line said to
+  // the token's player and the GM alone (the count is theirs, the mockup's answer 5), kept for the history as that.
+  setDyingAnnouncer(({ lines, changed, owner }) => {
+    if (changed) {
+      emitUpdate({ isRhombusOnly: true });
+      if (owner) io.emit('sheetUpdated', { username: owner });
+    }
+    for (const { line, seenBy, account, userName, results, total } of lines) {
+      const who = userName || line.split(' · ')[0];
+      // A death save (8c1b2) comes with its dice, thrown in the tray; any other line has none.
+      const data = { userName: who, account: account || who, results: results || {}, modifiers: [], color: '#00ff00', total: total || 0, historyString: line, ...(results ? {} : { quiet: true }) };
+      db.run('INSERT INTO dice_rolls (username, total, results, color, historyString, seen_by) VALUES (?, ?, ?, ?, ?, ?)', [data.account, data.total, JSON.stringify(data.results), data.color, line, seenBy], (e) => {
+        if (e) console.error('[dying] Could not keep a line:', e.message);
+        // Sent as every roll's is, with its throw (an empty one for a line with no dice).
+        for (const s of connections.values()) if (seesLine(s, seenBy)) s.emit('diceRollBroadcast', withThrow(data));
+      });
+    }
+  });
 
   // Attack system: one pending attack per socket. Cleared on roll, cancel, or disconnect.
   // { targetId, attackType: 'melee' | 'ranged', ac }
   const pendingAttacks = new Map();
+  // A HIT in a game made in the builder, waiting a minute for its attacker's DAMAGE from a line of gear (8b5c), one per
+  // character (8b6a, tokens/attackAs.js): socket id -> 'self' or 'npc:<token>' -> { targetId, until }. Taken by that
+  // character's damage, or let go by its next attack, a MISS, CANCEL or leaving.
+  const hitsWaiting = createHitsWaiting();
 
   // ── Radio Feed ────────────────────────────────────────────────────────────────
   let musicState = {
@@ -169,6 +220,13 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
   const emitToUser = (username, event, data) => {
     userSockets.forEach((info, id) => {
       if (info && info.userName === username) io.to(id).emit(event, data);
+    });
+  };
+
+  /** Send to every connection of the GM's (the main admin's), and to nobody else: SEND TO's (8b7a). */
+  const emitToGm = (event, data) => {
+    userSockets.forEach((info, id) => {
+      if (info && info.isAdmin) io.to(id).emit(event, data);
     });
   };
 
@@ -270,13 +328,28 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     });
 
     socket.on('requestDiceHistory', () => {
-      db.all('SELECT * FROM dice_rolls ORDER BY timestamp DESC LIMIT 5', (err, rows) => {
+      // Newest first by when each was kept: two rolls in one second (a HIT's to-hit and its damage, 8b5c) keep their order.
+      db.all('SELECT * FROM dice_rolls ORDER BY timestamp DESC, id DESC LIMIT 50', (err, rows) => {
         if (!err && rows) {
           // Each their own line where a roll's target was kept from players (6c4h).
           const gm = isGmSocket(socket);
-          socket.emit('diceRollHistory', rows.reverse().map(r => ({
-            userName: r.username, total: r.total, results: JSON.parse(r.results), color: r.color, historyString: historyFor(r, gm)
-          })));
+          // The last five this person may read: a line kept for some (a dying token's, 8c1b1) only theirs.
+          const lines = rows.filter((r) => seesLine(socket, r.seen_by)).slice(0, 5).reverse();
+          // The GM's lines that may be sent on, with where each went (SEND TO, 8b7a); nobody else's.
+          const ids = lines.map((r) => r.id);
+          // A line a hit waits under says which roll it is (8w1), for the tray to ask whether this person may APPLY it.
+          const withWaiting = (cb) => (ids.length
+            ? db.all(`SELECT DISTINCT roll_id FROM waiting_hits WHERE roll_id IN (${ids.map(() => '?').join(', ')})`, ids, (e, w) => cb(new Set(e ? [] : (w || []).map((x) => x.roll_id))))
+            : cb(new Set()));
+          withWaiting((waits) => {
+            const done = (sends) => socket.emit('diceRollHistory', lines.map(r => ({
+              userName: r.username, total: r.total, results: JSON.parse(r.results), color: r.color, historyString: historyFor(r, gm),
+              ...(sends.has(r.id) ? { send: sends.get(r.id) } : {}),
+              ...(waits.has(r.id) ? { rollId: r.id } : {}),
+            })));
+            if (!gm) return done(new Map());
+            sendsOf(db, ids, done);
+          });
         }
       });
     });
@@ -676,48 +749,53 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       }
     });
 
+    // A battle map floor's start positions (the GM's SAVE and LOAD on the map), tested and mended by 8a9c2: a save with no list
+    // of positions threw inside the handler, and a player saved in two places got two tokens made.
     socket.on('save_battle_map_default', (data) => {
       const info = userSockets.get(socket.id);
-      if (info && info.isAdmin) {
-        db.serialize(() => {
-          db.run('DELETE FROM battle_map_defaults WHERE location_id = ? AND floor_index = ?', [data.locationId, data.floorIndex]);
-          const stmt = db.prepare('INSERT INTO battle_map_defaults (location_id, floor_index, rhombus_id, rhombus_owner, is_enemy, x, z) VALUES (?, ?, ?, ?, ?, ?, ?)');
-          data.positions.forEach(pos => {
-            let enemyVal = 0;
-            if (pos.isEnemy) enemyVal = 1;
-            else if (pos.isFriendly) enemyVal = 2;
-            stmt.run([data.locationId, data.floorIndex, pos.id || null, pos.userName || null, enemyVal, pos.x, pos.z]);
-          });
-          stmt.finalize();
+      if (!info || !info.isAdmin || !data || !Array.isArray(data.positions)) return;
+      const positions = data.positions.filter((pos) => pos && Number.isFinite(pos.x) && Number.isFinite(pos.z));
+      db.serialize(() => {
+        db.run('DELETE FROM battle_map_defaults WHERE location_id = ? AND floor_index = ?', [data.locationId, data.floorIndex]);
+        const stmt = db.prepare('INSERT INTO battle_map_defaults (location_id, floor_index, rhombus_id, rhombus_owner, is_enemy, x, z) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        positions.forEach(pos => {
+          let enemyVal = 0;
+          if (pos.isEnemy) enemyVal = 1;
+          else if (pos.isFriendly) enemyVal = 2;
+          stmt.run([data.locationId, data.floorIndex, pos.id || null, pos.userName || null, enemyVal, pos.x, pos.z]);
         });
-      }
+        stmt.finalize();
+      });
     });
 
     socket.on('load_battle_map_default', (data) => {
       const info = userSockets.get(socket.id);
-      if (info && info.isAdmin) {
-        db.all('SELECT * FROM battle_map_defaults WHERE location_id = ? AND floor_index = ?', [data.locationId, data.floorIndex], (err, rows) => {
-          if (err || !rows) return;
+      if (!info || !info.isAdmin || !data) return;
+      db.all('SELECT * FROM battle_map_defaults WHERE location_id = ? AND floor_index = ?', [data.locationId, data.floorIndex], (err, rows) => {
+        if (err || !rows) return;
+        // The players' tokens looked up first, then every move written in order, then everyone told.
+        db.all("SELECT id, owner FROM locations WHERE shape = 'rhombus'", [], (pErr, players) => {
+          if (pErr) return;
+          const playerIdOf = new Map((players || []).map((p) => [p.owner, p.id]));
+          const made = new Set();
           const updates = [];
           db.serialize(() => {
             rows.forEach(row => {
-              if (row.is_enemy === 1) {
+              if (row.is_enemy === 1 || row.is_enemy === 2) {
                 db.run('UPDATE locations SET x = ?, z = ? WHERE id = ?', [row.x, row.z, row.rhombus_id]);
-                updates.push({ id: row.rhombus_id, x: row.x, z: row.z, isEnemy: true, isFriendly: false });
-              } else if (row.is_enemy === 2) {
-                db.run('UPDATE locations SET x = ?, z = ? WHERE id = ?', [row.x, row.z, row.rhombus_id]);
-                updates.push({ id: row.rhombus_id, x: row.x, z: row.z, isEnemy: false, isFriendly: true });
-              } else {
-                db.get('SELECT id FROM locations WHERE shape = "rhombus" AND owner = ?', [row.rhombus_owner], (err, pRow) => {
-                  if (pRow) {
-                    db.run('UPDATE locations SET x = ?, z = ? WHERE id = ?', [row.x, row.z, pRow.id]);
-                  } else {
-                    db.run('INSERT INTO locations (name, x, y, z, shape, owner, color, width, height, depth) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                      [row.rhombus_owner, row.x, 0.1, row.z, 'rhombus', row.rhombus_owner, '#00ff00', 3.75, 3.75, 3.75]);
-                  }
-                });
-                updates.push({ userName: row.rhombus_owner, x: row.x, z: row.z, isEnemy: false, isFriendly: false });
+                updates.push({ id: row.rhombus_id, x: row.x, z: row.z, isEnemy: row.is_enemy === 1, isFriendly: row.is_enemy === 2 });
+                return;
               }
+              const id = playerIdOf.get(row.rhombus_owner);
+              if (id !== undefined) {
+                db.run('UPDATE locations SET x = ?, z = ? WHERE id = ?', [row.x, row.z, id]);
+              } else if (!made.has(row.rhombus_owner)) {
+                // A player with no token yet: one made where they start, once.
+                made.add(row.rhombus_owner);
+                db.run('INSERT INTO locations (name, x, y, z, shape, owner, color, width, height, depth) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                  [row.rhombus_owner, row.x, 0.1, row.z, 'rhombus', row.rhombus_owner, '#00ff00', 3.75, 3.75, 3.75]);
+              }
+              updates.push({ userName: row.rhombus_owner, x: row.x, z: row.z, isEnemy: false, isFriendly: false });
             });
             db.run('SELECT 1', () => {
               io.emit('default_loaded', { locationId: data.locationId, floorIndex: data.floorIndex, updates });
@@ -725,7 +803,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             });
           });
         });
-      }
+      });
     });
 
     socket.on('battle_map_move', (data) => {
@@ -751,6 +829,46 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       const info = userSockets.get(socket.id);
       io.emit('measurementUpdated', formatMeasurementPayload(data, info ? info.userName : null, socket.id));
     });
+
+    // An attack picked on the map answered by its to-hit (6c4d2, 8b5c): a d20 in DICE_ROLLER, or a gear line's HIT from the
+    // sheet (the user, 2026-12-01). HIT or MISS against what it was aimed at; a HIT waits for its character's damage (8b5c,
+    // 8b6a), from now, in place of that character's last; a MISS lets it go. Said in the log (the user, 2026-11-25): the target
+    // and HIT or MISS, what it was against the GM's alone. Gives what each line adds.
+    const settleAttack = (attack, total) => {
+      const hit = total >= attack.ac;
+      if (hit) hitsWaiting.set(socket.id, characterKey(attack.as), { targetId: attack.targetId, until: Date.now() + HIT_WAITS_MS });
+      else hitsWaiting.letGo(socket.id, characterKey(attack.as));
+      const verdict = hit ? 'HIT' : 'MISS';
+      const aimedAt = ` → ${String(attack.targetName || 'THE TARGET').toUpperCase()}`;
+      return { hit, gmTail: `${aimedAt} · VS ${attack.defense || 'AC'} ${attack.ac} · ${verdict}`, playersTail: `${aimedAt} · ${verdict}`, board: boardOf('TO HIT', verdict) };
+    };
+    /** The attack's animation for everyone: from the attacker's token on the target's map to the target, HIT or MISS. */
+    const announceAttack = (attack, hit, total) => {
+      const info = userSockets.get(socket.id);
+      // The attacker's rhombus on the same map as the target (players get one rhombus per battle map + world).
+      const onBattleMap = attack.targetBattleMapId !== null && attack.targetBattleMapId !== undefined;
+      const attackerSql = attack.as != null ? 'SELECT x, z FROM locations WHERE id = ?' : onBattleMap
+        ? 'SELECT x, z FROM locations WHERE shape = "rhombus" AND owner = ? AND battle_map_id = ? AND floor_index = ?'
+        : 'SELECT x, z FROM locations WHERE shape = "rhombus" AND owner = ? AND battle_map_id IS NULL';
+      const attackerParams = attack.as != null ? [attack.as] : onBattleMap
+        ? [info ? info.userName : null, attack.targetBattleMapId, attack.targetFloorIndex]
+        : [info ? info.userName : null];
+      db.get(attackerSql, attackerParams, (posErr, attackerRow) => {
+        io.emit('attackResult', {
+          hit,
+          attackerId: socket.id,
+          attackerName: info ? info.userName : 'Unknown',
+          targetId: attack.targetId,
+          targetName: attack.targetName,
+          attackType: attack.attackType,
+          roll: total,
+          ac: attack.ac,
+          attackerPos: attackerRow ? { x: attackerRow.x, z: attackerRow.z } : null,
+          targetPos: { x: attack.targetX, z: attack.targetZ },
+          isBattleMap: onBattleMap,
+        });
+      });
+    };
 
     socket.on('requestDiceRoll', (data) => {
       const { userName, diceCounts, modifiers, color } = data;
@@ -779,50 +897,31 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       let mathExpression = rollParts.join('+');
       if (modifiers.length > 0) mathExpression += ' ' + modifiers.map(m => m > 0 ? `+ ${m}` : `- ${Math.abs(m)}`).join(' ');
 
+      // A roll made for an attack picked on the map is its to-hit (6c4d2), taken now so one roll answers it; made as an NPC
+      // (ATTACK AS, 8b6a), the log names it as a built-in game's sheet attack does: "OGRE (The GM) rolled".
+      const attack = pendingAttacks.get(socket.id);
+      if (attack) pendingAttacks.delete(socket.id);
+      const roller = attack && attack.asName ? `${attack.asName} (${identity.displayName(userName)})` : identity.displayName(userName);
       const diceBreakdown = allRolls.join('+');
-      let finalString = `${identity.displayName(userName)} rolled ${mathExpression} [(${diceBreakdown})`;
+      let finalString = `${roller} rolled ${mathExpression} [(${diceBreakdown})`;
       if (modTotal !== 0) finalString += ` ${modTotal > 0 ? '+' : '-'} ${Math.abs(modTotal)}`;
       finalString += ` = ${grandTotal}]`;
 
-      const broadcastData = { userName: identity.displayName(userName), account: userName, results, modifiers, color, total: grandTotal, historyString: finalString };
-      db.run('INSERT INTO dice_rolls (username, total, results, color, historyString) VALUES (?, ?, ?, ?, ?)',
-        [userName, grandTotal, JSON.stringify(results), color, finalString], (err) => {
+      const settled = attack ? settleAttack(attack, grandTotal) : null;
+      const hit = !!settled && settled.hit;
+      const history = settled ? `${finalString}${settled.gmTail}` : finalString;
+      const players = settled ? { historyText: `${finalString}${settled.playersTail}`, board: settled.board } : null;
+      const broadcastData = {
+        userName: identity.displayName(userName), account: userName, results, modifiers, color, total: grandTotal, historyString: history,
+        ...(players ? { players } : {}),
+      };
+      db.run('INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)',
+        [userName, grandTotal, JSON.stringify(results), color, history, players ? players.historyText : null], (err) => {
           if (err) console.error('Error saving dice roll:', err);
-          // A roll made for an attack picked on the map is its to-hit (6c4d2).
-          const attack = pendingAttacks.get(socket.id);
-          const board = attack ? { board: boardOf('TO HIT', grandTotal >= attack.ac ? 'HIT' : 'MISS') } : {};
-          io.emit('diceRollBroadcast', withThrow({ ...broadcastData, ...board }));
-
+          const board = settled ? { board: settled.board } : {};
+          emitRoll(io, connections, isGmSocket, withThrow({ ...broadcastData, ...board }));
           // If this player had a pending attack, resolve it.
-          if (attack) {
-            pendingAttacks.delete(socket.id);
-            const hit = grandTotal >= attack.ac;
-            const info = userSockets.get(socket.id);
-            // Look up attacker position for animation — the attacker's rhombus on the
-            // same map as the target (players get one rhombus per battle map + world).
-            const onBattleMap = attack.targetBattleMapId !== null && attack.targetBattleMapId !== undefined;
-            const attackerSql = onBattleMap
-              ? 'SELECT x, z FROM locations WHERE shape = "rhombus" AND owner = ? AND battle_map_id = ? AND floor_index = ?'
-              : 'SELECT x, z FROM locations WHERE shape = "rhombus" AND owner = ? AND battle_map_id IS NULL';
-            const attackerParams = onBattleMap
-              ? [info ? info.userName : null, attack.targetBattleMapId, attack.targetFloorIndex]
-              : [info ? info.userName : null];
-            db.get(attackerSql, attackerParams, (posErr, attackerRow) => {
-              io.emit('attackResult', {
-                hit,
-                attackerId: socket.id,
-                attackerName: info ? info.userName : 'Unknown',
-                targetId: attack.targetId,
-                targetName: attack.targetName,
-                attackType: attack.attackType,
-                roll: grandTotal,
-                ac: attack.ac,
-                attackerPos: attackerRow ? { x: attackerRow.x, z: attackerRow.z } : null,
-                targetPos: { x: attack.targetX, z: attack.targetZ },
-                isBattleMap: onBattleMap,
-              });
-            });
-          }
+          if (attack) announceAttack(attack, hit, grandTotal);
         });
     });
 
@@ -1273,6 +1372,10 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       const peek = opts?.peek === true;
       const info = userSockets.get(socket.id);
       if (!info || !info.userName) return;
+      // Every answer carries the player's own token (8s3a), for the sheet's vitals strip; null with none on the map.
+      // The rounds a condition has left only to the GM, as on the map.
+      const sendSheet = (payload) => ownToken(db, info.userName, { rounds: !!info.isAdmin },
+        (token) => socket.emit('sheetData', { ...payload, token }));
       getGameSystem((err, system) => {
         if (err) return;
         db.get(
@@ -1282,7 +1385,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             if (err2) return;
             if (row) {
               overlayLinkedData(info.userName, system, JSON.parse(row.data || '{}'), (data) => {
-                if (!vehicleSystems.hasVehicles(system)) return socket.emit('sheetData', { ...row, data });
+                if (!vehicleSystems.hasVehicles(system)) return sendSheet({ ...row, data });
                 // A gunner riding in someone else's car needs its mounts to fire them,
                 // and cannot see the sheet those rows live on. Only the mounts travel.
                 // Mounts are CWN's; Cyberpunk has none, so there is nothing to send.
@@ -1301,7 +1404,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                     [system, info.userName],
                     (pErr, pRows) => {
                       const players = pErr || !pRows ? [] : pRows.map(r => r.username);
-                      socket.emit('sheetData', {
+                      sendSheet({
                         ...row, data, ride, players,
                         inVehicle: inVehicle
                           ? { name: inVehicle.name, moving: inVehicle.moving, hp: inVehicle.hp, hpMax: inVehicle.hpMax }
@@ -1332,7 +1435,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                       if (err4) return;
                       const newId = this.lastID;
                       overlayLinkedData(info.userName, system, {}, (data) => {
-                        socket.emit('sheetData', {
+                        sendSheet({
                           id: newId, username: info.userName, system,
                           data, portrait_url: portrait, is_npc: 0,
                         });
@@ -1349,6 +1452,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
 
     // Picking on a custom system's sheet (7a3a): who may do what is systemBuilder/picking.js's.
     registerChoicesHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, getShopSystem, withMoney, sendBankUpdate });
+    // A condition's EACH TURN rolled by the player, or the GM for an NPC (8a9a2).
+    registerTurnAskHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, emitUpdate });
 
     socket.on('updateSheetField', (payload) => {
       const info = userSockets.get(socket.id);
@@ -1380,6 +1485,11 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           return;
         }
         if (linkSource) return;
+        // PLAYERS CHANGE GEAR (G6a): a player's inventory, with the switch off, is asked of the table first; the GM always may.
+        const gearOff = payload.fieldId === 'inventory' && !isAdminSocket(socket)
+          ? (done) => db.get('SELECT value FROM global_settings WHERE key = ?', [PLAYERS_GEAR_SETTING], (e, row) => done(!e && !!row && row.value === '0'))
+          : (done) => done(false);
+        gearOff((keepGear) => {
         // Through the queue rather than a bare read-then-write: a GM applying damage to
         // this same sheet while the player types would otherwise build its new blob from
         // data this edit had already replaced, and one of the two changes would vanish
@@ -1394,7 +1504,12 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             if (!isAdminSocket(socket) && (lockedWhileCreating(customSystems.definitionOf(system), data).has(payload.fieldId) || lockedByLevels(customSystems.definitionOf(system), data).has(payload.fieldId))) return undefined;
             // A rank past where a new character may start (7f1c2): the GM's to give.
             if (!isAdminSocket(socket) && pastStart(customSystems.definitionOf(system), data, payload.fieldId, payload.value)) return undefined;
-            data[payload.fieldId] = payload.value;
+            // The inventory: which lines are their item made unique, and by whom and when (G5a), from what was stored.
+            // With PLAYERS CHANGE GEAR off, a player's lines keep their columns as stored (G6a).
+            const sent = keepGear && customSystems.definitionOf(system) ? keepColumns(data.inventory, payload.value) : payload.value;
+            data[payload.fieldId] = payload.fieldId === 'inventory'
+              ? withChanges(customSystems.definitionOf(system), data.inventory, sent, { by: info.userName, gm: isAdminSocket(socket) })
+              : payload.value;
             // If the changed field is a max, clamp the paired current field.
             const curField = sheetTemplates.getMaxPairs(system)[payload.fieldId];
             if (curField && data[curField] !== undefined) {
@@ -1429,13 +1544,14 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 if (vehicleSystems.hasVehicles(system) && payload.fieldId.startsWith('vehicle')) {
                   vehicleState.syncAll(db, () => emitUpdate({ isRhombusOnly: true }), system);
                 }
-                // SR6 stun overflow lands on the token's Physical track
+                // SR6 stun overflow lands on the token's Physical track, and the open sheets are told once it has
+                // (8s3a: they showed the HP from before it).
                 if (stunOverflow > 0) {
                   db.run(
                     `UPDATE locations SET hp_current = MAX(0, COALESCE(hp_current, 0) - ?)
                      WHERE shape = 'rhombus' AND owner = ?`,
                     [stunOverflow, info.userName],
-                    () => emitUpdate({ isRhombusOnly: true })
+                    () => { emitUpdate({ isRhombusOnly: true }); io.emit('sheetUpdated', { username: info.userName }); }
                   );
                 }
                 // CWN: armor fields drive the token AC (base + capped DEX
@@ -1461,6 +1577,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 }
           }
         );
+        });
       });
     });
 
@@ -1636,12 +1753,115 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       });
     };
 
+    // A line's DAMAGE or DICE as typed under ✎, read on the sheet it would roll from, without rolling (8a3c2): what the box's
+    // words line says. The same sheet as ROLL (rollSheetOf: one's own, or an NPC one controls), answered to the asker alone.
+    socket.on('readGearDice', (payload, ack) => {
+      if (typeof ack !== 'function') return;
+      const info = userSockets.get(socket.id);
+      if (!info || !info.userName || !payload || typeof payload !== 'object' || typeof payload.text !== 'string') return ack({ ok: false, error: 'Nothing to read' });
+      const text = payload.text.slice(0, 200);
+      getGameSystem((err, system) => {
+        const definition = err ? null : customSystems.definitionOf(system);
+        if (!definition) return ack({ ok: false, error: 'No built system is running' });
+        rollSheetOf(info, payload, system, ({ row }) => {
+          let data = {};
+          try { data = JSON.parse(row.data || '{}'); } catch { /* read against nothing */ }
+          ack(readGearDice(definition, data, text));
+        });
+      });
+    });
+
+    // Every DAMAGE and DICE on a sheet's gear read at once (8e1, gearRolls.js readGearLines): what each comes to on the sheet
+    // ROLL would roll from, for the line's worked-out numbers and their ?, answered to the asker alone.
+    socket.on('readGearLines', (payload, ack) => {
+      if (typeof ack !== 'function') return;
+      const info = userSockets.get(socket.id);
+      if (!info || !info.userName || !payload || typeof payload !== 'object') return ack({ ok: false, error: 'Nothing to read' });
+      getGameSystem((err, system) => {
+        const definition = err ? null : customSystems.definitionOf(system);
+        if (!definition) return ack({ ok: false, error: 'No built system is running' });
+        rollSheetOf(info, payload, system, ({ row }) => {
+          let data = {};
+          try { data = JSON.parse(row.data || '{}'); } catch { /* read against nothing */ }
+          ack(readGearLines(definition, data, payload.texts));
+        });
+      });
+    });
+
     socket.on('requestSheetRoll', (payload) => {
       const info = userSockets.get(socket.id);
       if (!info || !info.userName) return;
-      if (!payload || typeof payload.fieldId !== 'string') return;
+      // A line of gear's DAMAGE or DICE (8a3b) comes as { gear: { line, column } } in place of a field.
+      const gear = payload && typeof payload === 'object' && payload.gear && typeof payload.gear === 'object' ? payload.gear : null;
+      if (!payload || (typeof payload.fieldId !== 'string' && !gear)) return;
       getGameSystem((err, system) => {
         if (err) return;
+        const custom0 = customSystems.definitionOf(system);
+        if (gear) {
+          if (!custom0) return;
+          rollSheetOf(info, payload, system, ({ row, forName, tokenId }) => {
+            let data;
+            try { data = JSON.parse(row.data || '{}'); } catch { return; }
+            const made = rollGear(custom0, data, gear.line, gear.column, { rng: cryptoRng, who: identity.displayName(info.userName), forName });
+            if (!made.ok) return;
+            // A waiting attack's to-hit from the sheet (the user, 2026-12-01): a line's HIT, one d20 and what is added, rolled for
+            // the character attacking (their own sheet, or the NPC's they attack AS).
+            const waitingAttack = pendingAttacks.get(socket.id);
+            const aimed = waitingAttack && isToHit(made) && characterKey(waitingAttack.as) === characterKey(tokenId) ? waitingAttack : null;
+            if (aimed) pendingAttacks.delete(socket.id);
+            const settled = aimed ? settleAttack(aimed, made.value) : null;
+            const color = typeof payload.color === 'string' ? payload.color : '#00ff00';
+            const heard = gearHeard(made);
+            const { results } = heard;
+            // Who made it, by their character's name where the sheet has one (an NPC's is already its own).
+            const own = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : null;
+            const from = { name: forName || own || identity.displayName(info.userName), what: made.line, user: info.userName };
+            const send = (hit) => {
+              // A HIT's damage (8b5c): what it did, said after the roll; the players' words where they differ.
+              const history = settled ? `${made.history}${settled.gmTail}` : hit ? `${made.history} → ${hit.words}` : made.history;
+              const players = settled ? { historyText: `${made.history}${settled.playersTail}`, board: settled.board }
+                : hit && hit.players ? { historyText: `${made.history} → ${hit.players}` } : null;
+              const broadcastData = {
+                userName: identity.displayName(info.userName),
+                account: info.userName,
+                ...heard,
+                color,
+                historyString: history,
+                ...(players ? { players } : {}),
+                ...(settled ? { board: settled.board } : {}),
+              };
+              db.run(
+                'INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)',
+                [info.userName, made.value, JSON.stringify(results), color, history, players ? players.historyText : null],
+                function saved(err3) {
+                  if (err3) console.error('Error saving gear roll:', err3);
+                  if (aimed) announceAttack(aimed, settled.hit, made.value);
+                  // A hit waiting under it (8w1): the line says which roll it is, tied to the hit first so the tray's ask finds it.
+                  const rollId = !err3 && hit && hit.waiting ? this.lastID : null;
+                  const lined = rollId ? { ...broadcastData, rollId } : broadcastData;
+                  onLine(db, hit && hit.hitId, rollId, () => {
+                    // A DAMAGE that reached no target, kept for the GM to send on (8b7a).
+                    offerSend(err3 || hit ? null : this.lastID, sendableGear(made), { system, from: from.name, user: info.userName },
+                      (gm) => emitRoll(io, connections, isGmSocket, gm ? { ...lined, gm } : lined));
+                  });
+                }
+              );
+            };
+            // Only the hit of the character this sheet is (8b6a): one's own, or the NPC's it is rolled for.
+            const waiting = made.kind === 'damage' ? hitsWaiting.take(socket.id, characterKey(tokenId)) : null;
+            if (!waiting) return send(null);
+            hitOnTarget(db, { system, definition: custom0, health: customSystems.health(system), targetId: waiting.targetId, made, from }, (hit) => {
+              // Kept under CONFIRM (8b6b1): whoever shows the target's HEALTH reads it again.
+              if (hit && hit.waiting) io.emit('waitingHitsChanged', { locationId: waiting.targetId });
+              if (hit && hit.applied) {
+                emitUpdate({ isRhombusOnly: true });
+                if (hit.owner) io.emit('sheetUpdated', { username: hit.owner });
+              }
+              send(hit);
+            });
+          });
+          return;
+        }
         // A custom system's own rolls (6a2b): the roll its ROLLED BY gives the field, worked out
         // on the stored sheet with the server's secure dice, into the same log and tray.
         const custom = customSystems.definitionOf(system);
@@ -1649,16 +1869,22 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           rollSheetOf(info, payload, system, ({ row, forName, updated, conditions }) => {
             let data;
             try { data = JSON.parse(row.data || '{}'); } catch { return; }
-            // The token's conditions as the game runs them (6b3b): HURT -1 on all rolls.
-            const on = new Set(conditions.map((c) => c.id));
-            const made = tableRolls.rollField({
-              definition: custom, data, fieldId: payload.fieldId,
-              rollId: typeof payload.rollId === 'string' ? payload.rollId : undefined,
-              chosen: Array.isArray(payload.changes) ? payload.changes.slice(0, 20) : [],
+            // LUCK set aside on the strip (8c5a): spent on this roll, where the game's luck is on it and there are enough; refused
+            // (nothing rolled) otherwise, as the strip only offers what may be spent. Worked out as TRY IT works it (8t1b, sheetRoll.js).
+            const rolled = fieldRoll(custom, data, {
+              fieldId: payload.fieldId, rollId: payload.rollId, changes: payload.changes, luck: payload.luck,
               rng: cryptoRng, who: identity.displayName(info.userName), forName,
-              conditions: customSystems.conditionsIn(system).filter((c) => on.has(c.id)),
+              // The token's conditions as the game runs them (6b3b): HURT -1 on all rolls; each with its number (8d1b3), for @value.
+              conditions: onTokenWhole(customSystems.conditionsIn(system), conditions),
             });
-            if (!made.ok) return;
+            if (!rolled.ok) return;
+            const { made } = rolled;
+            // The points spent, off the sheet as it is now.
+            if (rolled.luck) {
+              mutateSheet(db, row.id, (d) => luckSpent(custom, d, rolled.luck), (e5) => {
+                if (!e5) io.emit('sheetUpdated', updated);
+              });
+            }
             // IMPROVE BY USE (7f3a1): a player's stat rolled as MARKED BY says is marked, on the sheet as it is now.
             if (updated.username) {
               mutateSheet(db, row.id, (d) => markedByRoll(custom, d, payload.fieldId, made.result.success) || undefined, (e4, marked) => {
@@ -1670,7 +1896,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             if (made.spends.length) {
               patchSheet(
                 db, row.id,
-                (d) => Object.fromEntries(made.spends.map((s) => [s.from, (Number.isFinite(Number(d[s.from])) ? Number(d[s.from]) : 0) + s.by])),
+                (d) => costsPaid(d, made.spends),
                 () => io.emit('sheetUpdated', updated)
               );
             }
@@ -1678,24 +1904,19 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             const broadcastData = {
               userName: identity.displayName(info.userName),
               account: info.userName,
-              results: made.results,
-              diceSides: made.diceSides,
-              modifiers: [...(made.result.add !== 0 ? [made.result.add] : []), ...(made.result.terms ?? []).map((t) => t.amount)],
               color,
-              total: made.total,
-              historyString: made.historyText,
-              glitch: made.glitch,
-              criticalGlitch: made.criticalGlitch,
-              ...(made.board ? { board: made.board } : {}),
-              // What players see where the target is kept from them (6c4h): each sent their own.
-              players: made.players,
+              // Its dice, the working and the board, and what players see where the target is kept from them (6c4h): each sent their own.
+              ...fieldHeard(made),
             };
             db.run(
               'INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)',
               [info.userName, made.total, JSON.stringify(made.results), color, made.historyText, made.players ? made.players.historyText : null],
-              (err3) => {
+              function saved(err3) {
                 if (err3) console.error('Error saving sheet roll:', err3);
-                emitRoll(io, connections, isGmSocket, withThrow(broadcastData, made.own));
+                // A plain roll's total, kept for the GM to send on as damage of no type (8b7a).
+                const own = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : null;
+                offerSend(err3 ? null : this.lastID, sendableField(made), { system, from: forName || own || identity.displayName(info.userName), user: info.userName },
+                  (gm) => emitRoll(io, connections, isGmSocket, withThrow(gm ? { ...broadcastData, gm } : broadcastData, made.own)));
               }
             );
           });
@@ -1922,14 +2143,16 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                   [info.userName, outcome.hits, JSON.stringify(outcome.rolls), '#ffcc00', historyString],
                   () => {
                     io.emit('diceRollBroadcast', withThrow(broadcastData));
-                    io.emit('sheetUpdated', { username: info.userName });
+                    // With overflow, the open sheets are told once the token's HP has changed too, not before it (8s3a).
                     if (stunOverflow > 0) {
                       db.run(
                         `UPDATE locations SET hp_current = MAX(0, COALESCE(hp_current, 0) - ?)
                          WHERE shape = 'rhombus' AND owner = ?`,
                         [stunOverflow, info.userName],
-                        () => io.emit('dataUpdated')
+                        () => { io.emit('dataUpdated'); io.emit('sheetUpdated', { username: info.userName }); }
                       );
+                    } else {
+                      io.emit('sheetUpdated', { username: info.userName });
                     }
                   }
                 );
@@ -2017,14 +2240,18 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         if (e1 || !loc || !RHOMBUS_SHAPES.includes(loc.shape)) return;
         const full = isAdminSocket(socket) || (loc.shape === 'rhombus' && !!loc.owner && loc.owner === info.userName) || tokenAccess.controls(loc, info.userName);
         const on = parseTokenConditions(loc.conditions);
-        if (!full) return socket.emit('tokenConditions', { location_id: locationId, full: false, conditions: on.map(({ id }) => ({ id })) });
+        // Which, and each one's number (8d3a: everyone sees it, as on the map); the rounds left and the modifiers for whoever may change it.
+        if (!full) return socket.emit('tokenConditions', { location_id: locationId, full: false, conditions: on.map(({ id, value }) => (value ? { id, value } : { id })) });
         getGameSystem((err, system) => {
           if (err) return;
           const offered = new Map(customSystems.conditionsIn(system).map((c) => [c.id, c]));
+          // Each modifier with what it changes in the game's words (8d3a): SPEED, not its id.
+          const def = customSystems.definitionOf(system);
+          const names = def ? namesOf(def) : new Map();
           socket.emit('tokenConditions', {
             location_id: locationId,
             full: true,
-            conditions: on.map((c) => ({ ...c, modifiers: offered.has(c.id) ? offered.get(c.id).modifiers : [] })),
+            conditions: on.map((c) => ({ ...c, modifiers: offered.has(c.id) ? offered.get(c.id).modifiers.map((m) => (names.has(m.target) ? { ...m, label: names.get(m.target) } : m)) : [] })),
           });
         });
       });
@@ -2203,8 +2430,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
      *
      * Order of writes: the sheet loses what was sold before the bank changes, since being
      * paid and keeping the goods is the outcome worth ordering against. What was bought is
-     * placed by the window once this confirms, because the sheet writing for each kind of
-     * item already lives there and is tested there.
+     * placed here too when the window asks (`place: true`, 8n6a): in the same write as the
+     * sale, before the bank, in the game that took the money, and refused before anything is
+     * charged when it won't fit (`no_room`). A window that doesn't ask still places it itself.
      */
     socket.on('checkoutShop', (data) => {
       const info = userSockets.get(socket.id);
@@ -2215,6 +2443,30 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       const refuse = (reason, extra) =>
         socket.emit('shopCheckout', { ok: false, reason, ...(extra || {}) });
       const sells = Array.isArray(data.sells) ? data.sells : [];
+      // The server places what is bought (8n6a), where the window asks it to.
+      const places = data.place === true;
+
+      /**
+       * A checkout's changes onto the sheet as it is now, with what follows from them worked out, as an ordinary write does
+       * (importSheetFields): a ring bought gives its features, one sold takes them away (8n6b; the sale's write skipped it).
+       */
+      const withDerivedPatch = (system, patch) => (current) => {
+        const next = { ...current, ...patch };
+        Object.keys(patch).forEach((k) => sheetTemplates.applyDerived(system, next, k));
+        return next;
+      };
+
+      /**
+       * The sheet's changes for a checkout planned as `lines`: the sale's, and with `places` what was bought, placed on the
+       * sheet as the sale leaves it; null for none. Refused (and null back as `false`) when something bought won't fit.
+       */
+      const sheetPatch = (system, sheetData, sale, lines) => {
+        const salePatch = sale ? sale.patch : {};
+        if (!places) return sale ? salePatch : null;
+        const placed = shopGive.placePurchases(system, lines, { ...sheetData, ...salePatch });
+        if (!placed.ok) { refuse('no_room', { message: placed.reason, itemId: placed.itemId }); return false; }
+        return { ...salePatch, ...placed.patch };
+      };
 
       /**
        * The checkout in a custom system's currencies (3c2a4c, shops/checkout.js
@@ -2223,7 +2475,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
        * allows. `settle` and `expectedNet` come keyed by currency. As above, the sheet loses
        * what was sold before any account changes.
        */
-      const checkoutInCurrencies = ({ system, catalogues, sale, sheetRow }) => {
+      const checkoutInCurrencies = ({ system, catalogues, sale, sheetRow, sheetData }) => {
         bankCurrencies.all(db, username, system, (aErr, held) => {
           if (aErr) return refuse('no_account');
           const keyed = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : undefined);
@@ -2251,9 +2503,10 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
               left -= 1;
               if (left) return;
               sendBankUpdate(username);
-              if (sale) io.emit('sheetUpdated', { username, system });
+              if (patch) io.emit('sheetUpdated', { username, system });
               socket.emit('shopCheckout', {
                 ok: true,
+                placed: places,
                 buys: plan.lines,
                 currencies: plan.currencies,
                 sold: sale ? sale.sold : [],
@@ -2261,8 +2514,10 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
               });
             }));
           };
-          if (!sale) return pay();
-          patchSheet(db, sheetRow.id, sale.patch, (pErr) => {
+          const patch = sheetPatch(system, sheetData, sale, plan.lines);
+          if (patch === false) return;
+          if (!patch) return pay();
+          patchSheet(db, sheetRow.id, withDerivedPatch(system, patch), (pErr) => {
             if (pErr) return refuse('write');
             pay();
           });
@@ -2276,16 +2531,24 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         // A custom system that turned its shops off has none to buy from.
         if (!shopsOpen(system)) return refuse('no_shops');
 
-        db.get(
-          'SELECT building_type, buyback_pct FROM locations WHERE id = ?',
-          [data.locationId],
-          (err, loc) => {
+        // The building's type in this game (8a7b3c1): the game's own shop it is here, else its shared type.
+        locationShops.buildingIn(db, data.locationId, system,
+          (err, found) => {
+            const loc = found && { ...found, building_type: locationShops.typeIn(customSystems.definitionOf(system), found.building_type, found.shop) };
             // A building whose type this game turned off is not a shop here (it keeps the type,
             // for when the type comes back), and a catalogue it turned off is on no shelf.
-            if (err || !loc || !customSystems.buildingIn(system, 'types', loc.building_type)) return refuse('no_shop');
-            const catalogues = buildingTypes.shelvedCatalogues(loc.building_type)
-              .filter((c) => customSystems.buildingIn(system, 'catalogues', c));
-            if (!catalogues.length) return refuse('not_sold');
+            // A building of no type is no shop either (8a7b3c1; it used to get as far as "not sold").
+            if (err || !loc || !loc.building_type || !customSystems.buildingIn(system, 'types', loc.building_type)) return refuse('no_shop');
+            // And the shelf of each of the game's own item types sold at this kind of building (8a7a2, SOLD AT).
+            const definition = customSystems.definitionOf(system);
+            const catalogues = [
+              ...buildingTypes.shelvedCatalogues(loc.building_type).filter((c) => customSystems.buildingIn(system, 'catalogues', c)),
+              ...(definition ? typeShelvesAt(definition, loc.building_type) : []),
+            ];
+            // What it buys back (8a7b1b): what it sells, or with BUYS ANYTHING every shelf this game prices.
+            const bought = boughtAt(definition, loc.building_type, catalogues,
+              buildingTypes.CATALOGUES.filter((c) => c.shelved && customSystems.buildingIn(system, 'catalogues', c.id)).map((c) => c.id));
+            if (!catalogues.length && !bought.length) return refuse('not_sold');
 
             db.all(
               'SELECT key, value FROM global_settings WHERE key IN (?, ?)',
@@ -2303,14 +2566,16 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                    WHERE username = ? AND system = ? AND is_npc = 0`,
                   [username, system],
                   (sErr, sheetRow) => {
-                    // A sheet is needed to sell from; buying alone never needed one here.
+                    // A sheet is needed to sell from, and to place on (8n6a); buying placed by the window never needed one here.
                     let sale = null;
-                    if (sells.length) {
+                    let sheetData = null;
+                    if (sells.length || places) {
                       if (sErr || !sheetRow) return refuse('no_sheet');
-                      let sheetData;
                       try { sheetData = JSON.parse(sheetRow.data || '{}'); } catch { return refuse('no_sheet'); }
+                    }
+                    if (sells.length) {
                       sale = shopSell.planSale({
-                        data: sheetData, items: sells, catalogues,
+                        data: sheetData, items: sells, catalogues: bought,
                         locationPct: loc.buyback_pct, globalPct, system,
                       });
                       if (!sale.ok) return refuse(sale.reason, { itemId: sale.itemId });
@@ -2319,7 +2584,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                     // A custom system with currencies of its own prices each catalogue in its
                     // currency and settles each on its own account (3c2a4c).
                     if (customSystems.currenciesIn(system).length) {
-                      return checkoutInCurrencies({ system, catalogues, sale, sheetRow });
+                      return checkoutInCurrencies({ system, catalogues, sale, sheetRow, sheetData });
                     }
 
                     bank.get(db, username, system,
@@ -2345,10 +2610,11 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                           bank.put(db, username, system, plan.balance, plan.debt, (wErr) => {
                             if (wErr) return refuse('write');
                             sendBankUpdate(username);
-                            if (sale) io.emit('sheetUpdated', { username, system });
-                            // The window places what was bought once it reads this.
+                            if (patch) io.emit('sheetUpdated', { username, system });
+                            // Placed here already where the window asked (8n6a); else the window places what was bought once it reads this.
                             socket.emit('shopCheckout', {
                               ok: true,
+                              placed: places,
                               buys: plan.lines,
                               buyTotal: plan.buyTotal,
                               payout: plan.payout,
@@ -2362,8 +2628,10 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                           });
                         };
 
-                        if (!sale) return payBank();
-                        patchSheet(db, sheetRow.id, sale.patch, (pErr) => {
+                        const patch = sheetPatch(system, sheetData, sale, plan.lines);
+                        if (patch === false) return;
+                        if (!patch) return payBank();
+                        patchSheet(db, sheetRow.id, withDerivedPatch(system, patch), (pErr) => {
                           if (pErr) return refuse('write');
                           payBank();
                         });
@@ -2389,31 +2657,63 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
      * How a catalogue's prices are read under `system`: in each catalogue's currency for a
      * custom system with currencies of its own (3c2a4d), as they always were otherwise.
      */
-    const catalogueOptions = (system) => (customSystems.currenciesIn(system).length
-      ? { currencyOf: (catalogue) => customSystems.catalogueCurrencyIn(system, catalogue) } : {});
+    /**
+     * How a catalogue is read in this game: its currencies' prices; a section per item type where it makes its own (8a7a1),
+     * their dice read with its names; and every section known, so one that is neither a shelf nor a type is said.
+     */
+    const ownTypesIn = (system) => { const def = customSystems.definitionOf(system); return def && ownTypes(def) ? typesOf(def) : []; };
+    const catalogueOptions = (system) => {
+      const def = customSystems.definitionOf(system);
+      const names = def ? namesOf(def) : new Map();
+      return {
+        ...(customSystems.currenciesIn(system).length ? { currencyOf: (catalogue) => customSystems.catalogueCurrencyIn(system, catalogue) } : {}),
+        types: ownTypesIn(system),
+        names: { known: (n) => names.has(n), refused: (n) => `@${n} isn't one of this system's names` },
+        shelves: buildingTypes.CATALOGUES.map((c) => c.id),
+      };
+    };
 
     socket.on('previewCatalogue', (data) => {
       const info = userSockets.get(socket.id);
       if (!info || !info.isAdmin) return;
-      getGameSystem((sysErr, system) => previewCatalogue(data, sysErr ? {} : catalogueOptions(system)));
+      getGameSystem((sysErr, system) => {
+        if (sysErr) return previewCatalogue(data, {}, null, null);
+        // The draft, where ADD NEW LINES TO ITEMS would put them (8a7a4a); none for a built-in game.
+        systemsStore.getSystem(db, system, (dErr, sys) => previewCatalogue(data, catalogueOptions(system), customSystems.definitionOf(system), dErr || !sys ? null : sys.draft));
+      });
     });
 
-    const previewCatalogue = (data, options) => {
-      const parsed = catalogueParse.parseCatalogue(data && data.text, options);
+    const previewCatalogue = (data, options, definition, draft) => {
+      const read = catalogueParse.parseCatalogue(data && data.text, options);
+      // Held against the game's own items (8a7a3c1): exact copies and items kept out of the shops left out, as the save does.
+      const held = againstItems(read.sections, definition);
+      const parsed = { ...read, sections: held.sections };
 
       // An id that already exists in the book is an override rather than an addition, and
       // the GM should be told before they save rather than after.
+      // A type's section by its name (8a7a1): GUNS, not type:guns.
+      const typeLabel = new Map((options.types || []).map((t) => [`type:${t.id}`, String(t.label || t.id).toUpperCase()]));
       const summary = Object.entries(parsed.sections).map(([catalogue, entries]) => ({
         catalogue,
         count: entries.length,
         overrides: shopPrices.overridesIn(catalogue, entries),
+        ...(typeLabel.has(catalogue) ? { label: typeLabel.get(catalogue) } : {}),
       }));
 
       socket.emit('cataloguePreview', {
         format: parsed.format,
         sections: parsed.sections,
         problems: parsed.problems,
+        notes: parsed.notes,
         summary,
+        ...(held.onSale || held.leftOut.length || held.overrules.length ? { items: { onSale: held.onSale, overrules: held.overrules, leftOut: held.leftOut } } : {}),
+        // What ADD NEW LINES TO ITEMS would add to the draft (8a7a4a), and how many it holds.
+        ...(() => {
+          const into = itemsFromLines(draft, held.sections);
+          return into.added.length || into.skipped.length
+            ? { toItems: { added: into.added.map(({ line, catalogue, name, type }) => ({ line, catalogue, name, type, price: (held.sections[catalogue] || []).find((e) => e.name === name)?.price })), skipped: into.skipped, have: itemsOf(draft).length, most: ITEM_LIMITS.items } }
+            : {};
+        })(),
       });
     };
 
@@ -2431,7 +2731,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
 
       getGameSystem((sysErr, system) => {
         if (sysErr) return refuse('no_system');
-        const parsed = catalogueParse.parseCatalogue(data && data.text, catalogueOptions(system));
+        const read = catalogueParse.parseCatalogue(data && data.text, catalogueOptions(system));
+        // As the preview said (8a7a3c1): a line that is exactly one of the game's items, or one kept out of the shops, isn't saved.
+        const parsed = { ...read, sections: againstItems(read.sections, customSystems.definitionOf(system)).sections };
         const wanted = Object.keys(parsed.sections);
         if (!wanted.length) return refuse('empty');
 
@@ -2441,10 +2743,24 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           // shelves from this and would otherwise show yesterday's catalogue.
           catalogueDb.refresh(db, system, () => {
             io.emit('cataloguesChanged', { system });
-            socket.emit('catalogueSaved', {
+            const typeLabel = new Map(ownTypesIn(system).map((t) => [`type:${t.id}`, String(t.label || t.id).toUpperCase()]));
+            const answer = (toItems) => socket.emit('catalogueSaved', {
               ok: true,
-              saved: wanted.map((c) => ({ catalogue: c, count: parsed.sections[c].length })),
+              saved: wanted.map((c) => ({ catalogue: c, count: parsed.sections[c].length, ...(typeLabel.has(c) ? { label: typeLabel.get(c) } : {}) })),
               problems: parsed.problems,
+              ...(toItems ? { toItems } : {}),
+            });
+            // ADD NEW LINES TO ITEMS (8a7a4a): the new lines made items in the builder's draft, live once published.
+            if (!(data && data.toItems === true)) return answer(null);
+            systemsStore.getSystem(db, system, (dErr, sys) => {
+              if (dErr || !sys) return answer({ ok: false, reason: 'no_draft', added: [], items: [] });
+              const into = itemsFromLines(sys.draft, parsed.sections);
+              if (!into.items.length) return answer({ ok: true, added: [], skipped: into.skipped, items: [] });
+              const items = { ...(sys.draft.items || {}) };
+              items.list = [...(Array.isArray(items.list) ? items.list : []), ...into.items];
+              systemsStore.saveDraft(db, system, { ...sys.draft, items }, (sErr) => answer(sErr
+                ? { ok: false, reason: 'write', added: [], items: [] }
+                : { ok: true, added: into.added, skipped: into.skipped, items: into.items }));
             });
           });
         });
@@ -2459,11 +2775,14 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
      * the same check a purchase makes, for the same reason.
      */
     const sendCatalogues = () => {
-      getShopSystem((err) => {
+      getShopSystem((err, system) => {
         if (err) return;
         const out = {};
         for (const c of buildingTypes.CATALOGUES) out[c.id] = shopPrices.entriesIn(c.id);
-        socket.emit('catalogues', { entries: out });
+        // Each of the game's own item types too (8a7a1), its lines with their columns, for DOWNLOAD CURRENT and the shops.
+        for (const t of ownTypesIn(system)) out[`type:${t.id}`] = shopPrices.entriesIn(`type:${t.id}`);
+        // And the game's items kept out of the shops, which no shelf shows but a shop of their type buys back (8a7a3c2).
+        socket.emit('catalogues', { entries: out, buyback: ownStock(customSystems.definitionOf(system)).buyback });
       });
     };
 
@@ -2658,11 +2977,15 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       // A game with combat turned off has no attacks (3b6b): none starts, so no roll resolves one.
       getGameSystem((sysErr, system) => {
         if (sysErr || !customSystems.partIn(system, 'combat')) return;
-        startAttack(data);
+        // It starts as YOU (8b6a): your own last hit goes; an NPC's when its d20 is rolled, so the others' still wait.
+        hitsWaiting.letGo(socket.id, characterKey(null));
+        startAttack(data, system);
       });
     });
 
-    const startAttack = (data) => {
+    /** What a to-hit is against, in the game's word (the sheets' tokenDefense label): DV, ARMOR, or AC. */
+    const DEFENSE_WORDS = { cyberpunk_red: 'DV', shadowrun_6e: 'ARMOR' };
+    const startAttack = (data, system) => {
       db.get('SELECT id, name, x, z, melee_ac, ranged_ac, shape, battle_map_id, floor_index, vehicle_state FROM locations WHERE id = ?', [data.targetId], (err, target) => {
         if (err || !target) return;
         const isRhombus = ['rhombus', 'enemy_rhombus', 'friendly_rhombus'].includes(target.shape);
@@ -2674,13 +2997,333 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         let vehicle = null;
         try { vehicle = target.vehicle_state ? JSON.parse(target.vehicle_state) : null; } catch (e) { vehicle = null; }
         const ac = vehicle ? vehicle.ac : (data.attackType === 'ranged' ? rangedAc : meleeAc);
-        pendingAttacks.set(socket.id, { targetId: data.targetId, targetName: target.name, attackType: data.attackType, ac, targetX: target.x, targetZ: target.z, targetBattleMapId: target.battle_map_id, targetFloorIndex: target.floor_index });
+        pendingAttacks.set(socket.id, { targetId: data.targetId, targetName: target.name, attackType: data.attackType, ac, defense: (vehicle ? null : DEFENSE_WORDS[system]) || 'AC', as: null, asName: null, targetX: target.x, targetZ: target.z, targetBattleMapId: target.battle_map_id, targetFloorIndex: target.floor_index });
         socket.emit('attackPending', { targetId: data.targetId, targetName: target.name, attackType: data.attackType, ac, vehicle });
       });
     };
 
     socket.on('cancelAttack', () => {
+      const attack = pendingAttacks.get(socket.id);
       pendingAttacks.delete(socket.id);
+      hitsWaiting.letGo(socket.id, characterKey(attack ? attack.as : null));
+    });
+
+    // Hits waiting under APPLY DAMAGE CONFIRM (8b6b1; mockup waiting-hits, answered 2026-11-25, tokens/waitingHits.js).
+    /** Who is asking, as the routes' tokenAccess.callerOf says it: the GM (or an editor), or a named player. */
+    const callerOfSocket = (info) => (isAdminSocket(socket) ? { editor: true, player: null } : { editor: false, player: info.userName });
+    /** A line in the dice log saying what was done, no dice: the GM's words, and the players' where they are told less. */
+    const sayDone = (info, said, hitId = null) => {
+      const who = identity.displayName(info.userName);
+      db.run('INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)',
+        [info.userName, 0, '{}', '#00ff00', said.words, said.players || null], function kept(e) {
+          if (e) console.error('Error saving a waiting hit\'s line:', e);
+          // A hit left waiting under this line (SEND TO's, 8w1): the line says which roll it is.
+          const rollId = !e && Number.isInteger(hitId) ? this.lastID : null;
+          onLine(db, hitId, rollId, () => emitRoll(io, connections, isGmSocket, withThrow({
+            userName: who, account: info.userName, results: {}, modifiers: [], color: '#00ff00', total: 0, historyString: said.words, quiet: true,
+            ...(said.players ? { players: { historyText: said.players } } : {}),
+            ...(rollId ? { rollId } : {}),
+          })));
+        });
+    };
+
+    // The tray's lines whose hit still waits and the asker may APPLY (8w1; approved mockup waiting-hits-quicker, answer 1 A),
+    // answered to them alone: [{ rollId, hitId, locationId }]. APPLY and DISMISS then go through waitingHitAct, which checks again.
+    // The tokens the map's ! goes on for the asker (8w2; approved mockup waiting-hits-quicker, answer 2 A): a hit waits on each
+    // that they may APPLY. Answered to them alone: { ok, ids }.
+    socket.on('waitingTokens', (_payload, ack) => {
+      if (typeof ack !== 'function') return;
+      const info = userSockets.get(socket.id);
+      if (!info || !info.userName) return ack({ ok: false, ids: [] });
+      getGameSystem((err, system) => {
+        if (err || !customSystems.definitionOf(system)) return ack({ ok: true, ids: [] });
+        waitingTokens(db, system, callerOfSocket(info), (ids) => ack({ ok: true, ids }));
+      });
+    });
+
+    socket.on('waitingOnLines', (payload, ack) => {
+      if (typeof ack !== 'function') return;
+      const info = userSockets.get(socket.id);
+      if (!info || !info.userName || !payload || typeof payload !== 'object') return ack({ ok: false, lines: [] });
+      getGameSystem((err, system) => {
+        if (err || !customSystems.definitionOf(system)) return ack({ ok: true, lines: [] });
+        waitingOnLines(db, payload.rollIds, system, callerOfSocket(info), (lines) => ack({ ok: true, lines }));
+      });
+    });
+
+    // A token's waiting hits as the asker may see them (tokens/waitingHits.js shownTo), answered to them alone.
+    socket.on('waitingHits', (payload, ack) => {
+      if (typeof ack !== 'function') return;
+      const info = userSockets.get(socket.id);
+      if (!info || !info.userName || !payload || typeof payload !== 'object') return ack({ ok: false, error: 'Nothing to show' });
+      getGameSystem((err, system) => {
+        if (err || !customSystems.definitionOf(system)) return ack({ ok: false, error: 'No built system is running' });
+        targetOf(db, payload.locationId, system, (target) => {
+          if (!target) return ack({ ok: false, error: 'No such token' });
+          const caller = callerOfSocket(info);
+          hitsOn(db, target.row, system, (hits) => ack({ ok: true, ...shownTo(hits, { may: mayApply(target.row, caller), editor: isGmSocket(socket), user: info.userName }) }));
+        });
+      });
+    });
+
+    // REFILL LUCK (8c5a; the mockup's answer 7), the GM's, from the GAME tab: every player's character back to their most, by
+    // letting go of what each kept. Answers { ok, refilled } (how many had spent some) or { ok: false, error }.
+    socket.on('refillLuck', (payload, ack) => {
+      const reply = typeof ack === 'function' ? ack : (typeof payload === 'function' ? payload : () => {});
+      if (!isGmSocket(socket)) return reply({ ok: false, error: 'The GM\'s to do' });
+      getGameSystem((err, system) => {
+        const rule = !err && luckRuleOf(customSystems.definitionOf(system));
+        if (!rule) return reply({ ok: false, error: 'This game has no luck' });
+        db.all('SELECT id, username, data FROM character_sheets WHERE system = ? AND is_npc = 0', [system], (e2, rows) => {
+          if (e2) return reply({ ok: false, error: 'Could not be read' });
+          const spent = (rows || []).filter((r) => { try { return Number.isInteger(JSON.parse(r.data || '{}')[LUCK_KEY]); } catch { return false; } });
+          let left = spent.length;
+          if (!left) return reply({ ok: true, refilled: 0 });
+          for (const r of spent) {
+            mutateSheet(db, r.id, (d) => { const next = { ...d }; delete next[LUCK_KEY]; return next; }, (e3) => {
+              if (!e3) io.emit('sheetUpdated', { username: r.username });
+              left -= 1;
+              if (!left) reply({ ok: true, refilled: spent.length });
+            });
+          }
+        });
+      });
+    });
+
+    // DEATH SAVE (8c1b2; the mockup's answer 3): pressed by the token's player or the GM, rolled on the server
+    // (tokens/dyingTable.js). An NPC's is the GM's alone. Answers { ok, error? }.
+    socket.on('deathSave', (payload, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      const info = userSockets.get(socket.id);
+      if (!info || !info.userName || !payload || !Number.isInteger(Number(payload.locationId))) return reply({ ok: false, error: 'Which token?' });
+      const gm = isGmSocket(socket);
+      db.get('SELECT shape, owner FROM locations WHERE id = ?', [Number(payload.locationId)], (err, row) => {
+        if (err || !row) return reply({ ok: false, error: 'No such token' });
+        const own = row.shape === 'rhombus' && row.owner === info.userName;
+        if (!gm && !own) return reply({ ok: false, error: 'Only their player or the GM rolls it' });
+        rollDeathSave(db, { runtime: customSystems, hits: { targetOf, takeOff }, locationId: Number(payload.locationId), byGm: gm, who: identity.displayName(info.userName), account: info.userName, rng: cryptoRng })
+          .then((done) => reply(done.ok ? { ok: true } : { ok: false, error: done.error }))
+          .catch(() => reply({ ok: false, error: 'Could not be rolled' }));
+      });
+    });
+
+    // A TURN GOES BY (8c1b2): the GM's, for a token down out of a fight (in one the tracker counts). Answers { ok, error? }.
+    socket.on('dyingTurn', (payload, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      if (!isGmSocket(socket)) return reply({ ok: false, error: 'The GM\'s to say' });
+      if (!payload || !Number.isInteger(Number(payload.locationId))) return reply({ ok: false, error: 'Which token?' });
+      turnGoesBy(db, { runtime: customSystems, locationId: Number(payload.locationId) })
+        .then((done) => reply(done.ok ? { ok: true } : { ok: false, error: done.error }))
+        .catch(() => reply({ ok: false, error: 'Could not be counted' }));
+    });
+
+    // STABILIZE (8c4a; the mockup's answer 4): someone else brings a token down back. A player with their own character's
+    // roll; the GM as any token (`as`, as ATTACK AS picks one). Answers { ok, made?, error? }.
+    socket.on('stabilize', (payload, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      const info = userSockets.get(socket.id);
+      if (!info || !info.userName || !payload || !Number.isInteger(Number(payload.locationId))) return reply({ ok: false, error: 'Which token?' });
+      const gm = isGmSocket(socket);
+      if (gm && !Number.isInteger(Number(payload.as))) return reply({ ok: false, error: 'Who helps?' });
+      const cols = 'id, name, shape, owner, conditions';
+      const [sql, args] = gm
+        ? [`SELECT ${cols} FROM locations WHERE id = ? AND shape IN ('rhombus', 'friendly_rhombus', 'enemy_rhombus')`, [Number(payload.as)]]
+        : [`SELECT ${cols} FROM locations WHERE shape = 'rhombus' AND owner = ? ORDER BY id LIMIT 1`, [info.userName]];
+      db.get(sql, args, (err, helper) => {
+        if (err || !helper) return reply({ ok: false, error: gm ? 'No such token to help' : 'Your character has no token on the map' });
+        stabilizeToken(db, { runtime: customSystems, hits: { targetOf, takeOff }, io, locationId: Number(payload.locationId), helper: { row: helper }, rng: cryptoRng })
+          .then((done) => reply(done.ok ? { ok: true, made: done.made } : { ok: false, error: done.error }))
+          .catch(() => reply({ ok: false, error: 'Could not be rolled' }));
+      });
+    });
+
+    // STABLE or DEAD by hand (8c4a): the GM's alone. Answers { ok, error? }.
+    socket.on('dyingByHand', (payload, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      if (!isGmSocket(socket)) return reply({ ok: false, error: 'The GM\'s to say' });
+      if (!payload || !Number.isInteger(Number(payload.locationId)) || !['stable', 'dead'].includes(payload.to)) return reply({ ok: false, error: 'Stable or dead' });
+      byHandToken(db, { runtime: customSystems, locationId: Number(payload.locationId), to: payload.to })
+        .then((done) => reply(done.ok ? { ok: true } : { ok: false, error: done.error }))
+        .catch(() => reply({ ok: false, error: 'Could not be said' }));
+    });
+
+    // APPLY one, DISMISS one, or APPLY ALL oldest first (answer 2), by whoever may (mayApply). Each taken out of the table
+    // before its damage is, so a second click applies nothing twice; one that can't be taken off is kept again. The log says
+    // each; whoever shows the token's HEALTH is told to read it again.
+    socket.on('waitingHitAct', (payload, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      const info = userSockets.get(socket.id);
+      if (!info || !info.userName || !payload || typeof payload !== 'object' || !['apply', 'dismiss', 'apply_all'].includes(payload.act)) {
+        return reply({ ok: false, error: 'Nothing to do' });
+      }
+      getGameSystem((err, system) => {
+        if (err || !customSystems.definitionOf(system)) return reply({ ok: false, error: 'No built system is running' });
+        targetOf(db, payload.locationId, system, (target) => {
+          if (!target) return reply({ ok: false, error: 'No such token' });
+          if (!mayApply(target.row, callerOfSocket(info))) return reply({ ok: false, error: 'Only the GM, or whoever plays it, applies its hits' });
+          hitsOn(db, target.row, system, (hits) => {
+            const chosen = payload.act === 'apply_all' ? hits : hits.filter((h) => h.id === payload.hitId);
+            if (!chosen.length) return reply({ ok: false, error: 'No such hit waiting' });
+            const who = identity.displayName(info.userName);
+            const health = customSystems.health(system);
+            const changed = () => io.emit('waitingHitsChanged', { locationId: target.row.id });
+            const step = (k, applied) => {
+              if (k >= chosen.length) { changed(); return reply({ ok: true, done: applied }); }
+              const hit = chosen[k];
+              db.run('DELETE FROM waiting_hits WHERE id = ?', [hit.id], function taken(e) {
+                // Already applied or dismissed by someone else: passed over.
+                if (e || this.changes !== 1) return step(k + 1, applied);
+                if (payload.act === 'dismiss') { sayDone(info, dismissedWords(hit, who)); return step(k + 1, applied + 1); }
+                // Its token as it is now: the hit before it may have changed its health.
+                targetOf(db, hit.location_id, system, (now) => {
+                  if (!now) return step(k + 1, applied);
+                  takeOff(db, { system, health, target: now, amount: hit.taken }, (done) => {
+                    if (!done.ok) {
+                      const { id: _gone, created_at: _at, ...again } = hit;
+                      return keepHit(db, again, () => { changed(); reply({ ok: false, error: done.error, done: applied }); });
+                    }
+                    sayDone(info, appliedWords(hit, who));
+                    emitUpdate({ isRhombusOnly: true });
+                    if (done.owner) io.emit('sheetUpdated', { username: done.owner });
+                    step(k + 1, applied + 1);
+                  });
+                });
+              });
+            };
+            step(0, 0);
+          });
+        });
+      });
+    });
+
+    // SEND TO (8b7a; approved mockup send-to, 2026-11-26). A damage roll that reached no target kept with its log line
+    // (tokens/sendTo.js), the GM's copy of the line told it may be sent: `cb` given what only the GM is told of it, or null.
+    const offerSend = (rollId, sendable, { system, from, user }, cb) => {
+      if (!rollId || !sendable) return cb(null);
+      const kept = { roll_id: rollId, system, what: sendable.what, from_name: String(from), by_user: user, total: sendable.total, parts: sendable.parts };
+      keepSendable(db, kept, (e) => cb(e ? null : { send: sendShown({ ...kept, parts: JSON.stringify(kept.parts) }) }));
+    };
+
+    /** A kept roll the GM may send, in the game being played: calls back (problem) or (null, { system, definition, roll, parts }). */
+    const sendableRoll = (payload, cb) => {
+      const rollId = payload && Number.isInteger(payload.rollId) ? payload.rollId : null;
+      if (!rollId) return cb('Nothing to send');
+      getGameSystem((err, system) => {
+        const definition = err ? null : customSystems.definitionOf(system);
+        if (!definition) return cb('No built system is running');
+        db.get('SELECT * FROM sendable_rolls WHERE roll_id = ?', [rollId], (e, roll) => {
+          if (e || !roll) return cb('That roll can\'t be sent');
+          if (roll.system !== system) return cb('That roll was made in another game');
+          let parts = [];
+          try { parts = JSON.parse(roll.parts || '[]'); } catch { parts = []; }
+          cb(null, { system, definition, roll, parts });
+        });
+      });
+    };
+
+    // The picker's numbers (8b7a, for 8b7b): what each token would take of a kept roll, FULL or HALF, its resistances worked
+    // out, and whether it went there already. Kept and taken nowhere; to the GM alone.
+    socket.on('sendRollPreview', (payload, ack) => {
+      if (typeof ack !== 'function') return;
+      if (!isGmSocket(socket)) return ack({ ok: false, error: 'Only the GM sends a roll' });
+      const checked = targetsOf(payload && payload.targets);
+      if (!checked.ok) return ack(checked);
+      sendableRoll(payload, (problem, found) => {
+        if (problem) return ack({ ok: false, error: problem });
+        const { system, definition, roll, parts } = found;
+        db.all('SELECT location_id FROM roll_sends WHERE roll_id = ?', [roll.roll_id], (e, rows) => {
+          const went = new Set((e ? [] : rows || []).map((r) => r.location_id));
+          const health = customSystems.health(system);
+          const each = [];
+          const step = (k) => {
+            if (k >= checked.targets.length) return ack({ ok: true, targets: each });
+            const t = checked.targets[k];
+            hitOnTarget(db, { system, definition, health, targetId: t.locationId, made: { value: roll.total, parts }, half: t.half, dry: true }, (hit) => {
+              if (hit) each.push({ locationId: t.locationId, half: t.half, name: String(hit.targetName).toUpperCase(), taken: hit.taken, words: rowWords(hit.targetName, hit.words), sent: went.has(t.locationId) });
+              step(k + 1);
+            });
+          };
+          step(0);
+        });
+      });
+    });
+
+    // The GM's SEND (8b7a): a kept roll sent on to each token picked, FULL or HALF, each taken as the table applies damage
+    // (under CONFIRM it waits on the target's HEALTH, answer 1 A), each said in the log after the roll's, players reading an
+    // NPC's as HIT TOTALS ON NPCS allows. A token it went to already is passed over; one gone, too.
+    socket.on('sendRoll', (payload, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      const info = userSockets.get(socket.id);
+      if (!info || !info.userName || !isGmSocket(socket)) return reply({ ok: false, error: 'Only the GM sends a roll' });
+      const checked = targetsOf(payload && payload.targets);
+      if (!checked.ok) return reply(checked);
+      sendableRoll(payload, (problem, found) => {
+        if (problem) return reply({ ok: false, error: problem });
+        const { system, definition, roll, parts } = found;
+        const health = customSystems.health(system);
+        const from = { name: roll.from_name, what: roll.what, user: roll.by_user };
+        const sent = [];
+        let healthChanged = false;
+        const step = (k) => {
+          if (k >= checked.targets.length) {
+            if (healthChanged) emitUpdate({ isRhombusOnly: true });
+            // Every GM tray showing the line: SENT → each it went to.
+            return sendsOf(db, [roll.roll_id], (shown) => {
+              if (shown.has(roll.roll_id)) emitToGm('rollSent', shown.get(roll.roll_id));
+              reply({ ok: true, sent });
+            });
+          }
+          const t = checked.targets[k];
+          claimSend(db, roll.roll_id, t.locationId, (first) => {
+            if (!first) return step(k + 1);
+            hitOnTarget(db, { system, definition, health, targetId: t.locationId, made: { value: roll.total, parts }, from, half: t.half }, (hit) => {
+              if (!hit) return dropSend(db, roll.roll_id, t.locationId, () => step(k + 1));
+              // Said as the log says it: SENT → GOBLIN A.
+              const named = String(hit.targetName).toUpperCase();
+              nameSend(db, roll.roll_id, t.locationId, named, () => {
+                if (hit.waiting) io.emit('waitingHitsChanged', { locationId: t.locationId });
+                if (hit.applied) {
+                  healthChanged = true;
+                  if (hit.owner) io.emit('sheetUpdated', { username: hit.owner });
+                }
+                sent.push(named);
+                sayDone(info, { words: sentWords(roll, hit.words), players: hit.players ? sentWords(roll, hit.players) : null }, hit.waiting ? hit.hitId : null);
+                step(k + 1);
+              });
+            });
+          });
+        };
+        step(0);
+      });
+    });
+
+    // ATTACK AS (8b6a; mockup waiting-hits, section 1): who the attack picked on the map is made as. YOU, or an NPC with a
+    // sheet in the target's scene that the asker may attack with (the GM any, a player those they control), never the
+    // target; anything else is ignored. Its last hit still waits until its d20 is rolled: a HIT takes its place, a MISS
+    // lets it go, so picking it by mistake and back loses nothing.
+    socket.on('attackAs', (data) => {
+      const info = userSockets.get(socket.id);
+      const attack = pendingAttacks.get(socket.id);
+      if (!info || !info.userName || !attack || !data || typeof data !== 'object') return;
+      const id = data.locationId;
+      if (id === null || id === undefined) { attack.as = null; attack.asName = null; return; }
+      getGameSystem((sysErr, system) => {
+        if (sysErr) return;
+        db.all('SELECT id, name, shape, owner, controllers, battle_map_id, floor_index FROM locations WHERE id IN (?, ?)', [id, Number(attack.targetId)], (err, rows) => {
+          if (err || !rows || pendingAttacks.get(socket.id) !== attack) return;
+          const token = rows.find((r) => r.id === id);
+          const target = rows.find((r) => r.id === Number(attack.targetId));
+          if (attackAsProblem({ token, target, isGm: isAdminSocket(socket), controls: !!token && tokenAccess.controls(token, info.userName) })) return;
+          db.get(`SELECT cs.data FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id
+                  WHERE l.location_id = ? AND cs.is_npc = 1 AND cs.system = ?`, [id, system], (e2, sheet) => {
+            if (e2 || !sheet || pendingAttacks.get(socket.id) !== attack) return;
+            let name = token.name;
+            try { name = JSON.parse(sheet.data || '{}').name || token.name; } catch { /* the token's name */ }
+            attack.as = id;
+            attack.asName = name || 'an NPC';
+          });
+        });
+      });
     });
 
     // ── CP:R attack flow ─────────────────────────────────────────────────────
@@ -2877,7 +3520,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     // miss. AR vs the token's Armor Rating (melee_ac slot) shifts the DV by
     // ±1. On a hit the potential DV applies to Physical HP; the soak roll is
     // adjudicated manually (GM can heal back what was soaked).
-    const handleSr6Attack = (info, payload, color) => {
+    const handleSr6Attack = (info, payload, color, off) => {
       const system = 'shadowrun_6e';
       rollSheetOf(info, payload, system, ({ row: sheetRow, forName, tokenId }) => {
           const attackerData = JSON.parse(sheetRow.data || '{}');
@@ -2911,12 +3554,14 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 `${attackerLabel(info, forName)} attacks ${target.name} with ${weapon.name} ` +
                 `[${pool.breakdown}]` +
                 (defense ? ` vs dodge [${defense.breakdown}] — net ${Math.max(0, netHits)}` : '') +
-                ` — ${hit ? `HIT · ${damage}${weapon.dv.track}${arTag} · GM: soak BOD+ARMOR` : 'MISS'}`;
+                ` — ${hit ? `HIT · ${damage}${weapon.dv.track}${arTag} · GM: soak BOD+ARMOR` : 'MISS'}`
+                + (off && hit && damage > 0 ? notTakenTail(damage) : '');
               const emitResult = makeEmitResult(info, target, weapon, { hit, roll: pool.hits, ac: armor, glitch: pool.glitch }, tokenId);
 
               const resolve = () => {
                 broadcastRoll(info.userName, pool, hitHistory, hit ? color : '#ff3333', () => {
                   if (!hit || damage <= 0) return emitResult({});
+                  if (off) return emitResult({ damage, notApplied: true });
                   applyTokenDamage(target, damage, (newHp) => {
                     emitResult({ damage, through: damage, targetHp: newHp, targetDown: newHp <= 0 });
                   });
@@ -2939,7 +3584,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     // multiplied on a traumatic hit when the cwn_trauma house rule is on.
     // Miss: a shock weapon still deals its shock damage if its shock AC
     // covers the target. Frail defenders die outright at 0 HP.
-    const handleCwnAttack = (info, payload, color) => {
+    const handleCwnAttack = (info, payload, color, off) => {
       const system = 'cities_without_number';
       rollSheetOf(info, payload, system, ({ row: sheetRow, forName, updated, tokenId }) => {
           const attackerData = JSON.parse(sheetRow.data || '{}');
@@ -3036,6 +3681,22 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 // roll so the dice tray can render them (shock passes none -
                 // no dice are rolled on shock).
                 const dealDamage = (amount, outcome, tagHistory, resultExtras, traumatic) => {
+                  // APPLY DAMAGE OFF (8b5d): the working said and nothing taken, no soak spent, no vehicle or token hit
+                  // points, nor what only taking it would say (DOWN, FRAIL, ARMOR HELD, what is left).
+                  if (off) {
+                    let history = tagHistory;
+                    let through;
+                    if (ride) {
+                      through = attackCwn.applyArmorRating(amount, ride.vehicle.armorRating);
+                      history += ` — ${ride.vehicle.name}: ${amount} − AR ${ride.vehicle.armorRating} = ${through}`;
+                    } else {
+                      const soak = attackCwn.applySoak(amount, defenderData.soak_current);
+                      through = soak.through;
+                      if (soak.absorbed > 0) history += ` — SOAK ${soak.absorbed} absorbed, ${soak.through} through`;
+                    }
+                    return broadcastRoll(info.userName, outcome ?? { rolls: {}, modTotal: 0, total: amount }, history + notTakenTail(through), color,
+                      () => emitResult({ ...resultExtras, through, notApplied: true }), boardOf(outcome ? 'DAMAGE' : 'SHOCK', 'NOT APPLIED'));
+                  }
                   // A hit on an occupied vehicle hits the vehicle: Armour Rating cuts
                   // the damage and the rest comes off its HP. Nobody inside is touched
                   // until it is destroyed, at which point it stops being cover and the
@@ -3140,10 +3801,26 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       if (!payload || !payload.targetId) return;
       pendingAttacks.delete(socket.id); // sheet attacks resolve in one step - no manual roll pending
       const color = typeof payload.color === 'string' ? payload.color : '#00ff00';
-      getGameSystem((err, system) => {
+      // With the game, its APPLY DAMAGE (8b5d): OFF rolls and logs a hit and leaves the target as it was.
+      const gameAndApply = (cb) => getGameSystem((err, system) => (err ? cb(err)
+        : db.get('SELECT value FROM global_settings WHERE key = ?', [BUILT_IN_APPLY_SETTING], (aErr, aRow) =>
+          cb(null, system, damageRulesOf(null, { [BUILT_IN_APPLY_SETTING]: !aErr && aRow ? aRow.value : undefined }).apply === 'off'))));
+      // ATTACK AS an NPC (8b6a): it must be in the target's scene, as the custom games' box asks too.
+      const inScene = (cb) => {
+        if (payload.location_id === undefined || payload.location_id === null) return cb();
+        db.all('SELECT id, shape, owner, controllers, battle_map_id, floor_index FROM locations WHERE id IN (?, ?)', [payload.location_id, payload.targetId], (e, rows) => {
+          if (e || !rows) return;
+          const token = rows.find((r) => r.id === Number(payload.location_id));
+          const target = rows.find((r) => r.id === Number(payload.targetId));
+          const problem = attackAsProblem({ token, target, isGm: isAdminSocket(socket), controls: !!token && tokenAccess.controls(token, info.userName) });
+          if (problem) return socket.emit('sheetAttackError', { message: `CAN'T ATTACK AS THAT NPC // ${problem.toUpperCase()}` });
+          cb();
+        });
+      };
+      gameAndApply((err, system, off) => inScene(() => {
         if (err) return;
-        if (system === 'cities_without_number') return handleCwnAttack(info, payload, color);
-        if (system === 'shadowrun_6e') return handleSr6Attack(info, payload, color);
+        if (system === 'cities_without_number') return handleCwnAttack(info, payload, color, off);
+        if (system === 'shadowrun_6e') return handleSr6Attack(info, payload, color, off);
         if (system !== 'cyberpunk_red') return;
         rollSheetOf(info, payload, system, ({ row: sheetRow, hp: attackerHp, forName, updated, tokenId }) => {
             const attackerData = JSON.parse(sheetRow.data || '{}');
@@ -3246,17 +3923,19 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
 
                     let dmgHistory = `${weapon.name} damage vs ${target.name} [${dmg.breakdown} = ${dmg.total}]`;
                     if (shield.absorbed > 0) {
-                      dmgHistory += ` — SHIELD absorbs ${shield.absorbed}${shield.destroyed ? ' (SHIELD DOWN)' : ` (${shield.newShield} left)`}`;
+                      // What is left of it only where it is taken (8b5d).
+                      dmgHistory += ` — SHIELD absorbs ${shield.absorbed}${off ? '' : shield.destroyed ? ' (SHIELD DOWN)' : ` (${shield.newShield} left)`}`;
                     }
                     if (shield.remaining > 0) {
                       dmgHistory += ` — SP ${location} ${sp} soaks ${Math.min(sp, shield.remaining)}` +
                         (armorThrough > 0
-                          ? `, ${armorThrough} DAMAGE THROUGH${aimed ? ' (HEADSHOT x2)' : ''}${ablated && defender ? ', SP ABLATES -1' : ''}`
+                          ? `, ${armorThrough} DAMAGE THROUGH${aimed ? ' (HEADSHOT x2)' : ''}${ablated && defender && !off ? ', SP ABLATES -1' : ''}`
                           : ' — NO PENETRATION');
                     }
                     if (crit) {
                       dmgHistory += ` — CRITICAL INJURY! +${sheetAttack.CRIT_BONUS_DAMAGE} DIRECT · GM: ROLL THE INJURY TABLE`;
                     }
+                    if (off) dmgHistory += notTakenTail(through);
 
                     const resultExtras = {
                       damage: dmg.total, sp, through, ablated, location,
@@ -3266,14 +3945,16 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
 
                     const finish = () => {
                       broadcastRoll(info.userName, dmg, dmgHistory, color, () => {
+                        if (off) return emitResult({ ...resultExtras, ablated: false, notApplied: true });
                         if (through <= 0) return emitResult({ ...resultExtras, through: 0 });
                         applyTokenDamage(target, through, (newHp) => {
                           emitResult({ ...resultExtras, targetHp: newHp, targetDown: newHp <= 0 });
                         });
-                      }, boardOf('DAMAGE', crit ? 'CRITICAL INJURY' : through <= 0 ? 'ARMOR HELD' : null));
+                      }, boardOf('DAMAGE', crit ? 'CRITICAL INJURY' : off ? 'NOT APPLIED' : through <= 0 ? 'ARMOR HELD' : null));
                     };
 
-                    const sheetChanged = defender && ((ablated && shield.remaining > 0) || shield.absorbed > 0);
+                    // Under OFF the armor and shield stay as they were too (8b5d).
+                    const sheetChanged = !off && defender && ((ablated && shield.remaining > 0) || shield.absorbed > 0);
                     if (sheetChanged) {
                       // Through the queue, and applied to a fresh read rather than to the
                       // copy parsed before the roll was resolved. The defender is very
@@ -3302,7 +3983,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
               }
             );
         });
-      });
+      }));
     });
 
     // ── CP:R death saves ─────────────────────────────────────────────────────
@@ -3641,6 +4322,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     socket.on('disconnect', () => {
       connections.delete(socket.id);
       pendingAttacks.delete(socket.id);
+      hitsWaiting.drop(socket.id);
       if (socket.isSpectator) {
         console.log('Spectator disconnected:', socket.id);
         broadcastSpectatorCount();

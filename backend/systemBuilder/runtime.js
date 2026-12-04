@@ -14,8 +14,10 @@
 // section or condition waiting on a rule that is off is hidden from every answer at once.
 
 const { compileSystem } = require('./derived');
+const { derivedOf, carryingOf, encumbranceOf, namesCondition, BAND_KEY } = require('./encumbrance');
+const { parse: parseFormula } = require('./expression');
 const { rankedOf, withRankFields } = require('./ranks');
-const { overlayOf, choicesOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, WORKED_KEY } = require('./choices');
+const { overlayOf, choicesOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, WORKED_KEY, CONDITIONS_KEY } = require('./choices');
 const { poolsOf, recoveryShown, restingShown } = require('./recovery');
 const { creationShown } = require('./creation');
 const { levelsShown } = require('./levels');
@@ -32,10 +34,15 @@ const { partOn, PARTS } = require('./parts');
 const { buildingOn, buildingName, catalogueCurrency, ownBuildings } = require('./buildings');
 const { currenciesOf } = require('./currencies');
 const { conditionsOf } = require('./conditions');
+const { ownTypes } = require('./itemTypes');
 const { loadTableConditions, tableConditionsOf } = require('./tableConditions');
 const { bankOf } = require('./bank');
 const { distanceOf } = require('./core');
 const { houseRulesOf, houseRulesOn, withHouseRules, choicesFrom } = require('./houseRules');
+const { withImprovements } = require('./improvements');
+const { dyingShown } = require('./dying');
+const { luckShown, luckRuleOf, luckOf } = require('./luck');
+const { damageRulesOf } = require('./damageTypes');
 const templates = require('../sheets/templates');
 const npcTiers = require('../sheets/npcTiers');
 
@@ -50,7 +57,9 @@ const metaOf = (definition) => {
   // The NPC layout's fields too: the server keeps one set of rules per system, and an NPC's
   // HP lives on its token just as a player's does (npc.js holds the two layouts to agreeing).
   const both = [...fields, ...fieldsOf(npcSheetOf(definition))];
-  const compiled = compileSystem({ lookups: definition.lookups, derived: definition.derived ?? [], ranked: rankedOf(definition) });
+  // CAN CARRY (8a5a) worked out with the formulas, as @capacity.
+  const isTable = (name) => !!definition.lookups && Object.prototype.hasOwnProperty.call(definition.lookups, name);
+  const compiled = compileSystem({ lookups: definition.lookups, derived: derivedOf(definition, (text) => parseFormula(text, isTable)), ranked: rankedOf(definition) });
   const linkedFields = {};
   const maxPairs = {};
   for (const f of both) {
@@ -78,7 +87,9 @@ const metaOf = (definition) => {
       try {
         const overlay = overlayOf(definition, data);
         const changed = compiled.system.apply(data, overlay);
-        if (worksOutPicks(definition)) {
+        // A condition APPLIED on the token (8a5e3) is said on the sheet as a pick's bonus is, in a system with no picks too.
+        const conditionsOn = Array.isArray(data[CONDITIONS_KEY]) && data[CONDITIONS_KEY].length > 0 && conditionsOf(definition).some((c) => c.applied);
+        if (worksOutPicks(definition) || conditionsOn) {
           data[WORKED_KEY] = workedOf(definition, data, overlay);
           // The recovery dice (R2a, R2b): in the sheet's words, with each pool's die, how many and how many spent.
           const pools = poolsOf(definition, data);
@@ -86,6 +97,20 @@ const metaOf = (definition) => {
         } else delete data[WORKED_KEY];
         // SPEND XP (7f2a2): XP unspent, and each price on the list for this character now.
         if (spendsXp(definition)) data[WORKED_KEY] = { ...(data[WORKED_KEY] || {}), spend: spendWorked(definition, data) };
+        // Encumbrance (8a5a): what is carried of what can be, with its band, for CARRYING on the sheet (8a6).
+        if (encumbranceOf(definition)) {
+          // CAN CARRY as the band reads it: without the band's own condition (8a5e1, sheets/bandConditions.js).
+          const on = Array.isArray(data[CONDITIONS_KEY]) ? data[CONDITIONS_KEY] : [];
+          let can = data.capacity;
+          if (typeof data[BAND_KEY] === 'string' && on.includes(data[BAND_KEY])) {
+            const bare = { ...data, [CONDITIONS_KEY]: on.filter((id) => id !== data[BAND_KEY]) };
+            can = compiled.system.evaluate(bare, overlayOf(definition, bare)).capacity;
+          }
+          data[WORKED_KEY] = { ...(data[WORKED_KEY] || {}), carrying: carryingOf(definition, data, can) };
+        }
+        // LUCK (8c6): what is left of the most, for the strip's points; THE MOST is a formula only the server reads.
+        const luckRule = luckRuleOf(definition);
+        if (luckRule) data[WORKED_KEY] = { ...(data[WORKED_KEY] || {}), luck: luckOf(definition, luckRule, data) };
         // MAX HEALTH: PER LEVEL (7d5a): what it comes to, each level, for the sheet and LEVEL_UP.EXE. Loaded here, as it
         // reads the levels this module's own load leads to.
         const byLevel = require('./healthLevels').healthByLevel(definition, data);
@@ -163,6 +188,10 @@ const renderOf = (id, definition, on = new Set()) => ({
     tiers: tiersWhenOn(definition).map((t) => ({ id: t.id, label: t.label })),
   },
   house_rules: houseRuleList(definition, on),
+  // When health runs out (8c3), as the sheet's DYING box says it; null without the rule.
+  dying: dyingShown(definition),
+  // Luck (8c5a), as the sheet's strip offers it; null without the rule.
+  luck: luckShown(definition),
   // Its own rolls (6b2a), only what a sheet needs to offer them: each one's name, the fields with a
   // die button for it, and the changes a player may pick with what they cost. How it rolls stays
   // on the server (tableRolls.js), as its formulas do.
@@ -170,7 +199,11 @@ const renderOf = (id, definition, on = new Set()) => ({
     id: r.id,
     label: typeof r.label === 'string' && r.label.trim() ? r.label : r.id,
     fields: fieldsRolledBy(definition, r),
-    changes: (Array.isArray(r.changes) ? r.changes : []).map((c) => ({ id: c.id, label: c.label, ...(c.cost ? { cost: costShown(definition, c.cost) } : {}) })),
+    // A change keeping the highest or lowest die says so (Advantage, Disadvantage): the chooser offers those as one
+    // choice, with a STRAIGHT ROLL, as two picked together only cancel out (the user, 2026-11-17).
+    changes: (Array.isArray(r.changes) ? r.changes : []).map((c) => ({ id: c.id, label: c.label,
+      ...(c.extra && (c.extra.keep === 'highest' || c.extra.keep === 'lowest') ? { keep: c.extra.keep } : {}),
+      ...(c.cost ? { cost: costShown(definition, c.cost) } : {}) })),
   })),
   // Its lists to pick from (7a3a): names, options and features in words, never a formula.
   choices: choicesShown(definition),
@@ -187,6 +220,16 @@ const renderOf = (id, definition, on = new Set()) => ({
   improve: improvesBy(definition) ? improveShown(definition) : null,
   // Its items and slots (7e3b), for the GEAR tab's WEAR and ATTUNE, or null where it has none.
   items: itemsRenderedOf(definition),
+  // Which of the GAME tab's switches this system has anything for (8a6b): SHOW ENCUMBRANCE where it counts encumbrance,
+  // BAND CONDITIONS where a band (or the word past them) names a condition, APPLY CONDITION MODIFIERS where a condition is APPLIED,
+  // CONDITION TURN EFFECTS where a condition has an EACH TURN (8a9c), PLAYERS CHANGE GEAR where it makes its own item types (G6a).
+  switches: {
+    encumbrance: encumbranceOf(definition) !== null, band_conditions: namesCondition(definition), applied_conditions: conditionsOf(definition).some((c) => c.applied),
+    turn_effects: conditionsOf(definition).some((c) => Array.isArray(c.each_turn) && c.each_turn.length > 0),
+    gear: ownTypes(definition),
+    // APPLY DAMAGE and WORK IT OUT as the system says (8b5b), for the GAME tab's AS THE SYSTEM SAYS.
+    damage: (({ apply, workOut }) => ({ apply, work_out: workOut }))(damageRulesOf(definition)),
+  },
 });
 
 /**
@@ -202,12 +245,15 @@ const costShown = (definition, cost) => {
   };
 };
 
-/** A published system, held as the game runs it: its house rules applied, by the table's `chosen` (rule -> on). */
+/**
+ * A published system, held as the game runs it: its house rules applied, by the table's `chosen` (rule -> on), and its
+ * improvements as features, one at each level it comes at (8L1, improvements.js).
+ */
 const put = (id, publishedText, version, chosen = {}) => {
   const published = parse(publishedText);
   if (!published) { loaded.delete(id); return; }
   const on = houseRulesOn(published, chosen);
-  const definition = withHouseRules(published, on);
+  const definition = withImprovements(withHouseRules(published, on));
   const meta = metaOf(definition);
   loaded.set(id, {
     name: definition.name, version: version || 0, published, definition, meta,

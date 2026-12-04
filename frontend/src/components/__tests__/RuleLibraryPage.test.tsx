@@ -1,0 +1,283 @@
+import React, { useState } from 'react';
+import { describe, it, expect, afterEach } from 'vitest';
+import { render, screen, cleanup, within, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createRequire } from 'module';
+
+import { RuleLibraryPage } from '../RuleLibraryPage';
+import type { Definition } from '../../sheets/systemsApi';
+import { HINTS } from '../../sheets/builderHelp';
+
+/**
+ * The builder's RULE LIBRARY page (8c2; approved mockup docs/mockups/rule-library.html, 2026-11-26): WHEN HEALTH RUNS OUT, its
+ * switch (DEATH SAVES on PARTS), its presets, and each number shown for the way picked. Every change held to the server's checks.
+ */
+
+const { checkDefinition } = createRequire(import.meta.url)('../../../../backend/systemBuilder/definition.js');
+afterEach(cleanup);
+
+const H: Definition = { format: 1, name: 'Hearth', stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'body', label: 'Body' }] }] };
+const open = (start: Definition = H) => {
+  const edits: Definition[] = [];
+  const Harness = () => {
+    const [def, setDef] = useState(start);
+    return <RuleLibraryPage definition={def} edit={(next) => { edits.push(next); setDef(next); }} />;
+  };
+  render(<Harness />);
+  return { edits, last: () => edits[edits.length - 1] };
+};
+const card = () => within(screen.getByRole('region', { name: 'When health runs out' }));
+const pressed = (group: string) => card().getByRole('group', { name: group }).querySelector('[aria-pressed="true"]')?.textContent;
+const dying = (def: Definition) => def.dying as Record<string, unknown>;
+const turnOn = () => userEvent.click(card().getByRole('switch', { name: 'When health runs out' }));
+
+describe('the card', () => {
+  it('off to start, saying what it is and what starts it; nothing to fill in', () => {
+    open();
+    expect(card().getByRole('switch', { name: 'When health runs out' }).getAttribute('aria-checked')).toBe('false');
+    expect(card().getByText(/It starts when this game's health runs out/).textContent).toContain('0 HP');
+    expect(card().queryByRole('group', { name: 'Presets' })).toBeNull();
+  });
+
+  it('on: D&D 5E, its numbers shown, each with its "?"', async () => {
+    const { last } = open();
+    await turnOn();
+    expect(dying(last()).way).toBe('count');
+    expect(pressed('Presets')).toBe('D&D 5E');
+    expect(pressed('How it goes')).toBe('SAVES COUNTED');
+    expect((card().getByLabelText('THE SHEET SAYS') as HTMLInputElement).value).toBe('DYING');
+    expect((card().getByRole('textbox', { name: 'The save\'s dice' }) as HTMLInputElement).value).toBe('1d20');
+    expect((card().getByRole('textbox', { name: 'The save\'s target' }) as HTMLInputElement).value).toBe('10');
+    expect(pressed('The save is')).toBe('AT LEAST');
+    expect((card().getByLabelText('SUCCESSES TO LIVE') as HTMLInputElement).value).toBe('3');
+    expect((card().getByLabelText('Natural 1') as HTMLInputElement).value).toBe('20');
+    expect((card().getByLabelText('Natural 1 does') as HTMLSelectElement).value).toBe('back_up');
+    expect(pressed('Hurt while down')).toBe('A FAILURE');
+    expect(card().queryByLabelText('TURNS LEFT')).toBeNull();
+    expect(card().queryByLabelText('GETS HARDER')).toBeNull();
+    for (const k of ['library.presets', 'library.word', 'library.way', 'library.save', 'library.count', 'library.naturals', 'library.hurt', 'library.who'] as const) {
+      expect(screen.getAllByLabelText(HINTS[k]).length, k).toBeGreaterThan(0);
+    }
+  });
+
+  it('a preset writes its numbers; Cyberpunk RED under BODY, harder each save, no count', async () => {
+    const { last } = open();
+    await turnOn();
+    await userEvent.click(card().getByRole('button', { name: 'CYBERPUNK RED' }));
+    expect(dying(last())).toMatchObject({ way: 'once', word: 'MORTALLY WOUNDED', harder: 1, save: { dice: '1d10', way: 'under', target: '@body' } });
+    expect(pressed('How it goes')).toBe('ONE FAIL IS DEATH');
+    expect((card().getByLabelText('GETS HARDER') as HTMLInputElement).value).toBe('1');
+    expect(card().queryByLabelText('SUCCESSES TO LIVE')).toBeNull();
+    expect(checkDefinition(last()).problems).toEqual([]);
+  });
+
+  it('TURNS LEFT asks only for the turns; NO ROLL for neither', async () => {
+    const { last } = open();
+    await turnOn();
+    await userEvent.click(within(card().getByRole('group', { name: 'How it goes' })).getByRole('button', { name: 'TURNS LEFT' }));
+    expect(card().queryByRole('textbox', { name: 'The save\'s dice' })).toBeNull();
+    expect(card().queryByRole('group', { name: 'On a natural' })).toBeNull();
+    const turns = card().getByLabelText('TURNS LEFT') as HTMLInputElement;
+    await userEvent.clear(turns);
+    await userEvent.type(turns, '4');
+    expect(dying(last()).turns).toBe(4);
+    expect(pressed('Presets')).toBeUndefined();
+    await userEvent.click(within(card().getByRole('group', { name: 'How it goes' })).getByRole('button', { name: 'NO ROLL' }));
+    expect(card().queryByLabelText('TURNS LEFT')).toBeNull();
+    expect(card().getByText(/the table decides what happens/)).toBeTruthy();
+    expect(checkDefinition(last()).problems).toEqual([]);
+  });
+
+  it('the word, the save, the count, a natural and HURT WHILE DOWN, each as typed or picked', async () => {
+    const { last, edits } = open();
+    await turnOn();
+    const word = card().getByLabelText('THE SHEET SAYS');
+    await userEvent.clear(word);
+    expect(word.getAttribute('aria-invalid')).toBe('true');
+    await userEvent.type(word, 'Bleeding Out');
+    expect(dying(last()).word).toBe('Bleeding Out');
+    await userEvent.click(within(card().getByRole('group', { name: 'The save is' })).getByRole('button', { name: 'UNDER' }));
+    expect(dying(last()).save).toMatchObject({ way: 'under' });
+    const target = card().getByRole('textbox', { name: 'The save\'s target' });
+    await userEvent.clear(target);
+    await userEvent.type(target, '@body');
+    expect((dying(last()).save as { target: string }).target).toBe('@body');
+    const die = card().getByLabelText('FAILURES TO DIE');
+    await userEvent.clear(die);
+    await userEvent.type(die, '2');
+    expect(dying(last()).to_die).toBe(2);
+    await userEvent.selectOptions(card().getByLabelText('Natural 2 does'), 'dead');
+    expect((dying(last()).naturals as unknown[])[1]).toEqual({ face: 1, then: 'dead' });
+    await userEvent.click(card().getByRole('button', { name: 'Take off natural 1' }));
+    expect(dying(last()).naturals).toEqual([{ face: 1, then: 'dead' }]);
+    await userEvent.click(card().getByRole('button', { name: '+ NATURAL' }));
+    expect(dying(last()).naturals).toEqual([{ face: 1, then: 'dead' }, { face: 20, then: 'dead' }]);
+    // Six naturals at most: + NATURAL then can't be pressed.
+    for (let i = 0; i < 4; i += 1) await userEvent.click(card().getByRole('button', { name: '+ NATURAL' }));
+    expect((dying(last()).naturals as unknown[]).length).toBe(6);
+    expect((card().getByRole('button', { name: '+ NATURAL' }) as HTMLButtonElement).disabled).toBe(true);
+    // A number box written only with a whole number: something else typed writes nothing.
+    const writes = edits.length;
+    await userEvent.type(die, 'x');
+    expect(edits.length).toBe(writes);
+    await userEvent.click(within(card().getByRole('group', { name: 'Hurt while down' })).getByRole('button', { name: 'DEAD' }));
+    expect(dying(last()).hurt).toBe('dead');
+    expect(checkDefinition(last()).problems).toEqual([]);
+  });
+
+  it('STABLE MEANS (8t4b): the GM\'s words for STABLE, typed; the box\'s own as the placeholder; emptied, gone', async () => {
+    const { last } = open();
+    await turnOn();
+    const box = card().getByLabelText('STABLE MEANS');
+    expect(box.getAttribute('placeholder')).toBe('No more saves. Healing above 0 clears it.');
+    fireEvent.change(box, { target: { value: 'Back with 1 HP after 1d4 hours.' } });
+    expect(dying(last()).stable_means).toBe('Back with 1 HP after 1d4 hours.');
+    expect(card().getByRole('button', { name: 'D&D 5E' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.change(box, { target: { value: '' } });
+    expect(dying(last())).not.toHaveProperty('stable_means');
+  });
+
+  it('WHO GOES DOWN: friendly and enemy NPCs each ticked, kept through a preset', async () => {
+    const { last } = open();
+    await turnOn();
+    const enemy = card().getByRole('button', { name: 'ENEMY NPCS' });
+    expect(enemy.getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(enemy);
+    expect(dying(last()).npcs).toEqual({ friendly: false, enemy: true });
+    await userEvent.click(enemy);
+    expect(dying(last()).npcs).toEqual({ friendly: false, enemy: false });
+    await userEvent.click(card().getByRole('button', { name: 'ENEMY NPCS' }));
+    await userEvent.click(card().getByRole('button', { name: 'FRIENDLY NPCS' }));
+    await userEvent.click(card().getByRole('button', { name: 'CITIES WITHOUT NUMBER' }));
+    expect(dying(last()).npcs).toEqual({ friendly: true, enemy: true });
+    expect(card().getByRole('button', { name: 'ENEMY NPCS' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('off again hides it and keeps it', async () => {
+    const { last } = open();
+    await turnOn();
+    await userEvent.click(card().getByRole('button', { name: 'CYBERPUNK RED' }));
+    await turnOn();
+    expect(last().parts).toEqual({ death: { on: false } });
+    expect(card().queryByRole('group', { name: 'Presets' })).toBeNull();
+    await turnOn();
+    expect(pressed('Presets')).toBe('CYBERPUNK RED');
+  });
+});
+
+describe("STABILIZE (8c4b1)", () => {
+  const HEALERS: Definition = {
+    format: 1, name: 'Healers',
+    stats: [{ id: 'skills', label: 'SKILLS', stats: [{ id: 'heal', label: 'Heal' }, { id: 'medicine', label: 'Medicine' }] }],
+    rolls: [
+      { id: 'check', label: 'Check', dice: [{ count: '1', sides: 20 }], add: '@this', by: ['heal', 'medicine'] },
+      { id: 'hard', label: 'Hard', dice: [{ count: '2', sides: 6 }], add: '@this', by: ['heal'] },
+    ],
+    conditions: { frail: { name: 'Frail' } },
+  };
+  const part = () => within(screen.getByRole('region', { name: 'Stabilize' }));
+  const stab = (def: Definition) => (def.dying as { stabilize?: Record<string, unknown> }).stabilize;
+
+  it('a game with no rolls: none, the GM says, and why', async () => {
+    open();
+    await turnOn();
+    expect((part().getByLabelText('THE HELPER ROLLS') as HTMLSelectElement).value).toBe('');
+    expect(part().getByText(/this game has no rolls yet/)).toBeTruthy();
+    expect(part().queryByLabelText('VS')).toBeNull();
+  });
+
+  it('D&D 5E finds MEDICINE; the field, its roll, VS, THEN, AND GET and DEAD AT ONCE each picked', async () => {
+    const { last } = open(HEALERS);
+    await turnOn();
+    expect((part().getByLabelText('THE HELPER ROLLS') as HTMLSelectElement).value).toBe('medicine');
+    expect((part().getByLabelText('VS') as HTMLInputElement).value).toBe('10');
+    expect(part().queryByLabelText('Its roll')).toBeNull();
+    await userEvent.selectOptions(part().getByLabelText('THE HELPER ROLLS'), 'heal');
+    await userEvent.selectOptions(part().getByLabelText('Its roll'), 'hard');
+    const vs = part().getByLabelText('VS');
+    await userEvent.clear(vs);
+    expect(vs.getAttribute('aria-invalid')).toBe('true');
+    await userEvent.type(vs, '8 + @turns');
+    await userEvent.click(within(part().getByRole('group', { name: 'Then they are' })).getByRole('button', { name: 'BACK WITH 1 HP' }));
+    expect(part().queryByRole('switch', { name: 'Dead at once down again with it' })).toBeNull();
+    await userEvent.selectOptions(part().getByLabelText('AND GET'), 'frail');
+    await userEvent.click(part().getByRole('switch', { name: 'Dead at once down again with it' }));
+    expect(part().getByText('DEAD AT ONCE')).toBeTruthy();
+    // And off again.
+    await userEvent.click(part().getByRole('switch', { name: 'Dead at once down again with it' }));
+    expect(stab(last())!.again).toBeUndefined();
+    await userEvent.click(part().getByRole('switch', { name: 'Dead at once down again with it' }));
+    expect(stab(last())).toEqual({ field: 'heal', roll: 'hard', vs: '8 + @turns', then: 'back_up', gets: 'frail', again: true });
+    expect(checkDefinition(last()).problems).toEqual([]);
+    for (const k of ['library.helper', 'library.vs', 'library.then', 'library.gets', 'library.again'] as const) expect(screen.getAllByLabelText(HINTS[k]).length, k).toBeGreaterThan(0);
+    // None: the GM says, and the rest goes with it.
+    await userEvent.selectOptions(part().getByLabelText('THE HELPER ROLLS'), '');
+    expect(stab(last())).toBeUndefined();
+    expect(part().queryByLabelText('VS')).toBeNull();
+  });
+
+  it('CITIES WITHOUT NUMBER: HEAL vs 8 + @turns, BACK WITH 1 HP, FRAIL, dead at once', async () => {
+    const { last } = open(HEALERS);
+    await turnOn();
+    await userEvent.click(card().getByRole('button', { name: 'CITIES WITHOUT NUMBER' }));
+    expect(stab(last())).toEqual({ field: 'heal', vs: '8 + @turns', then: 'back_up', gets: 'frail', again: true });
+    expect((part().getByLabelText('AND GET') as HTMLSelectElement).value).toBe('frail');
+    expect(part().getByRole('switch', { name: 'Dead at once down again with it' }).getAttribute('aria-checked')).toBe('true');
+  });
+});
+
+describe("LUCK (8c5b)", () => {
+  const LUCKY: Definition = {
+    format: 1, name: 'Lucky',
+    stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'aim', label: 'Aim' }, { id: 'luck', label: 'Luck' }] }],
+    rolls: [{ id: 'shoot', label: 'Shoot', dice: [{ count: '2', sides: 6 }], add: '@this', by: ['aim'] }],
+  };
+  const luckCard = () => within(screen.getByRole('region', { name: 'Luck' }));
+  const luck = (def: Definition) => def.luck as Record<string, unknown>;
+
+  it('off to start; on as CYBERPUNK RED, THE MOST the system\'s LUCK, each part with its "?"', async () => {
+    const { last } = open(LUCKY);
+    const sw = luckCard().getByRole('switch', { name: 'Luck' });
+    expect(sw.getAttribute('aria-checked')).toBe('false');
+    expect(luckCard().queryByRole('group', { name: 'Luck presets' })).toBeNull();
+    await userEvent.click(sw);
+    expect(luck(last())).toEqual({ name: 'LUCK', most: '@luck', each: 'plus', on: 'all', refills: ['end_of_session'] });
+    expect(luckCard().getByRole('group', { name: 'Luck presets' }).querySelector('[aria-pressed="true"]')?.textContent).toBe('CYBERPUNK RED');
+    expect((luckCard().getByRole('textbox', { name: 'The most luck' }) as HTMLInputElement).value).toBe('@luck');
+    for (const k of ['library.luckPresets', 'library.luckName', 'library.luckMost', 'library.luckEach', 'library.luckOn', 'library.luckRefills'] as const) {
+      expect(screen.getAllByLabelText(HINTS[k]).length, k).toBeGreaterThan(0);
+    }
+  });
+
+  it('A DICE POOL GAME, then each part: CALLED, THE MOST, A DIE, ONLY THESE ROLLS, REFILLED BY', async () => {
+    const { last } = open(LUCKY);
+    await userEvent.click(luckCard().getByRole('switch', { name: 'Luck' }));
+    await userEvent.click(luckCard().getByRole('button', { name: 'A DICE POOL GAME' }));
+    expect(luck(last())).toMatchObject({ name: 'EDGE', each: 'die', refills: ['end_of_scene'] });
+    const name = luckCard().getByLabelText('CALLED');
+    await userEvent.clear(name);
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    await userEvent.type(name, 'Fate');
+    const most = luckCard().getByRole('textbox', { name: 'The most luck' });
+    await userEvent.clear(most);
+    await userEvent.type(most, '@luck + 1');
+    await userEvent.click(within(luckCard().getByRole('group', { name: 'Each point' })).getByRole('button', { name: 'ADDS +1' }));
+    expect(luckCard().queryByRole('group', { name: "Luck's rolls" })).toBeNull();
+    await userEvent.click(within(luckCard().getByRole('group', { name: 'Luck is on' })).getByRole('button', { name: 'ONLY THESE ROLLS' }));
+    await userEvent.click(within(luckCard().getByRole('group', { name: "Luck's rolls" })).getByRole('button', { name: 'SHOOT' }));
+    await userEvent.click(within(luckCard().getByRole('group', { name: 'Refilled by' })).getByRole('button', { name: 'LONG REST' }));
+    // And one unticked.
+    await userEvent.click(within(luckCard().getByRole('group', { name: 'Refilled by' })).getByRole('button', { name: 'END OF SCENE' }));
+    expect(luck(last())).toEqual({ name: 'Fate', most: '@luck + 1', each: 'plus', on: ['shoot'], refills: ['long_rest'] });
+    expect(checkDefinition(last()).problems).toEqual([]);
+    await userEvent.click(within(luckCard().getByRole('group', { name: 'Luck is on' })).getByRole('button', { name: 'EVERY ROLL' }));
+    expect(luck(last()).on).toBe('all');
+  });
+
+  it('ONLY THESE ROLLS in a game with no rolls: says why', async () => {
+    open();
+    await userEvent.click(luckCard().getByRole('switch', { name: 'Luck' }));
+    await userEvent.click(within(luckCard().getByRole('group', { name: 'Luck is on' })).getByRole('button', { name: 'ONLY THESE ROLLS' }));
+    expect(luckCard().getByText(/this game has no rolls yet/)).toBeTruthy();
+  });
+});

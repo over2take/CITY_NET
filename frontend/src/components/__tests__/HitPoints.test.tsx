@@ -120,6 +120,22 @@ describe('HitPointsPanel (HEALTH on your own token, or any for the GM)', () => {
     }));
     expect(screen.getByRole('button', { name: 'HEAD' })).toHaveAttribute('aria-pressed', 'true');
   });
+
+  it('shows the token\'s injuries as they come, and another token\'s its own (8t3c: worked out while drawing)', async () => {
+    const { rerender } = render(<HitPointsPanel target={makeRhombus({ injuries: JSON.stringify({ head: true }) })} token="tok" refreshLocations={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Injuries' }));
+    expect(screen.getByRole('button', { name: 'HEAD' })).toHaveAttribute('aria-pressed', 'true');
+    // Changed here: shown at once, before the token says so.
+    await userEvent.click(screen.getByRole('button', { name: 'TORSO' }));
+    expect(screen.getByRole('button', { name: 'TORSO' })).toHaveAttribute('aria-pressed', 'true');
+    // A change from elsewhere: as the token now has it.
+    rerender(<HitPointsPanel target={makeRhombus({ injuries: JSON.stringify({ left_leg: true }) })} token="tok" refreshLocations={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'LEFT LEG' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'TORSO' })).toHaveAttribute('aria-pressed', 'false');
+    // Another token: its own.
+    rerender(<HitPointsPanel target={makeRhombus({ id: 2, injuries: '{}' })} token="tok" refreshLocations={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'LEFT LEG' })).toHaveAttribute('aria-pressed', 'false');
+  });
 });
 
 /** What a person reads: the text on screen, not the monitor's stylesheet. */
@@ -154,8 +170,16 @@ describe('HealthReviewPanel (HEALTH on somebody else\'s token)', () => {
     expect(shownText(container)).not.toMatch(/\d/);
   });
 
+  it('SR6 stun only while the game is SR6: one kept from before never shows in another (8t3c)', async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ stun_current: 3, stun_monitor: 10 }) });
+    const { rerender } = render(<HealthReviewPanel location={makeRhombus()} gameSystem="shadowrun_6e" />);
+    expect(await screen.findByTestId('stun-track')).toBeInTheDocument();
+    rerender(<HealthReviewPanel location={makeRhombus()} gameSystem="cities_without_number" />);
+    expect(screen.queryByTestId('stun-track')).toBeNull();
+  });
+
   it('shows the injury map, and it cannot be changed from here', async () => {
-    render(<HealthReviewPanel location={makeRhombus({ injuries: JSON.stringify({ head: true }) } as any)} />);
+    render(<HealthReviewPanel location={makeRhombus({ injuries: JSON.stringify({ head: true }) })} />);
     await userEvent.click(screen.getByRole('button', { name: 'Injuries' }));
     expect(screen.getByTitle('HEAD')).toHaveAttribute('data-injured', 'yes');
     expect(screen.queryByRole('button', { name: 'HEAD' })).toBeNull();

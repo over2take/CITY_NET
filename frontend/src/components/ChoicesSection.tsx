@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { pickLabel,
-  workedOn, listShown, spentAfterClick, featureDoes, pickedOf, listsOnTheirOwn, underFeature, listsUnder, keptAside, rolledOf, rollOffer,
+  workedOn, listShown, onlyEarned, earnedWords, type Creation, spentAfterClick, featureDoes, pickedOf, listsOnTheirOwn, underFeature, listsUnder, keptAside, rolledOf, rollOffer,
   type ChoiceListShown, type ChoicesAction, type FeatureShown, type OptionShown, type PickShown, type Worked,
 } from '../sheets/choicesShown';
 import { RecoveryDice } from './RecoveryDice';
+import { spreadWords } from '../sheets/levelRecord';
 import { GiftsHeld, GiftsOffered } from './OptionGifts';
 
 // A character sheet's CHOICES block (7a3b1; approved mockup docs/mockups/builder-choices.html,
@@ -23,6 +24,9 @@ import { GiftsHeld, GiftsOffered } from './OptionGifts';
 // with a RESTS section has them there instead (R3b); one made before it keeps them here.
 //
 // What an option gives (7c4e, OptionGifts.tsx) shows only for NEW_CHARACTER.EXE, as only finishing there gives it.
+//
+// Only when earned (8p): a character made, in a system with its own way up, is offered no PICK A on a list of its own; the list
+// says where the next comes from (LEVEL UP, or a feature that opens one), as the server refuses it.
 
 interface Props {
   lists: ChoiceListShown[];
@@ -48,6 +52,8 @@ interface Props {
   levelsFixed?: boolean;
   /** Making a character: what each option gives shows, with its money to roll (7c4e). */
   gifts?: GiftsAt;
+  /** Where the character is with NEW CHARACTER (8p): made, a player's own picks are only earned. 'off' unsaid. */
+  creation?: Creation;
 }
 
 /** What drawing an option's gifts needs: the system, for its money's words, and asking for a roll. */
@@ -88,6 +94,8 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', fontSize: '0.68rem' }}>
       <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
         <span>{f.label}</span>
+        {/* An improvement's time (8L3): each its own line, named by its level. */}
+        {f.improvement && f.at !== undefined && <span style={small}>· LV {f.at}</span>}
         {does.map((d) => <span key={d} style={tag('var(--cyan)')}>{d}</span>)}
         {f.uses && use && (
           <span role="group" aria-label={`${f.label} uses`} style={{ display: 'inline-flex', gap: '3px', alignItems: 'center' }}>
@@ -105,6 +113,14 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
         )}
       </div>
       {f.text && <span style={{ ...small, opacity: 0.65 }}>{f.text}</span>}
+      {/* An improvement's time (8L3; approved mockup feature-at-levels): what its points were spent on, or that they wait. */}
+      {f.improvement && f.increase && (() => {
+        const spent = (ctx.data._increases as Record<string, Record<string, unknown>> | undefined)?.[f.id];
+        const words = spent ? spreadWords(f.increase, spent) : '';
+        if (words) return <span style={{ ...small, textAlign: 'left', color: 'var(--cyan)', opacity: 1 }}>SPENT · {words}</span>;
+        if (!ctx.worked.increasesOpen.includes(f.id)) return null;
+        return <span style={{ ...small, textAlign: 'left', color: 'var(--warning)', opacity: 1 }}>{f.increase.points} {f.increase.points === 1 ? 'POINT' : 'POINTS'} TO SPEND</span>;
+      })()}
     </div>
   );
 }
@@ -216,8 +232,11 @@ function LockedPick({ list, p, ctx }: { list: ChoiceListShown; p: PickShown; ctx
 /** One pick: its name, level and DROP, its features (each with what it opens under it), and the next to come. */
 function Pick({ list, p, ctx, fixed = false }: { list: ChoiceListShown; p: PickShown; ctx: Ctx; fixed?: boolean }) {
   const locked = p.option.features.filter((f) => !p.unlocked.includes(f));
+  // Nothing under it (8L3, the user: "the feats seem to be in a big box"): no level, no features, nothing it gives, not
+  // locked. One line, its name and DROP, not a card saying nothing is unlocked.
+  const plain = p.level === null && !p.option.features.length && !p.locked && !(ctx.gifts && p.option.gives);
   return (
-    <div role="group" aria-label={p.option.label} style={card}>
+    <div role="group" aria-label={p.option.label} style={plain ? undefined : card}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center' }}>
         <span title={p.option.description} style={{ fontSize: '0.72rem', letterSpacing: '1px' }}>{p.option.label.toUpperCase()}</span>
         {p.level !== null && (
@@ -241,13 +260,13 @@ function Pick({ list, p, ctx, fixed = false }: { list: ChoiceListShown; p: PickS
         </React.Fragment>
       ))}
       {locked.flatMap((f) => listsUnder(f).map((id) => <Under key={`${f.id} ${id}`} f={f} listId={id} unlocked={false} ctx={ctx} />))}
-      {!p.unlocked.length && <span style={small}>Nothing unlocked yet.</span>}
+      {!p.unlocked.length && !plain && <span style={small}>Nothing unlocked yet.</span>}
       {p.next && <span style={{ ...small, opacity: 0.5 }}>NEXT · LV {p.next.at ?? 1}: {p.next.label}</span>}
     </div>
   );
 }
 
-export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false }: Props) {
+export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false, creation = 'off' }: Props) {
   const worked = workedOn(data);
   // The pick the GM asked to take away, waiting for YES: "list:option".
   const [dropping, setDropping] = useState<string | null>(null);
@@ -291,9 +310,10 @@ export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm =
                 <span key={option.id} style={{ ...small, opacity: 0.45 }}>{option.label.toUpperCase()} · NEEDS {unmet}</span>
               ))}
               {!everyone && !view.picks.length && <span style={small}>No {list.one || list.many} picked yet.</span>}
-              {can && view.room && view.open.length > 0 && (
-                <Offer label={pickLabel(list.one)} list={list} open={view.open} ctx={ctx}
-                  onPick={(option) => ctx.ask({ kind: 'pick', list: list.id, option })} />
+              {can && view.room && view.open.length > 0 && (onlyEarned({ gm, levelsFixed, creation, list, worked })
+                ? <span data-testid="earned-words" style={{ ...small, color: 'var(--cyan)', opacity: 1 }}>{earnedWords(list)}</span>
+                : <Offer label={pickLabel(list.one)} list={list} open={view.open} ctx={ctx}
+                    onPick={(option) => ctx.ask({ kind: 'pick', list: list.id, option })} />
               )}
             </>}
           </section>

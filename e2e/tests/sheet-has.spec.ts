@@ -3,12 +3,13 @@ import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab 
 
 // has(name) at the table (7b): a formula and a requirement reading what a character has. MAGE needs
 // Second Wind, so it is off, saying so in names, until SOLDIER is picked. GUARD counts it too: 10
-// without, 12 with. Set up through the API, as player-journey is.
+// without, 12 with. Set up through the API, as player-journey is. A system with no way up (8p): a player picks a second class on
+// the sheet only where nothing else brings one.
 
 const definition = (name: string) => ({
   format: 1, name,
   derived: [{ id: 'guard', label: 'Guard', formula: '10 + 2 * has(second_wind)' }],
-  core: { health: { model: 'pool' }, advancement: ['levels'], dice: ['d20'] },
+  core: { health: { model: 'pool' }, dice: ['d20'] },
   choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, again: true, options: [
     { id: 'soldier', label: 'Soldier', features: [{ id: 'second_wind', label: 'Second Wind' }] },
     { id: 'mage', label: 'Mage', requires: 'has(second_wind)' },

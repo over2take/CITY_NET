@@ -7,8 +7,10 @@ const multer = require('multer');
 const { authenticate, authenticatePlayer, optionalAuthenticate } = require('../middleware/auth');
 const { canReadNpcSheets, redactTokenCard } = require('../sheets/npcPrivacy');
 const bankAccounts = require('../bank/accounts');
+const { ownToken } = require('../sheets/ownToken');
 const tokenVitals = require('../tokens/vitals');
 const customSystems = require('../systemBuilder/runtime');
+const { HAND_KEY, handProblem, handAfter } = require('../systemBuilder/resistances');
 const { syncTokenMax } = require('../systemBuilder/tokenMax');
 const {
   TEMPLATES, DEFAULT_SYSTEM, isValidSystem, getLinkedFields, applyDerived, cwnEffectiveAc,
@@ -31,6 +33,7 @@ const { jsonTemplate, withImportedPicks } = require('../systemBuilder/sheetImpor
 const { HEALTH_BASE_KEY } = require('../systemBuilder/levels');
 const { withUploadedHealth } = require('../systemBuilder/healthLevels');
 const { inventoryAdded } = require('../sheets/inventoryImport');
+const { withChanges } = require('../systemBuilder/uniqueLines');
 
 // Admin-facing character sheet routes. Player self-service (open/edit own
 // sheet, quick-sheet lookups) goes through socket events, matching how the
@@ -38,6 +41,40 @@ const { inventoryAdded } = require('../sheets/inventoryImport');
 //
 // authenticate alone is not enough here: secure-mode player tokens also pass
 // it. Full-sheet access is admin (or elevated temporary admin) only.
+/** What is wrong with a patch's resistances BY HAND (8b3c1) in `system`, or null; a built-in game has none. */
+const handRowsProblem = (system, patch) => {
+  if (!Object.prototype.hasOwnProperty.call(patch, HAND_KEY)) return null;
+  const definition = customSystems.definitionOf(system);
+  if (!definition) return 'Resistances by hand are for a game made in the builder';
+  return handProblem(definition, patch[HAND_KEY]);
+};
+/**
+ * A sheet after the GM's edit, its resistances by hand (checked already) over what it had: a row kept keeps who added it;
+ * none left, none kept.
+ */
+const withHandRows = (before, data) => {
+  if (!Object.prototype.hasOwnProperty.call(data, HAND_KEY)) return data;
+  const { rows } = handAfter(before[HAND_KEY], data[HAND_KEY]);
+  const next = { ...data };
+  if (rows.length) next[HAND_KEY] = rows; else delete next[HAND_KEY];
+  return next;
+};
+
+/** The label GENERATE_SHEET gives a sheet made from a token with no name. */
+const AUTO_LABEL = /^Token #\d+$/;
+/**
+ * An NPC as the library lists it (2026-11-24): its sheet's Name where its label is still the automatic one, and `hp_max`,
+ * what a token placed for it starts with (a token using it already, else the sheet's own), or null.
+ */
+const npcListed = ({ data, token_hp_max, ...row }) => {
+  let sheet = {};
+  try { sheet = JSON.parse(data || '{}') || {}; } catch { sheet = {}; }
+  const name = typeof sheet.name === 'string' ? sheet.name.trim() : '';
+  const own = Number(sheet.hp_max);
+  const hp = Number.isFinite(token_hp_max) && token_hp_max > 0 ? token_hp_max : Number.isFinite(own) && own > 0 ? own : null;
+  return { ...row, npc_label: name && AUTO_LABEL.test(row.npc_label || '') ? name : row.npc_label, hp_max: hp };
+};
+
 const requireAdmin = (req, res, next) => {
   const u = req.user;
   const isAdmin = u && (u.role === 'admin' || u.isTemporary);
@@ -151,7 +188,8 @@ module.exports = (db, io) => {
           if (!row) return res.status(404).json({ error: 'No sheet for this player on the active system' });
           const data = JSON.parse(row.data || '{}');
           const linked = getLinkedFields(system);
-          const done = () => res.json({ ...row, data });
+          // The player's token too (8s3d2), for the vitals box in the GM's view of the sheet: the GM's, rounds left and all.
+          const done = () => ownToken(db, req.params.username, { rounds: true }, (token) => res.json({ ...row, data, token }));
           const overlayCash = () => {
             if (!Object.values(linked).includes('bank_balance')) return done();
             bankAccounts.get(db, req.params.username, system, (e3, account) => {
@@ -193,6 +231,9 @@ module.exports = (db, io) => {
           // token_ac is writable: it routes to the player's token.
           const linked = getLinkedFields(system);
           const patch = Object.fromEntries(Object.entries(fields).filter(([k]) => !linked[k]));
+          // The GM's own resistances (8b3c1), checked against the game.
+          const handWrong = handRowsProblem(system, patch);
+          if (handWrong) return res.status(400).json({ error: handWrong });
           const acCols = acColumns(linked, fields);
           const routeAc = (done) => {
             if (!acCols) return done();
@@ -208,9 +249,11 @@ module.exports = (db, io) => {
             db,
             row.id,
             (current) => {
-              const next = { ...current, ...patch };
+              const next = withHandRows(current, { ...current, ...patch });
               Object.keys(patch).forEach((f) => applyDerived(system, next, f));
               const definition = customSystems.definitionOf(system);
+              // The GM changing a line from its item (G5a): noted as theirs.
+              if (!upload && patch.inventory !== undefined) next.inventory = withChanges(definition, current.inventory, patch.inventory, { by: req.user.username, gm: true });
               if (!definition || !upload) return next;
               // As a player's upload is (sockets/index.js): their picks whole, and adding to the inventory.
               if (current.inventory !== undefined) next.inventory = inventoryAdded(current.inventory, patch.inventory);
@@ -398,17 +441,22 @@ module.exports = (db, io) => {
   // --- NPC library (admin-only) ---
 
   // List all NPC sheets for the current game system, grouped by folder
+  // The library's list. Its label is the sheet's own Name where the label is still the one GENERATE_SHEET gave an unnamed
+  // token ("Token #13698": the user, 2026-11-24, "why is the token still Token #"); and the HP a token PLACEd for it
+  // starts with: a token already using it, else what the sheet holds.
   router.get('/npcs', authenticate, requireAdmin, (req, res) => {
     getGameSystem((err, system) => {
       if (err) return res.status(500).json({ error: err.message });
       db.all(
-        `SELECT id, npc_label, folder, portrait_url, updated_at
-         FROM character_sheets WHERE is_npc = 1 AND system = ?
-         ORDER BY folder, npc_label`,
+        `SELECT cs.id, cs.npc_label, cs.folder, cs.portrait_url, cs.updated_at, cs.data,
+           (SELECT l.hp_max FROM npc_sheet_links k JOIN locations l ON l.id = k.location_id
+             WHERE k.sheet_id = cs.id AND l.hp_max IS NOT NULL ORDER BY k.location_id LIMIT 1) AS token_hp_max
+         FROM character_sheets cs WHERE cs.is_npc = 1 AND cs.system = ?
+         ORDER BY cs.folder, cs.npc_label`,
         [system],
         (err2, rows) => {
           if (err2) return res.status(500).json({ error: err2.message });
-          res.json(rows);
+          res.json(rows.map(npcListed));
         }
       );
     });
@@ -508,6 +556,9 @@ module.exports = (db, io) => {
         const linked = getLinkedFields(row.system);
         cleanFields = Object.fromEntries(Object.entries(fields).filter(([k]) => !linked[k]));
         acCols = acColumns(linked, fields);
+        // The GM's own resistances (8b3c1), checked against the NPC's game.
+        const handWrong = handRowsProblem(row.system, cleanFields);
+        if (handWrong) return res.status(400).json({ error: handWrong });
       }
       const routeAc = (done) => {
         if (!acCols) return done();
@@ -521,7 +572,10 @@ module.exports = (db, io) => {
       let data = row.data;
       let mergedData = null;
       if (cleanFields) {
-        const merged = { ...JSON.parse(row.data || '{}'), ...cleanFields };
+        const stored = JSON.parse(row.data || '{}');
+        const merged = withHandRows(stored, { ...stored, ...cleanFields });
+        // An NPC's line changed from its item (G5a): the GM's.
+        if (cleanFields.inventory !== undefined) merged.inventory = withChanges(customSystems.definitionOf(row.system), stored.inventory, cleanFields.inventory, { by: req.user.username, gm: true });
         Object.keys(cleanFields).forEach((f) => applyDerived(row.system, merged, f));
         data = JSON.stringify(merged);
         mergedData = merged;

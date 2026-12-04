@@ -82,6 +82,12 @@ describe('INSERT', () => {
     expect(groups[5].items.map((i) => i.token)).not.toContain('has()');
   });
 
+  it('offers ITS NUMBER, @value, first on a condition with a number\'s modifier (8d2a), and nowhere else', () => {
+    const groups = insertGroups(DEF, 'formula', true);
+    expect(groups[0]).toEqual({ title: 'ITS NUMBER', items: [{ token: '@value', label: 'ITS NUMBER' }] });
+    expect(insertGroups(DEF, 'formula').map((g) => g.title)).not.toContain('ITS NUMBER');
+  });
+
   it('offers has() for each option and each of its features; a system without lists has none (7b)', () => {
     const def = { ...DEF, choices: [{ id: 'c', one: 'C', many: 'Cs', options: [{ id: 'mage', label: 'Mage', features: [{ id: 'ward', label: 'Ward' }, { id: 'nameless', label: '' }] }, { id: 'bare', label: '' }] }] } as unknown as Definition;
     expect(hasTokens(def)).toEqual([
@@ -100,6 +106,20 @@ describe('INSERT', () => {
 
   it('offers an amount no formulas, which it can\'t read', () => {
     expect(insertGroups(DEF, 'amount').map((g) => g.title)).toEqual(['LEVELS', 'STATS', 'TABLES', 'CHOICES', 'WORKINGS']);
+  });
+
+  it('GEAR (8a5c): @carried and @capacity where encumbrance counts, what is worn by column; never in an amount or a rest\'s refill', () => {
+    const geared = { ...DEF, items: {
+      types: [{ id: 'armor', label: 'ARMOR', one: 'Armor', columns: [{ id: 'defense', label: 'DEFENSE', kind: 'number' }] }],
+      encumbrance: { column: 'defense', capacity: '10' },
+    } } as unknown as Definition;
+    const gear = (kind: Parameters<typeof insertGroups>[1]) => insertGroups(geared, kind).find((g) => g.title === 'GEAR');
+    expect(gear('formula')!.items.map((i) => i.token)).toEqual(['@carried', '@capacity', '@armor_defense']);
+    expect(insertGroups(geared, 'formula').map((g) => g.title).indexOf('GEAR')).toBe(insertGroups(geared, 'formula').map((g) => g.title).indexOf('TABLES') + 1);
+    for (const kind of ['requires', 'uses', 'add', 'against', 'cost', 'improve'] as const) expect(gear(kind), kind).toBeTruthy();
+    for (const kind of ['amount', 'least', 'refill', 'damage'] as const) expect(gear(kind), kind).toBeUndefined();
+    // Nothing of the gear to read: no GEAR at all.
+    expect(insertGroups(DEF, 'formula').map((g) => g.title)).not.toContain('GEAR');
   });
 
   it('has no levels without a levelled list, and no @level when a stat is called that', () => {
@@ -157,6 +177,23 @@ describe('a roll\'s ADD and AGAINST, and a rest\'s amount (formula box 2)', () =
     expect(sampleLine('against', { ok: true, value: 16, reads: ROLLED })).toBe('sample rolled stat 16: target 16');
     expect(sampleLine('refill', { ok: true, value: 3, most: 10, reads: [{ id: 'con_mod', label: 'CON modifier', value: 2 }] })).toBe('sample CON modifier 2: 3 to 10');
     expect(sampleLine('refill', { ok: true, value: 5, reads: [] })).toBe('5');
+  });
+
+  it('an item\'s DAMAGE (8b2a): said as written with its types, dice and sheet names as a rest\'s amount; each part\'s sample', () => {
+    expect(wordsOf('damage', '1d8 + @con_mod  SLASHING + 2d6 FIRE', [{ id: 'con_mod', label: 'CON modifier', value: 2 }])).toBe('1d8 + CON modifier SLASHING + 2d6 FIRE');
+    expect(sampleLine('damage', { ok: true, value: 5, most: 22, reads: [{ id: 'con_mod', label: 'CON modifier', value: 2 }], parts: [{ label: 'SLASHING', value: 3, most: 10 }, { label: 'FIRE', value: 2, most: 12 }] }))
+      .toBe('sample CON modifier 2: 5 to 22 · 3 to 10 SLASHING + 2 to 12 FIRE');
+    expect(sampleLine('damage', { ok: true, value: 7, most: 18, reads: [], parts: [{ label: 'FIRE', value: 2, most: 12 }, { label: null, value: 5, most: 5 }] })).toBe('7 to 18 · 2 to 12 FIRE + 5');
+    // Plain dice: as a rest's amount says them.
+    expect(sampleLine('damage', { ok: true, value: 3, most: 10, reads: [] })).toBe('3 to 10');
+    // As a rest's amount offers, and the game's DAMAGE TYPES (8b2b) before the workings.
+    expect(insertGroups(DEF, 'damage').map((g) => g.title)).toEqual(['LEVELS', 'STATS', 'FORMULAS', 'CHOICES', 'DAMAGE TYPES', 'WORKINGS']);
+    expect(shapesOf(DEF, 'damage')).toEqual(shapesOf(DEF, 'refill'));
+    expect(serverKind('damage')).toBe('damage');
+    // DAMAGE TYPES (8b2b): the game's on ones, by name, for a DAMAGE written as one box; never elsewhere.
+    const typed = insertGroups({ ...DEF, damage: { types: { fire: { name: 'Flame' }, cold: { on: false } } } } as Definition, 'damage').find((g) => g.title === 'DAMAGE TYPES')!;
+    expect(typed.items.slice(0, 3)).toEqual([{ token: 'FLAME', label: 'BURNS.' }, { token: 'LIGHTNING', label: 'SHOCKS.' }, { token: 'ACID', label: 'EATS AWAY.' }]);
+    expect(insertGroups(DEF, 'refill').some((g) => g.title === 'DAMAGE TYPES')).toBe(false);
   });
 
   it('INSERT: the stat rolled first in a roll, no tables in a rest', () => {
@@ -242,5 +279,18 @@ describe('IMPROVE BY USE\'s boxes (7f3a2)', () => {
     expect(groups.some((g) => g.title === 'TABLES')).toBe(false);
     expect(shapesOf(DEF, 'improve').map((s) => s.label)).toEqual(['A NUMBER', 'DICE', 'DICE AND A STAT']);
     expect(serverKind('improve')).toBe('improve');
+  });
+});
+
+describe('a condition\'s TIMES, SET TO and AT MOST (8a5e2)', () => {
+  it('read by the server as a formula, said as one, the sample its way', () => {
+    for (const kind of ['times', 'set', 'most'] as const) {
+      expect(serverKind(kind)).toBe('formula');
+      expect(wordsOf(kind, '@str / 2', [{ id: 'str', label: 'Strength', value: 14 }])).toBe(wordsOf('formula', '@str / 2', [{ id: 'str', label: 'Strength', value: 14 }]));
+      // A lone name unsigned, as a formula says it: never "+ your Strength".
+      expect(wordsOf(kind, '@str', [{ id: 'str', label: 'Strength', value: 14 }])).toBe(wordsOf('formula', '@str', [{ id: 'str', label: 'Strength', value: 14 }]));
+    }
+    const read = { ok: true as const, value: 0.5, reads: [] };
+    expect([sampleLine('times', read), sampleLine('set', { ...read, value: 0 }), sampleLine('most', { ...read, value: 10 }), sampleLine('formula', read)]).toEqual(['×0.5', 'to 0', 'at most 10', '+0.5']);
   });
 });

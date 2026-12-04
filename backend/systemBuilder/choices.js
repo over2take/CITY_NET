@@ -33,6 +33,7 @@
 //               rolls: ['rally'],                               // rolls of the system it gives
 //               changes: [{ roll: 'mind_save', change: 'advantage' }], // a change it lets one roll take
 //               choice: 'specialties', choice_count: 2,         // a list picked from when it unlocks, and how many (1)
+//               resistances: [{ kind: 'resist', type: 'poison' }],   // 8b3a: while it is unlocked (resistances.js)
 //               increase: { points: 2, most: 2, stats: 'abilities', cap: 20, instead: 'feats' } }, // 7d6a: points the player
 //                                                               // spreads on stats, at most `most` on one (all of them when
 //                                                               // absent), from one group (all stats when absent),
@@ -124,6 +125,21 @@ const { partOn } = require('./parts');
 const { currenciesOf } = require('./currencies');
 const { checkItems, itemsOf, slotsOf, installsOf, workingFeatures, itemsOwned, itemsShown } = require('./items');
 const { stepFieldsOf, rankedStatsOf } = require('./ranks');
+const { ownTypes, typeNamed, itemValues, typesShown } = require('./itemTypes');
+const { damageTypesOf } = require('./damageTypes');
+const { checkEncumbrance, encumbranceOf, carriedOf, capacityText, CARRIED, CAPACITY } = require('./encumbrance');
+const { conditionsOf } = require('./conditions');
+const { checkResistances, resistancesIn, resistancesWorked, HAND_KEY, handIn } = require('./resistances');
+
+/** The token's conditions whose modifiers change this sheet's numbers (8a5e1), kept on the sheet by sheets/conditionsOnSheet.js. */
+const CONDITIONS_KEY = '_conditions_applied';
+/** Their numbers (8d1b3), { id: value }, for those with one: what their modifiers read as @value. */
+const CONDITION_VALUES_KEY = '_condition_values';
+/** Whether one condition's amount, counted `way`, changes a number more than another's: conditions don't stack (8a5e1). */
+const stronger = (way, a, b) => (way === 'add' ? Math.abs(a) > Math.abs(b)
+  : way === 'times' ? (a <= 0 ? Infinity : Math.abs(Math.log(a))) > (b <= 0 ? Infinity : Math.abs(Math.log(b))) : a < b);
+const { wornNamesOf, wornSumsOf, checkWornSums } = require('./wornSums');
+const { LIMITS: IMPROVEMENT_LIMITS, KEYS: IMPROVEMENT_KEYS, ONS, improvementsOf, onOf, checkAt } = require('./improvements');
 
 /** Where a sheet keeps its picks: starting with _, so no stat, formula or field can be called it. */
 const PICKS_KEY = '_choices';
@@ -167,8 +183,8 @@ const PICKED = ['own', 'features', 'both', 'everyone'];
 /** How players pick from a list with a table (7a5b): by hand only, by hand or rolled, or rolled only. */
 const PLAYERS = ['hand', 'either', 'roll'];
 const LIST_KEYS = new Set(['id', 'one', 'many', 'picks', 'levelled', 'again', 'picked', 'table', 'players', 'options']);
-const OPTION_KEYS = new Set(['id', 'label', 'description', 'requires', 'die', 'roll', 'gives', 'features']);
-const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'rolls', 'changes', 'choice', 'choice_count', 'increase']);
+const OPTION_KEYS = new Set(['id', 'label', 'description', 'requires', 'die', 'roll', 'gives', 'features', 'improvements']);
+const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'rolls', 'changes', 'choice', 'choice_count', 'increase', 'resistances']);
 const INCREASE_KEYS = new Set(['points', 'most', 'stats', 'cap', 'instead']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -375,6 +391,7 @@ const checkChoices = (definition, problems) => {
         });
       }
     }
+    checkResistances(f.resistances, `${where}, resistance`, definition, problems);
     if (f.uses !== undefined) {
       if (!isPlainObject(f.uses)) problems.push({ where: `${where}, uses`, message: 'Must say how many, and what refills them' });
       else {
@@ -484,6 +501,20 @@ const checkChoices = (definition, problems) => {
         if (c.levelled !== true) problems.push({ where: `${at}, die`, message: 'Only an option of a levelled list has a die' });
         else if (!Number.isInteger(o.die) || o.die < LIMITS.dieLeast || o.die > LIMITS.dieMost) problems.push({ where: `${at}, die`, message: `A die of ${LIMITS.dieLeast} to ${LIMITS.dieMost} sides` });
       }
+      // Where a class places an improvement (8L1, improvements.js): at its own levels, LISTED or EVERY n FROM m.
+      if (o.improvements !== undefined) {
+        const iw = `${at}, improvements`;
+        if (c.levelled !== true) problems.push({ where: iw, message: 'Only a class, an option of a levelled list, places improvements at its levels' });
+        else if (!isPlainObject(o.improvements)) problems.push({ where: iw, message: 'Must name improvements and their levels' });
+        else {
+          for (const [impId, impAt] of Object.entries(o.improvements)) {
+            const imp = improvementsOf(definition).find((x) => x.id === impId);
+            if (!imp) problems.push({ where: `${iw}, ${impId}`, message: 'Not one of this system\'s improvements' });
+            else if (onOf(imp) !== 'class') problems.push({ where: `${iw}, ${impId}`, message: 'ONE FOR ALL: its levels are set on LEVELS, by character level' });
+            else checkAt(impAt, `${iw}, ${impId}`, problems);
+          }
+        }
+      }
       if (o.features === undefined) return;
       if (!Array.isArray(o.features)) { problems.push({ where: `${at}, features`, message: 'Must be a list of features' }); return; }
       if (o.features.length > LIMITS.features) problems.push({ where: `${at}, features`, message: `At most ${LIMITS.features} features` });
@@ -494,12 +525,63 @@ const checkChoices = (definition, problems) => {
       });
     });
   });
+  // Improvements (8L1, improvements.js): what each gives checked as a feature's INCREASE and OPENS A LIST, its id in the
+  // set options and features share (has(asi)), and where its levels are set.
+  const imps = isPlainObject(definition.levels) ? definition.levels.improvements : undefined;
+  if (imps !== undefined && !Array.isArray(imps)) problems.push({ where: 'levels, improvements', message: 'Must be a list of improvements' });
+  if (Array.isArray(imps) && imps.length > IMPROVEMENT_LIMITS.improvements) problems.push({ where: 'levels, improvements', message: `At most ${IMPROVEMENT_LIMITS.improvements} improvements` });
+  list(imps).slice(0, IMPROVEMENT_LIMITS.improvements).forEach((imp, i) => {
+    const where = isPlainObject(imp) && typeof imp.id === 'string' && NAME.test(imp.id) ? `levels, improvement ${imp.id}` : `levels, improvement ${i + 1}`;
+    if (!isPlainObject(imp)) { problems.push({ where, message: 'Must be an improvement' }); return; }
+    keys(imp, IMPROVEMENT_KEYS, where, 'an improvement');
+    const { on, at } = imp;
+    // Its own keys only: one not part of an improvement is said once, above.
+    const asFeature = Object.fromEntries(Object.entries(imp).filter(([k]) => IMPROVEMENT_KEYS.has(k) && !['on', 'at', 'was'].includes(k)));
+    checkFeature(asFeature, where, false, null);
+    if (imp.increase === undefined && imp.choice === undefined) problems.push({ where, message: 'Gives points, a pick, or points or a pick' });
+    if (imp.increase !== undefined && imp.choice !== undefined) problems.push({ where, message: 'Points or a pick: a pick in place of the points is its OR INSTEAD' });
+    // A pick from a list like feats or talents, through features: a class's list has levels of its own.
+    const picked = choicesOf(definition).find((c) => c.id === imp.choice);
+    if (picked && picked.levelled === true) problems.push({ where: `${where}, choice`, message: `${String(picked.many || picked.id).toUpperCase()} has levels of its own: an improvement gives a pick from a list like feats or talents` });
+    else if (picked && !['features', 'both'].includes(pickedOf(picked))) problems.push({ where: `${where}, choice`, message: `${String(picked.many || picked.id).toUpperCase()} is picked on its own: set it to THROUGH FEATURES or BOTH` });
+    const instead = isPlainObject(imp.increase) ? choicesOf(definition).find((c) => c.id === imp.increase.instead) : null;
+    if (instead && instead.levelled === true) problems.push({ where: `${where}, increase, instead`, message: `${String(instead.many || instead.id).toUpperCase()} has levels of its own: an improvement gives a pick from a list like feats or talents` });
+    if (on !== undefined && !ONS.includes(on)) problems.push({ where: `${where}, on`, message: 'class (on each class) or all (one for all, by character level)' });
+    else if (onOf(imp) === 'all') {
+      if (at === undefined) problems.push({ where: `${where}, at`, message: 'Needs its levels: ONE FOR ALL sets them here' });
+      else checkAt(at, `${where}, at`, problems);
+      if (!levelledOf(definition).length && !targets.has('level')) problems.push({ where, message: 'There is no character level here: a list with levels, or a stat called level' });
+    } else if (at !== undefined) problems.push({ where: `${where}, at`, message: 'ON EACH CLASS: each class sets its levels' });
+    // The ids of the copies it was turned from (8L4): a class of this system, a level, an id in the shared set. Kept while it is
+    // ONE FOR ALL too, so switching back brings them back; the game reads them ON EACH CLASS only.
+    if (imp.was !== undefined) {
+      const ww = `${where}, was`;
+      const classIds = new Set(levelledOf(definition).flatMap((c) => optionsOf(c).map((o) => o.id)));
+      if (!isPlainObject(imp.was)) problems.push({ where: ww, message: 'The ids its copies had, by class and level' });
+      else {
+        for (const [optionId, byLevel] of Object.entries(imp.was)) {
+          if (!classIds.has(optionId)) { problems.push({ where: `${ww}, ${optionId}`, message: 'Not one of this system\'s classes' }); continue; }
+          if (!isPlainObject(byLevel)) { problems.push({ where: `${ww}, ${optionId}`, message: 'Must name an id at each level' }); continue; }
+          for (const [level, keptId] of Object.entries(byLevel)) {
+            if (!/^\d+$/.test(level) || Number(level) < 1 || Number(level) > LIMITS.level) problems.push({ where: `${ww}, ${optionId}, ${level}`, message: `A level from 1 to ${LIMITS.level}` });
+            else id(keptId, `${ww}, ${optionId}, ${level}`, named, 'Another option or feature');
+          }
+        }
+      }
+    }
+  });
   checkItems(definition, problems, {
     id, text, keys, named, labelMost: LIMITS.label, descriptionMost: LIMITS.description,
     checkFeature: (f, where) => checkFeature(f, where, false, null, true),
     // An install's limit, and what it costs against (7e4).
     formula, targets, onToken: tokenMaxFieldOf(definition),
+    // An item's dice read the sheet's names, and a COUNT is refilled by a rest (8a1).
+    boxNames: { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}: no stat or formula is called that` }, restIds: new Set(restIdsOf(definition)),
   });
+  // Encumbrance (8a5a): what it counts, CAN CARRY, its bands, and an install's WEIGHS.
+  checkEncumbrance(definition, problems, { text, keys, formula, targets });
+  // What is worn summed by column (8a5b): @armor_defense is no stat's, formula's or level's.
+  checkWornSums(definition, problems, new Set([...targets, ...levelNamesOf(definition)]));
 };
 
 /** The lists each list's features open, other than itself (that is refused on its own). */
@@ -724,7 +806,11 @@ const unlockedOf = (picks) => picks.flatMap((p) => list(p.option.features)
 function ownedBy(picks) {
   const owned = {};
   for (const p of picks) owned[`has:${p.option.id}`] = 1;
-  for (const { feature } of unlockedOf(picks)) owned[`has:${feature.id}`] = 1;
+  for (const { feature } of unlockedOf(picks)) {
+    owned[`has:${feature.id}`] = 1;
+    // An improvement's time (8L1): has(asi) once it has come at least once.
+    if (typeof feature.improvement === 'string') owned[`has:${feature.improvement}`] = 1;
+  }
   return owned;
 }
 
@@ -732,7 +818,8 @@ function ownedBy(picks) {
 const ownableOf = (definition) => new Map([...choicesOf(definition).flatMap((c) => optionsOf(c)), ...itemsOf(definition)].flatMap((o) => [
   [o.id, o.label || o.id],
   ...list(o.features).filter((f) => isPlainObject(f) && typeof f.id === 'string').map((f) => [f.id, f.label || f.id]),
-]));
+// An improvement (8L1): has(asi) once it has come.
+]).concat(improvementsOf(definition).map((i) => [i.id, i.label || i.id])));
 
 /** The keys of a definition that hold formula text, wherever they sit. */
 const FORMULA_KEYS = new Set(['formula', 'when', 'then', 'else', 'requires', 'amount', 'count', 'add', 'against', 'plus']);
@@ -763,7 +850,9 @@ const checkHasNames = (definition, problems) => {
 };
 
 /** A bonus as the sheet names it: what it gave only where that differs, AT LEAST, and the cap where it cut. */
-const lineShown = (l) => ({ feature: l.feature, amount: l.amount, ...(l.got !== l.amount ? { got: l.got } : {}), ...(l.least ? { least: true } : {}), ...(l.stop !== undefined && l.stop !== null ? { stop: l.stop } : {}) });
+const lineShown = (l) => ({ feature: l.feature, amount: l.amount, ...(l.got !== l.amount ? { got: l.got } : {}), ...(l.least ? { least: true } : {}), ...(l.stop !== undefined && l.stop !== null ? { stop: l.stop } : {}),
+  // A condition's (8a5e1): said as one, with its way where it isn't an ADD.
+  ...(l.condition ? { condition: true } : {}), ...(l.way ? { way: l.way } : {}) });
 
 /**
  * What a character's picks do to their numbers: `{ sheet, add, bonus, levels, from, applied }`, the overlay
@@ -815,7 +904,41 @@ const overlayOf = (definition, data) => {
       added(m.target, amount, feature, m.how === LEAST, m.how === LEAST ? null : stopOf(m.cap), item);
     }
   }
+  // The token's conditions APPLIED (8a5e1; approved mockup docs/mockups/condition-modifiers.html, 2026-11-18): each modifier on a
+  // stat or formula, its amount worked out as a feature's is, and of several changing one number one way only the strongest
+  // (the user: "they shouldn't stack"). A condition names only stats and formulas (conditions.js), never the token's maximum.
+  const appliedIds = new Set(list(sheet[CONDITIONS_KEY]).filter((x) => typeof x === 'string'));
+  if (appliedIds.size) {
+    const strongest = new Map();
+    const values = isPlainObject(sheet[CONDITION_VALUES_KEY]) ? sheet[CONDITION_VALUES_KEY] : {};
+    for (const c of conditionsOf(definition)) {
+      if (!c.applied || !appliedIds.has(c.id)) continue;
+      // One with a number (8d1b3): @value its number on the token, or its PUT ON AT; the system's own @value elsewhere.
+      const at = c.number ? (Number.isInteger(values[c.id]) && values[c.id] > 0 ? values[c.id] : c.number.start) : null;
+      const read = at === null ? env : { ...env, field: (name) => (name === 'value' ? at : env.field(name)) };
+      for (const m of c.modifiers) {
+        // ALL ROLLS is no stat or formula: it reaches the rolls (tableRolls.js), not the sheet.
+        if (!targets.has(m.target)) continue;
+        // A number as checked, or formula text worked out (a division by 0 reads 0, so never more than a number).
+        let amount = m.amount;
+        if (typeof amount === 'string') { try { amount = evaluate(parse(amount, isTable), read); } catch { continue; } }
+        const way = m.way || 'add';
+        const key = `${m.target}|${way}`;
+        if (!strongest.has(key) || stronger(way, amount, strongest.get(key).amount)) strongest.set(key, { target: m.target, way, amount, feature: c.name });
+      }
+    }
+    for (const s of strongest.values()) {
+      const target = steps.get(s.target) || s.target;
+      const b = own(bonuses, target) ? bonuses[target] : (bonuses[target] = { adds: [], least: [] });
+      const line = { feature: s.feature, amount: s.amount, condition: true };
+      if (s.way === 'add') b.adds.push(line); else (b[s.way] || (b[s.way] = [])).push(line);
+    }
+  }
   const over = { ...levels, ...owned };
+  // What is carried (8a5a), read as @carried: CAN CARRY (@capacity) is a formula among the others.
+  if (encumbranceOf(definition)) over[CARRIED] = carriedOf(definition, sheet);
+  // What is worn, summed by column (8a5b): @armor_defense.
+  for (const [name, sum] of Object.entries(wornSumsOf(definition, sheet))) if (!own(over, name)) over[name] = sum;
   const add = {};
   const bonus = {};
   const from = {};
@@ -831,11 +954,34 @@ const overlayOf = (definition, data) => {
     } else {
       bonus[target] = b;
       add[target] = b.adds.reduce((n, a) => n + a.amount, 0);
-      from[target] = [...b.adds.map(({ feature, amount }) => ({ feature, amount })), ...b.least.map((l) => ({ ...l, least: true }))];
+      from[target] = [...b.adds.map(({ feature, amount, condition }) => ({ feature, amount, ...(condition ? { condition: true } : {}) })), ...b.least.map((l) => ({ ...l, least: true })),
+        ...['times', 'set', 'most'].flatMap((way) => list(b[way]).map((l) => ({ ...l, way })))];
     }
   }
   return { sheet: over, add, bonus, levels, from, applied: {} };
 };
+
+/**
+ * Every RESISTANCE row counting for a character (8b3a), [{ kind, type, from }]: each unlocked feature's, named by it, each working
+ * item's, named by the item, each of `conditionIds` (the token's) the system has, named by the condition, and those added
+ * by hand kept on the sheet (8b3c1), `hand`, named by who added them.
+ */
+const resistanceSourcesOf = (definition, data, conditionIds = []) => {
+  const sheet = isPlainObject(data) ? data : {};
+  const sources = [];
+  for (const { feature, item = null } of [...unlockedOf(picksOf(definition, sheet)), ...workingFeatures(definition, sheet)]) {
+    for (const r of resistancesIn(feature.resistances)) sources.push({ ...r, from: item ? item.label || item.id : feature.label || feature.id });
+  }
+  const on = new Set(list(conditionIds));
+  for (const c of conditionsOf(definition)) {
+    if (on.has(c.id)) for (const r of resistancesIn(c.resistances)) sources.push({ ...r, from: c.name });
+  }
+  for (const { by, ...r } of handIn(sheet[HAND_KEY])) sources.push({ ...r, from: by ? `${by}, by hand` : 'the GM, by hand', hand: true, ...(by ? { by } : {}) });
+  return sources;
+};
+
+/** What a character resists, by type (resistances.js resistancesWorked), given the conditions on their token. */
+const resistancesOf = (definition, data, conditionIds = []) => resistancesWorked(definition, resistanceSourcesOf(definition, data, conditionIds));
 
 /** The sheet as rolls read it: the stats and health fields with their modifiers, and the levels. Never stored. */
 const effectiveData = (definition, data) => ({ ...(isPlainObject(data) ? data : {}), ...overlayOf(definition, data).sheet });
@@ -878,6 +1024,13 @@ const namesOf = (definition) => {
     for (const o of optionsOf(c)) names.set(`${o.id}_level`, `${o.label || o.id} level`);
   }
   if (!names.has('level') && levelledOf(definition).length) names.set('level', 'Level');
+  // What is worn, summed by column (8a5b).
+  for (const w of wornNamesOf(definition)) if (!names.has(w.name)) names.set(w.name, w.label);
+  // Encumbrance's (8a5a): what is carried, and CAN CARRY where it says.
+  if (encumbranceOf(definition)) {
+    names.set(CARRIED, 'Carried');
+    if (capacityText(definition)) names.set(CAPACITY, 'Can carry');
+  }
   return names;
 };
 
@@ -999,6 +1152,8 @@ const featuresShownBy = (definition) => {
     id: f.id, label: f.label || f.id,
     ...(typeof f.text === 'string' && f.text.trim() ? { text: f.text } : {}),
     ...(levelled ? { at: Number.isInteger(f.at) && f.at >= 1 ? f.at : 1 } : {}),
+    // An improvement's time (8L3, improvements.js): which one, for the sheet's · LV 8 and LEVEL UP's 3 OF 7.
+    ...(typeof f.improvement === 'string' ? { improvement: f.improvement } : {}),
     ...(list(f.modifiers).length ? { modifies: [...new Set(list(f.modifiers).map((m) => String(names.get(m.target) || m.target)))] } : {}),
     ...(isPlainObject(f.uses) ? { uses: { refill: typeof f.uses.refill === 'string' ? (restName.get(f.uses.refill) || STANDARD_REST[f.uses.refill] || f.uses.refill) : null } } : {}),
     ...(Array.isArray(f.rolls) && f.rolls.length ? { rolls: f.rolls.map((id) => (rolls.get(id) ? rolls.get(id).label || id : id)) } : {}),
@@ -1046,7 +1201,8 @@ const itemsRenderedOf = (definition) => {
   const slots = slotsOf(definition);
   const installs = installsOf(definition);
   const items = itemsOf(definition);
-  if (!slots.length && !items.length && !installs.length) return null;
+  if (!slots.length && !items.length && !installs.length && !ownTypes(definition)) return null;
+  const boxNames = { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}` };
   const featuresShown = featuresShownBy(definition);
   const names = namesOf(definition);
   return {
@@ -1059,13 +1215,22 @@ const itemsRenderedOf = (definition) => {
       needs: i.needs || 'worn',
       ...(typeof i.cost === 'number' && Number.isFinite(i.cost) && installs.some((s) => s.id === i.needs) ? { cost: i.cost } : {}),
       features: featuresShown(i.features),
+      // Its type and its columns' values (8a1).
+      type: typeNamed(definition, i.type).id, values: itemValues(definition, i, boxNames),
     })),
+    // The item types and their columns (8a1).
+    // The types only where the system makes its own (8a3a): a sheet then draws a table per type; else the one list, as before.
+    ...(ownTypes(definition) ? {
+      types: typesShown(definition, items),
+      // The game's damage types that are on (8b2c), for a line's DAMAGE as rows on the sheet: each its name and picture.
+      damage_types: damageTypesOf(definition).map(({ id, name, icon, drawn }) => ({ id, name, ...(drawn ? { drawn } : { icon }) })),
+    } : {}),
   };
 };
 
 module.exports = {
-  LIMITS, PICKED, PLAYERS, PICKS_KEY, USES_KEY, INCREASES_KEY, increaseOf, spentOf, WORKED_KEY, ROLLED_KEY, rolledOn, rolledKey, rolledOf, checkChoices, checkHasNames, ownableOf, choicesOf, heldOf, picksOf, pickedOf, unlocksByLevelOf, openingsOf, loopsOf, levelsOf, levelNamesOf, unlockedOf, overlayOf, effectiveData,
+  LIMITS, PICKED, PLAYERS, PICKS_KEY, USES_KEY, INCREASES_KEY, increaseOf, spentOf, WORKED_KEY, ROLLED_KEY, rolledOn, rolledKey, rolledOf, checkChoices, checkHasNames, ownableOf, choicesOf, heldOf, picksOf, pickedOf, unlocksByLevelOf, openingsOf, loopsOf, levelsOf, levelNamesOf, unlockedOf, overlayOf, effectiveData, resistanceSourcesOf, resistancesOf,
   tableOf, rollRangeOf, playersOf,
   capOf, valueOn, meets, namesOf, needsText, usesOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, tokenMaxFieldOf,
-  MAIN_MONEY, moneyCurrencies, giftItemsOf, giftMoneyOf, openCountOf, targetsOf,
+  MAIN_MONEY, moneyCurrencies, giftItemsOf, giftMoneyOf, openCountOf, targetsOf, CONDITIONS_KEY, CONDITION_VALUES_KEY,
 };

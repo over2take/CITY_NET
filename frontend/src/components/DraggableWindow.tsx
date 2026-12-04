@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect } from 'react';
 import notifyOnIcon from '../assets/Notification-on.svg';
 import notifyOffIcon from '../assets/Notification-off.svg';
-import { setStacked, unstack, useIsFocused, focusedZ, windowKey, rememberedPos, rememberPos, useBuilderOpen, isBuilderOpen } from './windowFocus';
+import { setStacked, unstack, useIsFocused, focusedZ, windowKey, rememberedPos, rememberPos, useBuilderOpen, isBuilderOpen, InBuilderContext } from './windowFocus';
 
 let zCounter = 2000;
 
@@ -57,19 +57,23 @@ export function DraggableWindow({
   useEffect(() => { setStacked(stackId.current, zIndex); }, [zIndex]);
   useEffect(() => () => unstack(stackId.current), []);
   const focused = useIsFocused(zIndex);
-  // Hidden, never closed, while the system builder takes over the screen (windowFocus.ts).
-  const hidden = useBuilderOpen();
+  // Hidden, never closed, while the system builder takes over the screen (windowFocus.ts); not one the builder opened itself (8t2b).
+  const inBuilder = React.useContext(InBuilderContext);
+  const hidden = useBuilderOpen() && !inBuilder;
+  /** Hidden by the builder now, read outside React. */
+  const hiddenNow = () => isBuilderOpen() && !inBuilder;
   const bringToFront = () => { if (focusedZ() !== zIndex) setZIndex(++zCounter); };
   // After this render, and whatever is in front now: a window opening with it has only just taken a number.
   useEffect(() => {
     if (raiseOn) queueMicrotask(() => setZIndex(++zCounter));
   }, [raiseOn]);
 
+  // The latest of each kept for the handlers set up once, written after a render (never during one).
   const onCloseRef = React.useRef(onClose);
-  onCloseRef.current = onClose;
+  useLayoutEffect(() => { onCloseRef.current = onClose; });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || focusedZ() !== zIndex || isBuilderOpen()) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || focusedZ() !== zIndex || (isBuilderOpen() && !inBuilder)) return;
       // Esc in a field belongs to the field - cancelling what is being typed.
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
@@ -77,12 +81,12 @@ export function DraggableWindow({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [zIndex]);
+  }, [zIndex, inBuilder]);
 
   // Each kind of window opens where it was last left, in this browser.
   const posKey = windowKey(title);
   const posRef = React.useRef(pos);
-  posRef.current = pos;
+  useLayoutEffect(() => { posRef.current = pos; });
   useEffect(() => {
     const saved = rememberedPos(posKey);
     if (saved) setPos(saved);
@@ -102,7 +106,7 @@ export function DraggableWindow({
   };
   const setClampedPos = (p: { x: number; y: number }) => {
     // A hidden window has no size to keep on screen: it is kept where it was.
-    if (isBuilderOpen()) return;
+    if (hiddenNow()) return;
     const c = clamp(p);
     if (c.x !== pos.x || c.y !== pos.y) setPos(c);
   };

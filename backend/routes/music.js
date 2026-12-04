@@ -23,10 +23,14 @@ const AUDIO_EXT = new Set([
   '.mp3', '.m4a', '.mp4', '.wav', '.ogg', '.oga', '.opus', '.flac', '.aac', '.weba', '.webm',
 ]);
 
-module.exports = (db, io) => {
+/**
+ * `dir` is where tracks are kept: the app's own uploads/music unless a test gives a folder of its own, so a run never
+ * writes into the real one (8z4a: it had left 7,344 test files there).
+ */
+module.exports = (db, io, { dir = path.join(__dirname, '../uploads/music') } = {}) => {
   const router = express.Router();
 
-  const uploadsDir = path.join(__dirname, '../uploads/music');
+  const uploadsDir = dir;
   if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 
   const upload = multer({
@@ -73,7 +77,7 @@ module.exports = (db, io) => {
         let pending = children.length;
         if (pending === 0) return cb(null, ids);
         children.forEach((child) => {
-          ids.push(child.id);
+          // Its own id comes back first in what it collects, so it is counted once (8z4a: it was twice).
           collectIds(child.id, (err2, childIds) => {
             if (err2) return cb(err2);
             ids = ids.concat(childIds);
@@ -99,8 +103,9 @@ module.exports = (db, io) => {
               if (fs.existsSync(abs)) fs.unlinkSync(abs);
             });
           }
-          // SQLite CASCADE handles child rows, but delete top-level to trigger it
-          db.run('DELETE FROM music_items WHERE id = ?', [id], (err4) => {
+          // Every row it collected, by id (8z4b): the server never turns SQLite's foreign keys on, so ON DELETE CASCADE
+          // never ran, and a folder's tracks and folders were left in the library pointing at nothing.
+          db.run(`DELETE FROM music_items WHERE id IN (${allIds.map(() => '?').join(',')})`, allIds, (err4) => {
             if (err4) return res.status(500).json({ error: err4.message });
             io.emit('musicLibraryUpdated');
             res.json({ deleted: allIds.length });

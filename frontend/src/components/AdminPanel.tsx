@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { BUILDING_TYPES, shopsAvailable, cataloguesAvailable, giveAvailable, isShopIn, typeLabel, typeOn } from '../data/buildingTypes';
+import { viewCenterOf } from '../utils/viewCenter';
+import { BUILDING_TYPES, shopsAvailable, cataloguesAvailable, giveAvailable, isShopIn, typeLabel, typeOn, ownShopsIn, buildingTypeIn } from '../data/buildingTypes';
 import { EmptyShopSteps } from './EmptyShopSteps';
 import { SystemPicker } from './SystemPicker';
 import type { PickerSystem } from './systemPickerRules';
@@ -47,13 +48,15 @@ import { parseGrant, describeGrant } from '../utils/tokenControl';
 import { useWords, asLabel, type WordLookup } from '../sheets/words';
 import { useParts, partOn, type PartLookup } from '../sheets/parts';
 import { currenciesFor, isUploadedIcon, BUILT_IN_ICONS, type Currency } from '../sheets/currencies';
-import { useCustomTemplate, refreshCustomTemplate, isCustomSystem } from '../sheets/customTemplates';
+import { useCustomTemplate, refreshCustomTemplate, isCustomSystem, customTemplate } from '../sheets/customTemplates';
+import { switchRules, choiceRules, builtInChoiceRules, type ChoiceRule } from '../sheets/tableSwitches';
 import { getTemplate } from '../sheets';
 import { useHouseRules, changedRules } from '../sheets/houseRules';
 import { systemsApi } from '../sheets/systemsApi';
 import type { HouseRuleState } from '../sheets/types';
 import { TableConditionsPanel } from './TableConditionsPanel';
 import { GameRestsPanel } from './GameRestsPanel';
+import { RefillLuck } from './RefillLuck';
 import { GameFolder } from './GameFolder';
 import { npcsOnMap } from '../sheets/restCalls';
 import { shortfallRule } from '../sheets/moneyText';
@@ -156,6 +159,8 @@ function BattleAdminPanel({
         {isCustomSystem(globalSettings?.game_system) && (
           <GameFolder id="rests" name="RESTS">
             <GameRestsPanel token={token} system={globalSettings.game_system} npcs={npcsOnMap(locations || [], 'battle_map', activeBattleMapData)} socket={socket} />
+            {/* LUCK (8c6): back to everyone's most, any time. */}
+            <RefillLuck system={globalSettings.game_system} socketOf={() => socket} />
           </GameFolder>
         )}
         {/* Money, which a custom system with the bank off does not have (3b2b). */}
@@ -178,7 +183,35 @@ function BattleAdminPanel({
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-export function AdminPanel({
+/**
+ * The GM's panel: the battle map's own on a battle map, the city's everywhere else. Two components rather than an early
+ * return in one, so neither's hooks are ever counted against the other's: the city panel's useWords/useParts had come
+ * before the battle map's early return (2026-10-01), and entering a battle map then broke React's hook order.
+ */
+export function AdminPanel(props: any) {
+  if (props.view !== 'battle_map') return <CityAdminPanel {...props} />;
+  const {
+    token, isDeployingEnemy, setIsDeployingEnemy, isDeployingFriendly, setIsDeployingFriendly, tempBattleMapScale, setTempBattleMapScale,
+    activeBattleMapData, locations, refreshLocations, handleSaveDefault, handleLoadDefault, setIsAdminPayOpen, setIsAdminXpOpen,
+    setIsCatalogueOpen, setIsGiveOpen, secureModeEnabled, onLogout, globalSettings, fetchGlobalSettings, onOpenNpcLibrary, onOpenSystems,
+    activeUsers, isPrimaryAdmin, socketRef,
+  } = props;
+  return (
+    <BattleAdminPanel
+      token={token}
+      isDeployingEnemy={isDeployingEnemy} setIsDeployingEnemy={setIsDeployingEnemy}
+      isDeployingFriendly={isDeployingFriendly} setIsDeployingFriendly={setIsDeployingFriendly}
+      tempBattleMapScale={tempBattleMapScale} setTempBattleMapScale={setTempBattleMapScale}
+      activeBattleMapData={activeBattleMapData} locations={locations} refreshLocations={refreshLocations}
+      handleSaveDefault={handleSaveDefault} handleLoadDefault={handleLoadDefault}
+      setIsAdminPayOpen={setIsAdminPayOpen} setIsAdminXpOpen={setIsAdminXpOpen} setIsCatalogueOpen={setIsCatalogueOpen} setIsGiveOpen={setIsGiveOpen} secureModeEnabled={secureModeEnabled} onLogout={onLogout}
+      globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings}
+      onOpenNpcLibrary={onOpenNpcLibrary} onOpenSystems={onOpenSystems} activeUsers={activeUsers} isPrimaryAdmin={isPrimaryAdmin} socket={socketRef.current}
+    />
+  );
+}
+
+function CityAdminPanel({
   socketRef, token, onLogout, refreshLocations, refreshRoads, locations, roads, editData, setEditData, editId, setEditId,
   transformMode, setTransformMode, targetObject, blockBuildings, setBlockBuildings, selectedLocation,
   setSelectedLocation, setTargetObject, isChatOpen, setIsChatOpen, controlsRef, view, setView, pendingRequests, setPendingRequests,
@@ -201,8 +234,7 @@ export function AdminPanel({
   editorGenParts, setEditorGenParts, editorGenType, setEditorGenType, editorStyleIndex, setEditorStyleIndex,
   isCopyingSize, setIsCopyingSize, isAdmin, isPrimaryAdmin, setShowBattleMapManager,
   isPlantingTrees, setIsPlantingTrees, treeBatchSize, setTreeBatchSize, userName,
-    isDeployingEnemy, setIsDeployingEnemy, isDeployingFriendly, setIsDeployingFriendly, handleSaveDefault, handleLoadDefault,
-    tempCityMapScale, setTempCityMapScale, globalSettings, fetchGlobalSettings, tempBattleMapScale, setTempBattleMapScale, activeBattleMapData, setIsAdminPayOpen, setIsAdminXpOpen, setIsCatalogueOpen, setIsGiveOpen,
+    tempCityMapScale, setTempCityMapScale, globalSettings, fetchGlobalSettings, activeBattleMapData, setIsAdminPayOpen, setIsAdminXpOpen, setIsCatalogueOpen, setIsGiveOpen,
     secureModeEnabled, currentLocBattleMaps, enterBattleMap,
     signs, fetchSigns, remoteFonts, setRemoteFonts, isPlacingSign, setIsPlacingSign, pendingSignPos, setPendingSignPos, selectedSignId, setSelectedSignId, signTransformMode, setSignTransformMode, signTransformActive, setSignTransformActive, handleUpdateSign, signMesh,
     activeUsers, onGrantAccess, onRevokeAccess, onOpenNpcLibrary, onOpenSystems, onToggleHidden,
@@ -211,25 +243,9 @@ export function AdminPanel({
     cityGenDrawMode, setCityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail,
     cityLayout, setCityLayout, citySeed, setCitySeed, lastCitySeed, setLastCitySeed, cityWater, setCityWater, cityParkPonds, setCityParkPonds, cityRoundabouts, setCityRoundabouts,
   }: any) {
-  // A custom system's own words for the GAME tab; today's text otherwise. Before the early
-  // return below: it is a hook.
+  // A custom system's own words for the GAME tab; today's text otherwise.
   const word = useWords(gameSystem);
   const bankOn = useParts(gameSystem)('bank');
-  if (view === 'battle_map') {
-    return (
-      <BattleAdminPanel
-        token={token}
-        isDeployingEnemy={isDeployingEnemy} setIsDeployingEnemy={setIsDeployingEnemy}
-        isDeployingFriendly={isDeployingFriendly} setIsDeployingFriendly={setIsDeployingFriendly}
-        tempBattleMapScale={tempBattleMapScale} setTempBattleMapScale={setTempBattleMapScale}
-        activeBattleMapData={activeBattleMapData} locations={locations} refreshLocations={refreshLocations}
-        handleSaveDefault={handleSaveDefault} handleLoadDefault={handleLoadDefault}
-        setIsAdminPayOpen={setIsAdminPayOpen} setIsAdminXpOpen={setIsAdminXpOpen} setIsCatalogueOpen={setIsCatalogueOpen} setIsGiveOpen={setIsGiveOpen} secureModeEnabled={secureModeEnabled} onLogout={onLogout}
-        globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings}
-        onOpenNpcLibrary={onOpenNpcLibrary} onOpenSystems={onOpenSystems} activeUsers={activeUsers} isPrimaryAdmin={isPrimaryAdmin} socket={socketRef.current}
-      />
-    );
-  }
 
   const [density, setDensity] = useState(8);
   const [overpassDensity, setOverpassDensity] = useState<OverpassDensity>('normal');
@@ -299,25 +315,8 @@ export function AdminPanel({
   }, [adminTab, fetchGlobalSettings]);
 
 
-  const getCenterGroundTarget = () => {
-    let tx = 0, tz = 0;
-    if (controlsRef.current) {
-        const camera = controlsRef.current._camera || controlsRef.current.camera;
-        if (camera) {
-            const rc = new THREE.Raycaster();
-            rc.setFromCamera(new THREE.Vector2(0, 0), camera);
-            const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-            const target = new THREE.Vector3();
-            rc.ray.intersectPlane(plane, target);
-            tx = target.x; tz = target.z;
-        } else if (controlsRef.current.getTarget) {
-            const t = new THREE.Vector3();
-            controlsRef.current.getTarget(t);
-            tx = t.x; tz = t.z;
-        }
-    }
-    return { tx, tz };
-  };
+  // The middle of the view, shared with the NPC library's PLACE (utils/viewCenter.ts).
+  const getCenterGroundTarget = () => viewCenterOf(controlsRef.current);
 
   const startNew = () => {
     setEditId(null); setSelectedLocation(null);
@@ -1073,6 +1072,7 @@ export function AdminPanel({
               {isCustomSystem(gameSystem) && (
                 <GameFolder id="rests" name="RESTS">
                   <GameRestsPanel token={token} system={gameSystem} npcs={npcsOnMap(locations || [], view, activeBattleMapData)} socket={socketRef.current} />
+                  <RefillLuck system={gameSystem} socketOf={() => socketRef.current} />
                 </GameFolder>
               )}
               {/* Money, which a custom system with the bank off does not have (3b2b): a folder, the
@@ -1935,12 +1935,29 @@ export function AdminPanel({
                           style={{width: '100%'}}
                         >
                           <option value="">— NONE —</option>
-                          {/* The types this game has, by its names. One it turned off stays
-                              listed only on a building that already has it, so the box can
-                              show it and saving keeps it (the server allows that one). */}
-                          {BUILDING_TYPES.filter((t) => typeOn(globalSettings['game_system'], t.id) || t.id === editData.building_type).map((t) => (
-                            <option key={t.id} value={t.id}>{typeLabel(t.id, globalSettings['game_system'])}{typeOn(globalSettings['game_system'], t.id) ? (t.shop ? ' (shop)' : '') : ' (not in this game)'}</option>
-                          ))}
+                          {/*
+                            Grouped as FEATURES groups them (8a7b3a; the user, 2026-11-22: "should we add more headers ... should we
+                            also put the This Game Only at the top?"): the game's own shops first, made to be put on the map, then
+                            the app's shops, then its other buildings, each by this game's name; the header says which are shops.
+                            One turned off stays listed only on a building that already has it, so the box can show it and saving
+                            keeps it (the server allows that one).
+                          */}
+                          {[
+                            { label: 'THIS GAME\'S SHOPS', rows: ownShopsIn(globalSettings['game_system']).map((s) => ({ id: s.id })) },
+                            { label: 'SHOPS', rows: BUILDING_TYPES.filter((t) => t.shop) },
+                            { label: 'OTHER BUILDINGS', rows: BUILDING_TYPES.filter((t) => !t.shop) },
+                          ].map((g) => ({ ...g, rows: g.rows.filter((t) => typeOn(globalSettings['game_system'], t.id) || t.id === editData.building_type) }))
+                            .filter((g) => g.rows.length).map((g) => (
+                              <optgroup key={g.label} label={g.label}>
+                                {g.rows.map((t) => (
+                                  <option key={t.id} value={t.id}>{typeLabel(t.id, globalSettings['game_system'])}{typeOn(globalSettings['game_system'], t.id) ? '' : ' (not in this game)'}</option>
+                                ))}
+                              </optgroup>
+                            ))}
+                          {/* A type this game hasn't got at all (another game's own shop): shown as it is, so saving keeps it. */}
+                          {editData.building_type && !buildingTypeIn(globalSettings['game_system'], editData.building_type) && (
+                            <option value={editData.building_type}>{editData.building_type} (not in this game)</option>
+                          )}
                         </select>
 
                         {/*
@@ -2168,12 +2185,16 @@ function ShortfallNote({ system }: { system: string }) {
  * 2026-10-14), `own`, switched through the systems route so the running game takes them at once.
  * One APPLY for all of them.
  */
-function HouseRulesPanel({ token, defs, note, own }: {
+function HouseRulesPanel({ token, defs, note, own, choices = [] }: {
   token: string; defs: HouseRuleDef[]; note?: React.ReactNode;
   own?: { system: string; name: string; rules: HouseRuleState[] };
+  /** Rules picked from a few, kept as their value (8b5b: APPLY DAMAGE, WORK OUT RESISTANCES); '' the system's own. */
+  choices?: ChoiceRule[];
 }) {
   const [rules, setRules] = useState<Record<string, boolean>>({});
   const [saved, setSaved] = useState<Record<string, boolean>>({});
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const [pickedSaved, setPickedSaved] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   // The custom system's own boxes, from what the game runs; again whenever that changes.
@@ -2194,10 +2215,17 @@ function HouseRulesPanel({ token, defs, note, own }: {
       });
       setRules(loaded);
       setSaved(loaded);
+      const kept = Object.fromEntries(choices.map((c) => {
+        const value = (rows as { key: string; value: string }[]).find((r) => r.key === c.settingKey)?.value ?? '';
+        return [c.settingKey, c.options.some((o) => o.value === value) ? value : ''];
+      }));
+      setPicked(kept);
+      setPickedSaved(kept);
     }).catch(() => {});
-  }, [defs.map(d => d.settingKey).join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [[...defs, ...choices].map(d => d.settingKey).join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const dirty = defs.some(d => rules[d.settingKey] !== saved[d.settingKey]) || Object.keys(ownChanged).length > 0;
+  const dirty = defs.some(d => rules[d.settingKey] !== saved[d.settingKey]) || Object.keys(ownChanged).length > 0
+    || choices.some((c) => (picked[c.settingKey] ?? '') !== (pickedSaved[c.settingKey] ?? ''));
   const apply = async () => {
     try {
       for (const d of defs) {
@@ -2208,6 +2236,14 @@ function HouseRulesPanel({ token, defs, note, own }: {
         });
       }
       setSaved({ ...rules });
+      for (const c of choices) {
+        await fetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ key: c.settingKey, value: picked[c.settingKey] ?? '' }),
+        });
+      }
+      setPickedSaved({ ...picked });
       if (own && Object.keys(ownChanged).length) {
         // The game redraws the system for everyone when the server says it changed.
         const r = await systemsApi(token).setHouseRules(own.system, ownChanged);
@@ -2221,6 +2257,7 @@ function HouseRulesPanel({ token, defs, note, own }: {
   };
   const revert = () => {
     setRules({ ...saved });
+    setPicked({ ...pickedSaved });
     setOwnTicked(Object.fromEntries((own?.rules ?? []).map((r) => [r.id, r.on])));
   };
 
@@ -2247,6 +2284,15 @@ function HouseRulesPanel({ token, defs, note, own }: {
               style={{ flexShrink: 0 }}
             />
             <span style={{ textAlign: 'left' }}>{d.label}</span>
+          </label>
+        ))}
+        {choices.map((c) => (
+          <label key={c.settingKey} title={c.title} style={{ fontSize: '0.65rem', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <span style={{ textAlign: 'left', flex: '1 1 auto' }}>{c.label}</span>
+            <select aria-label={c.label} value={picked[c.settingKey] ?? ''} onChange={(e) => setPicked((p) => ({ ...p, [c.settingKey]: e.target.value }))}
+              style={{ fontSize: '0.6rem', background: 'var(--black)', color: 'var(--green)', border: '1px solid var(--green)', padding: '2px 4px', fontFamily: 'inherit', maxWidth: '100%' }}>
+              {c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
           </label>
         ))}
         {own && own.rules.length > 0 && <>
@@ -2449,7 +2495,9 @@ function TTRPGSystemPanel({ token, mainAdmin, onOpenNpcLibrary, onOpenSystems, a
             ...(system === 'cities_without_number' ? CWN_HOUSE_RULES : []),
             ...(system === 'cyberpunk_red' ? CPR_HOUSE_RULES : []),
             ...(system === 'shadowrun_6e' ? SR6_HOUSE_RULES : []),
-          ]} />
+            // A custom system's encumbrance and condition switches (8a6b), each only where it has what it switches.
+            ...switchRules(isCustomSystem(system) ? customTemplate(system)?.switches : null),
+          ]} choices={isCustomSystem(system) ? choiceRules(customTemplate(system)?.switches) : builtInChoiceRules(system)} />
           {/* A built-in game's own conditions (4e2c2); a custom system's are edited in the builder. */}
           {mainAdmin && !isCustomSystem(system) && <TableConditionsPanel token={token} system={system} />}
 

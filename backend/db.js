@@ -32,6 +32,9 @@ db.serialize(() => {
   // A token's conditions (4e2a): JSON [{"id":"prone"},{"id":"poisoned","left":2}], kept per game
   // system like its health (tokens/vitals.js), checked by tokens/conditions.js.
   db.run(`ALTER TABLE locations ADD COLUMN conditions TEXT DEFAULT '[]'`, () => {});
+  // A token down under its game's dying rule (8c1b1): JSON { state, saves, fails, made, turns, due }, null when not; kept
+  // per game system like its health (tokens/vitals.js), worked out by tokens/dyingTable.js.
+  db.run(`ALTER TABLE locations ADD COLUMN dying TEXT`, () => {});
   // Who besides an admin may move this token. JSON: {"all":bool,"users":[names]}.
   // Only friendly NPCs honour it - see backend/sockets/tokenControl.js.
   db.run(`ALTER TABLE locations ADD COLUMN controllers TEXT`, () => {});
@@ -227,6 +230,10 @@ db.serialize(() => {
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`);
 
+  // Which of a game's own shops a building is, kept per game (8a7b3c1, shops/locationShops.js): a Magican in one game, a
+  // Mechanic in another, its shared building_type in the rest.
+  for (const sql of require('./shops/locationShops').SCHEMA) db.run(sql);
+
   db.run(`ALTER TABLE custom_structure_library ADD COLUMN melee_ac INTEGER`, (err) => {});
   db.run(`ALTER TABLE custom_structure_library ADD COLUMN ranged_ac INTEGER`, (err) => {});
 
@@ -266,6 +273,8 @@ db.serialize(() => {
   db.run(`ALTER TABLE dice_rolls ADD COLUMN historyString TEXT`, (err) => {});
   // A roll's line as players saw it, where its target was kept from them (6c4h); none: as the GM's.
   db.run(`ALTER TABLE dice_rolls ADD COLUMN players_history TEXT`, (err) => {});
+  // Who a line is for, where not everyone (8c1b1): a player's name (theirs and the GM's), '' the GM's alone; none, everyone's.
+  db.run(`ALTER TABLE dice_rolls ADD COLUMN seen_by TEXT`, (err) => {});
 
   db.run(`CREATE TABLE IF NOT EXISTS saved_maps (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -283,6 +292,8 @@ db.serialize(() => {
   // is loaded, so notes left behind in their own table would land on whatever building of
   // the next map happened to get the same id.
   db.run(`ALTER TABLE saved_maps ADD COLUMN gm_notes_data TEXT`, () => {});
+  // And which of a game's own shops each building is, per game (8a7b3c1), for the same reason.
+  db.run(`ALTER TABLE saved_maps ADD COLUMN shops_data TEXT`, () => {});
   db.run(`ALTER TABLE overpasses ADD COLUMN ramp_length_start REAL`, () => {});
   db.run(`ALTER TABLE overpasses ADD COLUMN ramp_length_end REAL`, () => {});
 
@@ -387,6 +398,7 @@ db.serialize(() => {
     PRIMARY KEY (location_id, system)
   )`);
   db.run(`ALTER TABLE token_vitals ADD COLUMN conditions TEXT DEFAULT '[]'`, () => {});
+  db.run(`ALTER TABLE token_vitals ADD COLUMN dying TEXT`, () => {});
 
   db.run(`CREATE TABLE IF NOT EXISTS water_bodies (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -478,6 +490,51 @@ db.serialize(() => {
     FOREIGN KEY(sheet_id) REFERENCES character_sheets(id) ON DELETE CASCADE
   )`);
 
+  // Hits waiting on a token under APPLY DAMAGE CONFIRM (8b6b1; mockup waiting-hits, answered 2026-11-25), until someone
+  // APPLYs or DISMISSes them: what it would take, worked out when hit (resistances then), and the words to say it. A token
+  // deleted, however, takes its waiting hits with it.
+  db.run(`CREATE TABLE IF NOT EXISTS waiting_hits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    location_id INTEGER NOT NULL,
+    system TEXT NOT NULL,
+    target_name TEXT NOT NULL,
+    taken INTEGER NOT NULL,
+    rolled INTEGER NOT NULL,
+    from_name TEXT NOT NULL,
+    what TEXT NOT NULL,
+    words TEXT NOT NULL,
+    players TEXT,
+    totals_hidden INTEGER NOT NULL DEFAULT 0,
+    by_user TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`);
+  db.run('CREATE INDEX IF NOT EXISTS waiting_hits_by_token ON waiting_hits(location_id)');
+  // The tray's line it was said on (8w1), so APPLY and DISMISS can sit under that line; none where it has no line yet.
+  db.run('ALTER TABLE waiting_hits ADD COLUMN roll_id INTEGER', () => {});
+  db.run(`CREATE TRIGGER IF NOT EXISTS waiting_hits_token_gone AFTER DELETE ON locations
+    BEGIN DELETE FROM waiting_hits WHERE location_id = OLD.id; END`);
+
+  // SEND TO (8b7a; mockup send-to, approved 2026-11-26): a damage roll that reached no target, kept with its line in the log
+  // (dice_rolls.id) so the GM's send is the server's own numbers, and each token it was sent to, once (tokens/sendTo.js).
+  // Gone with its line when the history is purged.
+  db.run(`CREATE TABLE IF NOT EXISTS sendable_rolls (
+    roll_id INTEGER PRIMARY KEY,
+    system TEXT NOT NULL,
+    what TEXT NOT NULL,
+    from_name TEXT NOT NULL,
+    by_user TEXT,
+    total INTEGER NOT NULL,
+    parts TEXT NOT NULL
+  )`);
+  db.run(`CREATE TABLE IF NOT EXISTS roll_sends (
+    roll_id INTEGER NOT NULL,
+    location_id INTEGER NOT NULL,
+    target_name TEXT NOT NULL,
+    UNIQUE (roll_id, location_id)
+  )`);
+  db.run(`CREATE TRIGGER IF NOT EXISTS sendable_rolls_line_gone AFTER DELETE ON dice_rolls
+    BEGIN DELETE FROM sendable_rolls WHERE roll_id = OLD.id; DELETE FROM roll_sends WHERE roll_id = OLD.id; END`);
+
   // Which of the GM's tokens are riding in which enemy vehicle.
   //
   // Keyed by the token rather than by a character sheet, because an enemy token need not
@@ -501,7 +558,8 @@ db.serialize(() => {
   db.run(`ALTER TABLE saved_maps ADD COLUMN npc_links_data TEXT`, () => {});
 
   // ── Initiative Tracker ────────────────────────────────────────────────────────
-  // One row per active combat; owns the shared turn / pass counters.
+  // One row per active combat: its system and mode, and the scenes JOINed to it. Its turn / pass counters are no longer read:
+  // each scene counts its own (8a8, below).
   db.run(`CREATE TABLE IF NOT EXISTS initiative_combat (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     turn_counter INTEGER DEFAULT 1,
@@ -525,6 +583,22 @@ db.serialize(() => {
     FOREIGN KEY(combat_id) REFERENCES initiative_combat(id) ON DELETE CASCADE
   )`);
   db.run(`ALTER TABLE initiative_scene ADD COLUMN sides TEXT NOT NULL DEFAULT '[]'`, () => {});
+  // Each scene its own ROUND (and Shadowrun's PASS) (8a8, the user, 2026-11-19: "each initiative should have it's own round
+  // counter"): a scene JOINed to another's combat had added one to the combat's shared counter on each of its own laps. Added
+  // once; a fight running when it is added keeps the count it had.
+  db.run(`ALTER TABLE initiative_scene ADD COLUMN turn_counter INTEGER DEFAULT 1`, (err) => {
+    if (!err) db.run(`UPDATE initiative_scene SET turn_counter = COALESCE((SELECT c.turn_counter FROM initiative_combat c WHERE c.id = initiative_scene.combat_id), 1)`, () => {});
+  });
+  // A condition's EACH TURN rolled by the player, or the GM for an NPC, waiting till rolled (8a9a2, tokens/turnEffects.js).
+  db.run(`CREATE TABLE IF NOT EXISTS turn_asks (id INTEGER PRIMARY KEY AUTOINCREMENT, scene_key TEXT NOT NULL, location_id INTEGER NOT NULL,
+    player TEXT, condition_id TEXT NOT NULL, effect INTEGER NOT NULL, moment TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)`);
+  // Round 1 begun (8a9a): BEGIN fires its START OF ROUND and first turn. A fight running when it is added has begun.
+  db.run(`ALTER TABLE initiative_scene ADD COLUMN begun INTEGER DEFAULT 0`, (err) => {
+    if (!err) db.run(`UPDATE initiative_scene SET begun = 1`, () => {});
+  });
+  db.run(`ALTER TABLE initiative_scene ADD COLUMN pass_counter INTEGER DEFAULT 1`, (err) => {
+    if (!err) db.run(`UPDATE initiative_scene SET pass_counter = COALESCE((SELECT c.pass_counter FROM initiative_combat c WHERE c.id = initiative_scene.combat_id), 1)`, () => {});
+  });
 
   // Game systems a GM built: a draft the builder edits and the published copy a game runs.
   // See systemBuilder/store.js; published ones are loaded into the game by systemBuilder/runtime.js.

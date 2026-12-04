@@ -50,6 +50,8 @@ describe('a token\'s stored conditions', () => {
   it('show everyone which conditions, never the rounds left', () => {
     expect(publicTokenConditions('[{"id":"prone"},{"id":"poisoned","left":2}]')).toBe('[{"id":"prone"},{"id":"poisoned"}]');
     expect(publicTokenConditions('broken')).toBe('[]');
+    // A number everyone sees (8d3a), as on the map; never the rounds left.
+    expect(publicTokenConditions('[{"id":"exhaustion","value":3,"left":2,"started":true}]')).toBe('[{"id":"exhaustion","value":3}]');
   });
 });
 

@@ -241,12 +241,27 @@ const trayOf = (result, symbols = [], dice = []) => {
  * conditionsOf gives them; each modifier on all rolls is added to the roll. Returns { ok: true, roll, result, historyText, results,
  * diceSides, own (the tray's own dice, 6c4b1), board (its words for the tray's board, 6c4d1, named 6c4d3), total, glitch,
  * criticalGlitch, players (6c4h: { historyText, board } as players see them where the target is kept from them, else
- * null; historyText and board are then the GM's) } or { ok: false, error } (nothing rolled).
+ * null; historyText and board are then the GM's) } or { ok: false, error } (nothing rolled). `terms` (8c5a): more named terms
+ * added to the roll, as luck spent (+ 2 LUCK).
  */
-/** A condition's modifiers on all rolls, each a term named by its short name: HURT -1. */
-const termsOf = (conditions) => (Array.isArray(conditions) ? conditions : []).flatMap((c) => (isPlainObject(c) && Array.isArray(c.modifiers) ? c.modifiers : [])
-  .filter((m) => isPlainObject(m) && m.target === ALL_ROLLS && Number.isInteger(m.amount) && m.amount !== 0)
-  .map((m) => ({ label: c.short || c.name || c.id, amount: m.amount })));
+/**
+ * A condition's modifiers on all rolls, each a term named by its short name: HURT -1. One with a number (8d1b3) may say it as
+ * formula text, worked out with @value its number (`value`, else its PUT ON AT) and the sheet's numbers `reads`, rounded.
+ */
+const termsOf = (conditions, reads = {}) => (Array.isArray(conditions) ? conditions : []).flatMap((c) => {
+  if (!isPlainObject(c) || !Array.isArray(c.modifiers)) return [];
+  const value = c.number ? (Number.isInteger(c.value) ? c.value : c.number.start) : null;
+  const amountOf = (m) => {
+    if (Number.isInteger(m.amount)) return m.amount;
+    if (value === null || typeof m.amount !== 'string') return 0;
+    try {
+      const n = evaluate(parse(m.amount), { field: (name) => (name === 'value' ? value : Number(reads[name]) || 0), rule: () => 0, table: () => 0 });
+      return Number.isFinite(n) ? Math.round(n) : 0;
+    } catch { return 0; }
+  };
+  return c.modifiers.filter((m) => isPlainObject(m) && m.target === ALL_ROLLS)
+    .map((m) => ({ label: c.short || c.name || c.id, amount: amountOf(m) })).filter((t) => t.amount !== 0);
+});
 
 /** How much of `roll`'s target players see (6c4h): its own setting, or the system's, or SHOWN. */
 const seenOf = (definition, roll) => (SEEN.includes(roll?.seen) ? roll.seen : SEEN.includes(definition?.target_seen) ? definition.target_seen : 'shown');
@@ -261,7 +276,7 @@ const hiddenAt = (seen, roll) => (seen === 'shown' ? null : {
 /** Said on the GM's line when players were kept from some of it (6c4h). */
 const HIDDEN = ' · HIDDEN FROM PLAYERS';
 
-const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, forName, roll: given, tryCosts = false, conditions = [] }) => {
+const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, forName, roll: given, tryCosts = false, conditions = [], terms: more = [] }) => {
   if (!isPlainObject(definition) || (!given && typeof fieldId !== 'string')) return { ok: false, error: 'Nothing to roll' };
   const options = given ? [given] : rollsFor(definition, fieldId);
   const roll = given ?? (rollId === undefined || rollId === null ? options[0] : options.find((r) => r.id === rollId));
@@ -283,7 +298,7 @@ const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, f
 
   const symbols = symbolsOf(definition);
   const reads = effectiveData(definition, data);
-  const result = makeRoll(roll, valueOf(definition, fieldsFor(definition, reads, fieldId), reads), rng, picks, termsOf(conditions), { dice: diceOf(definition), symbols });
+  const result = makeRoll(roll, valueOf(definition, fieldsFor(definition, reads, fieldId), reads), rng, picks, [...termsOf(conditions, reads), ...more], { dice: diceOf(definition), symbols });
   const label = roll.label || roll.id;
   const what = typeof fieldId === 'string' ? (statOf(definition, fieldId)?.label || formulaOf(definition, fieldId)?.label || fieldId) : null;
   const read = { ...result, read: roll.read ?? 'sum' };
@@ -301,6 +316,8 @@ const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, f
   return {
     ok: true,
     roll: roll.id,
+    // How its dice are read (sum, count, highest, symbols): only a sum may be sent on as damage (SEND TO, 8b7a).
+    read: read.read,
     result,
     historyText: line(tags) + (hide ? HIDDEN : ''),
     players: theirs ? { historyText: line(theirs.tags), board: { label: named, ...(theirs.board || {}) } } : null,
@@ -310,6 +327,10 @@ const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, f
     // Named for what was rolled (6c4d3): the field where there is one (PHYSICAL SAVE says more
     // than its roll's SAVE), otherwise the roll.
     board: { label: named, ...(board || {}) },
+    // The dice and what was added, as the line has them in brackets, for a line said another way (stabilize, 8c4a).
+    working,
+    label,
+    what,
     total: result.total,
     glitch: !!result.glitch,
     criticalGlitch: !!result.glitch && result.critical === 'failure',

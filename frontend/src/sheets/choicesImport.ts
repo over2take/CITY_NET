@@ -17,12 +17,13 @@ import { partIsOn } from './wordsFeatures';
 import { formatAmount, type Currency } from './currencies';
 import { kitItemsText } from './newCharacterFlow';
 import { moneyRows } from './newCharacter';
+import { classImprovements, improvementsText } from './improvements';
 
 /** backend choicesImport.js MAX_BYTES, held equal by a test. */
 export const MAX_BYTES = 200_000;
 
 /** What changed in one part of an option or feature, as the server says it. */
-export interface ImportPart { part: 'description' | 'requires' | 'die' | 'roll' | 'gives' | 'money' | 'level' | 'words' | 'uses' | 'refill'; from: string | number; to: string | number }
+export interface ImportPart { part: 'description' | 'requires' | 'die' | 'roll' | 'gives' | 'money' | 'improvements' | 'level' | 'words' | 'uses' | 'refill'; from: string | number; to: string | number }
 /** A preview: the list as it would be, what is new and what changes, and each line skipped and why. */
 export interface ImportPreview {
   list: ChoiceList;
@@ -98,6 +99,7 @@ const head = (def: Definition, list: ChoiceList, rests: string[], intro: string[
     ...(tableOf(list) ? [`# roll is what a ${list.table} roll gives it on the table: a number, or a range like 3-4.`] : []),
     '# gives is what a new character holding it starts with: "Rope, Lantern, 3x Rations".',
     ...(partIsOn(def, 'bank') ? [`# money is what they start with too, a number or a roll: ${moneyExample(def)}.`] : []),
+    ...(improving(def, list) ? [`# improvements is where it gives each improvement made on LEVELS, its levels or every so many from one: "${improvementsExample(def)[0]}".`] : []),
     `# refill is one of this system's rests, by name: ${rests.length ? rests.join(', ') : 'none (it has none on)'}. It needs uses.`,
     unlocksByLevel(def, list)
       ? `# level is when a feature unlocks, 1 to 30${followed.length ? `: the level of the pick that opened it (${followed.join(', ')})` : ''}. Features of one name at several levels are told apart by level.`
@@ -108,13 +110,23 @@ const head = (def: Definition, list: ChoiceList, rests: string[], intro: string[
 
 /**
  * The options' columns: a levelled list's have a die (R1a), a list with a table's a roll (7a5b); each what
- * it gives (7c4e), the money only with the bank on.
+ * it gives (7c4e), the money only with the bank on, and a class's improvements (8L2b) where LEVELS has one ON EACH CLASS.
  */
-const optionColumns = (def: Definition, list: ChoiceList) => ['name, description, requires', ...(list.levelled ? ['die'] : []), ...(tableOf(list) ? ['roll'] : []), 'gives', ...(partIsOn(def, 'bank') ? ['money'] : [])].join(', ');
+const optionColumns = (def: Definition, list: ChoiceList) => ['name, description, requires', ...(list.levelled ? ['die'] : []), ...(tableOf(list) ? ['roll'] : []), 'gives', ...(partIsOn(def, 'bank') ? ['money'] : []), ...(improving(def, list) ? ['improvements'] : [])].join(', ');
 
-/** An option's die, roll and gifts cells, where it has them. */
-const optionExtras = (def: Definition, list: ChoiceList, die: string, roll: string, gives: string, money: string) => [
-  ...(list.levelled ? [die] : []), ...(tableOf(list) ? [roll] : []), gives, ...(partIsOn(def, 'bank') ? [money] : []),
+/** Whether a list's options place improvements: a class, in a system with one ON EACH CLASS (backend choicesImport.js). */
+const improving = (def: Definition, list: ChoiceList) => list.levelled === true && classImprovements(def).length > 0;
+
+/** The example's two cells: the first improvement at D&D's levels, then every 4 from 4. */
+const improvementsExample = (def: Definition): [string, string] => {
+  const [first] = classImprovements(def);
+  const name = first ? first.label || first.id : '';
+  return [`${name}: 4 8 12 16 19`, `${name}: every 4 from 4`];
+};
+
+/** An option's die, roll, gifts and improvements cells, where it has them. */
+const optionExtras = (def: Definition, list: ChoiceList, die: string, roll: string, gives: string, money: string, improvements = '') => [
+  ...(list.levelled ? [die] : []), ...(tableOf(list) ? [roll] : []), gives, ...(partIsOn(def, 'bank') ? [money] : []), ...(improving(def, list) ? [improvements] : []),
 ];
 
 /** What an option's money reads as in a file (backend creation.js giftMoneyText). */
@@ -157,8 +169,8 @@ export const exampleFile = (def: Definition, list: ChoiceList): string => {
     '',
     '[options]',
     optionColumns(def, list),
-    row('Veteran', 'Has seen worse, and says so.', stat ? `@${stat} >= 13` : '', ...optionExtras(def, list, 'd10', evenTwo(list)[0], 'Crowbar, 3x Rations', moneyExample(def))),
-    row('Scholar', 'Reads everything twice.', '', ...optionExtras(def, list, 'd6', evenTwo(list)[1], '', '')),
+    row('Veteran', 'Has seen worse, and says so.', stat ? `@${stat} >= 13` : '', ...optionExtras(def, list, 'd10', evenTwo(list)[0], 'Crowbar, 3x Rations', moneyExample(def), improvementsExample(def)[0])),
+    row('Scholar', 'Reads everything twice.', '', ...optionExtras(def, list, 'd6', evenTwo(list)[1], '', '', improvementsExample(def)[1])),
     '',
     '[features]',
     featureColumns(def, list),
@@ -170,7 +182,7 @@ export const exampleFile = (def: Definition, list: ChoiceList): string => {
   ].join('\n');
 };
 
-const ALSO: Record<string, string> = { modifier: 'modifiers', roll: 'rolls it gives', change: 'roll changes', choice: 'a list it opens' };
+const ALSO: Record<string, string> = { modifier: 'modifiers', resistance: 'resistances', roll: 'rolls it gives', change: 'roll changes', choice: 'a list it opens' };
 
 /** DOWNLOAD THIS LIST: what the list holds now, to keep as a copy or edit and import back. */
 export const listFile = (def: Definition, list: ChoiceList): string => {
@@ -184,7 +196,7 @@ export const listFile = (def: Definition, list: ChoiceList): string => {
     '',
     '[options]',
     optionColumns(def, list),
-    ...list.options.map((o) => row(o.label, o.description ?? '', o.requires ?? '', ...optionExtras(def, list, Number.isInteger(o.die) ? `d${o.die}` : '', o.roll ?? '', kitItemsText(o.gives?.items ?? []), giftMoneyText(def, o.gives?.money)))),
+    ...list.options.map((o) => row(o.label, o.description ?? '', o.requires ?? '', ...optionExtras(def, list, Number.isInteger(o.die) ? `d${o.die}` : '', o.roll ?? '', kitItemsText(o.gives?.items ?? []), giftMoneyText(def, o.gives?.money), improvementsText(def, o.improvements)))),
     '',
     '[features]',
     featureColumns(def, list),
@@ -219,7 +231,7 @@ export const lineRange = (text: string, line: number): { from: number; to: numbe
   return { from, to: (end < 0 ? text.length : end) - (text[end - 1] === '\r' ? 1 : 0) };
 };
 
-const PART_NAMES: Record<ImportPart['part'], string> = { description: 'WHAT IT IS', requires: 'REQUIRES', die: 'HIT DIE', roll: 'ROLL', gives: 'GIVES', money: 'STARTING MONEY', level: 'LEVEL', words: 'WORDS', uses: 'USES', refill: 'REFILL' };
+const PART_NAMES: Record<ImportPart['part'], string> = { description: 'WHAT IT IS', requires: 'REQUIRES', die: 'HIT DIE', roll: 'ROLL', gives: 'GIVES', money: 'STARTING MONEY', improvements: 'IMPROVEMENTS', level: 'LEVEL', words: 'WORDS', uses: 'USES', refill: 'REFILL' };
 const short = (s: string) => (s.length > 60 ? `${s.slice(0, 59)}…` : s);
 
 /** One change as the preview says it: WHAT IT IS "Reads the weave." → "Reads it, and bends it.". */

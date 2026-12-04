@@ -8,8 +8,9 @@
 
 import type { ShopStock } from '../data/buildingTypes';
 import { CATALOGUES, catalogueOn } from '../data/buildingTypes';
-import { columnsFor, writeCatalogueFile } from './catalogueSchema';
+import { columnsFor, writeCatalogueFile, ownTypesOf } from './catalogueSchema';
 import type { ItemsShown } from './gearItems';
+import type { Definition } from './systemsApi';
 
 /** A row as the preview sends it back (backend shops/catalogueParse.js). */
 export interface PreviewRow { name: string; line?: number }
@@ -44,6 +45,7 @@ const near = (name: string, label: string) => {
 };
 
 /** Whether a catalogue's lines land as gear lines (an inventory line), where an item is worn from. */
+// A type's section (8a7a1, type:<id>) reads as an inventory shelf here, its lines gear: nothing more to say.
 export const landsAsGear = (system: string, catalogue: string) => columnsFor(system, catalogue as ShopStock).shape === 'inventory';
 
 /**
@@ -80,6 +82,27 @@ export const itemsShelf = (system: string): ShopStock | null => {
 /** A starter catalogue of the system's items: each a row of its name and words, its price left to fill in. Null with none. */
 export const itemsCatalogue = (system: string, items: ItemsShown | undefined): string | null => {
   const list = (items?.list ?? []).filter((i) => i.label.trim());
+  // A system with item types of its own (8a7a1): each item in its type's section, its columns as the builder has them.
+  if (list.length && ownTypesOf(system).length) {
+    return writeCatalogueFile(
+      system,
+      () => [],
+      [],
+      [
+        "Your system's items, each in its type's section, to sell in its shops. Fill in each price, then upload this.",
+        'A row without a price is left out, so nothing is sold free by mistake.',
+        '',
+        "Keep each name as it is: a line named as an item is that item once bought, ready to WEAR and ATTUNE.",
+      ],
+      (type) => list.filter((i) => i.type === type.id).map((i) => ({
+        values: {
+          name: i.label.trim(), price: '',
+          ...Object.fromEntries(Object.entries(i.values ?? {}).map(([k, v]) => [k, String(v)])),
+          ...(i.description ? { description: i.description } : {}),
+        },
+      })),
+    );
+  }
   const shelf = itemsShelf(system);
   if (!list.length || !shelf) return null;
   return writeCatalogueFile(
@@ -93,4 +116,20 @@ export const itemsCatalogue = (system: string, items: ItemsShown | undefined): s
       "Keep each name as it is: a line named as an item is that item once bought, ready to WEAR and ATTUNE.",
     ],
   );
+};
+
+/**
+ * Said in the page when a catalogue's new lines were made items in a system's draft (8a7a4a, ADD NEW LINES TO ITEMS), so a
+ * builder open on that system takes them in before its next autosave, rather than saving over them.
+ */
+export const ITEMS_ADDED_EVENT = 'city:catalogue-items-added';
+export interface ItemsAdded { systemId: string; items: Record<string, unknown>[] }
+
+/** A draft with a catalogue's new items at the end of its list: each one whose id it hasn't already, the rest as they are. */
+export const withAddedItems = (def: Definition, items: Record<string, unknown>[]): Definition => {
+  const part = (def.items && typeof def.items === 'object' && !Array.isArray(def.items) ? def.items : {}) as Record<string, unknown>;
+  const list = Array.isArray(part.list) ? part.list as Record<string, unknown>[] : [];
+  const have = new Set(list.map((i) => i && i.id));
+  const fresh = (items ?? []).filter((i) => i && typeof i.id === 'string' && !have.has(i.id));
+  return fresh.length ? { ...def, items: { ...part, list: [...list, ...fresh] } } : def;
 };

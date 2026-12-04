@@ -43,8 +43,9 @@ describe('the standard set', () => {
       expect(c.short.length, c.id).toBeLessThanOrEqual(LIMITS.short);
       expect(c.description, c.id).toBeTruthy();
     }
-    expect(ICONS).toHaveLength(24);
-    expect(new Set(ICONS).size).toBe(24);
+    // 24, and SNAIL, LADEN and PACK since 8a5i.
+    expect(ICONS).toHaveLength(27);
+    expect(new Set(ICONS).size).toBe(27);
   });
 
   it('is what a system with no conditions section offers, ending when removed, with no modifiers', () => {
@@ -150,7 +151,7 @@ describe('the checks', () => {
   });
 
   it('ends when removed or after 1 to 99 rounds, and has rounds only then', () => {
-    expect(messages({ prone: { ends: 'scene' } })).toEqual(['condition prone, ends: Ends when removed, after rounds, or at a rest']);
+    expect(messages({ prone: { ends: 'scene' } })).toEqual(['condition prone, ends: Ends when removed, after rounds, at a rest, at the end of its next turn, or when its number reaches 0']);
     for (const rounds of [0, 100, 2.5, '3', undefined]) {
       expect(messages({ prone: { ends: 'rounds', rounds } }), String(rounds)).toEqual(['condition prone, rounds: A whole number from 1 to 99']);
     }
@@ -158,17 +159,17 @@ describe('the checks', () => {
     expect(messages({ prone: { rounds: 2 } })).toEqual(['condition prone, rounds: Only a condition that ends after rounds has rounds']);
   });
 
-  it('modifies all rolls, or one of the system\'s stats or formulas, by a whole amount that isn\'t 0', () => {
-    expect(messages({ prone: { modifiers: [{ target: 'dex', amount: -1 }, { target: 'str', amount: 0 }, { target: 'all_rolls', amount: 100 }, { target: 'str', amount: 1.5 }] } })).toEqual([
+  it('modifies all rolls by a whole amount that isn\'t 0, or one of the system\'s stats or formulas by any (8a5e1)', () => {
+    expect(messages({ prone: { modifiers: [{ target: 'dex', amount: -1 }, { target: 'str', amount: 0 }, { target: 'all_rolls', amount: 100 }, { target: 'str', amount: 1.5 }, { target: 'all_rolls', amount: 0.5 }] } })).toEqual([
       'condition prone, modifier 1, target: Must be all rolls, or one of this system\'s stats or formulas',
-      'condition prone, modifier 2, amount: A whole number from -99 to 99, not 0',
+      'condition prone, modifier 2, amount: Adding 0 changes nothing',
       'condition prone, modifier 3, amount: A whole number from -99 to 99, not 0',
-      'condition prone, modifier 4, amount: A whole number from -99 to 99, not 0',
+      'condition prone, modifier 5, amount: A whole number from -99 to 99, not 0',
     ]);
     expect(messages({ prone: { modifiers: 'x' } })).toEqual(['condition prone, modifier: Must be a list of modifiers']);
     expect(messages({ prone: { modifiers: ['x', { target: 'str', amount: 1, note: 'n' }] } })).toEqual([
       'condition prone, modifier 1: Must say a target and an amount',
-      'condition prone, modifier 2, note: Only a target and an amount',
+      'condition prone, modifier 2, note: Only a target, a way and an amount',
     ]);
     expect(messages({ prone: { modifiers: Array.from({ length: 11 }, () => ({ target: 'str', amount: 1 })) } })).toEqual([
       'condition prone, modifier: At most 10 modifiers',

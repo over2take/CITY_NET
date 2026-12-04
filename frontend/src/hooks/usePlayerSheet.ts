@@ -3,7 +3,13 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { getTemplate, getMaxPairs, hiddenTabsFor, type CharacterSheet, type SheetFieldValue } from '../sheets';
 import { SLOW_ADVANCEMENT_RULE } from '../sheets/cwnAdvancement';
 import { ENCUMBRANCE_RULE } from '../sheets/cwnEncumbrance';
+import { carryingShown, gearByPlayers } from '../sheets/tableSwitches';
 import { OVERDRAFT_RULE } from '../data/shopRules';
+import { isOpen } from '../sheets/restCalls';
+import { INVENTORY_FIELD } from '../sheets/inventory';
+import { useChoicesRefused } from './useChoicesRefused';
+import type { SheetRendererProps } from '../components/SheetRenderer';
+import type { SheetVitals } from '../sheets/vitals';
 
 // Shared client logic for the player's own character sheet, used by both
 // surfaces that render it: the in-game floating window
@@ -12,6 +18,11 @@ import { OVERDRAFT_RULE } from '../data/shopRules';
 // with max-pair clamping, house-rule flags, and the server-side action
 // emitters (roll / death save / stabilize / cast). Add sheet behavior HERE,
 // not in the surfaces - that's how the two stay in sync.
+//
+// `sheetProps` (8s1a) is every play prop a sheet surface hands SheetRenderer, the actions with what the server last
+// refused and whether recovery is open: both surfaces spread it whole, so a new action reaches the standalone tab and
+// the window together (the user, 2026-11-15: "they should be identical"). Phase 7's choices, levels, items, spending,
+// improving and rests had been wired into the window alone; a test (SheetSurfaces.test.tsx) now holds them level.
 
 export interface PlayerSheetActions {
   onRoll: (fieldId: string, luck?: number, negateFumble?: boolean, pick?: RollPick) => void;
@@ -20,12 +31,28 @@ export interface PlayerSheetActions {
   onCastSpell: (index: number) => void;
   onRollAbility: (formula: string, label: string) => void;
   onResistDrain: (drainValue: number, attr: string, label: string) => void;
+  /** A line of gear's DAMAGE or DICE rolled (8a3b): the line by its place in the inventory, the column by id. */
+  onGearRoll?: (line: number, column: string) => void;
+  /** A line's DAMAGE or DICE as typed, read as ROLL would on this character (8a3c2). */
+  onReadGearDice?: (text: string) => Promise<import('../sheets/gearDice').GearDiceRead | null>;
+  onReadGearLines?: (texts: string[]) => Promise<import('../sheets/gearDice').GearDiceRead[] | null>;
+  /** A line's COUNT spent by its button or RELOADed (8a4b), answered by the server. */
+  onGearCount?: import('../sheets/gearTypes').GearCount;
+  /** Picks, drops and uses on CHOICES (7a3), levels (7d), items (7e), SPEND XP (7f2), marks (7f3), rests and recovery dice. */
+  onChoices: NonNullable<SheetRendererProps['onChoices']>;
+  onLevel: NonNullable<SheetRendererProps['onLevel']>;
+  onItem: NonNullable<SheetRendererProps['onItem']>;
+  onSpend: NonNullable<SheetRendererProps['onSpend']>;
+  onImprove: NonNullable<SheetRendererProps['onImprove']>;
+  onRecoverySpend: NonNullable<SheetRendererProps['onRecoverySpend']>;
+  onRestTake: NonNullable<SheetRendererProps['onRestTake']>;
 }
 
 export function usePlayerSheet(
   socket: any,
   userName: string | null,
-  opts: { onRolled?: () => void } = {},
+  /** `authToken`: the sign-in the vitals strip sends with a change to the token's health, as HEALTH does (8s3b). */
+  opts: { onRolled?: () => void; authToken?: string | null } = {},
 ) {
   const [sheet, setSheet] = useState<CharacterSheet | null>(null);
   const [allowFumbleShield, setAllowFumbleShield] = useState(false);
@@ -38,6 +65,8 @@ export function usePlayerSheet(
   // The unmount handler runs once and would otherwise close over the first socket it saw.
   const socketRef = useRef(socket);
   socketRef.current = socket;
+  // Why the server last said no to a pick, a level, a use or a rest, under the CHOICES block.
+  const choicesRefused = useChoicesRefused(socket);
 
   useEffect(() => {
     if (!socket || !userName) return;
@@ -172,6 +201,39 @@ export function usePlayerSheet(
     onCastSpell: (index: number) => { socket?.emit('castSpell', { index }); rolled(); },
     onRollAbility: (formula: string, label: string) => { socket?.emit('rollAbility', { formula, label }); rolled(); },
     onResistDrain: (drainValue: number, attr: string, label: string) => { socket?.emit('resistDrain', { drainValue, attr, label }); rolled(); },
+    onGearRoll: (line: number, column: string) => { socket?.emit('requestSheetRoll', { gear: { line, column } }); rolled(); },
+    // Answered by the server's reply; no answer in 5 s (the connection down) is none, the box saying it is reading.
+    onReadGearDice: (text: string) => new Promise((resolve) => {
+      if (!socket) { resolve(null); return; }
+      const timer = setTimeout(() => resolve(null), 5000);
+      socket.emit('readGearDice', { text }, (answer: import('../sheets/gearDice').GearDiceRead) => { clearTimeout(timer); resolve(answer ?? null); });
+    }),
+    // Every line's DAMAGE and DICE at once (8e1), for their worked-out numbers; no answer in 5 s is none, ROLL as before.
+    onReadGearLines: (texts: string[]) => new Promise((resolve) => {
+      if (!socket) { resolve(null); return; }
+      const timer = setTimeout(() => resolve(null), 5000);
+      socket.emit('readGearLines', { texts }, (answer: { ok: boolean; reads?: import('../sheets/gearDice').GearDiceRead[] }) => { clearTimeout(timer); resolve(answer && answer.ok && answer.reads ? answer.reads : null); });
+    }),
+    // FIRE and RELOAD (8a4b): a gear edit still waiting its 400 ms is sent first, in order, so it can't land after the
+    // server's count and put it back. No answer in 5 s is none.
+    onGearCount: (line, column, kind, from) => new Promise((resolve) => {
+      if (!socket) { resolve(null); return; }
+      const waiting = pendingSaves.current.get(INVENTORY_FIELD);
+      if (waiting) {
+        clearTimeout(waiting.timer);
+        pendingSaves.current.delete(INVENTORY_FIELD);
+        socket.emit('updateSheetField', { fieldId: INVENTORY_FIELD, value: waiting.value });
+      }
+      const timer = setTimeout(() => resolve(null), 5000);
+      socket.emit('countAction', { kind, line, column, ...(from !== undefined ? { from } : {}) }, (answer: import('../sheets/gearTypes').CountAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
+    }),
+    onChoices: (action) => socket?.emit('choicesAction', action),
+    onLevel: (action) => socket?.emit('levelAction', action),
+    onItem: (action) => socket?.emit('itemAction', action),
+    onSpend: (action) => socket?.emit('spendAction', action),
+    onImprove: (action) => socket?.emit('improveAction', action),
+    onRecoverySpend: (pool, count) => socket?.emit('recoverySpend', { pool, count }),
+    onRestTake: (rest) => socket?.emit('restTake', { rest }),
   };
 
   const template = sheet ? getTemplate(sheet.system) : null;
@@ -191,9 +253,27 @@ export function usePlayerSheet(
   const overdraftAllowed =
     ruleSettings.find((r) => r.key === OVERDRAFT_RULE)?.value === '1';
 
+  // CARRYING on GEAR, unless the table switched SHOW ENCUMBRANCE off (8a6b).
+  const showCarrying = carryingShown(ruleSettings);
+  // Players change their gear's columns, unless the table switched PLAYERS CHANGE GEAR off (G6b).
+  const playersChangeGear = gearByPlayers(ruleSettings);
+
+  // Whether the GM has spending recovery dice open (R2b), read with the house rules.
+  const recoveryOpen = isOpen(ruleSettings);
+
+  // The vitals strip (8s3b): the player's own token as the sheet came with it (8s3a), none before it has.
+  const vitals: SheetVitals | undefined = sheet && userName && sheet.token !== undefined
+    ? { token: sheet.token, owner: userName, system: sheet.system, authToken: opts.authToken ?? '', socket, reload: () => socket?.emit('requestMySheet') }
+    : undefined;
+
+  /** Every play prop a surface hands SheetRenderer: both spread it whole (8s1a). */
+  const sheetProps = {
+    ...actions, choicesRefused, recoveryOpen, allowFumbleShield, xpRate, encumbranceEnforced, hiddenTabs, vitals, carryingShown: showCarrying, playersChangeGear,
+  } satisfies Partial<SheetRendererProps>;
+
   return {
     sheet, template, handleFieldChange, handleFieldsChange,
-    allowFumbleShield, xpRate, encumbranceEnforced, overdraftAllowed, hiddenTabs, actions,
+    allowFumbleShield, xpRate, encumbranceEnforced, overdraftAllowed, hiddenTabs, actions, sheetProps,
   };
 }
 

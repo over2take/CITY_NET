@@ -1,7 +1,13 @@
+const { sceneQueue } = require('./sceneQueue');
+const { placeOf, keepDrag, atBottom, lowered } = require('./initiativeOrder');
 const { cryptoRng } = require('../utils/random');
 const { withThrow, boardOf } = require('../utils/diceThrow');
 const customSystems = require('../systemBuilder/runtime');
-const { tickCombat } = require('../tokens/conditions');
+const { onTurns } = require('../systemBuilder/conditions');
+const { tickCombat, combatTokens } = require('../tokens/conditions');
+const { syncConditionsOnSheet } = require('../sheets/conditionsOnSheet');
+const { momentsOfNext, momentsOfBegin, fireTurnMoments, dropAsks } = require('../tokens/turnEffects');
+const { dyingTurns } = require('../tokens/dyingTable');
 
 /** A custom system's own word for initiative in the dice log; today's text for the rest. */
 const initiativeWord = (system) => customSystems.wordIn(system, 'initiative', 'singular', 'INITIATIVE').toUpperCase();
@@ -15,7 +21,7 @@ const initiativeOn = (system) => customSystems.partIn(system || 'generic', 'init
 function getSceneState(db, sceneKey, cb) {
   db.get(
     `SELECT s.scene_key, s.combat_id, s.combatants, s.sides, s.turn_index,
-            c.turn_counter, c.pass_counter, c.system, c.mode
+            s.turn_counter, s.pass_counter, s.begun, c.system, c.mode
      FROM initiative_scene s
      JOIN initiative_combat c ON c.id = s.combat_id
      WHERE s.scene_key = ?`,
@@ -35,6 +41,10 @@ function buildStatePayload(row, sceneKey, extra = {}) {
     passCounter: row.pass_counter,
     system: row.system || 'generic',
     mode: row.mode || 'individual',
+    // Round 1 begun with BEGIN (8a9a), or by a NEXT; until then the tracker offers BEGIN, where it does anything: where a
+    // condition of the game acts on turns (8a9c). Elsewhere NEXT starts the round as it always has.
+    begun: !!row.begun,
+    turnEffects: onTurns(customSystems.conditionsIn(row.system || 'generic')),
     ...extra,
   };
 }
@@ -69,10 +79,35 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
    * A new round: conditions with rounds left on the combat's tokens lose one, and those at none
    * come off (tokens/conditions.js, 4e2a2). Every screen redraws the map when any token changed.
    */
-  const newRound = (combatants) => tickCombat(db, combatants, (err, { tokens }) => {
+  const newRound = (combatants, then = () => {}) => tickCombat(db, combatants, (err, { tokens }) => {
     if (err) console.error('[initiative] Could not count conditions down:', err.message);
-    if (tokens) emitUpdate();
+    if (tokens) {
+      emitUpdate();
+      // A condition APPLIED that ran out takes its change off the player's numbers (8a5e1).
+      for (const username of combatTokens(combatants).players) syncConditionsOnSheet(db, { username, io, runtime: require('../systemBuilder/runtime') });
+    }
+    then();
   });
+
+  // One scene's changes one after another, so rolls landing together aren't lost (sceneQueue.js).
+  const { inTurn } = sceneQueue();
+
+  /**
+   * A condition's EACH TURN (8a9a, tokens/turnEffects.js): `moments` fired on the running game's tokens. Those up to END OF
+   * ROUND first; the rounds count down (`round`, a new round's combatants) between; then START OF ROUND and the next turn.
+   */
+  const fire = (sceneKey, moments, round = null) => {
+    const before = moments.filter((m) => m.when === 'turn_end' || m.when === 'round_end');
+    const after = moments.filter((m) => m.when === 'round_start' || m.when === 'turn_start');
+    db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (gErr, gRow) => {
+      const system = !gErr && gRow ? gRow.value : null;
+      const go = (list) => fireTurnMoments(db, { io, emitUpdate, runtime: customSystems, system, sceneKey, moments: list })
+        .catch((e) => console.error('[initiative] Condition turn effects:', e.message));
+      // Then a token down has its turn go by (8c1b2): a death save due, or a turn fewer left.
+      go(before).then(() => (round ? new Promise((done) => newRound(round, done)) : null)).then(() => go(after))
+        .then(() => dyingTurns(db, { runtime: customSystems, moments: after }));
+    });
+  };
 
   io.on('connection', (socket) => {
 
@@ -87,11 +122,10 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
 
     // ── List active combats (for the "join existing" prompt) ──────────────────
     socket.on('initiative:list_combats', () => {
-      db.all(`SELECT c.id, c.turn_counter FROM initiative_combat c`, [], (err, combats) => {
+      db.all(`SELECT c.id, c.system FROM initiative_combat c`, [], (err, combats) => {
         if (err) return;
-        if (!combats || combats.length === 0) { socket.emit('initiative:combats', []); return; }
 
-        db.all(`SELECT combat_id, scene_key FROM initiative_scene`, [], (err2, scenes) => {
+        db.all(`SELECT combat_id, scene_key, turn_counter, pass_counter FROM initiative_scene`, [], (err2, scenes) => {
           if (err2) return;
 
           const allKeys = (scenes || []).map((s) => s.scene_key);
@@ -108,9 +142,12 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
               if (!scenesByCombat[s.combat_id]) scenesByCombat[s.combat_id] = [];
               scenesByCombat[s.combat_id].push(s.scene_key);
             });
-            return combats.map((c) => ({
+            // Each scene's own count (8a8): its ROUND, or Shadowrun's PASS as its tracker shows it.
+            const counted = Object.fromEntries((scenes || []).map((s) => [s.scene_key, s]));
+            return combats.map(({ system, ...c }) => ({
               ...c,
               scene_keys: scenesByCombat[c.id] || [],
+              scene_counters: Object.fromEntries((scenesByCombat[c.id] || []).map((sk) => [sk, system === 'shadowrun_6e' ? counted[sk].pass_counter : counted[sk].turn_counter])),
               scene_labels: Object.fromEntries(
                 (scenesByCombat[c.id] || []).map((sk) => [sk, labelMap[sk] || sk])
               ),
@@ -186,18 +223,24 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
         );
       };
 
-      if (combatId) {
-        insertScene(combatId);
-      } else {
-        db.run(
-          `INSERT INTO initiative_combat (turn_counter, pass_counter, system, mode) VALUES (1, 1, ?, ?)`,
-          [safeSystem, safeMode],
-          function (err) {
-            if (err) return;
-            insertScene(this.lastID);
-          }
-        );
-      }
+      // A scene already running stays as it is, and is told again: START pressed twice (two GM screens, a double click)
+      // had made a second combat that no scene was ever in, listed under JOIN for good (found by 8i1's tests).
+      db.get(`SELECT combat_id FROM initiative_scene WHERE scene_key = ?`, [sceneKey], (gErr, running) => {
+        if (gErr) return;
+        if (running) { broadcastScene(io, db, sceneKey); return; }
+        if (combatId) {
+          insertScene(combatId);
+        } else {
+          db.run(
+            `INSERT INTO initiative_combat (turn_counter, pass_counter, system, mode) VALUES (1, 1, ?, ?)`,
+            [safeSystem, safeMode],
+            function (err) {
+              if (err) return;
+              insertScene(this.lastID);
+            }
+          );
+        }
+      });
     };
 
     // ── Submit roll ───────────────────────────────────────────────────────────
@@ -206,31 +249,32 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
     socket.on('initiative:roll', ({ sceneKey, combatant, appendToEnd }) => {
       if (!sceneKey || !combatant) return;
 
-      db.get(
+      inTurn(sceneKey, (done) => db.get(
         `SELECT s.combatants, s.sides, c.system, c.mode
          FROM initiative_scene s
          JOIN initiative_combat c ON c.id = s.combat_id
          WHERE s.scene_key = ?`,
         [sceneKey],
         (err, row) => {
-          if (err || !row) return;
           // No rolls into a combat whose system has initiative turned off.
-          if (!initiativeOn(row.system)) return;
+          if (err || !row || !initiativeOn(row.system)) return done();
 
           const system = row.system || 'generic';
           const mode = row.mode || 'individual';
           const list = JSON.parse(row.combatants || '[]');
           const filtered = list.filter((c) => c.id !== combatant.id);
+          // A roll, or a re-roll, is a new place: a place a drag gave the old one goes with it (initiativeOrder.js).
+          const { place: _oldPlace, ...rolled } = combatant;
 
           if (mode === 'side') {
             // Slot into the correct side; PCs go to 'pc', NPCs go to 'npc'
             const sideId = (combatant.isNpc && !combatant.isFriendly) ? 'npc' : 'pc';
-            filtered.push({ ...combatant, sideId, insertOrder: Date.now() });
+            filtered.push({ ...rolled, sideId, insertOrder: Date.now() });
 
             // Sort within each side by score desc, then insertOrder
             filtered.sort((a, b) => {
               if (a.sideId !== b.sideId) return 0;
-              return b.score - a.score || a.insertOrder - b.insertOrder;
+              return placeOf(b) - placeOf(a) || a.insertOrder - b.insertOrder;
             });
 
             let sides = JSON.parse(row.sides || '[]');
@@ -243,7 +287,7 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
               }
             } else {
               // Update PC side score from best PC roll
-              const pcSideScore = calcPcSideScore(filtered.filter((c) => !c.isNpc));
+              const pcSideScore = calcPcSideScore(filtered);
               sides = sides.map((s) => s.id === 'pc' ? { ...s, score: pcSideScore } : s);
             }
 
@@ -254,6 +298,7 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
                WHERE scene_key = ?`,
               [JSON.stringify(filtered), JSON.stringify(updatedSides), sceneKey],
               (err) => {
+                done();
                 if (err) return;
                 broadcastScene(io, db, sceneKey);
                 logRoll(io, db, combatant, system);
@@ -261,10 +306,12 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
             );
           } else {
             // ── Individual mode (existing behaviour) ──────────────────────────
-            filtered.push({ ...combatant, insertOrder: Date.now() });
+            // Joining late: the bottom, and kept there when later rolls are sorted in.
+            const joined = { ...rolled, insertOrder: Date.now() };
+            filtered.push(appendToEnd ? atBottom(filtered, joined) : joined);
             if (!appendToEnd) {
               filtered.sort((a, b) => {
-                const scoreDiff = b.score - a.score;
+                const scoreDiff = placeOf(b) - placeOf(a);
                 if (scoreDiff !== 0) return scoreDiff;
                 if (system === 'cities_without_number') {
                   const aNpc = a.isNpc ? 1 : 0;
@@ -280,6 +327,7 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
                WHERE scene_key = ?`,
               [JSON.stringify(filtered), sceneKey],
               (err) => {
+                done();
                 if (err) return;
                 broadcastScene(io, db, sceneKey);
                 logRoll(io, db, combatant, system);
@@ -287,7 +335,7 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
             );
           }
         }
-      );
+      ));
     });
 
     // ── Roll NPC side (side mode only) ────────────────────────────────────────
@@ -295,13 +343,12 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
     socket.on('initiative:roll_side', ({ sceneKey, score, breakdown, diceResults }) => {
       if (!sceneKey || score === undefined) return;
 
-      db.get(
+      inTurn(sceneKey, (done) => db.get(
         `SELECT s.sides, s.combatants, c.system FROM initiative_scene s
          LEFT JOIN initiative_combat c ON c.id = s.combat_id WHERE s.scene_key = ?`,
         [sceneKey],
         (err, row) => {
-          if (err || !row) return;
-          if (!initiativeOn(row.system)) return;
+          if (err || !row || !initiativeOn(row.system)) return done();
 
           const sides = JSON.parse(row.sides || '[]');
           const npcExists = sides.some((s) => s.id === 'npc');
@@ -313,6 +360,7 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
             `UPDATE initiative_scene SET sides = ?, updated_at = CURRENT_TIMESTAMP WHERE scene_key = ?`,
             [JSON.stringify(updatedSides), sceneKey],
             (err) => {
+              done();
               if (err) return;
               broadcastScene(io, db, sceneKey);
               // Log to dice tray
@@ -333,45 +381,48 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
             }
           );
         }
-      );
+      ));
     });
 
     // ── Next turn ─────────────────────────────────────────────────────────────
     socket.on('initiative:next', ({ sceneKey }) => {
       if (!sceneKey) return;
 
-      db.get(
-        `SELECT s.combatants, s.sides, s.turn_index, s.combat_id, c.turn_counter, c.pass_counter, c.system, c.mode
+      inTurn(sceneKey, (done) => db.get(
+        `SELECT s.combatants, s.sides, s.turn_index, s.combat_id, s.turn_counter, s.pass_counter, c.system, c.mode
          FROM initiative_scene s
          JOIN initiative_combat c ON c.id = s.combat_id
          WHERE s.scene_key = ?`,
         [sceneKey],
         (err, row) => {
-          if (err || !row) return;
+          if (err || !row) return done();
 
           const mode = row.mode || 'individual';
 
           if (mode === 'side') {
             const sides = sortSides(JSON.parse(row.sides || '[]'));
-            if (sides.length === 0) return;
+            if (sides.length === 0) return done();
 
             const nextIndex = row.turn_index + 1;
             const wrapped = nextIndex >= sides.length;
             const newTurnIndex = wrapped ? 0 : nextIndex;
 
+            const sideCombatants = JSON.parse(row.combatants || '[]');
             db.run(
-              `UPDATE initiative_scene SET turn_index = ?, updated_at = CURRENT_TIMESTAMP WHERE scene_key = ?`,
+              `UPDATE initiative_scene SET turn_index = ?, begun = 1, updated_at = CURRENT_TIMESTAMP WHERE scene_key = ?`,
               [newTurnIndex, sceneKey],
               (err) => {
-                if (err) return;
+                if (err) return done();
+                // Its side's turn ending, the next's beginning, and the round's where it came round (8a9a).
+                fire(sceneKey, momentsOfNext({ mode: 'side', before: sideCombatants, sides, from: row.turn_index, to: newTurnIndex, wrapped }), wrapped ? sideCombatants : null);
                 if (wrapped) {
-                  newRound(JSON.parse(row.combatants || '[]'));
                   db.run(
-                    `UPDATE initiative_combat SET turn_counter = turn_counter + 1 WHERE id = ?`,
-                    [row.combat_id],
-                    () => broadcastScene(io, db, sceneKey)
+                    `UPDATE initiative_scene SET turn_counter = turn_counter + 1 WHERE scene_key = ?`,
+                    [sceneKey],
+                    () => { done(); broadcastScene(io, db, sceneKey); }
                   );
                 } else {
+                  done();
                   broadcastScene(io, db, sceneKey);
                 }
               }
@@ -381,7 +432,7 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
 
           // ── Individual mode (existing behaviour) ──────────────────────────
           const combatants = JSON.parse(row.combatants || '[]');
-          if (combatants.length === 0) return;
+          if (combatants.length === 0) return done();
 
           const nextIndex = row.turn_index + 1;
           const wrapped = nextIndex >= combatants.length;
@@ -389,63 +440,86 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
 
           if (!wrapped) {
             db.run(
-              `UPDATE initiative_scene SET turn_index = ?, updated_at = CURRENT_TIMESTAMP WHERE scene_key = ?`,
+              `UPDATE initiative_scene SET turn_index = ?, begun = 1, updated_at = CURRENT_TIMESTAMP WHERE scene_key = ?`,
               [newTurnIndex, sceneKey],
-              (err) => { if (!err) broadcastScene(io, db, sceneKey); }
+              (err) => {
+                done();
+                if (err) return;
+                fire(sceneKey, momentsOfNext({ before: combatants, from: row.turn_index, to: newTurnIndex, wrapped: false }));
+                broadcastScene(io, db, sceneKey);
+              }
             );
             return;
           }
 
           // End of rotation
           if (row.system === 'shadowrun_6e') {
-            const decayed = combatants.map((c) => ({ ...c, score: c.score - 10 }));
+            const decayed = combatants.map((c) => lowered(c, 10));
             const survivors = decayed.filter((c) => c.score > 0);
             const startsRound = survivors.length === 0;
-            const nextCombatants = startsRound ? [] : survivors;
-            // Shadowrun's round ends when every pass is spent, not when a pass ends.
-            if (startsRound) newRound(combatants);
+            // Every pass spent, no one survives: the order empties for everyone to roll again.
+            const nextCombatants = survivors;
+            // Shadowrun's round ends when every pass is spent, not when a pass ends (8a9a: a pass's turns are turns). Then
+            // everyone rolls again, so the new round's start waits on BEGIN.
+            fire(sceneKey, momentsOfNext({ before: combatants, after: nextCombatants, from: row.turn_index, to: 0, wrapped: true, roundEnds: startsRound }), startsRound ? combatants : null);
 
             db.run(
-              `UPDATE initiative_scene SET combatants = ?, turn_index = 0, updated_at = CURRENT_TIMESTAMP WHERE scene_key = ?`,
-              [JSON.stringify(nextCombatants), sceneKey],
+              `UPDATE initiative_scene SET combatants = ?, turn_index = 0, begun = ?, updated_at = CURRENT_TIMESTAMP WHERE scene_key = ?`,
+              [JSON.stringify(nextCombatants), startsRound ? 0 : 1, sceneKey],
               (err) => {
-                if (err) return;
+                if (err) return done();
                 db.run(
-                  `UPDATE initiative_combat SET pass_counter = pass_counter + 1 WHERE id = ?`,
-                  [row.combat_id],
-                  () => broadcastScene(io, db, sceneKey, { newRound: startsRound })
+                  `UPDATE initiative_scene SET pass_counter = pass_counter + 1 WHERE scene_key = ?`,
+                  [sceneKey],
+                  () => { done(); broadcastScene(io, db, sceneKey, { newRound: startsRound }); }
                 );
               }
             );
           } else {
-            newRound(combatants);
+            fire(sceneKey, momentsOfNext({ before: combatants, from: row.turn_index, to: 0, wrapped: true }), combatants);
             db.run(
-              `UPDATE initiative_scene SET turn_index = 0, updated_at = CURRENT_TIMESTAMP WHERE scene_key = ?`,
+              `UPDATE initiative_scene SET turn_index = 0, begun = 1, updated_at = CURRENT_TIMESTAMP WHERE scene_key = ?`,
               [sceneKey],
               (err) => {
-                if (err) return;
+                if (err) return done();
                 db.run(
-                  `UPDATE initiative_combat SET turn_counter = turn_counter + 1 WHERE id = ?`,
-                  [row.combat_id],
-                  () => broadcastScene(io, db, sceneKey)
+                  `UPDATE initiative_scene SET turn_counter = turn_counter + 1 WHERE scene_key = ?`,
+                  [sceneKey],
+                  () => { done(); broadcastScene(io, db, sceneKey); }
                 );
               }
             );
           }
         }
-      );
+      ));
+    });
+
+    // ── Begin round 1 (8a9a) ──────────────────────────────────────────────────
+    // Once everyone has rolled: START OF ROUND, then the first one's START OF TURN; the tracker's NEXT from then on. Once a
+    // round: a scene already begun (by BEGIN or a NEXT) starts nothing.
+    socket.on('initiative:begin', ({ sceneKey } = {}) => {
+      if (!sceneKey) return;
+      getSceneState(db, sceneKey, (err, row) => {
+        if (err || !row) return;
+        db.run(`UPDATE initiative_scene SET begun = 1 WHERE scene_key = ? AND begun = 0`, [sceneKey], function (e) {
+          if (e || !this.changes) return;
+          const mode = row.mode || 'individual';
+          fire(sceneKey, momentsOfBegin({ mode, combatants: JSON.parse(row.combatants || '[]'), sides: sortSides(JSON.parse(row.sides || '[]')), index: row.turn_index }));
+          broadcastScene(io, db, sceneKey);
+        });
+      });
     });
 
     // ── Remove a combatant ────────────────────────────────────────────────────
     socket.on('initiative:remove', ({ sceneKey, combatantId }) => {
       if (!sceneKey) return;
 
-      db.get(
+      inTurn(sceneKey, (done) => db.get(
         `SELECT s.combatants, s.turn_index, c.mode FROM initiative_scene s
          JOIN initiative_combat c ON c.id = s.combat_id WHERE s.scene_key = ?`,
         [sceneKey],
         (err, row) => {
-          if (err || !row) return;
+          if (err || !row) return done();
 
           const list = JSON.parse(row.combatants || '[]');
           const removedIdx = list.findIndex((c) => c.id === combatantId);
@@ -462,12 +536,13 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
              WHERE scene_key = ?`,
             [JSON.stringify(filtered), newTurnIndex, sceneKey],
             (err) => {
+              done();
               if (err) return;
               broadcastScene(io, db, sceneKey);
             }
           );
         }
-      );
+      ));
     });
 
     // ── Reorder (drag) ────────────────────────────────────────────────────────
@@ -476,12 +551,12 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
     socket.on('initiative:reorder', ({ sceneKey, fromIndex, toIndex, sideId }) => {
       if (!sceneKey) return;
 
-      db.get(
+      inTurn(sceneKey, (done) => db.get(
         `SELECT s.combatants, s.turn_index, c.mode FROM initiative_scene s
          JOIN initiative_combat c ON c.id = s.combat_id WHERE s.scene_key = ?`,
         [sceneKey],
         (err, row) => {
-          if (err || !row) return;
+          if (err || !row) return done();
 
           const list = JSON.parse(row.combatants || '[]');
 
@@ -490,19 +565,20 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
             const sideMembers = list.filter((c) => c.sideId === sideId);
             const others = list.filter((c) => c.sideId !== sideId);
 
-            if (fromIndex < 0 || toIndex < 0 || fromIndex >= sideMembers.length || toIndex >= sideMembers.length) return;
+            if (fromIndex < 0 || toIndex < 0 || fromIndex >= sideMembers.length || toIndex >= sideMembers.length) return done();
             const [moved] = sideMembers.splice(fromIndex, 1);
             sideMembers.splice(toIndex, 0, moved);
 
-            const newList = [...others, ...sideMembers];
+            // The drag stands when later rolls are sorted in (initiativeOrder.js).
+            const newList = [...others, ...keepDrag(sideMembers, toIndex)];
             db.run(
               `UPDATE initiative_scene SET combatants = ?, updated_at = CURRENT_TIMESTAMP WHERE scene_key = ?`,
               [JSON.stringify(newList), sceneKey],
-              (err) => { if (!err) broadcastScene(io, db, sceneKey); }
+              (err) => { done(); if (!err) broadcastScene(io, db, sceneKey); }
             );
           } else {
             // Individual mode: global reorder
-            if (fromIndex < 0 || toIndex < 0 || fromIndex >= list.length || toIndex >= list.length) return;
+            if (fromIndex < 0 || toIndex < 0 || fromIndex >= list.length || toIndex >= list.length) return done();
 
             const [moved] = list.splice(fromIndex, 1);
             list.splice(toIndex, 0, moved);
@@ -518,12 +594,13 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
             db.run(
               `UPDATE initiative_scene SET combatants = ?, updated_at = CURRENT_TIMESTAMP
                WHERE scene_key = ?`,
-              [JSON.stringify(list), sceneKey],
-              (err) => { if (!err) broadcastScene(io, db, sceneKey); }
+              // The drag stands when later rolls are sorted in (initiativeOrder.js).
+              [JSON.stringify(keepDrag(list, toIndex)), sceneKey],
+              (err) => { done(); if (!err) broadcastScene(io, db, sceneKey); }
             );
           }
         }
-      );
+      ));
     });
 
     // ── End a whole combat, every scene it spans ──────────────────────────────
@@ -544,6 +621,8 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
           db.run(`DELETE FROM initiative_scene WHERE combat_id = ?`, [combatId], (delErr) => {
             if (delErr) return;
             rows.forEach((r) => io.emit('initiative:ended', { sceneKey: r.scene_key }));
+            // Its rolls asked and not yet rolled go with it (8a9a2).
+            dropAsks(db, rows.map((r) => r.scene_key)).then(() => io.emit('turnAsksChanged'), () => {});
             db.run(`DELETE FROM initiative_combat WHERE id = ?`, [combatId]);
           });
         }
@@ -563,6 +642,7 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
 
           db.run(`DELETE FROM initiative_scene WHERE scene_key = ?`, [sceneKey], () => {
             io.emit('initiative:ended', { sceneKey });
+            dropAsks(db, [sceneKey]).then(() => io.emit('turnAsksChanged'), () => {});
 
             db.get(
               `SELECT COUNT(*) as cnt FROM initiative_scene WHERE combat_id = ?`,
@@ -606,4 +686,4 @@ function logRoll(io, db, combatant, system) {
   );
 }
 
-module.exports = { registerInitiativeHandlers };
+module.exports = { registerInitiativeHandlers, sortSides, calcPcSideScore };

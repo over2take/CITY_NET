@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 
 import { MAX_BYTES, exampleFile, giftMoneyText, listFile, fileName, withImported, lineRange, partText, addedFeatureText } from '../choicesImport';
+import { improvementsText } from '../improvements';
 import { parseKitItems } from '../newCharacter';
 import { choiceLists, type ChoiceList } from '../choices';
 import type { Definition } from '../systemsApi';
@@ -106,6 +107,9 @@ describe('DOWNLOAD THIS LIST', () => {
     expect(text).toContain('\n[options]\nname, description, requires, die, gives, money\nSoldier, "Holds a line, a wall, ""anything"".", , , , \n"#1 Fan", "  Spaces at the ends  ", @int >= 13, , , \n');
     expect(text).toContain('\noption, feature, level, words, uses, refill\nSoldier, Second Wind, 1, "Breathe; then keep going.", @soldier_level + 1, Short rest\n');
     expect(text).toContain('\n# Soldier · Guard Stance also has modifiers, set in the builder\nSoldier, Guard Stance, 2, , , \n');
+    // A feature's resistances (8b3b), said beside it.
+    const guarded = { ...HEARTH, choices: (HEARTH.choices as { id: string; options: { features?: { id: string }[] }[] }[]).map((c) => (c.id !== 'classes' ? c : { ...c, options: c.options.map((o) => ({ ...o, features: (o.features ?? []).map((f) => (f.id === 'guard_stance' ? { ...f, resistances: [{ kind: 'resist', type: 'fire' }] } : f)) })) })) } as unknown as Definition;
+    expect(listFile(guarded, list(guarded, 'classes'))).toContain('\n# Soldier · Guard Stance also has modifiers, resistances, set in the builder\n');
     // A rest turned off is found by its id only.
     expect(text).toContain('\nSoldier, Stand Firm, 3, , 1, end_of_scene\n');
     expect(text).toContain('\n"#1 Fan", Pray, 1, , 2, Dawn prayer\n');
@@ -282,5 +286,53 @@ describe('what an option gives, in the files (7c4e)', () => {
     expect(partText(HEARTH, { part: 'money', from: '100', to: '3d6' })).toBe('STARTING MONEY 100 → 3d6');
     expect(partText(HEARTH, { part: 'die', from: 'd8', to: 'd10' })).toBe('HIT DIE d8 → d10');
     expect(partText(HEARTH, { part: 'roll', from: '1-3', to: '4' })).toBe('ROLL 1-3 → 4');
+  });
+});
+
+describe('a class\'s improvements in the files (8L2b)', () => {
+  const server = req('../../../../backend/systemBuilder/improvements.js');
+  const ASI = { id: 'score', label: 'Ability Score Improvement', increase: { points: 2 } };
+  const TALENT = { id: 'talent', label: 'Talent', choice: 'backgrounds' };
+  const placed = (def: Definition, at: Record<string, unknown>[]) => ({ ...def, levels: { improvements: [ASI, TALENT, { id: 'boost', label: 'Boost', increase: { points: 1 }, on: 'all', at: [5] }] },
+    choices: (def.choices as { id: string; options: object[] }[]).map((c) => (c.id === 'classes' ? { ...c, options: c.options.map((o, i) => ({ ...o, ...at[i] })) }
+      : c.id === 'backgrounds' ? { ...c, picked: 'both' } : c)) }) as unknown as Definition;
+  const IMPROVED = placed(HEARTH, [{ improvements: { score: [4, 8, 12], talent: { every: 2, from: 2 } } }, {}]);
+
+  it('an improvements column on a class list where LEVELS has one ON EACH CLASS, and the list comes back unchanged', () => {
+    expect(problems(IMPROVED)).toEqual([]);
+    const text = listFile(IMPROVED, list(IMPROVED, 'classes'));
+    expect(text).toContain('\nname, description, requires, die, gives, money, improvements\n');
+    expect(text).toContain(', "Ability Score Improvement: 4 8 12; Talent: every 2 from 2"\n');
+    const r = readChoicesFile(IMPROVED, 'classes', text);
+    expect([r.skipped, r.changes]).toEqual([[], 0]);
+    // Only what Hearth's own features keep: nothing about the column.
+    expect(r.notes.map((n: { message: string }) => n.message)).toEqual(['Soldier · Guard Stance keeps its modifiers, set in the builder']);
+    expect(r.list).toEqual(list(IMPROVED, 'classes'));
+    // Written as the server writes it.
+    const soldier = list(IMPROVED, 'classes').options[0];
+    expect(improvementsText(IMPROVED, soldier.improvements)).toBe(server.improvementsText(IMPROVED, soldier.improvements));
+    expect(improvementsText(IMPROVED, undefined)).toBe('');
+    // Not on a list without levels, nor in a system without one ON EACH CLASS.
+    expect(listFile(IMPROVED, list(IMPROVED, 'backgrounds'))).toContain('\nname, description, requires, gives, money\n');
+    expect(listFile(HEARTH, list(HEARTH, 'classes'))).toContain('\nname, description, requires, die, gives, money\n');
+    // Only ONE FOR ALL: no class places one.
+    const forAll = { ...HEARTH, levels: { improvements: [{ id: 'boost', label: 'Boost', increase: { points: 1 }, on: 'all', at: [5] }] } } as unknown as Definition;
+    expect(listFile(forAll, list(forAll, 'classes'))).toContain('\nname, description, requires, die, gives, money\n');
+  });
+
+  it('the example: its note and two cells, the first improvement at levels and every so many, read without a mistake', () => {
+    const example = exampleFile(IMPROVED, list(IMPROVED, 'classes'));
+    expect(example).toContain('# improvements is where it gives each improvement made on LEVELS, its levels or every so many from one: "Ability Score Improvement: 4 8 12 16 19".');
+    expect(example).toMatch(/\nVeteran, .*, Ability Score Improvement: 4 8 12 16 19\n/);
+    expect(example).toMatch(/\nScholar, .*, Ability Score Improvement: every 4 from 4\n/);
+    const r = readChoicesFile(IMPROVED, 'classes', example);
+    expect(r.skipped).toEqual([]);
+    expect(r.list.options.filter((o: { label: string }) => ['Veteran', 'Scholar'].includes(o.label)).map((o: { improvements?: object }) => o.improvements))
+      .toEqual([{ score: [4, 8, 12, 16, 19] }, { score: { every: 4, from: 4 } }]);
+    expect(exampleFile(HEARTH, list(HEARTH, 'classes'))).not.toContain('improvements');
+  });
+
+  it('a change said in the preview', () => {
+    expect(partText(IMPROVED, { part: 'improvements', from: 'Ability Score Improvement: 4 8', to: '' })).toBe('IMPROVEMENTS Ability Score Improvement: 4 8 → nothing');
   });
 });

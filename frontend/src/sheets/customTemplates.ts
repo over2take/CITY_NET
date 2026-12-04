@@ -38,9 +38,12 @@ export interface CustomRenderSheet {
 
 /** A system's own names for the app's building types and catalogues, and which it turned off. */
 export interface CustomBuildings {
-  types?: Record<string, { name?: string; on?: boolean }>;
+  /** A shop may buy ANYTHING (8a7b1b, backend systemBuilder/buildings.js buysOf); unset, what it sells. */
+  types?: Record<string, { name?: string; on?: boolean; buys?: 'anything' }>;
   /** A catalogue may name the currency it is priced in (sheets/currencies.ts catalogueCurrencyFor). */
   catalogues?: Record<string, { name?: string; on?: boolean; currency?: string }>;
+  /** The game's own kinds of shop (8a7b), where it makes some. */
+  shops?: { id: string; name: string; on: boolean; buys?: 'anything' }[];
 }
 
 export interface CustomRender {
@@ -78,6 +81,12 @@ export interface CustomRender {
   improve?: import('./improveShown').ImproveShown | null;
   /** Its items and slots (7e3b), null where it has none. */
   items?: import('./gearItems').ItemsShown | null;
+  /** Which of the GAME tab's switches it has anything for (8a6b). */
+  switches?: import('./tableSwitches').TableSwitches;
+  /** When health runs out (8c3), null without the rule. */
+  dying?: import('./dyingBox').DyingShown | null;
+  /** Luck (8c6), null without it. */
+  luck?: import('./luckPoints').LuckShown | null;
 }
 
 /** Fired on window when a custom template has been loaded, so the app can redraw. */
@@ -155,9 +164,12 @@ export const templateFromRender = (render: CustomRender): SheetTemplate => {
     ...(render.house_rules?.length ? { houseRules: render.house_rules } : {}),
     ...(render.choices?.length ? { choices: render.choices } : {}),
     ...(render.resting ? { resting: render.resting } : {}),
+    ...(render.dying ? { dying: render.dying } : {}),
+    ...(render.luck ? { luck: render.luck } : {}),
     ...(render.creation ? { creation: render.creation } : {}),
     ...(render.levels ? { levels: render.levels } : {}),
     ...(render.items ? { items: render.items } : {}),
+    ...(render.switches ? { switches: render.switches } : {}),
     // SPEND XP's price list (7f2c1), for the sheet's SPEND XP section.
     ...(render.spend ? { spend: render.spend } : {}),
     // IMPROVE BY USE (7f3b), for the marks beside its stats.

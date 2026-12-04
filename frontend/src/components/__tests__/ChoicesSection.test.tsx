@@ -171,6 +171,64 @@ describe('the CHOICES block', () => {
   });
 });
 
+describe('only when earned (8p)', () => {
+  // Classes, a Soldier's BONUS FEAT opening one Feat at level 1, and Feats picked either way, any number.
+  const EARN = {
+    format: 1, name: 'Earned', stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'int', label: 'Intellect' }] }],
+    choices: [
+      { id: 'classes', one: 'Class', many: 'Classes', levelled: true, again: true, options: [
+        { id: 'soldier', label: 'Soldier', features: [{ id: 'bonus_feat', label: 'Bonus Feat', at: 1, choice: 'feats' }] }, { id: 'warden', label: 'Warden' }] },
+      { id: 'feats', one: 'Feat', many: 'Feats', picks: 'any', picked: 'both', options: [{ id: 'fireproof', label: 'Fireproof' }, { id: 'tough', label: 'Tough' }] },
+    ],
+  };
+  const data = { _choices: { classes: [{ option: 'soldier', level: 1 }] } };
+  const shown = backend.choicesShown(EARN, data) as ChoiceListShown[];
+  const worked = { ...data, [WORKED_KEY]: backend.workedOf(EARN, data) };
+  const block = (more: Partial<React.ComponentProps<typeof ChoicesSection>> = {}) => {
+    const ask = vi.fn();
+    render(<ChoicesSection lists={shown} data={worked} onChoices={ask} levelsFixed creation="done" {...more} />);
+    return ask;
+  };
+  const list = (name: string) => within(screen.getByRole('region', { name }));
+
+  it('a character made: no PICK A on a list of its own, the list saying where the next comes from; a feature\'s opening still offered', async () => {
+    const ask = block();
+    expect(list('Classes').queryByText('PICK A CLASS')).toBeNull();
+    expect(list('Classes').getByTestId('earned-words').textContent).toBe('A NEW CLASS COMES WITH LEVEL UP');
+    expect(list('Feats').queryByText('PICK A FEAT')).toBeNull();
+    expect(list('Feats').getByTestId('earned-words').textContent).toBe('A FEAT COMES WHEN A FEATURE OPENS ONE, OR FROM YOUR GM');
+    // Under BONUS FEAT, earned: a Feat to pick there, asked of the server with where it came from.
+    await userEvent.click(within(screen.getByRole('group', { name: 'Soldier' })).getByRole('button', { name: 'FIREPROOF' }));
+    expect(ask).toHaveBeenCalledWith({ kind: 'pick', list: 'feats', option: 'fireproof', from: 'bonus_feat' });
+  });
+
+  it('offered as before: to the GM, while being made, in a system with no way up, and a list\'s first with no NEW CHARACTER', () => {
+    for (const more of [{ gm: true }, { creation: 'going' as const }, { levelsFixed: false }]) {
+      block(more);
+      expect(list('Classes').getByText('PICK A CLASS'), JSON.stringify(more)).toBeTruthy();
+      expect(screen.queryAllByTestId('earned-words'), JSON.stringify(more)).toHaveLength(0);
+      cleanup();
+    }
+    // No NEW CHARACTER: a Class held, so the next comes with LEVEL UP; no Feat of its own yet, so the first is theirs.
+    block({ creation: 'off' });
+    expect(list('Classes').getByTestId('earned-words')).toBeTruthy();
+    expect(list('Feats').getByText('PICK A FEAT')).toBeTruthy();
+  });
+
+  it('on the sheet: made, as NEW CHARACTER finished says; while making it, offered', () => {
+    const made = { ...template, choices: shown, levels: {}, creation: {} } as unknown as SheetTemplate;
+    render(<SheetRenderer template={made} data={{ ...worked, _creating: { done: true } } as never} onFieldChange={() => {}} onChoices={vi.fn()} />);
+    expect(screen.getAllByTestId('earned-words')).toHaveLength(2);
+    cleanup();
+    render(<SheetRenderer template={made} data={{ ...worked, _creating: { step: 1 } } as never} onFieldChange={() => {}} onChoices={vi.fn()} />);
+    expect(screen.queryAllByTestId('earned-words')).toHaveLength(0);
+    cleanup();
+    // No NEW CHARACTER in the system: 'off', the Class held still earned only.
+    render(<SheetRenderer template={{ ...made, creation: undefined } as SheetTemplate} data={worked as never} onFieldChange={() => {}} onChoices={vi.fn()} />);
+    expect(screen.getAllByTestId('earned-words')).toHaveLength(1);
+  });
+});
+
 describe('the GM (7a3b2)', () => {
   it('takes a pick away, asked first; KEEP keeps it', async () => {
     const onChoices = draw({ _choices: { classes: [{ option: 'soldier', level: 2 }] } }, { gm: true });
@@ -358,5 +416,44 @@ describe('ROLL FOR IT (7a5b2)', () => {
     cleanup();
     drawRolled('hand', null, { gm: true });
     expect(screen.getByRole('button', { name: 'ROLL FOR IT' })).toBeTruthy();
+  });
+});
+
+describe('an improvement\'s times on the sheet (8L3)', () => {
+  const { withImprovements } = req('../../../../backend/systemBuilder/improvements.js');
+  const IMPROVED = withImprovements({ ...HEARTH, levels: { improvements: [{ id: 'asi', label: 'Ability Score Improvement', increase: { points: 2 } }] },
+    choices: [{ ...HEARTH.choices[0], options: [{ ...HEARTH.choices[0].options[0], improvements: { asi: [2, 4, 6] } }] }] });
+  const shown = { ...template, choices: backend.choicesShown(IMPROVED) } as SheetTemplate;
+  it('each its own line with · LV, what it was spent on or that it waits, the next one named, as any feature', () => {
+    const data = { int: 10, _choices: { classes: [{ option: 'soldier', level: 4 }] }, _increases: { 'asi@soldier@2': { int: 2 } } };
+    render(<SheetRenderer template={shown} data={{ ...data, [WORKED_KEY]: backend.workedOf(IMPROVED, data) } as never} onFieldChange={() => {}} onChoices={vi.fn()} />);
+    expect(soldier().getAllByText('Ability Score Improvement')).toHaveLength(2);
+    expect(soldier().getByText('· LV 2')).toBeTruthy();
+    expect(soldier().getByText('· LV 4')).toBeTruthy();
+    expect(soldier().queryByText('· LV 6')).toBeNull();
+    // LV 2 spent; LV 4 waiting.
+    expect(soldier().getByText('SPENT · +2 INTELLECT')).toBeTruthy();
+    expect(soldier().getAllByText('2 POINTS TO SPEND')).toHaveLength(1);
+    expect(soldier().getByText('NEXT · LV 5: Veteran')).toBeTruthy();
+    cleanup();
+    // A feat taken in place of the points: nothing to spend there, the feat under it.
+    const FEATED = withImprovements({ ...HEARTH, levels: { improvements: [{ id: 'asi', label: 'Ability Score Improvement', increase: { points: 2, instead: 'feats' } }] },
+      choices: [{ ...HEARTH.choices[0], options: [{ ...HEARTH.choices[0].options[0], improvements: { asi: [2] } }] },
+        { id: 'feats', one: 'Feat', many: 'Feats', picked: 'features', options: [{ id: 'tough', label: 'Tough' }] }] });
+    const featData = { _choices: { classes: [{ option: 'soldier', level: 2 }], feats: [{ option: 'tough', from: 'asi@soldier@2' }] } };
+    render(<SheetRenderer template={{ ...template, choices: backend.choicesShown(FEATED) } as SheetTemplate} data={{ ...featData, [WORKED_KEY]: backend.workedOf(FEATED, featData) } as never} onFieldChange={() => {}} onChoices={vi.fn()} />);
+    expect(soldier().getByText('· LV 2')).toBeTruthy();
+    // A feat with nothing under it: one line, no card saying nothing is unlocked (8L3).
+    const tough = soldier().getByRole('group', { name: 'Tough' });
+    expect(tough.style.border).toBe('');
+    expect(within(tough).queryByText('Nothing unlocked yet.')).toBeNull();
+    // A class, with a level and features, keeps its card.
+    expect(screen.getByRole('group', { name: 'Soldier' }).style.border).not.toBe('');
+    expect(soldier().queryByText(/TO SPEND$/)).toBeNull();
+    expect(soldier().queryByText(/^SPENT/)).toBeNull();
+    cleanup();
+    render(<SheetRenderer template={shown} data={{ ...data, [WORKED_KEY]: backend.workedOf(IMPROVED, data) } as never} onFieldChange={() => {}} onChoices={vi.fn()} />);
+    // A feature that is no improvement has no · LV.
+    expect(soldier().getByText('Guard Stance').parentElement!.textContent).not.toContain('· LV');
   });
 });

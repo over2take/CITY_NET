@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useDeferredValue, useEffect, useState } from 'react';
 import { TerminalWindow } from './TerminalWindow';
 import {
-  buildingTypeById, shelvedIn, catalogueById, typeLabel, catalogueLabel, type ShopStock,
+  buildingTypeIn, onlyBuysIn, shelvedIn, boughtIn, catalogueById, typeLabel, catalogueLabel, itemTypeOfShelf, buysIn, ownShopIn, type ShopStock,
 } from '../data/buildingTypes';
 import {
   SETTLE_BALANCE, SETTLE_DEBT, refusalText, buybackValue,
@@ -15,6 +15,8 @@ import { placeUploaded, destinationOf } from '../sheets/shopPlacement';
 import { placeBook, asBookRow, type BookRow } from '../sheets/bookPlacement';
 import { columnsFor } from '../sheets/catalogueSchema';
 import { EmptyShopSteps } from './EmptyShopSteps';
+import { findWords, hasEvery } from '../sheets/findWords';
+import { pickColumnsOf, withPick, pickedIn, type Picks } from '../sheets/shelfPicks';
 import { CWN_CYBERWARE, type CwnCyberPreset } from '../sheets/cwnCyberwarePresets';
 import { CWN_WEAPONS, type CwnWeaponPreset } from '../sheets/cwnWeaponPresets';
 import { readStash } from '../sheets/cwnWeaponStash';
@@ -123,6 +125,9 @@ const cell: React.CSSProperties = {
 const credits = (n: number): string => (n === 0 ? 'N/A' : `${n.toLocaleString()}cr`);
 
 /** How long a checkout waits for the server before saying it got no answer. */
+/** How many of a shelf's rows are drawn at a time (8n3): every built-in shelf is shorter, a GM's long catalogue a page at a time. */
+export const SHELF_PAGE = 200;
+
 export const CHECKOUT_TIMEOUT_MS = 15_000;
 
 /** Credits with a sign, for the cart: a total can be nothing, or the shop paying you. */
@@ -255,6 +260,10 @@ const nextSort = (state: SortState, key: string, firstDir: SortDir): SortState =
 const sortArrow = (state: SortState, key: string): string =>
   state.key !== key || !state.dir ? '' : state.dir === 'asc' ? ' ▲' : ' ▼';
 
+/** How a column is sorted, as a screen reader says it on its head (8a7c1): ascending, descending, or none. */
+const ariaSort = (state: SortState, key: string): 'ascending' | 'descending' | 'none' =>
+  state.key !== key ? 'none' : state.dir === 'asc' ? 'ascending' : 'descending';
+
 /**
  * Sort a copy, or hand back the original order untouched.
  *
@@ -332,6 +341,13 @@ interface Shelf<T> {
   controls?: React.ReactNode;
 }
 
+/**
+ * A shelf of whatever kind (8a7c2): each holds rows of its own sort, read only through its own columns and matcher, so the
+ * shop can handle every shelf it carries together without knowing what is on them.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyShelf = Shelf<any>;
+
 export function ShopWindow({
   name, locationId, buildingType, system, buybackPct: pct, socket, userName, onClose,
   isAdmin = false, onOpenCatalogues, preview,
@@ -339,7 +355,8 @@ export function ShopWindow({
   /** Whether this game's shops sell from the CWN book. Nobody else's do. */
   const book = system === BOOK_SYSTEM;
   const [pos, setPos] = useState({ x: 140, y: 90 });
-  const [tab, setTab] = useState<Tab>('buy');
+  // A shop that sells nothing and buys anything opens on SELL (8a7b3a).
+  const [tab, setTab] = useState<Tab>(() => (onlyBuysIn(system, buildingType) ? 'sell' : 'buy'));
   const [filter, setFilter] = useState('');
   // A custom system's own words for the shop, money, the GM and characters; today's text otherwise.
   const word = useWords(system);
@@ -414,10 +431,14 @@ export function ShopWindow({
    * thing, so it shows everything either way rather than an empty shelf.
    */
   const [kinds, setKinds] = useState({ ranged: false, melee: false });
+  /** A type's shelf narrowed by its PICK ONE columns (8a7c3): a word per column, none for ALL. */
+  const [picks, setPicks] = useState<Picks>({});
 
-  const type = buildingTypeById(buildingType);
+  // The app's types, or one of the game's own shops (8a7b3a).
+  const type = buildingTypeIn(system, buildingType);
   // Without the catalogues this game turned off.
-  const catalogues = shelvedIn(buildingType, system);
+  // A shelf a type is named like only while lines are on it (8a7a2).
+  const catalogues = shelvedIn(buildingType, system, (c) => uploadedIn(c).length > 0);
   /** The tab somebody pressed, if they have pressed one. Not necessarily the open shelf. */
   const [picked, setPicked] = useState<ShopStock | null>(null);
 
@@ -492,7 +513,8 @@ export function ShopWindow({
   // A custom system's items installed (7e4c) stay on the sheet, never sold: the server refuses them too.
   const installed = sheet ? installedNames(customTemplate(system)?.items, itemsWorkedOn(sheet.data as Record<string, unknown>)) : new Set<string>();
   const owned = sheet ? ownedItems(sheet.data as Record<string, unknown>, system).filter((l) => !installed.has(l.label.trim().toLowerCase())) : [];
-  const sellable = sellableAt(owned, catalogues);
+  // What it buys back (8a7b1b): what it sells, or with BUYS ANYTHING every priced thing.
+  const sellable = sellableAt(owned, boughtIn(buildingType, system, catalogues));
   const sellQuery = sellFilter.trim().toLowerCase();
   /** The sell list as shown: narrowed by its filter. Totals still count the whole list. */
   const shownSellable = sellQuery ? sellable.filter((l) => l.label.toLowerCase().includes(sellQuery)) : sellable;
@@ -588,7 +610,10 @@ export function ShopWindow({
     setCartNews(false);
     setRefused(null);
   }, [locationId]);
-  /** Bought things still to be written onto the sheet, one per render so each sees the last. */
+  /**
+   * Bought things still to be written onto the sheet, one per render so each sees the last: only where the server didn't
+   * place them itself (8n6b; an older server that doesn't answer `placed`). It places them in the checkout now.
+   */
   const [placing, setPlacing] = useState<Array<() => void>>([]);
   const checkoutTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (checkoutTimer.current) clearTimeout(checkoutTimer.current); }, []);
@@ -654,6 +679,9 @@ export function ShopWindow({
       sells: groupSells(cartSells),
       settle,
       expectedNet,
+      // What is bought placed by the server, in the checkout (8n6a): in the game that took the money, nothing left to
+      // place once it answers (found by the two-games journey, 2026-11-23).
+      place: true,
     });
   };
 
@@ -666,12 +694,14 @@ export function ShopWindow({
   useEffect(() => {
     if (!socket) return;
     const onCheckout = (res: {
-      ok: boolean; reason?: RefusalReason | 'total_changed'; net?: number; buyTotal?: number;
+      ok: boolean; reason?: RefusalReason | 'total_changed' | 'no_room'; net?: number; buyTotal?: number;
       payout?: number; balance?: number; debt?: number; settled?: Settle; fromBody?: number;
       buys?: { catalogue: string; itemId: string; qty: number; price: number }[];
       /** In a custom system's currencies: the one a refusal is about, and each one's outcome. */
       currency?: string;
       currencies?: Record<string, { net: number; balance: number; debt: number; settled?: Settle }>;
+      /** The server placed what was bought (8n6a); and why not, where it wouldn't fit. */
+      placed?: boolean; message?: string;
     }) => {
       if (checkoutTimer.current) { clearTimeout(checkoutTimer.current); checkoutTimer.current = null; }
       setBusy(false);
@@ -685,6 +715,8 @@ export function ShopWindow({
           const said = cartRefusal(String(res.reason), { ...about, net });
           if (said) { setRefused(said); return; }
         }
+        // Something bought wouldn't fit on the sheet (8n6a): the server's reason, refused before anything was charged.
+        if (res.reason === 'no_room') { setRefused(`${res.message || 'There is no room on your sheet for that.'} Nothing was charged.`); return; }
         if (res.reason === 'total_changed') {
           setRepriced(Number(res.net) || 0);
           setRefused(`Prices changed while this sat in the cart — it now comes to ${money(Number(res.net) || 0)}. Check it, then CHECK OUT again.`);
@@ -694,8 +726,8 @@ export function ShopWindow({
         return;
       }
       const { buys, sells } = cartNow.current;
-      // Only now does any of it exist. Paid for, then owned.
-      setPlacing(buys.flatMap((l) => Array.from({ length: l.qty }, () => l.place)));
+      // Only now does any of it exist. Paid for, then owned: placed by the server already (8n6b), or here by an older one's.
+      if (res.placed !== true) setPlacing(buys.flatMap((l) => Array.from({ length: l.qty }, () => l.place)));
       // In a custom system's currencies, every line in its catalogue's and a total for each
       // currency the checkout touched, the main one first.
       const outcome = res.currencies;
@@ -1274,7 +1306,11 @@ export function ShopWindow({
    * read from the system's own sheet template.
    */
   const uploadedShelf = (id: ShopStock): Shelf<UploadedEntry> => {
-    const extra = columnsFor(system, id).columns.slice(2);
+    // A type's shelf (8a7a2): the type's own columns, by their names, then the words.
+    const itemType = itemTypeOfShelf(system, id);
+    const typeColumns = itemType ? itemType.columns.map((c) => c.id) : [];
+    const labelOf = (col: string) => itemType?.columns.find((c) => c.id === col)?.label ?? col.replace(/_/g, ' ').toUpperCase();
+    const extra = itemType ? [...typeColumns, 'description'] : columnsFor(system, id).columns.slice(2);
     const rows = uploadedIn(id);
     const ownedOf = (e: UploadedEntry) => owned.find((l) => l.key === `${id}/${e.id}`)?.qty ?? 0;
     const columns: Record<string, ShelfColumn<UploadedEntry>> = {
@@ -1287,7 +1323,7 @@ export function ShopWindow({
       // Sorted as numbers only when every filled cell is one - "3d6" is not.
       const numeric = cells.length > 0 && cells.every((v) => Number.isFinite(Number(v)));
       columns[col] = {
-        label: col.replace(/_/g, ' ').toUpperCase(),
+        label: labelOf(col).toUpperCase(),
         value: (e) => (numeric ? Number(e.fields[col]) || 0 : String(e.fields[col] ?? '')),
         render: (e) => String(e.fields[col] ?? '') || '—',
         numeric,
@@ -1310,11 +1346,11 @@ export function ShopWindow({
       buy: (e) => {
         if (!sheet) { setRefused('No character sheet loaded.'); return; }
         // Checked before the money moves: a full weapon rack is a reason not to sell.
-        const first = placeUploaded(system, id, e, sheet.data as Record<string, unknown>);
+        const first = placeUploaded(system, id, e, sheet.data as Record<string, unknown>, typeColumns);
         if (!first.ok) { setRefused(first.reason); return; }
         purchase(id, e.id, e.name, e.price, () => {
           const placed = placeUploaded(
-            system, id, e, (sheetNow.current?.data ?? {}) as Record<string, unknown>,
+            system, id, e, (sheetNow.current?.data ?? {}) as Record<string, unknown>, typeColumns,
           );
           if (placed.ok) applyPatch(placed.patch);
           else setRefused(`${placed.reason} It was paid for — ask your GM to add it by hand.`);
@@ -1328,7 +1364,7 @@ export function ShopWindow({
   // ------------------------------------------------------------------------
 
   /** Every CWN shelf, drawn from the book, by catalogue. */
-  const BOOK_SHELVES: Partial<Record<ShopStock, Shelf<any>>> = {
+  const BOOK_SHELVES: Partial<Record<ShopStock, AnyShelf>> = {
     cyberware: cyberShelf,
     weapons: weaponShelf,
     weapon_mods: modShelf('weapon_mods', CWN_WEAPON_MODS, 'Fix'),
@@ -1341,9 +1377,8 @@ export function ShopWindow({
     gear: gearShelf,
   };
 
-  const base: Shelf<any> | undefined = !shelfId
-    ? undefined
-    : book ? BOOK_SHELVES[shelfId] : uploadedShelf(shelfId);
+  /** A catalogue's shelf, as it is drawn: the book's on CWN, the uploads (and the game's own items) anywhere else. */
+  const baseOf = (id: ShopStock): AnyShelf | undefined => (book ? BOOK_SHELVES[id] : uploadedShelf(id));
 
   /**
    * The shelf, with whatever the GM uploaded added to it.
@@ -1365,31 +1400,78 @@ export function ShopWindow({
    * render happens before the balance has arrived. Every purchase then saw a zero balance
    * and refused. Filtering and sorting a few dozen rows is not worth that.
    */
-  const shelf: Shelf<any> | undefined = (() => {
+  // Any of the shop's shelves (8a7c2), so QUICK FIND can look along every one of them.
+  const shelfOf = (id: ShopStock): AnyShelf | undefined => {
+    const base = baseOf(id);
     // Outside CWN the shelf already IS the uploads; there is no book to add them to.
     if (!base || !book) return base;
     const extra = uploadedIn(base.id);
     if (!extra.length) return base;
 
     // As a row of this shelf (bookPlacement.ts asBookRow), so it is placed the CWN way.
-    const byId = new Map(base.rows.map((r: any) => [base.rowKey(r), r]));
+    const byId = new Map(base.rows.map((r: unknown) => [base.rowKey(r), r]));
     for (const e of extra) byId.set(e.id, asBookRow(e));
     return { ...base, rows: [...byId.values()] };
-  })();
+  };
+  const shelf: AnyShelf | undefined = shelfId ? shelfOf(shelfId) : undefined;
 
   /** The open shelf, filtered and sorted. Small lists, so done plainly on each render. */
+  // What the shelf is filtered by: a step behind what is typed (8n3), so a long shelf never holds up the box being typed in.
+  const shownFilter = useDeferredValue(filter);
+  // As every FIND box matches (findWords.ts, 8a7c2): every word typed, each by what the shelf searches or the shelf's name.
+  const words = findWords(shownFilter);
+  const shelfHas = (s: AnyShelf, row: unknown) => {
+    const named = catalogueLabel(s.id, system).toLowerCase();
+    return hasEvery(words, (w) => named.includes(w) || s.matches(row, w));
+  };
+  // A type's quick filters (8a7c3): each of its PICK ONE columns as buttons, ALL first.
+  const pickColumns = shelf ? pickColumnsOf(itemTypeOfShelf(system, shelf.id)) : [];
   const rows: any[] = (() => {
     if (!shelf) return [];
-    const q = filter.trim().toLowerCase();
     let list = shelf.rows;
+    if (pickColumns.length) list = list.filter((e: UploadedEntry) => pickedIn(e.fields, picks));
     // The weapon shelf's own narrowing. Both on, or both off, means no opinion.
     if (shelf.id === 'weapons' && kinds.ranged !== kinds.melee) {
       list = list.filter((w: CwnWeaponPreset) =>
         (kinds.ranged ? w.skill === 'shoot' : w.skill !== 'shoot'));
     }
-    if (q) list = list.filter((row) => shelf.matches(row, q));
+    if (words.length) list = list.filter((row) => shelfHas(shelf, row));
     return applySort(list, sort, shelf.columns);
   })();
+
+  /**
+   * QUICK FIND (8a7c2; approved mockup docs/mockups/item-types-in-shops.html, section 3, answered 3 A): typed into, in a
+   * shop with more than one shelf, every shelf is looked along, each tab saying how many it holds, and the list is every
+   * match with its shelf. Cleared, or a tab picked, the open shelf is back as it was. One shelf, its own table narrows.
+   */
+  const finding = catalogues.length > 1 && words.length > 0;
+  const found: { shelf: AnyShelf; row: unknown }[] = finding
+    ? catalogues.flatMap((id) => { const s = shelfOf(id); return s ? s.rows.filter((row) => shelfHas(s, row)).map((row) => ({ shelf: s, row })) : []; })
+    : [];
+  const foundIn = (id: ShopStock) => found.filter((f) => f.shelf.id === id).length;
+  /** What a found line costs, as its shelf draws its price. */
+  const priceCell = (s: AnyShelf, row: unknown): React.ReactNode => {
+    const col = s.columns.price ?? s.columns.cost ?? Object.values(s.columns).find((c) => c.label === 'PRICE');
+    return col ? (col.render ? col.render(row) : col.value(row)) : '';
+  };
+  /** The rest of a found line, said in full: each column but its name, price and how many you own, with its value. */
+  const lineSaid = (s: AnyShelf, row: unknown): string => Object.entries(s.columns)
+    .filter(([k, c]) => !['name', 'price', 'cost', 'owned'].includes(k) && c.label !== 'PRICE')
+    .map(([, c]) => { const v = c.value(row); return v === '' || v === null || v === undefined ? '' : `${c.label} ${v}`; })
+    .filter(Boolean).join(' · ');
+
+  /**
+   * A long shelf drawn a page at a time (8n3; the shop stress test found a 1000-line shelf took 400 ms to sort and up to
+   * 360 ms a key to filter in Chromium): the first SHELF_PAGE rows, SHELF_PAGE more on scrolling near the end or SHOW MORE.
+   * Every row is still there to scroll to or filter for. Back to the first page on another shelf, filter or sort.
+   */
+  const [shownCount, setShownCount] = useState(SHELF_PAGE);
+  const firstPage = () => setShownCount(SHELF_PAGE);
+  const showMore = () => setShownCount((n) => n + SHELF_PAGE);
+  const nearEnd = (e: React.UIEvent<HTMLDivElement>) => {
+    const box = e.currentTarget;
+    if (shownCount < rows.length && box.scrollTop + box.clientHeight >= box.scrollHeight - 120) showMore();
+  };
 
   /**
    * Switching shelves clears the sort and the filter.
@@ -1402,6 +1484,8 @@ export function ShopWindow({
     setPicked(id);
     setSort({ key: '', dir: null });
     setFilter('');
+    setPicks({});
+    firstPage();
     setRefused(null);
   };
 
@@ -1646,11 +1730,13 @@ export function ShopWindow({
       }}
       panelMode="list"
       width={980}
+      // A steady height (8a7c2; the user, 2026-11-23: "we might want to make the shop.exe window taller"), whatever the shelf holds.
+      panelHeight="min(78vh, 760px)"
       label={`${name || word('shop', 'singular', 'Shop')} ${shopWord}`}
       header={(
         <span style={{ color: 'var(--cyan)' }}>
           {type ? typeLabel(type.id, system).toUpperCase() : 'UNKNOWN'} ·{' '}
-          {rows.length} LINE{rows.length === 1 ? '' : 'S'}
+          {finding ? `${found.length} FOUND` : `${rows.length} LINE${rows.length === 1 ? '' : 'S'}`}
           {/* The book page, so a price can be checked without hunting for the table. */}
           {book && shelf && catalogueById(shelf.id) && ` · CWN P${catalogueById(shelf.id)!.page}`}
           {/* What you can spend, where you are about to spend it. A shop that charges an
@@ -1696,11 +1782,11 @@ export function ShopWindow({
                     key={id}
                     type="button"
                     role="tab"
-                    className={`utility-btn ${shelfId === id ? 'active' : ''}`}
-                    aria-selected={shelfId === id}
+                    className={`utility-btn ${shelfId === id && !finding ? 'active' : ''}`}
+                    aria-selected={shelfId === id && !finding}
                     onClick={() => openShelf(id)}
                     style={{ ...mono(10), padding: '2px 10px', letterSpacing: 1, flex: 1 }}
-                  >{catalogueLabel(id, system).toUpperCase()}</button>
+                  >{catalogueLabel(id, system).toUpperCase()}{finding ? ` · ${foundIn(id)}` : ''}</button>
                 ))}
               </div>
             )}
@@ -1726,33 +1812,59 @@ export function ShopWindow({
             >
               {!sheet
                 ? `NO ${CHARACTER} SHEET LOADED — NOTHING TO BUY ONTO`
-                : shelf?.notice ?? ''}
+                : finding ? '' : shelf?.notice ?? ''}
             </div>
 
             {!shelf ? (
-              <div style={{ ...mono(10), color: 'var(--grid-section)', padding: '10px 0', letterSpacing: 0, lineHeight: 1.6 }}>
-                NO CATALOGUE FOR THIS {SHOP} YET.
-                {/* Named, so the answer to "why is this empty" is on the screen. */}
-                {type?.sells.length
-                  ? ` The book has ${type.sells.map((s) => catalogueLabel(s, system)).join(' and ')} for this
+              <div data-testid="shop-sells-nothing" style={{ ...mono(10), color: buysIn(system, buildingType) === 'anything' ? 'var(--green)' : 'var(--grid-section)', padding: '10px 0', letterSpacing: 0, lineHeight: 1.6 }}>
+                {/* One that buys anything says so (8a7b3a); one of the game's own selling nothing yet, why. */}
+                {buysIn(system, buildingType) === 'anything'
+                  ? `THIS ${SHOP} ONLY BUYS: it sells nothing, and takes anything with a price. Open SELL.`
+                  : <>NO CATALOGUE FOR THIS {SHOP} YET.
+                    {/* Named, so the answer to "why is this empty" is on the screen. */}
+                    {type?.sells.length
+                      ? ` The book has ${type.sells.map((s) => catalogueLabel(s, system)).join(' and ')} for this
                       storefront, but nothing here can put it on a shelf yet.`
-                  : ' This building type does not trade.'}
+                      : ownShopIn(system, buildingType) ? ' No item type is sold here yet.' : ' This building type does not trade.'}</>}
               </div>
             ) : (
               <>
                 <input
                   value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  placeholder={shelf.filterHint}
-                  aria-label="Filter stock"
+                  onChange={(e) => { setFilter(e.target.value); firstPage(); }}
+                  placeholder={catalogues.length > 1 ? 'Quick find in every shelf: a name, a type, anything on the line' : shelf.filterHint}
+                  aria-label="Find in this shop"
                   style={{
                     background: 'var(--black)', border: '1px solid var(--dark-green)',
                     color: 'var(--green)', fontFamily: 'monospace', fontSize: 11,
                     padding: '3px 5px', width: '100%', boxSizing: 'border-box', marginBottom: 6,
                   }}
                 />
-                {shelf.controls}
-                {shelf.note && (
+                {!finding && shelf.controls}
+                {/* A type's PICK ONE columns as buttons (8a7c3), ALL first; out of the way while QUICK FIND lists every shelf. */}
+                {!finding && pickColumns.length > 0 && (
+                  <div data-testid="shop-picks" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', marginBottom: 6 }}>
+                    {pickColumns.map((c) => (
+                      <div key={c.id} role="group" aria-label={c.label} style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+                        <span style={{ ...mono(9), color: 'var(--grid-section)', letterSpacing: 1, marginRight: 2 }}>{c.label}</span>
+                        {['', ...c.options].map((w) => {
+                          const on = (picks[c.id] ?? '') === w;
+                          return (
+                            <button
+                              key={w || ' all'}
+                              type="button"
+                              className={`utility-btn ${on ? 'active' : ''}`}
+                              aria-pressed={on}
+                              onClick={() => { setPicks((p) => withPick(p, c.id, w)); firstPage(); }}
+                              style={{ ...mono(11), padding: '2px 8px', letterSpacing: 1 }}
+                            >{w || 'ALL'}</button>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {!finding && shelf.note && (
                   <div style={{ ...mono(9), color: 'var(--grid-section)', marginBottom: 6, letterSpacing: 0, lineHeight: 1.5 }}>
                     {shelf.note}
                   </div>
@@ -1763,28 +1875,82 @@ export function ShopWindow({
                   </div>
                 )}
 
-                <div className="cyber-scroll" style={{ flex: rows.length === 0 ? '0 0 auto' : 1, minHeight: 0, overflowY: 'auto' }}>
+                {finding ? (
+                  <div className="cyber-scroll" data-testid="shop-found" style={{ flex: found.length === 0 ? '0 0 auto' : 1, minHeight: 0, overflowY: 'auto' }}>
+                    <table style={{ ...mono(10), width: '100%', borderCollapse: 'collapse', letterSpacing: 0 }} aria-label="Found in this shop">
+                      <thead>
+                        <tr style={{ color: 'var(--grid-section)' }}>
+                          {['NAME', 'TYPE', 'PRICE', 'THE LINE'].map((h) => <th key={h} style={{ ...cell, whiteSpace: 'nowrap', textAlign: h === 'PRICE' ? 'right' : 'left' }}>{h}</th>)}
+                          <th style={{ ...cell, textAlign: 'right' }}>&nbsp;</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {found.slice(0, shownCount).map(({ shelf: s, row }) => {
+                          const key = s.rowKey(row);
+                          const inCart = cartBuys.find((l) => l.key === cartKey(s.id, key))?.qty ?? 0;
+                          const canBuy = s.buyable ? s.buyable(row) : true;
+                          const label = String(s.columns.name.value(row));
+                          return (
+                            <tr key={`${s.id}/${key}`}>
+                              <td style={{ ...cell, whiteSpace: 'nowrap' }}>{label}</td>
+                              <td style={{ ...cell, whiteSpace: 'nowrap' }}>
+                                <span style={{ border: '1px solid currentColor', padding: '0 4px', fontSize: 9, color: 'var(--cyan)' }}>{catalogueLabel(s.id, system).toUpperCase()}</span>
+                              </td>
+                              <td style={{ ...cell, textAlign: 'right', whiteSpace: 'nowrap' }}>{priceCell(s, row)}</td>
+                              <td style={{ ...cell, color: 'var(--grid-section)' }}>{lineSaid(s, row)}</td>
+                              <td style={{ ...cell, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                {canBuy ? (
+                                  <button type="button" className="utility-btn" disabled={!sheet} aria-label={`Add ${label} to the cart`}
+                                    title={sheet ? s.notice : `No ${characterWord} sheet loaded`} onClick={() => s.buy(row)}
+                                    style={{ padding: '1px 6px', fontSize: 9 }}>+ CART{inCart ? ` ×${inCart}` : ''}</button>
+                                ) : <span style={{ color: 'var(--grid-section)' }}>—</span>}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                    {shownCount < found.length && (
+                      <div style={{ ...mono(9), color: 'var(--grid-section)', padding: '6px 0', letterSpacing: 0, display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
+                        <span role="status">SHOWING {shownCount} OF {found.length} · TYPE MORE TO NARROW</span>
+                        <button type="button" className="utility-btn" onClick={showMore} style={{ padding: '1px 6px', fontSize: 9 }}>SHOW {Math.min(SHELF_PAGE, found.length - shownCount)} MORE</button>
+                      </div>
+                    )}
+                    {found.length === 0 && (
+                      <div data-testid="shelf-empty" style={{ ...mono(11), color: 'var(--green)', padding: '10px 0', letterSpacing: 0 }}>NOTHING MATCHES THAT, ON ANY SHELF</div>
+                    )}
+                  </div>
+                ) : (<>
+                <div className="cyber-scroll" onScroll={nearEnd} style={{ flex: rows.length === 0 ? '0 0 auto' : 1, minHeight: 0, overflowY: 'auto' }}>
                   <table style={{ ...mono(10), width: '100%', borderCollapse: 'collapse', letterSpacing: 0 }}>
                     <thead>
                       <tr style={{ color: 'var(--grid-section)' }}>
                         {Object.entries(shelf.columns).map(([key, col]) => (
                           <th
                             key={key}
-                            onClick={() => setSort((st) => nextSort(st, key, col.first))}
-                            aria-label={`Sort by ${col.label}`}
-                            title="Click to sort — again to reverse, again for the book's own order"
+                            aria-sort={ariaSort(sort, key)}
                             style={{
-                              ...cell, cursor: 'pointer', whiteSpace: 'nowrap',
+                              ...cell, whiteSpace: 'nowrap',
                               textAlign: col.align ?? 'left',
                               color: sort.key === key && sort.dir ? 'var(--cyan)' : undefined,
                             }}
-                          >{col.label}{sortArrow(sort, key)}</th>
+                          >
+                            {/* A button (8a7c1; the mockup's "column heads all work"), so a head is reached by Tab and pressed by Enter or Space. */}
+                            <button
+                              type="button"
+                              className="shop-sort-head"
+                              onClick={() => { setSort((st) => nextSort(st, key, col.first)); firstPage(); }}
+                              aria-label={`Sort by ${col.label}`}
+                              title="Click to sort — again to reverse, again for the book's own order"
+                              style={{ background: 'none', border: 0, padding: 0, margin: 0, font: 'inherit', letterSpacing: 'inherit', color: 'inherit', cursor: 'pointer', textAlign: 'inherit', whiteSpace: 'nowrap' }}
+                            >{col.label}{sortArrow(sort, key)}</button>
+                          </th>
                         ))}
                         <th style={{ ...cell, textAlign: 'right' }}>&nbsp;</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.map((row) => {
+                      {rows.slice(0, shownCount).map((row) => {
                         const key = shelf.rowKey(row);
                         const inCart = cartBuys.find((l) => l.key === cartKey(shelf.id, key))?.qty ?? 0;
                         const canBuy = shelf.buyable ? shelf.buyable(row) : true;
@@ -1833,6 +1999,13 @@ export function ShopWindow({
                       })}
                     </tbody>
                   </table>
+                  {/* Where the page ends (8n3): how many are drawn, and a button for the rest. */}
+                  {shownCount < rows.length && (
+                    <div style={{ ...mono(9), color: 'var(--grid-section)', padding: '6px 0', letterSpacing: 0, display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
+                      <span role="status">SHOWING {shownCount} OF {rows.length} · SCROLL OR FILTER FOR THE REST</span>
+                      <button type="button" className="utility-btn" onClick={showMore} style={{ padding: '1px 6px', fontSize: 9 }}>SHOW {Math.min(SHELF_PAGE, rows.length - shownCount)} MORE</button>
+                    </div>
+                  )}
                 </div>
                 {rows.length === 0 && (
                   <div data-testid="shelf-empty" style={{ ...mono(11), color: 'var(--green)', padding: '10px 0', letterSpacing: 0 }}>
@@ -1843,6 +2016,7 @@ export function ShopWindow({
                       : 'NOTHING MATCHES THAT'}
                   </div>
                 )}
+                </>)}
                 {isAdmin && (
                   <EmptyShopSteps
                     buildingType={buildingType}

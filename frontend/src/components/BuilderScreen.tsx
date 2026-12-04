@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { systemsApi, type Definition, type SystemCopies, type BuilderView } from '../sheets/systemsApi';
 import { lockControls, suggestedName, LOCKED_MESSAGE } from '../sheets/examples';
 import {
   createAutosave, saveStatus, exitWarning, leaveNeedsAsking, publishBlocked, publishedMessage,
-  BUILDER_PAGES, type Autosave, type BuilderPage,
+  BUILDER_PAGES, type Autosave, type BuilderPage, type SaveState,
 } from '../sheets/builderSession';
 import { SYSTEMS_CHANGED_EVENT } from '../sheets/systemsLibrary';
+import { ITEMS_ADDED_EVENT, withAddedItems, type ItemsAdded } from '../sheets/catalogueItems';
 import { MySystemsPage } from './MySystemsPage';
 import { SetupPage } from './SetupPage';
 import { WordsPage } from './WordsPage';
@@ -16,18 +17,20 @@ const GraphView = React.lazy(() => import('./GraphView').then((m) => ({ default:
 import { SheetPage } from './SheetPage';
 import { NpcsPage } from './NpcsPage';
 import { ConditionsPage } from './ConditionsPage';
+import { DamageTypesPage } from './DamageTypesPage';
+import { RuleLibraryPage } from './RuleLibraryPage';
 import { RestsPage } from './RestsPage';
 import { NewCharacterPage } from './NewCharacterPage';
 import { LevelsPage } from './LevelsPage';
 import { HouseRulesPage } from './HouseRulesPage';
 import { ChoicesPage } from './ChoicesPage';
 import { ItemsPage } from './ItemsPage';
-import { CONDITION_ICONS } from '../sheets/conditionIcons';
+import { CONDITION_ICONS, DAMAGE_ICONS } from '../sheets/conditionIcons';
 import { TryItPage } from './TryItPage';
 import { PublishPreviewPage } from './PublishPreviewPage';
 import { HelpPage } from './HelpPage';
 import { BuilderTour } from './BuilderTour';
-import { setBuilderOpen } from './windowFocus';
+import { setBuilderOpen, InBuilderContext } from './windowFocus';
 import { TOUR, type TourPlace } from '../sheets/builderHelp';
 import type { PublishPreview } from '../sheets/versionPreview';
 
@@ -151,6 +154,8 @@ const Icons: Record<BuilderPage | 'builder' | 'systems' | 'help' | 'save' | 'pub
   levels: icon('M3 17l6-6 4 4 8-8', 'M15 7h6v6'),
   npcs: icon('M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2', 'M9 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8z', 'M23 21v-2a4 4 0 0 0-3-3.87', 'M16 3.13a4 4 0 0 1 0 7.75'),
   conditions: icon(...CONDITION_ICONS.skull),
+  damage: icon(...DAMAGE_ICONS.impact),
+  rule_library: icon('M4 19.5A2.5 2.5 0 0 1 6.5 17H20', 'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z', 'M9 7h7', 'M9 11h5'),
   rests: icon('M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z'),
   house_rules: icon('M9 11l3 3L22 4', 'M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11'),
   try: icon('M5 3l14 9-14 9z'),
@@ -215,8 +220,10 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
   const [exitError, setExitError] = useState<{ error: string; then: () => void } | null>(null);
   const [busy, setBusy] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
-  const [, redraw] = useReducer((n: number) => n + 1, 0);
   const autosave = useRef<Autosave<Definition> | null>(null);
+  // What the page shows of the autosave, its state and problems, copied from it at each change it tells of: the page draws
+  // from this, never from the ref (react-hooks/refs). None until the system's draft is loaded and autosave made.
+  const [saving, setSaving] = useState<{ state: SaveState; problems: Autosave<Definition>['problems'] } | null>(null);
   /** The draft as the pages edit it; the server's copy catches up as autosave saves it. */
   const [definition, setDefinition] = useState<Definition | null>(null);
   /** What PUBLISH would change, while its page is open, and the page to go back to. */
@@ -237,30 +244,37 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
   useLayoutEffect(() => { setBuilderOpen(true); return () => setBuilderOpen(false); }, []);
   const tourRoot = useCallback(() => rootRef.current, []);
 
-  const load = useCallback(async () => {
-    if (!systemId) return null;
+  /** The system read again (after PUBLISH): what the server has now, or why not. */
+  const load = async () => {
+    if (!systemId) return;
     const r = await api.get(systemId);
-    if (!r.ok) { setLoadError(r.error); return null; }
+    if (!r.ok) { setLoadError(r.error); return; }
     setSystem(r.value);
-    return r.value;
-  }, [api, systemId]);
+  };
 
+  // The system's draft, and its autosave once it has come. Set in the answer's callback, never in the effect itself.
   useEffect(() => {
+    if (!systemId) return undefined;
     let live = true;
-    load().then((sys) => {
-      if (!live || !sys || !systemId) return;
-      autosave.current = createAutosave<Definition>({
+    api.get(systemId).then((r) => {
+      if (!live) return;
+      if (!r.ok) { setLoadError(r.error); return; }
+      const sys = r.value;
+      setSystem(sys);
+      const made: Autosave<Definition> = createAutosave<Definition>({
         save: async (definition) => {
-          const r = await api.saveDraft(systemId, definition);
-          return r.ok ? { ok: true, problems: r.value.problems } : { ok: false, error: r.error };
+          const saved = await api.saveDraft(systemId, definition);
+          return saved.ok ? { ok: true, problems: saved.value.problems } : { ok: false, error: saved.error };
         },
-        onChange: redraw,
+        onChange: () => setSaving({ state: made.state, problems: made.problems }),
         initialProblems: sys.problems,
       });
+      autosave.current = made;
+      setSaving({ state: made.state, problems: made.problems });
       setDefinition(sys.draft);
     });
     return () => { live = false; autosave.current?.dispose(); };
-  }, [api, load, systemId]);
+  }, [api, systemId]);
 
   // The tour, the first time: only once the server says it hasn't been seen, never on a doubt.
   useEffect(() => {
@@ -293,6 +307,26 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
     return () => { live = false; };
   }, [api, looking, example]);
 
+  // A catalogue's new lines made items in this system's draft (8a7a4a): taken into the draft as edited here, so the next
+  // autosave keeps them rather than saving over them. Only items it hasn't already, by id; nothing else it has changes.
+  const draftNow = useRef<Definition | null>(null);
+  useEffect(() => { draftNow.current = definition; }, [definition]);
+  useEffect(() => {
+    if (!systemId) return undefined;
+    const takeIn = (e: Event) => {
+      const said = (e as CustomEvent<ItemsAdded>).detail;
+      const now = draftNow.current;
+      if (!said || said.systemId !== systemId || !now) return;
+      const next = withAddedItems(now, said.items);
+      if (next === now) return;
+      draftNow.current = next;
+      setDefinition(next);
+      autosave.current?.edit(next);
+    };
+    window.addEventListener(ITEMS_ADDED_EVENT, takeIn);
+    return () => window.removeEventListener(ITEMS_ADDED_EVENT, takeIn);
+  }, [systemId]);
+
   /** A page changed the system: shown at once, saved once editing pauses (builderSession). */
   const edit = (next: Definition) => {
     // Nothing on a locked page can call this, but an example never changes whatever does.
@@ -322,8 +356,8 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
     return () => window.removeEventListener('beforeunload', ask);
   }, []);
 
-  const state = autosave.current?.state ?? null;
-  const problems = autosave.current?.problems ?? system?.problems ?? [];
+  const state = saving?.state ?? null;
+  const problems = saving?.problems ?? system?.problems ?? [];
   const name = definition?.name || system?.name || '';
 
   /** Save, then leave; if saving fails, say so and let the GM choose. */
@@ -374,7 +408,7 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
     }
     setPreview(null);
     setPage(back);
-    setStatus({ text: publishedMessage(r.value.version, running === systemId) });
+    setStatus({ text: publishedMessage(r.value.version, running === systemId, r.value.dropped ?? 0) });
     await load();
     window.dispatchEvent(new Event(SYSTEMS_CHANGED_EVENT));
   };
@@ -387,6 +421,8 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
   const graphOn = ready && page === 'rules' && rulesView === 'graph';
 
   return (
+    // The windows it opens itself (TRY IT's tray, LEVEL_UP.EXE) are shown while the map's are hidden (8t2b).
+    <InBuilderContext.Provider value>
     <div
       ref={rootRef}
       role="main"
@@ -450,8 +486,8 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
         </div>
         <div style={{ padding: '10px 0', display: 'flex', flexDirection: 'column', gap: 4, borderTop: '1px solid var(--dark-green)', flexShrink: 0 }}>
           <RailButton icon={Icons.help} label="HELP" title={HELP_PAGE.what} active={page === 'help'} onClick={() => { setPage('help'); setStatus(null); }} />
-          <RailButton icon={Icons.save} label="SAVE" disabled={!autosave.current || busy} onClick={save} place="publish" lit={lit === 'publish'} />
-          <RailButton icon={Icons.publish} label="PUBLISH" active={page === 'publish'} disabled={!autosave.current || busy} onClick={publish} place="publish" lit={lit === 'publish'}
+          <RailButton icon={Icons.save} label="SAVE" disabled={!saving || busy} onClick={save} place="publish" lit={lit === 'publish'} />
+          <RailButton icon={Icons.publish} label="PUBLISH" active={page === 'publish'} disabled={!saving || busy} onClick={publish} place="publish" lit={lit === 'publish'}
             title={publishBlocked(problems) ?? 'Make this the version the game runs'} />
         </div>
       </nav>
@@ -562,7 +598,7 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
               <SetupPage api={api} systemId={systemId ?? ''} definition={definition!} edit={edit} say={(text, bad) => setStatus({ text, bad })} />
             )}
             {ready && page === 'words' && <WordsPage definition={definition!} edit={edit} />}
-            {ready && page === 'features' && <FeaturesPage definition={definition!} edit={edit} api={api} />}
+            {ready && page === 'features' && <FeaturesPage definition={definition!} edit={edit} api={api} systemId={systemId} onGoTo={(p) => { setPage(p); setStatus(null); }} />}
             {ready && page === 'rules' && !graphOn && <StatsRulesPage definition={definition!} edit={edit} api={api} onEditInGraph={(node) => pickRulesView('graph', node)} onHelp={(topic) => { setHelpTopic(topic); setPage('help'); setStatus(null); }} />}
             {graphOn && (
               <React.Suspense fallback={<p style={{ opacity: 0.7, padding: 24 }}>LOADING THE MAP…</p>}>
@@ -570,12 +606,14 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
               </React.Suspense>
             )}
             {ready && page === 'choices' && <ChoicesPage definition={definition!} edit={edit} api={api} startList={choicesStart} />}
-            {ready && page === 'items' && <ItemsPage definition={definition!} edit={edit} api={looking ? undefined : api} />}
+            {ready && page === 'items' && <ItemsPage definition={definition!} edit={edit} api={looking ? undefined : api} place={`items:${systemId ?? 'example'}`} />}
             {ready && page === 'new_character' && <NewCharacterPage definition={definition!} edit={edit} api={api} onGoTo={(p, list) => { setChoicesStart(list); setPage(p); setStatus(null); }} />}
             {ready && page === 'levels' && <LevelsPage definition={definition!} edit={edit} api={api} onGoTo={(p) => { setPage(p); setStatus(null); }} />}
             {ready && page === 'sheet' && <SheetPage definition={definition!} edit={edit} api={api} />}
             {ready && page === 'npcs' && <NpcsPage definition={definition!} edit={edit} api={api} />}
             {ready && page === 'conditions' && <ConditionsPage definition={definition!} edit={edit} api={looking ? undefined : api} />}
+            {ready && page === 'damage' && <DamageTypesPage definition={definition!} edit={edit} api={looking ? undefined : api} published={system?.published ?? null} />}
+            {ready && page === 'rule_library' && <RuleLibraryPage definition={definition!} edit={edit} api={api} />}
             {ready && page === 'rests' && <RestsPage definition={definition!} edit={edit} api={api} />}
             {ready && page === 'house_rules' && <HouseRulesPage definition={definition!} edit={edit} onGoTo={(p) => { setPage(p); setStatus(null); }} />}
             {ready && page === 'try' && <TryItPage definition={definition!} edit={looking ? undefined : edit} api={api} />}
@@ -623,5 +661,6 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
         );
       })()}
     </div>
+    </InBuilderContext.Provider>
   );
 }

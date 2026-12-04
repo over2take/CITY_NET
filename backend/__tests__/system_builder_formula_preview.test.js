@@ -35,6 +35,22 @@ const DEF = {
   ],
 };
 
+describe('what a box reads of the gear (8a5c)', () => {
+  it('@capacity worked out for the sample, @carried 0, a worn sum 0; each a name it knows, said in words', () => {
+    const geared = { ...DEF, items: {
+      types: [{ id: 'armor', label: 'ARMOR', one: 'Armor', columns: [{ id: 'weight', label: 'WEIGHT', kind: 'number' }] }],
+      encumbrance: { column: 'weight', capacity: '@str * 10 + @con_mod' },
+    } };
+    const read = previewFormula(geared, '@capacity - @carried + @armor_weight', 'formula');
+    expect(read).toMatchObject({ ok: true, value: 162 });
+    expect(read.reads).toEqual([
+      { id: 'capacity', label: 'Can carry', value: 162 }, { id: 'carried', label: 'Carried', value: 0 }, { id: 'armor_weight', label: 'Armor WEIGHT worn', value: 0 },
+    ]);
+    // Without encumbrance they are no names of the system's.
+    expect(previewFormula(DEF, '@carried', 'formula')).toMatchObject({ ok: false, problem: "@carried isn't one of this system's names" });
+  });
+});
+
 describe('a formula read for the box', () => {
   it('works out a level formula with every level at the sample level, saying each name it reads', () => {
     expect(SAMPLE_LEVEL).toBe(3);
@@ -48,6 +64,12 @@ describe('a formula read for the box', () => {
     expect(previewFormula(DEF, 'floor(@level / 2) + mod(@str)', 'amount').value).toBe(3);
     expect(previewFormula(DEF, '@str >= 13', 'requires').value).toBe(1);
     expect(previewFormula(DEF, '@con >= 15', 'requires').value).toBe(0);
+  });
+
+  it('a condition with a number\'s modifier (8d2a): @value its number, 2 for the sample; without saying so, a name it hasn\'t', () => {
+    expect(previewFormula(DEF, '-2 * @value', 'formula', undefined, null, true)).toEqual({ ok: true, value: -4, reads: [{ id: 'value', label: 'its number', value: 2 }] });
+    expect(previewFormula(DEF, '@value', 'formula')).toMatchObject({ ok: false, name: 'value' });
+    expect(previewFormulas(DEF, [{ text: '@value', kind: 'formula', number: true }, { text: '@value', kind: 'formula', number: 'yes' }]).map((r) => r.ok)).toEqual([true, false]);
   });
 
   it('says a name the system hasn\'t got, and the nearest real one when there is one', () => {

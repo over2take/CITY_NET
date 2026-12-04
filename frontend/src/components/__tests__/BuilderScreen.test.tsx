@@ -5,11 +5,11 @@ import userEvent from '@testing-library/user-event';
 
 vi.mock('../../utils/locationHelpers', () => ({
   isUserDefinedName: (name: string) => !!name && name.trim() !== '',
-  getStructLabel: (loc: any) => `STRUCT_${loc.id}`,
+  getStructLabel: (loc: { id: number | string }) => `STRUCT_${loc.id}`,
 }));
 vi.mock('../../assets/Credits.png', () => ({ default: 'credits.png' }));
 vi.mock('../DraggableWindow', () => ({
-  DraggableWindow: ({ children, title }: any) => <div><div data-testid="window-title">{title}</div>{children}</div>,
+  DraggableWindow: ({ children, title }: { children?: React.ReactNode; title?: React.ReactNode }) => <div><div data-testid="window-title">{title}</div>{children}</div>,
 }));
 
 import { BuilderScreen } from '../BuilderScreen';
@@ -23,6 +23,9 @@ import { createRequire } from 'module';
 const { starterSheet, effectiveSheet } = createRequire(import.meta.url)('../../../../backend/systemBuilder/sheet.js');
 const { tryHealth } = createRequire(import.meta.url)('../../../../backend/systemBuilder/tryHealth.js');
 const { previewDerived } = createRequire(import.meta.url)('../../../../backend/systemBuilder/derived.js');
+const { trySheet } = createRequire(import.meta.url)('../../../../backend/systemBuilder/trySheet.js');
+const { renderOf } = createRequire(import.meta.url)('../../../../backend/systemBuilder/runtime.js');
+const { withImprovements } = createRequire(import.meta.url)('../../../../backend/systemBuilder/improvements.js');
 const { exampleList, exampleDefinition, exampleKind } = createRequire(import.meta.url)('../../../../backend/systemBuilder/examples.js');
 
 /**
@@ -102,6 +105,16 @@ const fakeServer = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
   if (url === '/api/systems/preview-values') {
     const { definition } = JSON.parse(String(init!.body));
     return json(200, previewDerived({ lookups: definition.lookups, derived: definition.derived }, definition.samples ?? {}));
+  }
+  // TRY IT's sheet, the players' own (8t2a): the server's render copy and try route.
+  if (url === '/api/systems/preview-render') {
+    const { definition } = JSON.parse(String(init!.body));
+    return json(200, { render: renderOf('sys_0000000000000000', withImprovements(definition)) });
+  }
+  if (url === '/api/systems/try-sheet') {
+    const body = JSON.parse(String(init!.body));
+    const tried = trySheet(body.definition, body);
+    return tried.ok || tried.ask ? json(200, tried) : json(400, { error: tried.error });
   }
   if (url === '/api/systems/preview-sheet') {
     const { definition } = JSON.parse(String(init!.body));
@@ -251,8 +264,9 @@ describe('the builder', () => {
   it('TRY IT tries the draft without saving anything', async () => {
     open({ startPage: 'try' });
     await ready();
-    await userEvent.click(await screen.findByRole('button', { name: 'DAMAGE' }));
-    expect((await screen.findByTestId('health-log')).textContent).toContain('DAMAGE 5 → 5/10');
+    // HEALTH's own, beside the sheet's strip (8t3c).
+    await userEvent.click(await within(await screen.findByRole('region', { name: 'Health' })).findByRole('button', { name: 'DAMAGE' }));
+    expect((await screen.findByTestId('try-log')).textContent).toContain('DAMAGE 5 → 5/10');
     await new Promise((r) => setTimeout(r, 50));
     expect(drafts).toEqual([]);
   });
@@ -323,7 +337,7 @@ describe('the builder', () => {
     open({ startPage: 'problems' });
     await ready();
     const pages = within(sidebar()).getAllByRole('button').filter((b) => b.title && !['PUBLISH', 'MY SYSTEMS', 'HELP'].includes(b.textContent!));
-    expect(pages.map((b) => b.textContent)).toEqual(['SETUP', 'WORDS', 'PARTS', 'STATS & RULES', 'CHOICES', 'ITEMS', 'CHARACTER SHEET', 'NEW CHARACTER', 'LEVELS', 'NPCS', 'CONDITIONS', 'RESTS', 'HOUSE RULES', 'TRY IT', 'PROBLEMS']);
+    expect(pages.map((b) => b.textContent)).toEqual(['SETUP', 'WORDS', 'PARTS', 'STATS & RULES', 'CHOICES', 'ITEMS', 'CHARACTER SHEET', 'NEW CHARACTER', 'LEVELS', 'NPCS', 'CONDITIONS', 'DAMAGE TYPES', 'RULE LIBRARY', 'RESTS', 'HOUSE RULES', 'TRY IT', 'PROBLEMS']);
     expect(pages[1].title).toBe('What the game calls things: HP, credits, skills.');
     await userEvent.click(pages[1]);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('WORDS');
@@ -609,8 +623,8 @@ describe('looking at a built-in example (4d1b)', () => {
     expect((str as HTMLInputElement).disabled).toBe(false);
     fireEvent.change(str, { target: { value: '18' } });
     expect(screen.queryByRole('button', { name: 'SAVE AS THE SAMPLE CHARACTER' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'DAMAGE' }));
-    expect((await screen.findByTestId('health-log')).textContent).toContain('DAMAGE 5');
+    await userEvent.click(within(screen.getByRole('region', { name: 'Health' })).getByRole('button', { name: 'DAMAGE' }));
+    expect((await screen.findByTestId('try-log')).textContent).toContain('DAMAGE 5');
     expect(screen.queryByTestId('locked-page')).toBeNull();
   });
 
@@ -788,14 +802,15 @@ describe('the GAME tab', () => {
     }));
   });
   afterEach(() => vi.unstubAllGlobals());
-  const props = (onOpenSystems?: () => void): any => ({
+  // Only what the GAME tab's TTRPG_SYSTEM reads; the rest of AdminPanel's props aren't reached.
+  const props = (onOpenSystems?: () => void) => ({
     socketRef: { current: { emit: vi.fn(), on: vi.fn(), off: vi.fn() } }, token: 'admintoken', onLogout: vi.fn(),
     refreshLocations: vi.fn(), refreshRoads: vi.fn(), locations: [], roads: [], editData: {}, setEditData: vi.fn(),
     editId: null, setEditId: vi.fn(), view: 'list', setView: vi.fn(), pendingRequests: [], setPendingRequests: vi.fn(),
     selectedIds: [], setSelectedIds: vi.fn(), districts: [], fetchDistricts: vi.fn(), districtConfig: {}, setDistrictConfig: vi.fn(),
     fetchGlobalSettings: vi.fn(), activeUsers: [], setIsAdminPayOpen: vi.fn(), handleSaveDefault: vi.fn(), handleLoadDefault: vi.fn(),
     globalSettings: { game_system: 'generic' }, gameSystem: 'generic', onOpenSystems,
-  });
+  }) as unknown as React.ComponentProps<typeof AdminPanel>;
   const ttrpg = async (onOpenSystems?: () => void) => {
     render(<AdminPanel {...props(onOpenSystems)} />);
     await userEvent.click(screen.getByText('GAME'));
@@ -965,7 +980,7 @@ describe('the tour (4i)', () => {
   // Approved mockup builder-help (2026-10-13): eight steps the first time (nine since CHOICES, 2026-10-28), each lighting its place on
   // the rail; BACK, NEXT, SKIP THE TOUR; remembered on the server once finished or skipped.
   const dialog = () => screen.queryByRole('dialog', { name: 'The builder tour' });
-  const step = () => within(dialog()!).getByText(/^STEP \d+ OF 12$/).textContent;
+  const step = () => within(dialog()!).getByText(/^STEP \d+ OF 14$/).textContent;
   const litNames = () => [...sidebar().querySelectorAll('[data-lit]')].map((b) => b.getAttribute('aria-label'));
   const press = (name: string) => userEvent.click(within(dialog()!).getByRole('button', { name }));
 
@@ -973,15 +988,15 @@ describe('the tour (4i)', () => {
     tour.seen = false;
     open({ startPage: 'setup' });
     await screen.findByRole('dialog', { name: 'The builder tour' });
-    expect(step()).toBe('STEP 1 OF 12');
+    expect(step()).toBe('STEP 1 OF 14');
     expect(within(dialog()!).getByRole('heading').textContent).toBe('WELCOME TO THE SYSTEM BUILDER');
     expect(litNames()).toEqual([]);
     expect(within(dialog()!).queryByRole('button', { name: 'BACK' })).toBeNull();
     expect(document.activeElement).toBe(within(dialog()!).getByRole('button', { name: 'NEXT' }));
-    const expected = [['SETUP'], ['WORDS'], ['PARTS'], ['STATS & RULES'], ['CHOICES'], ['ITEMS'], ['CHARACTER SHEET'], ['NEW CHARACTER'], ['LEVELS'], ['TRY IT'], ['SAVE', 'PUBLISH']];
+    const expected = [['SETUP'], ['WORDS'], ['PARTS'], ['STATS & RULES'], ['CHOICES'], ['ITEMS'], ['CHARACTER SHEET'], ['NEW CHARACTER'], ['LEVELS'], ['DAMAGE TYPES'], ['RULE LIBRARY'], ['TRY IT'], ['SAVE', 'PUBLISH']];
     for (const [i, names] of expected.entries()) {
       await press('NEXT');
-      expect(step()).toBe(`STEP ${i + 2} OF 12`);
+      expect(step()).toBe(`STEP ${i + 2} OF 14`);
       expect(litNames()).toEqual(names);
       expect(sidebar().getAttribute('data-expanded')).toBe('true');
       expect(sidebar().style.width).toBe('220px');
@@ -1003,7 +1018,7 @@ describe('the tour (4i)', () => {
     await press('NEXT');
     await press('NEXT');
     await press('BACK');
-    expect(step()).toBe('STEP 2 OF 12');
+    expect(step()).toBe('STEP 2 OF 14');
     expect(litNames()).toEqual(['SETUP']);
     await press('SKIP THE TOUR');
     expect(dialog()).toBeNull();
@@ -1034,7 +1049,7 @@ describe('the tour (4i)', () => {
     open({ systemId: null });
     await userEvent.click(within(sidebar()).getByLabelText('HELP'));
     await userEvent.click(screen.getByRole('button', { name: 'START THE TOUR' }));
-    expect(step()).toBe('STEP 1 OF 12');
+    expect(step()).toBe('STEP 1 OF 14');
     await press('NEXT');
     // Pointing at a page that can't be opened yet is still pointing at it.
     expect(litNames()).toEqual(['SETUP']);
@@ -1055,5 +1070,16 @@ describe('HOUSE RULES (4j3b)', () => {
     await userEvent.click(screen.getByRole('button', { name: '+ RULE' }));
     await userEvent.click(within(sidebar()).getByLabelText('SAVE'));
     await waitFor(() => expect(drafts.at(-1)).toMatchObject({ house_rules: [{ id: 'magic', name: 'MAGIC' }, { id: 'new_rule', name: 'NEW RULE' }] }));
+  });
+});
+
+describe('a catalogue\'s new items, while the builder is open (8a7a4a)', () => {
+  it('taken into the draft as edited here, so the next save keeps them; another system\'s left alone', async () => {
+    open({ startPage: 'setup' });
+    await ready();
+    act(() => { window.dispatchEvent(new CustomEvent('city:catalogue-items-added', { detail: { systemId: 'sys_ffffffffffffffff', items: [{ id: 'nope', label: 'Nope' }] } })); });
+    act(() => { window.dispatchEvent(new CustomEvent('city:catalogue-items-added', { detail: { systemId: HEARTH, items: [{ id: 'hand_cannon', label: 'Hand Cannon' }] } })); });
+    await userEvent.click(within(sidebar()).getByLabelText('SAVE'));
+    await waitFor(() => expect(drafts.at(-1)).toEqual({ format: 1, name: 'Hearth', items: { list: [{ id: 'hand_cannon', label: 'Hand Cannon' }] } }));
   });
 });

@@ -35,7 +35,8 @@ export interface RollPick { rollId: string; changes: string[] }
 export interface CustomFieldRoll {
   id: string; label: string;
   /** A change's cost (6b3a): the stat and its name, how much, taken or (`adds`) added, and the stat's highest when added to. */
-  changes: { id: string; label: string; cost?: { from: string; amount: number; label?: string; adds?: boolean; max?: number } }[];
+  /** `keep`: a change keeping the highest or lowest die (Advantage, Disadvantage), offered as one choice with STRAIGHT ROLL. */
+  changes: { id: string; label: string; keep?: 'highest' | 'lowest'; cost?: { from: string; amount: number; label?: string; adds?: boolean; max?: number } }[];
 }
 
 export interface SheetField {
@@ -285,7 +286,7 @@ export interface SheetTemplate {
   parts?: Record<string, { on: boolean }>;
   /** The building types and shop catalogues a custom system renamed or turned off
    *  (data/buildingTypes.ts reads them). Absent on the built-in systems. */
-  buildings?: { types?: Record<string, { name?: string; on?: boolean }>; catalogues?: Record<string, { name?: string; on?: boolean; currency?: string }> };
+  buildings?: import('./customTemplates').CustomBuildings;
   /** A custom system's currencies, the first the main one (sheets/currencies.ts reads them).
    *  Absent on the built-in systems, which keep the app's single money. */
   currencies?: import('./currencies').Currency[];
@@ -298,6 +299,10 @@ export interface SheetTemplate {
   /** A custom system's house rules, each with whether the table has it on (sheets/houseRules.ts
    *  houseRulesIn reads them). Absent on the built-in systems, whose house rules are their own. */
   houseRules?: HouseRuleState[];
+  /** A custom system's rule for when health runs out, as a sheet shows it (8c3, sheets/dyingBox.ts); absent without one. */
+  dying?: import('./dyingBox').DyingShown;
+  /** A custom system's luck, as a sheet shows it (8c6, sheets/luckPoints.ts); absent without it. */
+  luck?: import('./luckPoints').LuckShown;
   /** A custom system's lists to pick from, in words (backend choices.js choicesShown, 7a3b1): what
    *  its CHOICES block draws, with the character's own picks from the sheet's worked-out view. */
   choices?: import('./choicesShown').ChoiceListShown[];
@@ -313,6 +318,8 @@ export interface SheetTemplate {
   improve?: import('./improveShown').ImproveShown | null;
   /** A custom system's items and slots (backend choices.js itemsRenderedOf, 7e3b): WEAR and ATTUNE on the GEAR tab. */
   items?: import('./gearItems').ItemsShown;
+  /** Which of the GAME tab's encumbrance and condition switches a custom system has anything for (8a6b, sheets/tableSwitches.ts). */
+  switches?: import('./tableSwitches').TableSwitches;
   /** The layout an NPC's sheet is drawn with, when the system gives NPCs one of their own
    *  (a custom system's stat block). Absent = NPCs use this template. */
   npcLayout?: SheetTemplate;
@@ -352,4 +359,27 @@ export interface CharacterSheet {
   /** The vehicle this character is sitting in, if any. Shared state, not sheet data. */
   inVehicle?: { name: string; moving: boolean; hp: number; hpMax: number } | null;
   ride?: { owner: string; vehicleName: string; mounts: { index: number; name: string; dmg: string; skill: string }[] } | null;
+  /**
+   * The player's own token (8s3a, backend sheets/ownToken.js), for the vitals strip: its id to change health through
+   * the HEALTH window's own route, and its health, conditions and injuries (raw, as the map has them). Null with none
+   * on the map; absent on a sheet that isn't the player's own.
+   */
+  token?: SheetToken | null;
+}
+
+export interface SheetToken {
+  id: number;
+  name: string;
+  shape: string;
+  owner: string;
+  hp_current: number | null;
+  hp_max: number | null;
+  hp_temp: number | null;
+  conditions: string | null;
+  injuries: string | null;
+  /** Its armor class, for the vitals box to show: ranged null means the melee one stands for both. */
+  melee_ac?: number | null;
+  /** Down under its game's dying rule (8c3): as kept, its player's and the GM's to read in full. */
+  dying?: string | null;
+  ranged_ac?: number | null;
 }

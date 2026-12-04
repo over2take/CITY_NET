@@ -6,6 +6,7 @@
 import type { InstallMode, InstallPreview, InstallResult, LibrarySystem } from './systemsLibrary';
 import type { PublishPreview } from './versionPreview';
 import type { ImportPreview } from './choicesImport';
+import type { ItemsImportPreview } from './itemsImport';
 import type { FormulaKind, FormulaRead } from './formulaBox';
 import type { CustomRenderSheet } from './customTemplates';
 import type { GameCondition } from './tokenConditions';
@@ -70,6 +71,37 @@ export interface TestedRoll {
 }
 
 /** A tier worked out for a level (tierRolls.js rollTier). */
+/** What TRY IT's sheet asks the server (backend systemBuilder/trySheet.js ACTS): `act` and what its socket would get. */
+export type TrySheetAction = { act: 'choices' | 'level' | 'item' | 'count' | 'spend' | 'improve' | 'roll' | 'gear' | 'typed' | 'give' | 'xp' | 'resistances' | 'taken' | 'turn' | 'dying' | 'strike' | 'hitBack' } & Record<string, unknown>;
+/** What a typed hit comes to on TRY IT's character (8t3b): as rolled, as taken, and the log's words. */
+export interface TriedHit { rolled: number; taken: number; words: string }
+/** What a turn left on TRY IT's character (8t4a): its pretend token, its conditions as a token keeps them, the log's lines. */
+export interface TriedTurn {
+  token: { current: number; max: number; temp: number };
+  conditions: { id: string; value?: number; left?: number; started?: boolean }[];
+  /** Its state down after the turn (8t4b), as TRY IT keeps it. */
+  dying?: DownKept | null;
+  lines: string[];
+}
+/** A roll made on TRY IT's sheet, for ATTACK IT (8t5a): a field's ROLL, a gear line's one-d20 HIT, its DAMAGE (with its parts), other dice. */
+export interface TriedMade { kind: 'roll' | 'hit' | 'damage' | 'dice'; total: number; what?: string; parts?: { value: number; type?: string }[] }
+/** APPLY DAMAGE (8t5b): AUTO taken off, CONFIRM kept waiting for APPLY or DISMISS, OFF only said. */
+export type ApplyDamage = 'auto' | 'confirm' | 'off';
+/** ATTACK IT's DAMAGE on the NPC (8t5a), under APPLY DAMAGE (8t5b): what it takes and the log's words. */
+export interface TriedStruck { rolled: number; taken: number; apply: ApplyDamage; words: string }
+/** IT HITS BACK (8t5c): whether the NPC's attack hit the character, and what it takes under APPLY DAMAGE. */
+export type TriedBack = { hit: false } | ({ hit: true } & TriedStruck);
+/** TRY IT's character down (8t4b), as the table keeps a token's `dying` (backend systemBuilder/dying.js stateOf). */
+export interface DownKept { state: 'dying' | 'stable' | 'dead'; saves: number; fails: number; made: number; turns: number; due: boolean }
+/** What the DYING box's ask did (8t4b): the state after, the log's line, and HP a natural gives back. */
+export interface TriedDown { dying: DownKept | null; line: string | null; heal: number }
+/** A roll from TRY IT's sheet as the dice tray hears one (a diceRollBroadcast). */
+export type TryRoll = { historyString: string; total: number } & Record<string, unknown>;
+/** TRY IT's sheet after an action: the sheet worked out and its rolls, a count's left and most; or a RELOAD asking which. */
+export type TriedSheet =
+  | { ok: true; sheet: Record<string, unknown>; rolls: TryRoll[]; now?: number; most?: number; hit?: TriedHit; turn?: TriedTurn; down?: TriedDown; made?: TriedMade; struck?: TriedStruck; back?: TriedBack }
+  | { ok: false; ask: { line: number; name: string; qty: number }[] };
+
 export interface TriedTier { level: number; hp: TriedBox; defense: TriedBox; values: Record<string, TriedBox> }
 
 /** A draft's rest tried on a made-up character (backend/systemBuilder/tryRest.js, 4f6a). */
@@ -79,7 +111,7 @@ export interface TriedRest {
   /** The character after the rest, its formulas worked out again. */
   sheet: Record<string, unknown>;
   token: { current: number; max: number; temp: number } | null;
-  conditions: { id: string; left?: number }[];
+  conditions: { id: string; left?: number; value?: number }[];
   changes: { what: string; label: string; from: number; to: number | null; pending?: string[] }[];
   gone: string[];
   rolls: { amount: string; value: number; dice: { count: number; sides: number; rolls: number[] }[] }[];
@@ -165,14 +197,14 @@ export const systemsApi = (token: string, fetcher: typeof fetch = fetch) => {
     previewValues: (definition: Definition) =>
       call<{ values: Record<string, number>; problems: Problem[] }>(fetcher, token, '/api/systems/preview-values', 'POST', { definition }),
     /** The formula box (formula box 1): each formula read as the game reads it, for the sample character. */
-    previewFormulas: (definition: Definition, formulas: { text: string; kind: FormulaKind; roll?: string }[]) =>
+    previewFormulas: (definition: Definition, formulas: { text: string; kind: FormulaKind; roll?: string; number?: boolean }[]) =>
       call<{ results: FormulaRead[]; sampleLevel: number }>(fetcher, token, '/api/systems/preview-formulas', 'POST', { definition, formulas }),
     /**
      * TEST ROLL (6b1a): one of a draft's rolls made for its sample character by the table's own
      * engine, for `fieldId` or the first field it is rolled by, with the changes picked. Changes
      * nothing, logs nothing.
      */
-    testRoll: (definition: Definition, rollId: string, fieldId?: string | null, changes: string[] = [], conditions: string[] = []) =>
+    testRoll: (definition: Definition, rollId: string, fieldId?: string | null, changes: string[] = [], conditions: (string | { id: string; value: number })[] = []) =>
       call<TestedRoll>(fetcher, token, '/api/systems/test-roll', 'POST', { definition, rollId, fieldId: fieldId ?? undefined, changes, conditions }),
     /** The DICE tab's TEST (6c2a): a handful of a draft's own die thrown on the server, its faces as the log writes them and its symbols counted. */
     /** The table's dice from CUSTOM_DIE.EXE (routes/custom_dice.js), for COPY FROM THE TABLE'S DICE. */
@@ -191,6 +223,9 @@ export const systemsApi = (token: string, fetcher: typeof fetch = fetch) => {
      */
     importChoices: (definition: Definition, list: string, text: string) =>
       call<ImportPreview>(fetcher, token, '/api/systems/import-choices', 'POST', { definition, list, text }),
+    /** The ITEMS tab's IMPORT (8aL3a): a file of items read against a draft, what would change; nothing saved. */
+    importItems: (definition: Definition, text: string) =>
+      call<ItemsImportPreview>(fetcher, token, '/api/systems/import-items', 'POST', { definition, text }),
     /**
      * One of a draft's NPC tiers worked out and rolled for a level, without saving (NPCS, TRY IT):
      * each box's value and dice, or what is wrong with it.
@@ -211,12 +246,25 @@ export const systemsApi = (token: string, fetcher: typeof fetch = fetch) => {
     tryHealth: (definition: Definition, state: { token: { current: number; max: number; temp?: number }; sheet?: Record<string, unknown>; action?: Record<string, unknown> }) =>
       call<TriedHealth>(fetcher, token, '/api/systems/try-health', 'POST', { definition, ...state }),
     /**
+     * TRY IT's sheet (8t1a, 8t1b, 8t2a): one thing SHEET.EXE does, done to a made-up character on the draft by the table's own
+     * rules, AS THE GM when `gm`; its rolls under `conditions`, their APPLIED changes made unless `conditionModifiers` is false
+     * (THE TABLE's, 8t4c). The sheet after, worked out, and any roll as the tray hears it;
+     * a RELOAD with several lines to fill from answers `ask`. Changes nothing.
+     */
+    trySheet: (definition: Definition, state: { sheet: Record<string, unknown>; action: TrySheetAction; gm?: boolean; recoveryOpen?: boolean; conditions?: { id: string; value?: number; left?: number; started?: boolean }[]; conditionModifiers?: boolean }) =>
+      call<TriedSheet>(fetcher, token, '/api/systems/try-sheet', 'POST', { definition, ...state }),
+    /** TRY IT's sheet as the players' is drawn (8t2a): the draft's render copy, its improvements as features. */
+    previewRender: (definition: Definition) =>
+      call<{ render: Record<string, unknown> }>(fetcher, token, '/api/systems/preview-render', 'POST', { definition }),
+    /**
      * What PUBLISH would change (4h1b, sheets/versionPreview.ts): the stored draft against the published
      * version, for every character playing it or on the SAMPLE values; `first` for a first version.
      */
     publishPreview: (systemId: string) => call<PublishPreview>(fetcher, token, `${id(systemId)}/publish-preview`),
     /** Make the stored draft what the game runs; refused, with `problems`, while it has any. */
-    publish: (systemId: string) => call<{ version: number }>(fetcher, token, `${id(systemId)}/publish`, 'POST', {}),
+    /** How many buildings are each of the system's own shops in it (8a7b3b), for FEATURES' DELETE. */
+    shopBuildings: (systemId: string) => call<{ counts: Record<string, number> }>(fetcher, token, `${id(systemId)}/shop-buildings`),
+    publish: (systemId: string) => call<{ version: number; dropped?: number }>(fetcher, token, `${id(systemId)}/publish`, 'POST', {}),
     create: (name: string) => call<{ id: string }>(fetcher, token, '/api/systems', 'POST', { name }),
     /**
      * The built-in examples (4d1) or the genre starters (4d3) to copy: what each is called and

@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, within, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react';
 import { createRequire } from 'module';
 
 vi.mock('@react-three/fiber', () => ({
@@ -23,7 +23,7 @@ import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/custo
 
 const { conditionsOf } = createRequire(import.meta.url)('../../../../backend/systemBuilder/conditions.js');
 const HEARTH = 'sys_aaaaaaaaaaaaaaaa';
-const GAME = conditionsOf({ conditions: { glitching: { name: 'Glitching', icon: 'signal' } } });
+const GAME = conditionsOf({ conditions: { glitching: { name: 'Glitching', icon: 'signal' }, tired: { name: 'Tired', ends: 'number', number: { most: 6 } } } });
 
 let asked: string[];
 beforeEach(() => {
@@ -48,6 +48,31 @@ const common = (gameSystem = HEARTH) => ({ onClick: vi.fn(), isSelected: false, 
   socket: socket(), roads: [], isBattleMap: false, measureMode: false, gameSystem });
 
 describe('a token\'s condition icons', () => {
+  it("a blinking ! first in the row while a hit waits the viewer may apply; clicked, it opens the token's HEALTH, not the token (8w2)", async () => {
+    const onWaitingHit = vi.fn();
+    const shared = common();
+    render(<EnemyRhombus location={loc(1, 'enemy_rhombus', [{ id: 'prone' }])} token="" {...shared} waitingHit onWaitingHit={onWaitingHit} />);
+    const icons = await screen.findByTestId('map-conditions');
+    const bang = within(icons).getByRole('button', { name: 'A hit waits: open its HEALTH' });
+    expect(icons.firstElementChild).toBe(bang);
+    expect(bang.className).toBe('waiting-bang');
+    expect(bang.textContent).toBe('!');
+    // Clickable though the row above the token isn't.
+    expect(bang.style.pointerEvents).toBe('auto');
+    fireEvent.click(bang);
+    expect(onWaitingHit).toHaveBeenCalledTimes(1);
+    expect(shared.onClick).not.toHaveBeenCalled();
+  });
+
+  it('the ! with no conditions on: the row is drawn for it alone; no hit waiting, no !', async () => {
+    render(<>
+      <FriendlyRhombus location={loc(1, 'friendly_rhombus', [])} token="" userName="vex" {...common()} waitingHit onWaitingHit={vi.fn()} />
+      <FriendlyRhombus location={loc(2, 'friendly_rhombus', [{ id: 'prone' }])} token="" userName="vex" {...common()} />
+    </>);
+    await waitFor(() => expect(screen.getAllByTestId('map-conditions')).toHaveLength(2));
+    expect(screen.getAllByRole('button', { name: 'A hit waits: open its HEALTH' })).toHaveLength(1);
+  });
+
   it('draws up to four, then +N naming the rest, each named when pointed at', async () => {
     const six = ['blinded', 'bleeding', 'poisoned', 'prone', 'stunned', 'glitching'].map((id) => ({ id }));
     render(<EnemyRhombus location={loc(1, 'enemy_rhombus', six)} token="" {...common()} />);
@@ -56,16 +81,57 @@ describe('a token\'s condition icons', () => {
     expect(marks.map((m) => m.getAttribute('title')).filter((t, i, all) => all.indexOf(t) === i)).toEqual(['Blinded', 'Bleeding', 'Poisoned', 'Prone', 'Stunned, Glitching']);
     expect(within(icons).getByText('+2').getAttribute('title')).toBe('Stunned, Glitching');
     expect(icons.querySelectorAll('svg')).toHaveLength(4);
+    // No number on any: the row as close as before (8d3a).
+    expect(icons.style.gap).toBe('3px');
+    // Half again the first size (twice, then 25% less), +N the same square, its words centered and readable (the user, 2026-11-30).
+    const box = icons.querySelector('span') as HTMLElement;
+    expect([box.style.width, box.style.height]).toEqual(['24px', '24px']);
+    const more = screen.getByTestId('map-conditions-more');
+    expect(more.style).toMatchObject({ minWidth: '24px', height: '24px', fontSize: '12px', lineHeight: '1', placeItems: 'center' });
+    expect(more.style.letterSpacing).toMatch(/^0(px)?$/);
+  });
+
+  it('a number on its icon, in the corner, filled to read over it; named with it when pointed at (8d3a)', async () => {
+    render(<EnemyRhombus location={loc(1, 'enemy_rhombus', [{ id: 'tired', value: 3 }, { id: 'prone' }])} token="" {...common()} />);
+    const icons = await screen.findByTestId('map-conditions');
+    const marks = within(icons).getAllByTestId('map-condition-number');
+    expect(marks.map((m) => m.textContent)).toEqual(['3']);
+    expect(marks[0].style).toMatchObject({ position: 'absolute', background: 'var(--warning)', color: 'var(--black)', fontSize: '10px' });
+    expect((marks[0].parentElement as HTMLElement).getAttribute('title')).toBe('Tired 3');
+    expect((marks[0].parentElement as HTMLElement).style.position).toBe('relative');
+    expect(within(icons).getByTitle('Prone')).toBeTruthy();
+    // Spaced wider while a number shows, so it never touches the next icon; as before without one.
+    expect(icons.style.gap).toBe('8px');
   });
 
   it('shows on every kind of token to anyone, enemies included, with token health off', async () => {
     render(<>
       <EnemyRhombus location={loc(1, 'enemy_rhombus', [{ id: 'prone' }])} token="" {...common()} />
       <FriendlyRhombus location={loc(2, 'friendly_rhombus', [{ id: 'glitching' }])} token="" userName="vex" {...common()} />
-      <PlayerRhombus location={loc(3, 'rhombus', [{ id: 'bleeding', left: 2 }])} token="" userName="vex" activeUsers={[]} {...common()} />
+      <PlayerRhombus location={loc(3, 'rhombus', [{ id: 'bleeding', left: 2 }])} token="" userName="vex" activeUsers={[{ userName: 'GHOST' }]} {...common()} />
     </>);
     await waitFor(() => expect(screen.getAllByTestId('map-conditions')).toHaveLength(3));
     expect(screen.queryAllByTestId('health-bar')).toHaveLength(0);
+  });
+
+  it('a player\'s token: its conditions and vehicle only while its owner is online, as its health bar (the user, 2026-11-25)', async () => {
+    // Offline, the token shrinks to nothing: what hangs above it went on floating over an empty spot.
+    const car = JSON.stringify({ name: 'Kestrel', ac: 13, armorRating: 3, hp: 20, hpMax: 30, moving: false, occupants: ['GHOST'] });
+    const player = (online: { userName: string }[]) => (
+      <PlayerRhombus location={{ ...loc(3, 'rhombus', [{ id: 'bleeding' }]), vehicle_state: car }} token="" userName="vex" activeUsers={online} {...common('generic')} />
+    );
+    const { rerender } = render(player([{ userName: 'GHOST' }]));
+    await waitFor(() => expect(screen.getAllByTestId('map-conditions')).toHaveLength(1));
+    expect(screen.getByText(/KESTREL|Kestrel/)).toBeTruthy();
+    expect(screen.getAllByTestId('health-bar')).toHaveLength(1);
+    rerender(player([{ userName: 'ROOK' }]));
+    expect(screen.queryAllByTestId('map-conditions')).toHaveLength(0);
+    expect(screen.queryByText(/KESTREL|Kestrel/)).toBeNull();
+    expect(screen.queryAllByTestId('health-bar')).toHaveLength(0);
+    // Back online: all of it again.
+    rerender(player([{ userName: 'GHOST' }]));
+    await waitFor(() => expect(screen.getAllByTestId('map-conditions')).toHaveLength(1));
+    expect(screen.getByText(/KESTREL|Kestrel/)).toBeTruthy();
   });
 
   it('draws nothing for a token with none, or only ones the game no longer has', async () => {

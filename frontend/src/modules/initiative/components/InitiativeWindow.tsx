@@ -2,6 +2,8 @@ import React, { useRef, useState } from 'react';
 import { DraggableWindow } from '../../../components/DraggableWindow';
 import { InitiativeCombatantRow } from './InitiativeCombatantRow';
 import { InitiativeSideView } from './InitiativeSideView';
+import { InitiativeControls } from './InitiativeControls';
+import { beginOffered, npcAsksOn, waitingLine, type TurnAsk } from '../../../sheets/turnAsks';
 import type { InitiativeState, ActiveCombat } from '../hooks/useInitiative';
 import { getInitiativeSystem } from '../systems';
 import { useWords } from '../../../sheets/words';
@@ -28,6 +30,14 @@ interface Props {
   currentFloorIndex?: number;
   /** TTRPG system key — controls counter label and SR6-specific UI */
   system?: string;
+  /** BEGIN ROUND 1 (8a9c), the GM's, where the game's conditions act on turns. */
+  onBegin?: () => void;
+  /** The GM's: EACH TURN rolls waiting (sheets/turnAsks.ts); an NPC's on its row, a player's said beside NEXT. */
+  asks?: TurnAsk[];
+  rolling?: number[];
+  onRollAsk?: (id: number) => void;
+  /** A roll the tracker asked for and was refused, in words. */
+  askError?: string | null;
 }
 
 /**
@@ -45,10 +55,17 @@ function InitiativeTracker({
   inSidebar = false,
   currentFloorIndex,
   system = 'generic',
+  onBegin = () => {},
+  asks = [],
+  rolling = [],
+  onRollAsk,
+  askError = null,
 }: Props) {
   const activeSystem = state?.system || system;
   const activeMode = state?.mode || 'individual';
-  const [pos, setPos] = useState({ x: 80, y: 120 });
+  // Opens just right of the side panel (rail 48 + panel 320), not on it: at x 80 it sat over the INITIATIVE menu's ACTIVE
+  // COMBATS, so a GM jumping fight to fight had to shut it first (found by 8i2's journeys).
+  const [pos, setPos] = useState({ x: 384, y: 120 });
   const [showJoin, setShowJoin] = useState(false);
   const [extraDice, setExtraDice] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
@@ -71,15 +88,36 @@ function InitiativeTracker({
   const word = useWords(activeSystem);
   const INITIATIVE = word('initiative', 'singular', 'INITIATIVE').toUpperCase();
   const INIT = word('initiative', 'short', 'INIT').toUpperCase();
-  const TURN = word('turn', 'singular', 'TURN').toUpperCase();
+  const ROUND = word('round', 'singular', systemDef.counterLabel).toUpperCase();
+  const count = state ? (activeSystem === 'shadowrun_6e' ? state.passCounter : state.turnCounter) : 1;
+  // BEGIN ROUND 1 until the round has begun, where it does anything (8a9c); the GM's alone.
+  const begin = isAdmin && beginOffered(state);
+  /** The GM's buttons under the order, in either style. */
+  const controls = (disabled: boolean, nextLabel: string) => (
+    <InitiativeControls
+      begin={begin}
+      beginLabel={`BEGIN ${ROUND} ${count}`}
+      nextLabel={nextLabel}
+      disabled={disabled}
+      endLabel={`END ${INIT}`}
+      onNext={onNext}
+      onBegin={onBegin}
+      onEnd={onEnd}
+      waiting={waitingLine(asks, sceneKey)}
+      error={askError}
+    />
+  );
+  /** This NPC's rolls waiting on the GM, on its row. */
+  const rowAsks = (id: string) => (isAdmin ? npcAsksOn(asks, id, sceneKey) : []);
 
   const content = (
     <>
       <div style={{ marginBottom: '8px' }}>
-        <div style={{ fontSize: '0.65rem', color: 'var(--dark-green)', letterSpacing: '1px' }}>{sceneLabel}</div>
+        <div style={{ fontSize: '0.65rem', color: 'var(--green)', opacity: 0.65, letterSpacing: '1px' }}>{sceneLabel}</div>
         {state && activeMode === 'individual' && (
           <div style={{ fontSize: '0.8rem', fontWeight: 'bold', letterSpacing: '2px', color: 'var(--green)', textShadow: 'var(--glow)', marginTop: '2px' }}>
-            {`${word('turn', 'singular', systemDef.counterLabel).toUpperCase()} ${activeSystem === 'shadowrun_6e' ? state.passCounter : state.turnCounter}`}
+            {/* The count of laps of the order: a ROUND (8a8, the user's call: "this pr"), the system's own word for one. */}
+            {`${ROUND} ${count}${begin ? ' · NOT BEGUN' : ''}`}
           </div>
         )}
       </div>
@@ -104,7 +142,7 @@ function InitiativeTracker({
             </div>
           ) : (
             <div>
-              <div style={{ fontSize: '0.65rem', marginBottom: '6px', color: 'var(--dark-green)' }}>SELECT COMBAT TO JOIN</div>
+              <div style={{ fontSize: '0.65rem', marginBottom: '6px', color: 'var(--green)', opacity: 0.65 }}>SELECT COMBAT TO JOIN</div>
               {activeCombats.map((c) => (
                 <button
                   key={c.id}
@@ -112,7 +150,7 @@ function InitiativeTracker({
                   style={{ width: '100%', marginBottom: 4, textAlign: 'left' }}
                   onClick={() => { onStart(c.id); setShowJoin(false); }}
                 >
-                  COMBAT #{c.id} — {TURN} {c.turn_counter}
+                  COMBAT #{c.id}
                   {c.scene_keys?.length ? ` [${c.scene_keys.length} SCENE${c.scene_keys.length > 1 ? 'S' : ''}]` : ''}
                 </button>
               ))}
@@ -125,7 +163,7 @@ function InitiativeTracker({
       )}
 
       {!state && !isAdmin && (
-        <div style={{ fontSize: '0.7rem', color: 'var(--dark-green)', padding: '8px 0' }}>
+        <div style={{ fontSize: '0.7rem', color: 'var(--green)', opacity: 0.65, padding: '8px 0' }}>
           NO ACTIVE {INITIATIVE} IN THIS SCENE
         </div>
       )}
@@ -135,13 +173,16 @@ function InitiativeTracker({
         <InitiativeSideView
           state={state}
           isAdmin={isAdmin}
-          onNext={onNext}
-          onEnd={onEnd}
           onRemove={onRemove}
           onReorder={onReorder}
           currentFloorIndex={currentFloorIndex}
           playerCombatantId={playerCombatantId}
           onJoin={onJoin}
+          counter={`${ROUND} ${state.turnCounter}${begin ? ' · NOT BEGUN' : ''}`}
+          controls={controls}
+          rowAsks={rowAsks}
+          rolling={rolling}
+          onRollAsk={isAdmin ? onRollAsk : undefined}
         />
       )}
 
@@ -167,7 +208,7 @@ function InitiativeTracker({
                 onDragLeave={() => setDragOverIndex(null)}
               >
                 {visibleCombatants.length === 0 ? (
-                  <div style={{ fontSize: '0.65rem', color: 'var(--dark-green)', padding: '6px 0' }}>
+                  <div style={{ fontSize: '0.65rem', color: 'var(--green)', opacity: 0.65, padding: '6px 0' }}>
                     WAITING FOR ROLLS...
                   </div>
                 ) : (
@@ -185,6 +226,9 @@ function InitiativeTracker({
                         onDragStart={handleDragStart}
                         onDragOver={handleDragOver}
                         onDrop={() => handleDrop(i)}
+                        asks={rowAsks(c.id)}
+                        rolling={rolling}
+                        onRollAsk={isAdmin ? onRollAsk : undefined}
                       />
                     </div>
                   ))
@@ -194,32 +238,14 @@ function InitiativeTracker({
           })()}
 
           {/* Admin controls */}
-          {isAdmin && (
-            <div style={{ display: 'flex', gap: '6px' }}>
-              <button
-                className="upload-btn"
-                style={{ flex: 1, width: 'auto' }}
-                onClick={onNext}
-                disabled={state.combatants.length === 0 && !state.newRound}
-              >
-                {state.newRound ? 'CLEAR' : 'NEXT'}
-              </button>
-              <button
-                className="upload-btn"
-                style={{ flex: 1, width: 'auto', background: 'transparent', color: '#ff4444', borderColor: '#ff4444' }}
-                onClick={onEnd}
-              >
-                END {INIT}
-              </button>
-            </div>
-          )}
+          {isAdmin && controls(state.combatants.length === 0 && !state.newRound, state.newRound ? 'CLEAR' : 'NEXT')}
 
           {/* Player late-join button */}
           {!isAdmin && onJoin && playerCombatantId && !state.combatants.some(c => c.id === playerCombatantId) && (
             <div style={{ marginTop: '8px', borderTop: '1px solid var(--dark-green)', paddingTop: '8px' }}>
               {activeSystem === 'shadowrun_6e' && (
                 <div style={{ marginBottom: '6px' }}>
-                  <div style={{ fontSize: '0.6rem', color: 'var(--dark-green)', letterSpacing: '1px', marginBottom: '4px' }}>EXTRA DICE (WIRED REFLEXES)</div>
+                  <div style={{ fontSize: '0.6rem', color: 'var(--green)', opacity: 0.65, letterSpacing: '1px', marginBottom: '4px' }}>EXTRA DICE (WIRED REFLEXES)</div>
                   <div style={{ display: 'flex', gap: '4px' }}>
                     {[1, 2, 3].map((n) => (
                       <button
@@ -247,7 +273,7 @@ function InitiativeTracker({
               >
                 JOIN {INITIATIVE}
               </button>
-              <div style={{ fontSize: '0.6rem', color: 'var(--dark-green)', textAlign: 'center', marginTop: '4px' }}>
+              <div style={{ fontSize: '0.6rem', color: 'var(--green)', opacity: 0.65, textAlign: 'center', marginTop: '4px' }}>
                 {activeSystem === 'shadowrun_6e'
                   ? `ROLL REA + INT + ${1 + (extraDice ?? 0)}d6 — ADDED TO BOTTOM`
                   : activeSystem === 'cyberpunk_red'

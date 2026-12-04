@@ -19,11 +19,13 @@ import type { InventoryItem } from './inventory';
 /** A slot as the render copy says it: its name, and how many each character has. */
 export interface SlotShown { id: string; label: string; count: number }
 /** An item as the render copy says it: what its features need ('carried', 'worn' or a slot's id), and its features. */
-export interface ItemShown { id: string; label: string; description?: string; needs: string; cost?: number; features: FeatureShown[] }
+export interface ItemShown { id: string; label: string; description?: string; needs: string; cost?: number; features: FeatureShown[]; type?: string; values?: Record<string, string | number> }
 /** An install as the render copy says it (7e4c): its name, what it costs against by name, which way. */
 export interface InstallShown { id: string; label: string; against: string; way: 'adds' | 'takes' }
 /** A system's items, slots and installs (backend choices.js itemsRenderedOf). */
-export interface ItemsShown { slots: SlotShown[]; installs?: InstallShown[]; list: ItemShown[] }
+/** One of the game's damage types that is on, as the sheet is told it (8b2c): its id, the name a hit says, and its picture. */
+export interface DamageTypeShown { id: string; name: string; icon?: string; drawn?: string[] }
+export interface ItemsShown { slots: SlotShown[]; installs?: InstallShown[]; list: ItemShown[]; types?: import('./gearTypes').TypeShown[]; damage_types?: DamageTypeShown[] }
 
 /** What the server worked out of one carried item (backend items.js itemsShown). */
 export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: true; installed?: true; working?: true }
@@ -180,6 +182,18 @@ export const installCounters = (items: ItemsShown | undefined, worked: { install
   const full = !!w && w.value !== null && w.limit !== null && (s.way === 'takes' ? w.value <= w.limit + 1e-9 : w.value >= w.limit - 1e-9);
   return { id: s.id, label: L, text: s.way === 'takes' ? `${L} · ${what} ${value}, NEVER BELOW ${limit}` : `${L} · ${what} ${value} OF ${limit}`, full };
 });
+
+/**
+ * The slots and installs this sheet has a use for (the user, 2026-11-22, of a sorcerer's sheet saying CYBERWARE · STRAIN
+ * 0 OF 0: "can I disable it?", then "that would be awesome!"): one an item on a gear line needs, or one with anything still
+ * counted against it. A counter for none of its things is noise; it comes back with the first item that needs it.
+ */
+export const countersInUse = (lineItems: Map<number, ItemShown>, worked: { slots: SlotWorked[]; installs?: InstallWorked[] }): Set<string> => {
+  const ids = new Set([...lineItems.values()].map((i) => i.needs));
+  for (const s of worked.slots) if (s.used > 0) ids.add(s.id);
+  for (const s of worked.installs ?? []) if (s.used > 0) ids.add(s.id);
+  return ids;
+};
 
 /** The names of the items installed, lowercased (7e4c): their lines are locked, and a shop won't buy one. */
 export const installedNames = (items: ItemsShown | undefined, worked: { items: ItemWorked[] }): Set<string> => {

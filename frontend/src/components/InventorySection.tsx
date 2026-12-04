@@ -4,9 +4,11 @@ import {
   INVENTORY_FIELD, CARRY_STATES, readInventory, writeInventory, blankItem, itemEnc,
   type InventoryItem,
 } from '../sheets/inventory';
-import { itemLines, itemsWorkedOn, gearRow, slotCounters, installCounters, itemUses, type ItemsShown, type ItemAction } from '../sheets/gearItems';
+import { itemLines, itemsWorkedOn, gearRow, slotCounters, installCounters, countersInUse, itemUses, type ItemsShown, type ItemAction } from '../sheets/gearItems';
 import { workedOn, type ChoicesAction } from '../sheets/choicesShown';
 import { GearItemLine, GearSlots } from './GearItemLine';
+import { GearTypeTables } from './GearTypeTables';
+import { typesOf, type GearCount } from '../sheets/gearTypes';
 
 // Everything a character carries that is not a weapon.
 //
@@ -71,23 +73,51 @@ interface Props {
   onChoices?: (action: ChoicesAction) => void;
   /** Why the server last refused one of those. */
   refused?: string | null;
+  /** A line of gear's DAMAGE or DICE rolled (8a3b). */
+  onGearRoll?: (line: number, column: string) => void;
+  /** A line's DAMAGE or DICE read as typed (8a3c2). */
+  onReadGearDice?: (text: string) => Promise<import('../sheets/gearDice').GearDiceRead | null>;
+  /** Every line's DAMAGE and DICE read at once, for their worked-out numbers (8e1). */
+  onReadGearLines?: (texts: string[]) => Promise<import('../sheets/gearDice').GearDiceRead[] | null>;
+  /** A line's COUNT spent by its button or reloaded (8a4b). */
+  onGearCount?: GearCount;
+  /** PLAYERS CHANGE GEAR off at this table, for a player (G6b): the columns shown but not changed. */
+  columnsLocked?: boolean;
 }
 
-export function InventorySection({ section, data, readOnly, onFieldChange, rowActions, itemsShown, gm = false, onItem, onChoices, refused }: Props) {
+export function InventorySection({ section, data, readOnly, onFieldChange, rowActions, itemsShown, gm = false, onItem, onChoices, refused, onGearRoll, onReadGearDice, onReadGearLines, onGearCount, columnsLocked = false }: Props) {
   const items = readInventory(data);
   // A system's items (7e3b): which line draws which, and what the last save worked out.
   const lineItems = itemLines(itemsShown, items);
   const worked = itemsWorkedOn(data as Record<string, unknown>);
   const uses = lineItems.size ? workedOn(data as Record<string, unknown>).uses : {};
-  const counters = slotCounters(itemsShown, worked);
-  const installs = installCounters(itemsShown, worked);
+  // Only the slots and installs something on this sheet uses (2026-11-22): no STRAIN on a sorcerer with no cyberware.
+  const using = countersInUse(lineItems, worked);
+  const counters = slotCounters(itemsShown, worked).filter((c) => using.has(c.id));
+  const installs = installCounters(itemsShown, worked).filter((c) => using.has(c.id));
   /** Whether a line is an item installed (7e4c): kept as it is, named and in place, until REMOVE. */
   const locked = (i: number) => lineItems.has(i) && !!worked.items.find((w) => w.id === lineItems.get(i)!.id)?.installed;
+  /** Whether a line is an item worn, attuned or installed: on you, so EQUIPPED on GEAR's bands (G3). */
+  const onYou = (i: number) => {
+    const w = lineItems.has(i) ? worked.items.find((x) => x.id === lineItems.get(i)!.id) : undefined;
+    return !!(w && (w.worn || w.attuned || w.installed));
+  };
   // Encumbrance is Cities Without Number's. A system with no carrying rule gets the table
   // without the column, rather than a rule invented for it.
   const showEnc = section.inventoryEnc === true;
+  // A custom system with item types (8a3a): a table per type instead of the one list.
+  const typed = typesOf(itemsShown).length > 0;
 
   const write = (next: InventoryItem[]) => onFieldChange(INVENTORY_FIELD, writeInventory(next));
+  /** Under a line that is a system's item: its WEAR, ATTUNE and uses (7e3b). */
+  const underLine = (i: number) => {
+    if (!lineItems.has(i)) return null;
+    const it = lineItems.get(i)!;
+    return (
+      <GearItemLine item={it} row={gearRow(it, worked, itemsShown?.slots ?? [], { gm, readOnly: readOnly || !onItem, installs: itemsShown?.installs ?? [] })}
+        uses={itemUses(it, uses)} canUse={!readOnly && !!onChoices} onItem={onItem} onChoices={onChoices} />
+    );
+  };
   const patch = (i: number, change: Partial<InventoryItem>) =>
     write(items.map((it, n) => (n === i ? { ...it, ...change } : it)));
 
@@ -106,11 +136,15 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
   ].join(' ');
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+    // Typed GEAR keeps 8px between its parts, as inside it: the counters, then FIND (G4; the user found them too close).
+    <div style={{ display: 'flex', flexDirection: 'column', gap: typed ? '8px' : '5px' }}>
       <GearSlots counters={counters} installs={installs} gm={gm && !readOnly} onItem={onItem} />
       {/* Scrollable: an inventory grows, and the tab strip below should not move every
           time somebody picks up a rope. */}
-      <div className="crt-scroll" style={{ maxHeight: '220px', overflowY: 'auto', paddingRight: '4px' }}>
+      <div className="crt-scroll" style={{ maxHeight: typed ? '360px' : '220px', overflowY: 'auto', paddingRight: '4px' }}>
+        {typed && itemsShown ? (
+          <GearTypeTables items={items} itemsShown={itemsShown} readOnly={readOnly} columnsLocked={columnsLocked} write={write} locked={locked} on={onYou} under={(i) => underLine(i)} onRoll={onGearRoll} onReadDice={onReadGearDice} onReadLines={onReadGearLines} readVersion={data} onCount={onGearCount} />
+        ) : (
         <div style={{ display: 'grid', gridTemplateColumns: columns, gap: '4px 6px', alignItems: 'center' }}>
           <div style={heading}>ITEM</div>
           <div style={heading}>QTY</div>
@@ -214,16 +248,11 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
                   }}
                 >×</button>
               )}
-              {lineItems.has(i) && (() => {
-                const it = lineItems.get(i)!;
-                return (
-                  <GearItemLine item={it} row={gearRow(it, worked, itemsShown?.slots ?? [], { gm, readOnly: readOnly || !onItem, installs: itemsShown?.installs ?? [] })}
-                    uses={itemUses(it, uses)} canUse={!readOnly && !!onChoices} onItem={onItem} onChoices={onChoices} />
-                );
-              })()}
+              {underLine(i)}
             </React.Fragment>
           ))}
         </div>
+        )}
 
         {refused && lineItems.size > 0 && (
           <div role="alert" style={{ fontSize: '0.6rem', color: 'var(--warning)', padding: '2px 0' }}>{refused}</div>
@@ -236,7 +265,7 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
         )}
       </div>
 
-      {!readOnly && (
+      {!readOnly && !typed && (
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
           <button
             type="button"

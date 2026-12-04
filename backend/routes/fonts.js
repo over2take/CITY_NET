@@ -3,18 +3,27 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const { authenticate } = require('../middleware/auth');
+const { LIMITS, rejectFormat, uploadErrors } = require('../middleware/uploadConstraints');
 
 const ALLOWED_EXT = new Set(['.ttf', '.otf', '.woff', '.woff2']);
 
-module.exports = (db, io) => {
+/**
+ * The signs' fonts. `dir` is where they are kept: the app's own uploads/fonts unless a test gives a folder of its own.
+ * Refusals take the shape every other upload's do (8z4a): a format named with what would do, and a font over
+ * LIMITS.font a 413 saying so, where before it fell through to Express's own 500 page.
+ */
+module.exports = (db, io, { dir = path.join(__dirname, '../uploads/fonts') } = {}) => {
   const router = express.Router();
-  const fontsDir = path.join(__dirname, '../uploads/fonts');
+  const fontsDir = dir;
   if (!fs.existsSync(fontsDir)) fs.mkdirSync(fontsDir, { recursive: true });
 
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
+    limits: { fileSize: LIMITS.font },
+    // Records the name so an oversized font can be named in the refusal.
+    fileFilter: (req, file, cb) => { req.uploadFilename = file.originalname; cb(null, true); },
   });
+  const fontUploadErrors = uploadErrors({ allowed: [...ALLOWED_EXT], maxBytes: LIMITS.font });
 
   // GET — list uploaded fonts
   router.get('/', (req, res) => {
@@ -28,12 +37,13 @@ module.exports = (db, io) => {
   });
 
   // POST — upload a font file
-  router.post('/', authenticate, upload.single('font'), (req, res) => {
+  router.post('/', authenticate, upload.single('font'), fontUploadErrors, (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
     const ext = path.extname(req.file.originalname).toLowerCase();
-    if (!ALLOWED_EXT.has(ext)) return res.status(400).json({ error: 'Invalid font format. Use ttf, otf, woff, or woff2.' });
+    if (!ALLOWED_EXT.has(ext)) return rejectFormat(res, { file: req.file, allowed: [...ALLOWED_EXT], maxBytes: LIMITS.font });
     // Sanitise filename — alphanumeric, dashes, underscores only
-    const baseName = path.basename(req.file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
+    // The extension taken off as it was sent: Orbitron.TTF is Orbitron, not Orbitron_TTF.
+    const baseName = path.basename(req.file.originalname, path.extname(req.file.originalname)).replace(/[^a-zA-Z0-9_-]/g, '_');
     const fileName = `${baseName}${ext}`;
     const dest = path.join(fontsDir, fileName);
     fs.writeFile(dest, req.file.buffer, (err) => {

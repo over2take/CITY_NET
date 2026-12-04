@@ -11,6 +11,7 @@
 import type { Definition } from './systemsApi';
 import { idFor } from './setup';
 import { keptFeature, takenIds, type Feature, type FeaturePatch } from './choices';
+import { withoutReloadFrom } from './itemTypes';
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -19,11 +20,16 @@ const text = (v: unknown) => (typeof v === 'string' ? v : '');
 /** A slot: what an item may need besides being worn, and how many each character has. */
 export interface ItemSlot { id: string; label: string; count: number }
 /** An item: its name, words, what its features need (`worn` when it says nothing), and its features. */
-export interface Item { id: string; label: string; description?: string; needs?: string; cost?: number; features?: Feature[] }
+export interface Item {
+  id: string; label: string; description?: string; needs?: string; cost?: number; features?: Feature[]; type?: string; values?: Record<string, unknown>;
+  /** Its own price (8a7a3b1), where its type has no PRICE column of its own; and whether the shops sell it. */
+  price?: number; in_shops?: boolean;
+}
 /** An install (7e4): what each costs against, ADDING TO it (`adds`, as when it says nothing) or TAKING FROM it, and its limit, a formula. */
-export interface ItemInstall { id: string; label: string; against: string; way?: 'adds' | 'takes'; limit: string }
+export interface ItemInstall { id: string; label: string; against: string; way?: 'adds' | 'takes'; limit: string; weighs?: boolean }
 
-export const LIMITS = { items: 200, slots: 10, count: 20, features: 20, label: 40, description: 2000, installs: 10, cost: 1000 };
+// An item's words are 1000 characters at most, as the server checks them (it said 2000 here until 8aL3b).
+export const LIMITS = { items: 200, slots: 10, count: 20, features: 20, label: 40, description: 1000, installs: 10, cost: 1000 };
 
 const itemsPart = (def: Definition): Obj => (isObject(def.items) ? def.items : {});
 
@@ -49,7 +55,10 @@ export const itemFeatures = (item: Item): Feature[] => (Array.isArray(item.featu
 
 /** The definition with these slots and items, its installs kept (or these); an empty part, and empty items, store nothing. */
 const withItems = (def: Definition, slots: ItemSlot[], list: Item[], installs: ItemInstall[] = itemInstalls(def)): Definition => {
-  const items = { ...(slots.length ? { slots } : {}), ...(installs.length ? { installs } : {}), ...(list.length ? { list } : {}) };
+  // Whatever else the items hold (their types, 8a1) is kept as it is.
+  const rest: Obj = { ...itemsPart(def) };
+  delete rest.slots; delete rest.installs; delete rest.list;
+  const items = { ...rest, ...(slots.length ? { slots } : {}), ...(installs.length ? { installs } : {}), ...(list.length ? { list } : {}) };
   const next: Definition = { ...def };
   if (Object.keys(items).length) next.items = items; else delete next.items;
   return next;
@@ -106,9 +115,9 @@ export const withItem = (def: Definition, id: string, patch: { label?: string; d
   }));
 };
 
-/** An item removed, with its features. */
+/** An item removed, with its features; a COUNT reloaded from it (8a2) no longer is. */
 export const withoutItem = (def: Definition, id: string): Definition =>
-  withItems(def, itemSlots(def), itemList(def).filter((i) => i.id !== id));
+  withoutReloadFrom(withItems(def, itemSlots(def), itemList(def).filter((i) => i.id !== id)), id);
 
 /** What an item's features need, as the page offers it: CARRIED, WORN, WORN AND each slot's name, INSTALLED AS each install's. */
 export const needsChoices = (def: Definition): { id: string; label: string }[] => [
@@ -130,12 +139,16 @@ export const withNewInstall = (def: Definition): { definition: Definition; id: s
   return { definition: withItems(def, itemSlots(def), itemList(def), [...installs, { id, label: 'NEW INSTALL', against: '', limit: '' }]), id };
 };
 
-/** An install's name, what it costs against, which way, or its limit; its id stays. ADDS TO stores nothing. */
-export const withInstall = (def: Definition, id: string, patch: { label?: string; against?: string; way?: 'adds' | 'takes'; limit?: string }): Definition =>
+/**
+ * An install's name, what it costs against, which way, its limit, or whether it WEIGHS WHILE INSTALLED (8a5c); its id
+ * stays. ADDS TO stores nothing, nor does weighing nothing.
+ */
+export const withInstall = (def: Definition, id: string, patch: { label?: string; against?: string; way?: 'adds' | 'takes'; limit?: string; weighs?: boolean }): Definition =>
   withItems(def, itemSlots(def), itemList(def), itemInstalls(def).map((s) => {
     if (s.id !== id) return s;
     const next: ItemInstall = { ...s, ...patch };
     if (next.way !== 'takes') delete next.way;
+    if (next.weighs !== true) delete next.weighs;
     return next;
   }));
 

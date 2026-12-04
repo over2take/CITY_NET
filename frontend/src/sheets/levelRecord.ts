@@ -82,9 +82,10 @@ const healthOf = (template: SheetTemplate | null | undefined, data: Obj | null |
   return { max: typeof shown.max === 'number' ? shown.max : levels.reduce((n, l) => n + l.gained, base ? base.max : 0), adds, levels, base };
 };
 
-/** A spread in words: +1 MIGHT, +1 WITS, each stat by the name the increase gives it. */
+/** A spread in words: +1 MIGHT, +1 WITS, each stat by the name the increase gives it, in the increase's order of them (8L3). */
 export const spreadWords = (inc: IncreaseShown, spread: Obj): string => Object.entries(spread)
   .filter(([, p]) => typeof p === 'number' && p > 0)
+  .sort(([a], [b]) => [a, b].map((id) => { const i = inc.stats.findIndex((s) => s.id === id); return i < 0 ? Infinity : i; }).reduce((x, y) => x - y))
   .map(([stat, p]) => `+${p} ${(inc.stats.find((s) => s.id === stat)?.label ?? stat).toUpperCase()}`).join(', ');
 
 /** Each INCREASE unlocked, in the order the system lists them: spent, open, or taken as a pick instead. */

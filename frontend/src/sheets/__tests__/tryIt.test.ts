@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import {
   sampleCharacter, withTyped, withCharacterAsData, differsFromSample, withCharacterAsSample,
-  startingToken, asLocation, withMax, afterRest, hurtToken, SAMPLE_NAME,
+  startingToken, asLocation, withMax, withTemp, afterRest, hurtToken, SAMPLE_NAME,
 } from '../tryIt';
 import type { Definition } from '../systemsApi';
 
@@ -94,6 +94,13 @@ describe('the pretend token', () => {
     expect(withMax({ current: 0, max: 10, temp: 0 }, 12)).toEqual({ current: 12, max: 12, temp: 0 });
     expect(withMax({ current: 4, max: 10, temp: 0 }, -3)).toEqual({ current: 0, max: 0, temp: 0 });
     expect(withMax({ current: 4, max: 10, temp: 0 }, NaN)).toEqual({ current: 0, max: 0, temp: 0 });
+  });
+
+  it('sets its temporary health as the route does (8t3c): whole, none below 0, the rest untouched', () => {
+    expect(withTemp({ current: 4, max: 10, temp: 0 }, 5)).toEqual({ current: 4, max: 10, temp: 5 });
+    expect(withTemp({ current: 4, max: 10, temp: 3 }, 2.7)).toEqual({ current: 4, max: 10, temp: 2 });
+    expect(withTemp({ current: 4, max: 10, temp: 3 }, -2)).toEqual({ current: 4, max: 10, temp: 0 });
+    expect(withTemp({ current: 4, max: 10, temp: 3 }, NaN)).toEqual({ current: 4, max: 10, temp: 0 });
   });
 
   it('is what the server tries health on', () => {

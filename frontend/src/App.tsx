@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, useEffectEvent } from 'react';
+import { LIVE_THEME_KEY } from './utils/liveTheme';
 import { createPortal } from 'react-dom';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls, CameraControls, PerspectiveCamera, Grid, TransformControls, Bvh, Html, OrthographicCamera } from '@react-three/drei';
@@ -32,7 +33,8 @@ import { TokenWindow, type TokenFolder } from './components/TokenWindow';
 import { BootScreen } from './components/BootScreen';
 import { createBootSounds, type BootSounds } from './sounds/bootSounds';
 import { useAmbientHum } from './sounds/useAmbientHum';
-import { buildTokenActions, createPlayerTokenRow, hitPointsTarget, linkedHealthTarget, isTokenShape, tokenView, type TokenViewer } from './components/tokenActions';
+import { buildTokenActions, fightTokens, createPlayerTokenRow, hitPointsTarget, linkedHealthTarget, isTokenShape, tokenView, stabilizeHelpers, type TokenViewer } from './components/tokenActions';
+import { sendTargets } from './sheets/sendTo';
 import { QuickActions } from './components/QuickActions';
 import { buildBuildingActions } from './components/buildingActions';
 import { TERMINAL_PREVIEW, type TerminalAction } from './components/TerminalWindow';
@@ -62,16 +64,18 @@ import { VehiclesWindow } from './components/VehiclesWindow';
 import { EnemyVehiclesWindow } from './components/EnemyVehiclesWindow';
 import { vehicleLook as cwnVehicleLook } from './sheets/vehiclePresets';
 import { buybackPct, BUYBACK_SETTING } from './data/shopRules';
-import { loadUploaded } from './sheets/uploadedCatalogues';
 import { archetypeLook } from './sheets/vehicleArchetypes';
 import { VehicleBadgeButton } from './components/VehicleBadgeButton';
 import { useVehicleRoster } from './hooks/useVehicleRoster';
 import { useEnemyVehicles } from './hooks/useEnemyVehicles';
 import { hasVehicles } from './sheets/vehicleSystems';
+import { viewCenterOf } from './utils/viewCenter';
+import { placeNpc } from './utils/placeNpc';
 import { NpcLibrary } from './components/NpcLibrary';
 import { BuilderScreen } from './components/BuilderScreen';
 import { AccelerationNotice } from './components/AccelerationNotice';
 import { isCustomSystem } from './sheets/customTemplates';
+import { useWaitingTokens } from './hooks/useWaitingTokens';
 import type { BuilderPage } from './sheets/builderSession';
 import { NpcSheetWindow } from './components/NpcSheetWindow';
 import { ControlledNpcSheetWindow } from './components/ControlledNpcSheetWindow';
@@ -108,7 +112,7 @@ import { GlobalCameraCapture, CursorPivotControls, CameraController, KeyboardPan
 import { AdminPanel } from './components/AdminPanel';
 import MapExportController, { type MapExportApi } from './components/MapExportController';
 import type { MapExportOptions } from './hooks/useMapExport';
-import { InitiativeWindow, useInitiative, npcInitiativePortrait } from './modules/initiative';
+import { InitiativeWindow, useInitiative, useTurnAsks, npcInitiativePortrait } from './modules/initiative';
 import { getInitiativeSystem } from './modules/initiative/systems';
 import { SpectatorCameraRig, AdminCameraBroadcaster, SpectatorBattleMapRig, AdminBattleMapBroadcaster, computeBroadcastFraming } from './components/Streamer';
 import { AttackAnimations } from './components/AttackAnimations';
@@ -123,8 +127,10 @@ import { DEFAULT_DIRECTOR_STATE, ALL_VISIBLE } from './types';
 import type { DirectorState, AttackVehicle } from './types';
 import { parseVehicleState } from './types';
 import { IS_SPECTATOR } from './streamerMode';
+import { answerMainWindowAsks, askOfLink, type MainWindowAsk } from './utils/mainWindow';
 
 function App() {
+  // Said where an open standalone sheet tab hears it (SheetPage LIVE_THEME_KEY, 8s1a), so the tab follows a change.
   const [currentTheme, setCurrentTheme] = useState<ThemeName>(() => {
     // Pre-login theme choice (accessibility) survives refreshes locally;
     // secure login overlays the account's saved theme from the JWT.
@@ -134,6 +140,7 @@ function App() {
     } catch { /* private mode */ }
     return 'classic';
   });
+  useEffect(() => { try { localStorage.setItem(LIVE_THEME_KEY, currentTheme); } catch { /* private mode */ } }, [currentTheme]);
   const controlsRef = useRef<any>(null);
   const { locations, setLocations, districts, setDistricts, roads, setRoads, waterBodies, setWaterBodies, overpasses, signs, fetchLocations, fetchDistricts, fetchRoads, fetchWaterBodies, fetchOverpasses, fetchSigns, fetchAll, setMapAuthToken } = useMapData();
   const [editingDistrict, setEditingDistrict] = useState<District | null>(null);
@@ -1078,32 +1085,8 @@ function App() {
    * Asked for on connect and again whenever they change or the game system does, since the
    * server holds one system's uploads at a time.
    */
-  const [catalogueRevision, setCatalogueRevision] = useState(0);
-  useEffect(() => {
-    if (!socketRef.current) return;
-    const s = socketRef.current;
-    const onCatalogues = (payload: { entries?: Record<string, any[]> }) => {
-      // Only the uploaded ones: the built-in tables are already compiled in, and taking
-      // the server's copy of those would mean two sources for the same shelf.
-      const uploadedOnly: Record<string, any[]> = {};
-      for (const [catalogue, entries] of Object.entries(payload?.entries ?? {})) {
-        uploadedOnly[catalogue] = (entries ?? []).filter((e) => e?.source === 'uploaded');
-      }
-      loadUploaded(uploadedOnly as never);
-      setCatalogueRevision((n) => n + 1);
-    };
-    const ask = () => s.emit('requestCatalogues');
-
-    s.on('catalogues', onCatalogues);
-    s.on('cataloguesChanged', ask);
-    s.on('gameSystemChanged', ask);
-    ask();
-    return () => {
-      s.off('catalogues', onCatalogues);
-      s.off('cataloguesChanged', ask);
-      s.off('gameSystemChanged', ask);
-    };
-  }, [socketRef.current]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The shops' uploaded catalogues are kept by useSocket from the socket's first moment (8n1): an effect here keyed on
+  // socketRef.current missed them, and a player found every custom system's shop empty.
 
   // ── Initiative Tracker ────────────────────────────────────────────────────────
   const sharedBuildingInit = globalSettings['initiative_follows_building'] === '1';
@@ -1121,6 +1104,8 @@ function App() {
     : 'individual';
   // The guided new character (7c2): where this user stands, and what CHARACTER_SHEET opens for it.
   const newCharacter = useNewCharacter(socketRef, isLoggedIn && !IS_SPECTATOR ? userName : null, gameSystem);
+  // The tokens a hit waits on that this person may apply: the map's blinking ! (8w2).
+  const waitingTokens = useWaitingTokens(socketRef.current, isCustomSystem(gameSystem) && !IS_SPECTATOR);
   const levelReady = useLevelReady(socketRef, isLoggedIn && !IS_SPECTATOR ? userName : null, gameSystem);
   const openNewCharacter = () => {
     socketRef.current?.emit('creationAction', { kind: 'open' });
@@ -1132,6 +1117,8 @@ function App() {
     else setIsSheetOpen(open);
   };
   const initiative = useInitiative(socketRef, initiativeSceneKey, initiativeSystem);
+  // The EACH TURN rolls waiting (8a9c): the GM's, for the tracker's NPC rows and its WAITING ON line.
+  const turnAsks = useTurnAsks(socketRef, isAdmin);
   // Held here, not in the window: the buttons that open it need to know whether this
   // table owns any vehicles at all.
   const mapLevel = {
@@ -1622,6 +1609,11 @@ function App() {
     if (selectedLocation?.id !== found.token.id) setSelectedLocation(found.token);
     setTokenFolderRequest((r) => ({ folder: 'health', seq: (r?.seq ?? 0) + 1 }));
   };
+  /** The map's ! (8w2): that token's window, open on HEALTH at its waiting hits. */
+  const openHealthAt = (loc: Location) => {
+    if (selectedLocation?.id !== loc.id) setSelectedLocation(loc);
+    setTokenFolderRequest((r) => ({ folder: 'health', seq: (r?.seq ?? 0) + 1 }));
+  };
   /** The GM's view of a sheet: its linked HP opens that character's health window (2026-10-31). */
   const openHealthOf = (who: { username?: string | null; locationId?: number | null }) => {
     const found = linkedHealthTarget(locations, who);
@@ -1629,6 +1621,20 @@ function App() {
     if (selectedLocation?.id !== found.token.id) setSelectedLocation(found.token);
     setTokenFolderRequest((r) => ({ folder: 'health', seq: (r?.seq ?? 0) + 1 }));
   };
+  /**
+   * What a sheet's links open, from SHEET.EXE or the standalone tab (8s1d): the bank for the balance, VEHICLES, and for
+   * the rest this sheet's own character's health, for the GM too, never "select a token first" (2026-10-31).
+   */
+  const openSheetWindow = (what: MainWindowAsk) => {
+    if (what === 'bank') setIsBankOpen(true);
+    else if (what === 'vehicles') setIsVehiclesOpen(true);
+    else if (token) openHealthOf({ username: userName });
+    else openHealth();
+  };
+  // The standalone sheet tab asks this window to open BANK, HEALTH or VEHICLES (8s1d), as SHEET.EXE's own links do: the
+  // same action, as an effect event so the listener reads the current state without restarting on every render.
+  const onSheetTabAsk = useEffectEvent((what: MainWindowAsk) => openSheetWindow(what));
+  useEffect(() => (userName ? answerMainWindowAsks(userName, (what) => onSheetTabAsk(what)) : undefined), [userName]);
   const healthShowing = !!selectedLocation && isTokenShape(selectedLocation.shape) && tokenFolder === 'health';
 
   /**
@@ -1812,7 +1818,7 @@ function App() {
           )}
         </div>
       )}
-            {notification && <div className="modal-overlay" onClick={() => setNotification(null)} style={{cursor: 'pointer'}}><div className="panel" style={{color: 'var(--danger)', borderColor: 'var(--danger)'}}><h2 style={{fontSize: '2rem'}}>{notification}</h2></div></div>}
+            {notification && <div className="modal-overlay" onClick={() => setNotification(null)} style={{cursor: 'pointer', zIndex: 10000}}><div className="panel" style={{color: 'var(--danger)', borderColor: 'var(--danger)'}}><h2 style={{fontSize: '2rem'}}>{notification}</h2></div></div>}
             {isEditModalOpen && activeEditLocation && (
               <div className="modal-overlay"><div className="panel"><h2>EDIT_DATA_POINT</h2><form onSubmit={async (e) => { e.preventDefault(); const res = await fetch(`/api/locations/${activeEditLocation.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(editData) }); if (res.ok) { setNotification("DATA_POINT_UPDATED"); cleanupEditModal(); } }} style={{display: 'flex', flexDirection: 'column', gap: '10px'}}><label>NAME</label><input placeholder="Name" value={editData.name} onChange={e => setEditData({...editData, name: e.target.value})} style={{width: '100%'}} /><div style={{display: 'flex', gap: '10px', width: '100%'}}><div style={{flex: 1}}><label>DESCRIPTION</label><textarea placeholder="Description" value={editData.description} onChange={e => setEditData({...editData, description: e.target.value})} style={{width: '100%', height: '100px'}} /></div><div style={{flex: 1}}><label>RESIDENTS</label><textarea placeholder="NPCs" value={editData.npcs} onChange={e => setEditData({...editData, npcs: e.target.value})} style={{width: '100%', height: '100px'}} /></div></div><div style={{display: 'flex', gap: '10px', marginTop: '10px'}}><button type="button" className={`utility-btn star-btn ${editData.isFavorite ? 'active' : ''}`} onClick={() => setEditData({...editData, isFavorite: !editData.isFavorite, isDanger: false})}><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg></button><button type="button" className={`utility-btn priority-danger-btn ${editData.isDanger ? 'active' : ''}`} onClick={() => setEditData({...editData, isDanger: !editData.isDanger, isFavorite: false})}>!</button></div>{isAdmin && isPrimaryAdmin && editData.shape !== 'enemy_rhombus' && <button type="button" className="upload-btn" style={{backgroundColor: '#5500ff'}} onClick={() => setShowBattleMapManager(true)}>BATTLE MAPS</button>}<button type="submit" className="upload-btn">SAVE</button><button type="button" className="utility-btn" onClick={() => { cleanupEditModal(); }}>CLOSE</button></form></div></div>
             )}
@@ -1889,6 +1895,7 @@ function App() {
                 (!token && !initiative.state.combatants.some((c: any) => c.id === `player:${userName}`))
               )}
               activeCombats={initiative.activeCombats}
+              attackFight={fightTokens(initiative.state?.combatants)}
               onListCombats={initiative.listCombats}
               onEndCombat={initiative.endCombat}
               onJumpToScene={(sceneKey: string) => {
@@ -1904,14 +1911,15 @@ function App() {
                   fetch(`/api/locations/${locId}/battle_maps`)
                     .then((r) => r.json())
                     .then((maps) => {
-                      if (!Array.isArray(maps) || maps.length === 0) return;
+                      // Said, not a silent click (8i2): a fight whose building lost its battle maps has nowhere to go.
+                      if (!Array.isArray(maps) || maps.length === 0) { setNotification('NO_BATTLE_MAP_FOR_THAT_SCENE'); return; }
                       setActiveBattleMapData({ locationId: locId, maps, currentFloorIndex: floorIndex });
                       setView('battle_map');
                       setSelectedLocation(null);
                       if (socketRef.current) socketRef.current.emit('battle_map_enter', { locationId: locId, floorIndex });
                       if (token) updateDirector({ battleMap: { locationId: locId, floorIndex } });
                     })
-                    .catch(() => {});
+                    .catch(() => setNotification('COULD_NOT_OPEN_THAT_SCENE'));
                 }
               }}
               onRollEnemies={() => {
@@ -2253,15 +2261,9 @@ function App() {
                 userName={userName}
                 playerToken={playerToken}
                 adminToken={token}
-                onOpenLink={(source) => {
-                  // Linked fields jump to the window that owns the value: this sheet's own
-                  // character's health, for the GM too, never "select a token first" (2026-10-31).
-                  if (source === 'bank_balance') setIsBankOpen(true);
-                  else if (token) openHealthOf({ username: userName });
-                  else openHealth();
-                }}
+                onOpenLink={(source) => openSheetWindow(askOfLink(source))}
                 onRolled={() => setIsDiceTrayOpen(true)}
-                onOpenVehicles={() => setIsVehiclesOpen(true)}
+                onOpenVehicles={() => openSheetWindow('vehicles')}
                 currentTheme={currentTheme}
                 onContinueCreating={openNewCharacter}
                 onOpenLevelUp={() => setIsLevelUpOpen(true)}
@@ -2391,11 +2393,16 @@ function App() {
                 onStart={(combatId) => { initiative.startInitiative(combatId, combatId ? undefined : initiativeMode); initiative.listCombats(); }}
                 onListCombats={initiative.listCombats}
                 onNext={initiative.nextTurn}
+                onBegin={initiative.beginRound}
                 onEnd={initiative.endInitiative}
                 onRemove={initiative.removeCombatant}
                 onReorder={initiative.reorder}
                 currentFloorIndex={sharedBuildingInit ? activeBattleMapData?.currentFloorIndex : undefined}
                 system={initiativeSystem}
+                asks={turnAsks.asks}
+                rolling={turnAsks.rolling}
+                onRollAsk={turnAsks.roll}
+                askError={turnAsks.error}
               />
             )}
 
@@ -2485,6 +2492,8 @@ function App() {
                 onClose={() => setIsNpcLibraryOpen(false)}
                 onOpenNpc={(npc) => setOpenNpcSheet(npc)}
                 attachLocationId={selectedLocation && ['enemy_rhombus', 'friendly_rhombus'].includes(selectedLocation.shape) ? selectedLocation.id : null}
+                onPlace={(npc, as) => placeNpc({ fetch: (url, init) => fetch(url, init), authToken: token, refresh: fetchLocations },
+                  npc, as, viewCenterOf(controlsRef.current), activeBattleMapData)}
               />
             )}
             {builder && token && isPrimaryAdmin && (
@@ -2578,6 +2587,8 @@ function App() {
                     onToggleBell={() => setTrayBell(trayBell === 'on' ? 'off' : 'on')}
                     openHistory={rollFlash.openOnHistory}
                     openingRoll={trayOpener}
+                    // SEND TO (8b7b): the GM's map and floor, its fight first; only the GM's tray is told a line may be sent.
+                    sendTargets={isAdmin ? sendTargets(locations, mapLevel, initiative.state?.combatants, (activeUsers || []).filter((u: { isNPC?: boolean }) => !u.isNPC).map((u: { userName?: string }) => u.userName ?? '').filter(Boolean)) : undefined}
                 />
             )}
             {(() => {
@@ -2730,13 +2741,16 @@ function App() {
                       refreshLocations={fetchLocations}
                       gameSystem={gameSystem}
                       socket={socketRef.current}
+                      gm={isAdmin}
+                      // Who may help a token down (8c4b2), for the GM's STABILIZE.
+                      helpers={isAdmin ? stabilizeHelpers(locations, liveToken) : undefined}
                       onCreate={selectedLocation.id === -1 && selectedLocation.owner
                         ? () => createPlayerTokenRow({ fetch: (url, init) => fetch(url, init), authToken: token, refreshLocations: fetchLocations }, selectedLocation.owner as string)
                         : undefined}
                     />
                   )
                   : (liveToken
-                    ? <HealthReviewPanel location={liveToken} socket={socketRef.current} gameSystem={gameSystem} onRolled={() => setIsDiceTrayOpen(true)} />
+                    ? <HealthReviewPanel location={liveToken} socket={socketRef.current} gameSystem={gameSystem} onRolled={() => setIsDiceTrayOpen(true)} authToken={token || playerToken || undefined} />
                     : <div style={{ opacity: 0.7 }}>NO VITALS · NOT ON THE MAP</div>);
                 return (
                   <TokenWindow
@@ -3061,21 +3075,21 @@ function App() {
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (
-              <PlayerRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} activeUsers={activeUsers} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} />
+              <PlayerRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} activeUsers={activeUsers} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
             ))}
             {/* Dedicated Enemy Rhombus Rendering */}
             {locations.filter(l => l.shape === 'enemy_rhombus' && (
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (
-              <EnemyRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} />
+              <EnemyRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
             ))}
             {/* Dedicated Friendly NPC Rendering */}
             {locations.filter(l => l.shape === 'friendly_rhombus' && (
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (
-              <FriendlyRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} />
+              <FriendlyRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
             ))}
             </group>
             {token && view === 'editor' && !editId && (

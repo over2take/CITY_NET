@@ -47,6 +47,7 @@ function makeTestDb() {
         ranged_ac INTEGER,
         injuries TEXT DEFAULT '{}',
         conditions TEXT DEFAULT '[]',
+        dying TEXT,
         controllers TEXT,
         is_global INTEGER DEFAULT 0,
         has_sidewalk INTEGER DEFAULT 1,
@@ -65,6 +66,9 @@ function makeTestDb() {
         notes TEXT NOT NULL DEFAULT '',
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
       )`);
+
+      // A game's own shops, per game (8a7b3c1): the same SQL db.js runs.
+      for (const sql of require('../../shops/locationShops').SCHEMA) db.run(sql);
 
       db.run(`CREATE TABLE districts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -98,6 +102,7 @@ function makeTestDb() {
         water_bodies_data TEXT,
         signs_data TEXT,
         gm_notes_data TEXT,
+        shops_data TEXT,
         timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
       )`);
 
@@ -222,6 +227,43 @@ function makeTestDb() {
         FOREIGN KEY(sheet_id) REFERENCES character_sheets(id) ON DELETE CASCADE
       )`);
 
+      // Hits waiting under APPLY DAMAGE CONFIRM (8b6b1), as db.js makes them, gone with their token.
+      db.run(`CREATE TABLE waiting_hits (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        location_id INTEGER NOT NULL,
+        system TEXT NOT NULL,
+        target_name TEXT NOT NULL,
+        taken INTEGER NOT NULL,
+        rolled INTEGER NOT NULL,
+        from_name TEXT NOT NULL,
+        what TEXT NOT NULL,
+        words TEXT NOT NULL,
+        players TEXT,
+        totals_hidden INTEGER NOT NULL DEFAULT 0,
+        by_user TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        roll_id INTEGER
+      )`);
+      db.run(`CREATE TRIGGER waiting_hits_token_gone AFTER DELETE ON locations
+        BEGIN DELETE FROM waiting_hits WHERE location_id = OLD.id; END`);
+
+      // SEND TO's kept rolls and where each went (8b7a), as db.js makes them; dice_rolls is each test's own.
+      db.run(`CREATE TABLE sendable_rolls (
+        roll_id INTEGER PRIMARY KEY,
+        system TEXT NOT NULL,
+        what TEXT NOT NULL,
+        from_name TEXT NOT NULL,
+        by_user TEXT,
+        total INTEGER NOT NULL,
+        parts TEXT NOT NULL
+      )`);
+      db.run(`CREATE TABLE roll_sends (
+        roll_id INTEGER NOT NULL,
+        location_id INTEGER NOT NULL,
+        target_name TEXT NOT NULL,
+        UNIQUE (roll_id, location_id)
+      )`);
+
       db.run(`CREATE TABLE vehicle_occupants (
         location_id INTEGER NOT NULL UNIQUE,
         sheet_id INTEGER NOT NULL,
@@ -262,6 +304,7 @@ function makeTestDb() {
         ranged_ac INTEGER,
         injuries TEXT DEFAULT '{}',
         conditions TEXT DEFAULT '[]',
+        dying TEXT,
         PRIMARY KEY (location_id, system)
       )`);
 

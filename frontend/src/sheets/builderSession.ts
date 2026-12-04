@@ -134,12 +134,14 @@ export const publishBlocked = (problems: Problem[]): string | null =>
   (problems.length === 0 ? null : `Fix ${problems.length === 1 ? 'this problem' : `these ${problems.length} problems`} before publishing.`);
 
 /** The line after PUBLISH. `running` says whether the game runs this system now. */
-export const publishedMessage = (version: number, running: boolean): string =>
-  (running ? `Published v${version}. The game runs it from now on.` : `Published v${version}. It's ready to pick in the game-system picker.`);
+export const publishedMessage = (version: number, running: boolean, dropped = 0): string =>
+  (running ? `Published v${version}. The game runs it from now on.` : `Published v${version}. It's ready to pick in the game-system picker.`)
+  // Catalogue lines now exactly one of its items taken out of the file (8a7a4b).
+  + (dropped === 1 ? " 1 catalogue line taken out: it's an item now and sells itself." : dropped > 1 ? ` ${dropped} catalogue lines taken out: they're items now and sell themselves.` : '');
 
 // ─── The sidebar ────────────────────────────────────────────────────────────
 
-export type BuilderPage = 'setup' | 'words' | 'features' | 'rules' | 'choices' | 'items' | 'sheet' | 'new_character' | 'levels' | 'npcs' | 'conditions' | 'rests' | 'house_rules' | 'try' | 'problems';
+export type BuilderPage = 'setup' | 'words' | 'features' | 'rules' | 'choices' | 'items' | 'sheet' | 'new_character' | 'levels' | 'npcs' | 'conditions' | 'damage' | 'rule_library' | 'rests' | 'house_rules' | 'try' | 'problems';
 
 /**
  * The builder's pages, in the sidebar's order, each with the line that says what it is for
@@ -158,6 +160,8 @@ export const BUILDER_PAGES: { id: BuilderPage; label: string; what: string }[] =
   { id: 'levels', label: 'LEVELS', what: 'How characters go up: XP, levels, max health, spending XP and improving by use.' },
   { id: 'npcs', label: 'NPCS', what: 'NPC tiers and their sheets.' },
   { id: 'conditions', label: 'CONDITIONS', what: 'What can happen to a character besides losing health.' },
+  { id: 'damage', label: 'DAMAGE TYPES', what: 'What kinds of hurt a hit can be, and what resisting one means.' },
+  { id: 'rule_library', label: 'RULE LIBRARY', what: 'Ready-made rules to switch on and fill in, like what happens when health runs out.' },
   { id: 'rests', label: 'RESTS', what: 'What refills, and what wears off, when the group rests or a scene ends.' },
   { id: 'house_rules', label: 'HOUSE RULES', what: 'Rules the GM can turn on or off for their table.' },
   { id: 'try', label: 'TRY IT', what: 'A test character, to see the rules work.' },

@@ -6,7 +6,7 @@ import { useChoicesRefused } from '../hooks/useChoicesRefused';
 import type { SheetTemplate } from '../sheets/types';
 import { characterLevel, levelUpOffer, type LevelTarget, type LevelUpIncreases, type LevelUpPick } from '../sheets/xpMeter';
 import {
-  LEVEL_UP_STEP_NAMES, canRaise, chosenTarget, healthGain, healthRolledFor, increasesSpent, insteadAsked, insteadTaken, levelUpSteps, levelUpTitle, newClasses, picksAsked, picksMade, picksWanted,
+  LEVEL_UP_STEP_NAMES, canRaise, chosenTarget, fromWords, healthGain, healthRolledFor, increasesSpent, insteadAsked, insteadTaken, levelUpSteps, levelUpTitle, newClasses, picksAsked, picksMade, picksWanted,
   pointsLeft, raisedTo, unlockedBy, withPickToggled, withRaised, withoutSpread,
 } from '../sheets/levelUpFlow';
 
@@ -239,7 +239,7 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
               const wanted = a ? picksWanted(a, gm) : 0;
               return (
                 <div key={`${u.from}-${u.id}`} style={card}>
-                  <span style={{ fontSize: '0.75rem' }}>{u.label.toUpperCase()} <span style={{ ...why, display: 'inline' }}>· {u.from}</span></span>
+                  <span style={{ fontSize: '0.75rem' }}>{u.label.toUpperCase()} <span style={{ ...why, display: 'inline' }}>· {fromWords(u)}</span></span>
                   {u.text && <span style={why}>{u.text}</span>}
                   {a && a.rolled && <span style={{ ...why, color: 'var(--cyan)', opacity: 1 }}>The {a.list.many} are rolled for: ROLL FOR IT on your sheet once you finish.</span>}
                   {a && !a.rolled && wanted === 0 && <span style={why}>Nothing left to pick from the {a.list.many}.</span>}
@@ -278,7 +278,7 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
           if (other && featWay) {
             return (
               <div key={u.id} style={card} role="group" aria-label={`Spend ${u.label}`}>
-                <span style={{ fontSize: '0.75rem' }}>{u.label.toUpperCase()} <span style={{ ...why, display: 'inline' }}>· {u.from}</span></span>
+                <span style={{ fontSize: '0.75rem' }}>{u.label.toUpperCase()} <span style={{ ...why, display: 'inline' }}>· {fromWords(u)}</span></span>
                 <span style={{ ...why, color: 'var(--cyan)', opacity: 1 }}>A {other.list.one.toUpperCase()} INSTEAD OF THE POINTS</span>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }} role="group" aria-label={`Pick a ${other.list.one} instead`}>
                   {other.options.map(({ option, unmet }) => {
@@ -300,7 +300,7 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
           }
           return (
             <div key={u.id} style={card} role="group" aria-label={`Spend ${u.label}`}>
-              <span style={{ fontSize: '0.75rem' }}>{u.label.toUpperCase()} <span style={{ ...why, display: 'inline' }}>· {u.from}</span></span>
+              <span style={{ fontSize: '0.75rem' }}>{u.label.toUpperCase()} <span style={{ ...why, display: 'inline' }}>· {fromWords(u)}</span></span>
               <span style={{ ...why, color: left ? 'var(--cyan)' : 'var(--green)', opacity: 1 }}>
                 {left} {left === 1 ? 'POINT' : 'POINTS'} LEFT{inc.points > 1 ? ` · AT MOST ${inc.most} ON ONE` : ''}{inc.cap !== undefined ? ` · STOPS AT ${inc.cap}` : ''}
               </span>

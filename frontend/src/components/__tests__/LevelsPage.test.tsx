@@ -34,7 +34,9 @@ describe('the "?" beside each setting', () => {
     // IMPROVE BY USE's (7f3a2).
     const improving = Object.keys(HINTS).filter((k) => k.startsWith('levels.improve'));
     expect(improving).toHaveLength(7);
-    for (const [key, text] of Object.entries(HINTS).filter(([k]) => k.startsWith('levels.') && !perLevel.includes(k) && !spending.includes(k) && !improving.includes(k))) {
+    // An improvement's (8L2a), shown once one is open: ImprovementsSection.test.
+    const improvement = ['levels.impName', 'levels.impGives', 'levels.impPick', 'levels.impOn', 'levels.impAt'];
+    for (const [key, text] of Object.entries(HINTS).filter(([k]) => k.startsWith('levels.') && !perLevel.includes(k) && !spending.includes(k) && !improving.includes(k) && !improvement.includes(k))) {
       expect(screen.getByRole('note', { name: text }), key).toBeTruthy();
     }
     cleanup();

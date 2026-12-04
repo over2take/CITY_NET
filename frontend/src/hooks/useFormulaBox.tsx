@@ -33,6 +33,8 @@ interface Options {
   /** The most characters it takes: 1000 unless the box says less. */
   maxLength?: number;
   inputStyle: React.CSSProperties;
+  /** A condition with a number's modifier (8d2a): it may read @value. */
+  number?: boolean;
 }
 
 const small: React.CSSProperties = { fontSize: 9, letterSpacing: 3, opacity: 0.7 };
@@ -52,7 +54,7 @@ const LEAD: Partial<Record<FormulaKind, string>> = { requires: 'NEEDS', amount: 
  * The box, as two parts the caller places: `field`, the text and its FORMULA button, where the
  * text box was; and `help`, the words line and (while open) SHAPE and INSERT, under the row.
  */
-export function useFormulaBox({ definition, api, kind, roll, value, onChange, label, id, placeholder, maxLength = 1000, inputStyle }: Options): { field: React.ReactElement; help: React.ReactElement } {
+export function useFormulaBox({ definition, api, kind, roll, value, onChange, label, id, placeholder, maxLength = 1000, inputStyle, number = false }: Options): { field: React.ReactElement; help: React.ReactElement } {
   const [open, setOpen] = useState(false);
   // What the server said, kept with the text it was said of: an answer for older text is never shown.
   const [read, setRead] = useState<{ text: string; result: FormulaRead } | null>(null);
@@ -66,10 +68,10 @@ export function useFormulaBox({ definition, api, kind, roll, value, onChange, la
     if (!api || !value.trim()) return undefined;
     let live = true;
     const timer = setTimeout(() => {
-      api.previewFormulas(definition, [{ text: value, kind: serverKind(kind), ...(roll ? { roll } : {}) }]).then((r) => { if (live && r.ok && r.value.results[0]) setRead({ text: value, result: r.value.results[0] }); });
+      api.previewFormulas(definition, [{ text: value, kind: serverKind(kind), ...(roll ? { roll } : {}), ...(number ? { number } : {}) }]).then((r) => { if (live && r.ok && r.value.results[0]) setRead({ text: value, result: r.value.results[0] }); });
     }, PREVIEW_DELAY_MS);
     return () => { live = false; clearTimeout(timer); };
-  }, [api, definition, value, kind, roll]);
+  }, [api, definition, value, kind, roll, number]);
 
   // After INSERT, the cursor goes after what was put in.
   useEffect(() => {
@@ -158,7 +160,7 @@ export function useFormulaBox({ definition, api, kind, roll, value, onChange, la
               </>}
             </div>
           )}
-          {insertGroups(definition, kind).map((g) => (
+          {insertGroups(definition, kind, number).map((g) => (
             <div key={g.title} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <span style={small}>{g.title}</span>
               <div style={{ display: 'flex', gap: '2px 10px', flexWrap: 'wrap' }}>

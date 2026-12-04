@@ -3,7 +3,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { InitiativeWindow } from '../components/InitiativeWindow';
-import { InitiativeSideView } from '../components/InitiativeSideView';
 import { InitiativeNavPanel } from '../components/InitiativeNavPanel';
 import { Sidebar } from '../../../components/Sidebar';
 import type { InitiativeState } from '../hooks/useInitiative';
@@ -11,19 +10,21 @@ import { registerCustomTemplate, clearCustomTemplates } from '../../../sheets/cu
 
 /**
  * The glossary in the initiative tracker (3a5a). Every place reads exactly as today under each
- * built-in system - CWN and Cyberpunk RED counting ROUNDs, Shadowrun PASSes, Generic TURNs -
+ * built-in system - CWN, Cyberpunk RED and Generic counting ROUNDs (Generic since 8a8, which counted TURNs), Shadowrun PASSes -
  * and under a custom system that renamed nothing; a custom system that renamed initiative or
  * the turn shows its own words.
  */
 
 const RENAMED = 'sys_aaaaaaaaaaaaaaaa';
 const PLAIN = 'sys_bbbbbbbbbbbbbbbb';
-const COUNTERS: Record<string, string> = { cities_without_number: 'ROUND', cyberpunk_red: 'ROUND', shadowrun_6e: 'PASS', generic: 'TURN', [PLAIN]: 'TURN' };
+const COUNTERS: Record<string, string> = { cities_without_number: 'ROUND', cyberpunk_red: 'ROUND', shadowrun_6e: 'PASS', generic: 'ROUND', [PLAIN]: 'ROUND' };
 
 beforeEach(() => {
   clearCustomTemplates();
   registerCustomTemplate({ id: RENAMED, name: 'Hearth', parts: {}, derived: [], sheet: { sections: [] },
-    words: { initiative: { singular: 'ORDER', plural: 'ORDER', short: 'ORD' }, turn: { singular: 'BEAT', plural: 'BEATS', short: 'BEAT' } } });
+    words: { initiative: { singular: 'ORDER', plural: 'ORDER', short: 'ORD' }, turn: { singular: 'BEAT', plural: 'BEATS', short: 'BEAT' },
+      // The count is of rounds (8a8): its own word, the turn's renamed apart.
+      round: { singular: 'BOUT', plural: 'BOUTS', short: 'BOUT' } } });
   registerCustomTemplate({ id: PLAIN, name: 'Plain', parts: {}, derived: [], sheet: { sections: [] }, words: {} });
 });
 afterEach(() => { cleanup(); clearCustomTemplates(); });
@@ -40,7 +41,7 @@ const state = (system: string, over = {}): InitiativeState => ({
 describe('the tracker window', () => {
   const read = async (system: string) => {
     const out: Record<string, string | null> = {};
-    let r = render(<InitiativeWindow {...windowProps(system, { activeCombats: [{ id: 4, turn_counter: 7, scene_keys: ['city:0'] }] })} />);
+    let r = render(<InitiativeWindow {...windowProps(system, { activeCombats: [{ id: 4, scene_keys: ['city:0'], scene_counters: { 'city:0': 7 } }] })} />);
     out.start = screen.getByText(/^START /).textContent;
     await userEvent.click(screen.getByText('JOIN EXISTING COMBAT'));
     out.combat = screen.getByText(/^COMBAT #4/).textContent;
@@ -61,7 +62,7 @@ describe('the tracker window', () => {
   it('reads as today under every built-in system, and a custom one that renamed nothing', async () => {
     for (const system of Object.keys(COUNTERS)) {
       expect(await read(system), system).toEqual({
-        start: 'START INITIATIVE', combat: 'COMBAT #4 — TURN 7 [1 SCENE]', none: 'NO ACTIVE INITIATIVE IN THIS SCENE',
+        start: 'START INITIATIVE', combat: 'COMBAT #4 [1 SCENE]', none: 'NO ACTIVE INITIATIVE IN THIS SCENE',
         counter: `${COUNTERS[system]} ${system === 'shadowrun_6e' ? 2 : 3}`, end: 'END INIT', join: 'JOIN INITIATIVE',
       });
     }
@@ -69,23 +70,24 @@ describe('the tracker window', () => {
 
   it('uses a custom system\'s own words', async () => {
     expect(await read(RENAMED)).toEqual({
-      start: 'START ORDER', combat: 'COMBAT #4 — BEAT 7 [1 SCENE]', none: 'NO ACTIVE ORDER IN THIS SCENE',
-      counter: 'BEAT 3', end: 'END ORD', join: 'JOIN ORDER',
+      start: 'START ORDER', combat: 'COMBAT #4 [1 SCENE]', none: 'NO ACTIVE ORDER IN THIS SCENE',
+      counter: 'BOUT 3', end: 'END ORD', join: 'JOIN ORDER',
     });
   });
 });
 
+// Group style drawn in the tracker window, as at the table: its counter and END are the window's (8a9c, InitiativeControls).
 describe('the side view', () => {
   const read = (system: string) => {
     const s = state(system, { mode: 'side', sides: [{ id: 'pc', name: 'PLAYERS', score: 12, isPlayerSide: true }, { id: 'npc', name: 'NPC', score: 0, isPlayerSide: false }] });
-    let r = render(<InitiativeSideView state={s} isAdmin onNext={vi.fn()} onEnd={vi.fn()} onRemove={vi.fn()} onReorder={vi.fn()} />);
+    let r = render(<InitiativeWindow {...windowProps(system, { state: s })} />);
     const out: Record<string, string | null> = {
       counter: screen.getByText(/ 3$/).textContent,
       score: screen.getByText(/ 12$/).textContent,
       end: screen.getByText(/^END /).textContent,
     };
     r.unmount();
-    r = render(<InitiativeSideView state={s} isAdmin={false} onNext={vi.fn()} onEnd={vi.fn()} onRemove={vi.fn()} onReorder={vi.fn()} onJoin={vi.fn()} playerCombatantId="player:jade" />);
+    r = render(<InitiativeWindow {...windowProps(system, { state: s, isAdmin: false, onJoin: vi.fn(), playerCombatantId: 'player:jade' })} />);
     out.join = screen.getByText(/^JOIN /).textContent;
     cleanup();
     return out;
@@ -98,7 +100,7 @@ describe('the side view', () => {
   });
 
   it('uses a custom system\'s own words', () => {
-    expect(read(RENAMED)).toEqual({ counter: 'BEAT 3', score: 'ORD 12', end: 'END ORD', join: 'JOIN ORDER' });
+    expect(read(RENAMED)).toEqual({ counter: 'BOUT 3', score: 'ORD 12', end: 'END ORD', join: 'JOIN ORDER' });
   });
 });
 
@@ -110,8 +112,10 @@ describe('the nav panel', () => {
       hint: screen.getByText(/^NO ACTIVE COMBATS/).textContent,
     };
     r.unmount();
-    r = render(<InitiativeNavPanel initiativeActive activeCombats={[{ id: 4, turn_counter: 7, scene_keys: ['city:0'] }]} locations={[]} onClose={vi.fn()} system={system} />);
+    r = render(<InitiativeNavPanel initiativeActive activeCombats={[{ id: 4, scene_keys: ['city:0'], scene_counters: { 'city:0': 7 } }]} locations={[]} onClose={vi.fn()} system={system} />);
     out.combat = screen.getByText(/^COMBAT #4/).textContent;
+    // Each scene with its own count, named as its tracker names it (8a8).
+    out.scene = screen.getByRole('button', { name: /^▶ / }).textContent;
     cleanup();
     return out;
   };
@@ -121,7 +125,7 @@ describe('the nav panel', () => {
       expect(read(system), String(system)).toEqual({
         heading: 'INITIATIVE',
         hint: 'NO ACTIVE COMBATS. OPEN THE TRACKER AND CLICK START INITIATIVE TO BEGIN. EACH ACTIVE SCENE WILL APPEAR HERE FOR QUICK NAVIGATION.',
-        combat: 'COMBAT #4 — TURN 7',
+        combat: 'COMBAT #4', scene: `▶ CITY MAP · ${system ? COUNTERS[system] : 'ROUND'} 7`,
       });
     }
   });
@@ -145,7 +149,7 @@ describe('the nav panel', () => {
     expect(read(RENAMED)).toEqual({
       heading: 'ORDER',
       hint: 'NO ACTIVE COMBATS. OPEN THE TRACKER AND CLICK START ORDER TO BEGIN. EACH ACTIVE SCENE WILL APPEAR HERE FOR QUICK NAVIGATION.',
-      combat: 'COMBAT #4 — BEAT 7',
+      combat: 'COMBAT #4', scene: '▶ CITY MAP · BOUT 7',
     });
   });
 });

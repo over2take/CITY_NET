@@ -101,7 +101,14 @@ export const chosenTarget = (offer: LevelUpOffer, joinable: LevelTarget[] = []):
   (offer.leveling ? [...offer.targets, ...joinable.filter((t) => !t.unmet)].find((t) => same(t, offer.leveling!)) : undefined) ?? offer.targets[0] ?? null;
 
 /** One thing the new level brings: a feature, what it comes from, the list it opens a pick of (its name, id and how many), and an INCREASE (7d6b). */
-export interface Unlocked { id: string; label: string; text?: string; from: string; opens?: string; opensList?: string; count?: number; increase?: IncreaseShown }
+export interface Unlocked {
+  id: string; label: string; text?: string; from: string; opens?: string; opensList?: string; count?: number; increase?: IncreaseShown;
+  /** An improvement's time (8L3): the level it comes at, which time of how many on what it comes from. */
+  time?: { level: number; n: number; of: number };
+}
+
+/** What an unlocked thing comes from, as LEVEL UP names it: Fighter, or for an improvement Fighter 8 · 3 OF 7. */
+export const fromWords = (u: Unlocked): string => (u.time ? `${u.from} ${u.time.level} · ${u.time.n} OF ${u.time.of}` : u.from);
 
 const at = (f: FeatureShown) => f.at ?? 1;
 
@@ -113,15 +120,18 @@ export const unlockedBy = (template: SheetTemplate | null | undefined, data: Rec
   const lists = template?.choices ?? [];
   const picks = workedOn(data).picks.filter((p) => !p.waiting);
   const out: Unlocked[] = [];
-  const add = (f: FeatureShown, from: string) => {
+  const add = (f: FeatureShown, from: string, all: FeatureShown[] = []) => {
     const opens = f.opens ? (lists.find((l) => l.id === f.opens)?.one ?? f.opens) : undefined;
-    out.push({ id: f.id, label: f.label, ...(f.text ? { text: f.text } : {}), from, ...(opens ? { opens, opensList: f.opens, count: f.opensCount ?? 1 } : {}), ...(f.increase ? { increase: f.increase } : {}) });
+    // An improvement's time (8L3): its place among its own times on what it comes from, which the server sends low to high.
+    const times = f.improvement ? all.filter((x) => x.improvement === f.improvement).map(at) : [];
+    out.push({ id: f.id, label: f.label, ...(f.text ? { text: f.text } : {}), from, ...(opens ? { opens, opensList: f.opens, count: f.opensCount ?? 1 } : {}), ...(f.increase ? { increase: f.increase } : {}),
+      ...(times.length ? { time: { level: at(f), n: times.indexOf(at(f)) + 1, of: times.length } } : {}) });
   };
   const optionOf = (list: string, option: string) => lists.find((l) => l.id === list)?.options.find((o) => o.id === option);
   if (target.list && target.option) {
     const option = optionOf(target.list, target.option);
     const to = target.level + 1;
-    for (const f of option?.features ?? []) if (at(f) === to) add(f, option!.label);
+    for (const f of option?.features ?? []) if (at(f) === to) add(f, option!.label, option!.features);
     const opened = new Set((option?.features ?? []).map((f) => f.id));
     for (const p of picks) {
       if (!p.from || !opened.has(p.from) || lists.find((l) => l.id === p.list)?.levelled) continue;
@@ -133,7 +143,7 @@ export const unlockedBy = (template: SheetTemplate | null | undefined, data: Rec
   for (const p of picks) {
     if (lists.find((l) => l.id === p.list)?.picked !== 'everyone') continue;
     const o = optionOf(p.list, p.option);
-    for (const f of o?.features ?? []) if (at(f) === total) add(f, o!.label);
+    for (const f of o?.features ?? []) if (at(f) === total) add(f, o!.label, o!.features);
   }
   return out;
 };

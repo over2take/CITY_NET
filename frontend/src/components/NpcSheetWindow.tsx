@@ -19,6 +19,7 @@ import { useRecoveryOpen } from '../hooks/useRecoveryOpen';
 import { npcInitiativePortrait } from '../modules/initiative/npcPortrait';
 import { canImport, canImportNpc } from '../sheets/importable';
 import { themeRoot } from '../utils/themeRoot';
+import type { CountAnswer, CountKind } from '../sheets/gearTypes';
 
 // Admin view/edit of an NPC or player sheet. Unlike the player window
 // (socket-based, self-only), this goes through the admin REST routes:
@@ -317,9 +318,23 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
           {...(!playerUsername && socket && locationId !== undefined ? {
             onRoll: (fieldId: string, luck?: number, luckNegate?: boolean, pick?: RollPick) => socket.emit('requestSheetRoll', { fieldId, location_id: locationId, ...(luck ? { luck } : {}), ...(luckNegate ? { luckNegate } : {}), ...(pick ? { rollId: pick.rollId, changes: pick.changes } : {}) }),
             onRollAbility: (formula: string, label: string) => socket.emit('rollAbility', { formula, label, location_id: locationId }),
+            onGearRoll: (line: number, column: string) => socket.emit('requestSheetRoll', { gear: { line, column }, location_id: locationId }),
+            // Read on the NPC's own sheet, by its token (8e1): a line's box under ✎, and every line's worked-out numbers.
+            onReadGearDice: (text: string) => new Promise<import('../sheets/gearDice').GearDiceRead | null>((resolve) => {
+              const timer = setTimeout(() => resolve(null), 5000);
+              socket.emit('readGearDice', { text, location_id: locationId }, (answer: import('../sheets/gearDice').GearDiceRead) => { clearTimeout(timer); resolve(answer ?? null); });
+            }),
+            onReadGearLines: (texts: string[]) => new Promise<import('../sheets/gearDice').GearDiceRead[] | null>((resolve) => {
+              const timer = setTimeout(() => resolve(null), 5000);
+              socket.emit('readGearLines', { texts, location_id: locationId }, (answer: { ok: boolean; reads?: import('../sheets/gearDice').GearDiceRead[] }) => { clearTimeout(timer); resolve(answer && answer.ok && answer.reads ? answer.reads : null); });
+            }),
           } : {})}
           onPortraitUpload={handlePortraitUpload}
           portraitShadow={shadowFilter}
+          // The vitals box on a player's sheet in the GM's view (8s3d2), the GM's sign-in sent; none on an NPC's.
+          vitals={playerUsername && sheet.token !== undefined
+            ? { token: sheet.token, owner: playerUsername, system: sheet.system, authToken: token, socket, reload: () => setReloadKey((k) => k + 1) }
+            : undefined}
           onTogglePortraitShadow={handleTogglePortraitShadow}
           hiddenTabs={hiddenTabsFor(sheet.system, ruleSettings)}
           // A player's picks (7a3b2): the GM picks, drops and changes them for the player named.
@@ -335,6 +350,11 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
             onImprove: (action: ImproveAction) => socket.emit('improveAction', { ...action, username: playerUsername }),
             onRecoverySpend: (pool: string, count: number) => socket.emit('recoverySpend', { pool, count, username: playerUsername }), recoveryOpen,
             onRestTake: (rest: string) => socket.emit('restTake', { rest, username: playerUsername }),
+            // FIRE and RELOAD (8a4b) on a line of the player named; no answer in 5 s is none.
+            onGearCount: (line: number, column: string, kind: CountKind, from?: number) => new Promise<CountAnswer | null>((resolve) => {
+              const timer = setTimeout(() => resolve(null), 5000);
+              socket.emit('countAction', { kind, line, column, username: playerUsername, ...(from !== undefined ? { from } : {}) }, (answer: CountAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
+            }),
           } : {})}
         />
       ) : (

@@ -1,7 +1,8 @@
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, act, within } from '@testing-library/react';
 import { HitPointsPanel, HealthReviewPanel } from '../HitPoints';
+import { registerCustomTemplate } from '../../sheets/customTemplates';
 import type { HealthView } from '../../hooks/useHealthView';
 
 /**
@@ -15,27 +16,28 @@ const SYSTEM = 'sys_0123456789abcdef';
 
 /** A socket that answers requestHealthView with the view given for that token. */
 const fakeSocket = (views: Record<number, Partial<HealthView>>) => {
-  const handlers: Record<string, ((d: any) => void)[]> = {};
-  const emitted: { e: string; d: any }[] = [];
+  const handlers: Record<string, ((d: unknown) => void)[]> = {};
+  const emitted: { e: string; d: unknown }[] = [];
   return {
     emitted,
-    on: (e: string, fn: (d: any) => void) => { (handlers[e] ||= []).push(fn); },
-    off: (e: string, fn: (d: any) => void) => { handlers[e] = (handlers[e] || []).filter((f) => f !== fn); },
-    emit: (e: string, d: any) => {
+    on: (e: string, fn: (d: unknown) => void) => { (handlers[e] ||= []).push(fn); },
+    off: (e: string, fn: (d: unknown) => void) => { handlers[e] = (handlers[e] || []).filter((f) => f !== fn); },
+    emit: (e: string, d: unknown) => {
       emitted.push({ e, d });
       if (e === 'requestHealthView') {
-        const v = views[d.location_id] ?? { model: null };
-        queueMicrotask(() => (handlers.healthView || []).forEach((fn) => fn({ location_id: d.location_id, ...v })));
+        const at = (d as { location_id: number }).location_id;
+        const v = views[at] ?? { model: null };
+        queueMicrotask(() => (handlers.healthView || []).forEach((fn) => fn({ location_id: at, ...v })));
       }
     },
-    fire: (e: string, d?: any) => act(() => { (handlers[e] || []).forEach((fn) => fn(d)); }),
+    fire: (e: string, d?: unknown) => act(() => { (handlers[e] || []).forEach((fn) => fn(d)); }),
     listening: (e: string) => (handlers[e] || []).length,
   };
 };
 
 /** fetch that answers the health route with `reply`, and remembers what it was sent. */
-const stubFetch = (reply: { ok?: boolean; body?: any } = {}) => {
-  const sent: any[] = [];
+const stubFetch = (reply: { ok?: boolean; body?: unknown } = {}) => {
+  const sent: unknown[] = [];
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
     if (init?.body) sent.push(JSON.parse(String(init.body)));
     return { ok: reply.ok ?? true, status: reply.ok === false ? 400 : 200, json: async () => reply.body ?? {} } as Response;
@@ -184,6 +186,15 @@ describe('the editor', () => {
     expect((await screen.findByText('Not one of this system\'s harm levels')).style.color).toBe('var(--danger)');
   });
 
+  it('wound count past 20: one bar filled to what is left, the words saying it (8t3c)', async () => {
+    stubFetch({ body: {} });
+    editor({ model: 'wounds', full: true, penalty: 0 }, token(15, 60), true);
+    const pips = await screen.findByRole('img', { name: 'Wounds left' });
+    expect(pips.children).toHaveLength(1);
+    expect((screen.getByTestId('wounds-bar').firstElementChild as HTMLElement).style.width).toBe('25%');
+    expect(screen.getByText('15 OF 60 WOUNDS LEFT')).toBeTruthy();
+  });
+
   it('wound count: pips, the penalty, and TAKE WOUND', async () => {
     const sent = stubFetch({ body: { out: true } });
     editor({ model: 'wounds', full: true, penalty: -2 }, token(1, 3), true);
@@ -281,5 +292,50 @@ describe('what other players see', () => {
     render(<HealthReviewPanel location={token(8, 10)} socket={socket} gameSystem="cyberpunk_red" />);
     expect(screen.getByRole('img', { name: /Heart monitor/ })).toBeTruthy();
     expect(socket.emitted.some((x) => x.e === 'requestHealthView')).toBe(false);
+  });
+});
+
+describe("down under the game's dying rule (8c3)", () => {
+  const DOWN_SYSTEM = 'sys_00000000000000dd';
+  const DYING = { word: 'MORTALLY WOUNDED', way: 'turns' as const, save: { dice: '1d20', way: 'at_least' as const, target: '10' }, to_live: 3, to_die: 3, harder: 0, turns: 6 };
+  const full = JSON.stringify({ state: 'dying', saves: 0, fails: 0, made: 0, turns: 2, due: false });
+  const setUp = () => {
+    stubFetch();
+    registerCustomTemplate({ id: DOWN_SYSTEM, name: 'Downfall', words: {}, parts: {}, derived: [], sheet: { sections: [] }, dying: DYING });
+  };
+
+  it("HEALTH, for whoever may change it: the DYING box over the conditions, the GM's A TURN GOES BY", () => {
+    setUp();
+    const socket = fakeSocket({ 7: { model: 'pool' } });
+    render(<HitPointsPanel target={token(0, 10, { dying: full })} token="gm-token" refreshLocations={() => {}} gameSystem={DOWN_SYSTEM} socket={socket} gm />);
+    const box = within(screen.getByRole('region', { name: 'MORTALLY WOUNDED' }));
+    expect(box.getByRole('img', { name: 'TURNS LEFT 4 of 6' })).toBeTruthy();
+    expect(box.getByRole('button', { name: 'A TURN GOES BY' })).toBeTruthy();
+  });
+
+  it("under the sheet's strip, none: the strip has it", () => {
+    setUp();
+    render(<HitPointsPanel target={token(0, 10, { dying: full })} token="" refreshLocations={() => {}} gameSystem={DOWN_SYSTEM} socket={fakeSocket({ 7: { model: 'pool' } })} underStrip />);
+    expect(screen.queryByRole('region', { name: 'MORTALLY WOUNDED' })).toBeNull();
+  });
+
+  it("anyone else's look at the token: the word alone, as they were sent it", () => {
+    setUp();
+    render(<HealthReviewPanel location={token(0, 10, { dying: '{"state":"dying"}' })} socket={fakeSocket({ 7: { model: 'pool' } })} gameSystem={DOWN_SYSTEM} />);
+    expect(screen.getByRole('status', { name: 'Down: MORTALLY WOUNDED' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'A TURN GOES BY' })).toBeNull();
+  });
+
+  it("STABILIZE (8c4b2): a player's YOUR HEAL VS 10 in their look; the GM's HELPED BY in HEALTH", () => {
+    stubFetch();
+    const HEALING_SYSTEM = 'sys_00000000000000de';
+    registerCustomTemplate({ id: HEALING_SYSTEM, name: 'Healfall', words: {}, parts: {}, derived: [], sheet: { sections: [] },
+      dying: { ...DYING, way: 'count', stabilize: { field: 'heal', label: 'Heal', roll: null, vs: '10', then: 'stable', gets: null } } });
+    const { unmount } = render(<HealthReviewPanel location={token(0, 10, { dying: '{"state":"dying"}' })} socket={fakeSocket({ 7: { model: 'pool' } })} gameSystem={HEALING_SYSTEM} />);
+    expect(within(screen.getByRole('group', { name: 'Stabilize them' })).getByText('YOUR HEAL VS 10')).toBeTruthy();
+    unmount();
+    render(<HitPointsPanel target={token(0, 10, { dying: full })} token="gm-token" refreshLocations={() => {}} gameSystem={HEALING_SYSTEM} socket={fakeSocket({ 7: { model: 'pool' } })} gm helpers={[{ id: 4, name: 'Ash' }]} />);
+    expect((screen.getByLabelText('HELPED BY') as HTMLSelectElement).value).toBe('4');
+    expect(screen.getByRole('group', { name: 'By hand' })).toBeTruthy();
   });
 });
