@@ -11,6 +11,10 @@ import { signInAsGm, signInAsPlayer, openBuilder, openGameSystem, builderPage, c
 // Phase 7 adds a levelled list and XP levels (7a, 7d): a CLASSES list made on CHOICES, SOLDIER's feature TOUGH giving
 // +2 Grit, and XP LEVELS on with level 2 at 100. The player picks SOLDIER, so the save reads Grit 5; the GM awards 100
 // XP, LEVEL UP READY blinks, and the player goes up to Soldier 2 in LEVEL_UP.EXE.
+// Phase 8 adds a fight (8a-8d, 8t; its end, 2026-12-03): a WEAPONS type and a Hatchet of 1d6 SLASHING on ITEMS, EXHAUSTED
+// given a number on CONDITIONS, APPLY DAMAGE AUTO on DAMAGE TYPES, WHEN HEALTH RUNS OUT on in the RULE LIBRARY, a BRUTE tier
+// on NPCS; then TRY IT: the character's roll hits the Brute, the Hatchet's DAMAGE comes off its HP, and it hits back until
+// the character is down, the DYING box on its sheet.
 
 /** What the server tells this page about each roll. */
 const rollsSeenBy = (page: Page) => {
@@ -22,7 +26,7 @@ const rollsSeenBy = (page: Page) => {
   return seen;
 };
 
-test('the GM builds a system, publishes it twice, switches the game to it, and a player rolls its save', async ({ page, browser, request }, info) => {
+test('the GM builds a system, fights with it on TRY IT, publishes it twice, switches the game to it, and a player rolls its save', async ({ page, browser, request }, info) => {
   // A long journey: 16 s on a desktop, past the usual minute on CI once the player's half came in
   // (2026-10-27, both tries). Five minutes since Phase 7's half, so a slow runner isn't a failure.
   test.setTimeout(300_000);
@@ -106,6 +110,75 @@ test('the GM builds a system, publishes it twice, switches the game to it, and a
   await page.getByRole('button', { name: 'XP LEVELS' }).click();
   await page.getByRole('region', { name: 'The XP table' }).getByRole('textbox', { name: 'Level 2 costs' }).fill('100');
   await expect(page.getByRole('region', { name: 'The XP table' }).getByRole('textbox', { name: 'Level 2 total' })).toHaveValue('100');
+
+  // ITEMS (8a, 8b2): WEAPONS from its preset, and a Hatchet whose DAMAGE is 1d6 SLASHING.
+  await builderPage(page, 'ITEMS');
+  await page.getByRole('region', { name: 'Item types' }).getByRole('group', { name: 'Add an item type' }).getByRole('button', { name: 'WEAPON', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'WEAPONS type' })).toBeVisible();
+  await page.getByRole('tablist', { name: 'Items' }).getByRole('tab', { name: 'ITEMS', exact: true }).click();
+  await page.getByRole('region', { name: 'Items', exact: true }).getByRole('group', { name: 'WEAPONS items' }).getByRole('button', { name: 'Add a Weapon' }).click();
+  await page.keyboard.type('Hatchet');
+  const hatchet = page.getByRole('region', { name: 'Hatchet item' });
+  await hatchet.getByRole('spinbutton', { name: 'PRICE' }).fill('20');
+  const hatchetDamage = hatchet.getByRole('group', { name: 'Hatchet DAMAGE parts' });
+  await hatchetDamage.getByRole('textbox', { name: 'Hatchet DAMAGE', exact: true }).fill('1d6');
+  await hatchetDamage.getByRole('combobox', { name: 'Hatchet DAMAGE type' }).selectOption({ label: 'SLASHING' });
+
+  // CONDITIONS (8d): EXHAUSTED gets a number, every roll down 2 for each.
+  await builderPage(page, 'CONDITIONS');
+  await page.getByRole('list', { name: 'Conditions' }).getByRole('button', { name: 'EXHAUSTED' }).click();
+  const tired = page.getByRole('region', { name: 'Exhausted condition' });
+  await tired.getByRole('switch', { name: 'A number' }).click();
+  await tired.getByRole('button', { name: '+ MODIFIER' }).click();
+  await tired.getByRole('textbox', { name: 'Modifier 1 amount' }).fill('-2 * @value');
+  await expect(tired.getByRole('group', { name: 'Modifier 1' }).getByTestId('formula-words')).toContainText('worked out from its number');
+
+  // DAMAGE TYPES (8b): a hit comes off its target at once.
+  await builderPage(page, 'DAMAGE TYPES');
+  const inThisGame = page.getByRole('region', { name: 'In this game' });
+  await inThisGame.getByRole('group', { name: 'Apply damage' }).getByRole('button', { name: 'AUTO' }).click();
+  await expect(inThisGame).toContainText('AUTO: a hit is taken off');
+
+  // RULE LIBRARY (8c): WHEN HEALTH RUNS OUT on, D&D 5E's death saves to start.
+  await builderPage(page, 'RULE LIBRARY');
+  const dying = page.getByRole('region', { name: 'When health runs out' });
+  await dying.getByRole('switch', { name: 'When health runs out' }).click();
+  await expect(dying.getByRole('group', { name: 'Presets' }).getByRole('button', { name: 'D&D 5E' })).toHaveAttribute('aria-pressed', 'true');
+
+  // NPCS: a BRUTE tier, 12 HP, a DEFENSE any roll meets.
+  await builderPage(page, 'NPCS');
+  await page.getByRole('tab', { name: 'TIERS', exact: true }).click();
+  await page.getByRole('button', { name: '+ TIER' }).click();
+  await page.getByLabel('Tier name').fill('Brute');
+  const brute = page.getByRole('region', { name: 'Brute settings' });
+  await brute.getByLabel('HP', { exact: true }).fill('12');
+  await brute.getByLabel('Defense', { exact: true }).fill('1');
+
+  // TRY IT (8t): the Hatchet given, the Brute made; the sheet's roll hits it and the Hatchet's DAMAGE comes off its HP.
+  await builderPage(page, 'TRY IT');
+  await page.getByRole('region', { name: 'The GM\'s hand' }).getByRole('button', { name: 'ADD EVERY ITEM' }).click();
+  const fight = page.getByRole('region', { name: 'An NPC to fight' });
+  await fight.getByRole('button', { name: 'MAKE AN NPC' }).click();
+  const target = fight.getByRole('group', { name: 'As a target' });
+  await expect(target.getByTestId('try-target-hp')).toHaveText('12/12');
+  const trySheet = page.getByRole('region', { name: 'Made-up character' });
+  const tryLog = page.getByTestId('try-log');
+  await target.getByRole('button', { name: 'ATTACK IT' }).click();
+  await trySheet.getByRole('button', { name: 'Roll Grit save' }).click();
+  await expect(target.getByTestId('try-attack-at')).toHaveText('HIT: ROLL ITS DAMAGE FROM THE GEAR');
+  await trySheet.getByRole('button', { name: 'GEAR', exact: true }).click();
+  await trySheet.getByRole('button', { name: /^Roll .*DAMAGE/ }).click();
+  // Nothing it resists: the whole hit, "BRUTE · TAKES 4".
+  await expect(tryLog).toContainText(/BRUTE · TAKES [1-6]$/);
+  await expect(target.getByTestId('try-target-hp')).toHaveText(/^([6-9]|1[01])\/12$/);
+  // It hits back, a TO HIT no AC stands against and more DAMAGE than the character has: down, and DYING.
+  const hitsBack = fight.getByRole('group', { name: 'It hits back' });
+  await hitsBack.getByLabel('Its to hit').fill('40');
+  await hitsBack.getByLabel('Its damage', { exact: true }).fill('99');
+  await hitsBack.getByRole('button', { name: 'IT HITS BACK' }).click();
+  await expect(trySheet.getByRole('group', { name: 'Vitals' }).getByLabel('Current HP')).toHaveText('0');
+  await expect(trySheet.getByRole('region', { name: 'DYING' })).toBeVisible();
+  await expect(tryLog).toContainText('SAMPLE CHARACTER · DYING');
 
   // PUBLISH: the first version goes straight through.
   await clickRail(page, 'PUBLISH');
