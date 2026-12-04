@@ -1,4 +1,7 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, beforeAll, afterAll, vi } from 'vitest';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import express from 'express';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
@@ -16,11 +19,20 @@ let db;
 let app;
 let io;
 
+/**
+ * The tracks' folder for this run, never the app's own uploads/music: every upload here used to land there, a file a
+ * run, until it held 7,344 of them (8z4a). Made fresh, emptied before each test, removed at the end.
+ */
+let TRACKS;
+const onDisk = () => fs.readdirSync(TRACKS).sort();
+beforeAll(() => { TRACKS = fs.mkdtempSync(path.join(os.tmpdir(), 'citynet-music-')); });
+afterAll(() => fs.rmSync(TRACKS, { recursive: true, force: true }));
+
 const makeApp = () => {
   const a = express();
   a.use(express.json());
   io = { emit: vi.fn() };
-  a.use('/api/music', musicFactory(db, io));
+  a.use('/api/music', musicFactory(db, io, { dir: TRACKS }));
   return a;
 };
 
@@ -44,6 +56,7 @@ beforeEach(async () => {
     sort_order INTEGER DEFAULT 0,
     FOREIGN KEY(parent_id) REFERENCES music_items(id) ON DELETE CASCADE
   )`);
+  for (const f of fs.readdirSync(TRACKS)) fs.rmSync(path.join(TRACKS, f));
   app = makeApp();
 });
 
@@ -170,11 +183,22 @@ describe('DELETE /api/music/folder/:id', () => {
       .set('Authorization', `Bearer ${ADMIN_TOKEN}`);
 
     expect(res.status).toBe(200);
-    // collectIds double-counts descendant IDs (known route behaviour); what
-    // matters is that all rows are gone and deleted > 0.
-    expect(res.body.deleted).toBeGreaterThan(0);
+    // Root, Child and the track: each counted once.
+    expect(res.body.deleted).toBe(3);
     const remaining = await all(db, `SELECT * FROM music_items`);
     expect(remaining).toHaveLength(0);
+  });
+
+  it('takes the tracks under it off the disk, and nothing else there', async () => {
+    const root = await seedFolder('Root');
+    const child = await seedFolder('Child', root.lastID);
+    for (const f of ['a.mp3', 'b.mp3', 'keep.mp3']) fs.writeFileSync(path.join(TRACKS, f), 'x');
+    await seedFile('A', 'a.mp3', root.lastID);
+    await seedFile('B', 'b.mp3', child.lastID);
+    await seedFile('Keep', 'keep.mp3');
+    const res = await request(app).delete(`/api/music/folder/${root.lastID}`).set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+    expect(res.body.deleted).toBe(4);
+    expect(onDisk()).toEqual(['keep.mp3']);
   });
 
   it('emits musicLibraryUpdated after deleting', async () => {
@@ -230,6 +254,9 @@ describe('POST /api/music/upload', () => {
     expect(res.body.name).toBe('My Track');
     expect(res.body.path).toMatch(/\.mp3$/);
     expect(res.body.id).toBeGreaterThan(0);
+    // Kept in the folder it was given, as sent.
+    expect(onDisk()).toEqual([res.body.path]);
+    expect(fs.readFileSync(path.join(TRACKS, res.body.path), 'utf8')).toBe('audio');
   });
 
   it('uses the original filename as name when no name field is provided', async () => {
@@ -299,6 +326,14 @@ describe('DELETE /api/music/file/:id', () => {
     expect(res.body.deleted).toBe(1);
     const row = await get(db, `SELECT * FROM music_items WHERE id = ?`, [file.lastID]);
     expect(row).toBeUndefined();
+  });
+
+  it('takes the track off the disk too', async () => {
+    fs.writeFileSync(path.join(TRACKS, 'gone.mp3'), 'x');
+    fs.writeFileSync(path.join(TRACKS, 'other.mp3'), 'x');
+    const file = await seedFile('gone.mp3', 'gone.mp3');
+    await request(app).delete(`/api/music/file/${file.lastID}`).set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+    expect(onDisk()).toEqual(['other.mp3']);
   });
 
   it('emits musicLibraryUpdated after deleting', async () => {
@@ -450,6 +485,7 @@ describe('POST /api/music/upload — what it accepts', () => {
     await send('payload.html', 'audio/mpeg');
     const rows = await all(db, `SELECT * FROM music_items WHERE type = 'file'`);
     expect(rows).toHaveLength(0);
+    expect(onDisk()).toEqual([]);
   });
 
   it('accepts the formats the picker offers', async () => {
