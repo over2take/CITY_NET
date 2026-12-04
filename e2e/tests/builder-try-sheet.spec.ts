@@ -13,7 +13,8 @@ import { signInAsGm, openBuilder, builderPage, gmToken, asGm } from './helpers';
 // DYING (8t4b): down at 0 by the draft's dying rule, the sheet's DYING box on the strip, DEATH SAVE into the tray, a save due on
 // its turn, back up when healed. THE TABLE (8t4c): the GAME tab's switches, TURN EFFECTS off and BEGIN rolls nothing. ATTACK IT
 // (8t5a): the NPC given RESIST SLASHING, the sheet's Check against its DEFENSE, the Sword's DAMAGE halved, waiting under APPLY
-// DAMAGE's CONFIRM (8t5b, the draft saying nothing) until APPLY takes it off its HP; OFF then only says the next.
+// DAMAGE's CONFIRM (8t5b, the draft saying nothing) until APPLY takes it off its HP; OFF then only says the next. IT HITS BACK
+// (8t5c): its TO HIT from its Attack, the character hit until down, then BEGIN for the death save, as the mockup's test runs.
 
 const TRYFALL = (name: string) => ({
   format: 1, name,
@@ -94,6 +95,16 @@ const FIGHTFALL = (name: string) => ({
     types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }] }],
     list: [{ id: 'sword', label: 'Sword', type: 'weapons', values: { damage: '1d8+2 slashing' } }],
   },
+  samples: { might: 2 },
+});
+
+/** A draft where the NPC fights back (8t5c): a tier with an Attack, damage taken at once, death saves counted. */
+const BACKFALL = (name: string) => ({
+  format: 1, name,
+  stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }, { id: 'attack', label: 'Attack' }] }],
+  damage: { apply: 'auto' },
+  npc: { tiers: [{ id: 'brute', label: 'BRUTE', hp: 18, defense: 11, values: { attack: 40 } }] },
+  dying: { way: 'count' },
   samples: { might: 2 },
 });
 
@@ -425,4 +436,33 @@ test('ATTACK IT on TRY IT: the NPC given a resistance, the sheet\'s roll against
   await expect(log).toContainText(/APPLIED BY GM · BRUTE TAKES \d+ OF \d+ \(from SAMPLE CHARACTER · Sword\)/);
   await expect(target.getByTestId('try-target-hp')).toHaveText(/^1[0-7]\/18$/);
   await expect(target.getByTestId('try-attack-at')).toHaveCount(0);
+});
+
+test('IT HITS BACK on TRY IT: its TO HIT from its Attack, the character hit until down, then BEGIN brings the death save', async ({ page, request }, info) => {
+  const name = `Backfall Try ${info.retry + 1}`;
+  const token = await gmToken(request);
+  await asGm(request, token, 'post', '/api/systems', { definition: BACKFALL(name) });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsGm(page);
+  await openSystem(page, name);
+
+  const npc = page.getByRole('region', { name: 'An NPC to fight' });
+  await npc.getByRole('button', { name: 'MAKE AN NPC' }).click();
+  const back = npc.getByRole('group', { name: 'It hits back' });
+  await expect(back.getByLabel('Its to hit')).toHaveValue('40');
+  await back.getByLabel('Its damage', { exact: true }).fill('6');
+  const strip = page.getByRole('region', { name: 'Made-up character' }).getByRole('group', { name: 'Vitals' });
+  const log = page.getByTestId('try-log');
+  // A TO HIT of 40 never misses its AC; 6 a hit, AUTO: 10, 4, then down.
+  await back.getByRole('button', { name: 'IT HITS BACK' }).click();
+  await expect(strip.getByLabel('Current HP')).toHaveText('4');
+  await expect(log).toContainText('SAMPLE CHARACTER · TAKES 6');
+  await back.getByRole('button', { name: 'IT HITS BACK' }).click();
+  await expect(strip.getByLabel('Current HP')).toHaveText('0');
+  const box = page.getByRole('region', { name: 'Made-up character' }).getByRole('region', { name: 'DYING' });
+  await expect(box).toBeVisible();
+  await expect(log).toContainText('SAMPLE CHARACTER · DYING');
+  // Its turn: the death save due.
+  await page.getByRole('region', { name: 'Turns' }).getByRole('button', { name: 'BEGIN' }).click();
+  await expect(box.getByText('THEIR TURN')).toBeVisible();
 });

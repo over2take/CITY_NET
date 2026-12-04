@@ -253,7 +253,7 @@ describe('the rest of the sheet', () => {
   });
 
   it('nothing but the sheet\'s own actions', () => {
-    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying', 'strike']);
+    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying', 'strike', 'hitBack']);
     for (const action of [null, 'level', { kind: 'up' }, { act: 'rest' }, { act: 'toString' }]) {
       expect(trySheet(IMPROVED, { sheet: {}, action }), JSON.stringify(action)).toEqual({ ok: false, error: 'Not something the sheet does' });
     }
@@ -717,6 +717,59 @@ describe('ATTACK IT (8t5a), as the map\'s attack takes its rolls and a hit reach
     expect(strike(undefined, { ...STRIKER, damage: { ...STRIKER.damage, apply: 'auto' } }).apply).toBe('auto');
     expect(strike('off', { ...STRIKER, damage: { ...STRIKER.damage, apply: 'auto' } }).apply).toBe('off');
     expect(TRY_WAITING).toBe('WAITING: APPLY OR DISMISS');
+  });
+});
+
+describe('IT HITS BACK (8t5c), the NPC\'s typed attack at the character', () => {
+  const BACKED = {
+    format: 1, name: 'Backed', core: { health: { model: 'pool' } },
+    stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'grit', label: 'Grit' }] }],
+    damage: { types: { fire: { on: true } }, resist: { works_out: 'half' }, vulnerable: { works_out: 'double' } },
+    conditions: { scorched: { name: 'Scorched', resistances: [{ kind: 'vulnerable', type: 'fire' }] } },
+  };
+  const attack = (more = {}) => ({ name: 'Brute', toHit: 4, damage: '1d8 + 2', type: 'fire', guard: 12, guardWord: 'Guard', ...more });
+  const back = (a, more = {}) => trySheet(BACKED, { sheet: { name: 'Kes', ...(more.sheet || {}) }, conditions: more.conditions, action: { act: 'hitBack', attack: a } }, { rng: () => 0.5 });
+
+  it('a HIT: 1d20 and the bonus against its AC, then the damage through its resistances, each into the tray as the NPC\'s roll', () => {
+    const done = back(attack({ apply: 'auto' }), { sheet: { _resistances: [{ kind: 'resist', type: 'fire' }] } });
+    expect(done.ok).toBe(true);
+    expect(done.rolls.map((r) => r.historyString)).toEqual([
+      'BRUTE rolled TO HIT 1d20 + 4 [11 + 4 = 15] → KES · VS GUARD 12 · HIT',
+      'BRUTE rolled DAMAGE 1d8 + 2 FIRE [5 + 2 = 7] → KES · RESISTS FIRE: 7 → 3 · TAKES 3 OF 7',
+    ]);
+    expect(done.rolls[0]).toMatchObject({ userName: 'Brute', account: 'try-it', color: TRY_COLOR, total: 15, results: { 20: [11] } });
+    expect(done.rolls[1]).toMatchObject({ userName: 'Brute', total: 7, results: { 8: [5] } });
+    expect(done.back).toEqual({ hit: true, taken: 3, rolled: 7, apply: 'auto', words: 'KES · RESISTS FIRE: 7 → 3 · TAKES 3 OF 7' });
+    // A condition on it counts: SCORCHED, vulnerable to fire.
+    expect(back(attack({ apply: 'auto' }), { conditions: [{ id: 'scorched' }] }).back.taken).toBe(14);
+  });
+
+  it('under APPLY DAMAGE, the draft\'s where not sent: CONFIRM kept waiting, OFF only said', () => {
+    expect(back(attack()).back).toEqual({ hit: true, taken: 7, rolled: 7, apply: 'confirm', words: `KES · ${TRY_WAITING} · WOULD TAKE 7` });
+    expect(back(attack({ apply: 'off' })).back.words).toBe('KES · NOT APPLIED: APPLY DAMAGE IS OFF · WOULD TAKE 7');
+  });
+
+  it('a MISS: one roll, nothing taken; no bonus, none said; no type, none; the AC as 10 and AC where not given', () => {
+    const missed = back(attack({ guard: 20 }));
+    expect(missed.rolls.map((r) => r.historyString)).toEqual(['BRUTE rolled TO HIT 1d20 + 4 [11 + 4 = 15] → KES · VS GUARD 20 · MISS']);
+    expect(missed.back).toEqual({ hit: false });
+    const unnamed = back(attack({ toHit: 0, type: 'nope', guard: undefined, guardWord: '', name: ' ', apply: 'auto' }));
+    expect(unnamed.rolls.map((r) => r.userName)).toEqual(['The NPC', 'The NPC']);
+    expect(unnamed.rolls.map((r) => r.historyString)).toEqual([
+      'THE NPC rolled TO HIT 1d20 [11 = 11] → KES · VS AC 10 · HIT',
+      'THE NPC rolled DAMAGE 1d8 + 2 [5 + 2 = 7] → KES · TAKES 7',
+    ]);
+    expect(back(attack({ toHit: -3, guard: 8 })).rolls[0].historyString).toBe('BRUTE rolled TO HIT 1d20 - 3 [11 - 3 = 8] → KES · VS GUARD 8 · HIT');
+  });
+
+  it('refused before anything is rolled: a TO HIT not a whole bonus, a DAMAGE it can\'t read', () => {
+    const TO_HIT = 'TO HIT: a whole number from -50 to +50, as +4';
+    for (const toHit of ['x', 2.5, 51, -51, null]) expect(back(attack({ toHit }))).toEqual({ ok: false, error: TO_HIT });
+    expect(back(attack({ toHit: '3' })).ok).toBe(true);
+    expect(back(attack({ damage: ' ' }))).toEqual({ ok: false, error: 'DAMAGE: dice to roll, as 1d8 + 2' });
+    expect(back(attack({ damage: 'x'.repeat(61) }))).toEqual({ ok: false, error: 'DAMAGE: dice to roll, as 1d8 + 2' });
+    expect(back(attack({ damage: '1d6 + @grit' }))).toEqual({ ok: false, error: 'DAMAGE: @grit: numbers and dice only' });
+    expect(back(null)).toEqual({ ok: false, error: TO_HIT });
   });
 });
 

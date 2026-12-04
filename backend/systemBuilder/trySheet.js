@@ -30,8 +30,8 @@ const { validate: awardProblem, applyAward } = require('../sheets/awardXp');
 const { XP_KEY } = require('./levels');
 const { CONDITIONS_KEY, CONDITION_VALUES_KEY, resistancesOf } = require('./choices');
 const { handProblem, handIn, HAND_KEY } = require('./resistances');
-const { damageTaken, takenWords, NOT_APPLIED } = require('./damageTaken');
-const { damageTypesOf, worksOutOf, damageRulesOf, APPLY_DAMAGE_SETTING } = require('./damageTypes');
+const { takenWords } = require('./damageTaken');
+const { workedThrough, underApply, hitBack, TRY_WAITING } = require('./tryHits');
 const { turnOn } = require('./tryTurn');
 const { dyingOn } = require('./tryDying');
 const { isToHit } = require('../tokens/attackAs');
@@ -43,11 +43,7 @@ const TRY_COLOR = '#00ff00';
 /** Whose roll it is to the tray's grouping: nobody's at the table. */
 const TRY_ACCOUNT = 'try-it';
 /** What TRY IT's sheet may ask, each by the socket it stands in for. */
-const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying', 'strike'];
-/** Where a hit kept under CONFIRM waits on TRY IT (8t5b): the NPC's panel, with APPLY and DISMISS. */
-const TRY_WAITING = 'WAITING: APPLY OR DISMISS';
-/** The most parts of one hit TRY IT works out. */
-const MOST_PARTS = 10;
+const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying', 'strike', 'hitBack'];
 /** TRY IT's words for an item the draft doesn't have. */
 const NO_SUCH_ITEM = 'Not one of this draft\'s items';
 /** The most conditions read off a made-up character. */
@@ -75,17 +71,6 @@ const givenTo = (definition, sheet, item) => {
   return { ...sheet, ...(type ? placeUploaded(null, `type:${type.id}`, entry, sheet, type.columns.map((c) => c.id)).patch : addToInventory(sheet, entry.name, '')) };
 };
 
-/**
- * A hit's parts ([{ value, type? }], the most MOST_PARTS, a type the draft's own) worked out through `worked` resistances, as the
- * table works one out (tokens/hitOnTarget.js): the character's typed DAMAGE (8t3b) and ATTACK IT's on the NPC (8t5a).
- */
-const workedThrough = (definition, given, worked) => {
-  const names = new Map(damageTypesOf(definition).map((t) => [t.id, t.name]));
-  const parts = (Array.isArray(given) ? given : []).slice(0, MOST_PARTS).filter(isPlainObject)
-    .map((p) => ({ value: p.value, ...(typeof p.type === 'string' && names.has(p.type) ? { type: p.type, label: names.get(p.type) } : {}) }));
-  return damageTaken(parts, worked, { worksOut: worksOutOf(definition), workOut: damageRulesOf(definition).workOut });
-};
-
 /** The character's conditions as the game runs them, from TRY IT's [{ id, value? }]: the draft's own, whole, each with its number. */
 const conditionsOn = (definition, list) => onTokenWhole(conditionsOf(definition),
   (Array.isArray(list) ? list.slice(0, MOST_CONDITIONS) : []).filter(isPlainObject));
@@ -110,7 +95,8 @@ const withConditionsOn = (sheet, on) => ({
  * 'dying' { kind, dying, ... }, the character down (tryDying.js): its health just changed, DEATH SAVE or A TURN GOES BY,
  * answered as `down`, 8t4b; 'strike' { target: { name, hand }, parts }, ATTACK IT's DAMAGE on the NPC to fight, worked out
  * through the resistances it was given by hand, answered as `struck`, 8t5a; `apply`, THE TABLE's APPLY DAMAGE, AUTO taken off,
- * CONFIRM kept waiting, OFF only said, the draft's own where not sent, 8t5b). A ROLL or a gear line's roll also answers `made`
+ * CONFIRM kept waiting, OFF only said, the draft's own where not sent, 8t5b; 'hitBack' { attack }, IT HITS BACK, the NPC's typed
+ * attack at the character, answered as `back`, 8t5c). A ROLL or a gear line's roll also answers `made`
  * ({ kind, total, parts? }: 'roll', a field's; 'hit', a gear line's one-d20 HIT, as the table takes a to-hit; 'damage' or 'dice'),
  * for ATTACK IT to take as the map's attack takes its rolls; `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
  * recovery dice; `conditions` the character's, [{ id, value? }], which its rolls are made under and, sent, are written onto
@@ -139,6 +125,8 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   let madeRoll = null;
   /** ATTACK IT's DAMAGE on the NPC ('strike'): what it takes and the log's words. */
   let struck = null;
+  /** IT HITS BACK ('hitBack'): whether it hit, and what it takes, under APPLY DAMAGE. */
+  let back = null;
   let done;
   if (action.act === 'choices') {
     if (action.kind === 'recovery' && !maySpend(definition, { gm, open: recoveryOpen })) return { ok: false, error: CLOSED };
@@ -209,11 +197,22 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     const rows = handIn(target.hand).map(({ kind, type }) => ({ kind, type }));
     const taken = workedThrough(definition, action.parts, resistancesOf(definition, rows.length ? { [HAND_KEY]: rows } : {}, []));
     const name = typeof target.name === 'string' && target.name.trim() ? target.name.trim().slice(0, 60) : 'THE NPC';
-    // APPLY DAMAGE (8t5b): THE TABLE's, as the table's setting overrides the draft's; said as the table says each.
-    const { apply } = damageRulesOf(definition, { [APPLY_DAMAGE_SETTING]: action.apply });
-    const words = apply === 'auto' ? takenWords(name, taken)
-      : takenWords(name, taken, { verb: 'WOULD TAKE', notes: [apply === 'confirm' ? TRY_WAITING : NOT_APPLIED.off] });
+    // APPLY DAMAGE (8t5b): THE TABLE's, as the table's setting overrides the draft's; said as the table says each (tryHits.js).
+    const { apply, words } = underApply(definition, name, taken, action.apply);
     struck = { rolled: taken.rolled, taken: taken.taken, apply, words };
+    done = { ok: true, data };
+  } else if (action.act === 'hitBack') {
+    // IT HITS BACK (8t5c): the NPC's typed attack at the character (tryHits.js), its rolls to the tray; the health it takes,
+    // under APPLY DAMAGE, TRY IT's to change, as HEALTH's DAMAGE would.
+    const made = hitBack(definition, data, { attack: action.attack, on, who: who.toUpperCase(), rng });
+    if (!made.ok) return { ok: false, error: made.error };
+    const attacker = isPlainObject(action.attack) && typeof action.attack.name === 'string' && action.attack.name.trim() ? action.attack.name.trim().slice(0, 60) : 'The NPC';
+    for (const r of made.rolls) {
+      const results = {};
+      for (const d of r.dice) results[d.sides] = [...(results[d.sides] || []), ...d.rolls];
+      rolls.push(withThrow({ userName: attacker, account: TRY_ACCOUNT, results, modifiers: [], color: TRY_COLOR, total: r.value, historyString: r.line }));
+    }
+    back = made.hit ? { hit: true, taken: made.taken, rolled: made.rolled, apply: made.apply, words: made.words } : { hit: false };
     done = { ok: true, data };
   } else if (action.act === 'turn') {
     // TURNS (8t4a): what the tracker's turn does to a token, done to the character's (tryTurn.js); its rolls to the tray, the
@@ -266,6 +265,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     ...(down ? { down } : {}),
     ...(madeRoll ? { made: madeRoll } : {}),
     ...(struck ? { struck } : {}),
+    ...(back ? { back } : {}),
   };
 };
 

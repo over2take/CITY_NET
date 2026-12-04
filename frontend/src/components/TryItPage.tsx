@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ApplyDamage, Definition, DownKept, systemsApi, TriedHealth, TriedMade, TriedTier } from '../sheets/systemsApi';
-import { targetOf, attackAfter, afterStrike, applyWaiting, dismissWaiting, ATTACK_WORDS, type TryTarget, type AttackStage } from '../sheets/tryTarget';
+import { targetOf, attackAfter, afterStrike, applyWaiting, dismissWaiting, attackBonusOf, withWaitingBack, settleBack, ATTACK_WORDS, type TryTarget, type AttackStage, type WaitingHit } from '../sheets/tryTarget';
 import { templateFromRender, type CustomRender, type CustomRenderSheet } from '../sheets/customTemplates';
 import { fieldsOn } from '../sheets/sheetDesigner';
 import { tierList, settableFields, triedText } from '../sheets/npcs';
@@ -12,7 +12,7 @@ import {
   shownData, givableItems, withLogged, withTryPutOn, withTryValue, withTryTakenOff, conditionsShown, notOnYet, goesUpBy,
   gameConditionsOf, fromStrip, conditionChanges, pretendToken, handRows, withHandRow, damageTypeChoices, handWords,
   tryConditionsOf, turnsAfter, turnsWords, MOMENT_WORDS, type TryTurns, type TurnMoment,
-  tableSwitchesOf, TABLE_START, type TryTable,
+  tableSwitchesOf, TABLE_START, guardOf, type TryTable,
   type Logged, type TryCondition,
 } from '../sheets/trySheet';
 import { pretendTraySocket, rollFor, type PretendTraySocket } from '../sheets/tryTray';
@@ -161,6 +161,13 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const [table, setTable] = useState<TryTable>(TABLE_START);
   // APPLY DAMAGE (8t5b): THE TABLE's pick, none to start, the draft's then.
   const [applyPicked, setApplyPicked] = useState<ApplyDamage | null>(null);
+  // IT HITS BACK (8t5c): the NPC's typed attack, and the hits kept on the character under CONFIRM.
+  // Typed, or (null) from its Attack as the sheet reads it, worked out each draw so a sheet loaded late still finds it.
+  const [backToHitTyped, setBackToHit] = useState<string | null>(null);
+  const [backDamage, setBackDamage] = useState('1d6');
+  const [backType, setBackType] = useState('');
+  const [backError, setBackError] = useState<string | null>(null);
+  const [backWaiting, setBackWaiting] = useState<WaitingHit[]>([]);
   // The NPC to fight as a target, and where ATTACK IT stands (8t5a); read by a roll's answer at once, before React draws them.
   const [target, setTargetShown] = useState<TryTarget | null>(null);
   const targetNow = useRef<TryTarget | null>(null);
@@ -281,6 +288,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     setTurnError(null);
     setDown(null);
     setAttack(null);
+    setBackWaiting([]);
+    setBackError(null);
     traySocket.clear();
     setHealthError(null);
     if (api) api.tryHealth(definition, { token: fresh, sheet: {} }).then((r) => { if (r.ok) setHealth(r.value); });
@@ -344,9 +353,37 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
       setNpcError(null);
       // A new one to fight (8t5a): full HP, the resistances given the last kept; nothing waiting on the old.
       setTarget({ ...targetOf(tiers.find((t) => t.id === pickedTier)?.label ?? pickedTier, r.value), hand: targetNow.current?.hand ?? [] });
+      // Its TO HIT from a value it calls Attack (8t5c), as the mockup says, until typed.
+      setBackToHit(null);
       // Its hits kept on the old one go with it.
       setAttack(null);
     } else setNpcError(r.error);
+  };
+
+  /**
+   * IT HITS BACK (8t5c): the NPC's typed attack at the character's AC as its strip shows it, its rolls to the tray; a hit, under
+   * APPLY DAMAGE, into HEALTH as its DAMAGE would (and so, at 0, down), kept on the character for APPLY or DISMISS, or only said.
+   */
+  const itHitsBack = async (aimer: TryTarget) => {
+    const who = String(played.sheet.name ?? '').trim() || 'SAMPLE';
+    const { back, error } = await played.hitBack({
+      name: aimer.name, toHit: backToHit.trim(), damage: backDamage, ...(backType ? { type: backType } : {}),
+      ...(template ? guardOf(template, data) : { guard: 10, guardWord: 'AC' }), ...(applyDamage ? { apply: applyDamage } : {}),
+    });
+    if (!back) { setBackError(error); return; }
+    setBackError(null);
+    if (!back.hit) { logged('IT HITS BACK', `${aimer.name.toUpperCase()} → ${who.toUpperCase()} · MISS`); return; }
+    logged('IT HITS BACK', back.words);
+    if (back.apply === 'confirm') setBackWaiting((l) => withWaitingBack(l, back, who, aimer.name));
+    else if (back.apply === 'auto' && back.taken > 0) await send('damage', { amount: back.taken });
+  };
+  /** APPLY or DISMISS on a hit kept on the character (8t5c): APPLY takes it into HEALTH. */
+  const settleWaitingBack = async (index: number, apply: boolean) => {
+    const done = settleBack(backWaiting, index, String(played.sheet.name ?? '').trim() || 'SAMPLE', apply);
+    if (!done) return;
+    setBackWaiting(done.list);
+    logged('IT HITS BACK', done.line);
+    if (done.taken > 0) await send('damage', { amount: done.taken });
   };
 
   /**
@@ -369,6 +406,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     if (now) setTarget(afterStrike(now, struck, { who: String(played.sheet.name ?? '').trim() || 'SAMPLE', what: out.what ?? 'DAMAGE' }));
   };
   const npcNumbers = settableFields(definition, sheet).filter((f) => f.type === 'number' && npc?.values[f.id]);
+  const backToHit = backToHitTyped ?? (npc ? String(attackBonusOf(npc, settableFields(definition, sheet))) : '0');
 
   const givable = givableItems(definition);
   const [giveId, setGiveId] = useState('');
@@ -734,6 +772,27 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                         onClick={() => { if (attack) { setAttack(null); logged('ATTACK', 'CALLED OFF'); } else setAttack('aim'); }}>{attack ? 'CALL IT OFF' : 'ATTACK IT'}</button>
                       {attack && <span role="status" data-testid="try-attack-at" style={{ ...small, opacity: 1, color: 'var(--warning)' }}>{ATTACK_WORDS[attack]}</span>}
                     </div>
+                    <div role="group" aria-label="It hits back" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <label style={{ ...small, display: 'inline-flex', gap: 4, alignItems: 'center' }}>TO HIT
+                        <input aria-label="Its to hit" value={backToHit} maxLength={4} style={{ ...input, width: 44 }} onChange={(e) => setBackToHit(e.target.value)} /></label>
+                      <label style={{ ...small, display: 'inline-flex', gap: 4, alignItems: 'center' }}>DAMAGE
+                        <input aria-label="Its damage" value={backDamage} maxLength={60} style={{ ...input, width: 90 }} onChange={(e) => setBackDamage(e.target.value)} /></label>
+                      {damageTypes.length > 1 && (
+                        <select aria-label="Its damage type" value={backType} style={input} onChange={(e) => setBackType(e.target.value)}>
+                          {damageTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                        </select>
+                      )}
+                      <button type="button" className="utility-btn" disabled={!api} style={{ ...btn, borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                        onClick={() => { void itHitsBack(target); }}>IT HITS BACK</button>
+                    </div>
+                    {backError && <p role="alert" style={{ color: 'var(--danger)', fontSize: 11, margin: 0 }}>{backError}</p>}
+                    {backWaiting.map((h, i) => (
+                      <div key={i} role="group" aria-label={`Waiting on the character ${i + 1}`} style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: 11, color: 'var(--warning)' }}>
+                        <span style={{ flex: 1, minWidth: 0 }}>ON THE CHARACTER: {h.row}</span>
+                        <button type="button" className="utility-btn" style={{ ...btn, fontSize: 9, padding: '1px 6px' }} onClick={() => { void settleWaitingBack(i, true); }}>APPLY</button>
+                        <button type="button" className="utility-btn" style={{ ...btn, fontSize: 9, padding: '1px 6px' }} onClick={() => { void settleWaitingBack(i, false); }}>DISMISS</button>
+                      </div>
+                    ))}
                   </div>
                 )}
               </>

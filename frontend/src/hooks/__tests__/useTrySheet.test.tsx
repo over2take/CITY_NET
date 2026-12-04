@@ -271,6 +271,10 @@ describe('the made-up character', () => {
     await act(async () => { got = await result.current.strike({ name: '', hand: [] }, [{ value: 7 }]); });
     expect(got).toEqual({ struck: null, error: 'No such target' });
     expect(result.current.refused).toBeNull();
+    // IT HITS BACK (8t5c): the attack asked; no answer of its own here, so none given back.
+    await act(async () => { got = await result.current.hitBack({ name: 'Brute', toHit: '4' }); });
+    expect(fake.calls.at(-1)!.action).toEqual({ act: 'hitBack', attack: { name: 'Brute', toHit: '4' } });
+    expect(got).toEqual({ back: null, error: 'NOT DONE' });
   });
 
   it('RESET: the sample again, its refusal forgotten', async () => {
