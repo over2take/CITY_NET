@@ -865,6 +865,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **The builder's tour and HELP know Phase 8.** The first-time tour now stops at DAMAGE TYPES and RULE LIBRARY, and its TRY IT step says what TRY IT does now. HELP's page topics say what Phase 8 added (a condition's number and EACH TURN, resistances, what a hit does, STABILIZE and STABLE MEANS, improvements, SOLD AT and your own shops, TRY IT playing the sheet), and a new topic, A HIT, START TO FINISH, follows an attack from the map to the target's HP and the DYING box.
 - **TRY IT's sheet has more room.** The page grows wider on a wide screen, so the GEAR tab fits more in a row, and the dice tray sits centered under the sheet.
 - **TRY IT tries resistances.** THE GM'S HAND gives the TRY IT character a resistance, immunity or vulnerability by hand, and HEALTH's DAMAGE takes a damage type: the hit is worked out through every resistance the character has (its features and items, conditions on it, and those given by hand) as the table works one out, the line saying what met it ("RESISTS FIRE: 6 → 3 · TAKES 3 OF 6"). HEAL, TEMP and MAX are the sheet's own strip's now.
 - **TRY IT's sheet has the players' vitals strip.** Under the HP bar, as on SHEET.EXE: HEAL, DAMAGE, CURRENT / MAX, TEMP typed in place, HP DETAILS, + CONDITION, the AC and REST. Each works on TRY IT's made-up character, in step with the HEALTH panel and THE GM'S HAND, and nothing reaches the table.
