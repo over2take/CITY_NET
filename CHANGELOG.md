@@ -9,6 +9,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Deleting a music folder takes its tracks too.** Deleting a folder in RADIO_LIBRARY.EXE removed the folder but left its tracks (and any folders inside it) in the library, unseen, pointing at files already deleted. Everything under it now goes with it.
+- **RADIO_LIBRARY.EXE says why an upload didn't go in.** A track that was too big or of the wrong kind simply never appeared. The window now says the server's reason ("over the 25.0MB limit", "is .txt, which is not supported"), and the same for a new folder or a delete that failed.
+- **CUSTOM_DIE.EXE and RADIO_LIBRARY.EXE in every theme.** Their error and warning colors were fixed reds and greys; they now take the theme's, and an empty face on a die is dashed, so it reads without color. Their boxes are named for screen readers.
 - **A font over 5 MB says so.** Uploading a font for a sign that was too big showed "Server error (500) · restart the backend". It now says the font is over the 5.0MB limit, and a file that isn't a font names what would do, as every other upload does. A font named with an upper-case extension (Orbitron.TTF) is no longer saved as Orbitron_TTF.
 - **STABILIZE says how it went.** A player who stabilizes someone sees STABILIZED (or NOT THIS TIME) even when the map shows them STABLE first; before, the answer could vanish along with the STABILIZE button.
 - **GEAR's columns no longer run into each other.** On a sheet between about 620 and 1000 pixels wide (the CHARACTER_SHEET tab, TRY IT), a weapon with many columns squeezed its words to nothing and its heads overlapped. What has no room now folds under the line, as on a narrow sheet.
@@ -1012,6 +1015,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Under the hood
 
+- **Journeys for custom dice and the radio library.** Two new browser journeys: the GM makes, changes and deletes a die a player rolls; and the GM's music library, from a folder to an upload, played for a listening player, and deleted.
 - **The music tests no longer fill the uploads folder.** Every run of the radio's tests left its uploaded test tracks in the server's real music folder; they now use a folder of their own, removed after. Deleting a music folder also counts what it deleted once each. The signs' fonts have tests of their own.
 - **The builder's own long journey fights.** The browser journey that builds a whole system through the builder now goes through Phase 8 too: a weapon with typed damage, a condition with a number, APPLY DAMAGE, death saves and an NPC tier, then a fight on TRY IT where the character's roll hits the NPC, its damage comes off, and the NPC hits back until the character is down and dying.
 - **The builder's lint cleared.** BuilderScreen's 28 lint errors, from reading the autosave straight off a React ref while drawing the page, gone: the save line, PROBLEMS and the SAVE and PUBLISH buttons now draw from a copy the autosave updates whenever it changes. Nothing looks or works differently.
