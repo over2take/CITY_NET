@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A font over 5 MB says so.** Uploading a font for a sign that was too big showed "Server error (500) · restart the backend". It now says the font is over the 5.0MB limit, and a file that isn't a font names what would do, as every other upload does. A font named with an upper-case extension (Orbitron.TTF) is no longer saved as Orbitron_TTF.
 - **STABILIZE says how it went.** A player who stabilizes someone sees STABILIZED (or NOT THIS TIME) even when the map shows them STABLE first; before, the answer could vanish along with the STABILIZE button.
 - **GEAR's columns no longer run into each other.** On a sheet between about 620 and 1000 pixels wide (the CHARACTER_SHEET tab, TRY IT), a weapon with many columns squeezed its words to nothing and its heads overlapped. What has no room now folds under the line, as on a narrow sheet.
 - **TRY IT's dice stay in the tray.** The 3D dice in TRY IT's tray no longer draw over the builder's sidebar when it opens over them.
@@ -1011,6 +1012,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Under the hood
 
+- **The music tests no longer fill the uploads folder.** Every run of the radio's tests left its uploaded test tracks in the server's real music folder; they now use a folder of their own, removed after. Deleting a music folder also counts what it deleted once each. The signs' fonts have tests of their own.
 - **The builder's own long journey fights.** The browser journey that builds a whole system through the builder now goes through Phase 8 too: a weapon with typed damage, a condition with a number, APPLY DAMAGE, death saves and an NPC tier, then a fight on TRY IT where the character's roll hits the NPC, its damage comes off, and the NPC hits back until the character is down and dying.
 - **The builder's lint cleared.** BuilderScreen's 28 lint errors, from reading the autosave straight off a React ref while drawing the page, gone: the save line, PROBLEMS and the SAVE and PUBLISH buttons now draw from a copy the autosave updates whenever it changes. Nothing looks or works differently.
 - **TRY IT's sheet rolls, on the server (8t1b).** The try route now rolls as the table does: a stat's ROLL with its changes, luck set aside and the character's conditions at their numbers (what a change cost and the luck spent come off the sheet, and IMPROVE BY USE marks a success), and a gear line's DAMAGE or DICE. The roll's working moved out of the socket into one module both use, so a roll tried in TRY IT is the roll made at the table.
