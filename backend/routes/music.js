@@ -103,8 +103,9 @@ module.exports = (db, io, { dir = path.join(__dirname, '../uploads/music') } = {
               if (fs.existsSync(abs)) fs.unlinkSync(abs);
             });
           }
-          // SQLite CASCADE handles child rows, but delete top-level to trigger it
-          db.run('DELETE FROM music_items WHERE id = ?', [id], (err4) => {
+          // Every row it collected, by id (8z4b): the server never turns SQLite's foreign keys on, so ON DELETE CASCADE
+          // never ran, and a folder's tracks and folders were left in the library pointing at nothing.
+          db.run(`DELETE FROM music_items WHERE id IN (${allIds.map(() => '?').join(',')})`, allIds, (err4) => {
             if (err4) return res.status(500).json({ error: err4.message });
             io.emit('musicLibraryUpdated');
             res.json({ deleted: allIds.length });

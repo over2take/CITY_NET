@@ -46,7 +46,8 @@ const seedFile = (name, filePath, parentId = null) =>
 
 beforeEach(async () => {
   db = await makeTestDb();
-  await run(db, `PRAGMA foreign_keys = ON`);
+  // Foreign keys left off, as the server leaves them: ON DELETE CASCADE never runs there, so it must not here (8z4b: it
+  // hid a folder's delete leaving its tracks behind).
   await run(db, `CREATE TABLE IF NOT EXISTS music_items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     parent_id INTEGER,

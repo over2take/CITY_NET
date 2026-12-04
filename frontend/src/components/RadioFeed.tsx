@@ -15,12 +15,24 @@ interface RadioFeedProps {
   setPos: (pos: { x: number; y: number }) => void;
   onClose: () => void;
   token: string;
-  socket: any;
+  /** Told when the library changes on the server. */
+  socket: { on: (event: string, handler: () => void) => unknown; off: (event: string, handler: () => void) => unknown } | null;
   onTrackSelect: (item: MusicItem) => void;
   selectedTrackId: number | null;
 }
 
 const ACCEPT = '.mp3,.mp4,.wav,.ogg,.flac,.m4a,audio/*';
+
+/**
+ * What the server said went wrong, or null when it went through (8z4b): an upload, a new folder or a delete it refused
+ * was dropped without a word, so a track too big or of the wrong kind simply never appeared.
+ */
+const refusal = async (res: Response): Promise<string | null> => {
+  if (res.ok) return null;
+  const body = await res.json().catch(() => null);
+  return (body && typeof body.error === 'string' && body.error) || `That didn't work (${res.status}).`;
+};
+const UNREACHABLE = 'Could not reach the server.';
 
 export function RadioFeed({
   pos, setPos, onClose, token, socket, onTrackSelect, selectedTrackId,
@@ -31,6 +43,7 @@ export function RadioFeed({
   const [confirmDelete, setConfirmDelete] = useState<MusicItem | null>(null);
   const [newFolderName, setNewFolderName] = useState('');
   const [showFolderInput, setShowFolderInput] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const fetchLibrary = useCallback(() => {
@@ -48,7 +61,7 @@ export function RadioFeed({
     if (!socket) return;
     const handler = () => fetchLibrary();
     socket.on('musicLibraryUpdated', handler);
-    return () => socket.off('musicLibraryUpdated', handler);
+    return () => { socket.off('musicLibraryUpdated', handler); };
   }, [socket, fetchLibrary]);
 
   const selectedItem = items.find((i) => i.id === selectedId) ?? null;
@@ -67,7 +80,8 @@ export function RadioFeed({
     e.stopPropagation();
     setExpanded((prev) => {
       const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   };
@@ -80,10 +94,12 @@ export function RadioFeed({
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ name, parent_id }),
-    }).then(() => {
+    }).then(refusal).then((said) => {
+      setProblem(said);
+      if (said) return;
       setNewFolderName('');
       setShowFolderInput(false);
-    });
+    }, () => setProblem(UNREACHABLE));
   };
 
   const handleDeleteConfirmed = () => {
@@ -94,10 +110,11 @@ export function RadioFeed({
     fetch(url, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
-    }).then(() => {
+    }).then(refusal).then((said) => {
+      setProblem(said);
       setConfirmDelete(null);
-      if (selectedId === confirmDelete.id) setSelectedId(null);
-    });
+      if (!said && selectedId === confirmDelete.id) setSelectedId(null);
+    }, () => { setProblem(UNREACHABLE); setConfirmDelete(null); });
   };
 
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -112,7 +129,8 @@ export function RadioFeed({
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       body: fd,
-    }).then(() => {
+    }).then(refusal, () => UNREACHABLE).then((said) => {
+      setProblem(said);
       if (fileInputRef.current) fileInputRef.current.value = '';
     });
   };
@@ -179,7 +197,8 @@ export function RadioFeed({
       setPos={setPos}
       onClose={onClose}
       windowStyle={{ width: '280px', zIndex: 1200 }}
-      contentStyle={{ padding: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}
+      // As tall as the screen allows, not the windows' usual 300px, so a refusal's words show whole under the toolbar.
+      contentStyle={{ padding: '8px', display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: 'calc(100vh - 140px)' }}
     >
       {/* Library tree */}
       <div
@@ -209,6 +228,7 @@ export function RadioFeed({
             onChange={(e) => setNewFolderName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') handleAddFolder(); if (e.key === 'Escape') setShowFolderInput(false); }}
             placeholder="FOLDER_NAME"
+            aria-label="Folder name"
             style={{
               flex: 1, background: 'var(--black)', color: 'var(--green)',
               border: '1px solid var(--dark-green)', padding: '3px 6px',
@@ -248,8 +268,15 @@ export function RadioFeed({
         >
           UPLOAD
         </button>
-        <input ref={fileInputRef} type="file" accept={ACCEPT} style={{ display: 'none' }} onChange={handleUpload} />
+        <input ref={fileInputRef} type="file" accept={ACCEPT} aria-label="Track to upload" style={{ display: 'none' }} onChange={handleUpload} />
       </div>
+
+      {/* What the server refused, in its own words (8z4b). */}
+      {problem && (
+        <div role="alert" style={{ fontFamily: 'monospace', fontSize: '0.7rem', color: 'var(--danger)', border: '1px solid var(--danger)', padding: '4px 6px', lineHeight: 1.4 }}>
+          ! {problem}
+        </div>
+      )}
 
       {/* Upload target hint */}
       <div style={{ fontFamily: 'monospace', fontSize: '0.65rem', opacity: 0.5 }}>
@@ -262,7 +289,7 @@ export function RadioFeed({
           style={{
             position: 'fixed', inset: 0, zIndex: 9999,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            background: 'rgba(0,0,0,0.7)',
+            background: 'color-mix(in srgb, var(--black) 70%, transparent)',
           }}
         >
           <div
@@ -282,7 +309,7 @@ export function RadioFeed({
               <button onClick={() => setConfirmDelete(null)} style={toolbarBtn}>CANCEL</button>
               <button
                 onClick={handleDeleteConfirmed}
-                style={{ ...toolbarBtn, color: '#ff4444', borderColor: '#ff4444' }}
+                style={{ ...toolbarBtn, color: 'var(--danger)', borderColor: 'var(--danger)' }}
               >
                 CONFIRM
               </button>
