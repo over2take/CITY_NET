@@ -23,13 +23,13 @@ afterEach(() => cleanup());
 
 describe('the tour', () => {
   it('welcomes, then walks the rail top to bottom, SETUP to PUBLISH', () => {
-    expect(TOUR.map((s) => s.at)).toEqual([null, 'setup', 'words', 'features', 'rules', 'choices', 'items', 'sheet', 'new_character', 'levels', 'try', 'publish']);
+    expect(TOUR.map((s) => s.at)).toEqual([null, 'setup', 'words', 'features', 'rules', 'choices', 'items', 'sheet', 'new_character', 'levels', 'damage', 'rule_library', 'try', 'publish']);
     const pages = new Set(BUILDER_PAGES.map((p) => p.id as string));
     for (const s of TOUR) {
       if (s.at && s.at !== 'publish') expect(pages.has(s.at), s.at).toBe(true);
       expect(s.text.length, s.title).toBeGreaterThan(40);
     }
-    expect(TOUR).toHaveLength(12);
+    expect(TOUR).toHaveLength(14);
   });
 
   it('names each page as the rail does (PARTS since 7a2a)', () => {
@@ -40,7 +40,7 @@ describe('the tour', () => {
     expect(TOUR.find((s) => s.at === 'features')!.title).toBe('PARTS');
   });
 
-  it('twelve steps since Phase 7 (ITEMS, NEW CHARACTER, LEVELS; nine since CHOICES, 2026-10-28), the STATS & RULES one pointing to HOUSE RULES (4j, decision 9) and the map', () => {
+  it('fourteen steps since Phase 8 (DAMAGE TYPES, RULE LIBRARY; twelve since Phase 7, nine since CHOICES), the STATS & RULES one pointing to HOUSE RULES (4j, decision 9) and the map', () => {
     expect(TOUR.find((s) => s.at === 'rules')!.text).toContain('HOUSE RULES');
     expect(TOUR.some((s) => (s.at as string) === 'house_rules')).toBe(false);
     expect(topicById('rules').body.join(' ')).toContain('WITH A RULE');
@@ -53,9 +53,29 @@ describe('the HELP page\'s topics', () => {
     const pages = TOPICS.filter((t) => t.group === 'PAGES');
     expect(pages.map((t) => t.page)).toEqual(BUILDER_PAGES.map((p) => p.id));
     expect(pages.map((t) => t.title)).toEqual(BUILDER_PAGES.map((p) => p.label));
-    expect(TOPICS.filter((t) => t.group === 'REFERENCE').map((t) => t.title)).toEqual(['FORMULAS', 'THE MAP', 'DICE', 'HEALTH MODELS', 'SHARING AND VERSIONS', 'WHO SEES THE TARGET', 'EXAMPLES']);
+    expect(TOPICS.filter((t) => t.group === 'REFERENCE').map((t) => t.title)).toEqual(['FORMULAS', 'THE MAP', 'DICE', 'A HIT, START TO FINISH', 'HEALTH MODELS', 'SHARING AND VERSIONS', 'WHO SEES THE TARGET', 'EXAMPLES']);
     expect(new Set(TOPICS.map((t) => t.id)).size).toBe(TOPICS.length);
     for (const t of TOPICS) expect(t.body.length, t.id).toBeGreaterThan(0);
+  });
+
+  it('says what Phase 8 added (its end, 2026-12-03): each page\'s topic names its new parts, and TRY IT plays the sheet', () => {
+    const says = (id: string) => topicById(id).body.join(' ');
+    const tour = (at: string) => TOUR.find((s) => s.at === at)!.text;
+    expect(says('start')).toContain('CONDITIONS, DAMAGE TYPES and the RULE LIBRARY');
+    expect(says('features')).toContain('WHAT IT SELLS, or ANYTHING');
+    for (const w of ['RESISTANCES', 'LEVEL UP']) expect(says('choices')).toContain(w);
+    for (const w of ['+ PART', 'SOLD AT', '+ NEW SHOP', 'CARRYING']) expect(says('items')).toContain(w);
+    expect(says('levels')).toContain('TURN INTO AN IMPROVEMENT');
+    expect(says('npcs')).toContain('IT HITS BACK');
+    for (const w of ['A NUMBER', '@value', 'EACH TURN', 'AT THE END OF ITS NEXT TURN']) expect(says('conditions')).toContain(w);
+    for (const w of ['WORKS OUT AS', 'WORK IT OUT', 'APPLY DAMAGE', 'REVEAL']) expect(says('damage')).toContain(w);
+    for (const w of ['STABILIZE', 'STABLE MEANS', 'DYING']) expect(says('rule_library')).toContain(w);
+    expect(says('rests')).toContain('LUCK');
+    for (const w of ['AS THE PLAYER', 'THE GM\'S HAND', 'TURNS', 'THE TABLE', 'ATTACK IT', 'IT HITS BACK', 'dice tray']) expect(says('try')).toContain(w);
+    for (const w of ['ATTACK AS', 'SEND TO', 'CONFIRM', 'HIT TOTALS ON NPCS', 'STABILIZE']) expect(says('fights')).toContain(w);
+    expect(tour('damage')).toContain('APPLY DAMAGE');
+    expect(tour('rule_library')).toContain('WHEN HEALTH RUNS OUT');
+    expect(tour('try')).toContain('hits back');
   });
 
   it('finds a topic by id, or the first', () => {
