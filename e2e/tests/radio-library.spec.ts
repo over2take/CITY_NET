@@ -5,6 +5,7 @@ import { signInAsGm, signInAsPlayer, gmToken, asGm, approvedPlayer } from './hel
 // folder, picks it, uploads into it: a text file refused in the server's own words (it used to be dropped without one),
 // then a track; a double-click plays it, its name in RADIO.EXE for the GM and for a player listening; DELETE asks first
 // and takes the folder with its track. What it uploads it deletes, as the journeys' server keeps tracks in its uploads.
+// The listening player's radio starts at its own 80% times the master's 50%, not full volume (fix, 2026-12-05).
 
 type Item = { id: number; parent_id: number | null; type: 'folder' | 'file'; name: string };
 const library = async (request: APIRequestContext): Promise<Item[]> => (await request.get('/api/music/library')).json();
@@ -28,6 +29,9 @@ test('RADIO_LIBRARY.EXE: a folder, an upload refused then one taken, played for 
   await mine.getByRole('button', { name: 'RADIO_FEED', exact: true }).click();
   const theirRadio = windowOf(mine, 'RADIO.EXE');
   await expect(theirRadio.getByText('LISTEN_ONLY', { exact: true })).toBeVisible();
+  // Its volume from the first moment, no slider touched (fix, 2026-12-05): the radio's 80% times the master's 50%, where it
+  // played at the browser's full volume.
+  await expect.poll(() => mine.evaluate(() => document.querySelector('audio')?.volume)).toBeCloseTo(0.4);
 
   try {
     // The GM: RADIO_FEED opens the library and the radio.

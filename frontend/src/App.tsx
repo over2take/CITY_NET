@@ -117,6 +117,7 @@ import { getInitiativeSystem } from './modules/initiative/systems';
 import { SpectatorCameraRig, AdminCameraBroadcaster, SpectatorBattleMapRig, AdminBattleMapBroadcaster, computeBroadcastFraming } from './components/Streamer';
 import { AttackAnimations } from './components/AttackAnimations';
 import { RadioFeed } from './components/RadioFeed';
+import { useRadioVolume } from './hooks/useRadioVolume';
 import type { MusicItem } from './components/RadioFeed';
 import { RadioPlayer } from './components/RadioPlayer';
 import type { MusicStateType } from './components/RadioPlayer';
@@ -447,10 +448,6 @@ function App() {
   const [audioEnabled, setAudioEnabled] = useState(() => { const saved = localStorage.getItem('audioEnabled'); return saved !== null ? JSON.parse(saved) : true; });
   const [masterVolume, setMasterVolume] = useState(() => { const saved = localStorage.getItem('masterVolume'); return saved !== null ? parseFloat(saved) : 0.5; });
 
-  // Keep audio element volume synced with local volume × master volume, respecting mute
-  useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = audioEnabled ? musicVolume : 0;
-  }, [musicVolume, audioEnabled]);
   const [isBatchSelecting, setIsBatchSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [districtSelection, setDistrictSelection] = useState<number[]>([]);
@@ -832,6 +829,9 @@ function App() {
   };
 
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  // The radio at its own slider times the master's, muted with sound off; set again once its audio element is drawn, after
+  // sign-in (fix, 2026-12-05: it played at the browser's full volume until a slider was touched).
+  useRadioVolume(audioRef, { music: musicVolume, master: masterVolume, enabled: audioEnabled, present: isLoggedIn });
   /**
    * The boot screen before the login screen, once per browser session - a refresh mid-game
    * does not make anybody sit through it again. Storage refused means it is skipped.

@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **The radio no longer starts at full volume.** Music played at the browser's full volume the first time on every visit, whatever the radio's slider said, until a slider or mute was touched. It now plays at the radio's own volume times the master volume from the start: 40% for a new player (80% radio, 50% master), and the master slider on the left now turns the radio down too, as it was meant to.
 - **Deleting a music folder takes its tracks too.** Deleting a folder in RADIO_LIBRARY.EXE removed the folder but left its tracks (and any folders inside it) in the library, unseen, pointing at files already deleted. Everything under it now goes with it.
 - **RADIO_LIBRARY.EXE says why an upload didn't go in.** A track that was too big or of the wrong kind simply never appeared. The window now says the server's reason ("over the 25.0MB limit", "is .txt, which is not supported"), and the same for a new folder or a delete that failed.
 - **CUSTOM_DIE.EXE and RADIO_LIBRARY.EXE in every theme.** Their error and warning colors were fixed reds and greys; they now take the theme's, and an empty face on a die is dashed, so it reads without color. Their boxes are named for screen readers.
