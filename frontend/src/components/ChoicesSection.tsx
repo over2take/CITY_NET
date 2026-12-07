@@ -286,7 +286,8 @@ export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm =
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
       {worked.recovery && !recoveryElsewhere && !only && <RecoveryDice recovery={worked.recovery} can={can} gm={gm} open={recoveryOpen} ask={ctx.ask} onSpend={onRecoverySpend} />}
       {listsOnTheirOwn(lists).filter((l) => !only || l.id === only).map((list) => {
-        const view = listShown(list, worked);
+        // A player making their character picks only what the list's PICKS allows; more later come with LEVEL UP.
+        const view = listShown(list, worked, creation === 'going' && !gm);
         const everyone = pickedOf(list) === 'everyone';
         const shut = folded.has(list.id);
         return (

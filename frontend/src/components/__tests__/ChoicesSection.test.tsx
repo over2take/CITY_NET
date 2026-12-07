@@ -202,13 +202,19 @@ describe('only when earned (8p)', () => {
     expect(ask).toHaveBeenCalledWith({ kind: 'pick', list: 'feats', option: 'fireproof', from: 'bonus_feat' });
   });
 
-  it('offered as before: to the GM, while being made, in a system with no way up, and a list\'s first with no NEW CHARACTER', () => {
-    for (const more of [{ gm: true }, { creation: 'going' as const }, { levelsFixed: false }]) {
+  it('offered as before: to the GM, in a system with no way up, and a list\'s first with no NEW CHARACTER', () => {
+    for (const more of [{ gm: true }, { gm: true, creation: 'going' as const }, { levelsFixed: false }]) {
       block(more);
       expect(list('Classes').getByText('PICK A CLASS'), JSON.stringify(more)).toBeTruthy();
       expect(screen.queryAllByTestId('earned-words'), JSON.stringify(more)).toHaveLength(0);
       cleanup();
     }
+    // A player still making their character, a Class held: CLASSES' one is had, so no second (fix, 2026-12-05); a Feat still is.
+    block({ creation: 'going' });
+    expect(list('Classes').queryByText('PICK A CLASS')).toBeNull();
+    expect(screen.queryAllByTestId('earned-words')).toHaveLength(0);
+    expect(list('Feats').getByText('PICK A FEAT')).toBeTruthy();
+    cleanup();
     // No NEW CHARACTER: a Class held, so the next comes with LEVEL UP; no Feat of its own yet, so the first is theirs.
     block({ creation: 'off' });
     expect(list('Classes').getByTestId('earned-words')).toBeTruthy();

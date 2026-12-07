@@ -83,6 +83,19 @@ const noRoom = (definition, held, c, from, data = null) => {
 };
 
 /**
+ * Why a list is full for a player still making their character, or null (fix, 2026-12-05; the user: "the user can select as
+ * many classes on creation as they want despite starting at level 1"). A list that takes MORE LATER (again: multiclassing)
+ * has room for only its PICKS while the character is made; more come with LEVEL UP after. The GM can pick past it.
+ */
+const startFull = (definition, sheet, held, c) => {
+  // A list without MORE LATER is held to its PICKS already (noRoom); one of ANY is AT START's to say.
+  if (c.picks === 'any' || !creatingNow(definition, sheet)) return null;
+  const most = Number.isInteger(c.picks) ? c.picks : 1;
+  if (held.filter((p) => p.list === c && !p.from && p.bought === undefined && p.active).length < most) return null;
+  return `No more ${c.many || c.id} while making a character: more come ${c.levelled === true ? 'with LEVEL UP' : 'later'}`;
+};
+
+/**
  * Why a player's own pick in `c` (not under a feature) isn't theirs to make, or null (8p; the user, 2026-12-02: "only when
  * earned, some levels may not offer a feat"). In a system with its own way up, a character made picks only what is earned: a
  * new class comes with LEVEL UP, anything else when a feature opens it, or from the GM. While being made (NEW CHARACTER) every
@@ -140,6 +153,8 @@ const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, lev
     const before = heldOf(definition, base);
     const room = noRoom(definition, before, c, from, base);
     if (room) return fail(room);
+    const starting = !gm && !from ? startFull(definition, base, before, c) : null;
+    if (starting) return fail(starting);
     const unearned = !gm && !from && !levelUp ? notEarned(definition, base, before, c) : null;
     if (unearned) return fail(unearned);
     if (!gm && rolledOf(base, c.id, from)) return fail(ROLLED_KEPT);
@@ -173,6 +188,8 @@ const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, lev
     if (taken) return fail(`${name} is already picked`);
     const room = noRoom(definition, held, c, from, sheet);
     if (room) return fail(room);
+    const starting = !gm && !from ? startFull(definition, sheet, held, c) : null;
+    if (starting) return fail(starting);
     const unearned = !gm && !from && !levelUp ? notEarned(definition, sheet, held, c) : null;
     if (unearned) return fail(unearned);
     // Rolled only (7a5b2): a player takes what was rolled; the GM picks anything.

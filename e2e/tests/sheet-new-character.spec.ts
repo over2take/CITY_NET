@@ -11,7 +11,8 @@ const definition = (name: string) => ({
   format: 1,
   name,
   stats: [{ id: 'traits', label: 'TRAITS', stats: [{ id: 'grit', label: 'Grit', min: 3, max: 18 }] }],
-  choices: [{ id: 'classes', one: 'Class', many: 'Classes', options: [
+  // CLASSES takes more later (multiclassing), yet one only while the character is made (fix, 2026-12-05).
+  choices: [{ id: 'classes', one: 'Class', many: 'Classes', again: true, options: [
     { id: 'soldier', label: 'Soldier' }, { id: 'mage', label: 'Mage', requires: '@grit >= 13' }, { id: 'warden', label: 'Warden', requires: '@grit >= 20' },
   ] }],
   creation: { on: true },
@@ -104,6 +105,9 @@ test('a blank sheet: the blink, the walk, leaving and coming back, and finishing
   expect(await colorOf(pick.getByRole('button', { name: 'WARDEN' }))).toBe(await colorOf(pick.getByRole('button', { name: 'MAGE' })));
   await pick.getByRole('button', { name: 'SOLDIER' }).click();
   await expect(finish).toBeEnabled({ timeout: 15_000 });
+  // One class while being made, though CLASSES takes more later: no second to pick.
+  await expect(pick.getByText('PICK A CLASS')).toHaveCount(0);
+  await expect(pick.getByRole('button', { name: 'MAGE' })).toHaveCount(0);
   await pick.getByRole('button', { name: 'Drop Soldier' }).click();
   await pick.getByRole('button', { name: 'YES, DROP' }).click();
   await pick.getByRole('button', { name: 'MAGE' }).click();
