@@ -620,12 +620,16 @@ module.exports = (db, io) => {
     });
   });
 
-  // Delete NPC sheet (cascades to npc_sheet_links)
+  // Delete NPC sheet, and its tokens' links to it (2026-12-07: they were left pointing at nothing, as the server never
+  // turns SQLite's foreign keys on and ON DELETE CASCADE never runs). Its tokens stay on the map, unlinked.
   router.delete('/npcs/:id', authenticate, requireAdmin, (req, res) => {
     db.run(`DELETE FROM character_sheets WHERE id = ? AND is_npc = 1`, [req.params.id], function (err) {
       if (err) return res.status(500).json({ error: err.message });
       if (this.changes === 0) return res.status(404).json({ error: 'NPC not found' });
-      res.json({ message: 'NPC deleted' });
+      db.run('DELETE FROM npc_sheet_links WHERE sheet_id = ?', [req.params.id], (linkErr) => {
+        if (linkErr) return res.status(500).json({ error: linkErr.message });
+        res.json({ message: 'NPC deleted' });
+      });
     });
   });
 

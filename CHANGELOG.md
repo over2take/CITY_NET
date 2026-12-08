@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A loaded city's NPC token showing another NPC's sheet.** Loading a saved city (or clearing it) reuses token numbers, and the links between old NPC tokens and their sheets were left behind, so a token loaded or placed under an old number could show the wrong NPC's name, stats and portrait. Those links now go with the tokens they belonged to. Deleting an NPC from the NPC library also unlinks its tokens. Deleting a single token still keeps its link, so UNDO brings it back with its sheet.
 - **Deleting a building takes its battle map images with it.** The server looked for them in the wrong folder, so the image files stayed behind on the server after the building and its battle maps were gone.
 - **One class at a time while making a character.** In a game where a character can take more than one class (multiclassing), NEW CHARACTER let a player pick as many classes as they liked, so a new character could start as a level 3 with three classes. While a character is being made, a list now allows only what its PICKS says (one class), and more come with LEVEL UP. The GM can still pick past it.
 - **The radio no longer starts at full volume.** Music played at the browser's full volume the first time on every visit, whatever the radio's slider said, until a slider or mute was touched. It now plays at the radio's own volume times the master volume from the start: 40% for a new player (80% radio, 50% master), and the master slider on the left now turns the radio down too, as it was meant to.
@@ -873,6 +874,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **Clearer words in NEW CHARACTER.** A list's step now says how many to pick ("Pick one.", "Pick 2.", "Pick up to 1." or "Pick any number.", from the list's PICKS or AT START) and that a greyed-out option shows what it needs. The KITS step says the same of a kit, and the GM's says they can pick one whose needs aren't met. It used to say "One you don't meet is off, saying what it needs."
 - **The builder's tour and HELP know Phase 8.** The first-time tour now stops at DAMAGE TYPES and RULE LIBRARY, and its TRY IT step says what TRY IT does now. HELP's page topics say what Phase 8 added (a condition's number and EACH TURN, resistances, what a hit does, STABILIZE and STABLE MEANS, improvements, SOLD AT and your own shops, TRY IT playing the sheet), and a new topic, A HIT, START TO FINISH, follows an attack from the map to the target's HP and the DYING box.
 - **TRY IT's sheet has more room.** The page grows wider on a wide screen, so the GEAR tab fits more in a row, and the dice tray sits centered under the sheet.
 - **TRY IT tries resistances.** THE GM'S HAND gives the TRY IT character a resistance, immunity or vulnerability by hand, and HEALTH's DAMAGE takes a damage type: the hit is worked out through every resistance the character has (its features and items, conditions on it, and those given by hand) as the table works one out, the line saying what met it ("RESISTS FIRE: 6 → 3 · TAKES 3 OF 6"). HEAL, TEMP and MAX are the sheet's own strip's now.

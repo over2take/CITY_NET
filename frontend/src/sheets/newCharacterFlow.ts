@@ -93,6 +93,18 @@ const listOfStep = (template: SheetTemplate, id: string): ChoiceListShown | unde
 
 export const stepListId = (id: string): string | null => (id.startsWith('list:') ? id.slice('list:'.length) : null);
 
+/**
+ * What a list's step asks of a player (2026-12-07; it said "One you don't meet is off, saying what it needs"): how many, from
+ * its PICKS, or its AT START on a list of ANY, then that a greyed-out option shows what it needs. The GM may pick past both.
+ */
+export const pickWords = (list: ChoiceListShown | undefined, gm: boolean): string => {
+  if (gm) return 'Pick from these. As the GM, you can pick one even when its needs aren\'t met.';
+  const many = list?.picks === 'any'
+    ? (list.atStart === undefined ? 'Pick any number.' : list.atStart === 0 ? 'None to take while making a character.' : `Pick up to ${list.atStart}.`)
+    : !list || list.picks === 1 ? 'Pick one.' : `Pick ${list.picks}.`;
+  return `${many} A greyed-out option shows what it needs.`;
+};
+
 /** Whether a step sets stats: THE STATS, or one group's with GROUP BY GROUP (7c3a). */
 export const isStatsStep = (id: string): boolean => id === 'stats' || id.startsWith('stats:');
 

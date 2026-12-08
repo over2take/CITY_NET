@@ -128,6 +128,14 @@ describe('DELETE /api/sheets/npcs/:id', () => {
     const res = await request(app).delete('/api/sheets/npcs/9999').set('Authorization', `Bearer ${ADMIN_TOKEN}`);
     expect(res.status).toBe(404);
   });
+
+  it('takes its tokens\' links with it, and only its own (2026-12-07: the server has no foreign keys to do it)', async () => {
+    const gone = (await run(db, `INSERT INTO character_sheets (username, system, data, is_npc, npc_label) VALUES ('admin','cyberpunk_red','{}',1,'Gone')`)).lastID;
+    const kept = (await run(db, `INSERT INTO character_sheets (username, system, data, is_npc, npc_label) VALUES ('admin','cyberpunk_red','{}',1,'Kept')`)).lastID;
+    for (const [location, sheet] of [[41, gone], [42, gone], [43, kept]]) await run(db, 'INSERT INTO npc_sheet_links (location_id, sheet_id) VALUES (?, ?)', [location, sheet]);
+    await request(app).delete(`/api/sheets/npcs/${gone}`).set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+    expect(await all(db, 'SELECT location_id, sheet_id FROM npc_sheet_links ORDER BY location_id')).toEqual([{ location_id: 43, sheet_id: kept }]);
+  });
 });
 
 // ─── POST /api/sheets/npcs/:id/link ──────────────────────────────────────────

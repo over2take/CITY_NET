@@ -16,7 +16,7 @@ import { useChoicesRefused } from '../hooks/useChoicesRefused';
 import { canImport } from '../sheets/importable';
 import {
   flowDone, flowStepName, flowSteps, gmStatsWords, isStatsStep, rolledPool, savedStep, statProblem, statsToSet, stepAnswered, stepListId, stepWay, whoFields,
-  ranksToSet, rankOpen, type CreationShown,
+  ranksToSet, rankOpen, pickWords, type CreationShown,
 } from '../sheets/newCharacterFlow';
 import { themeRoot } from '../utils/themeRoot';
 
@@ -338,7 +338,7 @@ export function FlowWindow({ pos, setPos, sheet, template, onField, act, choose,
     if (listId) {
       return (
         <div style={page}>
-          <p style={why}>{gm ? 'Pick from these. One not met can be added anyway.' : <>Pick from these. One you don&apos;t meet is off, saying what it needs.</>}</p>
+          <p style={why}>{pickWords((template.choices ?? []).find((l) => l.id === listId), gm)}</p>
           <ChoicesSection lists={template.choices ?? []} data={data ?? {}} readOnly={false} only={listId} takeBack gm={gm} levelsFixed={!!template.levels} creation="going"
             onChoices={choose} refused={refused}
             gifts={{

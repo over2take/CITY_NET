@@ -89,6 +89,19 @@ describe('POST /api/maps/load/:name', () => {
     expect(names).not.toContain('ALLY');
   });
 
+  it('the removed tokens\' NPC links go too, so a loaded token under an old number never shows an old NPC\'s sheet (2026-12-07)', async () => {
+    const goblin = (await insertLocation(db, { name: 'GOBLIN', shape: 'enemy_rhombus' })).lastID;
+    const player = (await insertLocation(db, { name: 'WREN', shape: 'rhombus' })).lastID;
+    await run(db, 'INSERT INTO npc_sheet_links (location_id, sheet_id) VALUES (?, 7)', [goblin]);
+    // A link to the player's token (none is ever made, but kept as it is: that token stays).
+    await run(db, 'INSERT INTO npc_sheet_links (location_id, sheet_id) VALUES (?, 8)', [player]);
+    // The saved map's Ogre has the Goblin's old number.
+    await seedSavedMap(db, 'city_base', { locations: [{ id: goblin, name: 'OGRE', x: 0, y: 0, z: 0, shape: 'enemy_rhombus', width: 1, height: 1, depth: 1, color: '#ff0000', isFavorite: 0, isDanger: 0, polyCount: 5, map_scale_multiplier: 5 }] });
+    await request(app).post('/api/maps/load/city_base').set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+    expect((await get(db, 'SELECT name FROM locations WHERE id = ?', [goblin])).name).toBe('OGRE');
+    expect(await all(db, 'SELECT location_id, sheet_id FROM npc_sheet_links')).toEqual([{ location_id: player, sheet_id: 8 }]);
+  });
+
   it('returns 404 for unknown map name', async () => {
     const res = await request(app)
       .post('/api/maps/load/nonexistent')
@@ -131,6 +144,13 @@ describe('POST /api/maps/clear', () => {
     expect(names).not.toContain('ENEMY');
     expect(names).not.toContain('ALLY');
     expect(names).not.toContain('CORPO');
+  });
+
+  it('the cleared tokens\' NPC links go too; the next token made under an old number is unlinked (2026-12-07)', async () => {
+    const goblin = (await insertLocation(db, { name: 'GOBLIN', shape: 'enemy_rhombus' })).lastID;
+    await run(db, 'INSERT INTO npc_sheet_links (location_id, sheet_id) VALUES (?, 7)', [goblin]);
+    await request(app).post('/api/maps/clear').set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+    expect(await all(db, 'SELECT * FROM npc_sheet_links')).toEqual([]);
   });
 
   it('clears districts and roads', async () => {

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import {
-  buyCost, buyShown, CREATING_KEY, gmFlowLine, gmStatsWords, startOverWords, giftRolledOn, giftWords, moneyHeldOn, moneyWords, kitItemsText, kitsShownOn, flowDone, flowState, flowStepName, flowSteps, isBlankSheet, isStatsStep, placedFrom, rolledPool, savedStep, statProblem, statsToSet, stepAnswered, stepListId, stepWay, whoFields, withCreationLocks,
+  buyCost, buyShown, CREATING_KEY, pickWords, gmFlowLine, gmStatsWords, startOverWords, giftRolledOn, giftWords, moneyHeldOn, moneyWords, kitItemsText, kitsShownOn, flowDone, flowState, flowStepName, flowSteps, isBlankSheet, isStatsStep, placedFrom, rolledPool, savedStep, statProblem, statsToSet, stepAnswered, stepListId, stepWay, whoFields, withCreationLocks,
 } from '../newCharacterFlow';
 import { WORKED_KEY, type ChoiceListShown } from '../choicesShown';
 import { clearCustomTemplates, registerCustomTemplate } from '../customTemplates';
@@ -73,6 +73,22 @@ describe('who is asked', () => {
     expect(flowDone({ [CREATING_KEY]: { done: true, uploaded: true } })).toBe(true);
     expect(flowDone({ [CREATING_KEY]: {} })).toBe(false);
     expect(flowDone(undefined)).toBe(false);
+  });
+});
+
+describe('what a list\'s step asks (2026-12-07)', () => {
+  const list = (over: Partial<ChoiceListShown>) => ({ id: 'l', one: 'Feat', many: 'Feats', picks: 1, again: false, levelled: false, options: [], ...over }) as ChoiceListShown;
+  it('how many, from PICKS or a list of ANY\'s AT START, then what a greyed-out option means', () => {
+    expect(pickWords(list({}), false)).toBe('Pick one. A greyed-out option shows what it needs.');
+    expect(pickWords(list({ picks: 3 }), false)).toBe('Pick 3. A greyed-out option shows what it needs.');
+    expect(pickWords(list({ picks: 'any' }), false)).toBe('Pick any number. A greyed-out option shows what it needs.');
+    expect(pickWords(list({ picks: 'any', atStart: 2 }), false)).toBe('Pick up to 2. A greyed-out option shows what it needs.');
+    expect(pickWords(list({ picks: 'any', atStart: 0 }), false)).toBe('None to take while making a character. A greyed-out option shows what it needs.');
+    expect(pickWords(undefined, false)).toBe('Pick one. A greyed-out option shows what it needs.');
+  });
+
+  it('the GM may pick past what a list needs', () => {
+    expect(pickWords(list({ picks: 3 }), true)).toBe('Pick from these. As the GM, you can pick one even when its needs aren\'t met.');
   });
 });
 
