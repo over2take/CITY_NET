@@ -1021,6 +1021,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Under the hood
 
+- **Casting pools, the rule (9d1a).** A class's feature (or an item's) can now give a casting pool: spell slots by spell level, a few slots all at one level (as a Warlock's Pact Magic), or points (mana), each sized from formulas and with its own refill. The server checks them, carries them in the system file and works out each character's pools; the builder, the sheet and casting come in the next pieces.
 - **Browser journeys shared out by time.** CI's eight journey parts were shared out by count, so the slow builder journeys all landed in the first parts (13 minutes against 5 for others). They are now shared by how long each journey takes on CI, about 7.8 minutes a part, with the times kept in e2e/durations.json and refreshed from CI's own timing files.
 - **The browser journeys keep their uploads to themselves.** Every upload now goes under one folder, backend/uploads or UPLOADS_DIR, and the journeys' servers use a folder of each run's own, so a test run no longer leaves battle maps, portraits or tracks in a developer's uploads.
 - **Journeys for custom dice and the radio library.** Two new browser journeys: the GM makes, changes and deletes a die a player rolls; and the GM's music library, from a folder to an upload, played for a listening player, and deleted.
