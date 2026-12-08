@@ -25,7 +25,8 @@ test('ITEMS: an ATTUNED slot and a Ring of Constitution needing it, +2 Con stopp
   await page.getByRole('button', { name: '+ SLOT' }).click();
   const slot = page.getByTestId('slot-new_slot');
   await slot.getByRole('textbox', { name: 'NEW SLOT slot name' }).fill('ATTUNED');
-  await slot.getByRole('spinbutton', { name: 'ATTUNED each character has' }).fill('3');
+  // A formula box since 9d2b: a number, or a formula read on each sheet.
+  await slot.getByRole('textbox', { name: 'ATTUNED each character has' }).fill('3');
 
   // The ring, needing it, with Hardy: +2 Con, stopping at 20, on ITEMS.
   await itemsTab('ITEMS').click();

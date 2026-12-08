@@ -18,7 +18,8 @@ const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Arra
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /** A slot: what an item may need besides being worn, and how many each character has. */
-export interface ItemSlot { id: string; label: string; count: number }
+/** A slot: how many each character has, a whole number or (9d2b) a formula the sheet reads, PREPARED `@int_mod + @wizard_level`. */
+export interface ItemSlot { id: string; label: string; count: number | string }
 /** An item: its name, words, what its features need (`worn` when it says nothing), and its features. */
 export interface Item {
   id: string; label: string; description?: string; needs?: string; cost?: number; features?: Feature[]; type?: string; values?: Record<string, unknown>;
@@ -36,7 +37,7 @@ const itemsPart = (def: Definition): Obj => (isObject(def.items) ? def.items : {
 /** The system's slots, those with an id. */
 export const itemSlots = (def: Definition): ItemSlot[] => (Array.isArray(itemsPart(def).slots) ? itemsPart(def).slots as unknown[] : [])
   .filter((s): s is Obj => isObject(s) && typeof s.id === 'string')
-  .map((s) => ({ ...s, id: s.id as string, label: text(s.label), count: Number.isInteger(s.count) ? s.count as number : 0 }));
+  .map((s) => ({ ...s, id: s.id as string, label: text(s.label), count: Number.isInteger(s.count) || typeof s.count === 'string' ? s.count as number | string : 0 }));
 
 /** The system's installs (7e4), those with an id. */
 export const itemInstalls = (def: Definition): ItemInstall[] => (Array.isArray(itemsPart(def).installs) ? itemsPart(def).installs as unknown[] : [])
@@ -74,12 +75,16 @@ export const withNewSlot = (def: Definition): { definition: Definition; id: stri
   return { definition: withItems(def, [...slots, { id, label: 'NEW SLOT', count: 1 }], itemList(def)), id };
 };
 
-/** A slot's name or how many each character has; its id stays. A count is kept whole, from 0 to the most. */
-export const withSlot = (def: Definition, id: string, patch: { label?: string; count?: number }): Definition =>
+/**
+ * A slot's name or how many each character has; its id stays. A number is kept whole, from 0 to the most; typed (9d2b), a
+ * whole number is stored as one and anything else as a formula, for the server to check.
+ */
+export const withSlot = (def: Definition, id: string, patch: { label?: string; count?: number | string }): Definition =>
   withItems(def, itemSlots(def).map((s) => {
     if (s.id !== id) return s;
     const next = { ...s, ...(patch.label !== undefined ? { label: patch.label } : {}) };
-    if (patch.count !== undefined && Number.isFinite(patch.count)) next.count = Math.min(LIMITS.count, Math.max(0, Math.trunc(patch.count)));
+    if (typeof patch.count === 'string') next.count = /^\s*\d+\s*$/.test(patch.count) ? Math.min(LIMITS.count, Number(patch.count)) : patch.count;
+    else if (patch.count !== undefined && Number.isFinite(patch.count)) next.count = Math.min(LIMITS.count, Math.max(0, Math.trunc(patch.count)));
     return next;
   }), itemList(def));
 

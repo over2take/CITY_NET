@@ -31,8 +31,8 @@ export interface ItemsShown { slots: SlotShown[]; installs?: InstallShown[]; lis
 export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: true; installed?: true; working?: true }
 /** What the server worked out of one install (7e4c): its costs all told, the value it costs against now, and its limit. */
 export interface InstallWorked { id: string; used: number; value: number | null; limit: number | null }
-/** What the server worked out of one slot: this character's count, and how many are used. */
-export interface SlotWorked { id: string; count: number; used: number }
+/** What the server worked out of one slot: this character's count, what the system gives them (9d2b: a formula read), and how many are used. */
+export interface SlotWorked { id: string; count: number; standard?: number; used: number }
 
 /** A change to what is worn and attuned, as the itemAction socket takes it (backend items.js itemAction). */
 export type ItemAction =
@@ -207,9 +207,11 @@ export interface SlotCounter { id: string; label: string; used: number; count: n
 /** The counters, one for each slot the system has, as the last save worked them out. */
 export const slotCounters = (items: ItemsShown | undefined, worked: { slots: SlotWorked[] }): SlotCounter[] => (items?.slots ?? []).map((s) => {
   const w = worked.slots.find((x) => x.id === s.id);
+  // A formula's count (9d2b) is what the server read on this sheet: none until it has.
+  const standard = w && Number.isInteger(w.standard) ? w.standard! : s.count;
   const count = w ? w.count : s.count;
   const used = w ? w.used : 0;
-  return { id: s.id, label: s.label.toUpperCase(), used, count, full: used >= count, own: count !== s.count, standard: s.count };
+  return { id: s.id, label: s.label.toUpperCase(), used, count, full: used >= count, own: count !== standard, standard };
 });
 
 /**
