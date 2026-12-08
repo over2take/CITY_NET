@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Deleting a building takes its battle map images with it.** The server looked for them in the wrong folder, so the image files stayed behind on the server after the building and its battle maps were gone.
 - **One class at a time while making a character.** In a game where a character can take more than one class (multiclassing), NEW CHARACTER let a player pick as many classes as they liked, so a new character could start as a level 3 with three classes. While a character is being made, a list now allows only what its PICKS says (one class), and more come with LEVEL UP. The GM can still pick past it.
 - **The radio no longer starts at full volume.** Music played at the browser's full volume the first time on every visit, whatever the radio's slider said, until a slider or mute was touched. It now plays at the radio's own volume times the master volume from the start: 40% for a new player (80% radio, 50% master), and the master slider on the left now turns the radio down too, as it was meant to.
 - **Deleting a music folder takes its tracks too.** Deleting a folder in RADIO_LIBRARY.EXE removed the folder but left its tracks (and any folders inside it) in the library, unseen, pointing at files already deleted. Everything under it now goes with it.
@@ -1018,6 +1019,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Under the hood
 
+- **Browser journeys shared out by time.** CI's eight journey parts were shared out by count, so the slow builder journeys all landed in the first parts (13 minutes against 5 for others). They are now shared by how long each journey takes on CI, about 7.8 minutes a part, with the times kept in e2e/durations.json and refreshed from CI's own timing files.
+- **The browser journeys keep their uploads to themselves.** Every upload now goes under one folder, backend/uploads or UPLOADS_DIR, and the journeys' servers use a folder of each run's own, so a test run no longer leaves battle maps, portraits or tracks in a developer's uploads.
 - **Journeys for custom dice and the radio library.** Two new browser journeys: the GM makes, changes and deletes a die a player rolls; and the GM's music library, from a folder to an upload, played for a listening player, and deleted.
 - **The music tests no longer fill the uploads folder.** Every run of the radio's tests left its uploaded test tracks in the server's real music folder; they now use a folder of their own, removed after. Deleting a music folder also counts what it deleted once each. The signs' fonts have tests of their own.
 - **The builder's own long journey fights.** The browser journey that builds a whole system through the builder now goes through Phase 8 too: a weapon with typed damage, a condition with a number, APPLY DAMAGE, death saves and an NPC tier, then a fight on TRY IT where the character's roll hits the NPC, its damage comes off, and the NPC hits back until the character is down and dying.

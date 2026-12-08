@@ -190,9 +190,10 @@ jobs:
 
   # The browser journeys (e2e/, 4l): the real backend and frontend started on a throwaway database,
   # driven in Playwright's own headless Chromium. On a developer's machine they run only when asked
-  # (e2e/README.md); here, on every pull request, split across eight machines at once (Playwright's
-  # --shard), each with its own servers and database. Split test by test (--fully-parallel; each
-  # machine still runs one at a time) so the long graph file is shared out too. The aim is 10 minutes
+  # (e2e/README.md); here, on every pull request, split across eight machines at once, each with its own
+  # servers, database and uploads folder. Shared out by time (e2e/parts.js, 2026-12-07): each journey's CI time is kept in
+  # e2e/durations.json, and the journeys are handed out longest first to the part with the least, about 7.8 minutes each
+  # where Playwright's --shard, sharing them by count in file order, gave 13 to the first and 5 to others. The aim is 10 minutes
   # or less on each part's journeys step: past that in two runs in a row, add a part (the owner's
   # call, 2026-11-06, when four parts had reached 13.8 and 10.1). Five became eight on 2026-11-18 (the owner's call): the
   # parts are shared out by count in file order, and the first two (every builder-* file, the clicks sweep and the
@@ -249,7 +250,7 @@ jobs:
         # server: with the boot no longer played in every fresh tab (tests/helpers.ts skipBoot), a third of the time.
         env:
           E2E_BUILT: '1'
-        run: npx playwright test --shard=${{ matrix.part }}/8 --fully-parallel
+        run: node parts.js ${{ matrix.part }} 8
 
       # How long each journey took (8n4, e2e/timings.js): the slowest ten on the run's summary page, and every test's time
       # kept for 30 days, so the parts can be shared out by time. Passed or failed, so a slow failure shows too.

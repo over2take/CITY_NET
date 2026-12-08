@@ -326,6 +326,7 @@ Click `ADMIN_LOGIN` in the top bar once you're on the map. Enter your `.env` `AD
 CITY_NET/
 ├── backend/
 │   ├── server.js               # Express entrypoint — mounts routes, starts Socket.IO; trusts one proxy hop so `req.ip` is the caller rather than nginx, and serves /uploads through the sandbox headers
+│   ├── uploadsRoot.js          # Where every upload is kept: backend/uploads (what Docker mounts), or UPLOADS_DIR, which the browser journeys set to a folder of each run's own; uploadedFile turns an /uploads/... address into its file, never outside
 │   ├── db.js                   # SQLite schema and migrations. Holds the one sheet write that deliberately bypasses sheets/mutate.js — a boot-time migration, documented in place, running before the server listens and before anything exists to race with; each initiative scene its own ROUND and PASS, a fight running at the upgrade keeping its count (8a8); location_shops, which of a game's own shops a building is per game, and saved_maps.shops_data (8a7b3c1); waiting_hits (8b6b1), a token's hits kept under APPLY DAMAGE CONFIRM, gone with their token by a trigger
 │   ├── history.js              # The undo history, kept to the last 50 actions. A change too large to keep a copy of is recorded as "too large to undo" rather than stored whole, a failed write is logged rather than crashing the server, and boot trims a history that already ballooned
 │   ├── bulk.js                 # Reads and deletes by id in pieces of 500, one transaction per delete so it still happens entirely or not at all. A map-sized city is more ids than SQLite takes in one statement
@@ -622,6 +623,8 @@ CITY_NET/
 │       ├── npc_attacks.test.js         # Attacking as an NPC in CWN, Shadowrun and Cyberpunk RED: its own sheet, wounds and position, the GM for any NPC and a controller for theirs, the log naming both
 │       ├── e2e_names.test.js        # Each browser journey's system and player names its own: on CI, tests sharing a database and a name clash
 │       ├── e2e_timings.test.js      # The journeys' times on CI (8n4, e2e/timings.js): every test, in describe blocks too, slowest first with its tries added; the summary table with failures and retries said, only the slowest ten; run as CI runs it, and a part with no report not failing the step
+│       ├── e2e_parts.test.js       # The journeys shared between CI's parts by time (e2e/parts.js): longest first to the part with the least, the slowest first wherever its file falls, one line's journeys together, the same plan however listed, times learned from CI's files
+│       ├── uploads_root.test.js    # Where uploads are kept (backend/uploads or UPLOADS_DIR), addresses never leading outside, and a building deleted taking its battle map images
 │       ├── readme_structure.test.js    # This tree held to the files on disk: every backend and frontend source and test file named in its own folder, and no line naming a file that has gone. Reads the tree by indentation into full paths
 │       ├── system_isolation.test.js    # The CWN work kept out of the other systems where rolls are resolved and sheets written, so widening the shared engine has to be deliberate (the browser half is in components/__tests__/systemIsolation.test.tsx)
 │       ├── bank_own_account.test.js    # The bank's player handlers acting on the sender's own account only, where they used to act on whatever name the message carried; the ordinary cases unchanged
@@ -1651,11 +1654,13 @@ CITY_NET/
 │   ├── COVERAGE.md             # Every option a GM can set in the builder, its server tests, and the browser test proving it at the table (AT THE TABLE / BUILDER ONLY / GAP), with the gaps in the order Phase 7 closes them; updated by every piece that adds or changes an option
 │   ├── README.md               # How to install and run the journeys, read a failure, and write a new one
 │   ├── package.json            # Playwright's test runner, and nothing else
-│   ├── playwright.config.ts    # Starts both servers (Secure Mode on, a temp database, the test GM), one worker, the installed Chrome locally or Playwright's Chromium in CI; with E2E_BUILT=1 (CI) the frontend built once into e2e/.built and served by vite preview rather than file by file; on CI a whole part stops at 16 minutes, and a JSON report is written for timings.js (8n4)
+│   ├── playwright.config.ts    # Starts both servers (Secure Mode on, a temp database, the test GM), one worker, the installed Chrome locally or Playwright's Chromium in CI; with E2E_BUILT=1 (CI) the frontend built once into e2e/.built and served by vite preview rather than file by file; on CI a whole part stops at 16 minutes, and a JSON report is written for timings.js (8n4); UPLOADS_DIR, a folder of the run's own, so the journeys never write into backend/uploads (2026-12-07)
 │   ├── fixtures/
 │   │   └── emberline.citysys   # A random system from the test generator, exported as the builder does: the file INSTALL A FILE is given in builder-clicks
-│   ├── cleanup.ts              # Before a run, the throwaway databases earlier runs left in the temp folder
+│   ├── cleanup.ts              # Before a run, the throwaway databases earlier runs left in the temp folder; and earlier runs' uploads folders
 │   ├── timings.js              # How long each journey took on CI (8n4): Playwright's JSON report read into every test's time over its tries, slowest first; the slowest ten as a table on the run's summary page, every test's time kept as the part's file; a part with no report says so
+│   ├── parts.js                # The journeys shared between CI's parts by time (2026-12-07): each part runs its share (node parts.js N 8), longest first to the part with the least; --plan prints it, --learn writes durations.json from CI's timing files
+│   ├── durations.json          # Each journey's time on CI, by file and title, which parts.js shares them out by; refreshed with parts.js --learn
 │   └── tests/
 │       ├── helpers.ts              # Signing in as the GM or a player, the GAME tab, the builder past its tour, a rail button (pointer moved off after), a builder page; a tab of an open character sheet (sheetTab); a running system and an approved player through the API; skipBoot, each tab started as one that has played the boot sequence
 │       ├── acceleration-notice.spec.ts # HARDWARE ACCELERATION IS OFF: a browser offering only slow drawing is told how to turn acceleration on, and DISMISS keeps it gone after a reload; SYSTEM_INFO's MAP SLOW? holds the steps, and WARN ME, off since DISMISS, brings it back
