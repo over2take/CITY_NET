@@ -2,6 +2,7 @@ const express = require('express');
 const { jsonBody } = require('../middleware/jsonBody');
 const fs = require('fs');
 const path = require('path');
+const { uploadsPath } = require('../uploadsRoot');
 const crypto = require('crypto');
 const multer = require('multer');
 const { authenticate } = require('../middleware/auth');
@@ -29,7 +30,7 @@ const mainAdminOnly = (req, res, next) => {
 module.exports = (db, io, { emitUpdate }) => {
   const router = express.Router({ mergeParams: true });
 
-  const photosDir = path.join(__dirname, '../uploads/building_photos');
+  const photosDir = uploadsPath('building_photos');
   if (!fs.existsSync(photosDir)) fs.mkdirSync(photosDir, { recursive: true });
 
   // In memory: a photo is capped at a size that is no burden to hold, and hashing a buffer

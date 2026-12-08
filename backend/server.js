@@ -15,6 +15,7 @@ if (nodeWarning) console.warn(`⚠️  ${nodeWarning}`);
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const { uploadsPath } = require('./uploadsRoot');
 const http = require('http');
 const { Server } = require('socket.io');
 const db = require('./db');
@@ -52,8 +53,8 @@ app.use(cors());
 // allowlists can stay as wide as the file pickers because of them.
 const uploadHeaders = require('./middleware/uploadHeaders').setUploadHeaders;
 
-app.use('/uploads', express.static(path.join(__dirname, 'uploads'), { setHeaders: uploadHeaders }));
-app.use('/uploads/music', express.static(path.join(__dirname, 'uploads/music'), { setHeaders: uploadHeaders }));
+app.use('/uploads', express.static(uploadsPath(), { setHeaders: uploadHeaders }));
+app.use('/uploads/music', express.static(uploadsPath('music'), { setHeaders: uploadHeaders }));
 // JSON bodies only as sent, never compressed: see middleware/jsonBody.js.
 app.use(require('./middleware/jsonBody').jsonBody('2mb'));
 
@@ -69,7 +70,7 @@ app.use('/api/signs', require('./routes/signs')(db, io, helpers));
 app.use('/api/custom_dice', require('./routes/custom_dice')(db, io, helpers));
 app.use('/api/system_dice', require('./routes/system_dice')());
 app.use('/api/fonts', require('./routes/fonts')(db, io));
-app.use('/uploads/fonts', express.static(path.join(__dirname, 'uploads/fonts'), { setHeaders: uploadHeaders }));
+app.use('/uploads/fonts', express.static(uploadsPath('fonts'), { setHeaders: uploadHeaders }));
 app.use('/api/player', require('./routes/player')(db, io));
 app.use('/api/me', require('./routes/me')(db));
 app.use('/api', require('./routes/admin')(db, io, helpers));

@@ -1,6 +1,7 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const { uploadsPath } = require('../uploadsRoot');
 const multer = require('multer');
 const { authenticate } = require('../middleware/auth');
 const { LIMITS, rejectFormat, uploadErrors } = require('../middleware/uploadConstraints');
@@ -12,7 +13,7 @@ const ALLOWED_EXT = new Set(['.ttf', '.otf', '.woff', '.woff2']);
  * Refusals take the shape every other upload's do (8z4a): a format named with what would do, and a font over
  * LIMITS.font a 413 saying so, where before it fell through to Express's own 500 page.
  */
-module.exports = (db, io, { dir = path.join(__dirname, '../uploads/fonts') } = {}) => {
+module.exports = (db, io, { dir = uploadsPath('fonts') } = {}) => {
   const router = express.Router();
   const fontsDir = dir;
   if (!fs.existsSync(fontsDir)) fs.mkdirSync(fontsDir, { recursive: true });
