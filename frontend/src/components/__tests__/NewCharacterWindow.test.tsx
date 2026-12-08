@@ -352,6 +352,20 @@ describe('the steps', () => {
       expect(socket.said('creationAction')).toContainEqual({ kind: 'place', step: 'stats', stat: 'grit', value: 8 });
     });
 
+    it('a stat the GM typed in (9d2a fix): their number, SET BY GM, not placed on, and NEXT opens', async () => {
+      const set = { name: 'Wren', grit: 17, wits: 8, _creating: { at: 'stats', rolled: { stats: [14, 8] }, set: ['grit'] } };
+      await open(set, undefined, 'tok', ROLL('order'));
+      expect(within(screen.getByRole('group', { name: 'Grit: 17, set by the GM' })).getByText('SET BY GM')).toBeTruthy();
+      expect(screen.getByRole('group', { name: 'Wits: 8' })).toBeTruthy();
+      expect(button('NEXT').disabled).toBe(false);
+      cleanup();
+      await open({ ...set, wits: undefined }, undefined, 'tok', ROLL('arrange'));
+      const grit = screen.getByRole('button', { name: 'Grit: 17, set by the GM' }) as HTMLButtonElement;
+      expect(grit.disabled).toBe(true);
+      expect(within(pool() as HTMLElement).getAllByRole('button').map((b) => b.textContent)).toEqual(['14', '8']);
+      expect(button('NEXT').disabled).toBe(true);
+    });
+
     it('placed, NEXT opens', async () => {
       await open(rolled({ grit: 8, wits: 14 }), undefined, 'tok', ROLL('arrange'));
       expect(button('NEXT').disabled).toBe(false);
@@ -382,6 +396,15 @@ describe('the steps', () => {
       expect(grit.getByText('COST 0 · NEXT +1')).toBeTruthy();
       expect(down('Grit').disabled).toBe(true);
       expect(up('Grit').disabled).toBe(false);
+    });
+
+    it('a stat the GM typed in (9d2a fix): SET BY GM, as typed, costing nothing, with no way up or down', async () => {
+      await open({ ...at({ grit: 18, wits: 9 }), _creating: { at: 'stats', set: ['grit'] } }, undefined, 'tok', BUY);
+      expect(screen.getByRole('status').textContent).toBe('4 OF 5 POINTS LEFT');
+      expect(within(screen.getByRole('group', { name: 'Grit: 18' })).getByText('SET BY GM')).toBeTruthy();
+      expect([up('Grit').disabled, down('Grit').disabled]).toEqual([true, true]);
+      expect(screen.getByText('COST 1 · NEXT +1')).toBeTruthy();
+      expect(button('NEXT').disabled).toBe(false);
     });
 
     it('asks the server, a number at a time', async () => {

@@ -32,6 +32,7 @@ const { restsOf } = require('../systemBuilder/rests');
 const { recoveryShown, restingOf } = require('../systemBuilder/recovery');
 const { jsonTemplate, withImportedPicks } = require('../systemBuilder/sheetImport');
 const { HEALTH_BASE_KEY } = require('../systemBuilder/levels');
+const { withGmSet } = require('../systemBuilder/creation');
 const { withUploadedHealth } = require('../systemBuilder/healthLevels');
 const { inventoryAdded } = require('../sheets/inventoryImport');
 const { withChanges } = require('../systemBuilder/uniqueLines');
@@ -255,6 +256,8 @@ module.exports = (db, io) => {
               const definition = customSystems.definitionOf(system);
               // The GM changing a line from its item (G5a): noted as theirs.
               if (!upload && patch.inventory !== undefined) next.inventory = withChanges(definition, current.inventory, patch.inventory, { by: req.user.username, gm: true });
+              // The GM typing over a stat a new character's step sets (9d2a fix): theirs, and the step counts it done.
+              if (definition && !upload) Object.assign(next, withGmSet(definition, next, Object.keys(patch).filter((k) => current[k] !== patch[k])));
               if (!definition || !upload) return next;
               // As a player's upload is (sockets/index.js): their picks whole, and adding to the inventory.
               if (current.inventory !== undefined) next.inventory = inventoryAdded(current.inventory, patch.inventory);

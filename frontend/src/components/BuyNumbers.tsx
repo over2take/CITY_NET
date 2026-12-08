@@ -1,5 +1,5 @@
 import React from 'react';
-import { buyCost, buyShown, type BuyWay, type CreationShown } from '../sheets/newCharacterFlow';
+import { buyCost, buyShown, gmSetOf, type BuyWay, type CreationShown } from '../sheets/newCharacterFlow';
 
 // A point buy in NEW_CHARACTER.EXE (7c3d; approved mockup new-character): the points left, each stat with
 // its number, what it has cost and what the next costs, and a button either way. Each stat starts at the
@@ -20,6 +20,7 @@ const step: React.CSSProperties = { minWidth: 24, padding: '0 6px', fontFamily: 
 
 export function BuyNumbers({ way, groups, data, named, onBuy }: Props) {
   const shown = buyShown(way, groups.flatMap((g) => g.stats), data);
+  const set = gmSetOf(data);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <p role="status" style={{ margin: 0, fontSize: 12, letterSpacing: 1, color: shown.left < 0 ? 'var(--warning)' : 'var(--cyan)' }}>
@@ -40,7 +41,7 @@ export function BuyNumbers({ way, groups, data, named, onBuy }: Props) {
                     <span style={{ fontSize: 16, minWidth: 22, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>{n}</span>
                     <button type="button" style={step} aria-label={`${s.label} up`} disabled={!shown.canRaise(s.id)} onClick={() => onBuy(s.id, n + 1)}>+</button>
                   </span>
-                  <span style={small}>COST {buyCost(way, n)}{up === null ? '' : ` · NEXT +${up}`}</span>
+                  <span style={small}>{set.has(s.id) ? 'SET BY GM' : `COST ${buyCost(way, n)}${up === null ? '' : ` · NEXT +${up}`}`}</span>
                 </div>
               );
             })}
