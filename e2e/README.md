@@ -108,7 +108,7 @@ npx playwright test --debug
 
 `.github/workflows/ci.yml` runs these on every pull request with Playwright's own Chromium (`CI`
 is set there), split across eight machines at once: **Browser Journeys (1/8)** to **(8/8)**, each with
-its own servers and database, the tests shared out one by one (`--shard=N/8 --fully-parallel`), each
+its own servers, database and uploads folder, the tests shared out by how long each takes (`node parts.js N 8`), each
 part still one test at a time. The aim is 10 minutes or less on each part's journeys step; past that in
 two runs in a row, add a part. A last job named **Browser Journeys**
 passes only when all eight did, so the check keeps its name. On a developer's machine nothing changes:
@@ -121,8 +121,24 @@ job at 22 for a hang outside the tests. Either way, **Re-run failed jobs** runs 
 
 Every part, passed or failed, writes how long each test took (`timings.js`, from Playwright's JSON
 report): the slowest ten as a table on the run's summary page, and every test's time as an artifact,
-**e2e-timings-1** to **e2e-timings-8**, kept 30 days. The parts are shared out by count today; these
-times are what sharing them out by time will use.
+**e2e-timings-1** to **e2e-timings-8**, kept 30 days.
+
+### Sharing the journeys out by time (`parts.js`, 2026-12-07)
+
+Playwright's own `--shard` shares tests out by count in file order, so the slow `builder-*` journeys all fell in the first
+parts (13, 10 and 9 minutes against 5 to 7 for the rest). `parts.js` lists every journey, gives each its CI time from
+`durations.json` (one with no time yet, a new journey, the typical one), and hands them out longest first, each to the
+part with the least so far: about 7.8 minutes each. Journeys made in a loop on one line go together. Every machine works
+out the same plan, so between them they run each journey once.
+
+- `node parts.js --plan 8` prints each part's journeys and minutes.
+- `node parts.js 3 8` runs part 3 here, as CI does (add `--workers=1 --retries=0` and the like as for Playwright).
+- **Refresh the times** now and then (at a phase's end, or when a part passes 10 minutes): download **e2e-timings-1** to
+  **-8** from a recent run's Summary page, unzip them into one folder, and run `node parts.js --learn <that folder>`. It
+  rewrites `durations.json`; commit it.
+
+The journeys' servers keep what they upload in a folder of the run's own (`UPLOADS_DIR`, set in `playwright.config.ts`),
+never in `backend/uploads`, and the next run clears it.
 
 ## Writing a journey
 

@@ -1,6 +1,7 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const { uploadsPath } = require('../uploadsRoot');
 const crypto = require('crypto');
 const multer = require('multer');
 const { authenticate, optionalAuthenticate, requireMainAdmin } = require('../middleware/auth');
@@ -69,7 +70,7 @@ module.exports = (db, io = null) => {
    * hashing a buffer is simplest (as building photos).
    */
   const iconUpload = (folder, maxBytes) => {
-    const dir = path.join(__dirname, '../uploads', folder);
+    const dir = uploadsPath(folder);
     const upload = multer({
       storage: multer.memoryStorage(),
       limits: { fileSize: maxBytes },

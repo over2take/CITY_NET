@@ -2,6 +2,7 @@ const express = require('express');
 const catalogueDb = require('../shops/catalogueDb');
 const fs = require('fs');
 const path = require('path');
+const { uploadsPath } = require('../uploadsRoot');
 const crypto = require('crypto');
 const multer = require('multer');
 const { authenticate, authenticatePlayer, optionalAuthenticate } = require('../middleware/auth');
@@ -99,7 +100,7 @@ const fileSlug = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]+/
 module.exports = (db, io) => {
   const router = express.Router();
 
-  const portraitsDir = path.join(__dirname, '../uploads/portraits');
+  const portraitsDir = uploadsPath('portraits');
   if (!fs.existsSync(portraitsDir)) fs.mkdirSync(portraitsDir, { recursive: true });
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
 
