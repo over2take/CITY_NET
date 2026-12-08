@@ -189,6 +189,14 @@ describe('DELETE /api/locations/:id', () => {
     expect(res.status).toBe(404);
   });
 
+  it('an NPC token deleted keeps its link to its sheet, so UNDO brings it back with it (2026-12-07)', async () => {
+    const token = (await run(db, `INSERT INTO locations (name, x, y, z, shape) VALUES ('GOBLIN', 0, 0, 0, 'enemy_rhombus')`)).lastID;
+    await run(db, 'INSERT INTO npc_sheet_links (location_id, sheet_id) VALUES (?, 7)', [token]);
+    const res = await request(app).delete(`/api/locations/${token}`).set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+    expect(res.status).toBe(200);
+    expect(await get(db, 'SELECT sheet_id FROM npc_sheet_links WHERE location_id = ?', [token])).toEqual({ sheet_id: 7 });
+  });
+
   it('deletes a location by id', async () => {
     const r = await run(db, `INSERT INTO locations (name, x, y, z) VALUES ('GONE', 0, 0, 0)`);
     const res = await request(app)

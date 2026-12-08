@@ -118,6 +118,10 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         db.serialize(() => {
           // Delete all locations except live player rhombuses; enemy/friendly tokens are map content and get replaced
           db.run(`DELETE FROM locations WHERE shape IS NULL OR shape != 'rhombus'`);
+          // The removed tokens' NPC links go with them (2026-12-07): the server never turns SQLite's foreign keys on, so
+          // nothing else does, and the id sequence is wound back below, so a token loaded or made next under an old number
+          // would show the old NPC's sheet. A single token deleted keeps its link, for UNDO.
+          db.run('DELETE FROM npc_sheet_links WHERE location_id NOT IN (SELECT id FROM locations)');
           db.run('DELETE FROM districts');
           db.run('DELETE FROM roads');
           db.run('DELETE FROM overpasses');
@@ -191,6 +195,10 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
     db.serialize(() => {
       // Preserve only live player rhombuses; enemy/friendly tokens are map content
       db.run(`DELETE FROM locations WHERE shape IS NULL OR shape != 'rhombus'`);
+      // The removed tokens' NPC links go with them (2026-12-07): the server never turns SQLite's foreign keys on, so
+      // nothing else does, and the id sequence is wound back below, so a token loaded or made next under an old number
+      // would show the old NPC's sheet. A single token deleted keeps its link, for UNDO.
+      db.run('DELETE FROM npc_sheet_links WHERE location_id NOT IN (SELECT id FROM locations)');
       db.run('DELETE FROM districts');
       db.run('DELETE FROM roads');
       db.run('DELETE FROM overpasses');

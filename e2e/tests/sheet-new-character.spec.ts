@@ -472,8 +472,10 @@ test('a kit the GM gives: listed in GIVE, ticked, landing on the sheet with the 
   await sheetButton(theirs).click();
   await expect(theirs.getByText(/^SHEET\.EXE/)).toBeVisible();
   await sheetTab(theirs, 'CHARACTER');
-  await theirs.getByLabel('Name', { exact: true }).fill('Wren');
-  await expect.poll(async () => (await stored()).name, { timeout: 15_000 }).toBe('Wren');
+  // A name no other journey's character has: GIVE lists every player's character by name, and journeys run before this one
+  // in a part leave theirs (2026-12-07: four 'Wren's and their inventories, found page-wide).
+  await theirs.getByLabel('Name', { exact: true }).fill('Kitbearer');
+  await expect.poll(async () => (await stored()).name, { timeout: 15_000 }).toBe('Kitbearer');
 
   // The GM: GIVE lists it, says what is in it, and where it would land.
   await signInAsGm(page);
@@ -483,8 +485,9 @@ test('a kit the GM gives: listed in GIVE, ticked, landing on the sheet with the 
   await page.getByRole('button', { name: 'Give ROOK' }).click();
   await expect(page.getByTestId('give-card').getByText('Old sword, 3x Candles')).toBeVisible();
   const who = page.getByRole('table', { name: 'Who gets it' });
-  await expect(who.getByText('4 items, in the inventory')).toBeVisible({ timeout: 15_000 });
-  await who.getByRole('checkbox', { name: 'Wren' }).check();
+  const mine = who.getByRole('row').filter({ has: page.getByRole('checkbox', { name: 'Kitbearer', exact: true }) });
+  await expect(mine.getByText('4 items, in the inventory')).toBeVisible({ timeout: 15_000 });
+  await mine.getByRole('checkbox', { name: 'Kitbearer', exact: true }).check();
   await page.getByRole('button', { name: 'GIVE 1 × ROOK TO 1' }).click();
   // The player is told (looked for first: the notice goes after 5 seconds), and it is on their sheet without a reload.
   await expect(theirs.getByText('THE GM GAVE YOU ROOK ×1: Old sword, 3x Candles')).toBeVisible({ timeout: 15_000 });
