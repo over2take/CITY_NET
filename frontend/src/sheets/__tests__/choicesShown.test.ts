@@ -129,6 +129,18 @@ describe('a list on the sheet', () => {
     expect(listShown(lists[0], one).room).toBe(true);
   });
 
+  it('a list of ANY holds its AT START for a player making their character; with none, no end (the user, 2026-12-05)', () => {
+    const FEATFALL = { ...HEARTH, choices: [{ id: 'feats', one: 'Feat', many: 'Feats', picks: 'any', at_start: 1, options: [{ id: 'tough', label: 'Tough' }, { id: 'keen', label: 'Keen' }] }] };
+    const [feats] = backend.choicesShown(FEATFALL) as ChoiceListShown[];
+    expect(feats.atStart).toBe(1);
+    const one = workedOn({ [WORKED_KEY]: backend.workedOf(FEATFALL, { _choices: { feats: ['tough'] } }) });
+    expect(listShown(feats, one, true).room).toBe(false);
+    expect(listShown(feats, workedOn({ [WORKED_KEY]: backend.workedOf(FEATFALL, {}) }), true).room).toBe(true);
+    // Once made, or the GM, or no AT START: any number, as before.
+    expect(listShown(feats, one).room).toBe(true);
+    expect(listShown({ ...feats, atStart: undefined }, one, true).room).toBe(true);
+  });
+
   it('a pick of an option the list no longer has is left out', () => {
     const view = listShown(lists[0], workedOn({ [WORKED_KEY]: { picks: [{ list: 'classes', option: 'gone', level: 2 }] } }));
     expect(view.picks).toEqual([]);

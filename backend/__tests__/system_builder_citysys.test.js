@@ -123,6 +123,13 @@ describe('reading a file', () => {
     expect(read.file.definition.dying).toEqual(dying);
   });
 
+  it('carries a list\'s AT START out and back unchanged (the user, 2026-12-05)', () => {
+    const feats = { id: 'feats', one: 'Feat', many: 'Feats', picks: 'any', at_start: 1, options: [{ id: 'tough', label: 'Tough' }] };
+    const read = citysys.readFile(fileOf({ ...VAULT, choices: [feats] }));
+    expect(read.problems).toEqual([]);
+    expect(read.file.definition.choices).toEqual([feats]);
+  });
+
   it('passes the definition through the editor\'s own checks', () => {
     const { problems } = citysys.readFile(fileOf({ ...VAULT, derived: [{ id: 'a', formula: '@b' }, { id: 'b', formula: '@a' }] }));
     expect(problems.length).toBeGreaterThan(0);

@@ -42,9 +42,9 @@ export interface ChoiceOption {
 export type Picked = 'own' | 'features' | 'both' | 'everyone';
 /** How players pick from a list with a table (backend choices.js PLAYERS): by hand, by hand or rolled, rolled only. */
 export type Players = 'hand' | 'either' | 'roll';
-export interface ChoiceList { id: string; one: string; many: string; picks?: number | 'any'; levelled?: boolean; again?: boolean; picked?: Picked; table?: string; players?: Players; options: ChoiceOption[] }
+export interface ChoiceList { id: string; one: string; many: string; picks?: number | 'any'; at_start?: number; levelled?: boolean; again?: boolean; picked?: Picked; table?: string; players?: Players; options: ChoiceOption[] }
 /** A change to a list: `table: null` takes its table away, and its options' rolls with it. */
-export type ListPatch = Partial<Pick<ChoiceList, 'one' | 'many' | 'picks' | 'levelled' | 'again' | 'picked' | 'players'>> & { table?: string | null };
+export type ListPatch = Partial<Pick<ChoiceList, 'one' | 'many' | 'picks' | 'at_start' | 'levelled' | 'again' | 'picked' | 'players'>> & { table?: string | null };
 /** A change to an option: `die: null` takes its die away; an empty roll takes its roll away. */
 export type OptionPatch = Partial<Pick<ChoiceOption, 'label' | 'description' | 'requires' | 'roll' | 'gives'>> & { die?: number | null };
 /**
@@ -227,6 +227,9 @@ export const withList = (def: Definition, id: string, patch: ListPatch): Definit
   } else if (next.players === 'either') delete next.players;
   if (next.picks !== 'any' && !(Number.isInteger(next.picks) && (next.picks as number) > 1)) delete next.picks;
   else if (typeof next.picks === 'number') next.picks = Math.min(next.picks, LIMITS.picks);
+  // AT START only on a list of ANY, a whole number from 0; blank (undefined) is no limit.
+  if (next.picks !== 'any' || !Number.isInteger(next.at_start) || (next.at_start as number) < 0) delete next.at_start;
+  else next.at_start = Math.min(next.at_start as number, LIMITS.picks);
   if (next.levelled !== true) delete next.levelled;
   if (next.again !== true) delete next.again;
   // On its own stores nothing; a list everyone has has no levels of its own (the server refuses both).

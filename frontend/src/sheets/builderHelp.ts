@@ -276,6 +276,7 @@ export const HINTS = {
   'choices.names': 'What the list is called, one and many: CLASS and CLASSES. Players see these on their sheet.',
   'choices.picked': 'How characters get this list\'s options. ON ITS OWN: picked from it as a list of its own. THROUGH FEATURES: only under the features that open it, like a specialty at level 3. BOTH: some at the start and more from features, like feats. EVERYONE HAS IT: nothing to pick, every character has them.',
   'choices.picks': 'How many options a character picks from this list: ONE (a class), a number (two backgrounds), or ANY (feats).',
+  'choices.atStart': 'How many of this list a new character may take while being made: 1 for D&D 2024\'s one feat, 0 for none. Blank: no limit. After that, more come where a feature opens the list, or from the GM.',
   'choices.again': 'More can be added later, past what was picked first. With levels, this is multiclassing: a second class, each with its own level.',
   'creation.on': 'Off, a new character is a blank sheet. On, a player opening a blank sheet is walked through the steps below. Anyone with a sheet already is never asked.',
   'creation.steps': 'What a player is asked, in this order. Move them with the arrows, and switch off any you don\'t want. A list asked before the stats can\'t offer an option that needs a stat.',

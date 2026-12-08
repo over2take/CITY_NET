@@ -692,3 +692,38 @@ test('someone with a sheet already is never asked', async ({ browser, request },
   await expect(page.getByRole('button', { name: 'CREATING · CONTINUE' })).toHaveCount(0);
   await page.context().close();
 });
+
+// AT START (the user, 2026-12-05): FEATS, a list of ANY, lets a new character take one while being made; once TOUGH is
+// picked, no other feat is offered.
+test('AT START on a list of ANY: one feat while being made, the rest not offered', async ({ browser, request }, info) => {
+  const again = info.retry ? `_${info.retry + 1}` : '';
+  const player = { username: `e2e_onefeat${again}`, password: 'e2e-player-password' };
+  const gm = await gmToken(request);
+  await runningSystem(request, gm, {
+    format: 1, name: `Startfeatfall${again}`,
+    choices: [{ id: 'feats', one: 'Feat', many: 'Feats', picks: 'any', at_start: 1, options: [
+      { id: 'tough', label: 'Tough' }, { id: 'keen', label: 'Keen' }, { id: 'quick', label: 'Quick' },
+    ] }],
+    creation: { on: true },
+  });
+  await approvedPlayer(request, gm, player);
+  const stored = async () => (await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data;
+  const page = await signedIn(browser, info, player);
+  await rail(page).click();
+  await sheetButton(page).click();
+  await page.getByRole('button', { name: 'BEGIN' }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('Ash');
+  const feats = page.getByRole('region', { name: 'Feats' }).last();
+  // To the FEATS step, past whatever comes before it.
+  await expect(async () => {
+    if (!(await feats.isVisible())) await page.getByRole('button', { name: 'NEXT' }).click();
+    await expect(feats).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await expect(feats.getByText('PICK A FEAT')).toBeVisible();
+  await feats.getByRole('button', { name: 'TOUGH' }).click();
+  await expect.poll(async () => ((await stored())._choices?.feats ?? []).map((p: { option: string } | string) => (typeof p === 'string' ? p : p.option)), { timeout: 15_000 }).toEqual(['tough']);
+  // Its one taken: no other feat is offered.
+  await expect(feats.getByText('PICK A FEAT')).toHaveCount(0);
+  await expect(feats.getByRole('button', { name: 'KEEN' })).toHaveCount(0);
+  await page.context().close();
+});

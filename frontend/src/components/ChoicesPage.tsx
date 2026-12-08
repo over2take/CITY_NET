@@ -189,6 +189,17 @@ function ListPanel({ list, definition, edit, picked, onPick, onImport, fresh, st
         </span>
         <FieldName beside hint={HINTS['choices.again']} style={small}>MORE LATER</FieldName>
         <ToggleSwitch label="MORE THAN ONCE" on={list.again === true} disabled={picks === 'any'} onChange={() => set({ again: list.again !== true })} />
+        {picks === 'any' && <>
+        <FieldName beside hint={HINTS['choices.atStart']} style={small}>AT START</FieldName>
+        <span style={row}>
+          <input type="number" aria-label="At start" min={0} max={LIMITS.picks} step={1} placeholder="no limit" value={list.at_start ?? ''} style={{ ...input, width: 80 }}
+            onChange={(e) => {
+              if (e.target.value === '') { set({ at_start: undefined }); return; }
+              const n = Math.trunc(Number(e.target.value));
+              if (Number.isFinite(n) && n >= 0) set({ at_start: n });
+            }} />
+        </span>
+        </>}
         </>}
         {way !== 'everyone' && <>
         <FieldName beside hint={HINTS['choices.levelled']} style={small}>LEVELS</FieldName>
@@ -212,7 +223,7 @@ function ListPanel({ list, definition, edit, picked, onPick, onImport, fresh, st
         </>}
       </div>
       <p style={{ ...why, fontSize: 11, opacity: 0.7 }}>
-        {!ownPicks ? '' : picks === 'any' ? 'Any number of these, picked whenever.' : `${picks === 1 ? 'One' : picks} ${picks === 1 ? list.one || 'pick' : list.many || 'picks'}${list.again ? ', and more can be added later' : ' per character'}${way === 'both' ? ' at the start' : ''}.`}
+        {!ownPicks ? '' : picks === 'any' ? `Any number of these, picked whenever${list.at_start === undefined ? '' : `; a new character takes ${list.at_start === 0 ? 'none' : `up to ${list.at_start}`} at the start`}.` : `${picks === 1 ? 'One' : picks} ${picks === 1 ? list.one || 'pick' : list.many || 'picks'}${list.again ? ', and more can be added later' : ' per character'}${way === 'both' ? ' at the start' : ''}.`}
         {list.levelled ? ` Each has its own level; together they read as ${levelNames(list).list}.` : ''}
         {followed.length ? ` Each one's features unlock by the level of the pick that opened it: ${followed.map((o) => (o.label || o.id).toUpperCase()).join(', ')}.` : ''}
       </p>

@@ -182,7 +182,7 @@ const LIMITS = {
 const PICKED = ['own', 'features', 'both', 'everyone'];
 /** How players pick from a list with a table (7a5b): by hand only, by hand or rolled, or rolled only. */
 const PLAYERS = ['hand', 'either', 'roll'];
-const LIST_KEYS = new Set(['id', 'one', 'many', 'picks', 'levelled', 'again', 'picked', 'table', 'players', 'options']);
+const LIST_KEYS = new Set(['id', 'one', 'many', 'picks', 'at_start', 'levelled', 'again', 'picked', 'table', 'players', 'options']);
 const OPTION_KEYS = new Set(['id', 'label', 'description', 'requires', 'die', 'roll', 'gives', 'features', 'improvements']);
 const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'rolls', 'changes', 'choice', 'choice_count', 'increase', 'resistances']);
 const INCREASE_KEYS = new Set(['points', 'most', 'stats', 'cap', 'instead']);
@@ -469,6 +469,11 @@ const checkChoices = (definition, problems) => {
     text(c.many, `${where}, many`, LIMITS.label, { required: true });
     if (c.picks !== undefined && c.picks !== 'any' && (!Number.isInteger(c.picks) || c.picks < 1 || c.picks > LIMITS.picks)) {
       problems.push({ where: `${where}, picks`, message: `A number from 1 to ${LIMITS.picks}, or any` });
+    }
+    // AT START (the user, 2026-12-05): how many of a list of ANY a new character may take, as D&D 2024's one feat.
+    if (c.at_start !== undefined) {
+      if (c.picks !== 'any') problems.push({ where: `${where}, at_start`, message: 'Only on a list of ANY: how many a new character may take' });
+      else if (!Number.isInteger(c.at_start) || c.at_start < 0 || c.at_start > LIMITS.picks) problems.push({ where: `${where}, at_start`, message: `A number from 0 to ${LIMITS.picks}, or nothing for no limit` });
     }
     for (const key of ['levelled', 'again']) {
       if (c[key] !== undefined && typeof c[key] !== 'boolean') problems.push({ where: `${where}, ${key}`, message: `Must say ${key}: true or ${key}: false` });
@@ -1179,6 +1184,8 @@ const choicesShown = (definition) => {
   return lists.map((c) => ({
     id: c.id, one: c.one, many: c.many,
     picks: c.picks === 'any' ? 'any' : Number.isInteger(c.picks) ? c.picks : 1,
+    // How many a new character may take of a list of ANY (AT START), the sheet holding them to it while being made.
+    ...(c.picks === 'any' && Number.isInteger(c.at_start) ? { atStart: c.at_start } : {}),
     again: c.again === true, levelled: c.levelled === true, picked: pickedOf(c),
     // A table to roll on, and how players pick from it (7a5b2).
     ...(tableOf(c) ? { table: c.table.trim().toLowerCase() } : {}), players: playersOf(c),
