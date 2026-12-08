@@ -12,6 +12,8 @@ const { checkDefinition } = require_('../systemBuilder/definition');
 const { poolsOf, workedOf, PICKS_KEY } = require_('../systemBuilder/choices');
 const { POOLS_KEY, refillOf } = require_('../systemBuilder/castingPools');
 const citysys = require_('../systemBuilder/citysys');
+const { readChoicesFile } = require_('../systemBuilder/choicesImport');
+const { readItemsFile } = require_('../systemBuilder/itemsImport');
 
 const SLOTS = { name: 'SPELL SLOTS', shape: 'level', levels: { 1: '@wizard_level + 1', 2: 'if(@wizard_level >= 3, 2, 0)', 3: 'if(@wizard_level >= 5, 2, 0)' }, refill: { rests: ['long_rest'] } };
 const PACT = { name: 'PACT MAGIC', shape: 'one', count: 'if(@warlock_level >= 2, 2, 1)', at: 'min(5, ceil(@warlock_level / 2))', refill: { rests: ['short_rest', 'long_rest'], how: 'all' } };
@@ -60,6 +62,12 @@ describe('a casting pool, checked', () => {
     expect(problems({ name: 'M', shape: 'points', count: '5', refill: { rests: 'long_rest' } })).toEqual([`${W}, refill, rests: A list of this system's rests`]);
     expect(problems({ name: 'M', shape: 'points', count: '5', refill: { how: 'most' } })).toEqual([`${W}, refill, how: all, half or by (an amount)`]);
     expect(problems({ name: 'M', shape: 'points', count: '5', refill: { how: 'by' } })).toEqual([`${W}, refill, by: How much comes back`]);
+    expect(problems({ name: 'M', shape: 'points', count: '5', refill: { how: 'by', by: ' ' } })).toEqual([`${W}, refill, by: How much comes back`]);
+    // Dice, as a rest's amounts: rolled when the rest is taken.
+    expect(problems({ name: 'M', shape: 'points', count: '5', refill: { how: 'by', by: '1d4 + @int' } })).toEqual([]);
+    expect(problems({ name: 'M', shape: 'points', count: '5', refill: { how: 'by', by: 2 } })).toEqual([]);
+    expect(problems({ name: 'M', shape: 'points', count: '5', refill: { how: 'by', by: '1d1' } })).toEqual([`${W}, refill, by: A die has 2 to 1000 sides`]);
+    expect(problems({ name: 'M', shape: 'points', count: '5', refill: { how: 'by', by: '2 +' } }).join(' ')).toMatch(/refill, by/);
     expect(problems({ name: 'M', shape: 'points', count: '5', refill: { how: 'all', by: '2' } })).toEqual([`${W}, refill, by: Only when it comes back BY an amount`]);
     expect(problems({ name: 'M', shape: 'points', count: '5', refill: { rests: Array(11).fill('long_rest') } })).toEqual([`${W}, refill, rests: At most 10`]);
     expect(problems({ name: 'M', shape: 'points', count: '5', refill: { rests: ['long_rest'], wait: 1 } })).toEqual([`${W}, refill, wait: Not part of a refill`]);
@@ -107,6 +115,21 @@ describe('a character\'s pools, worked out', () => {
   it('a size it can\'t work out, or below 0, is none; a cast-at level is at least 1', () => {
     const odd = EMBER([{ ...CLASSES, options: [{ id: 'odd', label: 'Odd', features: [{ id: 'oddpool', label: 'Odd', at: 1, pool: { name: 'ODD', shape: 'one', count: '-3', at: '0' } }] }] }]);
     expect(poolsOf(odd, sheet([{ option: 'odd', level: 1 }]))).toEqual([{ feature: 'oddpool', name: 'ODD', shape: 'one', refill: { rests: [], how: 'all' }, max: 0, spent: 0, at: 1 }]);
+  });
+});
+
+describe('the files that change a list or items (9d2a)', () => {
+  it('a CHOICES file changing a feature\'s words keeps its casting pool, and says so', () => {
+    const r = readChoicesFile(EMBER(), 'classes', ['[features]', 'option, feature, level, words', 'Wizard, Spellcasting, 1, Arcane study.'].join('\n'));
+    expect(r.list.options[0].features[0]).toEqual({ id: 'spellcasting', label: 'Spellcasting', at: 1, text: 'Arcane study.', pool: SLOTS });
+    expect(r.notes).toEqual([{ line: 3, message: 'Wizard · Spellcasting keeps its casting pool, set in the builder' }]);
+  });
+
+  it('an ITEMS file the same', () => {
+    const staffed = { ...EMBER(), items: { list: [{ id: 'staff', label: 'Staff of Embers', features: [{ id: 'embers', label: 'Embers', pool: MANA }] }] } };
+    const r = readItemsFile(staffed, ['[features]', 'item, feature, words', 'Staff of Embers, Embers, Warm to hold.'].join('\n'));
+    expect(r.items.list[0].features).toEqual([{ id: 'embers', label: 'Embers', text: 'Warm to hold.', pool: MANA }]);
+    expect(r.notes).toEqual([{ line: 3, message: 'Staff of Embers · Embers keeps its casting pool, set in the builder' }]);
   });
 });
 

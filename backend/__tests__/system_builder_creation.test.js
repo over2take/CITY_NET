@@ -9,7 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 
 const require_ = createRequire(import.meta.url);
-const { creationOf, stepIdsOf, LIMITS, stepsAsked, creationShown, creatingNow, creationAction, withUpload, CREATING_KEY, lockedWhileCreating, placedFrom, stepWayProblems, parseStatRoll, statRollRange, statRollLine, parseMoneyRoll, moneyRollProblems, moneyOf, wholeOf } = require_('../systemBuilder/creation');
+const { gmSetOf, withGmSet, creationOf, stepIdsOf, LIMITS, stepsAsked, creationShown, creatingNow, creationAction, withUpload, CREATING_KEY, lockedWhileCreating, placedFrom, stepWayProblems, parseStatRoll, statRollRange, statRollLine, parseMoneyRoll, moneyRollProblems, moneyOf, wholeOf } = require_('../systemBuilder/creation');
 const { pickAction } = require_('../systemBuilder/picking');
 const { PICKS_KEY, choicesShown } = require_('../systemBuilder/choices');
 const { playerMayEdit } = require_('../sheets/templates');
@@ -1378,5 +1378,72 @@ describe('filling it in for them, and clearing a roll (7c5)', () => {
         expect(asGm(at({ gifts: { noble: { main: 1 } } }), { kind: 'clearRoll', ...action }), JSON.stringify(action)).toEqual(none);
       }
     });
+  });
+});
+
+describe('a stat the GM typed in while the character is made (9d2a fix)', () => {
+  // The user, 2026-12-08: rolled in order, left the window, typed Might and Grace on the sheet as the GM, and NEXT stayed greyed
+  // for good, their numbers not among the rolled.
+  const STATS = [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }, { id: 'wits', label: 'Wits' }] }];
+  const def = (way) => ({ format: 1, name: 'G', stats: STATS, creation: { on: true, ways: { stats: way } } });
+  const ORDER = def({ way: 'roll', each: '3d6', placed: 'order' });
+  const ARRANGE = def({ way: 'roll', each: '3d6', placed: 'arrange' });
+  const ARRAY = def({ way: 'array', numbers: [15, 12] });
+  const BUY = def({ way: 'buy', points: 4, lowest: 8, highest: 12 });
+  const at = (more = {}) => ({ [CREATING_KEY]: { at: 'stats', ...more } });
+  const finish = (d, data) => creationAction(d, data, { kind: 'finish' });
+  const typed = (d, data, stat, value) => ({ ...withGmSet(d, data, [stat]), [stat]: value });
+
+  it('marks only a locked stat, while being made, once', () => {
+    expect(withGmSet(ORDER, at(), ['might'])[CREATING_KEY]).toEqual({ at: 'stats', set: ['might'] });
+    const twice = withGmSet(ORDER, withGmSet(ORDER, at(), ['might']), ['wits', 'might']);
+    expect(twice[CREATING_KEY].set).toEqual(['might', 'wits']);
+    const notLocked = at();
+    expect(withGmSet(ORDER, notLocked, ['name', 'hp'])).toBe(notLocked);
+    const done = { [CREATING_KEY]: { done: true } };
+    expect(withGmSet(ORDER, done, ['might'])).toBe(done);
+    expect(withGmSet(def({ way: 'typed' }), notLocked, ['might'])).toBe(notLocked);
+    expect([...gmSetOf(at({ set: ['might', 3, null] }))]).toEqual(['might']);
+    expect(gmSetOf({}).size).toBe(0);
+    expect(gmSetOf(at({ set: 'might' })).size).toBe(0);
+  });
+
+  it('rolled in order, then typed over by the GM: the step is done (the user\'s stuck NEXT)', () => {
+    const rolled = { ...at({ rolled: { stats: [9, 13] } }), might: 9, wits: 13 };
+    const over = { ...rolled, might: 14 };
+    expect(finish(ORDER, over).error).toBe('Every stat needs its number first');
+    expect(finish(ORDER, typed(ORDER, rolled, 'might', 14)).ok).toBe(true);
+    expect(placedFrom([9, 13], STATS[0].stats, typed(ORDER, rolled, 'might', 14))).toEqual({ placed: { might: 14, wits: 13 }, left: [9] });
+    // Marked but emptied, it still needs a number.
+    expect(finish(ORDER, typed(ORDER, rolled, 'might', '')).error).toBe('Every stat needs its number first');
+    expect(finish(ORDER, typed(ORDER, rolled, 'might', '-')).error).toBe('Every stat needs its number first');
+  });
+
+  it('arranged or an array: the GM\'s number takes none of the pool, and can\'t be placed over or taken back', () => {
+    const place = (d, data, stat, value) => creationAction(d, data, { kind: 'place', step: 'stats', stat, value });
+    const rolled = at({ rolled: { stats: [9, 13] } });
+    const set = typed(ARRANGE, rolled, 'might', 17);
+    expect(place(ARRANGE, set, 'might', 9).error).toBe('Your GM set this one');
+    expect(place(ARRANGE, set, 'might', null).error).toBe('Your GM set this one');
+    expect(finish(ARRANGE, set).error).toBe('Every stat needs its number first');
+    expect(finish(ARRANGE, place(ARRANGE, set, 'wits', 9).data).ok).toBe(true);
+    const arr = typed(ARRAY, at(), 'wits', 15);
+    expect(place(ARRAY, arr, 'might', 15).data.might).toBe(15);
+    expect(finish(ARRAY, place(ARRAY, arr, 'might', 15).data).ok).toBe(true);
+  });
+
+  it('a point buy: the GM\'s number costs nothing, stays as typed, and isn\'t bought', () => {
+    const buy = (data, stat, value) => creationAction(BUY, data, { kind: 'buy', step: 'stats', stat, value });
+    const set = typed(BUY, at(), 'might', 18);
+    expect(buy(set, 'might', 12).error).toBe('Your GM set this one');
+    const bought = buy(set, 'wits', 12).data;
+    expect([bought.might, bought.wits]).toEqual([18, 12]);
+    expect(finish(BUY, bought).ok).toBe(true);
+    // A number the buy could hold costs nothing either: 12 and 12 is 8 points of 4, but the GM's 12 is free.
+    const inRange = buy(typed(BUY, at(), 'might', 12), 'wits', 12);
+    expect(inRange.ok).toBe(true);
+    expect(finish(BUY, inRange.data).ok).toBe(true);
+    expect(finish(BUY, { ...at(), might: 12, wits: 12 }).error).toBe('More points spent than there are');
+    expect(creationAction(BUY, set, { kind: 'at', step: 'stats' }).data.might).toBe(18);
   });
 });

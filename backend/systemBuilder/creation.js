@@ -39,6 +39,7 @@
 //   _creating: { at: 'stats' }      working, on that step
 //   _creating: { at, rolled: { stats: [14, 9, 12] } }   what a step's ROLL came to (7c3c), kept: once only
 //   _creating: { at, kit: 'traveler' }   the kit picked (7c4b), changed as they like: given out at FINISH
+//   _creating: { at, set: ['might'] }   stats the GM typed in on a step set another way (9d2a fix): theirs, the step done
 //   _creating: { at, money: { gold: 1200 } }   what was rolled or typed for each currency (7c4d): paid at FINISH
 //   _creating: { at, gifts: { noble: { gold: 1200 } } }   what an option's money rolled (7c4e), kept with it through a swap
 //   _creating: { done: true, given: { items, pay } }   finished, with what FINISH handed out (7c5), for START OVER
@@ -172,8 +173,11 @@ const heldIn = (way, data, stat) => {
   return Number.isInteger(n) && n >= way.lowest && n <= way.highest ? n : way.lowest;
 };
 
-/** The points a character's numbers come to. */
-const spentOn = (way, stats, data) => stats.reduce((sum, s) => sum + costOf(way, heldIn(way, data, s)), 0);
+/** The points a character's numbers come to; a stat the GM set costs none. */
+const spentOn = (way, stats, data) => {
+  const set = gmSetOf(data);
+  return stats.filter((s) => !set.has(s.id)).reduce((sum, s) => sum + costOf(way, heldIn(way, data, s)), 0);
+};
 
 /**
  * What a stat is rolled with, as the GM writes it: "3d6", "4d6 drop lowest", "5d6 drop lowest 2",
@@ -232,7 +236,13 @@ const pastStart = (definition, data, fieldId, value) => {
 const placedFrom = (pool, stats, data) => {
   const left = [...pool];
   const placed = {};
+  const set = gmSetOf(data);
   for (const s of stats) {
+    // The GM's number (9d2a fix): placed, whatever it is, and none of the pool's taken for it.
+    if (set.has(s.id)) {
+      if (Number.isFinite(data[s.id])) placed[s.id] = data[s.id];
+      continue;
+    }
     const at = left.indexOf(data[s.id]);
     if (at >= 0) placed[s.id] = left.splice(at, 1)[0];
   }
@@ -380,6 +390,27 @@ const lockedWhileCreating = (definition, data) => {
     .flatMap((step) => statsOfStep(definition, step).map((s) => s.id)));
 };
 
+/**
+ * The stats the GM typed in while this character is being made, on a step set some way other than typing
+ * (9d2a fix: the user's typed-over Might left NEXT greyed for good). They count as done, take nothing from
+ * a pool or a point buy, and only the GM changes them.
+ */
+const gmSetOf = (data) => {
+  const set = placeOf(data)?.set;
+  return new Set(Array.isArray(set) ? set.filter((id) => typeof id === 'string') : []);
+};
+
+/** The sheet with `ids`, the fields the GM has just written, marked as theirs where they are locked just now. */
+const withGmSet = (definition, data, ids) => {
+  const locked = lockedWhileCreating(definition, data);
+  const now = ids.filter((id) => locked.has(id));
+  if (!now.length) return data;
+  const place = placeOf(data) || {};
+  return { ...data, [CREATING_KEY]: { ...place, set: [...new Set([...gmSetOf(data), ...now])] } };
+};
+
+const GM_SET = 'Your GM set this one';
+
 /** A number put on a stat, or with `value` null taken back, in its pool. */
 const placeNumber = (definition, sheet, action) => {
   if (!stepsAsked(definition).includes(action.step)) return { ok: false, error: 'Not one of this game\'s steps' };
@@ -389,6 +420,7 @@ const placeNumber = (definition, sheet, action) => {
   if (!pool) return { ok: false, error: 'Roll them first' };
   const stats = statsOfStep(definition, action.step);
   if (!stats.some((s) => s.id === action.stat)) return { ok: false, error: 'Not one of this step\'s stats' };
+  if (gmSetOf(sheet).has(action.stat)) return { ok: false, error: GM_SET };
   const { placed, left } = placedFrom(pool, stats, sheet);
   if (action.value === null) {
     const { [action.stat]: gone, ...rest } = sheet;
@@ -405,7 +437,8 @@ const filledIn = (definition, sheet, step) => {
   const way = wayOf(definition, step);
   if (way.way !== 'buy') return sheet;
   const next = { ...sheet };
-  for (const s of statsOfStep(definition, step)) next[s.id] = heldIn(way, sheet, s);
+  const set = gmSetOf(sheet);
+  for (const s of statsOfStep(definition, step)) if (!set.has(s.id)) next[s.id] = heldIn(way, sheet, s);
   return next;
 };
 
@@ -417,6 +450,7 @@ const buyNumber = (definition, sheet, action) => {
   const stats = statsOfStep(definition, action.step);
   const stat = stats.find((s) => s.id === action.stat);
   if (!stat) return { ok: false, error: 'Not one of this step\'s stats' };
+  if (gmSetOf(sheet).has(stat.id)) return { ok: false, error: GM_SET };
   if (!Number.isInteger(action.value) || action.value < way.lowest || action.value > way.highest) return { ok: false, error: `From ${way.lowest} to ${way.highest}` };
   const next = { ...filledIn(definition, sheet, action.step), [stat.id]: action.value };
   if (spentOn(way, stats, next) > way.points && action.value > heldIn(way, sheet, stat)) return { ok: false, error: 'Not enough points left' };
@@ -985,4 +1019,4 @@ const checkCreation = (definition, problems) => {
   checkMoney(c.money, problems);
 };
 
-module.exports = { pastStart, ROLLED_KEPT, LIMITS, CREATING_KEY, stepIdsOf, creationOf, checkCreation, checkGifts, checkItems, parseItems, giftMoneyText, giftMoneyFrom, stepsAsked, creationShown, creatingNow, creationAction, withUpload, lockedWhileCreating, placedFrom, stepWayProblems, parseStatRoll, statRollRange, statRollLine, kitsGivable, kitToGive, kitWords, parseMoneyRoll, moneyRollProblems, moneyOf, wholeOf, MAIN_MONEY };
+module.exports = { gmSetOf, withGmSet, pastStart, ROLLED_KEPT, LIMITS, CREATING_KEY, stepIdsOf, creationOf, checkCreation, checkGifts, checkItems, parseItems, giftMoneyText, giftMoneyFrom, stepsAsked, creationShown, creatingNow, creationAction, withUpload, lockedWhileCreating, placedFrom, stepWayProblems, parseStatRoll, statRollRange, statRollLine, kitsGivable, kitToGive, kitWords, parseMoneyRoll, moneyRollProblems, moneyOf, wholeOf, MAIN_MONEY };

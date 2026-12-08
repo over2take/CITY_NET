@@ -10,7 +10,7 @@
 //     levels: { 1: 'slots1(@wizard_level)', 2: '3' }, // 'level': how many at each spell level, each a formula (a table read as one)
 //     count: 'if(@warlock_level >= 2, 2, 1)',      // 'one' and 'points': how many slots, or how many points
 //     at: 'min(5, ceil(@warlock_level / 2))',      // 'one': the level every slot is cast at
-//     refill: { rests: ['long_rest'], how: 'all', by: '1d4' }, // which rests; ALL, HALF (at least 1) or BY an amount
+//     refill: { rests: ['long_rest'], how: 'all', by: '1d4' }, // which rests; ALL, HALF (at least 1) or BY an amount (dice too)
 //   }
 //
 // What a character has spent is kept on their sheet under POOLS_KEY, by feature: a number, or by level for a pool BY SPELL
@@ -21,6 +21,10 @@
 
 /** Where a sheet keeps each pool's spent slots or points, by feature id. */
 const POOLS_KEY = '_pools';
+// A BY amount may roll dice, as a rest's amounts do (resting.js rolls it), so it is checked as they are.
+const { boxProblem } = require('./tierRolls');
+/** Any name read: the character's numbers are checked as other formulas' are, by the sample, not here. */
+const ANY_NAME = { known: () => true, refused: () => '' };
 const SHAPES = ['level', 'one', 'points'];
 const HOWS = ['all', 'half', 'by'];
 const LIMITS = { name: 30, levels: 10, rests: 10 };
@@ -71,8 +75,11 @@ const checkPool = (pool, where, { formula, rests, problems }) => {
   }
   if (r.how !== undefined && !HOWS.includes(r.how)) problems.push({ where: `${where}, refill, how`, message: 'all, half or by (an amount)' });
   if (r.how === 'by') {
-    if (r.by === undefined) problems.push({ where: `${where}, refill, by`, message: 'How much comes back' });
-    else formula(r.by, `${where}, refill, by`);
+    if (r.by === undefined || (typeof r.by === 'string' && !r.by.trim())) problems.push({ where: `${where}, refill, by`, message: 'How much comes back' });
+    else {
+      const problem = boxProblem(r.by, ANY_NAME);
+      if (problem) problems.push({ where: `${where}, refill, by`, message: problem });
+    }
   } else if (r.by !== undefined) problems.push({ where: `${where}, refill, by`, message: 'Only when it comes back BY an amount' });
 };
 

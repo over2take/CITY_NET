@@ -137,6 +137,15 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await expect(feature.getByRole('group', { name: 'Turn NEW FEATURE into an improvement' })).toBeVisible();
       missed['CHOICES · turn into an improvement'] = await faults(page);
       await feature.getByRole('button', { name: 'KEEP AS THEY ARE' }).click();
+      // A CASTING POOL on (9d2a): a FULL CASTER's nine spell levels, BY AN AMOUNT, swept; then ONE LEVEL's boxes, swept below.
+      await feature.getByRole('switch', { name: 'HAS A CASTING POOL' }).click();
+      const pool = feature.getByRole('group', { name: 'Casting pool' });
+      await pool.getByRole('button', { name: 'BY AN AMOUNT' }).click();
+      await expect(pool.getByRole('textbox', { name: 'How much comes back' })).toBeVisible();
+      await expect(pool.getByRole('textbox', { name: 'Slots at spell level 9' })).toBeVisible();
+      missed['CHOICES · casting pool by spell level'] = await faults(page);
+      await pool.getByRole('button', { name: 'ONE LEVEL' }).click();
+      await expect(pool.getByRole('textbox', { name: 'The level every slot is cast at' })).toBeVisible();
       // The modifier's formula box with its help open, so SHAPE and INSERT are there (formula box 1).
       await feature.getByRole('button', { name: 'Help writing Modifier 1: by' }).click();
       await expect(feature.getByRole('group', { name: 'Help writing Modifier 1: by' })).toBeVisible();

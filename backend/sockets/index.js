@@ -29,7 +29,7 @@ const { parseTokenConditions, onTokenWhole } = require('../tokens/conditions');
 const attackSr6 = require('../sheets/attackSr6');
 const npcTiers = require('../sheets/npcTiers');
 const customSystems = require('../systemBuilder/runtime');
-const { withUpload, lockedWhileCreating, kitsGivable, pastStart } = require('../systemBuilder/creation');
+const { withUpload, lockedWhileCreating, withGmSet, kitsGivable, pastStart } = require('../systemBuilder/creation');
 const { markedByRoll } = require('../systemBuilder/improveByUse');
 const { itemsGivable } = require('../systemBuilder/items');
 const { lockedByLevels } = require('../systemBuilder/levelUp');
@@ -1508,6 +1508,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             // The inventory: which lines are their item made unique, and by whom and when (G5a), from what was stored.
             // With PLAYERS CHANGE GEAR off, a player's lines keep their columns as stored (G6a).
             const sent = keepGear && customSystems.definitionOf(system) ? keepColumns(data.inventory, payload.value) : payload.value;
+            // The GM typing over a stat a new character's step sets (9d2a fix): theirs, and the step counts it done. Only the
+            // GM gets here with one: a player's is refused above.
+            Object.assign(data, withGmSet(customSystems.definitionOf(system), data, [payload.fieldId]));
             data[payload.fieldId] = payload.fieldId === 'inventory'
               ? withChanges(customSystems.definitionOf(system), data.inventory, sent, { by: info.userName, gm: isAdminSocket(socket) })
               : payload.value;
@@ -1636,6 +1639,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             const locked = gm || payload.replace ? new Set() : new Set([...lockedWhileCreating(customSystems.definitionOf(system), existing), ...lockedByLevels(customSystems.definitionOf(system), existing)]);
             const allowed = entries.filter(([k, v]) => !locked.has(k) && (gm || payload.replace || !pastStart(customSystems.definitionOf(system), existing, k, v)));
             if (payload.replace) Object.assign(data, withUpload(customSystems.definitionOf(system), data));
+            // The GM's batch, as their typing above (9d2a fix): a stat changed on a new character's step is theirs.
+            if (gm && !payload.replace) Object.assign(data, withGmSet(customSystems.definitionOf(system), data, allowed.filter(([k, v]) => existing[k] !== v).map(([k]) => k)));
             allowed.forEach(([k, v]) => { data[k] = v; });
             allowed.forEach(([k]) => sheetTemplates.applyDerived(system, data, k));
             if (cyber) data[cyberware.FIELD] = cyber;

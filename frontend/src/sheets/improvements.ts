@@ -175,7 +175,7 @@ export interface Copy { list: string; option: string; name: string; feature: str
 /** One left as it is: where, and why. */
 export interface Left { name: string; at: number; why: string }
 
-const ALSO: Partial<Record<FeatureKind, string>> = { modifier: 'modifiers', resistance: 'resistances', uses: 'uses', roll: 'rolls', change: 'roll changes', choice: 'a list it opens' };
+const ALSO: Partial<Record<FeatureKind, string>> = { modifier: 'modifiers', resistance: 'resistances', uses: 'uses', pool: 'a casting pool', roll: 'rolls', change: 'roll changes', choice: 'a list it opens' };
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 /** An increase as it counts, what it says nothing about filled in, to compare two. */
 const increaseKey = (inc: Increase | undefined) => (inc ? JSON.stringify([inc.points, inc.most ?? inc.points, inc.stats ?? '', inc.cap ?? null, inc.instead ?? '']) : '');

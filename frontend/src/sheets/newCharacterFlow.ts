@@ -41,11 +41,19 @@ export interface CreationShown {
 export const CREATING_KEY = '_creating';
 
 interface Given { items?: KitItem[]; pay?: { id: string | null; amount: number }[] }
-interface Place { at?: string; done?: boolean; uploaded?: boolean; skipped?: boolean; restarted?: boolean; given?: Given; rolled?: Record<string, unknown>; kit?: string; money?: Record<string, unknown>; gifts?: Record<string, unknown> }
+interface Place { at?: string; set?: unknown; done?: boolean; uploaded?: boolean; skipped?: boolean; restarted?: boolean; given?: Given; rolled?: Record<string, unknown>; kit?: string; money?: Record<string, unknown>; gifts?: Record<string, unknown> }
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const placeOf = (data: Obj | null | undefined): Place | null => {
   const place = data?.[CREATING_KEY];
   return isObject(place) ? place as Place : null;
+};
+/**
+ * The stats the GM typed in while the character is being made, on a step set another way (backend creation.js gmSetOf, 9d2a
+ * fix): done, taking nothing from a pool or the points, and theirs alone to change.
+ */
+export const gmSetOf = (data: Obj | null | undefined): Set<string> => {
+  const set = placeOf(data)?.set;
+  return new Set(Array.isArray(set) ? set.filter((id): id is string => typeof id === 'string') : []);
 };
 const fieldsOf = (template: SheetTemplate): SheetField[] => template.sections.flatMap((s) => s.fields);
 
@@ -257,17 +265,19 @@ export const buyCost = (way: BuyWay, n: number): number => {
  */
 export const buyShown = (way: BuyWay, stats: { id: string }[], data: Obj | null | undefined) => {
   const held: Record<string, number> = {};
+  const set = gmSetOf(data);
   for (const s of stats) {
     const n = data?.[s.id];
-    held[s.id] = Number.isInteger(n) && (n as number) >= way.lowest && (n as number) <= way.highest ? n as number : way.lowest;
+    if (set.has(s.id) && Number.isFinite(n)) held[s.id] = n as number;
+    else held[s.id] = Number.isInteger(n) && (n as number) >= way.lowest && (n as number) <= way.highest ? n as number : way.lowest;
   }
-  const spent = stats.reduce((sum, s) => sum + buyCost(way, held[s.id]), 0);
+  const spent = stats.filter((s) => !set.has(s.id)).reduce((sum, s) => sum + buyCost(way, held[s.id]), 0);
   return {
     held,
     spent,
     left: way.points - spent,
-    canLower: (id: string) => held[id] > way.lowest,
-    canRaise: (id: string) => held[id] < way.highest && spent - buyCost(way, held[id]) + buyCost(way, held[id] + 1) <= way.points,
+    canLower: (id: string) => !set.has(id) && held[id] > way.lowest,
+    canRaise: (id: string) => !set.has(id) && held[id] < way.highest && spent - buyCost(way, held[id]) + buyCost(way, held[id] + 1) <= way.points,
   };
 };
 
@@ -285,7 +295,12 @@ export const rolledPool = (data: Obj | null | undefined, id: string): number[] |
 export const placedFrom = (pool: number[], stats: { id: string }[], data: Obj | null | undefined): { placed: Record<string, number>; left: number[] } => {
   const left = [...pool];
   const placed: Record<string, number> = {};
+  const set = gmSetOf(data);
   for (const s of stats) {
+    if (set.has(s.id)) {
+      if (Number.isFinite(data?.[s.id])) placed[s.id] = data?.[s.id] as number;
+      continue;
+    }
     const at = left.indexOf(data?.[s.id] as number);
     if (at >= 0) placed[s.id] = left.splice(at, 1)[0];
   }
