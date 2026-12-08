@@ -52,9 +52,13 @@ describe('SLOTS', () => {
     expect(screen.getByText('SLOTS · 1 OF 10')).toBeTruthy();
     fireEvent.change(slot('attuned').getByLabelText('ATTUNED each character has'), { target: { value: '2' } });
     expect(last().items!.slots).toEqual([{ id: 'attuned', label: 'ATTUNED', count: 2 }]);
-    // Emptied, it keeps what it had until a number is typed.
+    // A formula (9d2b), read on each sheet; emptied, it is kept empty for the server to say so.
+    fireEvent.change(slot('attuned').getByLabelText('ATTUNED each character has'), { target: { value: '@con + 1' } });
+    expect(last().items!.slots).toEqual([{ id: 'attuned', label: 'ATTUNED', count: '@con + 1' }]);
+    expect(slot('attuned').getByRole('button', { name: 'Help writing ATTUNED each character has' })).toBeTruthy();
     fireEvent.change(slot('attuned').getByLabelText('ATTUNED each character has'), { target: { value: '' } });
-    expect(last().items!.slots).toEqual([{ id: 'attuned', label: 'ATTUNED', count: 2 }]);
+    expect(last().items!.slots).toEqual([{ id: 'attuned', label: 'ATTUNED', count: '' }]);
+    fireEvent.change(slot('attuned').getByLabelText('ATTUNED each character has'), { target: { value: '2' } });
     fireEvent.change(slot('attuned').getByLabelText('ATTUNED slot name'), { target: { value: 'BOUND' } });
     expect(last().items!.slots).toEqual([{ id: 'attuned', label: 'BOUND', count: 2 }]);
     await userEvent.click(screen.getByRole('button', { name: '+ SLOT' }));

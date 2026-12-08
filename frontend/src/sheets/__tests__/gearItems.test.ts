@@ -122,6 +122,10 @@ describe('the slot counters', () => {
     // Nothing worked out yet: the system's count, none used.
     expect(slotCounters(ITEMS, { slots: [] })).toEqual([{ id: 'attuned', label: 'ATTUNED', used: 0, count: 2, full: false, own: false, standard: 2 }]);
     expect(slotCounters(undefined, { slots: [] })).toEqual([]);
+    // A formula's count (9d2b): what the server read on this sheet is the system's, so it isn't their own.
+    const prepared = { ...ITEMS, slots: [{ id: 'attuned', label: 'Prepared', count: 0 }] };
+    expect(slotCounters(prepared, { slots: [{ id: 'attuned', count: 8, standard: 8, used: 3 }] })).toEqual([{ id: 'attuned', label: 'PREPARED', used: 3, count: 8, full: false, own: false, standard: 8 }]);
+    expect(slotCounters(prepared, { slots: [{ id: 'attuned', count: 2, standard: 8, used: 2 }] })[0]).toMatchObject({ count: 2, full: true, own: true, standard: 8 });
   });
 
   it('the GM\'s box: a new number sets it; blank or the system\'s puts it back; the same or nonsense asks nothing', () => {

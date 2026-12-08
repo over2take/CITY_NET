@@ -302,7 +302,7 @@ export const HINTS = {
   'choices.giveMoney': 'What a new character holding this starts with in this money, on top of the MONEY step: a number, or a roll like 3d6 * 10 they make when they pick it. Paid into the bank when they finish. Works with the MONEY step off.',
   'choices.requires': 'Optional. A formula that must not be 0 for this to be picked, like @int >= 13. One not met shows greyed with the reason; the GM can pick it anyway. The line under it says it in words and whether the sample character meets it; the formula button beside it writes common ones for you and lists the names it can read.',
   'items.slots': 'What an item may need besides being worn, each character having so many: D&D\'s ATTUNED, three each. An item needing a slot counts only while it is worn and in one. None: every item counts carried or worn.',
-  'items.count': 'How many of this slot each character has. The GM can change one character\'s at the table.',
+  'items.count': 'How many of this slot each character has: a number, or a formula read on their sheet, like @int_mod + @wizard_level for spells PREPARED. The GM can change one character\'s at the table.',
   'items.items': 'The items that do something. A rope or a lantern needs nothing here: it is just a line on a sheet\'s gear.',
   'items.name': 'Its name, as it reads on a sheet\'s gear and in a shop: a catalogue line with this name sells this item.',
   'items.words': 'What the table reads about it: how it looks, where it came from, what it does in words.',

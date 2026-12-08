@@ -3,7 +3,7 @@ import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   itemSlots, itemList, withNewSlot, withSlot, withoutSlot, withNewItem, withItem, withoutItem, needsChoices, needsWords, LIMITS,
   itemInstalls, withNewInstall, withInstall, withoutInstall, installOf,
-  type Item, type ItemInstall,
+  type Item, type ItemInstall, type ItemSlot,
 } from '../sheets/items';
 import { modifierTargets, tokenMaxTarget } from '../sheets/choices';
 import { useFormulaBox } from '../hooks/useFormulaBox';
@@ -231,6 +231,15 @@ const costWords = (definition: Definition, install: ItemInstall) => {
   return `${target ? target.label : 'WHAT ITS INSTALL COSTS AGAINST'} · FRACTIONS ARE FINE: 0.25`;
 };
 
+/** How many of a slot each character has (9d2b): a formula box, a number or what the sheet reads, PREPARED `@int_mod + @mage_level`. */
+function SlotCount({ definition, edit, api, s }: Props & { s: ItemSlot }) {
+  const count = useFormulaBox({
+    definition, api, kind: 'formula', value: String(s.count), onChange: (text) => edit(withSlot(definition, s.id, { count: text })),
+    label: `${s.label || s.id} each character has`, placeholder: '3', inputStyle: { ...input, width: '100%' },
+  });
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 220 }}>{count.field}{count.help}</div>;
+}
+
 /** One install: its name, what it costs against, which way, its limit (a formula box), and × in red. */
 function InstallRow({ definition, edit, api, s }: Props & { s: ItemInstall }) {
   const name = s.label || s.id;
@@ -329,8 +338,7 @@ export function ItemsPage({ definition, edit, api, place = 'items' }: Props & { 
                       <tr key={s.id} data-testid={`slot-${s.id}`}>
                         <td style={td}><input type="text" aria-label={`${s.label || s.id} slot name`} maxLength={LIMITS.label} value={s.label} style={{ ...input, width: 180 }}
                           aria-invalid={!s.label.trim() ? true : undefined} onChange={(e) => edit(withSlot(definition, s.id, { label: e.target.value }))} /></td>
-                        <td style={td}><input type="number" aria-label={`${s.label || s.id} each character has`} min={0} max={LIMITS.count} step={1} value={s.count} style={{ ...input, width: 70 }}
-                          onChange={(e) => { if (e.target.value.trim()) edit(withSlot(definition, s.id, { count: Number(e.target.value) })); }} /></td>
+                        <td style={td}><SlotCount definition={definition} edit={edit} api={api} s={s} /></td>
                         <td style={td}><button type="button" className="utility-btn" style={{ ...btn, padding: '2px 7px' }} aria-label={`Remove the ${s.label || s.id} slot`}
                           onClick={() => edit(withoutSlot(definition, s.id))}>×</button></td>
                       </tr>

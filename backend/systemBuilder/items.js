@@ -2,7 +2,8 @@
 // attune to that do something, made on the builder's ITEMS page.
 //
 //   items: {
-//     slots: [{ id: 'attuned', label: 'ATTUNED', count: 3 }],   // what an item may need besides being worn: each
+//     slots: [{ id: 'attuned', label: 'ATTUNED', count: 3 }],   // what an item may need besides being worn: each (9d2b: or a
+//                                                               // formula read on the sheet, PREPARED '@int_mod + @wizard_level')
 //                                                              // character has `count` (the GM may change one's, 7e3)
 //     list: [
 //       { id: 'ring_of_constitution', label: 'Ring of Constitution', description: 'Words for the table.',
@@ -92,7 +93,9 @@ const checkItems = (definition, problems, { id, text, keys, named, checkFeature,
         id(s.id, where, slotIds, 'Another slot');
         if (NEEDS.includes(s.id)) problems.push({ where, message: `${s.id} is what an item needs without a slot: call it something else` });
         text(s.label, `${where}, label`, labelMost, { required: true });
-        if (!Number.isInteger(s.count) || s.count < 0 || s.count > LIMITS.count) problems.push({ where: `${where}, count`, message: `How many each character has: 0 to ${LIMITS.count}` });
+        // A whole number, or (9d2b) a formula the sheet reads: PREPARED, `@int_mod + @wizard_level`.
+        if (typeof s.count === 'string' && formula) formula(s.count, `${where}, count`);
+        else if (!Number.isInteger(s.count) || s.count < 0 || s.count > LIMITS.count) problems.push({ where: `${where}, count`, message: `How many each character has: 0 to ${LIMITS.count}, or a formula` });
       });
     }
   }
@@ -178,9 +181,20 @@ const stateOf = (data, id) => {
 };
 
 /** How many of a slot this character has: the GM's own number for them, or the slot's. */
-const slotCount = (definition, data, slot) => {
+const slotCount = (definition, data, slot, readValue = () => null) => {
   const own = isPlainObject(data) && isPlainObject(data[SLOTS_KEY]) ? data[SLOTS_KEY][slot.id] : undefined;
-  return Number.isInteger(own) && own >= 0 && own <= LIMITS.count ? own : (Number.isInteger(slot.count) ? slot.count : 0);
+  return Number.isInteger(own) && own >= 0 && own <= LIMITS.count ? own : slotStandard(slot, readValue);
+};
+
+/**
+ * How many of a slot the system gives a character, before the GM's own number: its whole number, or (9d2b) its formula as
+ * `readValue` reads it on their sheet, rounded down and never below none; one that can't be read gives none.
+ */
+const slotStandard = (slot, readValue = () => null) => {
+  if (Number.isInteger(slot.count)) return slot.count;
+  if (typeof slot.count !== 'string') return 0;
+  const n = readValue(slot.count);
+  return typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
 };
 
 /** How many of a slot are used: each carried item attuned to it. */
@@ -239,7 +253,8 @@ const itemsShown = (definition, data, readValue = () => null) => {
       return { id: i.id, needs: i.needs || 'worn', ...(s.worn && !installed ? { worn: true } : {}), ...(s.attuned && !installed ? { attuned: true } : {}),
         ...(s.installed && installed ? { installed: true } : {}), ...(works(i, names, data, gear, installed) ? { working: true } : {}) };
     }),
-    slots: slotsOf(definition).map((s) => ({ id: s.id, count: slotCount(definition, data, s), used: slotUsed(definition, data, s.id, names) })),
+    // This character's count, and (9d2b) what the system gives them, a formula read on their sheet.
+    slots: slotsOf(definition).map((s) => ({ id: s.id, count: slotCount(definition, data, s, readValue), standard: slotStandard(s, readValue), used: slotUsed(definition, data, s.id, names) })),
     // Each install (7e4): what its costs come to, the value it costs against as it reads now, and its limit.
     ...(installs.length ? { installs: installs.map((s) => ({ id: s.id, used: installedCost(definition, data, s.id, gear), value: readValue(`@${s.against}`), limit: readValue(s.limit) })) } : {}),
   };
@@ -333,7 +348,7 @@ const itemAction = (definition, data, action, { gm = false, readValue = () => nu
   if (!slot) return fail(`${name} needs no slot`);
   if (state.attuned) return fail(`${name} is ${String(slot.label || slot.id).toLowerCase()} already`);
   if (!state.worn || !carriedIn(names, item)) return fail(`Wear ${name} first`);
-  const full = slotUsed(definition, sheet, slot.id, names) >= slotCount(definition, sheet, slot);
+  const full = slotUsed(definition, sheet, slot.id, names) >= slotCount(definition, sheet, slot, readValue);
   if (full && !gm) return fail(`No ${String(slot.label || slot.id).toUpperCase()} free: end one first, or ask your GM`);
   return { ok: true, data: withState(sheet, item.id, { ...state, attuned: true, anyway: full }) };
 };
@@ -349,4 +364,4 @@ const itemWords = (definition, item) => {
 const itemsGivable = (definition) => itemsOf(definition).filter((i) => typeof i.label === 'string' && i.label.trim())
   .map((i) => ({ id: i.id, name: i.label.trim(), price: 0, holds: itemWords(definition, i) }));
 
-module.exports = { LIMITS, NEEDS, WAYS, WORN_KEY, SLOTS_KEY, slotsOf, installsOf, installOf, itemsOf, checkItems, carriedNames, gearNames, stateOf, slotCount, slotUsed, workingItems, workingFeatures, itemsOwned, itemsShown, installedCost, installedNames, itemAction, itemWords, itemsGivable };
+module.exports = { LIMITS, NEEDS, WAYS, WORN_KEY, SLOTS_KEY, slotsOf, installsOf, installOf, itemsOf, checkItems, carriedNames, gearNames, stateOf, slotCount, slotStandard, slotUsed, workingItems, workingFeatures, itemsOwned, itemsShown, installedCost, installedNames, itemAction, itemWords, itemsGivable };

@@ -58,7 +58,12 @@ describe('the items, checked even with no lists', () => {
     expect(slot({ id: 'Attuned', label: 'A', count: 1 })).toEqual(['slot Attuned: Ids use lowercase letters, digits and _, starting with a letter']);
     expect(slot({ id: 'worn', label: 'Worn', count: 1 })).toEqual(['slot worn: worn is what an item needs without a slot: call it something else']);
     expect(slot({ id: 'attuned', count: 1 })).toEqual(['slot attuned, label: Required']);
-    for (const count of [-1, 21, 1.5, '3', undefined]) expect(slot({ id: 'attuned', label: 'A', count }), String(count)).toEqual(['slot attuned, count: How many each character has: 0 to 20']);
+    for (const count of [-1, 21, 1.5, undefined, null, true]) expect(slot({ id: 'attuned', label: 'A', count }), String(count)).toEqual(['slot attuned, count: How many each character has: 0 to 20, or a formula']);
+    // A formula (9d2b): PREPARED, read on the sheet; checked as any formula is.
+    expect(slot({ id: 'prepared', label: 'PREPARED', count: '@con + 1' })).toEqual([]);
+    expect(slot({ id: 'prepared', label: 'PREPARED', count: '3' })).toEqual([]);
+    expect(slot({ id: 'prepared', label: 'PREPARED', count: '2 +' })[0]).toMatch(/^slot prepared, count: /);
+    expect(slot({ id: 'prepared', label: 'PREPARED', count: '' })[0]).toMatch(/^slot prepared, count: /);
     expect(slot({ id: 'attuned', label: 'A', count: 0 })).toEqual([]);
     expect(slot({ id: 'attuned', label: 'A', count: 1, size: 2 })).toEqual(['slot attuned, size: Not part of a slot']);
     expect(said(withItems({ slots: [{ id: 'a', label: 'A', count: 1 }, { id: 'a', label: 'B', count: 1 }] }))).toEqual(['slot a: Another slot has this id already']);
