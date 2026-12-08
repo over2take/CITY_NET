@@ -249,7 +249,11 @@ export const earnedWords = (list: ChoiceListShown): string => {
   return list.levelled ? `A NEW ${one} COMES WITH LEVEL UP` : `A ${one} COMES WHEN A FEATURE OPENS ONE, OR FROM YOUR GM`;
 };
 
-export const listShown = (list: ChoiceListShown, worked: Worked): ListShown => {
+/**
+ * A list as the sheet shows it. `starting`: a player still making their character (fix, 2026-12-05), when a list that takes
+ * more later (again) has room for only its PICKS, as the server's picking.js startFull says; more come with LEVEL UP.
+ */
+export const listShown = (list: ChoiceListShown, worked: Worked, starting = false): ListShown => {
   // A list's own picks: those under a feature hang there instead, and waiting ones are said apart.
   const picks = worked.picks.filter((p) => p.list === list.id && !p.from && !p.waiting)
     .map((p) => pickShown(list, p)).filter((p): p is PickShown => !!p);
@@ -259,7 +263,7 @@ export const listShown = (list: ChoiceListShown, worked: Worked): ListShown => {
   return {
     list,
     picks,
-    room: mode !== 'features' && mode !== 'everyone' && (list.again || list.picks === 'any' || picks.length < list.picks),
+    room: mode !== 'features' && mode !== 'everyone' && ((list.again && !starting) || list.picks === 'any' || picks.length < list.picks),
     open: list.options.filter((o) => !taken.has(o.id)).map((option) => ({ option, unmet: unmet.has(option.id) ? option.needs ?? 'a requirement' : null })),
     level: list.levelled ? picks.reduce((n, p) => n + (p.level ?? 0), 0) : null,
     breakdown: picks.map((p) => `${p.option.label.toUpperCase()} ${p.level ?? ''}`.trim()).join(' + '),

@@ -120,6 +120,15 @@ describe('a list on the sheet', () => {
     expect([paths.room, paths.open, paths.level, paths.picks[0].level]).toEqual([false, [], null, null]);
   });
 
+  it('a player still making their character: a list that takes more later has room for its PICKS only (fix, 2026-12-05)', () => {
+    expect(lists[0].again).toBe(true);
+    const one = worked({ int: 14, _choices: { classes: [{ option: 'soldier', level: 1 }] } });
+    expect(listShown(lists[0], one, true).room).toBe(false);
+    // Before the first, room; and once made (or the GM), more as before, with LEVEL UP.
+    expect(listShown(lists[0], worked({}), true).room).toBe(true);
+    expect(listShown(lists[0], one).room).toBe(true);
+  });
+
   it('a pick of an option the list no longer has is left out', () => {
     const view = listShown(lists[0], workedOn({ [WORKED_KEY]: { picks: [{ list: 'classes', option: 'gone', level: 2 }] } }));
     expect(view.picks).toEqual([]);

@@ -51,8 +51,9 @@ describe('a character made, in a system with its own way up', () => {
     expect(up.data[PICKS_KEY].classes).toEqual([{ option: 'soldier', level: 1 }, { option: 'warden', level: 1 }]);
   });
 
-  it('while being made, every pick is theirs; a system with no way up keeps picking while a list has room', () => {
-    expect(picked(pick(UP, making, 'classes', 'warden'), 'classes')).toEqual(['soldier', 'warden']);
+  it('while being made, every pick is theirs up to what a list allows; a system with no way up keeps picking while a list has room', () => {
+    // A second class while being made is past CLASSES' one (fix, 2026-12-05; below).
+    expect(pick(UP, making, 'classes', 'warden')).toEqual({ ok: false, error: 'No more Classes while making a character: more come with LEVEL UP' });
     expect(picked(pick(UP, making, 'feats', 'fireproof'), 'feats')).toEqual(['fireproof']);
     expect(picked(pick(NO_WAY_UP, made, 'classes', 'warden'), 'classes')).toEqual(['soldier', 'warden']);
     expect(picked(pick(NO_WAY_UP, made, 'feats', 'tough'), 'feats')).toEqual(['tough']);
@@ -67,5 +68,47 @@ describe('a character made, in a system with its own way up', () => {
     // One picked under a feature doesn't count as the list's own first.
     const underOnly = { ...soldier, [PICKS_KEY]: { ...soldier[PICKS_KEY], feats: [{ option: 'tough', from: 'bonus_feat' }] } };
     expect(picked(pick(UP_NO_STEPS, underOnly, 'feats', 'fireproof'), 'feats')).toEqual(['tough', 'fireproof']);
+  });
+});
+
+/**
+ * A list that takes more later, while the character is made (fix, 2026-12-05; the user: "the user can select as many classes
+ * on creation as they want despite starting at level 1"): only its PICKS, more with LEVEL UP after; the GM can pick past it.
+ */
+describe('while being made, a list that takes more later holds only its PICKS', () => {
+  const fresh = { [CREATING_KEY]: { step: 0 } };
+  const ORIGINS = { id: 'origins', one: 'Origin', many: 'Origins', again: true, table: 'd2', players: 'roll', options: [{ id: 'dock', label: 'Dock', roll: '1' }, { id: 'farm', label: 'Farm', roll: '2' }] };
+  const TWO = { id: 'paths', one: 'Path', many: 'Paths', again: true, picks: 2, options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C' }] };
+  const MORE = { ...UP, choices: [...LISTS, ORIGINS, TWO] };
+
+  it('one class picked, a second refused, saying LEVEL UP brings more; the GM can pick past it', () => {
+    const one = pick(UP, fresh, 'classes', 'soldier');
+    expect(picked(one, 'classes')).toEqual(['soldier']);
+    expect(pick(UP, one.data, 'classes', 'warden')).toEqual({ ok: false, error: 'No more Classes while making a character: more come with LEVEL UP' });
+    expect(picked(pick(UP, one.data, 'classes', 'warden', { gm: true }), 'classes')).toEqual(['soldier', 'warden']);
+  });
+
+  it('a list picking two holds two; one with no levels says more come later', () => {
+    const two = pick(MORE, pick(MORE, fresh, 'paths', 'a').data, 'paths', 'b');
+    expect(picked(two, 'paths')).toEqual(['a', 'b']);
+    expect(pick(MORE, two.data, 'paths', 'c')).toEqual({ ok: false, error: 'No more Paths while making a character: more come later' });
+  });
+
+  it('one bought with XP takes no room; a list of ANY that takes more later is as before', () => {
+    const bought = { [CREATING_KEY]: { step: 0 }, [PICKS_KEY]: { paths: [{ option: 'a', bought: 10 }] } };
+    expect(picked(pick({ ...MORE, choices: [...LISTS, { ...TWO, picks: 1 }] }, bought, 'paths', 'b'), 'paths')).toEqual(['a', 'b']);
+    const ANY = { ...MORE, choices: [...LISTS, { ...TWO, picks: 'any' }] };
+    expect(picked(pick(ANY, pick(ANY, fresh, 'paths', 'a').data, 'paths', 'b'), 'paths')).toEqual(['a', 'b']);
+  });
+
+  it('ROLL FOR IT the same: one rolled, a second roll refused', () => {
+    const rolled = pickAction(MORE, fresh, { kind: 'roll', list: 'origins' }, { rng: () => 0 });
+    expect(rolled.ok).toBe(true);
+    expect(pickAction(MORE, rolled.data, { kind: 'roll', list: 'origins' }, { rng: () => 0.9 })).toEqual({ ok: false, error: 'No more Origins while making a character: more come later' });
+  });
+
+  it('once made, a list that takes more later is LEVEL UP\'s, as before; with no way up, it keeps taking more', () => {
+    expect(pick(UP, made, 'classes', 'warden')).toEqual({ ok: false, error: 'A new Class comes with LEVEL UP' });
+    expect(picked(pick(NO_WAY_UP, made, 'classes', 'warden'), 'classes')).toEqual(['soldier', 'warden']);
   });
 });
