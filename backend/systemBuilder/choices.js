@@ -119,6 +119,7 @@ const { ruleValue } = require('./rules');
 const { tablesOf, lookupIn } = require('./derived');
 const { statIdsOf } = require('./stats');
 const { LEAST, STOP_LIMIT, applyBonuses, stopOf } = require('./bonuses');
+const { POOLS_KEY, SHAPES, checkPool, poolWorked } = require('./castingPools');
 const { restIdsOf } = require('./rests');
 const { healthLayout } = require('./core');
 const { partOn } = require('./parts');
@@ -184,7 +185,7 @@ const PICKED = ['own', 'features', 'both', 'everyone'];
 const PLAYERS = ['hand', 'either', 'roll'];
 const LIST_KEYS = new Set(['id', 'one', 'many', 'picks', 'at_start', 'levelled', 'again', 'picked', 'table', 'players', 'options']);
 const OPTION_KEYS = new Set(['id', 'label', 'description', 'requires', 'die', 'roll', 'gives', 'features', 'improvements']);
-const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'rolls', 'changes', 'choice', 'choice_count', 'increase', 'resistances']);
+const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'changes', 'choice', 'choice_count', 'increase', 'resistances']);
 const INCREASE_KEYS = new Set(['points', 'most', 'stats', 'cap', 'instead']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -402,6 +403,8 @@ const checkChoices = (definition, problems) => {
         }
       }
     }
+    // A casting pool (9d1a, castingPools.js): what this class's magic is cast from.
+    if (f.pool !== undefined) checkPool(f.pool, `${where}, pool`, { formula, rests, problems });
     if (f.rolls !== undefined) {
       if (!Array.isArray(f.rolls)) problems.push({ where: `${where}, rolls`, message: 'Must be a list of rolls' });
       else {
@@ -1059,6 +1062,17 @@ const usesOf = (definition, data) => {
   });
 };
 
+/**
+ * Each unlocked feature's, and each working item's, casting pool (9d1a, castingPools.js): its slots or points worked out on
+ * the character, what is spent, and its refill. A feature without one gives none.
+ */
+const poolsOf = (definition, data) => {
+  const stored = isPlainObject(data) ? data[POOLS_KEY] : undefined;
+  return [...unlockedOf(picksOf(definition, data)), ...workingFeatures(definition, data)]
+    .filter(({ feature }) => isPlainObject(feature.pool) && SHAPES.includes(feature.pool.shape) && typeof feature.pool.name === 'string' && feature.pool.name.trim())
+    .map(({ feature }) => poolWorked(feature, stored, (text) => valueOn(definition, data, text)));
+};
+
 /** The kits going ONLY IF (7c4b), whose requirement is the sheet's to work out as an option's is. */
 const kitsNeedingOf = (definition) => list(isPlainObject(definition.creation) ? definition.creation.kits : undefined).filter((k) => isPlainObject(k) && k.who === 'needs');
 
@@ -1088,6 +1102,8 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     // A formula's bonuses as derived.js counted them (7e1), when it has: what each really gave.
     from: { ...overlay.from, ...Object.fromEntries(Object.entries(overlay.applied || {}).map(([id, lines]) => [id, lines.map(lineShown)])) },
     uses: Object.fromEntries(usesOf(definition, data).map((u) => [u.feature.id, { max: u.max, spent: u.spent }])),
+    // 9d1a: the casting pools the character has, only when they have any.
+    ...(() => { const pools = poolsOf(definition, data); return pools.length ? { pools } : {}; })(),
     // 7d7b: each unlocked INCREASE with nothing spent and no pick taken in its place, for the player to spend on the sheet.
     ...(() => {
       const spent = isPlainObject(data) && isPlainObject(data[INCREASES_KEY]) ? data[INCREASES_KEY] : {};
@@ -1238,6 +1254,6 @@ const itemsRenderedOf = (definition) => {
 module.exports = {
   LIMITS, PICKED, PLAYERS, PICKS_KEY, USES_KEY, INCREASES_KEY, increaseOf, spentOf, WORKED_KEY, ROLLED_KEY, rolledOn, rolledKey, rolledOf, checkChoices, checkHasNames, ownableOf, choicesOf, heldOf, picksOf, pickedOf, unlocksByLevelOf, openingsOf, loopsOf, levelsOf, levelNamesOf, unlockedOf, overlayOf, effectiveData, resistanceSourcesOf, resistancesOf,
   tableOf, rollRangeOf, playersOf,
-  capOf, valueOn, meets, namesOf, needsText, usesOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, tokenMaxFieldOf,
+  capOf, valueOn, meets, namesOf, needsText, usesOf, poolsOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, tokenMaxFieldOf,
   MAIN_MONEY, moneyCurrencies, giftItemsOf, giftMoneyOf, openCountOf, targetsOf, CONDITIONS_KEY, CONDITION_VALUES_KEY,
 };
