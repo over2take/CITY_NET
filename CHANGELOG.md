@@ -128,6 +128,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **AT START on a list of ANY.** A list a character can take any number of, like Feats, now has AT START on the builder's CHOICES page: how many a new character may take while being made (1 for D&D 2024's one feat at level 1, 0 for none). Left blank, there is no limit, as before. After that, more come where a feature opens the list, or from the GM, and the GM can always pick past it.
 - **IT HITS BACK on TRY IT.** The NPC made on TRY IT attacks the character: its TO HIT (starting from a value its tier calls Attack) on 1d20 against the character's AC, then its DAMAGE through the character's resistances and conditions, under APPLY DAMAGE: into HEALTH at once, waiting with APPLY and DISMISS, or only said. Hit until down, the DYING box and death saves take over.
 - **APPLY DAMAGE on TRY IT.** THE TABLE on TRY IT has APPLY DAMAGE, starting as the draft's DAMAGE TYPES says, wherever the draft has NPCs to fight. AUTO takes ATTACK IT's hit off the NPC at once; CONFIRM keeps it waiting on the NPC with APPLY and DISMISS, as a hit waits on a token's HEALTH at the table; OFF only says it.
 - **ATTACK IT on TRY IT.** The NPC made on TRY IT is now something to hit: its HP, and resistances given it by hand as the GM gives an NPC's at the table. ATTACK IT takes the sheet's next roll (a roll, or a gear line's HIT) against its DEFENSE, HIT or MISS; a HIT's DAMAGE from the gear is worked out through what it resists and taken off its HP, each step in the TRY IT LOG.

@@ -72,6 +72,17 @@ describe('a system\'s choices', () => {
     ]);
   });
 
+  it('AT START: how many of a list of ANY a new character may take, 0 up, only on a list of ANY, sent to the sheet', () => {
+    for (const at_start of [0, 1, LIMITS.picks]) expect(problems([{ ...FEATS, at_start }])).toEqual([]);
+    for (const at_start of [-1, 1.5, LIMITS.picks + 1, '1']) {
+      expect(problems([{ ...FEATS, at_start }])).toEqual([`list feats, at_start: A number from 0 to ${LIMITS.picks}, or nothing for no limit`]);
+    }
+    expect(problems([{ ...SPECIALTIES, at_start: 1 }])).toEqual(['list specialties, at_start: Only on a list of ANY: how many a new character may take']);
+    const { choicesShown } = require_('../systemBuilder/choices');
+    expect(choicesShown(withChoices([{ ...FEATS, at_start: 1 }]))[0].atStart).toBe(1);
+    expect(choicesShown(withChoices([FEATS]))[0]).not.toHaveProperty('atStart');
+  });
+
   it('options and features share one set of ids across the system, and an option\'s level name must be free', () => {
     const twice = { ...FEATS, options: [{ id: 'soldier', label: 'Soldier again' }] };
     expect(problems([CLASSES, SPECIALTIES, twice])).toEqual(['list feats, option soldier: Another option or feature has this id already']);

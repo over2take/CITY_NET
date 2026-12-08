@@ -85,12 +85,13 @@ const noRoom = (definition, held, c, from, data = null) => {
 /**
  * Why a list is full for a player still making their character, or null (fix, 2026-12-05; the user: "the user can select as
  * many classes on creation as they want despite starting at level 1"). A list that takes MORE LATER (again: multiclassing)
- * has room for only its PICKS while the character is made; more come with LEVEL UP after. The GM can pick past it.
+ * has room for only its PICKS while the character is made; more come with LEVEL UP after. One of ANY holds its AT START, when
+ * it has one (the user, 2026-12-05: D&D 2024's one feat, 2014's none). The GM can pick past it.
  */
 const startFull = (definition, sheet, held, c) => {
-  // A list without MORE LATER is held to its PICKS already (noRoom); one of ANY is AT START's to say.
-  if (c.picks === 'any' || !creatingNow(definition, sheet)) return null;
-  const most = Number.isInteger(c.picks) ? c.picks : 1;
+  // A list without MORE LATER is held to its PICKS already (noRoom); one of ANY with no AT START has no end.
+  if (!creatingNow(definition, sheet)) return null;
+  const most = c.picks === 'any' ? (Number.isInteger(c.at_start) ? c.at_start : Infinity) : Number.isInteger(c.picks) ? c.picks : 1;
   if (held.filter((p) => p.list === c && !p.from && p.bought === undefined && p.active).length < most) return null;
   return `No more ${c.many || c.id} while making a character: more come ${c.levelled === true ? 'with LEVEL UP' : 'later'}`;
 };

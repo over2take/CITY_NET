@@ -101,6 +101,20 @@ describe('while being made, a list that takes more later holds only its PICKS', 
     expect(picked(pick(ANY, pick(ANY, fresh, 'paths', 'a').data, 'paths', 'b'), 'paths')).toEqual(['a', 'b']);
   });
 
+  it('a list of ANY holds its AT START while being made (1: one feat; 0: none); with none, no end; the GM past it', () => {
+    const one = { ...MORE, choices: [LISTS[0], { ...LISTS[1], at_start: 1 }, ...LISTS.slice(2)] };
+    const first = pick(one, fresh, 'feats', 'tough');
+    expect(picked(first, 'feats')).toEqual(['tough']);
+    expect(pick(one, first.data, 'feats', 'fireproof')).toEqual({ ok: false, error: 'No more Feats while making a character: more come later' });
+    expect(picked(pick(one, first.data, 'feats', 'fireproof', { gm: true }), 'feats')).toEqual(['tough', 'fireproof']);
+    const none = { ...MORE, choices: [LISTS[0], { ...LISTS[1], at_start: 0 }, ...LISTS.slice(2)] };
+    expect(pick(none, fresh, 'feats', 'tough')).toEqual({ ok: false, error: 'No more Feats while making a character: more come later' });
+    // Under a feature that opens one, as Soldier's Bonus Feat, it takes no room.
+    const soldierFresh = { ...fresh, [PICKS_KEY]: { classes: [{ option: 'soldier', level: 1 }] } };
+    expect(picked(pick(none, soldierFresh, 'feats', 'tough', { from: 'bonus_feat' }), 'feats')).toEqual(['tough']);
+    expect(picked(pick(UP, pick(UP, fresh, 'feats', 'tough').data, 'feats', 'fireproof'), 'feats')).toEqual(['tough', 'fireproof']);
+  });
+
   it('ROLL FOR IT the same: one rolled, a second roll refused', () => {
     const rolled = pickAction(MORE, fresh, { kind: 'roll', list: 'origins' }, { rng: () => 0 });
     expect(rolled.ok).toBe(true);

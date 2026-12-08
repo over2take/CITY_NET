@@ -217,6 +217,29 @@ describe('HIT DIE (R1b)', () => {
   });
 });
 
+describe('AT START (the user, 2026-12-05)', () => {
+  const FEATS = { format: 1, name: 'Hearth', choices: [{ id: 'feats', one: 'Feat', many: 'Feats', picks: 'any', options: [{ id: 'tough', label: 'Tough' }] }] } as unknown as Definition;
+
+  it('only on a list of ANY: how many a new character may take, blank for no limit, said under the list', async () => {
+    const { last } = open(FEATS);
+    const panel = () => listPanel('Feats');
+    const box = () => panel().getByRole('spinbutton', { name: 'At start' }) as HTMLInputElement;
+    expect(box().value).toBe('');
+    expect(screen.getByRole('note', { name: HINTS['choices.atStart'] })).toBeTruthy();
+    fireEvent.change(box(), { target: { value: '1' } });
+    expect(choiceLists(last())[0].at_start).toBe(1);
+    expect(panel().getByText(/a new character takes up to 1 at the start/)).toBeTruthy();
+    fireEvent.change(box(), { target: { value: '0' } });
+    expect(choiceLists(last())[0].at_start).toBe(0);
+    expect(panel().getByText(/a new character takes none at the start/)).toBeTruthy();
+    fireEvent.change(box(), { target: { value: '' } });
+    expect(choiceLists(last())[0]).not.toHaveProperty('at_start');
+    // ONE instead of ANY: no AT START.
+    await userEvent.click(within(panel().getByRole('group', { name: 'A character picks' })).getByRole('button', { name: 'ONE' }));
+    expect(panel().queryByRole('spinbutton', { name: 'At start' })).toBeNull();
+  });
+});
+
 describe('A TABLE TO ROLL ON (7a5b)', () => {
   const BGS = {
     format: 1, name: 'Hearth', core: { dice: ['d8', '4dF', '3d6'] },
@@ -304,7 +327,7 @@ describe('help', () => {
     const keys = ['choices.lists', 'choices.names', 'choices.picked', 'choices.picks', 'choices.again', 'choices.levelled', 'choices.table', 'choices.options', 'choices.optionName', 'choices.description', 'choices.requires', 'choices.die', 'choices.features'] as (keyof typeof HINTS)[];
     // The two for what an option gives are that panel's: their test is below (7c4e).
     // RESISTANCES (8b3b) the feature's, in FeaturesEditor.test. A class's row for an improvement (8L2a), in ImprovementsSection.test.
-    expect(Object.keys(HINTS).filter((k) => k.startsWith('choices.'))).toHaveLength(33);
+    expect(Object.keys(HINTS).filter((k) => k.startsWith('choices.'))).toHaveLength(34);
     for (const k of keys) expect(screen.getByRole('note', { name: HINTS[k] }), k).toBeTruthy();
   });
 

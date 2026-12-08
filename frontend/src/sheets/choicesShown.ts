@@ -38,7 +38,7 @@ export type Picked = 'own' | 'features' | 'both' | 'everyone';
 /** How players pick from a list with a table (backend choices.js PLAYERS). */
 export type Players = 'hand' | 'either' | 'roll';
 /** A list as the sheet draws it; with a table to roll on, its dice, and how players pick (7a5b2). */
-export interface ChoiceListShown { id: string; one: string; many: string; picks: number | 'any'; again: boolean; levelled: boolean; picked?: Picked; table?: string; players?: Players; options: OptionShown[] }
+export interface ChoiceListShown { id: string; one: string; many: string; picks: number | 'any'; /** AT START: of a list of ANY, how many a new character may take. */ atStart?: number; again: boolean; levelled: boolean; picked?: Picked; table?: string; players?: Players; options: OptionShown[] }
 
 /** What the server worked out of a character's picks on their last save (backend choices.js workedOf). */
 export interface Worked {
@@ -251,7 +251,8 @@ export const earnedWords = (list: ChoiceListShown): string => {
 
 /**
  * A list as the sheet shows it. `starting`: a player still making their character (fix, 2026-12-05), when a list that takes
- * more later (again) has room for only its PICKS, as the server's picking.js startFull says; more come with LEVEL UP.
+ * more later (again) has room for only its PICKS, as the server's picking.js startFull says; more come with LEVEL UP. One of
+ * ANY holds its AT START then, when it has one (the user, 2026-12-05).
  */
 export const listShown = (list: ChoiceListShown, worked: Worked, starting = false): ListShown => {
   // A list's own picks: those under a feature hang there instead, and waiting ones are said apart.
@@ -263,7 +264,9 @@ export const listShown = (list: ChoiceListShown, worked: Worked, starting = fals
   return {
     list,
     picks,
-    room: mode !== 'features' && mode !== 'everyone' && ((list.again && !starting) || list.picks === 'any' || picks.length < list.picks),
+    room: mode !== 'features' && mode !== 'everyone' && (list.picks === 'any'
+      ? !(starting && list.atStart !== undefined) || picks.length < list.atStart
+      : (list.again && !starting) || picks.length < list.picks),
     open: list.options.filter((o) => !taken.has(o.id)).map((option) => ({ option, unmet: unmet.has(option.id) ? option.needs ?? 'a requirement' : null })),
     level: list.levelled ? picks.reduce((n, p) => n + (p.level ?? 0), 0) : null,
     breakdown: picks.map((p) => `${p.option.label.toUpperCase()} ${p.level ?? ''}`.trim()).join(' + '),

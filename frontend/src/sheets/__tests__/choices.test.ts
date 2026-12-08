@@ -36,6 +36,20 @@ describe('held to the server', () => {
     expect(LIMITS).toEqual(backend.LIMITS);
   });
 
+  it('AT START on a list of ANY: kept as a whole number from 0, cut to the most, gone when blank or when the list stops being ANY', () => {
+    const feats = (def: Definition) => choiceLists(def).find((c) => c.id === 'feats')!;
+    let def = withList(HEARTH, 'feats', { at_start: 1 });
+    expect(feats(def).at_start).toBe(1);
+    expect(problems(def)).toEqual([]);
+    expect(feats(withList(def, 'feats', { at_start: 0 })).at_start).toBe(0);
+    expect(feats(withList(def, 'feats', { at_start: LIMITS.picks + 5 })).at_start).toBe(LIMITS.picks);
+    expect(feats(withList(def, 'feats', { at_start: -1 }))).not.toHaveProperty('at_start');
+    expect(feats(withList(def, 'feats', { at_start: undefined }))).not.toHaveProperty('at_start');
+    def = withList(def, 'feats', { picks: 1 });
+    expect(feats(def)).not.toHaveProperty('at_start');
+    expect(problems(def)).toEqual([]);
+  });
+
   it('every edit leaves a system the server takes as it is', () => {
     expect(problems(HEARTH)).toEqual([]);
     let def = HEARTH;
