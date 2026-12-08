@@ -14,6 +14,8 @@
 //   level  a pick's level in a levelled list, from 1 to the highest: the player or the GM, or only the GM
 //          once the system has its own way up (7d2b, levelUp.js)
 //   use    how many of a feature's uses are spent, from none to all of them: the player or the GM
+//   pool   how many of a casting pool are spent (9d1b), at a spell level for one BY SPELL LEVEL: a slot spent, or put back by
+//          hand (Arcane Recovery); the player or the GM, from none to all of them (castingPools.js spentWith)
 //   recovery  how many of a pool of recovery dice are spent, from none to all (R2a): ticked off for
 //          real dice, or put right; the player or the GM. Spending them with a roll is sheets/recover.js's
 //   roll   ROLL FOR IT on a list with a table (7a5b2; approved mockup nested-choices, version 2, and the
@@ -32,8 +34,9 @@
 
 const {
   choicesOf, heldOf, pickedOf, openingsOf, capOf, meets, needsText, usesOf, tableOf, playersOf, rolledOn, rolledKey, rolledOf,
-  PICKS_KEY, USES_KEY, ROLLED_KEY, LIMITS,
+  PICKS_KEY, USES_KEY, ROLLED_KEY, LIMITS, poolsOf: castingPoolsOf,
 } = require('./choices');
+const { POOLS_KEY, storedOf, spentWith } = require('./castingPools');
 const { poolsOf, RECOVERY_KEY } = require('./recovery');
 const { creatingNow, creationOf, ROLLED_KEPT } = require('./creation');
 const { advances } = require('./levels');
@@ -112,7 +115,7 @@ const notEarned = (definition, sheet, held, c) => {
 
 /**
  * One action on a sheet's picks. `action` is { kind: 'pick' | 'drop' | 'level' | 'clear', list, option, level, from },
- * { kind: 'roll', list, from, again }, or { kind: 'use', feature, spent }; `gm` says whether the GM asks;
+ * { kind: 'roll', list, from, again }, { kind: 'use', feature, spent } or { kind: 'pool', feature, level, spent }; `gm` says whether the GM asks;
  * `rng` rolls a roll's dice, 0 to 1 (the secure source unless one is handed in). Returns { ok: true, data } or { ok: false,
  * error } in words for the person who asked; a roll also { rolled: { list, dice, rolls, total, option } }. `levelUp` (8p): asked by
  * LEVEL UP's FINISH, its new class and the picks its level opens earned by the level itself.
@@ -127,6 +130,14 @@ const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, lev
     const spent = Number(action.spent);
     if (!Number.isInteger(spent) || spent < 0 || spent > u.max) return fail(`Between none and all ${u.max} of its uses`);
     return { ok: true, data: { ...sheet, [USES_KEY]: { ...(isPlainObject(sheet[USES_KEY]) ? sheet[USES_KEY] : {}), [u.feature.id]: spent } } };
+  }
+
+  if (action.kind === 'pool') {
+    const done = spentWith(castingPoolsOf(definition, sheet), storedOf(sheet), action);
+    if (!done.ok) return fail(done.error);
+    const next = { ...sheet, [POOLS_KEY]: done.stored };
+    if (!Object.keys(done.stored).length) delete next[POOLS_KEY];
+    return { ok: true, data: next };
   }
 
   if (action.kind === 'recovery') {

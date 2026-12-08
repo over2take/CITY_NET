@@ -15,6 +15,9 @@
 //
 // What a character has spent is kept on their sheet under POOLS_KEY, by feature: a number, or by level for a pool BY SPELL
 // LEVEL. None kept is none spent. Pure: choices.js gathers the features and works each pool out with poolWorked.
+//
+// Spent and put back (9d1b): spentWith sets one pool's spent count (a slot ticked at the table, or put back by hand as
+// Arcane Recovery is), refilledAt gives back what a rest's refill says, each pool its own way.
 
 /** Where a sheet keeps each pool's spent slots or points, by feature id. */
 const POOLS_KEY = '_pools';
@@ -110,4 +113,75 @@ const poolWorked = (feature, stored, value) => {
   return { ...base, max, spent: spentWithin(Number(had), max), ...(pool.shape === 'one' ? { at: Math.max(1, whole(value(pool.at))) } : {}) };
 };
 
-module.exports = { POOLS_KEY, SHAPES, HOWS, LIMITS, checkPool, poolWorked, refillOf };
+/** The sheet's POOLS_KEY as it stands: by feature, a plain object (none kept is none spent). */
+const storedOf = (data) => (isPlainObject(data) && isPlainObject(data[POOLS_KEY]) ? data[POOLS_KEY] : {});
+
+/** One feature's spent counts stored again: a pool BY SPELL LEVEL by level, none spent left out; none at all, no entry. */
+const storedWith = (stored, pool, spentByLevel, spent) => {
+  const next = { ...stored };
+  if (pool.shape === 'level') {
+    const levels = Object.fromEntries(Object.entries(spentByLevel).filter(([, n]) => n > 0));
+    if (Object.keys(levels).length) next[pool.feature] = levels; else delete next[pool.feature];
+  } else if (spent > 0) next[pool.feature] = spent;
+  else delete next[pool.feature];
+  return next;
+};
+
+/** A pool BY SPELL LEVEL's spent counts, by level, as worked out. */
+const spentByLevelOf = (pool) => Object.fromEntries(pool.levels.map((l) => [l.level, l.spent]));
+
+/**
+ * How many of one pool are spent, set (9d1b): { feature, level, spent }, level only on a pool BY SPELL LEVEL. `pools` are the
+ * character's, as poolsOf works them out; `stored` the sheet's POOLS_KEY. Returns { ok: true, stored } or { ok: false, error }.
+ */
+const spentWith = (pools, stored, { feature, level, spent }) => {
+  const pool = pools.find((p) => p.feature === feature);
+  if (!pool) return { ok: false, error: 'This character has no such casting pool' };
+  const n = Number(spent);
+  if (pool.shape === 'level') {
+    const at = pool.levels.find((l) => l.level === Number(level));
+    if (!at) return { ok: false, error: `${pool.name} has no slots at that level` };
+    if (!Number.isInteger(n) || n < 0 || n > at.max) return { ok: false, error: `Between none and all ${at.max} of them` };
+    return { ok: true, stored: storedWith(stored, pool, { ...spentByLevelOf(pool), [at.level]: n }) };
+  }
+  if (!Number.isInteger(n) || n < 0 || n > pool.max) return { ok: false, error: `Between none and all ${pool.max} of them` };
+  return { ok: true, stored: storedWith(stored, pool, null, n) };
+};
+
+/** How many come back of `spent` from a most of `max`: ALL, HALF of the most (at least 1), or BY an amount; never past spent. */
+const backOf = (how, max, spent, amount) => {
+  const back = how === 'all' ? spent : how === 'half' ? Math.max(1, Math.floor(max / 2)) : whole(amount);
+  return Math.min(spent, back);
+};
+
+/**
+ * What a rest gives back to the pools it refills (9d1b): each pool whose REFILLED BY has one of `ends` (the rest and those it
+ * counts as) and has some spent, ALL, HALF or BY an amount, at each level of a pool BY SPELL LEVEL. `amountOf(text)` works a BY
+ * amount out once for the pool (rolling its dice), or null in a preview, when it waits on dice. Returns { stored, changes }:
+ * the sheet's POOLS_KEY after, and each count that came back as { what, label, from, to } of slots or points left, `to`
+ * null with `pending` (the amount) when it waits.
+ */
+const refilledAt = (pools, stored, ends, amountOf) => {
+  let next = stored;
+  const changes = [];
+  for (const pool of pools) {
+    const spentAt = pool.shape === 'level' ? pool.levels.filter((l) => l.spent > 0) : pool.spent > 0 ? [{ level: null, max: pool.max, spent: pool.spent }] : [];
+    if (!spentAt.length || !pool.refill.rests.some((id) => ends.has(id))) continue;
+    const amount = pool.refill.how === 'by' ? amountOf(pool.refill.by) : 0;
+    const label = (l) => (l.level === null ? pool.name : `${pool.name} level ${l.level}`);
+    const what = (l) => (l.level === null ? `pool:${pool.feature}` : `pool:${pool.feature}:${l.level}`);
+    if (amount === null) {
+      for (const l of spentAt) changes.push({ what: what(l), label: label(l), from: l.max - l.spent, to: null, pending: [pool.refill.by] });
+      continue;
+    }
+    const after = new Map(spentAt.map((l) => [l.level, l.spent - backOf(pool.refill.how, l.max, l.spent, amount)]));
+    // One that comes to the same is left for the rest to drop, as it drops any number that didn't move.
+    for (const l of spentAt) changes.push({ what: what(l), label: label(l), from: l.max - l.spent, to: l.max - after.get(l.level) });
+    next = pool.shape === 'level'
+      ? storedWith(next, pool, { ...spentByLevelOf(pool), ...Object.fromEntries(after) })
+      : storedWith(next, pool, null, after.get(null));
+  }
+  return { stored: next, changes };
+};
+
+module.exports = { POOLS_KEY, SHAPES, HOWS, LIMITS, checkPool, poolWorked, refillOf, storedOf, spentWith, refilledAt };

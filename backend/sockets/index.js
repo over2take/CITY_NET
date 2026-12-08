@@ -42,6 +42,7 @@ const { emitRoll, historyFor } = require('../utils/rollSeen');
 const { hitOnTarget, targetOf, takeOff, HIT_WAITS_MS } = require('../tokens/hitOnTarget');
 const { setAnnouncer: setDyingAnnouncer, rollDeathSave, turnGoesBy, stabilizeToken, byHandToken } = require('../tokens/dyingTable');
 const { luckRuleOf, LUCK_KEY } = require('../systemBuilder/luck');
+const { POOLS_KEY } = require('../systemBuilder/castingPools');
 const { fieldRoll, fieldHeard, gearHeard, luckSpent, costsPaid } = require('../systemBuilder/sheetRoll');
 const { hitsOn, mayApply, shownTo, appliedWords, dismissedWords, keepHit, rowWords, onLine, waitingOnLines, waitingTokens } = require('../tokens/waitingHits');
 const { sendableGear, sendableField, targetsOf, sentWords, sendShown, keepSendable, sendsOf, claimSend, nameSend, dropSend } = require('../tokens/sendTo');
@@ -3081,6 +3082,32 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           if (!left) return reply({ ok: true, refilled: 0 });
           for (const r of spent) {
             mutateSheet(db, r.id, (d) => { const next = { ...d }; delete next[LUCK_KEY]; return next; }, (e3) => {
+              if (!e3) io.emit('sheetUpdated', { username: r.username });
+              left -= 1;
+              if (!left) reply({ ok: true, refilled: spent.length });
+            });
+          }
+        });
+      });
+    });
+
+    // REFILL POOLS (9d1b; mockup magic-pools, answer 4), the GM's, from the GAME tab: every player's character's casting pools
+    // full again, whatever their own refill says, the one way back for a pool no rest refills. Answers { ok, refilled } (how
+    // many had spent some) or { ok: false, error }.
+    socket.on('refillPools', (payload, ack) => {
+      const reply = typeof ack === 'function' ? ack : (typeof payload === 'function' ? payload : () => {});
+      if (!isGmSocket(socket)) return reply({ ok: false, error: 'The GM\'s to do' });
+      getGameSystem((err, system) => {
+        if (err || !customSystems.definitionOf(system)) return reply({ ok: false, error: 'No built system is running' });
+        db.all('SELECT id, username, data FROM character_sheets WHERE system = ? AND is_npc = 0', [system], (e2, rows) => {
+          if (e2) return reply({ ok: false, error: 'Could not be read' });
+          const spent = (rows || []).filter((r) => {
+            try { const p = JSON.parse(r.data || '{}')[POOLS_KEY]; return !!p && typeof p === 'object' && Object.keys(p).length > 0; } catch { return false; }
+          });
+          let left = spent.length;
+          if (!left) return reply({ ok: true, refilled: 0 });
+          for (const r of spent) {
+            mutateSheet(db, r.id, (d) => { const next = { ...d }; delete next[POOLS_KEY]; return next; }, (e3) => {
               if (!e3) io.emit('sheetUpdated', { username: r.username });
               left -= 1;
               if (!left) reply({ ok: true, refilled: spent.length });
