@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
-  featureList, levelOf, kindsOf, withNewFeature, withFeature, withoutFeature, modifierTargets, tokenMaxTarget, withHow, withCap, refillRests, rollChoices, choiceLists, pickedOf, unlocksByLevel, increaseGroups, LIMITS, NEW_INCREASE,
+  featureList, levelOf, kindsOf, withNewFeature, withFeature, withoutFeature, modifierTargets, tokenMaxTarget, withHow, withCap, refillRests, rollChoices, choiceLists, pickedOf, unlocksByLevel, increaseGroups, levelNames, LIMITS, NEW_INCREASE,
   type ChoiceList, type ChoiceOption, type Feature, type FeatureKind, type FeaturePatch,
 } from '../sheets/choices';
 import { HINTS } from '../sheets/builderHelp';
@@ -12,12 +12,14 @@ import { itemFeatures, withNewItemFeature, withItemFeature, withoutItemFeature, 
 import { ResistanceRows } from './ResistanceRows';
 import { IncreaseRows } from './IncreaseRows';
 import { TurnIntoImprovement } from './TurnIntoImprovement';
+import { CastingPoolEditor } from './CastingPoolEditor';
+import { newPool } from '../sheets/castingPools';
 
 // An option's features on the CHOICES page (7a2b2; approved mockup docs/mockups/builder-choices.html,
 // 2026-10-27): what a pick gives, grouped by the level each unlocks at in a levelled list. Each row
 // names a feature and tags what it does; the open one shows its name, words, level and every kind
 // of thing it can do, several at once: modifiers on a stat, formula or health field, uses a rest
-// refills, rolls it gives, changes it lets a roll take, a list it opens, (8b3b) RESISTANCES, and (7d6a) an INCREASE, points
+// refills, (9d2a) a CASTING POOL its magic is cast from, rolls it gives, changes it lets a roll take, a list it opens, (8b3b) RESISTANCES, and (7d6a) an INCREASE, points
 // the player spreads on stats as it unlocks. A modifier ADDs, stopping where it says (STOPS AT), or (7e1) sets AT LEAST
 // that much. What it reads and writes is
 // sheets/choices.ts; every change goes through the builder's `edit`.
@@ -49,7 +51,7 @@ const choice = (on: boolean): React.CSSProperties => ({
 
 /** Each kind as a tag: its word and its color, as the mockup has them. */
 const TAGS: Record<FeatureKind, [string, string]> = {
-  modifier: ['MODIFIER', 'var(--green)'], resistance: ['RESISTANCE', 'var(--cyan)'], increase: ['INCREASE', 'var(--green)'], uses: ['USES', 'var(--cyan)'], roll: ['ROLL', 'var(--warning)'],
+  modifier: ['MODIFIER', 'var(--green)'], resistance: ['RESISTANCE', 'var(--cyan)'], increase: ['INCREASE', 'var(--green)'], uses: ['USES', 'var(--cyan)'], pool: ['CASTING POOL', 'var(--cyan)'], roll: ['ROLL', 'var(--warning)'],
   change: ['CHANGE', 'var(--warning)'], choice: ['CHOICE', 'var(--warning)'], text: ['TEXT', 'color-mix(in srgb, var(--green) 60%, transparent)'],
 };
 const Tag = ({ kind }: { kind: FeatureKind }) => (
@@ -68,6 +70,8 @@ interface FeaturePlace {
   ownList: string | null;
   /** How many features it may have. */
   most: number;
+  /** The level name a CASTING POOL's presets are sized by (9d2a): the option's own in a levelled list, `@wizard_level`. */
+  level: string;
   patch: (def: Definition, featureId: string, patch: FeaturePatch) => Definition;
   remove: (def: Definition, featureId: string) => Definition;
 }
@@ -224,6 +228,14 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
           {feature.uses && usesBox.help}
         </div>
 
+        {/* A CASTING POOL (9d2a): what this class's magic is cast from, only on a feature given one. */}
+        <FieldName beside hint={HINTS['choices.pool']} style={small}>CASTING POOL</FieldName>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
+          <ToggleSwitch label="HAS A CASTING POOL" on={!!feature.pool} style={{ alignSelf: 'start' }}
+            onChange={(has) => set({ pool: has ? newPool(place.level, rests.map((r) => r.id)) : null })} />
+          {feature.pool && <CastingPoolEditor definition={definition} api={api} pool={feature.pool} level={place.level} idOf={id} input={input} onChange={(pool) => set({ pool })} />}
+        </div>
+
         <FieldName beside hint={HINTS['choices.rolls']} style={small}>GIVES ROLLS</FieldName>
         {rolls.length
           ? <div role="group" aria-label="Gives rolls" style={row}>
@@ -296,11 +308,18 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
   );
 }
 
+/** What a CASTING POOL's presets are sized by: the option's own level, or the first levelled list's (every class level), or @level. */
+const poolLevel = (definition: Definition, own?: string): string => {
+  if (own) return own;
+  const levelled = choiceLists(definition).find((c) => c.levelled === true);
+  return levelled ? levelNames(levelled).list : '@level';
+};
+
 export function FeaturesEditor({ definition, edit, list, option, api }: Props) {
   const levelled = unlocksByLevel(definition, list);
   const features = featureList(option);
   const place: FeaturePlace = {
-    levelled, item: false, ownList: list.id, most: LIMITS.features,
+    levelled, item: false, ownList: list.id, most: LIMITS.features, level: poolLevel(definition, list.levelled === true ? levelNames(list).options[option.id] : undefined),
     patch: (def, featureId, patch) => withFeature(def, list.id, option.id, featureId, patch),
     remove: (def, featureId) => withoutFeature(def, list.id, option.id, featureId),
   };
@@ -314,7 +333,7 @@ export function FeaturesEditor({ definition, edit, list, option, api }: Props) {
 /** An item's features on ITEMS (7e2b): the same form, never at a level, opening a list or giving an increase. */
 export function ItemFeaturesEditor({ definition, edit, item, api }: { definition: Definition; edit: (next: Definition) => void; item: Item; api?: Props['api'] }) {
   const place: FeaturePlace = {
-    levelled: false, item: true, ownList: null, most: ITEM_LIMITS.features,
+    levelled: false, item: true, ownList: null, most: ITEM_LIMITS.features, level: poolLevel(definition),
     patch: (def, featureId, patch) => withItemFeature(def, item.id, featureId, patch),
     remove: (def, featureId) => withoutItemFeature(def, item.id, featureId),
   };
