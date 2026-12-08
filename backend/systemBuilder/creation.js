@@ -71,6 +71,7 @@
 
 const { partOn } = require('./parts');
 const { currenciesOf, formatAmount, parseAmount } = require('./currencies');
+const { POOLS_KEY } = require('./castingPools');
 const { PICKS_KEY, USES_KEY, ROLLED_KEY, choicesOf, pickedOf, meets, needsText, heldOf, MAIN_MONEY, moneyCurrencies, giftItemsOf, giftMoneyOf } = require('./choices');
 const { rankedStatsOf, stepFieldOf } = require('./ranks');
 const { fieldsOf } = require('./sheet');
@@ -654,7 +655,7 @@ const startOver = (definition, sheet) => {
   if (!place) return { ok: false, error: 'This character wasn\'t made with the flow' };
   const next = { ...sheet, [CREATING_KEY]: { restarted: true } };
   const stats = stepsAsked(definition).filter((step) => STATS_STEP.test(step)).flatMap((step) => statsOfStep(definition, step).map((s) => s.id));
-  for (const key of [...whoFieldIds(definition), ...stats, PICKS_KEY, USES_KEY, ROLLED_KEY]) delete next[key];
+  for (const key of [...whoFieldIds(definition), ...stats, PICKS_KEY, USES_KEY, POOLS_KEY, ROLLED_KEY]) delete next[key];
   const given = place.given || {};
   return { ok: true, data: next, restarted: true, takeItems: list(given.items), takeMoney: list(given.pay) };
 };

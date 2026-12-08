@@ -1,5 +1,5 @@
 // Picking on the sheet, over the socket (7a3a): `choicesAction` with { kind, list, option, level, from }
-// or { kind: 'use', feature, spent } or { kind: 'recovery', pool, spent } (R2a), for the caller's own character; the GM may name another
+// or { kind: 'use', feature, spent }, { kind: 'pool', feature, level, spent } (9d1b) or { kind: 'recovery', pool, spent } (R2a), for the caller's own character; the GM may name another
 // player's with `username`. What may be done, and by whom, is systemBuilder/picking.js's; this stores
 // it through the sheet queue (sheets/mutate.js), works the numbers out again, and tells every screen
 // the sheet changed, as a field edit does. A refusal goes back to the one who asked, in words. A
@@ -61,7 +61,7 @@ const sheetTemplates = require('../sheets/templates');
 const { mutateSheetForUser } = require('../sheets/mutate');
 const { spendRecovery } = require('../sheets/recover');
 
-const KINDS = new Set(['pick', 'drop', 'clear', 'level', 'use', 'recovery', 'roll']);
+const KINDS = new Set(['pick', 'drop', 'clear', 'level', 'use', 'pool', 'recovery', 'roll']);
 const COUNT_KINDS = new Set(['spend', 'reload']);
 const LOG_COLOR = '#00ff00';
 const cryptoRng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;

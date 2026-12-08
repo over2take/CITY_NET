@@ -13,7 +13,8 @@
 // pending ("9 + 1d8 + @con_mod") until a later refill settles it.
 
 const { restsOf, reachOf, amountNames, SECTION } = require('./rests');
-const { usesOf, USES_KEY, effectiveData } = require('./choices');
+const { usesOf, USES_KEY, effectiveData, poolsOf: castingPoolsOf } = require('./choices');
+const { POOLS_KEY, storedOf, refilledAt: poolsRefilledAt } = require('./castingPools');
 const { conditionsOf } = require('./conditions');
 const { lowerNumbers } = require('../tokens/conditions');
 const { applyHealthAction } = require('./health');
@@ -211,6 +212,13 @@ const restOn = ({ definition, restId, sheet = {}, token = null, conditions = [],
     }
     setField(USES_KEY, spent);
   }
+  // A casting pool this rest refills, or one it counts as (9d1b): ALL, HALF or BY its amount, each level of one BY SPELL LEVEL.
+  const pools = poolsRefilledAt(castingPoolsOf(definition, data), storedOf(data), ends, amountOf);
+  for (const c of pools.changes) {
+    if (c.to === null) pending.set(c.what, c.pending);
+    note(c.what, c.label, c.from, c.to);
+  }
+  if (pools.changes.length) setField(POOLS_KEY, pools.stored);
   // A gear line's COUNT whose column this rest refills, or one it counts as (8a4a): full again ("Pistol AMMO 2 → 6").
   const counts = refillCounts(definition, data, ends);
   if (counts.inventory !== null) {
