@@ -8,6 +8,10 @@
 //                      type's own columns; NEEDS in its own words; COST only where it has an install; made-up rows that
 //                      fit each column, dice reading its own names, PICK ONE its own words, a rest its own.
 //   DOWNLOAD THIS LIST what its items are now, in the same shape; what a feature does beyond words and uses is a # note.
+//
+// Either of one type alone (9d3b2; approved mockup docs/mockups/magic-pools.html, answer 13A): its section, its items'
+// features, and the notes its columns need, for a spell list kept apart from the gear. COPY EXAMPLE TEXT gives the example
+// as text, to paste wherever it is easiest to fill in. A type of spells is told what LEVEL and COST mean.
 
 import { damageList } from './damageTypes';
 import type { Definition } from './systemsApi';
@@ -46,8 +50,18 @@ const cell = (v: unknown): string => {
 const row = (...cells: unknown[]) => cells.map(cell).join(', ');
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'system';
-export const itemsFileName = (def: Definition, kind: 'example' | 'list') =>
-  `${slug(typeof def.name === 'string' ? def.name : '')}-items${kind === 'example' ? '-example' : ''}.csv`;
+/** The file's name: the system's, its type's where it holds one alone (9d3b2), example or not. */
+export const itemsFileName = (def: Definition, kind: 'example' | 'list', typeId?: string) => {
+  const t = typeId ? itemTypes(def).find((x) => x.id === typeId) : undefined;
+  return `${slug(typeof def.name === 'string' ? def.name : '')}-${t ? slug(t.label.trim() || t.id) : 'items'}${kind === 'example' ? '-example' : ''}.csv`;
+};
+
+/** The types a file holds: every one, or one alone where it is named (and is one of them). */
+const typesIn = (def: Definition, typeId?: string): ItemType[] => {
+  const all = itemTypes(def);
+  const one = all.filter((t) => t.id === typeId);
+  return one.length ? one : all;
+};
 
 /** A type's section name: its name as the GM gave it, or its id where another type has the same name. */
 const sectionOf = (types: ItemType[], t: ItemType) => {
@@ -61,7 +75,12 @@ const headOf = (t: ItemType, c: ItemColumn) => {
   return clash ? c.id : name;
 };
 const hasInstalls = (def: Definition) => itemInstalls(def).length > 0;
-const tail = (def: Definition) => ['needs', ...(hasInstalls(def) ? ['cost'] : []), 'words'];
+/**
+ * What every item has after its type's columns: NEEDS, what installing it costs where the game has installs, its WORDS. That
+ * cost is INSTALL COST in a type with a COST column of its own, a spell's (9d3b2; backend itemsImport.js reads both).
+ */
+const ownCost = (t: ItemType) => t.columns.some((c) => (c.label.trim() || c.id).toLowerCase() === 'cost');
+const tail = (def: Definition, t?: ItemType) => ['needs', ...(hasInstalls(def) ? [t && ownCost(t) ? 'install cost' : 'cost'] : []), 'words'];
 
 /** Whether a type has a column called price, by name or id: it holds the price (backend itemsImport.js pricedByColumn). */
 const pricedByColumn = (t: ItemType) => t.columns.some((c) => c.id.toLowerCase() === 'price' || c.label.trim().toLowerCase() === 'price');
@@ -119,9 +138,8 @@ const sampleOf = (def: Definition, c: ItemColumn, second: boolean): string | num
   }
 };
 
-/** The notes at the top of a file: how it is read, in this system's words. */
-const head = (def: Definition, intro: string[]): string[] => {
-  const types = itemTypes(def);
+/** The notes at the top of a file: how it is read, in this system's words, for the types it holds. */
+const head = (def: Definition, intro: string[], types: ItemType[] = itemTypes(def)): string[] => {
   const name = diceName(def);
   const picks = types.flatMap((t) => t.columns.filter((c) => c.kind === 'pick').map((c) => `${(t.label || t.id).toUpperCase()} ${(c.label || c.id).toUpperCase()}: ${(c.options ?? []).join(', ') || 'no words yet'}`));
   const needs = ['worn', 'carried', ...itemSlots(def).map((s) => `${(s.label || s.id).toLowerCase()} (a slot)`), ...itemInstalls(def).map((s) => `${(s.label || s.id).toLowerCase()} (an install)`)];
@@ -135,6 +153,11 @@ const head = (def: Definition, intro: string[]): string[] => {
     `# DAMAGE and DICE are dice, like ${name ? `1d8 + @${name}` : '1d8 + 2'}; a DAMAGE may name its type after them, ${firstType(def) ? `1d8 ${firstType(def)} DMG` : '2d6 FIRE DMG'}, or several, 1d8 SLASHING + 2d6 FIRE.`,
     '# A COUNT is how many it holds, 0 to 1000. A NUMBER is a number.',
     ...(picks.length ? [`# PICK ONE is one of its words: ${picks.join('; ')}.`] : []),
+    // A type of spells (9d3b2): what its LEVEL and COST are, where it has them.
+    ...(types.some((t) => t.cast === 'pools' && t.columns.some((c) => c.id === 'level' && c.kind === 'number'))
+      ? ['# LEVEL is the spell\'s level: 0 is a cantrip, always ready and free to cast.'] : []),
+    ...(types.some((t) => t.cast === 'pools' && t.columns.some((c) => c.id === 'cost' && c.kind === 'number'))
+      ? ['# COST is what casting it spends from a pool of points, like MANA.'] : []),
     ...(types.some((t) => t.columns.some((c) => c.kind === 'classes'))
       ? [`# CLASSES is several of this system's classes, by name, with ; between: ${classesOf(def).map((k) => k.label).join('; ') || 'none yet'}.`] : []),
     `# needs is when its features count: ${needs.join(', ')}.`,
@@ -154,12 +177,13 @@ export const itemsHint = (def: Definition): string => {
   const types = itemTypes(def);
   const t = types[0];
   return 'Paste a table here, or upload a file. DOWNLOAD EXAMPLE gives one in the right shape.\n\n'
-    + `[${sectionOf(types, t)}]\n${['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...tail(def)].join(', ')}\n\n[features]\nitem, feature, words, uses, refill`;
+    + `[${sectionOf(types, t)}]\n${['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...tail(def, t)].join(', ')}\n\n[features]\nitem, feature, words, uses, refill`;
 };
 
-/** DOWNLOAD EXAMPLE: a file made from this system, a section per type, with made-up rows that fit each column. */
-export const exampleItemsFile = (def: Definition): string => {
-  const types = itemTypes(def);
+/** DOWNLOAD EXAMPLE: a file made from this system, a section per type (or one alone), with made-up rows that fit each column. */
+export const exampleItemsFile = (def: Definition, typeId?: string): string => {
+  const all = itemTypes(def);
+  const types = typesIn(def, typeId);
   const installs = itemInstalls(def);
   const slots = itemSlots(def);
   const rest = restWords(def).offered[0] ?? '';
@@ -167,7 +191,7 @@ export const exampleItemsFile = (def: Definition): string => {
     ...head(def, [
       `# Items for ${def.name || 'this system'}, to import on the builder's ITEMS page (IMPORT on the ITEMS tab).`,
       '# The rows below are made up, to show the shape: replace them with your own.',
-    ]),
+    ], types),
   ];
   // The second row of each needs something else where the system has it: a slot, else an install (with its cost), else carried.
   const other = slots[0] ?? installs[0];
@@ -175,7 +199,7 @@ export const exampleItemsFile = (def: Definition): string => {
   const secondCost = installs.some((s) => s.id === other?.id) ? 1 : '';
   types.forEach((t) => {
     const one = t.one?.trim() || t.label.trim() || t.id;
-    lines.push('', `[${sectionOf(types, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...tail(def)].join(', '));
+    lines.push('', `[${sectionOf(all, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...tail(def, t)].join(', '));
     // The first sold at a price, the second kept out of the shops (8a7a3b2).
     lines.push(row(`Sample ${one}`, ...t.columns.map((c) => sampleOf(def, c, false)), ...shopCells(def, t, { price: 25, in_shops: true }), 'worn', ...(installs.length ? [''] : []), 'What the table reads about it.'));
     lines.push(row(`Sample ${one} 2`, ...t.columns.map((c) => sampleOf(def, c, true)), ...shopCells(def, t, { in_shops: false }), secondNeeds, ...(installs.length ? [secondCost] : []), ''));
@@ -193,16 +217,17 @@ const cellOf = (def: Definition, c: ItemColumn, value: unknown): unknown => (c.k
 /** The words an item's feature has beyond what a file carries, for its # note. */
 const ALSO: Record<string, string> = { modifier: 'modifiers', resistance: 'resistances', roll: 'rolls it gives', change: 'roll changes' };
 
-/** DOWNLOAD THIS LIST: the system's items as they are now, to keep as a copy or edit and import back. */
-export const itemsListFile = (def: Definition): string => {
-  const types = itemTypes(def);
-  const items = itemList(def);
+/** DOWNLOAD THIS LIST: the system's items as they are now (or one type's alone), to keep as a copy or edit and import back. */
+export const itemsListFile = (def: Definition, typeId?: string): string => {
+  const all = itemTypes(def);
+  const types = typesIn(def, typeId);
+  const items = itemList(def).filter((i) => types.some((t) => t.id === typeOf(def, i.type).id));
   const rests = restWords(def);
-  const lines = [...head(def, [`# The items of ${def.name || 'this system'} as they are now. Edit them and import them back; rows left as they are change nothing.`])];
+  const lines = [...head(def, [`# The items of ${def.name || 'this system'} as they are now. Edit them and import them back; rows left as they are change nothing.`], types)];
   for (const t of types) {
     const mine = items.filter((i) => typeOf(def, i.type).id === t.id);
     if (!mine.length && ownTypes(def)) continue;
-    lines.push('', `[${sectionOf(types, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...tail(def)].join(', '));
+    lines.push('', `[${sectionOf(all, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...tail(def, t)].join(', '));
     for (const i of mine) {
       const values = itemValues(def, i);
       lines.push(row(i.label, ...t.columns.map((c) => cellOf(def, c, values[c.id])), ...shopCells(def, t, i), needsWord(def, i.needs),
@@ -237,6 +262,10 @@ export const itemPartText = (def: Definition, p: ItemsImportPart): string => {
     if (v === '' || v === undefined || v === null) return 'nothing';
     if (p.part === 'needs') return needsWord(def, v).toUpperCase();
     if (p.part === 'refill') return (restList(def).find((r) => r.id === v)?.name ?? v).toUpperCase();
+    // CLASSES (9d3b2): the server says ids, ; between; the GM reads the classes' names.
+    if (itemTypes(def).some((t) => t.columns.some((c) => c.kind === 'classes' && (c.label.trim() || c.id).toLowerCase() === p.part))) {
+      return v.split('; ').map((id) => (classesOf(def).find((k) => k.id === id)?.label ?? id).toUpperCase()).join(', ');
+    }
     return p.part === 'words' ? `"${short(v)}"` : v;
   };
   return `${p.part.toUpperCase()} ${shown(p.from)} → ${shown(p.to)}`;

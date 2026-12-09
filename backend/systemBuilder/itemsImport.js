@@ -39,7 +39,14 @@ const pricedByColumn = (type) => type.columns.some((c) => same(c.id, 'price') ||
 /** What an item section reads for the shops (8a7a3b2), in a game with types of its own: its own price, IN SHOPS. */
 const shopColumnsOf = (type, own) => (own ? [...(pricedByColumn(type) ? [] : ['price']), 'in shops'] : []);
 /** The columns an item section reads: its type's, then what every item has (COST only where an install is). */
-const itemColumnsOf = (type, installs, own) => [...type.columns.map((c) => (c.label || c.id).toLowerCase()), ...shopColumnsOf(type, own), 'needs', ...(installs ? ['cost'] : []), 'words'];
+/**
+ * The head of what installing an item costs (9d3b2): INSTALL COST, always read; COST too, but in a type with a COST column of
+ * its own (a spell's), whose cells are that column's.
+ */
+const INSTALL_COST = 'install cost';
+const ownCost = (type) => type.columns.some((c) => (c.label || c.id).toLowerCase() === 'cost');
+const installHeads = (type) => (ownCost(type) ? [INSTALL_COST] : ['cost', INSTALL_COST]);
+const itemColumnsOf = (type, installs, own) => [...type.columns.map((c) => (c.label || c.id).toLowerCase()), ...shopColumnsOf(type, own), 'needs', ...(installs ? installHeads(type) : []), 'words'];
 /** IN SHOPS from a cell: yes or no, as a GM might say them. */
 const SHOPS_WORDS = { yes: true, on: true, true: true, no: false, off: false, false: false };
 
@@ -89,19 +96,21 @@ const rowsOf = (text, definition) => {
         for (const c of named.filter((x) => x && !FEATURE_COLUMNS.includes(x))) notes.push({ line, message: `The ${c} column isn't read in [features]: only ${FEATURE_COLUMNS.join(', ')}` });
       } else {
         const read = itemColumnsOf(at.type, installs, ownTypes(definition));
-        if (!named.includes('name')) { skipped.push({ line, message: `[${(at.type.label || at.type.id).toLowerCase()}] needs a name column: its first line names the columns (name, ${read.join(', ')})` }); ignoring = true; return; }
+        // Said as the downloads write them: INSTALL COST only where COST is the type's own (9d3b2).
+        const told = read.filter((c) => !(c === INSTALL_COST && read.includes('cost') && !ownCost(at.type)));
+        if (!named.includes('name')) { skipped.push({ line, message: `[${(at.type.label || at.type.id).toLowerCase()}] needs a name column: its first line names the columns (name, ${told.join(', ')})` }); ignoring = true; return; }
         // A column by its name or its id.
         const ids = new Map(at.type.columns.map((c) => [c.id.toLowerCase(), (c.label || c.id).toLowerCase()]));
         for (let k = 0; k < named.length; k += 1) if (!read.includes(named[k]) && ids.has(named[k])) named[k] = ids.get(named[k]);
         for (const c of named.filter((x) => x && x !== 'name' && !read.includes(x))) {
-          notes.push({ line, message: c === 'cost' ? 'This system has no installs, so the cost column is ignored' : `The ${c} column isn't one of ${(at.type.label || at.type.id).toUpperCase()}'s: only name, ${read.join(', ')}` });
+          notes.push({ line, message: c === 'cost' || c === INSTALL_COST ? `This system has no installs, so the ${c} column is ignored` : `The ${c} column isn't one of ${(at.type.label || at.type.id).toUpperCase()}'s: only name, ${told.join(', ')}` });
         }
       }
       columns = named;
       return;
     }
     const cols = columns;
-    const row = { line, get: (c) => { const j = cols.indexOf(c); return j < 0 ? '' : (cells[j] ?? '').trim(); } };
+    const row = { line, has: (c) => cols.includes(c), get: (c) => { const j = cols.indexOf(c); return j < 0 ? '' : (cells[j] ?? '').trim(); } };
     if (at.kind === 'features') features.push(row); else at.rows.push(row);
   });
   return { sections, features, skipped, notes };
@@ -127,7 +136,8 @@ const readValue = (column, text, names) => {
     const found = names.map((w) => known.find((c) => same(c.id, w) || same(c.label, w)));
     const missing = names.find((w, i) => !found[i]);
     if (missing !== undefined) return { problem: `${label} are some of ${known.map((c) => c.label).join(', ') || 'the game\'s classes'}, with ; between: not ${missing}` };
-    value = [...new Set(found.map((c) => c.id))];
+    // In the game's order, as the builder keeps them, so a list read back unchanged is the same (9d3b2).
+    value = known.filter((c) => found.includes(c)).map((c) => c.id);
   }
   const problem = valueProblem(column, value, names);
   return problem ? { problem: `${label}: ${problem}` } : { value };
@@ -195,7 +205,9 @@ const readItemsFile = (definition, input) => {
       const needsText = row.get('needs');
       const needsRead = needsText && !clearing(needsText) ? needsFrom(definition, needsText) : null;
       if (needsRead && needsRead.problem) { skip(row.line, `${name}: ${needsRead.problem}`); continue; }
-      const costText = installsOf(definition).length ? row.get('cost') : '';
+      // INSTALL COST where the file has it; else COST, unless that is this type's own column (9d3b2).
+      const costHead = row.has(INSTALL_COST) || ownCost(type) ? INSTALL_COST : 'cost';
+      const costText = installsOf(definition).length ? row.get(costHead) : '';
       const cost = costText && !clearing(costText) ? Number(costText) : null;
       if (costText && !clearing(costText) && (!/^\d+(\.\d+)?$/.test(costText) || cost > LIMITS.cost)) { skip(row.line, `${name}: cost is a number from 0 to ${LIMITS.cost}, not ${costText}`); continue; }
       const words = row.get('words');
@@ -242,8 +254,11 @@ const readItemsFile = (definition, input) => {
       for (const [c, v] of Object.entries(values)) {
         const column = type.columns.find((x) => x.id === c);
         const was = held[c];
-        if (v === null ? was === undefined : was === v) continue;
-        parts.push({ part: (column.label || column.id).toLowerCase(), from: was === undefined ? '' : String(was), to: v === null ? '' : String(v) });
+        // CLASSES (9d3b2) is a list: the same ones in the same order are the same, and said with ; between.
+        const alike = Array.isArray(v) && Array.isArray(was) ? v.length === was.length && v.every((x, k) => x === was[k]) : was === v;
+        if (v === null ? was === undefined : alike) continue;
+        const said = (x) => (Array.isArray(x) ? x.join('; ') : String(x));
+        parts.push({ part: (column.label || column.id).toLowerCase(), from: was === undefined ? '' : said(was), to: v === null ? '' : said(v) });
         if (v === null) delete held[c]; else held[c] = v;
       }
       if (Object.keys(held).length) item.values = held; else delete item.values;

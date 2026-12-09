@@ -147,3 +147,50 @@ describe('the system file', () => {
     expect(back.file.definition.choices).toEqual(ARCANE.choices);
   });
 });
+
+describe('an ITEMS file, a spell\'s COST beside an install\'s cost (9d3b2)', () => {
+  const WIRED = { ...ARCANE, stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'int', label: 'Intellect' }, { id: 'strain', label: 'Strain' }] }],
+    items: { ...ARCANE.items, installs: [{ id: 'cyberware', label: 'CYBERWARE', against: 'strain', limit: '10' }],
+      types: [SPELLS, { id: 'gear', label: 'GEAR', columns: [] }] } };
+  const read = (def, ...lines) => readItemsFile(def, lines.join('\n'));
+
+  it('COST is the spell\'s own column, INSTALL COST what installing it costs', () => {
+    const r = read(WIRED, '[spells]', 'name, level, cost, classes, needs, install cost', 'Chip Spell, 1, 3, Wizard, cyberware, 0.5');
+    expect(r.skipped).toEqual([]);
+    expect(r.items.list.find((i) => i.label === 'Chip Spell')).toMatchObject({ needs: 'cyberware', cost: 0.5, values: { level: 1, cost: 3 } });
+    // Without INSTALL COST, the spell's COST is its own and nothing is installed.
+    const plain = read(WIRED, '[spells]', 'name, level, cost, classes', 'Mana Bolt, 1, 2, Wizard');
+    expect(plain.skipped).toEqual([]);
+    const bolt = plain.items.list.find((i) => i.label === 'Mana Bolt');
+    expect(bolt.values.cost).toBe(2);
+    expect(bolt).not.toHaveProperty('cost');
+  });
+
+  it('a type without a COST of its own: COST and INSTALL COST both what installing costs', () => {
+    for (const head of ['cost', 'install cost']) {
+      const r = read(WIRED, '[gear]', `name, needs, ${head}`, 'Jack, cyberware, 0.25');
+      expect(r.skipped, head).toEqual([]);
+      expect(r.notes, head).toEqual([]);
+      expect(r.items.list.find((i) => i.label === 'Jack').cost, head).toBe(0.25);
+    }
+  });
+
+  it('what isn\'t read is said in the words the downloads use; with no installs, either is ignored', () => {
+    expect(read(WIRED, '[spells]', 'name, colour', 'X').notes[0].message).toBe('The colour column isn\'t one of SPELLS\'s: only name, level, cost, classes, damage, price, in shops, needs, install cost, words');
+    expect(read(WIRED, '[gear]', 'name, colour', 'X').notes[0].message).toBe('The colour column isn\'t one of GEAR\'s: only name, price, in shops, needs, cost, words');
+    expect(read(ARCANE, '[spells]', 'name, install cost', 'X').notes[0].message).toBe('This system has no installs, so the install cost column is ignored');
+  });
+});
+
+describe('CLASSES read back (9d3b2)', () => {
+  const read = (...lines) => readItemsFile(ARCANE, lines.join('\n'));
+  it('kept in the game\'s order; the same ones are no change, others said with ; between', () => {
+    const same = read('[spells]', 'name, classes', 'Fire Bolt, Sorcerer; Wizard');
+    expect(same.changes).toBe(0);
+    const other = read('[spells]', 'name, classes', 'Fire Bolt, Warlock; Wizard');
+    expect(other.items.list.find((i) => i.id === 'fire_bolt').values.classes).toEqual(['wizard', 'warlock']);
+    expect(other.changed.items[0].parts).toEqual([{ part: 'classes', from: 'wizard; sorcerer', to: 'wizard; warlock' }]);
+    const fewer = read('[spells]', 'name, classes', 'Fire Bolt, Wizard');
+    expect(fewer.changed.items[0].parts).toEqual([{ part: 'classes', from: 'wizard; sorcerer', to: 'wizard' }]);
+  });
+});
