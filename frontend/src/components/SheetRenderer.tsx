@@ -1,4 +1,5 @@
 import { CyberwareSection } from './CyberwareSection';
+import { useSectionFolds } from '../hooks/useSectionFolds';
 import { InventorySection, type RowAction } from './InventorySection';
 import { CarryingBlock } from './CarryingBlock';
 import { PharmaSection } from './PharmaSection';
@@ -1975,15 +1976,8 @@ export function SheetRenderer({ onLevelUp, template, data, readOnly = false, onF
         else rollNow(fieldId);
       }
     : undefined;
-  const [closedSections, setClosedSections] = useState<Set<string>>(new Set());
-
-  const toggle = (id: string) => {
-    setClosedSections(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  };
+  // Remembered in this browser by game (the user, 2026-12-09: they reopened when the tab was opened again).
+  const { shut: closedSections, toggle } = useSectionFolds(template.id);
 
   /**
    * The last change to what is running, so it can be put back.

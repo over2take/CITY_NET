@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- The sheet's sections (CHARACTER, STATS and the rest) remember being closed: they no longer reopen when the tab or the sheet is opened again. Kept in this browser, for each game.
+- A feature's tags on the sheet (PICK MAGE SPELL, ROLL …, + DEFENSE) are plain words now, not boxes that looked like buttons that couldn't be pressed.
 - In a game listing its type of spells first, gear naming no type (a Knife, a Waterskin) was drawn in the SPELLS table and read as a spell. A line or item naming no type is now of the first type that isn't spells.
 - A spell's slot named PREPARED gave a button saying PREPAR; it now says PREPARE (INSPIRED, SECURED and STORED were the same).
 - **A spell's COST in an ITEMS file no longer clashes with what installing costs.** In a game with installs, a type with a COST column of its own (a spell's) had two columns called cost, and its COST was read as an install's and refused. Its file now heads what installing costs INSTALL COST, which the import always reads. A spell's CLASSES read back unchanged is no longer counted as a change.

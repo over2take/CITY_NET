@@ -57,6 +57,8 @@ describe('the CHOICES block', () => {
     expect(soldier().getByText('LV 3')).toBeTruthy();
     expect(soldier().getByText('Guard Stance')).toBeTruthy();
     expect(soldier().getByText('+ DEFENSE')).toBeTruthy();
+    // Words, not a box: boxed, a tag read as a button that couldn't be pressed (the user, 2026-12-09).
+    expect(soldier().getByText('+ DEFENSE').style.border).toBe('');
     expect(soldier().getByText('Catch your breath.')).toBeTruthy();
     expect(soldier().getByText('NEXT · LV 5: Veteran')).toBeTruthy();
     expect(soldier().queryByText('Veteran')).toBeNull();

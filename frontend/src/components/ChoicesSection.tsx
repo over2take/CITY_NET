@@ -65,7 +65,6 @@ const btn: React.CSSProperties = {
   fontFamily: 'inherit', fontSize: '0.6rem', letterSpacing: '1px', padding: '1px 7px',
 };
 const danger: React.CSSProperties = { ...btn, color: 'var(--danger)', borderColor: 'var(--danger)' };
-const tag = (color: string): React.CSSProperties => ({ fontSize: '0.5rem', letterSpacing: '1px', border: '1px solid currentColor', padding: '0 3px', color, whiteSpace: 'nowrap' });
 const card: React.CSSProperties = { border: '1px solid color-mix(in srgb, var(--green) 45%, transparent)', padding: '5px 7px', display: 'flex', flexDirection: 'column', gap: '4px' };
 
 /** The highest level a pick can have (backend choices.js LIMITS.level). */
@@ -96,7 +95,8 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
         <span>{f.label}</span>
         {/* An improvement's time (8L3): each its own line, named by its level. */}
         {f.improvement && f.at !== undefined && <span style={small}>· LV {f.at}</span>}
-        {does.map((d) => <span key={d} style={tag('var(--cyan)')}>{d}</span>)}
+        {/* What it does, in words, not boxes: boxed, they read as buttons that can't be pressed (the user, 2026-12-09). */}
+        {does.map((d) => <span key={d} style={{ ...small, color: 'var(--cyan)', opacity: 0.8, whiteSpace: 'nowrap' }}><span aria-hidden="true">· </span>{d}</span>)}
         {f.uses && use && (
           <span role="group" aria-label={`${f.label} uses`} style={{ display: 'inline-flex', gap: '3px', alignItems: 'center' }}>
             {Array.from({ length: use.max }, (_, i) => {
