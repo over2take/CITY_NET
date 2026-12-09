@@ -1,9 +1,10 @@
 import React from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
-  PRESETS, SHAPES, HOWS, POOL_LIMITS, presetPool, withShape, levelsOf, withNextLevel, withoutLevel, withRefill, withRest, refillWords,
+  PRESETS, SHAPES, HOWS, POOL_LIMITS, presetPool, withShape, levelsOf, withNextLevel, withoutLevel, withRefill, withRest, refillWords, withPrepares,
   type CastingPool,
 } from '../sheets/castingPools';
+import { ToggleSwitch } from './ToggleSwitch';
 import { refillRests } from '../sheets/choices';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
@@ -59,7 +60,7 @@ export function CastingPoolEditor({ definition, api, pool, level, idOf, onChange
       <FieldName beside hint={HINTS['choices.poolPresets']} style={small}>PRESETS</FieldName>
       <span role="group" aria-label="Presets" style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
         {PRESETS.map((p) => (
-          <button key={p.id} type="button" style={seg(false)} onClick={() => onChange(presetPool(p.id, level, restIds))}>{p.label}</button>
+          <button key={p.id} type="button" style={seg(false)} onClick={() => onChange(withPrepares(presetPool(p.id, level, restIds), !!pool.prepares))}>{p.label}</button>
         ))}
       </span>
 
@@ -126,6 +127,15 @@ export function CastingPoolEditor({ definition, api, pool, level, idOf, onChange
       </>}
       <span />
       <span role="status" aria-label="Refill in words" style={words}>{refillWords(pool, rests)}</span>
+
+      {/* THIS CLASS PREPARES (9d3b1; approved mockup spells-at-the-table, answer 2A). */}
+      <FieldName beside hint={HINTS['choices.poolPrepares']} style={small}>PREPARES SPELLS</FieldName>
+      <span style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <ToggleSwitch label="THIS CLASS PREPARES" on={!!pool.prepares} style={{ alignSelf: 'start' }} onChange={(on) => onChange(withPrepares(pool, on))} />
+        <span style={words}>{pool.prepares
+          ? 'Its spells wait in the book until PREPARED, in the slot their type says.'
+          : 'Its spells are always ready once known, as a Warlock\'s or a Sorcerer\'s are.'}</span>
+      </span>
     </div>
   );
 }

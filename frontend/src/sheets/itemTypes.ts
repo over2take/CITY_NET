@@ -3,6 +3,10 @@
 // preset or blank, each column one of six kinds, and an item of the type fills its columns. Read from the definition
 // and written back; the server checks it (backend systemBuilder/itemTypes.js) and these mirror its limits.
 //
+// A type of spells (9d3b1; approved mockup docs/mockups/spells-at-the-table.html, 2026-12-09): CAST FROM THE CASTING POOLS and
+// PREPARED IN one of the system's slots, set on the type; a CLASSES column of several of the game's classes (backend
+// itemTypes.js classesOf: the options of its lists with levels), each item's value their ids. The SPELL preset is both.
+//
 // The first edit writes the whole list the page shows, GEAR included, so a WEAPONS type added to a system that had
 // none keeps GEAR beside it. A column's id is made from its name when it is added and stays, as an item's does.
 
@@ -14,7 +18,7 @@ type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
-export type ColumnKind = 'number' | 'text' | 'damage' | 'dice' | 'count' | 'pick';
+export type ColumnKind = 'number' | 'text' | 'damage' | 'dice' | 'count' | 'pick' | 'classes';
 /** A column: its name and kind, with what its kind has (a NUMBER's unit, a COUNT's button, rest and reloads, PICK ONE's words). */
 /** `usual` (8b2b): a DAMAGE column's MOST LINES ARE, the damage type a new line of it starts as. */
 export interface ItemColumn { id: string; label: string; kind: ColumnKind; unit?: string; button?: string; refill?: string; reload?: string[]; options?: string[]; usual?: string }
@@ -24,6 +28,9 @@ export interface ItemType {
   on_sheet?: Band;
   /** The kinds of shop its lines are sold at (8a7a2; ticked in the builder, 8a7b2): unsaid is the General Store. */
   sold_at?: string[];
+  /** A type of spells (9d3b1): cast from the casting pools, and the slot each is prepared in (none: always ready). */
+  cast?: 'pools';
+  prepared?: string;
 }
 
 /** Where a type's lines sit on the sheet's GEAR tab (G1; approved mockup sheet-gear-layout.html), as the server checks them. */
@@ -43,7 +50,16 @@ export const KINDS: { id: ColumnKind; label: string; why: string }[] = [
   { id: 'dice', label: 'DICE', why: 'DICE: any other roll from the sheet, healing or an effect (2d4 + 2); never damage.' },
   { id: 'count', label: 'COUNT', why: 'COUNT: so many of so many, spent by a button you name and refilled by a rest, or by RELOAD from items carried.' },
   { id: 'pick', label: 'PICK ONE', why: 'PICK ONE: one of the words you list, like LIGHT, MEDIUM, HEAVY.' },
+  { id: 'classes', label: 'CLASSES', why: 'CLASSES: several of the game\'s classes, ticked on each item: a spell\'s CLASSES are each class\'s list, and who may buy or cast it.' },
 ];
+
+/** The game's classes (9d3b1, backend itemTypes.js classesOf): each option of its lists with levels, once, by id and name. */
+export const classesOf = (def: Definition): { id: string; label: string }[] => {
+  const seen = new Set<string>();
+  return list(def.choices).filter((c): c is Obj => isObject(c) && c.levelled === true).flatMap((c) => list(c.options))
+    .filter((o): o is Obj => isObject(o) && typeof o.id === 'string' && !seen.has(o.id) && !!seen.add(o.id))
+    .map((o) => ({ id: o.id as string, label: typeof o.label === 'string' && o.label.trim() ? o.label : o.id as string }));
+};
 const KIND_IDS = KINDS.map((k) => k.id) as string[];
 
 export const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, count: 1000, reload: 10, unit: 12, label: 40 };
@@ -68,9 +84,11 @@ export const PRESETS: { id: string; label: string; type: ItemType }[] = [
   { id: 'gear', label: 'GEAR', type: GEAR },
   { id: 'consumable', label: 'CONSUMABLE', type: { id: 'consumables', label: 'CONSUMABLES', one: 'Consumable', columns: [
     { id: 'uses', label: 'USES', kind: 'count', button: 'USE' }, { id: 'effect', label: 'EFFECT', kind: 'dice' }, weight, price], on_sheet: 'usable', sold_at: ['clinic'] } },
+  // A type of spells (9d3b1): LEVEL (0 a cantrip), COST for a pool of points, CLASSES, cast from the pools. Its old CHARGES
+  // went: a wand or a staff is an item with uses. PREPARED IN is picked from the system's slots once there is one.
   { id: 'spell', label: 'SPELL', type: { id: 'spells', label: 'SPELLS', one: 'Spell', columns: [
-    { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'range', label: 'RANGE', kind: 'text' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' },
-    { id: 'charges', label: 'CHARGES', kind: 'count', button: 'CAST', refill: 'long_rest' }], on_sheet: 'usable', sold_at: [] } },
+    { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'cost', label: 'COST', kind: 'number' }, { id: 'classes', label: 'CLASSES', kind: 'classes' },
+    { id: 'range', label: 'RANGE', kind: 'text' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }], on_sheet: 'usable', sold_at: [], cast: 'pools' } },
 ];
 /** The shop + NEW SHOP is filled in with for a type made from a preset, ready to ADD (8a7b2, answered 3). */
 export const PRESET_NEW_SHOP: Record<string, string> = { spell: 'Magic Shop' };
@@ -129,18 +147,23 @@ export const withNewType = (def: Definition, preset?: string): { definition: Def
   if (types.length >= LIMITS.types) return null;
   const from = PRESETS.find((p) => p.id === preset)?.type ?? { id: 'new_type', label: 'NEW TYPE', one: 'Thing', columns: [weight] };
   const made = copy(from);
+  // A CLASSES column only where the game has classes to pick from, as the server refuses one without (9d3b1).
+  if (!classesOf(def).length) made.columns = made.columns.filter((c) => c.kind !== 'classes');
   const id = idFor(made.id, types.map((t) => t.id));
   return { definition: withPart(def, [...types, { ...made, id }]), id };
 };
 
 /** A type's name or what one of it is called; its id stays. A blank ONE stores nothing. */
-export const withType = (def: Definition, id: string, patch: { label?: string; one?: string; on_sheet?: Band; sold_at?: string[] }): Definition =>
+export const withType = (def: Definition, id: string, patch: { label?: string; one?: string; on_sheet?: Band; sold_at?: string[]; cast?: 'pools' | null; prepared?: string | null }): Definition =>
   withPart(def, itemTypes(def).map((t) => {
     if (t.id !== id) return t;
-    const next: ItemType = { ...t, ...patch };
+    const next = { ...t, ...patch } as ItemType;
     if (typeof next.one === 'string' && !next.one.trim()) delete next.one;
     // PACK, as unsaid, stores nothing (G1).
     if (next.on_sheet === 'pack') delete next.on_sheet;
+    // Not cast from the pools, or prepared in no slot (9d3b1): nothing stored. Off, nothing is prepared either.
+    if (next.cast !== 'pools') { delete next.cast; delete next.prepared; }
+    if (typeof next.prepared !== 'string' || !next.prepared) delete next.prepared;
     return next;
   }));
 
@@ -237,12 +260,12 @@ export const withItemType = (def: Definition, itemId: string, typeId: string): D
   }));
 };
 
-/** One of an item's values; undefined, or blank words, takes it away. */
-export const withItemValue = (def: Definition, itemId: string, columnId: string, value: string | number | undefined): Definition =>
+/** One of an item's values; undefined, blank words or no classes takes it away. */
+export const withItemValue = (def: Definition, itemId: string, columnId: string, value: string | number | string[] | undefined): Definition =>
   withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => {
     if (i.id !== itemId) return i;
     const values = { ...valuesOf(i) };
-    if (value === undefined || (typeof value === 'string' && !value.trim())) delete values[columnId]; else values[columnId] = value;
+    if (value === undefined || (typeof value === 'string' && !value.trim()) || (Array.isArray(value) && !value.length)) delete values[columnId]; else values[columnId] = value;
     return itemWith(i, i.type as string | undefined, values);
   }));
 

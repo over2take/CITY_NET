@@ -12,7 +12,7 @@
 import { damageList } from './damageTypes';
 import type { Definition } from './systemsApi';
 import { itemList, itemSlots, itemInstalls, itemFeatures, type Item } from './items';
-import { itemTypes, ownTypes, typeOf, itemValues, type ItemType, type ItemColumn } from './itemTypes';
+import { itemTypes, ownTypes, typeOf, itemValues, classesOf, type ItemType, type ItemColumn } from './itemTypes';
 import { allStats, formulaList } from './statsRules';
 import { restList } from './rests';
 import { kindsOf } from './choices';
@@ -113,6 +113,8 @@ const sampleOf = (def: Definition, c: ItemColumn, second: boolean): string | num
     case 'text': return second ? 'melee' : '30 m';
     case 'count': return second ? 1 : 6;
     case 'pick': { const w = c.options ?? []; return w.length ? w[second && w.length > 1 ? 1 : 0] : ''; }
+    // CLASSES (9d3b1): the game's first, then its first two, by name with ; between.
+    case 'classes': return classesOf(def).slice(0, second ? 2 : 1).map((k) => k.label).join('; ');
     default: return /price|cost|value/i.test(c.label) ? (second ? 5 : 25) : (second ? 1 : 2);
   }
 };
@@ -133,6 +135,8 @@ const head = (def: Definition, intro: string[]): string[] => {
     `# DAMAGE and DICE are dice, like ${name ? `1d8 + @${name}` : '1d8 + 2'}; a DAMAGE may name its type after them, ${firstType(def) ? `1d8 ${firstType(def)} DMG` : '2d6 FIRE DMG'}, or several, 1d8 SLASHING + 2d6 FIRE.`,
     '# A COUNT is how many it holds, 0 to 1000. A NUMBER is a number.',
     ...(picks.length ? [`# PICK ONE is one of its words: ${picks.join('; ')}.`] : []),
+    ...(types.some((t) => t.columns.some((c) => c.kind === 'classes'))
+      ? [`# CLASSES is several of this system's classes, by name, with ; between: ${classesOf(def).map((k) => k.label).join('; ') || 'none yet'}.`] : []),
     `# needs is when its features count: ${needs.join(', ')}.`,
     ...(hasInstalls(def) ? ['# cost is what installing it costs, for an item that needs an install: fractions are fine, 0.25.'] : []),
     ...(ownTypes(def) ? ['# price is what it costs in the shops, a number (a type with a PRICE column of its own has it there). in shops is yes or no:',
@@ -182,6 +186,10 @@ export const exampleItemsFile = (def: Definition): string => {
   return lines.join('\n');
 };
 
+/** A value as its cell says it: CLASSES (9d3b1) by name, ; between, in the game's order; the rest as kept. */
+const cellOf = (def: Definition, c: ItemColumn, value: unknown): unknown => (c.kind === 'classes' && Array.isArray(value)
+  ? classesOf(def).filter((k) => value.includes(k.id)).map((k) => k.label).join('; ') : value ?? '');
+
 /** The words an item's feature has beyond what a file carries, for its # note. */
 const ALSO: Record<string, string> = { modifier: 'modifiers', resistance: 'resistances', roll: 'rolls it gives', change: 'roll changes' };
 
@@ -197,7 +205,7 @@ export const itemsListFile = (def: Definition): string => {
     lines.push('', `[${sectionOf(types, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...tail(def)].join(', '));
     for (const i of mine) {
       const values = itemValues(def, i);
-      lines.push(row(i.label, ...t.columns.map((c) => values[c.id] ?? ''), ...shopCells(def, t, i), needsWord(def, i.needs),
+      lines.push(row(i.label, ...t.columns.map((c) => cellOf(def, c, values[c.id])), ...shopCells(def, t, i), needsWord(def, i.needs),
         ...(hasInstalls(def) ? [typeof i.cost === 'number' ? i.cost : ''] : []), i.description ?? ''));
     }
   }

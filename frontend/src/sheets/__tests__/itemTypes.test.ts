@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import {
   GEAR, PRESETS, LIMITS, itemTypes, ownTypes, typeOf, itemValues, withNewType, withType, withoutType, withNewColumn, withColumn,
-  withoutColumn, withItemType, withItemValue, wordsFrom, withoutRefillBy, withoutReloadFrom, withDefaultType, BANDS, bandOf, type ItemType,
+  withoutColumn, withItemType, withItemValue, wordsFrom, withoutRefillBy, withoutReloadFrom, withDefaultType, BANDS, bandOf, KINDS, classesOf, type ItemType,
 } from '../itemTypes';
 import { withoutItem } from '../items';
 import { withNewRest, withoutRest } from '../rests';
@@ -269,5 +269,76 @@ describe('a type\'s band on the sheet (G1)', () => {
     def = withType(def, 'weapons', { on_sheet: 'pack' });
     expect(typesIn(def)![1]).not.toHaveProperty('on_sheet');
     sound(def);
+  });
+});
+
+describe('a type of spells (9d3b1; approved mockup spells-at-the-table)', () => {
+  const CLASSED = {
+    ...BASE,
+    choices: [
+      { id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'wizard', label: 'Wizard' }, { id: 'warlock', label: 'Warlock' }] },
+      { id: 'feats', one: 'Feat', many: 'Feats', options: [{ id: 'tough', label: 'Tough' }] },
+    ],
+    items: { ...(BASE.items as object), slots: [{ id: 'prepared', label: 'PREPARED', count: 3 }] },
+  } as unknown as Definition;
+
+  it('the game\'s classes, as the server reads them', () => {
+    expect(classesOf(CLASSED)).toEqual([{ id: 'wizard', label: 'Wizard' }, { id: 'warlock', label: 'Warlock' }]);
+    // Each once, by id where the name is blank; a list without levels holds none.
+    const odd = { choices: [...(CLASSED.choices as object[]), { id: 'more', levelled: true, options: [{ id: 'wizard', label: 'Again' }, { id: 'monk', label: ' ' }, 'x'] }] } as unknown as Definition;
+    expect(classesOf(odd)).toEqual([{ id: 'wizard', label: 'Wizard' }, { id: 'warlock', label: 'Warlock' }, { id: 'monk', label: 'monk' }]);
+    expect(classesOf(odd)).toEqual(server.classesOf(odd));
+    expect(classesOf(BASE)).toEqual([]);
+  });
+
+  it('CLASSES is a kind, as the server\'s are', () => {
+    expect(KINDS.map((k) => k.id)).toEqual(server.KINDS);
+    const kept = itemTypes({ items: { types: [{ id: 't', label: 'T', columns: [{ id: 'c', label: 'C', kind: 'classes' }] }] } } as unknown as Definition);
+    expect(kept[0].columns).toEqual([{ id: 'c', label: 'C', kind: 'classes' }]);
+  });
+
+  it('the SPELL preset: LEVEL, COST, CLASSES, RANGE, DAMAGE, cast from the pools, sound', () => {
+    const made = withNewType(CLASSED, 'spell')!;
+    const spells = typesIn(made.definition)!.find((t) => t.id === 'spells')!;
+    expect(spells.columns.map((c) => `${c.id}:${c.kind}`)).toEqual(['level:number', 'cost:number', 'classes:classes', 'range:text', 'damage:damage']);
+    expect(spells.cast).toBe('pools');
+    expect(spells).not.toHaveProperty('prepared');
+    sound(made.definition);
+    // A game without classes gets no CLASSES column, which the server would refuse.
+    const bare = typesIn(withNewType(BASE, 'spell')!.definition)!.find((t) => t.id === 'spells')!;
+    expect(bare.columns.map((c) => c.id)).toEqual(['level', 'cost', 'range', 'damage']);
+    sound(withNewType(BASE, 'spell')!.definition);
+    expect(PRESETS.find((p) => p.id === 'spell')!.type.columns.some((c) => c.kind === 'classes')).toBe(true);
+  });
+
+  it('CAST FROM and PREPARED IN: off stores neither; a slot, or none', () => {
+    let def = withNewType(CLASSED, 'spell')!.definition;
+    const spells = () => typesIn(def)!.find((t) => t.id === 'spells')!;
+    def = withType(def, 'spells', { prepared: 'prepared' });
+    expect(spells().prepared).toBe('prepared');
+    sound(def);
+    def = withType(def, 'spells', { prepared: null });
+    expect(spells()).not.toHaveProperty('prepared');
+    def = withType(def, 'spells', { prepared: '' });
+    expect(spells()).not.toHaveProperty('prepared');
+    def = withType(withType(def, 'spells', { prepared: 'prepared' }), 'spells', { cast: null });
+    expect(spells()).not.toHaveProperty('cast');
+    expect(spells()).not.toHaveProperty('prepared');
+    sound(def);
+    def = withType(def, 'spells', { cast: 'pools' });
+    expect(spells().cast).toBe('pools');
+    // The name changed, the settings kept.
+    def = withType(withType(def, 'spells', { prepared: 'prepared' }), 'spells', { label: 'MAGIC' });
+    expect(spells()).toMatchObject({ label: 'MAGIC', cast: 'pools', prepared: 'prepared' });
+  });
+
+  it('an item\'s CLASSES: ids kept; none takes it away; sound', () => {
+    let def = withNewType(CLASSED, 'spell')!.definition;
+    def = withItemType(def, 'sword', 'spells');
+    def = withItemValue(def, 'sword', 'classes', ['wizard', 'warlock']);
+    expect(itemValues(def, listIn(def)[0]).classes).toEqual(['wizard', 'warlock']);
+    sound(def);
+    def = withItemValue(def, 'sword', 'classes', []);
+    expect(itemValues(def, listIn(def)[0])).not.toHaveProperty('classes');
   });
 });

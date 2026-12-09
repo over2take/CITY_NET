@@ -3,8 +3,9 @@ import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   itemTypes, ownTypes, typeOf, itemValues, withNewType, withType, withoutType, withDefaultType, withNewColumn, withColumn, withoutColumn,
   withItemType, withItemValue, wordsFrom, KINDS, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
-  priceColumnOf, itemPriceOf, inShopsOf, priceNeeded, withItemPrice, withInShops, MOST_PRICE, BANDS, bandOf, PRESET_NEW_SHOP,
+  priceColumnOf, itemPriceOf, inShopsOf, priceNeeded, withItemPrice, withInShops, MOST_PRICE, BANDS, bandOf, PRESET_NEW_SHOP, classesOf,
 } from '../sheets/itemTypes';
+import { itemSlots } from '../sheets/items';
 import { shopChoices, soldAtOf, withSoldAtToggled, withNewShop, soldAtWords, ownShopsOf, SHOPS_MOST } from '../sheets/gameShops';
 import { BUILDING_NAME_LIMIT } from '../sheets/wordsFeatures';
 import { ToggleSwitch } from './ToggleSwitch';
@@ -56,8 +57,14 @@ function WordsBox({ words, label, onWords }: { words: string[]; label: string; o
   );
 }
 
-/** What a column's kind has besides: a NUMBER's unit, a COUNT's button, rest and reloads, PICK ONE's words. */
+/** What a column's kind has besides: a NUMBER's unit, a COUNT's button, rest and reloads, PICK ONE's words; CLASSES says whose. */
 function ColumnAnd({ definition, edit, type, c }: Props & { type: ItemType; c: ItemColumn }) {
+  if (c.kind === 'classes') {
+    const classes = classesOf(definition);
+    return classes.length
+      ? <span style={{ ...why, fontSize: 11 }}>FROM {classes.map((k) => k.label.toUpperCase()).join(', ')}</span>
+      : <span role="alert" style={{ ...why, fontSize: 11, color: 'var(--warning)', opacity: 1 }}>No classes yet: a list with levels on CHOICES</span>;
+  }
   const name = columnName(c);
   const set = (patch: Parameters<typeof withColumn>[3]) => edit(withColumn(definition, type.id, c.id, patch));
   if (c.kind === 'number') {
@@ -263,6 +270,26 @@ export function ItemTypesSection({ definition, edit, place = 'items' }: Props & 
             </span>
             <span style={{ ...why, fontSize: 11 }}>{BANDS.find((b) => b.id === bandOf(type))!.why}</span>
           </span>
+          {/* A type of spells (9d3b1; approved mockup spells-at-the-table, answer 1A). */}
+          <FieldName beside hint={HINTS['items.cast']} style={small}>CAST FROM</FieldName>
+          <span style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
+            <ToggleSwitch label="THE CASTING POOLS" on={type.cast === 'pools'} onChange={(on) => edit(withType(definition, type.id, { cast: on ? 'pools' : null }))} />
+            <span style={{ ...why, fontSize: 11 }}>{type.cast === 'pools'
+              ? 'A type of spells: each line\'s button is CAST, paid from a casting pool by its LEVEL, or its COST in points.'
+              : 'Off: its lines are things, not spells.'}</span>
+          </span>
+          {type.cast === 'pools' && <>
+            <FieldName beside htmlFor={`type-${type.id}-prepared`} hint={HINTS['items.prepared']} style={small}>PREPARED IN</FieldName>
+            <span style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
+              <select id={`type-${type.id}-prepared`} value={type.prepared ?? ''} style={input} onChange={(e) => edit(withType(definition, type.id, { prepared: e.target.value }))}>
+                <option value="">NOT PREPARED: ALWAYS READY</option>
+                {itemSlots(definition).map((s) => <option key={s.id} value={s.id}>{(s.label || s.id).toUpperCase()}</option>)}
+              </select>
+              <span style={{ ...why, fontSize: 11 }}>{type.prepared
+                ? 'Each waits in the book until PREPARED, a cantrip (LEVEL 0) never; only a class that prepares (on CHOICES) prepares them.'
+                : itemSlots(definition).length ? 'Every spell is ready once known.' : 'Every spell is ready once known. To prepare them, add a slot like PREPARED on SLOTS & INSTALLS.'}</span>
+            </span>
+          </>}
         </div>
         <div className="crt-scroll" style={{ overflowX: 'auto' }}>
           <table style={{ borderCollapse: 'collapse', fontSize: 12 }}>
@@ -369,6 +396,22 @@ function ValueField({ definition, edit, api, item, c, id }: Props & { api?: Retu
   if (c.kind === 'dice') return <DiceValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
   if (c.kind === 'text') {
     return <input id={id} type="text" maxLength={LIMITS.text} value={typeof value === 'string' ? value : ''} placeholder="empty: it has none" style={{ ...input, width: 220, justifySelf: 'start' }} onChange={(e) => set(e.target.value)} />;
+  }
+  if (c.kind === 'classes') {
+    // Several of the game's classes (9d3b1), ticked: in the game's order, whatever order they were ticked in.
+    const classes = classesOf(definition);
+    const held = Array.isArray(value) ? value as string[] : [];
+    return (
+      <span id={id} role="group" aria-label={`${item.label || item.id} ${columnName(c)}`} style={{ ...row, gap: '4px 12px' }}>
+        {classes.map((k) => (
+          <label key={k.id} style={{ display: 'inline-flex', gap: 5, alignItems: 'center', fontSize: 11 }}>
+            <input type="checkbox" checked={held.includes(k.id)}
+              onChange={(e) => edit(withItemValue(definition, item.id, c.id, classes.map((x) => x.id).filter((x) => (x === k.id ? e.target.checked : held.includes(x)))))} /> {k.label.toUpperCase()}
+          </label>
+        ))}
+        {!classes.length && <span style={{ ...why, fontSize: 11 }}>No classes yet: a list with levels on CHOICES.</span>}
+      </span>
+    );
   }
   if (c.kind === 'pick') {
     return (

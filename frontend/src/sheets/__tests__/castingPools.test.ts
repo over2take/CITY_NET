@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import {
-  presetPool, newPool, withShape, levelsOf, withNextLevel, withoutLevel, withRefill, withRest, refillWords, POOL_LIMITS,
+  presetPool, newPool, withShape, withPrepares, levelsOf, withNextLevel, withoutLevel, withRefill, withRest, refillWords, POOL_LIMITS,
   type CastingPool, type PresetId,
 } from '../castingPools';
 
@@ -95,5 +95,15 @@ describe('changed in the builder', () => {
     expect(refillWords({ ...slots, refill: { rests: ['dusk'], how: 'by', by: '1d4' } }, rests)).toBe('1d4 back at a DUSK.');
     expect(refillWords({ ...slots, refill: { rests: ['long_rest'], how: 'by', by: '' } }, rests)).toBe('? back at a LONG REST.');
     expect(refillWords({ name: 'S', shape: 'points', count: '1' }, rests)).toBe('No rest ticked: only the GM\'s REFILL puts it back.');
+  });
+});
+
+describe('THIS CLASS PREPARES (9d3b1)', () => {
+  it('on stores true, off nothing; kept through another shape', () => {
+    const slots = presetPool('full', '@wizard_level', ['long_rest']);
+    expect(withPrepares(slots, true).prepares).toBe(true);
+    expect(withPrepares(withPrepares(slots, true), false)).toEqual(slots);
+    expect(withShape(withPrepares(slots, true), 'points').prepares).toBe(true);
+    expect(withShape(slots, 'points')).not.toHaveProperty('prepares');
   });
 });
