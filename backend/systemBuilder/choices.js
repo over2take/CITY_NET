@@ -552,7 +552,7 @@ const checkChoices = (definition, problems) => {
     // Its own keys only: one not part of an improvement is said once, above.
     const asFeature = Object.fromEntries(Object.entries(imp).filter(([k]) => IMPROVEMENT_KEYS.has(k) && !['on', 'at', 'was'].includes(k)));
     checkFeature(asFeature, where, false, null);
-    if (imp.increase === undefined && imp.choice === undefined) problems.push({ where, message: 'Gives points, a pick, or points or a pick' });
+    if (imp.increase === undefined && imp.choice === undefined && imp.learns === undefined) problems.push({ where, message: 'Gives points, a pick, or points or a pick, or spells to learn' });
     if (imp.increase !== undefined && imp.choice !== undefined) problems.push({ where, message: 'Points or a pick: a pick in place of the points is its OR INSTEAD' });
     // A pick from a list like feats or talents, through features: a class's list has levels of its own.
     const picked = choicesOf(definition).find((c) => c.id === imp.choice);

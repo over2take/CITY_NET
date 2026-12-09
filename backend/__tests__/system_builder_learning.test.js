@@ -267,3 +267,29 @@ describe('the ways in', () => {
     expect(heard.find((e) => e.event === 'choicesRefused').data.error).toBe('Fireball is a level 3 spell: Grimoire teaches levels 1 to 2');
   });
 });
+
+describe('LEARNS SPELLS on an improvement (the approved 12A: on a feature or an improvement)', () => {
+  const { withImprovements } = require_('../systemBuilder/improvements');
+  const PAGES = { id: 'pages', label: 'New Pages', learns: { count: 2, least: 1, most: 'ceil(@mage_level / 2)' } };
+  const LORE = { id: 'lore', label: 'Lore', learns: { count: 1, most: 0 }, on: 'all', at: [2] };
+  const GROWING = { ...ARCANE, levels: { improvements: [PAGES, LORE] },
+    choices: [{ ...ARCANE.choices[0], options: [{ ...ARCANE.choices[0].options[0], improvements: { pages: [2, 3] } }, ARCANE.choices[0].options[1]] }, ARCANE.choices[1]] };
+
+  it('checked as a feature\'s, and enough on its own: it gives spells to learn', () => {
+    expect(said(GROWING)).toEqual([]);
+    expect(said({ ...GROWING, levels: { improvements: [{ ...PAGES, learns: { count: 0 } }, LORE] } })).toContain('levels, improvement pages, learns, count: A number from 1 to 20');
+    expect(said({ ...GROWING, levels: { improvements: [{ id: 'pages', label: 'New Pages' }, LORE] } })).toContain('levels, improvement pages: Gives points, a pick, or points or a pick, or spells to learn');
+  });
+
+  it('each copy teaches its own count: ON EACH CLASS from the class\'s list, ONE FOR ALL any spell', () => {
+    const running = withImprovements(GROWING);
+    const at3 = learningsOf(running, MAGE(3));
+    expect(at3.map((l) => [l.feature.id, l.count, l.classes])).toEqual([
+      ['cantrips', 2, ['mage']], ['grimoire', 2, ['mage']], ['pages@mage@2', 2, ['mage']], ['pages@mage@3', 2, ['mage']], ['lore@2', 1, []],
+    ]);
+    expect(learningsOf(running, MAGE(2)).map((l) => l.feature.id)).not.toContain('pages@mage@3');
+    const one = learnAction(running, MAGE(3), { kind: 'learn', feature: 'pages@mage@2', item: 'blink' });
+    expect(one.data[LEARNED_KEY]).toEqual({ 'pages@mage@2': ['blink'] });
+    expect(learnAction(running, MAGE(3), { kind: 'learn', feature: 'lore@2', item: 'spark' }).ok).toBe(true);
+  });
+});

@@ -28,7 +28,8 @@
 // the sheet) works for it unchanged.
 
 const LIMITS = { improvements: 30, level: 30, label: 40 };
-const KEYS = new Set(['id', 'label', 'text', 'increase', 'choice', 'choice_count', 'on', 'at', 'was']);
+// `learns` (9d4a): LEARNS SPELLS, as a feature's (learns.js), on each copy: 2 more spells at each Mage level.
+const KEYS = new Set(['id', 'label', 'text', 'increase', 'choice', 'choice_count', 'learns', 'on', 'at', 'was']);
 const ONS = ['class', 'all'];
 const EVERY_KEYS = new Set(['every', 'from']);
 /** The list ONE FOR ALL improvements are held on as the game runs: no list the builder makes starts with _. */
@@ -81,6 +82,7 @@ const featureAt = (imp, id, level) => ({
   ...(isPlainObject(imp.increase) ? { increase: imp.increase } : {}),
   ...(typeof imp.choice === 'string' ? { choice: imp.choice } : {}),
   ...(imp.choice_count !== undefined ? { choice_count: imp.choice_count } : {}),
+  ...(isPlainObject(imp.learns) ? { learns: imp.learns } : {}),
 });
 
 /**
