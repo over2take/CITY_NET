@@ -8,6 +8,8 @@
 //                                        //   a feature of (an option of a list with levels), or any spell where it is no class's
 //     least: 1,                          // the lowest spell level offered, 0 (a cantrip) to 20; unsaid, 0
 //     most: 'ceil(@mage_level / 2)',     // the highest, a whole number or a formula read on the character; unsaid, any
+//     change: 'any',                     // at LEVEL UP, how many it taught may be traded for others it offers (9d4b2):
+//                                        //   'any' (unsaid: the GM judges), 'none', or up to a whole number
 //   }
 //
 // The user, 2026-12-09: pieces in the order that lets a real character be tried: this server rule (with Testfall's Mage set
@@ -16,7 +18,9 @@
 // A leaf: what the check and the sheet read, with nothing of choices.js loaded (it loads this).
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-const LEARNS_KEYS = new Set(['count', 'classes', 'least', 'most']);
+const LEARNS_KEYS = new Set(['count', 'classes', 'least', 'most', 'change']);
+/** CHANGE AT LEVEL UP's words (9d4b2; the user, 2026-12-09: different for every class, the GM judging under ANY). */
+const CHANGES = ['any', 'none'];
 const LIMITS = { count: 20, level: 20, classes: 50 };
 
 /**
@@ -43,9 +47,15 @@ const checkLearns = (learns, where, { formula, classIds, spells, problems }) => 
     } else if (typeof learns.most === 'string') formula(learns.most, `${where}, most`);
     else problems.push({ where: `${where}, most`, message: `A spell level from 0 to ${LIMITS.level}, or a formula` });
   }
+  if (learns.change !== undefined && !CHANGES.includes(learns.change) && !(Number.isInteger(learns.change) && learns.change >= 1 && learns.change <= LIMITS.count)) {
+    problems.push({ where: `${where}, change`, message: `any, none, or up to a number from 1 to ${LIMITS.count}` });
+  }
 };
 
-/** A feature's LEARNS SPELLS as it reads, or null without one: { count, classes (none said: []), least, most (null: any) }. */
+/**
+ * A feature's LEARNS SPELLS as it reads, or null without one: { count, classes (none said: []), least, most (null: any), change
+ * ('any' unsaid, 'none', or a number) }.
+ */
 const learnsOf = (feature) => {
   const l = isPlainObject(feature) ? feature.learns : null;
   if (!isPlainObject(l) || !Number.isInteger(l.count) || l.count < 1) return null;
@@ -54,7 +64,8 @@ const learnsOf = (feature) => {
     classes: Array.isArray(l.classes) ? l.classes.filter((c) => typeof c === 'string') : [],
     least: Number.isInteger(l.least) && l.least >= 0 ? l.least : 0,
     most: Number.isInteger(l.most) || (typeof l.most === 'string' && l.most.trim()) ? l.most : null,
+    change: l.change === 'none' ? 'none' : Number.isInteger(l.change) && l.change >= 1 ? Math.min(l.change, LIMITS.count) : 'any',
   };
 };
 
-module.exports = { LEARNS_KEYS, LIMITS, checkLearns, learnsOf };
+module.exports = { LEARNS_KEYS, LIMITS, CHANGES, checkLearns, learnsOf };
