@@ -37,6 +37,8 @@
 // filled by RELOAD from a carried line (systemBuilder/gearCounts.js); answered by ack alone, which lists the lines to ask
 // between or says why not, said on the line that asked.
 //
+// `castFromPool` with { item, feature, level } (9d3a3, systemBuilder/casting.js): a spell cast, its pool paid, a line in the log
+// ("Wren cast MAGIC MISSILE · SPELL SLOTS at 1st level"); its damage is rolled after as any gear line's is.
 // `recoverySpend` with { pool, count } (R2a) spends recovery dice with a roll (sheets/recover.js).
 // In a system leaving spending to the GM, a player spends or ticks them off only while the GM has
 // spending open (recovery.js maySpend); the GM always may.
@@ -49,6 +51,7 @@ const { maySpend, restingOf, OPEN_SETTING } = require('../systemBuilder/recovery
 const { creationAction, statRollLine } = require('../systemBuilder/creation');
 const { levelAction, healthRollLine } = require('../systemBuilder/levelUp');
 const { itemAction } = require('../systemBuilder/items');
+const { castAction, castLine } = require('../systemBuilder/casting');
 const { spendAction } = require('../systemBuilder/spendXp');
 const { improveAction } = require('../systemBuilder/improveByUse');
 const { valueOn } = require('../systemBuilder/choices');
@@ -241,6 +244,36 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
         });
       });
     }, 'This game has no items');
+  });
+
+  // CAST (9d3a3): the pool paid on the sheet as it is now, then a line in the log with no dice, as a dying line has.
+  socket.on('castFromPool', (payload) => {
+    if (!payload || typeof payload !== 'object') return;
+    withCaller(payload, 'choicesRefused', ({ gm, username, system, definition, refuse }) => {
+      let error = null;
+      let cast = null;
+      mutateSheetForUser(db, { username, system }, (data) => {
+        const done = castAction(definition, data, payload, { gm });
+        if (!done.ok) { error = done.error; return undefined; }
+        cast = done;
+        sheetTemplates.applyDerived(system, done.data);
+        return done.data;
+      }, (err2, stored) => {
+        if (error) return refuse(error);
+        if (err2) return refuse('That character has no sheet yet');
+        if (!cast) return undefined;
+        io.emit('sheetUpdated', { username, system });
+        const who = (stored && typeof stored.name === 'string' && stored.name.trim()) || identity.displayName(username);
+        const line = castLine(who, cast);
+        return db.get(`SELECT color FROM locations WHERE shape = 'rhombus' AND owner = ? ORDER BY id LIMIT 1`, [username], (e, token) => {
+          const color = (token && typeof token.color === 'string' && token.color) || LOG_COLOR;
+          db.run('INSERT INTO dice_rolls (username, total, results, color, historyString) VALUES (?, ?, ?, ?, ?)', [username, 0, '{}', color, line], (err3) => {
+            if (err3) console.error('[choices] cast not logged:', err3.message);
+            io.emit('diceRollBroadcast', withThrow({ userName: who, account: username, results: {}, modifiers: [], color, total: 0, historyString: line, quiet: true }));
+          });
+        });
+      });
+    }, 'This game has no spells');
   });
 
   // A gear line's COUNT (8a4a): FIRE (or the button its column names) spends one, RELOAD fills it from a carried line. With
