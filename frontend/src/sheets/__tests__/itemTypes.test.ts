@@ -342,3 +342,13 @@ describe('a type of spells (9d3b1; approved mockup spells-at-the-table)', () => 
     expect(itemValues(def, listIn(def)[0])).not.toHaveProperty('classes');
   });
 });
+
+describe('the type an item naming none is (9d3c)', () => {
+  it('the first that isn\'t a type of spells, as the server\'s; every type spells, the first', () => {
+    const spells = { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [] };
+    const gear = { id: 'gear', label: 'GEAR', one: 'Gear', columns: [] };
+    expect(typeOf({ items: { types: [spells, gear] } } as never, undefined).id).toBe('gear');
+    expect(typeOf({ items: { types: [spells, gear] } } as never, 'spells').id).toBe('spells');
+    expect(typeOf({ items: { types: [spells] } } as never, undefined).id).toBe('spells');
+  });
+});

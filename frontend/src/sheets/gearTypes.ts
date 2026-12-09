@@ -19,7 +19,12 @@ export interface TypeShown {
   sold_at?: string[];
   /** Its band on the GEAR tab (G1), as the server works it out: PACK where unsaid. */
   on_sheet?: 'equipped' | 'usable' | 'pack';
+  /** A type of spells (9d3a): cast from the casting pools. Its lines have the SPELLS band (9d3c). */
+  cast?: 'pools';
 }
+
+/** The type of a line that names none (9d3c), as the server's: the first that isn't a type of spells, or the first. */
+export const defaultType = <T extends { cast?: string }>(types: T[]): T => types.find((t) => t.cast !== 'pools') ?? types[0];
 export type Value = string | number;
 
 type Obj = Record<string, unknown>;
@@ -64,10 +69,10 @@ export const lineColumns = (shown: ItemsShown | null | undefined, line: Inventor
   const types = typesOf(shown);
   if (!types.length) return null;
   const item = itemOfLine(shown, line);
-  const type = types.find((t) => t.id === line.type) ?? (item ? types.find((t) => t.id === item.type) : undefined) ?? types[0];
+  const type = types.find((t) => t.id === line.type) ?? (item ? types.find((t) => t.id === item.type) : undefined) ?? defaultType(types);
   const own = isObject(line.values) ? line.values : {};
   // An item's values count only on a line of its own type: made a WEAPON, the Pistol Rounds keep none.
-  const ofItem = !!item && (types.find((t) => t.id === item.type) ?? types[0]).id === type.id;
+  const ofItem = !!item && (types.find((t) => t.id === item.type) ?? defaultType(types)).id === type.id;
   const given = ofItem && isObject(item.values) ? item.values : {};
   return {
     type, ...(item ? { item } : {}),
@@ -101,9 +106,10 @@ export const gearTables = (shown: ItemsShown | null | undefined, lines: Inventor
  * (`on`, by its place) is on you, so EQUIPPED whatever its type's band (the user, 2026-11-22: "my Cutlass is worn, should it
  * be in EQUIPPED?"); in the stash it is still the STASH's.
  */
-export type GearBand = 'equipped' | 'usable' | 'pack' | 'stash';
+export type GearBand = 'spells' | 'equipped' | 'usable' | 'pack' | 'stash';
 export const GEAR_BANDS: { id: GearBand; label: string }[] = [
-  { id: 'equipped', label: 'EQUIPPED' }, { id: 'usable', label: 'USABLE' }, { id: 'pack', label: 'PACK' }, { id: 'stash', label: 'STASH' },
+  // 9d3c: a game's spells in a band of their own, first, under CASTING (the approved mockup), never EQUIPPED for being prepared.
+  { id: 'spells', label: 'SPELLS' }, { id: 'equipped', label: 'EQUIPPED' }, { id: 'usable', label: 'USABLE' }, { id: 'pack', label: 'PACK' }, { id: 'stash', label: 'STASH' },
 ];
 export interface BandShown { band: GearBand; label: string; count: number; groups: { type: TypeShown; rows: TableRow[] }[]; loose: { type: TypeShown; row: TableRow }[] }
 export const gearBands = (shown: ItemsShown | null | undefined, lines: InventoryItem[], on: (index: number) => boolean = () => false): BandShown[] => {
@@ -112,8 +118,10 @@ export const gearBands = (shown: ItemsShown | null | undefined, lines: Inventory
   const inHand = (r: TableRow) => (r.line.carry === 'readied' ? 0 : 1);
   const inOrder = (rows: TableRow[]) => rows.map((r, n) => ({ r, n })).sort((a, b) => inHand(a.r) - inHand(b.r) || a.n - b.n).map(({ r }) => r);
   for (const { type, rows } of gearTables(shown, lines)) {
-    const home: GearBand = type.on_sheet === 'equipped' || type.on_sheet === 'usable' ? type.on_sheet : 'pack';
     const here = rows.filter((r) => r.line.carry !== 'stash');
+    for (const row of rows.filter((r) => r.line.carry === 'stash')) at('stash').loose.push({ type, row });
+    if (type.cast === 'pools') { if (here.length) at('spells').groups.push({ type, rows: inOrder(here) }); continue; }
+    const home: GearBand = type.on_sheet === 'equipped' || type.on_sheet === 'usable' ? type.on_sheet : 'pack';
     // Its type's band, and EQUIPPED for what is on you: a group each, in the system's order of types.
     const worn = here.filter((r) => on(r.index));
     const rest = here.filter((r) => !on(r.index));
@@ -122,10 +130,10 @@ export const gearBands = (shown: ItemsShown | null | undefined, lines: Inventory
       if (worn.length) at('equipped').groups.push({ type, rows: inOrder(worn) });
       if (rest.length) at(home).groups.push({ type, rows: inOrder(rest) });
     }
-    for (const row of rows.filter((r) => r.line.carry === 'stash')) at('stash').loose.push({ type, row });
   }
   for (const b of bands) b.count = b.groups.reduce((n, g) => n + g.rows.length, 0) + b.loose.length;
-  return bands;
+  // SPELLS only in a game with a type of spells.
+  return typesOf(shown).some((t) => t.cast === 'pools') ? bands : bands.filter((b) => b.band !== 'spells');
 };
 
 /**

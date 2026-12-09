@@ -42,6 +42,8 @@ export interface PlayerSheetActions {
   onChoices: NonNullable<SheetRendererProps['onChoices']>;
   onLevel: NonNullable<SheetRendererProps['onLevel']>;
   onItem: NonNullable<SheetRendererProps['onItem']>;
+  /** CAST (9d3c): a spell cast, its pool paid, answered by the server; no answer in 5 s is none. */
+  onCast: NonNullable<SheetRendererProps['onCast']>;
   onSpend: NonNullable<SheetRendererProps['onSpend']>;
   onImprove: NonNullable<SheetRendererProps['onImprove']>;
   onRecoverySpend: NonNullable<SheetRendererProps['onRecoverySpend']>;
@@ -230,6 +232,11 @@ export function usePlayerSheet(
     onChoices: (action) => socket?.emit('choicesAction', action),
     onLevel: (action) => socket?.emit('levelAction', action),
     onItem: (action) => socket?.emit('itemAction', action),
+    onCast: (action) => new Promise((resolve) => {
+      if (!socket) { resolve(null); return; }
+      const timer = setTimeout(() => resolve(null), 5000);
+      socket.emit('castFromPool', action, (answer: import('../sheets/casting').CastAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
+    }),
     onSpend: (action) => socket?.emit('spendAction', action),
     onImprove: (action) => socket?.emit('improveAction', action),
     onRecoverySpend: (pool, count) => socket?.emit('recoverySpend', { pool, count }),

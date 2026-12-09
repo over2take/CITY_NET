@@ -9,7 +9,9 @@ import { createRequire } from 'module';
 
 const require_ = createRequire(import.meta.url);
 const { checkDefinition } = require_('../systemBuilder/definition');
-const { typesOf, valueProblem, classesOf, itemValues } = require_('../systemBuilder/itemTypes');
+const { typesOf, valueProblem, classesOf, itemValues, typeNamed, defaultType, lineColumns } = require_('../systemBuilder/itemTypes');
+const { spellOf } = require_('../systemBuilder/items');
+const { itemsFromLines } = require_('../systemBuilder/itemsFromCatalogue');
 const { itemsRenderedOf } = require_('../systemBuilder/choices');
 const { readItemsFile } = require_('../systemBuilder/itemsImport');
 const { buildFile, readFile } = require_('../systemBuilder/citysys');
@@ -192,5 +194,28 @@ describe('CLASSES read back (9d3b2)', () => {
     expect(other.changed.items[0].parts).toEqual([{ part: 'classes', from: 'wizard; sorcerer', to: 'wizard; warlock' }]);
     const fewer = read('[spells]', 'name, classes', 'Fire Bolt, Wizard');
     expect(fewer.changed.items[0].parts).toEqual([{ part: 'classes', from: 'wizard; sorcerer', to: 'wizard' }]);
+  });
+});
+
+describe('a type of spells listed first (9d3c: Testfall\'s Knife was a spell)', () => {
+  const GEAR = { id: 'gear', label: 'GEAR', one: 'Gear', columns: [{ id: 'weight', label: 'WEIGHT', kind: 'number' }] };
+  const FIRST = { ...ARCANE, items: { ...ARCANE.items, types: [SPELLS, GEAR], list: [...ARCANE.items.list, { id: 'knife', label: 'Knife' }] } };
+
+  it('an item or a line naming no type is of the first that isn\'t spells, and no spell', () => {
+    expect(defaultType(typesOf(FIRST)).id).toBe('gear');
+    expect(typeNamed(FIRST, undefined).id).toBe('gear');
+    expect(typeNamed(FIRST, 'spells').id).toBe('spells');
+    expect(spellOf(FIRST, FIRST.items.list.find((i) => i.id === 'knife'))).toBeNull();
+    expect(lineColumns(FIRST, { name: 'Rope', values: { weight: 2 } }, FIRST.items.list).type).toBe('gear');
+    expect(lineColumns(FIRST, { name: 'Knife' }, FIRST.items.list).type).toBe('gear');
+  });
+
+  it('every type spells: the first, as before', () => {
+    expect(defaultType(typesOf(ARCANE)).id).toBe('spells');
+  });
+
+  it('a shop\'s catalogue lines with no type become the default type\'s items', () => {
+    const { items } = itemsFromLines(FIRST, { general: [{ name: 'Lantern' }] });
+    expect(items.map((i) => [i.label, i.type])).toEqual([['Lantern', 'gear']]);
   });
 });

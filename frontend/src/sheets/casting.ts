@@ -1,0 +1,130 @@
+// Spells at the table, on the sheet (9d3c; approved mockup docs/mockups/spells-at-the-table.html, 2026-12-09). The casting
+// pools come worked out on the sheet (backend choices.js poolsOf, under _worked.pools): each pool's slots or points, what
+// is spent, and its refill. This reads them for the CASTING band, and works out which pools can pay for a spell, for the
+// PAY WITH buttons CAST opens. The server checks it all again (casting.js castAction): this only offers what it would take.
+
+import { WORKED_KEY } from './choicesShown';
+import type { ItemShown, ItemsShown } from './gearItems';
+import { lineColumns } from './gearTypes';
+import type { InventoryItem } from './inventory';
+
+/** One level of a pool BY SPELL LEVEL, as worked out on the character. */
+export interface PoolLevel { level: number; max: number; spent: number }
+/** A pool's refill: which rests bring it back, and how much. */
+export interface PoolRefill { rests: string[]; how: 'all' | 'half' | 'by'; by?: string }
+/** One casting pool as the server worked it out (backend castingPools.js poolWorked). */
+export interface PoolWorked {
+  feature: string; name: string; shape: 'level' | 'one' | 'points'; refill: PoolRefill;
+  levels?: PoolLevel[]; max?: number; spent?: number; at?: number;
+}
+/** What CAST asks the server (the castFromPool socket): the spell, and the pool and level paying (none for a cantrip). */
+export interface CastAction { item: string; feature?: string; level?: number }
+/** The server's answer to a CAST: done, or why not. */
+export type CastAnswer = { ok: true } | { ok: false; error: string };
+
+type Obj = Record<string, unknown>;
+const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
+const count = (v: unknown): number => (Number.isInteger(v) && (v as number) >= 0 ? v as number : 0);
+const SHAPES = ['level', 'one', 'points'];
+
+/** The pools the last save worked out, those well formed enough to draw. */
+export const poolsWorkedOn = (data: Obj | null | undefined): PoolWorked[] => {
+  const w = isObject(data) && isObject(data[WORKED_KEY]) ? data[WORKED_KEY] as Obj : {};
+  if (!Array.isArray(w.pools)) return [];
+  return (w.pools as unknown[]).flatMap((p): PoolWorked[] => {
+    if (!isObject(p) || typeof p.feature !== 'string' || typeof p.name !== 'string' || !SHAPES.includes(p.shape as string)) return [];
+    const r = isObject(p.refill) ? p.refill : {};
+    const refill: PoolRefill = {
+      rests: Array.isArray(r.rests) ? r.rests.filter((x): x is string => typeof x === 'string') : [],
+      how: r.how === 'half' || r.how === 'by' ? r.how : 'all',
+      ...(r.how === 'by' && typeof r.by === 'string' ? { by: r.by } : {}),
+    };
+    const base = { feature: p.feature, name: p.name, shape: p.shape as PoolWorked['shape'], refill };
+    if (p.shape === 'level') {
+      const levels = Array.isArray(p.levels) ? (p.levels as unknown[]).filter(isObject).map((l) => ({ level: count(l.level), max: count(l.max), spent: count(l.spent) })) : [];
+      return [{ ...base, levels }];
+    }
+    return [{ ...base, max: count(p.max), spent: count(p.spent), ...(p.shape === 'one' ? { at: Math.max(1, count(p.at)) } : {}) }];
+  });
+};
+
+/** A spell level as the sheet says it: CANTRIP, 1ST, 2ND, 3RD, 4TH, 11TH, 21ST. */
+export const levelWord = (n: number): string => {
+  if (n === 0) return 'CANTRIP';
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  return `${n}${teen ? 'TH' : ['TH', 'ST', 'ND', 'RD'][n % 10] || 'TH'}`;
+};
+
+/** Pips for what is left of a count: ●●○ is 2 of 3 left. */
+export const pips = (left: number, max: number): string => '●'.repeat(Math.max(0, left)) + '○'.repeat(Math.max(0, max - left));
+
+/** The most a pool of points shows as pips: past it, numbers. */
+export const MOST_PIPS = 12;
+
+/** One part of a pool's line on the CASTING band: a level's slots, or the pool's own. */
+export interface PoolPart { label: string; left: number; max: number; pips: boolean }
+/** A pool's line on the CASTING band: its name, its parts, and when it comes back. */
+export interface PoolLine { feature: string; name: string; parts: PoolPart[]; refill: string }
+
+/** When a pool comes back, by its rests' names: LONG REST, HALF ON A SHORT OR LONG REST. Nothing where no rest refills it. */
+export const refillWords = (refill: PoolRefill, rests: { id: string; name: string }[]): string => {
+  const names = refill.rests.map((id) => rests.find((r) => r.id === id)?.name.trim().toUpperCase()).filter((n): n is string => !!n);
+  if (!names.length) return '';
+  const when = names.join(' OR ');
+  if (refill.how === 'half') return `HALF ON ${when}`;
+  if (refill.how === 'by') return `${(refill.by ?? 'SOME').toUpperCase()} ON ${when}`;
+  return when;
+};
+
+/** The CASTING band's lines (the mockup's): SPELL SLOTS 1ST ●●●○ 2ND ●●○, PACT MAGIC ●○ at 1ST, MANA 7 OF 10. */
+export const poolLines = (pools: PoolWorked[], rests: { id: string; name: string }[] = []): PoolLine[] => pools.map((p) => {
+  const parts: PoolPart[] = p.shape === 'level'
+    ? (p.levels ?? []).map((l) => ({ label: levelWord(l.level), left: l.max - l.spent, max: l.max, pips: true }))
+    : [{ label: p.shape === 'one' ? `AT ${levelWord(p.at ?? 1)}` : '', left: (p.max ?? 0) - (p.spent ?? 0), max: p.max ?? 0, pips: p.shape === 'one' || (p.max ?? 0) <= MOST_PIPS }];
+  return { feature: p.feature, name: p.name.toUpperCase(), parts, refill: refillWords(p.refill, rests) };
+});
+
+/** A spell's LEVEL and COST, from its item's values (the SPELL preset's columns): a level it doesn't say is 1. */
+export const spellOfItem = (item: ItemShown): { level: number; cost: number | null } => {
+  const v = item.values ?? {};
+  const level = typeof v.level === 'number' && Number.isInteger(v.level) && v.level >= 0 ? v.level : 1;
+  const cost = typeof v.cost === 'number' && Number.isFinite(v.cost) && v.cost >= 0 ? v.cost : null;
+  return { level, cost };
+};
+
+/** One way to pay for a spell, as PAY WITH offers it. */
+export interface PayWay { action: CastAction; label: string }
+
+/**
+ * The ways this character can pay for a spell (the mockup's 4A: any pool that can): a slot of its level or higher, a pool
+ * of one level at or above it, or its COST in points. A cantrip is free: `free`, and nothing to pick.
+ */
+export const waysToPay = (item: ItemShown, pools: PoolWorked[]): { free: boolean; ways: PayWay[] } => {
+  const { level, cost } = spellOfItem(item);
+  if (level === 0) return { free: true, ways: [] };
+  const ways: PayWay[] = [];
+  for (const p of pools) {
+    const name = p.name.toUpperCase();
+    if (p.shape === 'level') {
+      for (const l of p.levels ?? []) {
+        const left = l.max - l.spent;
+        if (l.level >= level && left > 0) ways.push({ action: { item: item.id, feature: p.feature, level: l.level }, label: `${name} · ${levelWord(l.level)} (${left} LEFT)` });
+      }
+    } else {
+      const left = (p.max ?? 0) - (p.spent ?? 0);
+      if (p.shape === 'one' && (p.at ?? 1) >= level && left > 0) ways.push({ action: { item: item.id, feature: p.feature }, label: `${name} · AT ${levelWord(p.at ?? 1)} (${left} LEFT)` });
+      if (p.shape === 'points' && cost !== null && cost <= left) ways.push({ action: { item: item.id, feature: p.feature }, label: `${cost} ${name} (${left} LEFT)` });
+    }
+  }
+  return { free: false, ways };
+};
+
+/** The words when nothing can pay. */
+export const NOTHING_PAYS = 'NOTHING LEFT THAT CAN PAY: REST, OR ASK THE GM';
+
+/** The column a cast spell's line rolls after it (its first DAMAGE with something in it), or none. */
+export const castDamageColumn = (shown: ItemsShown | undefined, line: InventoryItem): string | null => {
+  const columns = lineColumns(shown, line);
+  const cell = columns?.cells.find((c) => c.column.kind === 'damage' && c.value !== undefined && String(c.value).trim() !== '');
+  return cell ? cell.column.id : null;
+};

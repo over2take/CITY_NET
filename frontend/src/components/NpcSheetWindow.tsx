@@ -12,6 +12,7 @@ import { getTemplate, getMaxPairs, hiddenTabsFor, npcTemplateOf, type CharacterS
 import type { SheetFieldValue, RollPick } from '../sheets/types';
 import type { ChoicesAction } from '../sheets/choicesShown';
 import type { ItemAction } from '../sheets/gearItems';
+import type { CastAction, CastAnswer } from '../sheets/casting';
 import type { SpendAction } from '../sheets/spendShown';
 import type { ImproveAction } from '../sheets/improveShown';
 import { useChoicesRefused } from '../hooks/useChoicesRefused';
@@ -344,6 +345,11 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
             onLevel: (action: Record<string, unknown>) => socket.emit('levelAction', { ...action, username: playerUsername }),
             // WEAR and ATTUNE (7e3b): the GM's ATTUNE ANYWAY and own count, for the player named.
             onItem: (action: ItemAction) => socket.emit('itemAction', { ...action, username: playerUsername }),
+            // CAST (9d3c) for the player named: any spell of their book, as the server lets the GM.
+            onCast: (action: CastAction) => new Promise<CastAnswer | null>((resolve) => {
+              const timer = setTimeout(() => resolve(null), 5000);
+              socket.emit('castFromPool', { ...action, username: playerUsername }, (answer: CastAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
+            }),
             // SPEND XP (7f2c1): a purchase made, approved, declined or undone, for the player named.
             onSpend: (action: SpendAction) => socket.emit('spendAction', { ...action, username: playerUsername }),
             // IMPROVE BY USE (7f3b): a mark ticked or cleared for the player named.

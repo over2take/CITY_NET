@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
-import { typesOf, fits, itemOfLine, lineColumns, gearTables, valueText, withLineValue, newLineOf, countOf, cellWords, LIMITS, type ColumnShown , gearBands, landedIn, foundIn, uniqueCells, changedWords, itemWas, uniqueTitle } from '../gearTypes';
+import { typesOf, fits, itemOfLine, lineColumns, gearTables, valueText, withLineValue, newLineOf, countOf, cellWords, LIMITS, type ColumnShown , gearBands, landedIn, foundIn, defaultType, uniqueCells, changedWords, itemWas, uniqueTitle } from '../gearTypes';
 import { normaliseItem, readInventory, type InventoryItem } from '../inventory';
 import type { ItemsShown } from '../gearItems';
 
@@ -299,5 +299,38 @@ describe('UNIQUE on the sheet (G5b)', () => {
     const lines = [at('Cutlass', { values: { damage: '2d8' } }), at('Cutlass'), at('Rope', { type: 'gear', values: { weight: 1 } })];
     const found = foundIn(gearBands(SHOWN, lines), 'unique');
     expect(found.flatMap((b) => b.groups.flatMap((g) => g.rows.map((r) => r.index)))).toEqual([0]);
+  });
+});
+
+describe('spells in a band of their own (9d3c)', () => {
+  const SHOWN = {
+    slots: [], list: [{ id: 'knife', label: 'Knife', needs: 'worn', features: [] }],
+    types: [
+      { id: 'spells', label: 'SPELLS', one: 'Spell', on_sheet: 'usable', cast: 'pools', columns: [] },
+      { id: 'weapons', label: 'WEAPONS', one: 'Weapon', on_sheet: 'equipped', columns: [] },
+      { id: 'gear', label: 'GEAR', one: 'Gear', columns: [] },
+    ],
+  } as never;
+  const at = (name: string, type?: string, carry = 'stowed') => ({ name, qty: 1, enc: '', bundled: false, carry, location: '', ...(type ? { type } : {}) }) as never;
+
+  it('first, under CASTING; a prepared spell never EQUIPPED; a stashed one in the STASH', () => {
+    const bands = gearBands(SHOWN, [at('Spark', 'spells'), at('Arc Bolt', 'spells'), at('Sword', 'weapons'), at('Ward', 'spells', 'stash')], (i) => i === 1);
+    expect(bands.map((b) => [b.band, b.label, b.count])).toEqual([['spells', 'SPELLS', 2], ['equipped', 'EQUIPPED', 1], ['usable', 'USABLE', 0], ['pack', 'PACK', 0], ['stash', 'STASH', 1]]);
+    expect(bands[0].groups.map((g) => [g.type.id, g.rows.map((r) => r.line.name)])).toEqual([['spells', ['Spark', 'Arc Bolt']]]);
+    expect(bands[4].loose.map(({ type, row }) => [type.id, row.line.name])).toEqual([['spells', 'Ward']]);
+    // Every spell stashed: SPELLS says nothing here, no empty group.
+    expect(gearBands(SHOWN, [at('Ward', 'spells', 'stash')])[0]).toMatchObject({ band: 'spells', count: 0, groups: [] });
+  });
+
+  it('a line naming no type, and an item naming none, are never spells: the first other type', () => {
+    expect(defaultType((SHOWN as { types: { id: string; cast?: string }[] }).types).id).toBe('weapons');
+    expect(lineColumns(SHOWN, at('Rope'))!.type.id).toBe('weapons');
+    expect(lineColumns(SHOWN, at('Knife'))!.type.id).toBe('weapons');
+    expect(defaultType([{ id: 'only', cast: 'pools' }]).id).toBe('only');
+  });
+
+  it('no SPELLS band in a game without a type of spells', () => {
+    const plain = { slots: [], list: [], types: [{ id: 'gear', label: 'GEAR', one: 'Gear', columns: [] }] } as never;
+    expect(gearBands(plain, [at('Rope', 'gear')]).map((b) => b.band)).toEqual(['equipped', 'usable', 'pack', 'stash']);
   });
 });

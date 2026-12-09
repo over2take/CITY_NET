@@ -247,9 +247,12 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
   });
 
   // CAST (9d3a3): the pool paid on the sheet as it is now, then a line in the log with no dice, as a dying line has.
-  socket.on('castFromPool', (payload) => {
+  // Answered (9d3c) once the line is in the log, so the sheet rolls the spell's DAMAGE after it: { ok } or { ok: false, error }.
+  socket.on('castFromPool', (payload, ack) => {
     if (!payload || typeof payload !== 'object') return;
-    withCaller(payload, 'choicesRefused', ({ gm, username, system, definition, refuse }) => {
+    const answer = (a) => { if (typeof ack === 'function') ack(a); };
+    withCaller(payload, 'choicesRefused', ({ gm, username, system, definition, refuse: told }) => {
+      const refuse = (error) => { told(error); answer({ ok: false, error }); };
       let error = null;
       let cast = null;
       mutateSheetForUser(db, { username, system }, (data) => {
@@ -270,6 +273,7 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
           db.run('INSERT INTO dice_rolls (username, total, results, color, historyString) VALUES (?, ?, ?, ?, ?)', [username, 0, '{}', color, line], (err3) => {
             if (err3) console.error('[choices] cast not logged:', err3.message);
             io.emit('diceRollBroadcast', withThrow({ userName: who, account: username, results: {}, modifiers: [], color, total: 0, historyString: line, quiet: true }));
+            answer({ ok: true });
           });
         });
       });

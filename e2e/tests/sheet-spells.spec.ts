@@ -1,0 +1,103 @@
+import { test, expect } from '@playwright/test';
+import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+
+// Spells at the table (9d3c; approved mockup docs/mockups/spells-at-the-table.html, 2026-12-09): the CASTING band over the
+// gear, a spell PREPAREd in place of WEAR, the slot full past one, CAST paying from the pool it picks then its DAMAGE rolled,
+// a cantrip cast for nothing, UNPREPARE. The pool is a carried Wand's, so no class needs taking. Set up through the API.
+
+test('spells on GEAR: the CASTING band, PREPARE, CAST paid from a pool then its DAMAGE, a free cantrip, UNPREPARE (9d3c)', async ({ browser, request }, info) => {
+  test.setTimeout(120_000);
+  const again = info.retry ? `_${info.retry + 1}` : '';
+  const gm = await gmToken(request);
+  await runningSystem(request, gm, {
+    format: 1, name: `Spellgrove${again}`, core: { health: { model: 'pool' } },
+    stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'wits', label: 'Wits' }] }],
+    items: {
+      slots: [{ id: 'prepared', label: 'PREPARED', count: 1 }],
+      types: [
+        { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', prepared: 'prepared', columns: [
+          { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }] },
+        { id: 'gear', label: 'GEAR', one: 'Gear', columns: [] },
+      ],
+      list: [
+        { id: 'wand', label: 'Wand', type: 'gear', needs: 'carried', features: [{ id: 'focus', label: 'Focus', pool: { name: 'SPELL SLOTS', shape: 'level', levels: { 1: '2' } } }] },
+        { id: 'spark', label: 'Spark', type: 'spells', values: { level: 0, damage: '1d4' } },
+        { id: 'bolt', label: 'Arc Bolt', type: 'spells', values: { level: 1, damage: '2d6' } },
+        { id: 'ward', label: 'Glass Ward', type: 'spells', values: { level: 1 } },
+      ],
+    },
+  });
+  const player = { username: `e2e_spellcaster${again}`, password: 'e2e-player-password' };
+  await approvedPlayer(request, gm, player);
+  const line = (name: string, type: string) => ({ name, qty: 1, enc: '', bundled: false, carry: 'stowed', location: '', type });
+  const sheetOf = async () => (await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data;
+
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 1280, height: 800 } });
+  const mine = await context.newPage();
+  await signInAsPlayer(mine, player);
+  await mine.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
+  await mine.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
+  await mine.getByLabel('Wits', { exact: true }).fill('12');
+  // The sheet is made once opened; then the GM gives the Wand and the book, the sheet told it changed.
+  await expect.poll(async () => (await request.get(`/api/sheets/user/${player.username}`, { headers: { Authorization: `Bearer ${gm}` } })).ok(), { timeout: 15_000 }).toBe(true);
+  await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { inventory: JSON.stringify([
+    line('Wand', 'gear'), line('Spark', 'spells'), line('Arc Bolt', 'spells'), line('Glass Ward', 'spells'), { ...line('Rope', 'gear'), type: undefined },
+  ]) } });
+  await sheetTab(mine, 'GEAR');
+
+  // The spells in a band of their own; the Rope, naming no type, GEAR's, though SPELLS is the game's first type.
+  const spells = mine.getByRole('region', { name: 'SPELLS band' });
+  await expect(spells.getByRole('button', { name: /SPELLS · 3$/ })).toBeVisible({ timeout: 15_000 });
+  await expect(spells.getByTestId('gear-item-bolt')).toBeVisible();
+  await expect(spells.getByText('Rope', { exact: true })).toHaveCount(0);
+  await expect(mine.getByRole('region', { name: 'PACK band' }).getByRole('region', { name: 'GEAR gear' }).getByText('Rope', { exact: true })).toBeVisible();
+
+  // The Wand's pool over the gear.
+  const pool = mine.getByRole('group', { name: 'Casting' }).getByRole('group', { name: 'SPELL SLOTS pool' });
+  await expect(pool).toHaveText('SPELL SLOTS1ST●●', { timeout: 15_000 });
+
+  // PREPARE, never WEAR; prepared, the one slot is full and the Ward can't be.
+  const bolt = mine.getByTestId('gear-item-bolt');
+  const ward = mine.getByTestId('gear-item-ward');
+  await expect(bolt.getByRole('button', { name: /^WEAR/ })).toHaveCount(0);
+  await expect(bolt.getByRole('note', { name: 'Arc Bolt: what it is doing' })).toHaveText('NOT PREPARED: PREPARE IT TO CAST');
+  await expect(bolt.getByRole('button', { name: 'CAST Arc Bolt' })).toHaveCount(0);
+  await bolt.getByRole('button', { name: 'PREPARE Arc Bolt' }).click();
+  await expect(bolt.getByRole('button', { name: 'PREPARED · UNPREPARE Arc Bolt' })).toBeVisible({ timeout: 15_000 });
+  await expect(mine.getByRole('group', { name: 'PREPARED slots' })).toHaveText('PREPARED 1 OF 1');
+  await expect(ward.getByRole('button', { name: 'PREPARE Glass Ward' })).toBeDisabled();
+
+  // CAST: PAY WITH the slots, the cast in the log, then its DAMAGE rolled.
+  await bolt.getByRole('button', { name: 'CAST Arc Bolt' }).click();
+  await bolt.getByRole('group', { name: 'Pay for Arc Bolt' }).getByRole('button', { name: 'SPELL SLOTS · 1ST (2 LEFT)' }).click();
+  await expect(pool).toHaveText('SPELL SLOTS1ST●○', { timeout: 15_000 });
+  await expect.poll(async () => (await sheetOf())._pools, { timeout: 15_000 }).toEqual({ focus: { 1: 1 } });
+  const tray = mine.getByText('DICE_TRAY.EXE', { exact: true });
+  await expect(tray).toBeVisible({ timeout: 15_000 });
+  await mine.getByTitle('TOGGLE_HISTORY').click();
+  const history = mine.getByTestId('dice-history').locator('> div');
+  await expect(history.filter({ hasText: 'cast ARC BOLT · SPELL SLOTS at 1st level' })).toHaveCount(1, { timeout: 15_000 });
+  await expect(history.filter({ hasText: /rolled Arc Bolt DAMAGE 2d6/ })).toHaveCount(1, { timeout: 15_000 });
+
+  // A cantrip: always ready, cast for nothing, the pool as it was; the tray closed first, as it covers the gear.
+  await mine.keyboard.press('Escape');
+  await expect(tray).toBeHidden();
+  const spark = mine.getByTestId('gear-item-spark');
+  await expect(spark.getByText('CANTRIP · ALWAYS READY')).toBeVisible();
+  await spark.getByRole('button', { name: 'CAST Spark' }).click();
+  await expect(tray).toBeVisible({ timeout: 15_000 });
+  if (!(await mine.getByTestId('dice-history').isVisible())) await mine.getByTitle('TOGGLE_HISTORY').click();
+  await expect(history.filter({ hasText: 'cast SPARK · a cantrip, nothing spent' })).toHaveCount(1, { timeout: 15_000 });
+  await expect(history.filter({ hasText: /rolled Spark DAMAGE 1d4/ })).toHaveCount(1, { timeout: 15_000 });
+  await expect(pool).toHaveText('SPELL SLOTS1ST●○');
+
+  // UNPREPARE: the slot free again, nothing to CAST.
+  await mine.keyboard.press('Escape');
+  await expect(tray).toBeHidden();
+  await bolt.getByRole('button', { name: 'PREPARED · UNPREPARE Arc Bolt' }).click();
+  await expect(bolt.getByRole('button', { name: 'PREPARE Arc Bolt' })).toBeEnabled({ timeout: 15_000 });
+  await expect(bolt.getByRole('button', { name: 'CAST Arc Bolt' })).toHaveCount(0);
+  await expect(ward.getByRole('button', { name: 'PREPARE Glass Ward' })).toBeEnabled();
+  expect((await sheetOf())._worn ?? {}).toEqual({});
+  await context.close();
+});
