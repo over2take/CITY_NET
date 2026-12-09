@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useSectionFolds } from '../hooks/useSectionFolds';
+import { LearnSpells } from './LearnSpells';
+import type { ItemShown } from '../sheets/gearItems';
 import { pickLabel,
   workedOn, listShown, onlyEarned, earnedWords, type Creation, spentAfterClick, featureDoes, pickedOf, listsOnTheirOwn, underFeature, listsUnder, keptAside, rolledOf, rollOffer,
   type ChoiceListShown, type ChoicesAction, type FeatureShown, type OptionShown, type PickShown, type Worked,
@@ -32,6 +34,8 @@ import { GiftsHeld, GiftsOffered } from './OptionGifts';
 interface Props {
   /** The game (its template id), for the lists' folds to be kept by (2026-12-09); none, not kept. */
   game?: string;
+  /** The game's items (9d4b1): the spells a feature teaches, by name. */
+  spells?: ItemShown[];
   lists: ChoiceListShown[];
   data: Record<string, unknown>;
   readOnly: boolean;
@@ -87,6 +91,8 @@ interface Ctx {
   takeBack: boolean;
   gifts?: GiftsAt;
   levelsFixed: boolean;
+  /** The game's items (9d4b1), for the spells a feature teaches. */
+  spells: ItemShown[];
 }
 
 function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
@@ -116,6 +122,11 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
         )}
       </div>
       {f.text && <span style={{ ...small, opacity: 0.65 }}>{f.text}</span>}
+      {/* LEARNS SPELLS (9d4b1): its picker under it; taken back by the GM, or a player making their character. */}
+      {(() => {
+        const learn = ctx.worked.learns.find((l) => l.feature === f.id);
+        return learn ? <LearnSpells label={f.label} learn={learn} items={ctx.spells} can={ctx.can} takeBack={ctx.can && (ctx.gm || ctx.takeBack)} ask={ctx.ask} /> : null;
+      })()}
       {/* An improvement's time (8L3; approved mockup feature-at-levels): what its points were spent on, or that they wait. */}
       {f.improvement && f.increase && (() => {
         const spent = (ctx.data._increases as Record<string, Record<string, unknown>> | undefined)?.[f.id];
@@ -269,7 +280,7 @@ function Pick({ list, p, ctx, fixed = false }: { list: ChoiceListShown; p: PickS
   );
 }
 
-export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false, creation = 'off', game }: Props) {
+export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false, creation = 'off', game, spells = [] }: Props) {
   const worked = workedOn(data);
   // The pick the GM asked to take away, waiting for YES: "list:option".
   const [dropping, setDropping] = useState<string | null>(null);
@@ -279,7 +290,7 @@ export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm =
   const can = !readOnly && !!onChoices;
   // In the builder's previews nothing is published yet: the block says what will be here.
   if (!lists.length) return <div style={small}>A character&apos;s picks from the system&apos;s lists show here: classes, backgrounds, feats.</div>;
-  const ctx: Ctx = { lists, worked, can, gm, ask: (action) => onChoices?.(action), dropping, setDropping, data, takeBack, gifts, levelsFixed };
+  const ctx: Ctx = { lists, worked, can, gm, ask: (action) => onChoices?.(action), dropping, setDropping, data, takeBack, gifts, levelsFixed, spells };
   const aside = keptAside(lists, worked).filter((a) => !only || a.list.id === only);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>

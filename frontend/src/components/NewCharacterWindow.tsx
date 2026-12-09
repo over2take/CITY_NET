@@ -339,7 +339,7 @@ export function FlowWindow({ pos, setPos, sheet, template, onField, act, choose,
       return (
         <div style={page}>
           <p style={why}>{pickWords((template.choices ?? []).find((l) => l.id === listId), gm)}</p>
-          <ChoicesSection lists={template.choices ?? []} data={data ?? {}} readOnly={false} only={listId} takeBack gm={gm} levelsFixed={!!template.levels} creation="going"
+          <ChoicesSection lists={template.choices ?? []} data={data ?? {}} readOnly={false} only={listId} takeBack gm={gm} levelsFixed={!!template.levels} creation="going" spells={template.items?.list}
             onChoices={choose} refused={refused}
             gifts={{
               system: sheet.system,

@@ -10,6 +10,7 @@
 import type { SheetField, SheetTemplate } from './types';
 import { listShown, underFeature, WORKED_KEY, workedOn, type ChoiceListShown, type GiftsShown, type PickShown, type Worked } from './choicesShown';
 import { currenciesFor, formatAmount } from './currencies';
+import { owesLearning } from './learning';
 
 type Obj = Record<string, unknown>;
 
@@ -334,8 +335,9 @@ export const statProblem = (stat: CreationStat, value: unknown): string | null =
 
 const typedIn = (value: unknown): boolean => value !== undefined && value !== null && value !== '';
 
-/** A pick with a feature still waiting for a pick under it that can be made, however deep. */
+/** A pick with a feature still waiting for a pick under it that can be made, however deep; or (9d4b1) spells it teaches still to learn, with some on offer. */
 const owesPick = (p: PickShown, lists: ChoiceListShown[], worked: Worked): boolean => p.unlocked.some((f) => {
+  if (owesLearning(worked.learns.find((l) => l.feature === f.id))) return true;
   const under = underFeature(f, lists, worked);
   if (!under) return false;
   if (under.room > 0 && under.open.some((o) => !o.unmet)) return true;
