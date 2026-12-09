@@ -56,6 +56,8 @@ export interface Worked {
   recovery: RecoveryWorked | null;
   /** Each unlocked INCREASE with nothing spent and no pick taken in its place (7d7b), by feature id. */
   increasesOpen: string[];
+  /** 9d4b1: each unlocked feature that teaches spells, what it taught and offers (backend learning.js learningsShown). */
+  learns: import('./learning').LearnWorked[];
 }
 
 /** One pool of recovery dice: a class's die and how many, or a formula's count of the largest die. */
@@ -74,7 +76,9 @@ export type ChoicesAction =
   | { kind: 'level'; list: string; option: string; level: number }
   | { kind: 'use'; feature: string; spent: number }
   | { kind: 'recovery'; pool: string; spent: number }
-  | { kind: 'roll'; list: string; from?: string; again?: string };
+  | { kind: 'roll'; list: string; from?: string; again?: string }
+  // 9d4b1: a spell learned through a feature that teaches them, or taken back (backend learning.js learnAction).
+  | { kind: 'learn' | 'unlearn'; feature: string; item: string };
 
 /** Where a sheet keeps what ROLL FOR IT last rolled on each list (backend choices.js ROLLED_KEY). */
 export const ROLLED_KEY = '_rolled';
@@ -124,10 +128,22 @@ export const workedOn = (data: Obj | null | undefined): Worked => {
     unmet: Array.isArray(w.unmet) ? (w.unmet as unknown[]).filter((x): x is string => typeof x === 'string') : [],
     recovery: recoveryOn(w.recovery),
     increasesOpen: Array.isArray(w.increasesOpen) ? (w.increasesOpen as unknown[]).filter((x): x is string => typeof x === 'string') : [],
+    learns: learnsOn(w.learns),
   };
 };
 
 const whole = (v: unknown, least: number) => (Number.isInteger(v) && (v as number) >= least ? v as number : null);
+const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+/** The learnings a save wrote (9d4b1), those well formed enough to draw. */
+const learnsOn = (v: unknown): import('./learning').LearnWorked[] => (Array.isArray(v) ? v : []).filter(isObject).flatMap((l) => {
+  const count = whole(l.count, 1);
+  if (typeof l.feature !== 'string' || count === null) return [];
+  return [{
+    feature: l.feature, count, learned: ids(l.learned), left: whole(l.left, 0) ?? 0, classes: ids(l.classes), least: whole(l.least, 0) ?? 0,
+    most: whole(l.most, 0), offers: ids(l.offers), past: ids(l.past),
+  }];
+});
 
 /** The recovery dice a save wrote, those pools well formed enough to draw; null when there are none. */
 const recoveryOn = (v: unknown): RecoveryWorked | null => {
