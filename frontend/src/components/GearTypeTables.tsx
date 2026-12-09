@@ -279,7 +279,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
   const finding = find.trim() !== '';
   const shown = foundIn(bands, find);
   const found = shown.reduce((n, b) => n + b.count, 0);
-  const bandOfType = (type: TypeShown) => (type.on_sheet === 'equipped' || type.on_sheet === 'usable' ? type.on_sheet : 'pack');
+  const bandOfType = (type: TypeShown) => (type.cast === 'pools' ? 'spells' : type.on_sheet === 'equipped' || type.on_sheet === 'usable' ? type.on_sheet : 'pack');
   /**
    * One line a thing (G3), by its place; a click opens its card. `tagged`, in the STASH, says its type. With `plan`, a row of
    * its type's table (8e2a; mockup gear-table): its name's cell (how many, UNIQUE, where carried, ✎), a cell under each head,

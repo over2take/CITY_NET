@@ -126,8 +126,14 @@ const typeShelvesAt = (definition, buildingType) => (ownTypes(definition)
 const boughtAt = (definition, buildingType, sold, onCatalogues) => (buysOf(definition, buildingType) === 'anything'
   ? [...new Set([...sold, ...onCatalogues, ...(ownTypes(definition) ? typesOf(definition).map((t) => `type:${t.id}`) : [])])] : sold);
 
-/** The type an item or a line is: the one it names, or the first. */
-const typeNamed = (definition, id) => { const types = typesOf(definition); return types.find((t) => t.id === id) || types[0]; };
+/**
+ * The type of an item or a line that names none (9d3c): the first that isn't a type of spells, or the first. A game listing
+ * SPELLS first (Testfall) put every untyped Knife in it, and made it a spell.
+ */
+const defaultType = (types) => types.find((t) => !CASTS.includes(t.cast)) || types[0];
+
+/** The type an item or a line is: the one it names, or the default. */
+const typeNamed = (definition, id) => { const types = typesOf(definition); return types.find((t) => t.id === id) || defaultType(types); };
 
 /** Why a value doesn't fit its column, or null. `names` tells the sheet's names, for dice reading them. */
 const valueProblem = (column, value, names) => {
@@ -314,7 +320,7 @@ const lineColumns = (definition, line, items, names) => {
   const name = typeof l.name === 'string' ? l.name.trim().toLowerCase() : '';
   const item = name ? items.find((i) => typeof i.label === 'string' && i.label.trim().toLowerCase() === name) : undefined;
   const types = typesOf(definition);
-  const type = types.find((t) => t.id === l.type) || (item ? typeNamed(definition, item.type) : types[0]);
+  const type = types.find((t) => t.id === l.type) || (item ? typeNamed(definition, item.type) : defaultType(types));
   const own = isPlainObject(l.values) ? l.values : {};
   const given = item && type.id === typeNamed(definition, item.type).id && isPlainObject(item.values) ? item.values : {};
   const values = {};
@@ -330,4 +336,4 @@ const lineColumns = (definition, line, items, names) => {
   return { type: type.id, ...(item ? { item: item.id } : {}), values, counts };
 };
 
-module.exports = { CASTS, classesOf, BANDS, DEFAULT_BAND, bandOf, PRICE_COLUMN, MOST_PRICE, isPrice, itemPrice, inShops, KINDS, LIMITS, GEAR, NAME, SHOP_TYPES, DEFAULT_SOLD_AT, soldAt, typeShelvesAt, boughtAt, linesOf, typesOf, ownTypes, typeNamed, valueProblem, checkTypes, checkItemType, typesShown, itemValues, lineColumns };
+module.exports = { CASTS, classesOf, BANDS, DEFAULT_BAND, bandOf, PRICE_COLUMN, MOST_PRICE, isPrice, itemPrice, inShops, KINDS, LIMITS, GEAR, NAME, SHOP_TYPES, DEFAULT_SOLD_AT, soldAt, typeShelvesAt, boughtAt, linesOf, typesOf, ownTypes, typeNamed, defaultType, valueProblem, checkTypes, checkItemType, typesShown, itemValues, lineColumns };

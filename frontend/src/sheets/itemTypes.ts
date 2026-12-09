@@ -109,8 +109,8 @@ export const itemTypes = (def: Definition): ItemType[] => {
   return own.length ? own : [copy(GEAR)];
 };
 
-/** The type an item is: the one it names, or the first. */
-export const typeOf = (def: Definition, id: unknown): ItemType => { const types = itemTypes(def); return types.find((t) => t.id === id) ?? types[0]; };
+/** The type an item is: the one it names, or (9d3c) the first that isn't a type of spells, as the server's. */
+export const typeOf = (def: Definition, id: unknown): ItemType => { const types = itemTypes(def); return types.find((t) => t.id === id) ?? types.find((t) => t.cast !== 'pools') ?? types[0]; };
 
 /** The items, as stored (each a record). */
 const storedItems = (def: Definition): Obj[] => list(itemsPart(def).list).filter(isObject);

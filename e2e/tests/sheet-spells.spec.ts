@@ -41,9 +41,16 @@ test('spells on GEAR: the CASTING band, PREPARE, CAST paid from a pool then its 
   // The sheet is made once opened; then the GM gives the Wand and the book, the sheet told it changed.
   await expect.poll(async () => (await request.get(`/api/sheets/user/${player.username}`, { headers: { Authorization: `Bearer ${gm}` } })).ok(), { timeout: 15_000 }).toBe(true);
   await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { inventory: JSON.stringify([
-    line('Wand', 'gear'), line('Spark', 'spells'), line('Arc Bolt', 'spells'), line('Glass Ward', 'spells'),
+    line('Wand', 'gear'), line('Spark', 'spells'), line('Arc Bolt', 'spells'), line('Glass Ward', 'spells'), { ...line('Rope', 'gear'), type: undefined },
   ]) } });
   await sheetTab(mine, 'GEAR');
+
+  // The spells in a band of their own; the Rope, naming no type, GEAR's, though SPELLS is the game's first type.
+  const spells = mine.getByRole('region', { name: 'SPELLS band' });
+  await expect(spells.getByRole('button', { name: /SPELLS · 3$/ })).toBeVisible({ timeout: 15_000 });
+  await expect(spells.getByTestId('gear-item-bolt')).toBeVisible();
+  await expect(spells.getByText('Rope', { exact: true })).toHaveCount(0);
+  await expect(mine.getByRole('region', { name: 'PACK band' }).getByRole('region', { name: 'GEAR gear' }).getByText('Rope', { exact: true })).toBeVisible();
 
   // The Wand's pool over the gear.
   const pool = mine.getByRole('group', { name: 'Casting' }).getByRole('group', { name: 'SPELL SLOTS pool' });

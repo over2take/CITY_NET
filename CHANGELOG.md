@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- In a game listing its type of spells first, gear naming no type (a Knife, a Waterskin) was drawn in the SPELLS table and read as a spell. A line or item naming no type is now of the first type that isn't spells.
 - A spell's slot named PREPARED gave a button saying PREPAR; it now says PREPARE (INSPIRED, SECURED and STORED were the same).
 - **A spell's COST in an ITEMS file no longer clashes with what installing costs.** In a game with installs, a type with a COST column of its own (a spell's) had two columns called cost, and its COST was read as an install's and refused. Its file now heads what installing costs INSTALL COST, which the import always reads. A spell's CLASSES read back unchanged is no longer counted as a change.
 - **NEW CHARACTER no longer sticks when the GM types over a stat.** A GM who typed a stat on the sheet while a character was being made, over one the stats step rolls, places or buys, left NEXT greyed for good: the typed number wasn't one the step had. Now it counts as the GM's: the step takes it as done, it costs no points or rolled number, and it shows SET BY GM on the step, where only the GM can change it.
@@ -882,6 +883,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- Spells have a **SPELLS** band of their own on GEAR, first, under CASTING, instead of sitting with the gear in USABLE or EQUIPPED (9d3c; as the approved mockup draws them).
 - **Clearer words in NEW CHARACTER.** A list's step now says how many to pick ("Pick one.", "Pick 2.", "Pick up to 1." or "Pick any number.", from the list's PICKS or AT START) and that a greyed-out option shows what it needs. The KITS step says the same of a kit, and the GM's says they can pick one whose needs aren't met. It used to say "One you don't meet is off, saying what it needs."
 - **The builder's tour and HELP know Phase 8.** The first-time tour now stops at DAMAGE TYPES and RULE LIBRARY, and its TRY IT step says what TRY IT does now. HELP's page topics say what Phase 8 added (a condition's number and EACH TURN, resistances, what a hit does, STABILIZE and STABLE MEANS, improvements, SOLD AT and your own shops, TRY IT playing the sheet), and a new topic, A HIT, START TO FINISH, follows an attack from the map to the target's HP and the DYING box.
 - **TRY IT's sheet has more room.** The page grows wider on a wide screen, so the GEAR tab fits more in a row, and the dice tray sits centered under the sheet.
