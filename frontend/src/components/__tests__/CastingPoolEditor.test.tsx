@@ -161,3 +161,23 @@ describe('an item\'s', () => {
     expect(itemFeatures(itemList(edits[edits.length - 1])[0])[0].pool!.count).toBe('@level * 4');
   });
 });
+
+describe('THIS CLASS PREPARES (9d3b1; approved mockup spells-at-the-table, answer 2A)', () => {
+  it('off to start, said so; on, kept through a preset and a shape; off again, nothing stored', async () => {
+    const { form, feature } = await open();
+    await userEvent.click(form.getByRole('switch', { name: 'HAS A CASTING POOL' }));
+    const toggle = () => pool().getByRole('switch', { name: 'THIS CLASS PREPARES' });
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    expect(pool().getByText(/always ready once known/)).toBeTruthy();
+    await userEvent.click(toggle());
+    expect(feature().pool!.prepares).toBe(true);
+    expect(pool().getByText(/wait in the book until PREPARED/)).toBeTruthy();
+    await userEvent.click(pool().getByRole('button', { name: 'PACT MAGIC' }));
+    expect(feature().pool).toMatchObject({ name: 'PACT MAGIC', prepares: true });
+    await userEvent.click(pool().getByRole('button', { name: 'POINTS' }));
+    expect(feature().pool).toMatchObject({ shape: 'points', prepares: true });
+    await userEvent.click(toggle());
+    expect(feature().pool).not.toHaveProperty('prepares');
+    expect(HINTS['choices.poolPrepares']).toMatch(/Warlock/);
+  });
+});

@@ -185,3 +185,45 @@ describe('the rest', () => {
     expect(itemIdsOf(undefined)).toEqual([]);
   });
 });
+
+describe('CLASSES in the files (9d3b1)', () => {
+  const ARCANE = {
+    format: 1, name: 'Arcane', stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'int', label: 'Intellect' }] }],
+    choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'wizard', label: 'Wizard' }, { id: 'warlock', label: 'Warlock' }] }],
+    items: {
+      types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'classes', label: 'CLASSES', kind: 'classes' }] }],
+      list: [
+        { id: 'hex', label: 'Hex', type: 'spells', values: { level: 1, classes: ['warlock', 'wizard'] } },
+        { id: 'light', label: 'Light', type: 'spells', values: { level: 0, classes: ['wizard'] } },
+        { id: 'odd', label: 'Odd', type: 'spells', values: { level: 2 } },
+      ],
+    },
+  } as unknown as Definition;
+
+  it('DOWNLOAD THIS LIST writes them by name, ; between, in the game\'s order; back unchanged', () => {
+    const file = itemsListFile(ARCANE);
+    expect(file).toContain('# CLASSES is several of this system\'s classes, by name, with ; between: Wizard; Warlock.');
+    expect(file).toContain('\nHex, 1, "Wizard; Warlock", , , worn, ');
+    expect(file).toContain('\nLight, 0, Wizard, , , worn, ');
+    expect(file).toContain('\nOdd, 2, , , , worn, ');
+    const read = readItemsFile(ARCANE, file);
+    expect(read).toMatchObject({ skipped: [] });
+    // Read back in the game's order: Hex's two classes as Wizard first.
+    const back = (read.items as { list: { id: string; values?: { classes?: string[] } }[] }).list;
+    expect(back.find((i) => i.id === 'hex')!.values!.classes).toEqual(['wizard', 'warlock']);
+    expect(back.find((i) => i.id === 'light')!.values!.classes).toEqual(['wizard']);
+  });
+
+  it('DOWNLOAD EXAMPLE fills them from the game\'s own, read back without a mistake', () => {
+    const file = exampleItemsFile(ARCANE);
+    expect(file).toContain('Sample Spell, 2, Wizard,');
+    expect(file).toContain('Sample Spell 2, 1, "Wizard; Warlock",');
+    const read = readItemsFile(ARCANE, file);
+    expect(read.skipped).toEqual([]);
+    expect(checkDefinition({ ...ARCANE, items: read.items }).problems).toEqual([]);
+  });
+
+  it('no CLASSES column, no note', () => {
+    expect(itemsListFile(TESTFALL)).not.toContain('# CLASSES');
+  });
+});

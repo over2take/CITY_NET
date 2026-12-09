@@ -7,7 +7,8 @@
 export type PoolShape = 'level' | 'one' | 'points';
 export type RefillHow = 'all' | 'half' | 'by';
 export interface PoolRefill { rests?: string[]; how?: RefillHow; by?: string }
-export interface CastingPool { name: string; shape: PoolShape; levels?: Record<string, string>; count?: string; at?: string; refill?: PoolRefill }
+/** `prepares` (9d3b1): THIS CLASS PREPARES, its spells waiting in the book until PREPARED; unsaid, they are always ready. */
+export interface CastingPool { name: string; shape: PoolShape; levels?: Record<string, string>; count?: string; at?: string; refill?: PoolRefill; prepares?: true }
 
 /** As the server holds them (castingPools.js LIMITS). */
 export const POOL_LIMITS = { name: 30, levels: 10 };
@@ -54,13 +55,20 @@ export const presetPool = (id: PresetId, level: string, rests: string[]): Castin
   }
 };
 
+/** The pool with THIS CLASS PREPARES on or off (9d3b1): off stores nothing. */
+export const withPrepares = (pool: CastingPool, on: boolean): CastingPool => {
+  const next: CastingPool = { ...pool };
+  if (on) next.prepares = true; else delete next.prepares;
+  return next;
+};
+
 /** A new pool, before a preset is picked: a full caster's. */
 export const newPool = (level: string, rests: string[]): CastingPool => presetPool('full', level, rests);
 
 /** The pool in another shape: its name and refill kept, its size started again for the shape. */
 export const withShape = (pool: CastingPool, shape: PoolShape): CastingPool => {
   if (pool.shape === shape) return pool;
-  const kept: CastingPool = { name: pool.name, shape, ...(pool.refill ? { refill: pool.refill } : {}) };
+  const kept: CastingPool = { name: pool.name, shape, ...(pool.refill ? { refill: pool.refill } : {}), ...(pool.prepares ? { prepares: true } : {}) };
   if (shape === 'level') return { ...kept, shape, levels: { 1: '2' } };
   return { ...kept, shape, count: '2', ...(shape === 'one' ? { at: '1' } : {}) };
 };

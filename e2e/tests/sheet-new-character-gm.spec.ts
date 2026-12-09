@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page, type TestInfo } from '@playwright/test';
+import { test, expect, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer } from './helpers';
 
 // The GM's side of NEW_CHARACTER.EXE (7c5; approved mockup docs/mockups/new-character.html): on a
@@ -16,8 +16,14 @@ const definition = (name: string) => ({
   },
 });
 
+// Each player's own window, closed after its test: one left open stays signed in, and the next journey in the same CI part
+// (sheet-rest-on-sheet) found their sheets in its own system when it switched to it.
+const opened: BrowserContext[] = [];
+test.afterEach(async () => { await Promise.all(opened.splice(0).map((c) => c.close())); });
+
 const signedIn = async (browser: Browser, info: TestInfo, player: { username: string; password: string }) => {
   const context = await browser.newContext({ baseURL: info.project.use.baseURL });
+  opened.push(context);
   const page = await context.newPage();
   await signInAsPlayer(page, player);
   return page;

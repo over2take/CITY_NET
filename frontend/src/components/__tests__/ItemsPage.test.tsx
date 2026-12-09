@@ -906,3 +906,68 @@ describe('an item\'s DAMAGE as rows (8b2b)', () => {
     expect(last().items.types[0].columns[0].usual).toBeUndefined();
   });
 });
+
+describe('a type of spells (9d3b1; approved mockup spells-at-the-table)', () => {
+  type Spelled = { items?: { types?: { id: string; cast?: string; prepared?: string; columns: Record<string, unknown>[] }[]; list?: Record<string, unknown>[] } };
+  const ARCANE = {
+    ...WORN,
+    choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'wizard', label: 'Wizard' }, { id: 'warlock', label: 'Warlock' }] }],
+    items: { ...(WORN as unknown as { items: object }).items, slots: [{ id: 'attuned', label: 'ATTUNED', count: 3 }, { id: 'prepared', label: 'PREPARED', count: '@con' }] },
+  } as unknown as Definition;
+  const type = (name: string) => within(screen.getByRole('region', { name: `${name} type` }));
+  const preset = (name: string) => within(within(screen.getByRole('region', { name: 'Item types' })).getByRole('group', { name: 'Add an item type' })).getByRole('button', { name });
+  const spells = (last: () => Spelled) => last().items!.types!.find((t) => t.id === 'spells')!;
+
+  it('the SPELL preset: cast from the pools, CLASSES from the game\'s classes; PREPARED IN a slot; off, neither', async () => {
+    const last = open(ARCANE) as unknown as () => Spelled;
+    await userEvent.click(preset('SPELL'));
+    expect(spells(last)).toMatchObject({ cast: 'pools' });
+    expect(type('SPELLS').getByRole('switch', { name: 'THE CASTING POOLS' }).getAttribute('aria-checked')).toBe('true');
+    expect(type('SPELLS').getByText('FROM WIZARD, WARLOCK')).toBeTruthy();
+    const box = () => type('SPELLS').getByLabelText('PREPARED IN') as HTMLSelectElement;
+    expect([...box().options].map((o) => o.textContent)).toEqual(['NOT PREPARED: ALWAYS READY', 'ATTUNED', 'PREPARED']);
+    expect(type('SPELLS').getByText('Every spell is ready once known.')).toBeTruthy();
+    fireEvent.change(box(), { target: { value: 'prepared' } });
+    expect(spells(last).prepared).toBe('prepared');
+    expect(type('SPELLS').getByText(/^Each waits in the book until PREPARED/)).toBeTruthy();
+    fireEvent.change(box(), { target: { value: '' } });
+    expect(spells(last)).not.toHaveProperty('prepared');
+    fireEvent.change(box(), { target: { value: 'prepared' } });
+    await userEvent.click(type('SPELLS').getByRole('switch', { name: 'THE CASTING POOLS' }));
+    expect(spells(last)).not.toHaveProperty('cast');
+    expect(spells(last)).not.toHaveProperty('prepared');
+    expect(type('SPELLS').queryByLabelText('PREPARED IN')).toBeNull();
+    expect(type('SPELLS').getByText('Off: its lines are things, not spells.')).toBeTruthy();
+    expect(HINTS['items.cast']).toMatch(/CAST/);
+    expect(HINTS['items.prepared']).toMatch(/PREPARED/);
+  });
+
+  it('with no slot, PREPARED IN says to make one; with no classes, a CLASSES column says so', async () => {
+    open(WORN);
+    await userEvent.click(preset('SPELL'));
+    // WORN has ATTUNED: there is a slot to pick, so nothing to make.
+    expect(type('SPELLS').getByText('Every spell is ready once known.')).toBeTruthy();
+    const bare = { ...WORN, items: { list: [] } } as unknown as Definition;
+    cleanup();
+    open(bare);
+    await userEvent.click(preset('SPELL'));
+    expect(type('SPELLS').getByText('Every spell is ready once known. To prepare them, add a slot like PREPARED on SLOTS & INSTALLS.')).toBeTruthy();
+    fireEvent.change(type('SPELLS').getByLabelText('LEVEL kind'), { target: { value: 'classes' } });
+    expect(type('SPELLS').getByRole('alert').textContent).toBe('No classes yet: a list with levels on CHOICES');
+  });
+
+  it('an item\'s CLASSES ticked, kept in the game\'s order; none ticked, none kept', async () => {
+    const last = open(ARCANE) as unknown as () => Spelled;
+    await userEvent.click(preset('SPELL'));
+    await userEvent.click(screen.getByRole('tab', { name: 'ITEMS' }));
+    fireEvent.change(ring().getByLabelText('TYPE', { selector: '#item-ring-type' }), { target: { value: 'spells' } });
+    const classes = () => within(ring().getByRole('group', { name: 'Ring CLASSES' }));
+    await userEvent.click(classes().getByLabelText('WARLOCK'));
+    await userEvent.click(classes().getByLabelText('WIZARD'));
+    expect(last().items!.list![0]).toMatchObject({ type: 'spells', values: { classes: ['wizard', 'warlock'] } });
+    await userEvent.click(classes().getByLabelText('WIZARD'));
+    expect((last().items!.list![0].values as Record<string, unknown>).classes).toEqual(['warlock']);
+    await userEvent.click(classes().getByLabelText('WARLOCK'));
+    expect(last().items!.list![0]).not.toHaveProperty('values.classes');
+  });
+});
