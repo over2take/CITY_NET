@@ -99,5 +99,22 @@ test('spells on GEAR: the CASTING band, PREPARE, CAST paid from a pool then its 
   await expect(bolt.getByRole('button', { name: 'CAST Arc Bolt' })).toHaveCount(0);
   await expect(ward.getByRole('button', { name: 'PREPARE Glass Ward' })).toBeEnabled();
   expect((await sheetOf())._worn ?? {}).toEqual({});
+
+  // SPELLBOOK.EXE (9d3d): a folder per level, FIND across them, PREPARE from the book, the meter and GEAR's line following.
+  await mine.getByRole('button', { name: 'SPELLBOOK ▸' }).click();
+  const book = mine.locator('.win95-window', { has: mine.getByText(/^SPELLBOOK\.EXE · /) });
+  await expect(book.getByRole('tab')).toHaveText(['CANTRIPS · 1', '1ST · 2']);
+  await expect(book.getByRole('status', { name: 'Prepared' })).toHaveText('SPELLS · PREPARED 0 OF 1');
+  await book.getByRole('searchbox', { name: 'Find a spell' }).fill('ward');
+  await expect(book.getByTestId(/^book-spell-/)).toHaveCount(1);
+  await book.getByRole('button', { name: 'PREPARE Glass Ward' }).click();
+  await expect(book.getByRole('status', { name: 'Prepared' })).toHaveText('SPELLS · PREPARED 1 OF 1', { timeout: 15_000 });
+  await expect(book.getByRole('button', { name: 'PREPARED · UNPREPARE Glass Ward' })).toBeVisible();
+  await expect(ward.getByRole('button', { name: 'PREPARED · UNPREPARE Glass Ward' })).toBeVisible();
+  // Full: Arc Bolt can't be, and the book says why.
+  await book.getByRole('tab', { name: '1ST' }).click();
+  await expect(book.getByRole('button', { name: 'PREPARE Arc Bolt' })).toBeDisabled();
+  await expect(book.getByRole('note', { name: 'Spellbook note' })).toHaveText('Every slot is taken: UNPREPARE one to prepare another.');
+  await expect.poll(async () => (await sheetOf())._worn, { timeout: 15_000 }).toEqual({ ward: { attuned: true } });
   await context.close();
 });
