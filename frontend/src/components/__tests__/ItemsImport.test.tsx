@@ -149,3 +149,60 @@ describe('PREVIEW and APPLY', () => {
     expect((within(screen.getByRole('region', { name: 'Pistol item' })).getByLabelText('WORDS') as HTMLTextAreaElement).maxLength).toBe(1000);
   });
 });
+
+describe('of one type, and COPY EXAMPLE TEXT (9d3b2; approved mockup magic-pools, answer 13A)', () => {
+  const types = () => within(panel().getByRole('group', { name: 'Of which types' }));
+  const writeText = vi.fn<(text: string) => Promise<void>>();
+  beforeEach(() => { writeText.mockReset(); writeText.mockResolvedValue(undefined); Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true }); });
+  afterEach(() => { Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }); });
+
+  it('ALL TYPES to start; one picked, the downloads hold it alone, named for it', async () => {
+    open();
+    await userEvent.click(files().getByRole('button', { name: 'IMPORT' }));
+    expect(types().getAllByRole('button').map((b) => b.textContent)).toEqual(['ALL TYPES', 'GEAR', 'WEAPONS']);
+    expect(types().getByRole('button', { name: 'ALL TYPES' }).getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(panel().getByRole('button', { name: 'DOWNLOAD EXAMPLE' }));
+    expect(downloadText).toHaveBeenLastCalledWith('armory-items-example.csv', expect.stringContaining('[gear]'));
+    await userEvent.click(types().getByRole('button', { name: 'WEAPONS' }));
+    expect(types().getByRole('button', { name: 'WEAPONS' }).getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(panel().getByRole('button', { name: 'DOWNLOAD EXAMPLE' }));
+    expect(downloadText).toHaveBeenLastCalledWith('armory-weapons-example.csv', expect.not.stringContaining('[gear]'));
+    await userEvent.click(panel().getByRole('button', { name: 'DOWNLOAD THIS LIST' }));
+    expect(downloadText).toHaveBeenLastCalledWith('armory-weapons.csv', expect.stringContaining('Pistol, 2d6, LIGHT'));
+    await userEvent.click(types().getByRole('button', { name: 'ALL TYPES' }));
+    await userEvent.click(panel().getByRole('button', { name: 'DOWNLOAD THIS LIST' }));
+    expect(downloadText).toHaveBeenLastCalledWith('armory-items.csv', expect.any(String));
+  });
+
+  it('COPY EXAMPLE TEXT copies the example of what is picked, and says so; refused or no clipboard, says DOWNLOAD EXAMPLE', async () => {
+    open();
+    await userEvent.click(files().getByRole('button', { name: 'IMPORT' }));
+    await userEvent.click(types().getByRole('button', { name: 'WEAPONS' }));
+    await userEvent.click(panel().getByRole('button', { name: 'COPY EXAMPLE TEXT' }));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText.mock.calls[0][0]).toContain('[weapons]');
+    expect(writeText.mock.calls[0][0]).not.toContain('[gear]');
+    expect((await panel().findByRole('status', { name: 'Copied' })).textContent).toBe('COPIED: paste it wherever is easiest to fill in, then back here');
+    // No clipboard at all: said at once.
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    await userEvent.click(panel().getByRole('button', { name: 'COPY EXAMPLE TEXT' }));
+    expect(panel().getByRole('status', { name: 'Copied' }).textContent).toBe('YOUR BROWSER WON\'T COPY: DOWNLOAD EXAMPLE holds the same text');
+    // Refused: said once it answers.
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await userEvent.click(panel().getByRole('button', { name: 'COPY EXAMPLE TEXT' }));
+    expect((await panel().findByRole('status', { name: 'Copied' })).textContent).toBe('COPIED: paste it wherever is easiest to fill in, then back here');
+    writeText.mockRejectedValueOnce(new Error('no'));
+    await userEvent.click(panel().getByRole('button', { name: 'COPY EXAMPLE TEXT' }));
+    expect((await panel().findByText('YOUR BROWSER WON\'T COPY: DOWNLOAD EXAMPLE holds the same text'))).toBeTruthy();
+  });
+
+  it('a game of one type: nothing to pick', async () => {
+    const def = { ...ARMORY, items: { ...(ARMORY as unknown as { items: { types: object[] } }).items, types: [(ARMORY as unknown as { items: { types: object[] } }).items.types[0]], list: [] } } as unknown as Definition;
+    const Harness = () => { const [d, setD] = useState(def); return <ItemsPage definition={d} edit={setD} api={server()} />; };
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('tab', { name: 'ITEMS' }));
+    await userEvent.click(files().getByRole('button', { name: 'IMPORT' }));
+    expect(panel().queryByRole('group', { name: 'Of which types' })).toBeNull();
+    expect(panel().getByRole('button', { name: 'COPY EXAMPLE TEXT' })).toBeTruthy();
+  });
+});

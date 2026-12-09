@@ -227,3 +227,72 @@ describe('CLASSES in the files (9d3b1)', () => {
     expect(itemsListFile(TESTFALL)).not.toContain('# CLASSES');
   });
 });
+
+describe('one type alone, and a type of spells told (9d3b2; approved mockup magic-pools, answer 13A)', () => {
+  const SPELLED = {
+    ...TESTFALL,
+    choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'wizard', label: 'Wizard' }] }],
+    items: {
+      ...(TESTFALL as unknown as { items: object }).items,
+      types: [...(TESTFALL as unknown as { items: { types: object[] } }).items.types,
+        { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'cost', label: 'COST', kind: 'number' }, { id: 'classes', label: 'CLASSES', kind: 'classes' }] }],
+      list: [...(TESTFALL as unknown as { items: { list: object[] } }).items.list,
+        { id: 'spark', label: 'Spark', type: 'spells', values: { level: 0, cost: 0, classes: ['wizard'] }, features: [{ id: 'crackle', label: 'Crackle', text: 'Bright.' }] }],
+    },
+  } as unknown as Definition;
+
+  it('the list of one type: its section and its items\' features only, notes for its columns; back unchanged', () => {
+    const file = itemsListFile(SPELLED, 'spells');
+    expect(file).toContain('\n[spells]\nname, level, cost, classes, price, in shops, needs, install cost, words\nSpark, 0, 0, Wizard, , , worn, , \n');
+    expect(file).not.toContain('[weapons]');
+    expect(file).not.toContain('[gear]');
+    expect(file).toContain('Spark, Crackle, Bright., , ');
+    expect(file).not.toContain('Boots of Quiet, Quiet Step');
+    expect(file).not.toContain('# PICK ONE');
+    expect(file).toContain('# LEVEL is the spell\'s level: 0 is a cantrip, always ready and free to cast.');
+    expect(file).toContain('# COST is what casting it spends from a pool of points, like MANA.');
+    const read = readItemsFile(SPELLED, file);
+    expect(read).toMatchObject({ changes: 0, skipped: [] });
+    expect(read.items).toEqual(SPELLED.items);
+    // The whole list says the spells too; a type no one has is the whole list.
+    expect(itemsListFile(SPELLED)).toContain('# LEVEL is the spell\'s level');
+    expect(itemsListFile(SPELLED, 'nope')).toBe(itemsListFile(SPELLED));
+    expect(itemsListFile(TESTFALL)).not.toContain('# LEVEL is');
+    // A LEVEL and a COST on a type that isn't spells are no spell's.
+    const ranked = { ...TESTFALL, items: { ...(TESTFALL as unknown as { items: object }).items, types: [{ id: 'gear', label: 'GEAR', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'cost', label: 'COST', kind: 'number' }] }] } } as unknown as Definition;
+    expect(itemsListFile(ranked)).not.toContain('# LEVEL is');
+    expect(itemsListFile(ranked)).not.toContain('# COST is');
+  });
+
+  it('the example of one type: its section alone, its features sampled on it, read back without a mistake', () => {
+    const file = exampleItemsFile(SPELLED, 'weapons');
+    expect(file).toContain('\n[weapons]\n');
+    expect(file).not.toContain('[spells]');
+    expect(file).toContain('[features]\nitem, feature, words, uses, refill\nSample Weapon, A feature');
+    expect(file).toContain('# PICK ONE is one of its words: WEAPONS GRADE: LIGHT, HEAVY.');
+    expect(file).not.toContain('# LEVEL is');
+    expect(readItemsFile(SPELLED, file).skipped).toEqual([]);
+    expect(exampleItemsFile(SPELLED, 'spells')).toContain('Sample Spell, 2, 25, Wizard,');
+  });
+
+  it('a section keeps the name it has in the whole file, where two types share one', () => {
+    const twins = { ...TESTFALL, items: { ...(TESTFALL as unknown as { items: object }).items, types: [
+      { id: 'gear', label: 'GEAR', columns: [] }, { id: 'gear_2', label: 'GEAR', columns: [] }] } } as unknown as Definition;
+    expect(exampleItemsFile(twins, 'gear_2')).toContain('\n[gear_2]\n');
+  });
+
+  it('a CLASSES change said by the names of the classes', () => {
+    expect(itemPartText(SPELLED, { part: 'classes', from: 'wizard', to: 'wizard; ghost' })).toBe('CLASSES WIZARD → WIZARD, GHOST');
+    expect(itemPartText(SPELLED, { part: 'classes', from: '', to: 'wizard' })).toBe('CLASSES nothing → WIZARD');
+    expect(itemPartText(TESTFALL, { part: 'classes', from: '', to: 'wizard' })).toBe('CLASSES nothing → wizard');
+    // Another column of a game with CLASSES is said as it is.
+    expect(itemPartText(SPELLED, { part: 'range', from: '', to: 'melee' })).toBe('RANGE nothing → melee');
+  });
+
+  it('its file named for the type', () => {
+    expect(itemsFileName(SPELLED, 'list', 'spells')).toBe('testfall-spells.csv');
+    expect(itemsFileName(SPELLED, 'example', 'spells')).toBe('testfall-spells-example.csv');
+    expect(itemsFileName(SPELLED, 'list')).toBe('testfall-items.csv');
+    expect(itemsFileName(SPELLED, 'list', 'nope')).toBe('testfall-items.csv');
+  });
+});

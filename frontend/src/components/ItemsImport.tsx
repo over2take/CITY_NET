@@ -6,6 +6,7 @@ import {
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
 import { downloadText } from '../utils/downloadText';
+import { itemTypes } from '../sheets/itemTypes';
 
 // IMPORT on the ITEMS tab (8aL3b; approved mockup docs/mockups/items-layout.html, 2026-11-14, section 5): a file of items,
 // a section per type with its own columns, pasted or uploaded, read by the server (PREVIEW) and put into the draft
@@ -52,6 +53,18 @@ export function ItemsImport({ definition, api, edit, onClose, onApplied }: Props
   const box = useRef<HTMLTextAreaElement>(null);
   const gutter = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  // Which type the downloads and COPY EXAMPLE TEXT hold (9d3b2): every one (none picked), or one alone.
+  const types = itemTypes(definition);
+  const [only, setOnly] = useState<string | null>(null);
+  const one = types.some((t) => t.id === only) ? only! : undefined;
+  const [copied, setCopied] = useState<string | null>(null);
+  const copyExample = () => {
+    const done = (words: string) => { setCopied(words); setTimeout(() => setCopied(null), 2500); };
+    // Refused where the browser keeps the clipboard shut: DOWNLOAD EXAMPLE holds the same text.
+    const refused = () => done('YOUR BROWSER WON\'T COPY: DOWNLOAD EXAMPLE holds the same text');
+    if (!navigator.clipboard) { refused(); return; }
+    navigator.clipboard.writeText(exampleItemsFile(definition, one)).then(() => done('COPIED: paste it wherever is easiest to fill in, then back here'), refused);
+  };
 
   const tooBig = new Blob([text]).size > MAX_BYTES;
   const stale = previewed !== null && previewed !== text;
@@ -111,13 +124,25 @@ export function ItemsImport({ definition, api, edit, onClose, onApplied }: Props
       </p>
       <div style={row}>
         <button type="button" className="utility-btn" style={btn} title="The items as they are now, to keep as a copy or edit and import back"
-          onClick={() => downloadText(itemsFileName(definition, 'list'), itemsListFile(definition))}>DOWNLOAD THIS LIST</button>
+          onClick={() => downloadText(itemsFileName(definition, 'list', one), itemsListFile(definition, one))}>DOWNLOAD THIS LIST</button>
         <button type="button" className="utility-btn" style={btn} title="A file made from this system, a section per type, with made-up rows to replace"
-          onClick={() => downloadText(itemsFileName(definition, 'example'), exampleItemsFile(definition))}>DOWNLOAD EXAMPLE</button>
+          onClick={() => downloadText(itemsFileName(definition, 'example', one), exampleItemsFile(definition, one))}>DOWNLOAD EXAMPLE</button>
+        <button type="button" className="utility-btn" style={btn} title="The example as text, to paste wherever it is easiest to fill in" onClick={copyExample}>COPY EXAMPLE TEXT</button>
         <button type="button" className="utility-btn" style={btn} onClick={() => file.current?.click()}>UPLOAD FILE</button>
         <input ref={file} type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" aria-label="File to import" style={{ display: 'none' }}
           onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
       </div>
+      {/* Of every type, or one alone (9d3b2): a spell list kept apart from the gear. */}
+      {types.length > 1 && (
+        <div role="group" aria-label="Of which types" style={row}>
+          <span style={small}>OF</span>
+          {[{ id: null as string | null, label: 'ALL TYPES' }, ...types.map((t) => ({ id: t.id as string | null, label: (t.label.trim() || t.id).toUpperCase() }))].map((t) => (
+            <button key={t.id ?? ''} type="button" className={`utility-btn${(one ?? null) === t.id ? ' active' : ''}`} style={btn} aria-pressed={(one ?? null) === t.id}
+              onClick={() => setOnly(t.id)}>{t.label}</button>
+          ))}
+        </div>
+      )}
+      {copied && <p role="status" aria-label="Copied" style={{ ...why, color: 'var(--cyan)' }}>{copied}</p>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', border: '1px solid var(--dark-green)', height: 280, resize: 'vertical', overflow: 'hidden' }}>
         <div ref={gutter} aria-hidden="true" data-testid="import-gutter"
