@@ -36,9 +36,18 @@
 // in the gear, marked installed (shops won't buy it), and works while installed and its line is there, its cost counted
 // as one of its modifiers, overlaid and never written in, so REMOVE gives it back at once. One line installs as one.
 //
+// Spells (9d3a2; approved mockup docs/mockups/spells-at-the-table.html, 2026-12-09, all recommended): an item of a type of
+// spells (itemTypes.js, CAST FROM THE CASTING POOLS) is never worn. Its LEVEL (the type's NUMBER column `level`) 0 is a
+// cantrip, always ready. Another, on a type PREPARED IN a slot, waits in the book (a carried line of its name) until
+// PREPARED, as ATTUNE is kept, and uses that slot; UNPREPARE is END. A spell is always ready too where one of the
+// character's classes on its CLASSES doesn't prepare (no pool of that class says THIS CLASS PREPARES): Hex through a Warlock.
+// The user, 2026-12-08: what is prepared changes at any time, the GM judging; past the count, only the GM's ANYWAY.
+//
 // Pure: checks, reads and the changes asked for.
 
-const { checkTypes, checkItemType, isPrice, itemPrice, MOST_PRICE } = require('./itemTypes');
+const { checkTypes, checkItemType, isPrice, itemPrice, MOST_PRICE, typeNamed, CASTS } = require('./itemTypes');
+/** Where a sheet keeps its picks (choices.js PICKS_KEY; not loaded here, as choices.js loads this). */
+const PICKS_KEY = '_choices';
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -197,12 +206,49 @@ const slotStandard = (slot, readValue = () => null) => {
   return typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
 };
 
-/** How many of a slot are used: each carried item attuned to it. */
-const slotUsed = (definition, data, slotId, names = carriedNames(data)) => itemsOf(definition)
-  .filter((i) => i.needs === slotId && carriedIn(names, i) && stateOf(data, i.id).attuned).length;
+/**
+ * An item as a spell (9d3a2), or null for one that isn't: its type, its LEVEL (unsaid or not a number, 1: never a cantrip
+ * by mistake), its CLASSES, and the slot its type prepares it in (none for a cantrip, or a type without one).
+ */
+const spellOf = (definition, item) => {
+  // A game without types of its own has GEAR, which is no type of spells.
+  const type = typeNamed(definition, item.type);
+  if (!CASTS.includes(type.cast)) return null;
+  const values = isPlainObject(item.values) ? item.values : {};
+  const level = Number.isInteger(values.level) && values.level >= 0 ? values.level : 1;
+  const classes = list(type.columns.find((c) => c.kind === 'classes') ? values[type.columns.find((c) => c.kind === 'classes').id] : undefined);
+  return { type, level, classes, slot: level > 0 && typeof type.prepared === 'string' ? type.prepared : null };
+};
 
-/** Whether an item works: carried, and as it needs, worn or worn and attuned. */
-const works = (item, names, data, gear = null, installed = false) => {
+/** The class options a sheet holds (its picks on the lists with levels), as stored. */
+const classesHeld = (definition, data) => {
+  const picks = isPlainObject(data) && isPlainObject(data[PICKS_KEY]) ? data[PICKS_KEY] : {};
+  return new Set(list(definition && definition.choices).filter((c) => isPlainObject(c) && c.levelled === true)
+    .flatMap((c) => list(picks[c.id])).filter((p) => isPlainObject(p) && typeof p.option === 'string').map((p) => p.option));
+};
+/** Whether a class prepares its spells: one of its features' casting pools says THIS CLASS PREPARES. */
+const classPrepares = (definition, optionId) => list(definition && definition.choices).filter((c) => isPlainObject(c) && c.levelled === true)
+  .flatMap((c) => list(c.options)).filter((o) => isPlainObject(o) && o.id === optionId)
+  .some((o) => list(o.features).some((f) => isPlainObject(f) && isPlainObject(f.pool) && f.pool.prepares === true));
+
+/**
+ * Whether a spell is ready without preparing (answer 2A): a cantrip, one with no slot to be prepared in, or one known through
+ * a class of the character's on its CLASSES that doesn't prepare. One of none of their classes (the GM gave it) waits.
+ */
+const alwaysReady = (definition, data, spell) => {
+  if (!spell.slot) return true;
+  const held = classesHeld(definition, data);
+  return spell.classes.some((id) => held.has(id) && !classPrepares(definition, id));
+};
+
+/** How many of a slot are used: each carried item attuned to it, and (9d3a2) each spell prepared in it. */
+const slotUsed = (definition, data, slotId, names = carriedNames(data)) => itemsOf(definition)
+  .filter((i) => (i.needs === slotId || (spellOf(definition, i) || {}).slot === slotId) && carriedIn(names, i) && stateOf(data, i.id).attuned).length;
+
+/** Whether an item works: carried, and as it needs, worn or worn and attuned; a spell (9d3a2), ready or prepared. */
+const works = (item, names, data, gear = null, installed = false, definition = null) => {
+  const spell = definition ? spellOf(definition, item) : null;
+  if (spell) return carriedIn(names, item) && (alwaysReady(definition, data, spell) || stateOf(data, item.id).attuned);
   // Installed (7e4): while it is, and a line of its name is in the gear, wherever.
   if (installed) return stateOf(data, item.id).installed && carriedIn(gear || gearNames(data), item);
   if (!carriedIn(names, item)) return false;
@@ -215,7 +261,7 @@ const works = (item, names, data, gear = null, installed = false) => {
 const workingItems = (definition, data) => {
   const names = carriedNames(data);
   const gear = gearNames(data);
-  return itemsOf(definition).filter((i) => works(i, names, data, gear, !!installOf(definition, i)));
+  return itemsOf(definition).filter((i) => works(i, names, data, gear, !!installOf(definition, i), definition));
 };
 
 /** An installed item's cost as one of its features' modifiers (7e4): on what it costs against, named by the item. */
@@ -250,6 +296,13 @@ const itemsShown = (definition, data, readValue = () => null) => {
     items: itemsOf(definition).filter((i) => carriedIn(names, i) || (installOf(definition, i) && carriedIn(gear, i))).map((i) => {
       const s = stateOf(data, i.id);
       const installed = !!installOf(definition, i);
+      // A spell (9d3a2): needs the slot it is prepared in, or nothing (carried), and says so where it is always ready.
+      const spell = spellOf(definition, i);
+      if (spell) {
+        const ready = alwaysReady(definition, data, spell);
+        return { id: i.id, needs: ready ? 'carried' : spell.slot, spell: true, ...(ready ? { ready: true } : {}), ...(s.attuned && !ready ? { attuned: true } : {}),
+          ...(works(i, names, data, gear, false, definition) ? { working: true } : {}) };
+      }
       return { id: i.id, needs: i.needs || 'worn', ...(s.worn && !installed ? { worn: true } : {}), ...(s.attuned && !installed ? { attuned: true } : {}),
         ...(s.installed && installed ? { installed: true } : {}), ...(works(i, names, data, gear, installed) ? { working: true } : {}) };
     }),
@@ -328,6 +381,24 @@ const itemAction = (definition, data, action, { gm = false, readValue = () => nu
     return { ok: true, data: withState(sheet, item.id, { ...state, installed: true, anyway: over }) };
   }
   if (install) return fail(`${name} is installed, not worn`);
+  // A spell (9d3a2): PREPARE (attune) and UNPREPARE (end), never worn.
+  const spell = spellOf(definition, item);
+  if (spell) {
+    if (kind === 'wear' || kind === 'takeOff') return fail(`${name} is a spell: it is prepared, never worn`);
+    if (kind === 'end') {
+      if (!state.attuned) return fail(`${name} isn't prepared`);
+      return { ok: true, data: withState(sheet, item.id, { ...state, attuned: false }) };
+    }
+    if (alwaysReady(definition, sheet, spell)) return fail(`${name} is always ready: nothing to prepare`);
+    const slot = slotsOf(definition).find((s) => s.id === spell.slot);
+    if (!slot) return fail(`${name} has no slot to be prepared in`);
+    const word = String(slot.label || slot.id);
+    if (state.attuned) return fail(`${name} is ${word.toLowerCase()} already`);
+    if (!carriedIn(names, item)) return fail(`${name} isn't in their book: a line of their gear, readied or stowed`);
+    const full = slotUsed(definition, sheet, slot.id, names) >= slotCount(definition, sheet, slot, readValue);
+    if (full && !gm) return fail(`No ${word.toUpperCase()} free: unprepare one first, or ask your GM`);
+    return { ok: true, data: withState(sheet, item.id, { ...state, attuned: true, anyway: full }) };
+  }
   if (kind === 'wear') {
     if (!carriedIn(names, item)) return fail(`${name} isn't in their gear, readied or stowed`);
     if (item.needs === 'carried') return fail(`${name} works while carried: nothing to wear`);
@@ -364,4 +435,4 @@ const itemWords = (definition, item) => {
 const itemsGivable = (definition) => itemsOf(definition).filter((i) => typeof i.label === 'string' && i.label.trim())
   .map((i) => ({ id: i.id, name: i.label.trim(), price: 0, holds: itemWords(definition, i) }));
 
-module.exports = { LIMITS, NEEDS, WAYS, WORN_KEY, SLOTS_KEY, slotsOf, installsOf, installOf, itemsOf, checkItems, carriedNames, gearNames, stateOf, slotCount, slotStandard, slotUsed, workingItems, workingFeatures, itemsOwned, itemsShown, installedCost, installedNames, itemAction, itemWords, itemsGivable };
+module.exports = { spellOf, alwaysReady, classesHeld, classPrepares, LIMITS, NEEDS, WAYS, WORN_KEY, SLOTS_KEY, slotsOf, installsOf, installOf, itemsOf, checkItems, carriedNames, gearNames, stateOf, slotCount, slotStandard, slotUsed, workingItems, workingFeatures, itemsOwned, itemsShown, installedCost, installedNames, itemAction, itemWords, itemsGivable };
