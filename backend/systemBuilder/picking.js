@@ -148,6 +148,9 @@ const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, lev
     return { ok: true, data: { ...sheet, [RECOVERY_KEY]: { ...(isPlainObject(sheet[RECOVERY_KEY]) ? sheet[RECOVERY_KEY] : {}), [pool.id]: spent } } };
   }
 
+  // LEARN and UNLEARN a spell through a feature that teaches them (9d4a, learning.js; loaded here, as it loads choices.js).
+  if (action.kind === 'learn' || action.kind === 'unlearn') return require('./learning').learnAction(definition, sheet, action, { gm });
+
   const c = choicesOf(definition).find((x) => x.id === action.list);
   if (!c) return fail('Not one of this system\'s lists');
   const from = typeof action.from === 'string' ? action.from : null;

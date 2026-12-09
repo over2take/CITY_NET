@@ -203,3 +203,13 @@ describe('TURN INTO AN IMPROVEMENT (8L4)', () => {
     expect(withTurnedIntoImprovement(COPIES, 'grit')).toBeNull();
   });
 });
+
+describe('an improvement\'s LEARNS SPELLS kept through the builder (9d4a; its own setting comes in 9d4c)', () => {
+  it('its words or what it gives changed, what it teaches stays', () => {
+    const learns = { count: 2, least: 1, most: 'ceil(@mage_level / 2)' };
+    const def = { levels: { improvements: [{ id: 'pages', label: 'New Pages', learns }] } } as never;
+    const imps = (d: unknown) => ((d as { levels: { improvements: { learns?: unknown }[] } }).levels.improvements);
+    expect(imps(withImprovement(def, 'pages', { text: 'Two more.' }))[0].learns).toEqual(learns);
+    expect(imps(withGives(def, 'pages', 'points'))[0].learns).toEqual(learns);
+  });
+});
