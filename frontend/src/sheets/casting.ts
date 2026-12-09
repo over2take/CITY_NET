@@ -121,6 +121,8 @@ export const waysToPay = (item: ItemShown, pools: PoolWorked[]): { free: boolean
 
 /** The words when nothing can pay. */
 export const NOTHING_PAYS = 'NOTHING LEFT THAT CAN PAY: REST, OR ASK THE GM';
+/** The words when nothing could, full (9d3d): a rest won't help. */
+export const TOO_HIGH = 'NO SLOT THAT HIGH YET: ASK THE GM';
 
 /** The column a cast spell's line rolls after it (its first DAMAGE with something in it), or none. */
 export const castDamageColumn = (shown: ItemsShown | undefined, line: InventoryItem): string | null => {

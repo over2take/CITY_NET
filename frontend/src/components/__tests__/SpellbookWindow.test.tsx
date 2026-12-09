@@ -110,6 +110,21 @@ describe('SPELLBOOK.EXE', () => {
     expect(screen.queryByRole('button', { name: 'SPELLBOOK ▸' })).toBeNull();
   });
 
+  it('a spell too high (9d3d): faint, marked, PREPARE held', () => {
+    const onItem = vi.fn();
+    const w = worked(1);
+    const data = { name: 'Wren', inventory: JSON.stringify(['Spark', 'Arc Bolt', 'Ember Fan', 'Blink Step'].map(line)), _worked: { ...w, items: w.items.map((i) => (i.id === 'blink' ? { ...i, high: true } : i)) } };
+    render(<InventorySection section={SECTION} data={data as never} readOnly={false} onFieldChange={() => {}} itemsShown={ITEMS} onItem={onItem} />);
+    const book = openBook();
+    fireEvent.click(book.getByRole('tab', { name: '2ND' }));
+    const blink = book.getByTestId('book-spell-blink');
+    expect(blink.style.opacity).toBe('0.6');
+    expect(within(blink).getByText('2ND LEVEL: NO SLOT THAT HIGH YET')).toBeTruthy();
+    expect((within(blink).getByRole('button', { name: 'PREPARE Blink Step' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(book.getByRole('tab', { name: '1ST' }));
+    expect(book.getByTestId('book-spell-ember').style.opacity).toBe('');
+  });
+
   it('a character with no name: SPELLBOOK.EXE alone', () => {
     show({ name: '' });
     fireEvent.click(screen.getByRole('button', { name: 'SPELLBOOK ▸' }));

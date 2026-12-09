@@ -1091,6 +1091,7 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
   const picks = held.filter((p) => p.active);
   const taken = new Set(held.map((p) => p.option.id));
   const kits = kitsNeedingOf(definition);
+  const pools = poolsOf(definition, data);
   return {
     ...(kits.length ? { kitsUnmet: kits.filter((k) => !meets(definition, data, k)).map((k) => k.id) } : {}),
     picks: held.map((p) => ({ list: p.list.id, option: p.option.id, ...(p.level === null ? {} : { level: p.level }),
@@ -1103,7 +1104,7 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     from: { ...overlay.from, ...Object.fromEntries(Object.entries(overlay.applied || {}).map(([id, lines]) => [id, lines.map(lineShown)])) },
     uses: Object.fromEntries(usesOf(definition, data).map((u) => [u.feature.id, { max: u.max, spent: u.spent }])),
     // 9d1a: the casting pools the character has, only when they have any.
-    ...(() => { const pools = poolsOf(definition, data); return pools.length ? { pools } : {}; })(),
+    ...(pools.length ? { pools } : {}),
     // 7d7b: each unlocked INCREASE with nothing spent and no pick taken in its place, for the player to spend on the sheet.
     ...(() => {
       const spent = isPlainObject(data) && isPlainObject(data[INCREASES_KEY]) ? data[INCREASES_KEY] : {};
@@ -1115,7 +1116,7 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     })(),
     unmet: choicesOf(definition).flatMap((c) => optionsOf(c).filter((o) => !taken.has(o.id) && !meets(definition, data, o)).map((o) => o.id)),
     // 7e3: each carried item's state and each slot's count, for the sheet's gear.
-    ...(itemsOf(definition).length ? itemsShown(definition, data, (text) => valueOn(definition, data, text)) : {}),
+    ...(itemsOf(definition).length ? itemsShown(definition, data, (text) => valueOn(definition, data, text), pools) : {}),
   };
 };
 

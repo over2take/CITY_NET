@@ -214,3 +214,68 @@ describe('through the socket', () => {
     expect((await stored())._worked.slots.find((s) => s.id === 'prepared')).toEqual({ id: 'prepared', count: 2, standard: 2, used: 2 });
   });
 });
+
+describe('a spell too high for any pool (9d3d; the user, 2026-12-09: shown, marked, only the GM prepares it)', () => {
+  const { inReach, costOf } = require_('../systemBuilder/castingPools');
+  const { poolsOf } = require_('../systemBuilder/choices');
+  const { trySheet } = require_('../systemBuilder/trySheet');
+  // Fireball, a Wizard's 3rd level, with only 1st-level slots: out of reach, and not ready.
+  const HIGH = { ...ARCANE, items: { ...ARCANE.items, list: [...ARCANE.items.list, spell('fireball', 'Fireball', 3, ['wizard'])] } };
+  const FIRE = { ...WREN, inventory: JSON.stringify(JSON.parse(BOOK).concat([line('Fireball')])) };
+  const withPools = (data, action, gm = false) => itemAction(HIGH, data, action, { gm, readValue: (text) => valueOn(HIGH, data, text), pools: poolsOf(HIGH, data) });
+
+  it('in reach: a cantrip; a slot of its level or higher; ONE LEVEL at or above; a pool of points holding its COST', () => {
+    const level = { shape: 'level', levels: [{ level: 1, max: 2 }, { level: 2, max: 0 }] };
+    expect([0, 1, 2].map((l) => inReach([level], l, null))).toEqual([true, true, false]);
+    expect(inReach([], 0, null)).toBe(true);
+    expect(inReach([], 1, null)).toBe(false);
+    expect([1, 2, 3].map((l) => inReach([{ shape: 'one', at: 2, max: 1 }], l, null))).toEqual([true, true, false]);
+    expect(inReach([{ shape: 'one', at: 3, max: 0 }], 1, null)).toBe(false);
+    expect([4, 5, 6].map((c) => inReach([{ shape: 'points', max: 5 }], 3, c))).toEqual([true, true, false]);
+    expect(inReach([{ shape: 'points', max: 5 }], 1, null)).toBe(false);
+    expect([costOf({ values: { cost: 2 } }), costOf({ values: { cost: -1 } }), costOf({ values: {} }), costOf({})]).toEqual([2, null, null, null]);
+  });
+
+  it('a player can\'t prepare it, and is told; the GM can, ANYWAY; a caller with no pools leaves it be', () => {
+    expect(withPools(FIRE, { kind: 'attune', item: 'fireball' }).error).toBe('Fireball is a level 3 spell: no slot that high yet. Ask your GM');
+    const gm = withPools(FIRE, { kind: 'attune', item: 'fireball' }, true);
+    expect(gm.ok).toBe(true);
+    expect(gm.data[WORN_KEY].fireball).toEqual({ attuned: true, anyway: true });
+    expect(withPools(FIRE, { kind: 'attune', item: 'shield' }).data[WORN_KEY].shield).toEqual({ attuned: true });
+    expect(itemAction(HIGH, FIRE, { kind: 'attune', item: 'fireball' }, { readValue: (text) => valueOn(HIGH, FIRE, text) }).ok).toBe(true);
+  });
+
+  it('the sheet is told: HIGH on it, and on a ready one too; none in reach; none without pools given', () => {
+    const shown = workedOf(HIGH, FIRE).items.filter((i) => i.spell);
+    expect(shown.find((i) => i.id === 'fireball')).toEqual({ id: 'fireball', needs: 'prepared', spell: true, high: true });
+    expect(shown.find((i) => i.id === 'counterspell')).toMatchObject({ ready: true, high: true });
+    expect(shown.find((i) => i.id === 'shield')).not.toHaveProperty('high');
+    expect(shown.find((i) => i.id === 'fire_bolt')).not.toHaveProperty('high');
+    expect(itemsShown(HIGH, FIRE, read(FIRE)).items.find((i) => i.id === 'fireball')).not.toHaveProperty('high');
+  });
+
+  it('TRY IT holds a player the same', () => {
+    expect(trySheet(HIGH, { sheet: FIRE, action: { act: 'item', kind: 'attune', item: 'fireball' } }).error).toBe('Fireball is a level 3 spell: no slot that high yet. Ask your GM');
+  });
+
+  it('through the socket: the player told why not', async () => {
+    const db = await makeTestDb();
+    const ID = 'sys_arcanehighspell1';
+    const def = JSON.stringify(HIGH);
+    await run(db, 'INSERT INTO custom_systems (id, name, draft, published, version) VALUES (?, ?, ?, ?, 1)', [ID, 'Arcane High', def, def]);
+    await new Promise((resolve) => runtime.load(db, resolve));
+    await run(db, 'INSERT INTO global_settings (key, value) VALUES (\'game_system\', ?)', [ID]);
+    await run(db, 'INSERT INTO character_sheets (username, system, data, is_npc) VALUES (\'wren\', ?, ?, 0)', [ID, JSON.stringify({ name: 'Wren', ...FIRE })]);
+    let connection;
+    socketsFactory({ on: (e, cb) => { if (e === 'connection') connection = cb; }, emit: () => {}, to: () => ({ emit: () => {} }) },
+      db, { elevatedUsers: new Set(), emitUpdate: vi.fn(), recordAction: vi.fn() });
+    const handlers = {};
+    const heard = [];
+    connection({ id: 'spells-high', on: (e, fn) => { handlers[e] = fn; }, emit: (event, data) => heard.push({ event, data }), broadcast: { emit: () => {} }, use: () => {}, join: () => {}, disconnect: () => {} });
+    handlers.identify('wren');
+    await drain(db);
+    handlers.itemAction({ kind: 'attune', item: 'fireball' });
+    await until(() => heard.some((e) => e.event === 'choicesRefused'), { label: 'refused' });
+    expect(heard.find((e) => e.event === 'choicesRefused').data.error).toBe('Fireball is a level 3 spell: no slot that high yet. Ask your GM');
+  });
+});

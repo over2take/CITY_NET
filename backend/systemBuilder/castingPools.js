@@ -194,4 +194,21 @@ const refilledAt = (pools, stored, ends, amountOf) => {
   return { stored: next, changes };
 };
 
-module.exports = { POOLS_KEY, SHAPES, HOWS, LIMITS, checkPool, poolWorked, refillOf, storedOf, spentWith, refilledAt };
+/** A spell's COST for a pool of points (its `cost` column), or null where it says none. */
+const costOf = (item) => {
+  const cost = isPlainObject(item.values) ? item.values.cost : undefined;
+  return typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : null;
+};
+
+/**
+ * Whether any of a character's pools could pay for a spell, full (9d3d; the user, 2026-12-09: a spell too high is shown,
+ * marked, and only the GM prepares it): a cantrip always; else a slot of its level or higher BY SPELL LEVEL, ONE LEVEL at or
+ * above it, or a pool of points holding its COST. `pools` as poolWorked gives them.
+ */
+const inReach = (pools, level, cost) => level === 0 || pools.some((p) => {
+  if (p.shape === 'level') return p.levels.some((l) => l.level >= level && l.max > 0);
+  if (p.shape === 'one') return p.at >= level && p.max > 0;
+  return cost !== null && p.max >= cost;
+});
+
+module.exports = { POOLS_KEY, SHAPES, HOWS, LIMITS, checkPool, poolWorked, refillOf, storedOf, spentWith, refilledAt, costOf, inReach };

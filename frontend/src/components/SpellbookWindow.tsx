@@ -54,7 +54,7 @@ export function SpellbookWindow({ who, spells, shown, worked, gm, onItem, pos, s
     >
       <div className="crt-scroll" style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
         {rows.length ? rows.map((s) => (
-          <div key={s.index} data-testid={`book-spell-${s.item.id}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: '4px 0', borderBottom: '1px solid var(--dark-green)' }}>
+          <div key={s.index} data-testid={`book-spell-${s.item.id}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: '4px 0', borderBottom: '1px solid var(--dark-green)', ...(s.row.high ? { opacity: 0.6 } : {}) }}>
             <span style={{ minWidth: 0 }}>
               <span style={{ color: 'var(--cyan)' }}>{s.item.label.toUpperCase()}</span>{' '}
               <span style={{ ...small, opacity: 0.75 }}>{finding ? `${levelWord(s.level)}${s.words ? ' · ' : ''}` : ''}{s.words}</span>

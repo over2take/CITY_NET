@@ -46,6 +46,7 @@
 // Pure: checks, reads and the changes asked for.
 
 const { checkTypes, checkItemType, isPrice, itemPrice, MOST_PRICE, typeNamed, CASTS } = require('./itemTypes');
+const { inReach, costOf } = require('./castingPools');
 /** Where a sheet keeps its picks (choices.js PICKS_KEY; not loaded here, as choices.js loads this). */
 const PICKS_KEY = '_choices';
 
@@ -287,7 +288,7 @@ const itemsOwned = (definition, data) => {
 };
 
 /** What the sheet shows of the items (7e3): each carried one's state and whether it works, and each slot's count and use. */
-const itemsShown = (definition, data, readValue = () => null) => {
+const itemsShown = (definition, data, readValue = () => null, pools = null) => {
   const names = carriedNames(data);
   const gear = gearNames(data);
   const installs = installsOf(definition);
@@ -300,7 +301,9 @@ const itemsShown = (definition, data, readValue = () => null) => {
       const spell = spellOf(definition, i);
       if (spell) {
         const ready = alwaysReady(definition, data, spell);
-        return { id: i.id, needs: ready ? 'carried' : spell.slot, spell: true, ...(ready ? { ready: true } : {}), ...(s.attuned && !ready ? { attuned: true } : {}),
+        // Too high for any pool the character has (9d3d): shown, marked, only the GM prepares it.
+        const high = !!pools && !inReach(pools, spell.level, costOf(i));
+        return { id: i.id, needs: ready ? 'carried' : spell.slot, spell: true, ...(ready ? { ready: true } : {}), ...(s.attuned && !ready ? { attuned: true } : {}), ...(high ? { high: true } : {}),
           ...(works(i, names, data, gear, false, definition) ? { working: true } : {}) };
       }
       return { id: i.id, needs: i.needs || 'worn', ...(s.worn && !installed ? { worn: true } : {}), ...(s.attuned && !installed ? { attuned: true } : {}),
@@ -340,7 +343,7 @@ const withState = (data, id, state) => {
  * { kind: 'slots', slot, count } the GM's own number of a slot for this character (null: the system's). An item is named
  * by its id. ATTUNE with no slot free is the GM's alone (ATTUNE ANYWAY). Gives { ok: true, data } or { ok: false, error }.
  */
-const itemAction = (definition, data, action, { gm = false, readValue = () => null } = {}) => {
+const itemAction = (definition, data, action, { gm = false, readValue = () => null, pools = null } = {}) => {
   const sheet = isPlainObject(data) ? data : {};
   const kind = isPlainObject(action) ? action.kind : null;
   const fail = (error) => ({ ok: false, error });
@@ -397,7 +400,10 @@ const itemAction = (definition, data, action, { gm = false, readValue = () => nu
     if (!carriedIn(names, item)) return fail(`${name} isn't in their book: a line of their gear, readied or stowed`);
     const full = slotUsed(definition, sheet, slot.id, names) >= slotCount(definition, sheet, slot, readValue);
     if (full && !gm) return fail(`No ${word.toUpperCase()} free: unprepare one first, or ask your GM`);
-    return { ok: true, data: withState(sheet, item.id, { ...state, attuned: true, anyway: full }) };
+    // Too high for any pool the character has (9d3d): only the GM prepares it.
+    const high = !!pools && !inReach(pools, spell.level, costOf(item));
+    if (high && !gm) return fail(`${name} is a level ${spell.level} spell: no slot that high yet. Ask your GM`);
+    return { ok: true, data: withState(sheet, item.id, { ...state, attuned: true, anyway: full || high }) };
   }
   if (kind === 'wear') {
     if (!carriedIn(names, item)) return fail(`${name} isn't in their gear, readied or stowed`);

@@ -8,7 +8,7 @@
 //
 // Pure: the sheet's POOLS_KEY after, and the words of the log's line. The socket (sockets/choices.js castFromPool) keeps and says it.
 
-const { POOLS_KEY, storedOf, spentWith } = require('./castingPools');
+const { POOLS_KEY, storedOf, spentWith, costOf } = require('./castingPools');
 const { poolsOf } = require('./choices');
 const { itemsOf, spellOf, alwaysReady, stateOf, carriedNames, carriedIn } = require('./items');
 
@@ -20,11 +20,6 @@ const ordinal = (n) => {
   return `${n}${teen ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 };
 
-/** The spell's COST for a pool of points (its `cost` column), or null where it says none. */
-const costOf = (item) => {
-  const cost = isPlainObject(item.values) ? item.values.cost : undefined;
-  return typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : null;
-};
 
 /**
  * One CAST: { item, feature, level } (the pool's feature and, BY SPELL LEVEL, the slot's level; neither for a cantrip).

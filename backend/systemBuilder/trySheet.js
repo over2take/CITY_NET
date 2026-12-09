@@ -15,7 +15,7 @@ const { itemAction } = require('./items');
 const { spendAction } = require('./spendXp');
 const { improveAction } = require('./improveByUse');
 const { spendCount, reloadCount } = require('./gearCounts');
-const { valueOn } = require('./choices');
+const { valueOn, poolsOf } = require('./choices');
 const { maySpend } = require('./recovery');
 const { withThrow, boardOf } = require('../utils/diceThrow');
 const { fieldRoll, fieldHeard, gearHeard, luckSpent, costsPaid } = require('./sheetRoll');
@@ -136,7 +136,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     done = levelAction(definition, data, action, { gm, rng });
     if (done.ok && done.rolled) rolls.push(heard(who, done.rolled, healthRollLine, 'HEALTH'));
   } else if (action.act === 'item') {
-    done = itemAction(definition, data, action, { gm, readValue: (text) => valueOn(definition, data, text) });
+    done = itemAction(definition, data, action, { gm, readValue: (text) => valueOn(definition, data, text), pools: poolsOf(definition, data) });
   } else if (action.act === 'count') {
     const from = Number.isInteger(action.from) ? action.from : undefined;
     if (action.kind === 'spend') done = spendCount(definition, data, action.line, action.column);
