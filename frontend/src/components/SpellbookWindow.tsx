@@ -67,7 +67,7 @@ export function SpellbookWindow({ who, spells, shown, worked, gm, onItem, pos, s
               ))}
             </span>
           </div>
-        )) : <span style={{ ...small, opacity: 0.7 }}>{finding ? 'Nothing in the book matches.' : 'No spells in the book.'}</span>}
+        )) : <span style={{ ...small, opacity: 0.7 }}>{finding ? 'Nothing in the book matches.' : 'No spells in the book yet: + SPELL on GEAR writes one in, or your GM gives them.'}</span>}
       </div>
     </TerminalWindow>
   );

@@ -78,6 +78,10 @@ describe('the meter', () => {
     expect(bookMeter(SHOWN, book, worked(2))).toEqual({ text: 'SPELLS · PREPARED 2 OF 2', full: true, verb: 'PREPARE' });
   });
 
+  it('an empty book says so', () => {
+    expect(bookMeter(SHOWN, [], worked())).toEqual({ text: 'SPELLS · NONE IN THE BOOK YET', full: false, verb: null });
+  });
+
   it('every spell always ready: nothing to prepare', () => {
     const ready = ITEMS.map((i) => (i.spell ? { ...i, needs: 'carried', ready: true as const } : i));
     const w = { items: ready, slots: [{ id: 'prepared', count: 2, used: 0 }] };

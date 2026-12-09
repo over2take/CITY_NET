@@ -163,13 +163,14 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
     // Typed GEAR keeps 8px between its parts, as inside it: the counters, then FIND (G4; the user found them too close).
     <div style={{ display: 'flex', flexDirection: 'column', gap: typed ? '8px' : '5px' }}>
       <CastingBand lines={poolLines(pools, rests)} />
-      {book.length > 0 && (
+      {/* With spells, or a casting pool and none yet (the user, 2026-12-09: "how do I open the spell book?"). */}
+      {(book.length > 0 || pools.length > 0) && (
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button type="button" className="utility-btn" aria-expanded={bookOpen} onClick={() => setBookOpen((o) => !o)} title="Every spell in the book, to prepare"
             style={{ fontSize: '0.6rem', padding: '1px 8px' }}>SPELLBOOK ▸</button>
         </div>
       )}
-      {bookOpen && book.length > 0 && createPortal(
+      {bookOpen && (book.length > 0 || pools.length > 0) && createPortal(
         <SpellbookWindow who={who} spells={book} shown={itemsShown} worked={worked} gm={gm} onItem={onItem}
           pos={bookPos} setPos={setBookPos} onClose={() => setBookOpen(false)} />,
         themeRoot(),

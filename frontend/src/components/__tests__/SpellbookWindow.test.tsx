@@ -125,6 +125,16 @@ describe('SPELLBOOK.EXE', () => {
     expect(book.getByTestId('book-spell-ember').style.opacity).toBe('');
   });
 
+  it('a casting pool and no spells yet: the button, and an empty book saying how to fill it', () => {
+    const data = { name: 'Sam', inventory: '[]', _worked: { items: [], slots: [], pools: [{ feature: 'f', name: 'Spell Slots', shape: 'level', refill: { rests: [], how: 'all' }, levels: [{ level: 1, max: 2, spent: 0 }] }] } };
+    render(<InventorySection section={SECTION} data={data as never} readOnly={false} onFieldChange={() => {}} itemsShown={ITEMS} onItem={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'SPELLBOOK ▸' }));
+    const book = within(screen.getByText('SPELLBOOK.EXE · SAM').closest('.win95-window') as HTMLElement);
+    expect(book.queryAllByRole('tab')).toHaveLength(0);
+    expect(book.getByText('No spells in the book yet: + SPELL on GEAR writes one in, or your GM gives them.')).toBeTruthy();
+    expect(book.getByRole('status', { name: 'Prepared' }).textContent).toBe('SPELLS · NONE IN THE BOOK YET');
+  });
+
   it('a character with no name: SPELLBOOK.EXE alone', () => {
     show({ name: '' });
     fireEvent.click(screen.getByRole('button', { name: 'SPELLBOOK ▸' }));

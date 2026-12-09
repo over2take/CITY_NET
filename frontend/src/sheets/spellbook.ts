@@ -54,6 +54,7 @@ export const bookFound = (spells: BookSpell[], text: string): BookSpell[] => {
  * (PREPARE), for the words when it is full.
  */
 export const bookMeter = (shown: ItemsShown | undefined, spells: BookSpell[], worked: { items: ItemWorked[]; slots: SlotWorked[] }): BookMeter => {
+  if (!spells.length) return { text: 'SPELLS · NONE IN THE BOOK YET', full: false, verb: null };
   const slotIds = new Set(spells.map((s) => worked.items.find((w) => w.id === s.item.id)?.needs).filter((n): n is string => !!n));
   const counter = slotCounters(shown, worked).find((c) => slotIds.has(c.id));
   if (!counter) return { text: 'SPELLS · ALL READY: NOTHING TO PREPARE', full: false, verb: null };
