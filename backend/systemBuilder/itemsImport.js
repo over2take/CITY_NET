@@ -120,6 +120,15 @@ const readValue = (column, text, names) => {
     if (!word) return { problem: `${label} is ${list(column.options).join(' or ')}, not ${text}` };
     value = word;
   }
+  // CLASSES (9d3a): the game's classes by name or id, ; between: "Wizard; Sorcerer".
+  if (column.kind === 'classes') {
+    const known = list(column.classes);
+    const names = text.split(';').map((w) => w.trim()).filter(Boolean);
+    const found = names.map((w) => known.find((c) => same(c.id, w) || same(c.label, w)));
+    const missing = names.find((w, i) => !found[i]);
+    if (missing !== undefined) return { problem: `${label} are some of ${known.map((c) => c.label).join(', ') || 'the game\'s classes'}, with ; between: not ${missing}` };
+    value = [...new Set(found.map((c) => c.id))];
+  }
   const problem = valueProblem(column, value, names);
   return problem ? { problem: `${label}: ${problem}` } : { value };
 };

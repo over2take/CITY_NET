@@ -11,6 +11,7 @@
 //     count: 'if(@warlock_level >= 2, 2, 1)',      // 'one' and 'points': how many slots, or how many points
 //     at: 'min(5, ceil(@warlock_level / 2))',      // 'one': the level every slot is cast at
 //     refill: { rests: ['long_rest'], how: 'all', by: '1d4' }, // which rests; ALL, HALF (at least 1) or BY an amount (dice too)
+//     prepares: true,                              // 9d3a: THIS CLASS PREPARES, its spells waiting in the book until PREPARED
 //   }
 //
 // What a character has spent is kept on their sheet under POOLS_KEY, by feature: a number, or by level for a pool BY SPELL
@@ -28,7 +29,7 @@ const ANY_NAME = { known: () => true, refused: () => '' };
 const SHAPES = ['level', 'one', 'points'];
 const HOWS = ['all', 'half', 'by'];
 const LIMITS = { name: 30, levels: 10, rests: 10 };
-const POOL_KEYS = new Set(['name', 'shape', 'levels', 'count', 'at', 'refill']);
+const POOL_KEYS = new Set(['name', 'shape', 'levels', 'count', 'at', 'refill', 'prepares']);
 const REFILL_KEYS = new Set(['rests', 'how', 'by']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -62,6 +63,8 @@ const checkPool = (pool, where, { formula, rests, problems }) => {
       else formula(pool.at, `${where}, at`);
     } else if (pool.at !== undefined) problems.push({ where: `${where}, at`, message: 'Only on a pool of ONE LEVEL' });
   }
+  // THIS CLASS PREPARES (9d3a): on, or unsaid.
+  if (pool.prepares !== undefined && pool.prepares !== true) problems.push({ where: `${where}, prepares`, message: 'true, or nothing' });
   const r = pool.refill;
   if (r === undefined) return;
   if (!isPlainObject(r)) { problems.push({ where: `${where}, refill`, message: 'Which rests, and how much comes back' }); return; }
