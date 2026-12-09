@@ -140,6 +140,30 @@ describe('the CHOICES block', () => {
     expect(soldier().getByText('LV 3')).toBeTruthy();
   });
 
+  it('a list folded stays folded when the sheet is drawn again, by game; the creator\'s list, not kept (2026-12-09)', async () => {
+    const data = { int: 10, _choices: { classes: [{ option: 'soldier', level: 3 }] } };
+    draw(data);
+    await userEvent.click(screen.getByRole('button', { name: 'Classes: fold away' }));
+    cleanup();
+    draw(data);
+    expect(screen.getByRole('button', { name: 'Classes: show' }).getAttribute('aria-expanded')).toBe('false');
+    cleanup();
+    // Another game: as it was.
+    draw(data, { template: { ...template, id: 'sys_othergameothergam' } });
+    expect(screen.getByRole('button', { name: 'Classes: fold away' })).toBeTruthy();
+    cleanup();
+    // No game given (the creator draws one list): folded for now, not kept.
+    const bare = () => render(<ChoicesSection lists={lists} data={sheet(data)} readOnly={false} onChoices={vi.fn()} />);
+    localStorage.clear();
+    bare();
+    await userEvent.click(screen.getByRole('button', { name: 'Classes: fold away' }));
+    expect(screen.getByRole('button', { name: 'Classes: show' })).toBeTruthy();
+    expect(localStorage.getItem('city.sheetSectionsShut')).toBeNull();
+    cleanup();
+    bare();
+    expect(screen.getByRole('button', { name: 'Classes: fold away' })).toBeTruthy();
+  });
+
   it('a full list offers nothing more to pick', () => {
     const once = [{ ...lists[0], again: false }];
     render(<SheetRenderer template={{ ...template, choices: once }} data={sheet({ _choices: { classes: [{ option: 'soldier', level: 1 }] } }) as never} onFieldChange={() => {}} onChoices={vi.fn()} />);

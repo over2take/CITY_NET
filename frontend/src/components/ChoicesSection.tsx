@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSectionFolds } from '../hooks/useSectionFolds';
 import { pickLabel,
   workedOn, listShown, onlyEarned, earnedWords, type Creation, spentAfterClick, featureDoes, pickedOf, listsOnTheirOwn, underFeature, listsUnder, keptAside, rolledOf, rollOffer,
   type ChoiceListShown, type ChoicesAction, type FeatureShown, type OptionShown, type PickShown, type Worked,
@@ -29,6 +30,8 @@ import { GiftsHeld, GiftsOffered } from './OptionGifts';
 // says where the next comes from (LEVEL UP, or a feature that opens one), as the server refuses it.
 
 interface Props {
+  /** The game (its template id), for the lists' folds to be kept by (2026-12-09); none, not kept. */
+  game?: string;
   lists: ChoiceListShown[];
   data: Record<string, unknown>;
   readOnly: boolean;
@@ -266,17 +269,13 @@ function Pick({ list, p, ctx, fixed = false }: { list: ChoiceListShown; p: PickS
   );
 }
 
-export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false, creation = 'off' }: Props) {
+export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false, creation = 'off', game }: Props) {
   const worked = workedOn(data);
   // The pick the GM asked to take away, waiting for YES: "list:option".
   const [dropping, setDropping] = useState<string | null>(null);
-  // The lists folded away, each on its own, so a long run of classes or feats can be put aside.
-  const [folded, setFolded] = useState<Set<string>>(new Set());
-  const fold = (id: string) => setFolded((prev) => {
-    const next = new Set(prev);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
+  // The lists folded away, each on its own, so a long run of classes or feats can be put aside; remembered in this browser by
+  // game (2026-12-09: CLASSES folded reopened when the tab was opened again).
+  const { shut: folded, toggle: fold } = useSectionFolds(game ? `${game} · choices` : null);
   const can = !readOnly && !!onChoices;
   // In the builder's previews nothing is published yet: the block says what will be here.
   if (!lists.length) return <div style={small}>A character&apos;s picks from the system&apos;s lists show here: classes, backgrounds, feats.</div>;
