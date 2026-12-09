@@ -184,14 +184,18 @@ describe('through the socket', () => {
     const lines = async () => (await all(db, 'SELECT historyString FROM dice_rolls ORDER BY id')).map((r) => r.historyString);
     const wren = await join('wren', 'wren');
     // Hex, through the Warlock, is ready without preparing.
-    wren.handlers.castFromPool({ item: 'hex', feature: 'mana' });
-    await until(async () => (await lines()).length === 1, { label: 'the cast logged' });
+    const answers = [];
+    wren.handlers.castFromPool({ item: 'hex', feature: 'mana' }, (a) => answers.push(a));
+    await until(() => answers.length === 1, { label: 'the cast answered' });
+    // Answered once the line is in the log (9d3c), for the sheet to roll its DAMAGE after it.
+    expect(answers).toEqual([{ ok: true }]);
     expect(await lines()).toEqual(['Wren cast HEX · 1 MANA']);
     expect((await stored())[POOLS_KEY]).toEqual({ mana: 1 });
     expect(told.find((e) => e.event === 'diceRollBroadcast').data).toMatchObject({ historyString: 'Wren cast HEX · 1 MANA', quiet: true, total: 0 });
     // Not prepared: refused, nothing logged.
-    wren.handlers.castFromPool({ item: 'shield', feature: 'spellcasting', level: 1 });
-    await until(() => wren.heard.some((e) => e.event === 'choicesRefused'), { label: 'refused' });
+    wren.handlers.castFromPool({ item: 'shield', feature: 'spellcasting', level: 1 }, (a) => answers.push(a));
+    await until(() => answers.length === 2, { label: 'refused' });
+    expect(answers[1]).toEqual({ ok: false, error: 'Shield isn\'t prepared' });
     expect(wren.heard.find((e) => e.event === 'choicesRefused').data).toEqual({ error: 'Shield isn\'t prepared' });
     // The GM casts it for her: any spell of her book.
     const GM = jwt.sign({ id: 1, username: 'gm', role: 'admin', isTemporary: false }, 'test-secret');

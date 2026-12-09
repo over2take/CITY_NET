@@ -28,7 +28,8 @@ export interface DamageTypeShown { id: string; name: string; icon?: string; draw
 export interface ItemsShown { slots: SlotShown[]; installs?: InstallShown[]; list: ItemShown[]; types?: import('./gearTypes').TypeShown[]; damage_types?: DamageTypeShown[] }
 
 /** What the server worked out of one carried item (backend items.js itemsShown). */
-export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: true; installed?: true; working?: true }
+/** A spell (9d3a2): `spell`, and `ready` where it is always ready (a cantrip, no slot, or a class that doesn't prepare); `attuned` is prepared. */
+export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: true; installed?: true; working?: true; spell?: true; ready?: true }
 /** What the server worked out of one install (7e4c): its costs all told, the value it costs against now, and its limit. */
 export interface InstallWorked { id: string; used: number; value: number | null; limit: number | null }
 /** What the server worked out of one slot: this character's count, what the system gives them (9d2b: a formula read), and how many are used. */
@@ -84,8 +85,9 @@ export const slotVerb = (label: string): string => {
   const stem = word.slice(0, -2);
   // A doubled last letter is the past tense's own (PINNED → PIN), but for those words end in (BLESSED, FILLED).
   if (/([B-DGHJKMNPRTV])\1$/.test(stem)) return stem.slice(0, -1);
-  // Where the E was the word's, not the ending's: ATTUNE, PRIME, FUSE, PLACE, CHARGE, FORCE, VALUE.
-  if (/[B-DF-HJ-NP-TV-Z][AIU][NM]$|[AEIOU][CGSVZ]$|[RNDL][GVC]$|U$/.test(stem)) return `${stem}E`;
+  // Where the E was the word's, not the ending's: ATTUNE, PRIME, FUSE, PLACE, CHARGE, FORCE, VALUE; and (9d3c) PREPARE, INSPIRE,
+  // SECURE, STORE, but not CLEAR, REPAIR, POUR.
+  if (/[B-DF-HJ-NP-TV-Z][AIU][NM]$|[AEIOU][CGSVZ]$|[RNDL][GVC]$|U$|[^E]AR$|[^A]IR$|[^O]UR$|STOR$/.test(stem)) return `${stem}E`;
   return stem;
 };
 
@@ -97,6 +99,8 @@ export interface GearRow {
   tag: string | null;
   buttons: GearButton[];
   say: { text: string; warn: boolean } | null;
+  /** A spell ready to CAST (9d3c): always ready, or prepared. */
+  cast?: true;
 }
 
 /**
@@ -116,6 +120,8 @@ export const gearRow = (
   const tag = slot ? `NEEDS ${L}` : null;
   // The server lists only what is carried: a stashed line (or one not saved yet) does nothing.
   if (!state) return { tag, buttons: [], say: { text: 'STASHED: DOES NOTHING', warn: false } };
+  // A spell's slot is its type's PREPARED IN, as the server says it: never the render copy's needs.
+  if (state.spell) return spellRow(item, state, slots.find((s) => s.id === state.needs) ?? null, worked.slots, { gm, readOnly });
   if (item.needs === 'carried') return { tag, buttons: [], say: state.working ? { text: 'WORKING', warn: false } : null };
   const press = (action: ItemAction) => (readOnly ? null : action);
   const buttons: GearButton[] = [state.worn
@@ -135,6 +141,33 @@ export const gearRow = (
     if (!state.worn && state.attuned) say = { text: `${L}, NOT WORN: DOES NOTHING`, warn: true };
   }
   return { tag, buttons, say };
+};
+
+/**
+ * A spell's line (9d3c; approved mockup spells-at-the-table): never worn, only prepared. ALWAYS READY where it needs no
+ * slot (CANTRIP · ALWAYS READY at level 0); else PREPARE, PREPARED · UNPREPARE once it is, and with every slot taken nothing
+ * but the GM's PREPARE ANYWAY. Ready or prepared, it may be CAST. The words are the slot's: MEMORIZED makes MEMORIZE.
+ */
+const spellRow = (
+  item: ItemShown, state: ItemWorked, slot: SlotShown | null, slots: SlotWorked[], { gm, readOnly }: { gm: boolean; readOnly: boolean },
+): GearRow => {
+  // Always ready (`ready`), the server says it needs nothing: no slot.
+  if (!slot) {
+    const level = item.values?.level;
+    return { tag: level === 0 ? 'CANTRIP · ALWAYS READY' : 'ALWAYS READY', buttons: [], say: null, cast: true };
+  }
+  const press = (action: ItemAction) => (readOnly ? null : action);
+  const L = slot.label.toUpperCase();
+  const verb = slotVerb(slot.label);
+  if (state.attuned) return { tag: null, buttons: [{ label: `${L} · UN${verb}`, action: press({ kind: 'end', item: item.id }), on: true }], say: null, cast: true };
+  const use = slots.find((s) => s.id === slot.id);
+  const full = !!use && use.used >= use.count;
+  const button: GearButton = full && gm
+    ? { label: `${verb} ANYWAY`, action: press({ kind: 'attune', item: item.id }), hot: true, title: `Every ${L} slot is taken: yours to allow past it` }
+    : full
+      ? { label: verb, action: null, title: `Every ${L} slot is taken: un${verb.toLowerCase()} one first, or ask your GM` }
+      : { label: verb, action: press({ kind: 'attune', item: item.id }) };
+  return { tag: null, buttons: [button], say: { text: `NOT ${L}: ${verb} IT TO CAST`, warn: false } };
 };
 
 /** Whether an install has room for a cost: adding, the value plus it within the limit; taking, the value less it. Unknowable, no. */

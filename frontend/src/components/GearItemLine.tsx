@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { ItemShown, ItemAction, GearRow, SlotCounter, InstallCounter } from '../sheets/gearItems';
 import { slotCountAsked } from '../sheets/gearItems';
 import { spentAfterClick, type ChoicesAction } from '../sheets/choicesShown';
+import { levelWord, spellOfItem, NOTHING_PAYS, type CastAction, type PayWay } from '../sheets/casting';
 
 // A system's item on its gear line, and the slot counters over the gear (7e3b; approved mockup docs/mockups/items.html).
 // Only draws: what each line says and asks is sheets/gearItems.ts gearRow, and the server decides (itemAction).
@@ -14,8 +15,8 @@ const button = (on?: true, hot?: true): React.CSSProperties => ({
   ...(hot ? { borderColor: 'var(--warning)', color: 'var(--warning)' } : {}),
 });
 
-/** One item's line under its gear row: the NEEDS tag, WEAR and ATTUNE, what it is doing, and its features' uses. */
-export function GearItemLine({ item, row, uses, canUse, onItem, onChoices }: {
+/** One item's line under its gear row: the NEEDS tag, WEAR and ATTUNE, what it is doing, and its features' uses; a spell's CAST (9d3c). */
+export function GearItemLine({ item, row, uses, canUse, onItem, onChoices, pay, onCast }: {
   item: ItemShown;
   row: GearRow;
   uses: { feature: ItemShown['features'][number]; max: number; spent: number }[];
@@ -23,7 +24,19 @@ export function GearItemLine({ item, row, uses, canUse, onItem, onChoices }: {
   canUse: boolean;
   onItem?: (action: ItemAction) => void;
   onChoices?: (action: ChoicesAction) => void;
+  /** A spell's ways to pay (sheets/casting.ts waysToPay), given only for one ready to CAST: free for a cantrip. */
+  pay?: { free: boolean; ways: PayWay[] } | null;
+  /** Casts it (the castFromPool socket). */
+  onCast?: (action: CastAction) => void;
 }) {
+  // PAY WITH, open under the line once CAST is pressed for a spell a pool pays for.
+  const [paying, setPaying] = useState(false);
+  const casts = !!pay && !!onCast;
+  const cast = () => {
+    if (pay!.free) onCast!({ item: item.id });
+    else setPaying((o) => !o);
+  };
+  const paid = (way: PayWay) => { setPaying(false); onCast!(way.action); };
   return (
     <div data-testid={`gear-item-${item.id}`} style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '2px', padding: '0 0 4px 8px', borderLeft: '1px solid var(--cyan)' }}>
       <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -35,8 +48,22 @@ export function GearItemLine({ item, row, uses, canUse, onItem, onChoices }: {
             {b.label}
           </button>
         ))}
+        {casts && (
+          <button type="button" className="utility-btn" aria-label={`CAST ${item.label}`} aria-expanded={pay!.free ? undefined : paying}
+            title={pay!.free ? 'A cantrip: nothing spent' : 'Pick what pays for it'} onClick={cast} style={button()}>CAST</button>
+        )}
         {row.say && <span role="note" aria-label={`${item.label}: what it is doing`} style={{ ...small, color: row.say.warn ? 'var(--warning)' : 'var(--green)', opacity: row.say.warn ? 1 : 0.75 }}>{row.say.text}</span>}
       </div>
+      {casts && paying && (
+        <div role="group" aria-label={`Pay for ${item.label}`} style={{ display: 'flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ ...small, color: 'var(--cyan)' }}>CAST {item.label.toUpperCase()} ({levelWord(spellOfItem(item).level)}) · PAY WITH</span>
+          {pay!.ways.map((w) => (
+            <button key={w.label} type="button" className="utility-btn" onClick={() => paid(w)} style={button()}>{w.label}</button>
+          ))}
+          {!pay!.ways.length && <span role="note" style={{ ...small, color: 'var(--warning)' }}>{NOTHING_PAYS}</span>}
+          <button type="button" className="utility-btn" onClick={() => setPaying(false)} style={{ ...button(), borderStyle: 'dashed' }}>NOT NOW</button>
+        </div>
+      )}
       {uses.map(({ feature: f, max, spent }) => (
         <span key={f.id} role="group" aria-label={`${f.label} uses`} style={{ display: 'inline-flex', gap: '3px', alignItems: 'center', fontSize: '0.62rem' }}>
           <span>{f.label}</span>

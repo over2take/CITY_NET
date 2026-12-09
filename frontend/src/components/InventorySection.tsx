@@ -9,6 +9,8 @@ import { workedOn, type ChoicesAction } from '../sheets/choicesShown';
 import { GearItemLine, GearSlots } from './GearItemLine';
 import { GearTypeTables } from './GearTypeTables';
 import { typesOf, type GearCount } from '../sheets/gearTypes';
+import { poolsWorkedOn, poolLines, waysToPay, castDamageColumn, type CastAction, type CastAnswer } from '../sheets/casting';
+import { CastingBand } from './CastingBand';
 
 // Everything a character carries that is not a weapon.
 //
@@ -83,9 +85,13 @@ interface Props {
   onGearCount?: GearCount;
   /** PLAYERS CHANGE GEAR off at this table, for a player (G6b): the columns shown but not changed. */
   columnsLocked?: boolean;
+  /** A spell cast (9d3c, the castFromPool socket), answered by the server; its DAMAGE is rolled after. */
+  onCast?: (action: CastAction) => Promise<CastAnswer | null>;
+  /** The game's rests by name, for when each casting pool comes back. */
+  rests?: { id: string; name: string }[];
 }
 
-export function InventorySection({ section, data, readOnly, onFieldChange, rowActions, itemsShown, gm = false, onItem, onChoices, refused, onGearRoll, onReadGearDice, onReadGearLines, onGearCount, columnsLocked = false }: Props) {
+export function InventorySection({ section, data, readOnly, onFieldChange, rowActions, itemsShown, gm = false, onItem, onChoices, refused, onGearRoll, onReadGearDice, onReadGearLines, onGearCount, columnsLocked = false, onCast, rests = [] }: Props) {
   const items = readInventory(data);
   // A system's items (7e3b): which line draws which, and what the last save worked out.
   const lineItems = itemLines(itemsShown, items);
@@ -95,6 +101,8 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
   const using = countersInUse(lineItems, worked);
   const counters = slotCounters(itemsShown, worked).filter((c) => using.has(c.id));
   const installs = installCounters(itemsShown, worked).filter((c) => using.has(c.id));
+  // The casting pools (9d3c): the band over the gear, and what pays for a spell's CAST.
+  const pools = poolsWorkedOn(data as Record<string, unknown>);
   /** Whether a line is an item installed (7e4c): kept as it is, named and in place, until REMOVE. */
   const locked = (i: number) => lineItems.has(i) && !!worked.items.find((w) => w.id === lineItems.get(i)!.id)?.installed;
   /** Whether a line is an item worn, attuned or installed: on you, so EQUIPPED on GEAR's bands (G3). */
@@ -113,9 +121,16 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
   const underLine = (i: number) => {
     if (!lineItems.has(i)) return null;
     const it = lineItems.get(i)!;
+    const row = gearRow(it, worked, itemsShown?.slots ?? [], { gm, readOnly: readOnly || !onItem, installs: itemsShown?.installs ?? [] });
+    // CAST, then its DAMAGE rolled once the server has the cast in the log (the mockup's: one line, then the dice).
+    const cast = onCast && !readOnly ? async (action: CastAction) => {
+      const answer = await onCast(action);
+      const column = answer?.ok && onGearRoll ? castDamageColumn(itemsShown, items[i]) : null;
+      if (column) onGearRoll!(i, column);
+    } : undefined;
     return (
-      <GearItemLine item={it} row={gearRow(it, worked, itemsShown?.slots ?? [], { gm, readOnly: readOnly || !onItem, installs: itemsShown?.installs ?? [] })}
-        uses={itemUses(it, uses)} canUse={!readOnly && !!onChoices} onItem={onItem} onChoices={onChoices} />
+      <GearItemLine item={it} row={row} uses={itemUses(it, uses)} canUse={!readOnly && !!onChoices} onItem={onItem} onChoices={onChoices}
+        pay={row.cast ? waysToPay(it, pools) : null} onCast={cast} />
     );
   };
   const patch = (i: number, change: Partial<InventoryItem>) =>
@@ -138,6 +153,7 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
   return (
     // Typed GEAR keeps 8px between its parts, as inside it: the counters, then FIND (G4; the user found them too close).
     <div style={{ display: 'flex', flexDirection: 'column', gap: typed ? '8px' : '5px' }}>
+      <CastingBand lines={poolLines(pools, rests)} />
       <GearSlots counters={counters} installs={installs} gm={gm && !readOnly} onItem={onItem} />
       {/* Scrollable: an inventory grows, and the tab strip below should not move every
           time somebody picks up a rope. */}
