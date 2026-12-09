@@ -126,7 +126,8 @@ const { partOn } = require('./parts');
 const { currenciesOf } = require('./currencies');
 const { checkItems, itemsOf, slotsOf, installsOf, workingFeatures, itemsOwned, itemsShown } = require('./items');
 const { stepFieldsOf, rankedStatsOf } = require('./ranks');
-const { ownTypes, typeNamed, itemValues, typesShown } = require('./itemTypes');
+const { ownTypes, typeNamed, itemValues, typesShown, classesOf, typesOf, CASTS } = require('./itemTypes');
+const { checkLearns } = require('./learns');
 const { damageTypesOf } = require('./damageTypes');
 const { checkEncumbrance, encumbranceOf, carriedOf, capacityText, CARRIED, CAPACITY } = require('./encumbrance');
 const { conditionsOf } = require('./conditions');
@@ -185,7 +186,7 @@ const PICKED = ['own', 'features', 'both', 'everyone'];
 const PLAYERS = ['hand', 'either', 'roll'];
 const LIST_KEYS = new Set(['id', 'one', 'many', 'picks', 'at_start', 'levelled', 'again', 'picked', 'table', 'players', 'options']);
 const OPTION_KEYS = new Set(['id', 'label', 'description', 'requires', 'die', 'roll', 'gives', 'features', 'improvements']);
-const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'changes', 'choice', 'choice_count', 'increase', 'resistances']);
+const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'changes', 'choice', 'choice_count', 'increase', 'resistances', 'learns']);
 const INCREASE_KEYS = new Set(['points', 'most', 'stats', 'cap', 'instead']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -299,6 +300,9 @@ const checkChoices = (definition, problems) => {
   const rolls = new Map(list(definition.rolls).filter((r) => isPlainObject(r) && typeof r.id === 'string')
     .map((r) => [r.id, new Set(list(r.changes).filter(isPlainObject).map((c) => c.id))]));
   const listIds = new Set(choicesOf(definition).map((c) => c.id));
+  // For LEARNS SPELLS (9d4a): the game's classes, and whether it has a type of spells.
+  const classIds = new Set(classesOf(definition).map((c) => c.id));
+  const hasSpells = typesOf(definition).some((t) => CASTS.includes(t.cast));
   // The groups an INCREASE may name (7d6a): those with a stat in them.
   const statGroups = new Set(list(definition.stats).filter((g) => isPlainObject(g) && typeof g.id === 'string' && list(g.stats).some((s) => isPlainObject(s) && typeof s.id === 'string')).map((g) => g.id));
   const listSeen = new Set();
@@ -350,7 +354,7 @@ const checkChoices = (definition, problems) => {
   const checkFeature = (feature, where, levelled, ownList, item = false) => {
     keys(feature, FEATURE_KEYS, where, 'a feature');
     if (item) {
-      for (const k of ['at', 'choice', 'choice_count', 'increase']) {
+      for (const k of ['at', 'choice', 'choice_count', 'increase', 'learns']) {
         if (feature[k] !== undefined) problems.push({ where: `${where}, ${k}`, message: 'An item\'s feature counts while it is worn: no level, list or increase' });
       }
     }
@@ -405,6 +409,8 @@ const checkChoices = (definition, problems) => {
     }
     // A casting pool (9d1a, castingPools.js): what this class's magic is cast from.
     if (f.pool !== undefined) checkPool(f.pool, `${where}, pool`, { formula, rests, problems });
+    // LEARNS SPELLS (9d4a, learns.js): how many, from whose lists, between which levels.
+    if (f.learns !== undefined) checkLearns(f.learns, `${where}, learns`, { formula, classIds, spells: hasSpells, problems });
     if (f.rolls !== undefined) {
       if (!Array.isArray(f.rolls)) problems.push({ where: `${where}, rolls`, message: 'Must be a list of rolls' });
       else {
@@ -1105,6 +1111,8 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     uses: Object.fromEntries(usesOf(definition, data).map((u) => [u.feature.id, { max: u.max, spent: u.spent }])),
     // 9d1a: the casting pools the character has, only when they have any.
     ...(pools.length ? { pools } : {}),
+    // 9d4a: each unlocked feature that teaches spells, what it taught and offers (learning.js; loaded here, as it loads this).
+    ...(() => { const learns = require('./learning').learningsShown(definition, data); return learns.length ? { learns } : {}; })(),
     // 7d7b: each unlocked INCREASE with nothing spent and no pick taken in its place, for the player to spend on the sheet.
     ...(() => {
       const spent = isPlainObject(data) && isPlainObject(data[INCREASES_KEY]) ? data[INCREASES_KEY] : {};

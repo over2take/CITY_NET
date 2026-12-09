@@ -64,7 +64,7 @@ const sheetTemplates = require('../sheets/templates');
 const { mutateSheetForUser } = require('../sheets/mutate');
 const { spendRecovery } = require('../sheets/recover');
 
-const KINDS = new Set(['pick', 'drop', 'clear', 'level', 'use', 'pool', 'recovery', 'roll']);
+const KINDS = new Set(['pick', 'drop', 'clear', 'level', 'use', 'pool', 'recovery', 'roll', 'learn', 'unlearn']);
 const COUNT_KINDS = new Set(['spend', 'reload']);
 const LOG_COLOR = '#00ff00';
 const cryptoRng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;

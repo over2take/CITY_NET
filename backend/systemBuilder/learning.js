@@ -1,0 +1,143 @@
+// Learning spells on a character's sheet (9d4a; approved mockup docs/mockups/magic-pools.html, answer 12A; learns.js says what
+// a feature's LEARNS SPELLS is). Each unlocked feature that teaches spells has room for its count; a spell learned through it
+// is written into the character's book (a STOWED line of their gear, of the spell's type) and kept by the feature
+// (LEARNED_KEY), so the count is the feature's own and a spell taken back gives its room back.
+//
+//   learn    { feature, item }: a spell the feature offers (on one of its classes' lists, between its levels, not known
+//            yet), while it has room; the player or the GM, the GM past the lists and levels, never past the count
+//   unlearn  { feature, item }: a spell learned through it taken back, its line and what it was prepared as with it; the GM,
+//            or a player while their character is being made
+//
+// Pure: the sheet as stored the only thing trusted. pickAction (picking.js) hands these on; the sheet is told each feature's
+// learning by workedOf (choices.js), for the picker at creation and LEVEL UP (9d4b).
+
+const { unlockedOf, picksOf, valueOn } = require('./choices');
+const { itemsOf, spellOf, carriedNames, WORN_KEY } = require('./items');
+const { creatingNow } = require('./creation');
+const { learnsOf } = require('./learns');
+
+const LEARNED_KEY = '_learned';
+const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const list = (v) => (Array.isArray(v) ? v : []);
+const fail = (error) => ({ ok: false, error });
+
+/** The sheet's learned spells, by the feature that taught them. */
+const learnedOf = (data) => (isPlainObject(data) && isPlainObject(data[LEARNED_KEY]) ? data[LEARNED_KEY] : {});
+
+/** The sheet's gear lines as stored: a JSON string (as the sheet keeps it) or a list. */
+const linesOf = (data) => {
+  let rows = isPlainObject(data) ? data.inventory : undefined;
+  if (typeof rows === 'string') { try { rows = JSON.parse(rows); } catch { rows = []; } }
+  return list(rows);
+};
+/** The sheet with its gear lines, kept in the form it had (a string unless it was a list). */
+const withLines = (data, rows) => ({ ...data, inventory: Array.isArray(data.inventory) ? rows : JSON.stringify(rows) });
+
+/**
+ * Each unlocked feature with LEARNS SPELLS on a character: { feature, count, learned (ids), left, classes (the lists it teaches
+ * from, worked out: its own; the class it is a feature of; none, any spell), least, most (a number, or null for any) }. A
+ * formula for `most` that can't be read on this sheet allows nothing past `least`.
+ */
+const learningsOf = (definition, data) => {
+  const kept = learnedOf(data);
+  return unlockedOf(picksOf(definition, data)).flatMap(({ feature, option, list: from }) => {
+    const learns = learnsOf(feature);
+    if (!learns) return [];
+    const classes = learns.classes.length ? learns.classes : (from.levelled === true ? [option.id] : []);
+    let most = null;
+    if (Number.isInteger(learns.most)) most = learns.most;
+    else if (typeof learns.most === 'string') {
+      const v = valueOn(definition, data, learns.most);
+      // valueOn gives a finite number or null. Never below its lowest level: that much it always teaches.
+      most = typeof v === 'number' ? Math.max(learns.least, Math.floor(v)) : learns.least;
+    }
+    const learned = list(kept[feature.id]).filter((id) => typeof id === 'string');
+    // `grows`: its highest level a formula, rising with the character, so the level just past it is shown coming.
+    return [{ feature, count: learns.count, learned, left: Math.max(0, learns.count - learned.length), classes, least: learns.least, most, grows: typeof learns.most === 'string' }];
+  });
+};
+
+/** Whether a spell is on one of a learning's lists (any spell where it names none). */
+const onLists = (learning, spell) => !learning.classes.length || spell.classes.some((c) => learning.classes.includes(c));
+/** Whether a spell's level is within a learning's. */
+const withinLevels = (learning, spell) => spell.level >= learning.least && (learning.most === null || spell.level <= learning.most);
+
+/** The ids of the spells a character knows: in their book (a carried line of the name), or learned through any feature. */
+const knownOf = (definition, data) => {
+  const names = carriedNames(data);
+  const learned = new Set(Object.values(learnedOf(data)).flatMap((ids) => list(ids)));
+  return new Set(itemsOf(definition).filter((i) => learned.has(i.id) || (typeof i.label === 'string' && names.has(i.label.trim().toLowerCase()))).map((i) => i.id));
+};
+
+/**
+ * What a learning offers, for the picker: `offers` the ids of the spells on its lists within its levels not known yet; `past` those
+ * on its lists one level above its highest, where that is a formula and grows: shown greyed, with why (the mockup's
+ * "one past the level is greyed"). One fixed at a level (cantrips) greys nothing, or it would list every other spell.
+ */
+const offersOf = (definition, data, learning, known = knownOf(definition, data)) => {
+  const offers = [];
+  const past = [];
+  for (const item of itemsOf(definition)) {
+    const spell = spellOf(definition, item);
+    if (!spell || known.has(item.id) || !onLists(learning, spell) || spell.level < learning.least) continue;
+    if (withinLevels(learning, spell)) offers.push(item.id);
+    else if (learning.grows && spell.level === learning.most + 1) past.push(item.id);
+  }
+  return { offers, past };
+};
+
+/** What the sheet is told of each learning (workedOf): its feature, count, what it taught, what is left, and its offers. */
+const learningsShown = (definition, data) => {
+  const known = knownOf(definition, data);
+  return learningsOf(definition, data).map((l) => ({
+    feature: l.feature.id, count: l.count, learned: l.learned, left: l.left, classes: l.classes, least: l.least, most: l.most,
+    ...offersOf(definition, data, l, known),
+  }));
+};
+
+/** A spell's level and a learning's, in words: "levels 1 to 3", "level 0", "levels 1 and up". */
+const levelsWords = (l) => (l.most === null ? `levels ${l.least} and up` : l.most === l.least ? `level ${l.least}` : `levels ${l.least} to ${l.most}`);
+
+/** A `learn` or `unlearn` (see the top): { ok: true, data } or { ok: false, error } in words. */
+const learnAction = (definition, data, action, { gm = false } = {}) => {
+  const sheet = isPlainObject(data) ? data : {};
+  if (!isPlainObject(action) || (action.kind !== 'learn' && action.kind !== 'unlearn')) return fail('Nothing to do');
+  const learning = learningsOf(definition, sheet).find((l) => l.feature.id === action.feature);
+  if (!learning) return fail('This character has no such feature that teaches spells');
+  const teacher = learning.feature.label || learning.feature.id;
+  const item = itemsOf(definition).find((i) => i.id === action.item);
+  const spell = item ? spellOf(definition, item) : null;
+  if (!spell) return fail('Not a spell of this game');
+  const name = item.label || item.id;
+  const kept = learnedOf(sheet);
+  const key = (s) => s.trim().toLowerCase();
+
+  if (action.kind === 'unlearn') {
+    if (!learning.learned.includes(item.id)) return fail(`${name} wasn't learned through ${teacher}`);
+    if (!gm && !creatingNow(definition, sheet)) return fail('Only your GM takes a spell back once your character is made');
+    const learned = learning.learned.filter((id) => id !== item.id);
+    const next = { ...sheet, [LEARNED_KEY]: { ...kept, [learning.feature.id]: learned } };
+    if (!learned.length) delete next[LEARNED_KEY][learning.feature.id];
+    if (!Object.keys(next[LEARNED_KEY]).length) delete next[LEARNED_KEY];
+    // Its line out of the book (the first of its name), and what it was prepared as.
+    const rows = linesOf(sheet);
+    const at = rows.findIndex((r) => isPlainObject(r) && typeof r.name === 'string' && key(r.name) === key(name));
+    const out = at < 0 ? next : withLines(next, rows.filter((_, i) => i !== at));
+    if (isPlainObject(out[WORN_KEY]) && out[WORN_KEY][item.id] !== undefined) {
+      const worn = { ...out[WORN_KEY] };
+      delete worn[item.id];
+      out[WORN_KEY] = worn;
+      if (!Object.keys(worn).length) delete out[WORN_KEY];
+    }
+    return { ok: true, data: out };
+  }
+
+  if (learning.left <= 0) return fail(`${teacher} has taught all ${learning.count} of its spells`);
+  if (knownOf(definition, sheet).has(item.id)) return fail(`${name} is in their book already`);
+  if (!gm && !onLists(learning, spell)) return fail(`${name} isn't on the lists ${teacher} teaches from`);
+  if (!gm && !withinLevels(learning, spell)) return fail(`${name} is a level ${spell.level} spell: ${teacher} teaches ${levelsWords(learning)}`);
+  const line = { name, qty: 1, enc: '', bundled: false, carry: 'stowed', location: '', type: spell.type.id };
+  return { ok: true, data: withLines({ ...sheet, [LEARNED_KEY]: { ...kept, [learning.feature.id]: [...learning.learned, item.id] } }, [...linesOf(sheet), line]) };
+};
+
+module.exports = { LEARNED_KEY, learningsOf, learningsShown, offersOf, knownOf, learnAction };
