@@ -624,6 +624,7 @@ CITY_NET/
 │       ├── npc_rolls.test.js           # Rolling from an NPC's sheet: the GM from any NPC, a player from the friendly NPC given to them, the log naming the NPC; anyone else ignored
 │       ├── npc_attacks.test.js         # Attacking as an NPC in CWN, Shadowrun and Cyberpunk RED: its own sheet, wounds and position, the GM for any NPC and a controller for theirs, the log naming both
 │       ├── e2e_names.test.js        # Each browser journey's system and player names its own: on CI, tests sharing a database and a name clash
+│       ├── e2e_contexts.test.js       # Every browser journey closes the windows it opens: one left open stays signed in, and the next test in its CI part finds that player's sheet in its own game (sheet-new-character-gm's two made sheet-rest-on-sheet's long rest count three)
 │       ├── e2e_timings.test.js      # The journeys' times on CI (8n4, e2e/timings.js): every test, in describe blocks too, slowest first with its tries added; the summary table with failures and retries said, only the slowest ten; run as CI runs it, and a part with no report not failing the step
 │       ├── e2e_parts.test.js       # The journeys shared between CI's parts by time (e2e/parts.js): longest first to the part with the least, the slowest first wherever its file falls, one line's journeys together, the same plan however listed, times learned from CI's files
 │       ├── uploads_root.test.js    # Where uploads are kept (backend/uploads or UPLOADS_DIR), addresses never leading outside, and a building deleted taking its battle map images
