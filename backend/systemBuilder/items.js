@@ -435,4 +435,4 @@ const itemWords = (definition, item) => {
 const itemsGivable = (definition) => itemsOf(definition).filter((i) => typeof i.label === 'string' && i.label.trim())
   .map((i) => ({ id: i.id, name: i.label.trim(), price: 0, holds: itemWords(definition, i) }));
 
-module.exports = { spellOf, alwaysReady, classesHeld, classPrepares, LIMITS, NEEDS, WAYS, WORN_KEY, SLOTS_KEY, slotsOf, installsOf, installOf, itemsOf, checkItems, carriedNames, gearNames, stateOf, slotCount, slotStandard, slotUsed, workingItems, workingFeatures, itemsOwned, itemsShown, installedCost, installedNames, itemAction, itemWords, itemsGivable };
+module.exports = { spellOf, alwaysReady, classesHeld, classPrepares, LIMITS, NEEDS, WAYS, WORN_KEY, SLOTS_KEY, slotsOf, installsOf, installOf, itemsOf, checkItems, carriedNames, carriedIn, gearNames, stateOf, slotCount, slotStandard, slotUsed, workingItems, workingFeatures, itemsOwned, itemsShown, installedCost, installedNames, itemAction, itemWords, itemsGivable };

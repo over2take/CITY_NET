@@ -1,0 +1,204 @@
+import { describe, it, expect, vi } from 'vitest';
+import { createRequire } from 'module';
+import { makeTestDb, run, get, all } from './helpers/testDb.js';
+import { drain, until } from './helpers/until.js';
+import jwt from 'jsonwebtoken';
+
+/**
+ * CAST (9d3a3; approved mockups magic-pools and spells-at-the-table, all recommended): a cantrip costs nothing; any other spell
+ * is paid by the pool the caster picks, a slot of its level or higher BY SPELL LEVEL, ONE LEVEL's slot at its level or higher,
+ * or its COST in points; a player casts what is ready or prepared from their book, the GM any spell of it. The log says who
+ * cast what, and how it was paid.
+ */
+
+process.env.JWT_SECRET = 'test-secret';
+const require_ = createRequire(import.meta.url);
+const { ordinal, costOf, castAction, castLine } = require_('../systemBuilder/casting');
+const { POOLS_KEY } = require_('../systemBuilder/castingPools');
+const { PICKS_KEY } = require_('../systemBuilder/choices');
+const { WORN_KEY } = require_('../systemBuilder/items');
+const runtime = require_('../systemBuilder/runtime');
+const socketsFactory = require_('../sockets/index.js');
+
+const SLOTS = { name: 'SPELL SLOTS', shape: 'level', levels: { 1: '2', 2: '1' }, refill: { rests: ['long_rest'] }, prepares: true };
+const PACT = { name: 'PACT MAGIC', shape: 'one', count: '2', at: '2', refill: { rests: ['long_rest'] } };
+const MANA = { name: 'MANA', shape: 'points', count: '5', refill: { rests: ['long_rest'] } };
+const SPELLS = { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', prepared: 'prepared', columns: [
+  { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'cost', label: 'COST', kind: 'number' }, { id: 'classes', label: 'CLASSES', kind: 'classes' },
+] };
+const spell = (id, label, level, cost, classes = ['wizard']) => ({ id, label, type: 'spells', values: { level, ...(cost === undefined ? {} : { cost }), classes } });
+const ARCANE = {
+  format: 1, name: 'Arcane', stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'int', label: 'Intellect' }] }],
+  rests: { long_rest: { name: 'Long rest' } },
+  choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, again: true, options: [
+    { id: 'wizard', label: 'Wizard', features: [{ id: 'spellcasting', label: 'Spellcasting', pool: SLOTS }] },
+    { id: 'warlock', label: 'Warlock', features: [{ id: 'pact', label: 'Pact Magic', pool: PACT }] },
+    { id: 'adept', label: 'Adept', features: [{ id: 'mana', label: 'Mana', pool: MANA }] },
+  ] }],
+  items: {
+    slots: [{ id: 'prepared', label: 'PREPARED', count: 5 }],
+    types: [SPELLS, { id: 'gear', label: 'GEAR', columns: [] }],
+    list: [
+      spell('fire_bolt', 'Fire Bolt', 0), spell('magic_missile', 'Magic Missile', 1, 2), spell('shield', 'Shield', 1),
+      spell('scorch', 'Scorching Ray', 2, 3), spell('fireball', 'Fireball', 3, 6), spell('light', 'Light', 1, 0),
+      spell('hex', 'Hex', 1, 1, ['warlock']), { id: 'rope', label: 'Rope', type: 'gear' },
+    ],
+  },
+};
+const line = (name, carry = 'stowed') => ({ name, qty: 1, enc: '', bundled: false, carry, location: '' });
+const BOOK = JSON.stringify(['Fire Bolt', 'Magic Missile', 'Shield', 'Scorching Ray', 'Fireball', 'Light', 'Hex', 'Rope'].map((n) => line(n)));
+const PREPARED = Object.fromEntries(['magic_missile', 'shield', 'scorch', 'fireball', 'light'].map((id) => [id, { attuned: true }]));
+const WREN = { name: 'Wren', int: 3, inventory: BOOK, [WORN_KEY]: PREPARED,
+  [PICKS_KEY]: { classes: [{ option: 'wizard', level: 3 }, { option: 'warlock', level: 1 }, { option: 'adept', level: 1 }] } };
+const cast = (action, data = WREN, gm = false) => castAction(ARCANE, data, action, { gm });
+
+describe('the words', () => {
+  it('a level as the log says it', () => {
+    expect([1, 2, 3, 4, 9, 10, 11, 12, 13, 21, 22, 23, 101, 111, 112].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '9th', '10th', '11th', '12th', '13th', '21st', '22nd', '23rd', '101st', '111th', '112th']);
+  });
+
+  it('a spell\'s COST: a number from 0, or none', () => {
+    expect(costOf({ values: { cost: 2 } })).toBe(2);
+    expect(costOf({ values: { cost: 0 } })).toBe(0);
+    expect(costOf({ values: { cost: 1.5 } })).toBe(1.5);
+    for (const values of [{}, { cost: -1 }, { cost: '2' }, { cost: Infinity }, undefined]) expect(costOf({ values })).toBeNull();
+  });
+
+  it('the log\'s line', () => {
+    expect(castLine('Wren', { name: 'Magic Missile', words: 'SPELL SLOTS at 1st level' })).toBe('Wren cast MAGIC MISSILE · SPELL SLOTS at 1st level');
+  });
+});
+
+describe('what may be cast', () => {
+  it('a spell of this game, in their book', () => {
+    expect(cast({ item: 'rope' }).error).toBe('Not a spell of this game');
+    expect(cast({ item: 'nope' }).error).toBe('Not a spell of this game');
+    expect(cast(null).error).toBe('Nothing to cast');
+    const stashed = { ...WREN, inventory: JSON.stringify([line('Shield', 'stash')]) };
+    expect(cast({ item: 'shield', feature: 'spellcasting', level: 1 }, stashed, true).error).toBe('Shield isn\'t in their book');
+  });
+
+  it('a player\'s ready or prepared; the GM\'s any of the book', () => {
+    const unprepared = { ...WREN, [WORN_KEY]: {} };
+    expect(cast({ item: 'shield', feature: 'spellcasting', level: 1 }, unprepared).error).toBe('Shield isn\'t prepared');
+    expect(cast({ item: 'shield', feature: 'spellcasting', level: 1 }, unprepared, true).ok).toBe(true);
+    // Hex, through the Warlock, is always ready.
+    expect(cast({ item: 'hex', feature: 'pact' }, unprepared).ok).toBe(true);
+  });
+
+  it('a cantrip: nothing spent, whatever pool is named', () => {
+    const done = cast({ item: 'fire_bolt', feature: 'spellcasting', level: 1 });
+    expect(done).toEqual({ ok: true, data: WREN, name: 'Fire Bolt', words: 'a cantrip, nothing spent' });
+  });
+
+  it('any other names the pool that pays', () => {
+    expect(cast({ item: 'shield' }).error).toBe('Which pool pays for it?');
+    expect(cast({ item: 'shield', feature: 'nope' }).error).toBe('This character has no such casting pool');
+  });
+});
+
+describe('paid BY SPELL LEVEL', () => {
+  it('a slot of its level: one spent', () => {
+    const done = cast({ item: 'shield', feature: 'spellcasting', level: 1 });
+    expect(done.words).toBe('SPELL SLOTS at 1st level');
+    expect(done.data[POOLS_KEY]).toEqual({ spellcasting: { 1: 1 } });
+    const again = cast({ item: 'shield', feature: 'spellcasting', level: 1 }, done.data);
+    expect(again.data[POOLS_KEY]).toEqual({ spellcasting: { 1: 2 } });
+    expect(cast({ item: 'shield', feature: 'spellcasting', level: 1 }, again.data).error).toBe('No 1st-level SPELL SLOTS left');
+  });
+
+  it('higher: said, the extra dice by hand', () => {
+    const done = cast({ item: 'shield', feature: 'spellcasting', level: 2 });
+    expect(done.words).toBe('SPELL SLOTS at 2nd level (cast higher: extra dice by hand)');
+    expect(done.data[POOLS_KEY]).toEqual({ spellcasting: { 2: 1 } });
+  });
+
+  it('never lower, at a level it has, and a level said', () => {
+    expect(cast({ item: 'scorch', feature: 'spellcasting', level: 1 }).error).toBe('A 2nd-level spell takes a slot of 2nd level or higher');
+    expect(cast({ item: 'fireball', feature: 'spellcasting', level: 3 }).error).toBe('SPELL SLOTS has no slots at 3rd level');
+    expect(cast({ item: 'shield', feature: 'spellcasting' }).error).toBe('Which level of SPELL SLOTS?');
+    expect(cast({ item: 'shield', feature: 'spellcasting', level: '1' }).ok).toBe(true);
+  });
+});
+
+describe('paid from ONE LEVEL', () => {
+  it('its slot at its level, the spell\'s or higher', () => {
+    const done = cast({ item: 'scorch', feature: 'pact' });
+    expect(done.words).toBe('PACT MAGIC at 2nd level');
+    expect(done.data[POOLS_KEY]).toEqual({ pact: 1 });
+    const both = cast({ item: 'scorch', feature: 'pact' }, done.data);
+    expect(both.data[POOLS_KEY]).toEqual({ pact: 2 });
+    expect(cast({ item: 'scorch', feature: 'pact' }, both.data).error).toBe('No PACT MAGIC left');
+    expect(cast({ item: 'shield', feature: 'pact' }).words).toBe('PACT MAGIC at 2nd level (cast higher: extra dice by hand)');
+    expect(cast({ item: 'fireball', feature: 'pact' }).error).toBe('PACT MAGIC is cast at 2nd level: too low for a 3rd-level spell');
+  });
+});
+
+describe('paid in points', () => {
+  it('its COST, while there is enough', () => {
+    const done = cast({ item: 'magic_missile', feature: 'mana' });
+    expect(done.words).toBe('2 MANA');
+    expect(done.data[POOLS_KEY]).toEqual({ mana: 2 });
+    const more = cast({ item: 'magic_missile', feature: 'mana' }, done.data);
+    expect(more.data[POOLS_KEY]).toEqual({ mana: 4 });
+    expect(cast({ item: 'magic_missile', feature: 'mana' }, more.data).error).toBe('Not enough MANA: 2 needed, 1 left');
+    expect(cast({ item: 'fireball', feature: 'mana' }).error).toBe('Not enough MANA: 6 needed, 5 left');
+    // Exactly what is left: spent to the last.
+    const all = cast({ item: 'magic_missile', feature: 'mana' }, cast({ item: 'scorch', feature: 'mana' }).data);
+    expect(all.data[POOLS_KEY]).toEqual({ mana: 5 });
+  });
+
+  it('none said, refused; 0, free', () => {
+    expect(cast({ item: 'shield', feature: 'mana' }).error).toBe('Shield has no COST: a pool of points can\'t pay for it');
+    const free = cast({ item: 'light', feature: 'mana' });
+    expect(free.words).toBe('0 MANA');
+    expect(free.data).not.toHaveProperty(POOLS_KEY);
+  });
+});
+
+describe('through the socket', () => {
+  it('a player casts: the pool paid, a line in the log; refused, told why; the GM for a player', async () => {
+    const db = await makeTestDb();
+    // dice_rolls is each test's own (helpers/testDb.js).
+    await run(db, `CREATE TABLE IF NOT EXISTS dice_rolls (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, total INTEGER, results TEXT, color TEXT, historyString TEXT,
+      players_history TEXT, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP)`);
+    const ID = 'sys_arcanecasting123';
+    const def = JSON.stringify(ARCANE);
+    await run(db, 'INSERT INTO custom_systems (id, name, draft, published, version) VALUES (?, ?, ?, ?, 1)', [ID, 'Arcane', def, def]);
+    await new Promise((resolve) => runtime.load(db, resolve));
+    await run(db, 'INSERT INTO global_settings (key, value) VALUES (\'game_system\', ?)', [ID]);
+    await run(db, 'INSERT INTO character_sheets (username, system, data, is_npc) VALUES (\'wren\', ?, ?, 0)', [ID, JSON.stringify({ ...WREN, [WORN_KEY]: {} })]);
+    const told = [];
+    let connection;
+    socketsFactory({ on: (e, cb) => { if (e === 'connection') connection = cb; }, emit: (event, data) => told.push({ event, data }), to: () => ({ emit: () => {} }) },
+      db, { elevatedUsers: new Set(), emitUpdate: vi.fn(), recordAction: vi.fn() });
+    const join = async (who, identity) => {
+      const handlers = {};
+      const heard = [];
+      connection({ id: `cast-${who}`, on: (e, fn) => { handlers[e] = fn; }, emit: (event, data) => heard.push({ event, data }), broadcast: { emit: () => {} }, use: () => {}, join: () => {}, disconnect: () => {} });
+      handlers.identify(identity);
+      await drain(db);
+      return { handlers, heard };
+    };
+    const stored = async () => JSON.parse((await get(db, 'SELECT data FROM character_sheets WHERE username = ?', ['wren'])).data);
+    const lines = async () => (await all(db, 'SELECT historyString FROM dice_rolls ORDER BY id')).map((r) => r.historyString);
+    const wren = await join('wren', 'wren');
+    // Hex, through the Warlock, is ready without preparing.
+    wren.handlers.castFromPool({ item: 'hex', feature: 'mana' });
+    await until(async () => (await lines()).length === 1, { label: 'the cast logged' });
+    expect(await lines()).toEqual(['Wren cast HEX · 1 MANA']);
+    expect((await stored())[POOLS_KEY]).toEqual({ mana: 1 });
+    expect(told.find((e) => e.event === 'diceRollBroadcast').data).toMatchObject({ historyString: 'Wren cast HEX · 1 MANA', quiet: true, total: 0 });
+    // Not prepared: refused, nothing logged.
+    wren.handlers.castFromPool({ item: 'shield', feature: 'spellcasting', level: 1 });
+    await until(() => wren.heard.some((e) => e.event === 'choicesRefused'), { label: 'refused' });
+    expect(wren.heard.find((e) => e.event === 'choicesRefused').data).toEqual({ error: 'Shield isn\'t prepared' });
+    // The GM casts it for her: any spell of her book.
+    const GM = jwt.sign({ id: 1, username: 'gm', role: 'admin', isTemporary: false }, 'test-secret');
+    const gm = await join('gm', { userName: 'gm', isAdmin: true, token: GM });
+    gm.handlers.castFromPool({ item: 'shield', feature: 'spellcasting', level: 1, username: 'wren' });
+    await until(async () => (await lines()).length === 2, { label: 'the GM\'s cast logged' });
+    expect((await lines())[1]).toBe('Wren cast SHIELD · SPELL SLOTS at 1st level');
+    expect((await stored())[POOLS_KEY]).toEqual({ mana: 1, spellcasting: { 1: 1 } });
+  });
+});
