@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSectionFolds } from '../hooks/useSectionFolds';
 import { pickLabel,
   workedOn, listShown, onlyEarned, earnedWords, type Creation, spentAfterClick, featureDoes, pickedOf, listsOnTheirOwn, underFeature, listsUnder, keptAside, rolledOf, rollOffer,
   type ChoiceListShown, type ChoicesAction, type FeatureShown, type OptionShown, type PickShown, type Worked,
@@ -29,6 +30,8 @@ import { GiftsHeld, GiftsOffered } from './OptionGifts';
 // says where the next comes from (LEVEL UP, or a feature that opens one), as the server refuses it.
 
 interface Props {
+  /** The game (its template id), for the lists' folds to be kept by (2026-12-09); none, not kept. */
+  game?: string;
   lists: ChoiceListShown[];
   data: Record<string, unknown>;
   readOnly: boolean;
@@ -65,7 +68,6 @@ const btn: React.CSSProperties = {
   fontFamily: 'inherit', fontSize: '0.6rem', letterSpacing: '1px', padding: '1px 7px',
 };
 const danger: React.CSSProperties = { ...btn, color: 'var(--danger)', borderColor: 'var(--danger)' };
-const tag = (color: string): React.CSSProperties => ({ fontSize: '0.5rem', letterSpacing: '1px', border: '1px solid currentColor', padding: '0 3px', color, whiteSpace: 'nowrap' });
 const card: React.CSSProperties = { border: '1px solid color-mix(in srgb, var(--green) 45%, transparent)', padding: '5px 7px', display: 'flex', flexDirection: 'column', gap: '4px' };
 
 /** The highest level a pick can have (backend choices.js LIMITS.level). */
@@ -96,7 +98,8 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
         <span>{f.label}</span>
         {/* An improvement's time (8L3): each its own line, named by its level. */}
         {f.improvement && f.at !== undefined && <span style={small}>· LV {f.at}</span>}
-        {does.map((d) => <span key={d} style={tag('var(--cyan)')}>{d}</span>)}
+        {/* What it does, in words, not boxes: boxed, they read as buttons that can't be pressed (the user, 2026-12-09). */}
+        {does.map((d) => <span key={d} style={{ ...small, color: 'var(--cyan)', opacity: 0.8, whiteSpace: 'nowrap' }}><span aria-hidden="true">· </span>{d}</span>)}
         {f.uses && use && (
           <span role="group" aria-label={`${f.label} uses`} style={{ display: 'inline-flex', gap: '3px', alignItems: 'center' }}>
             {Array.from({ length: use.max }, (_, i) => {
@@ -266,17 +269,13 @@ function Pick({ list, p, ctx, fixed = false }: { list: ChoiceListShown; p: PickS
   );
 }
 
-export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false, creation = 'off' }: Props) {
+export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false, creation = 'off', game }: Props) {
   const worked = workedOn(data);
   // The pick the GM asked to take away, waiting for YES: "list:option".
   const [dropping, setDropping] = useState<string | null>(null);
-  // The lists folded away, each on its own, so a long run of classes or feats can be put aside.
-  const [folded, setFolded] = useState<Set<string>>(new Set());
-  const fold = (id: string) => setFolded((prev) => {
-    const next = new Set(prev);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
+  // The lists folded away, each on its own, so a long run of classes or feats can be put aside; remembered in this browser by
+  // game (2026-12-09: CLASSES folded reopened when the tab was opened again).
+  const { shut: folded, toggle: fold } = useSectionFolds(game ? `${game} · choices` : null);
   const can = !readOnly && !!onChoices;
   // In the builder's previews nothing is published yet: the block says what will be here.
   if (!lists.length) return <div style={small}>A character&apos;s picks from the system&apos;s lists show here: classes, backgrounds, feats.</div>;

@@ -288,6 +288,18 @@ describe('a spell\'s line (9d3c)', () => {
     expect(row({ id: 'bolt', needs: 'gone', spell: true })).toEqual({ tag: 'ALWAYS READY', buttons: [], say: null, cast: true });
   });
 
+  it('too high for any pool (9d3d): marked; a player\'s PREPARE held and why, the GM\'s ANYWAY; prepared or ready, marked and CAST', () => {
+    const fire = { ...bolt, id: 'fire', label: 'Fireball', values: { level: 3 } };
+    const high = (state: Partial<ItemWorked>, opts: { gm?: boolean; readOnly?: boolean } = {}) => row({ id: 'fire', needs: 'prepared', spell: true, high: true, ...state } as ItemWorked, 0, opts, fire);
+    expect(high({})).toEqual({ tag: '3RD LEVEL: NO SLOT THAT HIGH YET', say: null, high: true, buttons: [{ label: 'PREPARE', action: null, title: 'No slot that high yet: ask your GM' }] });
+    expect(high({}, { gm: true }).buttons).toEqual([{ label: 'PREPARE ANYWAY', action: { kind: 'attune', item: 'fire' }, hot: true, title: 'No slot that high yet: yours to allow' }]);
+    expect(high({}, { gm: true, readOnly: true }).buttons[0].action).toBeNull();
+    expect(high({ attuned: true })).toEqual({ tag: '3RD LEVEL: NO SLOT THAT HIGH YET', buttons: [{ label: 'PREPARED · UNPREPARE', action: { kind: 'end', item: 'fire' }, on: true }], say: null, cast: true, high: true });
+    expect(high({ needs: 'carried', ready: true })).toEqual({ tag: '3RD LEVEL: NO SLOT THAT HIGH YET', buttons: [], say: null, cast: true, high: true });
+    // In reach: none of it.
+    expect(row({ id: 'bolt', needs: 'prepared', spell: true, attuned: true })).not.toHaveProperty('high');
+  });
+
   it('stashed, as any item: nothing to do', () => {
     expect(gearRow(bolt, { items: [], slots: [] }, SLOTS).say).toEqual({ text: 'STASHED: DOES NOTHING', warn: false });
   });

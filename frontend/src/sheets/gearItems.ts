@@ -15,6 +15,7 @@
 import type { FeatureShown } from './choicesShown';
 import { WORKED_KEY } from './choicesShown';
 import type { InventoryItem } from './inventory';
+import { levelWord, spellOfItem } from './casting';
 
 /** A slot as the render copy says it: its name, and how many each character has. */
 export interface SlotShown { id: string; label: string; count: number }
@@ -28,8 +29,11 @@ export interface DamageTypeShown { id: string; name: string; icon?: string; draw
 export interface ItemsShown { slots: SlotShown[]; installs?: InstallShown[]; list: ItemShown[]; types?: import('./gearTypes').TypeShown[]; damage_types?: DamageTypeShown[] }
 
 /** What the server worked out of one carried item (backend items.js itemsShown). */
-/** A spell (9d3a2): `spell`, and `ready` where it is always ready (a cantrip, no slot, or a class that doesn't prepare); `attuned` is prepared. */
-export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: true; installed?: true; working?: true; spell?: true; ready?: true }
+/**
+ * A spell (9d3a2): `spell`, and `ready` where it is always ready (a cantrip, no slot, or a class that doesn't prepare); `attuned` is
+ * prepared; `high` (9d3d) where no pool the character has could pay for it.
+ */
+export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: true; installed?: true; working?: true; spell?: true; ready?: true; high?: true }
 /** What the server worked out of one install (7e4c): its costs all told, the value it costs against now, and its limit. */
 export interface InstallWorked { id: string; used: number; value: number | null; limit: number | null }
 /** What the server worked out of one slot: this character's count, what the system gives them (9d2b: a formula read), and how many are used. */
@@ -101,6 +105,8 @@ export interface GearRow {
   say: { text: string; warn: boolean } | null;
   /** A spell ready to CAST (9d3c): always ready, or prepared. */
   cast?: true;
+  /** A spell too high for any of the character's pools (9d3d): marked, drawn faint. */
+  high?: true;
 }
 
 /**
@@ -152,14 +158,20 @@ const spellRow = (
   item: ItemShown, state: ItemWorked, slot: SlotShown | null, slots: SlotWorked[], { gm, readOnly }: { gm: boolean; readOnly: boolean },
 ): GearRow => {
   // Always ready (`ready`), the server says it needs nothing: no slot.
-  if (!slot) {
-    const level = item.values?.level;
-    return { tag: level === 0 ? 'CANTRIP · ALWAYS READY' : 'ALWAYS READY', buttons: [], say: null, cast: true };
-  }
+  // Too high for any pool the character has (9d3d; the user, 2026-12-09): shown, marked, only the GM prepares it.
+  const level = spellOfItem(item).level;
+  const high = state.high ? { high: true as const } : {};
+  const highTag = state.high ? `${levelWord(level)} LEVEL: NO SLOT THAT HIGH YET` : null;
+  if (!slot) return { tag: highTag ?? (level === 0 ? 'CANTRIP · ALWAYS READY' : 'ALWAYS READY'), buttons: [], say: null, cast: true, ...high };
   const press = (action: ItemAction) => (readOnly ? null : action);
   const L = slot.label.toUpperCase();
   const verb = slotVerb(slot.label);
-  if (state.attuned) return { tag: null, buttons: [{ label: `${L} · UN${verb}`, action: press({ kind: 'end', item: item.id }), on: true }], say: null, cast: true };
+  if (state.attuned) return { tag: highTag, buttons: [{ label: `${L} · UN${verb}`, action: press({ kind: 'end', item: item.id }), on: true }], say: null, cast: true, ...high };
+  if (state.high) {
+    return { tag: highTag, say: null, high: true, buttons: [gm
+      ? { label: `${verb} ANYWAY`, action: press({ kind: 'attune', item: item.id }), hot: true, title: 'No slot that high yet: yours to allow' }
+      : { label: verb, action: null, title: 'No slot that high yet: ask your GM' }] };
+  }
   const use = slots.find((s) => s.id === slot.id);
   const full = !!use && use.used >= use.count;
   const button: GearButton = full && gm

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { ItemShown, ItemAction, GearRow, SlotCounter, InstallCounter } from '../sheets/gearItems';
 import { slotCountAsked } from '../sheets/gearItems';
 import { spentAfterClick, type ChoicesAction } from '../sheets/choicesShown';
-import { levelWord, spellOfItem, NOTHING_PAYS, type CastAction, type PayWay } from '../sheets/casting';
+import { levelWord, spellOfItem, NOTHING_PAYS, TOO_HIGH, type CastAction, type PayWay } from '../sheets/casting';
 
 // A system's item on its gear line, and the slot counters over the gear (7e3b; approved mockup docs/mockups/items.html).
 // Only draws: what each line says and asks is sheets/gearItems.ts gearRow, and the server decides (itemAction).
@@ -41,7 +41,7 @@ export function GearItemLine({ item, row, uses, canUse, onItem, onChoices, pay, 
     <div data-testid={`gear-item-${item.id}`} style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '2px', padding: '0 0 4px 8px', borderLeft: '1px solid var(--cyan)' }}>
       <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
         <span style={{ ...small, color: 'var(--cyan)' }} title={item.description}>{item.label.toUpperCase()}</span>
-        {row.tag && <span style={tag('var(--cyan)')}>{row.tag}</span>}
+        {row.tag && <span style={{ ...tag('var(--cyan)'), ...(row.high ? { opacity: 0.6 } : {}) }}>{row.tag}</span>}
         {row.buttons.map((b) => (
           <button key={b.label} type="button" className="utility-btn" aria-label={`${b.label} ${item.label}`} aria-pressed={b.on ? true : undefined}
             disabled={!b.action || !onItem} title={b.title} onClick={() => { if (b.action) onItem?.(b.action); }} style={button(b.on, b.hot)}>
@@ -60,7 +60,7 @@ export function GearItemLine({ item, row, uses, canUse, onItem, onChoices, pay, 
           {pay!.ways.map((w) => (
             <button key={w.label} type="button" className="utility-btn" onClick={() => paid(w)} style={button()}>{w.label}</button>
           ))}
-          {!pay!.ways.length && <span role="note" style={{ ...small, color: 'var(--warning)' }}>{NOTHING_PAYS}</span>}
+          {!pay!.ways.length && <span role="note" style={{ ...small, color: 'var(--warning)' }}>{row.high ? TOO_HIGH : NOTHING_PAYS}</span>}
           <button type="button" className="utility-btn" onClick={() => setPaying(false)} style={{ ...button(), borderStyle: 'dashed' }}>NOT NOW</button>
         </div>
       )}

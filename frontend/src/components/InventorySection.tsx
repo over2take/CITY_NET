@@ -1,4 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { themeRoot } from '../utils/themeRoot';
+import { bookOf } from '../sheets/spellbook';
+import { SpellbookWindow } from './SpellbookWindow';
 import type { SheetSection, SheetData, SheetFieldValue } from '../sheets/types';
 import {
   INVENTORY_FIELD, CARRY_STATES, readInventory, writeInventory, blankItem, itemEnc,
@@ -103,6 +107,11 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
   const installs = installCounters(itemsShown, worked).filter((c) => using.has(c.id));
   // The casting pools (9d3c): the band over the gear, and what pays for a spell's CAST.
   const pools = poolsWorkedOn(data as Record<string, unknown>);
+  // SPELLBOOK.EXE (9d3d): every spell in the book, opened from SPELLBOOK ▸ and drawn outside the sheet.
+  const book = bookOf(itemsShown, items, worked, { gm, readOnly: readOnly || !onItem });
+  const [bookOpen, setBookOpen] = useState(false);
+  const [bookPos, setBookPos] = useState({ x: 140, y: 90 });
+  const who = typeof (data as Record<string, unknown>).name === 'string' && String((data as Record<string, unknown>).name).trim() ? String((data as Record<string, unknown>).name).trim() : '';
   /** Whether a line is an item installed (7e4c): kept as it is, named and in place, until REMOVE. */
   const locked = (i: number) => lineItems.has(i) && !!worked.items.find((w) => w.id === lineItems.get(i)!.id)?.installed;
   /** Whether a line is an item worn, attuned or installed: on you, so EQUIPPED on GEAR's bands (G3). */
@@ -154,6 +163,18 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
     // Typed GEAR keeps 8px between its parts, as inside it: the counters, then FIND (G4; the user found them too close).
     <div style={{ display: 'flex', flexDirection: 'column', gap: typed ? '8px' : '5px' }}>
       <CastingBand lines={poolLines(pools, rests)} />
+      {/* With spells, or a casting pool and none yet (the user, 2026-12-09: "how do I open the spell book?"). */}
+      {(book.length > 0 || pools.length > 0) && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button type="button" className="utility-btn" aria-expanded={bookOpen} onClick={() => setBookOpen((o) => !o)} title="Every spell in the book, to prepare"
+            style={{ fontSize: '0.6rem', padding: '1px 8px' }}>SPELLBOOK ▸</button>
+        </div>
+      )}
+      {bookOpen && (book.length > 0 || pools.length > 0) && createPortal(
+        <SpellbookWindow who={who} spells={book} shown={itemsShown} worked={worked} gm={gm} onItem={onItem}
+          pos={bookPos} setPos={setBookPos} onClose={() => setBookOpen(false)} />,
+        themeRoot(),
+      )}
       <GearSlots counters={counters} installs={installs} gm={gm && !readOnly} onItem={onItem} />
       {/* Scrollable: an inventory grows, and the tab strip below should not move every
           time somebody picks up a rope. */}

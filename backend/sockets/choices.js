@@ -54,7 +54,7 @@ const { itemAction } = require('../systemBuilder/items');
 const { castAction, castLine } = require('../systemBuilder/casting');
 const { spendAction } = require('../systemBuilder/spendXp');
 const { improveAction } = require('../systemBuilder/improveByUse');
-const { valueOn } = require('../systemBuilder/choices');
+const { valueOn, poolsOf } = require('../systemBuilder/choices');
 const { spendCount, reloadCount } = require('../systemBuilder/gearCounts');
 const { kitPatch, kitTakenBack } = require('../sheets/kitGiving');
 const identity = require('../sheets/identity');
@@ -230,7 +230,7 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
       let error = null;
       mutateSheetForUser(db, { username, system }, (data) => {
         // An install's limit read on the sheet as it is now (7e4).
-        const done = itemAction(definition, data, payload, { gm, readValue: (text) => valueOn(definition, data, text) });
+        const done = itemAction(definition, data, payload, { gm, readValue: (text) => valueOn(definition, data, text), pools: poolsOf(definition, data) });
         if (!done.ok) { error = done.error; return undefined; }
         sheetTemplates.applyDerived(system, done.data);
         return done.data;

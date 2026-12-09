@@ -123,6 +123,13 @@ describe('a spell\'s line', () => {
     expect(screen.queryByRole('group', { name: 'Pay for Arc Bolt' })).toBeNull();
   });
 
+  it('too high for any pool (9d3d): marked, and CAST says a rest won\'t help', () => {
+    show({ worked: { ...WORKED, items: WORKED.items.map((i) => (i.id === 'bolt' ? { ...i, high: true } : i)), pools: [{ ...POOLS[0], levels: [] }] } });
+    expect(spell('bolt').getByText('1ST LEVEL: NO SLOT THAT HIGH YET')).toBeTruthy();
+    fireEvent.click(spell('bolt').getByRole('button', { name: 'CAST Arc Bolt' }));
+    expect(within(screen.getByRole('group', { name: 'Pay for Arc Bolt' })).getByRole('note').textContent).toBe('NO SLOT THAT HIGH YET: ASK THE GM');
+  });
+
   it('read-only, or nothing to cast with: no CAST', () => {
     show({ readOnly: true });
     expect(screen.queryByRole('button', { name: /^CAST / })).toBeNull();

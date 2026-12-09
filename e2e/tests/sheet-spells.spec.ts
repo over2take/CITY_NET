@@ -24,6 +24,8 @@ test('spells on GEAR: the CASTING band, PREPARE, CAST paid from a pool then its 
         { id: 'spark', label: 'Spark', type: 'spells', values: { level: 0, damage: '1d4' } },
         { id: 'bolt', label: 'Arc Bolt', type: 'spells', values: { level: 1, damage: '2d6' } },
         { id: 'ward', label: 'Glass Ward', type: 'spells', values: { level: 1 } },
+        // 2nd level, and the Wand's slots are 1st only (9d3d): marked, a player can't prepare it.
+        { id: 'starfall', label: 'Starfall', type: 'spells', values: { level: 2 } },
       ],
     },
   });
@@ -41,13 +43,13 @@ test('spells on GEAR: the CASTING band, PREPARE, CAST paid from a pool then its 
   // The sheet is made once opened; then the GM gives the Wand and the book, the sheet told it changed.
   await expect.poll(async () => (await request.get(`/api/sheets/user/${player.username}`, { headers: { Authorization: `Bearer ${gm}` } })).ok(), { timeout: 15_000 }).toBe(true);
   await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { inventory: JSON.stringify([
-    line('Wand', 'gear'), line('Spark', 'spells'), line('Arc Bolt', 'spells'), line('Glass Ward', 'spells'), { ...line('Rope', 'gear'), type: undefined },
+    line('Wand', 'gear'), line('Spark', 'spells'), line('Arc Bolt', 'spells'), line('Glass Ward', 'spells'), line('Starfall', 'spells'), { ...line('Rope', 'gear'), type: undefined },
   ]) } });
   await sheetTab(mine, 'GEAR');
 
   // The spells in a band of their own; the Rope, naming no type, GEAR's, though SPELLS is the game's first type.
   const spells = mine.getByRole('region', { name: 'SPELLS band' });
-  await expect(spells.getByRole('button', { name: /SPELLS · 3$/ })).toBeVisible({ timeout: 15_000 });
+  await expect(spells.getByRole('button', { name: /SPELLS · 4$/ })).toBeVisible({ timeout: 15_000 });
   await expect(spells.getByTestId('gear-item-bolt')).toBeVisible();
   await expect(spells.getByText('Rope', { exact: true })).toHaveCount(0);
   await expect(mine.getByRole('region', { name: 'PACK band' }).getByRole('region', { name: 'GEAR gear' }).getByText('Rope', { exact: true })).toBeVisible();
@@ -99,5 +101,28 @@ test('spells on GEAR: the CASTING band, PREPARE, CAST paid from a pool then its 
   await expect(bolt.getByRole('button', { name: 'CAST Arc Bolt' })).toHaveCount(0);
   await expect(ward.getByRole('button', { name: 'PREPARE Glass Ward' })).toBeEnabled();
   expect((await sheetOf())._worn ?? {}).toEqual({});
+
+  // SPELLBOOK.EXE (9d3d): a folder per level, FIND across them, PREPARE from the book, the meter and GEAR's line following.
+  await mine.getByRole('button', { name: 'SPELLBOOK ▸' }).click();
+  const book = mine.locator('.win95-window', { has: mine.getByText(/^SPELLBOOK\.EXE/) });
+  await expect(book.getByRole('tab')).toHaveText(['CANTRIPS · 1', '1ST · 2', '2ND · 1']);
+  // Starfall, 2nd level with only 1st-level slots: marked, PREPARE held, and why.
+  await book.getByRole('tab', { name: '2ND' }).click();
+  const starfall = book.getByTestId('book-spell-starfall');
+  await expect(starfall.getByText('2ND LEVEL: NO SLOT THAT HIGH YET')).toBeVisible();
+  await expect(starfall.getByRole('button', { name: 'PREPARE Starfall' })).toBeDisabled();
+  await expect(starfall.getByRole('button', { name: 'PREPARE Starfall' })).toHaveAttribute('title', 'No slot that high yet: ask your GM');
+  await expect(book.getByRole('status', { name: 'Prepared' })).toHaveText('SPELLS · PREPARED 0 OF 1');
+  await book.getByRole('searchbox', { name: 'Find a spell' }).fill('ward');
+  await expect(book.getByTestId(/^book-spell-/)).toHaveCount(1);
+  await book.getByRole('button', { name: 'PREPARE Glass Ward' }).click();
+  await expect(book.getByRole('status', { name: 'Prepared' })).toHaveText('SPELLS · PREPARED 1 OF 1', { timeout: 15_000 });
+  await expect(book.getByRole('button', { name: 'PREPARED · UNPREPARE Glass Ward' })).toBeVisible();
+  await expect(ward.getByRole('button', { name: 'PREPARED · UNPREPARE Glass Ward' })).toBeVisible();
+  // Full: Arc Bolt can't be, and the book says why.
+  await book.getByRole('tab', { name: '1ST' }).click();
+  await expect(book.getByRole('button', { name: 'PREPARE Arc Bolt' })).toBeDisabled();
+  await expect(book.getByRole('note', { name: 'Spellbook note' })).toHaveText('Every slot is taken: UNPREPARE one to prepare another.');
+  await expect.poll(async () => (await sheetOf())._worn, { timeout: 15_000 }).toEqual({ ward: { attuned: true } });
   await context.close();
 });
