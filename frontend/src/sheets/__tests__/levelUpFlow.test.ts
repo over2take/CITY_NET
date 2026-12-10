@@ -44,7 +44,9 @@ describe('the folders', () => {
     // A class they could take up is a choice too (7d3b).
     expect(levelUpSteps(offer([SOLDIER]), 1)).toEqual(['which', 'unlocks']);
     expect(levelUpSteps(offer([SOLDIER]), 0)).toEqual(['unlocks']);
-    expect(LEVEL_UP_STEP_NAMES).toEqual({ which: 'WHICH CLASS', health: 'HEALTH', unlocks: 'WHAT IT UNLOCKS', increase: 'ABILITY INCREASE' });
+    expect(LEVEL_UP_STEP_NAMES).toEqual({ which: 'WHICH CLASS', health: 'HEALTH', unlocks: 'WHAT IT UNLOCKS', spells: 'SPELLS', increase: 'ABILITY INCREASE' });
+    // SPELLS (9d4b2b): after WHAT IT UNLOCKS, before ABILITY INCREASE, only when asked.
+    expect(levelUpSteps(offer([SOLDIER]), 0, true, true, true)).toEqual(['health', 'unlocks', 'spells', 'increase']);
   });
 });
 

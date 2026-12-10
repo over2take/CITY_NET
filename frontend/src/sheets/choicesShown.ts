@@ -58,6 +58,8 @@ export interface Worked {
   increasesOpen: string[];
   /** 9d4b1: each unlocked feature that teaches spells, what it taught and offers (backend learning.js learningsShown). */
   learns: import('./learning').LearnWorked[];
+  /** 9d4b2: while LEVEL_UP.EXE is open, what each teaches at the new level (backend levelUp.js nextLearnings). */
+  levelLearns: import('./learning').LearnWorked[];
 }
 
 /** One pool of recovery dice: a class's die and how many, or a formula's count of the largest die. */
@@ -129,6 +131,7 @@ export const workedOn = (data: Obj | null | undefined): Worked => {
     recovery: recoveryOn(w.recovery),
     increasesOpen: Array.isArray(w.increasesOpen) ? (w.increasesOpen as unknown[]).filter((x): x is string => typeof x === 'string') : [],
     learns: learnsOn(w.learns),
+    levelLearns: learnsOn(w.levelLearns),
   };
 };
 
@@ -142,6 +145,8 @@ const learnsOn = (v: unknown): import('./learning').LearnWorked[] => (Array.isAr
   return [{
     feature: l.feature, count, learned: ids(l.learned), left: whole(l.left, 0) ?? 0, classes: ids(l.classes), least: whole(l.least, 0) ?? 0,
     most: whole(l.most, 0), offers: ids(l.offers), past: ids(l.past),
+    ...(l.change === 'none' || (Number.isInteger(l.change) && (l.change as number) >= 1) ? { change: l.change as 'none' | number } : {}),
+    ...(typeof l.option === 'string' ? { option: l.option } : {}), ...(l.fresh === true ? { fresh: true as const } : {}),
   }];
 });
 

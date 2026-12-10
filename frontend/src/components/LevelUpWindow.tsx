@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { LevelUpSpells } from './LevelUpSpells';
+import { spellSteps, spellsToSend, type SpellsTicked } from '../sheets/levelUpSpells';
+import { workedOn } from '../sheets/choicesShown';
 import type { Socket } from 'socket.io-client';
 import { TerminalWindow, type TerminalAction, type TerminalFolder } from './TerminalWindow';
 import { usePlayerSheet } from '../hooks/usePlayerSheet';
@@ -82,12 +85,17 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
   const [raised, setRaised] = useState<LevelUpIncreases | null>(null);
   // Which increases are being taken as a pick instead (7d6c), ahead of one being picked.
   const [insteadOn, setInsteadOn] = useState<Record<string, boolean>>({});
+  // SPELLS (9d4b2b): each feature's ticked list ahead of the server's answer, and which are confirmed in this window.
+  const [ticks, setTicks] = useState<SpellsTicked | null>(null);
+  const [confirmed, setConfirmed] = useState<Set<string>>(() => new Set());
   const target = picked ?? (offer ? chosenTarget(offer, joinable) : null);
   const picks = made ?? offer?.leveling?.picks ?? [];
   const spreads = raised ?? offer?.leveling?.increases ?? {};
+  const spellsKept = ticks ?? offer?.leveling?.spells ?? {};
   const name = String((data?.name as string) || fallbackName);
-  const place = (t: LevelTarget, p: LevelUpPick[] = [], inc: LevelUpIncreases = {}) => emit({
+  const place = (t: LevelTarget, p: LevelUpPick[] = [], inc: LevelUpIncreases = {}, sp: SpellsTicked = spellsKept) => emit({
     kind: 'place', ...(t.list ? { list: t.list, option: t.option } : {}), ...(p.length ? { picks: p } : {}), ...(Object.keys(inc).length ? { increases: inc } : {}),
+    ...(Object.keys(sp).length ? { spells: sp } : {}),
   });
 
   // Opened, their place is kept from the start: closing it is leaving it.
@@ -111,7 +119,10 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
   const gain = healthGain(template, data, target);
   const unlocked = unlockedBy(template, data, target);
   const raising = unlocked.filter((u) => u.increase);
-  const steps = levelUpSteps(offer, joinable.length, !!gain, raising.length > 0);
+  // SPELLS (9d4b2b): what each feature teaches at the new level, those with something to decide; NONE with nothing new, skipped.
+  const spellsShown = spellSteps(workedOn(data).levelLearns, gm);
+  const allConfirmed = spellsShown.every((l) => confirmed.has(l.feature));
+  const steps = levelUpSteps(offer, joinable.length, !!gain, raising.length > 0, spellsShown.length > 0);
   const asked = picksAsked(template, data, unlocked);
   const allMade = picksMade(asked, picks, gm);
   const allSpent = increasesSpent(unlocked, spreads, picks);
@@ -125,17 +136,27 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
     { key: 'back', label: 'BACK', disabled: index === 0, onClick: () => setStep(index - 1) },
     { key: 'leave', label: 'LEAVE FOR NOW', onClick: onLeave },
     {
-      key: 'next', label: last ? 'FINISH' : 'NEXT', tone: 'primary', disabled: !gm && ((last && (!allMade || !allSpent)) || ((last || open === 'health') && !healthSettled)),
+      key: 'next', label: last ? 'FINISH' : 'NEXT', tone: 'primary', disabled: !gm && ((last && (!allMade || !allSpent || !allConfirmed)) || ((last || open === 'health') && !healthSettled)),
       title: gm ? undefined : (last || open === 'health') && !healthSettled ? (gain?.by === 'choose' ? 'Take the average or roll first' : 'Roll for health first')
-        : last && !allMade ? 'Make the picks first' : last && !allSpent ? 'Spend the points first' : undefined,
+        : last && !allMade ? 'Make the picks first' : last && !allSpent ? 'Spend the points first' : last && !allConfirmed ? 'Confirm the spells first' : undefined,
       onClick: () => {
         if (!last) return setStep(index + 1);
-        emit({ kind: 'up', ...(target.list ? { list: target.list, option: target.option } : {}), ...(picks.length ? { picks } : {}), ...(Object.keys(spreads).length ? { increases: spreads } : {}) });
+        emit({ kind: 'up', ...(target.list ? { list: target.list, option: target.option } : {}), ...(picks.length ? { picks } : {}), ...(Object.keys(spreads).length ? { increases: spreads } : {}),
+          ...(spellsShown.length ? { spells: spellsToSend(spellsShown, spellsKept) } : {}) });
         return onDone();
       },
     },
   ];
-  const choose = (t: LevelTarget) => { setPicked(t); setMade([]); setRaised({}); place(t); };
+  const choose = (t: LevelTarget) => { setPicked(t); setMade([]); setRaised({}); setTicks({}); setConfirmed(new Set()); place(t, [], {}, {}); };
+  // A box clicked (only while its feature isn't confirmed: confirmed, its boxes hold until UNDO): kept with the place.
+  const tick = (feature: string, ticked: string[]) => {
+    const next = { ...spellsKept, [feature]: ticked };
+    setTicks(next);
+    place(target, picks, spreads, next);
+  };
+  const confirm = (feature: string, on: boolean) => setConfirmed((c) => { const n = new Set(c); if (on) n.add(feature); else n.delete(feature); return n; });
+  /** A feature's name, from the game's lists. */
+  const labelOf = (feature: string) => (template?.choices ?? []).flatMap((l) => l.options).flatMap((o) => o.features).find((f) => f.id === feature)?.label ?? feature;
   const health = (kind: 'healthRoll' | 'healthAverage') => emit({ kind, ...(target.list ? { list: target.list, option: target.option } : {}) });
   // The GM may change class whatever was rolled.
   const lockedTo = gm ? null : healthRolledFor(offer, [...offer.targets, ...joinable], target) ?? (gain?.rolled !== null && gain?.rolled !== undefined ? target.name : null);
@@ -269,6 +290,12 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
             })}
           </>
         )}
+        {open === 'spells' && (
+          <>
+            <p style={why}>Tick the spells each knows after this level: untick one to give it up, tick another to learn it. Confirm each, changed or kept as it is.</p>
+            <LevelUpSpells learns={spellsShown} labelOf={labelOf} items={template?.items?.list ?? []} kept={spellsKept} gm={gm} confirmed={confirmed} onTicked={tick} onConfirmed={confirm} />
+          </>
+        )}
         {open === 'increase' && raising.map((u) => {
           const inc = u.increase!;
           const spread = spreads[u.id] ?? {};
@@ -324,9 +351,9 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
             </div>
           );
         })}
-        {gm && last && (!healthSettled || !allMade || !allSpent) && (
+        {gm && last && (!healthSettled || !allMade || !allSpent || !allConfirmed) && (
           <p style={{ ...why, color: 'var(--warning)', opacity: 1 }}>
-            FOR THE PLAYER, LIMITS OFF: FINISH goes as it is{!healthSettled ? ', health at its average' : ''}{!allMade ? ', picks left to make on the sheet' : ''}{!allSpent ? ', points left unspent' : ''}.
+            FOR THE PLAYER, LIMITS OFF: FINISH goes as it is{!healthSettled ? ', health at its average' : ''}{!allMade ? ', picks left to make on the sheet' : ''}{!allSpent ? ', points left unspent' : ''}{!allConfirmed ? ', spells as ticked' : ''}.
           </p>
         )}
         {refused && <p role="alert" style={{ ...why, color: 'var(--danger)', opacity: 1 }}>{refused}</p>}
