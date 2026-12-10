@@ -110,6 +110,8 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
   // SPELLBOOK.EXE (9d3d): every spell in the book, opened from SPELLBOOK ▸ and drawn outside the sheet.
   const book = bookOf(itemsShown, items, worked, { gm, readOnly: readOnly || !onItem });
   const [bookOpen, setBookOpen] = useState(false);
+  // A spell line neither prepared nor always ready: left to the book on GEAR (2026-12-09, the approved 3A).
+  const inBook = (i: number) => { const w = lineItems.has(i) ? worked.items.find((x) => x.id === lineItems.get(i)!.id) : undefined; return !!w?.spell && !w.ready && !w.attuned; };
   const [bookPos, setBookPos] = useState({ x: 140, y: 90 });
   const who = typeof (data as Record<string, unknown>).name === 'string' && String((data as Record<string, unknown>).name).trim() ? String((data as Record<string, unknown>).name).trim() : '';
   /** Whether a line is an item installed (7e4c): kept as it is, named and in place, until REMOVE. */
@@ -162,7 +164,7 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
   return (
     // Typed GEAR keeps 8px between its parts, as inside it: the counters, then FIND (G4; the user found them too close).
     <div style={{ display: 'flex', flexDirection: 'column', gap: typed ? '8px' : '5px' }}>
-      <CastingBand lines={poolLines(pools, rests)} />
+      <CastingBand lines={poolLines(pools, rests)} onPool={readOnly ? undefined : onChoices} />
       {/* With spells, or a casting pool and none yet (the user, 2026-12-09: "how do I open the spell book?"). */}
       {(book.length > 0 || pools.length > 0) && (
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -180,7 +182,7 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
           time somebody picks up a rope. */}
       <div className="crt-scroll" style={{ maxHeight: typed ? '360px' : '220px', overflowY: 'auto', paddingRight: '4px' }}>
         {typed && itemsShown ? (
-          <GearTypeTables items={items} itemsShown={itemsShown} readOnly={readOnly} columnsLocked={columnsLocked} write={write} locked={locked} on={onYou} under={(i) => underLine(i)} onRoll={onGearRoll} onReadDice={onReadGearDice} onReadLines={onReadGearLines} readVersion={data} onCount={onGearCount} />
+          <GearTypeTables items={items} itemsShown={itemsShown} readOnly={readOnly} columnsLocked={columnsLocked} write={write} locked={locked} on={onYou} under={(i) => underLine(i)} inBook={inBook} onRoll={onGearRoll} onReadDice={onReadGearDice} onReadLines={onReadGearLines} readVersion={data} onCount={onGearCount} />
         ) : (
         <div style={{ display: 'grid', gridTemplateColumns: columns, gap: '4px 6px', alignItems: 'center' }}>
           <div style={heading}>ITEM</div>

@@ -889,6 +889,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- The CASTING band's spell slots are bigger, and pressable: click one to spend it, or click a spent one to put it back if it was used by mistake. A pool of points has − and + beside its count.
+- GEAR's SPELLS band shows only the spells that can be cast now (cantrips, prepared, always ready), with how many more wait in the book; the rest are prepared in SPELLBOOK.EXE. FIND still finds every spell.
 - Spells have a **SPELLS** band of their own on GEAR, first, under CASTING, instead of sitting with the gear in USABLE or EQUIPPED (9d3c; as the approved mockup draws them).
 - **Clearer words in NEW CHARACTER.** A list's step now says how many to pick ("Pick one.", "Pick 2.", "Pick up to 1." or "Pick any number.", from the list's PICKS or AT START) and that a greyed-out option shows what it needs. The KITS step says the same of a kit, and the GM's says they can pick one whose needs aren't met. It used to say "One you don't meet is off, saying what it needs."
 - **The builder's tour and HELP know Phase 8.** The first-time tour now stops at DAMAGE TYPES and RULE LIBRARY, and its TRY IT step says what TRY IT does now. HELP's page topics say what Phase 8 added (a condition's number and EACH TURN, resistances, what a hit does, STABILIZE and STABLE MEANS, improvements, SOLD AT and your own shops, TRY IT playing the sheet), and a new topic, A HIT, START TO FINISH, follows an attack from the map to the target's HP and the DYING box.

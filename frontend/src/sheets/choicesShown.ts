@@ -77,6 +77,8 @@ export type ChoicesAction =
   | { kind: 'clear'; list: string; option?: string; from?: string }
   | { kind: 'level'; list: string; option: string; level: number }
   | { kind: 'use'; feature: string; spent: number }
+  // A casting pool's spent count set by hand (9d1b's pool action; on the CASTING band 2026-12-09).
+  | { kind: 'pool'; feature: string; level?: number; spent: number }
   | { kind: 'recovery'; pool: string; spent: number }
   | { kind: 'roll'; list: string; from?: string; again?: string }
   // 9d4b1: a spell learned through a feature that teaches them, or taken back (backend learning.js learnAction).

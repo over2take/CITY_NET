@@ -47,32 +47,38 @@ test('spells on GEAR: the CASTING band, PREPARE, CAST paid from a pool then its 
   ]) } });
   await sheetTab(mine, 'GEAR');
 
-  // The spells in a band of their own; the Rope, naming no type, GEAR's, though SPELLS is the game's first type.
+  // The spells in a band of their own, only what can be cast now (2026-12-09): Spark, the rest counted for the book; the Rope,
+  // naming no type, GEAR's, though SPELLS is the game's first type.
   const spells = mine.getByRole('region', { name: 'SPELLS band' });
-  await expect(spells.getByRole('button', { name: /SPELLS · 4$/ })).toBeVisible({ timeout: 15_000 });
-  await expect(spells.getByTestId('gear-item-bolt')).toBeVisible();
+  await expect(spells.getByRole('button', { name: /SPELLS · 1$/ })).toBeVisible({ timeout: 15_000 });
+  await expect(spells.getByRole('note', { name: 'In the book' })).toHaveText('3 MORE IN THE BOOK: SPELLBOOK ▸ TO PREPARE THEM');
+  await expect(spells.getByTestId('gear-item-bolt')).toHaveCount(0);
   await expect(spells.getByText('Rope', { exact: true })).toHaveCount(0);
   await expect(mine.getByRole('region', { name: 'PACK band' }).getByRole('region', { name: 'GEAR gear' }).getByText('Rope', { exact: true })).toBeVisible();
 
   // The Wand's pool over the gear.
   const pool = mine.getByRole('group', { name: 'Casting' }).getByRole('group', { name: 'SPELL SLOTS pool' });
-  await expect(pool).toHaveText('SPELL SLOTS1ST●●', { timeout: 15_000 });
+  await expect(pool.getByRole('group', { name: 'SPELL SLOTS 1ST: 2 of 2 left' })).toBeVisible({ timeout: 15_000 });
 
-  // PREPARE, never WEAR; prepared, the one slot is full and the Ward can't be.
+  // PREPARE in the book: Arc Bolt then on GEAR, never WORN, with CAST; the one slot full.
   const bolt = mine.getByTestId('gear-item-bolt');
   const ward = mine.getByTestId('gear-item-ward');
-  await expect(bolt.getByRole('button', { name: /^WEAR/ })).toHaveCount(0);
-  await expect(bolt.getByRole('note', { name: 'Arc Bolt: what it is doing' })).toHaveText('NOT PREPARED: PREPARE IT TO CAST');
-  await expect(bolt.getByRole('button', { name: 'CAST Arc Bolt' })).toHaveCount(0);
-  await bolt.getByRole('button', { name: 'PREPARE Arc Bolt' }).click();
+  const bookWindow = mine.locator('.win95-window', { has: mine.getByText(/^SPELLBOOK\.EXE/) });
+  await mine.getByRole('button', { name: 'SPELLBOOK ▸' }).click();
+  await bookWindow.getByRole('tab', { name: '1ST' }).click();
+  await bookWindow.getByRole('button', { name: 'PREPARE Arc Bolt' }).click();
+  await expect(bookWindow.getByRole('button', { name: 'PREPARED · UNPREPARE Arc Bolt' })).toBeVisible({ timeout: 15_000 });
+  await expect(bookWindow.getByRole('button', { name: 'PREPARE Glass Ward' })).toBeDisabled();
+  await bookWindow.getByRole('button', { name: '×' }).click();
   await expect(bolt.getByRole('button', { name: 'PREPARED · UNPREPARE Arc Bolt' })).toBeVisible({ timeout: 15_000 });
+  await expect(bolt.getByRole('button', { name: /^WEAR/ })).toHaveCount(0);
   await expect(mine.getByRole('group', { name: 'PREPARED slots' })).toHaveText('PREPARED 1 OF 1');
-  await expect(ward.getByRole('button', { name: 'PREPARE Glass Ward' })).toBeDisabled();
+  await expect(spells.getByRole('note', { name: 'In the book' })).toHaveText('2 MORE IN THE BOOK: SPELLBOOK ▸ TO PREPARE THEM');
 
   // CAST: PAY WITH the slots, the cast in the log, then its DAMAGE rolled.
   await bolt.getByRole('button', { name: 'CAST Arc Bolt' }).click();
   await bolt.getByRole('group', { name: 'Pay for Arc Bolt' }).getByRole('button', { name: 'SPELL SLOTS · 1ST (2 LEFT)' }).click();
-  await expect(pool).toHaveText('SPELL SLOTS1ST●○', { timeout: 15_000 });
+  await expect(pool.getByRole('group', { name: 'SPELL SLOTS 1ST: 1 of 2 left' })).toBeVisible({ timeout: 15_000 });
   await expect.poll(async () => (await sheetOf())._pools, { timeout: 15_000 }).toEqual({ focus: { 1: 1 } });
   const tray = mine.getByText('DICE_TRAY.EXE', { exact: true });
   await expect(tray).toBeVisible({ timeout: 15_000 });
@@ -91,16 +97,20 @@ test('spells on GEAR: the CASTING band, PREPARE, CAST paid from a pool then its 
   if (!(await mine.getByTestId('dice-history').isVisible())) await mine.getByTitle('TOGGLE_HISTORY').click();
   await expect(history.filter({ hasText: 'cast SPARK · a cantrip, nothing spent' })).toHaveCount(1, { timeout: 15_000 });
   await expect(history.filter({ hasText: /rolled Spark DAMAGE 1d4/ })).toHaveCount(1, { timeout: 15_000 });
-  await expect(pool).toHaveText('SPELL SLOTS1ST●○');
+  await expect(pool.getByRole('group', { name: 'SPELL SLOTS 1ST: 1 of 2 left' })).toBeVisible();
 
-  // UNPREPARE: the slot free again, nothing to CAST.
+  // The tray closed: a slot spent by mistake (2026-12-09), its pip clicked, put back.
   await mine.keyboard.press('Escape');
   await expect(tray).toBeHidden();
+  await pool.getByRole('button', { name: 'SPELL SLOTS 1ST slot 1' }).click();
+  await expect(pool.getByRole('group', { name: 'SPELL SLOTS 1ST: 2 of 2 left' })).toBeVisible({ timeout: 15_000 });
+  await expect.poll(async () => (await sheetOf())._pools ?? {}, { timeout: 15_000 }).toEqual({});
+
+  // UNPREPARE on GEAR: back to the book, the slot free again.
   await bolt.getByRole('button', { name: 'PREPARED · UNPREPARE Arc Bolt' }).click();
-  await expect(bolt.getByRole('button', { name: 'PREPARE Arc Bolt' })).toBeEnabled({ timeout: 15_000 });
-  await expect(bolt.getByRole('button', { name: 'CAST Arc Bolt' })).toHaveCount(0);
-  await expect(ward.getByRole('button', { name: 'PREPARE Glass Ward' })).toBeEnabled();
-  expect((await sheetOf())._worn ?? {}).toEqual({});
+  await expect(bolt).toHaveCount(0, { timeout: 15_000 });
+  await expect(spells.getByRole('note', { name: 'In the book' })).toHaveText('3 MORE IN THE BOOK: SPELLBOOK ▸ TO PREPARE THEM');
+  await expect.poll(async () => (await sheetOf())._worn ?? {}, { timeout: 15_000 }).toEqual({});
 
   // SPELLBOOK.EXE (9d3d): a folder per level, FIND across them, PREPARE from the book, the meter and GEAR's line following.
   await mine.getByRole('button', { name: 'SPELLBOOK ▸' }).click();

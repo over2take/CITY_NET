@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { poolsWorkedOn, levelWord, pips, refillWords, poolLines, spellOfItem, waysToPay, castDamageColumn, MOST_PIPS, type PoolWorked } from '../casting';
+import { poolsWorkedOn, levelWord, refillWords, poolLines, poolAsked, spellOfItem, waysToPay, castDamageColumn, MOST_PIPS, type PoolWorked } from '../casting';
 import type { ItemShown, ItemsShown } from '../gearItems';
 import type { InventoryItem } from '../inventory';
 
@@ -35,8 +35,6 @@ describe('the pools from the last save', () => {
 describe('the CASTING band', () => {
   it('names levels as a book does', () => {
     expect([0, 1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 111].map(levelWord)).toEqual(['CANTRIP', '1ST', '2ND', '3RD', '4TH', '11TH', '12TH', '13TH', '21ST', '22ND', '23RD', '111TH']);
-    expect(pips(2, 3)).toBe('●●○');
-    expect(pips(0, 0)).toBe('');
   });
 
   it('says when a pool comes back, by its rests\' names', () => {
@@ -52,14 +50,22 @@ describe('the CASTING band', () => {
   it('draws slots by level, ONE LEVEL at its level, points as pips up to a dozen and numbers past', () => {
     expect(poolLines([SLOTS, PACT, MANA], RESTS)).toEqual([
       { feature: 'spellcasting', name: 'SPELL SLOTS', refill: 'LONG REST', parts: [
-        { label: '1ST', left: 3, max: 4, pips: true }, { label: '2ND', left: 0, max: 3, pips: true }, { label: '3RD', left: 2, max: 2, pips: true }] },
-      { feature: 'pact', name: 'PACT MAGIC', refill: 'SHORT REST OR LONG REST', parts: [{ label: 'AT 2ND', left: 1, max: 2, pips: true }] },
-      { feature: 'mana', name: 'MANA', refill: 'HALF ON LONG REST', parts: [{ label: '', left: 7, max: 10, pips: true }] },
+        { label: '1ST', left: 3, max: 4, pips: true, spent: 1, level: 1 }, { label: '2ND', left: 0, max: 3, pips: true, spent: 3, level: 2 }, { label: '3RD', left: 2, max: 2, pips: true, spent: 0, level: 3 }] },
+      { feature: 'pact', name: 'PACT MAGIC', refill: 'SHORT REST OR LONG REST', parts: [{ label: 'AT 2ND', left: 1, max: 2, pips: true, spent: 1 }] },
+      { feature: 'mana', name: 'MANA', refill: 'HALF ON LONG REST', parts: [{ label: '', left: 7, max: 10, pips: true, spent: 3 }] },
     ]);
     expect(poolLines([{ ...MANA, max: MOST_PIPS + 1 }])[0].parts[0].pips).toBe(false);
     expect(poolLines([{ ...MANA, max: MOST_PIPS }])[0].parts[0].pips).toBe(true);
     expect(poolLines([{ ...PACT, max: 30 }])[0].parts[0].pips).toBe(true);
     expect(poolLines([MANA])[0].refill).toBe('');
+  });
+
+  it('set by hand: the server\'s pool action, a level for slots by level, held between none and all (2026-12-09)', () => {
+    const [slots, , mana] = poolLines([SLOTS, PACT, MANA]);
+    expect(poolAsked(slots, slots.parts[0], 0)).toEqual({ kind: 'pool', feature: 'spellcasting', level: 1, spent: 0 });
+    expect(poolAsked(mana, mana.parts[0], 4)).toEqual({ kind: 'pool', feature: 'mana', spent: 4 });
+    expect(poolAsked(mana, mana.parts[0], -1).spent).toBe(0);
+    expect(poolAsked(mana, mana.parts[0], 11).spent).toBe(10);
   });
 });
 
