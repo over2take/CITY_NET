@@ -218,8 +218,11 @@ const spellOf = (definition, item) => {
   const values = isPlainObject(item.values) ? item.values : {};
   const level = Number.isInteger(values.level) && values.level >= 0 ? values.level : 1;
   const classes = list(type.columns.find((c) => c.kind === 'classes') ? values[type.columns.find((c) => c.kind === 'classes').id] : undefined);
-  return { type, level, classes, slot: level > 0 && typeof type.prepared === 'string' ? type.prepared : null };
+  return { id: item.id, type, level, classes, slot: level > 0 && typeof type.prepared === 'string' ? type.prepared : null };
 };
+
+/** The spells ALWAYS PREPARED on a sheet, by id (9d4b3, learning.js; loaded here, as it loads this). */
+const grantedOf = (definition, data) => require('./learning').grantedOf(definition, data);
 
 /** The class options a sheet holds (its picks on the lists with levels), as stored. */
 const classesHeld = (definition, data) => {
@@ -234,17 +237,20 @@ const classPrepares = (definition, optionId) => list(definition && definition.ch
 
 /**
  * Whether a spell is ready without preparing (answer 2A): a cantrip, one with no slot to be prepared in, or one known through
- * a class of the character's on its CLASSES that doesn't prepare. One of none of their classes (the GM gave it) waits.
+ * a class of the character's on its CLASSES that doesn't prepare; or (9d4b3) one a feature gives ALWAYS PREPARED. One of none of
+ * their classes (the GM gave it) waits.
  */
 const alwaysReady = (definition, data, spell) => {
-  if (!spell.slot) return true;
+  if (!spell.slot || grantedOf(definition, data).has(spell.id)) return true;
   const held = classesHeld(definition, data);
   return spell.classes.some((id) => held.has(id) && !classPrepares(definition, id));
 };
 
-/** How many of a slot are used: each carried item attuned to it, and (9d3a2) each spell prepared in it. */
-const slotUsed = (definition, data, slotId, names = carriedNames(data)) => itemsOf(definition)
-  .filter((i) => (i.needs === slotId || (spellOf(definition, i) || {}).slot === slotId) && carriedIn(names, i) && stateOf(data, i.id).attuned).length;
+/** How many of a slot are used: each carried item attuned to it, and (9d3a2) each spell prepared in it, not one ALWAYS PREPARED (9d4b3). */
+const slotUsed = (definition, data, slotId, names = carriedNames(data)) => {
+  const granted = grantedOf(definition, data);
+  return itemsOf(definition).filter((i) => (i.needs === slotId || (spellOf(definition, i) || {}).slot === slotId) && carriedIn(names, i) && stateOf(data, i.id).attuned && !granted.has(i.id)).length;
+};
 
 /** Whether an item works: carried, and as it needs, worn or worn and attuned; a spell (9d3a2), ready or prepared. */
 const works = (item, names, data, gear = null, installed = false, definition = null) => {
@@ -301,9 +307,10 @@ const itemsShown = (definition, data, readValue = () => null, pools = null) => {
       const spell = spellOf(definition, i);
       if (spell) {
         const ready = alwaysReady(definition, data, spell);
+        const granted = grantedOf(definition, data).get(i.id);
         // Too high for any pool the character has (9d3d): shown, marked, only the GM prepares it.
         const high = !!pools && !inReach(pools, spell.level, costOf(i));
-        return { id: i.id, needs: ready ? 'carried' : spell.slot, spell: true, ...(ready ? { ready: true } : {}), ...(s.attuned && !ready ? { attuned: true } : {}), ...(high ? { high: true } : {}),
+        return { id: i.id, needs: ready ? 'carried' : spell.slot, spell: true, ...(ready ? { ready: true } : {}), ...(granted ? { granted } : {}), ...(s.attuned && !ready ? { attuned: true } : {}), ...(high ? { high: true } : {}),
           ...(works(i, names, data, gear, false, definition) ? { working: true } : {}) };
       }
       return { id: i.id, needs: i.needs || 'worn', ...(s.worn && !installed ? { worn: true } : {}), ...(s.attuned && !installed ? { attuned: true } : {}),

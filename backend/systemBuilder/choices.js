@@ -184,7 +184,7 @@ const LIMITS = {
 const PICKED = ['own', 'features', 'both', 'everyone'];
 /** How players pick from a list with a table (7a5b): by hand only, by hand or rolled, or rolled only. */
 const PLAYERS = ['hand', 'either', 'roll'];
-const LIST_KEYS = new Set(['id', 'one', 'many', 'picks', 'at_start', 'levelled', 'again', 'picked', 'table', 'players', 'options']);
+const LIST_KEYS = new Set(['id', 'one', 'many', 'picks', 'at_start', 'levelled', 'again', 'picked', 'table', 'players', 'spell_lists', 'options']);
 const OPTION_KEYS = new Set(['id', 'label', 'description', 'requires', 'die', 'roll', 'gives', 'features', 'improvements']);
 const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'changes', 'choice', 'choice_count', 'increase', 'resistances', 'learns']);
 const INCREASE_KEYS = new Set(['points', 'most', 'stats', 'cap', 'instead']);
@@ -478,6 +478,11 @@ const checkChoices = (definition, problems) => {
     text(c.many, `${where}, many`, LIMITS.label, { required: true });
     if (c.picks !== undefined && c.picks !== 'any' && (!Number.isInteger(c.picks) || c.picks < 1 || c.picks > LIMITS.picks)) {
       problems.push({ where: `${where}, picks`, message: `A number from 1 to ${LIMITS.picks}, or any` });
+    }
+    // ITS OPTIONS HAVE SPELL LISTS (9d4b3): a subclass's name on a spell's CLASSES. A list with levels has them already.
+    if (c.spell_lists !== undefined) {
+      if (c.spell_lists !== true) problems.push({ where: `${where}, spell_lists`, message: 'true, or nothing' });
+      else if (c.levelled === true) problems.push({ where: `${where}, spell_lists`, message: 'A list with levels has spell lists already' });
     }
     // AT START (the user, 2026-12-05): how many of a list of ANY a new character may take, as D&D 2024's one feat.
     if (c.at_start !== undefined) {
