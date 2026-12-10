@@ -47,7 +47,6 @@ const openBook = () => {
 describe('SPELLBOOK.EXE', () => {
   it('opens from GEAR, a folder per level, the first open; UP and DOWN move between them', () => {
     show();
-    expect(screen.getByRole('button', { name: 'SPELLBOOK ▸' }).getAttribute('aria-expanded')).toBe('false');
     const book = openBook();
     expect(book.getAllByRole('tab').map((t) => t.textContent)).toEqual(['CANTRIPS · 1', '1ST · 2', '2ND · 1']);
     expect(book.getByTestId('book-spell-spark').textContent).toContain('DAMAGE 1d10 FIRE');

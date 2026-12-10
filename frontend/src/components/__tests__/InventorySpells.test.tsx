@@ -180,7 +180,10 @@ describe('GEAR shows what can be cast; the rest is the book\'s (2026-12-09: "so 
     expect(band.getByTestId('gear-item-spark')).toBeTruthy();
     expect(band.getByTestId('gear-item-bolt')).toBeTruthy();
     expect(band.queryByTestId('gear-item-ward')).toBeNull();
-    expect(band.getByRole('note', { name: 'In the book' }).textContent).toBe('1 MORE IN THE BOOK: SPELLBOOK ▸ TO PREPARE IT');
+    expect(band.getByRole('note', { name: 'In the book' }).textContent).toBe('1 MORE IN THE BOOK');
+    // The book's button heads the band (2026-12-09), and opens it.
+    fireEvent.click(band.getByRole('button', { name: 'SPELLBOOK ▸' }));
+    expect(screen.getByText(/^SPELLBOOK\.EXE/)).toBeTruthy();
     expect(band.getByRole('button', { name: /SPELLS · 2$/ })).toBeTruthy();
   });
 

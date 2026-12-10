@@ -166,12 +166,6 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
     <div style={{ display: 'flex', flexDirection: 'column', gap: typed ? '8px' : '5px' }}>
       <CastingBand lines={poolLines(pools, rests)} onPool={readOnly ? undefined : onChoices} />
       {/* With spells, or a casting pool and none yet (the user, 2026-12-09: "how do I open the spell book?"). */}
-      {(book.length > 0 || pools.length > 0) && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button type="button" className="utility-btn" aria-expanded={bookOpen} onClick={() => setBookOpen((o) => !o)} title="Every spell in the book, to prepare"
-            style={{ fontSize: '0.6rem', padding: '1px 8px' }}>SPELLBOOK ▸</button>
-        </div>
-      )}
       {bookOpen && (book.length > 0 || pools.length > 0) && createPortal(
         <SpellbookWindow who={who} spells={book} shown={itemsShown} worked={worked} gm={gm} onItem={onItem}
           pos={bookPos} setPos={setBookPos} onClose={() => setBookOpen(false)} />,
@@ -182,7 +176,7 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
           time somebody picks up a rope. */}
       <div className="crt-scroll" style={{ maxHeight: typed ? '360px' : '220px', overflowY: 'auto', paddingRight: '4px' }}>
         {typed && itemsShown ? (
-          <GearTypeTables items={items} itemsShown={itemsShown} readOnly={readOnly} columnsLocked={columnsLocked} write={write} locked={locked} on={onYou} under={(i) => underLine(i)} inBook={inBook} onRoll={onGearRoll} onReadDice={onReadGearDice} onReadLines={onReadGearLines} readVersion={data} onCount={onGearCount} />
+          <GearTypeTables items={items} itemsShown={itemsShown} readOnly={readOnly} columnsLocked={columnsLocked} write={write} locked={locked} on={onYou} under={(i) => underLine(i)} inBook={inBook} onOpenBook={book.length > 0 || pools.length > 0 ? () => setBookOpen((o) => !o) : undefined} onRoll={onGearRoll} onReadDice={onReadGearDice} onReadLines={onReadGearLines} readVersion={data} onCount={onGearCount} />
         ) : (
         <div style={{ display: 'grid', gridTemplateColumns: columns, gap: '4px 6px', alignItems: 'center' }}>
           <div style={heading}>ITEM</div>

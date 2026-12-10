@@ -39,6 +39,8 @@ import { IconLook } from './IconLook';
 interface Props {
   /** A spell line not castable now (2026-12-09): left to SPELLBOOK.EXE, counted on SPELLS. */
   inBook?: (index: number) => boolean;
+  /** Opens SPELLBOOK.EXE: its button heads the SPELLS band (2026-12-09: moved there from over the gear). */
+  onOpenBook?: () => void;
   items: InventoryItem[];
   itemsShown: ItemsShown;
   readOnly: boolean;
@@ -235,7 +237,7 @@ function DiceBox({ cell, label, onType, onRead, damageTypes, focus = false, read
   );
 }
 
-export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = false, write, locked, on, under, onRoll, onReadDice, onReadLines, readVersion, onCount, inBook }: Props) {
+export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = false, write, locked, on, under, onRoll, onReadDice, onReadLines, readVersion, onCount, inBook, onOpenBook }: Props) {
   // The one line open under ✎, by its place in the inventory.
   const [open, setOpen] = useState<number | null>(null);
   // The box the open card starts at: a column's id from FILL IN, 'name' for a line made by hand, else none.
@@ -597,8 +599,12 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
               style={{ background: fresh ? 'color-mix(in srgb, var(--green) 20%, transparent)' : 'none', border: 0, borderBottom: '1px solid var(--dark-green)', color: 'var(--green)', fontFamily: 'monospace', fontSize: '0.6rem', letterSpacing: '1px', textAlign: 'left', padding: '2px 0', cursor: finding ? 'default' : 'pointer' }}>
               {closed ? '▸' : '▾'} {b.label} · {b.count}
             </button>
-            {!closed && b.inBook ? (
-              <span role="note" aria-label="In the book" style={small}>{b.inBook} MORE IN THE BOOK: SPELLBOOK ▸ TO PREPARE {b.inBook === 1 ? 'IT' : 'THEM'}</span>
+            {/* SPELLS' head (2026-12-09): how many wait in the book, and its button. */}
+            {!closed && b.band === 'spells' && (b.inBook || onOpenBook) ? (
+              <span style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                {b.inBook ? <span role="note" aria-label="In the book" style={small}>{b.inBook} MORE IN THE BOOK</span> : null}
+                {onOpenBook && <button type="button" className="utility-btn" onClick={onOpenBook} title="Every spell in the book, to prepare" style={{ fontSize: '0.6rem', padding: '1px 8px' }}>SPELLBOOK ▸</button>}
+              </span>
             ) : null}
             {!closed && (b.count === 0
               // While finding, a band with no match says so by its · 0 alone; SPELLS with all in the book says that instead.

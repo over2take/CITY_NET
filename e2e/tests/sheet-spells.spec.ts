@@ -51,7 +51,7 @@ test('spells on GEAR: the CASTING band, PREPARE, CAST paid from a pool then its 
   // naming no type, GEAR's, though SPELLS is the game's first type.
   const spells = mine.getByRole('region', { name: 'SPELLS band' });
   await expect(spells.getByRole('button', { name: /SPELLS · 1$/ })).toBeVisible({ timeout: 15_000 });
-  await expect(spells.getByRole('note', { name: 'In the book' })).toHaveText('3 MORE IN THE BOOK: SPELLBOOK ▸ TO PREPARE THEM');
+  await expect(spells.getByRole('note', { name: 'In the book' })).toHaveText('3 MORE IN THE BOOK');
   await expect(spells.getByTestId('gear-item-bolt')).toHaveCount(0);
   await expect(spells.getByText('Rope', { exact: true })).toHaveCount(0);
   await expect(mine.getByRole('region', { name: 'PACK band' }).getByRole('region', { name: 'GEAR gear' }).getByText('Rope', { exact: true })).toBeVisible();
@@ -73,7 +73,7 @@ test('spells on GEAR: the CASTING band, PREPARE, CAST paid from a pool then its 
   await expect(bolt.getByRole('button', { name: 'PREPARED · UNPREPARE Arc Bolt' })).toBeVisible({ timeout: 15_000 });
   await expect(bolt.getByRole('button', { name: /^WEAR/ })).toHaveCount(0);
   await expect(mine.getByRole('group', { name: 'PREPARED slots' })).toHaveText('PREPARED 1 OF 1');
-  await expect(spells.getByRole('note', { name: 'In the book' })).toHaveText('2 MORE IN THE BOOK: SPELLBOOK ▸ TO PREPARE THEM');
+  await expect(spells.getByRole('note', { name: 'In the book' })).toHaveText('2 MORE IN THE BOOK');
 
   // CAST: PAY WITH the slots, the cast in the log, then its DAMAGE rolled.
   await bolt.getByRole('button', { name: 'CAST Arc Bolt' }).click();
@@ -109,7 +109,7 @@ test('spells on GEAR: the CASTING band, PREPARE, CAST paid from a pool then its 
   // UNPREPARE on GEAR: back to the book, the slot free again.
   await bolt.getByRole('button', { name: 'PREPARED · UNPREPARE Arc Bolt' }).click();
   await expect(bolt).toHaveCount(0, { timeout: 15_000 });
-  await expect(spells.getByRole('note', { name: 'In the book' })).toHaveText('3 MORE IN THE BOOK: SPELLBOOK ▸ TO PREPARE THEM');
+  await expect(spells.getByRole('note', { name: 'In the book' })).toHaveText('3 MORE IN THE BOOK');
   await expect.poll(async () => (await sheetOf())._worn ?? {}, { timeout: 15_000 }).toEqual({});
 
   // SPELLBOOK.EXE (9d3d): a folder per level, FIND across them, PREPARE from the book, the meter and GEAR's line following.
