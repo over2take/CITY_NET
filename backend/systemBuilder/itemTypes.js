@@ -82,7 +82,8 @@ const COLUMN_KEYS = {
 const classesOf = (definition) => {
   const seen = new Set();
   return list(isPlainObject(definition) ? definition.choices : undefined)
-    .filter((c) => isPlainObject(c) && c.levelled === true)
+    // And (9d4b3) a list set ITS OPTIONS HAVE SPELL LISTS: a Priest's domains, a Mage's traditions.
+    .filter((c) => isPlainObject(c) && (c.levelled === true || c.spell_lists === true))
     .flatMap((c) => list(c.options))
     .filter((o) => isPlainObject(o) && typeof o.id === 'string' && !seen.has(o.id) && seen.add(o.id))
     .map((o) => ({ id: o.id, label: typeof o.label === 'string' && o.label.trim() ? o.label : o.id }));

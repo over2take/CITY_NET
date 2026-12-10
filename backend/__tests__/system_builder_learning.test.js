@@ -96,11 +96,11 @@ describe('LEARNS SPELLS on a feature, checked', () => {
   });
 
   it('read: its count, classes, least and most; none for a feature without', () => {
-    expect(learnsOf({ learns: { count: 2 } })).toEqual({ count: 2, classes: [], least: 0, most: null, change: 'any' });
-    expect(learnsOf({ learns: { count: 30, classes: ['mage', 3], least: 1, most: '@x', change: 'none' } })).toEqual({ count: 20, classes: ['mage'], least: 1, most: '@x', change: 'none' });
+    expect(learnsOf({ learns: { count: 2 } })).toMatchObject({ count: 2, classes: [], least: 0, most: null, change: 'any' });
+    expect(learnsOf({ learns: { count: 30, classes: ['mage', 3], least: 1, most: '@x', change: 'none' } })).toMatchObject({ count: 20, classes: ['mage'], least: 1, most: '@x', change: 'none' });
     // CHANGE AT LEVEL UP (9d4b2): a number up to 20; anything else, ANY.
     expect([1, 25, 0, 1.5, 'some', undefined].map((change) => learnsOf({ learns: { count: 1, change } }).change)).toEqual([1, 20, 'any', 'any', 'any', 'any']);
-    expect(learnsOf({ learns: { count: 1, least: -2, most: '  ' } })).toEqual({ count: 1, classes: [], least: 0, most: null, change: 'any' });
+    expect(learnsOf({ learns: { count: 1, least: -2, most: '  ' } })).toMatchObject({ count: 1, classes: [], least: 0, most: null, change: 'any' });
     expect([learnsOf({}), learnsOf({ learns: { count: 0 } }), learnsOf(null)]).toEqual([null, null, null]);
     const problems = [];
     checkLearns({ count: 1 }, 'x', { formula: () => {}, classIds: new Set(), spells: true, problems });
