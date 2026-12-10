@@ -136,6 +136,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Changing spells at LEVEL UP** (9d4b2b): LEVEL_UP.EXE has a **SPELLS** step when a class's spells can change or new ones come with the level. Each spell feature shows its whole list ticked, with each spell's words and the next level's spells faint: untick one to give it up, tick another to learn it, then **KEEP MY SPELLS** or **CONFIRM THESE CHANGES**. FINISH waits for the confirm. A class set to change none, with nothing new to learn, skips the step.
 - **Learning spells** (9d4b1): under a class feature that teaches spells, a picker in the character creator and on the sheet's CHOICES: how many are learned of how many, FIND, a level filter, LEARN, and the next level's spells shown faint with when they open. A spell learned is written into the book on GEAR. While making a character a player can take one back; the creator's NEXT waits until every spell is learned. Afterwards CHOICES says what each feature taught.
 - A spell too high for any of a character's casting pools (a 3rd-level spell with only 1st-level slots) stays in the book, faint and marked **3RD LEVEL: NO SLOT THAT HIGH YET**; a player can't PREPARE it (the server refuses too), the GM can PREPARE ANYWAY, and CAST says a rest won't help (9d3d).
 - **SPELLBOOK.EXE** (9d3d): **SPELLBOOK ▸** on GEAR opens a character's book of spells, a folder for each spell level (CANTRIPS, 1ST, 2ND…), FIND across them all, and the PREPARED meter. PREPARE and UNPREPARE from the book at any time; when every slot is taken a player is told to unprepare one first, and the GM, opening a player's sheet, can PREPARE ANYWAY. In SHEET.EXE and the CHARACTER_SHEET tab alike.
@@ -888,6 +889,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- The CASTING band's spell slots are bigger, and pressable: click one to spend it, or click a spent one to put it back if it was used by mistake. A pool of points has − and + beside its count.
+- GEAR's SPELLS band shows only the spells that can be cast now (cantrips, prepared, always ready), with how many more wait in the book and the SPELLBOOK ▸ button at its head (it was over the gear); the rest are prepared in SPELLBOOK.EXE. FIND still finds every spell.
 - Spells have a **SPELLS** band of their own on GEAR, first, under CASTING, instead of sitting with the gear in USABLE or EQUIPPED (9d3c; as the approved mockup draws them).
 - **Clearer words in NEW CHARACTER.** A list's step now says how many to pick ("Pick one.", "Pick 2.", "Pick up to 1." or "Pick any number.", from the list's PICKS or AT START) and that a greyed-out option shows what it needs. The KITS step says the same of a kit, and the GM's says they can pick one whose needs aren't met. It used to say "One you don't meet is off, saying what it needs."
 - **The builder's tour and HELP know Phase 8.** The first-time tour now stops at DAMAGE TYPES and RULE LIBRARY, and its TRY IT step says what TRY IT does now. HELP's page topics say what Phase 8 added (a condition's number and EACH TURN, resistances, what a hit does, STABILIZE and STABLE MEANS, improvements, SOLD AT and your own shops, TRY IT playing the sheet), and a new topic, A HIT, START TO FINISH, follows an attack from the map to the target's HP and the DYING box.

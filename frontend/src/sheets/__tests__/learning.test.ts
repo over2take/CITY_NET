@@ -77,6 +77,9 @@ describe('read from the last save', () => {
     // A cantrips feature: its highest level 0, kept as 0.
     expect(workedOn({ _worked: { learns: [{ feature: 'cantrips', count: 3, most: 0 }] } }).learns[0].most).toBe(0);
     expect(workedOn({}).learns).toEqual([]);
+    // At LEVEL UP (9d4b2b): CHANGE AT LEVEL UP, the class, new with the level; a change that isn\'t one, left out (any).
+    const at = workedOn({ _worked: { levelLearns: [{ feature: 'book', count: 2, change: 1, option: 'mage', fresh: true }, { feature: 'cant', count: 1, change: 'none' }, { feature: 'odd', count: 1, change: 0, option: 3, fresh: 'yes' }] } }).levelLearns;
+    expect(at.map((l) => [l.feature, l.change, l.option, l.fresh])).toEqual([['book', 1, 'mage', true], ['cant', 'none', undefined, undefined], ['odd', undefined, undefined, undefined]]);
     expect(workedOn({ _worked: { learns: 'no' } }).learns).toEqual([]);
   });
 });

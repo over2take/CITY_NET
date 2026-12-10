@@ -55,14 +55,11 @@ export const levelWord = (n: number): string => {
   return `${n}${teen ? 'TH' : ['TH', 'ST', 'ND', 'RD'][n % 10] || 'TH'}`;
 };
 
-/** Pips for what is left of a count: ●●○ is 2 of 3 left. */
-export const pips = (left: number, max: number): string => '●'.repeat(Math.max(0, left)) + '○'.repeat(Math.max(0, max - left));
-
 /** The most a pool of points shows as pips: past it, numbers. */
 export const MOST_PIPS = 12;
 
 /** One part of a pool's line on the CASTING band: a level's slots, or the pool's own. */
-export interface PoolPart { label: string; left: number; max: number; pips: boolean }
+export interface PoolPart { label: string; left: number; max: number; pips: boolean; spent: number; /** BY SPELL LEVEL: its level, for the server. */ level?: number }
 /** A pool's line on the CASTING band: its name, its parts, and when it comes back. */
 export interface PoolLine { feature: string; name: string; parts: PoolPart[]; refill: string }
 
@@ -79,10 +76,18 @@ export const refillWords = (refill: PoolRefill, rests: { id: string; name: strin
 /** The CASTING band's lines (the mockup's): SPELL SLOTS 1ST ●●●○ 2ND ●●○, PACT MAGIC ●○ at 1ST, MANA 7 OF 10. */
 export const poolLines = (pools: PoolWorked[], rests: { id: string; name: string }[] = []): PoolLine[] => pools.map((p) => {
   const parts: PoolPart[] = p.shape === 'level'
-    ? (p.levels ?? []).map((l) => ({ label: levelWord(l.level), left: l.max - l.spent, max: l.max, pips: true }))
-    : [{ label: p.shape === 'one' ? `AT ${levelWord(p.at ?? 1)}` : '', left: (p.max ?? 0) - (p.spent ?? 0), max: p.max ?? 0, pips: p.shape === 'one' || (p.max ?? 0) <= MOST_PIPS }];
+    ? (p.levels ?? []).map((l) => ({ label: levelWord(l.level), left: l.max - l.spent, max: l.max, pips: true, spent: l.spent, level: l.level }))
+    : [{ label: p.shape === 'one' ? `AT ${levelWord(p.at ?? 1)}` : '', left: (p.max ?? 0) - (p.spent ?? 0), max: p.max ?? 0, pips: p.shape === 'one' || (p.max ?? 0) <= MOST_PIPS, spent: p.spent ?? 0 }];
   return { feature: p.feature, name: p.name.toUpperCase(), parts, refill: refillWords(p.refill, rests) };
 });
+
+/**
+ * A pool's spent count set by hand (2026-12-09: "click it to reset it if used on accident"), as the server's pool action takes it:
+ * a pip clicked spends up to it, or, clicked again on one spent, puts back to before it (as a feature's uses); a pool of
+ * points one more or one less spent, never below none or past all.
+ */
+export const poolAsked = (line: PoolLine, part: PoolPart, spent: number) =>
+  ({ kind: 'pool' as const, feature: line.feature, ...(part.level === undefined ? {} : { level: part.level }), spent: Math.max(0, Math.min(part.max, spent)) });
 
 /** A spell's LEVEL and COST, from its item's values (the SPELL preset's columns): a level it doesn't say is 1. */
 export const spellOfItem = (item: ItemShown): { level: number; cost: number | null } => {

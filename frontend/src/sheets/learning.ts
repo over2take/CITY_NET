@@ -13,6 +13,10 @@ export interface LearnWorked {
   feature: string; count: number; learned: string[]; left: number; classes: string[]; least: number; most: number | null;
   /** The spells it offers now, and those one level past its highest, coming. */
   offers: string[]; past: string[];
+  /** CHANGE AT LEVEL UP (9d4b2): how many it taught may be traded at a level up; any where unsaid. */
+  change?: 'any' | 'none' | number;
+  /** At LEVEL UP (9d4b2): the class it is a feature of, and whether it comes new with the level. */
+  option?: string; fresh?: true;
 }
 /** What a picker's row is: learned (take it back), on offer (LEARN), or not yet. */
 export type LearnRowState = 'learned' | 'offer' | 'later';

@@ -334,3 +334,18 @@ describe('spells in a band of their own (9d3c)', () => {
     expect(gearBands(plain, [at('Rope', 'gear')]).map((b) => b.band)).toEqual(['equipped', 'usable', 'pack', 'stash']);
   });
 });
+
+describe('spells left to the book (2026-12-09)', () => {
+  const SHOWN = { slots: [], list: [], types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [] }, { id: 'gear', label: 'GEAR', one: 'Gear', columns: [] }] } as never;
+  const at = (name: string, type: string) => ({ name, qty: 1, enc: '', bundled: false, carry: 'stowed', location: '', type }) as never;
+  it('those not castable counted, not drawn; none in the book, nothing said; given no rule, every line', () => {
+    const lines = [at('Spark', 'spells'), at('Ward', 'spells'), at('Veil', 'spells'), at('Rope', 'gear')];
+    const [spells] = gearBands(SHOWN, lines, () => false, (i) => i > 0);
+    expect(spells.groups[0].rows.map((r) => r.line.name)).toEqual(['Spark']);
+    expect([spells.count, spells.inBook]).toEqual([1, 2]);
+    expect(gearBands(SHOWN, lines, () => false, () => false)[0].inBook).toBeUndefined();
+    expect(gearBands(SHOWN, lines)[0].count).toBe(3);
+    // Every one in the book: no group, the count in the book.
+    expect(gearBands(SHOWN, lines, () => false, () => true)[0]).toMatchObject({ count: 0, groups: [], inBook: 3 });
+  });
+});

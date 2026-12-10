@@ -557,3 +557,89 @@ describe('OR A FEAT INSTEAD (7d6c)', () => {
     expect(spend().getByRole('button', { name: 'More Might' })).toBeTruthy();
   });
 });
+
+describe('SPELLS (9d4b2b; approved mockup learning-spells, section 4)', () => {
+  const ITEMS = { slots: [], list: [['bolt', 'Arc Bolt', 1], ['ward', 'Glass Ward', 1], ['blink', 'Blink Step', 2], ['fireball', 'Fireball', 3]]
+    .map(([id, label, level]) => ({ id, label, needs: 'worn', features: [], type: 'spells', values: { level } })) };
+  const BOOK = { ...ONE, options: [{ id: 'mage', label: 'Mage', features: [{ id: 'book', label: 'Spellbook' }] }] };
+  const learn = (more: object = {}) => ({ feature: 'book', option: 'mage', count: 2, learned: ['bolt', 'ward'], left: 0, classes: ['mage'], least: 1, most: 2, offers: ['blink'], past: ['fireball'], ...more });
+  const mage = (levelLearn: object | null, leveling: object = { list: 'classes', option: 'mage' }) => ({
+    name: 'Wren', _xp: 9000, _leveling: leveling,
+    _worked: { picks: [{ list: 'classes', option: 'mage', level: 2 }], levels: { level: 2 }, unmet: [], ...(levelLearn ? { levelLearns: [levelLearn] } : {}) },
+  });
+  const openSpells = async (data: Record<string, unknown>) => {
+    registerCustomTemplate({ id: ID, name: 'Hearth', words: {}, parts: {}, derived: [], sheet: { sections: [] },
+      levels: { top: 5, table: { 2: 100, 3: 300, 4: 700, 5: 1500 } }, choices: [BOOK], items: ITEMS } as unknown as CustomRender);
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve([]) })));
+    const socket = makeSocket(data);
+    const onDone = vi.fn();
+    render(<LevelUpWindow pos={{ x: 0, y: 0 }} setPos={vi.fn()} socket={socket as never} userName="WREN" onLeave={vi.fn()} onDone={onDone} />);
+    await screen.findByRole('tablist', { name: 'Folders' });
+    return { socket, onDone };
+  };
+  const card = () => within(screen.getByRole('group', { name: 'Spellbook: spells' }));
+
+  it('a SPELLS step: the whole list ticked, the next level faint; KEEP MY SPELLS, then FINISH sends the list', async () => {
+    const { socket } = await openSpells(mage(learn()));
+    expect(folders()).toEqual(['WHAT IT UNLOCKS', 'SPELLS']);
+    await userEvent.click(screen.getByRole('tab', { name: 'SPELLS' }));
+    expect(card().getByRole('status', { name: 'Spellbook: known' }).textContent).toBe('KNOWN 2 OF 2');
+    expect(card().getByRole('checkbox', { name: 'Arc Bolt: known' }).getAttribute('aria-checked')).toBe('true');
+    expect(card().getByRole('checkbox', { name: 'Blink Step: known' }).getAttribute('aria-checked')).toBe('false');
+    expect(card().getByTestId('level-spell-book-fireball').textContent).toContain('NOT YET: SPELLBOOK TEACHES UP TO 2ND');
+    expect(card().getByTestId('level-spell-book-fireball').style.opacity).toBe('0.5');
+    expect(button('FINISH').disabled).toBe(true);
+    expect(button('FINISH').title).toBe('Confirm the spells first');
+    await userEvent.click(card().getByRole('button', { name: '✓ KEEP MY SPELLS' }));
+    expect(card().getByRole('note').textContent).toBe('✓ CONFIRMED · KEPT AS THEY ARE');
+    expect(button('FINISH').disabled).toBe(false);
+    await userEvent.click(button('FINISH'));
+    expect(socket.said('levelAction').at(-1)).toEqual({ kind: 'up', list: 'classes', option: 'mage', spells: { book: ['bolt', 'ward'] } });
+  });
+
+  it('untick one, tick another: kept with the place, CONFIRM THESE CHANGES; a change un-confirms', async () => {
+    const { socket } = await openSpells(mage(learn()));
+    await userEvent.click(screen.getByRole('tab', { name: 'SPELLS' }));
+    await userEvent.click(card().getByRole('checkbox', { name: 'Glass Ward: known' }));
+    expect(socket.said('levelAction').at(-1)).toEqual({ kind: 'place', list: 'classes', option: 'mage', spells: { book: ['bolt'] } });
+    expect((card().getByRole('button', { name: '✓ CONFIRM THESE CHANGES' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(card().getByRole('checkbox', { name: 'Blink Step: known' }));
+    expect(card().getByRole('status').textContent).toBe('KNOWN 2 OF 2 · OUT: GLASS WARD · IN: BLINK STEP');
+    await userEvent.click(card().getByRole('button', { name: '✓ CONFIRM THESE CHANGES' }));
+    expect(card().getByRole('note').textContent).toBe('✓ CONFIRMED · CHANGED AT FINISH');
+    // Confirmed: the boxes hold until UNDO.
+    expect((card().getByRole('checkbox', { name: 'Arc Bolt: known' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(card().getByRole('button', { name: 'UNDO' }));
+    expect(button('FINISH').disabled).toBe(true);
+    await userEvent.click(card().getByRole('checkbox', { name: 'Blink Step: known' }));
+    await userEvent.click(card().getByRole('checkbox', { name: 'Blink Step: known' }));
+    await userEvent.click(card().getByRole('button', { name: '✓ CONFIRM THESE CHANGES' }));
+    await userEvent.click(button('FINISH'));
+    expect(socket.said('levelAction').at(-1)).toEqual({ kind: 'up', list: 'classes', option: 'mage', spells: { book: ['bolt', 'blink'] } });
+  });
+
+  it('UP TO 1 holds a second untick, and says why; the place\'s ticks come back when reopened', async () => {
+    await openSpells(mage(learn({ change: 1, offers: ['blink', 'veil'] }), { list: 'classes', option: 'mage', spells: { book: ['bolt'] } }));
+    await userEvent.click(screen.getByRole('tab', { name: 'SPELLS' }));
+    expect(card().getByRole('status').textContent).toBe('KNOWN 1 OF 2 · OUT: GLASS WARD');
+    const bolt = card().getByRole('checkbox', { name: 'Arc Bolt: known' }) as HTMLButtonElement;
+    expect(bolt.disabled).toBe(true);
+    expect(bolt.title).toBe('1 may change at a level up: put one back first');
+  });
+
+  it('NONE with nothing new: no SPELLS step, FINISH not held; nothing taught at the new level, none either', async () => {
+    await openSpells(mage(learn({ change: 'none' })));
+    expect(folders()).toEqual(['WHAT IT UNLOCKS']);
+    expect(button('FINISH').disabled).toBe(false);
+    cleanup(); clearCustomTemplates();
+    await openSpells(mage(null));
+    expect(folders()).toEqual(['WHAT IT UNLOCKS']);
+  });
+
+  it('a place kept from before: not sent again on opening, its ticks shown', async () => {
+    const { socket } = await openSpells(mage(learn(), { list: 'classes', option: 'mage', spells: { book: ['bolt'] } }));
+    expect(socket.said('levelAction').some((a) => JSON.stringify(a).includes('"spells"'))).toBe(false);
+    await userEvent.click(screen.getByRole('tab', { name: 'SPELLS' }));
+    expect(card().getByRole('status').textContent).toBe('KNOWN 1 OF 2 · OUT: GLASS WARD');
+  });
+});

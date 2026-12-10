@@ -8,8 +8,8 @@ import { listShown, pickedOf, workedOn, type ChoiceListShown, type FeatureShown,
 import { characterLevel, levelUpOffer, HEALTH_SHOWN_KEY, type BeatShown, type HealthGainBy, type LevelTarget, type LevelUpIncreases, type LevelUpOffer, type LevelUpPick } from './xpMeter';
 import type { SheetTemplate } from './types';
 
-export type LevelUpStep = 'which' | 'health' | 'unlocks' | 'increase';
-export const LEVEL_UP_STEP_NAMES: Record<LevelUpStep, string> = { which: 'WHICH CLASS', health: 'HEALTH', unlocks: 'WHAT IT UNLOCKS', increase: 'ABILITY INCREASE' };
+export type LevelUpStep = 'which' | 'health' | 'unlocks' | 'spells' | 'increase';
+export const LEVEL_UP_STEP_NAMES: Record<LevelUpStep, string> = { which: 'WHICH CLASS', health: 'HEALTH', unlocks: 'WHAT IT UNLOCKS', spells: 'SPELLS', increase: 'ABILITY INCREASE' };
 
 /**
  * The classes they could take up (7d3b): those of a levelled list they pick from themselves, not held, while it has
@@ -26,10 +26,11 @@ export const newClasses = (template: SheetTemplate | null | undefined, data: Rec
 
 /**
  * The folders: WHICH CLASS only when there's a choice of what goes up, HEALTH only where it's per level (7d5a), and
- * ABILITY INCREASE only when the new level unlocks one (7d6b).
+ * ABILITY INCREASE only when the new level unlocks one (7d6b); SPELLS (9d4b2b) only when a feature that teaches spells has
+ * something to decide at it.
  */
-export const levelUpSteps = (offer: LevelUpOffer, more = 0, health = false, increases = false): LevelUpStep[] =>
-  [...(offer.targets.length + more > 1 ? ['which' as const] : []), ...(health ? ['health' as const] : []), 'unlocks', ...(increases ? ['increase' as const] : [])];
+export const levelUpSteps = (offer: LevelUpOffer, more = 0, health = false, increases = false, spells = false): LevelUpStep[] =>
+  [...(offer.targets.length + more > 1 ? ['which' as const] : []), ...(health ? ['health' as const] : []), 'unlocks', ...(spells ? ['spells' as const] : []), ...(increases ? ['increase' as const] : [])];
 
 /**
  * What a level gains (7d5a; ROLL and THE PLAYER CHOOSES, 7d5b): the die, its average, what each level adds, how it's

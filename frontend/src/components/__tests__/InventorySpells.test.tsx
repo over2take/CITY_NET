@@ -39,10 +39,11 @@ const show = ({ answer = { ok: true } as CastAnswer | null, readOnly = false, wo
   const onItem = vi.fn();
   const onGearRoll = vi.fn();
   const onCast = vi.fn((action: CastAction) => { void action; return Promise.resolve(answer); });
+  const onChoices = vi.fn();
   const data = { inventory: JSON.stringify([line('Spark'), line('Arc Bolt'), line('Glass Ward')]), _worked: worked };
   render(<InventorySection section={SECTION} data={data as never} readOnly={readOnly} onFieldChange={() => {}} itemsShown={ITEMS} onItem={onItem}
-    onGearRoll={onGearRoll} onCast={cast ? onCast : undefined} rests={[{ id: 'long', name: 'Long rest' }]} />);
-  return { onItem, onGearRoll, onCast };
+    onGearRoll={onGearRoll} onCast={cast ? onCast : undefined} onChoices={onChoices} rests={[{ id: 'long', name: 'Long rest' }]} />);
+  return { onItem, onGearRoll, onCast, onChoices };
 };
 const spell = (id: string) => within(screen.getByTestId(`gear-item-${id}`));
 
@@ -51,9 +52,38 @@ describe('the CASTING band', () => {
     show();
     const band = within(screen.getByRole('group', { name: 'Casting' }));
     const slots = band.getByRole('group', { name: 'SPELL SLOTS pool' });
-    expect(slots.textContent).toBe('SPELL SLOTS1ST●○2ND○· LONG REST');
-    expect(within(slots).getByLabelText('SPELL SLOTS 1ST: 1 of 2 left')).toBeTruthy();
-    expect(band.getByRole('group', { name: 'MANA pool' }).textContent).toBe('MANA●○○○○');
+    expect(slots.textContent).toBe('SPELL SLOTS1ST2ND· LONG REST');
+    expect(within(slots).getByRole('group', { name: 'SPELL SLOTS 1ST: 1 of 2 left' })).toBeTruthy();
+    // A pip each, spent ones first (as a feature's uses): 1ST one spent of two, 2ND its one spent.
+    expect(within(slots).getAllByRole('button').map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])).toEqual([
+      ['SPELL SLOTS 1ST slot 1', 'true'], ['SPELL SLOTS 1ST slot 2', 'false'], ['SPELL SLOTS 2ND slot 1', 'true'],
+    ]);
+    expect(band.getByRole('group', { name: 'MANA: 1 of 5 left' })).toBeTruthy();
+  });
+
+  it('a pip clicked: a slot spent by mistake put back, or one spent, through the pool action (2026-12-09)', () => {
+    const { onChoices } = show();
+    fireEvent.click(screen.getByRole('button', { name: 'SPELL SLOTS 1ST slot 1' }));
+    expect(onChoices).toHaveBeenLastCalledWith({ kind: 'pool', feature: 'spellcasting', level: 1, spent: 0 });
+    fireEvent.click(screen.getByRole('button', { name: 'SPELL SLOTS 1ST slot 2' }));
+    expect(onChoices).toHaveBeenLastCalledWith({ kind: 'pool', feature: 'spellcasting', level: 1, spent: 2 });
+  });
+
+  it('a pool of points past a dozen: its count with − and +, held at none and all', () => {
+    const { onChoices } = show({ worked: { ...WORKED, pools: [{ ...POOLS[1], max: 20, spent: 0 }] } });
+    expect((screen.getByRole('button', { name: 'Put one MANA back' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Spend one MANA' }));
+    expect(onChoices).toHaveBeenLastCalledWith({ kind: 'pool', feature: 'mana', spent: 1 });
+    cleanup();
+    const again = show({ worked: { ...WORKED, pools: [{ ...POOLS[1], max: 20, spent: 20 }] } });
+    expect((screen.getByRole('button', { name: 'Spend one MANA' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Put one MANA back' }));
+    expect(again.onChoices).toHaveBeenLastCalledWith({ kind: 'pool', feature: 'mana', spent: 19 });
+  });
+
+  it('read-only: the pips show, nothing to press', () => {
+    show({ readOnly: true });
+    expect((screen.getByRole('button', { name: 'SPELL SLOTS 1ST slot 1' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('none without pools', () => {
@@ -136,5 +166,32 @@ describe('a spell\'s line', () => {
     cleanup();
     show({ cast: false });
     expect(screen.queryByRole('button', { name: /^CAST / })).toBeNull();
+  });
+});
+
+describe('GEAR shows what can be cast; the rest is the book\'s (2026-12-09: "so the spell book has a purpose")', () => {
+  const BOOKED: ItemsShown = { ...ITEMS, types: ITEMS.types!.map((t) => ({ ...t, cast: 'pools' as const })) };
+  const draw = () => render(<InventorySection section={SECTION} data={{ inventory: JSON.stringify([line('Spark'), line('Arc Bolt'), line('Glass Ward')]), _worked: WORKED } as never}
+    readOnly={false} onFieldChange={() => {}} itemsShown={BOOKED} onItem={vi.fn()} onCast={vi.fn()} />);
+
+  it('the cantrip and the prepared spell on the SPELLS band; the one not prepared counted, left to the book', () => {
+    draw();
+    const band = within(screen.getByRole('region', { name: 'SPELLS band' }));
+    expect(band.getByTestId('gear-item-spark')).toBeTruthy();
+    expect(band.getByTestId('gear-item-bolt')).toBeTruthy();
+    expect(band.queryByTestId('gear-item-ward')).toBeNull();
+    expect(band.getByRole('note', { name: 'In the book' }).textContent).toBe('1 MORE IN THE BOOK');
+    // The book's button heads the band (2026-12-09), and opens it.
+    fireEvent.click(band.getByRole('button', { name: 'SPELLBOOK ▸' }));
+    expect(screen.getByText(/^SPELLBOOK\.EXE/)).toBeTruthy();
+    expect(band.getByRole('button', { name: /SPELLS · 2$/ })).toBeTruthy();
+  });
+
+  it('FIND finds every line, the book\'s too', () => {
+    draw();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find in your gear' }), { target: { value: 'glass' } });
+    const band = within(screen.getByRole('region', { name: 'SPELLS band' }));
+    expect(band.getByTestId('gear-item-ward')).toBeTruthy();
+    expect(band.queryByRole('note', { name: 'In the book' })).toBeNull();
   });
 });

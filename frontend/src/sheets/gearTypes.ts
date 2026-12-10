@@ -111,8 +111,12 @@ export const GEAR_BANDS: { id: GearBand; label: string }[] = [
   // 9d3c: a game's spells in a band of their own, first, under CASTING (the approved mockup), never EQUIPPED for being prepared.
   { id: 'spells', label: 'SPELLS' }, { id: 'equipped', label: 'EQUIPPED' }, { id: 'usable', label: 'USABLE' }, { id: 'pack', label: 'PACK' }, { id: 'stash', label: 'STASH' },
 ];
-export interface BandShown { band: GearBand; label: string; count: number; groups: { type: TypeShown; rows: TableRow[] }[]; loose: { type: TypeShown; row: TableRow }[] }
-export const gearBands = (shown: ItemsShown | null | undefined, lines: InventoryItem[], on: (index: number) => boolean = () => false): BandShown[] => {
+export interface BandShown { band: GearBand; label: string; count: number; groups: { type: TypeShown; rows: TableRow[] }[]; loose: { type: TypeShown; row: TableRow }[]; /** SPELLS: the spells left to the book. */ inBook?: number }
+/**
+ * `inBook` (2026-12-09; the approved spells-at-the-table 3A): a spell line not castable now (not prepared, not always ready) is left to
+ * SPELLBOOK.EXE, counted on the SPELLS band; FIND, given none, shows every line.
+ */
+export const gearBands = (shown: ItemsShown | null | undefined, lines: InventoryItem[], on: (index: number) => boolean = () => false, inBook?: (index: number) => boolean): BandShown[] => {
   const bands: BandShown[] = GEAR_BANDS.map((b) => ({ band: b.id, label: b.label, count: 0, groups: [], loose: [] }));
   const at = (id: GearBand) => bands.find((b) => b.band === id)!;
   const inHand = (r: TableRow) => (r.line.carry === 'readied' ? 0 : 1);
@@ -120,7 +124,12 @@ export const gearBands = (shown: ItemsShown | null | undefined, lines: Inventory
   for (const { type, rows } of gearTables(shown, lines)) {
     const here = rows.filter((r) => r.line.carry !== 'stash');
     for (const row of rows.filter((r) => r.line.carry === 'stash')) at('stash').loose.push({ type, row });
-    if (type.cast === 'pools') { if (here.length) at('spells').groups.push({ type, rows: inOrder(here) }); continue; }
+    if (type.cast === 'pools') {
+      const ready = inBook ? here.filter((r) => !inBook(r.index)) : here;
+      if (here.length > ready.length) at('spells').inBook = (at('spells').inBook ?? 0) + here.length - ready.length;
+      if (ready.length) at('spells').groups.push({ type, rows: inOrder(ready) });
+      continue;
+    }
     const home: GearBand = type.on_sheet === 'equipped' || type.on_sheet === 'usable' ? type.on_sheet : 'pack';
     // Its type's band, and EQUIPPED for what is on you: a group each, in the system's order of types.
     const worn = here.filter((r) => on(r.index));
