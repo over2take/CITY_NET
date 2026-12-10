@@ -83,6 +83,9 @@ describe('LEARNS SPELLS on a feature, checked', () => {
     expect(at({ count: 1, odd: 1 })).toEqual(['list classes, option mage, feature f, learns, odd: Not part of LEARNS SPELLS']);
     expect(at('two')).toEqual(['list classes, option mage, feature f, learns: Must say how many spells it teaches']);
     expect(at({ count: 1, most: 2, least: 2, classes: ['warlock'] })).toEqual([]);
+    // CHANGE AT LEVEL UP (9d4b2): any, none, or up to 1 to 20.
+    expect(['any', 'none', 1, 20].map((change) => at({ count: 1, change }))).toEqual([[], [], [], []]);
+    for (const change of ['some', 0, 21, 1.5]) expect(at({ count: 1, change })).toEqual(['list classes, option mage, feature f, learns, change: any, none, or up to a number from 1 to 20']);
     const plain = withLearns({ count: 1 }, { items: { ...ARCANE.items, types: [{ ...SPELLS, cast: undefined }] } });
     expect(said(plain)).toContain('list classes, option mage, feature f, learns: This game has no type of spells to learn from: set CAST FROM THE CASTING POOLS on one');
   });
@@ -93,9 +96,11 @@ describe('LEARNS SPELLS on a feature, checked', () => {
   });
 
   it('read: its count, classes, least and most; none for a feature without', () => {
-    expect(learnsOf({ learns: { count: 2 } })).toEqual({ count: 2, classes: [], least: 0, most: null });
-    expect(learnsOf({ learns: { count: 30, classes: ['mage', 3], least: 1, most: '@x' } })).toEqual({ count: 20, classes: ['mage'], least: 1, most: '@x' });
-    expect(learnsOf({ learns: { count: 1, least: -2, most: '  ' } })).toEqual({ count: 1, classes: [], least: 0, most: null });
+    expect(learnsOf({ learns: { count: 2 } })).toEqual({ count: 2, classes: [], least: 0, most: null, change: 'any' });
+    expect(learnsOf({ learns: { count: 30, classes: ['mage', 3], least: 1, most: '@x', change: 'none' } })).toEqual({ count: 20, classes: ['mage'], least: 1, most: '@x', change: 'none' });
+    // CHANGE AT LEVEL UP (9d4b2): a number up to 20; anything else, ANY.
+    expect([1, 25, 0, 1.5, 'some', undefined].map((change) => learnsOf({ learns: { count: 1, change } }).change)).toEqual([1, 20, 'any', 'any', 'any', 'any']);
+    expect(learnsOf({ learns: { count: 1, least: -2, most: '  ' } })).toEqual({ count: 1, classes: [], least: 0, most: null, change: 'any' });
     expect([learnsOf({}), learnsOf({ learns: { count: 0 } }), learnsOf(null)]).toEqual([null, null, null]);
     const problems = [];
     checkLearns({ count: 1 }, 'x', { formula: () => {}, classIds: new Set(), spells: true, problems });
@@ -136,7 +141,7 @@ describe('what a character can learn', () => {
   it('offers what is on its lists within its levels and not known; past its highest level, greyed', () => {
     const data = learn(MAGE(3), 'cantrips', 'spark').data;
     const shown = learningsShown(ARCANE, data);
-    expect(shown[0]).toEqual({ feature: 'cantrips', count: 2, learned: ['spark'], left: 1, classes: ['mage'], least: 0, most: 0, offers: ['glow'], past: [] });
+    expect(shown[0]).toEqual({ feature: 'cantrips', option: 'mage', count: 2, learned: ['spark'], left: 1, classes: ['mage'], least: 0, most: 0, change: 'any', offers: ['glow'], past: [] });
     // Greyed: only the level just past one that grows (Fireball, 3rd); never the next spells for one fixed at a level (cantrips).
     expect(shown[1]).toMatchObject({ feature: 'grimoire', offers: ['bolt', 'ward', 'blink'], past: ['fireball'] });
     expect(learningsShown(ARCANE, MAGE(1))[1]).toMatchObject({ most: 1, offers: ['bolt', 'ward'], past: ['blink'] });
@@ -291,5 +296,74 @@ describe('LEARNS SPELLS on an improvement (the approved 12A: on a feature or an 
     const one = learnAction(running, MAGE(3), { kind: 'learn', feature: 'pages@mage@2', item: 'blink' });
     expect(one.data[LEARNED_KEY]).toEqual({ 'pages@mage@2': ['blink'] });
     expect(learnAction(running, MAGE(3), { kind: 'learn', feature: 'lore@2', item: 'spark' }).ok).toBe(true);
+  });
+});
+
+describe('changing spells at LEVEL UP (9d4b2; the user, 2026-12-09: CHANGE AT LEVEL UP any, none or up to n)', () => {
+  const { levelAction, nextLearnings, LEVELING_KEY, OWED_KEY } = require_('../systemBuilder/levelUp');
+  const { withSpellsSet } = require_('../systemBuilder/learning');
+  // Milestone levels; Grimoire's change set per test.
+  const game = (change) => ({ ...ARCANE, core: { advancement: ['milestone'] }, choices: [{ ...ARCANE.choices[0], options: [{ ...ARCANE.choices[0].options[0], features: [
+    ARCANE.choices[0].options[0].features[0], { ...ARCANE.choices[0].options[0].features[1], learns: { ...ARCANE.choices[0].options[0].features[1].learns, ...(change === undefined ? {} : { change }) } },
+    { id: 'pages', label: 'New Pages', at: 3, learns: { count: 1, least: 1, most: 'ceil(@mage_level / 2)' } },
+  ] }, ARCANE.choices[0].options[1]] }, ARCANE.choices[1]] });
+  const TAUGHT = (def) => learnAction(def, learnAction(def, MAGE(2), { kind: 'learn', feature: 'grimoire', item: 'bolt' }).data, { kind: 'learn', feature: 'grimoire', item: 'ward' }).data;
+  const up = (def, spells, gm = false) => levelAction(def, { ...TAUGHT(def), [OWED_KEY]: 1 }, { kind: 'up', option: 'mage', spells }, { gm });
+
+  it('ANY (unsaid): give up as many as they like for others it offers at the new level; kept with the level', () => {
+    const done = up(game(), { grimoire: ['blink', 'bolt'] });
+    expect(done.ok).toBe(true);
+    expect(done.data[LEARNED_KEY].grimoire).toEqual(['bolt', 'blink']);
+    expect(lines(done.data)).toEqual(['Rope', 'Arc Bolt', 'Blink Step']);
+    expect(done.data[PICKS_KEY].classes[0].level).toBe(3);
+    expect(up(game(), { grimoire: ['blink', 'fireball'] }).error).toBe('Fireball is a level 3 spell: Grimoire teaches levels 1 to 2');
+  });
+
+  it('UP TO 1: one given up, not two (the GM past it); NONE keeps what it taught; never past the count', () => {
+    expect(up(game(1), { grimoire: ['bolt', 'blink'] }).ok).toBe(true);
+    expect(up(game(1), { grimoire: ['blink', 'mirror'] }).error).toBe('Grimoire may change 1 at a level up');
+    expect(up(game(1), { grimoire: ['blink'] }).error).toBe('Grimoire may change 1 at a level up');
+    expect(up(game('none'), { grimoire: ['bolt', 'blink'] }).error).toBe('Grimoire keeps what it taught');
+    expect(up(game('none'), { grimoire: ['bolt', 'blink'] }, true).ok).toBe(true);
+    expect(up(game('none'), { grimoire: ['bolt', 'ward'] }).ok).toBe(true);
+    expect(up(game(), { grimoire: ['bolt', 'ward', 'blink'] }, true).error).toBe('Grimoire teaches 2: 3 is too many');
+    expect(up(game(), { nothing: ['bolt'] }).error).toBe('This character has no such feature that teaches spells');
+  });
+
+  it('a feature new with the level learns its own, and a failed one changes nothing', () => {
+    const done = up(game(), { pages: ['blink'] });
+    expect(done.data[LEARNED_KEY]).toEqual({ grimoire: ['bolt', 'ward'], pages: ['blink'] });
+    expect(up(game(), { grimoire: ['blink', 'bolt'], pages: ['nothing'] }).ok).toBe(false);
+  });
+
+  it('spellsOf reads only lists of ids, each once', () => {
+    expect(up(game(), { grimoire: ['bolt', 'bolt', 'ward', 3] }).data[LEARNED_KEY].grimoire).toEqual(['bolt', 'ward']);
+    expect(up(game(), { grimoire: 'bolt' }).data[LEARNED_KEY].grimoire).toEqual(['bolt', 'ward']);
+    expect(up(game(), 'all').ok).toBe(true);
+  });
+
+  it('the place keeps them, and the health roll keeps the place\'s', () => {
+    const placed = levelAction(game(), { ...TAUGHT(game()), [OWED_KEY]: 1 }, { kind: 'place', option: 'mage', spells: { grimoire: ['bolt', 'blink'] } });
+    expect(placed.data[LEVELING_KEY]).toEqual({ list: 'classes', option: 'mage', spells: { grimoire: ['bolt', 'blink'] } });
+    expect(levelAction(game(), { ...TAUGHT(game()), [OWED_KEY]: 1 }, { kind: 'place', option: 'mage' }).data[LEVELING_KEY]).toEqual({ list: 'classes', option: 'mage' });
+  });
+
+  it('while the window is open, the sheet is told what each teaches at the new level, a new one fresh', () => {
+    const def = game(1);
+    const placed = { ...TAUGHT(def), [OWED_KEY]: 1, [LEVELING_KEY]: { list: 'classes', option: 'mage' } };
+    const next = nextLearnings(def, placed);
+    expect(next.map((l) => [l.feature, l.most, l.change, !!l.fresh])).toEqual([['cantrips', 0, 'any', false], ['grimoire', 2, 1, false], ['pages', 2, 'any', true]]);
+    expect(next.find((l) => l.feature === 'grimoire').offers).toEqual(['blink']);
+    expect(workedOf(def, placed).levelLearns.map((l) => l.feature)).toEqual(['cantrips', 'grimoire', 'pages']);
+    expect(workedOf(def, TAUGHT(def))).not.toHaveProperty('levelLearns');
+    expect(nextLearnings(def, { ...placed, [LEVELING_KEY]: { list: 'classes', option: 'bard' } })).toEqual([]);
+    expect(nextLearnings({ ...def, core: {} }, placed)).toEqual([]);
+    // Another class going up: the Mage's only if new with it; a warlock picked up has none of its own.
+    const warlock = nextLearnings(def, { ...placed, [LEVELING_KEY]: { list: 'classes', option: 'warlock' } });
+    expect(warlock.map((l) => l.feature)).toEqual([]);
+  });
+
+  it('withSpellsSet on its own: nothing asked, nothing changed', () => {
+    expect(withSpellsSet(game(), TAUGHT(game()), {})).toEqual({ data: TAUGHT(game()) });
   });
 });

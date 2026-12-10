@@ -1113,6 +1113,8 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     ...(pools.length ? { pools } : {}),
     // 9d4a: each unlocked feature that teaches spells, what it taught and offers (learning.js; loaded here, as it loads this).
     ...(() => { const learns = require('./learning').learningsShown(definition, data); return learns.length ? { learns } : {}; })(),
+    // 9d4b2: while LEVEL_UP.EXE is open, what each teaches at the new level (levelUp.js; loaded here, as it loads this).
+    ...(() => { const next = require('./levelUp').nextLearnings(definition, data); return next.length ? { levelLearns: next } : {}; })(),
     // 7d7b: each unlocked INCREASE with nothing spent and no pick taken in its place, for the player to spend on the sheet.
     ...(() => {
       const spent = isPlainObject(data) && isPlainObject(data[INCREASES_KEY]) ? data[INCREASES_KEY] : {};
