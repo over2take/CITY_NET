@@ -285,6 +285,9 @@ describe('a spell\'s line (9d3c)', () => {
   it('always ready, or a cantrip: no button, CAST; one of no slot the same', () => {
     expect(row({ id: 'bolt', needs: 'carried', spell: true, ready: true })).toEqual({ tag: 'ALWAYS READY', buttons: [], say: null, cast: true });
     expect(row({ id: 'spark', needs: 'carried', spell: true, ready: true }, 0, {}, spark).tag).toBe('CANTRIP · ALWAYS READY');
+    // ALWAYS PREPARED (9d4b3), by the feature that gives it; one no slot reaches says that first.
+    expect(row({ id: 'bolt', needs: 'carried', spell: true, ready: true, granted: 'War Domain' })).toEqual({ tag: 'ALWAYS PREPARED · WAR DOMAIN', buttons: [], say: null, cast: true });
+    expect(row({ id: 'bolt', needs: 'carried', spell: true, ready: true, granted: 'War Domain', high: true }).tag).toBe('1ST LEVEL: NO SLOT THAT HIGH YET');
     expect(row({ id: 'bolt', needs: 'gone', spell: true })).toEqual({ tag: 'ALWAYS READY', buttons: [], say: null, cast: true });
   });
 

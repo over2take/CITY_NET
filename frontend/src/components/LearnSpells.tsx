@@ -30,7 +30,8 @@ export function LearnSpells({ label, learn, items, can, takeBack, ask }: {
   const shown = learnShown(rows, find, levels.includes(level ?? -1) ? level : null);
   const full = learn.left <= 0;
   // Afterwards, nothing left to learn and nothing to take back: what it taught, in a line (the mockup's question 4A).
-  const picking = can && (!full || takeBack);
+  // A whole list (9d4b3) has nothing to pick or take back.
+  const picking = can && !learn.all && (!full || takeBack);
 
   return (
     <div role="group" aria-label={`${label}: learn spells`} style={{ display: 'flex', flexDirection: 'column', gap: '4px', borderLeft: '1px solid var(--cyan)', padding: '2px 0 2px 8px' }}>

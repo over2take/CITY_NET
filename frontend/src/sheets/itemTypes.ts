@@ -53,10 +53,13 @@ export const KINDS: { id: ColumnKind; label: string; why: string }[] = [
   { id: 'classes', label: 'CLASSES', why: 'CLASSES: several of the game\'s classes, ticked on each item: a spell\'s CLASSES are each class\'s list, and who may buy or cast it.' },
 ];
 
-/** The game's classes (9d3b1, backend itemTypes.js classesOf): each option of its lists with levels, once, by id and name. */
+/**
+ * The game's classes (9d3b1, backend itemTypes.js classesOf): each option of its lists with levels, once, by id and name; and
+ * (9d4b3) of a list set ITS OPTIONS HAVE SPELL LISTS, a class's subclasses.
+ */
 export const classesOf = (def: Definition): { id: string; label: string }[] => {
   const seen = new Set<string>();
-  return list(def.choices).filter((c): c is Obj => isObject(c) && c.levelled === true).flatMap((c) => list(c.options))
+  return list(def.choices).filter((c): c is Obj => isObject(c) && (c.levelled === true || c.spell_lists === true)).flatMap((c) => list(c.options))
     .filter((o): o is Obj => isObject(o) && typeof o.id === 'string' && !seen.has(o.id) && !!seen.add(o.id))
     .map((o) => ({ id: o.id as string, label: typeof o.label === 'string' && o.label.trim() ? o.label : o.id as string }));
 };
