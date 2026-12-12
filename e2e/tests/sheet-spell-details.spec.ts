@@ -1,0 +1,62 @@
+import { test, expect } from '@playwright/test';
+import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+
+// A spell's details at the table (9d6c1; approved mockup docs/mockups/spell-details.html, 2026-12-11): on GEAR Ember Fan says
+// CONCENTRATION beside its name, its SAVE and AT HIGHER LEVELS on its line; cast from a 2nd-level slot, the log's line says
+// how much higher, its mark and its SAVE's words, and its DAMAGE adds 1d6 for the level above. The pool is a carried Wand's,
+// and nothing is prepared, so every spell is ready. Set up through the API.
+
+test('a spell\'s CONCENTRATION, SAVE and AT HIGHER LEVELS on GEAR; cast higher, its log line and its DAMAGE made more (9d6c1)', async ({ browser, request }, info) => {
+  test.setTimeout(120_000);
+  const again = info.retry ? `_${info.retry + 1}` : '';
+  const gm = await gmToken(request);
+  await runningSystem(request, gm, {
+    format: 1, name: `Detailgrove${again}`, core: { health: { model: 'pool' } },
+    stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'wits', label: 'Wits' }] }],
+    items: {
+      types: [
+        { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [
+          { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'save', label: 'SAVE', kind: 'text' },
+          { id: 'higher', label: 'AT HIGHER LEVELS', kind: 'per_level' }, { id: 'ritual', label: 'RITUAL', kind: 'mark' }, { id: 'concentration', label: 'CONCENTRATION', kind: 'mark' }] },
+        { id: 'gear', label: 'GEAR', one: 'Gear', columns: [] },
+      ],
+      list: [
+        { id: 'wand', label: 'Wand', type: 'gear', needs: 'carried', features: [{ id: 'focus', label: 'Focus', pool: { name: 'SPELL SLOTS', shape: 'level', levels: { 1: '1', 2: '1' } } }] },
+        { id: 'fan', label: 'Ember Fan', type: 'spells', values: { level: 1, damage: '3d6 FIRE', save: 'DEX · DC 8 + PROF + WIS · HALF', higher: '1d6', concentration: true } },
+      ],
+    },
+  });
+  const player = { username: `e2e_detailcaster${again}`, password: 'e2e-player-password' };
+  await approvedPlayer(request, gm, player);
+  const line = (name: string, type: string) => ({ name, qty: 1, enc: '', bundled: false, carry: 'stowed', location: '', type });
+
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 1280, height: 800 } });
+  const mine = await context.newPage();
+  await signInAsPlayer(mine, player);
+  await mine.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
+  await mine.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
+  await mine.getByLabel('Wits', { exact: true }).fill('12');
+  await expect.poll(async () => (await request.get(`/api/sheets/user/${player.username}`, { headers: { Authorization: `Bearer ${gm}` } })).ok(), { timeout: 15_000 }).toBe(true);
+  await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { inventory: JSON.stringify([line('Wand', 'gear'), line('Ember Fan', 'spells')]) } });
+  await sheetTab(mine, 'GEAR');
+
+  // Before it is cast: its mark beside its name, its SAVE and what each level above adds on its line.
+  const fan = mine.getByTestId('gear-item-fan');
+  const spells = mine.getByRole('region', { name: 'SPELLS band' });
+  await expect(spells.getByRole('note', { name: 'Ember Fan is CONCENTRATION' })).toBeVisible({ timeout: 15_000 });
+  await expect(spells.getByRole('note', { name: 'Ember Fan is RITUAL' })).toHaveCount(0);
+  await expect(spells.getByRole('note', { name: /SAVE: DEX · DC 8 \+ PROF \+ WIS · HALF$/ })).toBeVisible();
+  await expect(spells.getByRole('note', { name: /AT HIGHER LEVELS: \+1d6 PER LEVEL$/ })).toBeVisible();
+
+  // Cast from the 2nd-level slot: one level higher.
+  await fan.getByRole('button', { name: 'CAST Ember Fan' }).click();
+  await fan.getByRole('group', { name: 'Pay for Ember Fan' }).getByRole('button', { name: 'SPELL SLOTS · 2ND (1 LEFT)' }).click();
+  const tray = mine.getByText('DICE_TRAY.EXE', { exact: true });
+  await expect(tray).toBeVisible({ timeout: 15_000 });
+  await mine.getByTitle('TOGGLE_HISTORY').click();
+  const history = mine.getByTestId('dice-history').locator('> div');
+  await expect(history.filter({ hasText: 'cast EMBER FAN · SPELL SLOTS at 2nd level (1 level higher: +1d6 each) · CONCENTRATION · SAVE: DEX · DC 8 + PROF + WIS · HALF' }))
+    .toHaveCount(1, { timeout: 15_000 });
+  await expect(history.filter({ hasText: /rolled Ember Fan DAMAGE 3d6 \+ 1d6 FIRE/ })).toHaveCount(1, { timeout: 15_000 });
+  await context.close();
+});

@@ -20,7 +20,7 @@ export interface PoolWorked {
 /** What CAST asks the server (the castFromPool socket): the spell, and the pool and level paying (none for a cantrip). */
 export interface CastAction { item: string; feature?: string; level?: number }
 /** The server's answer to a CAST: done, or why not. */
-export type CastAnswer = { ok: true } | { ok: false; error: string };
+export type CastAnswer = { ok: true; /** How many levels above its own it was cast (9d6a2), for the DAMAGE after. */ above?: number } | { ok: false; error: string };
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);

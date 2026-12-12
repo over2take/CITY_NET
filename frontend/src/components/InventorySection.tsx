@@ -80,7 +80,7 @@ interface Props {
   /** Why the server last refused one of those. */
   refused?: string | null;
   /** A line of gear's DAMAGE or DICE rolled (8a3b). */
-  onGearRoll?: (line: number, column: string) => void;
+  onGearRoll?: (line: number, column: string, above?: number) => void;
   /** A line's DAMAGE or DICE read as typed (8a3c2). */
   onReadGearDice?: (text: string) => Promise<import('../sheets/gearDice').GearDiceRead | null>;
   /** Every line's DAMAGE and DICE read at once, for their worked-out numbers (8e1). */
@@ -137,7 +137,8 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
     const cast = onCast && !readOnly ? async (action: CastAction) => {
       const answer = await onCast(action);
       const column = answer?.ok && onGearRoll ? castDamageColumn(itemsShown, items[i]) : null;
-      if (column) onGearRoll!(i, column);
+      // Cast higher (9d6c1): the DAMAGE adds its AT HIGHER LEVELS for each level above, as the server answered.
+      if (column) onGearRoll!(i, column, answer?.ok ? answer.above : undefined);
     } : undefined;
     return (
       <GearItemLine item={it} row={row} uses={itemUses(it, uses)} canUse={!readOnly && !!onChoices} onItem={onItem} onChoices={onChoices}
@@ -172,9 +173,10 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
         themeRoot(),
       )}
       <GearSlots counters={counters} installs={installs} gm={gm && !readOnly} onItem={onItem} />
-      {/* Scrollable: an inventory grows, and the tab strip below should not move every
-          time somebody picks up a rope. */}
-      <div className="crt-scroll" style={{ maxHeight: typed ? '360px' : '220px', overflowY: 'auto', paddingRight: '4px' }}>
+      {/* As long as the gear is (the user, 2026-12-12, answer A): the tab's body scrolls as one, so a taller window shows more of
+          it and MONEY follows; a box of its own here stayed 360px in any window, a small scroll inside the big one. The tab strip
+          sits outside the body, so it never moves. */}
+      <div data-testid="gear-list" style={{ paddingRight: '4px' }}>
         {typed && itemsShown ? (
           <GearTypeTables items={items} itemsShown={itemsShown} readOnly={readOnly} columnsLocked={columnsLocked} write={write} locked={locked} on={onYou} under={(i) => underLine(i)} inBook={inBook} onOpenBook={book.length > 0 || pools.length > 0 ? () => setBookOpen((o) => !o) : undefined} onRoll={onGearRoll} onReadDice={onReadGearDice} onReadLines={onReadGearLines} readVersion={data} onCount={onGearCount} />
         ) : (

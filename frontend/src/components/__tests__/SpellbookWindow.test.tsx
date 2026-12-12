@@ -140,3 +140,19 @@ describe('SPELLBOOK.EXE', () => {
     expect(screen.getByText('SPELLBOOK.EXE', { exact: true })).toBeTruthy();
   });
 });
+
+describe('a spell\'s marks in SPELLBOOK.EXE (9d6c1)', () => {
+  it('a MARK that is on is a tag beside its name; a spell without one has none', () => {
+    const marked: ItemsShown = {
+      ...ITEMS,
+      list: ITEMS.list.map((i) => (i.id === 'bolt' ? { ...i, values: { ...i.values, ritual: true } } : i)),
+      types: [{ ...ITEMS.types![0], columns: [...ITEMS.types![0].columns, { id: 'ritual', label: 'RITUAL', kind: 'mark' }] } as never],
+    };
+    const data = { name: 'Wren', inventory: JSON.stringify(['Spark', 'Arc Bolt', 'Ember Fan', 'Blink Step'].map(line)), _worked: worked(1) };
+    render(<InventorySection section={SECTION} data={data as never} onFieldChange={() => {}} itemsShown={marked} onItem={vi.fn()} />);
+    const book = openBook();
+    fireEvent.click(book.getByRole('tab', { name: '1ST' }));
+    expect(within(book.getByTestId('book-spell-bolt')).getByRole('note', { name: 'Arc Bolt is RITUAL' }).textContent).toBe('RITUAL');
+    expect(within(book.getByTestId('book-spell-ember')).queryByRole('note')).toBeNull();
+  });
+});

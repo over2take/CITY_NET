@@ -137,6 +137,37 @@ const withWholeLists = (definition, data) => {
 };
 
 /**
+ * One line for each spell, of one (the user, 2026-12-12: a book had Veil ×2, by HOW MANY or a gift stacked onto it). A line
+ * that is a spell, its own type or its item's one of spells, is put back to one; a second line of the same spell is dropped,
+ * the first kept as it is. A line of another type that shares a spell's name is no spell, and stays as it is. The same data
+ * where nothing changes.
+ */
+const oneOfEachSpell = (definition, data) => {
+  if (!isPlainObject(data)) return data;
+  const byName = new Map();
+  for (const i of itemsOf(definition)) {
+    if (typeof i.label !== 'string' || !i.label.trim()) continue;
+    const spell = spellOf(definition, i);
+    if (spell) byName.set(i.label.trim().toLowerCase(), spell);
+  }
+  if (!byName.size) return data;
+  const rows = linesOf(data);
+  const seen = new Set();
+  let changed = false;
+  const kept = rows.flatMap((r) => {
+    const key = isPlainObject(r) && typeof r.name === 'string' ? r.name.trim().toLowerCase() : '';
+    const spell = key ? byName.get(key) : undefined;
+    if (!spell || (typeof r.type === 'string' && r.type !== spell.type.id)) return [r];
+    if (seen.has(key)) { changed = true; return []; }
+    seen.add(key);
+    if (r.qty === 1) return [r];
+    changed = true;
+    return [{ ...r, qty: 1 }];
+  });
+  return changed ? withLines(data, kept) : data;
+};
+
+/**
  * The spells ALWAYS PREPARED on a sheet (9d4b3): by item id, the name of the feature that gives each. items.js reads it for
  * what is ready and what a slot counts. A feature's highest level is a formula, read with the character's working items on, and
  * whether a spell works is asked there: asked again from inside, it answers none, so it never goes round. Kept for a sheet
@@ -248,4 +279,4 @@ const withSpellsSet = (definition, data, spells, { gm = false } = {}) => {
   return { data: sheet };
 };
 
-module.exports = { LEARNED_KEY, learningsOf, learningsShown, offersOf, knownOf, learnAction, withSpellsSet, withWholeLists, grantedOf };
+module.exports = { LEARNED_KEY, learningsOf, learningsShown, offersOf, knownOf, learnAction, withSpellsSet, withWholeLists, oneOfEachSpell, grantedOf };

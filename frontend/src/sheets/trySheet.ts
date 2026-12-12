@@ -20,8 +20,8 @@ export const rollAction = (fieldId: string, luck?: number, pick?: RollPick): Try
   act: 'roll', fieldId, ...(luck ? { luck } : {}), ...(pick ? { rollId: pick.rollId, changes: pick.changes } : {}),
 });
 
-/** A gear line's DAMAGE or DICE rolled, by the line's place and the column's id. */
-export const gearAction = (line: number, column: string): TrySheetAction => ({ act: 'gear', line, column });
+/** A gear line's DAMAGE or DICE rolled, by the line's place and the column's id; (9d6c1) levels above, for a spell cast higher. */
+export const gearAction = (line: number, column: string, above?: number): TrySheetAction => ({ act: 'gear', line, column, ...(above ? { above } : {}) });
 
 /** FIRE or RELOAD on a line's COUNT, from the line named once asked. */
 export const countAction = (line: number, column: string, kind: CountKind, from?: number): TrySheetAction => ({

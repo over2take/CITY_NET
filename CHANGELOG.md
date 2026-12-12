@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **GEAR stayed small in a big sheet window:** its list was held to a fixed height with a scroll box of its own, so stretching SHEET.EXE left empty space under MONEY. The list is now as long as the gear and the tab scrolls as one, so a taller window shows more of it.
+- **A spell could be ×2 in the book**, by HOW MANY or a gift stacked onto it. A spell is now always one line: its card has no HOW MANY, a sheet saved with one ×2 goes back to one, and GIVE ITEM says "already in their book" rather than giving a spell again.
 - **The ! over a token on the map took no click on a dev server:** React's StrictMode there mounts the map's labels twice, which wiped the !'s place above the map until the camera moved, so a click went to the map instead. It now sits above the map from the start. Built installs weren't affected.
 - The sheet's sections (CHARACTER, STATS and the rest) remember being closed: they no longer reopen when the tab or the sheet is opened again. So do CHOICES' lists (CLASSES, FEATS) folded away. Kept in this browser, for each game.
 - A feature's tags on the sheet (PICK MAGE SPELL, ROLL …, + DEFENSE) are plain words now, not boxes that looked like buttons that couldn't be pressed.
@@ -137,6 +139,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **A spell's details on the sheet:** on GEAR and in SPELLBOOK.EXE a spell shows its RITUAL or CONCENTRATION beside its name, and its SAVE and AT HIGHER LEVELS ("+1d6 PER LEVEL") on its line, so you know before you cast. Cast from a higher slot and its DAMAGE adds the extra dice by itself; the roll history's cast line says how much higher, its marks and its SAVE's words.
 - **A spell's details in the builder:** on ITEMS → TYPES a column can be PER LEVEL ABOVE (dice added to DAMAGE for each level a spell is cast higher, on a type of spells) or MARK (on or off on each item, its name a tag, like RITUAL). The SPELL preset now makes HIT, SAVE, AT HIGHER LEVELS, RITUAL and CONCENTRATION, all empty: delete what your game doesn't use. On a spell, a MARK is a switch and AT HIGHER LEVELS a dice box.
 - **LEARNS SPELLS in the builder:** a feature or an improvement on LEVELS can teach spells. Pick how: PICK A NUMBER (the player chooses that many) or THE WHOLE LIST (every spell on it, nothing to pick). Then set how many, whose lists (classes and subclasses, or its own class's), which spell levels (the highest can grow with a formula), how many may change at a level up (ANY, UP TO a number, NONE), and ALWAYS PREPARED. A line under it says what it does in words. A list on CHOICES can be set ITS OPTIONS HAVE SPELL LISTS, so domains or circles have spells of their own.
 - **Classes that know their whole spell list** (9d4b3): such a class has nothing to pick, every spell of its list it can cast is in its book, the next level's as it rises, and CHOICES says so. Spells a feature gives **ALWAYS PREPARED**, a War Domain's, are marked with its name on GEAR and in SPELLBOOK.EXE, ready to cast without preparing and not counted against PREPARED.

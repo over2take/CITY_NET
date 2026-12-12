@@ -85,7 +85,7 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
 
   const actions: TrySheetActions = {
     onRoll: (fieldId, luck, _negateFumble, pick) => { void send(rollAction(fieldId, luck, pick)); },
-    onGearRoll: (line, column) => { void send(gearAction(line, column)); },
+    onGearRoll: (line, column, above) => { void send(gearAction(line, column, above)); },
     onGearCount: async (line, column, kind, from) => {
       const { tried, error } = await send(countAction(line, column, kind, from));
       return countAnswerOf(tried, error);

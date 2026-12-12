@@ -88,3 +88,15 @@ describe('the meter', () => {
     expect(bookMeter(SHOWN, bookOf(SHOWN, LINES, w), w)).toEqual({ text: 'SPELLS · ALL READY: NOTHING TO PREPARE', full: false, verb: null });
   });
 });
+
+describe('a spell\'s details in the book (9d6c1)', () => {
+  it('its MARKs that are on, and AT HIGHER LEVELS in its words', () => {
+    const shown = { ...SHOWN, list: SHOWN.list.map((i) => (i.id === 'bolt' ? { ...i, values: { ...i.values, higher: '1d4 + 1', concentration: true } } : i)),
+      types: [{ ...SHOWN.types![0], columns: [...SHOWN.types![0].columns, { id: 'higher', label: 'AT HIGHER LEVELS', kind: 'per_level' }, { id: 'concentration', label: 'CONCENTRATION', kind: 'mark' }] }, SHOWN.types![1]] } as unknown as ItemsShown;
+    const book = bookOf(shown, LINES, worked());
+    const bolt = book.find((s) => s.item.id === 'bolt')!;
+    expect(bolt.marks).toEqual(['CONCENTRATION']);
+    expect(bolt.words).toBe('RANGE 120 ft · DAMAGE 3d4 + 3 · AT HIGHER LEVELS +1d4 + 1 PER LEVEL');
+    expect(book.find((s) => s.item.id === 'hex')!.marks).toEqual([]);
+  });
+});

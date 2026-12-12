@@ -57,6 +57,8 @@ export function SpellbookWindow({ who, spells, shown, worked, gm, onItem, pos, s
           <div key={s.index} data-testid={`book-spell-${s.item.id}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: '4px 0', borderBottom: '1px solid var(--dark-green)', ...(s.row.high ? { opacity: 0.6 } : {}) }}>
             <span style={{ minWidth: 0 }}>
               <span style={{ color: 'var(--cyan)' }}>{s.item.label.toUpperCase()}</span>{' '}
+              {/* Its MARKs (9d6c1): RITUAL, CONCENTRATION. */}
+              {s.marks.map((m) => <span key={m} role="note" aria-label={`${s.item.label} is ${m}`} style={{ ...small, border: '1px solid var(--warning)', color: 'var(--warning)', padding: '0 4px', marginRight: 4 }}>{m}</span>)}
               <span style={{ ...small, opacity: 0.75 }}>{finding ? `${levelWord(s.level)}${s.words ? ' · ' : ''}` : ''}{s.words}</span>
             </span>
             <span style={{ display: 'flex', gap: 4 }}>
