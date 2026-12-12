@@ -216,6 +216,11 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await feature.getByRole('switch', { name: /HAS USES/ }).click();
       await feature.getByRole('button', { name: '+ MODIFIER' }).click();
       await expect(feature.getByRole('spinbutton', { name: 'Modifier 1: stops at' })).toBeVisible();
+      // The item made a spell (9d6b): its MARK switches and AT HIGHER LEVELS box, swept.
+      await item.getByRole('combobox', { name: 'TYPE', exact: true }).selectOption('spells');
+      await expect(item.getByRole('switch', { name: 'NEW GEAR RITUAL' })).toBeVisible();
+      await expect(item.getByRole('textbox', { name: 'NEW GEAR AT HIGHER LEVELS' })).toBeVisible();
+      missed['ITEMS · a spell\'s details'] = await faults(page);
     }
     if (p === 'STATS & RULES') {
       // A group with a stat, so its table and column heads are there.

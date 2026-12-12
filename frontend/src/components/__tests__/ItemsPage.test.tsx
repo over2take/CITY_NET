@@ -971,3 +971,50 @@ describe('a type of spells (9d3b1; approved mockup spells-at-the-table)', () => 
     expect(last().items!.list![0]).not.toHaveProperty('values.classes');
   });
 });
+
+describe('a spell\'s details on ITEMS (9d6b; approved mockup spell-details)', () => {
+  type Spelled = { items?: { types?: { id: string; cast?: string; columns: Record<string, unknown>[] }[]; list?: Record<string, unknown>[] } };
+  const type = (name: string) => within(screen.getByRole('region', { name: `${name} type` }));
+  const preset = (name: string) => within(within(screen.getByRole('region', { name: 'Item types' })).getByRole('group', { name: 'Add an item type' })).getByRole('button', { name });
+  const kinds = (name: string, column: string) => [...(type(name).getByLabelText(`${column} kind`) as HTMLSelectElement).options].map((o) => o.textContent);
+
+  it('PER LEVEL ABOVE offered on a type of spells only, MARK on any; each column says what it does', async () => {
+    open(WORN);
+    await userEvent.click(preset('SPELL'));
+    expect(kinds('SPELLS', 'LEVEL')).toEqual(['NUMBER', 'TEXT', 'DAMAGE', 'DICE', 'COUNT', 'PICK ONE', 'CLASSES', 'PER LEVEL ABOVE', 'MARK']);
+    expect(within(type('SPELLS').getByTestId('column-spells-higher')).getByText('ADDED TO DAMAGE FOR EACH LEVEL CAST ABOVE')).toBeTruthy();
+    expect(within(type('SPELLS').getByTestId('column-spells-ritual')).getByText('ON OR OFF ON EACH · ITS NAME A TAG')).toBeTruthy();
+    cleanup();
+    open(WORN);
+    await userEvent.click(preset('WEAPON'));
+    expect(kinds('WEAPONS', 'HIT')).toEqual(['NUMBER', 'TEXT', 'DAMAGE', 'DICE', 'COUNT', 'PICK ONE', 'CLASSES', 'MARK']);
+  });
+
+  it('casting turned off, AT HIGHER LEVELS stays and says why it no longer fits; the kind still offered on it', async () => {
+    open(WORN);
+    await userEvent.click(preset('SPELL'));
+    await userEvent.click(type('SPELLS').getByRole('switch', { name: 'THE CASTING POOLS' }));
+    expect(within(type('SPELLS').getByTestId('column-spells-higher')).getByRole('alert').textContent).toBe('Only on a type of spells: turn on CAST FROM THE CASTING POOLS');
+    expect(kinds('SPELLS', 'AT HIGHER LEVELS')).toContain('PER LEVEL ABOVE');
+    expect(kinds('SPELLS', 'LEVEL')).not.toContain('PER LEVEL ABOVE');
+  });
+
+  it('on an item: a MARK switched on and off, AT HIGHER LEVELS typed as dice', async () => {
+    const last = open(WORN) as unknown as () => Spelled;
+    await userEvent.click(preset('SPELL'));
+    await userEvent.click(screen.getByRole('tab', { name: 'ITEMS' }));
+    fireEvent.change(ring().getByLabelText('TYPE', { selector: '#item-ring-type' }), { target: { value: 'spells' } });
+    const ritual = ring().getByRole('switch', { name: 'Ring RITUAL' });
+    expect(ritual.getAttribute('aria-checked')).toBe('false');
+    expect(ritual.textContent).toContain('RITUAL');
+    await userEvent.click(ritual);
+    expect(last().items!.list![0]).toMatchObject({ type: 'spells', values: { ritual: true } });
+    expect(ring().getByRole('switch', { name: 'Ring RITUAL' }).getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(ring().getByRole('switch', { name: 'Ring RITUAL' }));
+    expect(last().items!.list![0]).not.toHaveProperty('values.ritual');
+    const higher = ring().getByRole('textbox', { name: 'Ring AT HIGHER LEVELS' }) as HTMLInputElement;
+    expect(higher.placeholder).toBe('1d6');
+    fireEvent.change(higher, { target: { value: '1d8' } });
+    expect(last().items!.list![0]).toMatchObject({ values: { higher: '1d8' } });
+  });
+});
