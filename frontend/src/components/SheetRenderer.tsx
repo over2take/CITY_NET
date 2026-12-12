@@ -156,7 +156,7 @@ export interface SheetRendererProps {
   /** CAST a spell on the GEAR tab (9d3c): asks the server (castFromPool), answered once it is in the log. */
   onCast?: (action: import('../sheets/casting').CastAction) => Promise<import('../sheets/casting').CastAnswer | null>;
   /** A line of gear's DAMAGE or DICE rolled into the log (8a3b): the line's place in the inventory, the column's id. */
-  onGearRoll?: (line: number, column: string, above?: number) => void;
+  onGearRoll?: (line: number, column: string, above?: number) => Promise<import('../sheets/casting').GearRollAnswer | null> | void;
   /** A line's DAMAGE or DICE as typed under ✎, read as ROLL would on this character (8a3c2): the box's words and eˣ. */
   onReadGearDice?: (text: string) => Promise<import('../sheets/gearDice').GearDiceRead | null>;
   /** Every line's DAMAGE and DICE read at once, for their worked-out numbers (8e1). */

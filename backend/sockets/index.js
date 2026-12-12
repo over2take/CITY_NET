@@ -1794,9 +1794,12 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       });
     });
 
-    socket.on('requestSheetRoll', (payload) => {
+    socket.on('requestSheetRoll', (payload, ack) => {
       const info = userSockets.get(socket.id);
       if (!info || !info.userName) return;
+      // A gear roll is answered once in the log (9d6c2): { ok, hit }, `hit` whether it settled a waiting attack (null for none),
+      // so CAST rolls a spell's DAMAGE after its HIT only where it didn't miss; { ok: false, error } where nothing was rolled.
+      const answer = (a) => { if (typeof ack === 'function') ack(a); };
       // A line of gear's DAMAGE or DICE (8a3b) comes as { gear: { line, column } } in place of a field.
       const gear = payload && typeof payload === 'object' && payload.gear && typeof payload.gear === 'object' ? payload.gear : null;
       if (!payload || (typeof payload.fieldId !== 'string' && !gear)) return;
@@ -1811,7 +1814,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             // A spell's DAMAGE rolled after a cast higher (9d6a2): how many levels above, as CAST answered it.
             const above = Number.isInteger(gear.above) ? gear.above : 0;
             const made = rollGear(custom0, data, gear.line, gear.column, { rng: cryptoRng, who: identity.displayName(info.userName), forName, above });
-            if (!made.ok) return;
+            if (!made.ok) return answer({ ok: false, error: made.error });
             // A waiting attack's to-hit from the sheet (the user, 2026-12-01): a line's HIT, one d20 and what is added, rolled for
             // the character attacking (their own sheet, or the NPC's they attack AS).
             const waitingAttack = pendingAttacks.get(socket.id);
@@ -1844,6 +1847,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 function saved(err3) {
                   if (err3) console.error('Error saving gear roll:', err3);
                   if (aimed) announceAttack(aimed, settled.hit, made.value);
+                  answer({ ok: true, hit: settled ? settled.hit : null });
                   // A hit waiting under it (8w1): the line says which roll it is, tied to the hit first so the tray's ask finds it.
                   const rollId = !err3 && hit && hit.waiting ? this.lastID : null;
                   const lined = rollId ? { ...broadcastData, rollId } : broadcastData;

@@ -383,4 +383,19 @@ describe('the to-hit from the sheet', () => {
     expect(theirs.historyString).toMatch(/Greataxe HIT .* → KES · HIT$/);
     expect(theirs.historyString).not.toMatch(/VS AC/);
   });
+
+  // Answered once in the log (9d6c2; mockup spell-details, answer 3A): whether it settled the attack, so CAST stops on a miss.
+  it('the roll answers: HIT true, MISS false, none waiting null, nothing to roll refused', async () => {
+    const t = await setUp();
+    const gm = await t.join('gm', { userName: 'gm', isAdmin: true, token: GM });
+    const ask = (gear, as) => new Promise((resolve) => gm.handlers.requestSheetRoll({ gear, location_id: as }, resolve));
+    await aim(t, gm, t.kes, t.ogre);
+    expect(await ask({ line: 0, column: 'hit' }, t.ogre)).toEqual({ ok: true, hit: true });
+    await aim(t, gm, t.mira, t.goblin);
+    expect(await ask({ line: 0, column: 'hit' }, t.goblin)).toEqual({ ok: true, hit: false });
+    // No attack waiting: rolled, nothing settled.
+    expect(await ask({ line: 0, column: 'hit' }, t.goblin)).toEqual({ ok: true, hit: null });
+    expect(await ask({ line: 0, column: 'damage' }, t.ogre)).toEqual({ ok: true, hit: null });
+    expect(await ask({ line: 0, column: 'nope' }, t.ogre)).toEqual({ ok: false, error: 'Not a DAMAGE or DICE column' });
+  });
 });

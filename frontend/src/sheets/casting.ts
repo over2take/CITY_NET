@@ -129,6 +129,16 @@ export const NOTHING_PAYS = 'NOTHING LEFT THAT CAN PAY: REST, OR ASK THE GM';
 /** The words when nothing could, full (9d3d): a rest won't help. */
 export const TOO_HIGH = 'NO SLOT THAT HIGH YET: ASK THE GM';
 
+/** What a gear roll answers (9d6c2): rolled, and whether it settled a waiting attack (null where none waited); or why not. */
+export type GearRollAnswer = { ok: true; hit: boolean | null } | { ok: false; error?: string };
+
+/** A cast spell's HIT (9d6c2): its DICE column called HIT, by its id or its name, with something in it; or none. */
+export const castHitColumn = (shown: ItemsShown | undefined, line: InventoryItem): string | null => {
+  const columns = lineColumns(shown, line);
+  const cell = columns?.cells.find((c) => c.column.kind === 'dice' && (c.column.id === 'hit' || c.column.label.trim().toUpperCase() === 'HIT') && c.value !== undefined && String(c.value).trim() !== '');
+  return cell ? cell.column.id : null;
+};
+
 /** The column a cast spell's line rolls after it (its first DAMAGE with something in it), or none. */
 export const castDamageColumn = (shown: ItemsShown | undefined, line: InventoryItem): string | null => {
   const columns = lineColumns(shown, line);

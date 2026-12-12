@@ -12,7 +12,7 @@ import { getTemplate, getMaxPairs, hiddenTabsFor, npcTemplateOf, type CharacterS
 import type { SheetFieldValue, RollPick } from '../sheets/types';
 import type { ChoicesAction } from '../sheets/choicesShown';
 import type { ItemAction } from '../sheets/gearItems';
-import type { CastAction, CastAnswer } from '../sheets/casting';
+import type { CastAction, CastAnswer, GearRollAnswer } from '../sheets/casting';
 import type { SpendAction } from '../sheets/spendShown';
 import type { ImproveAction } from '../sheets/improveShown';
 import { useChoicesRefused } from '../hooks/useChoicesRefused';
@@ -319,7 +319,10 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
           {...(!playerUsername && socket && locationId !== undefined ? {
             onRoll: (fieldId: string, luck?: number, luckNegate?: boolean, pick?: RollPick) => socket.emit('requestSheetRoll', { fieldId, location_id: locationId, ...(luck ? { luck } : {}), ...(luckNegate ? { luckNegate } : {}), ...(pick ? { rollId: pick.rollId, changes: pick.changes } : {}) }),
             onRollAbility: (formula: string, label: string) => socket.emit('rollAbility', { formula, label, location_id: locationId }),
-            onGearRoll: (line: number, column: string, above?: number) => socket.emit('requestSheetRoll', { gear: { line, column, ...(above ? { above } : {}) }, location_id: locationId }),
+            onGearRoll: (line: number, column: string, above?: number) => new Promise<GearRollAnswer | null>((resolve) => {
+              const timer = setTimeout(() => resolve(null), 5000);
+              socket.emit('requestSheetRoll', { gear: { line, column, ...(above ? { above } : {}) }, location_id: locationId }, (answer: GearRollAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
+            }),
             // Read on the NPC's own sheet, by its token (8e1): a line's box under ✎, and every line's worked-out numbers.
             onReadGearDice: (text: string) => new Promise<import('../sheets/gearDice').GearDiceRead | null>((resolve) => {
               const timer = setTimeout(() => resolve(null), 5000);

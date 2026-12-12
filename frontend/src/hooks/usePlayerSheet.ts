@@ -32,7 +32,7 @@ export interface PlayerSheetActions {
   onRollAbility: (formula: string, label: string) => void;
   onResistDrain: (drainValue: number, attr: string, label: string) => void;
   /** A line of gear's DAMAGE or DICE rolled (8a3b): the line by its place in the inventory, the column by id. */
-  onGearRoll?: (line: number, column: string, above?: number) => void;
+  onGearRoll?: (line: number, column: string, above?: number) => Promise<import('../sheets/casting').GearRollAnswer | null> | void;
   /** A line's DAMAGE or DICE as typed, read as ROLL would on this character (8a3c2). */
   onReadGearDice?: (text: string) => Promise<import('../sheets/gearDice').GearDiceRead | null>;
   onReadGearLines?: (texts: string[]) => Promise<import('../sheets/gearDice').GearDiceRead[] | null>;
@@ -203,7 +203,13 @@ export function usePlayerSheet(
     onCastSpell: (index: number) => { socket?.emit('castSpell', { index }); rolled(); },
     onRollAbility: (formula: string, label: string) => { socket?.emit('rollAbility', { formula, label }); rolled(); },
     onResistDrain: (drainValue: number, attr: string, label: string) => { socket?.emit('resistDrain', { drainValue, attr, label }); rolled(); },
-    onGearRoll: (line: number, column: string, above?: number) => { socket?.emit('requestSheetRoll', { gear: { line, column, ...(above ? { above } : {}) } }); rolled(); },
+    // Answered once in the log (9d6c2): whether a spell's HIT missed a waiting attack, so CAST stops before its DAMAGE.
+    onGearRoll: (line: number, column: string, above?: number) => new Promise((resolve) => {
+      if (!socket) { resolve(null); return; }
+      const timer = setTimeout(() => resolve(null), 5000);
+      socket.emit('requestSheetRoll', { gear: { line, column, ...(above ? { above } : {}) } }, (answer: import('../sheets/casting').GearRollAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
+      rolled();
+    }),
     // Answered by the server's reply; no answer in 5 s (the connection down) is none, the box saying it is reading.
     onReadGearDice: (text: string) => new Promise((resolve) => {
       if (!socket) { resolve(null); return; }
