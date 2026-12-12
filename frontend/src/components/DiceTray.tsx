@@ -492,7 +492,8 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
               const rollId = rollIdOf(h);
               return (
                 <React.Fragment key={i}>
-                  <div style={{ marginBottom: '8px', color: themedRollColor(h.color, theme), textShadow: '1px 1px 2px #000, 0 0 8px #000, 0 0 4px #000', wordBreak: 'break-word' }}>
+                  {/* A line's own breaks kept (2026-12-12): a DAMAGE's SAVE on a line under it. */}
+                  <div style={{ marginBottom: '8px', color: themedRollColor(h.color, theme), textShadow: '1px 1px 2px #000, 0 0 8px #000, 0 0 4px #000', wordBreak: 'break-word', whiteSpace: 'pre-line' }}>
                     {match ? <><strong style={{ fontWeight: 800 }}>{match[1]}:</strong> rolled <BoldTotal line={match[2]} /></> : <BoldTotal line={h.historyString} />}
                     {send && (
                       <SendTo send={send} targets={sendTargets} socketRef={socketRef} open={sendOpen === send.rollId}

@@ -21,14 +21,19 @@ const timesOver = (dice, by) => {
 };
 
 /**
- * What a spell's DAMAGE says after it (the user, 2026-12-12): its SAVE's words, and where they say HALF, what it does on a
- * made save, each type's half rounded down: " · SAVE: MIGHT · DC 8 + PROF + WITS · HALF → 5 FIRE on a save". Nothing with no SAVE.
+ * What a DAMAGE says after it where its type has a SAVE (the user, 2026-12-12): where the words say HALF, what a made save
+ * leaves, each type's half rounded down, right after what it did; then the SAVE's words on a line of their own, HALF left out as
+ * the number says it. "= 13 FIRE DMG → 6 FIRE DMG on a save\nSAVE: MIGHT · DC 8 + PROF + WITS". Nothing with no SAVE.
  */
 const saveTail = (save, value, parts) => {
   if (typeof save !== 'string' || !save.trim()) return '';
-  if (!/\bhalf\b/i.test(save)) return ` · SAVE: ${save.trim()}`;
-  const half = parts && parts.length ? parts.map((p) => `${Math.floor(Math.max(0, p.value) / 2)}${p.label ? ` ${p.label}` : ''}`).join(' + ') : String(Math.floor(Math.max(0, value) / 2));
-  return ` · SAVE: ${save.trim()} → ${half} on a save`;
+  const bits = save.split('·').map((w) => w.trim()).filter(Boolean);
+  const halves = bits.some((w) => /^half$/i.test(w)) || /\bhalf\b/i.test(save);
+  const rest = bits.filter((w) => !/^half$/i.test(w));
+  const half = !halves ? '' : parts && parts.length
+    ? ` → ${parts.map((p) => `${Math.floor(Math.max(0, p.value) / 2)}${p.label ? ` ${p.label}` : ''}`).join(' + ')} DMG on a save`
+    : ` → ${Math.floor(Math.max(0, value) / 2)} on a save`;
+  return `${half}${rest.length ? `\nSAVE: ${rest.join(' · ')}` : ''}`;
 };
 
 /** A DAMAGE with a spell's extra dice for a cast higher (9d6a2): added to its first part, so they take that part's type. */

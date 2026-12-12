@@ -176,7 +176,7 @@ describe('through the sockets', () => {
     // Its DAMAGE after it says the SAVE, and what it does on one.
     handlers.requestSheetRoll({ gear: { line: 1, column: 'damage' } });
     await until(async () => (await lines()).length === 5, { label: 'the save\'s damage logged' });
-    expect((await lines())[4]).toMatch(/^Vesna rolled Fireburst DAMAGE 3d6 FIRE \[.*\] = \d+ FIRE DMG · SAVE: DEX · DC 8 \+ PROF \+ WIS · HALF → \d+ FIRE on a save$/);
+    expect((await lines())[4]).toMatch(/^Vesna rolled Fireburst DAMAGE 3d6 FIRE \[.*\] = \d+ FIRE DMG → \d+ FIRE DMG on a save\nSAVE: DEX · DC 8 \+ PROF \+ WIS$/);
   });
 });
 
@@ -186,31 +186,35 @@ describe('the SAVE on its DAMAGE\'s line (2026-12-12)', () => {
   it('HALF: what a made save leaves, each type\'s half rounded down', () => {
     // 0.5 of a d6 is a 4: 3d6 is 12, half 6.
     const r = roll(VESNA, 1);
-    expect(r.history).toBe('Vesna rolled Fireburst DAMAGE 3d6 FIRE [(4, 4, 4)] = 12 FIRE DMG · SAVE: DEX · DC 8 + PROF + WIS · HALF → 6 FIRE on a save');
+    // Two lines (2026-12-12, "hard to read"): what a save leaves after the damage, the SAVE's words under it, HALF left out.
+    expect(r.history).toBe('Vesna rolled Fireburst DAMAGE 3d6 FIRE [(4, 4, 4)] = 12 FIRE DMG → 6 FIRE DMG on a save\nSAVE: DEX · DC 8 + PROF + WIS');
     // An odd total: 3 of a d6 three times is 9, half 4.
-    expect(roll(VESNA, 1, 'damage', dice(0.4)).history).toMatch(/= 9 FIRE DMG · SAVE: .* → 4 FIRE on a save$/);
+    expect(roll(VESNA, 1, 'damage', dice(0.4)).history).toMatch(/= 9 FIRE DMG → 4 FIRE DMG on a save\nSAVE: /);
   });
 
   it('two types halved each; plain dice halved as one number', () => {
     const two = { ...GAME, items: { ...GAME.items, list: GAME.items.list.map((i) => (i.id === 'burst' ? { ...i, values: { ...i.values, damage: '1d6 FIRE + 1d6 COLD' } } : i)) } };
-    expect(roll(VESNA, 1, 'damage', dice(0.4), two).history).toMatch(/= 3 FIRE \+ 3 COLD DMG \(6\) · SAVE: .* → 1 FIRE \+ 1 COLD on a save$/);
+    expect(roll(VESNA, 1, 'damage', dice(0.4), two).history).toMatch(/= 3 FIRE \+ 3 COLD DMG \(6\) → 1 FIRE \+ 1 COLD DMG on a save\nSAVE: DEX · DC 8 \+ PROF \+ WIS$/);
     const plain = { ...GAME, items: { ...GAME.items, list: GAME.items.list.map((i) => (i.id === 'burst' ? { ...i, values: { ...i.values, damage: '3d6' } } : i)) } };
-    expect(roll(VESNA, 1, 'damage', dice(0.5), plain).history).toBe('Vesna rolled Fireburst DAMAGE 3d6 [(4, 4, 4) = 12] · SAVE: DEX · DC 8 + PROF + WIS · HALF → 6 on a save');
+    expect(roll(VESNA, 1, 'damage', dice(0.5), plain).history).toBe('Vesna rolled Fireburst DAMAGE 3d6 [(4, 4, 4) = 12] → 6 on a save\nSAVE: DEX · DC 8 + PROF + WIS');
   });
 
   it('words with no HALF said as written; no SAVE, nothing; never on its HIT', () => {
     const negates = { ...GAME, items: { ...GAME.items, list: GAME.items.list.map((i) => (i.id === 'burst' ? { ...i, values: { ...i.values, save: 'CON · NEGATES' } } : i)) } };
-    expect(roll(VESNA, 1, 'damage', dice(0.5), negates).history).toMatch(/= 12 FIRE DMG · SAVE: CON · NEGATES$/);
+    expect(roll(VESNA, 1, 'damage', dice(0.5), negates).history).toMatch(/= 12 FIRE DMG\nSAVE: CON · NEGATES$/);
+    // HALF alone: the number, and no SAVE line left to say.
+    const halfOnly = { ...GAME, items: { ...GAME.items, list: GAME.items.list.map((i) => (i.id === 'burst' ? { ...i, values: { ...i.values, save: 'half' } } : i)) } };
+    expect(roll(VESNA, 1, 'damage', dice(0.5), halfOnly).history).toMatch(/= 12 FIRE DMG → 6 FIRE DMG on a save$/);
     expect(roll(VESNA, 0).history).not.toMatch(/SAVE/);
     // Spark's SAVE is only spaces: none.
     expect(roll(VESNA, 3).history).not.toMatch(/SAVE/);
     const both = { ...GAME, items: { ...GAME.items, list: GAME.items.list.map((i) => (i.id === 'lance' ? { ...i, values: { ...i.values, save: 'DEX · HALF' } } : i)) } };
     expect(roll(VESNA, 0, 'hit', dice(0.5), both).history).not.toMatch(/SAVE/);
-    expect(roll(VESNA, 0, 'damage', dice(0.5), both).history).toMatch(/= 10 LIGHTNING DMG · SAVE: DEX · HALF → 5 LIGHTNING on a save$/);
+    expect(roll(VESNA, 0, 'damage', dice(0.5), both).history).toMatch(/= 10 LIGHTNING DMG → 5 LIGHTNING DMG on a save\nSAVE: DEX$/);
   });
 
   it('a line\'s own SAVE over its item\'s', () => {
     const own = { ...VESNA, inventory: JSON.stringify([line('Thunder Lance'), { ...line('Fireburst'), values: { save: 'WIS · HALF' } }]) };
-    expect(roll(own, 1).history).toMatch(/· SAVE: WIS · HALF → 6 FIRE on a save$/);
+    expect(roll(own, 1).history).toMatch(/→ 6 FIRE DMG on a save\nSAVE: WIS$/);
   });
 });
