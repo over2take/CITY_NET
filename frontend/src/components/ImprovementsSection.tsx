@@ -11,6 +11,9 @@ import {
 import { FieldName } from './HelpHint';
 import { IncreaseRows } from './IncreaseRows';
 import { LevelsAtField } from './LevelsAtField';
+import { ToggleSwitch } from './ToggleSwitch';
+import { LearnsSpellsEditor } from './LearnsSpellsEditor';
+import { hasSpells, newLearns } from '../sheets/learnsSpells';
 
 // IMPROVEMENTS on LEVELS (8L2a; approved mockup docs/mockups/feature-at-levels.html, 2026-12-02; the user: "we should be
 // defining ASI sooner in the system process and they can just add it to the level under a class level they want ASIs").
@@ -86,6 +89,15 @@ function ImprovementForm({ definition, edit, imp, onGoTo }: { definition: Defini
           <FieldName beside hint={HINTS['levels.impAt']} style={small}>AT CHARACTER LEVEL</FieldName>
           <LevelsAtField name={name} value={imp.at ?? null} top={top} onChange={(at) => { if (at) set({ at }); }} />
         </>}
+        {/* LEARNS SPELLS (9d4c), on each time it comes, as a feature's: 2 more spells at each Mage level. */}
+        <FieldName beside hint={HINTS['choices.learns']} style={small}>LEARNS SPELLS</FieldName>
+        <span style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
+          <ToggleSwitch label="TEACHES SPELLS" on={!!imp.learns} disabled={!imp.learns && !hasSpells(definition)} style={{ alignSelf: 'start' }}
+            onChange={(has) => set({ learns: has ? newLearns('@level') : undefined })} />
+          {!imp.learns && !hasSpells(definition) && <span style={{ ...why, fontSize: 11 }}>No spells yet to learn: set a type CAST FROM THE CASTING POOLS on ITEMS.</span>}
+          {imp.learns && <LearnsSpellsEditor definition={definition} learns={imp.learns} own={onOf(imp) === 'class' ? 'each class\'s own list' : 'every list'} idOf={id} input={input}
+            onChange={(learns) => set({ learns })} />}
+        </span>
       </div>
       <p aria-label={`${name} in words`} style={{ ...why, fontSize: 11, color: 'var(--cyan)', opacity: 1 }}>
         {givesWords(definition, imp, increaseGroups(definition))} {onOf(imp) === 'class' ? eachClassWords(definition, imp, top) : 'By character level, whatever the class.'}

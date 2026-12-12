@@ -13,6 +13,7 @@
 
 import type { Resistance } from './resistances';
 import type { CastingPool } from './castingPools';
+import type { LearnsSpells } from './learnsSpells';
 import type { Definition } from './systemsApi';
 import { idFor } from './setup';
 import { allStats, formulaList, statGroups } from './statsRules';
@@ -43,9 +44,10 @@ export interface ChoiceOption {
 export type Picked = 'own' | 'features' | 'both' | 'everyone';
 /** How players pick from a list with a table (backend choices.js PLAYERS): by hand, by hand or rolled, rolled only. */
 export type Players = 'hand' | 'either' | 'roll';
-export interface ChoiceList { id: string; one: string; many: string; picks?: number | 'any'; at_start?: number; levelled?: boolean; again?: boolean; picked?: Picked; table?: string; players?: Players; options: ChoiceOption[] }
+export interface ChoiceList { id: string; one: string; many: string; picks?: number | 'any'; at_start?: number; levelled?: boolean; again?: boolean; picked?: Picked; table?: string; players?: Players; options: ChoiceOption[];
+  /** ITS OPTIONS HAVE SPELL LISTS (9d4b3, set 9d4c): each a subclass with spells of its own; never with levels. */ spell_lists?: boolean }
 /** A change to a list: `table: null` takes its table away, and its options' rolls with it. */
-export type ListPatch = Partial<Pick<ChoiceList, 'one' | 'many' | 'picks' | 'at_start' | 'levelled' | 'again' | 'picked' | 'players'>> & { table?: string | null };
+export type ListPatch = Partial<Pick<ChoiceList, 'one' | 'many' | 'picks' | 'at_start' | 'levelled' | 'again' | 'picked' | 'players' | 'spell_lists'>> & { table?: string | null };
 /** A change to an option: `die: null` takes its die away; an empty roll takes its roll away. */
 export type OptionPatch = Partial<Pick<ChoiceOption, 'label' | 'description' | 'requires' | 'roll' | 'gives'>> & { die?: number | null };
 /**
@@ -61,9 +63,10 @@ export interface RollChange { roll: string; change: string }
  */
 export interface Increase { points: number; most?: number; stats?: string; cap?: number; /** OR A FEAT INSTEAD (7d6c): a list picked through features. */ instead?: string }
 export interface Feature { id: string; label: string; text?: string; at?: number; modifiers?: Modifier[]; uses?: Uses; rolls?: string[]; changes?: RollChange[]; choice?: string; choice_count?: number; increase?: Increase; /** 8b3b: RESIST, IMMUNE or VULNERABLE to a type or ALL (sheets/resistances.ts). */ resistances?: Resistance[];
-  /** 9d2a: a CASTING POOL, what a class's magic is cast from (sheets/castingPools.ts). */ pool?: CastingPool }
-/** A change to a feature: `uses: null`, `choice: null`, `increase: null` and `pool: null` take them away. */
-export type FeaturePatch = Partial<Omit<Feature, 'id' | 'uses' | 'choice' | 'increase' | 'pool'>> & { uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null };
+  /** 9d2a: a CASTING POOL, what a class's magic is cast from (sheets/castingPools.ts). */ pool?: CastingPool;
+  /** 9d4c: LEARNS SPELLS, how it teaches spells (sheets/learnsSpells.ts). */ learns?: LearnsSpells }
+/** A change to a feature: `uses: null`, `choice: null`, `increase: null`, `pool: null` and `learns: null` take them away. */
+export type FeaturePatch = Partial<Omit<Feature, 'id' | 'uses' | 'choice' | 'increase' | 'pool' | 'learns'>> & { uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null };
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -215,6 +218,8 @@ export const withList = (def: Definition, id: string, patch: ListPatch): Definit
   if (c.id !== id) return c;
   const { table, ...rest } = patch;
   const next: ChoiceList = { ...c, ...rest };
+  // Spell lists of its own only on a list without levels (backend itemTypes.js classesOf): a class has its list already.
+  if (next.spell_lists !== true || next.levelled === true) delete next.spell_lists;
   // A table picked (7a5b): its rolls shared out evenly over the options, as the mockup fills them;
   // taken away, or a list everyone has (never rolled for), the rolls and how players pick go too.
   if (typeof table === 'string' && tableOf({ table }) && table !== c.table) {
@@ -299,7 +304,7 @@ export const featureList = (o: ChoiceOption): Feature[] => (Array.isArray(o.feat
 export const levelOf = (f: Feature): number => (Number.isInteger(f.at) && (f.at as number) >= 1 ? f.at as number : 1);
 
 /** What a feature does, in the order the page lists them; none is words only. */
-export type FeatureKind = 'modifier' | 'resistance' | 'increase' | 'uses' | 'pool' | 'roll' | 'change' | 'choice' | 'text';
+export type FeatureKind = 'modifier' | 'resistance' | 'increase' | 'uses' | 'pool' | 'learns' | 'roll' | 'change' | 'choice' | 'text';
 export const kindsOf = (f: Feature): FeatureKind[] => {
   const kinds: FeatureKind[] = [];
   if (f.modifiers?.length) kinds.push('modifier');
@@ -307,6 +312,7 @@ export const kindsOf = (f: Feature): FeatureKind[] => {
   if (f.increase) kinds.push('increase');
   if (f.uses) kinds.push('uses');
   if (f.pool) kinds.push('pool');
+  if (f.learns) kinds.push('learns');
   if (f.rolls?.length) kinds.push('roll');
   if (f.changes?.length) kinds.push('change');
   if (f.choice) kinds.push('choice');
@@ -348,12 +354,13 @@ export const withFeature = (def: Definition, listId: string, optionId: string, f
 
 /** A feature with a change, kept as withFeature says; `levelled` where it unlocks by level. An item's (7e2b) never does. */
 export const keptFeature = (f: Feature, patch: FeaturePatch, levelled: boolean): Feature => {
-    const next = { ...f, ...patch } as Feature & { uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null };
+    const next = { ...f, ...patch } as Feature & { uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null };
     if (typeof next.text === 'string' && !next.text.trim()) delete next.text;
     if (!levelled || !(Number.isInteger(next.at) && (next.at as number) > 1)) delete next.at;
     else next.at = Math.min(next.at as number, LIMITS.level);
     for (const k of ['modifiers', 'rolls', 'changes', 'resistances'] as const) if (!next[k]?.length) delete next[k];
     if (!next.pool) delete next.pool;
+    if (!next.learns) delete next.learns;
     if (!next.uses) delete next.uses;
     else if (!next.uses.refill) next.uses = { count: next.uses.count };
     if (!next.choice) delete next.choice;

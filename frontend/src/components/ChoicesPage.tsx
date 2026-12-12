@@ -11,6 +11,7 @@ import { FeaturesEditor } from './FeaturesEditor';
 import { MoneyRow } from './MoneyPanel';
 import { ChoicesImport } from './ChoicesImport';
 import { ToggleSwitch } from './ToggleSwitch';
+import { hasSpells } from '../sheets/learnsSpells';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { restingOf, DIE_CHOICES } from '../sheets/recovery';
 import { moneyRows, parseKitItems } from '../sheets/newCharacter';
@@ -204,6 +205,10 @@ function ListPanel({ list, definition, edit, picked, onPick, onImport, fresh, st
         {way !== 'everyone' && <>
         <FieldName beside hint={HINTS['choices.levelled']} style={small}>LEVELS</FieldName>
         <ToggleSwitch label="LEVELLED" on={list.levelled === true} onChange={() => set({ levelled: list.levelled !== true })} />
+        {list.levelled !== true && (list.spell_lists === true || hasSpells(definition)) && <>
+        <FieldName beside hint={HINTS['choices.spellLists']} style={small}>SPELL LISTS</FieldName>
+        <ToggleSwitch label="ITS OPTIONS HAVE SPELL LISTS" on={list.spell_lists === true} onChange={() => set({ spell_lists: list.spell_lists !== true })} />
+        </>}
         <FieldName beside hint={HINTS['choices.table']} style={small}>A TABLE TO ROLL ON</FieldName>
         <select aria-label="Table die" value={list.table ?? ''} style={{ ...input, justifySelf: 'start' }} onChange={(e) => set({ table: e.target.value || null })}>
           <option value="">NONE</option>

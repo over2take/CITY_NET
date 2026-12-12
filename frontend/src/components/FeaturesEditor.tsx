@@ -13,6 +13,8 @@ import { ResistanceRows } from './ResistanceRows';
 import { IncreaseRows } from './IncreaseRows';
 import { TurnIntoImprovement } from './TurnIntoImprovement';
 import { CastingPoolEditor } from './CastingPoolEditor';
+import { LearnsSpellsEditor } from './LearnsSpellsEditor';
+import { hasSpells, newLearns } from '../sheets/learnsSpells';
 import { newPool } from '../sheets/castingPools';
 
 // An option's features on the CHOICES page (7a2b2; approved mockup docs/mockups/builder-choices.html,
@@ -51,7 +53,7 @@ const choice = (on: boolean): React.CSSProperties => ({
 
 /** Each kind as a tag: its word and its color, as the mockup has them. */
 const TAGS: Record<FeatureKind, [string, string]> = {
-  modifier: ['MODIFIER', 'var(--green)'], resistance: ['RESISTANCE', 'var(--cyan)'], increase: ['INCREASE', 'var(--green)'], uses: ['USES', 'var(--cyan)'], pool: ['CASTING POOL', 'var(--cyan)'], roll: ['ROLL', 'var(--warning)'],
+  modifier: ['MODIFIER', 'var(--green)'], resistance: ['RESISTANCE', 'var(--cyan)'], increase: ['INCREASE', 'var(--green)'], uses: ['USES', 'var(--cyan)'], pool: ['CASTING POOL', 'var(--cyan)'], learns: ['LEARNS SPELLS', 'var(--cyan)'], roll: ['ROLL', 'var(--warning)'],
   change: ['CHANGE', 'var(--warning)'], choice: ['CHOICE', 'var(--warning)'], text: ['TEXT', 'color-mix(in srgb, var(--green) 60%, transparent)'],
 };
 const Tag = ({ kind }: { kind: FeatureKind }) => (
@@ -72,6 +74,8 @@ interface FeaturePlace {
   most: number;
   /** The level name a CASTING POOL's presets are sized by (9d2a): the option's own in a levelled list, `@wizard_level`. */
   level: string;
+  /** What LEARNS SPELLS teaches with no class ticked (9d4c): "its own class's list (MAGE)", or "every list". */
+  own: string;
   patch: (def: Definition, featureId: string, patch: FeaturePatch) => Definition;
   remove: (def: Definition, featureId: string) => Definition;
 }
@@ -146,6 +150,7 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
   const given = new Set(feature.rolls ?? []);
   const id = (part: string) => `feature-${feature.id}-${part}`;
   const groups = increaseGroups(definition);
+  const spells = hasSpells(definition);
   const inc = feature.increase;
   const name = feature.label.trim() || 'this feature';
   // Made whether or not it has uses (a hook can't wait behind HAS USES); shown only when it does.
@@ -236,6 +241,17 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
           {feature.pool && <CastingPoolEditor definition={definition} api={api} pool={feature.pool} level={place.level} idOf={id} input={input} onChange={(pool) => set({ pool })} />}
         </div>
 
+        {/* LEARNS SPELLS (9d4c): how a class's spells are learned, on a pick's feature (an item's teaches none). */}
+        {!place.item && <>
+        <FieldName beside hint={HINTS['choices.learns']} style={small}>LEARNS SPELLS</FieldName>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
+          <ToggleSwitch label="TEACHES SPELLS" on={!!feature.learns} disabled={!feature.learns && !spells} style={{ alignSelf: 'start' }}
+            onChange={(has) => set({ learns: has ? newLearns(place.level) : null })} />
+          {!spells && <span style={{ ...why, fontSize: 11 }}>No spells yet to learn: set a type CAST FROM THE CASTING POOLS on ITEMS.</span>}
+          {feature.learns && <LearnsSpellsEditor definition={definition} api={api} learns={feature.learns} own={place.own} idOf={id} input={input} onChange={(learns) => set({ learns })} />}
+        </div>
+        </>}
+
         <FieldName beside hint={HINTS['choices.rolls']} style={small}>GIVES ROLLS</FieldName>
         {rolls.length
           ? <div role="group" aria-label="Gives rolls" style={row}>
@@ -320,6 +336,8 @@ export function FeaturesEditor({ definition, edit, list, option, api }: Props) {
   const features = featureList(option);
   const place: FeaturePlace = {
     levelled, item: false, ownList: list.id, most: LIMITS.features, level: poolLevel(definition, list.levelled === true ? levelNames(list).options[option.id] : undefined),
+    // A class's, or a subclass's with its own spells (backend learning.js): its own list; any other pick's, every list.
+    own: list.levelled === true || (list as { spell_lists?: unknown }).spell_lists === true ? `its own class's list (${(option.label || option.id).toUpperCase()})` : 'every list',
     patch: (def, featureId, patch) => withFeature(def, list.id, option.id, featureId, patch),
     remove: (def, featureId) => withoutFeature(def, list.id, option.id, featureId),
   };
@@ -333,7 +351,7 @@ export function FeaturesEditor({ definition, edit, list, option, api }: Props) {
 /** An item's features on ITEMS (7e2b): the same form, never at a level, opening a list or giving an increase. */
 export function ItemFeaturesEditor({ definition, edit, item, api }: { definition: Definition; edit: (next: Definition) => void; item: Item; api?: Props['api'] }) {
   const place: FeaturePlace = {
-    levelled: false, item: true, ownList: null, most: ITEM_LIMITS.features, level: poolLevel(definition),
+    levelled: false, item: true, ownList: null, most: ITEM_LIMITS.features, level: poolLevel(definition), own: 'every list',
     patch: (def, featureId, patch) => withItemFeature(def, item.id, featureId, patch),
     remove: (def, featureId) => withoutItemFeature(def, item.id, featureId),
   };
