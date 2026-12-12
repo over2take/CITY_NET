@@ -6,12 +6,15 @@
 import type { Definition } from './systemsApi';
 import { choiceLists, featureList, kindsOf, levelOf, pickedOf, takenIds, NEW_INCREASE, type ChoiceList, type Feature, type FeatureKind, type Increase, type LevelsAt } from './choices';
 import { idFor } from './setup';
+import type { LearnsSpells } from './learnsSpells';
 
 export type { LevelsAt };
 export type Gives = 'points' | 'pick' | 'either';
 export type ImprovementOn = 'class' | 'all';
 export interface Improvement {
   id: string; label: string; text?: string; increase?: Increase; choice?: string; choice_count?: number; on?: ImprovementOn; at?: LevelsAt;
+  /** LEARNS SPELLS on each copy (9d4a; set here 9d4c): as a feature's, sheets/learnsSpells.ts. */
+  learns?: LearnsSpells;
   /** The ids of the copies it was turned from (8L4), by class and level, kept for the sheets that hold them. */
   was?: Record<string, Record<string, string>>;
 }
@@ -126,6 +129,7 @@ export const withImprovement = (def: Definition, id: string, patch: Partial<Omit
     const next = { ...imp, ...patch };
     if (onOf(next) === 'class') { delete next.at; delete next.on; } else if (next.at === undefined) next.at = { every: 4, from: 4 };
     if (!next.text) delete next.text;
+    if (!next.learns) delete next.learns;
     return next;
   }));
 

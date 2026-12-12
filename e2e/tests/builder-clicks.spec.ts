@@ -166,6 +166,9 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await weapons.getByRole('textbox', { name: 'New shop name' }).fill('Apothecary');
       await weapons.getByRole('button', { name: 'ADD', exact: true }).click();
       await expect(weapons.getByRole('group', { name: 'WEAPONS sold at' }).getByRole('button', { name: 'Apothecary' })).toHaveAttribute('aria-pressed', 'true');
+      // A type of spells too (9d3b1), so LEVELS and CHOICES below can turn LEARNS SPELLS on (9d4c).
+      await page.getByRole('region', { name: 'Item types' }).getByRole('group', { name: 'Add an item type' }).getByRole('button', { name: 'SPELL', exact: true }).click();
+      await expect(page.getByRole('region', { name: 'SPELLS type' })).toBeVisible();
       missed['ITEMS · TYPES'] = await faults(page);
       // A slot and an install (7e2b, 7e4b), side by side.
       await itemsTab('SLOTS & INSTALLS').click();
@@ -255,6 +258,11 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await imp.getByRole('button', { name: 'ONE FOR ALL' }).click();
       await expect(imp.getByLabel('IMPROVEMENT: where it comes')).toBeVisible();
       missed['LEVELS, improvements'] = await faults(page);
+      // LEARNS SPELLS on it (9d4c), UP TO for its box.
+      await imp.getByRole('switch', { name: 'TEACHES SPELLS' }).click();
+      await imp.getByRole('group', { name: 'Learns spells' }).getByRole('button', { name: 'UP TO', exact: true }).click();
+      await expect(imp.getByRole('spinbutton', { name: 'How many may change' })).toBeVisible();
+      missed['LEVELS, an improvement teaching spells'] = await faults(page);
       // ON EACH CLASS, for the class's row on CHOICES, swept below.
       await imp.getByRole('button', { name: 'ON EACH CLASS' }).click();
     }
@@ -424,6 +432,17 @@ test('every control in the builder takes a click, on every page', async ({ page 
   await levelled.getByRole('group', { name: 'IMPROVEMENT: its levels' }).getByRole('button', { name: 'LISTED' }).click();
   await expect(levelled.getByLabel('IMPROVEMENT: where it comes')).toBeVisible();
   missed['CHOICES · an improvement\'s levels'] = await faults(page);
+  // LEARNS SPELLS on the class's feature (9d4c), now ITEMS has a type of spells: its boxes, UP TO's too, swept.
+  await levelled.getByRole('button', { name: /NEW FEATURE/ }).click();
+  const teaching = levelled.getByRole('group', { name: 'Feature NEW FEATURE' });
+  await teaching.getByRole('switch', { name: 'TEACHES SPELLS' }).click();
+  await teaching.getByRole('group', { name: 'Learns spells' }).getByRole('button', { name: 'UP TO', exact: true }).click();
+  await expect(teaching.getByRole('spinbutton', { name: 'How many may change' })).toBeVisible();
+  missed['CHOICES · a feature teaching spells'] = await faults(page);
+  // The other list, without levels: ITS OPTIONS HAVE SPELL LISTS (9d4c).
+  await page.getByRole('list', { name: 'Lists' }).getByRole('button').filter({ hasNotText: 'LEVELLED' }).click();
+  await expect(page.getByRole('switch', { name: 'ITS OPTIONS HAVE SPELL LISTS' })).toBeVisible();
+  missed['CHOICES · a list with spell lists'] = await faults(page);
   // HELP's WHO SEES THE TARGET (6c4h), opened as a GM would from the ROLLS tab: its settings,
   // ROLL AGAIN and the two trays.
   await builderPage(page, 'STATS & RULES');
