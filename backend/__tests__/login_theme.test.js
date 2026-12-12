@@ -57,4 +57,17 @@ describe('player login theme', () => {
     const row = await get(db, `SELECT theme FROM player_accounts WHERE username = 'GHOST'`);
     expect(row.theme).toBeNull();
   });
+
+  it('a theme picked in the game since (the account\'s setting) comes back at login over the login screen\'s old one', async () => {
+    await run(db, `UPDATE player_accounts SET theme = 'crimson' WHERE username = 'GHOST'`);
+    await run(db, `INSERT INTO account_settings (kind, username, key, value) VALUES ('player', 'GHOST', 'theme', 'solar')`);
+    const res = await request(app).post('/api/player/login').send({ username: 'GHOST', password: 'hunter2' });
+    expect(jwt.verify(res.body.playerToken, 'test-secret').theme).toBe('solar');
+  });
+
+  it('one picked on the login screen is the account\'s setting too', async () => {
+    await request(app).post('/api/player/login').send({ username: 'GHOST', password: 'hunter2', theme: 'ocean' });
+    const kept = await get(db, `SELECT value FROM account_settings WHERE kind = 'player' AND username = 'GHOST' AND key = 'theme'`);
+    expect(kept.value).toBe('ocean');
+  });
 });

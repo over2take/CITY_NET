@@ -5,11 +5,16 @@ const { isMainAdmin } = require('../middleware/auth');
 // the choices it may take and the one it starts on; nothing anybody writes becomes a setting.
 // The first is the dice tray's: ROLL, every throw played (6c4b2b), or LANDED, the dice shown as
 // they came to rest. Then the tray's bell (6c4g): whether someone else's roll, made while the tray
-// is shut, makes its buttons flash.
+// is shut, makes its buttons flash. And the theme (2026-12-12: one picked in the game was lost on a refresh or a sign-in), none
+// until one is picked, so the browser's own stands until then.
+
+/** The app's themes (frontend theme/themes.ts). */
+const THEMES = ['classic', 'vaporwave', 'cyberpunk', 'crimson', 'ocean', 'solar', 'monochrome'];
 
 const SETTINGS = {
   trayMotion: { choices: ['roll', 'landed'], start: 'roll' },
   trayNotify: { choices: ['on', 'off'], start: 'on' },
+  theme: { choices: THEMES, start: null },
 };
 
 /**
@@ -56,4 +61,4 @@ const saveSettings = (db, account, changes) => new Promise((resolve, reject) => 
   });
 });
 
-module.exports = { SETTINGS, accountOf, settingsOf, problemWith, saveSettings };
+module.exports = { SETTINGS, THEMES, accountOf, settingsOf, problemWith, saveSettings };

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useEffectEvent } from 'react';
 import { LIVE_THEME_KEY } from './utils/liveTheme';
+import { useTheme } from './hooks/useTheme';
 import { createPortal } from 'react-dom';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls, CameraControls, PerspectiveCamera, Grid, TransformControls, Bvh, Html, OrthographicCamera } from '@react-three/drei';
@@ -131,17 +132,6 @@ import { IS_SPECTATOR } from './streamerMode';
 import { answerMainWindowAsks, askOfLink, type MainWindowAsk } from './utils/mainWindow';
 
 function App() {
-  // Said where an open standalone sheet tab hears it (SheetPage LIVE_THEME_KEY, 8s1a), so the tab follows a change.
-  const [currentTheme, setCurrentTheme] = useState<ThemeName>(() => {
-    // Pre-login theme choice (accessibility) survives refreshes locally;
-    // secure login overlays the account's saved theme from the JWT.
-    try {
-      const stored = localStorage.getItem('citynet_theme');
-      if (stored && THEMES[stored as ThemeName]) return stored as ThemeName;
-    } catch { /* private mode */ }
-    return 'classic';
-  });
-  useEffect(() => { try { localStorage.setItem(LIVE_THEME_KEY, currentTheme); } catch { /* private mode */ } }, [currentTheme]);
   const controlsRef = useRef<any>(null);
   const { locations, setLocations, districts, setDistricts, roads, setRoads, waterBodies, setWaterBodies, overpasses, signs, fetchLocations, fetchDistricts, fetchRoads, fetchWaterBodies, fetchOverpasses, fetchSigns, fetchAll, setMapAuthToken } = useMapData();
   const [editingDistrict, setEditingDistrict] = useState<District | null>(null);
@@ -242,6 +232,11 @@ function App() {
   const [secureModeEnabled, setSecureModeEnabled] = useState(false);
   const [loginForm, setLoginForm] = useState({ username: '', password: '' });
   const [playerToken, setPlayerToken] = useState<string | null>(null);
+  // The theme (hooks/useTheme.ts): the login screen's pick, the game's, and the account's are one, kept in the browser and on
+  // the account (2026-12-12: one picked in the game was lost on a refresh or a sign-in). Secure login also brings the
+  // account's in its token. Said where an open standalone sheet tab hears it (SheetPage LIVE_THEME_KEY, 8s1a).
+  const [currentTheme, setCurrentTheme] = useTheme(token || playerToken);
+  useEffect(() => { try { localStorage.setItem(LIVE_THEME_KEY, currentTheme); } catch { /* private mode */ } }, [currentTheme]);
   const [pendingRegistrations, setPendingRegistrations] = useState<{ username: string; created_at: string }[]>([]);
   const [showPendingPanel, setShowPendingPanel] = useState(false);
   const [pendingResets, setPendingResets] = useState<{ username: string; requestId: string }[]>([]);

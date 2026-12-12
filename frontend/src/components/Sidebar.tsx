@@ -480,6 +480,7 @@ export function SystemInfoMenu({ userName, token, currentTheme, onThemeChange }:
           <span style={{ opacity: 0.6 }}>THEME:</span><br />
           {onThemeChange && currentTheme ? (
             <select 
+              aria-label="Theme"
               value={currentTheme}
               onChange={(e) => onThemeChange(e.target.value as ThemeName)}
               style={{ background: 'transparent', color: 'var(--green)', border: '1px solid var(--green)', padding: '2px', outline: 'none', cursor: 'pointer', fontFamily: 'inherit' }}

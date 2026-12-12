@@ -3,6 +3,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { authenticate } = require('../middleware/auth');
+const { THEMES, saveSettings, settingsOf } = require('../accounts/settings');
 
 const SECURE_MODE = process.env.SECURE_MODE === 'true';
 const SECRET = process.env.JWT_SECRET;
@@ -70,8 +71,8 @@ module.exports = (db, io) => {
     );
   });
 
-  // UI themes a player may persist (mirrors frontend theme/themes.ts ids)
-  const VALID_THEMES = ['classic', 'vaporwave', 'cyberpunk', 'crimson', 'ocean', 'solar', 'monochrome'];
+  // UI themes a player may persist (accounts/settings.js, mirroring frontend theme/themes.ts ids)
+  const VALID_THEMES = THEMES;
 
   // Player login — returns a player JWT. An optional `theme` (picked on the
   // login screen, e.g. for color-blind accessibility) is saved to the
@@ -92,7 +93,14 @@ module.exports = (db, io) => {
       if (pickedTheme && pickedTheme !== row.theme) {
         db.run('UPDATE player_accounts SET theme = ? WHERE username = ?', [pickedTheme, row.username]);
       }
-      const effectiveTheme = pickedTheme || (VALID_THEMES.includes(row.theme) ? row.theme : null);
+      // The account's theme setting too (2026-12-12): one picked in the game since, else the login screen's.
+      const account = { kind: 'player', username: row.username };
+      let kept = null;
+      try {
+        if (pickedTheme) await saveSettings(db, account, { theme: pickedTheme });
+        kept = (await settingsOf(db, account)).theme;
+      } catch { /* the account's row still says it */ }
+      const effectiveTheme = pickedTheme || kept || (VALID_THEMES.includes(row.theme) ? row.theme : null);
 
       const playerToken = jwt.sign(
         {
