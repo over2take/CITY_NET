@@ -80,6 +80,14 @@ describe('on the sheet\'s CHOICES', () => {
     expect(picker('Grimoire').queryByRole('button')).toBeNull();
   });
 
+  it('a class that knows its whole list (9d4b3): said in a line, nothing to press, the GM\'s neither', () => {
+    const whole = { ...ARCANE, choices: [{ ...ARCANE.choices[0], options: [{ ...ARCANE.choices[0].options[0], features: [{ id: 'all', label: 'Devotion', learns: { all: true, least: 1 } }] }] }] };
+    const data = { int: 2, inventory: '[]', _choices: { classes: [{ option: 'mage', level: 1 }] } };
+    render(<ChoicesSection lists={backend.choicesShown(whole)} data={{ ...data, [WORKED_KEY]: backend.workedOf(whole, data) }} readOnly={false} onChoices={vi.fn()} spells={items} gm takeBack />);
+    expect(picker('Devotion').getByRole('status').textContent).toBe('KNOWS THE WHOLE LIST · 3 SPELLS IN THE BOOK');
+    expect(picker('Devotion').queryByRole('button')).toBeNull();
+  });
+
   it('FIND and the level filter', () => {
     const wide = { ...ARCANE, choices: [{ ...ARCANE.choices[0], options: [{ ...ARCANE.choices[0].options[0], features: [{ id: 'any', label: 'Any', learns: { count: 3 } }] }] }] };
     const data = { int: 2, inventory: '[]', _choices: { classes: [{ option: 'mage', level: 1 }] }, [WORKED_KEY]: backend.workedOf(wide, { int: 2, inventory: '[]', _choices: { classes: [{ option: 'mage', level: 1 }] } }) };

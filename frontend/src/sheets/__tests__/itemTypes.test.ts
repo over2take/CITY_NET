@@ -284,6 +284,10 @@ describe('a type of spells (9d3b1; approved mockup spells-at-the-table)', () => 
 
   it('the game\'s classes, as the server reads them', () => {
     expect(classesOf(CLASSED)).toEqual([{ id: 'wizard', label: 'Wizard' }, { id: 'warlock', label: 'Warlock' }]);
+    // A list set ITS OPTIONS HAVE SPELL LISTS (9d4b3): its options too.
+    const domains = (spell_lists?: boolean) => ({ ...CLASSED, choices: [...(CLASSED.choices as object[]), { id: 'domains', one: 'Domain', many: 'Domains', ...(spell_lists ? { spell_lists } : {}), options: [{ id: 'war', label: 'War Domain' }] }] }) as never;
+    expect(classesOf(domains(true)).map((c) => c.id)).toEqual(['wizard', 'warlock', 'war']);
+    expect(classesOf(domains()).map((c) => c.id)).toEqual(['wizard', 'warlock']);
     // Each once, by id where the name is blank; a list without levels holds none.
     const odd = { choices: [...(CLASSED.choices as object[]), { id: 'more', levelled: true, options: [{ id: 'wizard', label: 'Again' }, { id: 'monk', label: ' ' }, 'x'] }] } as unknown as Definition;
     expect(classesOf(odd)).toEqual([{ id: 'wizard', label: 'Wizard' }, { id: 'warlock', label: 'Warlock' }, { id: 'monk', label: 'monk' }]);

@@ -31,9 +31,10 @@ export interface ItemsShown { slots: SlotShown[]; installs?: InstallShown[]; lis
 /** What the server worked out of one carried item (backend items.js itemsShown). */
 /**
  * A spell (9d3a2): `spell`, and `ready` where it is always ready (a cantrip, no slot, or a class that doesn't prepare); `attuned` is
- * prepared; `high` (9d3d) where no pool the character has could pay for it.
+ * prepared; `high` (9d3d) where no pool the character has could pay for it; `granted` (9d4b3) the feature that gives it ALWAYS
+ * PREPARED, by name.
  */
-export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: true; installed?: true; working?: true; spell?: true; ready?: true; high?: true }
+export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: true; installed?: true; working?: true; spell?: true; ready?: true; high?: true; granted?: string }
 /** What the server worked out of one install (7e4c): its costs all told, the value it costs against now, and its limit. */
 export interface InstallWorked { id: string; used: number; value: number | null; limit: number | null }
 /** What the server worked out of one slot: this character's count, what the system gives them (9d2b: a formula read), and how many are used. */
@@ -162,7 +163,7 @@ const spellRow = (
   const level = spellOfItem(item).level;
   const high = state.high ? { high: true as const } : {};
   const highTag = state.high ? `${levelWord(level)} LEVEL: NO SLOT THAT HIGH YET` : null;
-  if (!slot) return { tag: highTag ?? (level === 0 ? 'CANTRIP · ALWAYS READY' : 'ALWAYS READY'), buttons: [], say: null, cast: true, ...high };
+  if (!slot) return { tag: highTag ?? (state.granted ? `ALWAYS PREPARED · ${state.granted.toUpperCase()}` : level === 0 ? 'CANTRIP · ALWAYS READY' : 'ALWAYS READY'), buttons: [], say: null, cast: true, ...high };
   const press = (action: ItemAction) => (readOnly ? null : action);
   const L = slot.label.toUpperCase();
   const verb = slotVerb(slot.label);

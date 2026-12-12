@@ -50,6 +50,12 @@ describe('the words', () => {
     expect(learnedLine({ ...LEARN, learned: ['gone'] }, ITEMS)).toBe('LEARNED 1 OF 2 · GONE');
   });
 
+  it('a whole list (9d4b3): how many, not which; always prepared said', () => {
+    const whole = { ...LEARN, all: true as const, count: 2, learned: ['bolt', 'ward'], left: 0 };
+    expect(learnedLine(whole, ITEMS)).toBe('KNOWS THE WHOLE LIST · 2 SPELLS IN THE BOOK');
+    expect(learnedLine({ ...whole, learned: ['bolt'], always: true }, ITEMS)).toBe('KNOWS THE WHOLE LIST · 1 SPELL IN THE BOOK · ALWAYS PREPARED');
+  });
+
   it('why one is coming, not yet', () => {
     expect(notYetWords('Spellbook', LEARN)).toBe('NOT YET: SPELLBOOK TEACHES UP TO 1ST');
     expect(notYetWords('Wild', { ...LEARN, most: null })).toBe('NOT YET: WILD TEACHES UP TO ANY');
@@ -74,6 +80,9 @@ describe('read from the last save', () => {
       { feature: 'spellbook', count: 2, learned: ['ward'], left: 1, classes: ['mage'], least: 1, most: 1, offers: ['bolt'], past: ['blink'] },
       { feature: 'wild', count: 1, learned: [], left: 0, classes: [], least: 0, most: null, offers: [], past: [] },
     ]);
+    // THE WHOLE LIST (9d4b3), none of it yet; a count of none without it is no learning.
+    expect(workedOn({ _worked: { learns: [{ feature: 'all', count: 0, all: true, always: true }, { feature: 'none', count: 0, all: 'yes' }, { feature: 'plain', count: 1, all: 'yes', always: 'yes' }] } }).learns.map((l) => [l.feature, l.all, l.always]))
+      .toEqual([['all', true, true], ['plain', undefined, undefined]]);
     // A cantrips feature: its highest level 0, kept as 0.
     expect(workedOn({ _worked: { learns: [{ feature: 'cantrips', count: 3, most: 0 }] } }).learns[0].most).toBe(0);
     expect(workedOn({}).learns).toEqual([]);

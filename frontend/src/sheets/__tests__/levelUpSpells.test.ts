@@ -27,6 +27,9 @@ describe('what may change', () => {
     expect(asksAtLevelUp(L({ offers: [] }))).toBe(false);
     expect(asksAtLevelUp(L({ learned: [], left: 0 }))).toBe(false);
     expect(asksAtLevelUp(L({ learned: [], left: 2, fresh: true }))).toBe(true);
+    // THE WHOLE LIST (9d4b3): nothing to decide, the GM's neither, new with the level or not.
+    const whole = L({ all: true, change: 'none', offers: [] });
+    expect([asksAtLevelUp(whole), asksAtLevelUp(whole, true), asksAtLevelUp({ ...whole, fresh: true }, true)]).toEqual([false, false, false]);
     expect(spellSteps([L(), L({ feature: 'kept', change: 'none' })]).map((l) => l.feature)).toEqual(['book']);
   });
 });

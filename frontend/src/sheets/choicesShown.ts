@@ -142,13 +142,15 @@ const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is str
 
 /** The learnings a save wrote (9d4b1), those well formed enough to draw. */
 const learnsOn = (v: unknown): import('./learning').LearnWorked[] => (Array.isArray(v) ? v : []).filter(isObject).flatMap((l) => {
-  const count = whole(l.count, 1);
+  // THE WHOLE LIST (9d4b3) may be none yet, before its first level.
+  const count = whole(l.count, l.all === true ? 0 : 1);
   if (typeof l.feature !== 'string' || count === null) return [];
   return [{
     feature: l.feature, count, learned: ids(l.learned), left: whole(l.left, 0) ?? 0, classes: ids(l.classes), least: whole(l.least, 0) ?? 0,
     most: whole(l.most, 0), offers: ids(l.offers), past: ids(l.past),
     ...(l.change === 'none' || (Number.isInteger(l.change) && (l.change as number) >= 1) ? { change: l.change as 'none' | number } : {}),
     ...(typeof l.option === 'string' ? { option: l.option } : {}), ...(l.fresh === true ? { fresh: true as const } : {}),
+    ...(l.all === true ? { all: true as const } : {}), ...(l.always === true ? { always: true as const } : {}),
   }];
 });
 
