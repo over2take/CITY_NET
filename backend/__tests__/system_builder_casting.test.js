@@ -88,7 +88,7 @@ describe('what may be cast', () => {
 
   it('a cantrip: nothing spent, whatever pool is named', () => {
     const done = cast({ item: 'fire_bolt', feature: 'spellcasting', level: 1 });
-    expect(done).toEqual({ ok: true, data: WREN, name: 'Fire Bolt', words: 'a cantrip, nothing spent', above: 0, marks: [], save: null });
+    expect(done).toEqual({ ok: true, data: WREN, name: 'Fire Bolt', words: 'a cantrip, nothing spent', above: 0, marks: [], save: null, materials: [] });
   });
 
   it('any other names the pool that pays', () => {

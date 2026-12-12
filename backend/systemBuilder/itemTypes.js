@@ -11,6 +11,7 @@
 //       { id: 'weight', label: 'WEIGHT', kind: 'number', unit: 'LB' },
 //       { id: 'grade', label: 'GRADE', kind: 'pick', options: ['LIGHT', 'HEAVY'] },
 //       { id: 'classes', label: 'CLASSES', kind: 'classes' },          // 9d3a: several of the game's classes, by id
+//       { id: 'materials', label: 'MATERIALS', kind: 'items' },        // 9d6d: items each line needs, with counts
 //     ],
 //     cast: 'pools', prepared: 'prepared' }],                          // 9d3a: a type of spells (below)
 //     list: [{ id: 'pistol', label: 'Pistol', type: 'weapons', values: { damage: '2d6', range: '30 m', ammo: 6, weight: 2 } }],
@@ -58,11 +59,16 @@ const linesOf = (data) => {
  * What a column holds: a number, words, damage dice, any other dice, a count spent and refilled, one word of a few, classes;
  * (9d6a; approved mockup docs/mockups/spell-details.html) dice added for each level a spell is cast above its own
  * (PER LEVEL ABOVE, `per_level`, only on a type of spells), and a MARK, on or off on each item, its name a tag on the line.
+ * And (9d6d; approved mockup docs/mockups/material-components.html, 2026-12-12) ITEMS NEEDED (`items`): the game's items a
+ * line needs, each with how many and whether using it USES them (the user: not USED UP, which sounds like the last), `[{ item: 'sulfur', count: 1, used: true }]`. On any
+ * type; shown on the sheet as carried or not, and never stops anything.
  */
-const KINDS = ['number', 'text', 'damage', 'dice', 'count', 'pick', 'classes', 'per_level', 'mark'];
+const KINDS = ['number', 'text', 'damage', 'dice', 'count', 'pick', 'classes', 'per_level', 'mark', 'items'];
 /** The kinds as the builder names them, for a problem's words. */
-const KIND_WORDS = 'NUMBER, TEXT, DAMAGE, DICE, COUNT, PICK ONE, CLASSES, PER LEVEL ABOVE or MARK';
-const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, count: 1000, reload: 10, number: 1000000000, unit: 12 };
+const KIND_WORDS = 'NUMBER, TEXT, DAMAGE, DICE, COUNT, PICK ONE, CLASSES, PER LEVEL ABOVE, MARK or ITEMS NEEDED';
+const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, count: 1000, reload: 10, number: 1000000000, unit: 12, needs: 10, needed: 99 };
+/** The keys of one item an ITEMS NEEDED value needs (9d6d). */
+const NEED_KEYS = new Set(['item', 'count', 'used']);
 const TYPE_KEYS = new Set(['id', 'label', 'one', 'columns', 'sold_at', 'on_sheet', 'cast', 'prepared']);
 /** What a type of spells is cast from (9d3a): the casting pools. */
 const CASTS = ['pools'];
@@ -79,7 +85,7 @@ const COLUMN_KEYS = {
   // A DAMAGE column's MOST LINES ARE (8b2b): the damage type a new line of it starts as.
   number: new Set([...BASE, 'unit']), text: new Set(BASE), damage: new Set([...BASE, 'usual']), dice: new Set(BASE),
   count: new Set([...BASE, 'button', 'refill', 'reload']), pick: new Set([...BASE, 'options']), classes: new Set(BASE),
-  per_level: new Set(BASE), mark: new Set(BASE),
+  per_level: new Set(BASE), mark: new Set(BASE), items: new Set(BASE),
 };
 
 /**
@@ -98,14 +104,23 @@ const classesOf = (definition) => {
 /** What a system with no types of its own has. */
 const GEAR = { id: 'gear', label: 'GEAR', one: 'Gear', columns: [{ id: 'weight', label: 'WEIGHT', kind: 'number', unit: 'LB' }, { id: 'price', label: 'PRICE', kind: 'number' }] };
 
+/** The game's items (9d6d), what an ITEMS NEEDED column picks from: each by id and name, each id once. */
+const itemsKnown = (definition) => {
+  const seen = new Set();
+  return list(isPlainObject(definition) && isPlainObject(definition.items) ? definition.items.list : undefined)
+    .filter((i) => isPlainObject(i) && typeof i.id === 'string' && !seen.has(i.id) && seen.add(i.id))
+    .map((i) => ({ id: i.id, label: typeof i.label === 'string' && i.label.trim() ? i.label.trim() : i.id }));
+};
+
 /** The system's types, those well formed enough to read, each with its columns; GEAR where it makes none. */
 const typesOf = (definition) => {
-  // A CLASSES column read with the game's classes (9d3a), for its values to be checked and named.
+  // A CLASSES column read with the game's classes (9d3a), and ITEMS NEEDED with its items (9d6d), to be checked and named.
   const classes = classesOf(definition);
+  const items = itemsKnown(definition);
   const own = list(isPlainObject(definition && definition.items) ? definition.items.types : undefined)
     .filter((t) => isPlainObject(t) && typeof t.id === 'string')
     .map((t) => ({ ...t, columns: list(t.columns).filter((c) => isPlainObject(c) && typeof c.id === 'string' && KINDS.includes(c.kind))
-      .map((c) => (c.kind === 'classes' ? { ...c, classes } : c)) }));
+      .map((c) => (c.kind === 'classes' ? { ...c, classes } : c.kind === 'items' ? { ...c, items } : c)) }));
   return own.length ? own : [GEAR];
 };
 /** Whether the system makes types of its own. */
@@ -169,6 +184,23 @@ const valueProblem = (column, value, names) => {
       if (value.some((id) => !known.some((c) => c.id === id))) return some;
       return new Set(value).size === value.length ? null : 'A class is there twice';
     }
+    // ITEMS NEEDED (9d6d): some of the game's items, each once, with how many (1 to 99) and USED on or unsaid. The column
+    // read through typesOf knows the items.
+    case 'items': {
+      const known = list(column.items);
+      if (!Array.isArray(value) || !value.length) return 'Some of the game\'s items, each with how many';
+      if (value.length > LIMITS.needs) return `At most ${LIMITS.needs} items`;
+      const seen = new Set();
+      for (const n of value) {
+        if (!isPlainObject(n) || Object.keys(n).some((k) => !NEED_KEYS.has(k))) return 'Each an item, how many, and whether a use takes them';
+        if (!known.some((i) => i.id === n.item)) return typeof n.item === 'string' ? `No item is called ${n.item}` : 'An item of this game';
+        if (seen.has(n.item)) return `${known.find((i) => i.id === n.item).label} is there twice`;
+        seen.add(n.item);
+        if (!Number.isInteger(n.count) || n.count < 1 || n.count > LIMITS.needed) return `How many: 1 to ${LIMITS.needed}`;
+        if (n.used !== undefined && n.used !== true) return 'USED is on, or unsaid';
+      }
+      return null;
+    }
     default: return 'Not a kind of column';
   }
 };
@@ -220,7 +252,7 @@ const checkTypes = (definition, problems, { text, keys, labelMost, itemIds = new
       else cols.add(c.id);
       text(c.label, `${cw}, label`, labelMost, { required: true });
       if (!KINDS.includes(c.kind)) { problems.push({ where: `${cw}, kind`, message: KIND_WORDS }); return; }
-      keys(c, COLUMN_KEYS[c.kind], cw, `a ${c.kind === 'pick' ? 'PICK ONE' : c.kind === 'per_level' ? 'PER LEVEL ABOVE' : c.kind.toUpperCase()} column`);
+      keys(c, COLUMN_KEYS[c.kind], cw, `a ${c.kind === 'pick' ? 'PICK ONE' : c.kind === 'per_level' ? 'PER LEVEL ABOVE' : c.kind === 'items' ? 'ITEMS NEEDED' : c.kind.toUpperCase()} column`);
       // PER LEVEL ABOVE (9d6a) adds when a spell is cast from a higher slot: only a type of spells is.
       if (c.kind === 'per_level' && !CASTS.includes(t.cast)) problems.push({ where: `${cw}, kind`, message: 'PER LEVEL ABOVE is for a type of spells: one CAST FROM THE CASTING POOLS' });
       if (c.kind === 'classes' && !classesOf(definition).length) problems.push({ where: `${cw}, kind`, message: 'CLASSES picks from the game\'s classes: a list with levels on CHOICES' });
@@ -261,6 +293,8 @@ const checkItemType = (definition, item, where, problems, names) => {
     if (!column) { problems.push({ where: `${where}, values, ${id}`, message: `${type.one || type.label} has no column called ${id}` }); continue; }
     const problem = valueProblem(column, value, names);
     if (problem) problems.push({ where: `${where}, values, ${id}`, message: problem });
+    // An item needing itself (9d6d) is a loop the sheet can't show.
+    else if (column.kind === 'items' && value.some((n) => n.item === item.id)) problems.push({ where: `${where}, values, ${id}`, message: 'An item can\'t need itself' });
   }
 };
 
@@ -351,4 +385,4 @@ const lineColumns = (definition, line, items, names) => {
   return { type: type.id, ...(item ? { item: item.id } : {}), values, counts };
 };
 
-module.exports = { isSave, CASTS, classesOf, BANDS, DEFAULT_BAND, bandOf, PRICE_COLUMN, MOST_PRICE, isPrice, itemPrice, inShops, KINDS, LIMITS, GEAR, NAME, SHOP_TYPES, DEFAULT_SOLD_AT, soldAt, typeShelvesAt, boughtAt, linesOf, typesOf, ownTypes, typeNamed, defaultType, valueProblem, checkTypes, checkItemType, typesShown, itemValues, lineColumns };
+module.exports = { isSave, CASTS, classesOf, itemsKnown, BANDS, DEFAULT_BAND, bandOf, PRICE_COLUMN, MOST_PRICE, isPrice, itemPrice, inShops, KINDS, LIMITS, GEAR, NAME, SHOP_TYPES, DEFAULT_SOLD_AT, soldAt, typeShelvesAt, boughtAt, linesOf, typesOf, ownTypes, typeNamed, defaultType, valueProblem, checkTypes, checkItemType, typesShown, itemValues, lineColumns };

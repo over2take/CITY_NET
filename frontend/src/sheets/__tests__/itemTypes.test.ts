@@ -296,7 +296,8 @@ describe('a type of spells (9d3b1; approved mockup spells-at-the-table)', () => 
   });
 
   it('CLASSES is a kind, as the server\'s are', () => {
-    expect(KINDS.map((k) => k.id)).toEqual(server.KINDS);
+    // The server's, less ITEMS NEEDED (9d6d1), kept but offered from 9d6d2.
+    expect([...KINDS.map((k) => k.id), 'items']).toEqual(server.KINDS);
     const kept = itemTypes({ items: { types: [{ id: 't', label: 'T', columns: [{ id: 'c', label: 'C', kind: 'classes' }] }] } } as unknown as Definition);
     expect(kept[0].columns).toEqual([{ id: 'c', label: 'C', kind: 'classes' }]);
   });
@@ -386,5 +387,21 @@ describe('PER LEVEL ABOVE and MARK (9d6a1), kept though not yet offered', () => 
     const off = withItemValue(on, 'bolt', 'ritual', false);
     expect(listIn(off)[0]).not.toHaveProperty('values');
     expect(itemValues(off, listIn(off)[0])).toEqual({});
+  });
+});
+
+describe('ITEMS NEEDED (9d6d1), kept though not yet offered', () => {
+  const NEEDING = { format: 1, name: 'Needing', items: { types: [{ id: 'spells', label: 'SPELLS', cast: 'pools', columns: [
+    { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'materials', label: 'MATERIALS', kind: 'items' },
+  ] }] } } as unknown as Definition;
+
+  it('a type read and written back keeps its column', () => {
+    expect(itemTypes(NEEDING)[0].columns.map((c) => c.kind)).toEqual(['damage', 'items']);
+    const renamed = withType(NEEDING, 'spells', { label: 'MAGIC' });
+    expect(itemTypes(renamed)[0].columns.map((c) => c.id)).toEqual(['damage', 'materials']);
+  });
+
+  it('not on the builder\'s list of kinds until 9d6d2', () => {
+    expect(KINDS.map((k) => k.id)).not.toContain('items');
   });
 });

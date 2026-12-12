@@ -1452,7 +1452,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     });
 
     // Picking on a custom system's sheet (7a3a): who may do what is systemBuilder/picking.js's.
-    registerChoicesHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, getShopSystem, withMoney, sendBankUpdate });
+    registerChoicesHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, getShopSystem, withMoney, sendBankUpdate, connections, isGmSocket });
     // A condition's EACH TURN rolled by the player, or the GM for an NPC (8a9a2).
     registerTurnAskHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, emitUpdate });
 

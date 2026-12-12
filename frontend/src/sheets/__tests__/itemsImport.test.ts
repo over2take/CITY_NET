@@ -334,3 +334,42 @@ describe('PER LEVEL ABOVE and MARK in ITEMS files (9d6a1)', () => {
     expect(read.items).toEqual(MARKED.items);
   });
 });
+
+describe('ITEMS NEEDED in ITEMS files (9d6d1)', () => {
+  const NEEDING = { format: 1, name: 'Needing', items: {
+    types: [
+      { id: 'gear', label: 'GEAR', one: 'Gear', columns: [{ id: 'weight', label: 'WEIGHT', kind: 'number' }] },
+      { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [
+        { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'materials', label: 'MATERIALS', kind: 'items' },
+      ] },
+    ],
+    list: [
+      { id: 'sulfur', label: 'Sulfur Pinch', type: 'gear' },
+      { id: 'chalk', label: 'Chalk', type: 'gear', values: { weight: 1 } },
+      { id: 'fan', label: 'Ember Fan', type: 'spells', values: { level: 1, materials: [{ item: 'sulfur', count: 1, used: true }, { item: 'chalk', count: 2 }] } },
+      { id: 'spark', label: 'Spark', type: 'spells', values: { level: 0 } },
+    ],
+  } } as unknown as Definition;
+
+  it('the example says how it is written, writes the game\'s items, and reads back with nothing skipped', () => {
+    const file = exampleItemsFile(NEEDING);
+    expect(file).toContain('# ITEMS NEEDED, like MATERIALS, is this system\'s items by name, ; between, each with x and how many, and used where a use');
+    expect(file).toMatch(/Sample Spell, [^\n]*, Sulfur Pinch x1 used,/);
+    expect(file).toMatch(/Sample Spell 2, [^\n]*, "Sulfur Pinch x1; Chalk x2",/);
+    expect(readItemsFile(NEEDING, file).skipped).toEqual([]);
+  });
+
+  it('a list without one says nothing of it', () => {
+    const plain = { ...NEEDING, items: { ...(NEEDING.items as object), types: [{ id: 'spells', label: 'SPELLS', cast: 'pools', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }] }] } } as unknown as Definition;
+    expect(exampleItemsFile(plain)).not.toContain('ITEMS NEEDED');
+  });
+
+  it('DOWNLOAD THIS LIST: by name with how many and used, none as nothing, back unchanged', () => {
+    const file = itemsListFile(NEEDING);
+    expect(file).toContain('Ember Fan, 1, "Sulfur Pinch x1 used; Chalk x2",');
+    expect(file).toContain('Spark, 0, ,');
+    const read = readItemsFile(NEEDING, file);
+    expect(read).toMatchObject({ changes: 0, skipped: [] });
+    expect(read.items).toEqual(NEEDING.items);
+  });
+});
