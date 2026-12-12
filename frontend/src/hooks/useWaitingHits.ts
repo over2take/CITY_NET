@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { WaitingView } from '../sheets/waitingHits';
 
 /** What APPLY, DISMISS and APPLY ALL send (sockets waitingHitAct). */
-export type WaitingAct = { act: 'apply' | 'dismiss'; hitId: number } | { act: 'apply_all' };
+export type WaitingAct = { act: 'apply' | 'half' | 'dismiss'; hitId: number } | { act: 'apply_all' };
 /** The server's answer: how many it did, or why not. */
 export type WaitingActAnswer = { ok: true; done: number } | { ok: false; error: string; done?: number };
 

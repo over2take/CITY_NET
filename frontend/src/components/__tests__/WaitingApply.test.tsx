@@ -93,3 +93,26 @@ describe('APPLY and DISMISS in the dice tray', () => {
     expect(t.emit.mock.calls.some((c) => c[0] === 'waitingOnLines')).toBe(false);
   });
 });
+
+describe('a SAVE\'s ALL, HALF and NONE in the tray (9d6c3b; approved mockup save-spell-target)', () => {
+  const SAVE_LINE = 'Kes rolled Ember Fan DAMAGE 13 FIRE [13] = 13 FIRE DMG → 6 FIRE DMG on a save\nSAVE: MIGHT · DC 8\n→ JACK · WOULD TAKE 6 OF 13 · WAITING ON ITS HEALTH';
+
+  it('ALL and HALF with what each would take, and NONE; each does its act, the line saying it after', async () => {
+    mayApply = [{ rollId: 31, hitId: 7, locationId: 9, save: 'MIGHT · DC 8 · HALF', taken: 6, halfTaken: 3 } as never, { rollId: 32, hitId: 8, locationId: 9, save: 'MIGHT · DC 8 · HALF', taken: 6, halfTaken: 3 } as never,
+      { rollId: 33, hitId: 10, locationId: 9, save: 'MIGHT · DC 8 · HALF', taken: null, halfTaken: null } as never];
+    const t = tray([line(SAVE_LINE, 31), line(SAVE_LINE, 32), line(SAVE_LINE, 33)]);
+    await waitFor(() => expect(screen.getAllByRole('group', { name: 'How the hit lands' })).toHaveLength(3));
+    const [first, second, third] = screen.getAllByRole('group', { name: 'How the hit lands' });
+    expect(within(first).getAllByRole('button').map((b) => b.textContent)).toEqual(['ALL · 6', 'HALF · 3', 'NONE']);
+    // Its numbers kept from this viewer: the words alone.
+    expect(within(third).getAllByRole('button').map((b) => b.textContent)).toEqual(['ALL', 'HALF', 'NONE']);
+    expect(screen.queryByRole('group', { name: 'The waiting hit' })).toBeNull();
+    fireEvent.click(within(first).getByRole('button', { name: 'HALF · 3' }));
+    expect(t.emit).toHaveBeenCalledWith('waitingHitAct', { act: 'half', locationId: 9, hitId: 7 }, expect.any(Function));
+    fireEvent.click(within(second).getByRole('button', { name: 'NONE' }));
+    expect(t.emit).toHaveBeenCalledWith('waitingHitAct', { act: 'dismiss', locationId: 9, hitId: 8 }, expect.any(Function));
+    fireEvent.click(within(third).getByRole('button', { name: 'ALL' }));
+    expect(t.emit).toHaveBeenCalledWith('waitingHitAct', { act: 'apply', locationId: 9, hitId: 10 }, expect.any(Function));
+    expect(screen.getAllByTestId('waiting-done').map((d) => d.textContent)).toEqual(['SAVED: HALF · APPLIED', 'SAVED: NONE', 'ALL · APPLIED']);
+  });
+});

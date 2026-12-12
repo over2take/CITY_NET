@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, act, within, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, act, within, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { WaitingHits } from '../WaitingHits';
 import { useWaitingHits } from '../../hooks/useWaitingHits';
@@ -193,5 +193,26 @@ describe('the one who made them, watching HEALTH', () => {
     render(<HealthReviewPanel location={ghoul} socket={socket} gameSystem="sys_0123456789abcdef" />);
     expect((await screen.findByRole('status', { name: 'Hits waiting' })).textContent).toBe('1 HIT WAITING · THE GM APPLIES IT');
     expect(screen.queryByRole('button', { name: /APPLY/ })).toBeNull();
+  });
+});
+
+describe('a SAVE\'s row on HEALTH (9d6c3b; approved mockup save-spell-target)', () => {
+  it('ALL and HALF with their numbers, and NONE, in place of APPLY and DISMISS; its SAVE said; others as they were', async () => {
+    const act = vi.fn(async () => ({ ok: true, done: 1 }) as never);
+    render(<WaitingHits view={{ ok: true, may: true, hits: [hit(1), hit(2, { what: 'Ember Fan', save: 'MIGHT · DC 8 · HALF', taken: 6, halfTaken: 3 })] }} act={act} gm="GM" />);
+    const fan = within(screen.getByRole('group', { name: 'Ember Fan from KES' }));
+    expect(fan.getAllByRole('button').map((b) => b.textContent)).toEqual(['ALL · 6', 'HALF · 3', 'NONE']);
+    expect(fan.getByText(/SAVE: MIGHT · DC 8 · HALF/)).toBeTruthy();
+    fireEvent.click(fan.getByRole('button', { name: 'HALF · 3: Ember Fan from KES' }));
+    expect(act).toHaveBeenLastCalledWith({ act: 'half', hitId: 2 });
+    // Held while the server answers, then free again.
+    await waitFor(() => expect((fan.getByRole('button', { name: 'None: Ember Fan from KES' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(fan.getByRole('button', { name: 'None: Ember Fan from KES' }));
+    expect(act).toHaveBeenLastCalledWith({ act: 'dismiss', hitId: 2 });
+    await waitFor(() => expect((fan.getByRole('button', { name: 'ALL · 6: Ember Fan from KES' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(fan.getByRole('button', { name: 'ALL · 6: Ember Fan from KES' }));
+    expect(act).toHaveBeenLastCalledWith({ act: 'apply', hitId: 2 });
+    const plain = within(screen.getByRole('group', { name: 'Hit 1 from KES' }));
+    expect(plain.getAllByRole('button').map((b) => b.textContent)).toEqual(['APPLY 7', 'DISMISS']);
   });
 });

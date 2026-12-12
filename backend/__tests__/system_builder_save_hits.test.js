@@ -16,7 +16,7 @@ process.env.JWT_SECRET = 'test-secret';
 process.env.DICE_ANIM_MS = '0';
 const require_ = createRequire(import.meta.url);
 const runtime = require_('../systemBuilder/runtime');
-const { shownTo, appliedWords, dismissedWords, keepHit } = require_('../tokens/waitingHits');
+const { shownTo, appliedWords, dismissedWords, keepHit, waitingOnLines } = require_('../tokens/waitingHits');
 const { hitOnTarget } = require_('../tokens/hitOnTarget');
 const socketsFactory = (await import('../sockets/index.js')).default;
 
@@ -24,7 +24,6 @@ const ID = 'sys_savehitssavehits1';
 const GM = jwt.sign({ id: 1, username: 'gm', role: 'admin', isTemporary: false }, 'test-secret');
 const SYSTEM = {
   format: 1, name: 'Save Hits', core: { health: { model: 'pool' } },
-  damage_types: { fire: { name: 'Fire' } },
   items: {
     types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [
       { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'save', label: 'SAVE', kind: 'text' },
@@ -103,6 +102,12 @@ describe('a save spell cast at the target of an attack', () => {
     // The line: what a save leaves, the SAVE's words, then where it went on a line of its own.
     await until(async () => (await t.lines()).length >= 1, { label: 'the line kept' });
     expect((await t.lines())[0]).toMatch(/= 13 FIRE DMG → 6 FIRE DMG on a save\nSAVE: MIGHT · DC 8\n→ JACK · .*WOULD TAKE 6 OF 13/);
+
+    // The tray told it a SAVE's, with what ALL and HALF would take (9d6c3b).
+    await until(async () => Number.isInteger((await t.waiting())[0].roll_id), { label: 'tied to its line' });
+    const rollId = (await t.waiting())[0].roll_id;
+    const told = await new Promise((resolve) => t.gm.handlers.waitingOnLines({ rollIds: [rollId] }, resolve));
+    expect(told).toEqual({ ok: true, lines: [{ rollId, hitId: hit.id, locationId: t.jack, save: 'MIGHT · DC 8 · HALF', taken: 6, halfTaken: 3 }] });
 
     // Jack saved: HALF.
     expect(await t.act({ act: 'half', hitId: hit.id })).toEqual({ ok: true, done: 1 });
@@ -201,5 +206,21 @@ describe('a kept SAVE, as shown and said', () => {
     expect(appliedWords(hit, 'gm')).toEqual({ words: 'APPLIED BY GM · JACK TAKES 6 OF 13 (from KES · Ember Fan)' });
     expect(dismissedWords(hit, 'gm')).toEqual({ words: 'SAVED: NONE BY GM · Ember Fan on JACK' });
     expect(dismissedWords({ ...hit, save: null }, 'mira')).toEqual({ words: 'DISMISSED BY MIRA · Ember Fan on JACK' });
+  });
+});
+
+describe('the tray told a SAVE\'s amounts (9d6c3b)', () => {
+  it('to the GM always; to a player applying their own character\'s, only where its numbers aren\'t kept from them', async () => {
+    const t = await setUp();
+    const own = (await get(t.db, 'SELECT id FROM locations WHERE owner = ?', ['kes'])).id;
+    const keep = (rollId, hidden) => new Promise((resolve) => keepHit(t.db, { location_id: own, system: ID, target_name: 'Kes', taken: 6, rolled: 13, half_taken: 3, save: 'DEX · HALF',
+      from_name: 'Jack', what: 'Spit', words: 'x', totals_hidden: hidden, roll_id: rollId }, resolve));
+    await keep(71, 1);
+    await keep(72, 0);
+    const ask = (caller) => new Promise((resolve) => waitingOnLines(t.db, [71, 72], ID, caller, resolve));
+    const gm = await ask({ editor: true });
+    expect(gm.map((l) => [l.rollId, l.taken, l.halfTaken])).toEqual([[71, 6, 3], [72, 6, 3]]);
+    const kes = await ask({ player: 'kes' });
+    expect(kes.map((l) => [l.rollId, l.save, l.taken, l.halfTaken])).toEqual([[71, 'DEX · HALF', null, null], [72, 'DEX · HALF', 6, 3]]);
   });
 });

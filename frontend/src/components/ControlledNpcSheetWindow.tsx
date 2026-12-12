@@ -66,10 +66,10 @@ export function ControlledNpcSheetWindow({ token, locationId, name, socket, pos,
   const roll = useCallback((fieldId: string, luck?: number, luckNegate?: boolean, pick?: RollPick) => {
     socket?.emit('requestSheetRoll', { fieldId, location_id: locationId, ...(luck ? { luck } : {}), ...(luckNegate ? { luckNegate } : {}), ...(pick ? { rollId: pick.rollId, changes: pick.changes } : {}) });
   }, [socket, locationId]);
-  const rollGear = useCallback((line: number, column: string, above?: number) => new Promise<GearRollAnswer | null>((resolve) => {
+  const rollGear = useCallback((line: number, column: string, above?: number, aim?: boolean) => new Promise<GearRollAnswer | null>((resolve) => {
     if (!socket) { resolve(null); return; }
     const timer = setTimeout(() => resolve(null), 5000);
-    socket.emit('requestSheetRoll', { gear: { line, column, ...(above ? { above } : {}) }, location_id: locationId }, (answer: GearRollAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
+    socket.emit('requestSheetRoll', { gear: { line, column, ...(above ? { above } : {}), ...(aim ? { aim } : {}) }, location_id: locationId }, (answer: GearRollAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
   }), [socket, locationId]);
   const rollAbility = useCallback((formula: string, label: string) => {
     socket?.emit('rollAbility', { formula, label, location_id: locationId });

@@ -91,18 +91,23 @@ const MOST_LINES = 100;
 
 /**
  * The tray's lines (8w1; approved mockup waiting-hits-quicker, answer 1 A) whose hit still waits in `system` and `caller` may
- * apply: [{ rollId, hitId, locationId }]. `rollIds` from the asker, checked; anything else is left out.
+ * apply: [{ rollId, hitId, locationId }]. `rollIds` from the asker, checked; anything else is left out. A hit with a SAVE
+ * (9d6c3b) adds its words and, where its numbers are shown, what ALL and HALF would take: { save, taken, halfTaken }.
  */
 const waitingOnLines = (db, rollIds, system, caller, cb) => {
   const ids = [...new Set((Array.isArray(rollIds) ? rollIds : []).filter((n) => Number.isInteger(n) && n > 0))].slice(0, MOST_LINES);
   // None: nothing asked (an empty IN () is no SQL).
   if (!ids.length) return cb([]);
   db.all(
-    `SELECT w.id AS hit_id, w.roll_id, w.location_id, l.id, l.shape, l.owner, l.controllers FROM waiting_hits w JOIN locations l ON l.id = w.location_id
+    `SELECT w.id AS hit_id, w.roll_id, w.location_id, w.save, w.taken, w.half_taken, w.totals_hidden, l.id, l.shape, l.owner, l.controllers FROM waiting_hits w JOIN locations l ON l.id = w.location_id
      WHERE w.system = ? AND w.roll_id IN (${ids.map(() => '?').join(', ')}) ORDER BY w.id`,
     [system, ...ids],
     // A line has one hit under it at most (a map attack's damage, or one SEND TO target's line).
-    (err, rows) => cb((err ? [] : rows || []).filter((r) => mayApply(r, caller)).map((r) => ({ rollId: r.roll_id, hitId: r.hit_id, locationId: r.location_id }))),
+    (err, rows) => cb((err ? [] : rows || []).filter((r) => mayApply(r, caller)).map((r) => {
+      const shown = !!caller.editor || !r.totals_hidden;
+      return { rollId: r.roll_id, hitId: r.hit_id, locationId: r.location_id,
+        ...(typeof r.save === 'string' ? { save: r.save, taken: shown ? r.taken : null, halfTaken: shown && Number.isInteger(r.half_taken) ? r.half_taken : null } : {}) };
+    })),
   );
 };
 

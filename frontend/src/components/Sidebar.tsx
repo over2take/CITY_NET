@@ -957,7 +957,7 @@ export function DiceMenu({ userName, token, writeToken, locations = [], socketRe
               roll from the gear tab"): a weapon's HIT answers the attack as the d20 here does. */}
           {!hasSheetCombat(gameSystem) && isCustomSystem(gameSystem) && (
             <div data-testid="attack-hit-hint" style={{ color: 'var(--green)', opacity: 0.8, fontSize: '0.65rem', letterSpacing: '0.5px', margin: '6px 0' }}>
-              ROLL A d20 BELOW, OR A WEAPON'S HIT ON {attackingAs !== null ? 'ITS' : 'YOUR'} CHARACTER SHEET'S GEAR
+              ROLL A d20 BELOW, A WEAPON'S HIT ON {attackingAs !== null ? 'ITS' : 'YOUR'} SHEET'S GEAR, OR CAST A SPELL
             </div>
           )}
           {hasSheetCombat(gameSystem) && (

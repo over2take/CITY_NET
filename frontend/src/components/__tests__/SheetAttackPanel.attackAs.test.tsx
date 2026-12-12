@@ -158,9 +158,9 @@ describe('ATTACK AS, a game made in the builder', () => {
 
   it("says the to-hit may be a weapon's HIT from GEAR: YOUR sheet's, or ITS as an NPC (the user, 2026-12-01)", async () => {
     gmBox();
-    expect(screen.getByTestId('attack-hit-hint').textContent).toBe("ROLL A d20 BELOW, OR A WEAPON'S HIT ON YOUR CHARACTER SHEET'S GEAR");
+    expect(screen.getByTestId('attack-hit-hint').textContent).toBe("ROLL A d20 BELOW, A WEAPON'S HIT ON YOUR SHEET'S GEAR, OR CAST A SPELL");
     await userEvent.selectOptions(picker(), '12');
-    expect(screen.getByTestId('attack-hit-hint').textContent).toBe("ROLL A d20 BELOW, OR A WEAPON'S HIT ON ITS CHARACTER SHEET'S GEAR");
+    expect(screen.getByTestId('attack-hit-hint').textContent).toBe("ROLL A d20 BELOW, A WEAPON'S HIT ON ITS SHEET'S GEAR, OR CAST A SPELL");
     cleanup();
     // A built-in game resolves from its weapon rows: nothing said.
     gmBox({ gameSystem: 'generic' });

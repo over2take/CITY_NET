@@ -80,7 +80,7 @@ interface Props {
   /** Why the server last refused one of those. */
   refused?: string | null;
   /** A line of gear's DAMAGE or DICE rolled (8a3b). */
-  onGearRoll?: (line: number, column: string, above?: number) => Promise<import('../sheets/casting').GearRollAnswer | null> | void;
+  onGearRoll?: (line: number, column: string, above?: number, aim?: boolean) => Promise<import('../sheets/casting').GearRollAnswer | null> | void;
   /** A line's DAMAGE or DICE read as typed (8a3c2). */
   onReadGearDice?: (text: string) => Promise<import('../sheets/gearDice').GearDiceRead | null>;
   /** Every line's DAMAGE and DICE read at once, for their worked-out numbers (8e1). */
@@ -145,8 +145,9 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
         if (rolled && rolled.ok && rolled.hit === false) return;
       }
       const column = castDamageColumn(itemsShown, items[i]);
-      // Cast higher (9d6c1): the DAMAGE adds its AT HIGHER LEVELS for each level above, as the server answered.
-      if (column) void onGearRoll(i, column, answer.above);
+      // Cast higher (9d6c1): the DAMAGE adds its AT HIGHER LEVELS for each level above, as the server answered. With no HIT
+      // (9d6c3b; mockup save-spell-target), aimed: a waiting attack takes it to its target, as a HIT would.
+      if (column) void onGearRoll(i, column, answer.above, hit ? undefined : true);
     } : undefined;
     return (
       <GearItemLine item={it} row={row} uses={itemUses(it, uses)} canUse={!readOnly && !!onChoices} onItem={onItem} onChoices={onChoices}
