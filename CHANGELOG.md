@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A spell could be ×2 in the book**, by HOW MANY or a gift stacked onto it. A spell is now always one line: its card has no HOW MANY, a sheet saved with one ×2 goes back to one, and GIVE ITEM says "already in their book" rather than giving a spell again.
 - **The ! over a token on the map took no click on a dev server:** React's StrictMode there mounts the map's labels twice, which wiped the !'s place above the map until the camera moved, so a click went to the map instead. It now sits above the map from the start. Built installs weren't affected.
 - The sheet's sections (CHARACTER, STATS and the rest) remember being closed: they no longer reopen when the tab or the sheet is opened again. So do CHOICES' lists (CLASSES, FEATS) folded away. Kept in this browser, for each game.
 - A feature's tags on the sheet (PICK MAGE SPELL, ROLL …, + DEFENSE) are plain words now, not boxes that looked like buttons that couldn't be pressed.

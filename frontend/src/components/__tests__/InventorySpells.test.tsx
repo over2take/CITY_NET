@@ -237,3 +237,17 @@ describe('a spell\'s details on GEAR (9d6c1; approved mockup spell-details)', ()
     await waitFor(() => expect(onGearRoll).toHaveBeenCalledWith(1, 'damage', 2));
   });
 });
+
+describe('a spell is one line, never more (2026-12-12)', () => {
+  it('Arc Bolt saved as 2 shows no ×2, and its card has no HOW MANY; another type\'s line still does', () => {
+    const both: ItemsShown = { ...ITEMS, types: [{ ...ITEMS.types![0], cast: 'pools' } as never, { id: 'gear', label: 'GEAR', one: 'Gear', columns: [] } as never] };
+    const data = { inventory: JSON.stringify([line('Spark'), { ...line('Arc Bolt'), qty: 2 }, { ...line('Rope'), type: 'gear', qty: 3 }]), _worked: WORKED };
+    render(<InventorySection section={SECTION} data={data as never} onFieldChange={() => {}} itemsShown={both} onItem={vi.fn()} rests={[{ id: 'long', name: 'Long rest' }]} />);
+    expect(screen.queryByText('×2')).toBeNull();
+    expect(screen.getByText('×3')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Arc Bolt, item 2' }));
+    expect(screen.queryByLabelText('Item 2 quantity')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Rope, item 3' }));
+    expect(screen.getByLabelText('Item 3 quantity')).toBeTruthy();
+  });
+});

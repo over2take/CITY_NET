@@ -23,7 +23,7 @@ const { INVENTORY_FIELD, readInventory } = require('../shops/placement');
 const customSystems = require('../systemBuilder/runtime');
 const { kitToGive, kitWords } = require('../systemBuilder/creation');
 const { kitPatch } = require('./kitGiving');
-const { itemsGivable } = require('../systemBuilder/items');
+const { itemsGivable, itemsOf, spellOf, gearNames } = require('../systemBuilder/items');
 
 const LIMITS = { qty: 99, note: 200, players: 100, npcs: 100 };
 /** The catalogue GIVE.EXE lists a system's kits under: no shelf is called this. */
@@ -88,7 +88,10 @@ const giftOf = (system, catalogue, id, qty) => {
     return {
       item: { catalogue, id: thing.id, name: thing.name, price: 0 },
       holds: thing.holds,
-      place: (data) => ({ ok: true, patch: kitPatch(system, [{ name: thing.name, qty }], data) }),
+      // A spell already in the book isn't given again (2026-12-12): a spell is one line, never ×2.
+      place: (data) => (bookHas(system, thing.id, data)
+        ? { ok: false, reason: `${thing.name}: already in their book` }
+        : { ok: true, patch: kitPatch(system, [{ name: thing.name, qty }], data) }),
       lands: landing,
     };
   }
@@ -99,6 +102,14 @@ const giftOf = (system, catalogue, id, qty) => {
     place: (data) => placeGift(system, catalogue, id, data, qty),
     lands: landing,
   };
+};
+
+/** Whether the system's item `id` is a spell this sheet's gear has a line of already. */
+const bookHas = (system, id, data) => {
+  const definition = customSystems.definitionOf(system) ?? {};
+  const item = itemsOf(definition).find((i) => i.id === id);
+  if (!item || !spellOf(definition, item) || typeof item.label !== 'string') return false;
+  return gearNames(data).has(item.label.trim().toLowerCase());
 };
 
 /** Place it on one sheet, at write time: the placement, and the sheet it was placed on. */

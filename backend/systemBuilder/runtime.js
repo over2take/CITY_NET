@@ -18,7 +18,7 @@ const { derivedOf, carryingOf, encumbranceOf, namesCondition, BAND_KEY } = requi
 const { parse: parseFormula } = require('./expression');
 const { rankedOf, withRankFields } = require('./ranks');
 const { overlayOf, choicesOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, WORKED_KEY, CONDITIONS_KEY } = require('./choices');
-const { withWholeLists } = require('./learning');
+const { withWholeLists, oneOfEachSpell } = require('./learning');
 const { poolsOf, recoveryShown, restingShown } = require('./recovery');
 const { creationShown } = require('./creation');
 const { levelsShown } = require('./levels');
@@ -86,8 +86,9 @@ const metaOf = (definition) => {
     // and what the sheet shows of them (7a3a, choices.js workedOf), written beside the values.
     recompute: compiled.ok ? (data) => {
       try {
-        // THE WHOLE LIST (9d4b3): a line in the book for every spell a class knows, before anything reads the gear.
-        const booked = withWholeLists(definition, data);
+        // THE WHOLE LIST (9d4b3): a line in the book for every spell a class knows, before anything reads the gear; and each
+        // spell one line of one (2026-12-12).
+        const booked = oneOfEachSpell(definition, withWholeLists(definition, data));
         if (booked !== data) data.inventory = booked.inventory;
         const overlay = overlayOf(definition, data);
         const changed = compiled.system.apply(data, overlay);

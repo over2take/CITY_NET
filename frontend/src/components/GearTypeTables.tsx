@@ -364,7 +364,9 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
       : <button type="button" aria-label={`${name}, item ${i + 1}`} aria-expanded={editing} title={editing ? 'Close its card' : 'Open its card: every column, to change'}
           onClick={() => openAt(null)}
           style={{ background: 'none', border: 0, padding: 0, color: 'var(--green)', fontFamily: 'inherit', fontSize: '0.75rem', textAlign: 'left', cursor: 'pointer', overflowWrap: 'anywhere', textDecoration: editing ? 'underline' : 'none', opacity: line.name.trim() ? 1 : 0.6 }}>{name}</button>;
-    const qtyView = line.qty > 1 && <span title="How many">×{line.qty}</span>;
+    // A spell is in the book or not (2026-12-12): never ×2, and no HOW MANY on its card.
+    const spell = type.cast === 'pools';
+    const qtyView = line.qty > 1 && !spell && <span title="How many">×{line.qty}</span>;
     // Its MARKs that are on (9d6c1; approved mockup spell-details): RITUAL, CONCENTRATION, beside its name.
     const marksView = lc.marks.map((m) => (
       <span key={m} role="note" aria-label={`${name} is ${m}`} style={{ ...smallButton, border: '1px solid var(--warning)', color: 'var(--warning)', padding: '0 4px' }}>{m}</span>
@@ -513,9 +515,11 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
               <span style={{ ...small, textAlign: 'right' }}>NAME</span>
               <input aria-label={`Item ${i + 1} name`} value={line.name} readOnly={locked(i)} title={lockedTitle} autoFocus={focusAt === 'name'}
                 onChange={(e) => patch(i, { ...line, name: e.target.value })} style={input} />
+              {!spell && <>
               <span style={{ ...small, textAlign: 'right' }}>HOW MANY</span>
               <input aria-label={`Item ${i + 1} quantity`} type="number" min="1" value={line.qty}
                 onChange={(e) => patch(i, { ...line, qty: Math.max(1, Number(e.target.value) || 1) })} style={{ ...input, width: '90px' }} />
+              </>}
               {/* PLAYERS CHANGE GEAR off (G6b): said once, above the columns. */}
               {columnsLocked && lc.cells.length > 0 && (
                 <>
