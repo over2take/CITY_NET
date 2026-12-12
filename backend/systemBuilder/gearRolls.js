@@ -68,6 +68,7 @@ const rollTyped = (definition, data, text, names, rng, { who, forName, line, typ
   return {
     ok: true, line: name, label, kind: col.kind, text: String(text).trim(), value: rolled.value, dice: rolled.dice, add: rolled.value - sum, history,
     parts: rolled.parts.map((p) => ({ value: p.value, label: p.label, type: p.type })),
+    ...(typeof save === 'string' && save.trim() ? { save: save.trim() } : {}),
   };
 };
 
@@ -104,7 +105,9 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const label = (col.label || col.id).toUpperCase();
   const shown = rolled.dice.map((d) => (d.rolls.length > 1 ? `(${d.rolls.join(', ')})` : String(d.rolls[0] ?? 0))).join(' + ');
   const history = `${who} rolled ${name} ${label}${forName ? ` for ${forName}` : ''} ${String(text).trim()} [${shown || '0'}${add ? ` ${add > 0 ? '+' : '-'} ${Math.abs(add)}` : ''} = ${rolled.value}]${save ? saveTail(save, rolled.value, null) : ''}`;
-  return { ok: true, line: name, label, kind: col.kind, text: String(text).trim(), value: rolled.value, dice: rolled.dice, add, history };
+  return { ok: true, line: name, label, kind: col.kind, text: String(text).trim(), value: rolled.value, dice: rolled.dice, add, history,
+    // Its SAVE's words (9d6c3a), for a hit on a target to wait for the GM's ALL / HALF / NONE.
+    ...(typeof save === 'string' && save.trim() ? { save: save.trim() } : {}) };
 };
 
 /**

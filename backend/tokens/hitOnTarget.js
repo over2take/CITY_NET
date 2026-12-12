@@ -94,8 +94,10 @@ const takeOff = (db, { system, health, target: { row, player, sheet }, amount, k
  * GM's, `players` the players' only where they are told less, `owner` a player whose token changed, `waiting` a hit kept
  * under CONFIRM (8b6b1). Nothing (null) where the target is gone. SEND TO (8b7a): `half` a target that saved, each part
  * halved before its resistances; `dry` only what it would take ({ targetName, taken, rolled, words }), kept and taken nowhere.
+ * `save` (9d6c3a; approved mockup save-spell-target, answer 1 A): a SAVE's words, the hit kept for the GM's ALL / HALF / NONE even
+ * where damage is applied at once, as only the table knows whether the target saved; with what HALF would take.
  */
-const hitOnTarget = (db, { system, definition, health, targetId, made, from = {}, half = false, dry = false }, cb) => {
+const hitOnTarget = (db, { system, definition, health, targetId, made, from = {}, half = false, dry = false, save = null }, cb) => {
   targetOf(db, targetId, system, (target) => {
     if (!target) return cb(null);
     const { row, player, sheet } = target;
@@ -105,6 +107,9 @@ const hitOnTarget = (db, { system, definition, health, targetId, made, from = {}
       const conditionIds = parseTokenConditions(row.conditions).map((c) => c.id);
       const worked = resistancesOf(definition, data, conditionIds);
       const rules = damageRulesOf(definition, settings);
+      const saving = typeof save === 'string' && save.trim() !== '';
+      // Applied at once elsewhere, a SAVE's waits; a game that applies nothing still applies nothing.
+      const apply = saving && rules.apply === 'auto' ? 'confirm' : rules.apply;
       const rolledParts = Array.isArray(made.parts) && made.parts.length ? made.parts : [{ value: made.value }];
       // SEND TO's HALF (8b7a, answer 2 A): each part halved before its resistances, said against the roll's whole total.
       const parts = half ? halved(rolledParts) : rolledParts;
@@ -131,19 +136,22 @@ const hitOnTarget = (db, { system, definition, health, targetId, made, from = {}
       // SEND TO's picker (8b7a): what it would take, kept and taken nowhere, in the GM's words (no note of the players').
       if (dry) return cb({ targetName: name, applied: false, taken: taken.taken, rolled: of, words: takenWords(name, taken, { verb: 'WOULD TAKE', lead, of }) });
       // CONFIRM (8b6b1; answer 1 A): kept on the target, worked out now, until someone APPLYs or DISMISSes it.
-      if (rules.apply === 'confirm') {
+      if (apply === 'confirm') {
         const said = say('WOULD TAKE', [WAITING]);
+        // A SAVE's: what a made save leaves, each part halved before its resistances, as SEND TO's HALF.
+        const halfTaken = saving ? damageTaken(halved(rolledParts), worked, { worksOut: worksOutOf(definition), workOut: rules.workOut }).taken : null;
         return keepHit(db, {
           location_id: row.id, system, target_name: name, taken: taken.taken, rolled: of,
           from_name: String(from.name || 'SOMEONE'), what: String(from.what || 'DAMAGE'),
           words: rowWords(name, said.words), players: said.players ? rowWords(name, said.players) : null,
           totals_hidden: seen.total ? 0 : 1, by_user: from.user || null,
+          ...(saving ? { save: save.trim(), half_taken: halfTaken } : {}),
         }, (e, hitId) => cb(e
           ? { targetName: name, applied: false, ...say('WOULD TAKE', [NOT_APPLIED.confirm]) }
           // Its id, for the tray's line to name it (8w1).
           : { targetName: name, applied: false, waiting: true, hitId, ...said }));
       }
-      if (rules.apply !== 'auto') return cb({ targetName: name, applied: false, ...say('WOULD TAKE', [NOT_APPLIED[rules.apply]]) });
+      if (apply !== 'auto') return cb({ targetName: name, applied: false, ...say('WOULD TAKE', [NOT_APPLIED[apply]]) });
       takeOff(db, { system, health, target, amount: taken.taken }, (done) => cb(done.ok
         ? { targetName: name, applied: true, ...say('TAKES'), ...(done.owner ? { owner: done.owner } : {}) }
         : { targetName: name, applied: false, ...say('WOULD TAKE', [done.error === 'Could not be saved' ? 'NOT APPLIED: COULD NOT BE SAVED' : `NOT APPLIED: ${String(done.error).toUpperCase()}`]) }));

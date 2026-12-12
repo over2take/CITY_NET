@@ -1818,6 +1818,14 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             // A waiting attack's to-hit from the sheet (the user, 2026-12-01): a line's HIT, one d20 and what is added, rolled for
             // the character attacking (their own sheet, or the NPC's they attack AS).
             const waitingAttack = pendingAttacks.get(socket.id);
+            // A spell cast with no HIT (9d6c3a; approved mockup save-spell-target): its DAMAGE, sent aimed, uses the attack as a HIT
+            // would, with nothing rolled to hit, so it reaches the target; the attack ends there, the animation drawn.
+            const castAt = gear.aim === true && made.kind === 'damage' && waitingAttack && characterKey(waitingAttack.as) === characterKey(tokenId) ? waitingAttack : null;
+            if (castAt) {
+              pendingAttacks.delete(socket.id);
+              hitsWaiting.set(socket.id, characterKey(castAt.as), { targetId: castAt.targetId, until: Date.now() + HIT_WAITS_MS });
+              announceAttack(castAt, true, made.value);
+            }
             const aimed = waitingAttack && isToHit(made) && characterKey(waitingAttack.as) === characterKey(tokenId) ? waitingAttack : null;
             if (aimed) pendingAttacks.delete(socket.id);
             const settled = aimed ? settleAttack(aimed, made.value) : null;
@@ -1829,9 +1837,11 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             const from = { name: forName || own || identity.displayName(info.userName), what: made.line, user: info.userName };
             const send = (hit) => {
               // A HIT's damage (8b5c): what it did, said after the roll; the players' words where they differ.
-              const history = settled ? `${made.history}${settled.gmTail}` : hit ? `${made.history} → ${hit.words}` : made.history;
+              // After a SAVE's own line (9d6c3a), where it went goes on a line of its own.
+              const to = made.history.includes('\n') ? '\n→ ' : ' → ';
+              const history = settled ? `${made.history}${settled.gmTail}` : hit ? `${made.history}${to}${hit.words}` : made.history;
               const players = settled ? { historyText: `${made.history}${settled.playersTail}`, board: settled.board }
-                : hit && hit.players ? { historyText: `${made.history} → ${hit.players}` } : null;
+                : hit && hit.players ? { historyText: `${made.history}${to}${hit.players}` } : null;
               const broadcastData = {
                 userName: identity.displayName(info.userName),
                 account: info.userName,
@@ -1862,7 +1872,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             // Only the hit of the character this sheet is (8b6a): one's own, or the NPC's it is rolled for.
             const waiting = made.kind === 'damage' ? hitsWaiting.take(socket.id, characterKey(tokenId)) : null;
             if (!waiting) return send(null);
-            hitOnTarget(db, { system, definition: custom0, health: customSystems.health(system), targetId: waiting.targetId, made, from }, (hit) => {
+            hitOnTarget(db, { system, definition: custom0, health: customSystems.health(system), targetId: waiting.targetId, made, from, save: made.save || null }, (hit) => {
               // Kept under CONFIRM (8b6b1): whoever shows the target's HEALTH reads it again.
               if (hit && hit.waiting) io.emit('waitingHitsChanged', { locationId: waiting.targetId });
               if (hit && hit.applied) {
@@ -3191,7 +3201,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     socket.on('waitingHitAct', (payload, ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
       const info = userSockets.get(socket.id);
-      if (!info || !info.userName || !payload || typeof payload !== 'object' || !['apply', 'dismiss', 'apply_all'].includes(payload.act)) {
+      // HALF (9d6c3a): a SAVE's hit, what a made save leaves.
+      if (!info || !info.userName || !payload || typeof payload !== 'object' || !['apply', 'half', 'dismiss', 'apply_all'].includes(payload.act)) {
         return reply({ ok: false, error: 'Nothing to do' });
       }
       getGameSystem((err, system) => {
@@ -3202,6 +3213,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           hitsOn(db, target.row, system, (hits) => {
             const chosen = payload.act === 'apply_all' ? hits : hits.filter((h) => h.id === payload.hitId);
             if (!chosen.length) return reply({ ok: false, error: 'No such hit waiting' });
+            if (payload.act === 'half' && !Number.isInteger(chosen[0].half_taken)) return reply({ ok: false, error: 'Only a hit with a SAVE is taken by half' });
             const who = identity.displayName(info.userName);
             const health = customSystems.health(system);
             const changed = () => io.emit('waitingHitsChanged', { locationId: target.row.id });
@@ -3215,12 +3227,13 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 // Its token as it is now: the hit before it may have changed its health.
                 targetOf(db, hit.location_id, system, (now) => {
                   if (!now) return step(k + 1, applied);
-                  takeOff(db, { system, health, target: now, amount: hit.taken }, (done) => {
+                  const half = payload.act === 'half';
+                  takeOff(db, { system, health, target: now, amount: half ? hit.half_taken : hit.taken }, (done) => {
                     if (!done.ok) {
                       const { id: _gone, created_at: _at, ...again } = hit;
                       return keepHit(db, again, () => { changed(); reply({ ok: false, error: done.error, done: applied }); });
                     }
-                    sayDone(info, appliedWords(hit, who));
+                    sayDone(info, appliedWords(hit, who, { half }));
                     emitUpdate({ isRhombusOnly: true });
                     if (done.owner) io.emit('sheetUpdated', { username: done.owner });
                     step(k + 1, applied + 1);
