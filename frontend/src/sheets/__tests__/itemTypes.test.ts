@@ -5,7 +5,7 @@ import {
   withoutColumn, withItemType, withItemValue, wordsFrom, withoutRefillBy, withoutReloadFrom, withDefaultType, BANDS, bandOf, KINDS, kindsFor, classesOf, type ItemType,
   needsOf, needChoices, needsWords, withoutNeedOf,
 } from '../itemTypes';
-import { withoutItem } from '../items';
+import { withoutItem, withMadeNeed } from '../items';
 import { withNewRest, withoutRest } from '../rests';
 import type { Definition } from '../systemsApi';
 
@@ -460,5 +460,51 @@ describe('an item\'s ITEMS NEEDED (9d6d2a; approved mockup material-components)'
     expect(itemValues(gone, item(gone, 'kit'))).not.toHaveProperty('parts');
     // An item nothing needs changes nothing.
     expect(withoutNeedOf(GAME, 'kit')).toBe(GAME);
+  });
+});
+
+describe('+ MAKE IT (9d6d2b; approved mockup material-components, answer 4)', () => {
+  const GAME = { format: 1, name: 'Making', items: {
+    types: [
+      { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'materials', label: 'MATERIALS', kind: 'items' }] },
+      { id: 'gear', label: 'GEAR', one: 'Gear', columns: [{ id: 'price', label: 'PRICE', kind: 'number' }] },
+    ],
+    list: [
+      { id: 'fan', label: 'Ember Fan', type: 'spells', values: { materials: [{ item: 'chalk', count: 2 }] } },
+      { id: 'chalk', label: 'Chalk', type: 'gear', in_shops: false },
+    ],
+  } } as unknown as Definition;
+  const list = (def: Definition) => (def.items as { list: Record<string, unknown>[] }).list;
+
+  it('an item of the name typed, of the first type that isn\'t spells, IN SHOPS, needed x1 after the rest', () => {
+    const made = withMadeNeed(GAME, 'fan', 'materials', '  Phoenix Ash ')!;
+    const ash = list(made.definition).find((i) => i.id === made.id)!;
+    expect(ash).toMatchObject({ label: 'Phoenix Ash', type: 'gear', in_shops: true });
+    expect(list(made.definition).at(-1)).toBe(ash);
+    expect(itemValues(made.definition, list(made.definition)[0]).materials).toEqual([{ item: 'chalk', count: 2 }, { item: made.id, count: 1 }]);
+    // Its PRICE is asked for, as + on ITEMS asks: the one problem, the game's own words.
+    expect(checkDefinition(made.definition).problems.map((p: { message: string }) => p.message)).toEqual([expect.stringMatching(/price/i)]);
+  });
+
+  it('TAKE IT BACK is deleting it: gone from the list and from what needed it', () => {
+    const made = withMadeNeed(GAME, 'fan', 'materials', 'Phoenix Ash')!;
+    const back = withoutItem(made.definition, made.id);
+    expect(back).toEqual(GAME);
+  });
+
+  it('nothing made: no name, a name taken (any case), no such item, at the most needed', () => {
+    expect(withMadeNeed(GAME, 'fan', 'materials', '   ')).toBeNull();
+    expect(withMadeNeed(GAME, 'fan', 'materials', ' chalk ')).toBeNull();
+    expect(withMadeNeed(GAME, 'fan', 'materials', 'ember fan')).toBeNull();
+    expect(withMadeNeed(GAME, 'nope', 'materials', 'Ash')).toBeNull();
+    const ten = { ...GAME, items: { ...(GAME.items as object), list: [
+      { id: 'fan', label: 'Ember Fan', type: 'spells', values: { materials: Array.from({ length: 10 }, (_, k) => ({ item: `i${k}`, count: 1 })) } },
+      ...Array.from({ length: 10 }, (_, k) => ({ id: `i${k}`, label: `I${k}`, type: 'gear' }))] } } as unknown as Definition;
+    expect(withMadeNeed(ten, 'fan', 'materials', 'Ash')).toBeNull();
+  });
+
+  it('a name longer than a name may be is cut to it', () => {
+    const made = withMadeNeed(GAME, 'fan', 'materials', 'x'.repeat(60))!;
+    expect((list(made.definition).find((i) => i.id === made.id)!.label as string).length).toBe(40);
   });
 });

@@ -221,8 +221,12 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await expect(item.getByRole('switch', { name: 'NEW GEAR RITUAL' })).toBeVisible();
       await expect(item.getByRole('textbox', { name: 'NEW GEAR AT HIGHER LEVELS' })).toBeVisible();
       missed['ITEMS · a spell\'s details'] = await faults(page);
-      // Its MATERIALS (9d6d2a): the box that finds items, swept (alone in the game here, it says NO OTHER ITEMS YET).
-      await expect(item.getByRole('textbox', { name: 'NEW GEAR: add an item it needs' })).toBeVisible();
+      // Its MATERIALS (9d6d2a): the box that finds items; (9d6d2b) an item made from it, opened under it, swept, then taken back.
+      await item.getByRole('textbox', { name: 'NEW GEAR: add an item it needs' }).fill('Sweep Ash');
+      await item.getByRole('button', { name: 'Make Sweep Ash and need it' }).click();
+      await expect(item.getByRole('region', { name: 'Sweep Ash, opened here' })).toBeVisible();
+      missed['ITEMS · an item made under a spell'] = await faults(page);
+      await item.getByRole('region', { name: 'Sweep Ash, opened here' }).getByRole('button', { name: 'TAKE IT BACK' }).click();
       missed['ITEMS · a spell\'s materials'] = await faults(page);
     }
     if (p === 'STATS & RULES') {
