@@ -6,7 +6,7 @@
 // A DAMAGE that names its types (8b2a, damageText.js) rolls part by part, the log saying each: "Kes rolled Flame Tongue
 // DAMAGE 1d8 SLASHING + 2d6 FIRE [5] + [(4, 5)] = 5 SLASHING + 9 FIRE DMG (14)". Plain dice are rolled and said as before.
 
-const { lineColumns, typesOf, linesOf } = require('./itemTypes');
+const { lineColumns, typesOf, linesOf, isSave } = require('./itemTypes');
 const { rollAmount } = require('./tierRolls');
 const { namesOf, effectiveData } = require('./choices');
 const { damageParts, rollDamage, typed } = require('./damageText');
@@ -18,6 +18,22 @@ const MOST_ABOVE = 20;
 const timesOver = (dice, by) => {
   const one = /^\s*(\d*)d(\d+)\s*$/i.exec(dice);
   return one ? `${Number(one[1] || 1) * by}d${one[2]}` : Array.from({ length: by }, () => `(${dice.trim()})`).join(' + ');
+};
+
+/**
+ * What a DAMAGE says after it where its type has a SAVE (the user, 2026-12-12): where the words say HALF, what a made save
+ * leaves, each type's half rounded down, right after what it did; then the SAVE's words on a line of their own, HALF left out as
+ * the number says it. "= 13 FIRE DMG → 6 FIRE DMG on a save\nSAVE: MIGHT · DC 8 + PROF + WITS". Nothing with no SAVE.
+ */
+const saveTail = (save, value, parts) => {
+  if (typeof save !== 'string' || !save.trim()) return '';
+  const bits = save.split('·').map((w) => w.trim()).filter(Boolean);
+  const halves = bits.some((w) => /^half$/i.test(w)) || /\bhalf\b/i.test(save);
+  const rest = bits.filter((w) => !/^half$/i.test(w));
+  const half = !halves ? '' : parts && parts.length
+    ? ` → ${parts.map((p) => `${Math.floor(Math.max(0, p.value) / 2)}${p.label ? ` ${p.label}` : ''}`).join(' + ')} DMG on a save`
+    : ` → ${Math.floor(Math.max(0, value) / 2)} on a save`;
+  return `${half}${rest.length ? `\nSAVE: ${rest.join(' · ')}` : ''}`;
 };
 
 /** A DAMAGE with a spell's extra dice for a cast higher (9d6a2): added to its first part, so they take that part's type. */
@@ -35,7 +51,7 @@ const list = (v) => (Array.isArray(v) ? v : []);
 const diceShown = (dice) => dice.map((d) => (d.rolls.length > 1 ? `(${d.rolls.join(', ')})` : String(d.rolls[0] ?? 0))).join(' + ') || '0';
 
 /** A DAMAGE that names its types, rolled part by part (8b2a): as rollGear answers, with `parts`. */
-const rollTyped = (definition, data, text, names, rng, { who, forName, line, type, col }) => {
+const rollTyped = (definition, data, text, names, rng, { who, forName, line, type, col, save = null }) => {
   const rolled = rollDamage(text, effectiveData(definition, data), names, rng, damageTypesOf(definition));
   if ('error' in rolled) return { ok: false, error: rolled.error };
   const name = typeof line.name === 'string' && line.name.trim() ? line.name.trim() : (type.one || type.label || type.id);
@@ -47,7 +63,7 @@ const rollTyped = (definition, data, text, names, rng, { who, forName, line, typ
   }).join(' + ');
   const each = rolled.parts.map((p) => (p.label ? `${p.value} ${p.label}` : String(p.value))).join(' + ');
   const said = `${each} DMG${rolled.parts.length > 1 ? ` (${rolled.value})` : ''}`;
-  const history = `${who} rolled ${name} ${label}${forName ? ` for ${forName}` : ''} ${String(text).trim()} ${shown} = ${said}`;
+  const history = `${who} rolled ${name} ${label}${forName ? ` for ${forName}` : ''} ${String(text).trim()} ${shown} = ${said}${save ? saveTail(save, rolled.value, rolled.parts) : ''}`;
   const sum = rolled.dice.reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0);
   return {
     ok: true, line: name, label, kind: col.kind, text: String(text).trim(), value: rolled.value, dice: rolled.dice, add: rolled.value - sum, history,
@@ -76,7 +92,10 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const own = cols.values[column];
   const text = higher && typeof own === 'string' && own.trim() ? withHigher(own, cols.values[higher.id], by) : own;
   // A DICE column's value never names a type: its words are refused before it gets here (itemTypes.js valueProblem).
-  if (typeof text === 'string' && typed(text)) return rollTyped(definition, data, text, names, rng, { who, forName, line, type, col });
+  // A spell's DAMAGE says its SAVE after it (2026-12-12); a DICE column, its HIT, never does.
+  const saveColumn = col.kind === 'damage' ? type.columns.find(isSave) : null;
+  const save = saveColumn ? cols.values[saveColumn.id] : null;
+  if (typeof text === 'string' && typed(text)) return rollTyped(definition, data, text, names, rng, { who, forName, line, type, col, save });
   const rolled = rollAmount(text, effectiveData(definition, data), names, rng);
   if ('error' in rolled || 'blank' in rolled) return { ok: false, error: rolled.error || 'Nothing to roll' };
   const sum = rolled.dice.reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0);
@@ -84,7 +103,7 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const name = typeof line.name === 'string' && line.name.trim() ? line.name.trim() : (type.one || type.label || type.id);
   const label = (col.label || col.id).toUpperCase();
   const shown = rolled.dice.map((d) => (d.rolls.length > 1 ? `(${d.rolls.join(', ')})` : String(d.rolls[0] ?? 0))).join(' + ');
-  const history = `${who} rolled ${name} ${label}${forName ? ` for ${forName}` : ''} ${String(text).trim()} [${shown || '0'}${add ? ` ${add > 0 ? '+' : '-'} ${Math.abs(add)}` : ''} = ${rolled.value}]`;
+  const history = `${who} rolled ${name} ${label}${forName ? ` for ${forName}` : ''} ${String(text).trim()} [${shown || '0'}${add ? ` ${add > 0 ? '+' : '-'} ${Math.abs(add)}` : ''} = ${rolled.value}]${save ? saveTail(save, rolled.value, null) : ''}`;
   return { ok: true, line: name, label, kind: col.kind, text: String(text).trim(), value: rolled.value, dice: rolled.dice, add, history };
 };
 

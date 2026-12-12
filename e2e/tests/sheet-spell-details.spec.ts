@@ -16,13 +16,15 @@ test('a spell\'s CONCENTRATION, SAVE and AT HIGHER LEVELS on GEAR; cast higher, 
     items: {
       types: [
         { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [
-          { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'save', label: 'SAVE', kind: 'text' },
+          { id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'save', label: 'SAVE', kind: 'text' },
           { id: 'higher', label: 'AT HIGHER LEVELS', kind: 'per_level' }, { id: 'ritual', label: 'RITUAL', kind: 'mark' }, { id: 'concentration', label: 'CONCENTRATION', kind: 'mark' }] },
         { id: 'gear', label: 'GEAR', one: 'Gear', columns: [] },
       ],
       list: [
         { id: 'wand', label: 'Wand', type: 'gear', needs: 'carried', features: [{ id: 'focus', label: 'Focus', pool: { name: 'SPELL SLOTS', shape: 'level', levels: { 1: '1', 2: '1' } } }] },
         { id: 'fan', label: 'Ember Fan', type: 'spells', values: { level: 1, damage: '3d6 FIRE', save: 'DEX · DC 8 + PROF + WIS · HALF', higher: '1d6', concentration: true } },
+        // A cantrip that rolls to hit (9d6c2): CAST rolls its HIT, then its DAMAGE.
+        { id: 'spark', label: 'Spark', type: 'spells', values: { hit: '1d20 + 5', level: 0, damage: '1d10 FIRE' } },
       ],
     },
   });
@@ -37,7 +39,7 @@ test('a spell\'s CONCENTRATION, SAVE and AT HIGHER LEVELS on GEAR; cast higher, 
   await mine.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
   await mine.getByLabel('Wits', { exact: true }).fill('12');
   await expect.poll(async () => (await request.get(`/api/sheets/user/${player.username}`, { headers: { Authorization: `Bearer ${gm}` } })).ok(), { timeout: 15_000 }).toBe(true);
-  await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { inventory: JSON.stringify([line('Wand', 'gear'), line('Ember Fan', 'spells')]) } });
+  await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { inventory: JSON.stringify([line('Wand', 'gear'), line('Ember Fan', 'spells'), line('Spark', 'spells')]) } });
   await sheetTab(mine, 'GEAR');
 
   // Before it is cast: its mark beside its name, its SAVE and what each level above adds on its line.
@@ -55,8 +57,28 @@ test('a spell\'s CONCENTRATION, SAVE and AT HIGHER LEVELS on GEAR; cast higher, 
   await expect(tray).toBeVisible({ timeout: 15_000 });
   await mine.getByTitle('TOGGLE_HISTORY').click();
   const history = mine.getByTestId('dice-history').locator('> div');
-  await expect(history.filter({ hasText: 'cast EMBER FAN · SPELL SLOTS at 2nd level (1 level higher: +1d6 each) · CONCENTRATION · SAVE: DEX · DC 8 + PROF + WIS · HALF' }))
+  await expect(history.filter({ hasText: 'cast EMBER FAN · SPELL SLOTS at 2nd level (1 level higher: +1d6 each) · CONCENTRATION' }))
     .toHaveCount(1, { timeout: 15_000 });
-  await expect(history.filter({ hasText: /rolled Ember Fan DAMAGE 3d6 \+ 1d6 FIRE/ })).toHaveCount(1, { timeout: 15_000 });
+  // Its SAVE on its DAMAGE's line, with what a made save leaves (2026-12-12).
+  const fanDamage = history.filter({ hasText: /rolled Ember Fan DAMAGE 3d6 \+ 1d6 FIRE .* FIRE DMG → \d+ FIRE DMG on a save/ });
+  await expect(fanDamage).toHaveCount(1, { timeout: 15_000 });
+  // The SAVE's words on a line of their own, under the damage, HALF left out (the number says it).
+  await expect(fanDamage).toContainText('SAVE: DEX · DC 8 + PROF + WIS');
+  await expect(fanDamage).not.toContainText('HALF');
+  const breaks = await fanDamage.evaluate((el) => (el.querySelector('div') ?? el).innerText.split('\n').length);
+  expect(breaks).toBeGreaterThan(1);
+  await expect(history.filter({ hasText: /cast EMBER FAN .*SAVE/ })).toHaveCount(0);
+
+  // A spell with a HIT (9d6c2): CAST rolls it, then its DAMAGE, no attack waiting. The tray closed first, as it covers the gear.
+  await mine.keyboard.press('Escape');
+  await expect(tray).toBeHidden();
+  await mine.getByTestId('gear-item-spark').getByRole('button', { name: 'CAST Spark' }).click();
+  await expect(tray).toBeVisible({ timeout: 15_000 });
+  if (!(await mine.getByTestId('dice-history').isVisible())) await mine.getByTitle('TOGGLE_HISTORY').click();
+  await expect(history.filter({ hasText: /rolled Spark HIT 1d20 \+ 5/ })).toHaveCount(1, { timeout: 15_000 });
+  await expect(history.filter({ hasText: /rolled Spark DAMAGE 1d10 FIRE/ })).toHaveCount(1, { timeout: 15_000 });
+  // The HIT first: the history lists them as they came.
+  const said = await history.allTextContents();
+  expect(said.findIndex((t) => /rolled Spark HIT/.test(t))).toBeLessThan(said.findIndex((t) => /rolled Spark DAMAGE/.test(t)));
   await context.close();
 });

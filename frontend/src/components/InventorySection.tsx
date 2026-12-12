@@ -13,7 +13,7 @@ import { workedOn, type ChoicesAction } from '../sheets/choicesShown';
 import { GearItemLine, GearSlots } from './GearItemLine';
 import { GearTypeTables } from './GearTypeTables';
 import { typesOf, type GearCount } from '../sheets/gearTypes';
-import { poolsWorkedOn, poolLines, waysToPay, castDamageColumn, type CastAction, type CastAnswer } from '../sheets/casting';
+import { poolsWorkedOn, poolLines, waysToPay, castDamageColumn, castHitColumn, type CastAction, type CastAnswer } from '../sheets/casting';
 import { CastingBand } from './CastingBand';
 
 // Everything a character carries that is not a weapon.
@@ -80,7 +80,7 @@ interface Props {
   /** Why the server last refused one of those. */
   refused?: string | null;
   /** A line of gear's DAMAGE or DICE rolled (8a3b). */
-  onGearRoll?: (line: number, column: string, above?: number) => void;
+  onGearRoll?: (line: number, column: string, above?: number) => Promise<import('../sheets/casting').GearRollAnswer | null> | void;
   /** A line's DAMAGE or DICE read as typed (8a3c2). */
   onReadGearDice?: (text: string) => Promise<import('../sheets/gearDice').GearDiceRead | null>;
   /** Every line's DAMAGE and DICE read at once, for their worked-out numbers (8e1). */
@@ -133,12 +133,20 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
     if (!lineItems.has(i)) return null;
     const it = lineItems.get(i)!;
     const row = gearRow(it, worked, itemsShown?.slots ?? [], { gm, readOnly: readOnly || !onItem, installs: itemsShown?.installs ?? [] });
-    // CAST, then its DAMAGE rolled once the server has the cast in the log (the mockup's: one line, then the dice).
+    // CAST, then its HIT and its DAMAGE, each once the server has the one before in the log (the mockup's: one line, then the
+    // dice). A HIT that missed a waiting attack, the caster's own or the NPC's the GM attacks as, stops there (9d6c2; mockup
+    // spell-details, answer 3A); not aimed, both roll.
     const cast = onCast && !readOnly ? async (action: CastAction) => {
       const answer = await onCast(action);
-      const column = answer?.ok && onGearRoll ? castDamageColumn(itemsShown, items[i]) : null;
+      if (!answer?.ok || !onGearRoll) return;
+      const hit = castHitColumn(itemsShown, items[i]);
+      if (hit) {
+        const rolled = await onGearRoll(i, hit);
+        if (rolled && rolled.ok && rolled.hit === false) return;
+      }
+      const column = castDamageColumn(itemsShown, items[i]);
       // Cast higher (9d6c1): the DAMAGE adds its AT HIGHER LEVELS for each level above, as the server answered.
-      if (column) onGearRoll!(i, column, answer?.ok ? answer.above : undefined);
+      if (column) void onGearRoll(i, column, answer.above);
     } : undefined;
     return (
       <GearItemLine item={it} row={row} uses={itemUses(it, uses)} canUse={!readOnly && !!onChoices} onItem={onItem} onChoices={onChoices}

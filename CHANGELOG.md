@@ -139,6 +139,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **CAST rolls a spell's HIT first:** a spell with a HIT (a DICE column called HIT, as the SPELL preset makes) rolls it when cast, then its DAMAGE. When an attack is waiting (a player's own ATTACK on an NPC, or the GM's ATTACK IT) and the HIT misses, it stops there, as a weapon's attack does; with no attack waiting, both are rolled and the table reads them.
 - **A spell's details on the sheet:** on GEAR and in SPELLBOOK.EXE a spell shows its RITUAL or CONCENTRATION beside its name, and its SAVE and AT HIGHER LEVELS ("+1d6 PER LEVEL") on its line, so you know before you cast. Cast from a higher slot and its DAMAGE adds the extra dice by itself; the roll history's cast line says how much higher, its marks and its SAVE's words.
 - **A spell's details in the builder:** on ITEMS → TYPES a column can be PER LEVEL ABOVE (dice added to DAMAGE for each level a spell is cast higher, on a type of spells) or MARK (on or off on each item, its name a tag, like RITUAL). The SPELL preset now makes HIT, SAVE, AT HIGHER LEVELS, RITUAL and CONCENTRATION, all empty: delete what your game doesn't use. On a spell, a MARK is a switch and AT HIGHER LEVELS a dice box.
 - **LEARNS SPELLS in the builder:** a feature or an improvement on LEVELS can teach spells. Pick how: PICK A NUMBER (the player chooses that many) or THE WHOLE LIST (every spell on it, nothing to pick). Then set how many, whose lists (classes and subclasses, or its own class's), which spell levels (the highest can grow with a formula), how many may change at a level up (ANY, UP TO a number, NONE), and ALWAYS PREPARED. A line under it says what it does in words. A list on CHOICES can be set ITS OPTIONS HAVE SPELL LISTS, so domains or circles have spells of their own.
@@ -896,6 +897,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **A spell's SAVE moved to its DAMAGE line:** "= 11 FIRE DMG → 5 FIRE DMG on a save", what a made save leaves worked out where the SAVE says HALF (each damage type halved, rounded down), then the SAVE's words on a line of their own under it: "SAVE: MIGHT · DC 8 + PROF + WITS". The cast's own line no longer repeats it.
 - The CASTING band's spell slots are bigger, and pressable: click one to spend it, or click a spent one to put it back if it was used by mistake. A pool of points has − and + beside its count.
 - GEAR's SPELLS band shows only the spells that can be cast now (cantrips, prepared, always ready), with how many more wait in the book and the SPELLBOOK ▸ button at its head (it was over the gear); the rest are prepared in SPELLBOOK.EXE. FIND still finds every spell.
 - Spells have a **SPELLS** band of their own on GEAR, first, under CASTING, instead of sitting with the gear in USABLE or EQUIPPED (9d3c; as the approved mockup draws them).

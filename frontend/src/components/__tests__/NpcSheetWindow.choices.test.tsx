@@ -135,7 +135,8 @@ describe('an NPC\'s gear worked out, read for its token (8e1)', () => {
     const club = await screen.findByRole('button', { name: 'Roll Item 1 DAMAGE' });
     await waitFor(() => expect(club.textContent).toBe('1d6+5'));
     fireEvent.click(club);
-    expect(s.emit).toHaveBeenCalledWith('requestSheetRoll', { gear: { line: 0, column: 'damage' }, location_id: 12 });
+    // Answered (9d6c2): whether it settled a waiting attack.
+    expect(s.emit).toHaveBeenCalledWith('requestSheetRoll', { gear: { line: 0, column: 'damage' }, location_id: 12 }, expect.any(Function));
     // Its card's box: read on the same NPC.
     fireEvent.click(screen.getByRole('button', { name: /, item 1$/ }));
     await waitFor(() => expect(s.emit.mock.calls.some((c) => c[0] === 'readGearDice')).toBe(true));

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { poolsWorkedOn, levelWord, refillWords, poolLines, poolAsked, spellOfItem, waysToPay, castDamageColumn, MOST_PIPS, type PoolWorked } from '../casting';
+import { poolsWorkedOn, levelWord, refillWords, poolLines, poolAsked, spellOfItem, waysToPay, castDamageColumn, castHitColumn, MOST_PIPS, type PoolWorked } from '../casting';
 import type { ItemShown, ItemsShown } from '../gearItems';
 import type { InventoryItem } from '../inventory';
 
@@ -109,5 +109,25 @@ describe('the DAMAGE a cast rolls after', () => {
     expect(castDamageColumn(SHOWN, line('Ward', { damage: '1d4' }))).toBe('damage');
     expect(castDamageColumn({ ...SHOWN, types: [] }, line('Bolt'))).toBeNull();
     expect(castDamageColumn(undefined, line('Bolt'))).toBeNull();
+  });
+});
+
+describe('a cast spell\'s HIT (9d6c2)', () => {
+  const typed = (columns: { id: string; label: string; kind: string }[], values: Record<string, unknown>): ItemsShown => ({
+    slots: [], list: [{ id: 'bolt', label: 'Arc Bolt', needs: 'worn', features: [], type: 'spells', values }],
+    types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns } as never],
+  });
+  const at = (shown: ItemsShown) => castHitColumn(shown, { name: 'Arc Bolt', qty: 1, enc: '', bundled: false, carry: 'stowed', location: '', type: 'spells' } as InventoryItem);
+
+  it('a DICE column called HIT, by its id or its name, with something in it', () => {
+    expect(at(typed([{ id: 'hit', label: 'HIT', kind: 'dice' }], { hit: '1d20 + 5' }))).toBe('hit');
+    expect(at(typed([{ id: 'attack', label: 'Hit', kind: 'dice' }], { attack: '1d20' }))).toBe('attack');
+    expect(at(typed([{ id: 'hit', label: 'HIT', kind: 'dice' }], {}))).toBeNull();
+  });
+
+  it('another DICE column is no HIT, nor a HIT that is words', () => {
+    expect(at(typed([{ id: 'heals', label: 'HEALS', kind: 'dice' }], { heals: '2d4' }))).toBeNull();
+    expect(at(typed([{ id: 'heals', label: 'HEALS', kind: 'dice' }, { id: 'hit', label: 'HIT', kind: 'dice' }], { heals: '2d4', hit: '1d20' }))).toBe('hit');
+    expect(at(typed([{ id: 'hit', label: 'HIT', kind: 'text' }], { hit: 'melee' }))).toBeNull();
   });
 });

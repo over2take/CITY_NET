@@ -262,3 +262,50 @@ describe('the GEAR list as long as the gear (2026-12-12, answer A)', () => {
     expect(list.className).toBe('');
   });
 });
+
+describe('CAST rolls a spell\'s HIT, then its DAMAGE (9d6c2; approved mockup spell-details, answer 3A)', () => {
+  const HITTING: ItemsShown = {
+    ...ITEMS,
+    list: ITEMS.list.map((i) => (i.id === 'bolt' ? { ...i, values: { ...i.values, hit: '1d20 + 5' } } : i)),
+    types: [{ ...ITEMS.types![0], columns: [{ id: 'hit', label: 'HIT', kind: 'dice' }, ...ITEMS.types![0].columns] } as never],
+  };
+  const castBolt = async (hit: boolean | null | 'none', above = 1) => {
+    const calls: unknown[][] = [];
+    const onGearRoll = vi.fn((...args: unknown[]) => { calls.push(args); return Promise.resolve(hit === 'none' ? null : { ok: true as const, hit }); });
+    const data = { inventory: JSON.stringify([line('Spark'), line('Arc Bolt'), line('Glass Ward')]), _worked: WORKED };
+    render(<InventorySection section={SECTION} data={data as never} onFieldChange={() => {}} itemsShown={HITTING} onItem={vi.fn()}
+      onGearRoll={onGearRoll} onCast={() => Promise.resolve({ ok: true, above })} onChoices={vi.fn()} rests={[{ id: 'long', name: 'Long rest' }]} />);
+    fireEvent.click(spell('bolt').getByRole('button', { name: 'CAST Arc Bolt' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Pay for Arc Bolt' })).getByRole('button', { name: 'SPELL SLOTS · 1ST (1 LEFT)' }));
+    return { calls, onGearRoll };
+  };
+
+  it('no attack waiting: its HIT, then its DAMAGE with the levels above', async () => {
+    const { calls } = await castBolt(null, 2);
+    await waitFor(() => expect(calls).toEqual([[1, 'hit'], [1, 'damage', 2]]));
+  });
+
+  it('a HIT on a waiting attack: the DAMAGE after it', async () => {
+    const { calls } = await castBolt(true);
+    await waitFor(() => expect(calls).toEqual([[1, 'hit'], [1, 'damage', 1]]));
+  });
+
+  it('a MISS on a waiting attack: no DAMAGE', async () => {
+    const { calls, onGearRoll } = await castBolt(false);
+    await waitFor(() => expect(onGearRoll).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls).toEqual([[1, 'hit']]);
+  });
+
+  it('no answer to the HIT: the DAMAGE still rolled, the table judging', async () => {
+    const { calls } = await castBolt('none');
+    await waitFor(() => expect(calls).toEqual([[1, 'hit'], [1, 'damage', 1]]));
+  });
+
+  it('a spell with no HIT: its DAMAGE alone, as before', async () => {
+    const { onGearRoll } = show({ answer: { ok: true } });
+    fireEvent.click(spell('spark').getByRole('button', { name: 'CAST Spark' }));
+    await waitFor(() => expect(onGearRoll).toHaveBeenCalledWith(0, 'damage', undefined));
+    expect(onGearRoll).toHaveBeenCalledTimes(1);
+  });
+});

@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { DraggableWindow } from './DraggableWindow';
 import { SheetRenderer } from './SheetRenderer';
 import { getTemplate, hiddenTabsFor, npcTemplateOf, type CharacterSheet } from '../sheets';
+import type { GearRollAnswer } from '../sheets/casting';
 
 // A friendly NPC's sheet for the player the GM gave it to (4b5b4; asked for by the user
 // 2026-10-07): read-only, from GET /api/sheets/npcs/controlled/:location_id, which only answers
@@ -65,9 +66,11 @@ export function ControlledNpcSheetWindow({ token, locationId, name, socket, pos,
   const roll = useCallback((fieldId: string, luck?: number, luckNegate?: boolean, pick?: RollPick) => {
     socket?.emit('requestSheetRoll', { fieldId, location_id: locationId, ...(luck ? { luck } : {}), ...(luckNegate ? { luckNegate } : {}), ...(pick ? { rollId: pick.rollId, changes: pick.changes } : {}) });
   }, [socket, locationId]);
-  const rollGear = useCallback((line: number, column: string, above?: number) => {
-    socket?.emit('requestSheetRoll', { gear: { line, column, ...(above ? { above } : {}) }, location_id: locationId });
-  }, [socket, locationId]);
+  const rollGear = useCallback((line: number, column: string, above?: number) => new Promise<GearRollAnswer | null>((resolve) => {
+    if (!socket) { resolve(null); return; }
+    const timer = setTimeout(() => resolve(null), 5000);
+    socket.emit('requestSheetRoll', { gear: { line, column, ...(above ? { above } : {}) }, location_id: locationId }, (answer: GearRollAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
+  }), [socket, locationId]);
   const rollAbility = useCallback((formula: string, label: string) => {
     socket?.emit('rollAbility', { formula, label, location_id: locationId });
   }, [socket, locationId]);
