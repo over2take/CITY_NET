@@ -251,3 +251,14 @@ describe('a spell is one line, never more (2026-12-12)', () => {
     expect(screen.getByLabelText('Item 3 quantity')).toBeTruthy();
   });
 });
+
+describe('the GEAR list as long as the gear (2026-12-12, answer A)', () => {
+  it('no height or scroll of its own: the tab scrolls as one, so a taller window shows more of it', () => {
+    show();
+    const list = screen.getByTestId('gear-list');
+    expect(list.style.maxHeight).toBe('');
+    expect(list.style.height).toBe('');
+    expect(list.style.overflowY).toBe('');
+    expect(list.className).toBe('');
+  });
+});
