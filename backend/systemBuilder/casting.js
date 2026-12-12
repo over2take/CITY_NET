@@ -6,11 +6,17 @@
 // prepared from their book (a carried line of its name); the GM casts any spell of the book. Its damage is rolled after,
 // as any line of gear's DAMAGE is (gearRolls.js), so a hit on a target goes as one always has.
 //
+// Spell details (9d6a2; approved mockup docs/mockups/spell-details.html, 2026-12-11): the cast says how many levels above the
+// spell's own it was paid (`above`), so the DAMAGE rolled after adds its PER LEVEL ABOVE dice (gearRolls.js); and the log's
+// line names its MARKs that are on (RITUAL, CONCENTRATION: answer 4B) and its SAVE's words (answer 2A: the DC as the GM wrote
+// it, the player working it out). Nothing stops a cast for either.
+//
 // Pure: the sheet's POOLS_KEY after, and the words of the log's line. The socket (sockets/choices.js castFromPool) keeps and says it.
 
 const { POOLS_KEY, storedOf, spentWith, costOf } = require('./castingPools');
 const { poolsOf } = require('./choices');
 const { itemsOf, spellOf, alwaysReady, stateOf, carriedNames, carriedIn } = require('./items');
+const { typeNamed, valueProblem } = require('./itemTypes');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -21,9 +27,34 @@ const ordinal = (n) => {
 };
 
 
+/** The column of a spell's SAVE (9d6a2): a TEXT column called SAVE, by its id or its name. */
+const isSave = (c) => c.kind === 'text' && (c.id === 'save' || String(c.label || '').trim().toUpperCase() === 'SAVE');
+const ANY_NAME = { known: () => true, refused: (n) => `@${n}` };
+
+/**
+ * What a spell says beyond its level (9d6a2): its PER LEVEL ABOVE dice, the names of its MARKs that are on, and its SAVE's
+ * words, each where its type has the column and the item a value that fits it.
+ */
+const spellDetails = (definition, item) => {
+  const type = typeNamed(definition, item.type);
+  const values = isPlainObject(item.values) ? item.values : {};
+  const fits = (c) => Object.prototype.hasOwnProperty.call(values, c.id) && !valueProblem(c, values[c.id], ANY_NAME);
+  const higher = type.columns.find((c) => c.kind === 'per_level' && fits(c));
+  const save = type.columns.find((c) => isSave(c) && fits(c) && values[c.id].trim());
+  return {
+    perLevel: higher ? values[higher.id].trim() : null,
+    marks: type.columns.filter((c) => c.kind === 'mark' && fits(c)).map((c) => String(c.label || c.id).trim().toUpperCase()),
+    save: save ? values[save.id].trim() : null,
+  };
+};
+
+/** How a cast higher is said: its extra dice added by the roll after (9d6a2), else by hand, as before. */
+const higherWords = (by, perLevel) => (by <= 0 ? '' : perLevel ? ` (${by} level${by === 1 ? '' : 's'} higher: +${perLevel} each)` : ' (cast higher: extra dice by hand)');
+
 /**
  * One CAST: { item, feature, level } (the pool's feature and, BY SPELL LEVEL, the slot's level; neither for a cantrip).
- * Gives { ok: true, data, name, words } with the sheet's spent counts after, or { ok: false, error } in words.
+ * Gives { ok: true, data, name, words, above, marks, save } with the sheet's spent counts after, or { ok: false, error } in
+ * words. `above` is how many levels over the spell's own it was cast (0 for a cantrip, a cost in points, or at its own level).
  */
 const castAction = (definition, data, action, { gm = false } = {}) => {
   const sheet = isPlainObject(data) ? data : {};
@@ -35,7 +66,9 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
   const name = item.label || item.id;
   if (!carriedIn(carriedNames(sheet), item)) return fail(`${name} isn't in their book`);
   if (!gm && !alwaysReady(definition, sheet, spell) && !stateOf(sheet, item.id).attuned) return fail(`${name} isn't prepared`);
-  if (spell.level === 0) return { ok: true, data: sheet, name, words: 'a cantrip, nothing spent' };
+  const details = spellDetails(definition, item);
+  const told = { marks: details.marks, save: details.save };
+  if (spell.level === 0) return { ok: true, data: sheet, name, words: 'a cantrip, nothing spent', above: 0, ...told };
 
   const pool = poolsOf(definition, sheet).find((p) => p.feature === action.feature);
   if (!pool) return fail(typeof action.feature === 'string' ? 'This character has no such casting pool' : 'Which pool pays for it?');
@@ -49,6 +82,7 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
   };
   let paid;
   let words;
+  let above = 0;
   if (pool.shape === 'level') {
     const level = Number(action.level);
     if (!Number.isInteger(level)) return fail(`Which level of ${pool.name}?`);
@@ -57,12 +91,14 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
     if (!row) return fail(`${pool.name} has no slots at ${ordinal(level)} level`);
     if (row.spent >= row.max) return fail(`No ${ordinal(level)}-level ${pool.name} left`);
     paid = spend({ level, spent: row.spent + 1 });
-    words = `${pool.name} at ${ordinal(level)} level${level > spell.level ? ' (cast higher: extra dice by hand)' : ''}`;
+    above = level - spell.level;
+    words = `${pool.name} at ${ordinal(level)} level${higherWords(above, details.perLevel)}`;
   } else if (pool.shape === 'one') {
     if (pool.at < spell.level) return fail(`${pool.name} is cast at ${ordinal(pool.at)} level: too low for a ${at}-level spell`);
     if (pool.spent >= pool.max) return fail(`No ${pool.name} left`);
     paid = spend({ spent: pool.spent + 1 });
-    words = `${pool.name} at ${ordinal(pool.at)} level${pool.at > spell.level ? ' (cast higher: extra dice by hand)' : ''}`;
+    above = pool.at - spell.level;
+    words = `${pool.name} at ${ordinal(pool.at)} level${higherWords(above, details.perLevel)}`;
   } else {
     const cost = costOf(item);
     if (cost === null) return fail(`${name} has no COST: a pool of points can't pay for it`);
@@ -71,10 +107,11 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
     paid = spend({ spent: pool.spent + cost });
     words = `${cost} ${pool.name}`;
   }
-  return { ok: true, data: paid, name, words };
+  return { ok: true, data: paid, name, words, above, ...told };
 };
 
 /** The log's line for a CAST: "Wren cast MAGIC MISSILE · SPELL SLOTS at 1st level". */
-const castLine = (who, cast) => `${who} cast ${String(cast.name).toUpperCase()} · ${cast.words}`;
+/** The log's line of a cast: who, what, how it was paid, then its MARKs that are on and its SAVE's words (9d6a2). */
+const castLine = (who, cast) => [`${who} cast ${String(cast.name).toUpperCase()}`, cast.words, ...(cast.marks || []), ...(cast.save ? [`SAVE: ${cast.save}`] : [])].join(' · ');
 
-module.exports = { ordinal, costOf, castAction, castLine };
+module.exports = { ordinal, costOf, castAction, castLine, spellDetails };

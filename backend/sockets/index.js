@@ -1808,7 +1808,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           rollSheetOf(info, payload, system, ({ row, forName, tokenId }) => {
             let data;
             try { data = JSON.parse(row.data || '{}'); } catch { return; }
-            const made = rollGear(custom0, data, gear.line, gear.column, { rng: cryptoRng, who: identity.displayName(info.userName), forName });
+            // A spell's DAMAGE rolled after a cast higher (9d6a2): how many levels above, as CAST answered it.
+            const above = Number.isInteger(gear.above) ? gear.above : 0;
+            const made = rollGear(custom0, data, gear.line, gear.column, { rng: cryptoRng, who: identity.displayName(info.userName), forName, above });
             if (!made.ok) return;
             // A waiting attack's to-hit from the sheet (the user, 2026-12-01): a line's HIT, one d20 and what is added, rolled for
             // the character attacking (their own sheet, or the NPC's they attack AS).
