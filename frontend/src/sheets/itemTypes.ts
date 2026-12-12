@@ -51,7 +51,12 @@ export const KINDS: { id: ColumnKind; label: string; why: string }[] = [
   { id: 'count', label: 'COUNT', why: 'COUNT: so many of so many, spent by a button you name and refilled by a rest, or by RELOAD from items carried.' },
   { id: 'pick', label: 'PICK ONE', why: 'PICK ONE: one of the words you list, like LIGHT, MEDIUM, HEAVY.' },
   { id: 'classes', label: 'CLASSES', why: 'CLASSES: several of the game\'s classes, ticked on each item: a spell\'s CLASSES are each class\'s list, and who may buy or cast it.' },
+  // A spell's details (9d6b; approved mockup spell-details): dice for each level cast higher, and a mark on or off.
+  { id: 'per_level', label: 'PER LEVEL ABOVE', why: 'PER LEVEL ABOVE: dice added to DAMAGE for each level a spell is cast above its own, from a higher slot (1d6). Only on a type of spells.' },
+  { id: 'mark', label: 'MARK', why: 'MARK: on or off on each item; on, its name shows as a tag on the line, like RITUAL or CONCENTRATION.' },
 ];
+/** The kinds a type's column may be (9d6b): PER LEVEL ABOVE only on a type of spells, unless the column is one already. */
+export const kindsFor = (type: { cast?: string }, current?: ColumnKind) => KINDS.filter((k) => k.id !== 'per_level' || type.cast === 'pools' || current === 'per_level');
 
 /**
  * The game's classes (9d3b1, backend itemTypes.js classesOf): each option of its lists with levels, once, by id and name; and
@@ -63,9 +68,7 @@ export const classesOf = (def: Definition): { id: string; label: string }[] => {
     .filter((o): o is Obj => isObject(o) && typeof o.id === 'string' && !seen.has(o.id) && !!seen.add(o.id))
     .map((o) => ({ id: o.id as string, label: typeof o.label === 'string' && o.label.trim() ? o.label : o.id as string }));
 };
-// Every kind the server keeps (9d6a: PER LEVEL ABOVE and MARK too, offered on TYPES from 9d6b), so a type read and written
-// back never drops a column of one.
-const KIND_IDS: string[] = [...KINDS.map((k) => k.id), 'per_level', 'mark'];
+const KIND_IDS = KINDS.map((k) => k.id) as string[];
 
 export const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, count: 1000, reload: 10, unit: 12, label: 40 };
 
@@ -90,10 +93,15 @@ export const PRESETS: { id: string; label: string; type: ItemType }[] = [
   { id: 'consumable', label: 'CONSUMABLE', type: { id: 'consumables', label: 'CONSUMABLES', one: 'Consumable', columns: [
     { id: 'uses', label: 'USES', kind: 'count', button: 'USE' }, { id: 'effect', label: 'EFFECT', kind: 'dice' }, weight, price], on_sheet: 'usable', sold_at: ['clinic'] } },
   // A type of spells (9d3b1): LEVEL (0 a cantrip), COST for a pool of points, CLASSES, cast from the pools. Its old CHARGES
-  // went: a wand or a staff is an item with uses. PREPARED IN is picked from the system's slots once there is one.
+  // went: a wand or a staff is an item with uses. PREPARED IN is picked from the system's slots once there is one. (9d6b;
+  // approved mockup spell-details, answer 5A) HIT first, as a weapon's, then SAVE's words, AT HIGHER LEVELS, and RITUAL and
+  // CONCENTRATION as marks, all empty: a GM deletes what their game doesn't use.
   { id: 'spell', label: 'SPELL', type: { id: 'spells', label: 'SPELLS', one: 'Spell', columns: [
+    { id: 'hit', label: 'HIT', kind: 'dice' },
     { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'cost', label: 'COST', kind: 'number' }, { id: 'classes', label: 'CLASSES', kind: 'classes' },
-    { id: 'range', label: 'RANGE', kind: 'text' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }], on_sheet: 'usable', sold_at: [], cast: 'pools' } },
+    { id: 'range', label: 'RANGE', kind: 'text' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'save', label: 'SAVE', kind: 'text' },
+    { id: 'higher', label: 'AT HIGHER LEVELS', kind: 'per_level' }, { id: 'ritual', label: 'RITUAL', kind: 'mark' },
+    { id: 'concentration', label: 'CONCENTRATION', kind: 'mark' }], on_sheet: 'usable', sold_at: [], cast: 'pools' } },
 ];
 /** The shop + NEW SHOP is filled in with for a type made from a preset, ready to ADD (8a7b2, answered 3). */
 export const PRESET_NEW_SHOP: Record<string, string> = { spell: 'Magic Shop' };
@@ -266,11 +274,12 @@ export const withItemType = (def: Definition, itemId: string, typeId: string): D
 };
 
 /** One of an item's values; undefined, blank words or no classes takes it away. */
-export const withItemValue = (def: Definition, itemId: string, columnId: string, value: string | number | string[] | undefined): Definition =>
+/** One of an item's values set: blank, none, false (a MARK off, 9d6b) or an empty list takes it away. */
+export const withItemValue = (def: Definition, itemId: string, columnId: string, value: string | number | string[] | boolean | undefined): Definition =>
   withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => {
     if (i.id !== itemId) return i;
     const values = { ...valuesOf(i) };
-    if (value === undefined || (typeof value === 'string' && !value.trim()) || (Array.isArray(value) && !value.length)) delete values[columnId]; else values[columnId] = value;
+    if (value === undefined || value === false || (typeof value === 'string' && !value.trim()) || (Array.isArray(value) && !value.length)) delete values[columnId]; else values[columnId] = value;
     return itemWith(i, i.type as string | undefined, values);
   }));
 

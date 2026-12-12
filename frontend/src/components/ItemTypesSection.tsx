@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   itemTypes, ownTypes, typeOf, itemValues, withNewType, withType, withoutType, withDefaultType, withNewColumn, withColumn, withoutColumn,
-  withItemType, withItemValue, wordsFrom, KINDS, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
+  withItemType, withItemValue, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
   priceColumnOf, itemPriceOf, inShopsOf, priceNeeded, withItemPrice, withInShops, MOST_PRICE, BANDS, bandOf, PRESET_NEW_SHOP, classesOf,
 } from '../sheets/itemTypes';
 import { itemSlots } from '../sheets/items';
@@ -59,6 +59,13 @@ function WordsBox({ words, label, onWords }: { words: string[]; label: string; o
 
 /** What a column's kind has besides: a NUMBER's unit, a COUNT's button, rest and reloads, PICK ONE's words; CLASSES says whose. */
 function ColumnAnd({ definition, edit, type, c }: Props & { type: ItemType; c: ItemColumn }) {
+  // A spell's details (9d6b): nothing to set on the column, its words say what it does.
+  if (c.kind === 'per_level') {
+    return type.cast === 'pools'
+      ? <span style={{ ...why, fontSize: 11 }}>ADDED TO DAMAGE FOR EACH LEVEL CAST ABOVE</span>
+      : <span role="alert" style={{ ...why, fontSize: 11, color: 'var(--warning)', opacity: 1 }}>Only on a type of spells: turn on CAST FROM THE CASTING POOLS</span>;
+  }
+  if (c.kind === 'mark') return <span style={{ ...why, fontSize: 11 }}>ON OR OFF ON EACH · ITS NAME A TAG</span>;
   if (c.kind === 'classes') {
     const classes = classesOf(definition);
     return classes.length
@@ -307,7 +314,7 @@ export function ItemTypesSection({ definition, edit, place = 'items' }: Props & 
                   <td style={td}>
                     <select aria-label={`${columnName(c)} kind`} value={c.kind} style={input}
                       onChange={(e) => { const kind = e.target.value as ColumnKind; setLastKind(kind); edit(withColumn(definition, type.id, c.id, { kind })); }}>
-                      {KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+                      {kindsFor(type, c.kind).map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
                     </select>
                   </td>
                   <td style={td}><ColumnAnd definition={definition} edit={edit} type={type} c={c} /></td>
@@ -382,7 +389,7 @@ function DiceValue({ definition, edit, api, item, c, id }: Props & { api?: Retur
     // A DAMAGE names its types after its dice (8b2a): read part by part, each with its type.
     definition, api, kind: c.kind === 'damage' ? 'damage' : 'refill', value: typeof value === 'string' ? value : '', id,
     onChange: (text) => edit(withItemValue(definition, item.id, c.id, text)),
-    label: `${item.label || item.id} ${columnName(c)}`, placeholder: c.kind === 'damage' ? '1d8 + @might_mod' : '2d4 + 2', maxLength: LIMITS.text,
+    label: `${item.label || item.id} ${columnName(c)}`, placeholder: c.kind === 'damage' ? '1d8 + @might_mod' : c.kind === 'per_level' ? '1d6' : '2d4 + 2', maxLength: LIMITS.text,
     inputStyle: { ...input, width: '100%' },
   });
   return <span style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>{box.field}{box.help}</span>;
@@ -393,7 +400,12 @@ function ValueField({ definition, edit, api, item, c, id }: Props & { api?: Retu
   const value = itemValues(definition, item)[c.id];
   const set = (v: string | number | undefined) => edit(withItemValue(definition, item.id, c.id, v));
   if (c.kind === 'damage') return <DamageValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
-  if (c.kind === 'dice') return <DiceValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
+  if (c.kind === 'dice' || c.kind === 'per_level') return <DiceValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
+  // A MARK (9d6b): on or off, its name beside it.
+  if (c.kind === 'mark') {
+    return <ToggleSwitch id={id} label={columnName(c).toUpperCase()} name={`${item.label || item.id} ${columnName(c)}`} on={value === true} style={{ justifySelf: 'start' }}
+      onChange={(on) => edit(withItemValue(definition, item.id, c.id, on))} />;
+  }
   if (c.kind === 'text') {
     return <input id={id} type="text" maxLength={LIMITS.text} value={typeof value === 'string' ? value : ''} placeholder="empty: it has none" style={{ ...input, width: 220, justifySelf: 'start' }} onChange={(e) => set(e.target.value)} />;
   }
