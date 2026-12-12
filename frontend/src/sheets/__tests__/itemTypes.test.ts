@@ -296,7 +296,8 @@ describe('a type of spells (9d3b1; approved mockup spells-at-the-table)', () => 
   });
 
   it('CLASSES is a kind, as the server\'s are', () => {
-    expect(KINDS.map((k) => k.id)).toEqual(server.KINDS);
+    // The server's, less PER LEVEL ABOVE and MARK (9d6a1), kept but offered from 9d6b.
+    expect([...KINDS.map((k) => k.id), 'per_level', 'mark']).toEqual(server.KINDS);
     const kept = itemTypes({ items: { types: [{ id: 't', label: 'T', columns: [{ id: 'c', label: 'C', kind: 'classes' }] }] } } as unknown as Definition);
     expect(kept[0].columns).toEqual([{ id: 'c', label: 'C', kind: 'classes' }]);
   });
@@ -354,5 +355,22 @@ describe('the type an item naming none is (9d3c)', () => {
     expect(typeOf({ items: { types: [spells, gear] } } as never, undefined).id).toBe('gear');
     expect(typeOf({ items: { types: [spells, gear] } } as never, 'spells').id).toBe('spells');
     expect(typeOf({ items: { types: [spells] } } as never, undefined).id).toBe('spells');
+  });
+});
+
+describe('PER LEVEL ABOVE and MARK (9d6a1), kept though not yet offered', () => {
+  const MARKED = { format: 1, name: 'Marked', items: { types: [{ id: 'spells', label: 'SPELLS', cast: 'pools', columns: [
+    { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'higher', label: 'AT HIGHER LEVELS', kind: 'per_level' }, { id: 'ritual', label: 'RITUAL', kind: 'mark' },
+  ] }] } } as unknown as Definition;
+
+  it('a type read and written back keeps both columns', () => {
+    expect(itemTypes(MARKED)[0].columns.map((c) => c.kind)).toEqual(['damage', 'per_level', 'mark']);
+    const renamed = withType(MARKED, 'spells', { label: 'MAGIC' });
+    expect(itemTypes(renamed)[0].columns.map((c) => c.id)).toEqual(['damage', 'higher', 'ritual']);
+  });
+
+  it('not on the builder\'s list of kinds until 9d6b', () => {
+    expect(KINDS.map((k) => k.id)).not.toContain('mark');
+    expect(KINDS.map((k) => k.id)).not.toContain('per_level');
   });
 });

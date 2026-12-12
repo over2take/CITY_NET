@@ -296,3 +296,41 @@ describe('one type alone, and a type of spells told (9d3b2; approved mockup magi
     expect(itemsFileName(SPELLED, 'list', 'nope')).toBe('testfall-items.csv');
   });
 });
+
+describe('PER LEVEL ABOVE and MARK in ITEMS files (9d6a1)', () => {
+  const MARKED = { format: 1, name: 'Marked', items: {
+    types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [
+      { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' },
+      { id: 'higher', label: 'AT HIGHER LEVELS', kind: 'per_level' }, { id: 'ritual', label: 'RITUAL', kind: 'mark' },
+    ] }],
+    list: [
+      { id: 'lance', label: 'Thunder Lance', type: 'spells', values: { level: 1, damage: '2d8', higher: '1d8', ritual: true } },
+      { id: 'burst', label: 'Fireburst', type: 'spells', values: { level: 2, damage: '3d6' } },
+    ],
+  } } as unknown as Definition;
+
+  it('the example says what each is, writes yes and no and dice, and reads back with nothing skipped', () => {
+    const file = exampleItemsFile(MARKED);
+    expect(file).toContain('# PER LEVEL ABOVE is dice added to DAMAGE for each level the spell is cast above its own, like 1d6.');
+    expect(file).toContain('# A MARK, like RITUAL, is yes or no: yes shows its name as a tag on the line.');
+    expect(file).toMatch(/Sample Spell, [^\n]*, 1d8, yes,/);
+    expect(file).toMatch(/Sample Spell 2, [^\n]*, 1d6, no,/);
+    expect(readItemsFile(MARKED, file).skipped).toEqual([]);
+  });
+
+  it('a list without either says nothing of them', () => {
+    const plain = { ...MARKED, items: { ...(MARKED.items as object), types: [{ id: 'spells', label: 'SPELLS', cast: 'pools', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }] }] } } as unknown as Definition;
+    const file = exampleItemsFile(plain);
+    expect(file).not.toContain('PER LEVEL ABOVE');
+    expect(file).not.toContain('A MARK');
+  });
+
+  it('DOWNLOAD THIS LIST: a MARK on as yes, off as nothing, back unchanged', () => {
+    const file = itemsListFile(MARKED);
+    expect(file).toContain('Thunder Lance, 1, 2d8, 1d8, yes,');
+    expect(file).toContain('Fireburst, 2, 3d6, , ,');
+    const read = readItemsFile(MARKED, file);
+    expect(read).toMatchObject({ changes: 0, skipped: [] });
+    expect(read.items).toEqual(MARKED.items);
+  });
+});

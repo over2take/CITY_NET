@@ -79,7 +79,7 @@ describe('item types, checked', () => {
       { where: 'type t, column Bad', message: 'Ids use lowercase letters, digits and _, starting with a letter' },
       { where: 'type t, column a', message: 'Another column of this type has this id already' },
       { where: 'type t, column b, label', message: 'Cannot be blank' },
-      { where: 'type t, column c, kind', message: 'NUMBER, TEXT, DAMAGE, DICE, COUNT, PICK ONE or CLASSES' },
+      { where: 'type t, column c, kind', message: 'NUMBER, TEXT, DAMAGE, DICE, COUNT, PICK ONE, CLASSES, PER LEVEL ABOVE or MARK' },
     ]);
     expect(cols([{ id: 'a', label: 'A', kind: 'text', unit: 'LB', options: ['X'] }, { id: 'b', label: 'B', kind: 'number', button: 'GO' }])).toEqual([
       { where: 'type t, column a, unit', message: 'Not part of a TEXT column' },
