@@ -140,6 +140,9 @@ const boughtAt = (definition, buildingType, sold, onCatalogues) => (buysOf(defin
  */
 const defaultType = (types) => types.find((t) => !CASTS.includes(t.cast)) || types[0];
 
+/** A spell's SAVE (9d6a2): a TEXT column called SAVE, by its id or its name. */
+const isSave = (c) => !!c && c.kind === 'text' && (c.id === 'save' || String(c.label || '').trim().toUpperCase() === 'SAVE');
+
 /** The type an item or a line is: the one it names, or the default. */
 const typeNamed = (definition, id) => { const types = typesOf(definition); return types.find((t) => t.id === id) || defaultType(types); };
 
@@ -348,4 +351,4 @@ const lineColumns = (definition, line, items, names) => {
   return { type: type.id, ...(item ? { item: item.id } : {}), values, counts };
 };
 
-module.exports = { CASTS, classesOf, BANDS, DEFAULT_BAND, bandOf, PRICE_COLUMN, MOST_PRICE, isPrice, itemPrice, inShops, KINDS, LIMITS, GEAR, NAME, SHOP_TYPES, DEFAULT_SOLD_AT, soldAt, typeShelvesAt, boughtAt, linesOf, typesOf, ownTypes, typeNamed, defaultType, valueProblem, checkTypes, checkItemType, typesShown, itemValues, lineColumns };
+module.exports = { isSave, CASTS, classesOf, BANDS, DEFAULT_BAND, bandOf, PRICE_COLUMN, MOST_PRICE, isPrice, itemPrice, inShops, KINDS, LIMITS, GEAR, NAME, SHOP_TYPES, DEFAULT_SOLD_AT, soldAt, typeShelvesAt, boughtAt, linesOf, typesOf, ownTypes, typeNamed, defaultType, valueProblem, checkTypes, checkItemType, typesShown, itemValues, lineColumns };

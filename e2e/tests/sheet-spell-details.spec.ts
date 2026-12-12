@@ -57,9 +57,11 @@ test('a spell\'s CONCENTRATION, SAVE and AT HIGHER LEVELS on GEAR; cast higher, 
   await expect(tray).toBeVisible({ timeout: 15_000 });
   await mine.getByTitle('TOGGLE_HISTORY').click();
   const history = mine.getByTestId('dice-history').locator('> div');
-  await expect(history.filter({ hasText: 'cast EMBER FAN · SPELL SLOTS at 2nd level (1 level higher: +1d6 each) · CONCENTRATION · SAVE: DEX · DC 8 + PROF + WIS · HALF' }))
+  await expect(history.filter({ hasText: 'cast EMBER FAN · SPELL SLOTS at 2nd level (1 level higher: +1d6 each) · CONCENTRATION' }))
     .toHaveCount(1, { timeout: 15_000 });
-  await expect(history.filter({ hasText: /rolled Ember Fan DAMAGE 3d6 \+ 1d6 FIRE/ })).toHaveCount(1, { timeout: 15_000 });
+  // Its SAVE on its DAMAGE's line, with what a made save leaves (2026-12-12).
+  await expect(history.filter({ hasText: /rolled Ember Fan DAMAGE 3d6 \+ 1d6 FIRE .* FIRE DMG · SAVE: DEX · DC 8 \+ PROF \+ WIS · HALF → \d+ FIRE on a save/ })).toHaveCount(1, { timeout: 15_000 });
+  await expect(history.filter({ hasText: /cast EMBER FAN .*SAVE/ })).toHaveCount(0);
 
   // A spell with a HIT (9d6c2): CAST rolls it, then its DAMAGE, no attack waiting. The tray closed first, as it covers the gear.
   await mine.keyboard.press('Escape');

@@ -8,15 +8,15 @@
 //
 // Spell details (9d6a2; approved mockup docs/mockups/spell-details.html, 2026-12-11): the cast says how many levels above the
 // spell's own it was paid (`above`), so the DAMAGE rolled after adds its PER LEVEL ABOVE dice (gearRolls.js); and the log's
-// line names its MARKs that are on (RITUAL, CONCENTRATION: answer 4B) and its SAVE's words (answer 2A: the DC as the GM wrote
-// it, the player working it out). Nothing stops a cast for either.
+// line names its MARKs that are on (RITUAL, CONCENTRATION: answer 4B). Its SAVE's words (answer 2A: the DC as the GM wrote it,
+// the player working it out) go on its DAMAGE's line (gearRolls.js; the user, 2026-12-12), with half worked out. Nothing stops a cast.
 //
 // Pure: the sheet's POOLS_KEY after, and the words of the log's line. The socket (sockets/choices.js castFromPool) keeps and says it.
 
 const { POOLS_KEY, storedOf, spentWith, costOf } = require('./castingPools');
 const { poolsOf } = require('./choices');
 const { itemsOf, spellOf, alwaysReady, stateOf, carriedNames, carriedIn } = require('./items');
-const { typeNamed, valueProblem } = require('./itemTypes');
+const { typeNamed, valueProblem, isSave } = require('./itemTypes');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -27,8 +27,6 @@ const ordinal = (n) => {
 };
 
 
-/** The column of a spell's SAVE (9d6a2): a TEXT column called SAVE, by its id or its name. */
-const isSave = (c) => c.kind === 'text' && (c.id === 'save' || String(c.label || '').trim().toUpperCase() === 'SAVE');
 const ANY_NAME = { known: () => true, refused: (n) => `@${n}` };
 
 /**
@@ -111,7 +109,7 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
 };
 
 /** The log's line for a CAST: "Wren cast MAGIC MISSILE · SPELL SLOTS at 1st level". */
-/** The log's line of a cast: who, what, how it was paid, then its MARKs that are on and its SAVE's words (9d6a2). */
-const castLine = (who, cast) => [`${who} cast ${String(cast.name).toUpperCase()}`, cast.words, ...(cast.marks || []), ...(cast.save ? [`SAVE: ${cast.save}`] : [])].join(' · ');
+/** The log's line of a cast: who, what, how it was paid, then its MARKs that are on (9d6a2). Its SAVE is said on its DAMAGE's line. */
+const castLine = (who, cast) => [`${who} cast ${String(cast.name).toUpperCase()}`, cast.words, ...(cast.marks || [])].join(' · ');
 
 module.exports = { ordinal, costOf, castAction, castLine, spellDetails };
