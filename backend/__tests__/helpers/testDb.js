@@ -242,7 +242,9 @@ function makeTestDb() {
         totals_hidden INTEGER NOT NULL DEFAULT 0,
         by_user TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        roll_id INTEGER
+        roll_id INTEGER,
+        save TEXT,
+        half_taken INTEGER
       )`);
       db.run(`CREATE TRIGGER waiting_hits_token_gone AFTER DELETE ON locations
         BEGIN DELETE FROM waiting_hits WHERE location_id = OLD.id; END`);
