@@ -134,6 +134,9 @@ const sampleOf = (def: Definition, c: ItemColumn, second: boolean): string | num
     case 'pick': { const w = c.options ?? []; return w.length ? w[second && w.length > 1 ? 1 : 0] : ''; }
     // CLASSES (9d3b1): the game's first, then its first two, by name with ; between.
     case 'classes': return classesOf(def).slice(0, second ? 2 : 1).map((k) => k.label).join('; ');
+    // PER LEVEL ABOVE and MARK (9d6a): dice for each level above, and yes or no.
+    case 'per_level': return second ? '1d6' : '1d8';
+    case 'mark': return second ? 'no' : 'yes';
     default: return /price|cost|value/i.test(c.label) ? (second ? 5 : 25) : (second ? 1 : 2);
   }
 };
@@ -158,6 +161,10 @@ const head = (def: Definition, intro: string[], types: ItemType[] = itemTypes(de
       ? ['# LEVEL is the spell\'s level: 0 is a cantrip, always ready and free to cast.'] : []),
     ...(types.some((t) => t.cast === 'pools' && t.columns.some((c) => c.id === 'cost' && c.kind === 'number'))
       ? ['# COST is what casting it spends from a pool of points, like MANA.'] : []),
+    ...(types.some((t) => t.columns.some((c) => c.kind === 'per_level'))
+      ? ['# PER LEVEL ABOVE is dice added to DAMAGE for each level the spell is cast above its own, like 1d6.'] : []),
+    ...(types.some((t) => t.columns.some((c) => c.kind === 'mark'))
+      ? ['# A MARK, like RITUAL, is yes or no: yes shows its name as a tag on the line.'] : []),
     ...(types.some((t) => t.columns.some((c) => c.kind === 'classes'))
       ? [`# CLASSES is several of this system's classes, by name, with ; between: ${classesOf(def).map((k) => k.label).join('; ') || 'none yet'}.`] : []),
     `# needs is when its features count: ${needs.join(', ')}.`,
@@ -210,9 +217,9 @@ export const exampleItemsFile = (def: Definition, typeId?: string): string => {
   return lines.join('\n');
 };
 
-/** A value as its cell says it: CLASSES (9d3b1) by name, ; between, in the game's order; the rest as kept. */
+/** A value as its cell says it: CLASSES (9d3b1) by name, ; between, in the game's order; a MARK (9d6a) yes; the rest as kept. */
 const cellOf = (def: Definition, c: ItemColumn, value: unknown): unknown => (c.kind === 'classes' && Array.isArray(value)
-  ? classesOf(def).filter((k) => value.includes(k.id)).map((k) => k.label).join('; ') : value ?? '');
+  ? classesOf(def).filter((k) => value.includes(k.id)).map((k) => k.label).join('; ') : c.kind === 'mark' ? (value === true ? 'yes' : '') : value ?? '');
 
 /** The words an item's feature has beyond what a file carries, for its # note. */
 const ALSO: Record<string, string> = { modifier: 'modifiers', resistance: 'resistances', roll: 'rolls it gives', change: 'roll changes' };

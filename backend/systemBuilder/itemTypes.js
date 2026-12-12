@@ -54,8 +54,14 @@ const linesOf = (data) => {
   return list(rows);
 };
 
-/** What a column holds: a number, words, damage dice, any other dice, a count spent and refilled, one word of a few, classes. */
-const KINDS = ['number', 'text', 'damage', 'dice', 'count', 'pick', 'classes'];
+/**
+ * What a column holds: a number, words, damage dice, any other dice, a count spent and refilled, one word of a few, classes;
+ * (9d6a; approved mockup docs/mockups/spell-details.html) dice added for each level a spell is cast above its own
+ * (PER LEVEL ABOVE, `per_level`, only on a type of spells), and a MARK, on or off on each item, its name a tag on the line.
+ */
+const KINDS = ['number', 'text', 'damage', 'dice', 'count', 'pick', 'classes', 'per_level', 'mark'];
+/** The kinds as the builder names them, for a problem's words. */
+const KIND_WORDS = 'NUMBER, TEXT, DAMAGE, DICE, COUNT, PICK ONE, CLASSES, PER LEVEL ABOVE or MARK';
 const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, count: 1000, reload: 10, number: 1000000000, unit: 12 };
 const TYPE_KEYS = new Set(['id', 'label', 'one', 'columns', 'sold_at', 'on_sheet', 'cast', 'prepared']);
 /** What a type of spells is cast from (9d3a): the casting pools. */
@@ -73,6 +79,7 @@ const COLUMN_KEYS = {
   // A DAMAGE column's MOST LINES ARE (8b2b): the damage type a new line of it starts as.
   number: new Set([...BASE, 'unit']), text: new Set(BASE), damage: new Set([...BASE, 'usual']), dice: new Set(BASE),
   count: new Set([...BASE, 'button', 'refill', 'reload']), pick: new Set([...BASE, 'options']), classes: new Set(BASE),
+  per_level: new Set(BASE), mark: new Set(BASE),
 };
 
 /**
@@ -141,12 +148,14 @@ const valueProblem = (column, value, names) => {
   switch (column.kind) {
     case 'number': return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= LIMITS.number ? null : 'A number';
     case 'text': return typeof value === 'string' && value.length <= LIMITS.text ? null : `Words, at most ${LIMITS.text} characters`;
-    case 'damage': case 'dice': {
-      if (typeof value !== 'string' || !value.trim()) return 'Dice, like 1d8 + @might_mod';
+    case 'damage': case 'dice': case 'per_level': {
+      if (typeof value !== 'string' || !value.trim()) return column.kind === 'per_level' ? 'Dice added for each level above, like 1d6' : 'Dice, like 1d8 + @might_mod';
       if (value.length > LIMITS.text) return `At most ${LIMITS.text} characters`;
       // DAMAGE names its type after its dice (8b2a, damageText.js): "2d6 FIRE DMG", "1d8 SLASHING + 2d6 FIRE".
       return column.kind === 'damage' ? damageProblem(value, names) : boxProblem(value, names);
     }
+    // A MARK (9d6a): on, or not there at all.
+    case 'mark': return value === true ? null : 'On, or nothing';
     case 'count': return Number.isInteger(value) && value >= 0 && value <= LIMITS.count ? null : `How many it holds: 0 to ${LIMITS.count}`;
     case 'pick': return list(column.options).includes(value) ? null : `One of ${list(column.options).join(', ') || 'its words'}`;
     // Several of the game's classes (9d3a), by id, each once; the column read through typesOf knows them.
@@ -207,8 +216,10 @@ const checkTypes = (definition, problems, { text, keys, labelMost, itemIds = new
       else if (cols.has(c.id)) problems.push({ where: cw, message: 'Another column of this type has this id already' });
       else cols.add(c.id);
       text(c.label, `${cw}, label`, labelMost, { required: true });
-      if (!KINDS.includes(c.kind)) { problems.push({ where: `${cw}, kind`, message: 'NUMBER, TEXT, DAMAGE, DICE, COUNT, PICK ONE or CLASSES' }); return; }
-      keys(c, COLUMN_KEYS[c.kind], cw, `a ${c.kind === 'pick' ? 'PICK ONE' : c.kind.toUpperCase()} column`);
+      if (!KINDS.includes(c.kind)) { problems.push({ where: `${cw}, kind`, message: KIND_WORDS }); return; }
+      keys(c, COLUMN_KEYS[c.kind], cw, `a ${c.kind === 'pick' ? 'PICK ONE' : c.kind === 'per_level' ? 'PER LEVEL ABOVE' : c.kind.toUpperCase()} column`);
+      // PER LEVEL ABOVE (9d6a) adds when a spell is cast from a higher slot: only a type of spells is.
+      if (c.kind === 'per_level' && !CASTS.includes(t.cast)) problems.push({ where: `${cw}, kind`, message: 'PER LEVEL ABOVE is for a type of spells: one CAST FROM THE CASTING POOLS' });
       if (c.kind === 'classes' && !classesOf(definition).length) problems.push({ where: `${cw}, kind`, message: 'CLASSES picks from the game\'s classes: a list with levels on CHOICES' });
       if (c.kind === 'number' && c.unit !== undefined) text(c.unit, `${cw}, unit`, LIMITS.unit);
       if (c.kind === 'pick') {

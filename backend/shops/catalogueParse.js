@@ -69,9 +69,13 @@ const resolveSection = (name, options) => {
   return { key: name };
 };
 
-/** A cell read as its column holds it: a number for a NUMBER or a COUNT, one of the words for PICK ONE, else the text. */
+/**
+ * A cell read as its column holds it: a number for a NUMBER or a COUNT, one of the words for PICK ONE, on for a MARK that
+ * says yes (9d6a; anything else is left as written, for its problem to name), else the text.
+ */
 const cellValue = (column, text) => {
   if (column.kind === 'number' || column.kind === 'count') { const n = Number(text.replace(/,/g, '')); return text && Number.isFinite(n) ? n : text; }
+  if (column.kind === 'mark') return ['yes', 'y', 'x', 'true', 'on'].includes(plain(text)) ? true : text;
   if (column.kind === 'pick') return (column.options || []).find((w) => plain(w) === plain(text)) ?? text;
   return text;
 };

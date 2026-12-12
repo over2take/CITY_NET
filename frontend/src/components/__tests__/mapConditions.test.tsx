@@ -2,12 +2,14 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react';
 import { createRequire } from 'module';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 
 vi.mock('@react-three/fiber', () => ({
   useFrame: vi.fn(),
   useThree: () => ({ controls: { enabled: true }, raycaster: { ray: { intersectPlane: vi.fn() } } }),
 }));
-vi.mock('@react-three/drei', () => ({ Html: ({ children }: any) => <div>{children}</div> }));
+vi.mock('@react-three/drei', () => ({ Html: ({ children, wrapperClass }: any) => <div className={wrapperClass}>{children}</div> }));
 vi.mock('../../HealthBar', () => ({ HealthBar: () => <div data-testid="health-bar" /> }));
 
 import { EnemyRhombus, FriendlyRhombus, PlayerRhombus } from '../Rhombuses';
@@ -59,6 +61,8 @@ describe('a token\'s condition icons', () => {
     expect(bang.textContent).toBe('!');
     // Clickable though the row above the token isn't.
     expect(bang.style.pointerEvents).toBe('auto');
+    // In a layer kept above the map's canvas, whatever drei has or hasn't set yet (map-waiting, on the dev server).
+    expect(bang.closest('.map-clickable-layer')).not.toBeNull();
     fireEvent.click(bang);
     expect(onWaitingHit).toHaveBeenCalledTimes(1);
     expect(shared.onClick).not.toHaveBeenCalled();
@@ -170,5 +174,15 @@ describe('a token\'s condition icons', () => {
     render(<EnemyRhombus location={loc(1, 'enemy_rhombus', [{ id: 'prone' }])} token="" {...common()} />);
     expect(await screen.findByTestId('map-conditions')).toBeTruthy();
     expect(asked).toHaveLength(2);
+  });
+});
+
+describe('the ! above the map', () => {
+  // App.css gives every canvas z-index 5; the ! layer must sit above it before drei sets its own (map-waiting, dev server).
+  it('its layer is above the map\'s canvas', () => {
+    const css = readFileSync(resolve(__dirname, '../../App.css'), 'utf8');
+    const z = (selector: string) => Number(new RegExp(`(?:^|\\n)${selector.replace('.', '\\.')} \\{[^}]*?z-index: (\\d+)`).exec(css)?.[1]);
+    expect(z('canvas')).toBe(5);
+    expect(z('.map-clickable-layer')).toBeGreaterThan(z('canvas'));
   });
 });

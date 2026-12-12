@@ -67,6 +67,9 @@ function ConditionIcons({ raw, gameSystem, height, isBattleMap, waiting = false,
       center
       zIndexRange={[100, 0]}
       occlude={!isBattleMap}
+      // Above the map's canvas from the start (App.css .map-clickable-layer): drei sets the layer's z-index only as the
+      // camera moves, and a second mount (React's StrictMode, the dev server) wipes it, leaving the ! under the canvas.
+      wrapperClass="map-clickable-layer"
       style={{ pointerEvents: 'none', userSelect: 'none' }}
     >
       {/* A number hangs off its icon's corner (8d3a): the row spaced wider while one shows, so it never touches the next icon. */}

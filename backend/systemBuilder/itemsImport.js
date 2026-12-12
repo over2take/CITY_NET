@@ -116,6 +116,10 @@ const rowsOf = (text, definition) => {
   return { sections, features, skipped, notes };
 };
 
+/** The words a MARK cell may say (9d6a): on, or off. */
+const YES = ['yes', 'y', 'x', 'true', 'on'];
+const NO = ['no', 'n', 'false', 'off'];
+
 /** A cell read as its column's kind: `{ value }`, or `{ problem }` in the words a GM is shown. */
 const readValue = (column, text, names) => {
   const label = (column.label || column.id).toUpperCase();
@@ -128,6 +132,12 @@ const readValue = (column, text, names) => {
     const word = list(column.options).find((w) => same(w, text));
     if (!word) return { problem: `${label} is ${list(column.options).join(' or ')}, not ${text}` };
     value = word;
+  }
+  // A MARK (9d6a): yes or no as a GM writes it; no clears it, as - does, so the item has none.
+  if (column.kind === 'mark') {
+    if (YES.some((w) => same(w, text))) return { value: true };
+    if (NO.some((w) => same(w, text))) return { value: null };
+    return { problem: `${label} is yes or no, not ${text}` };
   }
   // CLASSES (9d3a): the game's classes by name or id, ; between: "Wizard; Sorcerer".
   if (column.kind === 'classes') {

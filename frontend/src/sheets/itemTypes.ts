@@ -18,7 +18,7 @@ type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
-export type ColumnKind = 'number' | 'text' | 'damage' | 'dice' | 'count' | 'pick' | 'classes';
+export type ColumnKind = 'number' | 'text' | 'damage' | 'dice' | 'count' | 'pick' | 'classes' | 'per_level' | 'mark';
 /** A column: its name and kind, with what its kind has (a NUMBER's unit, a COUNT's button, rest and reloads, PICK ONE's words). */
 /** `usual` (8b2b): a DAMAGE column's MOST LINES ARE, the damage type a new line of it starts as. */
 export interface ItemColumn { id: string; label: string; kind: ColumnKind; unit?: string; button?: string; refill?: string; reload?: string[]; options?: string[]; usual?: string }
@@ -63,7 +63,9 @@ export const classesOf = (def: Definition): { id: string; label: string }[] => {
     .filter((o): o is Obj => isObject(o) && typeof o.id === 'string' && !seen.has(o.id) && !!seen.add(o.id))
     .map((o) => ({ id: o.id as string, label: typeof o.label === 'string' && o.label.trim() ? o.label : o.id as string }));
 };
-const KIND_IDS = KINDS.map((k) => k.id) as string[];
+// Every kind the server keeps (9d6a: PER LEVEL ABOVE and MARK too, offered on TYPES from 9d6b), so a type read and written
+// back never drops a column of one.
+const KIND_IDS: string[] = [...KINDS.map((k) => k.id), 'per_level', 'mark'];
 
 export const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, count: 1000, reload: 10, unit: 12, label: 40 };
 
