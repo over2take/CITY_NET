@@ -158,7 +158,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     after = markedByRoll(definition, after, action.fieldId, made.result.success) || after;
     done = { ok: true, data: { ...after, ...costsPaid(after, made.spends) } };
   } else if (action.act === 'gear') {
-    const made = rollGear(definition, data, action.line, action.column, { rng, who });
+    const made = rollGear(definition, data, action.line, action.column, { rng, who, above: Number.isInteger(action.above) ? action.above : 0 });
     if (!made.ok) return { ok: false, error: made.error };
     rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...gearHeard(made) }));
     madeRoll = {

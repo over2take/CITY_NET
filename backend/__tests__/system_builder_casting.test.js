@@ -88,7 +88,7 @@ describe('what may be cast', () => {
 
   it('a cantrip: nothing spent, whatever pool is named', () => {
     const done = cast({ item: 'fire_bolt', feature: 'spellcasting', level: 1 });
-    expect(done).toEqual({ ok: true, data: WREN, name: 'Fire Bolt', words: 'a cantrip, nothing spent' });
+    expect(done).toEqual({ ok: true, data: WREN, name: 'Fire Bolt', words: 'a cantrip, nothing spent', above: 0, marks: [], save: null });
   });
 
   it('any other names the pool that pays', () => {
@@ -188,7 +188,7 @@ describe('through the socket', () => {
     wren.handlers.castFromPool({ item: 'hex', feature: 'mana' }, (a) => answers.push(a));
     await until(() => answers.length === 1, { label: 'the cast answered' });
     // Answered once the line is in the log (9d3c), for the sheet to roll its DAMAGE after it.
-    expect(answers).toEqual([{ ok: true }]);
+    expect(answers).toEqual([{ ok: true, above: 0 }]);
     expect(await lines()).toEqual(['Wren cast HEX · 1 MANA']);
     expect((await stored())[POOLS_KEY]).toEqual({ mana: 1 });
     expect(told.find((e) => e.event === 'diceRollBroadcast').data).toMatchObject({ historyString: 'Wren cast HEX · 1 MANA', quiet: true, total: 0 });

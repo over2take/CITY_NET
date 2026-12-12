@@ -38,7 +38,8 @@
 // between or says why not, said on the line that asked.
 //
 // `castFromPool` with { item, feature, level } (9d3a3, systemBuilder/casting.js): a spell cast, its pool paid, a line in the log
-// ("Wren cast MAGIC MISSILE · SPELL SLOTS at 1st level"); its damage is rolled after as any gear line's is.
+// ("Wren cast MAGIC MISSILE · SPELL SLOTS at 1st level"); its damage is rolled after as any gear line's is. Answered (9d6a2)
+// { ok, above }: how many levels above its own it was cast, for that roll's PER LEVEL ABOVE dice.
 // `recoverySpend` with { pool, count } (R2a) spends recovery dice with a roll (sheets/recover.js).
 // In a system leaving spending to the GM, a player spends or ticks them off only while the GM has
 // spending open (recovery.js maySpend); the GM always may.
@@ -273,7 +274,7 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
           db.run('INSERT INTO dice_rolls (username, total, results, color, historyString) VALUES (?, ?, ?, ?, ?)', [username, 0, '{}', color, line], (err3) => {
             if (err3) console.error('[choices] cast not logged:', err3.message);
             io.emit('diceRollBroadcast', withThrow({ userName: who, account: username, results: {}, modifiers: [], color, total: 0, historyString: line, quiet: true }));
-            answer({ ok: true });
+            answer({ ok: true, above: cast.above });
           });
         });
       });

@@ -10,6 +10,22 @@ const { lineColumns, typesOf, linesOf } = require('./itemTypes');
 const { rollAmount } = require('./tierRolls');
 const { namesOf, effectiveData } = require('./choices');
 const { damageParts, rollDamage, typed } = require('./damageText');
+
+/** The most levels a spell is cast above its own (9d6a2): spell levels run 0 to 20. */
+const MOST_ABOVE = 20;
+
+/** PER LEVEL ABOVE's dice `by` times over (9d6a2): 1d8 three times is 3d8; anything else, each in brackets, added. */
+const timesOver = (dice, by) => {
+  const one = /^\s*(\d*)d(\d+)\s*$/i.exec(dice);
+  return one ? `${Number(one[1] || 1) * by}d${one[2]}` : Array.from({ length: by }, () => `(${dice.trim()})`).join(' + ');
+};
+
+/** A DAMAGE with a spell's extra dice for a cast higher (9d6a2): added to its first part, so they take that part's type. */
+const withHigher = (text, dice, by) => {
+  const extra = timesOver(dice, by);
+  if (!typed(text)) return `${String(text).trim()} + ${extra}`;
+  return damageParts(text).map((p, i) => `${i === 0 ? `${p.text} + ${extra}` : p.text}${p.label ? ` ${p.label}` : ''}`).join(' + ');
+};
 const { damageTypesOf } = require('./damageTypes');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -42,9 +58,10 @@ const rollTyped = (definition, data, text, names, rng, { who, forName, line, typ
 /**
  * Line `index`'s column `column` rolled: `{ ok: true, line, label, kind, text, value, dice, add, history, parts? }`, or
  * `{ ok: false, error }` where there is nothing of a DAMAGE or DICE column with dice to roll. `who` and `forName` say
- * whose roll it is in the log, as a sheet's other rolls do.
+ * whose roll it is in the log, as a sheet's other rolls do. `above` (9d6a2): a DAMAGE rolled for a spell cast that many
+ * levels above its own adds the line's PER LEVEL ABOVE dice that many times; nothing where it has none.
  */
-const rollGear = (definition, data, index, column, { rng, who, forName = null }) => {
+const rollGear = (definition, data, index, column, { rng, who, forName = null, above = 0 }) => {
   const line = linesOf(data)[index];
   if (!Number.isInteger(index) || !isPlainObject(line)) return { ok: false, error: 'No such line' };
   const items = list(isPlainObject(definition.items) ? definition.items.list : undefined).filter(isPlainObject);
@@ -54,7 +71,10 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null })
   const col = type && type.columns.find((c) => c.id === column);
   if (!col || (col.kind !== 'damage' && col.kind !== 'dice')) return { ok: false, error: 'Not a DAMAGE or DICE column' };
   // Its own dice or its item's, where they fit; none is a blank box, nothing to roll.
-  const text = cols.values[column];
+  const by = col.kind === 'damage' && Number.isInteger(above) && above > 0 ? Math.min(above, MOST_ABOVE) : 0;
+  const higher = by ? type.columns.find((c) => c.kind === 'per_level' && typeof cols.values[c.id] === 'string' && cols.values[c.id].trim()) : null;
+  const own = cols.values[column];
+  const text = higher && typeof own === 'string' && own.trim() ? withHigher(own, cols.values[higher.id], by) : own;
   // A DICE column's value never names a type: its words are refused before it gets here (itemTypes.js valueProblem).
   if (typeof text === 'string' && typed(text)) return rollTyped(definition, data, text, names, rng, { who, forName, line, type, col });
   const rolled = rollAmount(text, effectiveData(definition, data), names, rng);
