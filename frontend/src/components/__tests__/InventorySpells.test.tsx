@@ -109,7 +109,7 @@ describe('a spell\'s line', () => {
     expect(spell('spark').getByText('CANTRIP · ALWAYS READY')).toBeTruthy();
     fireEvent.click(spell('spark').getByRole('button', { name: 'CAST Spark' }));
     expect(onCast).toHaveBeenCalledWith({ item: 'spark' });
-    await waitFor(() => expect(onGearRoll).toHaveBeenCalledWith(0, 'damage'));
+    await waitFor(() => expect(onGearRoll).toHaveBeenCalledWith(0, 'damage', undefined));
     expect(screen.queryByRole('group', { name: 'Pay for Spark' })).toBeNull();
   });
 
@@ -126,7 +126,7 @@ describe('a spell\'s line', () => {
     fireEvent.click(pay.getByRole('button', { name: 'SPELL SLOTS · 1ST (1 LEFT)' }));
     expect(onCast).toHaveBeenCalledWith({ item: 'bolt', feature: 'spellcasting', level: 1 });
     expect(screen.queryByRole('group', { name: 'Pay for Arc Bolt' })).toBeNull();
-    await waitFor(() => expect(onGearRoll).toHaveBeenCalledWith(1, 'damage'));
+    await waitFor(() => expect(onGearRoll).toHaveBeenCalledWith(1, 'damage', undefined));
   });
 
   it('refused, or no answer: no DAMAGE rolled', async () => {
@@ -193,5 +193,47 @@ describe('GEAR shows what can be cast; the rest is the book\'s (2026-12-09: "so 
     const band = within(screen.getByRole('region', { name: 'SPELLS band' }));
     expect(band.getByTestId('gear-item-ward')).toBeTruthy();
     expect(band.queryByRole('note', { name: 'In the book' })).toBeNull();
+  });
+});
+
+describe('a spell\'s details on GEAR (9d6c1; approved mockup spell-details)', () => {
+  const MARKED: ItemsShown = {
+    ...ITEMS,
+    list: ITEMS.list.map((i) => (i.id === 'bolt' ? { ...i, values: { ...i.values, higher: '1d6', concentration: true, save: 'DEX · DC 8 + PROF + WIS · HALF' } } : i)),
+    types: [{ ...ITEMS.types![0], columns: [...ITEMS.types![0].columns, { id: 'save', label: 'SAVE', kind: 'text' }, { id: 'higher', label: 'AT HIGHER LEVELS', kind: 'per_level' },
+      { id: 'ritual', label: 'RITUAL', kind: 'mark' }, { id: 'concentration', label: 'CONCENTRATION', kind: 'mark' }] } as never],
+  };
+  const showMarked = (answer: CastAnswer) => {
+    const onGearRoll = vi.fn();
+    const onCast = vi.fn(() => Promise.resolve(answer));
+    const data = { inventory: JSON.stringify([line('Spark'), line('Arc Bolt'), line('Glass Ward')]), _worked: WORKED };
+    render(<InventorySection section={SECTION} data={data as never} onFieldChange={() => {}} itemsShown={MARKED} onItem={vi.fn()}
+      onGearRoll={onGearRoll} onCast={onCast} onChoices={vi.fn()} rests={[{ id: 'long', name: 'Long rest' }]} />);
+    return { onGearRoll };
+  };
+
+  it('its MARK a tag beside its name, its SAVE and AT HIGHER LEVELS said on the line, before it is cast', () => {
+    showMarked({ ok: true });
+    const lines = screen;
+    expect(lines.getByRole('note', { name: 'Arc Bolt is CONCENTRATION' }).textContent).toBe('CONCENTRATION');
+    expect(lines.queryByRole('note', { name: 'Arc Bolt is RITUAL' })).toBeNull();
+    expect(lines.queryByRole('note', { name: 'Spark is CONCENTRATION' })).toBeNull();
+    expect(lines.getByRole('note', { name: 'Item 2 SAVE: DEX · DC 8 + PROF + WIS · HALF' })).toBeTruthy();
+    expect(lines.getByRole('note', { name: 'Item 2 AT HIGHER LEVELS: +1d6 PER LEVEL' })).toBeTruthy();
+  });
+
+  it('in the STASH, a line of words, not a table: the tag still beside its name', () => {
+    const data = { inventory: JSON.stringify([line('Spark'), { ...line('Arc Bolt'), carry: 'stash' }]), _worked: WORKED };
+    render(<InventorySection section={SECTION} data={data as never} onFieldChange={() => {}} itemsShown={MARKED} onItem={vi.fn()} rests={[{ id: 'long', name: 'Long rest' }]} />);
+    const stash = within(screen.getByRole('region', { name: 'STASH band' }));
+    fireEvent.click(stash.getByRole('button', { expanded: false }));
+    expect(stash.getByRole('note', { name: 'Arc Bolt is CONCENTRATION' })).toBeTruthy();
+  });
+
+  it('cast higher: its DAMAGE rolled with the levels above the server answered', async () => {
+    const { onGearRoll } = showMarked({ ok: true, above: 2 });
+    fireEvent.click(spell('bolt').getByRole('button', { name: 'CAST Arc Bolt' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Pay for Arc Bolt' })).getByRole('button', { name: 'SPELL SLOTS · 1ST (1 LEFT)' }));
+    await waitFor(() => expect(onGearRoll).toHaveBeenCalledWith(1, 'damage', 2));
   });
 });

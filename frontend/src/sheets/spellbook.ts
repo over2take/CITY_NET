@@ -5,12 +5,12 @@
 // draws it; the server decides (the itemAction socket).
 
 import { gearRow, itemLines, slotCounters, slotVerb, type GearRow, type ItemShown, type ItemsShown, type ItemWorked, type SlotWorked } from './gearItems';
-import { lineColumns, shownCells, valueText } from './gearTypes';
+import { lineColumns, shownCells, cellWords } from './gearTypes';
 import { levelWord, spellOfItem } from './casting';
 import type { InventoryItem } from './inventory';
 
 /** One spell in the book: its gear line, its item, its level, what it says, and its line's buttons. */
-export interface BookSpell { index: number; item: ItemShown; level: number; words: string; row: GearRow }
+export interface BookSpell { index: number; item: ItemShown; level: number; words: string; row: GearRow; /** Its MARKs that are on (9d6c1), as tags. */ marks: string[] }
 /** A folder of the book: one spell level, how many it holds. */
 export interface BookFolder { id: string; label: string; count: number }
 /** The book's meter: SPELLS · PREPARED 3 OF 8, amber when full; all ready where nothing is prepared. */
@@ -19,7 +19,7 @@ export interface BookMeter { text: string; full: boolean; verb: string | null }
 /** What a spell says in the book: its words, then each column but LEVEL (RANGE 60 ft · DAMAGE 1d10 FIRE · COST 2). */
 const wordsOf = (shown: ItemsShown, line: InventoryItem, item: ItemShown): string => {
   const columns = lineColumns(shown, line);
-  const cells = columns ? shownCells(columns).filter((c) => c.column.id !== 'level').map((c) => `${c.column.label.toUpperCase()} ${valueText(c.value)}`) : [];
+  const cells = columns ? shownCells(columns).filter((c) => c.column.id !== 'level').map((c) => `${c.column.label.toUpperCase()} ${cellWords(c)}`) : [];
   return [item.description?.trim(), ...cells].filter(Boolean).join(' · ');
 };
 
@@ -32,7 +32,8 @@ export const bookOf = (
   // No items, no lines drawn: nothing in the book.
   for (const [index, item] of itemLines(shown, lines)) {
     if (!worked.items.some((w) => w.id === item.id && w.spell)) continue;
-    spells.push({ index, item, level: spellOfItem(item).level, words: wordsOf(shown!, lines[index], item), row: gearRow(item, worked, shown!.slots, { gm, readOnly }) });
+    spells.push({ index, item, level: spellOfItem(item).level, words: wordsOf(shown!, lines[index], item), row: gearRow(item, worked, shown!.slots, { gm, readOnly }),
+      marks: lineColumns(shown, lines[index])?.marks ?? [] });
   }
   return spells.sort((a, b) => a.level - b.level || a.index - b.index);
 };

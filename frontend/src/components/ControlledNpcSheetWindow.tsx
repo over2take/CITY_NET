@@ -65,8 +65,8 @@ export function ControlledNpcSheetWindow({ token, locationId, name, socket, pos,
   const roll = useCallback((fieldId: string, luck?: number, luckNegate?: boolean, pick?: RollPick) => {
     socket?.emit('requestSheetRoll', { fieldId, location_id: locationId, ...(luck ? { luck } : {}), ...(luckNegate ? { luckNegate } : {}), ...(pick ? { rollId: pick.rollId, changes: pick.changes } : {}) });
   }, [socket, locationId]);
-  const rollGear = useCallback((line: number, column: string) => {
-    socket?.emit('requestSheetRoll', { gear: { line, column }, location_id: locationId });
+  const rollGear = useCallback((line: number, column: string, above?: number) => {
+    socket?.emit('requestSheetRoll', { gear: { line, column, ...(above ? { above } : {}) }, location_id: locationId });
   }, [socket, locationId]);
   const rollAbility = useCallback((formula: string, label: string) => {
     socket?.emit('rollAbility', { formula, label, location_id: locationId });

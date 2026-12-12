@@ -241,3 +241,11 @@ describe('THE TABLE\'s switches (8t4c)', () => {
     expect(TABLE_START).toEqual({ modifiers: true, turnEffects: true, encumbrance: true, gear: true });
   });
 });
+
+describe('a spell cast higher on TRY IT (9d6c1)', () => {
+  it('gearAction carries the levels above, and none where there are none', () => {
+    expect(gearAction(1, 'damage', 2)).toEqual({ act: 'gear', line: 1, column: 'damage', above: 2 });
+    expect(gearAction(1, 'damage')).toEqual({ act: 'gear', line: 1, column: 'damage' });
+    expect(gearAction(1, 'damage', 0)).toEqual({ act: 'gear', line: 1, column: 'damage' });
+  });
+});

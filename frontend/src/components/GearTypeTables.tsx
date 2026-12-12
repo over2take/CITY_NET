@@ -365,6 +365,10 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
           onClick={() => openAt(null)}
           style={{ background: 'none', border: 0, padding: 0, color: 'var(--green)', fontFamily: 'inherit', fontSize: '0.75rem', textAlign: 'left', cursor: 'pointer', overflowWrap: 'anywhere', textDecoration: editing ? 'underline' : 'none', opacity: line.name.trim() ? 1 : 0.6 }}>{name}</button>;
     const qtyView = line.qty > 1 && <span title="How many">×{line.qty}</span>;
+    // Its MARKs that are on (9d6c1; approved mockup spell-details): RITUAL, CONCENTRATION, beside its name.
+    const marksView = lc.marks.map((m) => (
+      <span key={m} role="note" aria-label={`${name} is ${m}`} style={{ ...smallButton, border: '1px solid var(--warning)', color: 'var(--warning)', padding: '0 4px' }}>{m}</span>
+    ));
     // Changed from its item (G5b): the GM sees it at a glance, the item's value and who changed it on hover.
     const uniqueView = unique && (
       <span role="note" aria-label={`Item ${i + 1} is unique`} title={uniqueTitle({ index: i, line, columns: lc })}
@@ -402,7 +406,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
     const tableRow = plan && (
       <>
         <div onClick={opens} style={{ ...rowCell, display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-start' }}>
-          <span style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>{nameView}{qtyView}{uniqueView}</span>
+          <span style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>{nameView}{marksView}{qtyView}{uniqueView}</span>
           <span style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>{carrySelect}{pencil}{fillIn}{stashedView}</span>
         </div>
         {plan.heads.map((h) => {
@@ -437,6 +441,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
         {plan ? tableRow : (
           <div onClick={opens} style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 12px', alignItems: 'center', fontSize: '0.7rem', minWidth: 0, cursor: readOnly ? 'default' : 'pointer' }}>
             {nameView}
+            {marksView}
             {qtyView}
             {uniqueView}
             {/* Only the columns it has, as words: its item's faint, ROLL beside a DAMAGE or DICE (8a3b). */}

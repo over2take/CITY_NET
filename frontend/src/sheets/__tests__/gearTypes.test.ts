@@ -41,7 +41,7 @@ describe('the types, from the render copy', () => {
     expect(typesOf(null)).toEqual([]);
     expect(typesOf({ slots: [], list: [] })).toEqual([]);
     expect(typesOf({ slots: [], list: [], types: ['x', { id: 'y', label: '', columns: [{ id: 'a', label: 'A', kind: 'odd' }] }, { id: 'z', label: 'Z' }] } as unknown as ItemsShown))
-      .toEqual([{ id: 'y', label: 'y', one: 'y', columns: [] }]);
+      .toEqual([{ id: 'y', label: 'y', one: 'y', columns: [], marks: [] }]);
     expect(lineColumns(null, line({ name: 'Pistol' }))).toBeNull();
   });
 
@@ -347,5 +347,36 @@ describe('spells left to the book (2026-12-09)', () => {
     expect(gearBands(SHOWN, lines)[0].count).toBe(3);
     // Every one in the book: no group, the count in the book.
     expect(gearBands(SHOWN, lines, () => false, () => true)[0]).toMatchObject({ count: 0, groups: [], inBook: 3 });
+  });
+});
+
+describe('a spell\'s details (9d6c1; approved mockup spell-details)', () => {
+  const MARKED = {
+    slots: [], list: [{ id: 'lance', label: 'Thunder Lance', needs: 'worn', features: [], type: 'spells', values: { level: 1, higher: '1d8', concentration: true, ritual: 'yes' } }],
+    types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [
+      { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'higher', label: 'AT HIGHER LEVELS', kind: 'per_level' },
+      { id: 'ritual', label: 'Ritual', kind: 'mark' }, { id: 'concentration', label: 'CONCENTRATION', kind: 'mark' },
+    ] }],
+  } as unknown as ItemsShown;
+
+  it('MARKs kept apart from the cells; AT HIGHER LEVELS a cell of its own', () => {
+    const [t] = typesOf(MARKED);
+    expect(t.columns.map((c) => c.id)).toEqual(['level', 'higher']);
+    expect(t.marks.map((c) => c.id)).toEqual(['ritual', 'concentration']);
+  });
+
+  it('a line\'s marks: on where it or its item says true, by name in capitals; anything but true is off', () => {
+    expect(lineColumns(MARKED, line({ name: 'Thunder Lance' }))!.marks).toEqual(['CONCENTRATION']);
+    expect(lineColumns(MARKED, line({ name: 'Thunder Lance', values: { ritual: true } }))!.marks).toEqual(['RITUAL', 'CONCENTRATION']);
+    expect(lineColumns(MARKED, line({ name: 'Rock', type: 'spells' }))!.marks).toEqual([]);
+  });
+
+  it('AT HIGHER LEVELS said as what each level above adds; nothing where it has none', () => {
+    const lc = lineColumns(MARKED, line({ name: 'Thunder Lance' }))!;
+    const higher = lc.cells.find((c) => c.column.id === 'higher')!;
+    expect(cellWords(higher)).toBe('+1d8 PER LEVEL');
+    expect(cellWords({ column: higher.column })).toBe('');
+    expect(fits(higher.column, '1d6')).toBe(true);
+    expect(fits(higher.column, ' ')).toBe(false);
   });
 });

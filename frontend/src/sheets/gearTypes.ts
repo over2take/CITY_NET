@@ -8,7 +8,7 @@ import type { InventoryItem } from './inventory';
 import type { ItemsShown, ItemShown } from './gearItems';
 import { findWords, textHasEvery } from './findWords';
 
-export type ColumnKind = 'number' | 'text' | 'damage' | 'dice' | 'count' | 'pick';
+export type ColumnKind = 'number' | 'text' | 'damage' | 'dice' | 'count' | 'pick' | 'per_level';
 /** A column as the render copy says it: its name and kind, with a NUMBER's unit, PICK ONE's words, a COUNT's button. */
 /** `usual` (8b2b): a DAMAGE column's MOST LINES ARE, by the name a hit says (FIRE). */
 export interface ColumnShown { id: string; label: string; kind: ColumnKind; unit?: string; options?: string[]; button?: string; refill?: string; reload?: string[]; usual?: string }
@@ -21,6 +21,8 @@ export interface TypeShown {
   on_sheet?: 'equipped' | 'usable' | 'pack';
   /** A type of spells (9d3a): cast from the casting pools. Its lines have the SPELLS band (9d3c). */
   cast?: 'pools';
+  /** Its MARK columns (9d6c1; approved mockup spell-details), kept apart from the cells: each a tag beside a line's name. */
+  marks: ColumnShown[];
 }
 
 /** The type of a line that names none (9d3c), as the server's: the first that isn't a type of spells, or the first. */
@@ -29,7 +31,7 @@ export type Value = string | number;
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
-const KINDS = ['number', 'text', 'damage', 'dice', 'count', 'pick'];
+const KINDS = ['number', 'text', 'damage', 'dice', 'count', 'pick', 'per_level'];
 /** The most a COUNT holds, and the longest words, as the server's limits. */
 export const LIMITS = { count: 1000, text: 200 };
 
@@ -37,14 +39,15 @@ export const LIMITS = { count: 1000, text: 200 };
 export const typesOf = (shown: ItemsShown | null | undefined): TypeShown[] =>
   (Array.isArray(shown?.types) ? shown!.types : []).filter((t): t is TypeShown => isObject(t) && typeof t.id === 'string' && Array.isArray(t.columns))
     .map((t) => ({ ...t, label: t.label || t.id, one: t.one || t.label || t.id,
-      columns: t.columns.filter((c): c is ColumnShown => isObject(c) && typeof c.id === 'string' && KINDS.includes(c.kind)) }));
+      columns: t.columns.filter((c): c is ColumnShown => isObject(c) && typeof c.id === 'string' && KINDS.includes(c.kind)),
+      marks: t.columns.filter((c): c is ColumnShown => isObject(c) && typeof c.id === 'string' && (c as { kind?: string }).kind === 'mark') }));
 
 /** Whether a value fits its column. Dice are any words here: the server says when one reads a name it hasn't. */
 export const fits = (column: ColumnShown, v: unknown): v is Value => {
   switch (column.kind) {
     case 'number': return typeof v === 'number' && Number.isFinite(v);
     case 'text': return typeof v === 'string' && v.length <= LIMITS.text;
-    case 'damage': case 'dice': return typeof v === 'string' && !!v.trim() && v.length <= LIMITS.text;
+    case 'damage': case 'dice': case 'per_level': return typeof v === 'string' && !!v.trim() && v.length <= LIMITS.text;
     case 'count': return Number.isInteger(v) && (v as number) >= 0 && (v as number) <= LIMITS.count;
     case 'pick': return typeof v === 'string' && (column.options ?? []).includes(v);
     default: return false;
@@ -61,8 +64,8 @@ export const itemOfLine = (shown: ItemsShown | null | undefined, line: Inventory
  * is its item's, of its type, and its own isn't the item's (G5b; the server's uniqueLines.js, mirrored): the item made unique.
  */
 export interface Cell { column: ColumnShown; own?: Value; given?: Value; value?: Value; unique?: true }
-/** A line's type, the item it is named like, and its cells in its type's order. */
-export interface LineColumns { type: TypeShown; item?: ItemShown; cells: Cell[] }
+/** A line's type, the item it is named like, its cells in its type's order, and (9d6c1) the names of its MARKs that are on. */
+export interface LineColumns { type: TypeShown; item?: ItemShown; cells: Cell[]; marks: string[] }
 
 /** A line's type and columns. Null where the system has no types. */
 export const lineColumns = (shown: ItemsShown | null | undefined, line: InventoryItem): LineColumns | null => {
@@ -76,6 +79,8 @@ export const lineColumns = (shown: ItemsShown | null | undefined, line: Inventor
   const given = ofItem && isObject(item.values) ? item.values : {};
   return {
     type, ...(item ? { item } : {}),
+    // A MARK is on where the line or its item says so (9d6c1).
+    marks: type.marks.filter((m) => (own as Obj)[m.id] === true || (given as Obj)[m.id] === true).map((m) => (m.label || m.id).toUpperCase()),
     cells: type.columns.map((column) => {
       const o = fits(column, own[column.id]) ? own[column.id] as Value : undefined;
       const g = fits(column, given[column.id]) ? given[column.id] as Value : undefined;
@@ -218,6 +223,8 @@ export const countOf = (line: InventoryItem, cell: Cell): { now: number; most: n
 /** A cell as words on its line: its value, with a NUMBER's unit; a COUNT as so many of so many ("4 / 6"). */
 export const cellWords = (cell: Cell, line?: InventoryItem): string => {
   if (cell.column.kind === 'count' && line) { const { now, most } = countOf(line, cell); return `${now} / ${most}`; }
+  // AT HIGHER LEVELS (9d6c1): what each level above adds.
+  if (cell.column.kind === 'per_level' && cell.value !== undefined) return `+${valueText(cell.value)} PER LEVEL`;
   return `${valueText(cell.value)}${cell.column.kind === 'number' && cell.column.unit ? ` ${cell.column.unit}` : ''}`;
 };
 

@@ -80,7 +80,7 @@ interface Props {
   /** Why the server last refused one of those. */
   refused?: string | null;
   /** A line of gear's DAMAGE or DICE rolled (8a3b). */
-  onGearRoll?: (line: number, column: string) => void;
+  onGearRoll?: (line: number, column: string, above?: number) => void;
   /** A line's DAMAGE or DICE read as typed (8a3c2). */
   onReadGearDice?: (text: string) => Promise<import('../sheets/gearDice').GearDiceRead | null>;
   /** Every line's DAMAGE and DICE read at once, for their worked-out numbers (8e1). */
@@ -137,7 +137,8 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
     const cast = onCast && !readOnly ? async (action: CastAction) => {
       const answer = await onCast(action);
       const column = answer?.ok && onGearRoll ? castDamageColumn(itemsShown, items[i]) : null;
-      if (column) onGearRoll!(i, column);
+      // Cast higher (9d6c1): the DAMAGE adds its AT HIGHER LEVELS for each level above, as the server answered.
+      if (column) onGearRoll!(i, column, answer?.ok ? answer.above : undefined);
     } : undefined;
     return (
       <GearItemLine item={it} row={row} uses={itemUses(it, uses)} canUse={!readOnly && !!onChoices} onItem={onItem} onChoices={onChoices}
