@@ -116,6 +116,9 @@ test('spells on GEAR: the CASTING band, PREPARE, CAST paid from a pool then its 
   await mine.getByRole('button', { name: 'SPELLBOOK ▸' }).click();
   const book = mine.locator('.win95-window', { has: mine.getByText(/^SPELLBOOK\.EXE/) });
   await expect(book.getByRole('tab')).toHaveText(['CANTRIPS · 1', '1ST · 2', '2ND · 1']);
+  // The folders start level with the box they open, not with the words over it (2026-12-12, "the tabs are too high").
+  const topOf = async (l: import('@playwright/test').Locator) => (await l.boundingBox())?.y ?? NaN;
+  await expect.poll(async () => Math.abs(await topOf(book.getByRole('tab').first()) - await topOf(book.getByRole('tabpanel'))), { timeout: 15_000 }).toBeLessThanOrEqual(2);
   // Starfall, 2nd level with only 1st-level slots: marked, PREPARE held, and why.
   await book.getByRole('tab', { name: '2ND' }).click();
   const starfall = book.getByTestId('book-spell-starfall');

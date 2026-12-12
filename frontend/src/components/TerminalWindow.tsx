@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DraggableWindow } from './DraggableWindow';
 
 // The terminal window: a solid title bar, folders down the left with a picture above them,
@@ -112,6 +112,30 @@ export function TerminalWindow<Id extends string>({
 
   const openFolder = folders.find((f) => f.id === open);
 
+  // The folders start level with the box they open (the user, 2026-12-12, "the tabs are too high"): with a header over the box
+  // and no picture over the folders (SPELLBOOK.EXE), they began level with the header, and the open one's lead-in pointed at
+  // its words. Dropped as far as that takes, measured; a picture already lower than the box's top moves nothing.
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [drop, setDrop] = useState(0);
+  useLayoutEffect(() => {
+    const tabs = tabsRef.current;
+    const panel = panelRef.current;
+    if (!tabs || !panel) return undefined;
+    const level = () => {
+      const natural = tabs.getBoundingClientRect().top - (parseFloat(tabs.style.marginTop) || 0);
+      const want = Math.max(0, Math.round(panel.getBoundingClientRect().top - natural));
+      setDrop((d) => (d === want ? d : want));
+    };
+    level();
+    // Guarded: jsdom has none. Again whenever the header or the picture changes size.
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(level);
+    if (panel.parentElement) ro.observe(panel.parentElement);
+    if (tabs.parentElement) ro.observe(tabs.parentElement);
+    return () => ro.disconnect();
+  }, []);
+
   return (
     <DraggableWindow
       title={title}
@@ -135,7 +159,7 @@ export function TerminalWindow<Id extends string>({
           {/* Left: the picture, then the folders. */}
           <div style={{ width: FOLDER_W, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
             {preview}
-            <div role="tablist" aria-orientation="vertical" aria-label="Folders" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div ref={tabsRef} role="tablist" aria-orientation="vertical" aria-label="Folders" style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: drop }}>
               {folders.map((f) => {
                 const active = f.id === open;
                 return (
@@ -177,6 +201,7 @@ export function TerminalWindow<Id extends string>({
               </div>
             )}
             <div
+              ref={panelRef}
               role="tabpanel"
               aria-label={openFolder?.name ?? (typeof openFolder?.label === 'string' ? openFolder.label : undefined)}
               className="cyber-scroll"
