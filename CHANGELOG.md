@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **SPELLBOOK.EXE's folders sat too high:** with the PREPARED line and the find box over the spells, the folder tabs started level with those words, and the open folder's line pointed at them instead of at the list. The folders now start level with the list's box. Windows with a picture over their folders, which already sat low enough, are unchanged.
 - **GEAR stayed small in a big sheet window:** its list was held to a fixed height with a scroll box of its own, so stretching SHEET.EXE left empty space under MONEY. The list is now as long as the gear and the tab scrolls as one, so a taller window shows more of it.
 - **A spell could be ×2 in the book**, by HOW MANY or a gift stacked onto it. A spell is now always one line: its card has no HOW MANY, a sheet saved with one ×2 goes back to one, and GIVE ITEM says "already in their book" rather than giving a spell again.
 - **The ! over a token on the map took no click on a dev server:** React's StrictMode there mounts the map's labels twice, which wiped the !'s place above the map until the camera moved, so a click went to the map instead. It now sits above the map from the start. Built installs weren't affected.
