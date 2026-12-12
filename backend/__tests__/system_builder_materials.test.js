@@ -6,9 +6,9 @@ import { drain, until } from './helpers/until.js';
 
 /**
  * Material components (9d6d1; approved mockup docs/mockups/material-components.html, 2026-12-12, all A): a column kind ITEMS
- * NEEDED (`items`), the game's items each line needs with how many and whether a use USES UP one, on any type (answer 5A).
+ * NEEDED (`items`), the game's items each line needs with how many and whether a use USES them, on any type (answer 5A).
  * Checked, carried in an ITEMS file and the system file; and when a spell is cast, what the caster carries of each. A cast
- * without them is never stopped and nothing is taken off: the GM's line alone says what was missing or is used up (answer 2A).
+ * without them is never stopped and nothing is taken off: the GM's line alone says what was missing or is used (answer 2A).
  */
 
 process.env.JWT_SECRET = 'test-secret';
@@ -75,13 +75,13 @@ describe('ITEMS NEEDED on a type', () => {
 describe('its values', () => {
   const problem = (value, c = column()) => valueProblem(c, value, ANY);
 
-  it('items of the game, each with how many 1 to 99, USED UP on or unsaid', () => {
+  it('items of the game, each with how many 1 to 99, USED on or unsaid', () => {
     expect(problem([{ item: 'sulfur', count: 1, used: true }, { item: 'mirror', count: 99 }])).toBeNull();
     expect(problem([{ item: 'chalk', count: 0 }])).toBe('How many: 1 to 99');
     expect(problem([{ item: 'chalk', count: 100 }])).toBe('How many: 1 to 99');
     expect(problem([{ item: 'chalk', count: 1.5 }])).toBe('How many: 1 to 99');
     expect(problem([{ item: 'chalk' }])).toBe('How many: 1 to 99');
-    expect(problem([{ item: 'chalk', count: 1, used: false }])).toBe('USED UP is on, or unsaid');
+    expect(problem([{ item: 'chalk', count: 1, used: false }])).toBe('USED is on, or unsaid');
   });
 
   it('none at all, or not a list, is no value', () => {
@@ -92,8 +92,8 @@ describe('its values', () => {
     expect(problem([{ item: 'rope', count: 1 }])).toBe('No item is called rope');
     expect(problem([{ item: 3, count: 1 }])).toBe('An item of this game');
     expect(problem([{ item: 'chalk', count: 1 }, { item: 'chalk', count: 2 }])).toBe('Chalk is there twice');
-    expect(problem([{ item: 'chalk', count: 1, price: 2 }])).toBe('Each an item, how many, and whether it is used up');
-    expect(problem(['chalk'])).toBe('Each an item, how many, and whether it is used up');
+    expect(problem([{ item: 'chalk', count: 1, price: 2 }])).toBe('Each an item, how many, and whether a use takes them');
+    expect(problem(['chalk'])).toBe('Each an item, how many, and whether a use takes them');
   });
 
   it('at most 10 items', () => {
@@ -140,10 +140,10 @@ describe('when a spell is cast', () => {
     expect(materialsOf(odd, odd.items.list.find((i) => i.id === 'fan'), VESNA)).toEqual([]);
   });
 
-  it('the GM\'s notes: what is missing, else what a cast uses up; nothing for one carried and kept', () => {
+  it('the GM\'s notes: what is missing, else what a cast uses; nothing for one carried and kept', () => {
     expect(materialNotes([{ label: 'Sulfur Pinch', count: 1, used: true, has: 0 }])).toEqual(['WITHOUT SULFUR PINCH ×1 (HAS 0)']);
     expect(materialNotes([{ label: 'Chalk', count: 3, used: false, has: 2 }])).toEqual(['WITHOUT CHALK ×3 (HAS 2)']);
-    expect(materialNotes([{ label: 'Chalk', count: 2, used: true, has: 2 }])).toEqual(['USES UP 2 CHALK (HAS 2)']);
+    expect(materialNotes([{ label: 'Chalk', count: 2, used: true, has: 2 }])).toEqual(['USES 2 CHALK (HAS 2)']);
     expect(materialNotes([{ label: 'Silver Mirror', count: 1, used: false, has: 1 }])).toEqual([]);
     expect(materialNotes(undefined)).toEqual([]);
   });
@@ -154,7 +154,7 @@ describe('when a spell is cast', () => {
     expect(castLine('Vesna', fan)).toBe('Vesna cast EMBER FAN · a cantrip, nothing spent');
     expect(castLineGm('Vesna', fan)).toBe('Vesna cast EMBER FAN · a cantrip, nothing spent\nWITHOUT SULFUR PINCH ×1 (HAS 0)');
     const blink = castAction(GAME, VESNA, { item: 'blink' }, { gm: false });
-    expect(castLineGm('Vesna', blink)).toBe('Vesna cast BLINK STEP · a cantrip, nothing spent\nUSES UP 2 CHALK (HAS 5)');
+    expect(castLineGm('Vesna', blink)).toBe('Vesna cast BLINK STEP · a cantrip, nothing spent\nUSES 2 CHALK (HAS 5)');
     const spark = castAction(GAME, VESNA, { item: 'spark' }, { gm: false });
     expect(castLineGm('Vesna', spark)).toBe(castLine('Vesna', spark));
   });
@@ -164,17 +164,17 @@ describe('an ITEMS file', () => {
   const read = (...lines) => readItemsFile(GAME, lines.join('\n'));
   const values = (r, id) => r.items.list.find((i) => i.id === id).values;
 
-  it('items by name or id, ; between, x and how many (1 unsaid), USED UP in any case', () => {
-    const r = read('[spells]', 'name, materials', 'Ember Fan, "sulfur pinch X2 Used Up; mirror"', 'Spark, Chalk ×3');
+  it('items by name or id, ; between, x and how many (1 unsaid), USED in any case, USED UP as first written', () => {
+    const r = read('[spells]', 'name, materials', 'Ember Fan, "sulfur pinch X2 Used Up; mirror"', 'Spark, Chalk ×3 USED');
     expect(r.skipped).toEqual([]);
     expect(values(r, 'fan').materials).toEqual([{ item: 'sulfur', count: 2, used: true }, { item: 'mirror', count: 1 }]);
-    expect(values(r, 'spark').materials).toEqual([{ item: 'chalk', count: 3 }]);
-    expect(r.changed.items.find((c) => c.item === 'Ember Fan').parts).toEqual([{ part: 'materials', from: 'Sulfur Pinch x1 used up', to: 'Sulfur Pinch x2 used up; Silver Mirror x1' }]);
+    expect(values(r, 'spark').materials).toEqual([{ item: 'chalk', count: 3, used: true }]);
+    expect(r.changed.items.find((c) => c.item === 'Ember Fan').parts).toEqual([{ part: 'materials', from: 'Sulfur Pinch x1 used', to: 'Sulfur Pinch x2 used; Silver Mirror x1' }]);
   });
 
   it('the same items said again change nothing, in whatever order their parts were kept', () => {
     const kept = withItem('fan', { materials: [{ used: true, count: 1, item: 'sulfur' }] });
-    const r = readItemsFile(kept, '[spells]\nname, materials\nEmber Fan, Sulfur Pinch x1 used up\n');
+    const r = readItemsFile(kept, '[spells]\nname, materials\nEmber Fan, Sulfur Pinch x1 used\n');
     expect(r.changed.items).toEqual([]);
     expect(r.same).toBe(1);
   });
@@ -222,7 +222,7 @@ describe('the system file', () => {
 });
 
 describe('through the sockets', () => {
-  it('the GM hears what was missing or used up; the player, and the history replayed to them, only the cast', async () => {
+  it('the GM hears what was missing or used; the player, and the history replayed to them, only the cast', async () => {
     const db = await makeTestDb();
     await run(db, `CREATE TABLE IF NOT EXISTS dice_rolls (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, total INTEGER, results TEXT, color TEXT, historyString TEXT,
       players_history TEXT, seen_by TEXT, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP)`);
@@ -257,10 +257,10 @@ describe('through the sockets', () => {
     expect(rolls(vesna)).toEqual(['Vesna cast EMBER FAN · a cantrip, nothing spent']);
     expect(shared.filter((e) => e.event === 'diceRollBroadcast')).toEqual([]);
 
-    // Used up and carried: the same, kept for the history as each would see it.
+    // Used and carried: the same, kept for the history as each would see it.
     expect(await cast('blink')).toEqual({ ok: true, above: 0 });
     await until(() => rolls(gm).length === 2 && rolls(vesna).length === 2, { label: 'each told the second cast' });
-    expect(rolls(gm)[1]).toBe('Vesna cast BLINK STEP · a cantrip, nothing spent\nUSES UP 2 CHALK (HAS 2)');
+    expect(rolls(gm)[1]).toBe('Vesna cast BLINK STEP · a cantrip, nothing spent\nUSES 2 CHALK (HAS 2)');
     expect(rolls(vesna)[1]).toBe('Vesna cast BLINK STEP · a cantrip, nothing spent');
 
     // No materials: one line for all, as a cast always went.
@@ -270,7 +270,7 @@ describe('through the sockets', () => {
 
     expect(await all(db, 'SELECT historyString, players_history FROM dice_rolls ORDER BY id')).toEqual([
       { historyString: 'Vesna cast EMBER FAN · a cantrip, nothing spent\nWITHOUT SULFUR PINCH ×1 (HAS 0)', players_history: 'Vesna cast EMBER FAN · a cantrip, nothing spent' },
-      { historyString: 'Vesna cast BLINK STEP · a cantrip, nothing spent\nUSES UP 2 CHALK (HAS 2)', players_history: 'Vesna cast BLINK STEP · a cantrip, nothing spent' },
+      { historyString: 'Vesna cast BLINK STEP · a cantrip, nothing spent\nUSES 2 CHALK (HAS 2)', players_history: 'Vesna cast BLINK STEP · a cantrip, nothing spent' },
       { historyString: 'Vesna cast SPARK · a cantrip, nothing spent', players_history: null },
     ]);
     // Nothing is taken off her gear.

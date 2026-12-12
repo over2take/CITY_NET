@@ -60,7 +60,7 @@ const linesOf = (data) => {
  * (9d6a; approved mockup docs/mockups/spell-details.html) dice added for each level a spell is cast above its own
  * (PER LEVEL ABOVE, `per_level`, only on a type of spells), and a MARK, on or off on each item, its name a tag on the line.
  * And (9d6d; approved mockup docs/mockups/material-components.html, 2026-12-12) ITEMS NEEDED (`items`): the game's items a
- * line needs, each with how many and whether using it USES UP one, `[{ item: 'sulfur', count: 1, used: true }]`. On any
+ * line needs, each with how many and whether using it USES them (the user: not USED UP, which sounds like the last), `[{ item: 'sulfur', count: 1, used: true }]`. On any
  * type; shown on the sheet as carried or not, and never stops anything.
  */
 const KINDS = ['number', 'text', 'damage', 'dice', 'count', 'pick', 'classes', 'per_level', 'mark', 'items'];
@@ -184,7 +184,7 @@ const valueProblem = (column, value, names) => {
       if (value.some((id) => !known.some((c) => c.id === id))) return some;
       return new Set(value).size === value.length ? null : 'A class is there twice';
     }
-    // ITEMS NEEDED (9d6d): some of the game's items, each once, with how many (1 to 99) and USED UP on or unsaid. The column
+    // ITEMS NEEDED (9d6d): some of the game's items, each once, with how many (1 to 99) and USED on or unsaid. The column
     // read through typesOf knows the items.
     case 'items': {
       const known = list(column.items);
@@ -192,12 +192,12 @@ const valueProblem = (column, value, names) => {
       if (value.length > LIMITS.needs) return `At most ${LIMITS.needs} items`;
       const seen = new Set();
       for (const n of value) {
-        if (!isPlainObject(n) || Object.keys(n).some((k) => !NEED_KEYS.has(k))) return 'Each an item, how many, and whether it is used up';
+        if (!isPlainObject(n) || Object.keys(n).some((k) => !NEED_KEYS.has(k))) return 'Each an item, how many, and whether a use takes them';
         if (!known.some((i) => i.id === n.item)) return typeof n.item === 'string' ? `No item is called ${n.item}` : 'An item of this game';
         if (seen.has(n.item)) return `${known.find((i) => i.id === n.item).label} is there twice`;
         seen.add(n.item);
         if (!Number.isInteger(n.count) || n.count < 1 || n.count > LIMITS.needed) return `How many: 1 to ${LIMITS.needed}`;
-        if (n.used !== undefined && n.used !== true) return 'USED UP is on, or unsaid';
+        if (n.used !== undefined && n.used !== true) return 'USED is on, or unsaid';
       }
       return null;
     }

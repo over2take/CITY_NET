@@ -21,8 +21,8 @@
 // In a game with types of its own (8a7a3b2; decided 2026-11-21), each section also reads PRICE, an item's own (only for a
 // type with no column of that name, which holds it otherwise), and IN SHOPS, yes or no.
 //
-// ITEMS NEEDED (9d6d) is the game's items by name, ; between, each with x and how many (1 unsaid) and USED UP where a use
-// takes one: "Sulfur Pinch x1 used up; Silver Mirror". An item made in the same file is known from its row on.
+// ITEMS NEEDED (9d6d) is the game's items by name, ; between, each with x and how many (1 unsaid) and USED where a use
+// takes them (USED UP read too): "Sulfur Pinch x1 used; Silver Mirror". An item made in the same file is known from its row on.
 //
 // The rows are read with the catalogue import's own splitter (quotes, tabs, Excel's semicolons), as CHOICES' are.
 
@@ -123,12 +123,12 @@ const rowsOf = (text, definition) => {
 const YES = ['yes', 'y', 'x', 'true', 'on'];
 const NO = ['no', 'n', 'false', 'off'];
 
-/** One item of an ITEMS NEEDED cell (9d6d): its name, then x and how many, then USED UP. */
-const NEED = /^(.*?)(?:\s*[x×]\s*(\d+))?(\s+used\s+up)?$/i;
-/** An ITEMS NEEDED value as a file says it (9d6d), names from `items` ({ id, label }): "Sulfur Pinch x1 used up; Chalk x2". */
+/** One item of an ITEMS NEEDED cell (9d6d): its name, then x and how many, then USED (or USED UP, as first written). */
+const NEED = /^(.*?)(?:\s*[x×]\s*(\d+))?(\s+used(?:\s+up)?)?$/i;
+/** An ITEMS NEEDED value as a file says it (9d6d), names from `items` ({ id, label }): "Sulfur Pinch x1 used; Chalk x2". */
 const needsSaid = (value, items) => list(value).map((n) => {
   const found = items.find((i) => i.id === n.item);
-  return `${found ? found.label : n.item} x${n.count}${n.used ? ' used up' : ''}`;
+  return `${found ? found.label : n.item} x${n.count}${n.used ? ' used' : ''}`;
 }).join('; ');
 
 /** A cell read as its column's kind: `{ value }`, or `{ problem }` in the words a GM is shown. */
@@ -160,7 +160,7 @@ const readValue = (column, text, names) => {
     // In the game's order, as the builder keeps them, so a list read back unchanged is the same (9d3b2).
     value = known.filter((c) => found.includes(c)).map((c) => c.id);
   }
-  // ITEMS NEEDED (9d6d): items by name or id, ; between, each with x and how many and USED UP: "Sulfur Pinch x1 used up".
+  // ITEMS NEEDED (9d6d): items by name or id, ; between, each with x and how many and USED: "Sulfur Pinch x1 used".
   if (column.kind === 'items') {
     const known = list(column.items);
     value = [];

@@ -13,7 +13,7 @@
 //
 // Materials (9d6d; approved mockup docs/mockups/material-components.html, 2026-12-12, all A): a spell's ITEMS NEEDED, each
 // with how many the caster carries. A cast without them is never stopped and nothing is taken off: the log says, to the GM
-// alone (answer 2A), what was missing ("WITHOUT SULFUR PINCH ×1 (HAS 0)") or what a cast USES UP ("USES UP 1 SULFUR PINCH
+// alone (answer 2A), what was missing ("WITHOUT SULFUR PINCH ×1 (HAS 0)") or what a cast USES ("USES 1 SULFUR PINCH
 // (HAS 2)"), and the player takes it off their gear. The player's own sheet shows the same on the spell's line.
 //
 // Pure: the sheet's POOLS_KEY after, and the words of the log's line. The socket (sockets/choices.js castFromPool) keeps and says it.
@@ -68,10 +68,10 @@ const materialsOf = (definition, item, data) => {
     }));
 };
 
-/** What the GM's log says of a cast's materials (9d6d): each missing, then each a cast uses up of those carried. */
+/** What the GM's log says of a cast's materials (9d6d): each missing, then each a cast uses of those carried. */
 const materialNotes = (materials) => (materials || []).map((m) => (m.has < m.count
   ? `WITHOUT ${m.label.toUpperCase()} ×${m.count} (HAS ${m.has})`
-  : m.used ? `USES UP ${m.count} ${m.label.toUpperCase()} (HAS ${m.has})` : null)).filter(Boolean);
+  : m.used ? `USES ${m.count} ${m.label.toUpperCase()} (HAS ${m.has})` : null)).filter(Boolean);
 
 /** How a cast higher is said: its extra dice added by the roll after (9d6a2), else by hand, as before. */
 const higherWords = (by, perLevel) => (by <= 0 ? '' : perLevel ? ` (${by} level${by === 1 ? '' : 's'} higher: +${perLevel} each)` : ' (cast higher: extra dice by hand)');

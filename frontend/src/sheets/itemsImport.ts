@@ -137,8 +137,8 @@ const sampleOf = (def: Definition, c: ItemColumn, second: boolean): string | num
     // PER LEVEL ABOVE and MARK (9d6a): dice for each level above, and yes or no.
     case 'per_level': return second ? '1d6' : '1d8';
     case 'mark': return second ? 'no' : 'yes';
-    // ITEMS NEEDED (9d6d1): the game's first item, used up; then its first two, by name, ; between.
-    case 'items': { const names = itemList(def).map((i) => i.label.trim() || i.id); return !names.length ? '' : second ? names.slice(0, 2).map((n, k) => `${n} x${k + 1}`).join('; ') : `${names[0]} x1 used up`; }
+    // ITEMS NEEDED (9d6d1): the game's first item, used; then its first two, by name, ; between.
+    case 'items': { const names = itemList(def).map((i) => i.label.trim() || i.id); return !names.length ? '' : second ? names.slice(0, 2).map((n, k) => `${n} x${k + 1}`).join('; ') : `${names[0]} x1 used`; }
     default: return /price|cost|value/i.test(c.label) ? (second ? 5 : 25) : (second ? 1 : 2);
   }
 };
@@ -168,7 +168,7 @@ const head = (def: Definition, intro: string[], types: ItemType[] = itemTypes(de
     ...(types.some((t) => t.columns.some((c) => c.kind === 'mark'))
       ? ['# A MARK, like RITUAL, is yes or no: yes shows its name as a tag on the line.'] : []),
     ...(types.some((t) => t.columns.some((c) => c.kind === 'items'))
-      ? ['# ITEMS NEEDED, like MATERIALS, is this system\'s items by name, ; between, each with x and how many, and used up where a use', '# takes them: Sulfur Pinch x1 used up; Chalk x2.'] : []),
+      ? ['# ITEMS NEEDED, like MATERIALS, is this system\'s items by name, ; between, each with x and how many, and used where a use', '# takes them: Sulfur Pinch x1 used; Chalk x2.'] : []),
     ...(types.some((t) => t.columns.some((c) => c.kind === 'classes'))
       ? [`# CLASSES is several of this system's classes, by name, with ; between: ${classesOf(def).map((k) => k.label).join('; ') || 'none yet'}.`] : []),
     `# needs is when its features count: ${needs.join(', ')}.`,
@@ -221,10 +221,10 @@ export const exampleItemsFile = (def: Definition, typeId?: string): string => {
   return lines.join('\n');
 };
 
-/** ITEMS NEEDED (9d6d1) as a cell says it, as the server reads it: "Sulfur Pinch x1 used up; Chalk x2". */
+/** ITEMS NEEDED (9d6d1) as a cell says it, as the server reads it: "Sulfur Pinch x1 used; Chalk x2". */
 const needsCell = (def: Definition, value: unknown[]): string => value.filter(isObject).map((n) => {
   const item = itemList(def).find((i) => i.id === n.item);
-  return `${item ? item.label.trim() || item.id : String(n.item)} x${n.count}${n.used === true ? ' used up' : ''}`;
+  return `${item ? item.label.trim() || item.id : String(n.item)} x${n.count}${n.used === true ? ' used' : ''}`;
 }).join('; ');
 
 /** A value as its cell says it: CLASSES (9d3b1) by name, ; between, in the game's order; a MARK (9d6a) yes; ITEMS NEEDED (9d6d1) by name; the rest as kept. */

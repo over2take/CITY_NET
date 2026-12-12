@@ -353,8 +353,8 @@ describe('ITEMS NEEDED in ITEMS files (9d6d1)', () => {
 
   it('the example says how it is written, writes the game\'s items, and reads back with nothing skipped', () => {
     const file = exampleItemsFile(NEEDING);
-    expect(file).toContain('# ITEMS NEEDED, like MATERIALS, is this system\'s items by name, ; between, each with x and how many, and used up where a use');
-    expect(file).toMatch(/Sample Spell, [^\n]*, Sulfur Pinch x1 used up,/);
+    expect(file).toContain('# ITEMS NEEDED, like MATERIALS, is this system\'s items by name, ; between, each with x and how many, and used where a use');
+    expect(file).toMatch(/Sample Spell, [^\n]*, Sulfur Pinch x1 used,/);
     expect(file).toMatch(/Sample Spell 2, [^\n]*, "Sulfur Pinch x1; Chalk x2",/);
     expect(readItemsFile(NEEDING, file).skipped).toEqual([]);
   });
@@ -364,9 +364,9 @@ describe('ITEMS NEEDED in ITEMS files (9d6d1)', () => {
     expect(exampleItemsFile(plain)).not.toContain('ITEMS NEEDED');
   });
 
-  it('DOWNLOAD THIS LIST: by name with how many and used up, none as nothing, back unchanged', () => {
+  it('DOWNLOAD THIS LIST: by name with how many and used, none as nothing, back unchanged', () => {
     const file = itemsListFile(NEEDING);
-    expect(file).toContain('Ember Fan, 1, "Sulfur Pinch x1 used up; Chalk x2",');
+    expect(file).toContain('Ember Fan, 1, "Sulfur Pinch x1 used; Chalk x2",');
     expect(file).toContain('Spark, 0, ,');
     const read = readItemsFile(NEEDING, file);
     expect(read).toMatchObject({ changes: 0, skipped: [] });

@@ -250,7 +250,7 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
 
   // CAST (9d3a3): the pool paid on the sheet as it is now, then a line in the log with no dice, as a dying line has.
   // Answered (9d3c) once the line is in the log, so the sheet rolls the spell's DAMAGE after it: { ok } or { ok: false, error }.
-  // Its materials (9d6d): what was missing or is used up goes on the GM's line alone (utils/rollSeen.js), kept for the history.
+  // Its materials (9d6d): what was missing or is used goes on the GM's line alone (utils/rollSeen.js), kept for the history.
   socket.on('castFromPool', (payload, ack) => {
     if (!payload || typeof payload !== 'object') return;
     const answer = (a) => { if (typeof ack === 'function') ack(a); };
