@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **The ! over a token on the map took no click on a dev server:** React's StrictMode there mounts the map's labels twice, which wiped the !'s place above the map until the camera moved, so a click went to the map instead. It now sits above the map from the start. Built installs weren't affected.
 - The sheet's sections (CHARACTER, STATS and the rest) remember being closed: they no longer reopen when the tab or the sheet is opened again. So do CHOICES' lists (CLASSES, FEATS) folded away. Kept in this browser, for each game.
 - A feature's tags on the sheet (PICK MAGE SPELL, ROLL …, + DEFENSE) are plain words now, not boxes that looked like buttons that couldn't be pressed.
 - In a game listing its type of spells first, gear naming no type (a Knife, a Waterskin) was drawn in the SPELLS table and read as a spell. A line or item naming no type is now of the first type that isn't spells.

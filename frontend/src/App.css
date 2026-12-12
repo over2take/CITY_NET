@@ -1400,6 +1400,12 @@ button.choice-off:disabled {
   animation: waiting-bang 1s steps(1, end) infinite;
 }
 
+/* The layer a token's ! sits in (Rhombuses.tsx ConditionIcons): above every canvas (z-index 5, above) until drei gives it
+   its own z-index as the camera moves. Without it, on the dev server, a click on the ! went to the map. */
+.map-clickable-layer {
+  z-index: 6;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .waiting-bang { animation: none; background: var(--danger) !important; color: var(--black) !important; }
 }
