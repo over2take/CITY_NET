@@ -11,12 +11,18 @@
 // line names its MARKs that are on (RITUAL, CONCENTRATION: answer 4B). Its SAVE's words (answer 2A: the DC as the GM wrote it,
 // the player working it out) go on its DAMAGE's line (gearRolls.js; the user, 2026-12-12), with half worked out. Nothing stops a cast.
 //
+// Materials (9d6d; approved mockup docs/mockups/material-components.html, 2026-12-12, all A): a spell's ITEMS NEEDED, each
+// with how many the caster carries. A cast without them is never stopped and nothing is taken off: the log says, to the GM
+// alone (answer 2A), what was missing ("WITHOUT SULFUR PINCH ×1 (HAS 0)") or what a cast USES UP ("USES UP 1 SULFUR PINCH
+// (HAS 2)"), and the player takes it off their gear. The player's own sheet shows the same on the spell's line.
+//
 // Pure: the sheet's POOLS_KEY after, and the words of the log's line. The socket (sockets/choices.js castFromPool) keeps and says it.
 
 const { POOLS_KEY, storedOf, spentWith, costOf } = require('./castingPools');
 const { poolsOf } = require('./choices');
 const { itemsOf, spellOf, alwaysReady, stateOf, carriedNames, carriedIn } = require('./items');
-const { typeNamed, valueProblem, isSave } = require('./itemTypes');
+const { typeNamed, valueProblem, isSave, typesOf, linesOf } = require('./itemTypes');
+const { qtyOf, carried } = require('./gearCounts');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -46,6 +52,27 @@ const spellDetails = (definition, item) => {
   };
 };
 
+/**
+ * A spell's materials (9d6d): each item its ITEMS NEEDED columns name, by name, with how many it needs, whether a cast uses
+ * them up, and how many of it the caster carries (their carried lines of its name, each line's QTY).
+ */
+const materialsOf = (definition, item, data) => {
+  const type = typesOf(definition).find((t) => t.id === typeNamed(definition, item.type).id);
+  const values = isPlainObject(item.values) ? item.values : {};
+  const lines = linesOf(data).filter((l) => isPlainObject(l) && carried(l) && typeof l.name === 'string');
+  const has = (label) => lines.filter((l) => l.name.trim().toLowerCase() === label.toLowerCase()).reduce((n, l) => n + qtyOf(l), 0);
+  return type.columns.filter((c) => c.kind === 'items' && !valueProblem(c, values[c.id], ANY_NAME))
+    .flatMap((c) => values[c.id].map((n) => {
+      const label = c.items.find((i) => i.id === n.item).label;
+      return { item: n.item, label, count: n.count, used: n.used === true, has: has(label) };
+    }));
+};
+
+/** What the GM's log says of a cast's materials (9d6d): each missing, then each a cast uses up of those carried. */
+const materialNotes = (materials) => (materials || []).map((m) => (m.has < m.count
+  ? `WITHOUT ${m.label.toUpperCase()} ×${m.count} (HAS ${m.has})`
+  : m.used ? `USES UP ${m.count} ${m.label.toUpperCase()} (HAS ${m.has})` : null)).filter(Boolean);
+
 /** How a cast higher is said: its extra dice added by the roll after (9d6a2), else by hand, as before. */
 const higherWords = (by, perLevel) => (by <= 0 ? '' : perLevel ? ` (${by} level${by === 1 ? '' : 's'} higher: +${perLevel} each)` : ' (cast higher: extra dice by hand)');
 
@@ -65,7 +92,7 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
   if (!carriedIn(carriedNames(sheet), item)) return fail(`${name} isn't in their book`);
   if (!gm && !alwaysReady(definition, sheet, spell) && !stateOf(sheet, item.id).attuned) return fail(`${name} isn't prepared`);
   const details = spellDetails(definition, item);
-  const told = { marks: details.marks, save: details.save };
+  const told = { marks: details.marks, save: details.save, materials: materialsOf(definition, item, sheet) };
   if (spell.level === 0) return { ok: true, data: sheet, name, words: 'a cantrip, nothing spent', above: 0, ...told };
 
   const pool = poolsOf(definition, sheet).find((p) => p.feature === action.feature);
@@ -111,5 +138,7 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
 /** The log's line for a CAST: "Wren cast MAGIC MISSILE · SPELL SLOTS at 1st level". */
 /** The log's line of a cast: who, what, how it was paid, then its MARKs that are on (9d6a2). Its SAVE is said on its DAMAGE's line. */
 const castLine = (who, cast) => [`${who} cast ${String(cast.name).toUpperCase()}`, cast.words, ...(cast.marks || [])].join(' · ');
+/** The GM's line of a cast (9d6d): the log's, then its materials' notes under it; the same line where there are none. */
+const castLineGm = (who, cast) => [castLine(who, cast), ...materialNotes(cast.materials)].join('\n');
 
-module.exports = { ordinal, costOf, castAction, castLine, spellDetails };
+module.exports = { ordinal, costOf, castAction, castLine, castLineGm, materialsOf, materialNotes, spellDetails };

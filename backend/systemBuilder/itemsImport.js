@@ -21,6 +21,9 @@
 // In a game with types of its own (8a7a3b2; decided 2026-11-21), each section also reads PRICE, an item's own (only for a
 // type with no column of that name, which holds it otherwise), and IN SHOPS, yes or no.
 //
+// ITEMS NEEDED (9d6d) is the game's items by name, ; between, each with x and how many (1 unsaid) and USED UP where a use
+// takes one: "Sulfur Pinch x1 used up; Silver Mirror". An item made in the same file is known from its row on.
+//
 // The rows are read with the catalogue import's own splitter (quotes, tabs, Excel's semicolons), as CHOICES' are.
 
 const { LIMITS: CHOICE_LIMITS, choicesOf, namesOf } = require('./choices');
@@ -120,6 +123,14 @@ const rowsOf = (text, definition) => {
 const YES = ['yes', 'y', 'x', 'true', 'on'];
 const NO = ['no', 'n', 'false', 'off'];
 
+/** One item of an ITEMS NEEDED cell (9d6d): its name, then x and how many, then USED UP. */
+const NEED = /^(.*?)(?:\s*[x×]\s*(\d+))?(\s+used\s+up)?$/i;
+/** An ITEMS NEEDED value as a file says it (9d6d), names from `items` ({ id, label }): "Sulfur Pinch x1 used up; Chalk x2". */
+const needsSaid = (value, items) => list(value).map((n) => {
+  const found = items.find((i) => i.id === n.item);
+  return `${found ? found.label : n.item} x${n.count}${n.used ? ' used up' : ''}`;
+}).join('; ');
+
 /** A cell read as its column's kind: `{ value }`, or `{ problem }` in the words a GM is shown. */
 const readValue = (column, text, names) => {
   const label = (column.label || column.id).toUpperCase();
@@ -148,6 +159,17 @@ const readValue = (column, text, names) => {
     if (missing !== undefined) return { problem: `${label} are some of ${known.map((c) => c.label).join(', ') || 'the game\'s classes'}, with ; between: not ${missing}` };
     // In the game's order, as the builder keeps them, so a list read back unchanged is the same (9d3b2).
     value = known.filter((c) => found.includes(c)).map((c) => c.id);
+  }
+  // ITEMS NEEDED (9d6d): items by name or id, ; between, each with x and how many and USED UP: "Sulfur Pinch x1 used up".
+  if (column.kind === 'items') {
+    const known = list(column.items);
+    value = [];
+    for (const part of text.split(';').map((w) => w.trim()).filter(Boolean)) {
+      const [, word, count, used] = part.match(NEED);
+      const found = known.find((i) => same(i.id, word) || same(i.label, word));
+      if (!found) return { problem: `${label}: no item is called ${word}` };
+      value.push({ item: found.id, count: count === undefined ? 1 : Number(count), ...(used ? { used: true } : {}) });
+    }
   }
   const problem = valueProblem(column, value, names);
   return problem ? { problem: `${label}: ${problem}` } : { value };
@@ -207,8 +229,10 @@ const readItemsFile = (definition, input) => {
         const text = row.get((column.label || column.id).toLowerCase());
         if (!text) continue;
         if (clearing(text)) { values[column.id] = null; continue; }
-        const read = readValue(column, text, names);
+        // ITEMS NEEDED (9d6d) knows the items as they are now, those made by rows above included.
+        const read = readValue(column.kind === 'items' ? { ...column, items: part.list.map((i) => ({ id: i.id, label: (i.label || '').trim() || i.id })) } : column, text, names);
         if (read.problem) { wrong = read.problem; break; }
+        if (column.kind === 'items' && read.value.some((n) => same(part.list.find((i) => i.id === n.item).label || '', name))) { wrong = `${(column.label || column.id).toUpperCase()}: an item can't need itself`; break; }
         values[column.id] = read.value;
       }
       if (wrong) { skip(row.line, `${name}: ${wrong}`); continue; }
@@ -265,9 +289,12 @@ const readItemsFile = (definition, input) => {
         const column = type.columns.find((x) => x.id === c);
         const was = held[c];
         // CLASSES (9d3b2) is a list: the same ones in the same order are the same, and said with ; between.
-        const alike = Array.isArray(v) && Array.isArray(was) ? v.length === was.length && v.every((x, k) => x === was[k]) : was === v;
+        // ITEMS NEEDED (9d6d) is a list of items: said as a file says it, and alike when said alike.
+        const labels = part.list.map((i) => ({ id: i.id, label: (i.label || '').trim() || i.id }));
+        const said = (x) => (column.kind === 'items' ? needsSaid(x, labels) : Array.isArray(x) ? x.join('; ') : String(x));
+        const alike = column.kind === 'items' ? Array.isArray(was) && said(v) === said(was)
+          : Array.isArray(v) && Array.isArray(was) ? v.length === was.length && v.every((x, k) => x === was[k]) : was === v;
         if (v === null ? was === undefined : alike) continue;
-        const said = (x) => (Array.isArray(x) ? x.join('; ') : String(x));
         parts.push({ part: (column.label || column.id).toLowerCase(), from: was === undefined ? '' : said(was), to: v === null ? '' : said(v) });
         if (v === null) delete held[c]; else held[c] = v;
       }

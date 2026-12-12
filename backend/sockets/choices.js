@@ -52,7 +52,8 @@ const { maySpend, restingOf, OPEN_SETTING } = require('../systemBuilder/recovery
 const { creationAction, statRollLine } = require('../systemBuilder/creation');
 const { levelAction, healthRollLine } = require('../systemBuilder/levelUp');
 const { itemAction } = require('../systemBuilder/items');
-const { castAction, castLine } = require('../systemBuilder/casting');
+const { castAction, castLine, castLineGm } = require('../systemBuilder/casting');
+const { emitRoll } = require('../utils/rollSeen');
 const { spendAction } = require('../systemBuilder/spendXp');
 const { improveAction } = require('../systemBuilder/improveByUse');
 const { valueOn, poolsOf } = require('../systemBuilder/choices');
@@ -78,7 +79,7 @@ const REST_AT_CALL = 'In this game, rests are taken when the GM calls them';
 const spendingOpen = (db, cb) => db.get('SELECT value FROM global_settings WHERE key = ?', [OPEN_SETTING], (err, row) => cb(!err && !!row && row.value === '1'));
 
 /** Registered once per connection by sockets/index.js, with what it already knows of the caller. */
-const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, getGameSystem, getShopSystem, withMoney, sendBankUpdate, rng = cryptoRng }) => {
+const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, getGameSystem, getShopSystem, withMoney, sendBankUpdate, connections = new Map(), isGmSocket = () => false, rng = cryptoRng }) => {
   /** A roll on the sheet said to everyone (7a5b2): a dice-log line, and the roll thrown in the tray. */
   const announceRoll = (username, stored, rolled, lineOf, board) => {
     const who = (stored && typeof stored.name === 'string' && stored.name.trim()) || username;
@@ -249,6 +250,7 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
 
   // CAST (9d3a3): the pool paid on the sheet as it is now, then a line in the log with no dice, as a dying line has.
   // Answered (9d3c) once the line is in the log, so the sheet rolls the spell's DAMAGE after it: { ok } or { ok: false, error }.
+  // Its materials (9d6d): what was missing or is used up goes on the GM's line alone (utils/rollSeen.js), kept for the history.
   socket.on('castFromPool', (payload, ack) => {
     if (!payload || typeof payload !== 'object') return;
     const answer = (a) => { if (typeof ack === 'function') ack(a); };
@@ -268,12 +270,14 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
         if (!cast) return undefined;
         io.emit('sheetUpdated', { username, system });
         const who = (stored && typeof stored.name === 'string' && stored.name.trim()) || identity.displayName(username);
-        const line = castLine(who, cast);
+        const line = castLineGm(who, cast);
+        const players = line === castLine(who, cast) ? null : castLine(who, cast);
         return db.get(`SELECT color FROM locations WHERE shape = 'rhombus' AND owner = ? ORDER BY id LIMIT 1`, [username], (e, token) => {
           const color = (token && typeof token.color === 'string' && token.color) || LOG_COLOR;
-          db.run('INSERT INTO dice_rolls (username, total, results, color, historyString) VALUES (?, ?, ?, ?, ?)', [username, 0, '{}', color, line], (err3) => {
+          db.run('INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)', [username, 0, '{}', color, line, players], (err3) => {
             if (err3) console.error('[choices] cast not logged:', err3.message);
-            io.emit('diceRollBroadcast', withThrow({ userName: who, account: username, results: {}, modifiers: [], color, total: 0, historyString: line, quiet: true }));
+            emitRoll(io, connections, isGmSocket, withThrow({ userName: who, account: username, results: {}, modifiers: [], color, total: 0, historyString: line, quiet: true,
+              ...(players ? { players: { historyText: players } } : {}) }));
             answer({ ok: true, above: cast.above });
           });
         });

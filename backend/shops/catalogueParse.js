@@ -206,6 +206,8 @@ const readRow = (catalogue, columns, cells, line, problems, options = {}) => {
     const blank = [];
     const byHeader = new Map(columns.map((col) => [plain(col), col]));
     for (const column of type.columns) {
+      // ITEMS NEEDED (9d6d1) is the game's own items' to say: a line bought takes them from the item of its name. Not read here.
+      if (column.kind === 'items') continue;
       const header = byHeader.get(plain(column.id)) ?? byHeader.get(plain(column.label));
       const text = header ? values[header] : '';
       const label = String(column.label || column.id).toUpperCase();
