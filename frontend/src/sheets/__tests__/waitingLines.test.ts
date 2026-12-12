@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rollIdOf, rollIdsOf, linesByRoll, doneWords, tokenIdsOf } from '../waitingLines';
+import { rollIdOf, rollIdsOf, linesByRoll, doneWords, tokenIdsOf, saveLabels } from '../waitingLines';
 
 /** The tray's waiting lines (8w1; mockup waiting-hits-quicker, approved 2026-12-01): which roll a line says, and the server's answer. */
 
@@ -34,5 +34,26 @@ describe('a waiting hit\'s line in the tray', () => {
   it('what is said once done', () => {
     expect(doneWords('apply')).toBe('APPLIED');
     expect(doneWords('dismiss')).toBe('DISMISSED');
+  });
+});
+
+describe('a hit with a SAVE (9d6c3b; approved mockup save-spell-target)', () => {
+  it('ALL and HALF with what they would take where known; NONE', () => {
+    expect(saveLabels(6, 3)).toEqual({ all: 'ALL · 6', half: 'HALF · 3', none: 'NONE' });
+    expect(saveLabels(null, null)).toEqual({ all: 'ALL', half: 'HALF', none: 'NONE' });
+    expect(saveLabels(undefined, 0)).toEqual({ all: 'ALL', half: 'HALF · 0', none: 'NONE' });
+  });
+
+  it('what a line says once done: a SAVE\'s in its own words', () => {
+    expect(doneWords('apply', true)).toBe('ALL · APPLIED');
+    expect(doneWords('half', true)).toBe('SAVED: HALF · APPLIED');
+    expect(doneWords('dismiss', true)).toBe('SAVED: NONE');
+    expect(doneWords('apply')).toBe('APPLIED');
+    expect(doneWords('dismiss')).toBe('DISMISSED');
+  });
+
+  it('a line keeps its SAVE and amounts as the server says them', () => {
+    const lines = linesByRoll({ ok: true, lines: [{ rollId: 4, hitId: 9, locationId: 2, save: 'MIGHT · DC 8 · HALF', taken: 6, halfTaken: 3 }] });
+    expect(lines.get(4)).toEqual({ rollId: 4, hitId: 9, locationId: 2, save: 'MIGHT · DC 8 · HALF', taken: 6, halfTaken: 3 });
   });
 });

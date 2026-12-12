@@ -29,7 +29,6 @@ const SPELLS = { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', col
 ] };
 const GAME = {
   format: 1, name: 'Detailed', rests: { long_rest: { name: 'Long rest' } },
-  damage_types: { lightning: { name: 'Lightning' }, fire: { name: 'Fire' } },
   choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, again: true, options: [
     { id: 'mage', label: 'Mage', features: [{ id: 'arcana', label: 'Arcana', pool: SLOTS }] },
     { id: 'warlock', label: 'Warlock', features: [{ id: 'pact', label: 'Pact', pool: PACT }] },
