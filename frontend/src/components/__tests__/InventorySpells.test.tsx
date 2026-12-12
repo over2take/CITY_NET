@@ -109,7 +109,7 @@ describe('a spell\'s line', () => {
     expect(spell('spark').getByText('CANTRIP · ALWAYS READY')).toBeTruthy();
     fireEvent.click(spell('spark').getByRole('button', { name: 'CAST Spark' }));
     expect(onCast).toHaveBeenCalledWith({ item: 'spark' });
-    await waitFor(() => expect(onGearRoll).toHaveBeenCalledWith(0, 'damage', undefined));
+    await waitFor(() => expect(onGearRoll).toHaveBeenCalledWith(0, 'damage', undefined, true));
     expect(screen.queryByRole('group', { name: 'Pay for Spark' })).toBeNull();
   });
 
@@ -126,7 +126,7 @@ describe('a spell\'s line', () => {
     fireEvent.click(pay.getByRole('button', { name: 'SPELL SLOTS · 1ST (1 LEFT)' }));
     expect(onCast).toHaveBeenCalledWith({ item: 'bolt', feature: 'spellcasting', level: 1 });
     expect(screen.queryByRole('group', { name: 'Pay for Arc Bolt' })).toBeNull();
-    await waitFor(() => expect(onGearRoll).toHaveBeenCalledWith(1, 'damage', undefined));
+    await waitFor(() => expect(onGearRoll).toHaveBeenCalledWith(1, 'damage', undefined, true));
   });
 
   it('refused, or no answer: no DAMAGE rolled', async () => {
@@ -234,7 +234,7 @@ describe('a spell\'s details on GEAR (9d6c1; approved mockup spell-details)', ()
     const { onGearRoll } = showMarked({ ok: true, above: 2 });
     fireEvent.click(spell('bolt').getByRole('button', { name: 'CAST Arc Bolt' }));
     fireEvent.click(within(screen.getByRole('group', { name: 'Pay for Arc Bolt' })).getByRole('button', { name: 'SPELL SLOTS · 1ST (1 LEFT)' }));
-    await waitFor(() => expect(onGearRoll).toHaveBeenCalledWith(1, 'damage', 2));
+    await waitFor(() => expect(onGearRoll).toHaveBeenCalledWith(1, 'damage', 2, true));
   });
 });
 
@@ -282,12 +282,12 @@ describe('CAST rolls a spell\'s HIT, then its DAMAGE (9d6c2; approved mockup spe
 
   it('no attack waiting: its HIT, then its DAMAGE with the levels above', async () => {
     const { calls } = await castBolt(null, 2);
-    await waitFor(() => expect(calls).toEqual([[1, 'hit'], [1, 'damage', 2]]));
+    await waitFor(() => expect(calls).toEqual([[1, 'hit'], [1, 'damage', 2, undefined]]));
   });
 
   it('a HIT on a waiting attack: the DAMAGE after it', async () => {
     const { calls } = await castBolt(true);
-    await waitFor(() => expect(calls).toEqual([[1, 'hit'], [1, 'damage', 1]]));
+    await waitFor(() => expect(calls).toEqual([[1, 'hit'], [1, 'damage', 1, undefined]]));
   });
 
   it('a MISS on a waiting attack: no DAMAGE', async () => {
@@ -299,13 +299,13 @@ describe('CAST rolls a spell\'s HIT, then its DAMAGE (9d6c2; approved mockup spe
 
   it('no answer to the HIT: the DAMAGE still rolled, the table judging', async () => {
     const { calls } = await castBolt('none');
-    await waitFor(() => expect(calls).toEqual([[1, 'hit'], [1, 'damage', 1]]));
+    await waitFor(() => expect(calls).toEqual([[1, 'hit'], [1, 'damage', 1, undefined]]));
   });
 
   it('a spell with no HIT: its DAMAGE alone, as before', async () => {
     const { onGearRoll } = show({ answer: { ok: true } });
     fireEvent.click(spell('spark').getByRole('button', { name: 'CAST Spark' }));
-    await waitFor(() => expect(onGearRoll).toHaveBeenCalledWith(0, 'damage', undefined));
+    await waitFor(() => expect(onGearRoll).toHaveBeenCalledWith(0, 'damage', undefined, true));
     expect(onGearRoll).toHaveBeenCalledTimes(1);
   });
 });

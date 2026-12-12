@@ -4,7 +4,9 @@
 // APPLY ALL (oldest first, the server's) where two or more wait. Pure; WaitingHits.tsx draws it.
 
 /** One waiting hit as the server shows it to someone who may apply it. `taken` null where its numbers are kept from them. */
-export interface WaitingHit { id: number; from: string; what: string; words: string; taken: number | null; at?: string }
+export interface WaitingHit { id: number; from: string; what: string; words: string; taken: number | null; at?: string;
+  /** A SAVE's (9d6c3b): its words, and what HALF would take (null where kept from them). */
+  save?: string; halfTaken?: number | null }
 /** A token's waiting hits as the server answers this viewer (sockets waitingHits). */
 export type WaitingView =
   | { ok: true; may: true; hits: WaitingHit[] }

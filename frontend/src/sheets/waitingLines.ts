@@ -3,11 +3,14 @@
 // (sockets waitingOnLines), and APPLY and DISMISS go through waitingHitAct as the token's HEALTH does. Pure; the hook
 // (hooks/useWaitingLines.ts) asks, WaitingApply.tsx draws.
 
-/** One line this person may apply the hit under, as the server answers. */
-export interface WaitingLine { rollId: number; hitId: number; locationId: number }
+/**
+ * One line this person may apply the hit under, as the server answers. A hit with a SAVE (9d6c3b; approved mockup
+ * save-spell-target): its words, and what ALL and HALF would take where its numbers are shown (null where kept from them).
+ */
+export interface WaitingLine { rollId: number; hitId: number; locationId: number; save?: string; taken?: number | null; halfTaken?: number | null }
 
-/** What was done from the tray: the words said under the line after. */
-export type LineDone = 'apply' | 'dismiss';
+/** What was done from the tray: the words said under the line after. HALF (9d6c3b): a SAVE made. */
+export type LineDone = 'apply' | 'half' | 'dismiss';
 
 /** The roll a line says a hit waits under, or null. */
 export const rollIdOf = (line: unknown): number | null => {
@@ -35,5 +38,13 @@ export const tokenIdsOf = (answer: unknown): Set<number> => {
   return new Set(ids.filter((n): n is number => Number.isInteger(n)));
 };
 
-/** Under a line once done from the tray (as the token's HEALTH says APPLIED BY and DISMISSED BY). */
-export const doneWords = (done: LineDone) => (done === 'apply' ? 'APPLIED' : 'DISMISSED');
+/** Under a line once done from the tray (as the token's HEALTH says APPLIED BY and DISMISSED BY); a SAVE's in its own words. */
+export const doneWords = (done: LineDone, save = false) => (done === 'half' ? 'SAVED: HALF · APPLIED'
+  : done === 'apply' ? (save ? 'ALL · APPLIED' : 'APPLIED') : (save ? 'SAVED: NONE' : 'DISMISSED'));
+
+/** A SAVE's three, as the tray and HEALTH label them: ALL and HALF with what they would take where it is known. */
+export const saveLabels = (taken: number | null | undefined, halfTaken: number | null | undefined) => ({
+  all: Number.isInteger(taken) ? `ALL · ${taken}` : 'ALL',
+  half: Number.isInteger(halfTaken) ? `HALF · ${halfTaken}` : 'HALF',
+  none: 'NONE',
+});
