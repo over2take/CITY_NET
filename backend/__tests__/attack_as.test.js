@@ -398,4 +398,16 @@ describe('the to-hit from the sheet', () => {
     expect(await ask({ line: 0, column: 'damage' }, t.ogre)).toEqual({ ok: true, hit: null });
     expect(await ask({ line: 0, column: 'nope' }, t.ogre)).toEqual({ ok: false, error: 'Not a DAMAGE or DICE column' });
   });
+
+  it('a player\'s own attack on an NPC answered the same: their own HIT settles it, MISS false', async () => {
+    const t = await setUp();
+    const kes = await t.join('kes', 'kes');
+    const before = kes.heard.filter((e) => e.event === 'attackPending').length;
+    kes.handlers.initiateAttack({ targetId: t.ogre, attackType: 'ranged' });
+    await until(() => kes.heard.filter((e) => e.event === 'attackPending').length > before, { label: 'Kes\'s attack waiting' });
+    // Kes's Shortbow, from her own sheet: its HIT always misses AC 0 here.
+    expect(await new Promise((resolve) => kes.handlers.requestSheetRoll({ gear: { line: 0, column: 'hit' } }, resolve))).toEqual({ ok: true, hit: false });
+    await until(() => results(t).length > 0, { label: 'the attack resolved' });
+    expect(results(t).at(-1)).toMatchObject({ hit: false, targetId: t.ogre });
+  });
 });

@@ -134,7 +134,8 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
     const it = lineItems.get(i)!;
     const row = gearRow(it, worked, itemsShown?.slots ?? [], { gm, readOnly: readOnly || !onItem, installs: itemsShown?.installs ?? [] });
     // CAST, then its HIT and its DAMAGE, each once the server has the one before in the log (the mockup's: one line, then the
-    // dice). A HIT that missed a waiting attack stops there (9d6c2; mockup spell-details, answer 3A); not aimed, both roll.
+    // dice). A HIT that missed a waiting attack, the caster's own or the NPC's the GM attacks as, stops there (9d6c2; mockup
+    // spell-details, answer 3A); not aimed, both roll.
     const cast = onCast && !readOnly ? async (action: CastAction) => {
       const answer = await onCast(action);
       if (!answer?.ok || !onGearRoll) return;
