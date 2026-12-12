@@ -981,13 +981,13 @@ describe('a spell\'s details on ITEMS (9d6b; approved mockup spell-details)', ()
   it('PER LEVEL ABOVE offered on a type of spells only, MARK on any; each column says what it does', async () => {
     open(WORN);
     await userEvent.click(preset('SPELL'));
-    expect(kinds('SPELLS', 'LEVEL')).toEqual(['NUMBER', 'TEXT', 'DAMAGE', 'DICE', 'COUNT', 'PICK ONE', 'CLASSES', 'PER LEVEL ABOVE', 'MARK']);
+    expect(kinds('SPELLS', 'LEVEL')).toEqual(['NUMBER', 'TEXT', 'DAMAGE', 'DICE', 'COUNT', 'PICK ONE', 'CLASSES', 'PER LEVEL ABOVE', 'MARK', 'ITEMS NEEDED']);
     expect(within(type('SPELLS').getByTestId('column-spells-higher')).getByText('ADDED TO DAMAGE FOR EACH LEVEL CAST ABOVE')).toBeTruthy();
     expect(within(type('SPELLS').getByTestId('column-spells-ritual')).getByText('ON OR OFF ON EACH · ITS NAME A TAG')).toBeTruthy();
     cleanup();
     open(WORN);
     await userEvent.click(preset('WEAPON'));
-    expect(kinds('WEAPONS', 'HIT')).toEqual(['NUMBER', 'TEXT', 'DAMAGE', 'DICE', 'COUNT', 'PICK ONE', 'CLASSES', 'MARK']);
+    expect(kinds('WEAPONS', 'HIT')).toEqual(['NUMBER', 'TEXT', 'DAMAGE', 'DICE', 'COUNT', 'PICK ONE', 'CLASSES', 'MARK', 'ITEMS NEEDED']);
   });
 
   it('casting turned off, AT HIGHER LEVELS stays and says why it no longer fits; the kind still offered on it', async () => {
@@ -1016,5 +1016,109 @@ describe('a spell\'s details on ITEMS (9d6b; approved mockup spell-details)', ()
     expect(higher.placeholder).toBe('1d6');
     fireEvent.change(higher, { target: { value: '1d8' } });
     expect(last().items!.list![0]).toMatchObject({ values: { higher: '1d8' } });
+  });
+});
+
+describe('ITEMS NEEDED on ITEMS (9d6d2a; approved mockup material-components)', () => {
+  type Needing = { items?: { list?: { id: string; values?: Record<string, unknown> }[] } };
+  const NEEDING = { ...WORN, items: {
+    types: [
+      { id: 'gear', label: 'GEAR', one: 'Gear', columns: [{ id: 'weight', label: 'WEIGHT', kind: 'number' }] },
+      { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'materials', label: 'MATERIALS', kind: 'items' }] },
+    ],
+    list: [
+      { id: 'fan', label: 'Ember Fan', type: 'spells', values: { level: 1 } },
+      { id: 'sulfur', label: 'Sulfur Pinch', type: 'gear' },
+      { id: 'chalk', label: 'Chalk', type: 'gear' },
+      { id: 'mirror', label: 'Silver Mirror', type: 'gear' },
+    ],
+  } } as unknown as Definition;
+  const fan = () => within(screen.getByRole('region', { name: 'Ember Fan item' }));
+  const box = () => fan().getByRole('textbox', { name: 'Ember Fan: add an item it needs' }) as HTMLInputElement;
+  const offered = () => within(fan().getByRole('group', { name: 'Items Ember Fan could need' })).getAllByRole('button').map((b) => b.textContent);
+  const needs = (last: () => Needing) => last().items!.list!.find((i) => i.id === 'fan')!.values!.materials;
+  const spellsTab = () => within(within(screen.getByRole('region', { name: 'Item types' })).getByRole('group', { name: 'The item types' })).getByRole('button', { name: 'SPELLS' });
+  const openFan = async () => {
+    const last = open(NEEDING, 'ITEMS') as unknown as () => Needing;
+    await userEvent.click(listed('Ember Fan'));
+    return last;
+  };
+
+  it('the column on TYPES says what it is; the preset SPELL has MATERIALS', async () => {
+    open(NEEDING);
+    await userEvent.click(spellsTab());
+    const spells = within(screen.getByRole('region', { name: 'SPELLS type' }));
+    expect(within(spells.getByTestId('column-spells-materials')).getByText('PICKED ON EACH · CARRIED OR NOT, SHOWN · NEVER STOPS ANYTHING')).toBeTruthy();
+  });
+
+  it('the box finds the game\'s other items as it is typed into; one clicked is needed, once, x1', async () => {
+    const last = await openFan();
+    expect(fan().getByText('NOTHING NEEDED')).toBeTruthy();
+    await userEvent.click(box());
+    // Itself is never offered.
+    expect(offered()).toEqual(['Sulfur Pinch', 'Chalk', 'Silver Mirror']);
+    await userEvent.type(box(), 'cha');
+    expect(offered()).toEqual(['Chalk']);
+    fireEvent.mouseDown(within(fan().getByRole('group', { name: 'Items Ember Fan could need' })).getByRole('button', { name: 'Chalk' }));
+    expect(needs(last)).toEqual([{ item: 'chalk', count: 1 }]);
+    expect(box().value).toBe('');
+    await userEvent.click(box());
+    expect(offered()).toEqual(['Sulfur Pinch', 'Silver Mirror']);
+    // Enter takes the first found.
+    await userEvent.type(box(), 'sul{Enter}');
+    expect(needs(last)).toEqual([{ item: 'chalk', count: 1 }, { item: 'sulfur', count: 1 }]);
+    await userEvent.type(box(), 'zzz');
+    expect(fan().getByText('No item is called that.')).toBeTruthy();
+  });
+
+  it('a chip\'s count, USED on and off, and × taking it off, the last leaving nothing', async () => {
+    const last = await openFan();
+    await userEvent.click(box());
+    await userEvent.type(box(), 'Sulfur{Enter}');
+    const group = () => within(fan().getByRole('group', { name: 'Ember Fan needs' }));
+    fireEvent.change(group().getByRole('spinbutton', { name: 'How many Sulfur Pinch' }), { target: { value: '3' } });
+    expect(needs(last)).toEqual([{ item: 'sulfur', count: 3 }]);
+    // Out of 1 to 99 is left as it was.
+    fireEvent.change(group().getByRole('spinbutton', { name: 'How many Sulfur Pinch' }), { target: { value: '0' } });
+    fireEvent.change(group().getByRole('spinbutton', { name: 'How many Sulfur Pinch' }), { target: { value: '100' } });
+    expect(needs(last)).toEqual([{ item: 'sulfur', count: 3 }]);
+    const used = () => group().getByRole('button', { name: 'Sulfur Pinch: used by each use' });
+    expect(used().getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(used());
+    expect(needs(last)).toEqual([{ item: 'sulfur', count: 3, used: true }]);
+    expect(used().getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(used());
+    expect(needs(last)).toEqual([{ item: 'sulfur', count: 3 }]);
+    await userEvent.click(group().getByRole('button', { name: 'Ember Fan no longer needs Sulfur Pinch' }));
+    expect(last().items!.list!.find((i) => i.id === 'fan')!.values).not.toHaveProperty('materials');
+  });
+
+  it('at most 10: the box says so and takes no more', async () => {
+    const many = { ...NEEDING, items: { ...(NEEDING as unknown as { items: object }).items,
+      list: [{ id: 'fan', label: 'Ember Fan', type: 'spells', values: { materials: Array.from({ length: 10 }, (_, k) => ({ item: `i${k}`, count: 1 })) } },
+        ...Array.from({ length: 11 }, (_, k) => ({ id: `i${k}`, label: `Thing ${k}`, type: 'gear' }))] } } as unknown as Definition;
+    open(many, 'ITEMS');
+    await userEvent.click(listed('Ember Fan'));
+    expect(box().disabled).toBe(true);
+    expect(box().placeholder).toBe('AT MOST 10');
+  });
+
+  it('deleting an item takes it off what needed it', async () => {
+    const start = { ...NEEDING, items: { ...(NEEDING as unknown as { items: { list: object[] } }).items,
+      list: (NEEDING as unknown as { items: { list: { id: string }[] } }).items.list.map((i) => (i.id === 'fan' ? { ...i, values: { level: 1, materials: [{ item: 'chalk', count: 2 }, { item: 'sulfur', count: 1 }] } } : i)) } } as unknown as Definition;
+    const last = open(start, 'ITEMS') as unknown as () => Needing;
+    await userEvent.click(listed('Chalk'));
+    const chalk = within(screen.getByRole('region', { name: 'Chalk item' }));
+    await userEvent.click(chalk.getByRole('button', { name: 'DELETE ITEM' }));
+    await userEvent.click(chalk.getByRole('button', { name: 'DELETE' }));
+    expect(needs(last)).toEqual([{ item: 'sulfur', count: 1 }]);
+  });
+
+  it('ON THE SHEET says them by name', async () => {
+    const start = { ...NEEDING, items: { ...(NEEDING as unknown as { items: { list: object[] } }).items,
+      list: (NEEDING as unknown as { items: { list: { id: string }[] } }).items.list.map((i) => (i.id === 'fan' ? { ...i, values: { level: 1, materials: [{ item: 'sulfur', count: 1, used: true }] } } : i)) } } as unknown as Definition;
+    open(start);
+    await userEvent.click(spellsTab());
+    expect(within(screen.getByRole('group', { name: 'SPELLS on the sheet' })).getByText('Sulfur Pinch ×1 · USED')).toBeTruthy();
   });
 });
