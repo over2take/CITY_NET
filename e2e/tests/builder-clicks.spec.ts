@@ -221,6 +221,9 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await expect(item.getByRole('switch', { name: 'NEW GEAR RITUAL' })).toBeVisible();
       await expect(item.getByRole('textbox', { name: 'NEW GEAR AT HIGHER LEVELS' })).toBeVisible();
       missed['ITEMS · a spell\'s details'] = await faults(page);
+      // Its MATERIALS (9d6d2a): the box that finds items, swept (alone in the game here, it says NO OTHER ITEMS YET).
+      await expect(item.getByRole('textbox', { name: 'NEW GEAR: add an item it needs' })).toBeVisible();
+      missed['ITEMS · a spell\'s materials'] = await faults(page);
     }
     if (p === 'STATS & RULES') {
       // A group with a stat, so its table and column heads are there.

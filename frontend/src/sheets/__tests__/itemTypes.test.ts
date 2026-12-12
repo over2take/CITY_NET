@@ -3,6 +3,7 @@ import { createRequire } from 'module';
 import {
   GEAR, PRESETS, LIMITS, itemTypes, ownTypes, typeOf, itemValues, withNewType, withType, withoutType, withNewColumn, withColumn,
   withoutColumn, withItemType, withItemValue, wordsFrom, withoutRefillBy, withoutReloadFrom, withDefaultType, BANDS, bandOf, KINDS, kindsFor, classesOf, type ItemType,
+  needsOf, needChoices, needsWords, withoutNeedOf,
 } from '../itemTypes';
 import { withoutItem } from '../items';
 import { withNewRest, withoutRest } from '../rests';
@@ -296,24 +297,23 @@ describe('a type of spells (9d3b1; approved mockup spells-at-the-table)', () => 
   });
 
   it('CLASSES is a kind, as the server\'s are', () => {
-    // The server's, less ITEMS NEEDED (9d6d1), kept but offered from 9d6d2.
-    expect([...KINDS.map((k) => k.id), 'items']).toEqual(server.KINDS);
+    expect(KINDS.map((k) => k.id)).toEqual(server.KINDS);
     const kept = itemTypes({ items: { types: [{ id: 't', label: 'T', columns: [{ id: 'c', label: 'C', kind: 'classes' }] }] } } as unknown as Definition);
     expect(kept[0].columns).toEqual([{ id: 'c', label: 'C', kind: 'classes' }]);
   });
 
-  it('the SPELL preset: HIT, LEVEL, COST, CLASSES, RANGE, DAMAGE, SAVE, AT HIGHER LEVELS, RITUAL, CONCENTRATION, cast from the pools, sound', () => {
+  it('the SPELL preset: HIT, LEVEL, COST, CLASSES, RANGE, DAMAGE, SAVE, AT HIGHER LEVELS, RITUAL, CONCENTRATION, MATERIALS, cast from the pools, sound', () => {
     const made = withNewType(CLASSED, 'spell')!;
     const spells = typesIn(made.definition)!.find((t) => t.id === 'spells')!;
     expect(spells.columns.map((c) => `${c.id}:${c.kind}`)).toEqual(['hit:dice', 'level:number', 'cost:number', 'classes:classes', 'range:text', 'damage:damage',
-      'save:text', 'higher:per_level', 'ritual:mark', 'concentration:mark']);
-    expect(spells.columns.map((c) => c.label)).toEqual(['HIT', 'LEVEL', 'COST', 'CLASSES', 'RANGE', 'DAMAGE', 'SAVE', 'AT HIGHER LEVELS', 'RITUAL', 'CONCENTRATION']);
+      'save:text', 'higher:per_level', 'ritual:mark', 'concentration:mark', 'materials:items']);
+    expect(spells.columns.map((c) => c.label)).toEqual(['HIT', 'LEVEL', 'COST', 'CLASSES', 'RANGE', 'DAMAGE', 'SAVE', 'AT HIGHER LEVELS', 'RITUAL', 'CONCENTRATION', 'MATERIALS']);
     expect(spells.cast).toBe('pools');
     expect(spells).not.toHaveProperty('prepared');
     sound(made.definition);
     // A game without classes gets no CLASSES column, which the server would refuse.
     const bare = typesIn(withNewType(BASE, 'spell')!.definition)!.find((t) => t.id === 'spells')!;
-    expect(bare.columns.map((c) => c.id)).toEqual(['hit', 'level', 'cost', 'range', 'damage', 'save', 'higher', 'ritual', 'concentration']);
+    expect(bare.columns.map((c) => c.id)).toEqual(['hit', 'level', 'cost', 'range', 'damage', 'save', 'higher', 'ritual', 'concentration', 'materials']);
     sound(withNewType(BASE, 'spell')!.definition);
     expect(PRESETS.find((p) => p.id === 'spell')!.type.columns.some((c) => c.kind === 'classes')).toBe(true);
   });
@@ -375,7 +375,7 @@ describe('PER LEVEL ABOVE and MARK (9d6a1), kept though not yet offered', () => 
   });
 
   it('offered (9d6b): MARK on any type, PER LEVEL ABOVE only on a type of spells or on a column that is one', () => {
-    expect(kindsFor({}).map((k) => k.id)).toEqual(['number', 'text', 'damage', 'dice', 'count', 'pick', 'classes', 'mark']);
+    expect(kindsFor({}).map((k) => k.id)).toEqual(['number', 'text', 'damage', 'dice', 'count', 'pick', 'classes', 'mark', 'items']);
     expect(kindsFor({ cast: 'pools' }).map((k) => k.id)).toContain('per_level');
     expect(kindsFor({}, 'per_level').map((k) => k.id)).toContain('per_level');
   });
@@ -390,7 +390,7 @@ describe('PER LEVEL ABOVE and MARK (9d6a1), kept though not yet offered', () => 
   });
 });
 
-describe('ITEMS NEEDED (9d6d1), kept though not yet offered', () => {
+describe('ITEMS NEEDED (9d6d1), kept when a type is written back', () => {
   const NEEDING = { format: 1, name: 'Needing', items: { types: [{ id: 'spells', label: 'SPELLS', cast: 'pools', columns: [
     { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'materials', label: 'MATERIALS', kind: 'items' },
   ] }] } } as unknown as Definition;
@@ -401,7 +401,64 @@ describe('ITEMS NEEDED (9d6d1), kept though not yet offered', () => {
     expect(itemTypes(renamed)[0].columns.map((c) => c.id)).toEqual(['damage', 'materials']);
   });
 
-  it('not on the builder\'s list of kinds until 9d6d2', () => {
-    expect(KINDS.map((k) => k.id)).not.toContain('items');
+  it('offered from 9d6d2a, on any type: a spell\'s or not (answer 5A)', () => {
+    expect(KINDS.map((k) => k.id)).toContain('items');
+    expect(KINDS.find((k) => k.id === 'items')!.label).toBe('ITEMS NEEDED');
+    expect(kindsFor({}).map((k) => k.id)).toContain('items');
+    expect(kindsFor({ cast: 'pools' }).map((k) => k.id)).toContain('items');
+  });
+});
+
+describe('an item\'s ITEMS NEEDED (9d6d2a; approved mockup material-components)', () => {
+  const GAME = { format: 1, name: 'Needing', items: {
+    types: [
+      { id: 'gear', label: 'GEAR', one: 'Gear', columns: [{ id: 'weight', label: 'WEIGHT', kind: 'number' }, { id: 'parts', label: 'PARTS', kind: 'items' }] },
+      { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'materials', label: 'MATERIALS', kind: 'items' }] },
+    ],
+    list: [
+      { id: 'sulfur', label: 'Sulfur Pinch', type: 'gear' },
+      { id: 'chalk', label: '  Chalk ', type: 'gear' },
+      { id: 'kit', label: 'Ritual Kit', type: 'gear', values: { parts: [{ item: 'chalk', count: 2 }] } },
+      { id: 'fan', label: 'Ember Fan', type: 'spells', values: { level: 1, materials: [{ item: 'sulfur', count: 1, used: true }, { item: 'chalk', count: 3 }] } },
+    ],
+  } } as unknown as Definition;
+  const item = (def: Definition, id: string) => (def.items as { list: { id: string }[] }).list.find((i) => i.id === id)!;
+
+  it('read as kept: each of the game\'s items once, how many 1 to 99, USED only where on', () => {
+    expect(needsOf(GAME, item(GAME, 'fan'), 'materials')).toEqual([{ item: 'sulfur', count: 1, used: true }, { item: 'chalk', count: 3 }]);
+    const odd = withItemValue(GAME, 'fan', 'materials', [{ item: 'sulfur', count: 0 }, { item: 'sulfur', count: 2 }, { item: 'rope', count: 1 },
+      { item: 'chalk', count: 500, used: false }, { item: 'kit', count: 1, used: 'yes' }, 'chalk'] as never);
+    // USED is on only as true, as the server keeps it.
+    expect(needsOf(odd, item(odd, 'fan'), 'materials')).toEqual([{ item: 'sulfur', count: 1 }, { item: 'chalk', count: 99 }, { item: 'kit', count: 1 }]);
+    expect(needsOf(GAME, item(GAME, 'sulfur'), 'parts')).toEqual([]);
+  });
+
+  it('what it may still need: the game\'s other items, not itself, not one it needs, by name', () => {
+    expect(needChoices(GAME, 'fan', needsOf(GAME, item(GAME, 'fan'), 'materials'))).toEqual([{ id: 'kit', label: 'Ritual Kit' }]);
+    expect(needChoices(GAME, 'kit', [])).toEqual([{ id: 'sulfur', label: 'Sulfur Pinch' }, { id: 'chalk', label: 'Chalk' }, { id: 'fan', label: 'Ember Fan' }]);
+  });
+
+  it('said in words, for the type\'s ON THE SHEET', () => {
+    expect(needsWords(GAME, needsOf(GAME, item(GAME, 'fan'), 'materials'))).toBe('Sulfur Pinch ×1 · USED; Chalk ×3');
+    expect(needsWords(GAME, [])).toBe('');
+  });
+
+  it('what the builder writes the server takes', () => {
+    sound(GAME);
+    const set = withItemValue(GAME, 'kit', 'parts', [{ item: 'chalk', count: 2 }, { item: 'sulfur', count: 1, used: true }]);
+    sound(set);
+    expect(itemValues(set, item(set, 'kit')).parts).toEqual([{ item: 'chalk', count: 2 }, { item: 'sulfur', count: 1, used: true }]);
+    // None left takes the value away.
+    const none = withItemValue(set, 'kit', 'parts', []);
+    expect(itemValues(none, item(none, 'kit'))).not.toHaveProperty('parts');
+  });
+
+  it('an item deleted goes from every item that needs it, an empty list with it; the rest kept', () => {
+    const gone = withoutItem(GAME, 'chalk');
+    sound(gone);
+    expect(itemValues(gone, item(gone, 'fan')).materials).toEqual([{ item: 'sulfur', count: 1, used: true }]);
+    expect(itemValues(gone, item(gone, 'kit'))).not.toHaveProperty('parts');
+    // An item nothing needs changes nothing.
+    expect(withoutNeedOf(GAME, 'kit')).toBe(GAME);
   });
 });

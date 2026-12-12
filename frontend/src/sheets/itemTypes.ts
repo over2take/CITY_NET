@@ -54,6 +54,8 @@ export const KINDS: { id: ColumnKind; label: string; why: string }[] = [
   // A spell's details (9d6b; approved mockup spell-details): dice for each level cast higher, and a mark on or off.
   { id: 'per_level', label: 'PER LEVEL ABOVE', why: 'PER LEVEL ABOVE: dice added to DAMAGE for each level a spell is cast above its own, from a higher slot (1d6). Only on a type of spells.' },
   { id: 'mark', label: 'MARK', why: 'MARK: on or off on each item; on, its name shows as a tag on the line, like RITUAL or CONCENTRATION.' },
+  // Material components (9d6d2a; approved mockup material-components, answer 5A): on any type.
+  { id: 'items', label: 'ITEMS NEEDED', why: 'ITEMS NEEDED: items of this game each one needs, with how many, like a spell\'s materials; USED where using it takes them. The sheet shows whether they are carried; nothing is ever stopped.' },
 ];
 /** The kinds a type's column may be (9d6b): PER LEVEL ABOVE only on a type of spells, unless the column is one already. */
 export const kindsFor = (type: { cast?: string }, current?: ColumnKind) => KINDS.filter((k) => k.id !== 'per_level' || type.cast === 'pools' || current === 'per_level');
@@ -68,11 +70,9 @@ export const classesOf = (def: Definition): { id: string; label: string }[] => {
     .filter((o): o is Obj => isObject(o) && typeof o.id === 'string' && !seen.has(o.id) && !!seen.add(o.id))
     .map((o) => ({ id: o.id as string, label: typeof o.label === 'string' && o.label.trim() ? o.label : o.id as string }));
 };
-// Every kind the server keeps (9d6d1: ITEMS NEEDED too, offered on TYPES from 9d6d2), so a type read and written back never
-// drops a column of one.
-const KIND_IDS: string[] = [...KINDS.map((k) => k.id), 'items'];
+const KIND_IDS = KINDS.map((k) => k.id) as string[];
 
-export const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, count: 1000, reload: 10, unit: 12, label: 40 };
+export const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, count: 1000, reload: 10, unit: 12, label: 40, needs: 10, needed: 99 };
 
 const weight: ItemColumn = { id: 'weight', label: 'WEIGHT', kind: 'number', unit: 'LB' };
 const price: ItemColumn = { id: 'price', label: 'PRICE', kind: 'number' };
@@ -103,7 +103,9 @@ export const PRESETS: { id: string; label: string; type: ItemType }[] = [
     { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'cost', label: 'COST', kind: 'number' }, { id: 'classes', label: 'CLASSES', kind: 'classes' },
     { id: 'range', label: 'RANGE', kind: 'text' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'save', label: 'SAVE', kind: 'text' },
     { id: 'higher', label: 'AT HIGHER LEVELS', kind: 'per_level' }, { id: 'ritual', label: 'RITUAL', kind: 'mark' },
-    { id: 'concentration', label: 'CONCENTRATION', kind: 'mark' }], on_sheet: 'usable', sold_at: [], cast: 'pools' } },
+    { id: 'concentration', label: 'CONCENTRATION', kind: 'mark' },
+    // MATERIALS (9d6d2a; approved mockup material-components): the items a spell needs, empty until picked.
+    { id: 'materials', label: 'MATERIALS', kind: 'items' }], on_sheet: 'usable', sold_at: [], cast: 'pools' } },
 ];
 /** The shop + NEW SHOP is filled in with for a type made from a preset, ready to ADD (8a7b2, answered 3). */
 export const PRESET_NEW_SHOP: Record<string, string> = { spell: 'Magic Shop' };
@@ -277,13 +279,56 @@ export const withItemType = (def: Definition, itemId: string, typeId: string): D
 
 /** One of an item's values; undefined, blank words or no classes takes it away. */
 /** One of an item's values set: blank, none, false (a MARK off, 9d6b) or an empty list takes it away. */
-export const withItemValue = (def: Definition, itemId: string, columnId: string, value: string | number | string[] | boolean | undefined): Definition =>
+export const withItemValue = (def: Definition, itemId: string, columnId: string, value: string | number | string[] | boolean | Need[] | undefined): Definition =>
   withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => {
     if (i.id !== itemId) return i;
     const values = { ...valuesOf(i) };
     if (value === undefined || value === false || (typeof value === 'string' && !value.trim()) || (Array.isArray(value) && !value.length)) delete values[columnId]; else values[columnId] = value;
     return itemWith(i, i.type as string | undefined, values);
   }));
+
+// ─── ITEMS NEEDED (9d6d2a; approved mockup material-components, 2026-12-12) ──
+
+/** One item an ITEMS NEEDED value names (backend itemTypes.js): which, how many (1 to 99), and whether a use takes them. */
+export interface Need { item: string; count: number; used?: true }
+
+/** What an item's ITEMS NEEDED column holds, as the builder shows it: each of the game's items once, how many held 1 to 99. */
+export const needsOf = (def: Definition, item: { type?: unknown; values?: unknown }, columnId: string): Need[] => {
+  const value = itemValues(def, item)[columnId];
+  const known = new Set(storedItems(def).map((i) => i.id));
+  const seen = new Set<string>();
+  return (Array.isArray(value) ? value : []).filter((n): n is Obj => isObject(n) && typeof n.item === 'string' && known.has(n.item) && !seen.has(n.item) && !!seen.add(n.item))
+    .map((n) => ({ item: n.item as string, count: Number.isInteger(n.count) ? Math.min(LIMITS.needed, Math.max(1, n.count as number)) : 1, ...(n.used === true ? { used: true as const } : {}) }));
+};
+
+/** The items an item may still need: the game's others, not already needed, by name. */
+export const needChoices = (def: Definition, itemId: string, held: Need[]): { id: string; label: string }[] =>
+  storedItems(def).filter((i) => typeof i.id === 'string' && i.id !== itemId && !held.some((n) => n.item === i.id))
+    .map((i) => ({ id: i.id as string, label: typeof i.label === 'string' && i.label.trim() ? i.label.trim() : i.id as string }));
+
+/** ITEMS NEEDED as words, for a line shown: "Sulfur Pinch ×1 · USED; Chalk ×2". */
+export const needsWords = (def: Definition, needs: Need[]): string => needs.map((n) => {
+  const found = storedItems(def).find((i) => i.id === n.item);
+  const name = found && typeof found.label === 'string' && found.label.trim() ? found.label.trim() : n.item;
+  return `${name} ×${n.count}${n.used ? ' · USED' : ''}`;
+}).join('; ');
+
+/** An item deleted (9d6d2a): taken out of every other item's ITEMS NEEDED, as RELOADS FROM lets it go. */
+export const withoutNeedOf = (def: Definition, itemId: string): Definition => {
+  const columns = new Set(itemTypes(def).flatMap((t) => t.columns.filter((c) => c.kind === 'items').map((c) => c.id)));
+  const named = (i: Obj) => Object.entries(valuesOf(i)).some(([c, v]) => columns.has(c) && Array.isArray(v) && v.some((n) => isObject(n) && n.item === itemId));
+  if (!columns.size || !storedItems(def).some(named)) return def;
+  return withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => {
+    if (!named(i)) return i;
+    const values = { ...valuesOf(i) };
+    for (const c of columns) {
+      if (!Array.isArray(values[c])) continue;
+      const left = (values[c] as unknown[]).filter((n) => !(isObject(n) && n.item === itemId));
+      if (left.length) values[c] = left; else delete values[c];
+    }
+    return itemWith(i, i.type as string | undefined, values);
+  }));
+};
 
 /** An item's values for its type's columns, those it has. */
 export const itemValues = (def: Definition, item: { type?: unknown; values?: unknown }): Obj => {

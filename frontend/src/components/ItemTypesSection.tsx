@@ -4,6 +4,7 @@ import {
   itemTypes, ownTypes, typeOf, itemValues, withNewType, withType, withoutType, withDefaultType, withNewColumn, withColumn, withoutColumn,
   withItemType, withItemValue, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
   priceColumnOf, itemPriceOf, inShopsOf, priceNeeded, withItemPrice, withInShops, MOST_PRICE, BANDS, bandOf, PRESET_NEW_SHOP, classesOf,
+  needsOf, needChoices, needsWords, type Need,
 } from '../sheets/itemTypes';
 import { itemSlots } from '../sheets/items';
 import { shopChoices, soldAtOf, withSoldAtToggled, withNewShop, soldAtWords, ownShopsOf, SHOPS_MOST } from '../sheets/gameShops';
@@ -66,6 +67,8 @@ function ColumnAnd({ definition, edit, type, c }: Props & { type: ItemType; c: I
       : <span role="alert" style={{ ...why, fontSize: 11, color: 'var(--warning)', opacity: 1 }}>Only on a type of spells: turn on CAST FROM THE CASTING POOLS</span>;
   }
   if (c.kind === 'mark') return <span style={{ ...why, fontSize: 11 }}>ON OR OFF ON EACH · ITS NAME A TAG</span>;
+  // ITEMS NEEDED (9d6d2a): picked on each item, nothing set here.
+  if (c.kind === 'items') return <span style={{ ...why, fontSize: 11 }}>PICKED ON EACH · CARRIED OR NOT, SHOWN · NEVER STOPS ANYTHING</span>;
   if (c.kind === 'classes') {
     const classes = classesOf(definition);
     return classes.length
@@ -153,7 +156,8 @@ function OnTheSheet({ definition, type }: Props & { type: ItemType }) {
           </tr></thead>
           <tbody><tr>
             <td style={cellStyle}>{first ? first.label.trim() || first.id : 'A line by hand'}</td><td style={cellStyle}>1</td>
-            {type.columns.map((c) => <td key={c.id} style={cellStyle}>{values[c.id] === undefined ? '—' : String(values[c.id])}</td>)}
+            {/* ITEMS NEEDED (9d6d2a) by name, not as the ids it keeps. */}
+            {type.columns.map((c) => <td key={c.id} style={cellStyle}>{values[c.id] === undefined ? '—' : c.kind === 'items' && first ? needsWords(definition, needsOf(definition, first, c.id)) || '—' : String(values[c.id])}</td>)}
             <td style={cellStyle}>STOWED</td>
           </tr></tbody>
         </table>
@@ -396,11 +400,76 @@ function DiceValue({ definition, edit, api, item, c, id }: Props & { api?: Retur
 }
 
 /** One of an item's values, by its column's kind. */
+/**
+ * ITEMS NEEDED on an item (9d6d2a; approved mockup docs/mockups/material-components.html, 2026-12-12): each item it needs a chip,
+ * with how many, USED (whether using it takes them) and × to take it off; under them a box that finds the game's other items as
+ * it is typed into, one picked added once. At most 10. Making an item from here, and opening one, come in 9d6d2b.
+ */
+function NeedsValue({ definition, edit, item, c, id }: Props & { item: Item; c: ItemColumn; id: string }) {
+  const [find, setFind] = useState('');
+  const [open, setOpen] = useState(false);
+  const needs = needsOf(definition, item, c.id);
+  const name = item.label.trim() || item.id;
+  const setNeeds = (next: Need[]) => edit(withItemValue(definition, item.id, c.id, next));
+  const choices = needChoices(definition, item.id, needs);
+  const q = find.trim().toLowerCase();
+  const found = choices.filter((k) => !q || k.label.toLowerCase().includes(q)).slice(0, 8);
+  const full = needs.length >= LIMITS.needs;
+  const add = (itemId: string) => { setNeeds([...needs, { item: itemId, count: 1 }]); setFind(''); };
+  const labelOf = (itemId: string) => needChoices(definition, '', []).find((k) => k.id === itemId)?.label ?? itemId;
+  const chip: React.CSSProperties = { ...tag, fontSize: 11, display: 'inline-flex', gap: 6, alignItems: 'center', padding: '1px 6px' };
+  const bare: React.CSSProperties = { background: 'none', border: 0, color: 'inherit', cursor: 'pointer', padding: 0, fontFamily: 'monospace', fontSize: 12 };
+  return (
+    <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+      <span role="group" aria-label={`${name} needs`} style={row}>
+        {needs.map((n, k) => {
+          const label = labelOf(n.item);
+          return (
+            <span key={n.item} style={chip}>
+              {label} ×
+              <input type="number" min={1} max={LIMITS.needed} step={1} value={n.count} aria-label={`How many ${label}`}
+                style={{ ...input, width: 44, padding: '0 3px', fontSize: 11, color: 'var(--cyan)', borderColor: 'var(--cyan)' }}
+                onChange={(e) => { const v = Math.trunc(Number(e.target.value)); if (Number.isFinite(v) && v >= 1 && v <= LIMITS.needed) setNeeds(needs.map((x, j) => (j === k ? { ...x, count: v } : x))); }} />
+              <button type="button" aria-pressed={!!n.used} aria-label={`${label}: used by each use`} title="On: using it takes them. The player takes them off; nothing is removed for them."
+                style={{ ...bare, fontSize: 9, letterSpacing: 1, border: '1px solid currentColor', padding: '0 3px', color: n.used ? 'var(--warning)' : 'var(--green)', opacity: n.used ? 1 : 0.6 }}
+                onClick={() => setNeeds(needs.map((x, j) => (j !== k ? x : x.used ? { item: x.item, count: x.count } : { ...x, used: true })))}>USED</button>
+              <button type="button" aria-label={`${name} no longer needs ${label}`} style={bare} onClick={() => setNeeds(needs.filter((_, j) => j !== k))}>×</button>
+            </span>
+          );
+        })}
+        {!needs.length && <span style={{ ...why, fontSize: 11 }}>NOTHING NEEDED</span>}
+      </span>
+      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+        <input id={id} type="text" value={find} disabled={full || !choices.length} autoComplete="off" aria-label={`${name}: add an item it needs`}
+          placeholder={full ? `AT MOST ${LIMITS.needs}` : choices.length ? '+ AN ITEM: type to find' : 'NO OTHER ITEMS YET'}
+          style={{ ...input, width: 240 }}
+          onChange={(e) => { setFind(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && found.length) { e.preventDefault(); add(found[0].id); }
+            if (e.key === 'Escape' && (find || open)) { e.preventDefault(); setFind(''); setOpen(false); }
+          }} />
+        {/* In the page's flow, not over it (the mockup's overlap, 2026-12-12): what follows moves down. */}
+        {open && !full && found.length > 0 && (
+          <span role="group" aria-label={`Items ${name} could need`} style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--cyan)', minWidth: 240 }}>
+            {found.map((k) => (
+              <button key={k.id} type="button" style={{ ...bare, fontSize: 11, color: 'var(--cyan)', textAlign: 'left', padding: '3px 8px' }}
+                // Before the box loses focus, so the pick isn't lost with the list.
+                onMouseDown={(e) => { e.preventDefault(); add(k.id); }}>{k.label}</button>
+            ))}
+          </span>
+        )}
+        {open && !full && q && !found.length && <span style={{ ...why, fontSize: 11 }}>No item is called that.</span>}
+      </span>
+    </span>
+  );
+}
+
 function ValueField({ definition, edit, api, item, c, id }: Props & { api?: ReturnType<typeof systemsApi>; item: Item; c: ItemColumn; id: string }) {
   const value = itemValues(definition, item)[c.id];
   const set = (v: string | number | undefined) => edit(withItemValue(definition, item.id, c.id, v));
   if (c.kind === 'damage') return <DamageValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
   if (c.kind === 'dice' || c.kind === 'per_level') return <DiceValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
+  if (c.kind === 'items') return <NeedsValue definition={definition} edit={edit} item={item} c={c} id={id} />;
   // A MARK (9d6b): on or off, its name beside it.
   if (c.kind === 'mark') {
     return <ToggleSwitch id={id} label={columnName(c).toUpperCase()} name={`${item.label || item.id} ${columnName(c)}`} on={value === true} style={{ justifySelf: 'start' }}
