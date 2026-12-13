@@ -227,6 +227,12 @@ panel), so a control that looks fine but does nothing is caught for all of them.
 | The theme | every theme's colors | | `dice-tray` (Oceanic), `builder-graph` | **AT THE TABLE** |
 | Rolls a moment apart land as one throw | | `dice_throw` | `dice-tray` | **AT THE TABLE** |
 
+## City generator
+
+| Option | Variants | Component tests | Browser test | Status |
+|---|---|---|---|---|
+| ALLEY_PARKING | Off by default, parallel and perpendicular bays in MIXED METROPOLIS | AdminPanel.test.tsx and parking.test.ts | Local preview only | Live save and token movement pending |
+
 ## Gaps, in order
 
 Fitted into Phase 7, one family between each of its pieces, riskiest first:

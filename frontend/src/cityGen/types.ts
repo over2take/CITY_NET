@@ -101,6 +101,8 @@ export interface GenerateCityOptions {
    * GM may well want one without the other. Off by default, on the same reasoning.
    */
   parkPonds?: boolean;
+  /** Mark clear rear setbacks along service alleys. */
+  alleyParking?: boolean;
   /**
    * Put roundabouts at junctions of major roads. An overlay on the finished network
    * rather than a layout, so it applies whichever layout is chosen. Defaults to 'off'.

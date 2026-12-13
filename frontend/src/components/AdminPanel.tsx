@@ -248,6 +248,7 @@ function CityAdminPanel({
   const word = useWords(gameSystem);
   const bankOn = useParts(gameSystem)('bank');
 
+  const [parking, setParking] = useState(false);
   const [density, setDensity] = useState(8);
   const [overpassDensity, setOverpassDensity] = useState<OverpassDensity>('normal');
   const [allowedShapes, setAllowedShapes] = useState<string[]>(['box', 'cylinder', 'sphere']);
@@ -659,6 +660,7 @@ function CityAdminPanel({
                     layout: cityLayout ?? 'BSP',
                     water: cityWater ?? 'NONE',
                     parkPonds: !!cityParkPonds,
+                    alleyParking: parking,
                     roundabouts: cityRoundabouts ?? 'off',
                     boundary: drawing ? { points: tracedPoints } : undefined,
                   },
@@ -1634,6 +1636,15 @@ function CityAdminPanel({
               <option key={o.value} value={o.value}>{o.label}</option>
             ))}
           </select>
+          {cityLayout === 'METROPOLIS' && citySectionType === 'MIXED' && !genExcludeRoads && (
+            <button
+              className={`utility-btn ${parking ? 'active' : ''}`}
+              style={{marginTop: '8px', width: '100%'}}
+              aria-pressed={parking}
+              title="Mark parking spaces and add parked cars where buildings leave room beside service alleys."
+              onClick={() => setParking(!parking)}
+            >ALLEY_PARKING: {parking ? 'ON' : 'OFF'}</button>
+          )}
           <button
             className={`utility-btn ${cityParkPonds ? 'active' : ''}`}
             style={{marginTop: '8px', width: '100%'}}

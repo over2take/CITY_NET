@@ -1,3 +1,4 @@
+import { alleyParking } from './parking';
 import { addAlleys } from './alleys';
 import { civicPool } from './civic';
 import { industrialPool } from './industrial';
@@ -331,12 +332,18 @@ export function generateCity(
   // Placement ignores overpasses so the ground beneath stays buildable; nothing there
   // stops a tower rising through a deck, so anything under one is capped just below it.
   // Applies to water bridges too, which pierce buildings for the same reason.
+  const placed = clampBuildingsUnderDecks(buildings, overpasses);
+  // Alley sites already exclude decks. Append only after deck grouping so
+  // the optional details cannot change the order or height of any building.
+  if (options.alleyParking && alleys.length) {
+    for (const detail of alleyParking(alleys, placed)) placed.push(detail);
+  }
   return {
     blocks,
     ...(alleys.length ? { alleys } : {}),
     ...(plazas.length ? { plazas } : {}),
     roads: roadsWithRoundabouts,
-    buildings: clampBuildingsUnderDecks(buildings, overpasses),
+    buildings: placed,
     overpasses,
     waterBodies: [...generatedWater, ...pondPolys],
   };
