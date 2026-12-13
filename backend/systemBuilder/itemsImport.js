@@ -24,11 +24,15 @@
 // ITEMS NEEDED (9d6d) is the game's items by name, ; between, each with x and how many (1 unsaid) and USED where a use
 // takes them (USED UP read too): "Sulfur Pinch x1 used; Silver Mirror". An item made in the same file is known from its row on.
 //
+// A spell (9d6e1b; approved mockup class-spell-hit) also reads ROLLS TO HIT (class, own or no), HIT MODIFIER, DC (class or
+// own), DC MODIFIER and OWN DC; - clears one, and a spell said nothing is as it was before.
+//
 // The rows are read with the catalogue import's own splitter (quotes, tabs, Excel's semicolons), as CHOICES' are.
 
 const { LIMITS: CHOICE_LIMITS, choicesOf, namesOf } = require('./choices');
 const { LIMITS, slotsOf, installsOf } = require('./items');
-const { typesOf, ownTypes, typeNamed, valueProblem, MOST_PRICE } = require('./itemTypes');
+const { typesOf, ownTypes, typeNamed, valueProblem, MOST_PRICE, CASTS } = require('./itemTypes');
+const { checkSpellCasting } = require('./spellHit');
 const { idFrom, same, sameWords, refillsOf, formulaProblem, CLEAR, MAX_BYTES } = require('./choicesImport');
 const { tablesOf } = require('./derived');
 const { splitRow, delimiterOf, stripBom } = require('../shops/catalogueParse');
@@ -49,7 +53,62 @@ const shopColumnsOf = (type, own) => (own ? [...(pricedByColumn(type) ? [] : ['p
 const INSTALL_COST = 'install cost';
 const ownCost = (type) => type.columns.some((c) => (c.label || c.id).toLowerCase() === 'cost');
 const installHeads = (type) => (ownCost(type) ? [INSTALL_COST] : ['cost', INSTALL_COST]);
-const itemColumnsOf = (type, installs, own) => [...type.columns.map((c) => (c.label || c.id).toLowerCase()), ...shopColumnsOf(type, own), 'needs', ...(installs ? installHeads(type) : []), 'words'];
+/** A spell's hit and DC (9d6e1b): its type's lines read these, a type cast from the casting pools. */
+const SPELL_HEADS = ['rolls to hit', 'hit modifier', 'dc', 'dc modifier', 'own dc'];
+const spellColumnsOf = (type) => (CASTS.includes(type.cast) ? SPELL_HEADS : []);
+const itemColumnsOf = (type, installs, own) => [...type.columns.map((c) => (c.label || c.id).toLowerCase()), ...shopColumnsOf(type, own), ...spellColumnsOf(type), 'needs', ...(installs ? installHeads(type) : []), 'words'];
+
+/** A spell's hit and DC as a file says them (9d6e1b): "class +8", "own", "no"; "class", "own"; blank for unsaid. */
+const sign = (n) => (n >= 0 ? `+${n}` : String(n));
+const hitWords = (h) => (!isPlainObject(h) ? '' : h.from === 'none' ? 'no' : `${h.from}${Number.isInteger(h.mod) && h.mod ? ` ${sign(h.mod)}` : ''}`);
+const dcWords = (d) => (!isPlainObject(d) ? '' : d.from === 'own' ? `own ${d.formula ?? ''}`.trim() : `class${Number.isInteger(d.mod) && d.mod ? ` ${sign(d.mod)}` : ''}`);
+const HIT_WORDS = { class: 'class', own: 'own', no: 'none', none: 'none' };
+
+/**
+ * A row's spell columns over what an item had (9d6e1b): { hit, dc } as they would be (undefined: none said), or { problem }.
+ * A blank cell leaves its part; - clears it. A modifier or an OWN DC said alone keeps where it comes from.
+ */
+const spellFrom = (row, had, clearing) => {
+  const cell = (k) => row.get(k) || '';
+  let hit = isPlainObject(had.spell_hit) ? { ...had.spell_hit } : undefined;
+  let dc = isPlainObject(had.spell_dc) ? { ...had.spell_dc } : undefined;
+  const rolls = cell('rolls to hit');
+  if (rolls) {
+    if (clearing(rolls)) hit = undefined;
+    else if (!HIT_WORDS[rolls.toLowerCase()]) return { problem: `rolls to hit is class, own or no, not ${rolls}` };
+    else hit = { ...(hit || {}), from: HIT_WORDS[rolls.toLowerCase()] };
+  }
+  const mod = cell('hit modifier');
+  if (mod) {
+    if (clearing(mod)) { if (hit) delete hit.mod; }
+    else if (!/^[+-]?\d+$/.test(mod)) return { problem: `hit modifier is a whole number, like +2, not ${mod}` };
+    else hit = { from: 'class', ...(hit || {}), mod: Number(mod) };
+  }
+  const from = cell('dc');
+  if (from) {
+    if (clearing(from)) dc = undefined;
+    else if (!['class', 'own'].includes(from.toLowerCase())) return { problem: `dc is class or own, not ${from}` };
+    else dc = { ...(dc || {}), from: from.toLowerCase() };
+  }
+  const dcMod = cell('dc modifier');
+  if (dcMod) {
+    if (clearing(dcMod)) { if (dc) delete dc.mod; }
+    else if (!/^[+-]?\d+$/.test(dcMod)) return { problem: `dc modifier is a whole number, like +1, not ${dcMod}` };
+    else dc = { from: 'class', ...(dc || {}), mod: Number(dcMod) };
+  }
+  const own = cell('own dc');
+  if (own) {
+    if (clearing(own)) { if (dc) delete dc.formula; }
+    else dc = { ...(dc || {}), from: 'own', formula: own };
+  }
+  // A modifier where it comes from the spell's own, or one of none, has nothing to add to: left out.
+  if (hit && hit.from !== 'class') delete hit.mod;
+  if (hit && hit.mod === 0) delete hit.mod;
+  if (dc && dc.from !== 'class') delete dc.mod;
+  if (dc && dc.mod === 0) delete dc.mod;
+  if (dc && dc.from !== 'own') delete dc.formula;
+  return { hit, dc };
+};
 /** IN SHOPS from a cell: yes or no, as a GM might say them. */
 const SHOPS_WORDS = { yes: true, on: true, true: true, no: false, off: false, false: false };
 
@@ -214,6 +273,10 @@ const readItemsFile = (definition, input) => {
   }
   for (const i of part.list) { taken.add(i.id); for (const f of list(i.features).filter(isPlainObject)) taken.add(f.id); }
   for (const n of namesOf(definition).keys()) taken.add(n);
+  // An OWN DC's formula (9d6e1b) reads the system's names, as a feature's uses do.
+  const knownNames = new Set(namesOf(definition).keys());
+  const lookupTables = tablesOf(isPlainObject(definition.lookups) ? definition.lookups : undefined);
+  const tableOf = (n) => Object.prototype.hasOwnProperty.call(lookupTables, n);
 
   for (const { type, rows } of sections) {
     for (const row of rows) {
@@ -254,6 +317,17 @@ const readItemsFile = (definition, input) => {
       const shopsWord = shopsText.toLowerCase();
       const shops = !shopsText ? undefined : clearing(shopsText) ? null : SHOPS_WORDS[shopsWord];
       if (shops === undefined && shopsText) { skip(row.line, `${name}: in shops is yes or no, not ${shopsText}`); continue; }
+      // A spell's hit and DC (9d6e1b), over what it had, checked as the builder's are.
+      const spell = CASTS.includes(type.cast) ? spellFrom(row, matches[0] || {}, clearing) : null;
+      if (spell && spell.problem) { skip(row.line, `${name}: ${spell.problem}`); continue; }
+      if (spell) {
+        const said = [];
+        checkSpellCasting(definition, { type: type.id, spell_hit: spell.hit, spell_dc: spell.dc }, name, said, {
+          formula: (text, where) => { const bad = typeof text === 'string' && text.trim() ? formulaProblem(text, knownNames, tableOf) : 'An own DC needs a formula'; if (bad) said.push({ where, message: bad }); },
+          keys: () => {},
+        });
+        if (said.length) { skip(row.line, `${name}: ${said[0].message}`); continue; }
+      }
 
       let item = matches[0];
       const typeWas = item ? typeNamed(definition, item.type).id : null;
@@ -271,6 +345,8 @@ const readItemsFile = (definition, input) => {
         if (words && !clearing(words)) item.description = words;
         if (typeof price === 'number') item.price = price;
         if (typeof shops === 'boolean') item.in_shops = shops;
+        if (spell && spell.hit) item.spell_hit = spell.hit;
+        if (spell && spell.dc) item.spell_dc = spell.dc;
         part.list.push(item);
         added.items.push({ line: row.line, item: name, type: (type.one || type.label || type.id) });
         continue;
@@ -320,6 +396,15 @@ const readItemsFile = (definition, input) => {
       if (shops !== undefined && (shops === null ? item.in_shops !== undefined : item.in_shops !== shops)) {
         parts.push({ part: 'in shops', from: yesNo(item.in_shops), to: yesNo(shops) });
         if (shops === null) delete item.in_shops; else item.in_shops = shops;
+      }
+      // A spell's hit and DC (9d6e1b): said as a file says them.
+      if (spell) {
+        for (const [key, part, words] of [['spell_hit', 'rolls to hit', hitWords], ['spell_dc', 'dc', dcWords]]) {
+          const to = key === 'spell_hit' ? spell.hit : spell.dc;
+          if (words(item[key]) === words(to)) continue;
+          parts.push({ part, from: words(item[key]), to: words(to) });
+          if (to) item[key] = to; else delete item[key];
+        }
       }
       if (parts.length) changed.items.push({ line: row.line, item: item.label, parts });
       else unchanged += 1;
@@ -394,4 +479,4 @@ const readItemsFile = (definition, input) => {
   return { ok: true, items: part, added, changed, same: unchanged, skipped, notes, changes };
 };
 
-module.exports = { readItemsFile };
+module.exports = { readItemsFile, SPELL_HEADS };

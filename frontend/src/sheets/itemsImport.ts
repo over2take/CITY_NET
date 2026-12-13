@@ -87,6 +87,20 @@ const pricedByColumn = (t: ItemType) => t.columns.some((c) => c.id.toLowerCase()
 /** The shops' columns a section has (8a7a3b2), in a game with types of its own: an item's own price, where its type has no
  *  column holding it, and IN SHOPS. */
 const shopHeads = (def: Definition, t: ItemType) => (ownTypes(def) ? [...(pricedByColumn(t) ? [] : ['price']), 'in shops'] : []);
+/** A spell's hit and DC (9d6e1b; approved mockup class-spell-hit), on a type cast from the casting pools, as the server reads them. */
+const SPELL_HEADS = ['rolls to hit', 'hit modifier', 'dc', 'dc modifier', 'own dc'];
+const spellHeads = (t: ItemType) => (t.cast === 'pools' ? SPELL_HEADS : []);
+const signed = (n: unknown) => (Number.isInteger(n) && n !== 0 ? ((n as number) > 0 ? `+${n}` : String(n)) : '');
+/** A spell's five cells: ROLLS TO HIT class, own or no; its modifier; DC class or own; its modifier; OWN DC. Blank, unsaid. */
+const spellCells = (t: ItemType, item: Obj): string[] => {
+  if (t.cast !== 'pools') return [];
+  const hit = isObject(item.spell_hit) ? item.spell_hit : null;
+  const dc = isObject(item.spell_dc) ? item.spell_dc : null;
+  return [
+    !hit ? '' : hit.from === 'none' ? 'no' : String(hit.from ?? ''), hit?.from === 'class' ? signed(hit.mod) : '',
+    !dc ? '' : String(dc.from ?? ''), dc?.from === 'class' ? signed(dc.mod) : '', dc?.from === 'own' && typeof dc.formula === 'string' ? dc.formula : '',
+  ];
+};
 /** An item's cells for them: its own price, and IN SHOPS only where it says so, so a file read back changes nothing. */
 const shopCells = (def: Definition, t: ItemType, i: { price?: number; in_shops?: boolean }) => (ownTypes(def)
   ? [...(pricedByColumn(t) ? [] : [typeof i.price === 'number' ? i.price : '']), i.in_shops === true ? 'yes' : i.in_shops === false ? 'no' : ''] : []);
@@ -167,6 +181,9 @@ const head = (def: Definition, intro: string[], types: ItemType[] = itemTypes(de
       ? ['# PER LEVEL ABOVE is dice added to DAMAGE for each level the spell is cast above its own, like 1d6.'] : []),
     ...(types.some((t) => t.columns.some((c) => c.kind === 'mark'))
       ? ['# A MARK, like RITUAL, is yes or no: yes shows its name as a tag on the line.'] : []),
+    ...(types.some((t) => t.cast === 'pools')
+      ? ['# rolls to hit is class (the caster\'s class\'s SPELL HIT), own (its own HIT) or no; hit modifier is added to the class\'s, like +2.',
+        '# dc is class (the caster\'s class\'s SAVE DC) or own; dc modifier is added to the class\'s; own dc is a formula, like 8 + @wits_mod.'] : []),
     ...(types.some((t) => t.columns.some((c) => c.kind === 'items'))
       ? ['# ITEMS NEEDED, like MATERIALS, is this system\'s items by name, ; between, each with x and how many, and used where a use', '# takes them: Sulfur Pinch x1 used; Chalk x2.'] : []),
     ...(types.some((t) => t.columns.some((c) => c.kind === 'classes'))
@@ -188,7 +205,7 @@ export const itemsHint = (def: Definition): string => {
   const types = itemTypes(def);
   const t = types[0];
   return 'Paste a table here, or upload a file. DOWNLOAD EXAMPLE gives one in the right shape.\n\n'
-    + `[${sectionOf(types, t)}]\n${['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...tail(def, t)].join(', ')}\n\n[features]\nitem, feature, words, uses, refill`;
+    + `[${sectionOf(types, t)}]\n${['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...spellHeads(t), ...tail(def, t)].join(', ')}\n\n[features]\nitem, feature, words, uses, refill`;
 };
 
 /** DOWNLOAD EXAMPLE: a file made from this system, a section per type (or one alone), with made-up rows that fit each column. */
@@ -210,10 +227,11 @@ export const exampleItemsFile = (def: Definition, typeId?: string): string => {
   const secondCost = installs.some((s) => s.id === other?.id) ? 1 : '';
   types.forEach((t) => {
     const one = t.one?.trim() || t.label.trim() || t.id;
-    lines.push('', `[${sectionOf(all, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...tail(def, t)].join(', '));
+    lines.push('', `[${sectionOf(all, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...spellHeads(t), ...tail(def, t)].join(', '));
     // The first sold at a price, the second kept out of the shops (8a7a3b2).
-    lines.push(row(`Sample ${one}`, ...t.columns.map((c) => sampleOf(def, c, false)), ...shopCells(def, t, { price: 25, in_shops: true }), 'worn', ...(installs.length ? [''] : []), 'What the table reads about it.'));
-    lines.push(row(`Sample ${one} 2`, ...t.columns.map((c) => sampleOf(def, c, true)), ...shopCells(def, t, { in_shops: false }), secondNeeds, ...(installs.length ? [secondCost] : []), ''));
+    // A spell (9d6e1b): the first rolls with its caster's class, +2, its DC the class's; the second rolls no attack.
+    lines.push(row(`Sample ${one}`, ...t.columns.map((c) => sampleOf(def, c, false)), ...shopCells(def, t, { price: 25, in_shops: true }), ...spellCells(t, { spell_hit: { from: 'class', mod: 2 }, spell_dc: { from: 'class' } }), 'worn', ...(installs.length ? [''] : []), 'What the table reads about it.'));
+    lines.push(row(`Sample ${one} 2`, ...t.columns.map((c) => sampleOf(def, c, true)), ...shopCells(def, t, { in_shops: false }), ...spellCells(t, { spell_hit: { from: 'none' } }), secondNeeds, ...(installs.length ? [secondCost] : []), ''));
   });
   const first = types[0];
   lines.push('', '[features]', 'item, feature, words, uses, refill',
@@ -245,10 +263,10 @@ export const itemsListFile = (def: Definition, typeId?: string): string => {
   for (const t of types) {
     const mine = items.filter((i) => typeOf(def, i.type).id === t.id);
     if (!mine.length && ownTypes(def)) continue;
-    lines.push('', `[${sectionOf(all, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...tail(def, t)].join(', '));
+    lines.push('', `[${sectionOf(all, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...spellHeads(t), ...tail(def, t)].join(', '));
     for (const i of mine) {
       const values = itemValues(def, i);
-      lines.push(row(i.label, ...t.columns.map((c) => cellOf(def, c, values[c.id])), ...shopCells(def, t, i), needsWord(def, i.needs),
+      lines.push(row(i.label, ...t.columns.map((c) => cellOf(def, c, values[c.id])), ...shopCells(def, t, i), ...spellCells(t, i as unknown as Obj), needsWord(def, i.needs),
         ...(hasInstalls(def) ? [typeof i.cost === 'number' ? i.cost : ''] : []), i.description ?? ''));
     }
   }
