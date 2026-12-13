@@ -1,3 +1,4 @@
+import type { CivicSelector } from './civic';
 import type { Block, RawBuilding, Rng } from './types';
 
 /**
@@ -87,8 +88,17 @@ const EIGHTH = Math.PI / 4;
  * `POLY_COUNT`. Both were overridden at some point and both times the result was a
  * structure that did not look like it belonged to the same city.
  */
-export function generateMonument(block: Block, span: number, out: RawBuilding[], rng: Rng): void {
-  const style = Math.floor(rng() * MONUMENT_STYLE_COUNT);
+export function generateMonument(block: Block, span: number, out: RawBuilding[], rng: Rng, civic?: CivicSelector): void {
+  const roll = rng();
+  const style = Math.floor(roll * MONUMENT_STYLE_COUNT);
+  // Only the statue and arch use a facing draw. Keep it independent of
+  // whether the optional catalog supplies an alternative silhouette.
+  const facingRoll = style === 1 || style === 4 ? rng() : 0;
+  const parts = civic?.({ ...block, w: span, d: span }, roll, 'island');
+  if (parts) {
+    out.push(...parts);
+    return;
+  }
   const color = MONUMENT_COLOR;
   const { x, z } = block;
   let rooted = false;
@@ -145,7 +155,7 @@ export function generateMonument(block: Block, span: number, out: RawBuilding[],
     // Statue: a plinth, then a figure assembled from a torso, a head and two arms, all
     // turned to one bearing so it reads as facing somewhere rather than standing to
     // attention. The arms are what stop it being a post on a box.
-    const facing = rng() * Math.PI * 2;
+    const facing = facingRoll * Math.PI * 2;
     const plinthW = span * 0.34;
     const plinthH = span * STATUE_HEIGHT * 0.26;
     part({ y: 0, width: plinthW, height: plinthH, rotation: facing });
@@ -239,7 +249,7 @@ export function generateMonument(block: Block, span: number, out: RawBuilding[],
     // Triumphal arch: two piers carrying a lintel, with an attic above. Reads as a gate
     // rather than an object, which is a different silhouette from everything else here
     // and the one you can see through.
-    const facing = Math.floor(rng() * 4) * QUARTER;
+    const facing = Math.floor(facingRoll * 4) * QUARTER;
     const gap = span * 0.24;
     const pierW = span * 0.15;
     const pierH = span * 0.52;

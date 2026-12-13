@@ -1,3 +1,4 @@
+import type { CivicSelector } from './civic';
 import type { Block, RawBuilding, Rng } from './types';
 import type { IsBlocked } from './collision';
 import type { SpatialGrid } from './collision';
@@ -46,15 +47,25 @@ export function generateLandmark(
   bd: number,
   out: RawBuilding[],
   grid: SpatialGrid,
-  rng: Rng
+  rng: Rng,
+  civic?: CivicSelector
 ): void {
-  const style = Math.floor(rng() * LANDMARK_STYLE_COUNT);
+  // All original styles draw a height. Preserve that draw on civic sites.
+  const roll = rng();
+  const heightRoll = rng();
+  const parts = civic?.({ x: block.x, z: block.z, w: bw, d: bd }, roll, 'plot');
+  if (parts) {
+    grid.add(parts[0]);
+    out.push(...parts);
+    return;
+  }
+  const style = Math.floor(roll * LANDMARK_STYLE_COUNT);
   const color = ''; // neutral — renderer falls back to the wireframe style
   const { x, z } = block;
 
   if (style === 0) {
     // Cyber-Citadel: tall central spire ringed by tiered corner buttresses.
-    const spireH = 150 + rng() * 70;
+    const spireH = 150 + heightRoll * 70;
     const spireW = bw * 0.45;
     const spireD = bd * 0.45;
     const root: RawBuilding = {
@@ -120,7 +131,7 @@ export function generateLandmark(
       height: base2H, color, shape: 'box', parent_name: 'CORP_ROOT',
     });
 
-    const pyramidH = 120 + rng() * 50;
+    const pyramidH = 120 + heightRoll * 50;
     out.push({
       name: '', x, y: base1H + base2H, z,
       width: base2W * 0.75, depth: base2D * 0.75, height: pyramidH,
@@ -153,7 +164,7 @@ export function generateLandmark(
     // enough that one root would leave the far side unguarded.
     const pillarW = bw * 0.22;
     const pillarD = bd * 0.65;
-    const pillarH = 140 + rng() * 50;
+    const pillarH = 140 + heightRoll * 50;
     const offsetDist = bw * 0.33;
 
     const root: RawBuilding = {
@@ -195,7 +206,7 @@ export function generateLandmark(
 
   } else {
     // Communications Array: stepped tower carrying horizontal dishes.
-    const towerH = 130 + rng() * 60;
+    const towerH = 130 + heightRoll * 60;
     const root: RawBuilding = {
       name: '', description: '', x, y: 0, z,
       width: bw * 0.4, depth: bd * 0.4, height: towerH * 0.3, color, shape: 'box',

@@ -563,7 +563,7 @@ CITY_NET/
 │       ├── update_channel.test.js      # Only the IMAGE_TAG line changes (endings, comments, duplicates, a missing line), both files written in a temp project and refused outside one, the command the helper runs, the helper argv, a readable copy of an open database, and the order: copy, files, then the channel; going back: the newest copy, the swap on real files (side files moved with it, undone when it fails), the helper's steps in order (nothing stopped before stable is downloaded, everything started again after), its argv and mounts, and the plan's refusals
 │       ├── docker_config.test.js       # Deployment invariants — DB_PATH baked in, data excluded from the image, image tags parameterised by IMAGE_TAG, compose file mounted for the updater, channel shipped pointing at stable
 │       ├── battle_maps.test.js         # Battle map upload/list/delete
-│       ├── locations.test.js           # Location CRUD, classification and rotation round trips for parent and child parts
+│       ├── locations.test.js           # Location CRUD, classification and rotation round trips for buildings and civic crowns, plus regeneration
 │       ├── locations.global.test.js    # Custom structure global persistence tests
 │       ├── maps.global.test.js         # Map load/clear global preservation tests
 │       ├── music.test.js               # Radio Feed library endpoints; in a folder of its own, never uploads/music, and what upload and delete do on disk (8z4a); foreign keys left off, as the server leaves them (8z4b)
@@ -836,7 +836,7 @@ CITY_NET/
 │   │   ├── App.tsx             # Root component — state, routing, socket wiring; TERMINATE_SESSION closes every window it opens (closeAllWindows, 7e3b)
 │   │   ├── App.css / index.css # Global styles, and the seven themes. Each is a block of CSS variables on `.crt-container` — primary, ground, grid, glow, plus `--danger` and `--warning`, which are per-theme rather than shared because two themes' own text colours were the reds and ambers the code had hardcoded. The base text colour lives on the container rather than `body`: `body` is outside the element the theme class sits on, so a var() resolved there reads the defaults and every inheriting element stays green whatever theme is chosen
 │   │   ├── cityGen/            # Pure city generator — bounds + options + world state in, blocks/roads/buildings/overpasses out. No React, no network; AdminPanel persists the result
-│   │   │   ├── index.ts        # generateCity orchestrator; delegates roads to streetPlan, plans METROPOLIS mixed districts and mixes residential, commercial, industrial and corporate styles, reserves corporate sites and aligns boulevard frontage, fills sites and caps buildings under decks; injected rng and fillPlot make it testable
+│   │   │   ├── index.ts        # generateCity orchestrator; delegates roads to streetPlan, plans METROPOLIS mixed districts and mixes residential, commercial, industrial, civic and corporate styles, reserves corporate sites and aligns boulevard frontage, fills sites and caps buildings under decks; injected rng and fillPlot make it testable
 │   │   │   ├── types.ts        # Bounds, Block, RawBuilding, Obstacle, options/context/result shapes and optional open plaza footprints
 │   │   │   ├── bsp.ts          # Recursive split into blocks + road seams; seams clipped to land and to any drawn boundary as they are laid; optional minimum block size
 │   │   │   ├── layouts.ts      # LayoutFn registry — BSP (default), GRID (avenues every 4th line), SUPERBLOCK (large floor), RING (beltways with elevated spokes filling a disc), VORONOI (organic cells, streets on the cell boundaries), PERIMETER (elongated blocks cut into street-facing lots), METROPOLIS (diagonal boulevard and mixed blocks)
@@ -858,8 +858,9 @@ CITY_NET/
 │   │   │   ├── collision.ts    # SpatialGrid (footprint spans every cell it covers), exact segment-vs-box road test, boundary rejection, and clampBuildingsUnderDecks so overpasses do not pierce towers
 │   │   │   ├── zoning.ts       # Sector layout, concentric-ring zone assignment, park probability, plot aspect clamp
 │   │   │   ├── parks.ts        # Holotree park plots and their optional ponds; a pond is elliptical so it fills a long thin plot, and is returned rather than pushed as a building
-│   │   │   ├── landmarks.ts    # The four hero-building styles and their siting rule
-│   │   │   ├── monuments.ts    # Six small civic ornaments for a roundabout island — column, statue, fountain, clock tower, arch, obelisk — sized against the island rather than the skyline. Shapes come from a SHAPES allow-list that deliberately excludes `rhombus`: a rhombus is a player/NPC token here, so using one as a finial made a monument publish a fake token inside itself, which turned it transparent and made it survive a purge as player content
+│   │   │   ├── landmarks.ts    # Four skyline styles, siting rules and optional civic selection
+│   │   │   ├── civic.ts        # Helix Bank, Sky Court and Relay 09 scaled for civic sites and traffic islands
+│   │   │   ├── monuments.ts    # Optional civic designs plus six original roundabout ornaments — column, statue, fountain, clock tower, arch, obelisk — sized against the island rather than the skyline. Shapes come from a SHAPES allow-list that deliberately excludes `rhombus`: a rhombus is a player/NPC token here, so using one as a finial made a monument publish a fake token inside itself, which turned it transparent and made it survive a purge as player content
 │   │   │   ├── water.ts        # Water polygon parsing, point/footprint tests, submerged spans, and one clipper shared by water and drawn bounds (keepInside flips which side survives)
 │   │   │   ├── waterGen.ts     # Generated rivers, coastlines and lakes; runs before the split so the grid stops at the banks and bridges get sited. NONE is both the default and the off switch
 │   │   │   ├── shoreline.ts    # Waterfront roads offset onto land; snaps approach ends onto them
@@ -883,6 +884,7 @@ CITY_NET/
 │   │   │       ├── perimeter.test.ts   # Lots that tile a block without overlapping, terrace gaps under two units, varied frontages and rim depths, block coverage bracketed from both sides (hollow and solid are both wrong), varied block sizes, a drawn boundary tested per lot rather than per block, and every other layout left unflagged
 │   │   │       ├── voronoi.test.ts     # Cells closer to their own seed than any other, tiling without gaps, convexity, edge dedup, inscribed rectangle, and a road network that is not axis-aligned
 │   │   │       ├── monuments.test.ts  # Scale against the island and against a landmark, nothing floating, one root per monument, and the three app-wide conventions a generator must not override — the `#00ff00` theme sentinel, `polyCount` 5, and never the token-reserved `rhombus`
+│   │   │       ├── civic.test.ts # Civic geometry, grouping, unique selection and random stream preservation
 │   │   │       ├── roundabouts.test.ts # Crossings with no shared endpoint, arterial-only siting, spacing, water and boundary exclusion, approaches cut back to the ring but still reaching it, closed ring, and every layout
 │   │   │       ├── water.test.ts       # Polygon parsing, concave outlines, span detection, shoreline roads, bridge siting and levels
 │   │   │       ├── waterGen.test.ts    # River/coast/lake shape and seeding; water reaching the city before the split rather than after
