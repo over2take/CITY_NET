@@ -8,6 +8,8 @@ export interface SiteGroup {
   site: Block;
   first: number;
   end: number;
+  /** Direction along Z toward an adjacent diagonal street, if present. */
+  frontage?: number;
 }
 
 export interface Campus {

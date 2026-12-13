@@ -5,6 +5,8 @@ import { perimeterLots } from './lots';
 import type { Block, Rng, RoadSegment } from './types';
 import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon } from './water';
 
+export const BOULEVARD_WIDTH = 9;
+
 // Keep the outer streets fixed. Jitter interior streets by less than a fifth
 // of the spacing so adjacent streets never trade places.
 function streets(start: number, end: number, spacing: number, rng: Rng) {
@@ -33,7 +35,7 @@ export const metropolisWithSites = (groups?: SiteGroup[]): LayoutFn => (bounds, 
   const rise = Math.min(width * .22, depth * .24) * (rng() < .5 ? -1 : 1);
   const mid = minZ + depth * (.52 + rng() * .1);
   const boulevard = (x: number) => mid + rise * ((x - centerX) / width);
-  road(minX, boulevard(minX), maxX, boulevard(maxX), 9);
+  road(minX, boulevard(minX), maxX, boulevard(maxX), BOULEVARD_WIDTH);
   const avenue = minX + width * (.43 + rng() * .14);
   road(avenue, minZ, avenue, maxZ, 7);
 
@@ -53,7 +55,7 @@ export const metropolisWithSites = (groups?: SiteGroup[]): LayoutFn => (bounds, 
       for (let i = 1; i < xs.length; i++) {
         const x0 = xs[i - 1], x1 = xs[i];
         // The buildings are axis aligned. Stop at the nearer corner of
-        // the diagonal and leave a triangular forecourt along the boulevard.
+        // the diagonal and leave room to turn frontage buildings after placement.
         const limit = Math.min(Math.abs(boulevard(x0) - edge), Math.abs(boulevard(x1) - edge));
         const cuts = [...rows];
         if (limit - cuts[cuts.length - 1] > 115) {
@@ -73,7 +75,9 @@ export const metropolisWithSites = (groups?: SiteGroup[]): LayoutFn => (bounds, 
           for (const plot of large ? [site] : perimeterLots(site, rng)) {
             if (!boundary || pointInPolygon(boundary, plot.x, plot.z)) blocks.push(plot);
           }
-          if (blocks.length > first) groups?.push({ site, first, end: blocks.length });
+          if (blocks.length > first) groups?.push({
+            site, first, end: blocks.length, frontage: j === cuts.length - 1 ? sign : undefined,
+          });
         }
       }
     }

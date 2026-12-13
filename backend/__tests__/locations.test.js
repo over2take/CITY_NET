@@ -69,6 +69,21 @@ describe('POST /api/locations', () => {
     expect(res.body.data[0].name).toBe('TEST');
   });
 
+  it('preserves street yaw and parent links when a rotated building is saved and edited', async () => {
+    const auth = 'Bearer ' + ADMIN_TOKEN;
+    const yaw = -Math.atan(.22);
+    const root = await request(app).post('/api/locations').set('Authorization', auth)
+      .send([loc({ name: 'URBAN', rotation: yaw })]).expect(200);
+    const parent = root.body.data[0];
+    const child = loc({ name: 'Wing', x: 5, z: 1.88, rotation: yaw + .3, parent_id: parent.id });
+    await request(app).post('/api/locations').set('Authorization', auth).send([child]).expect(200);
+    await request(app).put('/api/locations/' + parent.id).set('Authorization', auth)
+      .send({ ...parent, rotation: yaw, name: 'Street corner' }).expect(200);
+    const saved = await request(app).get('/api/locations').expect(200);
+    expect(saved.body.find(b => b.id === parent.id)).toMatchObject({ name: 'Street corner', rotation: yaw });
+    expect(saved.body.find(b => b.name === 'Wing')).toMatchObject(child);
+  });
+
   it('creates multiple locations from an array', async () => {
     const res = await request(app)
       .post('/api/locations')

@@ -563,7 +563,7 @@ CITY_NET/
 │       ├── update_channel.test.js      # Only the IMAGE_TAG line changes (endings, comments, duplicates, a missing line), both files written in a temp project and refused outside one, the command the helper runs, the helper argv, a readable copy of an open database, and the order: copy, files, then the channel; going back: the newest copy, the swap on real files (side files moved with it, undone when it fails), the helper's steps in order (nothing stopped before stable is downloaded, everything started again after), its argv and mounts, and the plan's refusals
 │       ├── docker_config.test.js       # Deployment invariants — DB_PATH baked in, data excluded from the image, image tags parameterised by IMAGE_TAG, compose file mounted for the updater, channel shipped pointing at stable
 │       ├── battle_maps.test.js         # Battle map upload/list/delete
-│       ├── locations.test.js           # Location CRUD and classification
+│       ├── locations.test.js           # Location CRUD, classification and rotation round trips for parent and child parts
 │       ├── locations.global.test.js    # Custom structure global persistence tests
 │       ├── maps.global.test.js         # Map load/clear global preservation tests
 │       ├── music.test.js               # Radio Feed library endpoints; in a folder of its own, never uploads/music, and what upload and delete do on disk (8z4a); foreign keys left off, as the server leaves them (8z4b)
@@ -836,14 +836,15 @@ CITY_NET/
 │   │   ├── App.tsx             # Root component — state, routing, socket wiring; TERMINATE_SESSION closes every window it opens (closeAllWindows, 7e3b)
 │   │   ├── App.css / index.css # Global styles, and the seven themes. Each is a block of CSS variables on `.crt-container` — primary, ground, grid, glow, plus `--danger` and `--warning`, which are per-theme rather than shared because two themes' own text colours were the reds and ambers the code had hardcoded. The base text colour lives on the container rather than `body`: `body` is outside the element the theme class sits on, so a var() resolved there reads the defaults and every inheriting element stays green whatever theme is chosen
 │   │   ├── cityGen/            # Pure city generator — bounds + options + world state in, blocks/roads/buildings/overpasses out. No React, no network; AdminPanel persists the result
-│   │   │   ├── index.ts        # generateCity orchestrator; delegates roads to streetPlan, plans METROPOLIS mixed districts and reserves corporate sites, fills sites and caps buildings under decks; injected rng and fillPlot make it testable
+│   │   │   ├── index.ts        # generateCity orchestrator; delegates roads to streetPlan, plans METROPOLIS mixed districts and reserves corporate sites and aligns boulevard frontage, fills sites and caps buildings under decks; injected rng and fillPlot make it testable
 │   │   │   ├── types.ts        # Bounds, Block, RawBuilding, Obstacle, options/context/result shapes and optional open plaza footprints
 │   │   │   ├── bsp.ts          # Recursive split into blocks + road seams; seams clipped to land and to any drawn boundary as they are laid; optional minimum block size
 │   │   │   ├── layouts.ts      # LayoutFn registry — BSP (default), GRID (avenues every 4th line), SUPERBLOCK (large floor), RING (beltways with elevated spokes filling a disc), VORONOI (organic cells, streets on the cell boundaries), PERIMETER (elongated blocks cut into street-facing lots), METROPOLIS (diagonal boulevard and mixed blocks)
-│   │   │   ├── metropolis.ts   # Seeded streets, intact sites and their lot ranges
+│   │   │   ├── metropolis.ts   # Seeded streets, intact sites, lot ranges and boulevard-facing edges
+│   │   │   ├── frontage.ts     # Turns complete assemblies toward a diagonal street with perpendicular setbacks and collision checks
 │   │   │   ├── streetPlan.ts   # Shared layout, shoreline, bridge and roundabout planning with optional per-stage random streams
 │   │   │   ├── districts.ts    # Scores sites by centrality, main road access, waterfront and proximity to a freight hub before assigning zones
-│   │   │   ├── plazas.ts       # Ranks corporate blocks and fits towers beside street-facing open courts
+│   │   │   ├── plazas.ts       # Tracks frontage sides for lot groups, ranks corporate blocks and fits towers beside street-facing open courts
 │   │   │   ├── lots.ts         # Cuts a block into building lots: a ring around the rim facing the street, ringing inward again while there is room and leaving the rest as back lot, with a block too thin for a rim and a middle becoming a terrace rather than one monolith. Rim depth and frontages vary per block. Each lot is flagged Block.lot so the generator takes the footprint as given instead of padding, squaring and setting it back
 │   │   │   ├── voronoi.ts      # Voronoi cells by half-plane clipping, shared-edge dedup, and the inscribed rectangle that lets an irregular cell feed a rectangle-only plot filler
 │   │   │   ├── collision.ts    # SpatialGrid (footprint spans every cell it covers), exact segment-vs-box road test, boundary rejection, and clampBuildingsUnderDecks so overpasses do not pierce towers
@@ -863,6 +864,7 @@ CITY_NET/
 │   │   │       ├── boundary.test.ts    # Drawn bounds — inside/outside/straddling, concave notch, clip inverse of water, unchanged output without a boundary
 │   │   │       ├── layouts.test.ts     # Layout registry including METROPOLIS, per-layout contracts, grid regularity vs BSP, ring density and deck ramps, height capping under decks
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
+│   │   │       ├── frontage.test.ts # Diagonal alignment, assembly transforms, setbacks, clearance and repeatability
 │   │   │       ├── streetPlan.test.ts # Shared presets, legacy draw order, optional infrastructure and stream isolation
 │   │   │       ├── districts.test.ts # Land value, waterfront industry, road access, zone overrides and height scaling
 │   │   │       ├── plazas.test.ts # Corporate site selection, street access and token clearance on dry and river maps
