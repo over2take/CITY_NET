@@ -50,3 +50,27 @@ export function streetBuilding(site: Block, height: number, face: Face, name = '
 
   return { parts, box };
 }
+
+/** Continuous straight curb spans alongside a block, trimmed at both ends.
+ * The sign points inward from the street. Respect clipped street ends. */
+export function streetEdges(site: Block, streets: RoadSegment[], minSpan: number) {
+  return streets.flatMap(road => {
+    const { x1, x2, z1, z2 } = road;
+    const horizontal = z1 === z2;
+    if (!horizontal && x1 !== x2) return [];
+    const [a, b, cross] = horizontal ? [x1, x2, z1] : [z1, z2, x1];
+    const offset = (horizontal ? site.z : site.x) - cross;
+    const depth = horizontal ? site.d : site.w;
+    const gap = Math.abs(offset) - depth / 2;
+    if (gap < 0 || gap > 8) return [];
+    const center = horizontal ? site.x : site.z;
+    const span = horizontal ? site.w : site.d;
+    const start = Math.max(Math.min(a, b), center - span / 2) + 1;
+    const end = Math.min(Math.max(a, b), center + span / 2) - 1;
+    if (end - start < minSpan) return [];
+    const sign = Math.sign(offset);
+    const curb = cross + sign * ((road.width ?? 0) / 2);
+    const inset = Math.max(2.5, gap - (road.width ?? 0) / 2);
+    return [{ horizontal, start, end, sign, curb, inset, depth }];
+  });
+}

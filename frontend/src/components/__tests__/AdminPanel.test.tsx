@@ -789,6 +789,10 @@ describe('AdminPanel stays on the generator after generating', () => {
     const { rerender } = render(<AdminPanel {...props} />);
     expect(screen.queryByText(/PARKING/)).toBeNull();
     rerender(<AdminPanel {...props} cityLayout="METROPOLIS" />);
+    const infill = screen.getByRole('slider', { name: /CAMPUS INFILL/ });
+    expect((infill as HTMLInputElement).value).toBe('0');
+    fireEvent.change(infill, { target: { value: '3' } });
+    expect(screen.getByText(/CAMPUS INFILL · UP TO 3/)).toBeTruthy();
     const court = screen.getByRole('slider', { name: /CORPORATE COURTS/ });
     expect((court as HTMLInputElement).value).toBe('0');
     fireEvent.change(court, { target: { value: '3' } });
@@ -808,6 +812,9 @@ describe('AdminPanel stays on the generator after generating', () => {
     try {
       await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
       await waitFor(() => expect(saved).toHaveLength(2));
+      const annexes = saved[1].filter(p => p.temp_block_id?.startsWith('gen_annex_'));
+      expect(annexes.length).toBeGreaterThan(0);
+      for (const p of annexes) expect(saved[0][p.parent_id! - 1].temp_block_id).toBe(p.temp_block_id);
       const details = saved[1].filter(p => p.temp_block_id?.startsWith('gen_court_'));
       expect(details.length).toBeGreaterThan(0);
       for (const p of details) expect(saved[0][p.parent_id! - 1].temp_block_id).toBe(p.temp_block_id);

@@ -248,6 +248,7 @@ function CityAdminPanel({
   const word = useWords(gameSystem);
   const bankOn = useParts(gameSystem)('bank');
 
+  const [infill, setInfill] = useState(0);
   const [courtDetail, setCourtDetail] = useState(0);
   const [parkingDensity, setParkingDensity] = useState(80);
   const [parking, setParking] = useState(false);
@@ -662,6 +663,7 @@ function CityAdminPanel({
                     layout: cityLayout ?? 'BSP',
                     water: cityWater ?? 'NONE',
                     parkPonds: !!cityParkPonds,
+                    campusInfill: infill,
                     courtDetail,
                     alleyParking: parking,
                     surfaceParkingDensity: parkingDensity,
@@ -1661,6 +1663,13 @@ function CityAdminPanel({
                 <input type="range" min="0" max="3" step="1" value={courtDetail}
                   style={{width: '100%', accentColor: 'var(--green)'}}
                   onChange={e => setCourtDetail(Number(e.target.value))} />
+              </label>
+              <label style={{display: 'block', marginTop: '10px', fontSize: '0.7rem'}}>
+                CAMPUS INFILL · {infill ? 'UP TO ' + infill : 'OFF'}
+                <input type="range" min="0" max="3" step="1" value={infill}
+                  style={{width: '100%', accentColor: 'var(--green)'}}
+                  onChange={e => setInfill(Number(e.target.value))} />
+                Offices, service bays and studios where space permits
               </label>
             </div>
           )}

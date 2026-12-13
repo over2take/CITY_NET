@@ -1,3 +1,4 @@
+import { campusInfill } from './campusInfill';
 import { courtDetails } from './courts';
 import { surfaceParking } from './surfaceParking';
 import { alleyParking } from './parking';
@@ -348,11 +349,13 @@ export function generateCity(
     for (const detail of lots) placed.push(detail);
   }
   const level = options.courtDetail ?? 0;
-  if (level > 0 && campuses.length) {
+  const limit = options.campusInfill ?? 0;
+  if ((level > 0 || limit > 0) && campuses.length) {
     const occupied = new SpatialGrid(context.locations.map(envelope));
     for (const p of placed) occupied.add(envelope(p));
     const wet = [...water, ...pondPolys];
-    const blocked = createIsBlocked(occupied, [...streets, ...decks, ...polygonEdges(wet, boundary)], true, wet, boundary);
+    const obstacles = [...decks, ...polygonEdges(wet, boundary)];
+    const blocked = createIsBlocked(occupied, [...streets, ...obstacles], true, wet, boundary);
     const ids = new Set(placed.map(p => p.temp_block_id));
     for (const { anchor, tower, plaza } of campuses) {
       if (!ids.has('gen_' + anchor)) continue;
@@ -361,6 +364,17 @@ export function generateCity(
       for (const p of details) {
         occupied.add(envelope(p));
         placed.push(p);
+      }
+    }
+    if (limit > 0) {
+      const reserve = (b: Block) => occupied.add({ x: b.x, z: b.z, width: b.w, depth: b.d });
+      for (const b of [...plazas, ...alleys]) reserve(b);
+      const clearOfStructures = createIsBlocked(occupied, obstacles, true, wet, boundary);
+      for (const { group, anchor } of campuses) {
+        if (!ids.has('gen_' + anchor)) continue;
+        placed.push(...campusInfill({
+          site: group.site, id: 'gen_annex_' + anchor, limit, streets, blocked: clearOfStructures, reserve,
+        }));
       }
     }
   }

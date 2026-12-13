@@ -231,6 +231,7 @@ panel), so a control that looks fine but does nothing is caught for all of them.
 
 | Option | Variants | Component tests | Browser test | Status |
 |---|---|---|---|---|
+| CAMPUS INFILL | Off to three satellite buildings per campus | AdminPanel.test.tsx and campusInfill.test.ts | Local preview | Live editing pending |
 | CORPORATE COURTS | Open, lights, garden, gatehouse | AdminPanel.test.tsx and courts.test.ts | Local preview | Live save and token movement pending |
 | PARKING | Off by default, alley bays and adjustable street lot density in MIXED METROPOLIS | AdminPanel.test.tsx and parking.test.ts | Local preview only | Live save and token movement pending |
 

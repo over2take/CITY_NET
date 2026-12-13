@@ -1,3 +1,4 @@
+import { streetEdges } from './streetBuilding';
 import { createIsBlocked, footprintOnRoad, SpatialGrid } from './collision';
 import { envelope, polygonEdges } from './frontage';
 import { seedFrom, stageRng } from './rng';
@@ -19,7 +20,6 @@ interface ParkingInput {
 const PITCH = 2.3;
 const SINGLE = 13;
 const DOUBLE = 28;
-const SETBACK = 2.5;
 
 /** Find one continuous street approach per block. Prefer a longer pair of rows
  * over several disconnected pockets. The six-unit central aisle stays clear. */
@@ -37,25 +37,7 @@ export function surfaceParking(input: ParkingInput): RawBuilding[] {
   for (const [index, site] of sites.entries()) {
     const rng = stageRng(seedFrom([site.x, site.z, site.w, site.d].join(':')), 'surface-parking');
     if (rng() * 100 >= density) continue;
-    const edges = streets.flatMap(road => {
-      const { x1, x2, z1, z2 } = road;
-      const horizontal = z1 === z2;
-      if (!horizontal && x1 !== x2) return [];
-      const [a, b, cross] = horizontal ? [x1, x2, z1] : [z1, z2, x1];
-      const offset = (horizontal ? site.z : site.x) - cross;
-      const depth = horizontal ? site.d : site.w;
-      const gap = Math.abs(offset) - depth / 2;
-      if (gap < 0 || gap > 8) return [];
-      const center = horizontal ? site.x : site.z;
-      const span = horizontal ? site.w : site.d;
-      const start = Math.max(Math.min(a, b), center - span / 2) + 1;
-      const end = Math.min(Math.max(a, b), center + span / 2) - 1;
-      if (end - start < SINGLE) return [];
-      const sign = Math.sign(offset);
-      const curb = cross + sign * ((road.width ?? 0) / 2);
-      const inset = Math.max(SETBACK, gap - (road.width ?? 0) / 2);
-      return [{ horizontal, start, end, sign, curb, inset, depth }];
-    });
+    const edges = streetEdges(site, streets, SINGLE);
     const first = Math.floor(rng() * edges.length);
     const sizes = [[SINGLE, 6], [SINGLE, 4], [SINGLE, 3]];
     if (site.w * site.d >= 2400) sizes.unshift([SINGLE, 10]);
