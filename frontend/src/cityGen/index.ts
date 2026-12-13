@@ -1,3 +1,4 @@
+import { planDistricts } from './districts';
 import { planStreets } from './streetPlan';
 import { generateThemedBuildingsForPlot } from '../components/Buildings';
 import { LAYOUTS } from './layouts';
@@ -123,6 +124,9 @@ export function generateCity(
   // seams are not where the pavement ends up — checking those instead lets
   // buildings land on roads that moved underneath them.
   const roadsToCheck = [...context.roads, ...roadsWithRoundabouts];
+  const districts = layout === 'METROPOLIS' && sectionType === 'MIXED'
+    ? planDistricts({ bounds, blocks, roads: excludeRoads ? [] : roadsToCheck, water, sectors })
+    : undefined;
   const isBlocked = createIsBlocked(grid, roadsToCheck, !excludeRoads, water, boundary);
 
   const buildings: RawBuilding[] = [];
@@ -187,7 +191,8 @@ export function generateCity(
       return;
     }
 
-    const zoneTypeVal = assignZoneType(
+    const district = districts?.[index];
+    const zoneTypeVal = district?.zone ?? assignZoneType(
       block.x, block.z, centerX, centerZ, normDist, sectionType, sectors, rng
     );
     const zonePrefix = zonePrefixFor(zoneTypeVal);
@@ -225,7 +230,7 @@ export function generateCity(
     // `y` scales with `height`. A plot is often several stacked parts, and a part
     // sitting on another has its `y` set to that one's height — scaling heights alone
     // left every upper storey hanging in the air above a shortened base.
-    const heightScale = heightScaleFor(normDist);
+    const heightScale = heightScaleFor(district ? 1 - district.value : normDist);
     for (let i = beforeFill; i < buildings.length; i++) {
       buildings[i].height *= heightScale;
       buildings[i].y *= heightScale;
