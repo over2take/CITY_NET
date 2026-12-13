@@ -3,6 +3,7 @@ import type { ItemShown, ItemAction, GearRow, SlotCounter, InstallCounter } from
 import { slotCountAsked } from '../sheets/gearItems';
 import { spentAfterClick, type ChoicesAction } from '../sheets/choicesShown';
 import { levelWord, spellOfItem, NOTHING_PAYS, TOO_HIGH, type CastAction, type PayWay } from '../sheets/casting';
+import type { UseBox } from '../sheets/materials';
 
 // A system's item on its gear line, and the slot counters over the gear (7e3b; approved mockup docs/mockups/items.html).
 // Only draws: what each line says and asks is sheets/gearItems.ts gearRow, and the server decides (itemAction).
@@ -16,7 +17,7 @@ const button = (on?: true, hot?: true): React.CSSProperties => ({
 });
 
 /** One item's line under its gear row: the NEEDS tag, WEAR and ATTUNE, what it is doing, and its features' uses; a spell's CAST (9d3c). */
-export function GearItemLine({ item, row, uses, canUse, onItem, onChoices, pay, onCast }: {
+export function GearItemLine({ item, row, uses, canUse, onItem, onChoices, pay, onCast, use }: {
   item: ItemShown;
   row: GearRow;
   uses: { feature: ItemShown['features'][number]; max: number; spent: number }[];
@@ -28,6 +29,11 @@ export function GearItemLine({ item, row, uses, canUse, onItem, onChoices, pay, 
   pay?: { free: boolean; ways: PayWay[] } | null;
   /** Casts it (the castFromPool socket). */
   onCast?: (action: CastAction) => void;
+  /**
+   * USE beside CAST (9d6d3b; approved mockup material-components, answers 6A and 7A): ticked, a cast takes what the spell USES
+   * off the gear; kept by spell. None carried, it can't be ticked, a tick kept, dimmed and saying what is carried.
+   */
+  use?: UseBox | null;
 }) {
   // PAY WITH, open under the line once CAST is pressed for a spell a pool pays for.
   const [paying, setPaying] = useState(false);
@@ -51,6 +57,14 @@ export function GearItemLine({ item, row, uses, canUse, onItem, onChoices, pay, 
         {casts && (
           <button type="button" className="utility-btn" aria-label={`CAST ${item.label}`} aria-expanded={pay!.free ? undefined : paying}
             title={pay!.free ? 'A cantrip: nothing spent' : 'Pick what pays for it'} onClick={cast} style={button()}>CAST</button>
+        )}
+        {casts && use && (
+          <label title={use.enough ? 'Ticked, a cast takes these off your gear; kept for the next' : 'None carried to take: the cast goes on without them'}
+            style={{ ...small, display: 'inline-flex', gap: '4px', alignItems: 'center', color: 'var(--warning)', opacity: use.enough ? 1 : 0.5, cursor: use.enough && onItem ? 'pointer' : 'default' }}>
+            <input type="checkbox" aria-label={`USE ${use.words} when casting ${item.label}`} checked={use.on} disabled={!use.enough || !onItem}
+              onChange={(e) => onItem?.({ kind: 'useMaterials', item: item.id, on: e.target.checked })} style={{ margin: 0, accentColor: 'var(--warning)' }} />
+            USE {use.words}
+          </label>
         )}
         {row.say && <span role="note" aria-label={`${item.label}: what it is doing`} style={{ ...small, color: row.say.warn ? 'var(--warning)' : 'var(--green)', opacity: row.say.warn ? 1 : 0.75 }}>{row.say.text}</span>}
       </div>

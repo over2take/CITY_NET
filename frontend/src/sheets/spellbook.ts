@@ -6,6 +6,7 @@
 
 import { gearRow, itemLines, slotCounters, slotVerb, type GearRow, type ItemShown, type ItemsShown, type ItemWorked, type SlotWorked } from './gearItems';
 import { lineColumns, shownCells, cellWords } from './gearTypes';
+import { materialsOfLine, materialWords } from './materials';
 import { levelWord, spellOfItem } from './casting';
 import type { InventoryItem } from './inventory';
 
@@ -17,10 +18,12 @@ export interface BookFolder { id: string; label: string; count: number }
 export interface BookMeter { text: string; full: boolean; verb: string | null }
 
 /** What a spell says in the book: its words, then each column but LEVEL (RANGE 60 ft · DAMAGE 1d10 FIRE · COST 2). */
-const wordsOf = (shown: ItemsShown, line: InventoryItem, item: ItemShown): string => {
+// And (9d6d3b) its MATERIALS, each carried or not.
+const wordsOf = (shown: ItemsShown, lines: InventoryItem[], line: InventoryItem, item: ItemShown): string => {
   const columns = lineColumns(shown, line);
   const cells = columns ? shownCells(columns).filter((c) => c.column.id !== 'level').map((c) => `${c.column.label.toUpperCase()} ${cellWords(c)}`) : [];
-  return [item.description?.trim(), ...cells].filter(Boolean).join(' · ');
+  const materials = materialsOfLine(shown, lines, line);
+  return [item.description?.trim(), ...cells, ...(materials.length ? [`MATERIALS ${materials.map(materialWords).join('; ')}`] : [])].filter(Boolean).join(' · ');
 };
 
 /** The spells in the book, by level and then as the gear lists them. */
@@ -32,7 +35,7 @@ export const bookOf = (
   // No items, no lines drawn: nothing in the book.
   for (const [index, item] of itemLines(shown, lines)) {
     if (!worked.items.some((w) => w.id === item.id && w.spell)) continue;
-    spells.push({ index, item, level: spellOfItem(item).level, words: wordsOf(shown!, lines[index], item), row: gearRow(item, worked, shown!.slots, { gm, readOnly }),
+    spells.push({ index, item, level: spellOfItem(item).level, words: wordsOf(shown!, lines, lines[index], item), row: gearRow(item, worked, shown!.slots, { gm, readOnly }),
       marks: lineColumns(shown, lines[index])?.marks ?? [] });
   }
   return spells.sort((a, b) => a.level - b.level || a.index - b.index);

@@ -14,6 +14,7 @@ import { GearItemLine, GearSlots } from './GearItemLine';
 import { GearTypeTables } from './GearTypeTables';
 import { typesOf, type GearCount } from '../sheets/gearTypes';
 import { poolsWorkedOn, poolLines, waysToPay, castDamageColumn, castHitColumn, type CastAction, type CastAnswer } from '../sheets/casting';
+import { materialsOfLine, castUseBox } from '../sheets/materials';
 import { CastingBand } from './CastingBand';
 
 // Everything a character carries that is not a weapon.
@@ -151,7 +152,9 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
     } : undefined;
     return (
       <GearItemLine item={it} row={row} uses={itemUses(it, uses)} canUse={!readOnly && !!onChoices} onItem={onItem} onChoices={onChoices}
-        pay={row.cast ? waysToPay(it, pools) : null} onCast={cast} />
+        pay={row.cast ? waysToPay(it, pools) : null} onCast={cast}
+        // USE beside CAST (9d6d3b): for a spell whose materials a use takes, kept by spell on the sheet.
+        use={row.cast ? castUseBox(materialsOfLine(itemsShown, items, items[i]), data, it.id) : null} />
     );
   };
   const patch = (i: number, change: Partial<InventoryItem>) =>
