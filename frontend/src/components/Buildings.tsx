@@ -1,4 +1,4 @@
-import type { TowerDesign } from '../cityGen/corporate';
+import { fitTower, type TowerSelector } from '../cityGen/corporatePool';
 import React, { useRef, useMemo, useEffect, useContext } from 'react';
 import * as THREE from 'three';
 import { Html, Bvh } from '@react-three/drei';
@@ -296,7 +296,7 @@ export const generateThemedBuildingsForPlot = (
    * just the street layout.
    */
   rng?: () => number,
-  towerDesign?: TowerDesign
+  selectTower?: TowerSelector
 ) => {
   const rand = rng ?? Math.random;
   const startIndex = rawBuildings.length;
@@ -953,11 +953,12 @@ export const generateThemedBuildingsForPlot = (
       baseD = Math.max(4.0, bd * 0.3);
     }
 
-    const corpoStyle = styleOverride !== undefined ? styleOverride % CORPO_STYLE_COUNT : Math.floor(rand() * CORPO_STYLE_COUNT); // 11 styles
-
-    // Keep the ordinary style draw above so later plots use the same seed stream.
-    if (towerDesign && styleOverride === undefined) {
-      const parts = towerDesign({ x: bx, z: bz, w: baseW, d: baseD }, h);
+    const site = { x: bx, z: bz, w: baseW, d: baseD };
+    const roll = styleOverride === undefined ? rand() : 0;
+    const corpoStyle = styleOverride !== undefined ? styleOverride % CORPO_STYLE_COUNT
+      : selectTower?.(site, roll, CORPO_STYLE_COUNT) ?? Math.floor(roll * CORPO_STYLE_COUNT);
+    if (typeof corpoStyle !== 'number') {
+      const parts = fitTower(corpoStyle, site, h, roll);
       rawBuildings.push(...parts);
       const key = getGridKey(bx, bz);
       (spatialGrid[key] ??= []).push(parts[0]);
