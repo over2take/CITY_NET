@@ -142,6 +142,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+MIXED METROPOLIS adds cross docks, textile mills, foundries and substations alongside the ten original industrial styles. Suitable industrial sites near large water bodies can host cargo gantries and grain terminals. Existing maps and manual style choices stay unchanged.
 MIXED METROPOLIS adds six street-facing commercial buildings, including a cinema, a market arcade and a diner. Wider streets attract more shops. Existing maps and manual market styles stay unchanged.
 MIXED METROPOLIS adds six residential designs alongside the ten original apartment styles. New homes face nearby streets, with row houses, terraces, balcony towers, garden courts, split blocks and lofts selected to fit the site.
 MIXED METROPOLIS combines the 11 original corporate styles and 12 new designs on ordinary sites and campuses. The generator considers lot proportions, land value and nearby buildings when choosing a design. Saved maps and manual style choices stay unchanged.

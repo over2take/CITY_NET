@@ -38,9 +38,9 @@ export function streetBuilding(site: Block, height: number, face: Face, name = '
   const alongX = face === 'north' || face === 'south';
   const sign = face === 'north' || face === 'east' ? -1 : 1;
   const parts: RawBuilding[] = [];
-  function box(u: number, v: number, span: number, depth: number, bottom: number, top: number) {
+  function box(u: number, v: number, span: number, depth: number, bottom: number, top: number, shape = 'box') {
     parts.push({
-      name, color: '', shape: 'box', polyCount: 5,
+      name, color: '', shape, polyCount: shape === 'box' ? 5 : 8,
       x: x + sign * w * (alongX ? u : -v), z: z + sign * d * (alongX ? v : u),
       width: w * (alongX ? span : depth), depth: d * (alongX ? depth : span),
       y: bottom * height, height: (top - bottom) * height,
