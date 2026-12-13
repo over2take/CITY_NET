@@ -1,3 +1,4 @@
+import { courtDetails } from './courts';
 import { surfaceParking } from './surfaceParking';
 import { alleyParking } from './parking';
 import { addAlleys } from './alleys';
@@ -6,7 +7,7 @@ import { industrialPool } from './industrial';
 import { commercialPool } from './commercial';
 import { residentialPool } from './residential';
 import { corporatePool } from './corporatePool';
-import { alignFrontages } from './frontage';
+import { alignFrontages, envelope, polygonEdges } from './frontage';
 import { BOULEVARD_WIDTH, metropolisWithSites } from './metropolis';
 import { planCampuses, type SiteGroup } from './plazas';
 import { planDistricts } from './districts';
@@ -345,6 +346,23 @@ export function generateCity(
       water: [...water, ...pondPolys], boundary, density: options.surfaceParkingDensity ?? 80,
     });
     for (const detail of lots) placed.push(detail);
+  }
+  const level = options.courtDetail ?? 0;
+  if (level > 0 && campuses.length) {
+    const occupied = new SpatialGrid(context.locations.map(envelope));
+    for (const p of placed) occupied.add(envelope(p));
+    const wet = [...water, ...pondPolys];
+    const blocked = createIsBlocked(occupied, [...streets, ...decks, ...polygonEdges(wet, boundary)], true, wet, boundary);
+    const ids = new Set(placed.map(p => p.temp_block_id));
+    for (const { anchor, tower, plaza } of campuses) {
+      if (!ids.has('gen_' + anchor)) continue;
+      const side = Math.sign(plaza.x - tower.x);
+      const details = courtDetails(plaza, side, 'gen_court_' + anchor, level, blocked);
+      for (const p of details) {
+        occupied.add(envelope(p));
+        placed.push(p);
+      }
+    }
   }
   return {
     blocks,

@@ -142,6 +142,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+In MIXED METROPOLIS, CORPORATE COURTS lets you add light posts, raised gardens or a gatehouse and shelter to reserved tower entrances. Open courts remain the default. All levels leave the middle clear for tokens.
 MIXED METROPOLIS offers optional PARKING. Adjust STREET LOT DENSITY from alley spaces only to checking every block for a street-access lot. Marked bays and parked cars leave the original buildings and streets in place.
 In MIXED METROPOLIS, suitable blocks that previously had one deep row of homes or shops now have two rows with varied frontages. A seven-unit service alley between them connects the side streets. Existing maps stay unchanged.
 MIXED METROPOLIS can place Helix Bank, Sky Court and Relay 09 on landmark sites or in miniature on suitable roundabout islands. Each design appears at most once per generation. The original landmark and island styles remain available.

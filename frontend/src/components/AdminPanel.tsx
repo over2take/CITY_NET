@@ -248,6 +248,7 @@ function CityAdminPanel({
   const word = useWords(gameSystem);
   const bankOn = useParts(gameSystem)('bank');
 
+  const [courtDetail, setCourtDetail] = useState(0);
   const [parkingDensity, setParkingDensity] = useState(80);
   const [parking, setParking] = useState(false);
   const [density, setDensity] = useState(8);
@@ -661,6 +662,7 @@ function CityAdminPanel({
                     layout: cityLayout ?? 'BSP',
                     water: cityWater ?? 'NONE',
                     parkPonds: !!cityParkPonds,
+                    courtDetail,
                     alleyParking: parking,
                     surfaceParkingDensity: parkingDensity,
                     roundabouts: cityRoundabouts ?? 'off',
@@ -1654,6 +1656,12 @@ function CityAdminPanel({
                   onChange={e => setParkingDensity(Number(e.target.value))} />
                 0% = alleys only · 100% = check every block
               </label>}
+              <label style={{display: 'block', marginTop: '10px', fontSize: '0.7rem'}}>
+                CORPORATE COURTS · {['OPEN', 'LIGHTS', 'GARDEN', 'GATEHOUSE'][courtDetail]}
+                <input type="range" min="0" max="3" step="1" value={courtDetail}
+                  style={{width: '100%', accentColor: 'var(--green)'}}
+                  onChange={e => setCourtDetail(Number(e.target.value))} />
+              </label>
             </div>
           )}
           <button
