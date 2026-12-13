@@ -20,6 +20,8 @@ const { parseCatalogue } = require_('../shops/catalogueParse');
 const { readItemsFile } = require_('../systemBuilder/itemsImport');
 const { buildFile, readFile } = require_('../systemBuilder/citysys');
 const { castAction, castLine, castLineGm, materialsOf, materialNotes } = require_('../systemBuilder/casting');
+const { itemAction, usesMaterials, usingMaterials, MATERIALS_KEY, WORN_KEY } = require_('../systemBuilder/items');
+const { PICKS_KEY } = require_('../systemBuilder/choices');
 const runtime = require_('../systemBuilder/runtime');
 const socketsFactory = (await import('../sockets/index.js')).default;
 
@@ -160,6 +162,114 @@ describe('when a spell is cast', () => {
   });
 });
 
+describe('USE on the CAST line (9d6d3a; answers 6A and 7A)', () => {
+  const book = (...more) => ({ name: 'Vesna', inventory: JSON.stringify([line('Ember Fan'), line('Blink Step'), line('Spark'), ...more]) });
+  const using = (data, ...ids) => ({ ...data, [MATERIALS_KEY]: Object.fromEntries(ids.map((id) => [id, true])) });
+  const gear = (data) => JSON.parse(data.inventory).filter((l) => !['Ember Fan', 'Blink Step', 'Spark'].includes(l.name)).map((l) => [l.name, l.qty, l.carry]);
+  const item = (id) => GAME.items.list.find((i) => i.id === id);
+
+  it('offered for an item whose ITEMS NEEDED has one a use takes; ticked and unticked, kept by item', () => {
+    expect(usesMaterials(GAME, item('fan'))).toBe(true);
+    expect(usesMaterials(GAME, item('spark'))).toBe(false);
+    expect(usesMaterials(GAME, item('sulfur'))).toBe(false);
+    // A kit needing parts none of which are used up.
+    expect(usesMaterials(GAME, item('kit'))).toBe(false);
+    const on = itemAction(GAME, book(), { kind: 'useMaterials', item: 'fan', on: true });
+    expect(on.ok).toBe(true);
+    expect(on.data[MATERIALS_KEY]).toEqual({ fan: true });
+    expect(usingMaterials(on.data, 'fan')).toBe(true);
+    const both = itemAction(GAME, on.data, { kind: 'useMaterials', item: 'blink', on: true });
+    expect(both.data[MATERIALS_KEY]).toEqual({ fan: true, blink: true });
+    const off = itemAction(GAME, both.data, { kind: 'useMaterials', item: 'fan', on: false });
+    expect(off.data[MATERIALS_KEY]).toEqual({ blink: true });
+    // None left, no key.
+    expect(itemAction(GAME, off.data, { kind: 'useMaterials', item: 'blink', on: false }).data).not.toHaveProperty(MATERIALS_KEY);
+  });
+
+  it('refused: an item that uses nothing up, no such item, on that is neither on nor off', () => {
+    expect(itemAction(GAME, book(), { kind: 'useMaterials', item: 'spark', on: true })).toEqual({ ok: false, error: 'Spark uses nothing up' });
+    expect(itemAction(GAME, book(), { kind: 'useMaterials', item: 'nope', on: true })).toEqual({ ok: false, error: 'No such item' });
+    expect(itemAction(GAME, book(), { kind: 'useMaterials', item: 'fan', on: 'yes' })).toEqual({ ok: false, error: 'USE is on or off' });
+  });
+
+  it('ticked, carried in full: taken off with the cast, the GM told what it had and has', () => {
+    const done = castAction(GAME, using(book(line('Sulfur Pinch', { qty: 2 })), 'fan'), { item: 'fan' });
+    expect(done.ok).toBe(true);
+    expect(gear(done.data)).toEqual([['Sulfur Pinch', 1, 'stowed']]);
+    expect(castLineGm('Vesna', done)).toBe('Vesna cast EMBER FAN · a cantrip, nothing spent\nUSED 1 SULFUR PINCH (HAS 2 → 1)');
+    // The player's line as ever.
+    expect(castLine('Vesna', done)).toBe('Vesna cast EMBER FAN · a cantrip, nothing spent');
+  });
+
+  it('the last one: its line gone', () => {
+    const done = castAction(GAME, using(book(line('Sulfur Pinch')), 'fan'), { item: 'fan' });
+    expect(gear(done.data)).toEqual([]);
+  });
+
+  it('spread over lines: taken in order, a line at none gone; a line not carried never touched', () => {
+    const data = using(book(line('Chalk', { qty: 5, carry: 'stash' }), line('Chalk'), line('chalk ', { qty: 3, carry: 'readied' }), line('Silver Mirror')), 'blink');
+    const done = castAction(GAME, data, { item: 'blink' });
+    expect(gear(done.data)).toEqual([['Chalk', 5, 'stash'], ['chalk ', 2, 'readied'], ['Silver Mirror', 1, 'stowed']]);
+    // The mirror isn't USED: kept, and not said as used.
+    expect(castLineGm('Vesna', done)).toBe('Vesna cast BLINK STEP · a cantrip, nothing spent\nUSED 2 CHALK (HAS 4 → 2)');
+  });
+
+  it('one short is left alone, none of it taken; one carried in full beside it still is', () => {
+    const short = castAction(GAME, using(book(line('Chalk'), line('Silver Mirror')), 'blink'), { item: 'blink' });
+    expect(short.ok).toBe(true);
+    expect(gear(short.data)).toEqual([['Chalk', 1, 'stowed'], ['Silver Mirror', 1, 'stowed']]);
+    expect(castLineGm('Vesna', short)).toBe('Vesna cast BLINK STEP · a cantrip, nothing spent\nWITHOUT CHALK ×2 (HAS 1)');
+    const two = { ...GAME, items: { ...GAME.items, list: GAME.items.list.map((i) => (i.id === 'blink' ? { ...i, values: { level: 0, materials: [{ item: 'mirror', count: 1, used: true }, { item: 'chalk', count: 2, used: true }] } } : i)) } };
+    const half = castAction(two, using(book(line('Chalk'), line('Silver Mirror')), 'blink'), { item: 'blink' });
+    expect(gear(half.data)).toEqual([['Chalk', 1, 'stowed']]);
+    expect(castLineGm('Vesna', half)).toBe('Vesna cast BLINK STEP · a cantrip, nothing spent\nUSED 1 SILVER MIRROR (HAS 1 → 0)\nWITHOUT CHALK ×2 (HAS 1)');
+  });
+
+  it('none carried: the cast goes, nothing taken, the GM told WITHOUT; two casts in a row, the second without', () => {
+    const none = castAction(GAME, using(book(), 'fan'), { item: 'fan' });
+    expect(none.ok).toBe(true);
+    expect(castLineGm('Vesna', none)).toBe('Vesna cast EMBER FAN · a cantrip, nothing spent\nWITHOUT SULFUR PINCH ×1 (HAS 0)');
+    const first = castAction(GAME, using(book(line('Sulfur Pinch')), 'fan'), { item: 'fan' });
+    const second = castAction(GAME, first.data, { item: 'fan' });
+    expect(second.ok).toBe(true);
+    expect(castLineGm('Vesna', second)).toBe('Vesna cast EMBER FAN · a cantrip, nothing spent\nWITHOUT SULFUR PINCH ×1 (HAS 0)');
+    // Still ticked, for when there is some again.
+    expect(usingMaterials(second.data, 'fan')).toBe(true);
+  });
+
+  it('ticked for another spell: this one takes nothing', () => {
+    const done = castAction(GAME, using(book(line('Sulfur Pinch', { qty: 2 })), 'blink'), { item: 'fan' });
+    expect(gear(done.data)).toEqual([['Sulfur Pinch', 2, 'stowed']]);
+  });
+
+  it('a spell paid from a slot: the slot spent and the material taken, in the one save', () => {
+    const SLOTS = { name: 'SPELL SLOTS', shape: 'level', levels: { 1: '2' }, refill: { rests: ['long_rest'] } };
+    const paying = { ...GAME, rests: { long_rest: { name: 'Long rest' } },
+      choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'mage', label: 'Mage', features: [{ id: 'arcana', label: 'Arcana', pool: SLOTS }] }] }],
+      items: { ...GAME.items, list: GAME.items.list.map((i) => (i.id === 'fan' ? { ...i, values: { ...i.values, level: 1 } } : i)) } };
+    const data = { ...using(book(line('Sulfur Pinch', { qty: 2 })), 'fan'), [PICKS_KEY]: { classes: [{ option: 'mage', level: 1 }] }, [WORN_KEY]: { fan: { attuned: true } } };
+    const done = castAction(paying, data, { item: 'fan', feature: 'arcana', level: 1 });
+    expect(done).toMatchObject({ ok: true, words: 'SPELL SLOTS at 1st level' });
+    expect(done.data._pools).toBeTruthy();
+    expect(gear(done.data)).toEqual([['Sulfur Pinch', 1, 'stowed']]);
+    expect(castLineGm('Vesna', done)).toBe('Vesna cast EMBER FAN · SPELL SLOTS at 1st level\nUSED 1 SULFUR PINCH (HAS 2 → 1)');
+  });
+
+  it('not ticked: nothing taken, as before', () => {
+    const done = castAction(GAME, book(line('Sulfur Pinch', { qty: 2 })), { item: 'fan' });
+    expect(gear(done.data)).toEqual([['Sulfur Pinch', 2, 'stowed']]);
+    expect(castLineGm('Vesna', done)).toBe('Vesna cast EMBER FAN · a cantrip, nothing spent\nUSES 1 SULFUR PINCH (HAS 2)');
+  });
+
+  it('a material the game no longer has: the cast goes, nothing taken, nothing said', () => {
+    const gone = { ...GAME, items: { ...GAME.items, list: GAME.items.list.filter((i) => i.id !== 'sulfur') } };
+    const done = castAction(gone, using(book(line('Sulfur Pinch')), 'fan'), { item: 'fan' });
+    expect(done.ok).toBe(true);
+    expect(gear(done.data)).toEqual([['Sulfur Pinch', 1, 'stowed']]);
+    expect(castLineGm('Vesna', done)).toBe(castLine('Vesna', done));
+  });
+});
+
 describe('an ITEMS file', () => {
   const read = (...lines) => readItemsFile(GAME, lines.join('\n'));
   const values = (r, id) => r.items.list.find((i) => i.id === id).values;
@@ -274,7 +384,21 @@ describe('through the sockets', () => {
       { historyString: 'Vesna cast SPARK · a cantrip, nothing spent', players_history: null },
     ]);
     // Nothing is taken off her gear.
-    const sheet = JSON.parse((await all(db, 'SELECT data FROM character_sheets WHERE username = \'vesna\''))[0].data);
-    expect(JSON.parse(sheet.inventory).find((l) => l.name === 'Chalk').qty).toBe(2);
+    const sheetNow = async () => JSON.parse((await all(db, 'SELECT data FROM character_sheets WHERE username = \'vesna\''))[0].data);
+    expect(JSON.parse((await sheetNow()).inventory).find((l) => l.name === 'Chalk').qty).toBe(2);
+
+    // USE ticked (9d6d3a), from her sheet: kept on it, and the next cast takes the chalk, the GM told.
+    vesna.handlers.itemAction({ kind: 'useMaterials', item: 'blink', on: true });
+    await until(async () => (await sheetNow())._use_materials?.blink === true, { label: 'USE kept' });
+    expect(await cast('blink')).toEqual({ ok: true, above: 0 });
+    // Spark's line went to all at once, so this is each one's third of their own.
+    await until(() => rolls(gm).length === 3 && rolls(vesna).length === 3, { label: 'each told the cast with USE' });
+    expect(rolls(gm)[2]).toBe('Vesna cast BLINK STEP · a cantrip, nothing spent\nUSED 2 CHALK (HAS 2 → 0)');
+    expect(rolls(vesna)[2]).toBe('Vesna cast BLINK STEP · a cantrip, nothing spent');
+    expect(JSON.parse((await sheetNow()).inventory).find((l) => l.name === 'Chalk')).toBeUndefined();
+    // Spark uses nothing up: refused, nothing kept for it.
+    vesna.handlers.itemAction({ kind: 'useMaterials', item: 'spark', on: true });
+    await drain(db);
+    expect((await sheetNow())._use_materials).toEqual({ blink: true });
   });
 });

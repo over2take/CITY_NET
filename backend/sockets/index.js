@@ -1759,11 +1759,24 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       });
     };
 
+    /**
+     * Who rolls or reads (2026-12-12, the user: the GM's view of a player's sheet "should be the same as the user view in case the
+     * GM needs to play as them"): the asker; or, for the GM naming a player (`username`, no token named), that player, so the
+     * roll is from their sheet and in the log as theirs, as when they roll it themselves.
+     */
+    const rollerOf = (payload) => {
+      const info = userSockets.get(socket.id);
+      if (!info || !info.userName) return info;
+      const named = payload && typeof payload === 'object' && typeof payload.username === 'string' ? payload.username.trim() : '';
+      if (!named || named === info.userName || !isAdminSocket(socket) || (payload.location_id !== undefined && payload.location_id !== null)) return info;
+      return { ...info, userName: named };
+    };
+
     // A line's DAMAGE or DICE as typed under ✎, read on the sheet it would roll from, without rolling (8a3c2): what the box's
     // words line says. The same sheet as ROLL (rollSheetOf: one's own, or an NPC one controls), answered to the asker alone.
     socket.on('readGearDice', (payload, ack) => {
       if (typeof ack !== 'function') return;
-      const info = userSockets.get(socket.id);
+      const info = rollerOf(payload);
       if (!info || !info.userName || !payload || typeof payload !== 'object' || typeof payload.text !== 'string') return ack({ ok: false, error: 'Nothing to read' });
       const text = payload.text.slice(0, 200);
       getGameSystem((err, system) => {
@@ -1781,7 +1794,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     // ROLL would roll from, for the line's worked-out numbers and their ?, answered to the asker alone.
     socket.on('readGearLines', (payload, ack) => {
       if (typeof ack !== 'function') return;
-      const info = userSockets.get(socket.id);
+      const info = rollerOf(payload);
       if (!info || !info.userName || !payload || typeof payload !== 'object') return ack({ ok: false, error: 'Nothing to read' });
       getGameSystem((err, system) => {
         const definition = err ? null : customSystems.definitionOf(system);
@@ -1795,7 +1808,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     });
 
     socket.on('requestSheetRoll', (payload, ack) => {
-      const info = userSockets.get(socket.id);
+      const info = rollerOf(payload);
       if (!info || !info.userName) return;
       // A gear roll is answered once in the log (9d6c2): { ok, hit }, `hit` whether it settled a waiting attack (null for none),
       // so CAST rolls a spell's DAMAGE after its HIT only where it didn't miss; { ok: false, error } where nothing was rolled.

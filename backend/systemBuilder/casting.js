@@ -16,13 +16,18 @@
 // alone (answer 2A), what was missing ("WITHOUT SULFUR PINCH ×1 (HAS 0)") or what a cast USES ("USES 1 SULFUR PINCH
 // (HAS 2)"), and the player takes it off their gear. The player's own sheet shows the same on the spell's line.
 //
+// USE (9d6d3a; answers 6A and 7A): ticked on the spell's CAST line (items.js MATERIALS_KEY), the cast takes off the gear, in
+// the same save as its pool, each USED item carried in full, from its carried lines in order, a line at none gone; one short
+// is left alone, taken from in no part (the user, 2026-12-12, needs 2 and has 1: none taken), and the GM's line says WITHOUT.
+// Taken, the GM's line says "USED 1 SULFUR PINCH (HAS 2 → 1)".
+//
 // Pure: the sheet's POOLS_KEY after, and the words of the log's line. The socket (sockets/choices.js castFromPool) keeps and says it.
 
 const { POOLS_KEY, storedOf, spentWith, costOf } = require('./castingPools');
 const { poolsOf } = require('./choices');
-const { itemsOf, spellOf, alwaysReady, stateOf, carriedNames, carriedIn } = require('./items');
+const { itemsOf, spellOf, alwaysReady, stateOf, carriedNames, carriedIn, usingMaterials } = require('./items');
 const { typeNamed, valueProblem, isSave, typesOf, linesOf } = require('./itemTypes');
-const { qtyOf, carried } = require('./gearCounts');
+const { qtyOf, carried, written } = require('./gearCounts');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -68,10 +73,31 @@ const materialsOf = (definition, item, data) => {
     }));
 };
 
-/** What the GM's log says of a cast's materials (9d6d): each missing, then each a cast uses of those carried. */
+/**
+ * What a cast with USE ticked takes (9d6d3a): each USED item carried in full, off its carried lines in order, a line at none
+ * gone. Gives the sheet after and the materials, each taken marked `taken`.
+ */
+const takenOff = (data, materials) => {
+  let rows = linesOf(data);
+  const after = materials.map((m) => {
+    if (!m.used || m.has < m.count) return m;
+    let left = m.count;
+    rows = rows.map((r) => {
+      if (!left || !isPlainObject(r) || !carried(r) || typeof r.name !== 'string' || r.name.trim().toLowerCase() !== m.label.toLowerCase()) return r;
+      const took = Math.min(left, qtyOf(r));
+      left -= took;
+      return { ...r, qty: qtyOf(r) - took };
+    }).filter((r) => !isPlainObject(r) || r.qty === undefined || r.qty > 0);
+    return { ...m, taken: true };
+  });
+  return after.some((m) => m.taken) ? { data: { ...data, inventory: written(data, rows) }, materials: after } : { data, materials };
+};
+
+/** What the GM's log says of a cast's materials (9d6d): each missing, then each a cast uses (USED, 9d6d3a, where taken). */
 const materialNotes = (materials) => (materials || []).map((m) => (m.has < m.count
   ? `WITHOUT ${m.label.toUpperCase()} ×${m.count} (HAS ${m.has})`
-  : m.used ? `USES ${m.count} ${m.label.toUpperCase()} (HAS ${m.has})` : null)).filter(Boolean);
+  : m.taken ? `USED ${m.count} ${m.label.toUpperCase()} (HAS ${m.has} → ${m.has - m.count})`
+    : m.used ? `USES ${m.count} ${m.label.toUpperCase()} (HAS ${m.has})` : null)).filter(Boolean);
 
 /** How a cast higher is said: its extra dice added by the roll after (9d6a2), else by hand, as before. */
 const higherWords = (by, perLevel) => (by <= 0 ? '' : perLevel ? ` (${by} level${by === 1 ? '' : 's'} higher: +${perLevel} each)` : ' (cast higher: extra dice by hand)');
@@ -93,7 +119,13 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
   if (!gm && !alwaysReady(definition, sheet, spell) && !stateOf(sheet, item.id).attuned) return fail(`${name} isn't prepared`);
   const details = spellDetails(definition, item);
   const told = { marks: details.marks, save: details.save, materials: materialsOf(definition, item, sheet) };
-  if (spell.level === 0) return { ok: true, data: sheet, name, words: 'a cantrip, nothing spent', above: 0, ...told };
+  // USE ticked (9d6d3a): what it takes comes off with the cast, whatever paid for it.
+  const done = (paid, rest) => {
+    if (!usingMaterials(sheet, item.id)) return { ok: true, data: paid, ...rest, ...told };
+    const taken = takenOff(paid, told.materials);
+    return { ok: true, data: taken.data, ...rest, ...told, materials: taken.materials };
+  };
+  if (spell.level === 0) return done(sheet, { name, words: 'a cantrip, nothing spent', above: 0 });
 
   const pool = poolsOf(definition, sheet).find((p) => p.feature === action.feature);
   if (!pool) return fail(typeof action.feature === 'string' ? 'This character has no such casting pool' : 'Which pool pays for it?');
@@ -132,7 +164,7 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
     paid = spend({ spent: pool.spent + cost });
     words = `${cost} ${pool.name}`;
   }
-  return { ok: true, data: paid, name, words, above, ...told };
+  return done(paid, { name, words, above });
 };
 
 /** The log's line for a CAST: "Wren cast MAGIC MISSILE · SPELL SLOTS at 1st level". */
@@ -141,4 +173,4 @@ const castLine = (who, cast) => [`${who} cast ${String(cast.name).toUpperCase()}
 /** The GM's line of a cast (9d6d): the log's, then its materials' notes under it; the same line where there are none. */
 const castLineGm = (who, cast) => [castLine(who, cast), ...materialNotes(cast.materials)].join('\n');
 
-module.exports = { ordinal, costOf, castAction, castLine, castLineGm, materialsOf, materialNotes, spellDetails };
+module.exports = { ordinal, costOf, castAction, castLine, castLineGm, materialsOf, materialNotes, takenOff, spellDetails };

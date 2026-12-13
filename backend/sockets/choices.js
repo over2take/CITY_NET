@@ -22,7 +22,7 @@
 // The GM's START OVER (7c5) takes back what FINISH gave the same way round: items in the write, money
 // after it, stopping at 0 as it may be spent. Clearing the name, it renames their token too.
 //
-// `itemAction` with { kind: 'wear' | 'takeOff' | 'attune' | 'end' | 'install' | 'uninstall', item } or the GM's { kind: 'slots', slot, count } (7e3):
+// `itemAction` with { kind: 'wear' | 'takeOff' | 'attune' | 'end' | 'install' | 'uninstall', item }, (9d6d3a) { kind: 'useMaterials', item, on }, or the GM's { kind: 'slots', slot, count } (7e3):
 // wearing and attuning an item on the sheet, checked by systemBuilder/items.js; a worn item's bonus on the token's maximum
 // moves the token, as a pick's does.
 //
