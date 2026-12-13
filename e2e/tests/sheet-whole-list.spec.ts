@@ -59,7 +59,8 @@ test('THE WHOLE LIST and ALWAYS PREPARED: a Priest\'s book fills itself, its dom
   await expect(spells.getByRole('note', { name: 'In the book' })).toHaveText('2 MORE IN THE BOOK');
 
   // SPELLBOOK.EXE: the one slot free still, taken by Bless.
-  await spells.getByRole('button', { name: 'SPELLBOOK ▸' }).click();
+  // In the CASTING band's head, kept in view (9d6d3d).
+  await page.getByRole('group', { name: 'Casting' }).getByRole('button', { name: 'SPELLBOOK ▸' }).click();
   const win = page.locator('.win95-window', { has: page.getByText(/^SPELLBOOK\.EXE/) });
   await expect(win.getByRole('status', { name: 'Prepared' })).toHaveText('SPELLS · PREPARED 0 OF 1');
   await expect(win.getByTestId('book-spell-favor').getByText('ALWAYS PREPARED · WAR PRAYERS')).toBeVisible();
