@@ -1,4 +1,4 @@
-import type { HomeSelector } from '../cityGen/residential';
+import type { UrbanSelector } from '../cityGen/streetBuilding';
 import { fitTower, type TowerSelector } from '../cityGen/corporatePool';
 import React, { useRef, useMemo, useEffect, useContext } from 'react';
 import * as THREE from 'three';
@@ -298,7 +298,7 @@ export const generateThemedBuildingsForPlot = (
    */
   rng?: () => number,
   selectTower?: TowerSelector,
-  selectHome?: HomeSelector
+  selectUrban?: UrbanSelector
 ) => {
   const rand = rng ?? Math.random;
   const startIndex = rawBuildings.length;
@@ -1158,7 +1158,7 @@ export const generateThemedBuildingsForPlot = (
     const site = { x: bx, z: bz, w: bw, d: bd };
     const roll = styleOverride === undefined ? rand() : 0;
     const urbanStyle = styleOverride !== undefined ? styleOverride % URBAN_STYLE_COUNT
-      : selectHome?.(site, h, roll, URBAN_STYLE_COUNT) ?? Math.floor(roll * URBAN_STYLE_COUNT);
+      : selectUrban?.(site, h, roll, URBAN_STYLE_COUNT) ?? Math.floor(roll * URBAN_STYLE_COUNT);
     if (typeof urbanStyle !== 'number') {
       const parts = urbanStyle;
       rawBuildings.push(...parts);

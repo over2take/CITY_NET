@@ -1,31 +1,9 @@
+import { localLot, streetBuilding, streetFront, type Face, type UrbanSelector } from './streetBuilding';
 import { stylePool } from './stylePool';
 import type { Block, RawBuilding, RoadSegment } from './types';
 
 export const residentialStyles = ['stoops', 'terraces', 'balconies', 'garden', 'split', 'lofts'] as const;
 type Home = typeof residentialStyles[number];
-type Face = 'north' | 'south' | 'east' | 'west';
-export type HomeSelector = (site: Block, height: number, roll: number, originalCount: number) => number | RawBuilding[];
-
-/** Distance from the lot edge to a street crossing its center line.
- * This also handles the diagonal before the final frontage rotation. */
-export function streetFace(site: Block, roads: RoadSegment[]): Face {
-  let face: Face = site.w >= site.d ? 'south' : 'west';
-  let nearest = Infinity;
-  for (const { x1, x2, z1, z2, width } of roads) {
-    const dx = x2 - x1, dz = z2 - z1;
-    const horizontal = Math.abs(dx) >= Math.abs(dz);
-    if (!dx && !dz) continue;
-    const t = horizontal ? (site.x - x1) / dx : (site.z - z1) / dz;
-    if (t < 0 || t > 1) continue;
-    const offset = horizontal ? z1 + dz * t - site.z : x1 + dx * t - site.x;
-    const gap = Math.abs(offset) - ((horizontal ? site.d : site.w) + (width ?? 0)) / 2;
-    if (gap < nearest) {
-      nearest = gap;
-      face = horizontal ? (offset < 0 ? 'north' : 'south') : (offset < 0 ? 'west' : 'east');
-    }
-  }
-  return face;
-}
 
 function weight(style: number | Home, site: Block, value: number) {
   const length = site.w;
@@ -43,9 +21,9 @@ function weight(style: number | Home, site: Block, value: number) {
 
 export function residentialPool(roads: RoadSegment[]) {
   const pool = stylePool(residentialStyles, weight, 36);
-  return (value: number): HomeSelector => (site, height, roll, count) => {
-    const face = streetFace(site, roads);
-    const local = face === 'east' || face === 'west' ? { ...site, w: site.d, d: site.w } : site;
+  return (value: number, frontage?: Face): UrbanSelector => (site, height, roll, count) => {
+    const face = frontage ?? streetFront(site, roads).face;
+    const local = localLot(site, face);
     const style = pool(value)(local, roll, count);
     return typeof style === 'number' ? style : residence(style, site, height, face);
   };
@@ -54,23 +32,10 @@ export function residentialPool(roads: RoadSegment[]) {
 /** Fractions along the frontage and depth. The first occupied volume is
  * the editable root. Open space stays empty, including the garden entrance. */
 export function residence(style: Home, site: Block, height: number, face: Face): RawBuilding[] {
-  const { x, z, w, d } = site;
-  const alongX = face === 'north' || face === 'south';
-  const sign = face === 'north' || face === 'east' ? -1 : 1;
-  const parts: RawBuilding[] = [];
-  function box(u: number, v: number, span: number, depth: number, bottom: number, top: number) {
-    parts.push({
-      name: '', color: '', shape: 'box', polyCount: 5,
-      x: x + sign * w * (alongX ? u : -v), z: z + sign * d * (alongX ? v : u),
-      width: w * (alongX ? span : depth), depth: d * (alongX ? depth : span),
-      y: bottom * height, height: (top - bottom) * height,
-      ...(parts.length ? { parent_name: 'ROOT' } : {}),
-    });
-  }
-
+  const { box, parts } = streetBuilding(site, height, face);
   switch (style) {
     case 'stoops': {
-      const count = Math.min(6, Math.max(3, Math.floor((alongX ? w : d) / 6)));
+      const count = Math.min(6, Math.max(3, Math.floor(localLot(site, face).w / 6)));
       for (let i = 0; i < count; i++) {
         const u = (i + .5) / count - .5;
         box(u, -.07, 1 / count, .76, 0, i % 2 ? .48 : .56);
