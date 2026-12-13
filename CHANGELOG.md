@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **The GM's view of a player's sheet now plays like the player's own.** Its HIT and DAMAGE showed as formulas with nothing to press, and CAST from it paid the slot but rolled nothing after. Now the lines show their worked-out roll buttons, CAST rolls the spell's HIT and then its DAMAGE, and a stat's roll works too, each rolled from that player's sheet and logged under their name, so the GM can play a character for its player.
 - **A theme picked in the game is kept.** Changing the theme from SYSTEM_INFO used to last only until a refresh or a sign-in, then it went back to Classic (or the login screen's pick). It is now kept in the browser and on your account, the GM's as well as a player's, so it stays after a refresh and follows you to another computer.
 - **SPELLBOOK.EXE's folders sat too high:** with the PREPARED line and the find box over the spells, the folder tabs started level with those words, and the open folder's line pointed at them instead of at the list. The folders now start level with the list's box. Windows with a picture over their folders, which already sat low enough, are unchanged.
 - **GEAR stayed small in a big sheet window:** its list was held to a fixed height with a scroll box of its own, so stretching SHEET.EXE left empty space under MONEY. The list is now as long as the gear and the tab scrolls as one, so a taller window shows more of it.

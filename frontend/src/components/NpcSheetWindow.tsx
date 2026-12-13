@@ -343,6 +343,21 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
           hiddenTabs={hiddenTabsFor(sheet.system, ruleSettings)}
           // A player's picks (7a3b2): the GM picks, drops and changes them for the player named.
           {...(playerUsername && socket ? {
+            // Rolled as the player (2026-12-12, the user: "the same as the user view in case the GM needs to play as them"): a
+            // stat's roll, a line's DAMAGE or HIT (and CAST's after it), and the worked-out numbers, all on the player named.
+            onRoll: (fieldId: string, luck?: number, luckNegate?: boolean, pick?: RollPick) => socket.emit('requestSheetRoll', { fieldId, username: playerUsername, ...(luck ? { luck } : {}), ...(luckNegate ? { luckNegate } : {}), ...(pick ? { rollId: pick.rollId, changes: pick.changes } : {}) }),
+            onGearRoll: (line: number, column: string, above?: number, aim?: boolean) => new Promise<GearRollAnswer | null>((resolve) => {
+              const timer = setTimeout(() => resolve(null), 5000);
+              socket.emit('requestSheetRoll', { gear: { line, column, ...(above ? { above } : {}), ...(aim ? { aim } : {}) }, username: playerUsername }, (answer: GearRollAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
+            }),
+            onReadGearDice: (text: string) => new Promise<import('../sheets/gearDice').GearDiceRead | null>((resolve) => {
+              const timer = setTimeout(() => resolve(null), 5000);
+              socket.emit('readGearDice', { text, username: playerUsername }, (answer: import('../sheets/gearDice').GearDiceRead) => { clearTimeout(timer); resolve(answer ?? null); });
+            }),
+            onReadGearLines: (texts: string[]) => new Promise<import('../sheets/gearDice').GearDiceRead[] | null>((resolve) => {
+              const timer = setTimeout(() => resolve(null), 5000);
+              socket.emit('readGearLines', { texts, username: playerUsername }, (answer: { ok: boolean; reads?: import('../sheets/gearDice').GearDiceRead[] }) => { clearTimeout(timer); resolve(answer && answer.ok && answer.reads ? answer.reads : null); });
+            }),
             onChoices: (action: ChoicesAction) => socket.emit('choicesAction', { ...action, username: playerUsername }), choicesRefused,
             // What each level gained (7d7b2), put right for the player named.
             onLevel: (action: Record<string, unknown>) => socket.emit('levelAction', { ...action, username: playerUsername }),

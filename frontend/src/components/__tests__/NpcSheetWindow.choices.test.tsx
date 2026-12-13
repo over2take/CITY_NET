@@ -143,3 +143,33 @@ describe('an NPC\'s gear worked out, read for its token (8e1)', () => {
     expect(s.emit.mock.calls.find((c) => c[0] === 'readGearDice')![1]).toEqual({ text: '1d6 + @str_mod', location_id: 12 });
   });
 });
+
+describe('a player\'s sheet in the GM\'s view, played as the player (2026-12-12)', () => {
+  it('its lines read and rolled for the player named: the numbers, ROLL, and a stat\'s roll', async () => {
+    const ARMORY = 'sys_dddddddddddddddd';
+    registerCustomTemplate({
+      id: ARMORY, name: 'Armory', parts: {}, derived: [], words: {},
+      sheet: { sections: [{ id: 'gear', label: 'GEAR', layout: 'inventory', fields: [] }] },
+      items: { slots: [], list: [{ id: 'spark', label: 'Spark', needs: 'carried', features: [], type: 'weapons', values: { damage: '1d10 + @wits_mod' } }],
+        types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }] }] },
+    } as never);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('/api/settings')
+      ? { ok: true, json: async () => [] }
+      : { ok: true, json: async () => ({ id: 3, username: 'sam', system: ARMORY, portrait_url: null, is_npc: 0,
+        data: { name: 'Sam', inventory: JSON.stringify([{ name: 'Spark', qty: 1, enc: '', bundled: false, carry: 'stowed', location: '' }]) } }) })));
+    const answer = { ok: true, reads: [{ ok: true, low: 4, high: 13, used: [], names: [], worked: [{ dice: [{ count: 1, sides: 10 }], add: 3, type: null }] }] };
+    const s = socket();
+    s.emit.mockImplementation((e: string, _p: unknown, ack?: (a: unknown) => void) => { if (e === 'readGearLines' && ack) ack(answer); });
+    render(<NpcSheetWindow token="admintoken" npcId={3} npcLabel="Sam" playerUsername="sam" pos={{ x: 0, y: 0 }} setPos={vi.fn()} onClose={vi.fn()} socket={s} />);
+    await waitFor(() => expect(s.emit.mock.calls.some((c) => c[0] === 'readGearLines')).toBe(true));
+    expect(s.emit.mock.calls.find((c) => c[0] === 'readGearLines')![1]).toEqual({ texts: ['1d10 + @wits_mod'], username: 'sam' });
+    // A roll button worked out, as on the player's own sheet, not the formula in words.
+    const spark = await screen.findByRole('button', { name: 'Roll Item 1 DAMAGE' });
+    await waitFor(() => expect(spark.textContent).toBe('1d10+3'));
+    fireEvent.click(spark);
+    expect(s.emit).toHaveBeenCalledWith('requestSheetRoll', { gear: { line: 0, column: 'damage' }, username: 'sam' }, expect.any(Function));
+    fireEvent.click(screen.getByRole('button', { name: /, item 1$/ }));
+    await waitFor(() => expect(s.emit.mock.calls.some((c) => c[0] === 'readGearDice')).toBe(true));
+    expect(s.emit.mock.calls.find((c) => c[0] === 'readGearDice')![1]).toEqual({ text: '1d10 + @wits_mod', username: 'sam' });
+  });
+});
