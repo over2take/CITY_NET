@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { generateThemedBuildingsForPlot } from '../../components/Buildings';
 import { generateCity, seededRng, type RawBuilding } from '../index';
-import { residence, residentialPool, residentialStyles, streetFace } from '../residential';
+import { residence, residentialPool, residentialStyles } from '../residential';
+import { streetFront } from '../streetBuilding';
 import { stylePool } from '../stylePool';
 
 const lot = { x: 0, z: 0, w: 30, d: 20 };
@@ -11,11 +12,11 @@ describe('residential architecture', () => {
   it('faces the nearest crossing street, including clipped diagonals and reversed segments', () => {
     const diagonal = { ...road, x1: 40, x2: -40, z1: -10, z2: -18 };
     const clipped = { ...road, x1: 1, z1: 11, z2: 11 };
-    expect(streetFace(lot, [road, diagonal, clipped])).toBe('north');
-    expect(streetFace(lot, [diagonal, { ...road, width: 8 }])).toBe('south');
+    expect(streetFront(lot, [road, diagonal, clipped]).face).toBe('north');
+    expect(streetFront(lot, [diagonal, { ...road, width: 8 }]).face).toBe('south');
     for (const x of [-18, 18]) {
       const side = { ...road, z1: -30, z2: 30, x1: x, x2: x };
-      expect(streetFace(lot, [road, side])).toBe(x < 0 ? 'west' : 'east');
+      expect(streetFront(lot, [road, side]).face).toBe(x < 0 ? 'west' : 'east');
     }
   });
 
