@@ -1,5 +1,6 @@
 import { normalizeBounds } from './bsp';
 import type { LayoutFn } from './layouts';
+import type { SiteGroup } from './plazas';
 import { perimeterLots } from './lots';
 import type { Block, Rng, RoadSegment } from './types';
 import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon } from './water';
@@ -16,7 +17,7 @@ function streets(start: number, end: number, spacing: number, rng: Rng) {
 
 /** Two street grids meet at a diagonal boulevard. The east side reserves
  * longer blocks for large sites while smaller blocks use street-facing lots. */
-export const metropolisLayout: LayoutFn = (bounds, excludeRoads, rng, water = [], boundary) => {
+export const metropolisWithSites = (groups?: SiteGroup[]): LayoutFn => (bounds, excludeRoads, rng, water = [], boundary) => {
   const { minX, maxX, minZ, maxZ, width, depth, centerX } = normalizeBounds(bounds);
   const roads: RoadSegment[] = [];
   const blocks: Block[] = [];
@@ -68,12 +69,16 @@ export const metropolisLayout: LayoutFn = (bounds, excludeRoads, rng, water = []
           if (w < 10 || end - start < 10) continue;
           const site = { x: (x0 + x1) / 2, z: edge + sign * (start + end) / 2, w, d: end - start };
           const large = east && north && j % 2 === 1;
+          const first = blocks.length;
           for (const plot of large ? [site] : perimeterLots(site, rng)) {
             if (!boundary || pointInPolygon(boundary, plot.x, plot.z)) blocks.push(plot);
           }
+          if (blocks.length > first) groups?.push({ site, first, end: blocks.length });
         }
       }
     }
   }
   return { roads, blocks };
 };
+
+export const metropolisLayout = metropolisWithSites();
