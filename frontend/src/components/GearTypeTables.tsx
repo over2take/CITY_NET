@@ -14,6 +14,7 @@ import { useElementWidth } from '../hooks/useElementWidth';
 import { tablePlan, gridTemplate, reserveOf, reserveWords, type TablePlan } from '../sheets/gearTable';
 import { HelpHint } from './HelpHint';
 import { IconLook } from './IconLook';
+import { materialsOfLine, materialWords } from '../sheets/materials';
 
 // A custom system's gear by item type (8a3a; approved mockup docs/mockups/item-types.html, 2026-11-14), each thing one
 // compact line (8a3c1; approved mockup docs/mockups/gear-compact.html, 2026-11-15, after the user saw SHEET.EXE's table
@@ -405,6 +406,14 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
     const folded = plan ? plan.folded.map((c) => byId.get(c.id)).filter((c): c is Cell => !!c) : [];
     const rowCell: React.CSSProperties = { padding: '5px 0 3px', minWidth: 0, fontSize: '0.7rem', cursor: readOnly ? 'default' : 'pointer', alignSelf: 'center', textAlign: 'left' };
     const none = <span style={{ ...small, opacity: 0.4 }}>—</span>;
+    // A spell's MATERIALS (9d6d3b; approved mockup material-components): each carried or not, cyan or red, never stopping it.
+    const materials = materialsOfLine(itemsShown, items, line);
+    const materialsView = materials.length > 0 && (
+      <span role="note" aria-label={`Item ${i + 1} MATERIALS: ${materials.map(materialWords).join('; ')}`} style={{ display: 'inline-flex', gap: '4px 8px', alignItems: 'center', flexWrap: 'wrap', fontSize: '0.7rem' }}>
+        <b style={{ ...small, fontWeight: 'normal' }}>MATERIALS</b>
+        {materials.map((m) => <span key={m.item} style={{ color: m.has >= m.count ? 'var(--cyan)' : 'var(--danger)' }}>{materialWords(m)}</span>)}
+      </span>
+    );
     const tableRow = plan && (
       <>
         <div onClick={opens} style={{ ...rowCell, display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-start' }}>
@@ -434,6 +443,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
             {folded.map((c) => cellView(c, true))}
           </div>
         )}
+        {materialsView && <div style={{ ...full, paddingBottom: '3px' }}>{materialsView}</div>}
       </>
     );
     return (
@@ -448,6 +458,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
             {uniqueView}
             {/* Only the columns it has, as words: its item's faint, ROLL beside a DAMAGE or DICE (8a3b). */}
             {cells.map((cell) => cellView(cell, true))}
+            {materialsView}
             {stashedView}
             {fillIn}
             {pencil}

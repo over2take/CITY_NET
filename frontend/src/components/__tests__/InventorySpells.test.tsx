@@ -309,3 +309,62 @@ describe('CAST rolls a spell\'s HIT, then its DAMAGE (9d6c2; approved mockup spe
     expect(onGearRoll).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a spell\'s MATERIALS and USE on GEAR (9d6d3b; approved mockup material-components)', () => {
+  const NEEDING: ItemsShown = {
+    ...ITEMS,
+    list: [
+      ...ITEMS.list.map((i) => (i.id === 'spark' ? { ...i, values: { ...i.values, materials: [{ item: 'sulfur', count: 1, used: true }] } as never } : i)),
+      { id: 'sulfur', label: 'Sulfur Pinch', needs: 'carried', features: [], type: 'gear' },
+      { id: 'chalk', label: 'Chalk', needs: 'carried', features: [], type: 'gear' },
+    ],
+    types: [{ ...ITEMS.types![0], cast: 'pools', columns: [...ITEMS.types![0].columns, { id: 'materials', label: 'MATERIALS', kind: 'items' }] } as never,
+      { id: 'gear', label: 'GEAR', one: 'Gear', columns: [] } as never],
+  };
+  const draw = (sulfur: number, kept?: Record<string, boolean>, readOnly = false) => {
+    const onItem = vi.fn();
+    const lines = [line('Spark'), line('Arc Bolt'), line('Glass Ward'), ...(sulfur ? [{ name: 'Sulfur Pinch', qty: sulfur, enc: '', bundled: false, carry: 'stowed', location: '', type: 'gear' }] : [])];
+    render(<InventorySection section={SECTION} data={{ inventory: JSON.stringify(lines), _worked: WORKED, ...(kept ? { _use_materials: kept } : {}) } as never}
+      readOnly={readOnly} onFieldChange={() => {}} itemsShown={NEEDING} onItem={onItem} onCast={vi.fn()} onGearRoll={vi.fn()} />);
+    return { onItem };
+  };
+  const useBox = () => spell('spark').getByRole('checkbox', { name: /^USE SULFUR PINCH ×1/ }) as HTMLInputElement;
+
+  it('the line says each it needs, carried or not; the one with none needs says nothing', () => {
+    draw(2);
+    expect(screen.getByRole('note', { name: /MATERIALS: Sulfur Pinch ×1 ✓ \(HAS 2\) · USED$/ })).toBeTruthy();
+    cleanup();
+    draw(0);
+    expect(screen.getByRole('note', { name: /MATERIALS: Sulfur Pinch ×1 ✗ \(HAS 0\) · USED$/ })).toBeTruthy();
+    expect(screen.getAllByRole('note', { name: /MATERIALS:/ })).toHaveLength(1);
+  });
+
+  it('USE beside CAST, ticked as the sheet keeps it; a tick sent as the spell\'s', () => {
+    const { onItem } = draw(2);
+    expect(useBox().checked).toBe(false);
+    expect(useBox().disabled).toBe(false);
+    fireEvent.click(useBox());
+    expect(onItem).toHaveBeenCalledWith({ kind: 'useMaterials', item: 'spark', on: true });
+    cleanup();
+    const kept = draw(2, { spark: true });
+    expect(useBox().checked).toBe(true);
+    fireEvent.click(useBox());
+    expect(kept.onItem).toHaveBeenCalledWith({ kind: 'useMaterials', item: 'spark', on: false });
+    // A spell whose materials no use takes has no USE.
+    expect(spell('bolt').queryByRole('checkbox')).toBeNull();
+  });
+
+  it('none carried: the tick kept, but it can\'t be changed, and it says what there is; CAST still there', () => {
+    draw(0, { spark: true });
+    const box = spell('spark').getByRole('checkbox', { name: 'USE SULFUR PINCH ×1 (HAS 0) when casting Spark' }) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect(box.disabled).toBe(true);
+    expect(spell('spark').getByRole('button', { name: 'CAST Spark' })).toBeTruthy();
+  });
+
+  it('SPELLBOOK.EXE says them too', () => {
+    draw(2);
+    fireEvent.click(within(screen.getByRole('region', { name: 'SPELLS band' })).getByRole('button', { name: 'SPELLBOOK ▸' }));
+    expect(screen.getByTestId('book-spell-spark').textContent).toContain('MATERIALS Sulfur Pinch ×1 ✓ (HAS 2) · USED');
+  });
+});

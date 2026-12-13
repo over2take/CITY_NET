@@ -43,6 +43,8 @@ export interface SlotWorked { id: string; count: number; standard?: number; used
 /** A change to what is worn and attuned, as the itemAction socket takes it (backend items.js itemAction). */
 export type ItemAction =
   | { kind: 'wear' | 'takeOff' | 'attune' | 'end' | 'install' | 'uninstall'; item: string }
+  // USE on a spell's CAST line (9d6d3a), kept by spell.
+  | { kind: 'useMaterials'; item: string; on: boolean }
   | { kind: 'slots'; slot: string; count: number | null };
 
 type Obj = Record<string, unknown>;
