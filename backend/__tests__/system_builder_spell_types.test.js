@@ -178,7 +178,7 @@ describe('an ITEMS file, a spell\'s COST beside an install\'s cost (9d3b2)', () 
   });
 
   it('what isn\'t read is said in the words the downloads use; with no installs, either is ignored', () => {
-    expect(read(WIRED, '[spells]', 'name, colour', 'X').notes[0].message).toBe('The colour column isn\'t one of SPELLS\'s: only name, level, cost, classes, damage, price, in shops, needs, install cost, words');
+    expect(read(WIRED, '[spells]', 'name, colour', 'X').notes[0].message).toBe('The colour column isn\'t one of SPELLS\'s: only name, level, cost, classes, damage, price, in shops, rolls to hit, hit modifier, dc, dc modifier, own dc, needs, install cost, words');
     expect(read(WIRED, '[gear]', 'name, colour', 'X').notes[0].message).toBe('The colour column isn\'t one of GEAR\'s: only name, price, in shops, needs, cost, words');
     expect(read(ARCANE, '[spells]', 'name, install cost', 'X').notes[0].message).toBe('This system has no installs, so the install cost column is ignored');
   });

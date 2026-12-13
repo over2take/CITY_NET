@@ -203,9 +203,10 @@ describe('CLASSES in the files (9d3b1)', () => {
   it('DOWNLOAD THIS LIST writes them by name, ; between, in the game\'s order; back unchanged', () => {
     const file = itemsListFile(ARCANE);
     expect(file).toContain('# CLASSES is several of this system\'s classes, by name, with ; between: Wizard; Warlock.');
-    expect(file).toContain('\nHex, 1, "Wizard; Warlock", , , worn, ');
-    expect(file).toContain('\nLight, 0, Wizard, , , worn, ');
-    expect(file).toContain('\nOdd, 2, , , , worn, ');
+    // (9d6e1b1: a spell's ROLLS TO HIT, HIT MODIFIER, DC, DC MODIFIER and OWN DC after IN SHOPS, blank where unsaid.)
+    expect(file).toContain('\nHex, 1, "Wizard; Warlock", , , , , , , , worn, ');
+    expect(file).toContain('\nLight, 0, Wizard, , , , , , , , worn, ');
+    expect(file).toContain('\nOdd, 2, , , , , , , , , worn, ');
     const read = readItemsFile(ARCANE, file);
     expect(read).toMatchObject({ skipped: [] });
     // Read back in the game's order: Hex's two classes as Wizard first.
@@ -243,7 +244,7 @@ describe('one type alone, and a type of spells told (9d3b2; approved mockup magi
 
   it('the list of one type: its section and its items\' features only, notes for its columns; back unchanged', () => {
     const file = itemsListFile(SPELLED, 'spells');
-    expect(file).toContain('\n[spells]\nname, level, cost, classes, price, in shops, needs, install cost, words\nSpark, 0, 0, Wizard, , , worn, , \n');
+    expect(file).toContain('\n[spells]\nname, level, cost, classes, price, in shops, rolls to hit, hit modifier, dc, dc modifier, own dc, needs, install cost, words\nSpark, 0, 0, Wizard, , , , , , , , worn, , \n');
     expect(file).not.toContain('[weapons]');
     expect(file).not.toContain('[gear]');
     expect(file).toContain('Spark, Crackle, Bright., , ');
@@ -371,5 +372,44 @@ describe('ITEMS NEEDED in ITEMS files (9d6d1)', () => {
     const read = readItemsFile(NEEDING, file);
     expect(read).toMatchObject({ changes: 0, skipped: [] });
     expect(read.items).toEqual(NEEDING.items);
+  });
+});
+
+describe('a spell\'s hit and DC in ITEMS files (9d6e1b1)', () => {
+  const HITTING = { format: 1, name: 'Hitfall', stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'wits', label: 'Wits' }] }], items: {
+    types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'level', label: 'LEVEL', kind: 'number' }] }],
+    list: [
+      { id: 'dart', label: 'Frost Dart', type: 'spells', values: { hit: '1d20 + @wits + 8', level: 1 }, spell_hit: { from: 'own' }, spell_dc: { from: 'own', formula: '8 + @wits' } },
+      { id: 'fan', label: 'Ember Fan', type: 'spells', values: { level: 1 }, spell_hit: { from: 'class', mod: 2 }, spell_dc: { from: 'class', mod: -1 } },
+      { id: 'spark', label: 'Spark', type: 'spells', values: { level: 0 }, spell_hit: { from: 'none' } },
+      { id: 'glow', label: 'Glow', type: 'spells', values: { level: 0 } },
+    ],
+  } } as unknown as Definition;
+
+  it('the example says how they are written, and reads back with nothing skipped', () => {
+    const file = exampleItemsFile(HITTING);
+    expect(file).toContain('# rolls to hit is class (the caster\'s class\'s SPELL HIT), own (its own HIT) or no;');
+    expect(file).toMatch(/name, hit, level, price, in shops, rolls to hit, hit modifier, dc, dc modifier, own dc, needs, words/);
+    expect(file).toMatch(/Sample Spell, [^\n]*, class, \+2, class, , , worn,/);
+    expect(file).toMatch(/Sample Spell 2, [^\n]*, no, , , , , carried,/);
+    expect(readItemsFile(HITTING, file).skipped).toEqual([]);
+  });
+
+  it('DOWNLOAD THIS LIST: each spell\'s as it is, unsaid as blanks, back unchanged', () => {
+    const file = itemsListFile(HITTING);
+    expect(file).toContain('Frost Dart, 1d20 + @wits + 8, 1, , , own, , own, , 8 + @wits, worn,');
+    expect(file).toContain('Ember Fan, , 1, , , class, +2, class, -1, , worn,');
+    expect(file).toContain('Spark, , 0, , , no, , , , , worn,');
+    expect(file).toContain('Glow, , 0, , , , , , , , worn,');
+    const read = readItemsFile(HITTING, file);
+    expect(read).toMatchObject({ changes: 0, skipped: [] });
+    expect(read.items).toEqual(HITTING.items);
+  });
+
+  it('a type that isn\'t spells has no such columns', () => {
+    expect(itemsListFile(HITTING).split('\n').filter((l) => l.startsWith('name,')).every((l) => l.includes('rolls to hit'))).toBe(true);
+    const plain = { ...HITTING, items: { types: [{ id: 'gear', label: 'GEAR', one: 'Gear', columns: [] }], list: [{ id: 'rope', label: 'Rope', type: 'gear' }] } } as unknown as Definition;
+    expect(itemsListFile(plain)).not.toContain('rolls to hit');
+    expect(exampleItemsFile(plain)).not.toContain('rolls to hit');
   });
 });
