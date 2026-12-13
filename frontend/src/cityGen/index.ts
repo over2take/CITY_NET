@@ -1,3 +1,4 @@
+import { residentialPool } from './residential';
 import { corporatePool } from './corporatePool';
 import { alignFrontages } from './frontage';
 import { BOULEVARD_WIDTH, metropolisWithSites } from './metropolis';
@@ -164,6 +165,7 @@ export function generateCity(
     return plaza;
   });
 
+  const selectHome = mixedCity ? residentialPool(excludeRoads ? [] : roadsToCheck) : undefined;
   const selectTower = mixedCity ? corporatePool() : undefined;
   blocks.forEach((original, index) => {
     if (reserved.has(index)) return;
@@ -256,7 +258,8 @@ export function generateCity(
       block.x, block.z, bw, bd, zoneTypeVal,
       isBlocked, grid.key, grid.cells, buildings, context.locations, plotId,
       undefined, undefined, rng,
-      district && selectTower ? selectTower({ value: district.value, campus: !!tower }) : undefined
+      district && selectTower ? selectTower({ value: district.value, campus: !!tower }) : undefined,
+      district && selectHome ? selectHome(district.value) : undefined
     );
     // Zone already steps down with distance, but only in bands — the skyline came out
     // as flat plateaus with hard seams. Scaling within the zone softens those into a

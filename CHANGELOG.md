@@ -142,6 +142,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+MIXED METROPOLIS adds six residential designs alongside the ten original apartment styles. New homes face nearby streets, with row houses, terraces, balcony towers, garden courts, split blocks and lofts selected to fit the site.
 MIXED METROPOLIS combines the 11 original corporate styles and 12 new designs on ordinary sites and campuses. The generator considers lot proportions, land value and nearby buildings when choosing a design. Saved maps and manual style choices stay unchanged.
 Reserved corporate sites in newly generated MIXED METROPOLIS maps now feature linked towers, stepped high-rises and broad crowns above shared podiums. Existing maps keep their buildings.
 METROPOLIS with MIXED zoning can now reserve up to four whole blocks for corporate buildings with open plazas facing the street. Sites without enough clear space keep their ordinary lots. Regeneration can change buildings, parks and ponds. Existing maps are unchanged.
