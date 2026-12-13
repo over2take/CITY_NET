@@ -1,3 +1,4 @@
+import type { HomeSelector } from '../cityGen/residential';
 import { fitTower, type TowerSelector } from '../cityGen/corporatePool';
 import React, { useRef, useMemo, useEffect, useContext } from 'react';
 import * as THREE from 'three';
@@ -296,7 +297,8 @@ export const generateThemedBuildingsForPlot = (
    * just the street layout.
    */
   rng?: () => number,
-  selectTower?: TowerSelector
+  selectTower?: TowerSelector,
+  selectHome?: HomeSelector
 ) => {
   const rand = rng ?? Math.random;
   const startIndex = rawBuildings.length;
@@ -1153,7 +1155,20 @@ export const generateThemedBuildingsForPlot = (
   // 4. URBAN (APARTMENT COMPLEXES)
   if (zoneTypeVal > 0.3 && zoneTypeVal < 0.8) {
     const h = overrideH !== undefined ? overrideH : (10 + rand() * 20) * (0.8 + rand() * 0.4);
-    const urbanStyle = styleOverride !== undefined ? styleOverride % URBAN_STYLE_COUNT : Math.floor(rand() * URBAN_STYLE_COUNT);
+    const site = { x: bx, z: bz, w: bw, d: bd };
+    const roll = styleOverride === undefined ? rand() : 0;
+    const urbanStyle = styleOverride !== undefined ? styleOverride % URBAN_STYLE_COUNT
+      : selectHome?.(site, h, roll, URBAN_STYLE_COUNT) ?? Math.floor(roll * URBAN_STYLE_COUNT);
+    if (typeof urbanStyle !== 'number') {
+      const parts = urbanStyle;
+      rawBuildings.push(...parts);
+      for (const part of parts) {
+        if (part.y !== 0) continue;
+        const key = getGridKey(part.x, part.z);
+        (spatialGrid[key] ??= []).push(part);
+      }
+      return;
+    }
 
     if (urbanStyle === 0) {
       // Style 0: Courtyard Apartment (Hollow O-block)

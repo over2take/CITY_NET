@@ -1,12 +1,13 @@
 import { corporateTower, type TowerDesign } from './corporate';
 import { headquarters, headquartersStyles } from './headquarters';
+import { stylePool, type StyleSelector } from './stylePool';
 import { seededRng } from './rng';
 import type { Block } from './types';
 
 const styles = ['linked', 'stepped', 'podium', ...headquartersStyles] as const;
 type Style = number | typeof styles[number];
 type Site = { value: number; campus: boolean };
-export type TowerSelector = (site: Block, roll: number, originalCount: number) => Style;
+export type TowerSelector = StyleSelector<typeof styles[number]>;
 
 function designFor(style: Exclude<Style, number>): TowerDesign {
   return style === 'linked' || style === 'stepped' || style === 'podium'
@@ -52,18 +53,5 @@ export function fitTower(style: Exclude<Style, number>, site: Block, height: num
 /** A fresh history per city. Reuse the existing corporate style roll so
  * changing the catalog cannot advance the random stream for other plots. */
 export function corporatePool() {
-  const recent: { site: Block; style: Style; campus: boolean }[] = [];
-  return (context: Site): TowerSelector => (site, roll, originalCount) => {
-    const pool: Style[] = [...Array.from({ length: originalCount }, (_, i) => i), ...styles];
-    const nearby = new Set(recent.filter(p =>
-      (context.campus && p.campus) || Math.hypot(p.site.x - site.x, p.site.z - site.z) < 55
-    ).map(p => p.style));
-    const weights = pool.map(style => weight(style, site, context));
-    const available = weights.map((w, i) => nearby.has(pool[i]) ? 0 : w);
-    const choices = available.some(w => w > 0) ? available : weights;
-    let target = roll * choices.reduce((a, b) => a + b, 0);
-    const style = pool[choices.findIndex(w => (target -= w) < 0)];
-    recent.push({ site, style, campus: context.campus });
-    return style;
-  };
+  return stylePool(styles, weight, 55, context => context.campus);
 }
