@@ -735,6 +735,19 @@ describe('AdminPanel layout selector', () => {
     expect([...select.options].map(o => o.value)).toEqual(['BSP', 'GRID', 'SUPERBLOCK', 'RING', 'VORONOI', 'PERIMETER', 'METROPOLIS']);
   });
 
+  it('groups the original street plans under Legacy and the new generator under 2.0', async () => {
+    const props = genProps();
+    render(<AdminPanel {...props} />);
+    const select = screen.getByLabelText('LAYOUT') as HTMLSelectElement;
+    const groups = [...select.querySelectorAll('optgroup')];
+    expect(groups.map(g => g.label)).toEqual(['Legacy', '2.0']);
+    expect([...groups[0].querySelectorAll('option')].map(o => o.value))
+      .toEqual(['BSP', 'GRID', 'SUPERBLOCK', 'RING', 'VORONOI', 'PERIMETER']);
+    expect([...groups[1].querySelectorAll('option')].map(o => o.value)).toEqual(['METROPOLIS']);
+    await userEvent.selectOptions(select, 'METROPOLIS');
+    expect(props.setCityLayout).toHaveBeenCalledWith('METROPOLIS');
+  });
+
   it('defaults to the organic layout, so generation is unchanged out of the box', () => {
     render(<AdminPanel {...genProps()} />);
     expect((screen.getByLabelText('LAYOUT') as HTMLSelectElement).value).toBe('BSP');
@@ -817,6 +830,22 @@ describe('AdminPanel stays on the generator after generating', () => {
     expect(screen.getByText('PARKING ON · STREET 65% + ALLEYS')).toBeInTheDocument();
     expect(screen.getByText('CORPORATE COURTS · GARDEN')).toBeInTheDocument();
     expect(screen.getByText(/CAMPUS INFILL · UP TO 1/)).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the result in the theme container when switching themes with the dialog open', async () => {
+    const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '42' });
+    const view = (theme: string) => <div className={`crt-container theme-${theme}`}><AdminPanel {...props} /></div>;
+    const { rerender } = render(view('vaporwave'));
+    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    const result = await screen.findByText(/CITY GENERATED:.*PARKING OFF/);
+    expect(result.closest('.theme-vaporwave')).toBeTruthy();
+    for (const theme of ['classic', 'cyberpunk', 'crimson', 'ocean', 'solar', 'monochrome']) {
+      rerender(view(theme));
+      expect(result.closest('.crt-container')).toHaveClass('theme-' + theme);
+    }
+    await userEvent.click(screen.getByText('ACKNOWLEDGE'));
+    expect(result).not.toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 

@@ -917,6 +917,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+The City Generator groups the six original layouts under Legacy and METROPOLIS under 2.0. The result dialog follows the active theme, and the generator labels and Regenerate button use the selected palette.
 The city generator now shows layout and zoning first, groups METROPOLIS settings together, and keeps parking, court and infill choices when the dashboard is hidden. Check the parking status before generation and the street and alley counts afterwards.
 In METROPOLIS with MIXED zoning, newly generated buildings along the diagonal boulevard turn to face the road where space allows. Parks and reserved corporate plazas keep their orientation. Existing maps stay as saved.
 New METROPOLIS cities with MIXED zoning group industry near a freight hub and favor tall offices near the center, main roads and waterfront. Regenerating a mixed city with the same seed can change its buildings, parks and ponds. Existing maps stay as saved.

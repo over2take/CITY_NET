@@ -1609,3 +1609,35 @@ button.choice-off:disabled {
 .city-flow .zone-options button:nth-child(n+4) { grid-column: span 3; }
 .city-flow .upload-btn { letter-spacing: .05em; font-size: .72rem; }
 .admin-panel:has(.city-flow) { max-width: calc(100vw - 72px); right: 12px !important; }
+
+/* Keep the generator and its portalled result in the active palette. */
+.city-flow optgroup, .city-flow option {
+  background: var(--black);
+  color: var(--green);
+}
+.city-flow .city-replace {
+  background: var(--black);
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  text-shadow: none;
+}
+.city-flow .city-replace:hover {
+  background: var(--danger);
+  color: var(--black);
+  filter: none;
+}
+.city-flow h4, .city-flow summary, .city-flow .city-status {
+  color: color-mix(in srgb, var(--cyan) 70%, var(--green));
+}
+.admin-notice {
+  --notice-color: var(--danger);
+  color: var(--green);
+  background: var(--black);
+  border-color: var(--notice-color);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--notice-color) 50%, transparent);
+}
+.admin-notice.city-complete { --notice-color: var(--green); }
+.admin-notice .alert-text {
+  color: var(--notice-color);
+  text-shadow: none;
+}
