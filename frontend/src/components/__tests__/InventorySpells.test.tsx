@@ -181,8 +181,9 @@ describe('GEAR shows what can be cast; the rest is the book\'s (2026-12-09: "so 
     expect(band.getByTestId('gear-item-bolt')).toBeTruthy();
     expect(band.queryByTestId('gear-item-ward')).toBeNull();
     expect(band.getByRole('note', { name: 'In the book' }).textContent).toBe('1 MORE IN THE BOOK');
-    // The book's button heads the band (2026-12-09), and opens it.
-    fireEvent.click(band.getByRole('button', { name: 'SPELLBOOK ▸' }));
+    // The book's button heads the CASTING band, kept in view (9d6d3d; it headed SPELLS from 2026-12-09), and opens it.
+    expect(band.queryByRole('button', { name: 'SPELLBOOK ▸' })).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Casting' })).getByRole('button', { name: 'SPELLBOOK ▸' }));
     expect(screen.getByText(/^SPELLBOOK\.EXE/)).toBeTruthy();
     expect(band.getByRole('button', { name: /SPELLS · 2$/ })).toBeTruthy();
   });
@@ -364,7 +365,27 @@ describe('a spell\'s MATERIALS and USE on GEAR (9d6d3b; approved mockup material
 
   it('SPELLBOOK.EXE says them too', () => {
     draw(2);
-    fireEvent.click(within(screen.getByRole('region', { name: 'SPELLS band' })).getByRole('button', { name: 'SPELLBOOK ▸' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Casting' })).getByRole('button', { name: 'SPELLBOOK ▸' }));
     expect(screen.getByTestId('book-spell-spark').textContent).toContain('MATERIALS Sulfur Pinch ×1 ✓ (HAS 2) · USED');
+  });
+});
+
+describe('the CASTING band kept in view, SPELLBOOK ▸ in its head (9d6d3d; approved mockup material-components, answer 10A)', () => {
+  it('it stays at the top as the gear scrolls under it, in the theme\'s own background', () => {
+    show();
+    const band = screen.getByRole('group', { name: 'Casting' });
+    expect(band.style.position).toBe('sticky');
+    expect(band.style.top).toBe('0px');
+    // Solid, the panel's color over the theme's black: nothing under it shows through.
+    expect(band.style.background).toBe('linear-gradient(var(--panel-bg), var(--panel-bg)), var(--black)');
+  });
+
+  it('no casting pool: no band, and the book\'s button stays on the SPELLS band', () => {
+    const BOOKED: ItemsShown = { ...ITEMS, types: ITEMS.types!.map((t) => ({ ...t, cast: 'pools' as const })) };
+    render(<InventorySection section={SECTION} data={{ inventory: JSON.stringify([line('Spark'), line('Arc Bolt'), line('Glass Ward')]), _worked: { ...WORKED, pools: [] } } as never}
+      readOnly={false} onFieldChange={() => {}} itemsShown={BOOKED} onItem={vi.fn()} onCast={vi.fn()} />);
+    expect(screen.queryByRole('group', { name: 'Casting' })).toBeNull();
+    fireEvent.click(within(screen.getByRole('region', { name: 'SPELLS band' })).getByRole('button', { name: 'SPELLBOOK ▸' }));
+    expect(screen.getByText(/^SPELLBOOK\.EXE/)).toBeTruthy();
   });
 });

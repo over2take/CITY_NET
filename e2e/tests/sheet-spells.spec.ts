@@ -59,6 +59,19 @@ test('spells on GEAR: the CASTING band, PREPARE, CAST paid from a pool then its 
   // The Wand's pool over the gear.
   const pool = mine.getByRole('group', { name: 'Casting' }).getByRole('group', { name: 'SPELL SLOTS pool' });
   await expect(pool.getByRole('group', { name: 'SPELL SLOTS 1ST: 2 of 2 left' })).toBeVisible({ timeout: 15_000 });
+  // Kept in view (9d6d3d): the GEAR tab scrolled to its end, the band still at its top, SPELLBOOK ▸ in its head.
+  const band = mine.getByRole('group', { name: 'Casting' });
+  await expect(band.getByRole('button', { name: 'SPELLBOOK ▸' })).toBeVisible();
+  const kept = await band.evaluate((el) => {
+    let box = el.parentElement;
+    while (box && !(box.scrollHeight > box.clientHeight && /(auto|scroll)/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (!box) return { scrolls: false, gap: NaN };
+    box.scrollTop = box.scrollHeight;
+    return { scrolls: box.scrollTop > 0, gap: Math.abs(el.getBoundingClientRect().top - box.getBoundingClientRect().top) };
+  });
+  expect(kept.scrolls).toBe(true);
+  expect(kept.gap).toBeLessThanOrEqual(2);
+  await band.evaluate((el) => { let box = el.parentElement; while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement; if (box) box.scrollTop = 0; });
 
   // PREPARE in the book: Arc Bolt then on GEAR, never WORN, with CAST; the one slot full.
   const bolt = mine.getByTestId('gear-item-bolt');

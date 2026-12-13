@@ -905,6 +905,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **Spell slots and SPELLBOOK stay in view (9d6d3d):** on GEAR, the CASTING band (your spell slots) now stays at the top as the gear scrolls under it, and the SPELLBOOK ▸ button sits in its head, so neither is a scroll away. A character with spells but no slots keeps the button on the SPELLS band.
 - **A spell's SAVE moved to its DAMAGE line:** "= 11 FIRE DMG → 5 FIRE DMG on a save", what a made save leaves worked out where the SAVE says HALF (each damage type halved, rounded down), then the SAVE's words on a line of their own under it: "SAVE: MIGHT · DC 8 + PROF + WITS". The cast's own line no longer repeats it.
 - The CASTING band's spell slots are bigger, and pressable: click one to spend it, or click a spent one to put it back if it was used by mistake. A pool of points has − and + beside its count.
 - GEAR's SPELLS band shows only the spells that can be cast now (cantrips, prepared, always ready), with how many more wait in the book and the SPELLBOOK ▸ button at its head (it was over the gear); the rest are prepared in SPELLBOOK.EXE. FIND still finds every spell.
