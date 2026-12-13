@@ -338,14 +338,20 @@ export function generateCity(
   const placed = clampBuildingsUnderDecks(buildings, overpasses);
   // Alley sites already exclude decks. Append only after deck grouping so
   // the optional details cannot change the order or height of any building.
-  if (options.alleyParking && groups.length) {
-    if (alleys.length) for (const detail of alleyParking(alleys, placed)) placed.push(detail);
+  let parkingAreas: GenerateCityResult['parkingAreas'];
+  if (options.alleyParking && mixedCity && !excludeRoads) {
+    const strips = alleys.length ? alleyParking(alleys, placed) : [];
+    for (const detail of strips) placed.push(detail);
     const parks = new Set(placed.filter(p => p.name === 'PARK').map(p => p.temp_block_id));
     const lots = surfaceParking({
       sites: groups.map(g => g.site), streets, decks, existing: context.locations, buildings: placed,
       reserved: [...plazas, ...alleys, ...blocks.filter((_, i) => parks.has('gen_' + i))],
       water: [...water, ...pondPolys], boundary, density: options.surfaceParkingDensity ?? 80,
     });
+    parkingAreas = {
+      street: lots.filter(p => !p.parent_name).length,
+      alley: new Set(strips.map(p => p.temp_block_id)).size,
+    };
     for (const detail of lots) placed.push(detail);
   }
   const level = options.courtDetail ?? 0;
@@ -380,6 +386,7 @@ export function generateCity(
   }
   return {
     blocks,
+    ...(parkingAreas ? { parkingAreas } : {}),
     ...(alleys.length ? { alleys } : {}),
     ...(plazas.length ? { plazas } : {}),
     roads: roadsWithRoundabouts,

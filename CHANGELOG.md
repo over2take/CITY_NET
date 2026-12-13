@@ -917,6 +917,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+The city generator now shows layout and zoning first, groups METROPOLIS settings together, and keeps parking, court and infill choices when the dashboard is hidden. Check the parking status before generation and the street and alley counts afterwards.
 In METROPOLIS with MIXED zoning, newly generated buildings along the diagonal boulevard turn to face the road where space allows. Parks and reserved corporate plazas keep their orientation. Existing maps stay as saved.
 New METROPOLIS cities with MIXED zoning group industry near a freight hub and favor tall offices near the center, main roads and waterfront. Regenerating a mixed city with the same seed can change its buildings, parks and ponds. Existing maps stay as saved.
 - **Spell slots and SPELLBOOK stay in view (9d6d3d):** on GEAR, the CASTING band (your spell slots) now stays at the top as the gear scrolls under it, and the SPELLBOOK ▸ button sits in its head, so neither is a scroll away. A character with spells but no slots keeps the button on the SPELLS band.

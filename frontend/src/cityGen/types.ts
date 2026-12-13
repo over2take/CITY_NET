@@ -138,7 +138,11 @@ export interface ServiceAlley extends Block {
   lots: (Block & { plotId: string })[];
 }
 
+export type CityDetails = Pick<GenerateCityOptions, 'alleyParking' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
+
 export interface GenerateCityResult {
+  /** Optional count of distinct parking areas, independent of stripe and car counts. */
+  parkingAreas?: { street: number; alley: number };
   /** Unbuilt service lanes. Planning geometry only, never saved as roads. */
   alleys?: ServiceAlley[];
   /** Open corporate courts. Planning geometry only, never saved as obstacles. */

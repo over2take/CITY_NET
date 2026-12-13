@@ -784,6 +784,42 @@ describe('AdminPanel stays on the generator after generating', () => {
     ));
   });
 
+  it('shows layout before dependent options and explains missing detail controls', async () => {
+    const props = genProps({ cityLayout: 'METROPOLIS' });
+    const { rerender } = render(<AdminPanel {...props} />);
+    const layout = screen.getByLabelText('LAYOUT');
+    expect(layout.compareDocumentPosition(screen.getByText('PARKING: OFF')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('METROPOLIS · MIXED · ROADS ON')).toBeInTheDocument();
+    expect(screen.getByText('PARKING OFF')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'URBAN' }));
+    expect(props.setCitySectionType).toHaveBeenCalledWith('URBAN');
+    rerender(<AdminPanel {...props} genExcludeRoads />);
+    expect(screen.getByText(/Turn off EXCLUDE_ROADS/)).toBeInTheDocument();
+    expect(screen.queryByText('PARKING: OFF')).toBeNull();
+    rerender(<AdminPanel {...props} citySectionType="CORPO" />);
+    expect(screen.getByText(/require MIXED zoning/)).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps parking and campus settings when the dashboard is hidden and reopened', async () => {
+    const props = genProps({ cityLayout: 'METROPOLIS' });
+    function Dashboard({ visible }: { visible: boolean }) {
+      const cityDetailState = React.useState({});
+      return visible ? <AdminPanel {...props} cityDetailState={cityDetailState} /> : null;
+    }
+    const { rerender } = render(<Dashboard visible />);
+    await userEvent.click(screen.getByText('PARKING: OFF'));
+    fireEvent.change(screen.getByRole('slider', { name: /STREET LOT/ }), { target: { value: '65' } });
+    fireEvent.change(screen.getByRole('slider', { name: /CORPORATE COURTS/ }), { target: { value: '2' } });
+    fireEvent.change(screen.getByRole('slider', { name: /CAMPUS INFILL/ }), { target: { value: '1' } });
+    rerender(<Dashboard visible={false} />);
+    rerender(<Dashboard visible />);
+    expect(screen.getByText('PARKING ON · STREET 65% + ALLEYS')).toBeInTheDocument();
+    expect(screen.getByText('CORPORATE COURTS · GARDEN')).toBeInTheDocument();
+    expect(screen.getByText(/CAMPUS INFILL · UP TO 1/)).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
   it('offers adjustable courts and parking for mixed METROPOLIS and saves markings with their parents', async () => {
     const props = genProps({ citySeed: '43', roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     const { rerender } = render(<AdminPanel {...props} />);
@@ -812,6 +848,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     try {
       await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
       await waitFor(() => expect(saved).toHaveLength(2));
+      expect(await screen.findByText(/PARKING AREAS · [1-9]\d* STREET \+ [1-9]\d* ALLEY/)).toBeInTheDocument();
       const annexes = saved[1].filter(p => p.temp_block_id?.startsWith('gen_annex_'));
       expect(annexes.length).toBeGreaterThan(0);
       for (const p of annexes) expect(saved[0][p.parent_id! - 1].temp_block_id).toBe(p.temp_block_id);
