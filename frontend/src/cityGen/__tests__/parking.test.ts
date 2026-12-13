@@ -113,3 +113,23 @@ it('adds street lots without alleys and keeps existing lots identical as density
   expect(full.buildings.filter(p => ids.has(p.temp_block_id))).toEqual(mid.buildings.slice(base.buildings.length));
   expect({ ...full, buildings: full.buildings.slice(0, base.buildings.length) }).toEqual(base);
 });
+
+it('centers a larger lot on an open superblock and favors nearby buildings over empty corners', () => {
+  const site = { x: 0, z: 0, w: 100, d: 100 };
+  const street = { x1: -55, x2: 55, z1: -55, z2: -55, width: 5 };
+  const input = { sites: [site], streets: [street], buildings: [], decks: [], existing: [], reserved: [], water: [], density: 100 };
+  const lot = surfaceParking(input);
+  const stripes = lot.filter(p => p.width === .1);
+  expect(stripes.map(p => p.x)).toEqual([-13.5, -1.5, 1.5, 13.5]);
+  expect(stripes.every(p => p.depth === 23)).toBe(true);
+  const parents = lot.filter(p => !p.parent_name);
+  expect(parents).toHaveLength(1);
+  for (const p of lot) {
+    expect(Math.hypot(p.x - parents[0].x, p.z - parents[0].z)).toBeLessThan(20);
+    expect(Math.abs(Math.abs(p.x) - 7.5) - p.width / 2).toBeGreaterThanOrEqual(2.999);
+  }
+  const short = surfaceParking({ ...input, streets: [{ ...street, x1: -14, x2: 14 }] });
+  expect(short.filter(p => p.width === .1)).toHaveLength(2);
+  const shifted = surfaceParking({ ...input, buildings: [{ ...root, x: 39, z: -22 }] });
+  expect(Math.min(...shifted.map(p => p.x))).toBeGreaterThan(-4);
+});
