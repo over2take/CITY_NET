@@ -12,7 +12,13 @@
 //     at: 'min(5, ceil(@warlock_level / 2))',      // 'one': the level every slot is cast at
 //     refill: { rests: ['long_rest'], how: 'all', by: '1d4' }, // which rests; ALL, HALF (at least 1) or BY an amount (dice too)
 //     prepares: true,                              // 9d3a: THIS CLASS PREPARES, its spells waiting in the book until PREPARED
+//     hit: '1d20 + @int_mod + @prof',              // 9d6e1a: SPELL HIT, what this class's spells roll to hit (dice)
+//     dc: '8 + @int_mod + @prof',                  // 9d6e1a: SAVE DC, what this class's spells' saves are against
 //   }
+//
+// SPELL HIT and SAVE DC (9d6e1a; approved mockup docs/mockups/class-spell-hit.html, 2026-12-12, all A): a class says once
+// what its spells roll to hit and what their saves are against (answer 3A: on its casting pool), each read on the caster;
+// a spell on one class's list uses that class's, on both of a caster's, the higher. Either left out, its spells have none.
 //
 // What a character has spent is kept on their sheet under POOLS_KEY, by feature: a number, or by level for a pool BY SPELL
 // LEVEL. None kept is none spent. Pure: choices.js gathers the features and works each pool out with poolWorked.
@@ -28,17 +34,17 @@ const { boxProblem } = require('./tierRolls');
 const ANY_NAME = { known: () => true, refused: () => '' };
 const SHAPES = ['level', 'one', 'points'];
 const HOWS = ['all', 'half', 'by'];
-const LIMITS = { name: 30, levels: 10, rests: 10 };
-const POOL_KEYS = new Set(['name', 'shape', 'levels', 'count', 'at', 'refill', 'prepares']);
+const LIMITS = { name: 30, levels: 10, rests: 10, formula: 200 };
+const POOL_KEYS = new Set(['name', 'shape', 'levels', 'count', 'at', 'refill', 'prepares', 'hit', 'dc']);
 const REFILL_KEYS = new Set(['rests', 'how', 'by']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /**
  * Problems with a feature's `pool`, pushed onto `problems`. `formula(text, where)` is the definition check's own (it pushes
- * its own problems), `rests` the system's rest ids.
+ * its own problems), `rests` the system's rest ids, `names` the system's names, for SPELL HIT's dice (9d6e1a).
  */
-const checkPool = (pool, where, { formula, rests, problems }) => {
+const checkPool = (pool, where, { formula, rests, problems, names = ANY_NAME }) => {
   if (!isPlainObject(pool)) { problems.push({ where, message: 'Must say what it is called, its shape and how many' }); return; }
   for (const k of Object.keys(pool)) if (!POOL_KEYS.has(k)) problems.push({ where: `${where}, ${k}`, message: 'Not part of a casting pool' });
   if (typeof pool.name !== 'string' || !pool.name.trim()) problems.push({ where: `${where}, name`, message: 'Must have a name' });
@@ -65,6 +71,19 @@ const checkPool = (pool, where, { formula, rests, problems }) => {
   }
   // THIS CLASS PREPARES (9d3a): on, or unsaid.
   if (pool.prepares !== undefined && pool.prepares !== true) problems.push({ where: `${where}, prepares`, message: 'true, or nothing' });
+  // SPELL HIT (9d6e1a): dice, read on the caster, as a weapon's HIT; SAVE DC a number formula.
+  if (pool.hit !== undefined) {
+    if (typeof pool.hit !== 'string' || !pool.hit.trim()) problems.push({ where: `${where}, hit`, message: 'Dice to hit, like 1d20 + @int_mod + @prof, or nothing' });
+    else if (pool.hit.length > LIMITS.formula) problems.push({ where: `${where}, hit`, message: `At most ${LIMITS.formula} characters` });
+    else {
+      const problem = boxProblem(pool.hit, names);
+      if (problem) problems.push({ where: `${where}, hit`, message: problem });
+    }
+  }
+  if (pool.dc !== undefined) {
+    if (typeof pool.dc === 'string' && pool.dc.length > LIMITS.formula) problems.push({ where: `${where}, dc`, message: `At most ${LIMITS.formula} characters` });
+    else formula(pool.dc, `${where}, dc`);
+  }
   const r = pool.refill;
   if (r === undefined) return;
   if (!isPlainObject(r)) { problems.push({ where: `${where}, refill`, message: 'Which rests, and how much comes back' }); return; }
@@ -104,12 +123,16 @@ const spentWithin = (had, max) => Math.max(0, Math.min(max, Number.isInteger(had
 /**
  * One feature's pool as the sheet and CAST read it: { feature, name, shape, refill } with, BY SPELL LEVEL, `levels`
  * [{ level, max, spent }] (a level of none left out), or `max` and `spent`, and for ONE LEVEL `at`. `value(text)` works a
- * formula out on the character (null when it can't), `stored` is the sheet's POOLS_KEY.
+ * formula out on the character (null when it can't), `stored` is the sheet's POOLS_KEY. And (9d6e1a) its SPELL HIT as
+ * typed (`hit`, read on the caster where it rolls) and its SAVE DC worked out (`dc`, a whole number; null where it can't be).
  */
 const poolWorked = (feature, stored, value) => {
   const pool = feature.pool;
   const had = isPlainObject(stored) && Object.prototype.hasOwnProperty.call(stored, feature.id) ? stored[feature.id] : undefined;
-  const base = { feature: feature.id, name: pool.name.trim(), shape: pool.shape, refill: refillOf(pool) };
+  const dc = typeof pool.dc === 'string' && pool.dc.trim() ? value(pool.dc) : undefined;
+  const base = { feature: feature.id, name: pool.name.trim(), shape: pool.shape, refill: refillOf(pool),
+    ...(typeof pool.hit === 'string' && pool.hit.trim() ? { hit: pool.hit.trim() } : {}),
+    ...(dc !== undefined ? { dc: Number.isFinite(dc) ? Math.floor(dc) : null } : {}) };
   if (pool.shape === 'level') {
     const spent = isPlainObject(had) ? had : {};
     const levels = Object.entries(pool.levels)
