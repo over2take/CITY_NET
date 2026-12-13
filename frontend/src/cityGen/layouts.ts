@@ -3,6 +3,7 @@ import type { OverpassSpec } from './bridges';
 import { normalizeBounds, splitCity } from './bsp';
 import { clipSegmentToLand, clipSegmentToBoundary, pointInPolygon, type Polygon, type WaterPolygon } from './water';
 import { seedPoints, voronoiCells, cellEdges, inscribedRect, VORONOI_SPACING } from './voronoi';
+import { metropolisLayout } from './metropolis';
 import { perimeterLots } from './lots';
 
 /**
@@ -20,7 +21,7 @@ export type LayoutFn = (
   boundary?: Polygon
 ) => { blocks: Block[]; roads: RoadSegment[]; overpasses?: OverpassSpec[] };
 
-export type LayoutType = 'BSP' | 'GRID' | 'SUPERBLOCK' | 'RING' | 'VORONOI' | 'PERIMETER';
+export type LayoutType = 'BSP' | 'GRID' | 'SUPERBLOCK' | 'RING' | 'VORONOI' | 'PERIMETER' | 'METROPOLIS';
 
 /** Target block size for the regular grid, before jitter. */
 const GRID_CELL = 55;
@@ -440,6 +441,7 @@ export const LAYOUTS: Record<LayoutType, LayoutFn> = {
   RING: ringLayout,
   VORONOI: voronoiLayout,
   PERIMETER: perimeterLayout,
+  METROPOLIS: metropolisLayout,
 };
 
 export * from './voronoi';
