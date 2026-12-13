@@ -907,6 +907,7 @@ The city generator offers METROPOLIS under LAYOUT. A diagonal boulevard meets a 
 
 ### Changed
 
+In METROPOLIS with MIXED zoning, newly generated buildings along the diagonal boulevard turn to face the road where space allows. Parks and reserved corporate plazas keep their orientation. Existing maps stay as saved.
 New METROPOLIS cities with MIXED zoning group industry near a freight hub and favor tall offices near the center, main roads and waterfront. Regenerating a mixed city with the same seed can change its buildings, parks and ponds. Existing maps stay as saved.
 - **Spell slots and SPELLBOOK stay in view (9d6d3d):** on GEAR, the CASTING band (your spell slots) now stays at the top as the gear scrolls under it, and the SPELLBOOK ▸ button sits in its head, so neither is a scroll away. A character with spells but no slots keeps the button on the SPELLS band.
 - **A spell's SAVE moved to its DAMAGE line:** "= 11 FIRE DMG → 5 FIRE DMG on a save", what a made save leaves worked out where the SAVE says HALF (each damage type halved, rounded down), then the SAVE's words on a line of their own under it: "SAVE: MIGHT · DC 8 + PROF + WITS". The cast's own line no longer repeats it.

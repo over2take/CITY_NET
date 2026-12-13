@@ -1,4 +1,5 @@
-import { metropolisWithSites } from './metropolis';
+import { alignFrontages } from './frontage';
+import { BOULEVARD_WIDTH, metropolisWithSites } from './metropolis';
 import { planCampuses, type SiteGroup } from './plazas';
 import { planDistricts } from './districts';
 import { planStreets } from './streetPlan';
@@ -301,6 +302,11 @@ export function generateCity(
       buildings[k].temp_block_id = plotId;
       if (!buildings[k].name) buildings[k].name = monument ? 'LANDMARK' : 'PARK';
     }
+  });
+
+  if (groups.length) alignFrontages({
+    groups, blocks, buildings, towers, streets: roadsWithRoundabouts.filter(r => r.width === BOULEVARD_WIDTH),
+    roads: roadsToCheck, decks, plazas, existing: context.locations, water: [...water, ...pondPolys], boundary,
   });
 
   // Placement ignores overpasses so the ground beneath stays buildable; nothing there
