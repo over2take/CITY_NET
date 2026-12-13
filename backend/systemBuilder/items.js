@@ -45,7 +45,7 @@
 //
 // Pure: checks, reads and the changes asked for.
 
-const { checkTypes, checkItemType, isPrice, itemPrice, MOST_PRICE, typeNamed, CASTS } = require('./itemTypes');
+const { checkTypes, checkItemType, isPrice, itemPrice, MOST_PRICE, typeNamed, CASTS, typesOf, valueProblem } = require('./itemTypes');
 const { inReach, costOf } = require('./castingPools');
 /** Where a sheet keeps its picks (choices.js PICKS_KEY; not loaded here, as choices.js loads this). */
 const PICKS_KEY = '_choices';
@@ -67,6 +67,12 @@ const NEEDS = ['carried', 'worn'];
 const WORN_KEY = '_worn';
 /** Where a sheet keeps the GM's own count of a slot for this character (7e3). */
 const SLOTS_KEY = '_slots';
+/**
+ * Where a sheet keeps, by item, a USE ticked on its CAST line (9d6d3a; approved mockup docs/mockups/material-components.html,
+ * answers 6A and 7A): a cast then takes what it USES off the gear. Only the server writes it (a player's own save never
+ * writes a key starting with _), through itemAction's useMaterials.
+ */
+const MATERIALS_KEY = '_use_materials';
 
 /** The system's slots, those well formed enough to read. */
 const slotsOf = (definition) => list(isPlainObject(definition && definition.items) ? definition.items.slots : undefined)
@@ -345,6 +351,16 @@ const withState = (data, id, state) => {
   return Object.keys(all).length ? { ...rest, [WORN_KEY]: all } : rest;
 };
 
+/** Whether an item's ITEMS NEEDED (9d6d) has one a use takes (USED): its CAST line then offers USE. */
+const usesMaterials = (definition, item) => {
+  const type = typesOf(definition).find((t) => t.id === typeNamed(definition, item.type).id);
+  const values = isPlainObject(item.values) ? item.values : {};
+  return !!type && type.columns.some((c) => c.kind === 'items' && !valueProblem(c, values[c.id], { known: () => true, refused: (n) => `@${n}` })
+    && values[c.id].some((n) => n.used === true));
+};
+/** Whether USE is ticked for an item on this sheet (9d6d3a). */
+const usingMaterials = (data, itemId) => isPlainObject(data) && isPlainObject(data[MATERIALS_KEY]) && data[MATERIALS_KEY][itemId] === true;
+
 /**
  * Wearing and attuning (7e3): { kind: 'wear' | 'takeOff' | 'attune' | 'end', item } on the player's own or the GM's, and
  * { kind: 'slots', slot, count } the GM's own number of a slot for this character (null: the system's). An item is named
@@ -364,6 +380,17 @@ const itemAction = (definition, data, action, { gm = false, readValue = () => nu
     else own[slot.id] = action.count;
     const { [SLOTS_KEY]: gone, ...rest } = sheet;
     return { ok: true, data: Object.keys(own).length ? { ...rest, [SLOTS_KEY]: own } : rest };
+  }
+  // USE on a CAST line (9d6d3a): ticked or not, kept for the next cast; for an item whose ITEMS NEEDED a use takes.
+  if (kind === 'useMaterials') {
+    const item = itemsOf(definition).find((i) => i.id === action.item);
+    if (!item) return fail('No such item');
+    if (!usesMaterials(definition, item)) return fail(`${item.label || item.id} uses nothing up`);
+    if (typeof action.on !== 'boolean') return fail('USE is on or off');
+    const all = { ...(isPlainObject(sheet[MATERIALS_KEY]) ? sheet[MATERIALS_KEY] : {}) };
+    if (action.on) all[item.id] = true; else delete all[item.id];
+    const { [MATERIALS_KEY]: gone, ...rest } = sheet;
+    return { ok: true, data: Object.keys(all).length ? { ...rest, [MATERIALS_KEY]: all } : rest };
   }
   if (!['wear', 'takeOff', 'attune', 'end', 'install', 'uninstall'].includes(kind)) return fail('Nothing to do');
   const item = itemsOf(definition).find((i) => i.id === action.item);
@@ -448,4 +475,4 @@ const itemWords = (definition, item) => {
 const itemsGivable = (definition) => itemsOf(definition).filter((i) => typeof i.label === 'string' && i.label.trim())
   .map((i) => ({ id: i.id, name: i.label.trim(), price: 0, holds: itemWords(definition, i) }));
 
-module.exports = { spellOf, alwaysReady, classesHeld, classPrepares, LIMITS, NEEDS, WAYS, WORN_KEY, SLOTS_KEY, slotsOf, installsOf, installOf, itemsOf, checkItems, carriedNames, carriedIn, gearNames, stateOf, slotCount, slotStandard, slotUsed, workingItems, workingFeatures, itemsOwned, itemsShown, installedCost, installedNames, itemAction, itemWords, itemsGivable };
+module.exports = { spellOf, alwaysReady, classesHeld, classPrepares, LIMITS, NEEDS, WAYS, WORN_KEY, SLOTS_KEY, MATERIALS_KEY, usesMaterials, usingMaterials, slotsOf, installsOf, installOf, itemsOf, checkItems, carriedNames, carriedIn, gearNames, stateOf, slotCount, slotStandard, slotUsed, workingItems, workingFeatures, itemsOwned, itemsShown, installedCost, installedNames, itemAction, itemWords, itemsGivable };
