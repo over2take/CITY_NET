@@ -23,7 +23,7 @@ const LAYOUT_OPTIONS: { value: LayoutType; label: string }[] = [
   { value: 'RING', label: 'RING — BELTWAYS AND SPOKES' },
   { value: 'VORONOI', label: 'ORGANIC_CELLS — GREW, NOT PLANNED' },
   { value: 'PERIMETER', label: 'DOWNTOWN — DENSE BLOCKS, STREET WALL' },
-  { value: 'METROPOLIS', label: 'METROPOLIS — DIAGONAL BOULEVARD, MIXED BLOCKS' },
+  { value: 'METROPOLIS', label: 'METROPOLIS — STRAIGHT OR DIAGONAL BOULEVARD, MIXED BLOCKS' },
 ];
 
 /**

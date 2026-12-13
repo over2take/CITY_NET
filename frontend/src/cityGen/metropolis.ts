@@ -17,7 +17,7 @@ function streets(start: number, end: number, spacing: number, rng: Rng) {
   return [...cuts, end];
 }
 
-/** Two street grids meet at a diagonal boulevard. The east side reserves
+/** Two street grids meet at a straight or diagonal boulevard. The east side reserves
  * longer blocks for large sites while smaller blocks use street-facing lots. */
 export const metropolisWithSites = (groups?: SiteGroup[]): LayoutFn => (bounds, excludeRoads, rng, water = [], boundary) => {
   const { minX, maxX, minZ, maxZ, width, depth, centerX } = normalizeBounds(bounds);
@@ -32,7 +32,10 @@ export const metropolisWithSites = (groups?: SiteGroup[]): LayoutFn => (bounds, 
     }
   }
 
-  const rise = Math.min(width * .22, depth * .24) * (rng() < .5 ? -1 : 1);
+  // Reuse the direction roll so diagonal cities keep their original seed sequence.
+  const roll = rng();
+  const direction = roll < .25 ? -1 : roll < .75 ? 0 : 1;
+  const rise = Math.min(width * .22, depth * .24) * direction;
   const mid = minZ + depth * (.52 + rng() * .1);
   const boulevard = (x: number) => mid + rise * ((x - centerX) / width);
   road(minX, boulevard(minX), maxX, boulevard(maxX), BOULEVARD_WIDTH);
@@ -76,7 +79,7 @@ export const metropolisWithSites = (groups?: SiteGroup[]): LayoutFn => (bounds, 
             if (!boundary || pointInPolygon(boundary, plot.x, plot.z)) blocks.push(plot);
           }
           if (blocks.length > first) groups?.push({
-            site, first, end: blocks.length, frontage: j === cuts.length - 1 ? sign : undefined,
+            site, first, end: blocks.length, frontage: rise !== 0 && j === cuts.length - 1 ? sign : undefined,
           });
         }
       }

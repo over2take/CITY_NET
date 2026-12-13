@@ -90,11 +90,11 @@ describe('civic monuments', () => {
     }
   });
 
-  it('repeats all three designs on seed 15 and leaves other layouts alone', () => {
+  it('repeats all three designs on seed 43 and leaves other layouts alone', () => {
     const run = (layout: 'METROPOLIS' | 'BSP') => generateCity(
       { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
       { layout, sectionType: 'MIXED', excludeRoads: false, roundabouts: 'normal' },
-      { locations: [], roads: [] }, seededRng(15));
+      { locations: [], roads: [] }, seededRng(43));
     const city = run('METROPOLIS');
     expect(city).toEqual(run('METROPOLIS'));
     const roots = city.buildings.filter(p => p.name === 'LANDMARK' && !p.parent_name &&
