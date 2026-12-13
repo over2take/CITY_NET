@@ -836,11 +836,12 @@ CITY_NET/
 │   │   ├── App.tsx             # Root component — state, routing, socket wiring; TERMINATE_SESSION closes every window it opens (closeAllWindows, 7e3b)
 │   │   ├── App.css / index.css # Global styles, and the seven themes. Each is a block of CSS variables on `.crt-container` — primary, ground, grid, glow, plus `--danger` and `--warning`, which are per-theme rather than shared because two themes' own text colours were the reds and ambers the code had hardcoded. The base text colour lives on the container rather than `body`: `body` is outside the element the theme class sits on, so a var() resolved there reads the defaults and every inheriting element stays green whatever theme is chosen
 │   │   ├── cityGen/            # Pure city generator — bounds + options + world state in, blocks/roads/buildings/overpasses out. No React, no network; AdminPanel persists the result
-│   │   │   ├── index.ts        # generateCity orchestrator; selects a layout, caps buildings under decks; injected rng and fillPlot make it testable
+│   │   │   ├── index.ts        # generateCity orchestrator; delegates roads to streetPlan, fills sites and caps buildings under decks; injected rng and fillPlot make it testable
 │   │   │   ├── types.ts        # Bounds, Block, RawBuilding, Obstacle, options/context/result shapes
 │   │   │   ├── bsp.ts          # Recursive split into blocks + road seams; seams clipped to land and to any drawn boundary as they are laid; optional minimum block size
 │   │   │   ├── layouts.ts      # LayoutFn registry — BSP (default), GRID (avenues every 4th line), SUPERBLOCK (large floor), RING (beltways with elevated spokes filling a disc), VORONOI (organic cells, streets on the cell boundaries), PERIMETER (elongated blocks cut into street-facing lots), METROPOLIS (diagonal boulevard and mixed blocks)
 │   │   │   ├── metropolis.ts   # Seeded arterial streets, side streets, larger sites and perimeter lots
+│   │   │   ├── streetPlan.ts   # Shared layout, shoreline, bridge and roundabout planning with optional per-stage random streams
 │   │   │   ├── lots.ts         # Cuts a block into building lots: a ring around the rim facing the street, ringing inward again while there is room and leaving the rest as back lot, with a block too thin for a rim and a middle becoming a terrace rather than one monolith. Rim depth and frontages vary per block. Each lot is flagged Block.lot so the generator takes the footprint as given instead of padding, squaring and setting it back
 │   │   │   ├── voronoi.ts      # Voronoi cells by half-plane clipping, shared-edge dedup, and the inscribed rectangle that lets an irregular cell feed a rectangle-only plot filler
 │   │   │   ├── collision.ts    # SpatialGrid (footprint spans every cell it covers), exact segment-vs-box road test, boundary rejection, and clampBuildingsUnderDecks so overpasses do not pierce towers
@@ -853,13 +854,14 @@ CITY_NET/
 │   │   │   ├── shoreline.ts    # Waterfront roads offset onto land; snaps approach ends onto them
 │   │   │   ├── bridges.ts      # Shore-stub pairing, span/grade limits, deck levelling by graph colouring, OVERPASS_DENSITY
 │   │   │   ├── roundabouts.ts  # Overlay on a finished network, so it works with every layout — junction finding (shared endpoints and true crossings), siting by width/spacing/density, and approach trimming via the water clipper
-│   │   │   ├── rng.ts          # seededRng (mulberry32), randomSeed, and seedFrom — hashes any typed seed into range instead of truncating it
+│   │   │   ├── rng.ts          # seededRng (mulberry32), stageRng for independent streams, randomSeed, and seedFrom — hashes any typed seed into range instead of truncating it
 │   │   │   ├── region.ts       # Region membership test and generated-content count, shared by the panel and REGENERATE
 │   │   │   └── __tests__/
 │   │   │       ├── cityGen.test.ts     # Split determinism, collision and buffer behaviour, zoning, landmarks, parks, end-to-end generation
 │   │   │       ├── boundary.test.ts    # Drawn bounds — inside/outside/straddling, concave notch, clip inverse of water, unchanged output without a boundary
 │   │   │       ├── layouts.test.ts     # Layout registry including METROPOLIS, per-layout contracts, grid regularity vs BSP, ring density and deck ramps, height capping under decks
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
+│   │   │       ├── streetPlan.test.ts # Shared presets, legacy draw order, optional infrastructure and stream isolation
 │   │   │       ├── perimeter.test.ts   # Lots that tile a block without overlapping, terrace gaps under two units, varied frontages and rim depths, block coverage bracketed from both sides (hollow and solid are both wrong), varied block sizes, a drawn boundary tested per lot rather than per block, and every other layout left unflagged
 │   │   │       ├── voronoi.test.ts     # Cells closer to their own seed than any other, tiling without gaps, convexity, edge dedup, inscribed rectangle, and a road network that is not axis-aligned
 │   │   │       ├── monuments.test.ts  # Scale against the island and against a landmark, nothing floating, one root per monument, and the three app-wide conventions a generator must not override — the `#00ff00` theme sentinel, `polyCount` 5, and never the token-reserved `rhombus`
