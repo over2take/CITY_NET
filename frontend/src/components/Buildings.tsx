@@ -1,3 +1,4 @@
+import type { IndustrialSelector } from '../cityGen/industrial';
 import type { UrbanSelector } from '../cityGen/streetBuilding';
 import { fitTower, type TowerSelector } from '../cityGen/corporatePool';
 import React, { useRef, useMemo, useEffect, useContext } from 'react';
@@ -298,7 +299,8 @@ export const generateThemedBuildingsForPlot = (
    */
   rng?: () => number,
   selectTower?: TowerSelector,
-  selectUrban?: UrbanSelector
+  selectUrban?: UrbanSelector,
+  selectIndustry?: IndustrialSelector
 ) => {
   const rand = rng ?? Math.random;
   const startIndex = rawBuildings.length;
@@ -451,7 +453,9 @@ export const generateThemedBuildingsForPlot = (
 
   // 2. INDUSTRIAL
   if (zoneTypeVal < 0) {
-    const industrialStyle = styleOverride !== undefined ? styleOverride % INDUSTRIAL_STYLE_COUNT : Math.floor(rand() * INDUSTRIAL_STYLE_COUNT);
+    const roll = styleOverride === undefined ? rand() : 0;
+    const industrialStyle = styleOverride !== undefined ? styleOverride % INDUSTRIAL_STYLE_COUNT
+      : Math.floor(roll * INDUSTRIAL_STYLE_COUNT);
     
     // Create the base concrete pad platform
     const root = { name: '', description: '', x: bx, y: 0, z: bz, width: bw, depth: bd, height: 1.2, color, shape: 'box', polyCount: 5, rotation: 0 };
@@ -577,6 +581,15 @@ export const generateThemedBuildingsForPlot = (
       rawBuildings.push({ name: '', x: bx + bw * 0.2, y: 1.2, z: bz - bd * 0.25, width: tankR * 2, depth: tankR * 2, height: tankH, color, shape: 'cylinder', polyCount: 5, parent_name: 'ROOT' });
       for(let i=0; i<4; i++) {
         rawBuildings.push({ name: '', x: bx + bw*0.25, y: 1.2 + Math.floor(i/2)*1.0, z: bz + bd*0.2 + (i%2)*1.0, width: 0.9, depth: 0.9, height: 0.9, color: '#ddaa22', shape: 'box', polyCount: 5, parent_name: 'ROOT' });
+      }
+    }
+    // Original styles draw different numbers of random values. Keep those
+    // draws and the indexed pad, replacing only its children when selected.
+    if (selectIndustry && styleOverride === undefined) {
+      const parts = selectIndustry({ x: bx, z: bz, w: bw, d: bd }, roll, root.height);
+      if (parts) {
+        rawBuildings.length = startIndex + 1;
+        rawBuildings.push(...parts);
       }
     }
     return;
