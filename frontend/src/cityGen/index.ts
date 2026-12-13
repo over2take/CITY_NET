@@ -1,3 +1,5 @@
+import { surfaceParking } from './surfaceParking';
+import { alleyParking } from './parking';
 import { addAlleys } from './alleys';
 import { civicPool } from './civic';
 import { industrialPool } from './industrial';
@@ -331,12 +333,25 @@ export function generateCity(
   // Placement ignores overpasses so the ground beneath stays buildable; nothing there
   // stops a tower rising through a deck, so anything under one is capped just below it.
   // Applies to water bridges too, which pierce buildings for the same reason.
+  const placed = clampBuildingsUnderDecks(buildings, overpasses);
+  // Alley sites already exclude decks. Append only after deck grouping so
+  // the optional details cannot change the order or height of any building.
+  if (options.alleyParking && groups.length) {
+    if (alleys.length) for (const detail of alleyParking(alleys, placed)) placed.push(detail);
+    const parks = new Set(placed.filter(p => p.name === 'PARK').map(p => p.temp_block_id));
+    const lots = surfaceParking({
+      sites: groups.map(g => g.site), streets, decks, existing: context.locations, buildings: placed,
+      reserved: [...plazas, ...alleys, ...blocks.filter((_, i) => parks.has('gen_' + i))],
+      water: [...water, ...pondPolys], boundary, density: options.surfaceParkingDensity ?? 80,
+    });
+    for (const detail of lots) placed.push(detail);
+  }
   return {
     blocks,
     ...(alleys.length ? { alleys } : {}),
     ...(plazas.length ? { plazas } : {}),
     roads: roadsWithRoundabouts,
-    buildings: clampBuildingsUnderDecks(buildings, overpasses),
+    buildings: placed,
     overpasses,
     waterBodies: [...generatedWater, ...pondPolys],
   };

@@ -248,6 +248,8 @@ function CityAdminPanel({
   const word = useWords(gameSystem);
   const bankOn = useParts(gameSystem)('bank');
 
+  const [parkingDensity, setParkingDensity] = useState(80);
+  const [parking, setParking] = useState(false);
   const [density, setDensity] = useState(8);
   const [overpassDensity, setOverpassDensity] = useState<OverpassDensity>('normal');
   const [allowedShapes, setAllowedShapes] = useState<string[]>(['box', 'cylinder', 'sphere']);
@@ -659,6 +661,8 @@ function CityAdminPanel({
                     layout: cityLayout ?? 'BSP',
                     water: cityWater ?? 'NONE',
                     parkPonds: !!cityParkPonds,
+                    alleyParking: parking,
+                    surfaceParkingDensity: parkingDensity,
                     roundabouts: cityRoundabouts ?? 'off',
                     boundary: drawing ? { points: tracedPoints } : undefined,
                   },
@@ -1634,6 +1638,24 @@ function CityAdminPanel({
               <option key={o.value} value={o.value}>{o.label}</option>
             ))}
           </select>
+          {cityLayout === 'METROPOLIS' && citySectionType === 'MIXED' && !genExcludeRoads && (
+            <div>
+              <button
+                className={`utility-btn ${parking ? 'active' : ''}`}
+                style={{marginTop: '8px', width: '100%'}}
+                aria-pressed={parking}
+                title="Add parking beside alleys and in open areas facing streets."
+                onClick={() => setParking(!parking)}
+              >PARKING: {parking ? 'ON' : 'OFF'}</button>
+              {parking && <label style={{display: 'block', marginTop: '8px', fontSize: '0.7rem'}}>
+                STREET LOT DENSITY · {parkingDensity}%
+                <input type="range" min="0" max="100" step="5" value={parkingDensity}
+                  style={{width: '100%', accentColor: 'var(--green)'}}
+                  onChange={e => setParkingDensity(Number(e.target.value))} />
+                0% = alleys only · 100% = check every block
+              </label>}
+            </div>
+          )}
           <button
             className={`utility-btn ${cityParkPonds ? 'active' : ''}`}
             style={{marginTop: '8px', width: '100%'}}
