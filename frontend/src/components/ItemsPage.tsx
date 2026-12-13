@@ -82,7 +82,7 @@ function DeleteButton({ what, gone, onDelete }: { what: string; gone: string; on
  * NAME, TYPE and its type's columns; then what only some need, ITS FEATURES NEED, COST and WORDS; then its features.
  * `fresh` is a new one: its name is selected, ready to type over.
  */
-function ItemPanel({ definition, edit, item, api, fresh }: Props & { item: Item; fresh: boolean }) {
+function ItemPanel({ definition, edit, item, api, fresh, nested = false }: Props & { item: Item; fresh: boolean; nested?: boolean }) {
   const id = (part: string) => `item-${item.id}-${part}`;
   const nameBox = useRef<HTMLInputElement>(null);
   useEffect(() => { if (fresh) { nameBox.current?.focus(); nameBox.current?.select(); } }, [fresh]);
@@ -92,7 +92,9 @@ function ItemPanel({ definition, edit, item, api, fresh }: Props & { item: Item;
         <FieldName beside htmlFor={id('name')} hint={HINTS['items.name']} style={small}>NAME</FieldName>
         <input ref={nameBox} id={id('name')} type="text" maxLength={LIMITS.label} value={item.label} style={{ ...input, width: 240, justifySelf: 'start' }}
           aria-invalid={!item.label.trim() ? true : undefined} onChange={(e) => edit(withItem(definition, item.id, { label: e.target.value }))} />
-        <ItemValues definition={definition} edit={edit} api={api} item={item} />
+        {/* An item it needs opens here, under it (9d6d2b), this same panel; one opened so opens nothing more. */}
+        <ItemValues definition={definition} edit={edit} api={api} item={item}
+          inline={nested ? undefined : (it, made) => <ItemPanel key={it.id} definition={definition} edit={edit} item={it} api={api} fresh={made} nested />} />
       </div>
       <div style={{ borderTop: '1px dashed var(--dark-green)' }} />
       <div style={grid}>

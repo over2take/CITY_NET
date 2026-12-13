@@ -1058,7 +1058,8 @@ describe('ITEMS NEEDED on ITEMS (9d6d2a; approved mockup material-components)', 
     // Itself is never offered.
     expect(offered()).toEqual(['Sulfur Pinch', 'Chalk', 'Silver Mirror']);
     await userEvent.type(box(), 'cha');
-    expect(offered()).toEqual(['Chalk']);
+    // And (9d6d2b) a name no item has, to make.
+    expect(offered()).toEqual(['Chalk', '+ MAKE IT: CHA']);
     fireEvent.mouseDown(within(fan().getByRole('group', { name: 'Items Ember Fan could need' })).getByRole('button', { name: 'Chalk' }));
     expect(needs(last)).toEqual([{ item: 'chalk', count: 1 }]);
     expect(box().value).toBe('');
@@ -1068,7 +1069,7 @@ describe('ITEMS NEEDED on ITEMS (9d6d2a; approved mockup material-components)', 
     await userEvent.type(box(), 'sul{Enter}');
     expect(needs(last)).toEqual([{ item: 'chalk', count: 1 }, { item: 'sulfur', count: 1 }]);
     await userEvent.type(box(), 'zzz');
-    expect(fan().getByText('No item is called that.')).toBeTruthy();
+    expect(offered()).toEqual(['+ MAKE IT: ZZZ']);
   });
 
   it('a chip\'s count, USED on and off, and × taking it off, the last leaving nothing', async () => {
@@ -1120,5 +1121,105 @@ describe('ITEMS NEEDED on ITEMS (9d6d2a; approved mockup material-components)', 
     open(start);
     await userEvent.click(spellsTab());
     expect(within(screen.getByRole('group', { name: 'SPELLS on the sheet' })).getByText('Sulfur Pinch ×1 · USED')).toBeTruthy();
+  });
+});
+
+describe('+ MAKE IT and ✎ under a spell (9d6d2b; approved mockup material-components, answer 4)', () => {
+  type Needing = { items?: { list?: { id: string; label: string; type?: string; values?: Record<string, unknown> }[] } };
+  const NEEDING = { ...WORN, items: {
+    types: [
+      { id: 'gear', label: 'GEAR', one: 'Gear', columns: [{ id: 'weight', label: 'WEIGHT', kind: 'number' }] },
+      { id: 'tools', label: 'TOOLS', one: 'Tool', columns: [] },
+      { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'materials', label: 'MATERIALS', kind: 'items' }] },
+    ],
+    list: [
+      { id: 'fan', label: 'Ember Fan', type: 'spells', values: { materials: [{ item: 'chalk', count: 2 }] } },
+      { id: 'chalk', label: 'Chalk', type: 'gear' },
+    ],
+  } } as unknown as Definition;
+  const fan = () => within(screen.getByRole('region', { name: 'Ember Fan item' }));
+  const box = () => fan().getByRole('textbox', { name: 'Ember Fan: add an item it needs' }) as HTMLInputElement;
+  const openFan = async () => {
+    const last = open(NEEDING, 'ITEMS') as unknown as () => Needing;
+    await userEvent.click(listed('Ember Fan'));
+    return last;
+  };
+  const made = (last: () => Needing) => last()?.items?.list?.find((i) => i.label === 'Phoenix Ash');
+
+  it('a name no item has: + MAKE IT makes it, needs it, and opens it here, its name ready to type over', async () => {
+    const last = await openFan();
+    await userEvent.click(box());
+    await userEvent.type(box(), 'Phoenix Ash');
+    fireEvent.mouseDown(fan().getByRole('button', { name: 'Make Phoenix Ash and need it' }));
+    const ash = made(last)!;
+    expect(ash).toMatchObject({ type: 'gear', in_shops: true });
+    expect(last().items!.list!.find((i) => i.id === 'fan')!.values!.materials).toEqual([{ item: 'chalk', count: 2 }, { item: ash.id, count: 1 }]);
+    const here = within(fan().getByRole('region', { name: 'Phoenix Ash, opened here' }));
+    expect(here.getByText('NEW ITEM · MADE AND NEEDED BY EMBER FAN')).toBeTruthy();
+    // The ITEMS page's own item, every field: its PRICE asked for.
+    const panel = within(here.getByRole('region', { name: 'Phoenix Ash item' }));
+    expect(panel.getByLabelText('PRICE')).toBeTruthy();
+    expect(document.activeElement).toBe(panel.getByDisplayValue('Phoenix Ash'));
+    // It is in the list on the left, under its type.
+    expect(listed('Phoenix Ash')).toBeTruthy();
+  });
+
+  it('its TYPE changed here moves it; DONE folds it, still made', async () => {
+    const last = await openFan();
+    await userEvent.type(box(), 'Phoenix Ash');
+    fireEvent.mouseDown(fan().getByRole('button', { name: 'Make Phoenix Ash and need it' }));
+    const panel = within(within(fan().getByRole('region', { name: 'Phoenix Ash, opened here' })).getByRole('region', { name: 'Phoenix Ash item' }));
+    fireEvent.change(panel.getByLabelText('TYPE', { selector: `#item-${made(last)!.id}-type` }), { target: { value: 'tools' } });
+    expect(made(last)!.type).toBe('tools');
+    await userEvent.click(fan().getByRole('button', { name: 'DONE' }));
+    expect(fan().queryByRole('region', { name: 'Phoenix Ash, opened here' })).toBeNull();
+    expect(made(last)).toBeTruthy();
+  });
+
+  it('TAKE IT BACK unmakes it: gone from ITEMS and from the spell', async () => {
+    const last = await openFan();
+    await userEvent.type(box(), 'Phoenix Ash');
+    fireEvent.mouseDown(fan().getByRole('button', { name: 'Make Phoenix Ash and need it' }));
+    await userEvent.click(fan().getByRole('button', { name: 'TAKE IT BACK' }));
+    expect(made(last)).toBeUndefined();
+    expect(last().items!.list!.find((i) => i.id === 'fan')!.values!.materials).toEqual([{ item: 'chalk', count: 2 }]);
+    expect(fan().queryByRole('region', { name: 'Phoenix Ash, opened here' })).toBeNull();
+  });
+
+  it('a name an item has offers no + MAKE IT; Enter never makes one', async () => {
+    const last = await openFan();
+    await userEvent.type(box(), 'ember fan');
+    expect(fan().queryByRole('button', { name: /^Make / })).toBeNull();
+    await userEvent.clear(box());
+    await userEvent.type(box(), 'Phoenix Ash{Enter}');
+    expect(made(last)).toBeUndefined();
+  });
+
+  it('✎ opens an item it needs here, saying a change is a change everywhere; no TAKE IT BACK, nothing opens inside it', async () => {
+    const last = await openFan();
+    await userEvent.click(within(fan().getByRole('group', { name: 'Ember Fan needs' })).getByRole('button', { name: 'Open Chalk here' }));
+    const here = within(fan().getByRole('region', { name: 'Chalk, opened here' }));
+    expect(here.getByText('CHALK · A CHANGE HERE IS A CHANGE WHEREVER IT IS USED')).toBeTruthy();
+    expect(here.queryByRole('button', { name: 'TAKE IT BACK' })).toBeNull();
+    fireEvent.change(here.getByDisplayValue('Chalk'), { target: { value: 'White Chalk' } });
+    expect(last().items!.list!.find((i) => i.id === 'chalk')!.label).toBe('White Chalk');
+    await userEvent.click(here.getByRole('button', { name: 'DONE' }));
+    expect(fan().queryByRole('region', { name: /opened here/ })).toBeNull();
+  });
+
+  it('an item opened here offers no + MAKE IT or ✎ of its own', async () => {
+    const twice = { ...NEEDING, items: { ...(NEEDING as unknown as { items: { list: object[] } }).items, list: [
+      { id: 'fan', label: 'Ember Fan', type: 'spells', values: { materials: [{ item: 'blink', count: 1 }] } },
+      { id: 'blink', label: 'Blink Step', type: 'spells', values: { materials: [{ item: 'chalk', count: 1 }] } },
+      { id: 'chalk', label: 'Chalk', type: 'gear' },
+    ] } } as unknown as Definition;
+    open(twice, 'ITEMS');
+    await userEvent.click(listed('Ember Fan'));
+    await userEvent.click(within(fan().getByRole('group', { name: 'Ember Fan needs' })).getByRole('button', { name: 'Open Blink Step here' }));
+    const inner = within(within(fan().getByRole('region', { name: 'Blink Step, opened here' })).getByRole('region', { name: 'Blink Step item' }));
+    expect(inner.queryByRole('button', { name: 'Open Chalk here' })).toBeNull();
+    await userEvent.type(inner.getByRole('textbox', { name: 'Blink Step: add an item it needs' }), 'Phoenix');
+    expect(inner.queryByRole('button', { name: /^Make / })).toBeNull();
+    expect(inner.getByText('No item is called that.')).toBeTruthy();
   });
 });

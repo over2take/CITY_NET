@@ -105,6 +105,9 @@ export function SecureLogin({
   const [tempUserName, setTempUserName] = useState('');
   const [loginError, setLoginError] = useState('');
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // A theme picked on this screen this visit (2026-12-12): only that goes with a sign-in, never the browser's last one,
+  // which is whoever signed in before (two accounts on one computer each kept the other's).
+  const pickedHere = useRef<ThemeName | null>(null);
   const pendingUsername = useRef<string>('');
 
   // Poll registration status while waiting for admin approval
@@ -177,9 +180,8 @@ export function SecureLogin({
         .then(r => r.json()).then(rows => onPendingsFetched(rows)).catch(() => {});
       return;
     }
-    // A theme picked on this screen persists to the player's account
-    let pickedTheme: string | null = null;
-    try { pickedTheme = localStorage.getItem(THEME_STORAGE_KEY); } catch { /* private mode */ }
+    // A theme picked on this screen this visit persists to the player's account; none picked, the account's own comes back.
+    const pickedTheme = pickedHere.current;
     const playerRes = await fetch('/api/player/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: loginForm.username, password: loginForm.password, ...(pickedTheme ? { theme: pickedTheme } : {}) }) });
     if (playerRes.ok) {
       const data = await playerRes.json();
@@ -237,7 +239,7 @@ export function SecureLogin({
           <LogoScene color={THEMES[currentTheme].primary} />
         </div>
         <div className="panel login-panel" style={{ textAlign: 'center', minWidth: '350px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          <LoginThemePicker onThemeChange={onThemeChange} />
+          <LoginThemePicker onThemeChange={(t) => { pickedHere.current = t; onThemeChange?.(t); }} />
           <div style={{ position: 'absolute', top: '10px', right: '10px' }}>
             <button className={`admin-toggle ${!audioEnabled ? 'muted' : ''}`} onClick={onToggleAudio} style={{ padding: '5px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               {audioEnabled ? (

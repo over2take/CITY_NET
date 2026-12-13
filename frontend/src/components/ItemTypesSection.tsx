@@ -10,7 +10,7 @@ import { itemSlots } from '../sheets/items';
 import { shopChoices, soldAtOf, withSoldAtToggled, withNewShop, soldAtWords, ownShopsOf, SHOPS_MOST } from '../sheets/gameShops';
 import { BUILDING_NAME_LIMIT } from '../sheets/wordsFeatures';
 import { ToggleSwitch } from './ToggleSwitch';
-import { itemList, type Item } from '../sheets/items';
+import { itemList, withMadeNeed, withoutItem, type Item } from '../sheets/items';
 import { restsOf } from '../sheets/rests';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { useFormulaReads } from '../hooks/useFormulaReads';
@@ -403,11 +403,18 @@ function DiceValue({ definition, edit, api, item, c, id }: Props & { api?: Retur
 /**
  * ITEMS NEEDED on an item (9d6d2a; approved mockup docs/mockups/material-components.html, 2026-12-12): each item it needs a chip,
  * with how many, USED (whether using it takes them) and × to take it off; under them a box that finds the game's other items as
- * it is typed into, one picked added once. At most 10. Making an item from here, and opening one, come in 9d6d2b.
+ * it is typed into, one picked added once. At most 10.
+ *
+ * (9d6d2b, answer 4 as asked: make it and fill it in on the spell's own page) A name that is no item: + MAKE IT makes it, needed
+ * x1, and opens it under here with every field ITEMS has (`inline`, the ITEMS page's own item); DONE folds it, TAKE IT BACK
+ * unmakes it. ✎ on a chip opens that item here too, a change to it a change everywhere. One open at a time. An item opened
+ * here is given no `inline` of its own: nothing opens inside it.
  */
-function NeedsValue({ definition, edit, item, c, id }: Props & { item: Item; c: ItemColumn; id: string }) {
+function NeedsValue({ definition, edit, item, c, id, inline }: Props & { item: Item; c: ItemColumn; id: string; inline?: InlineItem }) {
   const [find, setFind] = useState('');
   const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState<{ id: string; fresh: boolean } | null>(null);
+  const shown = opened ? itemList(definition).find((i) => i.id === opened.id) : undefined;
   const needs = needsOf(definition, item, c.id);
   const name = item.label.trim() || item.id;
   const setNeeds = (next: Need[]) => edit(withItemValue(definition, item.id, c.id, next));
@@ -416,6 +423,16 @@ function NeedsValue({ definition, edit, item, c, id }: Props & { item: Item; c: 
   const found = choices.filter((k) => !q || k.label.toLowerCase().includes(q)).slice(0, 8);
   const full = needs.length >= LIMITS.needs;
   const add = (itemId: string) => { setNeeds([...needs, { item: itemId, count: 1 }]); setFind(''); };
+  // + MAKE IT, for a name no item has (itself included: it is never made twice).
+  const typed = find.trim();
+  const makeable = !!inline && !!typed && !itemList(definition).some((i) => i.label.trim().toLowerCase() === typed.toLowerCase());
+  const make = () => {
+    const made = withMadeNeed(definition, item.id, c.id, typed);
+    if (!made) return;
+    edit(made.definition);
+    setFind('');
+    setOpened({ id: made.id, fresh: true });
+  };
   const labelOf = (itemId: string) => needChoices(definition, '', []).find((k) => k.id === itemId)?.label ?? itemId;
   const chip: React.CSSProperties = { ...tag, fontSize: 11, display: 'inline-flex', gap: 6, alignItems: 'center', padding: '1px 6px' };
   const bare: React.CSSProperties = { background: 'none', border: 0, color: 'inherit', cursor: 'pointer', padding: 0, fontFamily: 'monospace', fontSize: 12 };
@@ -433,6 +450,7 @@ function NeedsValue({ definition, edit, item, c, id }: Props & { item: Item; c: 
               <button type="button" aria-pressed={!!n.used} aria-label={`${label}: used by each use`} title="On: using it takes them. The player takes them off; nothing is removed for them."
                 style={{ ...bare, fontSize: 9, letterSpacing: 1, border: '1px solid currentColor', padding: '0 3px', color: n.used ? 'var(--warning)' : 'var(--green)', opacity: n.used ? 1 : 0.6 }}
                 onClick={() => setNeeds(needs.map((x, j) => (j !== k ? x : x.used ? { item: x.item, count: x.count } : { ...x, used: true })))}>USED</button>
+              {inline && <button type="button" aria-label={`Open ${label} here`} title="Open it here, under the spell" style={bare} onClick={() => setOpened({ id: n.item, fresh: false })}>✎</button>}
               <button type="button" aria-label={`${name} no longer needs ${label}`} style={bare} onClick={() => setNeeds(needs.filter((_, j) => j !== k))}>×</button>
             </span>
           );
@@ -440,8 +458,8 @@ function NeedsValue({ definition, edit, item, c, id }: Props & { item: Item; c: 
         {!needs.length && <span style={{ ...why, fontSize: 11 }}>NOTHING NEEDED</span>}
       </span>
       <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
-        <input id={id} type="text" value={find} disabled={full || !choices.length} autoComplete="off" aria-label={`${name}: add an item it needs`}
-          placeholder={full ? `AT MOST ${LIMITS.needs}` : choices.length ? '+ AN ITEM: type to find' : 'NO OTHER ITEMS YET'}
+        <input id={id} type="text" value={find} disabled={full || (!choices.length && !inline)} autoComplete="off" aria-label={`${name}: add an item it needs`}
+          placeholder={full ? `AT MOST ${LIMITS.needs}` : choices.length ? '+ AN ITEM: type to find' : inline ? '+ AN ITEM: type a name to make it' : 'NO OTHER ITEMS YET'}
           style={{ ...input, width: 240 }}
           onChange={(e) => { setFind(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
           onKeyDown={(e) => {
@@ -449,27 +467,45 @@ function NeedsValue({ definition, edit, item, c, id }: Props & { item: Item; c: 
             if (e.key === 'Escape' && (find || open)) { e.preventDefault(); setFind(''); setOpen(false); }
           }} />
         {/* In the page's flow, not over it (the mockup's overlap, 2026-12-12): what follows moves down. */}
-        {open && !full && found.length > 0 && (
+        {open && !full && (found.length > 0 || makeable) && (
           <span role="group" aria-label={`Items ${name} could need`} style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--cyan)', minWidth: 240 }}>
             {found.map((k) => (
               <button key={k.id} type="button" style={{ ...bare, fontSize: 11, color: 'var(--cyan)', textAlign: 'left', padding: '3px 8px' }}
                 // Before the box loses focus, so the pick isn't lost with the list.
                 onMouseDown={(e) => { e.preventDefault(); add(k.id); }}>{k.label}</button>
             ))}
+            {makeable && (
+              <button type="button" aria-label={`Make ${typed} and need it`} style={{ ...bare, fontSize: 11, color: 'var(--warning)', textAlign: 'left', padding: '3px 8px', borderTop: found.length ? '1px solid var(--dark-green)' : 0 }}
+                onMouseDown={(e) => { e.preventDefault(); make(); }}>+ MAKE IT: {typed.toUpperCase()}</button>
+            )}
           </span>
         )}
-        {open && !full && q && !found.length && <span style={{ ...why, fontSize: 11 }}>No item is called that.</span>}
+        {open && !full && q && !found.length && !makeable && <span style={{ ...why, fontSize: 11 }}>No item is called that.</span>}
       </span>
+      {opened && shown && inline && (
+        <div role="region" aria-label={`${shown.label.trim() || shown.id}, opened here`} style={{ border: '1px solid var(--cyan)', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+          <span style={{ ...small, color: 'var(--cyan)', opacity: 1 }}>{opened.fresh ? `NEW ITEM · MADE AND NEEDED BY ${name.toUpperCase()}` : `${(shown.label.trim() || shown.id).toUpperCase()} · A CHANGE HERE IS A CHANGE WHEREVER IT IS USED`}</span>
+          {inline(shown, opened.fresh)}
+          <span style={{ ...row, justifyContent: 'flex-end' }}>
+            {opened.fresh && <button type="button" className="utility-btn" style={btn} title="Unmake it: gone from ITEMS and from this spell"
+              onClick={() => { edit(withoutItem(definition, opened.id)); setOpened(null); }}>TAKE IT BACK</button>}
+            <button type="button" className="utility-btn active" style={btn} onClick={() => setOpened(null)}>DONE</button>
+          </span>
+        </div>
+      )}
     </span>
   );
 }
 
-function ValueField({ definition, edit, api, item, c, id }: Props & { api?: ReturnType<typeof systemsApi>; item: Item; c: ItemColumn; id: string }) {
+/** An item opened under another's ITEMS NEEDED (9d6d2b): the ITEMS page's own, drawn by it; `fresh` just made, its name to type over. */
+export type InlineItem = (item: Item, fresh: boolean) => React.ReactNode;
+
+function ValueField({ definition, edit, api, item, c, id, inline }: Props & { api?: ReturnType<typeof systemsApi>; item: Item; c: ItemColumn; id: string; inline?: InlineItem }) {
   const value = itemValues(definition, item)[c.id];
   const set = (v: string | number | undefined) => edit(withItemValue(definition, item.id, c.id, v));
   if (c.kind === 'damage') return <DamageValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
   if (c.kind === 'dice' || c.kind === 'per_level') return <DiceValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
-  if (c.kind === 'items') return <NeedsValue definition={definition} edit={edit} item={item} c={c} id={id} />;
+  if (c.kind === 'items') return <NeedsValue definition={definition} edit={edit} item={item} c={c} id={id} inline={inline} />;
   // A MARK (9d6b): on or off, its name beside it.
   if (c.kind === 'mark') {
     return <ToggleSwitch id={id} label={columnName(c).toUpperCase()} name={`${item.label || item.id} ${columnName(c)}`} on={value === true} style={{ justifySelf: 'start' }}
@@ -517,7 +553,7 @@ function ValueField({ definition, edit, api, item, c, id }: Props & { api?: Retu
 }
 
 /** An item's TYPE and a field for each of its type's columns, as rows of the item's grid of names beside fields. */
-export function ItemValues({ definition, edit, api, item }: Props & { api?: ReturnType<typeof systemsApi>; item: Item }) {
+export function ItemValues({ definition, edit, api, item, inline }: Props & { api?: ReturnType<typeof systemsApi>; item: Item; inline?: InlineItem }) {
   const types = itemTypes(definition);
   const type = typeOf(definition, item.type);
   const id = (part: string) => `item-${item.id}-${part}`;
@@ -532,7 +568,7 @@ export function ItemValues({ definition, edit, api, item }: Props & { api?: Retu
       {type.columns.filter((c) => !ownTypes(definition) || c.id !== priceColumnOf(definition, item)?.id).map((c) => (
         <React.Fragment key={c.id}>
           <FieldName beside htmlFor={id(`value-${c.id}`)} style={small}>{columnName(c).toUpperCase()}</FieldName>
-          <ValueField definition={definition} edit={edit} api={api} item={item} c={c} id={id(`value-${c.id}`)} />
+          <ValueField definition={definition} edit={edit} api={api} item={item} c={c} id={id(`value-${c.id}`)} inline={inline} />
         </React.Fragment>
       ))}
     </>

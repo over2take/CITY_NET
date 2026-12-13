@@ -11,7 +11,7 @@
 import type { Definition } from './systemsApi';
 import { idFor } from './setup';
 import { keptFeature, takenIds, type Feature, type FeaturePatch } from './choices';
-import { withoutReloadFrom, withoutNeedOf } from './itemTypes';
+import { withoutReloadFrom, withoutNeedOf, ownTypes, typeOf, withItemType, withInShops, withItemValue, needsOf, LIMITS as TYPE_LIMITS } from './itemTypes';
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -101,6 +101,25 @@ export const withNewItem = (def: Definition): { definition: Definition; id: stri
   if (list.length >= LIMITS.items) return null;
   const id = idFor('new item', takenIds(def));
   return { definition: withItems(def, itemSlots(def), [...list, { id, label: 'NEW ITEM' }]), id };
+};
+
+/**
+ * + MAKE IT (9d6d2b; approved mockup docs/mockups/material-components.html, answer 4, 2026-12-12): an item made under the name
+ * typed and needed at once, x1, by item `itemId`'s ITEMS NEEDED column `columnId`. Of the game's first type that isn't spells,
+ * as + on ITEMS makes one, IN SHOPS where the game has types of its own (its PRICE asked for beside it). Null with no name, at
+ * the most items, at the most needed, or where an item is called that already (it is picked, not made twice).
+ */
+export const withMadeNeed = (def: Definition, itemId: string, columnId: string, name: string): { definition: Definition; id: string } | null => {
+  const label = name.trim().slice(0, LIMITS.label);
+  const owner = itemList(def).find((i) => i.id === itemId);
+  const held = owner ? needsOf(def, owner, columnId) : [];
+  if (!label || !owner || held.length >= TYPE_LIMITS.needs) return null;
+  if (itemList(def).some((i) => i.label.trim().toLowerCase() === label.toLowerCase())) return null;
+  const made = withNewItem(def);
+  if (!made) return null;
+  let next = withItem(made.definition, made.id, { label });
+  if (ownTypes(def)) next = withInShops(withItemType(next, made.id, typeOf(def, undefined).id), made.id, true);
+  return { definition: withItemValue(next, itemId, columnId, [...held, { item: made.id, count: 1 }]), id: made.id };
 };
 
 /** An item's name, words, what it needs or its cost; its id stays. Blank words and WORN store nothing. Needing an install, it

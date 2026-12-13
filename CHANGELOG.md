@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A theme picked in the game is kept.** Changing the theme from SYSTEM_INFO used to last only until a refresh or a sign-in, then it went back to Classic (or the login screen's pick). It is now kept in the browser and on your account, the GM's as well as a player's, so it stays after a refresh and follows you to another computer.
 - **SPELLBOOK.EXE's folders sat too high:** with the PREPARED line and the find box over the spells, the folder tabs started level with those words, and the open folder's line pointed at them instead of at the list. The folders now start level with the list's box. Windows with a picture over their folders, which already sat low enough, are unchanged.
 - **GEAR stayed small in a big sheet window:** its list was held to a fixed height with a scroll box of its own, so stretching SHEET.EXE left empty space under MONEY. The list is now as long as the gear and the tab scrolls as one, so a taller window shows more of it.
 - **A spell could be ×2 in the book**, by HOW MANY or a gift stacked onto it. A spell is now always one line: its card has no HOW MANY, a sheet saved with one ×2 goes back to one, and GIVE ITEM says "already in their book" rather than giving a spell again.
@@ -140,6 +141,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Make an item from a spell's MATERIALS (9d6d2b):** type a name no item has and pick **+ MAKE IT** under the list. The item is made (of the game's first type that isn't spells, in the shops, its price asked for), added to the spell, and opened right there with all its fields, so you can fill it in without leaving the spell. DONE folds it; TAKE IT BACK unmakes it. The ✎ on any item a spell needs opens that item there too.
 - **Material components in the builder (9d6d2a):** an item type can have an ITEMS NEEDED column, and the SPELL preset now has one called MATERIALS. On a spell, type in its box to find the game's other items (Enter takes the first, or click one), then set how many and turn USED on where casting takes them. Up to 10 items each. Deleting an item takes it off anything that needed it. Making a new item right from the box comes next.
 - **A save spell at a target:** attack an NPC, then CAST a spell with a SAVE and no HIT, and the cast answers the attack: its damage goes to that NPC and waits for the GM. Under it, in the dice tray and on the NPC's HEALTH, the GM gets ALL · 6, HALF · 3 and NONE, each with what the NPC would take after its resistances, to press once the table has rolled the save. The attack box now says a spell may answer it.
 - **CAST rolls a spell's HIT first:** a spell with a HIT (a DICE column called HIT, as the SPELL preset makes) rolls it when cast, then its DAMAGE. When an attack is waiting (a player's own ATTACK on an NPC, or the GM's ATTACK IT) and the HIT misses, it stops there, as a weapon's attack does; with no attack waiting, both are rolled and the table reads them.

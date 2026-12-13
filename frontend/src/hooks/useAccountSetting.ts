@@ -20,6 +20,9 @@ export function useAccountSetting<T extends string>(name: string, choices: reado
   const chosen = useRef(false);
 
   useEffect(() => {
+    // Each sign-in is someone's own (2026-12-12): a choice made before it, as someone else or no one, no longer stands
+    // against the account's.
+    chosen.current = false;
     if (!authToken) return undefined;
     let gone = false;
     fetch('/api/me/settings', { headers: { Authorization: `Bearer ${authToken}` } })
