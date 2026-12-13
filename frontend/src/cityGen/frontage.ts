@@ -4,7 +4,7 @@ import type { Block, Obstacle, RawBuilding, RoadSegment } from './types';
 import type { Polygon } from './water';
 
 /** Axis-aligned envelope of a part, including any native architectural yaw. */
-function envelope(part: Obstacle & { rotation?: number }): Obstacle {
+export function envelope(part: Obstacle & { rotation?: number }): Obstacle {
   const c = Math.abs(Math.cos(part.rotation ?? 0)), s = Math.abs(Math.sin(part.rotation ?? 0));
   return { x: part.x, z: part.z, width: c * part.width + s * part.depth,
     depth: s * part.width + c * part.depth };
@@ -42,6 +42,16 @@ export function faceStreet(parts: RawBuilding[], lot: Block, road: RoadSegment, 
       width: part.width * scale, depth: part.depth * scale, rotation: (part.rotation ?? 0) - angle };
   });
   return moved;
+}
+
+export function polygonEdges(water: Polygon[], boundary?: Polygon): RoadSegment[] {
+  // Also check edges, since a thin inlet or a concave boundary can pass
+  // between the corner samples used by the normal placement checks.
+  return (boundary ? [...water, boundary] : water).flatMap(({ points }) =>
+    points.map((p, i) => {
+      const q = points[(i + 1) % points.length];
+      return { x1: p.x, z1: p.z, x2: q.x, z2: q.z, width: 0 };
+    }));
 }
 
 interface FrontageInput {
@@ -90,14 +100,7 @@ export function alignFrontages(input: FrontageInput): void {
   }
   // Leave room for failed fits and parks in neighboring lots too.
   const originals = Array.from(rows, ([id, parts]) => ({ id, boxes: parts.map(envelope) }));
-  // Also check edges, since a thin inlet or a concave boundary can pass
-  // between the corner samples used by the normal placement checks.
-  const edges = (boundary ? [...water, boundary] : water).flatMap(({ points }) =>
-    points.map((p, i) => {
-      const q = points[(i + 1) % points.length];
-      return { x1: p.x, z1: p.z, x2: q.x, z2: q.z, width: 0 };
-    }));
-  const blocked = createIsBlocked(grid, [...decks, ...edges], true, water, boundary);
+  const blocked = createIsBlocked(grid, [...decks, ...polygonEdges(water, boundary)], true, water, boundary);
   // faceStreet guarantees the perpendicular setback on its own segment.
   // A world-axis box would falsely clip it. Check all other roads as usual.
   const segments = streets.map(road => ({ road, others: roads.filter(r => r !== road) }));

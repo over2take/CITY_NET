@@ -1,3 +1,4 @@
+import { addAlleys } from './alleys';
 import { civicPool } from './civic';
 import { industrialPool } from './industrial';
 import { commercialPool } from './commercial';
@@ -322,11 +323,17 @@ export function generateCity(
     roads: roadsToCheck, decks, plazas, existing: context.locations, water: [...water, ...pondPolys], boundary,
   });
 
+  const alleys = groups.length && districts ? addAlleys({
+    groups, blocks, buildings, values: districts.map(d => d.value), roads: roadsToCheck, decks,
+    existing: context.locations, water: [...water, ...pondPolys], boundary, plazas,
+  }) : [];
+
   // Placement ignores overpasses so the ground beneath stays buildable; nothing there
   // stops a tower rising through a deck, so anything under one is capped just below it.
   // Applies to water bridges too, which pierce buildings for the same reason.
   return {
     blocks,
+    ...(alleys.length ? { alleys } : {}),
     ...(plazas.length ? { plazas } : {}),
     roads: roadsWithRoundabouts,
     buildings: clampBuildingsUnderDecks(buildings, overpasses),

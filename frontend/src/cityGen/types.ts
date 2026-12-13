@@ -124,7 +124,15 @@ export interface GenerateCityContext {
   waterBodies?: unknown[];
 }
 
+/** Keep the district plan stable. A lane describes the smaller parcels
+ * actually used by its buildings, keyed by their temporary grouping IDs. */
+export interface ServiceAlley extends Block {
+  lots: (Block & { plotId: string })[];
+}
+
 export interface GenerateCityResult {
+  /** Unbuilt service lanes. Planning geometry only, never saved as roads. */
+  alleys?: ServiceAlley[];
   /** Open corporate courts. Planning geometry only, never saved as obstacles. */
   plazas?: Block[];
   blocks: Block[];

@@ -836,12 +836,13 @@ CITY_NET/
 │   │   ├── App.tsx             # Root component — state, routing, socket wiring; TERMINATE_SESSION closes every window it opens (closeAllWindows, 7e3b)
 │   │   ├── App.css / index.css # Global styles, and the seven themes. Each is a block of CSS variables on `.crt-container` — primary, ground, grid, glow, plus `--danger` and `--warning`, which are per-theme rather than shared because two themes' own text colours were the reds and ambers the code had hardcoded. The base text colour lives on the container rather than `body`: `body` is outside the element the theme class sits on, so a var() resolved there reads the defaults and every inheriting element stays green whatever theme is chosen
 │   │   ├── cityGen/            # Pure city generator — bounds + options + world state in, blocks/roads/buildings/overpasses out. No React, no network; AdminPanel persists the result
-│   │   │   ├── index.ts        # generateCity orchestrator; delegates roads to streetPlan, plans METROPOLIS mixed districts and mixes residential, commercial, industrial, civic and corporate styles, reserves corporate sites and aligns boulevard frontage, fills sites and caps buildings under decks; injected rng and fillPlot make it testable
-│   │   │   ├── types.ts        # Bounds, Block, RawBuilding, Obstacle, options/context/result shapes and optional open plaza footprints
+│   │   │   ├── index.ts        # generateCity orchestrator; delegates roads to streetPlan, plans METROPOLIS mixed districts and mixes residential, commercial, industrial, civic and corporate styles, reserves corporate sites and aligns boulevard frontage and opens alleys, fills sites and caps buildings under decks; injected rng and fillPlot make it testable
+│   │   │   ├── types.ts        # Bounds, Block, RawBuilding, Obstacle, options/context/result shapes and optional plazas, alleys and their lot footprints
 │   │   │   ├── bsp.ts          # Recursive split into blocks + road seams; seams clipped to land and to any drawn boundary as they are laid; optional minimum block size
 │   │   │   ├── layouts.ts      # LayoutFn registry — BSP (default), GRID (avenues every 4th line), SUPERBLOCK (large floor), RING (beltways with elevated spokes filling a disc), VORONOI (organic cells, streets on the cell boundaries), PERIMETER (elongated blocks cut into street-facing lots), METROPOLIS (diagonal boulevard and mixed blocks)
 │   │   │   ├── metropolis.ts   # Seeded streets, intact sites, lot ranges and boulevard-facing edges
-│   │   │   ├── frontage.ts     # Turns complete assemblies toward a diagonal street with perpendicular setbacks and collision checks
+│   │   │   ├── frontage.ts     # Turns complete assemblies toward a diagonal street with perpendicular setbacks and shared polygon edge checks
+│   │   │   ├── alleys.ts       # Split deep through lots into two staggered street-facing rows with clear service lanes
 │   │   │   ├── corporate.ts    # Podium, stepped and linked corporate tower assemblies
 │   │   │   ├── corporatePool.ts # Weighted original and new corporate styles, spacing and seeded variations
 │   │   │   ├── stylePool.ts    # Shared weighted choice with local repeat avoidance and original editor IDs
@@ -855,7 +856,7 @@ CITY_NET/
 │   │   │   ├── plazas.ts       # Tracks frontage sides for lot groups, ranks corporate blocks and fits towers beside street-facing open courts
 │   │   │   ├── lots.ts         # Cuts a block into building lots: a ring around the rim facing the street, ringing inward again while there is room and leaving the rest as back lot, with a block too thin for a rim and a middle becoming a terrace rather than one monolith. Rim depth and frontages vary per block. Each lot is flagged Block.lot so the generator takes the footprint as given instead of padding, squaring and setting it back
 │   │   │   ├── voronoi.ts      # Voronoi cells by half-plane clipping, shared-edge dedup, and the inscribed rectangle that lets an irregular cell feed a rectangle-only plot filler
-│   │   │   ├── collision.ts    # SpatialGrid (footprint spans every cell it covers), exact segment-vs-box road test, boundary rejection, and clampBuildingsUnderDecks so overpasses do not pierce towers
+│   │   │   ├── collision.ts    # SpatialGrid (footprint indexing and whole-block obstacle checks), exact segment-vs-box road test, boundary rejection, and clampBuildingsUnderDecks so overpasses do not pierce towers
 │   │   │   ├── zoning.ts       # Sector layout, concentric-ring zone assignment, park probability, plot aspect clamp
 │   │   │   ├── parks.ts        # Holotree park plots and their optional ponds; a pond is elliptical so it fills a long thin plot, and is returned rather than pushed as a building
 │   │   │   ├── landmarks.ts    # Four skyline styles, siting rules and optional civic selection
@@ -874,6 +875,7 @@ CITY_NET/
 │   │   │       ├── layouts.test.ts     # Layout registry including METROPOLIS, per-layout contracts, grid regularity vs BSP, ring density and deck ramps, height capping under decks
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
 │   │   │       ├── frontage.test.ts # Diagonal alignment, assembly transforms, setbacks, clearance and repeatability
+│   │   │       ├── alleys.test.ts # Service lanes, sidewalk clearance, obstacle checks and lot grouping
 │   │   │       ├── corporate.test.ts # Tower footprints, grouping, joins, weighted styles and neighbor spacing
 │   │   │       ├── residential.test.ts # Home orientations, lot fit, token clearance, style selection and compatibility
 │   │   │       ├── commercial.test.ts # Storefront orientation, access, selection and editor compatibility
