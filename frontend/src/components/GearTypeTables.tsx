@@ -248,6 +248,8 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
   const [said, setSaid] = useState<{ index: number; text: string } | null>(null);
   // Waiting on the server: the buttons held, so a quick second FIRE never spends from an answer not yet back.
   const [busy, setBusy] = useState(false);
+  // − on a line of 1 (9d6d3c; approved mockup material-components, answer 9A): asking, on the line, before it is taken off.
+  const [lastAsked, setLastAsked] = useState<number | null>(null);
   const tables = gearTables(itemsShown, items);
   // How wide the GEAR tab is drawn (8e2a): what each type's row holds.
   const [measure, width] = useElementWidth();
@@ -263,6 +265,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
     // Lines after it move up: what was asked or said of one is no longer where it was.
     setAsked(null);
     setSaid(null);
+    setLastAsked(null);
   };
   const count = (index: number, column: string, label: string, kind: CountKind, from?: number) => {
     if (!onCount) return;
@@ -391,6 +394,29 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
       <button type="button" aria-label={`Edit item ${i + 1}`} aria-expanded={editing} title={editing ? 'Close its card' : 'Every column, to change'} onClick={() => openAt(null)}
         style={{ marginLeft: plan ? 0 : 'auto', background: editing ? 'var(--green)' : 'none', color: editing ? 'var(--black)' : 'var(--green)', border: '1px solid var(--green)', cursor: 'pointer', padding: '0 4px', fontSize: '0.7rem', lineHeight: 1.2, fontFamily: 'inherit' }}>✎</button>
     );
+    // − and + (9d6d3c; approved mockup material-components, answers 8A and 9A): on the line's second row, beside STOWED and ✎,
+    // set apart by a rule and a gap, full-size, the number between, never on the name (which opens the line). − at 1 asks
+    // first. Not on a spell (in the book or not) nor on an item installed (REMOVE first).
+    const lineName = line.name.trim() || `item ${i + 1}`;
+    const step: React.CSSProperties = { width: '26px', height: '22px', padding: 0, background: 'none', border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'inherit', fontSize: '0.85rem', lineHeight: 1, cursor: 'pointer' };
+    const stepper = !readOnly && !spell && !locked(i) && (
+      <span role="group" aria-label={`How many ${lineName}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', marginLeft: '6px', paddingLeft: '10px', borderLeft: '1px solid var(--dark-green)' }}>
+        {lastAsked === i ? (
+          <span role="group" aria-label={`Take off the last ${lineName}?`} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', ...small, opacity: 1, color: 'var(--warning)' }}>
+            TAKE OFF THE LAST?
+            <button type="button" onClick={() => remove(i)} style={{ ...smallButton, background: 'none', border: '1px solid var(--danger)', color: 'var(--danger)', fontFamily: 'inherit', cursor: 'pointer' }}>REMOVE</button>
+            <button type="button" onClick={() => setLastAsked(null)} style={{ ...smallButton, background: 'none', border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'inherit', cursor: 'pointer' }}>KEEP</button>
+          </span>
+        ) : (
+          <>
+            <button type="button" aria-label={`One fewer ${lineName}`} title={line.qty > 1 ? 'One fewer' : 'The last one: asks first'} style={step}
+              onClick={() => { if (line.qty > 1) patch(i, { ...line, qty: line.qty - 1 }); else setLastAsked(i); }}>−</button>
+            <span style={{ minWidth: '2ch', textAlign: 'center', fontSize: '0.7rem' }}>{line.qty}</span>
+            <button type="button" aria-label={`One more ${lineName}`} title="One more" style={step} onClick={() => patch(i, { ...line, qty: line.qty + 1 })}>+</button>
+          </>
+        )}
+      </span>
+    );
     // Where it is carried, one click to change.
     const carrySelect = (
       <select aria-label={`Item ${i + 1} carried`} value={line.carry} disabled={readOnly || locked(i)} title={lockedTitle ?? 'Where it is carried'}
@@ -418,7 +444,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
       <>
         <div onClick={opens} style={{ ...rowCell, display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-start' }}>
           <span style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>{nameView}{marksView}{qtyView}{uniqueView}</span>
-          <span style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>{carrySelect}{pencil}{fillIn}{stashedView}</span>
+          <span style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>{carrySelect}{pencil}{stepper}{fillIn}{stashedView}</span>
         </div>
         {plan.heads.map((h) => {
           const mine = h.columns.map((c) => byId.get(c.id)).filter((c): c is Cell => !!c);
@@ -463,6 +489,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
             {fillIn}
             {pencil}
             {carrySelect}
+            {stepper}
           </div>
         )}
         {/* RELOAD with more than one kind carried (Pistol Rounds, AP Rounds): which, asked on the line. */}

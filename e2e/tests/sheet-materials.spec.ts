@@ -4,7 +4,7 @@ import { signInAsPlayer, gmToken, runningSystem, approvedPlayer, asGm, sheetTab 
 // A spell's materials at the table (9d6d3b; approved mockup docs/mockups/material-components.html, 2026-12-12, all A). Ember Fan
 // needs a Sulfur Pinch a cast uses. On GEAR its line says MATERIALS Sulfur Pinch ×1 ✓ (HAS 2) · USED; the player ticks USE beside
 // CAST, and each cast takes one off their gear. With none left the cast still goes, and USE stays ticked but can't be changed.
-// Signed in on another device, USE is still ticked: it is kept on the character's sheet.
+// Signed in on another device, USE is still ticked: it is kept on the character's sheet. (9d6d3c) − and + change how many.
 
 test('a spell\'s MATERIALS on GEAR, USE ticked: each cast takes one, none left still casts, the tick kept on another device (9d6d3b)', async ({ page, browser, request }, info) => {
   test.setTimeout(120_000);
@@ -40,6 +40,13 @@ test('a spell\'s MATERIALS on GEAR, USE ticked: each cast takes one, none left s
   await sheetTab(page, 'GEAR');
   const fan = page.getByTestId('gear-item-fan');
   await expect(page.getByRole('note', { name: /MATERIALS: Sulfur Pinch ×1 ✓ \(HAS 2\) · USED$/ })).toBeVisible({ timeout: 15_000 });
+
+  // − and + on the sulfur's line (9d6d3c): one more, one fewer, its card never opened by them.
+  const many = page.getByRole('group', { name: 'How many Sulfur Pinch' });
+  await many.getByRole('button', { name: 'One more Sulfur Pinch' }).click();
+  await expect.poll(sulfur, { timeout: 15_000 }).toBe(3);
+  await many.getByRole('button', { name: 'One fewer Sulfur Pinch' }).click();
+  await expect.poll(sulfur, { timeout: 15_000 }).toBe(2);
 
   // USE ticked, kept on the sheet.
   const use = fan.getByRole('checkbox', { name: /^USE SULFUR PINCH ×1/ });
