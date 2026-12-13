@@ -1,3 +1,4 @@
+import type { TowerDesign } from '../cityGen/corporate';
 import React, { useRef, useMemo, useEffect, useContext } from 'react';
 import * as THREE from 'three';
 import { Html, Bvh } from '@react-three/drei';
@@ -294,7 +295,8 @@ export const generateThemedBuildingsForPlot = (
    * the city generator passes its seeded rng so a seed reproduces the buildings, not
    * just the street layout.
    */
-  rng?: () => number
+  rng?: () => number,
+  towerDesign?: TowerDesign
 ) => {
   const rand = rng ?? Math.random;
   const startIndex = rawBuildings.length;
@@ -952,6 +954,15 @@ export const generateThemedBuildingsForPlot = (
     }
 
     const corpoStyle = styleOverride !== undefined ? styleOverride % CORPO_STYLE_COUNT : Math.floor(rand() * CORPO_STYLE_COUNT); // 11 styles
+
+    // Keep the ordinary style draw above so later plots use the same seed stream.
+    if (towerDesign && styleOverride === undefined) {
+      const parts = towerDesign({ x: bx, z: bz, w: baseW, d: baseD }, h);
+      rawBuildings.push(...parts);
+      const key = getGridKey(bx, bz);
+      (spatialGrid[key] ??= []).push(parts[0]);
+      return;
+    }
 
     if (corpoStyle === 0) {
       // Style 0: Asymmetrical Nexus (main tower + data-centre annex + skybridges)

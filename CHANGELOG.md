@@ -142,6 +142,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+Reserved corporate sites in newly generated MIXED METROPOLIS maps now feature linked towers, stepped high-rises and broad crowns above shared podiums. Existing maps keep their buildings.
 METROPOLIS with MIXED zoning can now reserve up to four whole blocks for corporate buildings with open plazas facing the street. Sites without enough clear space keep their ordinary lots. Regeneration can change buildings, parks and ponds. Existing maps are unchanged.
 The city generator offers METROPOLIS under LAYOUT. A diagonal boulevard meets a main avenue, with short street-facing lots and larger blocks. BSP remains the default.
 - **− and + on GEAR lines (9d6d3c):** change how many of something you carry in one click, without opening it: − and + sit on each line's second row, beside where it is carried and ✎, with room between them so a stray click lands nowhere. − on the last one asks first: TAKE OFF THE LAST? REMOVE · KEEP. Spells and installed items have none.

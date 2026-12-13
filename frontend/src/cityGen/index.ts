@@ -1,3 +1,4 @@
+import { corporateTower } from './corporate';
 import { alignFrontages } from './frontage';
 import { BOULEVARD_WIDTH, metropolisWithSites } from './metropolis';
 import { planCampuses, type SiteGroup } from './plazas';
@@ -163,6 +164,9 @@ export function generateCity(
     return plaza;
   });
 
+  // Campuses arrive in land-value order. Give neighboring headquarters
+  // distinct silhouettes without drawing more random numbers.
+  const designs = [corporateTower('linked'), corporateTower('stepped'), corporateTower('podium')];
   blocks.forEach((original, index) => {
     if (reserved.has(index)) return;
     const tower = towers.get(index);
@@ -253,7 +257,8 @@ export function generateCity(
     deps.fillPlot(
       block.x, block.z, bw, bd, zoneTypeVal,
       isBlocked, grid.key, grid.cells, buildings, context.locations, plotId,
-      undefined, undefined, rng
+      undefined, undefined, rng,
+      tower ? designs[campuses.findIndex(c => c.anchor === index) % designs.length] : undefined
     );
     // Zone already steps down with distance, but only in bands — the skyline came out
     // as flat plateaus with hard seams. Scaling within the zone softens those into a
