@@ -784,11 +784,15 @@ describe('AdminPanel stays on the generator after generating', () => {
     ));
   });
 
-  it('offers adjustable parking for mixed METROPOLIS and saves markings with their parents', async () => {
+  it('offers adjustable courts and parking for mixed METROPOLIS and saves markings with their parents', async () => {
     const props = genProps({ citySeed: '43', roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     const { rerender } = render(<AdminPanel {...props} />);
     expect(screen.queryByText(/PARKING/)).toBeNull();
     rerender(<AdminPanel {...props} cityLayout="METROPOLIS" />);
+    const court = screen.getByRole('slider', { name: /CORPORATE COURTS/ });
+    expect((court as HTMLInputElement).value).toBe('0');
+    fireEvent.change(court, { target: { value: '3' } });
+    expect(screen.getByText('CORPORATE COURTS · GATEHOUSE')).toBeTruthy();
     await userEvent.click(screen.getByText('PARKING: OFF'));
     expect(screen.getByText('PARKING: ON')).toBeTruthy();
     const slider = screen.getByRole('slider', { name: /STREET LOT DENSITY/ });
@@ -804,6 +808,9 @@ describe('AdminPanel stays on the generator after generating', () => {
     try {
       await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
       await waitFor(() => expect(saved).toHaveLength(2));
+      const details = saved[1].filter(p => p.temp_block_id?.startsWith('gen_court_'));
+      expect(details.length).toBeGreaterThan(0);
+      for (const p of details) expect(saved[0][p.parent_id! - 1].temp_block_id).toBe(p.temp_block_id);
       const lines = saved[1].filter(p => p.height === .04 && p.y === .03);
       expect(lines.length).toBeGreaterThan(10);
       expect(lines.some(p => p.temp_block_id.startsWith('gen_parking_'))).toBe(true);
