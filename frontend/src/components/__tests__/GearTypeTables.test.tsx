@@ -1056,3 +1056,45 @@ describe('the card under its row (8e2b; mockup gear-table, answer 7 A)', () => {
     expect(within(stashed).getByRole('group', { name: 'Item 1 damage' })).toBeTruthy();
   });
 });
+
+describe('− and + on a line (9d6d3c; approved mockup material-components, answers 8A and 9A)', () => {
+  const qty = (last: () => Record<string, unknown>[], i: number) => last()[i].qty;
+
+  it('one more, one fewer, the number between them; the line\'s card not opened by either', () => {
+    const last = show([line('Pistol'), line('Rations', { qty: 3, type: 'gear' })]);
+    const rations = within(screen.getByRole('group', { name: 'How many Rations' }));
+    expect(rations.getByText('3')).toBeTruthy();
+    fireEvent.click(rations.getByRole('button', { name: 'One more Rations' }));
+    expect(qty(last, 1)).toBe(4);
+    fireEvent.click(within(screen.getByRole('group', { name: 'How many Rations' })).getByRole('button', { name: 'One fewer Rations' }));
+    expect(qty(last, 1)).toBe(3);
+    expect(screen.queryByRole('button', { name: 'Edit item 2', expanded: true })).toBeNull();
+  });
+
+  it('− on the last one asks on the line: KEEP leaves it, REMOVE takes it off', () => {
+    const last = show([line('Pistol'), line('Rations', { type: 'gear' })]);
+    fireEvent.click(screen.getByRole('button', { name: 'One fewer Rations' }));
+    const ask = within(screen.getByRole('group', { name: 'Take off the last Rations?' }));
+    expect(ask.getByText(/TAKE OFF THE LAST\?/)).toBeTruthy();
+    fireEvent.click(ask.getByRole('button', { name: 'KEEP' }));
+    expect(screen.queryByRole('group', { name: 'Take off the last Rations?' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'One fewer Rations' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'One fewer Rations' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Take off the last Rations?' })).getByRole('button', { name: 'REMOVE' }));
+    expect(last().map((l) => l.name)).toEqual(['Pistol']);
+  });
+
+  it('none to a reader, none on a spell, none on an item installed', () => {
+    show([line('Pistol')], { readOnly: true });
+    expect(screen.queryByRole('group', { name: 'How many Pistol' })).toBeNull();
+    cleanup();
+    const SPELLS = { ...ITEMS, list: [...ITEMS.list, { id: 'spark', label: 'Spark', needs: 'worn', features: [], type: 'spells', values: {} }],
+      types: [...ITEMS.types!, { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [] }] } as unknown as ItemsShown;
+    show([line('Pistol'), line('Spark', { type: 'spells' })], { items: SPELLS, worked: { items: [{ id: 'spark', needs: 'worn', spell: true, ready: true }], slots: [] } });
+    expect(screen.getByRole('group', { name: 'How many Pistol' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'How many Spark' })).toBeNull();
+    cleanup();
+    show([line('Pistol')], { worked: { items: [{ id: 'pistol', needs: 'carried', installed: true }], slots: [] } });
+    expect(screen.queryByRole('group', { name: 'How many Pistol' })).toBeNull();
+  });
+});
