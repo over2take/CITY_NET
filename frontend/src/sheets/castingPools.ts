@@ -8,7 +8,9 @@ export type PoolShape = 'level' | 'one' | 'points';
 export type RefillHow = 'all' | 'half' | 'by';
 export interface PoolRefill { rests?: string[]; how?: RefillHow; by?: string }
 /** `prepares` (9d3b1): THIS CLASS PREPARES, its spells waiting in the book until PREPARED; unsaid, they are always ready. */
-export interface CastingPool { name: string; shape: PoolShape; levels?: Record<string, string>; count?: string; at?: string; refill?: PoolRefill; prepares?: true }
+export interface CastingPool { name: string; shape: PoolShape; levels?: Record<string, string>; count?: string; at?: string; refill?: PoolRefill; prepares?: true;
+  /** SPELL HIT and SAVE DC (9d6e1a; approved mockup class-spell-hit): what this class's spells roll to hit, and their saves are against. */
+  hit?: string; dc?: string }
 
 /** As the server holds them (castingPools.js LIMITS). */
 export const POOL_LIMITS = { name: 30, levels: 10 };

@@ -16,6 +16,8 @@ export interface PoolRefill { rests: string[]; how: 'all' | 'half' | 'by'; by?: 
 export interface PoolWorked {
   feature: string; name: string; shape: 'level' | 'one' | 'points'; refill: PoolRefill;
   levels?: PoolLevel[]; max?: number; spent?: number; at?: number;
+  /** Its SPELL HIT as typed and SAVE DC worked out (9d6e1a), where the class says them; a DC it can't work out, null. */
+  hit?: string; dc?: number | null;
 }
 /** What CAST asks the server (the castFromPool socket): the spell, and the pool and level paying (none for a cantrip). */
 export interface CastAction { item: string; feature?: string; level?: number }

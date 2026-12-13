@@ -133,6 +133,52 @@ describe('the files that change a list or items (9d2a)', () => {
   });
 });
 
+describe('SPELL HIT and SAVE DC on a pool (9d6e1a; approved mockup class-spell-hit, answer 3A)', () => {
+  const ARCANE = { ...SLOTS, hit: '1d20 + @int + 2', dc: '8 + @int + 2' };
+  const mage = (pool) => EMBER([{ ...CLASSES, options: [{ id: 'mage', label: 'Mage', features: [{ id: 'arcane', label: 'Arcane', at: 1, pool }] }] }]);
+
+  it('both check clean; either may be left out', () => {
+    expect(problems(ARCANE)).toEqual([]);
+    expect(problems({ ...SLOTS, hit: '1d20 + @int' })).toEqual([]);
+    expect(problems({ ...SLOTS, dc: '8 + @int' })).toEqual([]);
+  });
+
+  it('SPELL HIT is dice reading the system\'s names; blank or not words is a problem; too long is', () => {
+    expect(problems({ ...SLOTS, hit: '1d20 + @wits' })).toEqual([`${W}, hit: @wits: no stat or formula is called that`]);
+    expect(problems({ ...SLOTS, hit: '  ' })).toEqual([`${W}, hit: Dice to hit, like 1d20 + @int_mod + @prof, or nothing`]);
+    expect(problems({ ...SLOTS, hit: 20 })).toEqual([`${W}, hit: Dice to hit, like 1d20 + @int_mod + @prof, or nothing`]);
+    expect(problems({ ...SLOTS, hit: '1d20 + ' + '1 + '.repeat(60) + '1' })).toEqual([`${W}, hit: At most 200 characters`]);
+    expect(problems({ ...SLOTS, hit: '1d20 +' })).toHaveLength(1);
+  });
+
+  it('SAVE DC a formula, checked as any is', () => {
+    expect(problems({ ...SLOTS, dc: '8 +' })).toHaveLength(1);
+    expect(problems({ ...SLOTS, dc: '' })).toEqual([`${W}, dc: Must be formula text`]);
+    expect(problems({ ...SLOTS, dc: '8 + ' + '1 + '.repeat(60) + '1' })).toEqual([`${W}, dc: At most 200 characters`]);
+  });
+
+  it('worked out on the character: SPELL HIT as typed, SAVE DC a whole number; neither said where the pool has none', () => {
+    const sheet = { int: 3, [PICKS_KEY]: { classes: [{ option: 'mage', level: 2 }] } };
+    expect(poolsOf(mage(ARCANE), sheet)[0]).toMatchObject({ hit: '1d20 + @int + 2', dc: 13 });
+    // Said trimmed; only spaces, none (the check calls that a problem).
+    expect(poolsOf(mage({ ...SLOTS, hit: '  1d20 + @int  ' }), sheet)[0].hit).toBe('1d20 + @int');
+    expect(poolsOf(mage({ ...SLOTS, hit: '   ' }), sheet)[0]).not.toHaveProperty('hit');
+    const plain = poolsOf(mage(SLOTS), sheet)[0];
+    expect(plain).not.toHaveProperty('hit');
+    expect(plain).not.toHaveProperty('dc');
+    // A DC that comes to a fraction is the whole number under it; one it can't work out (no number at all) is null.
+    expect(poolsOf(mage({ ...SLOTS, dc: '8 + @int / 2' }), sheet)[0].dc).toBe(9);
+    expect(poolsOf(mage({ ...SLOTS, dc: 'log(0)' }), sheet)[0].dc).toBeNull();
+  });
+
+  it('carried in the system file unchanged', () => {
+    const def = mage(ARCANE);
+    const read = citysys.readFile(JSON.stringify({ citysys: 1, manifest: { name: 'Emberfall', origin: 'o' }, definition: def }));
+    expect(read.problems).toEqual([]);
+    expect(read.file.definition.choices[0].options[0].features[0].pool).toEqual(ARCANE);
+  });
+});
+
 describe('the system file', () => {
   it('carries every pool out and back unchanged', () => {
     const def = EMBER();

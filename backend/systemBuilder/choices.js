@@ -408,7 +408,7 @@ const checkChoices = (definition, problems) => {
       }
     }
     // A casting pool (9d1a, castingPools.js): what this class's magic is cast from.
-    if (f.pool !== undefined) checkPool(f.pool, `${where}, pool`, { formula, rests, problems });
+    if (f.pool !== undefined) checkPool(f.pool, `${where}, pool`, { formula, rests, problems, names: { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}: no stat or formula is called that` } });
     // LEARNS SPELLS (9d4a, learns.js): how many, from whose lists, between which levels.
     if (f.learns !== undefined) checkLearns(f.learns, `${where}, learns`, { formula, classIds, spells: hasSpells, problems });
     if (f.rolls !== undefined) {
