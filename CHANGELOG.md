@@ -142,6 +142,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+METROPOLIS with MIXED zoning can now reserve up to four whole blocks for corporate buildings with open plazas facing the street. Sites without enough clear space keep their ordinary lots. Regeneration can change buildings, parks and ponds. Existing maps are unchanged.
 The city generator offers METROPOLIS under LAYOUT. A diagonal boulevard meets a main avenue, with short street-facing lots and larger blocks. BSP remains the default.
 - **− and + on GEAR lines (9d6d3c):** change how many of something you carry in one click, without opening it: − and + sit on each line's second row, beside where it is carried and ✎, with room between them so a stray click lands nowhere. − on the last one asks first: TAKE OFF THE LAST? REMOVE · KEEP. Spells and installed items have none.
 - **A spell's materials on the sheet (9d6d3b):** on GEAR, a spell that needs items says so under its line: "MATERIALS Sulfur Pinch ×1 ✓ (HAS 2) · USED", red with ✗ when too few are carried. Beside CAST, a **USE** box: ticked, each cast takes what the spell uses off your gear; it stays ticked for that spell, on any device. With none to take it can't be changed and says what you have, and the spell still casts. SPELLBOOK.EXE lists the materials too.

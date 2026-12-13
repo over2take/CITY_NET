@@ -125,6 +125,8 @@ export interface GenerateCityContext {
 }
 
 export interface GenerateCityResult {
+  /** Open corporate courts. Planning geometry only, never saved as obstacles. */
+  plazas?: Block[];
   blocks: Block[];
   /** Roads ready to POST, trimmed at any shoreline. Empty when excludeRoads. */
   roads: RoadSegment[];

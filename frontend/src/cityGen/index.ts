@@ -1,3 +1,5 @@
+import { metropolisWithSites } from './metropolis';
+import { planCampuses, type SiteGroup } from './plazas';
 import { planDistricts } from './districts';
 import { planStreets } from './streetPlan';
 import { generateThemedBuildingsForPlot } from '../components/Buildings';
@@ -113,8 +115,11 @@ export function generateCity(
   // stable regardless of how many blocks the split produces.
   const sectors = createSectorLayout(rng);
 
+  const mixedCity = layout === 'METROPOLIS' && sectionType === 'MIXED';
+  const groups: SiteGroup[] = [];
+  const streetLayout = mixedCity && !excludeRoads ? metropolisWithSites(groups) : LAYOUTS[layout];
   const { blocks, roads: roadsWithRoundabouts, overpasses, roundabouts } = planStreets({
-    bounds, layout: LAYOUTS[layout] ?? LAYOUTS.BSP, existingRoads: context.roads,
+    bounds, layout: streetLayout ?? LAYOUTS.BSP, existingRoads: context.roads,
     water, boundary, excludeRoads, overpassDensity: options.overpassDensity, roundabouts: options.roundabouts,
   }, rng);
 
@@ -124,7 +129,7 @@ export function generateCity(
   // seams are not where the pavement ends up — checking those instead lets
   // buildings land on roads that moved underneath them.
   const roadsToCheck = [...context.roads, ...roadsWithRoundabouts];
-  const districts = layout === 'METROPOLIS' && sectionType === 'MIXED'
+  const districts = mixedCity
     ? planDistricts({ bounds, blocks, roads: excludeRoads ? [] : roadsToCheck, water, sectors })
     : undefined;
   const isBlocked = createIsBlocked(grid, roadsToCheck, !excludeRoads, water, boundary);
@@ -136,14 +141,38 @@ export function generateCity(
   // the city. They join the generated water only in the result, to be persisted.
   const pondPolys: Polygon[] = [];
 
-  blocks.forEach((block, index) => {
+  // A low bridge ramp can remove a tower in the final clearance pass.
+  // Test against the same longest dimension used by the deck clearance pass.
+  const decks = groups.length ? overpasses.flatMap(({ points, width }) =>
+    points.slice(1).map((p, i) => ({
+      x1: points[i].x, z1: points[i].z, x2: p.x, z2: p.z, width,
+    }))) : [];
+  const campuses = districts && groups.length ? planCampuses({
+    groups, districts, roads: roadsWithRoundabouts,
+    isBlocked: (x, z, w, d, margin) => isBlocked(x, z, w, d, margin) ||
+      footprintOnRoad(decks, x, z, Math.max(w, d), Math.max(w, d)),
+    obstructed: createIsBlocked(grid, [], false, water, boundary), limit: 4,
+  }) : [];
+  const reserved = new Set<number>();
+  const towers = new Map<number, Block>();
+  const plazas = campuses.map(({ group, anchor, tower, plaza }) => {
+    for (let i = group.first; i < group.end; i++) if (i !== anchor) reserved.add(i);
+    towers.set(anchor, tower);
+    grid.add({ x: plaza.x, z: plaza.z, width: plaza.w, depth: plaza.d });
+    return plaza;
+  });
+
+  blocks.forEach((original, index) => {
+    if (reserved.has(index)) return;
+    const tower = towers.get(index);
+    const block = tower ?? original;
     const plotId = `gen_${index}`;
     const startIndex = buildings.length;
 
     // A lot arrives with its footprint already decided by the layout; a block gets the
     // road margin trimmed off it here. See `Block.lot`.
-    let bw = block.lot ? block.w : block.w - PLOT_PADDING;
-    let bd = block.lot ? block.d : block.d - PLOT_PADDING;
+    let bw = tower || block.lot ? block.w : block.w - PLOT_PADDING;
+    let bd = tower || block.lot ? block.d : block.d - PLOT_PADDING;
     if (bw < MIN_PLOT_SIZE || bd < MIN_PLOT_SIZE) return;
 
     // A plot centred in water is open water — skip it outright. Plots that
@@ -170,7 +199,9 @@ export function generateCity(
         const b = buildings[i];
         const wet = water.length > 0 && footprintInWater(water, b.x, b.z, b.width, b.depth);
         const paved = !excludeRoads && footprintOnRoad(roadsToCheck, b.x, b.z, b.width, b.depth);
-        if (wet || paved) {
+        const inPlaza = plazas.some(p => Math.abs(p.x - b.x) * 2 < p.w + b.width &&
+          Math.abs(p.z - b.z) * 2 < p.d + b.depth);
+        if (wet || paved || inPlaza) {
           buildings.length = startIndex;
           return false;
         }
@@ -185,7 +216,7 @@ export function generateCity(
     const normDist = normalizedDistance(block.x, block.z, centerX, centerZ, maxRadius);
 
     // Parks claim the plot outright — no buildings share it.
-    if (rng() < parkProbability(normDist)) {
+    if (!tower && rng() < parkProbability(normDist)) {
       const ponds = generatePark(block, bw, bd, buildings, isBlocked, rng, parkPonds);
       if (tagPlot('PARK')) pondPolys.push(...ponds);
       return;
@@ -199,7 +230,7 @@ export function generateCity(
     // A lot skips both: its narrow frontage is deliberate, and squaring it up or
     // setting it back would pull a terrace apart into detached sheds. Both rules are
     // about fitting one structure sensibly onto a whole city block.
-    if (!block.lot) {
+    if (!tower && !block.lot) {
       ({ bw, bd } = clampPlotAspect(bw, bd, zoneTypeVal));
       // Setback: corporate plots leave forecourts, slums and markets build to the lot
       // line. Applied after the aspect clamp so it shrinks the plot actually used.
@@ -208,7 +239,7 @@ export function generateCity(
       bd *= coverage;
     }
 
-    if (shouldPlaceLandmark(block, bw, bd, zoneTypeVal, isBlocked, rng)) {
+    if (!tower && shouldPlaceLandmark(block, bw, bd, zoneTypeVal, isBlocked, rng)) {
       generateLandmark(block, bw, bd, buildings, grid, rng);
       tagPlot(zonePrefix);
       return;
@@ -277,6 +308,7 @@ export function generateCity(
   // Applies to water bridges too, which pierce buildings for the same reason.
   return {
     blocks,
+    ...(plazas.length ? { plazas } : {}),
     roads: roadsWithRoundabouts,
     buildings: clampBuildingsUnderDecks(buildings, overpasses),
     overpasses,
