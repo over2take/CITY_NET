@@ -293,3 +293,43 @@ describe('Re-registration after deny', () => {
     await waitFor(() => expect(screen.getByText('REGISTRATION_SUBMITTED')).toBeInTheDocument());
   });
 });
+
+// ─── The theme a sign-in carries (2026-12-12) ────────────────────────────────
+
+describe('the theme a player sign-in carries', () => {
+  const sentTheme = () => {
+    const call = (fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls.find((c) => c[0] === '/api/player/login');
+    return JSON.parse(String(call![1].body)).theme;
+  };
+  const signIn = async (props: ReturnType<typeof baseProps>) => {
+    await userEvent.type(screen.getByPlaceholderText('OPERATOR_ID'), 'ROOK');
+    await userEvent.type(screen.getByPlaceholderText('PASSWORD'), 'correct');
+    await userEvent.click(screen.getByText('LOGIN'));
+    await waitFor(() => expect(props.onSecureLogin).toHaveBeenCalled());
+  };
+  beforeEach(() => {
+    localStorage.clear();
+    mockFetch({
+      'POST /api/login': { ok: false, body: { error: 'Unauthorized' } },
+      'POST /api/player/login': { ok: true, body: { playerToken: 'tok-abc', tempPassword: false } },
+    });
+  });
+
+  it('not the browser\'s last, whoever signed in before: two accounts on one computer each keep their own', async () => {
+    localStorage.setItem('citynet_theme', 'crimson');
+    const props = baseProps();
+    render(<SecureLogin {...props} />);
+    await signIn(props);
+    expect(sentTheme()).toBeUndefined();
+  });
+
+  it('one picked on this screen, this visit', async () => {
+    const props = { ...baseProps(), onThemeChange: vi.fn() };
+    render(<SecureLogin {...props} />);
+    await userEvent.click(screen.getByRole('button', { name: /^THEMES/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'OCEANIC' }));
+    expect(props.onThemeChange).toHaveBeenCalledWith('ocean');
+    await signIn(props);
+    expect(sentTheme()).toBe('ocean');
+  });
+});

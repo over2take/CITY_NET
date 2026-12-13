@@ -236,6 +236,14 @@ function App() {
   // the account (2026-12-12: one picked in the game was lost on a refresh or a sign-in). Secure login also brings the
   // account's in its token. Said where an open standalone sheet tab hears it (SheetPage LIVE_THEME_KEY, 8s1a).
   const [currentTheme, setCurrentTheme] = useTheme(token || playerToken);
+  // A theme picked on the login screen just before signing in is the account's from then on (the GM's too, whose sign-in
+  // doesn't carry it): chosen again once signed in, saving it there over what the account had.
+  const pickedOnLogin = useRef<ThemeName | null>(null);
+  useEffect(() => {
+    if (!(token || playerToken) || !pickedOnLogin.current) return;
+    setCurrentTheme(pickedOnLogin.current);
+    pickedOnLogin.current = null;
+  }, [token, playerToken]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { try { localStorage.setItem(LIVE_THEME_KEY, currentTheme); } catch { /* private mode */ } }, [currentTheme]);
   const [pendingRegistrations, setPendingRegistrations] = useState<{ username: string; created_at: string }[]>([]);
   const [showPendingPanel, setShowPendingPanel] = useState(false);
@@ -1695,6 +1703,8 @@ function App() {
     setTimeout(() => {
         if (socketRef.current) socketRef.current.disconnect();
         setToken('');
+        // The player's too (2026-12-12): it was kept, and a theme picked on the login screen after went to their account.
+        setPlayerToken(null);
         setIsAdmin(false);
         setIsLoggedIn(false);
         setNotification(null);
@@ -1760,7 +1770,7 @@ function App() {
           onAdminLogin={(name, adminToken) => { setToken(adminToken); setIsAdmin(true); setShowAdminPanel(true); startBootSequence(name); }}
           onPendingsFetched={setPendingRegistrations}
           StatusLogDisplay={StatusLogDisplay}
-          onThemeChange={setCurrentTheme}
+          onThemeChange={(t) => { pickedOnLogin.current = t; setCurrentTheme(t); }}
           currentTheme={currentTheme}
         />
         </div>

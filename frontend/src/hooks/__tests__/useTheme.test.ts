@@ -51,4 +51,24 @@ describe('the theme', () => {
     await waitFor(() => expect(mockFetch).toHaveBeenCalled());
     expect(result.current[0]).toBe('classic');
   });
+
+  it('two accounts on one computer: the next sign-in brings its own, though the last one picked one (2026-12-12)', async () => {
+    const saved: Record<string, string> = { 'tok-1': 'crimson', 'tok-2': 'ocean' };
+    mockFetch.mockImplementation((_url: string, init?: RequestInit) => {
+      const who = String((init?.headers as Record<string, string>).Authorization).replace('Bearer ', '');
+      if (init?.method === 'PUT') { saved[who] = JSON.parse(String(init.body)).theme; return ok({}); }
+      return ok({ theme: saved[who] ?? null });
+    });
+    const { result, rerender } = renderHook(({ tok }) => useTheme(tok), { initialProps: { tok: 'tok-1' as string | null } });
+    await waitFor(() => expect(result.current[0]).toBe('crimson'));
+    act(() => result.current[1]('solar'));
+    expect(saved['tok-1']).toBe('solar');
+    // Signed out, then the other account in.
+    rerender({ tok: null });
+    rerender({ tok: 'tok-2' });
+    await waitFor(() => expect(result.current[0]).toBe('ocean'));
+    rerender({ tok: null });
+    rerender({ tok: 'tok-1' });
+    await waitFor(() => expect(result.current[0]).toBe('solar'));
+  });
 });
