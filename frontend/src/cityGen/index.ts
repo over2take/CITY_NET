@@ -1,3 +1,4 @@
+import { campusInfill } from './campusInfill';
 import { courtDetails } from './courts';
 import { surfaceParking } from './surfaceParking';
 import { alleyParking } from './parking';
@@ -337,22 +338,30 @@ export function generateCity(
   const placed = clampBuildingsUnderDecks(buildings, overpasses);
   // Alley sites already exclude decks. Append only after deck grouping so
   // the optional details cannot change the order or height of any building.
-  if (options.alleyParking && groups.length) {
-    if (alleys.length) for (const detail of alleyParking(alleys, placed)) placed.push(detail);
+  let parkingAreas: GenerateCityResult['parkingAreas'];
+  if (options.alleyParking && mixedCity && !excludeRoads) {
+    const strips = alleys.length ? alleyParking(alleys, placed) : [];
+    for (const detail of strips) placed.push(detail);
     const parks = new Set(placed.filter(p => p.name === 'PARK').map(p => p.temp_block_id));
     const lots = surfaceParking({
       sites: groups.map(g => g.site), streets, decks, existing: context.locations, buildings: placed,
       reserved: [...plazas, ...alleys, ...blocks.filter((_, i) => parks.has('gen_' + i))],
       water: [...water, ...pondPolys], boundary, density: options.surfaceParkingDensity ?? 80,
     });
+    parkingAreas = {
+      street: lots.filter(p => !p.parent_name).length,
+      alley: new Set(strips.map(p => p.temp_block_id)).size,
+    };
     for (const detail of lots) placed.push(detail);
   }
   const level = options.courtDetail ?? 0;
-  if (level > 0 && campuses.length) {
+  const limit = options.campusInfill ?? 0;
+  if ((level > 0 || limit > 0) && campuses.length) {
     const occupied = new SpatialGrid(context.locations.map(envelope));
     for (const p of placed) occupied.add(envelope(p));
     const wet = [...water, ...pondPolys];
-    const blocked = createIsBlocked(occupied, [...streets, ...decks, ...polygonEdges(wet, boundary)], true, wet, boundary);
+    const obstacles = [...decks, ...polygonEdges(wet, boundary)];
+    const blocked = createIsBlocked(occupied, [...streets, ...obstacles], true, wet, boundary);
     const ids = new Set(placed.map(p => p.temp_block_id));
     for (const { anchor, tower, plaza } of campuses) {
       if (!ids.has('gen_' + anchor)) continue;
@@ -363,9 +372,21 @@ export function generateCity(
         placed.push(p);
       }
     }
+    if (limit > 0) {
+      const reserve = (b: Block) => occupied.add({ x: b.x, z: b.z, width: b.w, depth: b.d });
+      for (const b of [...plazas, ...alleys]) reserve(b);
+      const clearOfStructures = createIsBlocked(occupied, obstacles, true, wet, boundary);
+      for (const { group, anchor } of campuses) {
+        if (!ids.has('gen_' + anchor)) continue;
+        placed.push(...campusInfill({
+          site: group.site, id: 'gen_annex_' + anchor, limit, streets, blocked: clearOfStructures, reserve,
+        }));
+      }
+    }
   }
   return {
     blocks,
+    ...(parkingAreas ? { parkingAreas } : {}),
     ...(alleys.length ? { alleys } : {}),
     ...(plazas.length ? { plazas } : {}),
     roads: roadsWithRoundabouts,

@@ -45,7 +45,11 @@ it('only appends repeatable details inside the correct parcels and keeps every a
   const n = base.buildings.length;
   const added = city.buildings.slice(n);
   expect(added.some(p => p.height > .1)).toBe(true);
-  expect({ ...city, buildings: city.buildings.slice(0, n) }).toEqual(base);
+  expect(city.parkingAreas).toEqual({
+    street: added.filter(p => !p.parent_name).length,
+    alley: new Set(added.filter(p => !p.temp_block_id?.startsWith('gen_parking_')).map(p => p.temp_block_id)).size,
+  });
+  expect({ ...city, parkingAreas: undefined, buildings: city.buildings.slice(0, n) }).toEqual(base);
   expect(added).toEqual(run(true).buildings.slice(n));
   const parcels = city.alleys!.flatMap(a => a.lots);
   for (const p of added) {
@@ -111,7 +115,9 @@ it('adds street lots without alleys and keeps existing lots identical as density
   expect(ids.size).toBeGreaterThan(5);
   expect(full.buildings.length).toBeGreaterThan(mid.buildings.length);
   expect(full.buildings.filter(p => ids.has(p.temp_block_id))).toEqual(mid.buildings.slice(base.buildings.length));
-  expect({ ...full, buildings: full.buildings.slice(0, base.buildings.length) }).toEqual(base);
+  expect(base.parkingAreas).toEqual({ street: 0, alley: 0 });
+  expect(full.parkingAreas!.street).toBeGreaterThan(ids.size);
+  expect({ ...full, parkingAreas: base.parkingAreas, buildings: full.buildings.slice(0, base.buildings.length) }).toEqual(base);
 });
 
 it('centers a larger lot on an open superblock and favors nearby buildings over empty corners', () => {

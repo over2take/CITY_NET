@@ -108,7 +108,7 @@ import { Overpasses, OverpassPreview } from './components/Overpasses';
 import { Sidewalks } from './components/Sidewalks';
 import { Signs, AutoSignage, useSignEditing, type SignData } from './modules/signs';
 import { type RemoteFont } from './utils/fontLoader';
-import type { LayoutType, WaterType, RoundaboutDensity } from './cityGen';
+import type { CityDetails, LayoutType, WaterType, RoundaboutDensity } from './cityGen';
 import { GlobalCameraCapture, CursorPivotControls, CameraController, KeyboardPan } from './components/Camera';
 import { AdminPanel } from './components/AdminPanel';
 import MapExportController, { type MapExportApi } from './components/MapExportController';
@@ -474,6 +474,8 @@ function App() {
   const [cityGenDrawMode, setCityGenDrawMode] = useState<'rect' | 'draw'>('rect');
   const [genBoundaryTrail, setGenBoundaryTrail] = useState<any[]>([]);
   // BSP is what generation has always produced, so it stays the default.
+  // Hiding the dashboard unmounts the panel. Keep generation settings with the seed.
+  const cityDetailState = useState<CityDetails>({});
   const [cityLayout, setCityLayout] = useState<LayoutType>('BSP');
   // Blank means roll a fresh one; after generating it holds the seed that was used,
   // so a city worth keeping can be written down.
@@ -2118,6 +2120,7 @@ function App() {
                 setCityRoundabouts={setCityRoundabouts}
                 lastCitySeed={lastCitySeed}
                 setLastCitySeed={setLastCitySeed}
+                cityDetailState={cityDetailState}
                 cityLayout={cityLayout}
                 setCityLayout={setCityLayout}
                 cityGenDrawMode={cityGenDrawMode}

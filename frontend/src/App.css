@@ -1584,3 +1584,60 @@ button.choice-off:disabled {
   border: 1px solid var(--green);
   border-radius: 3px;
 }
+
+/* City generator sections share the active map palette. */
+.city-flow { font-size: .74rem; line-height: 1.4; }
+.city-flow h4, .city-flow summary {
+  margin: 14px 0 6px;
+  border-top: 1px solid var(--dark-green);
+  padding-top: 9px;
+  color: var(--cyan);
+  font-size: .74rem;
+  letter-spacing: .06em;
+}
+.city-flow summary { cursor: pointer; }
+.city-flow summary span { float: right; color: var(--green); letter-spacing: normal; }
+.city-flow select, .city-flow input { min-width: 0; box-sizing: border-box; }
+.city-flow input[type=range] { display: block; padding: 0; margin: 5px 0; cursor: pointer; }
+.city-flow .city-review { margin-top: 10px; border: 1px dashed var(--green); padding: 8px; }
+.city-review p { margin: 2px 0; }
+.city-flow .city-status { color: var(--cyan); }
+.city-flow .city-hint { font-size: .7rem; margin: 8px 0; }
+.city-flow .zone-label { margin: 10px 0 4px; }
+.city-flow .zone-options { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.city-flow .zone-options button { grid-column: span 2; }
+.city-flow .zone-options button:nth-child(n+4) { grid-column: span 3; }
+.city-flow .upload-btn { letter-spacing: .05em; font-size: .72rem; }
+.admin-panel:has(.city-flow) { max-width: calc(100vw - 72px); right: 12px !important; }
+
+/* Keep the generator and its portalled result in the active palette. */
+.city-flow optgroup, .city-flow option {
+  background: var(--black);
+  color: var(--green);
+}
+.city-flow .city-replace {
+  background: var(--black);
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  text-shadow: none;
+}
+.city-flow .city-replace:hover {
+  background: var(--danger);
+  color: var(--black);
+  filter: none;
+}
+.city-flow h4, .city-flow summary, .city-flow .city-status {
+  color: color-mix(in srgb, var(--cyan) 70%, var(--green));
+}
+.admin-notice {
+  --notice-color: var(--danger);
+  color: var(--green);
+  background: var(--black);
+  border-color: var(--notice-color);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--notice-color) 50%, transparent);
+}
+.admin-notice.city-complete { --notice-color: var(--green); }
+.admin-notice .alert-text {
+  color: var(--notice-color);
+  text-shadow: none;
+}

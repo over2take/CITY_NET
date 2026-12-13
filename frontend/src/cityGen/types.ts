@@ -107,6 +107,8 @@ export interface GenerateCityOptions {
   surfaceParkingDensity?: number;
   /** 0 open, 1 lit, 2 landscaped, 3 gatehouse and shelter. */
   courtDetail?: number;
+  /** Maximum satellite buildings per reserved corporate site, from 0 to 3. */
+  campusInfill?: number;
   /**
    * Put roundabouts at junctions of major roads. An overlay on the finished network
    * rather than a layout, so it applies whichever layout is chosen. Defaults to 'off'.
@@ -136,7 +138,11 @@ export interface ServiceAlley extends Block {
   lots: (Block & { plotId: string })[];
 }
 
+export type CityDetails = Pick<GenerateCityOptions, 'alleyParking' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
+
 export interface GenerateCityResult {
+  /** Optional count of distinct parking areas, independent of stripe and car counts. */
+  parkingAreas?: { street: number; alley: number };
   /** Unbuilt service lanes. Planning geometry only, never saved as roads. */
   alleys?: ServiceAlley[];
   /** Open corporate courts. Planning geometry only, never saved as obstacles. */
