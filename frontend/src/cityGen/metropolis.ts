@@ -1,0 +1,79 @@
+import { normalizeBounds } from './bsp';
+import type { LayoutFn } from './layouts';
+import { perimeterLots } from './lots';
+import type { Block, Rng, RoadSegment } from './types';
+import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon } from './water';
+
+// Keep the outer streets fixed. Jitter interior streets by less than a fifth
+// of the spacing so adjacent streets never trade places.
+function streets(start: number, end: number, spacing: number, rng: Rng) {
+  const count = Math.max(1, Math.round((end - start) / spacing));
+  const step = (end - start) / count;
+  const cuts = [start];
+  for (let i = 1; i < count; i++) cuts.push(start + step * (i + (rng() - .5) * .34));
+  return [...cuts, end];
+}
+
+/** Two street grids meet at a diagonal boulevard. The east side reserves
+ * longer blocks for large sites while smaller blocks use street-facing lots. */
+export const metropolisLayout: LayoutFn = (bounds, excludeRoads, rng, water = [], boundary) => {
+  const { minX, maxX, minZ, maxZ, width, depth, centerX } = normalizeBounds(bounds);
+  const roads: RoadSegment[] = [];
+  const blocks: Block[] = [];
+  if (!width || !depth) return { roads, blocks };
+
+  function road(x1: number, z1: number, x2: number, z2: number, width: number) {
+    if (excludeRoads) return;
+    for (const dry of clipSegmentToLand({ x1, z1, x2, z2, width }, water)) {
+      roads.push(...clipSegmentToBoundary(dry, boundary));
+    }
+  }
+
+  const rise = Math.min(width * .22, depth * .24) * (rng() < .5 ? -1 : 1);
+  const mid = minZ + depth * (.52 + rng() * .1);
+  const boulevard = (x: number) => mid + rise * ((x - centerX) / width);
+  road(minX, boulevard(minX), maxX, boulevard(maxX), 9);
+  const avenue = minX + width * (.43 + rng() * .14);
+  road(avenue, minZ, avenue, maxZ, 7);
+
+  for (const east of [false, true]) {
+    const left = east ? avenue : minX;
+    const right = east ? maxX : avenue;
+    const xs = streets(left, right, east ? 89 : 61, rng);
+    for (const x of xs) {
+      if (x !== avenue) road(x, minZ, x, maxZ, 4);
+    }
+    for (const north of [true, false]) {
+      const edge = north ? minZ : maxZ;
+      const sign = north ? 1 : -1;
+      const run = Math.min(Math.abs(boulevard(left) - edge), Math.abs(boulevard(right) - edge));
+      const rows = streets(0, run, east && north ? 98 : 64, rng).slice(0, -1);
+      for (const offset of rows) road(left, edge + sign * offset, right, edge + sign * offset, 5);
+      for (let i = 1; i < xs.length; i++) {
+        const x0 = xs[i - 1], x1 = xs[i];
+        // The buildings are axis aligned. Stop at the nearer corner of
+        // the diagonal and leave a triangular forecourt along the boulevard.
+        const limit = Math.min(Math.abs(boulevard(x0) - edge), Math.abs(boulevard(x1) - edge));
+        const cuts = [...rows];
+        if (limit - cuts[cuts.length - 1] > 115) {
+          const extra = (limit + cuts[cuts.length - 1]) / 2;
+          cuts.push(extra);
+          road(x0, edge + sign * extra, x1, edge + sign * extra, 3);
+        }
+        cuts.push(limit);
+        for (let j = 1; j < cuts.length; j++) {
+          const start = cuts[j - 1] + 4;
+          const end = cuts[j] - (j === cuts.length - 1 ? 6 : 4);
+          const w = x1 - x0 - 10;
+          if (w < 10 || end - start < 10) continue;
+          const site = { x: (x0 + x1) / 2, z: edge + sign * (start + end) / 2, w, d: end - start };
+          const large = east && north && j % 2 === 1;
+          for (const plot of large ? [site] : perimeterLots(site, rng)) {
+            if (!boundary || pointInPolygon(boundary, plot.x, plot.z)) blocks.push(plot);
+          }
+        }
+      }
+    }
+  }
+  return { roads, blocks };
+};
