@@ -84,6 +84,23 @@ describe('POST /api/locations', () => {
     expect(saved.body.find(b => b.name === 'Wing')).toMatchObject(child);
   });
 
+  it('round-trips an inverted civic crown and clears it with its parent during regeneration', async () => {
+    const auth = 'Bearer ' + ADMIN_TOKEN;
+    const saved = await request(app).post('/api/locations').set('Authorization', auth)
+      .send([loc({ name: 'LANDMARK' })]).expect(200);
+    const parent_id = saved.body.data[0].id;
+    const lower = loc({ name: 'LANDMARK', parent_id, shape: 'pyramid', y: 12, height: 2,
+      width: 5, depth: 5, polyCount: 5, rotation_x: Math.PI, rotation: Math.PI });
+    await request(app).post('/api/locations').set('Authorization', auth)
+      .send([lower, { ...lower, y: 14, rotation_x: 0, rotation: 0 }]).expect(200);
+    const read = await request(app).get('/api/locations').expect(200);
+    expect(read.body.find(p => p.parent_id === parent_id && p.y === 12)).toMatchObject(lower);
+    await request(app).post('/api/locations/purge-region').set('Authorization', auth)
+      .send({ bounds: { min: { x: -5, z: -5 }, max: { x: 5, z: 5 } } }).expect(200);
+    const after = await request(app).get('/api/locations').expect(200);
+    expect(after.body.some(p => p.id === parent_id || p.parent_id === parent_id)).toBe(false);
+  });
+
   it('creates multiple locations from an array', async () => {
     const res = await request(app)
       .post('/api/locations')

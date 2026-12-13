@@ -1,3 +1,4 @@
+import { civicPool } from './civic';
 import { industrialPool } from './industrial';
 import { commercialPool } from './commercial';
 import { residentialPool } from './residential';
@@ -168,6 +169,7 @@ export function generateCity(
   });
 
   const streets = excludeRoads ? [] : roadsToCheck;
+  const selectCivic = mixedCity ? civicPool() : undefined;
   const selectIndustry = mixedCity ? industrialPool(streets, water) : undefined;
   const selectUrban = mixedCity ? commercialPool(streets, residentialPool(streets)) : undefined;
   const selectTower = mixedCity ? corporatePool() : undefined;
@@ -249,7 +251,7 @@ export function generateCity(
     }
 
     if (!tower && shouldPlaceLandmark(block, bw, bd, zoneTypeVal, isBlocked, rng)) {
-      generateLandmark(block, bw, bd, buildings, grid, rng);
+      generateLandmark(block, bw, bd, buildings, grid, rng, selectCivic);
       tagPlot(zonePrefix);
       return;
     }
@@ -299,7 +301,7 @@ export function generateCity(
       // Not generateLandmark: those are 150-to-220-unit hero buildings sized to anchor
       // a skyline, and one on a traffic island is a tower growing out of a roundabout.
       // A monument is sized against the island instead.
-      generateMonument(island, span, buildings, rng);
+      generateMonument(island, span, buildings, rng, selectCivic);
     } else {
       generatePark(island, span, span, buildings, isBlocked, rng, false);
     }
