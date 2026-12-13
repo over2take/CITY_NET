@@ -1,4 +1,4 @@
-import type { Obstacle, RoadSegment } from './types';
+import type { Block, Obstacle, RoadSegment } from './types';
 import { footprintInWater, footprintOutsidePolygon, type WaterPolygon } from './water';
 import { elevationAt } from '../utils/overpassHelpers';
 
@@ -65,6 +65,21 @@ export class SpatialGrid {
       }
     }
   };
+
+  /** Whole-block checks can extend beyond the usual nine cells. Visit all
+   * intersecting buckets and ignore the structures being refitted. */
+  overlapsBlock({ x, z, w, d }: Block, ignore: ReadonlySet<Obstacle>): boolean {
+    const hit = (p: Obstacle) => !ignore.has(p) && intersects(p, x, z, w, d, 0);
+    if (this.oversized.some(hit)) return true;
+    const lastX = Math.floor((x + w / 2) / GRID_CELL);
+    const lastZ = Math.floor((z + d / 2) / GRID_CELL);
+    for (let i = Math.floor((x - w / 2) / GRID_CELL); i <= lastX; i++) {
+      for (let j = Math.floor((z - d / 2) / GRID_CELL); j <= lastZ; j++) {
+        if (this.cells[i + ',' + j]?.some(hit)) return true;
+      }
+    }
+    return false;
+  }
 
   /** Keys of the cell containing (x, z) plus its eight neighbours. */
   neighborKeys(x: number, z: number): string[] {

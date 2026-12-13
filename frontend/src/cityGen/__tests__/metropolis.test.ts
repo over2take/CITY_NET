@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { metropolisLayout } from '../metropolis';
+import type { SiteGroup } from '../plazas';
+import { metropolisLayout, metropolisWithSites } from '../metropolis';
 import { seededRng } from '../rng';
 
 const bounds = { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } };
@@ -11,12 +12,23 @@ it('repeats a seed, including backwards drags, and varies the streets between se
   expect(city(42).roads).not.toEqual(city(731).roads);
 });
 
-it('joins side streets to the main avenue and keeps lots clear of the diagonal', () => {
-  for (const seed of [42, 731, 2026]) {
+it('uses the middle half of the direction roll for straight streets and reserves frontage only on diagonals', () => {
+  for (const [roll, direction] of [[0, -1], [.249, -1], [.25, 0], [.749, 0], [.75, 1], [.999, 1]]) {
+    const groups: SiteGroup[] = [];
+    const { roads } = metropolisWithSites(groups)(bounds, false, () => roll);
+    const boulevard = roads.find(r => r.width === 9)!;
+    expect(Math.sign(boulevard.z2 - boulevard.z1)).toBe(direction);
+    expect(groups.some(g => g.frontage !== undefined)).toBe(direction !== 0);
+  }
+});
+
+it('joins side streets to the main avenue and keeps lots clear of either boulevard', () => {
+  for (const seed of [42, 731, 45]) {
     const { roads, blocks } = city(seed);
-    const diagonal = roads.filter(r => r.x1 !== r.x2 && r.z1 !== r.z2);
-    expect(diagonal).toHaveLength(1);
-    const [b] = diagonal;
+    const boulevards = roads.filter(r => r.width === 9);
+    expect(boulevards).toHaveLength(1);
+    const [b] = boulevards;
+    expect(roads.filter(r => r.x1 !== r.x2 && r.z1 !== r.z2)).toHaveLength(seed === 42 ? 0 : 1);
     expect([b.x1, b.x2, b.width]).toEqual([-350, 350, 9]);
     const avenue = roads.find(r => r.width === 7)!;
     expect([avenue.z1, avenue.z2]).toEqual([-300, 300]);
@@ -32,9 +44,9 @@ it('joins side streets to the main avenue and keeps lots clear of the diagonal',
   }
 });
 
-it('cuts the boulevard at both banks of a river', () => {
+it.each([42, 731])('cuts the boulevard at both river banks for seed %i', seed => {
   const points = [{ x: -10, z: -400 }, { x: 10, z: -400 }, { x: 10, z: 400 }, { x: -10, z: 400 }];
-  const { roads } = metropolisLayout(bounds, false, seededRng(42), [{ points }]);
+  const { roads } = metropolisLayout(bounds, false, seededRng(seed), [{ points }]);
   const spans = roads.filter(r => r.width === 9);
   expect(spans).toHaveLength(2);
   expect(spans[0].x2).toBeCloseTo(-10);
