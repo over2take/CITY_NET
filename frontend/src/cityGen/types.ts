@@ -103,6 +103,8 @@ export interface GenerateCityOptions {
   parkPonds?: boolean;
   /** Mark clear rear setbacks along service alleys. */
   alleyParking?: boolean;
+  /** Percentage of blocks to check for independent street-access lots. */
+  surfaceParkingDensity?: number;
   /**
    * Put roundabouts at junctions of major roads. An overlay on the finished network
    * rather than a layout, so it applies whichever layout is chosen. Defaults to 'off'.

@@ -1,3 +1,4 @@
+import { surfaceParking } from '../surfaceParking';
 import { expect, it } from 'vitest';
 import { generateCity, seededRng } from '../index';
 import { alleyParking } from '../parking';
@@ -48,9 +49,11 @@ it('only appends repeatable details inside the correct parcels and keeps every a
   expect(added).toEqual(run(true).buildings.slice(n));
   const parcels = city.alleys!.flatMap(a => a.lots);
   for (const p of added) {
-    const lot = parcels.find(l => l.plotId === p.temp_block_id)!;
-    expect(2 * Math.abs(p.x - lot.x) + p.width).toBeLessThan(lot.w);
-    expect(2 * Math.abs(p.z - lot.z) + p.depth).toBeLessThan(lot.d);
+    if (!p.temp_block_id?.startsWith('gen_parking_')) {
+      const lot = parcels.find(l => l.plotId === p.temp_block_id)!;
+      expect(2 * Math.abs(p.x - lot.x) + p.width).toBeLessThan(lot.w);
+      expect(2 * Math.abs(p.z - lot.z) + p.depth).toBeLessThan(lot.d);
+    }
     for (const a of city.alleys!) {
       expect(2 * Math.abs(p.x - a.x) >= a.w + p.width || 2 * Math.abs(p.z - a.z) >= a.d + p.depth).toBe(true);
     }
@@ -68,4 +71,45 @@ it('preserves building order when bridge clearance groups the parts of each lot'
   expect(a.overpasses.length).toBeGreaterThan(0);
   expect(b.buildings.length).toBeGreaterThan(a.buildings.length);
   expect(b.buildings.slice(0, a.buildings.length)).toEqual(a.buildings);
+});
+
+it('connects paired rows to a real street and protects a six-unit driveway', () => {
+  const street = { x1: -20, x2: 20, z1: -15, z2: -15, width: 4 };
+  const site = { x: 0, z: 0, w: 15, d: 20 };
+  const input = { sites: [site], streets: [street], buildings: [], decks: [], existing: [], reserved: [], water: [], density: 100 };
+  const lot = surfaceParking(input);
+  expect(lot.filter(p => !p.parent_name)).toHaveLength(1);
+  expect(lot.filter(p => p.height === .04)).toHaveLength(16);
+  for (const p of lot) {
+    expect(Math.abs(p.x) - p.width / 2).toBeGreaterThanOrEqual(3);
+    expect(p.z - p.depth / 2).toBeGreaterThan(-10);
+    expect(p.z + p.depth / 2).toBeLessThan(10);
+  }
+  const entrance = { x: 0, z: -12, width: 1, depth: 1 };
+  const pond = { points: [{ x: -1, z: -8 }, { x: 1, z: -8 }, { x: 0, z: -7 }] };
+  for (const change of [
+    { streets: [] }, { streets: [{ ...street, x2: 6 }] }, { density: 0 },
+    { existing: [entrance] }, { buildings: [root, { ...root, ...entrance }] },
+    { reserved: [site] }, { decks: [{ ...street, z1: -10, z2: -10 }] },
+    { water: [pond] }, { boundary: pond },
+    { streets: [street, { ...street, z1: -7, z2: -7 }] },
+  ]) expect(surfaceParking({ ...input, ...change })).toEqual([]);
+});
+
+it('adds street lots without alleys and keeps existing lots identical as density increases', () => {
+  const run = (surfaceParkingDensity: number) => generateCity(
+    { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
+    { layout: 'METROPOLIS', sectionType: 'MIXED', water: 'RIVER', excludeRoads: false,
+      alleyParking: true, surfaceParkingDensity },
+    { locations: [], roads: [] }, seededRng(43));
+  const base = run(0);
+  const mid = run(50);
+  const full = run(100);
+  expect(base.alleys).toBeUndefined();
+  expect(base.buildings.some(p => p.temp_block_id?.startsWith('gen_parking_'))).toBe(false);
+  const ids = new Set(mid.buildings.slice(base.buildings.length).map(p => p.temp_block_id));
+  expect(ids.size).toBeGreaterThan(5);
+  expect(full.buildings.length).toBeGreaterThan(mid.buildings.length);
+  expect(full.buildings.filter(p => ids.has(p.temp_block_id))).toEqual(mid.buildings.slice(base.buildings.length));
+  expect({ ...full, buildings: full.buildings.slice(0, base.buildings.length) }).toEqual(base);
 });

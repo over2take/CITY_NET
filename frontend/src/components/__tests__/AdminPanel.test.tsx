@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
 import * as THREE from 'three';
 import userEvent from '@testing-library/user-event';
 
@@ -784,13 +784,17 @@ describe('AdminPanel stays on the generator after generating', () => {
     ));
   });
 
-  it('offers opt-in alley parking for mixed METROPOLIS and saves markings with their parents', async () => {
+  it('offers adjustable parking for mixed METROPOLIS and saves markings with their parents', async () => {
     const props = genProps({ citySeed: '43', roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     const { rerender } = render(<AdminPanel {...props} />);
-    expect(screen.queryByText(/ALLEY_PARKING/)).toBeNull();
+    expect(screen.queryByText(/PARKING/)).toBeNull();
     rerender(<AdminPanel {...props} cityLayout="METROPOLIS" />);
-    await userEvent.click(screen.getByText('ALLEY_PARKING: OFF'));
-    expect(screen.getByText('ALLEY_PARKING: ON')).toBeTruthy();
+    await userEvent.click(screen.getByText('PARKING: OFF'));
+    expect(screen.getByText('PARKING: ON')).toBeTruthy();
+    const slider = screen.getByRole('slider', { name: /STREET LOT DENSITY/ });
+    expect((slider as HTMLInputElement).value).toBe('80');
+    fireEvent.change(slider, { target: { value: '100' } });
+    expect((slider as HTMLInputElement).value).toBe('100');
     const saved: { height: number; y: number; parent_id?: number; temp_block_id: string }[][] = [];
     vi.stubGlobal('fetch', vi.fn(async (url, init) => {
       const rows = url === '/api/locations' ? JSON.parse(init.body) : [];
@@ -802,6 +806,7 @@ describe('AdminPanel stays on the generator after generating', () => {
       await waitFor(() => expect(saved).toHaveLength(2));
       const lines = saved[1].filter(p => p.height === .04 && p.y === .03);
       expect(lines.length).toBeGreaterThan(10);
+      expect(lines.some(p => p.temp_block_id.startsWith('gen_parking_'))).toBe(true);
       for (const p of lines) expect(saved[0][p.parent_id! - 1].temp_block_id).toBe(p.temp_block_id);
     } finally {
       vi.unstubAllGlobals();

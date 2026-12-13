@@ -142,7 +142,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
-MIXED METROPOLIS has an optional ALLEY_PARKING switch. Clear rear setbacks get marked parallel or perpendicular bays and a few parked cars. The street plan, buildings and alley widths stay the same.
+MIXED METROPOLIS offers optional PARKING. Adjust STREET LOT DENSITY from alley spaces only to checking every block for a street-access lot. Marked bays and parked cars leave the original buildings and streets in place.
 In MIXED METROPOLIS, suitable blocks that previously had one deep row of homes or shops now have two rows with varied frontages. A seven-unit service alley between them connects the side streets. Existing maps stay unchanged.
 MIXED METROPOLIS can place Helix Bank, Sky Court and Relay 09 on landmark sites or in miniature on suitable roundabout islands. Each design appears at most once per generation. The original landmark and island styles remain available.
 MIXED METROPOLIS adds cross docks, textile mills, foundries and substations alongside the ten original industrial styles. Suitable industrial sites near large water bodies can host cargo gantries and grain terminals. Existing maps and manual style choices stay unchanged.
