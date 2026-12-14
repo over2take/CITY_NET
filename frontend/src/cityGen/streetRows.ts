@@ -1,32 +1,14 @@
-import { catalogModels, rowRoles, selectBuilding, type BuildingModel, type BuildingRole } from './buildingSelection';
+import { neighborhoodModels, orient, rowRoles, selectBuilding, type BuildingModel, type BuildingRole } from './buildingSelection';
 import { envelope, faceStreet } from './frontage';
 import { seedFrom, stageRng } from './rng';
 import type { Block, RawBuilding, RoadSegment, ServiceAlley } from './types';
 import type { planAlley } from './alleys';
 
 type Plan = NonNullable<ReturnType<typeof planAlley>>;
-const rowModels = catalogModels().flatMap((model): BuildingModel[] => {
-  // Mixed-use shops can occupy retail frontage as well as campus office lots.
-  if (['Market Row', 'South Arcade', 'The Foundry Lofts'].includes(model.key)) return [{ ...model, role: 'storefront' }];
-  return rowRoles.has(model.role) ? [model] : [];
-});
+const rowModels = neighborhoodModels(rowRoles);
 
 export function streetModels(custom: BuildingModel[]) {
   return [...rowModels, ...custom.filter(m => rowRoles.has(m.role))];
-}
-
-/** Rotate local south-facing assemblies together. Keep axis-aligned boxes
- * unrotated so their rear setbacks still accept alley parking. */
-function orient(parts: RawBuilding[], footprint: Block, alongX: boolean, side: number) {
-  const yaw = alongX ? (side > 0 ? 0 : Math.PI) : side * Math.PI / 2;
-  return parts.map(p => {
-    const x = footprint.x + side * (alongX ? p.x : p.z);
-    const z = footprint.z + side * (alongX ? p.z : -p.x);
-    if (!p.rotation && (p.shape === 'box' || p.shape === 'sphere' || p.polyCount === 8)) {
-      return { ...p, x, z, width: alongX ? p.width : p.depth, depth: alongX ? p.depth : p.width };
-    }
-    return { ...p, x, z, rotation: (p.rotation ?? 0) + yaw };
-  });
 }
 
 /** Use local land value only within ordinary urban neighborhoods. */

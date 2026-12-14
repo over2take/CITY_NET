@@ -2,6 +2,16 @@ import { loadCampusModels } from '../utils/campusLibrary';
 import { useState } from 'react';
 import { isModelPart, libraryModels, roleLabels, type BuildingRole, type LibraryModel, type ModelRoles } from '../cityGen/buildingSelection';
 
+const roleHints: Record<BuildingRole, string> = {
+  residential: 'Open Courts or street rows with Alleys on.',
+  storefront: 'Open Courts, Corporate Campuses or street rows with Alleys on.',
+  civic: 'Enable Market Court under Open Courts for a public building opposite the shops.',
+  workshop: 'Enable Alleys for workshops on deep Balanced street rows.',
+  headquarters: 'Enable Corporate Campuses for headquarters sites.',
+  office: 'Enable Corporate Campuses for office sites.',
+  service: 'Enable Corporate Campuses for service sites.',
+};
+
 export function CampusModels({ token, storageKey, roles, onChange }: {
   token: string; storageKey: string; roles: ModelRoles; onChange: (next: ModelRoles) => void;
 }) {
@@ -22,16 +32,18 @@ export function CampusModels({ token, storageKey, roles, onChange }: {
   return (
     <details onToggle={e => { if (e.currentTarget.open && !library && !loading) void reload(); }}>
       <summary>SAVED MODELS <span>{Object.keys(roles).length} ASSIGNED</span></summary>
-      <p className="city-hint">Residential and Workshop use street rows with Alleys on. Storefront also fits corporate campuses. Changes save immediately in this browser.</p>
+      <p className="city-hint">Changes save immediately in this browser.</p>
       {library?.length === 0 && <p className="city-hint">No saved CUSTOM structures yet.</p>}
       {library?.map(model => {
         const valid = libraryModels([model], { [model.id]: 'office' }).length > 0;
+        const role = roles[model.id];
         return <label key={model.id} style={{display: 'block', marginBottom: '6px', overflowWrap: 'anywhere'}}>
           {model.name || 'Custom'} #{model.id}
-          <select value={roles[model.id] ?? ''} onChange={e => assign(model.id, e.target.value)}
+          <select value={role ?? ''} onChange={e => assign(model.id, e.target.value)}
             style={{display: 'block', width: '100%'}}>
             <RoleOptions valid={valid} />
           </select>
+          {valid && role && <small>{roleHints[role]}</small>}
           {!valid && <span>Requires upright boxes, cylinders, spheres or pyramids.</span>}
         </label>;
       })}
@@ -121,7 +133,7 @@ export function StructureRegistration({ ids, locations, classification, classify
       <p style={{fontSize: '.7rem', lineHeight: 1.5}}>
         {!ids.length ? 'Select a structure to assign a role.' : !valid
           ? 'Generation requires upright boxes, cylinders, spheres or pyramids.'
-          : 'Choosing a role sets CUSTOM. Street rows use Residential, Storefront and Workshop with Alleys on. Corporate campuses use Storefront, Headquarters, Office and Service Building. Roles stay in this browser.'}
+            : role ? roleHints[role as BuildingRole] : 'Choosing a role sets CUSTOM. Roles stay in this browser.'}
       </p>
       {classification === 'CUSTOM' && <p style={{fontSize: '.7rem'}}>
         Save the same root to update the prefab. Off keeps it available for manual placement.

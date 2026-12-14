@@ -240,7 +240,7 @@ panel), so a control that looks fine but does nothing is caught for all of them.
 | Generator sections | Collapse details, roads and water, or area independently. Keep both actions visible | AdminPanel.test.tsx | Local browser at 360, 400 and 500 px | Verify with a real map |
 | CORPORATE COURTS | Radio choices for open, lights, garden and gatehouse | AdminPanel.test.tsx and courts.test.ts | Local preview | Live save and token movement pending |
 | CORPORATE CAMPUSES | Layout choices, new and saved model roles in CUSTOM_STRUCT, saved paths and prefab geometry | AdminPanel.test.tsx and campusLayouts.test.ts | Generated map preview | Live save and reload pending |
-| OPEN COURTS | Collapsible layout choices, parking requirement, saved passages and deck ramps | AdminPanel.test.tsx and openCourts.test.ts | Local generator preview | Live save and reload pending |
+| OPEN COURTS | Layout choices, custom Civic, Residential and Storefront models, garden and passage clearance, parking requirement and deck ramps | AdminPanel.test.tsx and openCourts.test.ts | Local generator preview | Live save and reload pending |
 | ALLEYS | Independent alley and parking buttons, cumulative court presets and alley ends at straight and angled sidewalks | AdminPanel.test.tsx and MapElements.test.tsx | Component checks | Live reload pending |
 | PARKING | Off by default, alley bays and adjustable street lot density in MIXED METROPOLIS | AdminPanel.test.tsx and parking.test.ts | Local preview only | Live save and token movement pending |
 

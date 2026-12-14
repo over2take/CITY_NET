@@ -19,7 +19,7 @@ const MIN_DEPTH = 12;
 interface AlleyInput {
   rowModels?: BuildingModel[];
   alleysEnabled?: boolean;
-  courts?: { choices: OpenCourtKind[]; placed: OpenCourt[] };
+  courts?: { choices: OpenCourtKind[]; placed: OpenCourt[]; models?: BuildingModel[] };
   urbanPlots?: ReadonlySet<string>;
   groups: SiteGroup[];
   blocks: readonly Block[];
@@ -149,7 +149,7 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
     if (!clear(site)) return;
     const front = frontage ?? ((plan.high.width ?? 0) > (plan.low.width ?? 0) ? 1 : -1);
     const kind = input.courts && chooseCourt(site, value, input.courts.choices);
-    const court = kind && planOpenCourt(site, plan, front, first, kind, edge?.road);
+    const court = kind && planOpenCourt(site, plan, front, first, kind, edge?.road, input.courts?.models, recent);
     const row = !court && input.alleysEnabled !== false
       ? streetRow(site, plan, value, first, front, edge?.road, input.rowModels, recent) : undefined;
     const parts = court?.parts ?? row?.parts;
@@ -164,7 +164,10 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
     ids.forEach(id => replaced.add(id));
     for (const box of bounds) grid.add(box);
     buildings.push(...parts);
-    if (court) input.courts?.placed.push(court.court);
+    if (court) {
+      recent = court.used;
+      input.courts?.placed.push(court.court);
+    }
     if (row) {
       recent = row.used;
       lanes.push({ ...row.lane, lots: row.lots });
