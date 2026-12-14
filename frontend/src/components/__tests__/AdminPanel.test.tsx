@@ -919,7 +919,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     vi.unstubAllGlobals();
   });
 
-  it('registers a custom structure directly on save and can remove just its role', async () => {
+  it.each(['office', 'residential', 'workshop'])('registers and removes the %s role on save', async assignment => {
     const key = 'cityNet.campusRoles.join-test';
     const part = { x: 1, y: 0, z: 1, shape: 'box', width: 6, depth: 6, height: 10 };
     const props = { ...baseProps(), userName: 'join-test', view: 'join', joinSelection: [9, 11],
@@ -930,17 +930,17 @@ describe('AdminPanel stays on the generator after generating', () => {
       const { rerender } = render(<AdminPanel {...props} />);
       const role = () => screen.getByLabelText(/ARCHITECTURE 2.0 · GENERATION ROLE/);
       expect(role()).toHaveValue('');
-      await userEvent.selectOptions(role(), 'office');
+      await userEvent.selectOptions(role(), assignment);
       expect(props.setSelectedClassification).toHaveBeenCalledWith('CUSTOM');
       rerender(<AdminPanel {...props} selectedClassification="CUSTOM" />);
-      expect(role()).toHaveValue('office');
+      expect(role()).toHaveValue(assignment);
       expect(localStorage.getItem(key)).toBeNull();
       await userEvent.click(screen.getByText('SAVE_CUSTOM_STRUCTURE'));
       expect(JSON.parse(api.mock.calls[0][1].body)).toEqual({ ids: [9, 11], classification: 'CUSTOM' });
-      expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ 9: 'office' });
+      expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ 9: assignment });
       rerender(<AdminPanel {...props} view="list" />);
       rerender(<AdminPanel {...props} selectedClassification="CUSTOM" />);
-      expect(role()).toHaveValue('office');
+      expect(role()).toHaveValue(assignment);
       await userEvent.selectOptions(role(), '');
       await userEvent.click(screen.getByText('SAVE_CUSTOM_STRUCTURE'));
       expect(JSON.parse(api.mock.calls[1][1].body).classification).toBe('CUSTOM');
@@ -966,6 +966,37 @@ describe('AdminPanel stays on the generator after generating', () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
+  it('uses a saved home in street rows with campuses off', async () => {
+    const props = genProps({ cityLayout: 'METROPOLIS', userName: 'row-test', citySeed: '42',
+      roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
+    const key = 'cityNet.campusRoles.row-test';
+    const library = [{ id: 19, name: 'Home', x: 0, z: 0, y: 0, width: 20, depth: 20, height: 25, shape: 'box', parts: [] }];
+    const api = vi.fn(async (url, init) => {
+      const rows = url === '/api/locations' ? JSON.parse(init.body) : [];
+      return { ok: true, json: async () => url.endsWith('custom-library') ? library :
+        { data: rows.map((row: object, id: number) => ({ ...row, id: id + 1 })) } };
+    });
+    vi.stubGlobal('fetch', api);
+    try {
+      const { rerender } = render(<AdminPanel {...props} view="join" joinSelection={[]} />);
+      await userEvent.click(screen.getByText('SAVED MODELS'));
+      const select = await screen.findByRole('combobox', { name: /Home/ });
+      await userEvent.selectOptions(select, 'workshop');
+      expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ 19: 'workshop' });
+      await userEvent.selectOptions(select, 'residential');
+      rerender(<AdminPanel {...props} />);
+      await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+      expect(await screen.findByText(/CITY GENERATED:/)).toBeInTheDocument();
+      const saved = api.mock.calls.find(([url]) => url === '/api/locations')!;
+      expect(JSON.parse(saved[1].body)).toContainEqual(expect.objectContaining({
+        design: 'custom-19', temp_block_id: expect.stringMatching(/^gen_row_/),
+      }));
+    } finally {
+      localStorage.removeItem(key);
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('retains campus selections and assigns a saved prefab to a role before generating', async () => {
     const props = genProps({ cityLayout: 'METROPOLIS', userName: 'campus-test', citySeed: '2026',
       roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
@@ -980,6 +1011,7 @@ describe('AdminPanel stays on the generator after generating', () => {
       const { rerender } = render(<AdminPanel {...props} view="join" joinSelection={[]} />);
       await userEvent.click(screen.getByText('SAVED MODELS'));
       const select = await screen.findByRole('combobox', { name: /Foundry/ });
+      for (const label of ['Residential', 'Workshop']) expect(select).toHaveTextContent(label);
       await userEvent.selectOptions(select, 'headquarters');
       expect(JSON.parse(localStorage.getItem('cityNet.campusRoles.campus-test')!)).toEqual({ 19: 'headquarters' });
       rerender(<AdminPanel {...props} />);

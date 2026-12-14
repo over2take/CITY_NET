@@ -1,3 +1,4 @@
+import type { BuildingModel } from './buildingSelection';
 import { chooseCourt, planOpenCourt } from './openCourts';
 import { boulevardEdge, laneBounds, rowProfile, streetRow } from './streetRows';
 import { createIsBlocked, footprintOnRoad, SpatialGrid } from './collision';
@@ -16,6 +17,7 @@ const SIDEWALK = 2.5;
 const MIN_DEPTH = 12;
 
 interface AlleyInput {
+  rowModels?: BuildingModel[];
   alleysEnabled?: boolean;
   courts?: { choices: OpenCourtKind[]; placed: OpenCourt[] };
   urbanPlots?: ReadonlySet<string>;
@@ -130,6 +132,7 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
   }
   const blocked = createIsBlocked(new SpatialGrid(), [...decks, ...polygonEdges(water, boundary)], true, water, boundary);
   const replaced = new Set<string>();
+  let recent = new Set<string>();
   function tryUrbanBlock({ site, first, end, frontage }: SiteGroup) {
     const { urbanPlots } = input;
     if (!urbanPlots || end - first < 2) return;
@@ -148,7 +151,7 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
     const kind = input.courts && chooseCourt(site, value, input.courts.choices);
     const court = kind && planOpenCourt(site, plan, front, first, kind, edge?.road);
     const row = !court && input.alleysEnabled !== false
-      ? streetRow(site, plan, value, first, front, edge?.road) : undefined;
+      ? streetRow(site, plan, value, first, front, edge?.road, input.rowModels, recent) : undefined;
     const parts = court?.parts ?? row?.parts;
     const access = court?.court.passage ?? (row && laneBounds(row.lane));
     if (!parts || !access || !clear(access)) return;
@@ -162,7 +165,10 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
     for (const box of bounds) grid.add(box);
     buildings.push(...parts);
     if (court) input.courts?.placed.push(court.court);
-    if (row) lanes.push({ ...row.lane, lots: row.lots });
+    if (row) {
+      recent = row.used;
+      lanes.push({ ...row.lane, lots: row.lots });
+    }
     return true;
   }
 

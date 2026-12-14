@@ -1,3 +1,4 @@
+import { campusRoles, rowRoles } from '../cityGen/buildingSelection';
 import { loadCampusModels, savedRoles } from '../utils/campusLibrary';
 import { CampusModels, StructureRegistration } from './CampusModels';
 import { campusLabels, type CampusKind } from '../cityGen/campusLayouts';
@@ -630,7 +631,9 @@ function CityAdminPanel({
                   : roadSelectionBounds;
 
                 // Read opted-in prefabs before a regenerate can remove map content.
-                const library = detailsEnabled && campusLayouts && Object.keys(modelRoles).length
+                const needsModels = Object.values(modelRoles).some(role =>
+                  role && ((alleysEnabled && rowRoles.has(role)) || (campusLayouts && campusRoles.has(role))));
+                const library = detailsEnabled && needsModels
                   ? await loadCampusModels(token) : [];
                 // Clear the previous generation before building, and use the world as
                 // it is *after* that — placement tests against existing locations, so

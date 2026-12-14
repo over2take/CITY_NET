@@ -923,6 +923,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- METROPOLIS street rows now mix compatible Architecture 2.0 models and saved custom structures. Assign Residential, Storefront or Workshop in + CUSTOM_STRUCT and enable Alleys. Deep Balanced rows can place a workshop at the back. Corporate Campuses can stay off.
 Renamed the premade design selector to Architecture 2.0.
 METROPOLIS Details now uses matching on/off buttons for Alleys and Parking. Corporate Courts lists all features included in each preset.
 Mixed METROPOLIS cities now vary street rows by neighborhood. Denser blocks pair storefronts with rear housing. Lower-density blocks have wider gaps, more homes and a wider service lane. On tapered blocks the lane follows the midpoint between streets.
