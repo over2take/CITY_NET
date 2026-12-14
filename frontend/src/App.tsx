@@ -465,6 +465,7 @@ function App() {
     const [snapRotation, setSnapRotation] = useState(false);
   const [drawingRoadWidth, setDrawingRoadWidth] = useState(2.4);
   const [roadLayerMode, setRoadLayerMode] = useState<'road' | 'overpass'>('road');
+  const [renderMeshLines, setRenderMeshLines] = useState(true);
   const [renderSidewalks, setRenderSidewalks] = useState(true);
   const [renderSignage, setRenderSignage] = useState(true);
   const [signageDensity, setSignageDensity] = useState(1);
@@ -929,7 +930,8 @@ function App() {
     onFetchDistricts: fetchDistricts,
     onFetchWaterBodies: fetchWaterBodies,
     onFetchBattleMaps: fetchCurrentLocBattleMaps,
-    onViewSettingsUpdate: ({ renderSignage: rs, signageDensity: sd, renderSidewalks: rw }) => {
+    onViewSettingsUpdate: ({ renderSignage: rs, signageDensity: sd, renderSidewalks: rw, renderMeshLines: lines }) => {
+      if (lines !== undefined) setRenderMeshLines(lines);
       setRenderSignage(rs);
       setSignageDensity(sd);
       setRenderSidewalks(rw);
@@ -2127,12 +2129,14 @@ function App() {
                 setCityGenDrawMode={setCityGenDrawMode}
                 genBoundaryTrail={genBoundaryTrail}
                 setGenBoundaryTrail={setGenBoundaryTrail}
+                renderMeshLines={renderMeshLines}
+                setRenderMeshLines={(val: boolean) => { setRenderMeshLines(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines: val }); }}
                 renderSidewalks={renderSidewalks}
-                setRenderSidewalks={(val: boolean) => { setRenderSidewalks(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks: val }); }}
+                setRenderSidewalks={(val: boolean) => { setRenderSidewalks(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks: val, renderMeshLines }); }}
                 renderSignage={renderSignage}
-                setRenderSignage={(val: boolean) => { setRenderSignage(val); socketRef.current?.emit('updateViewSettings', { renderSignage: val, signageDensity, renderSidewalks }); }}
+                setRenderSignage={(val: boolean) => { setRenderSignage(val); socketRef.current?.emit('updateViewSettings', { renderSignage: val, signageDensity, renderSidewalks, renderMeshLines }); }}
                 signageDensity={signageDensity}
-                setSignageDensity={(val: number) => { setSignageDensity(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity: val, renderSidewalks }); }}
+                setSignageDensity={(val: number) => { setSignageDensity(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity: val, renderSidewalks, renderMeshLines }); }}
                 overpasses={overpasses}
                 refreshOverpasses={fetchOverpasses}
                 onRoadEraseModeChange={setRoadEraseMode}
@@ -3056,9 +3060,9 @@ function App() {
                 <meshBasicMaterial color="#00ff66" wireframe transparent opacity={0.3} />
               </mesh>
             )}
-<InstancedBuildings buildings={renderLists.simple} onSelect={handleBuildingClick} isDragging={isDragging} />
+<InstancedBuildings meshLines={renderMeshLines} buildings={renderLists.simple} onSelect={handleBuildingClick} isDragging={isDragging} />
             {renderLists.interactive.map(({ loc, children, isSelected, isBatchSelected, isOverlapped }: any) => (
-              <Building key={loc.id} location={loc} children={children} onClick={() => handleBuildingClick(loc)} isSelected={isSelected} isBatchSelected={isBatchSelected} isOverlapped={isOverlapped} isHidden={!!loc.is_hidden} setTargetObject={setTargetObject} editMeshRef={editMeshRef} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} isDragging={isDragging} socket={socketRef.current} activeUsers={activeUsers} />
+              <Building key={loc.id} meshLines={renderMeshLines} location={loc} children={children} onClick={() => handleBuildingClick(loc)} isSelected={isSelected} isBatchSelected={isBatchSelected} isOverlapped={isOverlapped} isHidden={!!loc.is_hidden} setTargetObject={setTargetObject} editMeshRef={editMeshRef} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} isDragging={isDragging} socket={socketRef.current} activeUsers={activeUsers} />
             ))}
             </>
             )}

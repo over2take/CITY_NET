@@ -608,7 +608,10 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       const renderSignage = !!data.renderSignage;
       const signageDensity = Math.min(5, Math.max(0.5, Number(data.signageDensity) || 1));
       const renderSidewalks = !!data.renderSidewalks;
-      io.emit('viewSettingsUpdated', { renderSignage, signageDensity, renderSidewalks });
+      io.emit('viewSettingsUpdated', {
+        renderSignage, signageDensity, renderSidewalks,
+        ...(typeof data.renderMeshLines === 'boolean' ? { renderMeshLines: data.renderMeshLines } : {}),
+      });
     });
 
     socket.on('requestEditing', (data) => { io.emit('editingRequested', data); });

@@ -26,7 +26,7 @@ interface UseSocketOptions {
   onFetchOverpasses?: () => void;
   onFetchSigns?: () => void;
   onFetchBattleMaps?: () => void;
-  onViewSettingsUpdate?: (settings: { renderSignage: boolean; signageDensity: number; renderSidewalks: boolean }) => void;
+  onViewSettingsUpdate?: (settings: { renderSignage: boolean; signageDensity: number; renderSidewalks: boolean; renderMeshLines?: boolean }) => void;
   /** `currencies`: every currency's balance and debt, the main one first, under a custom system with currencies of its own (3c2b3). */
   onBankUpdate: (balance: number, debt: number, firstPayDone?: boolean, highRollerDone?: boolean, currencies?: BankCurrencyAccount[]) => void;
   onBalancePaid?: (balance: number, debt: number, firstPayDone?: boolean, highRollerDone?: boolean, currencies?: BankCurrencyAccount[]) => void;
@@ -162,7 +162,7 @@ export function useSocket({
       }
     });
 
-    newSocket.on('viewSettingsUpdated', (settings: { renderSignage: boolean; signageDensity: number; renderSidewalks: boolean }) => {
+    newSocket.on('viewSettingsUpdated', (settings: { renderSignage: boolean; signageDensity: number; renderSidewalks: boolean; renderMeshLines?: boolean }) => {
       onViewSettingsUpdate?.(settings);
     });
 
