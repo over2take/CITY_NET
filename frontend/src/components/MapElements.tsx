@@ -5,7 +5,7 @@ import { Line } from '@react-three/drei';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
 import { parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
 import type { streetSurfaces } from '../utils/junctions';
-import { chainRoadPolylines, buildRoadRibbonGeometry } from '../utils/roadHelpers';
+import { alleyRibbons, type PavedLane, chainRoadPolylines, buildRoadRibbonGeometry } from '../utils/roadHelpers';
 import { ThemeContext } from '../theme/themes';
 
 export const DistrictInteractions = React.memo(({ view, locations, onSelectionChange, roadTrail, setRoadTrail, waterTrail, setWaterTrail, onWaterDrawEnd, roadDrawMode, snapToGrid, drawingRoadWidth, isBatchSelecting, setSelectedIds, rhombusState, setRhombusState, userName, refreshLocations, token, roadLayerMode, cityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, onBoundaryDrawEnd }: any) => {
@@ -417,28 +417,6 @@ export const WaterBodies = React.memo(({ waterBodies }: { waterBodies: any[] }) 
     </group>
   );
 });
-
-type PavedLane = { x: number; z: number; width: number; depth: number; rotation?: number };
-
-/** A single batch for the surface and one for both edges. No center stripe. */
-export function alleyRibbons(lanes: PavedLane[]) {
-  type Ribbons = Parameters<typeof buildRoadRibbonGeometry>[0];
-  const surfaces: Ribbons = [], edges: Ribbons = [];
-  for (const lane of lanes) {
-    const horizontal = lane.width >= lane.depth;
-    const angle = (horizontal ? 0 : Math.PI / 2) - (lane.rotation ?? 0);
-    const c = Math.cos(angle), s = Math.sin(angle);
-    const half = Math.max(lane.width, lane.depth) / 2;
-    const width = Math.min(lane.width, lane.depth);
-    const point = (u: number, v: number) => ({
-      x: lane.x + u * c - v * s, z: lane.z + u * s + v * c,
-    });
-    const strip = (v: number, w: number) => ({ points: [point(-half, v), point(half, v)], width: w });
-    surfaces.push(strip(0, width));
-    for (const side of [-1, 1]) edges.push(strip(side * (width / 2 - .1), .2));
-  }
-  return { surfaces, edges };
-}
 
 function AlleySurfaces({ lanes }: { lanes: PavedLane[] }) {
   const theme = useContext(ThemeContext);
