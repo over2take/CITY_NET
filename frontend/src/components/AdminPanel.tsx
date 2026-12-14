@@ -1662,13 +1662,19 @@ function CityAdminPanel({
                 ))}
               </div>
               {metropolis && <details open>
-                <summary>METROPOLIS DETAILS {detailsEnabled && <span>ALLEYS {alleysEnabled ? 'ON' : 'OFF'}</span>}<span>{detailsEnabled ? (parking ? 'PARKING ON' : 'PARKING OFF') : 'INACTIVE'}</span></summary>
+                <summary>METROPOLIS DETAILS
+                  {detailsEnabled
+                    ? <span className="detail-status">ALLEYS {alleysEnabled ? 'ON' : 'OFF'} · PARKING {parking ? 'ON' : 'OFF'}</span>
+                    : <span>INACTIVE</span>}
+                </summary>
                 {detailsEnabled ? <>
-                  <label style={{display: 'flex', alignItems: 'center', gap: '6px', marginTop: '8px'}}>
-                    <input type="checkbox" checked={alleysEnabled} style={{accentColor: 'var(--green)'}}
-                      onChange={e => updateDetails({ alleysEnabled: e.target.checked })} />
-                    ALLEYS
-                  </label>
+                  <button
+                    className={`utility-btn ${alleysEnabled ? 'active' : ''}`}
+                    style={{marginTop: '8px', width: '100%'}}
+                    aria-pressed={alleysEnabled}
+                    title="Add paved service lanes between rows of buildings where space permits."
+                    onClick={() => updateDetails({ alleysEnabled: !alleysEnabled })}
+                  >ALLEYS: {alleysEnabled ? 'ON' : 'OFF'}</button>
                   <button
                     className={`utility-btn ${parking ? 'active' : ''}`}
                     style={{marginTop: '8px', width: '100%'}}
@@ -1686,7 +1692,7 @@ function CityAdminPanel({
                   <fieldset className="court-presets">
                     <legend>CORPORATE COURTS</legend>
                     <div>
-                      {['OPEN', 'LIGHTS', 'GARDEN', 'GATEHOUSE'].map((label, index) => (
+                      {['OPEN', 'LIGHTS', 'LIGHTS + TREES', 'LIGHTS + TREES + GATEHOUSE'].map((label, index) => (
                         <label key={label}>
                           <input type="radio" name="corporate-court" checked={courtDetail === index}
                             onChange={() => updateDetails({ courtDetail: index })} />
@@ -1694,12 +1700,7 @@ function CityAdminPanel({
                         </label>
                       ))}
                     </div>
-                    <p className="city-hint">{[
-                      'Leave the plaza open.',
-                      'Light the edges of the plaza.',
-                      'Add trees and lights along the walkway.',
-                      'Add a gatehouse, trees and lights.',
-                    ][courtDetail]}</p>
+                    <p className="city-hint">Choose one preset for courts with enough space.</p>
                   </fieldset>
                   <label style={{display: 'block', marginTop: '10px', fontSize: '0.7rem'}}>
                     CAMPUS INFILL · {infill ? 'UP TO ' + infill : 'OFF'}
