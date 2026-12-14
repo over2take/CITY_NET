@@ -232,13 +232,14 @@ panel), so a control that looks fine but does nothing is caught for all of them.
 | Option | Variants | Component tests | Browser test | Status |
 |---|---|---|---|---|
 | Layout groups and generator theme | Legacy, 2.0 and all seven themes | AdminPanel.test.tsx | Local panel and 3D renderer | Simulated saves |
-| Architecture II | 42 plans in the premade selector and eligible mixed METROPOLIS plots | architecture.test.ts, architecturePlacement.test.ts, AdminPanel.test.tsx | Local browser preview | Live save and selection pending |
+| Architecture 2.0 | 42 plans in the premade selector and eligible mixed METROPOLIS plots | architecture.test.ts, architecturePlacement.test.ts, AdminPanel.test.tsx | Local browser preview | Live save and selection pending |
 | Metropolis street rows | Balanced and open frontages, boulevard alignment and clear service lanes | streetRows.test.ts | Local preview | Live map review pending |
 | Street junctions | Rounded crossings and T intersections with curved sidewalks | junctions.test.ts and MapElements.test.tsx | Local preview | Live map review pending |
 | MESH LINES | Defaults on, off retains structural edges | AdminPanel.test.tsx, buildingEdges.test.ts and sockets.identify.secure.test.js | Local WebGL preview | Live multiplayer pending |
 | CAMPUS INFILL | Off to three satellite buildings per campus | AdminPanel.test.tsx and campusInfill.test.ts | Local preview | Live editing pending |
 | Generator sections | Collapse details, roads and water, or area independently. Keep both actions visible | AdminPanel.test.tsx | Local browser at 360, 400 and 500 px | Verify with a real map |
 | CORPORATE COURTS | Radio choices for open, lights, garden and gatehouse | AdminPanel.test.tsx and courts.test.ts | Local preview | Live save and token movement pending |
+| CORPORATE CAMPUSES | Layout choices, new and saved model roles in CUSTOM_STRUCT, saved paths and prefab geometry | AdminPanel.test.tsx and campusLayouts.test.ts | Generated map preview | Live save and reload pending |
 | OPEN COURTS | Collapsible layout choices, parking requirement, saved passages and deck ramps | AdminPanel.test.tsx and openCourts.test.ts | Local generator preview | Live save and reload pending |
 | ALLEYS | Independent alley and parking buttons, cumulative court presets and alley ends at straight and angled sidewalks | AdminPanel.test.tsx and MapElements.test.tsx | Component checks | Live reload pending |
 | PARKING | Off by default, alley bays and adjustable street lot density in MIXED METROPOLIS | AdminPanel.test.tsx and parking.test.ts | Local preview only | Live save and token movement pending |

@@ -132,11 +132,12 @@ describe('AdminPanel list view', () => {
     expect(props.setRenderMeshLines).toHaveBeenLastCalledWith(true);
   });
 
-  it('offers the 42 approved Architecture II models without replacing custom styles', async () => {
+  it('offers the 42 approved Architecture 2.0 models without replacing custom styles', async () => {
     const props = { ...baseProps(), view: 'editor', editId: null, editData: { name: 'HQ', shape: 'box' },
       editorGenType: '', editorGenParts: [], targetObject: new THREE.Group() };
     render(<AdminPanel {...props} />);
-    const select = screen.getByRole('combobox', { name: 'Architecture II' }) as HTMLSelectElement;
+    const select = screen.getByRole('combobox', { name: 'Architecture 2.0' }) as HTMLSelectElement;
+    expect(select.options[0].text).toBe('ARCHITECTURE 2.0 · SELECT DESIGN');
     expect(select.options).toHaveLength(43);
     expect(screen.queryByRole('option', { name: 'Switchback' })).toBeNull();
     await userEvent.selectOptions(select, 'Flatiron');
@@ -146,7 +147,7 @@ describe('AdminPanel list view', () => {
     expect(screen.getByText('CUSTOM')).toBeInTheDocument();
   });
 
-  it('uploads Architecture II polygon counts and connects each wing to the saved root', async () => {
+  it('uploads Architecture 2.0 polygon counts and connects each wing to the saved root', async () => {
     const parts = [
       { shape: 'cylinder', polyCount: 3, width: 32, depth: 38, height: 6, x: 0, y: 0, z: 0 },
       { shape: 'sphere', polyCount: 12, width: 9, depth: 8, height: 3, x: 0, y: 6, z: 0, parent_name: 'ROOT' },
@@ -916,6 +917,88 @@ describe('AdminPanel stays on the generator after generating', () => {
     await userEvent.click(screen.getByText('ACKNOWLEDGE'));
     expect(result).not.toBeInTheDocument();
     vi.unstubAllGlobals();
+  });
+
+  it('registers a custom structure directly on save and can remove just its role', async () => {
+    const key = 'cityNet.campusRoles.join-test';
+    const part = { x: 1, y: 0, z: 1, shape: 'box', width: 6, depth: 6, height: 10 };
+    const props = { ...baseProps(), userName: 'join-test', view: 'join', joinSelection: [9, 11],
+      locations: [{ ...part, id: 9 }, { ...part, id: 11 }] };
+    const api = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ rootId: 9 }) });
+    vi.stubGlobal('fetch', api);
+    try {
+      const { rerender } = render(<AdminPanel {...props} />);
+      const role = () => screen.getByLabelText(/ARCHITECTURE 2.0 · GENERATION ROLE/);
+      expect(role()).toHaveValue('');
+      await userEvent.selectOptions(role(), 'office');
+      expect(props.setSelectedClassification).toHaveBeenCalledWith('CUSTOM');
+      rerender(<AdminPanel {...props} selectedClassification="CUSTOM" />);
+      expect(role()).toHaveValue('office');
+      expect(localStorage.getItem(key)).toBeNull();
+      await userEvent.click(screen.getByText('SAVE_CUSTOM_STRUCTURE'));
+      expect(JSON.parse(api.mock.calls[0][1].body)).toEqual({ ids: [9, 11], classification: 'CUSTOM' });
+      expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ 9: 'office' });
+      rerender(<AdminPanel {...props} view="list" />);
+      rerender(<AdminPanel {...props} selectedClassification="CUSTOM" />);
+      expect(role()).toHaveValue('office');
+      await userEvent.selectOptions(role(), '');
+      await userEvent.click(screen.getByText('SAVE_CUSTOM_STRUCTURE'));
+      expect(JSON.parse(api.mock.calls[1][1].body).classification).toBe('CUSTOM');
+      expect(JSON.parse(localStorage.getItem(key)!)).toEqual({});
+    } finally {
+      localStorage.removeItem(key);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('does not enroll a failed save or carry an unsaved role to another root', async () => {
+    const props = { ...baseProps(), view: 'join', userName: 'failed-join', selectedClassification: 'CUSTOM',
+      locations: [2, 3].map(id => ({ id, x: 0, z: 0, y: 0, shape: 'box', width: 4, depth: 4, height: 4 })) };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
+    try {
+      const { rerender } = render(<AdminPanel {...props} joinSelection={[2]} />);
+      await userEvent.selectOptions(screen.getByLabelText(/GENERATION ROLE/), 'service');
+      await userEvent.click(screen.getByText('SAVE_CUSTOM_STRUCTURE'));
+      expect(await screen.findByText('COULD NOT SAVE CUSTOM STRUCTURE')).toBeInTheDocument();
+      expect(localStorage.getItem('cityNet.campusRoles.failed-join')).toBeNull();
+      rerender(<AdminPanel {...props} joinSelection={[3]} />);
+      expect(screen.getByLabelText(/GENERATION ROLE/)).toHaveValue('');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('retains campus selections and assigns a saved prefab to a role before generating', async () => {
+    const props = genProps({ cityLayout: 'METROPOLIS', userName: 'campus-test', citySeed: '2026',
+      roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
+    const library = [{ id: 19, name: 'Foundry', x: 0, z: 0, y: 0, width: 20, depth: 20, height: 30, shape: 'box', parts: [] }];
+    const fetchMock = vi.fn(async (url, init) => {
+      const rows = url === '/api/locations' ? JSON.parse(init.body) : [];
+      return { ok: true, json: async () => url.endsWith('custom-library') ? library :
+        { data: rows.map((row: object, id: number) => ({ ...row, id: id + 1 })) } };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const { rerender } = render(<AdminPanel {...props} view="join" joinSelection={[]} />);
+      await userEvent.click(screen.getByText('SAVED MODELS'));
+      const select = await screen.findByRole('combobox', { name: /Foundry/ });
+      await userEvent.selectOptions(select, 'headquarters');
+      expect(JSON.parse(localStorage.getItem('cityNet.campusRoles.campus-test')!)).toEqual({ 19: 'headquarters' });
+      rerender(<AdminPanel {...props} />);
+      await userEvent.click(screen.getByText('CORPORATE CAMPUSES: OFF'));
+      await userEvent.click(screen.getByLabelText('TWIN RIVERS'));
+      await userEvent.click(screen.getByText('CAMPUS LAYOUTS'));
+      expect(screen.getByText('Union Square + Cascade Works', { selector: 'summary span' })).toBeInTheDocument();
+      expect(screen.queryByText('SAVED MODELS')).toBeNull();
+      expect(screen.queryByText('CUSTOM MODELS')).toBeNull();
+      await userEvent.click(screen.getByText('CORPORATE CAMPUSES: ON'));
+      await userEvent.click(screen.getByText('CORPORATE CAMPUSES: OFF'));
+      expect(screen.getByLabelText('TWIN RIVERS')).not.toBeChecked();
+      await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+      expect(await screen.findByText(/CITY GENERATED:.*CAMPUSES · [1-9]/)).toBeInTheDocument();
+      expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('custom-library'))).toHaveLength(2);
+    } finally {
+      localStorage.removeItem('cityNet.campusRoles.campus-test');
+      vi.unstubAllGlobals();
+    }
   });
 
   it('collapses the layout list without disabling courts or losing choices', async () => {

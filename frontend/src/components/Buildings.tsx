@@ -1,6 +1,6 @@
 import type { IndustrialSelector } from '../cityGen/industrial';
 import type { UrbanSelector } from '../cityGen/streetBuilding';
-import { fitTower, type TowerSelector } from '../cityGen/corporatePool';
+import { ORIGINAL_CORPORATE_COUNT, fitTower, type TowerSelector } from '../cityGen/corporatePool';
 import React, { useRef, useMemo, useEffect, useContext } from 'react';
 import * as THREE from 'three';
 import { syncBuildingEdges } from '../utils/buildingEdges';
@@ -322,7 +322,7 @@ export const generateThemedBuildingsForPlot = (
   // Style counts: update these if adding new styles for each zone type
   const SLUMS_STYLE_COUNT = 1;
   const INDUSTRIAL_STYLE_COUNT = 10;
-  const CORPO_STYLE_COUNT = 11;
+  const CORPO_STYLE_COUNT = ORIGINAL_CORPORATE_COUNT;
   const URBAN_STYLE_COUNT = 10;
   const LANDMARK_STYLE_COUNT = 13;
   const MARKETS_STYLE_COUNT = 5;

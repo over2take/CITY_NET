@@ -1,3 +1,5 @@
+import type { CampusKind, CampusLayout } from './campusLayouts';
+import type { LibraryModel, ModelRoles } from './buildingSelection';
 // Shared types for the city generator.
 //
 // The generator is a pure pipeline: bounds + options + existing world state
@@ -103,6 +105,9 @@ export interface GenerateCityOptions {
   parkPonds?: boolean;
   /** Opt into urban courtyards. Omitted individual choices are enabled. */
   openCourts?: boolean;
+  campusLayouts?: boolean;
+  campusKinds?: Partial<Record<CampusKind, boolean>>;
+  modelRoles?: ModelRoles;
   courtKinds?: Partial<Record<OpenCourtKind, boolean>>;
   alleysEnabled?: boolean;
   /** Enable street lots, alley bays and any selected garage courts. */
@@ -125,6 +130,7 @@ export interface GenerateCityOptions {
 }
 
 export interface GenerateCityContext {
+  library?: LibraryModel[];
   /** Existing locations, used to seed the collision grid. */
   locations: Obstacle[];
   /** Existing roads, merged with new ones for collision and consolidation. */
@@ -147,7 +153,7 @@ export interface ServiceAlley extends Block {
 export type OpenCourtKind = 'market' | 'garden' | 'garage';
 export interface OpenCourt { kind: OpenCourtKind; site: Block; passage: Block; plotPrefix: string }
 
-export type CityDetails = Pick<GenerateCityOptions, 'openCourts' | 'courtKinds' | 'alleysEnabled' | 'alleyParking' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
+export type CityDetails = Pick<GenerateCityOptions, 'campusLayouts' | 'campusKinds' | 'openCourts' | 'courtKinds' | 'alleysEnabled' | 'alleyParking' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
 
 export interface GenerateCityResult {
   /** Optional count of distinct parking areas, independent of stripe and car counts. */
@@ -155,6 +161,7 @@ export interface GenerateCityResult {
   /** Unbuilt service lanes. Planning geometry only, never saved as roads. */
   alleys?: ServiceAlley[];
   openCourts?: OpenCourt[];
+  campusLayouts?: CampusLayout[];
   /** Open corporate courts. Planning geometry only, never saved as obstacles. */
   plazas?: Block[];
   blocks: Block[];
