@@ -132,6 +132,42 @@ describe('AdminPanel list view', () => {
     expect(props.setRenderMeshLines).toHaveBeenLastCalledWith(true);
   });
 
+  it('offers the 42 approved Architecture II models without replacing custom styles', async () => {
+    const props = { ...baseProps(), view: 'editor', editId: null, editData: { name: 'HQ', shape: 'box' },
+      editorGenType: '', editorGenParts: [], targetObject: new THREE.Group() };
+    render(<AdminPanel {...props} />);
+    const select = screen.getByRole('combobox', { name: 'Architecture II' }) as HTMLSelectElement;
+    expect(select.options).toHaveLength(43);
+    expect(screen.queryByRole('option', { name: 'Switchback' })).toBeNull();
+    await userEvent.selectOptions(select, 'Flatiron');
+    expect(props.setEditorGenType).toHaveBeenCalledWith('ARCHITECTURE');
+    expect(props.setEditorGenParts.mock.calls[0][0][0]).toMatchObject({ shape: 'cylinder', polyCount: 3 });
+    expect(props.setEditData).toHaveBeenCalledWith(expect.objectContaining({ name: 'HQ', width: 32, depth: 38 }));
+    expect(screen.getByText('CUSTOM')).toBeInTheDocument();
+  });
+
+  it('uploads Architecture II polygon counts and connects each wing to the saved root', async () => {
+    const parts = [
+      { shape: 'cylinder', polyCount: 3, width: 32, depth: 38, height: 6, x: 0, y: 0, z: 0 },
+      { shape: 'sphere', polyCount: 12, width: 9, depth: 8, height: 3, x: 0, y: 6, z: 0, parent_name: 'ROOT' },
+    ];
+    const saved: { parent_id?: number; polyCount: number; height: number }[][] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      if (url === '/api/locations') saved.push(JSON.parse(init.body));
+      return { ok: true, json: async () => ({ data: [{ id: 71 }] }) };
+    }));
+    try {
+      render(<AdminPanel {...baseProps()} view="editor" editId={null} editData={{ name: 'HQ', shape: 'box' }}
+        editorGenType="ARCHITECTURE" editorGenParts={parts} targetObject={new THREE.Group()} />);
+      await userEvent.click(screen.getByText('UPLOAD_NEW'));
+      await waitFor(() => expect(saved).toHaveLength(2));
+      expect(saved[0][0].polyCount).toBe(3);
+      expect(saved[1][0]).toMatchObject({ polyCount: 12, height: 3, parent_id: 71 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('renders without crashing', () => {
     expect(() => render(<AdminPanel {...baseProps()} />)).not.toThrow();
   });

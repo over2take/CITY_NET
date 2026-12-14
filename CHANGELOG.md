@@ -142,6 +142,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+Architecture II adds 42 designs to the premade structure editor and mixes them into eligible METROPOLIS lots with Mixed zoning and roads enabled. The catalog includes street-facing apartments, corner buildings, corporate towers, stations and public buildings.
 The CITY tab now lets the GM turn off Mesh Lines to see building outlines without triangle seams. Connected players share the change.
 MIXED METROPOLIS now offers CAMPUS INFILL. Set a limit of one to three satellite buildings per corporate campus to add offices, service bays and studios along clear streets. The default is off.
 In MIXED METROPOLIS, CORPORATE COURTS lets you add light posts, raised gardens or a gatehouse and shelter to reserved tower entrances. Open courts remain the default. All levels leave the middle clear for tokens.

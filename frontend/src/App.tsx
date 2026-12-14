@@ -759,7 +759,7 @@ function App() {
             
             // If a generation type is already selected, resize at the new dimensions
             if (editorGenType) {
-                if (editorGenType === 'CUSTOM' && editorGenParts.length > 0) {
+                if ((editorGenType === 'CUSTOM' || editorGenType === 'ARCHITECTURE') && editorGenParts.length > 0) {
                     // Custom structures: scale the existing parts to fit the copied size
                     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
                     editorGenParts.forEach((p: any) => {
@@ -3117,11 +3117,13 @@ function App() {
                       </mesh>
                     )}
                     {editorGenParts.map((b, i) => {
-                      const renderGenGeometry = () => { switch (b.shape) { case 'none': return <boxGeometry args={[0.001, 0.001, 0.001]} />; case 'cylinder': return <cylinderGeometry args={[0.5, 0.5, 1, 5]} />; case 'sphere': return <sphereGeometry args={[0.5, 6, 6]} />; case 'pyramid': return <cylinderGeometry args={[0, 0.5, 1, 4]} />; default: return <boxGeometry args={[1, 1, 1]} />; } };
+                      const renderGenGeometry = () => {
+                        if (editorGenType === 'ARCHITECTURE') return renderBaseGeometry(b.shape, b.polyCount);
+                        switch (b.shape) { case 'none': return <boxGeometry args={[0.001, 0.001, 0.001]} />; case 'cylinder': return <cylinderGeometry args={[0.5, 0.5, 1, 5]} />; case 'sphere': return <sphereGeometry args={[0.5, 6, 6]} />; case 'pyramid': return <cylinderGeometry args={[0, 0.5, 1, 4]} />; default: return <boxGeometry args={[1, 1, 1]} />; } };
                       return (
                         <mesh key={i} userData={{ id: b.id }} position={[b.x, b.y + (b.height / 2), b.z]} scale={[b.width, b.height, b.depth]} rotation={new THREE.Euler(b.rotation_x || 0, b.rotation || 0, b.rotation_z || 0, 'YXZ')}>
                           {renderGenGeometry()}
-                          <meshBasicMaterial color={b.color || "#00ff00"} wireframe />
+                          <meshBasicMaterial color={b.color || THEMES[currentTheme].primary} wireframe />
                         </mesh>
                       );
                     })}
