@@ -28,6 +28,7 @@ vi.mock('three', async () => {
 });
 
 import { Roads, WaterBody, WaterBodies, GhostTraffic, DistrictInteractions } from '../MapElements';
+import { streetSurfaces } from '../../utils/junctions';
 import { getClosestPointOnRoads } from '../../utils/roadHelpers';
 
 const makeRoad = (overrides = {}): any => ({
@@ -44,7 +45,7 @@ describe('Roads', () => {
     // Roads uses instanced mesh which requires a real WebGL context;
     // verify the component mounts without crashing at the JSX level.
     // The useEffect guard bails when refs lack Three.js API methods (jsdom).
-    const { container } = render(<Roads roads={[]} />);
+    const { container } = render(<Roads streets={streetSurfaces([])} />);
     expect(container).toBeDefined();
   });
 });

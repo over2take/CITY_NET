@@ -4,6 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
 import { parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
+import type { streetSurfaces } from '../utils/junctions';
 import { chainRoadPolylines, buildRoadRibbonGeometry } from '../utils/roadHelpers';
 import { ThemeContext } from '../theme/themes';
 
@@ -417,7 +418,7 @@ export const WaterBodies = React.memo(({ waterBodies }: { waterBodies: any[] }) 
   );
 });
 
-export const Roads = React.memo(({ roads }: { roads: any[] }) => {
+export const Roads = React.memo(({ streets }: { streets: ReturnType<typeof streetSurfaces> }) => {
   const theme = useContext(ThemeContext);
   const coreMatRef = useRef<THREE.MeshBasicMaterial>(null);
 
@@ -427,15 +428,13 @@ export const Roads = React.memo(({ roads }: { roads: any[] }) => {
     }
   });
 
-  // Chain segments into streets and build continuous mitered ribbons so bends
-  // render as one surface instead of overlapping per-segment quads
   const { baseGeo, coreGeo } = useMemo(() => {
-    const chains = chainRoadPolylines(roads);
+    const { chains, patches } = streets;
     return {
-      baseGeo: buildRoadRibbonGeometry(chains),
+      baseGeo: buildRoadRibbonGeometry(chains, 1, 3, patches),
       coreGeo: buildRoadRibbonGeometry(chains, 0.08),
     };
-  }, [roads]);
+  }, [streets]);
 
   useEffect(() => () => { baseGeo.dispose(); coreGeo.dispose(); }, [baseGeo, coreGeo]);
 
