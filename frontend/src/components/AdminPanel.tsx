@@ -2,8 +2,8 @@ import { campusRoles, rowRoles } from '../cityGen/buildingSelection';
 import { loadCampusModels, savedRoles } from '../utils/campusLibrary';
 import { CampusModels, StructureRegistration } from './CampusModels';
 import { campusLabels, type CampusKind } from '../cityGen/campusLayouts';
-import { courtChoices, OPEN_COURT_KINDS } from '../cityGen/openCourts';
-import { alleyPavement } from '../cityGen/alleys';
+import { courtChoices, OPEN_COURT_KINDS, usesCourtRole } from '../cityGen/openCourts';
+import { alleyPavement, pavedPassage } from '../cityGen/alleys';
 import { architectureCatalog } from '../cityGen/architectureCatalog';
 import { architectureParts } from '../cityGen/architecture';
 import React, { useState, useEffect } from 'react';
@@ -269,7 +269,8 @@ function CityAdminPanel({
   const campusKeys = Object.keys(campusLabels) as CampusKind[];
   const campusSummary = campusKeys.filter(k => campusKinds[k] !== false).map(k => campusLabels[k]).join(' + ') || 'NONE SELECTED';
   const { openCourts = false, courtKinds = {} } = details;
-  const courtSummary = courtChoices(details).join(' + ').toUpperCase() || 'NONE SELECTED';
+  const enabledCourts = courtChoices(details);
+  const courtSummary = enabledCourts.join(' + ').toUpperCase() || 'NONE SELECTED';
   const { alleysEnabled = true, campusInfill: infill = 0, courtDetail = 0, surfaceParkingDensity: parkingDensity = 80, alleyParking: parking = false } = details;
   const metropolis = cityLayout === 'METROPOLIS';
   const detailsEnabled = metropolis && citySectionType === 'MIXED' && !genExcludeRoads;
@@ -632,7 +633,7 @@ function CityAdminPanel({
 
                 // Read opted-in prefabs before a regenerate can remove map content.
                 const needsModels = Object.values(modelRoles).some(role =>
-                  role && ((alleysEnabled && rowRoles.has(role)) || (campusLayouts && campusRoles.has(role))));
+                  role && (usesCourtRole(enabledCourts, role) || (alleysEnabled && rowRoles.has(role)) || (campusLayouts && campusRoles.has(role))));
                 const library = detailsEnabled && needsModels
                   ? await loadCampusModels(token) : [];
                 // Clear the previous generation before building, and use the world as
@@ -727,9 +728,7 @@ function CityAdminPanel({
                 }
                 
                 // Pedestrian passages share pavement geometry but remain independent of service lanes.
-                const walks = [...courts, ...layouts].map(({ passage }, i) => ({
-                  ...alleyPavement({ ...passage, lots: [] }, i), temp_block_id: 'gen_walk_' + i, shape: 'court_walk',
-                }));
+                const walks = [...courts, ...layouts].map(({ passage }, i) => pavedPassage(passage, i, 'court_walk'));
                 // Grouping logic for parent_id using SPATIAL GRID for O(N) speed
                 const res = await fetch('/api/locations', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify([...rawBuildings.filter(b => !b.parent_name), ...alleys.map(alleyPavement), ...walks]) });
                 if (!res.ok) throw new Error(`Building creation failed: ${res.status}`);

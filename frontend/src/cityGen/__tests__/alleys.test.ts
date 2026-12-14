@@ -45,19 +45,19 @@ describe('through lots and service alleys', () => {
 
   it('runs from street to street with sidewalk clearance in both orientations', () => {
     const horizontal = planAlley(site, roads)!;
-    expect(horizontal.lane).toEqual({ x: 0, z: 0, w: 100, d: 7 });
+    expect(horizontal.lane).toEqual({ x: 0, z: 0, w: 100, d: 6 });
     const front = horizontal.halfLot(site, 1);
     expect(front.z + front.d / 2).toBe(24 - 2.5 - 2.5);
-    expect(front.z - front.d / 2).toBe(3.5);
+    expect(front.z - front.d / 2).toBe(3);
     const other = { ...site, w: site.d, d: site.w };
     const vertical = planAlley(other, roads.map(r => ({
       x1: r.z1, z1: r.x1, x2: r.z2, z2: r.x2, width: r.width,
     })))!;
-    expect(vertical.lane).toEqual({ x: 0, z: 0, w: 7, d: 100 });
+    expect(vertical.lane).toEqual({ x: 0, z: 0, w: 6, d: 100 });
     const west = vertical.halfLot(other, -1);
-    expect(west.x + west.w / 2).toBe(-3.5);
+    expect(west.x + west.w / 2).toBe(-3);
     expect(west.x - west.w / 2).toBe(-19);
-    expect(planAlley({ ...site, d: 30 }, roads)).toBeUndefined();
+    expect(planAlley({ ...site, d: 29 }, roads)).toBeUndefined();
   });
 
   it('staggered rows keep their gaps, grouped heights and distinct IDs', () => {

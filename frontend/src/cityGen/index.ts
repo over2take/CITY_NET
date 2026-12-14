@@ -1,6 +1,6 @@
 import { buildingModels, libraryModels } from './buildingSelection';
 import { campusLabels, placeCampusLayouts, type CampusKind, type CampusLayout } from './campusLayouts';
-import { courtChoices } from './openCourts';
+import { courtChoices, courtModels } from './openCourts';
 import type { OpenCourt } from './types';
 import { placeArchitecture, type ArchitectureSite } from './architecturePlacement';
 import { campusInfill } from './campusInfill';
@@ -350,7 +350,7 @@ export function generateCity(
   const alleys = (options.alleysEnabled !== false || choices.length) && groups.length && districts ? addAlleys({
     rowModels: streetModels(customModels),
     alleysEnabled: options.alleysEnabled,
-    courts: choices.length ? { choices, placed: openCourts } : undefined,
+    courts: choices.length ? { choices, placed: openCourts, models: courtModels(customModels) } : undefined,
     urbanPlots: new Set([...architectureSites].filter(([, site]) => site.zone === ZONE.URBAN && !site.campus).map(([id]) => id)),
     groups, blocks, buildings, values: districts.map(d => d.value), roads: roadsToCheck, decks,
     existing: context.locations, water: [...water, ...pondPolys], boundary, plazas,

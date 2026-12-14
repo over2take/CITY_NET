@@ -7,7 +7,7 @@ import type { Block, RawBuilding, Rng } from './types';
 import type { GenerateCityDeps } from './index';
 
 export const roleLabels = {
-  residential: 'Residential', workshop: 'Workshop',
+  civic: 'Civic', residential: 'Residential', workshop: 'Workshop',
   headquarters: 'Headquarters', office: 'Office', storefront: 'Storefront', service: 'Service building',
 };
 export type BuildingRole = keyof typeof roleLabels;
@@ -25,7 +25,7 @@ export interface BuildingModel {
 }
 
 const families: Record<string, BuildingRole> = {
-  'High-density housing': 'residential', 'Low-cost housing': 'residential',
+  Institutions: 'civic', 'High-density housing': 'residential', 'Low-cost housing': 'residential',
   Megastructures: 'headquarters', 'Mixed use': 'office', 'Corner lots': 'storefront', Infrastructure: 'service',
 };
 
@@ -90,6 +90,27 @@ export function catalogModels(): BuildingModel[] {
       } });
   }
   return models;
+}
+
+/** Mixed-use shops can occupy retail frontage as well as campus office lots. */
+export function neighborhoodModels(roles: ReadonlySet<BuildingRole>) {
+  return catalogModels().map((model): BuildingModel =>
+    ['Market Row', 'South Arcade', 'The Foundry Lofts'].includes(model.key)
+      ? { ...model, role: 'storefront' } : model).filter(m => roles.has(m.role));
+}
+
+/** Rotate local south-facing assemblies together. Keep axis-aligned boxes
+ * unrotated so their rear setbacks still accept alley parking. */
+export function orient(parts: RawBuilding[], footprint: Block, alongX: boolean, side: number) {
+  const yaw = alongX ? (side > 0 ? 0 : Math.PI) : side * Math.PI / 2;
+  return parts.map(p => {
+    const x = footprint.x + side * (alongX ? p.x : p.z);
+    const z = footprint.z + side * (alongX ? p.z : -p.x);
+    if (!p.rotation && (p.shape === 'box' || p.shape === 'sphere' || p.polyCount === 8)) {
+      return { ...p, x, z, width: alongX ? p.width : p.depth, depth: alongX ? p.depth : p.width };
+    }
+    return { ...p, x, z, rotation: (p.rotation ?? 0) + yaw };
+  });
 }
 
 export function buildingModels(fill: GenerateCityDeps['fillPlot'], originals: number): BuildingModel[] {

@@ -919,7 +919,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     vi.unstubAllGlobals();
   });
 
-  it.each(['office', 'residential', 'workshop'])('registers and removes the %s role on save', async assignment => {
+  it.each(['office', 'residential', 'workshop', 'civic'])('registers and removes the %s role on save', async assignment => {
     const key = 'cityNet.campusRoles.join-test';
     const part = { x: 1, y: 0, z: 1, shape: 'box', width: 6, depth: 6, height: 10 };
     const props = { ...baseProps(), userName: 'join-test', view: 'join', joinSelection: [9, 11],
@@ -934,6 +934,7 @@ describe('AdminPanel stays on the generator after generating', () => {
       expect(props.setSelectedClassification).toHaveBeenCalledWith('CUSTOM');
       rerender(<AdminPanel {...props} selectedClassification="CUSTOM" />);
       expect(role()).toHaveValue(assignment);
+      if (assignment === 'civic') expect(screen.getByText(/Enable Market Court/)).toBeInTheDocument();
       expect(localStorage.getItem(key)).toBeNull();
       await userEvent.click(screen.getByText('SAVE_CUSTOM_STRUCTURE'));
       expect(JSON.parse(api.mock.calls[0][1].body)).toEqual({ ids: [9, 11], classification: 'CUSTOM' });
@@ -966,8 +967,11 @@ describe('AdminPanel stays on the generator after generating', () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it('uses a saved home in street rows with campuses off', async () => {
-    const props = genProps({ cityLayout: 'METROPOLIS', userName: 'row-test', citySeed: '42',
+  it.each([
+    ['residential', '42', /^gen_row_/],
+    ['civic', '2026', /^gen_open_.*_anchor1$/],
+  ] as const)('uses saved %s models with campuses off', async (role, citySeed, plot) => {
+    const props = genProps({ cityLayout: 'METROPOLIS', userName: 'row-test', citySeed,
       roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     const key = 'cityNet.campusRoles.row-test';
     const library = [{ id: 19, name: 'Home', x: 0, z: 0, y: 0, width: 20, depth: 20, height: 25, shape: 'box', parts: [] }];
@@ -983,13 +987,19 @@ describe('AdminPanel stays on the generator after generating', () => {
       const select = await screen.findByRole('combobox', { name: /Home/ });
       await userEvent.selectOptions(select, 'workshop');
       expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ 19: 'workshop' });
-      await userEvent.selectOptions(select, 'residential');
+      await userEvent.selectOptions(select, role);
+      if (role === 'civic') expect(screen.getByText(/Enable Market Court/)).toBeInTheDocument();
       rerender(<AdminPanel {...props} />);
+      if (role === 'civic') {
+        await userEvent.click(screen.getByText('ALLEYS: ON'));
+        await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
+        await userEvent.click(screen.getByText('PARKING: OFF'));
+      }
       await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
       expect(await screen.findByText(/CITY GENERATED:/)).toBeInTheDocument();
       const saved = api.mock.calls.find(([url]) => url === '/api/locations')!;
       expect(JSON.parse(saved[1].body)).toContainEqual(expect.objectContaining({
-        design: 'custom-19', temp_block_id: expect.stringMatching(/^gen_row_/),
+        design: 'custom-19', temp_block_id: expect.stringMatching(plot),
       }));
     } finally {
       localStorage.removeItem(key);
@@ -1011,7 +1021,7 @@ describe('AdminPanel stays on the generator after generating', () => {
       const { rerender } = render(<AdminPanel {...props} view="join" joinSelection={[]} />);
       await userEvent.click(screen.getByText('SAVED MODELS'));
       const select = await screen.findByRole('combobox', { name: /Foundry/ });
-      for (const label of ['Residential', 'Workshop']) expect(select).toHaveTextContent(label);
+      for (const label of ['Residential', 'Workshop', 'Civic']) expect(select).toHaveTextContent(label);
       await userEvent.selectOptions(select, 'headquarters');
       expect(JSON.parse(localStorage.getItem('cityNet.campusRoles.campus-test')!)).toEqual({ 19: 'headquarters' });
       rerender(<AdminPanel {...props} />);

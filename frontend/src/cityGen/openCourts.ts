@@ -1,10 +1,19 @@
-import { architectureCatalog } from './architectureCatalog';
-import { architectureParts } from './architecture';
+import { neighborhoodModels, orient, selectBuilding, type BuildingModel, type BuildingRole } from './buildingSelection';
 import { envelope, faceStreet } from './frontage';
 import { seedFrom, stageRng } from './rng';
 import type { planAlley } from './alleys';
 import type { Block, CityDetails, OpenCourt, OpenCourtKind, RawBuilding, RoadSegment } from './types';
-import type { Face } from './streetBuilding';
+
+const courtRoles = new Set<BuildingRole>(['residential', 'storefront', 'civic']);
+const defaults = neighborhoodModels(courtRoles);
+
+export function courtModels(custom: BuildingModel[]) {
+  return [...defaults, ...custom.filter(m => courtRoles.has(m.role))];
+}
+
+export function usesCourtRole(choices: OpenCourtKind[], role: BuildingRole) {
+  return choices.length > 0 && courtRoles.has(role) && (role !== 'civic' || choices.includes('market'));
+}
 
 type Plan = NonNullable<ReturnType<typeof planAlley>>;
 
@@ -19,7 +28,9 @@ export function courtChoices(options: CityDetails): OpenCourtKind[] {
 /** Local X runs along the shopfronts, positive Z faces the boulevard.
  * Keep the pedestrian cut six units wide even as the parcels scale. */
 export function planOpenCourt(site: Block, plan: Plan, front: number, first: number,
-  kind: OpenCourtKind, boulevard?: RoadSegment) {
+  kind: OpenCourtKind, boulevard?: RoadSegment, models = defaults, recent: ReadonlySet<string> = new Set()) {
+  const seed = seedFrom([site.x, site.z, site.w, site.d].join('/'));
+  const used = new Set<string>();
   const { alongX, low, high } = plan;
   const half = plan.halfLot(site, front);
   const w = (alongX ? half.w : half.d) / 2;
@@ -38,24 +49,28 @@ export function planOpenCourt(site: Block, plan: Plan, front: number, first: num
     ...boulevard, x1: front * (boulevard.x1 - x), x2: front * (boulevard.x2 - x),
     z1: front * (boulevard.z1 - z), z2: front * (boulevard.z2 - z),
   };
-  function add(group: RawBuilding[], key: string, name = 'URBAN', scale = 1) {
+  function add(group: RawBuilding[], key: string, name = 'URBAN') {
     for (const p of group) {
       parts.push({ ...p, name, temp_block_id: id + key, rotation: (p.rotation ?? 0) + yaw,
-        x: x + c * p.x + s * p.z, z: z - s * p.x + c * p.z, y: p.y * scale, height: p.height * scale });
+        x: x + c * p.x + s * p.z, z: z - s * p.x + c * p.z });
     }
   }
-  function building(key: string, design: string, l: number, r: number, b: number, f: number,
-    face: Face, street = false) {
+  function building(key: string, role: BuildingRole, l: number, r: number, b: number, f: number,
+    wing = 0, street = false) {
     const lot = { x: (l + r) / 2, z: (b + f) / 2, w: r - l, d: f - b };
-    const model = architectureCatalog.find(p => p.name === design)!;
-    const original = architectureParts(model, lot, face);
+    const local = { x: 0, z: 0, w: wing ? lot.d : lot.w, d: wing ? lot.w : lot.d };
+    const roll = stageRng(seed, 'court-' + kind + '-' + key);
+    const choice = selectBuilding(models, role, local, roll, used, recent, .82)
+      ?? selectBuilding(models, role, local, roll, new Set(), recent, .82);
+    if (!choice) return false;
+    const original = orient(choice.parts, lot, !wing, wing || 1);
     const group = street && localRoad ? faceStreet(original, lot, localRoad, 1) : original;
     if (!group || group.some(part => {
       const box = envelope(part);
       return Math.abs(box.x) - box.width / 2 < 3 || box.z - box.depth / 2 < b - .01;
     })) return false;
-    add(group, key, street && kind !== 'garden' ? 'MARKETS' : 'URBAN',
-      Math.min(.82, Math.sqrt(lot.w * lot.d / (model.width * model.depth))));
+    used.add(choice.key);
+    add(group.map(p => ({ ...p, design: choice.key })), key, street && kind !== 'garden' ? 'MARKETS' : 'URBAN');
     return true;
   }
 
@@ -63,23 +78,22 @@ export function planOpenCourt(site: Block, plan: Plan, front: number, first: num
   const gap = Math.max(5, w * .13);
   for (const side of [-1, 1]) {
     const left = side < 0, l = left ? -w : gap, r = left ? -gap : w;
-    const names = kind === 'garden' ? (left ? ['Canal Walk', 'Junction Books'] : ['Cedar Terrace'])
-      : left ? ['Market Row', 'South Arcade'] : ['Junction Books', 'Radius House'];
-    const pitch = (r - l) / names.length;
-    for (const [i, design] of names.entries()) {
-      if (!building('shop' + side + '_' + i, design, l + pitch * i + 1, l + pitch * (i + 1) - 1,
-        shop, d - .5, 'south', true)) return;
+    const count = kind === 'garden' && !left ? 1 : 2;
+    const pitch = (r - l) / count;
+    for (let i = 0; i < count; i++) {
+      const role = kind === 'garden' && !i ? 'residential' : 'storefront';
+      if (!building('shop' + side + '_' + i, role, l + pitch * i + 1, l + pitch * (i + 1) - 1,
+        shop, d - .5, 0, true)) return;
     }
     if (kind === 'garage' && left) {
       add(parkingDeck(l + 1, r - 2, -d + 1, back + 2), 'deck');
     } else {
-      const anchor = left ? 'Garden Court' : kind === 'garden' ? 'Juniper Flats'
-        : kind === 'market' ? 'Union Library' : 'Railhouse';
-      if (!building('anchor' + side, anchor, l + 1, r - 1, -d + 1, back, 'south')) return;
+      const anchor = !left && kind === 'market' ? 'civic' : 'residential';
+      if (!building('anchor' + side, anchor, l + 1, r - 1, -d + 1, back)) return;
     }
     const wing = kind === 'market' || (kind === 'garden' && left);
-    if (wing && !building('wing' + side, left ? 'Junction Books' : 'Cedar Terrace',
-      left ? -w + 1 : w * .59, left ? -w * .59 : w - 1, back + 2, d * .18, left ? 'west' : 'east')) return;
+    if (wing && !building('wing' + side, left ? 'storefront' : 'residential',
+      left ? -w + 1 : w * .59, left ? -w * .59 : w - 1, back + 2, d * .18, side)) return;
     const edge = w * (wing ? .52 : .82);
     const garden: RawBuilding[] = [];
     function detail(u: number, v: number, width: number, depth: number, height: number, shape = 'box') {
@@ -102,7 +116,7 @@ export function planOpenCourt(site: Block, plan: Plan, front: number, first: num
   const passage = alongX ? { x, z: (a + b) / 2, w: 6, d: b - a }
     : { x: (a + b) / 2, z, w: b - a, d: 6 };
   const court: OpenCourt = { site, kind, passage, plotPrefix: id };
-  return { parts, court };
+  return { parts, court, used };
 }
 
 export function chooseCourt(site: Block, value: number, choices: readonly OpenCourtKind[]) {

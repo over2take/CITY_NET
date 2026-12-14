@@ -421,15 +421,19 @@ export const WaterBodies = React.memo(({ waterBodies }: { waterBodies: any[] }) 
 
 function AlleySurfaces({ lanes, streets }: { lanes: PavedLane[]; streets: ReturnType<typeof streetSurfaces> }) {
   const theme = useContext(ThemeContext);
-  const [base, trim] = useMemo(() => {
-    const { surfaces, edges } = alleyRibbons(lanes, sidewalkEdges(streets));
-    return [buildRoadRibbonGeometry([], 1, 3, surfaces), buildRoadRibbonGeometry([], 1, 3, edges)];
+  const [base, trim, seams] = useMemo(() => {
+    const { surfaces, edges, joints, accents } = alleyRibbons(lanes, sidewalkEdges(streets));
+    return [buildRoadRibbonGeometry([], 1, 3, surfaces), buildRoadRibbonGeometry([], 1, 3, edges.concat(accents)),
+      buildRoadRibbonGeometry([], 1, 3, joints)];
   }, [lanes, streets]);
-  useEffect(() => () => { base.dispose(); trim.dispose(); }, [base, trim]);
+  useEffect(() => () => { base.dispose(); trim.dispose(); seams.dispose(); }, [base, trim, seams]);
   return (
     <group name="service-alleys">
       <mesh geometry={base} position={[0, .041, 0]}>
         <meshBasicMaterial color={theme.primary} transparent opacity={.18} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+      <mesh geometry={seams} position={[0, .043, 0]}>
+        <meshBasicMaterial color={theme.primary} transparent opacity={.34} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
       <mesh geometry={trim} position={[0, .045, 0]}>
         <meshBasicMaterial color={theme.primary} transparent opacity={.68} side={THREE.DoubleSide} depthWrite={false} />
