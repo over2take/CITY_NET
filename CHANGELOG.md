@@ -143,6 +143,7 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+Open Courts in METROPOLIS Details adds Market, Garden and Garage layouts around pedestrian paths. Choose any combination for mixed cities with roads. Garage Court requires Parking. Collapse the layout list to see the active choices without changing them.
 METROPOLIS now draws service alleys with pavement and edge lines. The Alleys checkbox works independently of Parking. Generation reports paved lanes separately from parking areas.
 Architecture II adds 42 designs to the premade structure editor and mixes them into eligible METROPOLIS lots with Mixed zoning and roads enabled. The catalog includes street-facing apartments, corner buildings, corporate towers, stations and public buildings.
 The CITY tab now lets the GM turn off Mesh Lines to see building outlines without triangle seams. Connected players share the change.

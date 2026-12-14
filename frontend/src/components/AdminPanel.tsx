@@ -1,3 +1,4 @@
+import { courtChoices, OPEN_COURT_KINDS } from '../cityGen/openCourts';
 import { alleyPavement } from '../cityGen/alleys';
 import { architectureCatalog } from '../cityGen/architectureCatalog';
 import { architectureParts } from '../cityGen/architecture';
@@ -258,6 +259,8 @@ function CityAdminPanel({
 
   const localDetails = useState<CityDetails>({});
   const [details, setDetails]: typeof localDetails = cityDetailState ?? localDetails;
+  const { openCourts = false, courtKinds = {} } = details;
+  const courtSummary = courtChoices(details).join(' + ').toUpperCase() || 'NONE SELECTED';
   const { alleysEnabled = true, campusInfill: infill = 0, courtDetail = 0, surfaceParkingDensity: parkingDensity = 80, alleyParking: parking = false } = details;
   const metropolis = cityLayout === 'METROPOLIS';
   const detailsEnabled = metropolis && citySectionType === 'MIXED' && !genExcludeRoads;
@@ -665,7 +668,7 @@ function CityAdminPanel({
                 // the purge having failed.
                 setLastCitySeed?.(String(seed));
 
-                const { blocks, alleys = [], parkingAreas, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = generateCity(
+                const { blocks, openCourts: courts = [], alleys = [], parkingAreas, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = generateCity(
                   genBounds,
                   {
                     sectionType: citySectionType as SectionType,
@@ -676,7 +679,7 @@ function CityAdminPanel({
                     parkPonds: !!cityParkPonds,
                     campusInfill: infill,
                     courtDetail,
-                    alleysEnabled,
+                    openCourts, courtKinds, alleysEnabled,
                     alleyParking: parking,
                     surfaceParkingDensity: parkingDensity,
                     roundabouts: cityRoundabouts ?? 'off',
@@ -709,8 +712,12 @@ function CityAdminPanel({
                   if (!oRes.ok) throw new Error(`Overpass creation failed: ${oRes.status}`);
                 }
                 
+                // Pedestrian passages share pavement geometry but remain independent of service lanes.
+                const walks = courts.map(({ passage }, i) => ({
+                  ...alleyPavement({ ...passage, lots: [] }, i), temp_block_id: 'gen_walk_' + i, shape: 'court_walk',
+                }));
                 // Grouping logic for parent_id using SPATIAL GRID for O(N) speed
-                const res = await fetch('/api/locations', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify([...rawBuildings.filter(b => !b.parent_name), ...alleys.map(alleyPavement)]) });
+                const res = await fetch('/api/locations', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify([...rawBuildings.filter(b => !b.parent_name), ...alleys.map(alleyPavement), ...walks]) });
                 if (!res.ok) throw new Error(`Building creation failed: ${res.status}`);
                 
                 const rootData = await res.json();
@@ -757,12 +764,13 @@ function CityAdminPanel({
                 }
 
                 const bridgeNote = newOverpasses.length > 0 ? ` / ${newOverpasses.length} BRIDGE${newOverpasses.length > 1 ? 'S' : ''}` : '';
+                const courtNote = detailsEnabled && openCourts ? ' / OPEN COURTS · ' + courts.length : '';
                 const alleyNote = !detailsEnabled ? '' : alleysEnabled ? ' / PAVED ALLEYS · ' + alleys.length : ' / ALLEYS OFF';
                 const parkingNote = !detailsEnabled ? '' : !parking ? ' / PARKING OFF'
                   : parkingAreas && (parkingAreas.street || parkingAreas.alley)
                     ? ` / PARKING AREAS · ${parkingAreas.street} STREET + ${parkingAreas.alley} ALLEY-SIDE`
                     : ' / NO PARKING FIT · CHECK DENSITY AND CLEAR SPACE';
-                setAdminAlert(`CITY GENERATED: ${blocks.length} SECTORS${bridgeNote}${alleyNote}${parkingNote}`);
+                setAdminAlert(`CITY GENERATED: ${blocks.length} SECTORS${bridgeNote}${courtNote}${alleyNote}${parkingNote}`);
                 refreshLocations();
                 if (newOverpasses.length > 0) refreshOverpasses?.();
                 // Stay on the panel with the area still selected, so layout and
@@ -1664,7 +1672,7 @@ function CityAdminPanel({
               {metropolis && <details open>
                 <summary>METROPOLIS DETAILS
                   {detailsEnabled
-                    ? <span className="detail-status">ALLEYS {alleysEnabled ? 'ON' : 'OFF'} · PARKING {parking ? 'ON' : 'OFF'}</span>
+                    ? <span className="detail-status">ALLEYS {alleysEnabled ? 'ON' : 'OFF'} · PARKING {parking ? 'ON' : 'OFF'} · COURTS {openCourts ? 'ON' : 'OFF'}</span>
                     : <span>INACTIVE</span>}
                 </summary>
                 {detailsEnabled ? <>
@@ -1689,6 +1697,26 @@ function CityAdminPanel({
                       onChange={e => updateDetails({ surfaceParkingDensity: Number(e.target.value) })} />
                     {alleysEnabled ? '0% = alleys only' : '0% = no parking'} · 100% = check every block
                   </label>}
+                  <button
+                    className={`utility-btn ${openCourts ? 'active' : ''}`}
+                    style={{marginTop: '8px', width: '100%'}}
+                    aria-pressed={openCourts}
+                    onClick={() => updateDetails({ openCourts: !openCourts })}
+                  >OPEN COURTS: {openCourts ? 'ON' : 'OFF'}</button>
+                  {openCourts && <details className="court-presets" open>
+                    <summary>OPEN COURT LAYOUTS <span className="detail-status">{courtSummary}</span></summary>
+                    <div>
+                      {OPEN_COURT_KINDS.map(kind => {
+                        const disabled = kind === 'garage' && !parking;
+                        return <label key={kind}>
+                          <input type="checkbox" disabled={disabled} checked={!disabled && courtKinds[kind] !== false}
+                            onChange={e => updateDetails({ courtKinds: { ...courtKinds, [kind]: e.target.checked } })} />
+                          {kind.toUpperCase()} COURT
+                        </label>;
+                      })}
+                    </div>
+                    {!parking && <p className="city-hint">Turn on Parking to enable Garage Court.</p>}
+                  </details>}
                   <fieldset className="court-presets">
                     <legend>CORPORATE COURTS</legend>
                     <div>
@@ -1802,6 +1830,7 @@ function CityAdminPanel({
                       : <p>HOLD LEFT-CLICK TO TRACE GENERATION AREA</p>)
                   : (roadSelectionBounds ? <p>AREA_SELECTED: {Math.round(Math.abs(roadSelectionBounds.max.x - roadSelectionBounds.min.x))}x{Math.round(Math.abs(roadSelectionBounds.max.z - roadSelectionBounds.min.z))} units</p> : <p>DRAG ON MAP TO SELECT GENERATION AREA</p>)}
                   <p>{cityLayout ?? 'BSP'} · {citySectionType} · {genExcludeRoads ? 'BUILDINGS ONLY' : 'ROADS ON'}</p>
+                  {detailsEnabled && openCourts && <p className="city-status">OPEN COURTS · {courtSummary}</p>}
                   {detailsEnabled && <p className="city-status">ALLEYS {alleysEnabled ? 'ON' : 'OFF'}</p>}
                   {detailsEnabled && <p className="city-status">PARKING {parking ? !alleysEnabled ? 'ON · STREET ' + parkingDensity + '%' : (parkingDensity ? 'ON · STREET ' + parkingDensity + '% + ALLEYS' : 'ON · ALLEYS ONLY') : 'OFF'}</p>}
                 </div>

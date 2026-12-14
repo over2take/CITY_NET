@@ -871,7 +871,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     const layout = screen.getByLabelText('LAYOUT');
     expect(layout.compareDocumentPosition(screen.getByText('PARKING: OFF')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText('METROPOLIS · MIXED · ROADS ON')).toBeInTheDocument();
-    expect(screen.getByText('ALLEYS ON · PARKING OFF', { selector: 'summary span' })).toBeInTheDocument();
+    expect(screen.getByText('ALLEYS ON · PARKING OFF · COURTS OFF', { selector: 'summary span' })).toBeInTheDocument();
     expect(screen.getByText('PARKING OFF', { selector: '.city-review p' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'URBAN' }));
     expect(props.setCitySectionType).toHaveBeenCalledWith('URBAN');
@@ -918,6 +918,67 @@ describe('AdminPanel stays on the generator after generating', () => {
     vi.unstubAllGlobals();
   });
 
+  it('collapses the layout list without disabling courts or losing choices', async () => {
+    render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS' })} />);
+    await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
+    const summary = screen.getByText('OPEN COURT LAYOUTS', { selector: 'summary' });
+    const list = summary.closest('details')!;
+    expect(list.open).toBe(true);
+    await userEvent.click(screen.getByLabelText('MARKET COURT'));
+    await userEvent.click(summary);
+    expect(list.open).toBe(false);
+    expect(summary).toHaveTextContent('OPEN COURT LAYOUTS GARDEN');
+    expect(screen.getByText('OPEN COURTS: ON')).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByText('PARKING: OFF'));
+    expect(list.open).toBe(false);
+    expect(summary).toHaveTextContent('GARDEN + GARAGE');
+    await userEvent.click(summary);
+    expect(screen.getByLabelText('MARKET COURT')).not.toBeChecked();
+    expect(screen.getByLabelText('GARDEN COURT')).toBeChecked();
+  });
+
+  it('keeps open court choices when hidden and saves walks and garage ramps with parking', async () => {
+    const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '2026',
+      roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
+    render(<AdminPanel {...props} />);
+    expect(screen.queryByLabelText('MARKET COURT')).toBeNull();
+    await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
+    const garage = screen.getByLabelText('GARAGE COURT');
+    expect(garage).toBeDisabled();
+    expect(screen.getByLabelText('GARDEN COURT')).toBeChecked();
+    await userEvent.click(screen.getByText('PARKING: OFF'));
+    expect(garage).toBeChecked();
+    await userEvent.click(garage);
+    await userEvent.click(screen.getByText('PARKING: ON'));
+    await userEvent.click(screen.getByText('PARKING: OFF'));
+    expect(garage).not.toBeChecked();
+    await userEvent.click(garage);
+    await userEvent.click(screen.getByLabelText('MARKET COURT'));
+    await userEvent.click(screen.getByText('OPEN COURTS: ON'));
+    expect(screen.queryByLabelText('MARKET COURT')).toBeNull();
+    await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
+    expect(screen.getByLabelText('MARKET COURT')).not.toBeChecked();
+    await userEvent.click(screen.getByLabelText('MARKET COURT'));
+    const saved: { shape: string; rotation_z?: number; parent_id?: number; temp_block_id: string }[][] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      const rows = url === '/api/locations' ? JSON.parse(init.body) : [];
+      if (rows.length) saved.push(rows);
+      return { ok: true, json: async () => ({ data: rows.map((row: object, id: number) => ({ ...row, id: id + 1 })) }) };
+    }));
+    try {
+      await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+      await waitFor(() => expect(saved).toHaveLength(2));
+      const walks = saved[0].filter(p => p.shape === 'court_walk');
+      expect(walks.length).toBeGreaterThan(0);
+      expect(screen.getByText(/CITY GENERATED:/).textContent).toContain('OPEN COURTS · ' + walks.length);
+      const ramps = saved[1].filter(p => p.temp_block_id?.endsWith('_deck') && p.rotation_z);
+      expect(ramps.length).toBeGreaterThanOrEqual(3);
+      for (const ramp of ramps) expect(saved[0][ramp.parent_id! - 1].temp_block_id).toBe(ramp.temp_block_id);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('turns alleys off independently of street parking', async () => {
     const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '43',
       roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
@@ -929,7 +990,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
     expect(toggle).toHaveTextContent('ALLEYS: OFF');
-    expect(screen.getByText('ALLEYS OFF · PARKING ON')).toBeInTheDocument();
+    expect(screen.getByText('ALLEYS OFF · PARKING ON · COURTS OFF')).toBeInTheDocument();
     expect(screen.getByText('PARKING: ON')).toBeInTheDocument();
     await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
     expect(await screen.findByText(/CITY GENERATED:.*ALLEYS OFF.*[1-9]\d* STREET \+ 0 ALLEY-SIDE/)).toBeInTheDocument();
