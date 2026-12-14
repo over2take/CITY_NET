@@ -236,7 +236,8 @@ panel), so a control that looks fine but does nothing is caught for all of them.
 | Street junctions | Rounded crossings and T intersections with curved sidewalks | junctions.test.ts and MapElements.test.tsx | Local preview | Live map review pending |
 | MESH LINES | Defaults on, off retains structural edges | AdminPanel.test.tsx, buildingEdges.test.ts and sockets.identify.secure.test.js | Local WebGL preview | Live multiplayer pending |
 | CAMPUS INFILL | Off to three satellite buildings per campus | AdminPanel.test.tsx and campusInfill.test.ts | Local preview | Live editing pending |
-| CORPORATE COURTS | Open, lights, garden, gatehouse | AdminPanel.test.tsx and courts.test.ts | Local preview | Live save and token movement pending |
+| Generator sections | Collapse details, roads and water, or area independently. Keep both actions visible | AdminPanel.test.tsx | Local browser at 360, 400 and 500 px | Verify with a real map |
+| CORPORATE COURTS | Radio choices for open, lights, garden and gatehouse | AdminPanel.test.tsx and courts.test.ts | Local preview | Live save and token movement pending |
 | PARKING | Off by default, alley bays and adjustable street lot density in MIXED METROPOLIS | AdminPanel.test.tsx and parking.test.ts | Local preview only | Live save and token movement pending |
 
 ## Gaps, in order

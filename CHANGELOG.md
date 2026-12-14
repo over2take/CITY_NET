@@ -919,6 +919,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+The City Generator keeps Generate and Regenerate visible as you scroll. Metropolis Details, Roads & Water and Generation Area collapse independently. Corporate Courts now uses four labeled radio choices, and Roundabouts appears with the other road settings.
 Street crossings and T-junctions with enough room now have rounded corners, connected sidewalks and a clear center. Sidewalk seams stay perpendicular to straight streets through bends. The map draws them automatically on existing and newly generated streets.
 The City Generator groups the six original layouts under Legacy and METROPOLIS under 2.0. The result dialog follows the active theme, and the generator labels and Regenerate button use the selected palette.
 The city generator now shows layout and zoning first, groups METROPOLIS settings together, and keeps parking, court and infill choices when the dashboard is hidden. Check the parking status before generation and the street and alley counts afterwards.

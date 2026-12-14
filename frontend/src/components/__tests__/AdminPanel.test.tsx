@@ -846,13 +846,33 @@ describe('AdminPanel stays on the generator after generating', () => {
     ));
   });
 
+  it('groups roads above water and leaves both actions outside the collapsible options', async () => {
+    const { container } = render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS' })} />);
+    const sections = container.querySelectorAll('.city-options details');
+    expect(sections).toHaveLength(3);
+    const rounds = screen.getByText('ROUNDABOUTS');
+    expect(rounds.compareDocumentPosition(screen.getByLabelText('WATER')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(screen.getByRole('radio', { name: 'LIGHTS' }));
+    for (const section of Array.from(sections)) {
+      if (section.hasAttribute('open')) await userEvent.click(section.querySelector('summary')!);
+      expect(section).not.toHaveAttribute('open');
+    }
+    for (const name of ['GENERATE_CITY_GRID', 'REGENERATE']) {
+      expect(screen.getByText(name).closest('.city-actions')).toBeTruthy();
+    }
+    await userEvent.click(sections[0].querySelector('summary')!);
+    expect(screen.getByRole('radio', { name: 'LIGHTS' })).toBeChecked();
+    vi.unstubAllGlobals();
+  });
+
   it('shows layout before dependent options and explains missing detail controls', async () => {
     const props = genProps({ cityLayout: 'METROPOLIS' });
     const { rerender } = render(<AdminPanel {...props} />);
     const layout = screen.getByLabelText('LAYOUT');
     expect(layout.compareDocumentPosition(screen.getByText('PARKING: OFF')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText('METROPOLIS · MIXED · ROADS ON')).toBeInTheDocument();
-    expect(screen.getByText('PARKING OFF')).toBeInTheDocument();
+    expect(screen.getByText('PARKING OFF', { selector: 'summary span' })).toBeInTheDocument();
+    expect(screen.getByText('PARKING OFF', { selector: '.city-review p' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'URBAN' }));
     expect(props.setCitySectionType).toHaveBeenCalledWith('URBAN');
     rerender(<AdminPanel {...props} genExcludeRoads />);
@@ -872,12 +892,12 @@ describe('AdminPanel stays on the generator after generating', () => {
     const { rerender } = render(<Dashboard visible />);
     await userEvent.click(screen.getByText('PARKING: OFF'));
     fireEvent.change(screen.getByRole('slider', { name: /STREET LOT/ }), { target: { value: '65' } });
-    fireEvent.change(screen.getByRole('slider', { name: /CORPORATE COURTS/ }), { target: { value: '2' } });
+    await userEvent.click(screen.getByRole('radio', { name: 'GARDEN' }));
     fireEvent.change(screen.getByRole('slider', { name: /CAMPUS INFILL/ }), { target: { value: '1' } });
     rerender(<Dashboard visible={false} />);
     rerender(<Dashboard visible />);
     expect(screen.getByText('PARKING ON · STREET 65% + ALLEYS')).toBeInTheDocument();
-    expect(screen.getByText('CORPORATE COURTS · GARDEN')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'GARDEN' })).toBeChecked();
     expect(screen.getByText(/CAMPUS INFILL · UP TO 1/)).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
@@ -907,10 +927,10 @@ describe('AdminPanel stays on the generator after generating', () => {
     expect((infill as HTMLInputElement).value).toBe('0');
     fireEvent.change(infill, { target: { value: '3' } });
     expect(screen.getByText(/CAMPUS INFILL · UP TO 3/)).toBeTruthy();
-    const court = screen.getByRole('slider', { name: /CORPORATE COURTS/ });
-    expect((court as HTMLInputElement).value).toBe('0');
-    fireEvent.change(court, { target: { value: '3' } });
-    expect(screen.getByText('CORPORATE COURTS · GATEHOUSE')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'OPEN' })).toBeChecked();
+    await userEvent.click(screen.getByRole('radio', { name: 'GATEHOUSE' }));
+    expect(screen.getByRole('radio', { name: 'GATEHOUSE' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'OPEN' })).not.toBeChecked();
     await userEvent.click(screen.getByText('PARKING: OFF'));
     expect(screen.getByText('PARKING: ON')).toBeTruthy();
     const slider = screen.getByRole('slider', { name: /STREET LOT DENSITY/ });
