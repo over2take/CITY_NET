@@ -1,3 +1,4 @@
+import { boulevardEdge, rowProfile, streetRow } from './streetRows';
 import { createIsBlocked, footprintOnRoad, SpatialGrid } from './collision';
 import { commercialPool } from './commercial';
 import { envelope, polygonEdges } from './frontage';
@@ -14,6 +15,7 @@ const SIDEWALK = 2.5;
 const MIN_DEPTH = 12;
 
 interface AlleyInput {
+  urbanPlots?: ReadonlySet<string>;
   groups: SiteGroup[];
   blocks: readonly Block[];
   buildings: RawBuilding[];
@@ -44,23 +46,22 @@ function curb(site: Block, roads: RoadSegment[], alongX: boolean, side: number) 
   }
 }
 
-export function planAlley(site: Block, roads: RoadSegment[]) {
-  const alongX = site.w >= site.d;
+export function planAlley(site: Block, roads: RoadSegment[], laneWidth = ALLEY, alongX = site.w >= site.d) {
   const low = curb(site, roads, alongX, -1);
   const high = curb(site, roads, alongX, 1);
   const left = curb(site, roads, !alongX, -1);
   const right = curb(site, roads, !alongX, 1);
   if (!low || !high || !left || !right ||
-      Math.min(low.limit, high.limit) - ALLEY / 2 < MIN_DEPTH) return;
+      Math.min(low.limit, high.limit) - laneWidth / 2 < MIN_DEPTH) return;
   const shift = (right.distance - left.distance) / 2;
   const length = right.distance + left.distance;
   const lane = alongX
-    ? { x: site.x + shift, z: site.z, w: length, d: ALLEY }
-    : { x: site.x, z: site.z + shift, w: ALLEY, d: length };
+    ? { x: site.x + shift, z: site.z, w: length, d: laneWidth }
+    : { x: site.x, z: site.z + shift, w: laneWidth, d: length };
   const halfLot = (lot: Block, side: number) => {
     const front = side < 0 ? low.limit : high.limit;
-    const depth = front - ALLEY / 2;
-    const offset = side * (ALLEY + depth) / 2;
+    const depth = front - laneWidth / 2;
+    const offset = side * (laneWidth + depth) / 2;
     const center = alongX ? site.x : site.z;
     const pos = alongX ? lot.x : lot.z;
     const half = (alongX ? lot.w : lot.d) / 2;
@@ -125,7 +126,40 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
     grid.add(box);
   }
   const blocked = createIsBlocked(new SpatialGrid(), [...decks, ...polygonEdges(water, boundary)], true, water, boundary);
-  for (const { site, first, end, frontage } of groups) {
+  const replaced = new Set<string>();
+  function tryRow({ site, first, end, frontage }: SiteGroup) {
+    const { urbanPlots } = input;
+    if (!urbanPlots || end - first < 2) return;
+    const ids = Array.from({ length: end - first }, (_, i) => 'gen_' + (first + i));
+    if (!ids.every(id => urbanPlots.has(id) && rows.has(id))) return;
+    const edge = frontage ? boulevardEdge(site, frontage, roads) : undefined;
+    if (frontage && !edge) return;
+    const value = values.slice(first, end).reduce((sum, v) => sum + v, 0) / ids.length;
+    const plan = planAlley(site, edge ? [...roads, edge.projected] : roads,
+      rowProfile(value).lane, edge ? true : site.w >= site.d);
+    if (!plan || footprintOnRoad(roads, site.x, site.z, site.w, site.d)) return;
+    const own = new Set(ids.flatMap(id => rows.get(id)!.map(p => boxes.get(p)!)));
+    const clear = (b: Block) => !grid.overlapsBlock(b, own) && !blocked(b.x, b.z, b.w, b.d, 0);
+    if (!clear(site) || !clear(plan.lane)) return;
+    const front = frontage ?? ((plan.high.width ?? 0) > (plan.low.width ?? 0) ? 1 : -1);
+    const row = streetRow(site, plan, value, first, front, edge?.road);
+    if (!row) return;
+    // faceStreet checks the sloping curb in its local frame.
+    const others = edge ? roads.filter(r => r !== edge.road) : roads;
+    const bounds = row.parts.map(envelope);
+    if (bounds.some(({ x, z, width, depth }) => !clear({ x, z, w: width, d: depth }) ||
+      footprintOnRoad(others, x, z, width, depth))) return;
+
+    ids.forEach(id => replaced.add(id));
+    for (const box of bounds) grid.add(box);
+    buildings.push(...row.parts);
+    lanes.push({ ...plan.lane, lots: row.lots });
+    return true;
+  }
+
+  for (const group of groups) {
+    if (tryRow(group)) continue;
+    const { site, first, end, frontage } = group;
     if (frontage || end - first < 2) continue;
     const plan = planAlley(site, roads);
     if (!plan) continue;
@@ -173,6 +207,13 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
       }
     }
     lanes.push({ ...lane, lots: parcels });
+  }
+  if (replaced.size) {
+    let next = 0;
+    for (const part of buildings) {
+      if (!part.temp_block_id || !replaced.has(part.temp_block_id)) buildings[next++] = part;
+    }
+    buildings.length = next;
   }
   return lanes;
 }

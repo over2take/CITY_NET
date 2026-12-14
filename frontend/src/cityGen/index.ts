@@ -26,7 +26,7 @@ import {
   lotCoverageFor,
   parkProbability,
   assignZoneType,
-  zonePrefixFor,
+  ZONE, zonePrefixFor,
   clampPlotAspect,
 } from './zoning';
 import { generatePark } from './parks';
@@ -340,6 +340,7 @@ export function generateCity(
   });
 
   const alleys = groups.length && districts ? addAlleys({
+    urbanPlots: new Set([...architectureSites].filter(([, site]) => site.zone === ZONE.URBAN && !site.campus).map(([id]) => id)),
     groups, blocks, buildings, values: districts.map(d => d.value), roads: roadsToCheck, decks,
     existing: context.locations, water: [...water, ...pondPolys], boundary, plazas,
   }) : [];
