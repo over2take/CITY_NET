@@ -97,6 +97,27 @@ it('keeps both curbs outside a narrow diagonal crossing', () => {
   }
 });
 
+it.each([0, Math.PI / 5])('cuts straight slabs square to both legs of a bend rotated by %f', angle => {
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const streets = streetSurfaces([
+    { x1: -18 * cos, z1: -18 * sin, x2: 0, z2: 0, width: 4 },
+    { x1: 0, z1: 0, x2: -18 * sin, z2: 18 * cos, width: 4 },
+  ]);
+  const { curbs } = streetSidewalks(streets);
+  const pos = curbs.attributes.position;
+  let seams = 0;
+  for (let i = 0; i < pos.count; i += 2) {
+    const x = pos.getX(i + 1) - pos.getX(i);
+    const z = pos.getZ(i + 1) - pos.getZ(i);
+    if (Math.hypot(x, z) > 10) continue; // long curb outline
+    expect(Math.hypot(x, z)).toBeCloseTo(1.5, 5);
+    expect(Math.min(Math.abs(x * cos + z * sin), Math.abs(z * cos - x * sin))).toBeCloseTo(0, 5);
+    seams++;
+  }
+  // Two stations fall inside the corner on the shorter side, one per leg.
+  expect(seams).toBe(22);
+});
+
 it.each([42, 731, 2026])('fits generated junctions without moving roads for seed %i', seed => {
   const { roads } = metropolisLayout({ min: { x: -350, z: -300 }, max: { x: 350, z: 300 } }, false, seededRng(seed));
   const copy = structuredClone(roads);

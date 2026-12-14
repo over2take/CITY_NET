@@ -7,7 +7,7 @@ const SEAM_SPACING = 3;
  * Each strip ends at a road mouth. Only the curved patches connect strips. */
 export function streetSidewalks({ chains, patches }: ReturnType<typeof streetSurfaces>) {
   const positions: number[] = [], indices: number[] = [], lines: number[] = [];
-  function append(strip: CurbPair[]) {
+  function append(strip: CurbPair[], centerline?: CurbPair['inner'][]) {
     let nextSeam = SEAM_SPACING / 2;
     for (const [i, { inner, outer }] of strip.entries()) {
       const c = positions.length / 3;
@@ -17,6 +17,32 @@ export function streetSidewalks({ chains, patches }: ReturnType<typeof streetSur
       indices.push(c - 2, c - 1, c, c - 1, c + 1, c);
       lines.push(prev.inner.x, 0, prev.inner.z, inner.x, 0, inner.z,
         prev.outer.x, 0, prev.outer.z, outer.x, 0, outer.z);
+      if (centerline) {
+        // Mitered edges have unequal lengths. Cut both at the same distance
+        // along the street, skipping stations outside either finite edge.
+        const from = centerline[i - 1], to = centerline[i];
+        const dx = to.x - from.x, dz = to.z - from.z;
+        const run = Math.hypot(dx, dz);
+        if (!run) continue;
+        const station = (p: CurbPair['inner']) =>
+          ((p.x - from.x) * dx + (p.z - from.z) * dz) / run;
+        const a = station(prev.inner), b = station(inner);
+        const c0 = station(prev.outer), c1 = station(outer);
+        const start = Math.max(a, c0), end = Math.min(b, c1);
+        for (; nextSeam < run; nextSeam += SEAM_SPACING) {
+          if (nextSeam <= start || nextSeam >= end) continue;
+          const t = (nextSeam - a) / (b - a);
+          const u = (nextSeam - c0) / (c1 - c0);
+          lines.push(
+            prev.inner.x + t * (inner.x - prev.inner.x), 0, prev.inner.z + t * (inner.z - prev.inner.z),
+            prev.outer.x + u * (outer.x - prev.outer.x), 0, prev.outer.z + u * (outer.z - prev.outer.z),
+          );
+        }
+        nextSeam -= run;
+        continue;
+      }
+
+      // A rounded junction has no single street axis. Follow its paired samples.
       const length = Math.hypot(inner.x - prev.inner.x, inner.z - prev.inner.z);
       for (; nextSeam < length; nextSeam += SEAM_SPACING) {
         const t = nextSeam / length;
@@ -58,7 +84,7 @@ export function streetSidewalks({ chains, patches }: ReturnType<typeof streetSur
         });
         strip.push({ inner: offset(halfRoad), outer: offset(halfRoad + SIDEWALK_WIDTH) });
       }
-      append(strip);
+      append(strip, cps);
     }
   }
   for (const patch of patches) {
