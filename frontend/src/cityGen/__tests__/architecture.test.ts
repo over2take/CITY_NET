@@ -2,11 +2,15 @@ import { expect, it } from 'vitest';
 import { architectureParts } from '../architecture';
 import { architectureCatalog } from '../architectureCatalog';
 
-it('keeps six distinct candidates per family', () => {
+it('keeps the approved design counts and excludes passed models', () => {
   const families = new Set(architectureCatalog.map(p => p.family));
   expect(families.size).toBe(8);
-  for (const f of families) expect(architectureCatalog.filter(p => p.family === f)).toHaveLength(6);
-  expect(new Set(architectureCatalog.map(p => p.name)).size).toBe(48);
+  expect([...families].map(f => architectureCatalog.filter(p => p.family === f).length))
+    .toEqual([6, 6, 6, 5, 6, 6, 4, 3]);
+  for (const name of ['Switchback', 'Boxyard', 'Tin Court', 'West Campus', 'Bio Research', 'District 12']) {
+    expect(architectureCatalog.some(plan => plan.name === name)).toBe(false);
+  }
+  expect(new Set(architectureCatalog.map(p => p.name)).size).toBe(42);
 });
 
 it.each(architectureCatalog)('fits and groups $name in every orientation', plan => {
