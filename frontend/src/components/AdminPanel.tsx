@@ -3,7 +3,7 @@ import { loadCampusModels, savedRoles } from '../utils/campusLibrary';
 import { CampusModels, StructureRegistration } from './CampusModels';
 import { campusLabels, type CampusKind } from '../cityGen/campusLayouts';
 import { courtChoices, OPEN_COURT_KINDS, usesCourtRole } from '../cityGen/openCourts';
-import { alleyPavement } from '../cityGen/alleys';
+import { alleyPavement, pavedPassage } from '../cityGen/alleys';
 import { architectureCatalog } from '../cityGen/architectureCatalog';
 import { architectureParts } from '../cityGen/architecture';
 import React, { useState, useEffect } from 'react';
@@ -728,9 +728,7 @@ function CityAdminPanel({
                 }
                 
                 // Pedestrian passages share pavement geometry but remain independent of service lanes.
-                const walks = [...courts, ...layouts].map(({ passage }, i) => ({
-                  ...alleyPavement({ ...passage, lots: [] }, i), temp_block_id: 'gen_walk_' + i, shape: 'court_walk',
-                }));
+                const walks = [...courts, ...layouts].map(({ passage }, i) => pavedPassage(passage, i, 'court_walk'));
                 // Grouping logic for parent_id using SPATIAL GRID for O(N) speed
                 const res = await fetch('/api/locations', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify([...rawBuildings.filter(b => !b.parent_name), ...alleys.map(alleyPavement), ...walks]) });
                 if (!res.ok) throw new Error(`Building creation failed: ${res.status}`);

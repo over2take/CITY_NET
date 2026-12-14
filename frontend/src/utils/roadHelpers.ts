@@ -1,3 +1,4 @@
+import { ALLEY_PAVEMENT_WIDTH } from '../cityGen/types';
 import { segmentCrossing } from '../cityGen/water';
 import * as THREE from 'three';
 
@@ -201,9 +202,9 @@ type LanePoint = { x: number; z: number };
 function pavingDetails(point: (u: number, v: number) => LanePoint, start: number, end: number,
   width: number, walk: boolean, joints: LanePatches, accents: LanePatches) {
   const length = end - start;
-  if (length < 8 || width < 4) return;
+  if (length < 8 || width < 2) return;
   function line(batch: LanePatches, a: number, b: number, x: number, y: number, thickness: number) {
-    const k = thickness / (2 * Math.hypot(x - a, y - b));
+    const k = thickness * Math.min(1, width / 3.5) / (2 * Math.hypot(x - a, y - b));
     const du = (y - b) * k, dv = (a - x) * k;
     batch.push({ center: point((a + x) / 2, (b + y) / 2), points: [
       point(a + du, b + dv), point(x + du, y + dv), point(x - du, y - dv), point(a - du, b - dv),
@@ -226,7 +227,7 @@ function pavingDetails(point: (u: number, v: number) => LanePoint, start: number
       const u = dir < 0 ? start : end;
       line(accents, u - dir * .15, side * outer, u - dir * taper, v, .13);
     }
-    if (length < 16 || width < 6) continue;
+    if (length < 16) continue;
     // Offset the two grates to opposite ends of the service lane.
     const drain = side < 0 ? start + pitch / 2 : end - pitch / 2;
     for (let i = -2; i <= 2; i++) {
@@ -234,7 +235,7 @@ function pavingDetails(point: (u: number, v: number) => LanePoint, start: number
       line(accents, u, v, u, side * outer, .15);
     }
   }
-  if (walk || width < 7 || length < 30) return;
+  if (walk || length < 30) return;
   // Octagonal inspection cover between slab joints, off the vehicle centerline.
   const u = start + (Math.floor(panels / 2) + .5) * pitch, v = -inset * .4;
   const radius = Math.min(1.25, inset * .48);
@@ -254,7 +255,8 @@ export function alleyRibbons(lanes: PavedLane[], boundaries: RoadSegment[]) {
     const angle = (horizontal ? 0 : Math.PI / 2) - (lane.rotation ?? 0);
     const c = Math.cos(angle), s = Math.sin(angle);
     const half = Math.max(lane.width, lane.depth) / 2;
-    const width = Math.min(lane.width, lane.depth);
+    // Legacy saves stored the entire 7–12 unit clearance as the paved lane.
+    const width = Math.min(lane.width, lane.depth, lane.shape === 'alley' ? ALLEY_PAVEMENT_WIDTH : Infinity);
     const point = (u: number, v: number) => ({
       x: lane.x + u * c - v * s, z: lane.z + u * s + v * c,
     });
@@ -280,7 +282,8 @@ export function alleyRibbons(lanes: PavedLane[], boundaries: RoadSegment[]) {
     }
     const surface = strip(0, width);
     surfaces.push(surface);
-    for (const side of [-1, 1]) edges.push(strip(side * (width / 2 - .07), .14));
+    const trim = Math.min(.14, width * .035);
+    for (const side of [-1, 1]) edges.push(strip(side * (width - trim) / 2, trim));
     const [a, b, right, left] = surface.points.map(p => (p.x - lane.x) * c + (p.z - lane.z) * s);
     pavingDetails(point, Math.max(a, left), Math.min(b, right), width, lane.shape === 'court_walk', joints, accents);
   }

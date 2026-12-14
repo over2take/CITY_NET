@@ -142,10 +142,15 @@ export interface GenerateCityContext {
   waterBodies?: unknown[];
 }
 
+/** Metropolis local streets carry two lanes. Only the center of the service
+ * corridor is paved. Keep its shoulders free of buildings and parked cars. */
+export const LOCAL_STREET_WIDTH = 4;
+export const ALLEY_PAVEMENT_WIDTH = LOCAL_STREET_WIDTH / 2 * 1.25;
+
 /** Keep the district plan stable. A lane describes the smaller parcels
  * actually used by its buildings, keyed by their temporary grouping IDs. */
 export interface ServiceAlley extends Block {
-  /** For tapered blocks w spans the side streets, d is perpendicular width. */
+  /** For tapered blocks w spans the side streets, d is perpendicular clearance. */
   slope?: number;
   lots: (Block & { plotId: string })[];
 }

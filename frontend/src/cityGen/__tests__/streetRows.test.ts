@@ -3,7 +3,7 @@ import { libraryModels } from '../buildingSelection';
 import { planAlley } from '../alleys';
 import { envelope } from '../frontage';
 import { generateCity, seededRng, seedFrom } from '../index';
-import { boulevardEdge, laneBounds, rowProfile, streetModels, streetRow } from '../streetRows';
+import { boulevardEdge, laneBounds, streetModels, streetRow } from '../streetRows';
 
 const site = { x: 0, z: 0, w: 108, d: 78 };
 const roads = [-1, 1].flatMap(s => [
@@ -12,16 +12,16 @@ const roads = [-1, 1].flatMap(s => [
 ]);
 
 describe('Metropolis street rows', () => {
-  it.each([[.36, 10, 10, 4], [.35, 12, 7, 6]])('scales the reference block at value %s', (value, width, count, gap) => {
-    const plan = planAlley(site, roads, rowProfile(value).lane)!;
-    expect(plan.lane.d).toBe(width);
+  it.each([[.36, 5, 10, 4], [.35, 4, 7, 6]])('scales the reference block at value %s', (value, shops, count, gap) => {
+    const plan = planAlley(site, roads)!;
+    expect(plan.lane.d).toBe(6);
     const row = streetRow(site, plan, value, 0, 1)!;
     expect(new Set(row.lots.map(l => l.plotId)).size).toBe(count);
     expect(row.parts.every(p => p.height > 0)).toBe(true);
     const front = row.lots.filter(l => l.z > 0);
-    expect(front.length).toBe(width === 10 ? 5 : 4);
+    expect(front.length).toBe(shops);
     expect(front[1].x - front[0].x - front[0].w).toBeCloseTo(gap);
-    for (const b of row.parts.map(envelope)) expect(Math.abs(b.z) - b.depth / 2).toBeGreaterThanOrEqual(width / 2);
+    for (const b of row.parts.map(envelope)) expect(Math.abs(b.z) - b.depth / 2).toBeGreaterThanOrEqual(3);
   });
 
   it('follows a boulevard on the street side only', () => {
@@ -50,7 +50,7 @@ describe('Metropolis street rows', () => {
     expect(row.lots.filter(l => l.z > 0)).toHaveLength(2);
   });
 
-  it('keeps both lane widths clear with parking enabled and preserves streets', () => {
+  it('keeps both row profiles clear with parking enabled and preserves streets', () => {
     const run = (alleyParking: boolean) => generateCity(
       { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
       { layout: 'METROPOLIS', sectionType: 'MIXED', alleyParking, roundabouts: 'off' },
@@ -60,7 +60,7 @@ describe('Metropolis street rows', () => {
     expect(city.roads).toEqual(plain.roads);
     expect(city.alleys).toEqual(plain.alleys);
     const lanes = city.alleys!.filter(a => a.lots.some(l => l.plotId.startsWith('gen_row_')));
-    expect(new Set(lanes.map(a => Math.min(a.w, a.d)))).toEqual(new Set([10, 12]));
+    expect(new Set(lanes.map(a => Math.min(a.w, a.d)))).toEqual(new Set([6]));
     expect(lanes.some(a => a.slope)).toBe(true);
     const boxes = city.buildings.map(envelope);
     for (const a of lanes) {

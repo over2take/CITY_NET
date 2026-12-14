@@ -1,5 +1,5 @@
 import { sidewalkEdges } from '../../utils/streetSidewalks';
-import { alleyPavement } from '../../cityGen/alleys';
+import { alleyPavement, pavedPassage } from '../../cityGen/alleys';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
@@ -51,13 +51,25 @@ describe('Roads', () => {
     const { surfaces, edges } = alleyRibbons(JSON.parse(JSON.stringify(lanes)), []);
     expect(edges).toHaveLength(4);
     const [a, b, c] = surfaces[0].points;
-    expect(Math.hypot(b.x - c.x, b.z - c.z)).toBeCloseTo(10);
+    expect(Math.hypot(b.x - c.x, b.z - c.z)).toBeCloseTo(2.5);
     expect((a.x + surfaces[0].points[3].x) / 2).toBeCloseTo(-40);
     expect((b.z + c.z) / 2).toBeCloseTo(-4);
     expect(surfaces[1].points[0].z).toBeCloseTo(-28);
-    expect(surfaces[1].points[0].x - surfaces[1].points[3].x).toBeCloseTo(7);
+    expect(surfaces[1].points[0].x - surfaces[1].points[3].x).toBeCloseTo(2.5);
     const { container } = render(<Roads streets={streetSurfaces([])} alleys={lanes} />);
     expect(container.querySelectorAll('[name="service-alleys"] mesh')).toHaveLength(3);
+  });
+
+  it('narrows old and new service paving to 1.25 local lanes without shrinking court walks', () => {
+    const lane = { x: 0, z: 0, w: 80, d: 6 };
+    const saved = alleyPavement({ ...lane, lots: [] }, 0);
+    expect(saved).toMatchObject({ width: 80, depth: 2.5 });
+    const walk = pavedPassage(lane, 0, 'court_walk');
+    expect(walk).toMatchObject({ width: 80, depth: 6, temp_block_id: 'gen_walk_0' });
+    expect(alleyRibbons([walk], []).surfaces[0].points[0].z).toBe(-3);
+    const current = alleyRibbons([saved], []);
+    expect(current.accents).toHaveLength(22);
+    for (const depth of [7, 10, 12]) expect(alleyRibbons([{ ...saved, depth }], [])).toEqual(current);
   });
 
   it('gives footpaths short slabs and reserves drains and utility covers for service lanes', () => {
@@ -82,7 +94,7 @@ describe('Roads', () => {
     for (const p of [...joints, ...accents].flatMap(patch => patch.points)) {
       expect(p.x).toBeGreaterThanOrEqual(-36.5);
       expect(p.x).toBeLessThanOrEqual(34.5);
-      expect(Math.abs(p.z - slope * p.x) / Math.hypot(1, slope)).toBeLessThan(5);
+      expect(Math.abs(p.z - slope * p.x) / Math.hypot(1, slope)).toBeLessThan(1.25);
     }
     for (const { points } of [...surfaces, ...edges]) {
       for (const [i, p] of points.entries()) expect(p.x).toBeCloseTo(i === 0 || i === 3 ? -36.5 : 34.5);
@@ -95,7 +107,7 @@ describe('Roads', () => {
     const { surfaces, edges, joints, accents } = alleyRibbons([lane], sidewalkEdges(streets));
     for (const p of [...joints, ...accents].flatMap(patch => patch.points)) {
       expect(Math.abs(p.z)).toBeLessThan(25.5);
-      expect(Math.abs(p.x)).toBeLessThan(3.5);
+      expect(Math.abs(p.x)).toBeLessThan(1.25);
     }
     for (const { points } of [...surfaces, ...edges]) {
       for (const p of points) expect(Math.abs(p.z)).toBeCloseTo(25.5);

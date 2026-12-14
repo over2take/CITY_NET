@@ -14,8 +14,8 @@ export function streetModels(custom: BuildingModel[]) {
 /** Use local land value only within ordinary urban neighborhoods. */
 export function rowProfile(value: number) {
   return value < .36
-    ? { open: true, lane: 12, front: 27, rear: 36, gap: 6, scale: .72 }
-    : { open: false, lane: 10, front: 22, rear: 27, gap: 4, scale: .79 };
+    ? { open: true, front: 27, rear: 36, gap: 6, scale: .72 }
+    : { open: false, front: 22, rear: 27, gap: 4, scale: .79 };
 }
 
 /** The side streets still have to be continuous alongside the whole block.
@@ -100,7 +100,7 @@ export function streetRow(site: Block, plan: Plan, value: number, first: number,
           if (side * (box.z - laneEdge(lane, box.x, box.width, side)) < box.depth / 2) return;
         } else {
           const clearance = side * (box[cross] - site[cross]) - (alongX ? box.depth : box.width) / 2;
-          if (clearance < profile.lane / 2) return;
+          if (clearance < (alongX ? lane.d : lane.w) / 2) return;
         }
         parts.push({ ...p, design: choice.key, name: role === 'storefront' ? 'MARKETS' : 'URBAN', temp_block_id: plotId });
       }

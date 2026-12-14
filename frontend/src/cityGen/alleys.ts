@@ -1,6 +1,7 @@
+import { ALLEY_PAVEMENT_WIDTH } from './types';
 import type { BuildingModel } from './buildingSelection';
 import { chooseCourt, planOpenCourt } from './openCourts';
-import { boulevardEdge, laneBounds, rowProfile, streetRow } from './streetRows';
+import { boulevardEdge, laneBounds, streetRow } from './streetRows';
 import { createIsBlocked, footprintOnRoad, SpatialGrid } from './collision';
 import { commercialPool } from './commercial';
 import { envelope, polygonEdges } from './frontage';
@@ -12,7 +13,7 @@ import type { Block, Obstacle, OpenCourt, OpenCourtKind, RawBuilding, Rng, RoadS
 import type { Polygon } from './water';
 import { heightScaleFor } from './zoning';
 
-const ALLEY = 7;
+const ALLEY_CLEARANCE = 6;
 const SIDEWALK = 2.5;
 const MIN_DEPTH = 12;
 
@@ -51,7 +52,7 @@ function curb(site: Block, roads: RoadSegment[], alongX: boolean, side: number) 
   }
 }
 
-export function planAlley(site: Block, roads: RoadSegment[], laneWidth = ALLEY, alongX = site.w >= site.d) {
+export function planAlley(site: Block, roads: RoadSegment[], laneWidth = ALLEY_CLEARANCE, alongX = site.w >= site.d) {
   const low = curb(site, roads, alongX, -1);
   const high = curb(site, roads, alongX, 1);
   const left = curb(site, roads, !alongX, -1);
@@ -142,7 +143,7 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
     if (frontage && !edge) return;
     const value = values.slice(first, end).reduce((sum, v) => sum + v, 0) / ids.length;
     const plan = planAlley(site, edge ? [...roads, edge.projected] : roads,
-      rowProfile(value).lane, edge ? true : site.w >= site.d);
+      ALLEY_CLEARANCE, edge ? true : site.w >= site.d);
     if (!plan || footprintOnRoad(roads, site.x, site.z, site.w, site.d)) return;
     const own = new Set(ids.flatMap(id => rows.get(id)!.map(p => boxes.get(p)!)));
     const clear = (b: Block) => !grid.overlapsBlock(b, own) && !blocked(b.x, b.z, b.w, b.d, 0);
@@ -239,11 +240,18 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
 /** Save as generated ground detail so region regeneration removes it alongside
  * the lots. Keep it out of traffic, junction and ordinary sidewalk generation. */
 export function alleyPavement(lane: ServiceAlley, index: number) {
+  return pavedPassage(lane, index, 'alley');
+}
+
+export function pavedPassage(lane: Block & { slope?: number }, index: number, shape: 'alley' | 'court_walk') {
+  const horizontal = lane.w >= lane.d;
+  const width = shape === 'alley' ? ALLEY_PAVEMENT_WIDTH : Infinity;
   const slope = lane.slope ?? 0;
   return {
-    name: 'URBAN', shape: 'alley', color: '', has_signage: 0,
-    temp_block_id: 'gen_alley_' + index,
+    name: 'URBAN', shape, color: '', has_signage: 0,
+    temp_block_id: (shape === 'alley' ? 'gen_alley_' : 'gen_walk_') + index,
     x: lane.x, z: lane.z, y: 0, height: .04,
-    width: lane.w * Math.hypot(1, slope), depth: lane.d, rotation: -Math.atan(slope),
+    width: horizontal ? lane.w * Math.hypot(1, slope) : Math.min(width, lane.w),
+    depth: horizontal ? Math.min(width, lane.d) : lane.d, rotation: -Math.atan(slope),
   };
 }

@@ -2,7 +2,7 @@ import { normalizeBounds } from './bsp';
 import type { LayoutFn } from './layouts';
 import type { SiteGroup } from './plazas';
 import { perimeterLots } from './lots';
-import type { Block, Rng, RoadSegment } from './types';
+import { LOCAL_STREET_WIDTH, type Block, type Rng, type RoadSegment } from './types';
 import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon } from './water';
 
 export const BOULEVARD_WIDTH = 9;
@@ -47,7 +47,7 @@ export const metropolisWithSites = (groups?: SiteGroup[]): LayoutFn => (bounds, 
     const right = east ? maxX : avenue;
     const xs = streets(left, right, east ? 89 : 61, rng);
     for (const x of xs) {
-      if (x !== avenue) road(x, minZ, x, maxZ, 4);
+      if (x !== avenue) road(x, minZ, x, maxZ, LOCAL_STREET_WIDTH);
     }
     for (const north of [true, false]) {
       const edge = north ? minZ : maxZ;
