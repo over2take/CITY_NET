@@ -923,6 +923,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+Renamed the premade design selector to Architecture 2.0.
 METROPOLIS Details now uses matching on/off buttons for Alleys and Parking. Corporate Courts lists all features included in each preset.
 Mixed METROPOLIS cities now vary street rows by neighborhood. Denser blocks pair storefronts with rear housing. Lower-density blocks have wider gaps, more homes and a wider service lane. On tapered blocks the lane follows the midpoint between streets.
 The City Generator keeps Generate and Regenerate visible as you scroll. Metropolis Details, Roads & Water and Generation Area collapse independently. Corporate Courts now uses four labeled radio choices, and Roundabouts appears with the other road settings.

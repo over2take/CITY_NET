@@ -2035,7 +2035,7 @@ function CityAdminPanel({
                           }}
                         >CUSTOM</button>
                       </div>
-                      {!editId && <select aria-label="Architecture II" style={{ marginTop: 6, width: '100%' }}
+                      {!editId && <select aria-label="Architecture 2.0" style={{ marginTop: 6, width: '100%' }}
                         value={editorGenType === 'ARCHITECTURE' ? editorStyleIndex : ''}
                         onChange={e => {
                           const index = Number(e.target.value);
@@ -2050,7 +2050,7 @@ function CityAdminPanel({
                           setEditData({ ...editData, width, depth, height, baseWidth: width, baseDepth: depth, baseHeight: height });
                           targetObject?.scale.set(1, 1, 1);
                         }}>
-                        <option value="" disabled>ARCHITECTURE II · SELECT DESIGN</option>
+                        <option value="" disabled>ARCHITECTURE 2.0 · SELECT DESIGN</option>
                         {Array.from(new Set(architectureCatalog.map(plan => plan.family))).map(family =>
                           <optgroup key={family} label={family}>
                             {architectureCatalog.map((plan, index) => plan.family === family &&

@@ -132,11 +132,12 @@ describe('AdminPanel list view', () => {
     expect(props.setRenderMeshLines).toHaveBeenLastCalledWith(true);
   });
 
-  it('offers the 42 approved Architecture II models without replacing custom styles', async () => {
+  it('offers the 42 approved Architecture 2.0 models without replacing custom styles', async () => {
     const props = { ...baseProps(), view: 'editor', editId: null, editData: { name: 'HQ', shape: 'box' },
       editorGenType: '', editorGenParts: [], targetObject: new THREE.Group() };
     render(<AdminPanel {...props} />);
-    const select = screen.getByRole('combobox', { name: 'Architecture II' }) as HTMLSelectElement;
+    const select = screen.getByRole('combobox', { name: 'Architecture 2.0' }) as HTMLSelectElement;
+    expect(select.options[0].text).toBe('ARCHITECTURE 2.0 · SELECT DESIGN');
     expect(select.options).toHaveLength(43);
     expect(screen.queryByRole('option', { name: 'Switchback' })).toBeNull();
     await userEvent.selectOptions(select, 'Flatiron');
@@ -146,7 +147,7 @@ describe('AdminPanel list view', () => {
     expect(screen.getByText('CUSTOM')).toBeInTheDocument();
   });
 
-  it('uploads Architecture II polygon counts and connects each wing to the saved root', async () => {
+  it('uploads Architecture 2.0 polygon counts and connects each wing to the saved root', async () => {
     const parts = [
       { shape: 'cylinder', polyCount: 3, width: 32, depth: 38, height: 6, x: 0, y: 0, z: 0 },
       { shape: 'sphere', polyCount: 12, width: 9, depth: 8, height: 3, x: 0, y: 6, z: 0, parent_name: 'ROOT' },
