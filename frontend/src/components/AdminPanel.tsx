@@ -1,5 +1,5 @@
 import { loadCampusModels, savedRoles } from '../utils/campusLibrary';
-import { CampusModels } from './CampusModels';
+import { CampusModels, StructureRegistration } from './CampusModels';
 import { campusLabels, type CampusKind } from '../cityGen/campusLayouts';
 import { courtChoices, OPEN_COURT_KINDS } from '../cityGen/openCourts';
 import { alleyPavement } from '../cityGen/alleys';
@@ -1891,18 +1891,10 @@ function CityAdminPanel({
             <p>SELECTION: {joinSelection.length} UNITS</p>
             <p style={{opacity: 0.7}}>Click buildings on the map to group them into a custom structure. The first building selected becomes the group root.</p>
           </div>
-          <div style={{marginTop: '15px'}}>
-            <label style={{fontSize: '0.7rem', display: 'block', marginBottom: '5px'}}>CLASSIFICATION <span style={{opacity: 0.5}}>(optional)</span></label>
-            <div className="button-group" style={{display: 'flex', flexWrap: 'wrap', gap: '4px'}}>
-              {['CORPO', 'URBAN', 'SLUMS', 'INDUSTRIAL', 'LANDMARK', 'MARKETS', 'CUSTOM'].map(t => (
-                <button key={t} type="button" className={selectedClassification === t ? 'active' : ''} onClick={() => setSelectedClassification(selectedClassification === t ? '' : t)} style={{fontSize: '0.7rem', padding: '4px 8px'}}>{t}</button>
-              ))}
-            </div>
-            {selectedClassification === 'CUSTOM' && (
-              <p style={{fontSize: '0.65rem', opacity: 0.6, marginTop: '8px', lineHeight: '1.6'}}>This group will be saved as a prefab and appear under ADD_NEW_STRUCTURE when NEXT_STYLE cycles to CUSTOM. Assign a generation role under METROPOLIS DETAILS → CORPORATE CAMPUSES → CUSTOM MODELS.</p>
-            )}
-          </div>
-          <button className="upload-btn" style={{marginTop: '15px'}} onClick={async () => { if (joinSelection.length < 1) return setAdminAlert("SELECT AT LEAST 1 UNIT"); const res = await fetch('/api/locations/join', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ ids: joinSelection, classification: selectedClassification || undefined }) }); if (res.ok) { setAdminAlert("STRUCTURES_CLASSIFIED/JOINED"); refreshLocations(); setView('list'); setJoinSelection([]); setSelectedClassification(''); } }}>SAVE_CUSTOM_STRUCTURE</button>
+          <StructureRegistration key={joinSelection[0] ?? 'empty'} ids={joinSelection} locations={locations}
+            classification={selectedClassification} classify={setSelectedClassification} token={token}
+            storageKey={roleKey} roles={modelRoles} onChange={setModelRoles} notify={setAdminAlert}
+            finish={() => { refreshLocations(); setView('list'); setJoinSelection([]); setSelectedClassification(''); }} />
         </>
       )}
 

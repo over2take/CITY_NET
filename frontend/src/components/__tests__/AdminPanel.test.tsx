@@ -919,6 +919,53 @@ describe('AdminPanel stays on the generator after generating', () => {
     vi.unstubAllGlobals();
   });
 
+  it('registers a custom structure directly on save and can remove just its role', async () => {
+    const key = 'cityNet.campusRoles.join-test';
+    const part = { x: 1, y: 0, z: 1, shape: 'box', width: 6, depth: 6, height: 10 };
+    const props = { ...baseProps(), userName: 'join-test', view: 'join', joinSelection: [9, 11],
+      locations: [{ ...part, id: 9 }, { ...part, id: 11 }] };
+    const api = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ rootId: 9 }) });
+    vi.stubGlobal('fetch', api);
+    try {
+      const { rerender } = render(<AdminPanel {...props} />);
+      const role = () => screen.getByLabelText(/ARCHITECTURE 2.0 · GENERATION ROLE/);
+      expect(role()).toHaveValue('');
+      await userEvent.selectOptions(role(), 'office');
+      expect(props.setSelectedClassification).toHaveBeenCalledWith('CUSTOM');
+      rerender(<AdminPanel {...props} selectedClassification="CUSTOM" />);
+      expect(role()).toHaveValue('office');
+      expect(localStorage.getItem(key)).toBeNull();
+      await userEvent.click(screen.getByText('SAVE_CUSTOM_STRUCTURE'));
+      expect(JSON.parse(api.mock.calls[0][1].body)).toEqual({ ids: [9, 11], classification: 'CUSTOM' });
+      expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ 9: 'office' });
+      rerender(<AdminPanel {...props} view="list" />);
+      rerender(<AdminPanel {...props} selectedClassification="CUSTOM" />);
+      expect(role()).toHaveValue('office');
+      await userEvent.selectOptions(role(), '');
+      await userEvent.click(screen.getByText('SAVE_CUSTOM_STRUCTURE'));
+      expect(JSON.parse(api.mock.calls[1][1].body).classification).toBe('CUSTOM');
+      expect(JSON.parse(localStorage.getItem(key)!)).toEqual({});
+    } finally {
+      localStorage.removeItem(key);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('does not enroll a failed save or carry an unsaved role to another root', async () => {
+    const props = { ...baseProps(), view: 'join', userName: 'failed-join', selectedClassification: 'CUSTOM',
+      locations: [2, 3].map(id => ({ id, x: 0, z: 0, y: 0, shape: 'box', width: 4, depth: 4, height: 4 })) };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
+    try {
+      const { rerender } = render(<AdminPanel {...props} joinSelection={[2]} />);
+      await userEvent.selectOptions(screen.getByLabelText(/GENERATION ROLE/), 'service');
+      await userEvent.click(screen.getByText('SAVE_CUSTOM_STRUCTURE'));
+      expect(await screen.findByText('COULD NOT SAVE CUSTOM STRUCTURE')).toBeInTheDocument();
+      expect(localStorage.getItem('cityNet.campusRoles.failed-join')).toBeNull();
+      rerender(<AdminPanel {...props} joinSelection={[3]} />);
+      expect(screen.getByLabelText(/GENERATION ROLE/)).toHaveValue('');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('retains campus selections and assigns a saved prefab to a role before generating', async () => {
     const props = genProps({ cityLayout: 'METROPOLIS', userName: 'campus-test', citySeed: '2026',
       roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });

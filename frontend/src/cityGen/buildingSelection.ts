@@ -47,6 +47,12 @@ function fit(parts: RawBuilding[], lot: Block, maxScale: number) {
   }));
 }
 
+export function isModelPart(p: RawBuilding) {
+  return ['box', 'sphere', 'cylinder', 'pyramid'].includes(p.shape) &&
+    !p.rotation_x && !p.rotation_z && [p.x, p.z, p.y, p.rotation ?? 0].every(Number.isFinite) &&
+    [p.width, p.depth, p.height].every(n => Number.isFinite(n) && n > 0);
+}
+
 /** Only copy geometry from an explicitly assigned prefab. Keep gameplay metadata on the source. */
 export function libraryModels(library: LibraryModel[], roles: ModelRoles): BuildingModel[] {
   const models: BuildingModel[] = [];
@@ -54,9 +60,7 @@ export function libraryModels(library: LibraryModel[], roles: ModelRoles): Build
     const role = roles[root.id];
     if (!role || !Object.hasOwn(roleLabels, role)) continue;
     const parts = [root, ...root.parts];
-    if (parts.some(p => !['box', 'sphere', 'cylinder', 'pyramid'].includes(p.shape) ||
-      p.rotation_x || p.rotation_z || ![p.x, p.z, p.y, p.rotation ?? 0].every(Number.isFinite) ||
-      ![p.width, p.depth, p.height].every(n => Number.isFinite(n) && n > 0))) continue;
+    if (!parts.every(isModelPart)) continue;
     const bounds = extents(parts);
     models.push({ key: 'custom-' + root.id, role, custom: true,
       fits: lot => Math.min(lot.w / bounds.w, lot.d / bounds.d) >= .35 &&

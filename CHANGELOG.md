@@ -143,7 +143,7 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
-Mixed METROPOLIS cities can now use Twin Rivers, Union Square and Cascade Works campus layouts. Under Corporate Campuses, assign a saved CUSTOM structure to Headquarters, Office, Storefront or Service Building. Re-save the same root to update the design. Roles stay in this browser and generated copies use the current theme.
+Mixed METROPOLIS cities can now use Twin Rivers, Union Square and Cascade Works campus layouts. In CUSTOM_STRUCT or Corporate Campuses, assign a saved CUSTOM structure to Headquarters, Office, Storefront or Service Building. Re-save the same root to update the design. Roles stay in this browser and generated copies use the current theme.
 Open Courts in METROPOLIS Details adds Market, Garden and Garage layouts around pedestrian paths. Choose any combination for mixed cities with roads. Garage Court requires Parking. Collapse the layout list to see the active choices without changing them.
 METROPOLIS now draws service alleys with pavement and edge lines. The Alleys checkbox works independently of Parking. Generation reports paved lanes separately from parking areas.
 Architecture II adds 42 designs to the premade structure editor and mixes them into eligible METROPOLIS lots with Mixed zoning and roads enabled. The catalog includes street-facing apartments, corner buildings, corporate towers, stations and public buildings.
