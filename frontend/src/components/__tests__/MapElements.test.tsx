@@ -57,7 +57,19 @@ describe('Roads', () => {
     expect(surfaces[1].points[0].z).toBeCloseTo(-28);
     expect(surfaces[1].points[0].x - surfaces[1].points[3].x).toBeCloseTo(7);
     const { container } = render(<Roads streets={streetSurfaces([])} alleys={lanes} />);
-    expect(container.querySelectorAll('[name="service-alleys"] mesh')).toHaveLength(2);
+    expect(container.querySelectorAll('[name="service-alleys"] mesh')).toHaveLength(3);
+  });
+
+  it('gives footpaths short slabs and reserves drains and utility covers for service lanes', () => {
+    const lane = { x: 0, z: 0, width: 72, depth: 8 };
+    const service = alleyRibbons([lane], []);
+    const walk = alleyRibbons([{ ...lane, shape: 'court_walk' }], []);
+    expect(walk.surfaces).toEqual(service.surfaces);
+    expect(walk.joints.length).toBeGreaterThan(service.joints.length);
+    expect(walk.accents).toHaveLength(0);
+    expect(service.accents).toHaveLength(4 + 10 + 8);
+    expect(alleyRibbons([{ ...lane, width: 7, depth: 6 }], []).joints).toEqual([]);
+    expect(alleyRibbons([lane], [])).toEqual(service);
   });
 
   it.each([0, -.1, .2])('ends pavement and both stripes flush with unequal sidewalks at slope %s', slope => {
@@ -66,7 +78,12 @@ describe('Roads', () => {
       { x1: 40, z1: 50, x2: 40, z2: -50, width: 8 },
     ]);
     const lane = alleyPavement({ x: 0, z: 0, w: 80, d: 10, slope, lots: [] }, 0);
-    const { surfaces, edges } = alleyRibbons([lane], sidewalkEdges(streets));
+    const { surfaces, edges, joints, accents } = alleyRibbons([lane], sidewalkEdges(streets));
+    for (const p of [...joints, ...accents].flatMap(patch => patch.points)) {
+      expect(p.x).toBeGreaterThanOrEqual(-36.5);
+      expect(p.x).toBeLessThanOrEqual(34.5);
+      expect(Math.abs(p.z - slope * p.x) / Math.hypot(1, slope)).toBeLessThan(5);
+    }
     for (const { points } of [...surfaces, ...edges]) {
       for (const [i, p] of points.entries()) expect(p.x).toBeCloseTo(i === 0 || i === 3 ? -36.5 : 34.5);
     }
@@ -75,7 +92,11 @@ describe('Roads', () => {
   it('ends a vertical lane at the outer edges of both walks', () => {
     const streets = streetSurfaces([-30, 30].map(z => ({ x1: -40, x2: 40, z1: z, z2: z, width: 6 })));
     const lane = alleyPavement({ x: 0, z: 0, w: 7, d: 60, lots: [] }, 0);
-    const { surfaces, edges } = alleyRibbons([lane], sidewalkEdges(streets));
+    const { surfaces, edges, joints, accents } = alleyRibbons([lane], sidewalkEdges(streets));
+    for (const p of [...joints, ...accents].flatMap(patch => patch.points)) {
+      expect(Math.abs(p.z)).toBeLessThan(25.5);
+      expect(Math.abs(p.x)).toBeLessThan(3.5);
+    }
     for (const { points } of [...surfaces, ...edges]) {
       for (const p of points) expect(Math.abs(p.z)).toBeCloseTo(25.5);
     }

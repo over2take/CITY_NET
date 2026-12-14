@@ -923,6 +923,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- Service alleys now show tapered gutters, drain grates and inspection covers. Court walks use shorter paving slabs. Existing saved lanes receive these details when rendered.
 - METROPOLIS Open Courts now mix compatible Architecture 2.0 and custom buildings. Assign Residential or Storefront in + CUSTOM_STRUCT for all three layouts, or Civic for Market Court. Both role menus explain where the selected model can appear.
 - METROPOLIS street rows now mix compatible Architecture 2.0 models and saved custom structures. Assign Residential, Storefront or Workshop in + CUSTOM_STRUCT and enable Alleys. Deep Balanced rows can place a workshop at the back. Corporate Campuses can stay off.
 Renamed the premade design selector to Architecture 2.0.
