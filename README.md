@@ -861,6 +861,7 @@ CITY_NET/
 │   │   │   ├── districts.ts    # Scores sites by centrality, main road access, waterfront and proximity to a freight hub before assigning zones
 │   │   │   ├── plazas.ts       # Tracks frontage sides for lot groups, ranks corporate blocks and fits towers beside street-facing open courts
 │   │   │   ├── campusInfill.ts # Street-facing satellite offices, service bays and studios on reserved campuses
+│   │   │   ├── openCourts.ts   # Market, Garden and Garage block plans, pedestrian access and parking decks
 │   │   │   ├── courts.ts       # Optional entrance terraces, light posts, trees, gatehouses and shelters
 │   │   │   ├── lots.ts         # Cuts a block into building lots: a ring around the rim facing the street, ringing inward again while there is room and leaving the rest as back lot, with a block too thin for a rim and a middle becoming a terrace rather than one monolith. Rim depth and frontages vary per block. Each lot is flagged Block.lot so the generator takes the footprint as given instead of padding, squaring and setting it back
 │   │   │   ├── voronoi.ts      # Voronoi cells by half-plane clipping, shared-edge dedup, and the inscribed rectangle that lets an irregular cell feed a rectangle-only plot filler
@@ -896,6 +897,7 @@ CITY_NET/
 │   │   │       ├── districts.test.ts # Land value, waterfront industry, road access, zone overrides and height scaling
 │   │   │       ├── plazas.test.ts # Corporate site selection, street access and token clearance on dry and river maps
 │   │   │       ├── campusInfill.test.ts # Model fit, access and deterministic campus density
+│   │   │       ├── openCourts.test.ts # Open court choices, diagonal clearance and garage eligibility
 │   │   │       ├── courts.test.ts # Court detail levels, clearance, grouping and generation stability
 │   │   │       ├── perimeter.test.ts   # Lots that tile a block without overlapping, terrace gaps under two units, varied frontages and rim depths, block coverage bracketed from both sides (hollow and solid are both wrong), varied block sizes, a drawn boundary tested per lot rather than per block, and every other layout left unflagged
 │   │   │       ├── voronoi.test.ts     # Cells closer to their own seed than any other, tiling without gaps, convexity, edge dedup, inscribed rectangle, and a road network that is not axis-aligned

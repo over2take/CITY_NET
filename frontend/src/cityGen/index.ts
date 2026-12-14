@@ -1,3 +1,5 @@
+import { courtChoices } from './openCourts';
+import type { OpenCourt } from './types';
 import { placeArchitecture, type ArchitectureSite } from './architecturePlacement';
 import { campusInfill } from './campusInfill';
 import { courtDetails } from './courts';
@@ -340,12 +342,17 @@ export function generateCity(
     roads: roadsToCheck, decks, plazas, existing: context.locations, water: [...water, ...pondPolys], boundary,
   });
 
-  const alleys = options.alleysEnabled !== false && groups.length && districts ? addAlleys({
+  const openCourts: OpenCourt[] = [];
+  const choices = courtChoices(options);
+  const alleys = (options.alleysEnabled !== false || choices.length) && groups.length && districts ? addAlleys({
+    alleysEnabled: options.alleysEnabled,
+    courts: choices.length ? { choices, placed: openCourts } : undefined,
     urbanPlots: new Set([...architectureSites].filter(([, site]) => site.zone === ZONE.URBAN && !site.campus).map(([id]) => id)),
     groups, blocks, buildings, values: districts.map(d => d.value), roads: roadsToCheck, decks,
     existing: context.locations, water: [...water, ...pondPolys], boundary, plazas,
   }) : [];
 
+  const reservedCourts = openCourts.flatMap(court => [court.site, court.passage]);
   // Placement ignores overpasses so the ground beneath stays buildable; nothing there
   // stops a tower rising through a deck, so anything under one is capped just below it.
   // Applies to water bridges too, which pierce buildings for the same reason.
@@ -359,7 +366,7 @@ export function generateCity(
     const parks = new Set(placed.filter(p => p.name === 'PARK').map(p => p.temp_block_id));
     const lots = surfaceParking({
       sites: groups.map(g => g.site), streets, decks, existing: context.locations, buildings: placed,
-      reserved: [...plazas, ...alleys.map(laneBounds), ...blocks.filter((_, i) => parks.has('gen_' + i))],
+      reserved: [...plazas, ...reservedCourts, ...alleys.map(laneBounds), ...blocks.filter((_, i) => parks.has('gen_' + i))],
       water: [...water, ...pondPolys], boundary, density: options.surfaceParkingDensity ?? 80,
     });
     parkingAreas = {
@@ -388,7 +395,7 @@ export function generateCity(
     }
     if (limit > 0) {
       const reserve = (b: Block) => occupied.add({ x: b.x, z: b.z, width: b.w, depth: b.d });
-      for (const b of [...plazas, ...alleys.map(laneBounds)]) reserve(b);
+      for (const b of [...plazas, ...reservedCourts, ...alleys.map(laneBounds)]) reserve(b);
       const clearOfStructures = createIsBlocked(occupied, obstacles, true, wet, boundary);
       for (const { group, anchor } of campuses) {
         if (!ids.has('gen_' + anchor)) continue;
@@ -400,6 +407,7 @@ export function generateCity(
   }
   return {
     blocks,
+    ...(openCourts.length ? { openCourts } : {}),
     ...(parkingAreas ? { parkingAreas } : {}),
     ...(alleys.length ? { alleys } : {}),
     ...(plazas.length ? { plazas } : {}),

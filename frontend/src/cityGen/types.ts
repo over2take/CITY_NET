@@ -101,8 +101,11 @@ export interface GenerateCityOptions {
    * GM may well want one without the other. Off by default, on the same reasoning.
    */
   parkPonds?: boolean;
-  /** Mark clear rear setbacks along service alleys. */
+  /** Opt into urban courtyards. Omitted individual choices are enabled. */
+  openCourts?: boolean;
+  courtKinds?: Partial<Record<OpenCourtKind, boolean>>;
   alleysEnabled?: boolean;
+  /** Enable street lots, alley bays and any selected garage courts. */
   alleyParking?: boolean;
   /** Percentage of blocks to check for independent street-access lots. */
   surfaceParkingDensity?: number;
@@ -141,13 +144,17 @@ export interface ServiceAlley extends Block {
   lots: (Block & { plotId: string })[];
 }
 
-export type CityDetails = Pick<GenerateCityOptions, 'alleysEnabled' | 'alleyParking' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
+export type OpenCourtKind = 'market' | 'garden' | 'garage';
+export interface OpenCourt { kind: OpenCourtKind; site: Block; passage: Block; plotPrefix: string }
+
+export type CityDetails = Pick<GenerateCityOptions, 'openCourts' | 'courtKinds' | 'alleysEnabled' | 'alleyParking' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
 
 export interface GenerateCityResult {
   /** Optional count of distinct parking areas, independent of stripe and car counts. */
   parkingAreas?: { street: number; alley: number };
   /** Unbuilt service lanes. Planning geometry only, never saved as roads. */
   alleys?: ServiceAlley[];
+  openCourts?: OpenCourt[];
   /** Open corporate courts. Planning geometry only, never saved as obstacles. */
   plazas?: Block[];
   blocks: Block[];

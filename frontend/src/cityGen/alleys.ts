@@ -1,3 +1,4 @@
+import { chooseCourt, planOpenCourt } from './openCourts';
 import { boulevardEdge, laneBounds, rowProfile, streetRow } from './streetRows';
 import { createIsBlocked, footprintOnRoad, SpatialGrid } from './collision';
 import { commercialPool } from './commercial';
@@ -6,7 +7,7 @@ import type { SiteGroup } from './plazas';
 import { residentialPool } from './residential';
 import { seededRng, seedFrom } from './rng';
 import { streetFront } from './streetBuilding';
-import type { Block, Obstacle, RawBuilding, Rng, RoadSegment, ServiceAlley } from './types';
+import type { Block, Obstacle, OpenCourt, OpenCourtKind, RawBuilding, Rng, RoadSegment, ServiceAlley } from './types';
 import type { Polygon } from './water';
 import { heightScaleFor } from './zoning';
 
@@ -15,6 +16,8 @@ const SIDEWALK = 2.5;
 const MIN_DEPTH = 12;
 
 interface AlleyInput {
+  alleysEnabled?: boolean;
+  courts?: { choices: OpenCourtKind[]; placed: OpenCourt[] };
   urbanPlots?: ReadonlySet<string>;
   groups: SiteGroup[];
   blocks: readonly Block[];
@@ -127,7 +130,7 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
   }
   const blocked = createIsBlocked(new SpatialGrid(), [...decks, ...polygonEdges(water, boundary)], true, water, boundary);
   const replaced = new Set<string>();
-  function tryRow({ site, first, end, frontage }: SiteGroup) {
+  function tryUrbanBlock({ site, first, end, frontage }: SiteGroup) {
     const { urbanPlots } = input;
     if (!urbanPlots || end - first < 2) return;
     const ids = Array.from({ length: end - first }, (_, i) => 'gen_' + (first + i));
@@ -142,23 +145,29 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
     const clear = (b: Block) => !grid.overlapsBlock(b, own) && !blocked(b.x, b.z, b.w, b.d, 0);
     if (!clear(site)) return;
     const front = frontage ?? ((plan.high.width ?? 0) > (plan.low.width ?? 0) ? 1 : -1);
-    const row = streetRow(site, plan, value, first, front, edge?.road);
-    if (!row || !clear(laneBounds(row.lane))) return;
+    const kind = input.courts && chooseCourt(site, value, input.courts.choices);
+    const court = kind && planOpenCourt(site, plan, front, first, kind, edge?.road);
+    const row = !court && input.alleysEnabled !== false
+      ? streetRow(site, plan, value, first, front, edge?.road) : undefined;
+    const parts = court?.parts ?? row?.parts;
+    const access = court?.court.passage ?? (row && laneBounds(row.lane));
+    if (!parts || !access || !clear(access)) return;
     // faceStreet checks the sloping curb in its local frame.
     const others = edge ? roads.filter(r => r !== edge.road) : roads;
-    const bounds = row.parts.map(envelope);
+    const bounds = parts.map(envelope);
     if (bounds.some(({ x, z, width, depth }) => !clear({ x, z, w: width, d: depth }) ||
       footprintOnRoad(others, x, z, width, depth))) return;
 
     ids.forEach(id => replaced.add(id));
     for (const box of bounds) grid.add(box);
-    buildings.push(...row.parts);
-    lanes.push({ ...row.lane, lots: row.lots });
+    buildings.push(...parts);
+    if (court) input.courts?.placed.push(court.court);
+    if (row) lanes.push({ ...row.lane, lots: row.lots });
     return true;
   }
 
   for (const group of groups) {
-    if (tryRow(group)) continue;
+    if (tryUrbanBlock(group) || input.alleysEnabled === false) continue;
     const { site, first, end, frontage } = group;
     if (frontage || end - first < 2) continue;
     const plan = planAlley(site, roads);

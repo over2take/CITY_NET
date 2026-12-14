@@ -559,7 +559,7 @@ function App() {
   const groupedLocations = useMemo(() => {
     const groups: any = {};
     locations.forEach(loc => {
-      const pid = loc.shape === 'alley' ? 'alleys' : loc.parent_id || 'root';
+      const pid = loc.shape === 'alley' || loc.shape === 'court_walk' ? 'alleys' : loc.parent_id || 'root';
       if (!groups[pid]) groups[pid] = [];
       groups[pid].push(loc);
     });
