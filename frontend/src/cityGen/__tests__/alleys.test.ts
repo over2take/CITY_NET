@@ -22,13 +22,27 @@ function input(): Parameters<typeof addAlleys>[0] {
   };
 }
 
-function clear(lane: Block, buildings: RawBuilding[]) {
-  const boxes = buildings.map(envelope);
-  return !boxes.some(b => Math.abs(lane.x - b.x) * 2 < lane.w + b.width - 1e-7 &&
-    Math.abs(lane.z - b.z) * 2 < lane.d + b.depth - 1e-7);
+function clear(lane: Block & { slope?: number }, buildings: RawBuilding[]) {
+  const slope = lane.slope ?? 0;
+  const half = lane.d * Math.hypot(1, slope) / 2;
+  return !buildings.map(envelope).some(b => {
+    // Check only the interval where the box and pavement overlap along X.
+    const left = Math.max(-lane.w / 2, b.x - lane.x - b.width / 2);
+    const right = Math.min(lane.w / 2, b.x - lane.x + b.width / 2);
+    const low = lane.z + Math.min(left * slope, right * slope) - half;
+    const high = lane.z + Math.max(left * slope, right * slope) + half;
+    return right > left + 1e-7 && b.z + b.depth / 2 > low + 1e-7 && b.z - b.depth / 2 < high - 1e-7;
+  });
 }
 
 describe('through lots and service alleys', () => {
+  it.each([.2, -.2])('detects overlaps at the far end of a slope of %s', slope => {
+    const lane = { ...site, d: 6, slope };
+    const part = { ...input().buildings[0], x: 40, width: 4, depth: 2 };
+    expect(clear(lane, [part])).toBe(true);
+    expect(clear(lane, [{ ...part, z: 40 * slope }])).toBe(false);
+  });
+
   it('runs from street to street with sidewalk clearance in both orientations', () => {
     const horizontal = planAlley(site, roads)!;
     expect(horizontal.lane).toEqual({ x: 0, z: 0, w: 100, d: 7 });

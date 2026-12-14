@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { libraryModels } from '../buildingSelection';
 import { planAlley } from '../alleys';
 import { envelope } from '../frontage';
 import { generateCity, seededRng, seedFrom } from '../index';
-import { boulevardEdge, laneBounds, rowProfile, streetRow } from '../streetRows';
+import { boulevardEdge, laneBounds, rowProfile, streetModels, streetRow } from '../streetRows';
 
 const site = { x: 0, z: 0, w: 108, d: 78 };
 const roads = [-1, 1].flatMap(s => [
@@ -66,6 +67,40 @@ describe('Metropolis street rows', () => {
       expect(boxes.some(b => 2 * Math.abs(a.x - b.x) < a.w + b.width - 1e-6 &&
         2 * Math.abs(a.z + (a.slope ?? 0) * (b.x - a.x) - b.z) <
         a.d * Math.hypot(1, a.slope ?? 0) + Math.abs(a.slope ?? 0) * b.width + b.depth - 1e-6)).toBe(false);
+    }
+  });
+});
+
+describe('street row model roles', () => {
+  const library = [1, 2, 3, 4].map(id => ({ id, shape: 'box', x: 0, z: 0, y: 0,
+    width: 20, depth: id === 3 ? 10 : 20, height: 15, parts: [] }));
+  const roles = { 1: 'residential', 2: 'storefront', 3: 'workshop', 4: 'office' } as const;
+  const plan = planAlley(site, roads, 10)!;
+
+  it('fits assigned models to tapered frontage and keeps the rear workshop clear of the lane', () => {
+    const road = { x1: -60, x2: 60, z1: 45, z2: 57, width: 9 };
+    const models = streetModels(libraryModels(library, roles)).filter(m => m.custom);
+    expect(models.map(m => m.key)).toEqual(['custom-1', 'custom-2', 'custom-3']);
+    const row = streetRow(site, plan, .5, 0, 1, road, models)!;
+    expect(row.parts.filter(p => p.design === 'custom-3')).toHaveLength(1);
+    expect(row.parts.filter(p => p.design === 'custom-2')).toHaveLength(5);
+    for (const p of row.parts) {
+      const box = envelope(p);
+      const dz = box.z - row.lane.z - box.x * row.lane.slope!;
+      expect(Math.abs(dz) - box.depth / 2 - .025 * box.width).toBeGreaterThanOrEqual(5);
+      if (dz > 0) expect(p.rotation).toBeCloseTo(-Math.atan(.1));
+      else expect(['custom-1', 'custom-3']).toContain(p.design);
+    }
+  });
+
+  it('uses updated geometry for the same root and falls back for missing or oversized models', () => {
+    const build = (height: number) => streetRow(site, plan, .5, 0, 1, undefined,
+      libraryModels(library.map(p => ({ ...p, height })), roles))!;
+    expect(build(20).parts[0].height).toBeCloseTo(build(10).parts[0].height * 2);
+    const original = streetRow(site, plan, .5, 0, 1)!;
+    expect(original.used.size).toBe(original.lots.length);
+    for (const entries of [[], library.map(p => ({ ...p, width: 1000 }))]) {
+      expect(streetRow(site, plan, .5, 0, 1, undefined, streetModels(libraryModels(entries, roles)))).toEqual(original);
     }
   });
 });

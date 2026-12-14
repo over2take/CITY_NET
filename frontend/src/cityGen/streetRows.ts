@@ -1,14 +1,33 @@
-import { architectureParts } from './architecture';
-import { architectureCatalog } from './architectureCatalog';
+import { catalogModels, rowRoles, selectBuilding, type BuildingModel, type BuildingRole } from './buildingSelection';
 import { envelope, faceStreet } from './frontage';
 import { seedFrom, stageRng } from './rng';
 import type { Block, RawBuilding, RoadSegment, ServiceAlley } from './types';
 import type { planAlley } from './alleys';
 
 type Plan = NonNullable<ReturnType<typeof planAlley>>;
-const shops = ['Market Row', 'South Arcade', 'The Foundry Lofts', 'Junction Books', 'Radius House'];
-const residentialFront = ['Canal Walk', 'Junction Books', 'Alley Row', 'Garden Court'];
-const homes = ['Cedar Terrace', 'Garden Court', 'Juniper Flats', 'Railhouse', 'Eastbank'];
+const rowModels = catalogModels().flatMap((model): BuildingModel[] => {
+  // Mixed-use shops can occupy retail frontage as well as campus office lots.
+  if (['Market Row', 'South Arcade', 'The Foundry Lofts'].includes(model.key)) return [{ ...model, role: 'storefront' }];
+  return rowRoles.has(model.role) ? [model] : [];
+});
+
+export function streetModels(custom: BuildingModel[]) {
+  return [...rowModels, ...custom.filter(m => rowRoles.has(m.role))];
+}
+
+/** Rotate local south-facing assemblies together. Keep axis-aligned boxes
+ * unrotated so their rear setbacks still accept alley parking. */
+function orient(parts: RawBuilding[], footprint: Block, alongX: boolean, side: number) {
+  const yaw = alongX ? (side > 0 ? 0 : Math.PI) : side * Math.PI / 2;
+  return parts.map(p => {
+    const x = footprint.x + side * (alongX ? p.x : p.z);
+    const z = footprint.z + side * (alongX ? p.z : -p.x);
+    if (!p.rotation && (p.shape === 'box' || p.shape === 'sphere' || p.polyCount === 8)) {
+      return { ...p, x, z, width: alongX ? p.width : p.depth, depth: alongX ? p.depth : p.width };
+    }
+    return { ...p, x, z, rotation: (p.rotation ?? 0) + yaw };
+  });
+}
 
 /** Use local land value only within ordinary urban neighborhoods. */
 export function rowProfile(value: number) {
@@ -58,13 +77,14 @@ export function laneBounds(lane: Lane): Block {
 }
 
 export function streetRow(site: Block, plan: Plan, value: number, first: number,
-  front: number, boulevard?: RoadSegment) {
+  front: number, boulevard?: RoadSegment, models = rowModels, recent: ReadonlySet<string> = new Set()) {
   const { alongX, halfLot } = plan;
   const lane: Lane = boulevard ? bisect(plan, front, boulevard) : plan.lane;
   const profile = rowProfile(value);
   const seed = seedFrom([site.x, site.z, site.w, site.d].join('/'));
   const rng = stageRng(seed, 'street-row');
   const parts: RawBuilding[] = [];
+  const used = new Set<string>();
   const lots: ServiceAlley['lots'] = [];
   const axis = alongX ? 'x' : 'z', cross = alongX ? 'z' : 'x';
   const width = alongX ? 'w' : 'd', depth = alongX ? 'd' : 'w';
@@ -75,19 +95,23 @@ export function streetRow(site: Block, plan: Plan, value: number, first: number,
     const row = halfLot(site, side);
     const count = Math.max(boulevard && row[width] >= 44 ? 2 : 1, Math.round(row[width] / (street ? profile.front : profile.rear)));
     const pitch = row[width] / count;
-    const list = street ? (profile.open ? residentialFront : shops) : homes;
-    const offset = Math.floor(rng() * list.length);
-    const face = alongX ? (side > 0 ? 'south' : 'north') : (side > 0 ? 'east' : 'west');
-    function place(lot: Block, name: string) {
+    // One storefront per four front parcels in A3, all storefronts in A2.
+    const offset = Math.floor(rng() * Math.min(4, count));
+    function place(lot: Block, role: BuildingRole) {
       const room = Math.min(lot[depth] - 1, street ? (boulevard ? 34 : 17) : 25 + rng() * 6);
       if (room < 10 || lot[width] < 10) return;
       const footprint = { ...lot, [depth]: room, [cross]: lot[cross] + side * ((lot[depth] - room) / 2 - .5) };
-      const model = architectureCatalog.find(p => p.name === name)!;
-      const original = architectureParts(model, footprint, face);
+      const local = { x: 0, z: 0, w: lot[width], d: room };
+      const roll = stageRng(seed, 'model-' + lots.length);
+      // A long row can exhaust a role. Prefer a repeat to discarding the entire block.
+      const choice = selectBuilding(models, role, local, roll, used, recent, profile.scale)
+        ?? selectBuilding(models, role, local, roll, new Set(), recent, profile.scale);
+      if (!choice) return;
+      const original = orient(choice.parts, footprint, alongX, side);
       const group = street && boulevard ? faceStreet(original, lot, boulevard, side) : original;
       if (!group) return;
       const plotId = id();
-      const scale = Math.min(profile.scale, Math.sqrt(footprint.w * footprint.d / (model.width * model.depth)));
+      used.add(choice.key);
       for (const p of group) {
         const box = envelope(p);
         if (lane.slope) {
@@ -96,8 +120,7 @@ export function streetRow(site: Block, plan: Plan, value: number, first: number,
           const clearance = side * (box[cross] - site[cross]) - (alongX ? box.depth : box.width) / 2;
           if (clearance < profile.lane / 2) return;
         }
-        parts.push({ ...p, name: shops.includes(name) ? 'MARKETS' : 'URBAN', y: p.y * scale,
-          height: p.height * scale, temp_block_id: plotId });
+        parts.push({ ...p, design: choice.key, name: role === 'storefront' ? 'MARKETS' : 'URBAN', temp_block_id: plotId });
       }
       lots.push({ ...lot, plotId });
       return true;
@@ -118,12 +141,13 @@ export function streetRow(site: Block, plan: Plan, value: number, first: number,
       // Reserve a separate service building only on a deep balanced corner.
       if (!street && !profile.open && i === count - 1 && lot[depth] >= 32) {
         const service = { ...lot, [depth]: 12, [cross]: lot[cross] - side * (lot[depth] - 12) / 2 };
-        if (!place(service, 'East Viaduct')) return;
+        if (!place(service, 'workshop')) return;
         lot[depth] -= 15;
         lot[cross] += side * 7.5;
       }
-      if (!place(lot, list[(offset + i) % list.length])) return;
+      const shop = street && (!profile.open || (i + offset) % 4 === 0);
+      if (!place(lot, shop ? 'storefront' : 'residential')) return;
     }
   }
-  return { parts, lots, lane };
+  return { parts, lots, lane, used };
 }

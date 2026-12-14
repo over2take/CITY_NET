@@ -22,7 +22,7 @@ export function CampusModels({ token, storageKey, roles, onChange }: {
   return (
     <details onToggle={e => { if (e.currentTarget.open && !library && !loading) void reload(); }}>
       <summary>SAVED MODELS <span>{Object.keys(roles).length} ASSIGNED</span></summary>
-      <p className="city-hint">Change generation roles here without placing a model. Changes save immediately in this browser.</p>
+      <p className="city-hint">Residential and Workshop use street rows with Alleys on. Storefront also fits corporate campuses. Changes save immediately in this browser.</p>
       {library?.length === 0 && <p className="city-hint">No saved CUSTOM structures yet.</p>}
       {library?.map(model => {
         const valid = libraryModels([model], { [model.id]: 'office' }).length > 0;
@@ -121,7 +121,7 @@ export function StructureRegistration({ ids, locations, classification, classify
       <p style={{fontSize: '.7rem', lineHeight: 1.5}}>
         {!ids.length ? 'Select a structure to assign a role.' : !valid
           ? 'Generation requires upright boxes, cylinders, spheres or pyramids.'
-          : 'Choosing a role sets CUSTOM and adds this model to Corporate Campuses on save. Roles stay in this browser.'}
+          : 'Choosing a role sets CUSTOM. Street rows use Residential, Storefront and Workshop with Alleys on. Corporate campuses use Storefront, Headquarters, Office and Service Building. Roles stay in this browser.'}
       </p>
       {classification === 'CUSTOM' && <p style={{fontSize: '.7rem'}}>
         Save the same root to update the prefab. Off keeps it available for manual placement.

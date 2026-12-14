@@ -7,9 +7,12 @@ import type { Block, RawBuilding, Rng } from './types';
 import type { GenerateCityDeps } from './index';
 
 export const roleLabels = {
+  residential: 'Residential', workshop: 'Workshop',
   headquarters: 'Headquarters', office: 'Office', storefront: 'Storefront', service: 'Service building',
 };
 export type BuildingRole = keyof typeof roleLabels;
+export const rowRoles = new Set<BuildingRole>(['residential', 'storefront', 'workshop']);
+export const campusRoles = new Set<BuildingRole>(['headquarters', 'office', 'storefront', 'service']);
 export type ModelRoles = Record<string, BuildingRole | undefined>;
 export interface LibraryModel extends RawBuilding { id: number; parts: RawBuilding[] }
 
@@ -18,10 +21,11 @@ export interface BuildingModel {
   role: BuildingRole;
   custom?: boolean;
   fits: (lot: Block) => boolean;
-  draw: (lot: Block, seed: number) => RawBuilding[];
+  draw: (lot: Block, seed: number, heightCap?: number) => RawBuilding[];
 }
 
 const families: Record<string, BuildingRole> = {
+  'High-density housing': 'residential', 'Low-cost housing': 'residential',
   Megastructures: 'headquarters', 'Mixed use': 'office', 'Corner lots': 'storefront', Infrastructure: 'service',
 };
 
@@ -70,21 +74,26 @@ export function libraryModels(library: LibraryModel[], roles: ModelRoles): Build
   return models.sort((a, b) => a.key.localeCompare(b.key));
 }
 
-export function buildingModels(fill: GenerateCityDeps['fillPlot'], originals: number): BuildingModel[] {
+export function catalogModels(): BuildingModel[] {
   const models: BuildingModel[] = [];
   for (const plan of architectureCatalog) {
-    const role = families[plan.family];
+    const role = plan.name === 'East Viaduct' ? 'workshop' : families[plan.family];
     if (!role) continue;
     models.push({ key: plan.name, role,
       fits: lot => {
         const x = lot.w / plan.width, z = lot.d / plan.depth;
         return Math.min(x, z) >= .3 && Math.max(x, z) <= 2.5 * Math.min(x, z);
       },
-      draw: (lot, seed) => {
-        const scale = Math.min(1, Math.sqrt(lot.w * lot.d / (plan.width * plan.depth)));
+      draw: (lot, seed, heightCap = 1) => {
+        const scale = Math.min(heightCap, Math.sqrt(lot.w * lot.d / (plan.width * plan.depth)));
         return architectureParts(plan, lot, 'south', seed).map(p => ({ ...p, y: p.y * scale, height: p.height * scale }));
       } });
   }
+  return models;
+}
+
+export function buildingModels(fill: GenerateCityDeps['fillPlot'], originals: number): BuildingModel[] {
+  const models = catalogModels();
   for (const style of [...towerStyles, ...Array.from({ length: originals }, (_, i) => i)]) {
     models.push({ key: typeof style === 'number' ? 'original-' + style : style, role: 'headquarters',
       fits: lot => Math.min(lot.w, lot.d) >= 14 && Math.max(lot.w, lot.d) <= 2.5 * Math.min(lot.w, lot.d),
@@ -102,7 +111,7 @@ export function buildingModels(fill: GenerateCityDeps['fillPlot'], originals: nu
 
 /** The caller commits model keys only after the entire layout clears collision checks. */
 export function selectBuilding(models: BuildingModel[], role: BuildingRole, lot: Block, rng: Rng,
-  used: ReadonlySet<string>, recent: ReadonlySet<string>) {
+  used: ReadonlySet<string>, recent: ReadonlySet<string>, heightCap = 1) {
   const available = models.filter(m => m.role === role && !used.has(m.key) && m.fits(lot));
   const fresh = available.filter(m => !recent.has(m.key));
   const pool = fresh.length ? fresh : available;
@@ -110,7 +119,7 @@ export function selectBuilding(models: BuildingModel[], role: BuildingRole, lot:
   const choices = custom.length && rng() < .5 ? custom : pool;
   if (!choices.length) return;
   const model = choices[Math.floor(rng() * choices.length)];
-  const parts = model.draw(lot, Math.floor(rng() * 4294967296));
+  const parts = model.draw(lot, Math.floor(rng() * 4294967296), heightCap);
   if (!parts.length) return;
   return { key: model.key, parts: fit(parts, lot, 1) };
 }

@@ -7,7 +7,7 @@ import { campusInfill } from './campusInfill';
 import { courtDetails } from './courts';
 import { surfaceParking } from './surfaceParking';
 import { alleyParking } from './parking';
-import { laneBounds } from './streetRows';
+import { laneBounds, streetModels } from './streetRows';
 import { addAlleys } from './alleys';
 import { civicPool } from './civic';
 import { industrialPool } from './industrial';
@@ -344,9 +344,11 @@ export function generateCity(
     roads: roadsToCheck, decks, plazas, existing: context.locations, water: [...water, ...pondPolys], boundary,
   });
 
+  const customModels = groups.length ? libraryModels(context.library ?? [], options.modelRoles ?? {}) : [];
   const openCourts: OpenCourt[] = [];
   const choices = courtChoices(options);
   const alleys = (options.alleysEnabled !== false || choices.length) && groups.length && districts ? addAlleys({
+    rowModels: streetModels(customModels),
     alleysEnabled: options.alleysEnabled,
     courts: choices.length ? { choices, placed: openCourts } : undefined,
     urbanPlots: new Set([...architectureSites].filter(([, site]) => site.zone === ZONE.URBAN && !site.campus).map(([id]) => id)),
@@ -361,8 +363,7 @@ export function generateCity(
     const enabled = (Object.keys(campusLabels) as CampusKind[]).filter(k => options.campusKinds?.[k] !== false);
     if (enabled.length) {
       const result = placeCampusLayouts({
-        models: [...buildingModels(deps.fillPlot, ORIGINAL_CORPORATE_COUNT),
-          ...libraryModels(context.library ?? [], options.modelRoles ?? {})],
+        models: [...buildingModels(deps.fillPlot, ORIGINAL_CORPORATE_COUNT), ...customModels],
         campuses, choices: enabled, buildings, existing: context.locations, roads: streets, decks,
         water: [...water, ...pondPolys], boundary, level: options.courtDetail ?? 0,
       });
