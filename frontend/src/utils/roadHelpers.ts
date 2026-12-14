@@ -67,7 +67,8 @@ export const chainRoadPolylines = (
 export const buildRoadRibbonGeometry = (
   chains: Array<{ points: { x: number; z: number }[]; width: number }>,
   widthScale = 1,
-  miterLimit = 3
+  miterLimit = 3,
+  patches: { center: { x: number; z: number }; points: { x: number; z: number }[] }[] = []
 ): THREE.BufferGeometry => {
   const positions: number[] = [];
   const indices: number[] = [];
@@ -109,6 +110,16 @@ export const buildRoadRibbonGeometry = (
       indices.push(a, b, c, b, d, c);
     }
   });
+
+  // Batch junctions with the asphalt. The neon stripe stops at each mouth.
+  for (const { center, points } of patches) {
+    const base = positions.length / 3;
+    positions.push(center.x, 0, center.z);
+    points.forEach((point, i) => {
+      positions.push(point.x, 0, point.z);
+      indices.push(base, base + 1 + (i + 1) % points.length, base + 1 + i);
+    });
+  }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));

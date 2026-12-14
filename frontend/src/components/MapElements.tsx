@@ -4,6 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
 import { parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
+import { streetSurfaces } from '../utils/junctions';
 import { chainRoadPolylines, buildRoadRibbonGeometry } from '../utils/roadHelpers';
 import { ThemeContext } from '../theme/themes';
 
@@ -427,12 +428,10 @@ export const Roads = React.memo(({ roads }: { roads: any[] }) => {
     }
   });
 
-  // Chain segments into streets and build continuous mitered ribbons so bends
-  // render as one surface instead of overlapping per-segment quads
   const { baseGeo, coreGeo } = useMemo(() => {
-    const chains = chainRoadPolylines(roads);
+    const { chains, patches } = streetSurfaces(roads);
     return {
-      baseGeo: buildRoadRibbonGeometry(chains),
+      baseGeo: buildRoadRibbonGeometry(chains, 1, 3, patches),
       coreGeo: buildRoadRibbonGeometry(chains, 0.08),
     };
   }, [roads]);

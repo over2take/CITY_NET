@@ -1697,6 +1697,7 @@ CITY_NET/
 │   │       ├── buildingEdges.ts   # Batched structural outlines for the CITY mesh lines toggle
 │   │       ├── threeHelpers.tsx    # Three.js scene utilities
 │   │       ├── buildingParts.ts    # A building's root and child parts in the root's own frame, centered and measured, so a preview can draw the building alone and fit it to a box - the same arithmetic Buildings.tsx places them with
+│   │       ├── junctions.ts        # Street approach cuts and curved junction surfaces
 │   │       ├── roadHelpers.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry, getClosestPointOnRoads
 │   │       ├── overpassHelpers.ts  # Elevation profile, deck tile subdivision, pillar placement avoiding roads and lower decks
 │   │       ├── fontLoader.ts       # FontFace loader for remote fonts (cached by URL); BUILTIN_FONTS list
@@ -1717,6 +1718,7 @@ CITY_NET/
 │   │           ├── trayWaiting.test.ts      # One picture a wait in order, READY_ first and round again, never changing within a wait; every picture in the field and drawing something for minutes; half an hour of SNAKE and PIPES drawn promptly (the board once froze); a frame ten hours on drawn at once; the snake growing and never crossing itself; PONG scoring every few seconds to a minute and starting over after a 9, its paddles playing apart, the net and the score, and playing the same however often it is drawn; BREAKOUT breaking bricks, missing now and then and building its wall again; BLOCKS' own shapes (three or five dots, none a Tetris piece, each in one piece), playing across the whole width, a full five-dot strip of a character cell flashing then going with the dots above it coming down a row, emptying a full board, its score top right; the BREAKOUT bat keeping under a rising ball; STARFIELD moving; TUMBLING DICE tumbling in on faces and edges to rest on a face each, rolls differing
 │   │           ├── rotation.test.ts         # A rotation survives a save, swept across the whole angle range rather than sampled. Keeps the old behaviour beside the fix so the bug stays legible: 22 degrees out on two axes, and exactly right on a plain Y spin, which is why it went unnoticed for so long
 │   │           ├── locationHelpers.test.ts  # Unit tests for isUserDefinedName and getStructLabel
+│   │           ├── junctions.test.ts        # Junction seams, setbacks and clipped roads
 │   │           ├── roadHelpers.test.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry
 │   │           ├── npcLibrary.test.ts        # FIND, the token PLACE makes, and PLACE made, linked and said where it goes wrong
 │   │           ├── mapExportBounds.test.ts  # Bounds coverage; GPU clamping on both axes, aspect preserved when scaling down

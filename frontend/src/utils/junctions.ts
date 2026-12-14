@@ -1,0 +1,144 @@
+import { segmentCrossing } from '../cityGen/water';
+import { chainRoadPolylines, type RoadSegment } from './roadHelpers';
+
+type Point = { x: number; z: number };
+type Cut = { distance: number; trim: number };
+type Arm = Point & { angle: number; half: number; cut: Cut };
+type Node = Point & { arms: Arm[] };
+
+const EPS = 1e-5;
+const cross = (a: Point, b: Point) => a.x * b.z - a.z * b.x;
+
+function side(node: Point, arm: Arm, sign: number, distance: number): Point {
+  return {
+    x: node.x + distance * arm.x - sign * arm.half * arm.z,
+    z: node.z + distance * arm.z + sign * arm.half * arm.x,
+  };
+}
+
+/** Walk around the mouths in angular order. Each quadratic uses the intersection
+ * of the two curb lines as its control, so it meets both streets tangentially. */
+function outline(node: Node): Point[] | undefined {
+  const arms = node.arms.sort((a, b) => a.angle - b.angle);
+  if (arms.length < 3 || arms.length > 4) return;
+  const corners: (Point | null)[] = [];
+  let trim = 0;
+  for (const [i, a] of arms.entries()) {
+    const b = arms[(i + 1) % arms.length];
+    const gap = (b.angle - a.angle + 2 * Math.PI) % (2 * Math.PI);
+    if (Math.abs(gap - Math.PI) < EPS) {
+      corners.push(null); // straight back of a T
+      continue;
+    }
+    if (gap < Math.PI / 3 || gap > 2 * Math.PI / 3) return;
+    const cosine = a.x * b.x + a.z * b.z;
+    const alongA = (b.half + a.half * cosine) / cross(a, b);
+    const alongB = (a.half + b.half * cosine) / cross(a, b);
+    if (Math.min(alongA, alongB) < 0) return;
+    trim = Math.max(trim, alongA, alongB);
+    corners.push(side(node, a, 1, alongA));
+  }
+  trim += Math.min(...arms.map(a => a.half));
+  // Every approach owns less than half the distance to the next crossing.
+  // Keep the existing ribbons on short roundabout segments and clipped stubs.
+  if (arms.some(a => trim > a.cut.trim)) return;
+
+  const points: Point[] = [];
+  for (const [i, a] of arms.entries()) {
+    a.cut.trim = trim;
+    const start = side(node, a, 1, trim);
+    points.push(side(node, a, -1, trim), start);
+    const corner = corners[i];
+    if (!corner) continue;
+    const end = side(node, arms[(i + 1) % arms.length], -1, trim);
+    for (let step = 1; step < 6; step++) {
+      const t = step / 6, u = 1 - t;
+      points.push({
+        x: u * u * start.x + 2 * u * t * corner.x + t * t * end.x,
+        z: u * u * start.z + 2 * u * t * corner.z + t * t * end.z,
+      });
+    }
+  }
+  return points;
+}
+
+/** Render-only. Split long streets at interior crossings as well as shared
+ * endpoints. Sweep by X to avoid testing every pair on large local grids. */
+export function planJunctions(roads: RoadSegment[]) {
+  const spans = roads.map(road => ({
+    road, left: Math.min(road.x1, road.x2), right: Math.max(road.x1, road.x2),
+    bottom: Math.min(road.z1, road.z2), top: Math.max(road.z1, road.z2),
+    hits: new Set<Node>(),
+  })).sort((a, b) => a.left - b.left);
+  const nodes = new Map<string, Node>();
+  for (const [i, a] of spans.entries()) {
+    for (let j = i + 1; j < spans.length && spans[j].left <= a.right; j++) {
+      const b = spans[j];
+      if (a.top < b.bottom || a.bottom > b.top) continue;
+      const hit = segmentCrossing(a.road, b.road);
+      if (!hit) continue;
+      const key = Math.round(hit.x / EPS) + ',' + Math.round(hit.z / EPS);
+      const node = nodes.get(key) ?? { ...hit, arms: [] };
+      nodes.set(key, node);
+      a.hits.add(node);
+      b.hits.add(node);
+    }
+  }
+
+  const cuts = new Map<RoadSegment, Cut[]>();
+  for (const { road, hits } of spans) {
+    if (!hits.size) continue;
+    const { x1, z1, x2, z2 } = road;
+    const length = Math.hypot(x2 - x1, z2 - z1);
+    const ordered = Array.from(hits, node => ({ node, distance: Math.hypot(node.x - x1, node.z - z1) }))
+      .sort((a, b) => a.distance - b.distance);
+    cuts.set(road, ordered.map(({ node, distance }, i) => {
+      const cut = { distance, trim: Infinity };
+      const add = (sign: number, room: number) => {
+        if (room <= EPS) return;
+        const x = sign * (x2 - x1) / length, z = sign * (z2 - z1) / length;
+        cut.trim = Math.min(cut.trim, room * .45);
+        node.arms.push({ x, z, angle: Math.atan2(z, x), half: (road.width ?? 4) / 2, cut });
+      };
+      add(-1, distance - (ordered[i - 1]?.distance ?? 0));
+      add(1, (ordered[i + 1]?.distance ?? length) - distance);
+      return cut;
+    }));
+  }
+
+  const patches: { center: Point; points: Point[] }[] = [];
+  for (const node of nodes.values()) {
+    const points = outline(node);
+    if (points) patches.push({ center: { x: node.x, z: node.z }, points });
+    else for (const arm of node.arms) arm.cut.trim = 0;
+  }
+  const segments: RoadSegment[] = [];
+  for (const road of roads) {
+    const { x1, z1, x2, z2, width } = road;
+    const length = Math.hypot(x2 - x1, z2 - z1);
+    let start = 0;
+    function append(end: number) {
+      if (end - start <= EPS) return;
+      const dx = (x2 - x1) / length, dz = (z2 - z1) / length;
+      segments.push({ x1: x1 + dx * start, z1: z1 + dz * start,
+        x2: x1 + dx * end, z2: z1 + dz * end, width });
+    }
+    for (const { distance, trim } of cuts.get(road) ?? []) {
+      if (!trim) continue;
+      append(distance - trim);
+      start = distance + trim;
+    }
+    append(length);
+  }
+  return { segments, patches };
+}
+
+/** Preserve the ribbon width through existing mitered bends before trimming. */
+export function streetSurfaces(roads: RoadSegment[]) {
+  const chains = chainRoadPolylines(roads);
+  const spans = chains.flatMap(({ points, width }) => points.slice(1).map((p, i) => ({
+    x1: points[i].x, z1: points[i].z, x2: p.x, z2: p.z, width,
+  })));
+  const { segments, patches } = planJunctions(spans);
+  return { chains: patches.length ? chainRoadPolylines(segments, EPS) : chains, patches };
+}
