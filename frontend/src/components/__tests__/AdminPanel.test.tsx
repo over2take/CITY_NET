@@ -119,6 +119,19 @@ beforeEach(() => vi.clearAllMocks());
 // ─── list view ────────────────────────────────────────────────────────────────
 
 describe('AdminPanel list view', () => {
+  it('defaults mesh lines to on and allows switching both ways', async () => {
+    const props = { ...baseProps(), setRenderMeshLines: vi.fn() };
+    const { rerender } = render(<AdminPanel {...props} />);
+    const control = screen.getByRole('checkbox', { name: 'MESH LINES' });
+    expect(control).toBeChecked();
+    await userEvent.click(control);
+    expect(props.setRenderMeshLines).toHaveBeenCalledWith(false);
+    rerender(<AdminPanel {...props} renderMeshLines={false} />);
+    expect(control).not.toBeChecked();
+    await userEvent.click(control);
+    expect(props.setRenderMeshLines).toHaveBeenLastCalledWith(true);
+  });
+
   it('renders without crashing', () => {
     expect(() => render(<AdminPanel {...baseProps()} />)).not.toThrow();
   });

@@ -232,7 +232,7 @@ function CityAdminPanel({
   roadLayerMode, setRoadLayerMode, overpassHeight, setOverpassHeight, overpassRampLength, setOverpassRampLength,
   overpassSplitRamps, setOverpassSplitRamps, overpassRampLengthStart, setOverpassRampLengthStart, overpassRampLengthEnd, setOverpassRampLengthEnd,
   refreshOverpasses, overpasses, waterBodies,
-  renderSidewalks, setRenderSidewalks,
+  renderSidewalks, setRenderSidewalks, renderMeshLines, setRenderMeshLines,
   renderSignage, setRenderSignage,
   signageDensity, setSignageDensity,
   onRoadEraseModeChange,
@@ -981,7 +981,7 @@ function CityAdminPanel({
               </div>
           </div>
 
-          <div style={{display: 'flex', gap: '16px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--green)'}}>
+          <div style={{display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--green)'}}>
             <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.7rem'}}>
               <input type="checkbox" checked={renderSidewalks ?? true} onChange={e => setRenderSidewalks(e.target.checked)} />
               SIDEWALKS
@@ -989,6 +989,11 @@ function CityAdminPanel({
             <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.7rem'}}>
               <input type="checkbox" checked={renderSignage ?? true} onChange={e => setRenderSignage(e.target.checked)} />
               SIGNAGE
+            </label>
+            <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.7rem'}}
+              title="Show triangle lines on buildings. Turn off to keep only structural edges.">
+              <input type="checkbox" checked={renderMeshLines ?? true} onChange={e => setRenderMeshLines(e.target.checked)} />
+              MESH LINES
             </label>
           </div>
           {renderSignage && (

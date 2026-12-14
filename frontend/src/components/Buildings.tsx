@@ -3,13 +3,14 @@ import type { UrbanSelector } from '../cityGen/streetBuilding';
 import { fitTower, type TowerSelector } from '../cityGen/corporatePool';
 import React, { useRef, useMemo, useEffect, useContext } from 'react';
 import * as THREE from 'three';
-import { Html, Bvh } from '@react-three/drei';
+import { syncBuildingEdges } from '../utils/buildingEdges';
+import { Html, Bvh, Edges } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { isUserDefinedName } from '../utils/locationHelpers';
 import { renderBaseGeometry } from '../utils/threeHelpers';
 import { ThemeContext } from '../theme/themes';
 
-export const Building = React.memo(({ location, children, onClick, isSelected, isBatchSelected, isOverlapped, isHidden, setTargetObject, editMeshRef, token, userName, refreshLocations, setIsDragging, isDragging, socket, activeUsers }: any) => {
+export const Building = React.memo(({ meshLines = true, location, children, onClick, isSelected, isBatchSelected, isOverlapped, isHidden, setTargetObject, editMeshRef, token, userName, refreshLocations, setIsDragging, isDragging, socket, activeUsers }: any) => {
   const theme = useContext(ThemeContext);
   const meshRef = useRef<THREE.Mesh>(null);
   
@@ -72,6 +73,7 @@ export const Building = React.memo(({ location, children, onClick, isSelected, i
         )}
       {parts.map((p, idx) => {
         const isRoot = idx === 0;
+        const lineColor = isHidden ? '#555555' : isBatchSelected ? theme.highlight : location.isDanger ? theme.danger : location.isFavorite ? theme.friendly : hasData ? "#8800ff" : ((p.color && p.color !== "#00ff00") ? p.color : location.district_color ? location.district_color : theme.primary);
         const rootQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(location.rotation_x || 0, location.rotation || 0, location.rotation_z || 0, 'YXZ'));
           const rootQuatInv = rootQuat.clone().invert();
           
@@ -103,14 +105,12 @@ export const Building = React.memo(({ location, children, onClick, isSelected, i
                 <meshBasicMaterial transparent opacity={0.01} depthWrite={false} />
               </mesh>
 
-              {/* Wireframe */}
-              <mesh raycast={() => null}>
-                {renderBaseGeometry(p.shape, p.polyCount || 5)}
-                <meshBasicMaterial
-                  color={isHidden ? '#555555' : isBatchSelected ? theme.highlight : location.isDanger ? theme.danger : location.isFavorite ? theme.friendly : hasData ? "#8800ff" : ((p.color && p.color !== "#00ff00") ? p.color : location.district_color ? location.district_color : theme.primary)}
-                  wireframe={true}
-                />
-              </mesh>
+              {meshLines && (
+                <mesh raycast={() => null}>
+                  {renderBaseGeometry(p.shape, p.polyCount || 5)}
+                  <meshBasicMaterial color={lineColor} wireframe />
+                </mesh>
+              )}
 
               {/* Solid Fill */}
               <mesh raycast={() => null}>
@@ -121,10 +121,11 @@ export const Building = React.memo(({ location, children, onClick, isSelected, i
                   opacity={isHidden ? 0.18 : (isSelected || isBatchSelected) ? 0.3 : (isOverlapped ? 0.0 : 0.05)}
                   depthTest={!isOverlapped}
                   />
+                {!meshLines && p.shape !== 'none' && <Edges color={lineColor} threshold={1} />}
                 </mesh>
 
               {/* Diagonal hatch overlay for hidden structures */}
-              {isHidden && (
+              {meshLines && isHidden && (
                 <mesh raycast={() => null}>
                   {renderBaseGeometry(p.shape, p.polyCount || 5)}
                   <meshBasicMaterial color="#666666" wireframe={true} transparent opacity={0.4} />
@@ -137,15 +138,16 @@ export const Building = React.memo(({ location, children, onClick, isSelected, i
   );
 });
 
-export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect, isDragging }: { shape: string, polyCount: number, elements: any[], onSelect: (rootLoc: any) => void, isDragging?: boolean }) => {
+export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect, isDragging, meshLines = true }: { meshLines?: boolean; shape: string, polyCount: number, elements: any[], onSelect: (rootLoc: any) => void, isDragging?: boolean }) => {
     const theme = useContext(ThemeContext);
+    const lineRef = useRef<THREE.InstancedBufferGeometry>(null);
     const wireframeMeshRef = useRef<THREE.InstancedMesh>(null);
     const fillMeshRef = useRef<THREE.InstancedMesh>(null);
     const hitMeshRef = useRef<THREE.InstancedMesh>(null);
     const tempObj = new THREE.Object3D();
 
     useEffect(() => {
-        if (!wireframeMeshRef.current || !hitMeshRef.current || !fillMeshRef.current) return;
+        if (!hitMeshRef.current || !fillMeshRef.current) return;
         elements.forEach((el, i) => {
             tempObj.position.set(el.x, el.y + el.height / 2, el.z);
             tempObj.rotation.set(el.rotation_x || 0, el.rotation || 0, el.rotation_z || 0, 'YXZ');
@@ -159,7 +161,7 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
                 tempObj.scale.set(0, 0, 0);
                 tempObj.updateMatrix();
             }
-            wireframeMeshRef.current!.setMatrixAt(i, tempObj.matrix);
+            wireframeMeshRef.current?.setMatrixAt(i, tempObj.matrix);
             fillMeshRef.current!.setMatrixAt(i, tempObj.matrix);
             
             const parentLoc = el.rootLoc || el;
@@ -175,11 +177,15 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
             if (parentLoc.isDanger) color = theme.danger;
             
             const threeColor = new THREE.Color(color);
-            wireframeMeshRef.current!.setColorAt(i, threeColor);
+            wireframeMeshRef.current?.setColorAt(i, threeColor);
             fillMeshRef.current!.setColorAt(i, threeColor);
         });
-        wireframeMeshRef.current!.instanceMatrix.needsUpdate = true;
-        if (wireframeMeshRef.current!.instanceColor) wireframeMeshRef.current!.instanceColor.needsUpdate = true;
+        const wire = wireframeMeshRef.current;
+        if (wire) {
+          wire.instanceMatrix.needsUpdate = true;
+          if (wire.instanceColor) wire.instanceColor.needsUpdate = true;
+        }
+        if (lineRef.current) syncBuildingEdges(lineRef.current, fillMeshRef.current);
         
         fillMeshRef.current!.instanceMatrix.needsUpdate = true;
         if (fillMeshRef.current!.instanceColor) fillMeshRef.current!.instanceColor.needsUpdate = true;
@@ -187,7 +193,7 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
         hitMeshRef.current!.instanceMatrix.needsUpdate = true;
         hitMeshRef.current!.computeBoundingBox();
         hitMeshRef.current!.computeBoundingSphere();
-    }, [elements, theme]);
+    }, [elements, theme, meshLines]);
 
     const dragDist = useRef(0);
 
@@ -208,12 +214,18 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
 
     return (
         <group>
-            {/* Visual Wireframe - No raycasting */}
-            <instancedMesh ref={wireframeMeshRef} frustumCulled={false} args={visMeshArgs as any} raycast={() => null}>
+            {meshLines ? (
+              <instancedMesh ref={wireframeMeshRef} frustumCulled={false} args={visMeshArgs as any} raycast={() => null}>
                 {renderBaseGeometry(shape, polyCount)}
-                <meshBasicMaterial wireframe={true} />
-            </instancedMesh>
-            
+                <meshBasicMaterial wireframe />
+              </instancedMesh>
+            ) : shape !== 'none' && (
+              <lineSegments frustumCulled={false} raycast={() => null}>
+                <instancedBufferGeometry key={elements.length} ref={lineRef} />
+                <lineBasicMaterial vertexColors defines={{ USE_INSTANCING: 1 }} />
+              </lineSegments>
+            )}
+
             {/* Holographic Face Fill - No raycasting */}
             <instancedMesh ref={fillMeshRef} frustumCulled={false} args={visMeshArgs as any} raycast={() => null}>
                 {renderBaseGeometry(shape, polyCount)}
@@ -245,7 +257,7 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
     );
 });
 
-export const InstancedBuildings = React.memo(({ buildings, onSelect, isDragging }: { buildings: any[], onSelect: (loc: any) => void, isDragging?: boolean }) => {
+export const InstancedBuildings = React.memo(({ buildings, onSelect, isDragging, meshLines = true }: { meshLines?: boolean; buildings: any[], onSelect: (loc: any) => void, isDragging?: boolean }) => {
     const groups = useMemo(() => {
         const result: { [key: string]: any[] } = {};
         buildings.forEach(el => {
@@ -268,7 +280,8 @@ export const InstancedBuildings = React.memo(({ buildings, onSelect, isDragging 
                         key={key} 
                         shape={shape} 
                         polyCount={parseInt(pcStr)}
-                        elements={items} 
+                        elements={items}
+                        meshLines={meshLines}
                         onSelect={onSelect} 
                         isDragging={isDragging}
                     />
