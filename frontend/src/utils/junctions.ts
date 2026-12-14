@@ -2,6 +2,9 @@ import { segmentCrossing } from '../cityGen/water';
 import { chainRoadPolylines, type RoadSegment } from './roadHelpers';
 
 type Point = { x: number; z: number };
+export const SIDEWALK_WIDTH = 1.5;
+export type CurbPair = { inner: Point; outer: Point };
+type Patch = { center: Point; points: Point[]; sidewalks: CurbPair[][] };
 type Cut = { distance: number; trim: number };
 type Arm = Point & { angle: number; half: number; cut: Cut };
 type Node = Point & { arms: Arm[] };
@@ -18,10 +21,11 @@ function side(node: Point, arm: Arm, sign: number, distance: number): Point {
 
 /** Walk around the mouths in angular order. Each quadratic uses the intersection
  * of the two curb lines as its control, so it meets both streets tangentially. */
-function outline(node: Node): Point[] | undefined {
+function outline(node: Node): Patch | undefined {
   const arms = node.arms.sort((a, b) => a.angle - b.angle);
   if (arms.length < 3 || arms.length > 4) return;
-  const corners: (Point | null)[] = [];
+  const corners: (CurbPair | null)[] = [];
+  let outsideTrim = 0;
   let trim = 0;
   for (const [i, a] of arms.entries()) {
     const b = arms[(i + 1) % arms.length];
@@ -36,30 +40,44 @@ function outline(node: Node): Point[] | undefined {
     const alongB = (a.half + b.half * cosine) / cross(a, b);
     if (Math.min(alongA, alongB) < 0) return;
     trim = Math.max(trim, alongA, alongB);
-    corners.push(side(node, a, 1, alongA));
+    // The parallel outer curbs intersect farther along both approaches.
+    // Reserve enough run for their curve even at a narrow, skewed corner.
+    const extra = SIDEWALK_WIDTH / Math.tan(gap / 2);
+    outsideTrim = Math.max(outsideTrim, Math.max(alongA, alongB) + extra);
+    corners.push({
+      inner: side(node, a, 1, alongA),
+      outer: side(node, { ...a, half: a.half + SIDEWALK_WIDTH }, 1, alongA + extra),
+    });
   }
-  trim += Math.min(...arms.map(a => a.half));
+  trim = Math.max(trim + Math.min(...arms.map(a => a.half)), outsideTrim + .15);
   // Every approach owns less than half the distance to the next crossing.
   // Keep the existing ribbons on short roundabout segments and clipped stubs.
   if (arms.some(a => trim > a.cut.trim)) return;
 
-  const points: Point[] = [];
-  for (const [i, a] of arms.entries()) {
+  const edge = (arm: Arm, sign: number): CurbPair => ({
+    inner: side(node, arm, sign, trim),
+    outer: side(node, { ...arm, half: arm.half + SIDEWALK_WIDTH }, sign, trim),
+  });
+  const sidewalks = arms.map((a, i) => {
     a.cut.trim = trim;
-    const start = side(node, a, 1, trim);
-    points.push(side(node, a, -1, trim), start);
+    const start = edge(a, 1);
+    const end = edge(arms[(i + 1) % arms.length], -1);
     const corner = corners[i];
-    if (!corner) continue;
-    const end = side(node, arms[(i + 1) % arms.length], -1, trim);
+    if (!corner) return [start, end];
+    const strip = [start];
     for (let step = 1; step < 6; step++) {
       const t = step / 6, u = 1 - t;
-      points.push({
-        x: u * u * start.x + 2 * u * t * corner.x + t * t * end.x,
-        z: u * u * start.z + 2 * u * t * corner.z + t * t * end.z,
+      const sample = (key: keyof CurbPair) => ({
+        x: u * u * start[key].x + 2 * u * t * corner[key].x + t * t * end[key].x,
+        z: u * u * start[key].z + 2 * u * t * corner[key].z + t * t * end[key].z,
       });
+      strip.push({ inner: sample('inner'), outer: sample('outer') });
     }
-  }
-  return points;
+    strip.push(end);
+    return strip;
+  });
+  const points = sidewalks.flatMap(strip => strip.map(pair => pair.inner));
+  return { center: { x: node.x, z: node.z }, points, sidewalks };
 }
 
 /** Render-only. Split long streets at interior crossings as well as shared
@@ -106,10 +124,10 @@ export function planJunctions(roads: RoadSegment[]) {
     }));
   }
 
-  const patches: { center: Point; points: Point[] }[] = [];
+  const patches: Patch[] = [];
   for (const node of nodes.values()) {
-    const points = outline(node);
-    if (points) patches.push({ center: { x: node.x, z: node.z }, points });
+    const patch = outline(node);
+    if (patch) patches.push(patch);
     else for (const arm of node.arms) arm.cut.trim = 0;
   }
   const segments: RoadSegment[] = [];

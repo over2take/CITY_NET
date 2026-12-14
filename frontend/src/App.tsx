@@ -105,6 +105,7 @@ import { mergeRhombusHealthFromLocation, resolveDeployHealth } from './utils/rho
 import { Building, InstancedBuildings, generateThemedBuildingsForPlot } from './components/Buildings';
 import { DistrictInteractions, WaterBody, WaterBodies, Roads, GhostTraffic, RoadEraser } from './components/MapElements';
 import { Overpasses, OverpassPreview } from './components/Overpasses';
+import { streetSurfaces } from './utils/junctions';
 import { Sidewalks } from './components/Sidewalks';
 import { Signs, AutoSignage, useSignEditing, type SignData } from './modules/signs';
 import { type RemoteFont } from './utils/fontLoader';
@@ -134,6 +135,7 @@ import { answerMainWindowAsks, askOfLink, type MainWindowAsk } from './utils/mai
 function App() {
   const controlsRef = useRef<any>(null);
   const { locations, setLocations, districts, setDistricts, roads, setRoads, waterBodies, setWaterBodies, overpasses, signs, fetchLocations, fetchDistricts, fetchRoads, fetchWaterBodies, fetchOverpasses, fetchSigns, fetchAll, setMapAuthToken } = useMapData();
+  const streets = useMemo(() => streetSurfaces(roads), [roads]);
   const [editingDistrict, setEditingDistrict] = useState<District | null>(null);
   // Picking buildings is its own mode now, not a side effect of having a district open.
   // The old flow put you into selection the moment you hit EDIT, so it was never clear
@@ -3017,11 +3019,11 @@ function App() {
               <>
                 {view === 'purge_roads'
                   ? <RoadEraser roads={roads} overpasses={overpasses} token={token} eraseMode={roadEraseMode} refreshRoads={fetchRoads} refreshOverpasses={fetchOverpasses} />
-                  : <Roads roads={roads} />
+                  : <Roads streets={streets} />
                 }
                 <GhostTraffic roads={roads} overpasses={overpasses} />
                 <Overpasses overpasses={overpasses} roads={roads} />
-                {renderSidewalks && <Sidewalks locations={locations} roads={roads} />}
+                {renderSidewalks && <Sidewalks streets={streets} />}
                 {renderSignage && <AutoSignage locations={locations} density={signageDensity} />}
               </>
             )}

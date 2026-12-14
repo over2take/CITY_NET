@@ -3,6 +3,7 @@ import { metropolisLayout } from '../../cityGen/metropolis';
 import { seededRng } from '../../cityGen/rng';
 import { applyRoundabouts } from '../../cityGen/roundabouts';
 import { buildRoadRibbonGeometry } from '../roadHelpers';
+import { streetSidewalks } from '../streetSidewalks';
 import { planJunctions, streetSurfaces } from '../junctions';
 
 const main = { x1: -50, z1: 0, x2: 50, z2: 0, width: 8 };
@@ -49,6 +50,51 @@ it('rejects a narrow wedge even if the other three turns have room', () => {
     return { x1: 0, z1: 0, x2: 60 * Math.cos(angle), z2: 60 * Math.sin(angle), width: 4 };
   });
   expect(streetSurfaces(arms).patches).toHaveLength(0);
+});
+
+it('joins the curb pairs at the exact road boundary without drawing across the intersection', () => {
+  const streets = streetSurfaces([main, side]);
+  const patch = streets.patches[0];
+  expect(patch.sidewalks).toHaveLength(4);
+  expect(patch.sidewalks.flatMap(strip => strip.map(p => p.inner))).toEqual(patch.points);
+  const { fill, curbs } = streetSidewalks(streets);
+  expect(fill.index!.count).toBe((8 + 4 * 6) * 6);
+  for (const geometry of [fill, curbs]) {
+    const pos = geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      expect(Math.abs(pos.getX(i))).toBeGreaterThanOrEqual(2);
+      expect(Math.abs(pos.getZ(i))).toBeGreaterThanOrEqual(4);
+    }
+  }
+  for (const strip of patch.sidewalks) {
+    for (const { inner, outer } of [strip[0], strip[6]]) {
+      expect(Math.hypot(inner.x - outer.x, inner.z - outer.z)).toBeCloseTo(1.5);
+    }
+  }
+});
+
+it('retains the opposite sidewalk at a T and spaces seams along straight streets', () => {
+  const t = streetSurfaces([main, { ...side, z1: 0 }]);
+  const back = t.patches[0].sidewalks.find(strip => strip.length === 2);
+  expect(back?.map(p => p.outer.z)).toEqual([-5.5, -5.5]);
+  const { curbs } = streetSidewalks(streetSurfaces([{ ...main, x1: 0, x2: 9 }]));
+  expect(curbs.attributes.position.count).toBe(20);
+  expect(curbs.attributes.position.getX(4)).toBe(1.5);
+  expect(curbs.attributes.position.getX(6)).toBe(4.5);
+});
+
+it('keeps both curbs outside a narrow diagonal crossing', () => {
+  const { patches } = streetSurfaces([{ ...main, width: 3 }, { ...side, x1: -25, x2: 25, width: 3 }]);
+  expect(patches).toHaveLength(1);
+  for (const strip of patches[0].sidewalks) {
+    for (const { inner, outer } of strip) {
+      // Perpendicular clearance to the nearer of the two street centerlines.
+      for (const [p, minimum] of [[inner, 1.5], [outer, 3]] as const) {
+        const clearance = Math.min(Math.abs(p.z), Math.abs(2 * p.x - p.z) / Math.sqrt(5));
+        expect(clearance).toBeGreaterThanOrEqual(minimum - 1e-6);
+      }
+    }
+  }
 });
 
 it.each([42, 731, 2026])('fits generated junctions without moving roads for seed %i', seed => {
