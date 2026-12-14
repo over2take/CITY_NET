@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+Alley pavement and both edge lines now stop at the outside of the sidewalk, including angled entrances on saved maps.
 - **The GM's view of a player's sheet now plays like the player's own.** Its HIT and DAMAGE showed as formulas with nothing to press, and CAST from it paid the slot but rolled nothing after. Now the lines show their worked-out roll buttons, CAST rolls the spell's HIT and then its DAMAGE, and a stat's roll works too, each rolled from that player's sheet and logged under their name, so the GM can play a character for its player.
 - **A theme picked in the game is kept.** Changing the theme from SYSTEM_INFO used to last only until a refresh or a sign-in, then it went back to Classic (or the login screen's pick). It is now kept in the browser and on your account, the GM's as well as a player's, so it stays after a refresh and follows you to another computer.
 - **SPELLBOOK.EXE's folders sat too high:** with the PREPARED line and the find box over the spells, the folder tabs started level with those words, and the open folder's line pointed at them instead of at the list. The folders now start level with the list's box. Windows with a picture over their folders, which already sat low enough, are unchanged.
@@ -142,6 +143,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+METROPOLIS now draws service alleys with pavement and edge lines. The Alleys checkbox works independently of Parking. Generation reports paved lanes separately from parking areas.
 Architecture II adds 42 designs to the premade structure editor and mixes them into eligible METROPOLIS lots with Mixed zoning and roads enabled. The catalog includes street-facing apartments, corner buildings, corporate towers, stations and public buildings.
 The CITY tab now lets the GM turn off Mesh Lines to see building outlines without triangle seams. Connected players share the change.
 MIXED METROPOLIS now offers CAMPUS INFILL. Set a limit of one to three satellite buildings per corporate campus to add offices, service bays and studios along clear streets. The default is off.
@@ -919,6 +921,8 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+METROPOLIS Details now uses matching on/off buttons for Alleys and Parking. Corporate Courts lists all features included in each preset.
+Mixed METROPOLIS cities now vary street rows by neighborhood. Denser blocks pair storefronts with rear housing. Lower-density blocks have wider gaps, more homes and a wider service lane. On tapered blocks the lane follows the midpoint between streets.
 The City Generator keeps Generate and Regenerate visible as you scroll. Metropolis Details, Roads & Water and Generation Area collapse independently. Corporate Courts now uses four labeled radio choices, and Roundabouts appears with the other road settings.
 Street crossings and T-junctions with enough room now have rounded corners, connected sidewalks and a clear center. Sidewalk seams stay perpendicular to straight streets through bends. The map draws them automatically on existing and newly generated streets.
 The City Generator groups the six original layouts under Legacy and METROPOLIS under 2.0. The result dialog follows the active theme, and the generator labels and Regenerate button use the selected palette.

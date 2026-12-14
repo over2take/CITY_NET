@@ -1,3 +1,4 @@
+import { sidewalkEdges } from '../utils/streetSidewalks';
 import React, { useRef, useState, useEffect, useMemo, useContext } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -5,7 +6,7 @@ import { Line } from '@react-three/drei';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
 import { parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
 import type { streetSurfaces } from '../utils/junctions';
-import { chainRoadPolylines, buildRoadRibbonGeometry } from '../utils/roadHelpers';
+import { alleyRibbons, type PavedLane, chainRoadPolylines, buildRoadRibbonGeometry } from '../utils/roadHelpers';
 import { ThemeContext } from '../theme/themes';
 
 export const DistrictInteractions = React.memo(({ view, locations, onSelectionChange, roadTrail, setRoadTrail, waterTrail, setWaterTrail, onWaterDrawEnd, roadDrawMode, snapToGrid, drawingRoadWidth, isBatchSelecting, setSelectedIds, rhombusState, setRhombusState, userName, refreshLocations, token, roadLayerMode, cityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, onBoundaryDrawEnd }: any) => {
@@ -418,7 +419,28 @@ export const WaterBodies = React.memo(({ waterBodies }: { waterBodies: any[] }) 
   );
 });
 
-export const Roads = React.memo(({ streets }: { streets: ReturnType<typeof streetSurfaces> }) => {
+function AlleySurfaces({ lanes, streets }: { lanes: PavedLane[]; streets: ReturnType<typeof streetSurfaces> }) {
+  const theme = useContext(ThemeContext);
+  const [base, trim] = useMemo(() => {
+    const { surfaces, edges } = alleyRibbons(lanes, sidewalkEdges(streets));
+    return [buildRoadRibbonGeometry([], 1, 3, surfaces), buildRoadRibbonGeometry([], 1, 3, edges)];
+  }, [lanes, streets]);
+  useEffect(() => () => { base.dispose(); trim.dispose(); }, [base, trim]);
+  return (
+    <group name="service-alleys">
+      <mesh geometry={base} position={[0, .041, 0]}>
+        <meshBasicMaterial color={theme.primary} transparent opacity={.18} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+      <mesh geometry={trim} position={[0, .045, 0]}>
+        <meshBasicMaterial color={theme.primary} transparent opacity={.68} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
+export const Roads = React.memo(({ streets, alleys }: {
+  streets: ReturnType<typeof streetSurfaces>; alleys?: PavedLane[];
+}) => {
   const theme = useContext(ThemeContext);
   const coreMatRef = useRef<THREE.MeshBasicMaterial>(null);
 
@@ -440,6 +462,7 @@ export const Roads = React.memo(({ streets }: { streets: ReturnType<typeof stree
 
   return (
     <group>
+      {!!alleys?.length && <AlleySurfaces lanes={alleys} streets={streets} />}
       {/* Road Base - Vibrant Cyber Green */}
       <mesh geometry={baseGeo} position={[0, 0.05, 0]} frustumCulled={false}>
         <meshBasicMaterial color={theme.border} transparent opacity={0.7} side={THREE.DoubleSide} />

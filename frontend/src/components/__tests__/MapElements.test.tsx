@@ -1,3 +1,5 @@
+import { sidewalkEdges } from '../../utils/streetSidewalks';
+import { alleyPavement } from '../../cityGen/alleys';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
@@ -29,7 +31,7 @@ vi.mock('three', async () => {
 
 import { Roads, WaterBody, WaterBodies, GhostTraffic, DistrictInteractions } from '../MapElements';
 import { streetSurfaces } from '../../utils/junctions';
-import { getClosestPointOnRoads } from '../../utils/roadHelpers';
+import { alleyRibbons, getClosestPointOnRoads } from '../../utils/roadHelpers';
 
 const makeRoad = (overrides = {}): any => ({
   id: 1, x1: 0, z1: 0, x2: 10, z2: 0, width: 2, color: '#00ff00',
@@ -41,6 +43,44 @@ beforeEach(() => vi.clearAllMocks());
 // ─── Roads ────────────────────────────────────────────────────────────────────
 
 describe('Roads', () => {
+  it('draws saved service lanes at their true width and heading with two edges', () => {
+    const lanes = [
+      alleyPavement({ x: 0, z: 0, w: 80, d: 10, slope: -.1, lots: [] }, 0),
+      alleyPavement({ x: 1, z: 2, w: 7, d: 60, lots: [] }, 1),
+    ];
+    const { surfaces, edges } = alleyRibbons(JSON.parse(JSON.stringify(lanes)), []);
+    expect(edges).toHaveLength(4);
+    const [a, b, c] = surfaces[0].points;
+    expect(Math.hypot(b.x - c.x, b.z - c.z)).toBeCloseTo(10);
+    expect((a.x + surfaces[0].points[3].x) / 2).toBeCloseTo(-40);
+    expect((b.z + c.z) / 2).toBeCloseTo(-4);
+    expect(surfaces[1].points[0].z).toBeCloseTo(-28);
+    expect(surfaces[1].points[0].x - surfaces[1].points[3].x).toBeCloseTo(7);
+    const { container } = render(<Roads streets={streetSurfaces([])} alleys={lanes} />);
+    expect(container.querySelectorAll('[name="service-alleys"] mesh')).toHaveLength(2);
+  });
+
+  it.each([0, -.1, .2])('ends pavement and both stripes flush with unequal sidewalks at slope %s', slope => {
+    const streets = streetSurfaces([
+      { x1: -40, z1: -50, x2: -40, z2: 50, width: 4 },
+      { x1: 40, z1: 50, x2: 40, z2: -50, width: 8 },
+    ]);
+    const lane = alleyPavement({ x: 0, z: 0, w: 80, d: 10, slope, lots: [] }, 0);
+    const { surfaces, edges } = alleyRibbons([lane], sidewalkEdges(streets));
+    for (const { points } of [...surfaces, ...edges]) {
+      for (const [i, p] of points.entries()) expect(p.x).toBeCloseTo(i === 0 || i === 3 ? -36.5 : 34.5);
+    }
+  });
+
+  it('ends a vertical lane at the outer edges of both walks', () => {
+    const streets = streetSurfaces([-30, 30].map(z => ({ x1: -40, x2: 40, z1: z, z2: z, width: 6 })));
+    const lane = alleyPavement({ x: 0, z: 0, w: 7, d: 60, lots: [] }, 0);
+    const { surfaces, edges } = alleyRibbons([lane], sidewalkEdges(streets));
+    for (const { points } of [...surfaces, ...edges]) {
+      for (const p of points) expect(Math.abs(p.z)).toBeCloseTo(25.5);
+    }
+  });
+
   it('renders the instanced mesh container', () => {
     // Roads uses instanced mesh which requires a real WebGL context;
     // verify the component mounts without crashing at the JSX level.

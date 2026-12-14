@@ -1,3 +1,4 @@
+import { segmentCrossing } from '../cityGen/water';
 import * as THREE from 'three';
 
 export interface RoadSegment {
@@ -190,3 +191,44 @@ export const consolidateRoads = (newSegments: RoadSegment[], existingRoads: Road
     x2: points[i * 2 + 1].x, z2: points[i * 2 + 1].z,
   })).filter(s => new THREE.Vector3(s.x1, 0, s.z1).distanceTo(new THREE.Vector3(s.x2, 0, s.z2)) > 0.5);
 };
+
+export type PavedLane = { x: number; z: number; width: number; depth: number; rotation?: number };
+
+/** A single batch for the surface and one for both edges. No center stripe. */
+export function alleyRibbons(lanes: PavedLane[], boundaries: RoadSegment[]) {
+  type Ribbons = NonNullable<Parameters<typeof buildRoadRibbonGeometry>[3]>;
+  const surfaces: Ribbons = [], edges: Ribbons = [];
+  for (const lane of lanes) {
+    const horizontal = lane.width >= lane.depth;
+    const angle = (horizontal ? 0 : Math.PI / 2) - (lane.rotation ?? 0);
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const half = Math.max(lane.width, lane.depth) / 2;
+    const width = Math.min(lane.width, lane.depth);
+    const point = (u: number, v: number) => ({
+      x: lane.x + u * c - v * s, z: lane.z + u * s + v * c,
+    });
+    // Intersect each corner independently. A square cap on an oblique
+    // entrance would either cross the sidewalk or leave a triangular gap.
+    function corner(u: number, v: number) {
+      const start = point(0, v);
+      let end = point(u, v);
+      const ray = { x1: start.x, z1: start.z, x2: end.x, z2: end.z };
+      for (const edge of boundaries) {
+        const hit = segmentCrossing(ray, edge);
+        if (!hit) continue;
+        end = hit;
+        ray.x2 = hit.x;
+        ray.z2 = hit.z;
+      }
+      return end;
+    }
+    function strip(v: number, w: number) {
+      const lo = v - w / 2, hi = v + w / 2;
+      const points = [corner(-half, lo), corner(half, lo), corner(half, hi), corner(-half, hi)];
+      return { center: point(0, v), points };
+    }
+    surfaces.push(strip(0, width));
+    for (const side of [-1, 1]) edges.push(strip(side * (width / 2 - .1), .2));
+  }
+  return { surfaces, edges };
+}

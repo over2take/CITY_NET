@@ -1,3 +1,4 @@
+import { alleyPavement } from '../cityGen/alleys';
 import { architectureCatalog } from '../cityGen/architectureCatalog';
 import { architectureParts } from '../cityGen/architecture';
 import React, { useState, useEffect } from 'react';
@@ -257,7 +258,7 @@ function CityAdminPanel({
 
   const localDetails = useState<CityDetails>({});
   const [details, setDetails]: typeof localDetails = cityDetailState ?? localDetails;
-  const { campusInfill: infill = 0, courtDetail = 0, surfaceParkingDensity: parkingDensity = 80, alleyParking: parking = false } = details;
+  const { alleysEnabled = true, campusInfill: infill = 0, courtDetail = 0, surfaceParkingDensity: parkingDensity = 80, alleyParking: parking = false } = details;
   const metropolis = cityLayout === 'METROPOLIS';
   const detailsEnabled = metropolis && citySectionType === 'MIXED' && !genExcludeRoads;
   const updateDetails = (change: CityDetails) => setDetails(prev => ({ ...prev, ...change }));
@@ -664,7 +665,7 @@ function CityAdminPanel({
                 // the purge having failed.
                 setLastCitySeed?.(String(seed));
 
-                const { blocks, parkingAreas, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = generateCity(
+                const { blocks, alleys = [], parkingAreas, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = generateCity(
                   genBounds,
                   {
                     sectionType: citySectionType as SectionType,
@@ -675,6 +676,7 @@ function CityAdminPanel({
                     parkPonds: !!cityParkPonds,
                     campusInfill: infill,
                     courtDetail,
+                    alleysEnabled,
                     alleyParking: parking,
                     surfaceParkingDensity: parkingDensity,
                     roundabouts: cityRoundabouts ?? 'off',
@@ -708,7 +710,7 @@ function CityAdminPanel({
                 }
                 
                 // Grouping logic for parent_id using SPATIAL GRID for O(N) speed
-                const res = await fetch('/api/locations', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(rawBuildings.filter(b => !b.parent_name)) });
+                const res = await fetch('/api/locations', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify([...rawBuildings.filter(b => !b.parent_name), ...alleys.map(alleyPavement)]) });
                 if (!res.ok) throw new Error(`Building creation failed: ${res.status}`);
                 
                 const rootData = await res.json();
@@ -755,11 +757,12 @@ function CityAdminPanel({
                 }
 
                 const bridgeNote = newOverpasses.length > 0 ? ` / ${newOverpasses.length} BRIDGE${newOverpasses.length > 1 ? 'S' : ''}` : '';
+                const alleyNote = !detailsEnabled ? '' : alleysEnabled ? ' / PAVED ALLEYS · ' + alleys.length : ' / ALLEYS OFF';
                 const parkingNote = !detailsEnabled ? '' : !parking ? ' / PARKING OFF'
                   : parkingAreas && (parkingAreas.street || parkingAreas.alley)
-                    ? ` / PARKING AREAS · ${parkingAreas.street} STREET + ${parkingAreas.alley} ALLEY`
+                    ? ` / PARKING AREAS · ${parkingAreas.street} STREET + ${parkingAreas.alley} ALLEY-SIDE`
                     : ' / NO PARKING FIT · CHECK DENSITY AND CLEAR SPACE';
-                setAdminAlert(`CITY GENERATED: ${blocks.length} SECTORS${bridgeNote}${parkingNote}`);
+                setAdminAlert(`CITY GENERATED: ${blocks.length} SECTORS${bridgeNote}${alleyNote}${parkingNote}`);
                 refreshLocations();
                 if (newOverpasses.length > 0) refreshOverpasses?.();
                 // Stay on the panel with the area still selected, so layout and
@@ -1659,13 +1662,24 @@ function CityAdminPanel({
                 ))}
               </div>
               {metropolis && <details open>
-                <summary>METROPOLIS DETAILS <span>{detailsEnabled ? (parking ? 'PARKING ON' : 'PARKING OFF') : 'INACTIVE'}</span></summary>
+                <summary>METROPOLIS DETAILS
+                  {detailsEnabled
+                    ? <span className="detail-status">ALLEYS {alleysEnabled ? 'ON' : 'OFF'} · PARKING {parking ? 'ON' : 'OFF'}</span>
+                    : <span>INACTIVE</span>}
+                </summary>
                 {detailsEnabled ? <>
+                  <button
+                    className={`utility-btn ${alleysEnabled ? 'active' : ''}`}
+                    style={{marginTop: '8px', width: '100%'}}
+                    aria-pressed={alleysEnabled}
+                    title="Add paved service lanes between rows of buildings where space permits."
+                    onClick={() => updateDetails({ alleysEnabled: !alleysEnabled })}
+                  >ALLEYS: {alleysEnabled ? 'ON' : 'OFF'}</button>
                   <button
                     className={`utility-btn ${parking ? 'active' : ''}`}
                     style={{marginTop: '8px', width: '100%'}}
                     aria-pressed={parking}
-                    title="Add parking beside alleys and in open areas facing streets."
+                    title={alleysEnabled ? 'Add parking beside alleys and in open areas facing streets.' : 'Add parking in open areas facing streets.'}
                     onClick={() => updateDetails({ alleyParking: !parking })}
                   >PARKING: {parking ? 'ON' : 'OFF'}</button>
                   {parking && <label style={{display: 'block', marginTop: '8px', fontSize: '0.7rem'}}>
@@ -1673,12 +1687,12 @@ function CityAdminPanel({
                     <input type="range" min="0" max="100" step="5" value={parkingDensity}
                       style={{width: '100%', accentColor: 'var(--green)'}}
                       onChange={e => updateDetails({ surfaceParkingDensity: Number(e.target.value) })} />
-                    0% = alleys only · 100% = check every block
+                    {alleysEnabled ? '0% = alleys only' : '0% = no parking'} · 100% = check every block
                   </label>}
                   <fieldset className="court-presets">
                     <legend>CORPORATE COURTS</legend>
                     <div>
-                      {['OPEN', 'LIGHTS', 'GARDEN', 'GATEHOUSE'].map((label, index) => (
+                      {['OPEN', 'LIGHTS', 'LIGHTS + TREES', 'LIGHTS + TREES + GATEHOUSE'].map((label, index) => (
                         <label key={label}>
                           <input type="radio" name="corporate-court" checked={courtDetail === index}
                             onChange={() => updateDetails({ courtDetail: index })} />
@@ -1686,12 +1700,7 @@ function CityAdminPanel({
                         </label>
                       ))}
                     </div>
-                    <p className="city-hint">{[
-                      'Leave the plaza open.',
-                      'Light the edges of the plaza.',
-                      'Add trees and lights along the walkway.',
-                      'Add a gatehouse, trees and lights.',
-                    ][courtDetail]}</p>
+                    <p className="city-hint">Choose one preset for courts with enough space.</p>
                   </fieldset>
                   <label style={{display: 'block', marginTop: '10px', fontSize: '0.7rem'}}>
                     CAMPUS INFILL · {infill ? 'UP TO ' + infill : 'OFF'}
@@ -1793,7 +1802,8 @@ function CityAdminPanel({
                       : <p>HOLD LEFT-CLICK TO TRACE GENERATION AREA</p>)
                   : (roadSelectionBounds ? <p>AREA_SELECTED: {Math.round(Math.abs(roadSelectionBounds.max.x - roadSelectionBounds.min.x))}x{Math.round(Math.abs(roadSelectionBounds.max.z - roadSelectionBounds.min.z))} units</p> : <p>DRAG ON MAP TO SELECT GENERATION AREA</p>)}
                   <p>{cityLayout ?? 'BSP'} · {citySectionType} · {genExcludeRoads ? 'BUILDINGS ONLY' : 'ROADS ON'}</p>
-                  {detailsEnabled && <p className="city-status">PARKING {parking ? (parkingDensity ? 'ON · STREET ' + parkingDensity + '% + ALLEYS' : 'ON · ALLEYS ONLY') : 'OFF'}</p>}
+                  {detailsEnabled && <p className="city-status">ALLEYS {alleysEnabled ? 'ON' : 'OFF'}</p>}
+                  {detailsEnabled && <p className="city-status">PARKING {parking ? !alleysEnabled ? 'ON · STREET ' + parkingDensity + '%' : (parkingDensity ? 'ON · STREET ' + parkingDensity + '% + ALLEYS' : 'ON · ALLEYS ONLY') : 'OFF'}</p>}
                 </div>
               </details>
               {/* Same server-side undo as the admin header. Generating leaves the panel

@@ -842,6 +842,7 @@ CITY_NET/
 │   │   │   ├── layouts.ts      # LayoutFn registry — BSP (default), GRID (avenues every 4th line), SUPERBLOCK (large floor), RING (beltways with elevated spokes filling a disc), VORONOI (organic cells, streets on the cell boundaries), PERIMETER (elongated blocks cut into street-facing lots), METROPOLIS (straight or diagonal boulevard and mixed blocks)
 │   │   │   ├── metropolis.ts   # Seeded streets, intact sites, lot ranges and boulevard-facing edges
 │   │   │   ├── frontage.ts     # Turns complete assemblies toward a diagonal street with perpendicular setbacks and shared polygon edge checks
+│   │   │   ├── streetRows.ts   # Density-based urban frontages and rear housing along service lanes
 │   │   │   ├── alleys.ts       # Split deep through lots into two staggered street-facing rows with clear service lanes
 │   │   │   ├── parking.ts      # Optional parallel and perpendicular parking beside service alleys
 │   │   │   ├── surfaceParking.ts # Street-access parking rows, driveway clearance and per-block density
@@ -882,6 +883,7 @@ CITY_NET/
 │   │   │       ├── layouts.test.ts     # Layout registry including METROPOLIS, per-layout contracts, grid regularity vs BSP, ring density and deck ramps, height capping under decks
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
 │   │   │       ├── frontage.test.ts # Diagonal alignment, assembly transforms, setbacks, clearance and repeatability
+│   │   │       ├── streetRows.test.ts # Street row spacing, boulevard alignment and parking clearance
 │   │   │       ├── alleys.test.ts # Service lanes, sidewalk clearance, obstacle checks and lot grouping
 │   │   │       ├── parking.test.ts # Street and alley parking fit, grouping, lane access and deterministic placement
 │   │   │       ├── architecturePlacement.test.ts # Zoning, lot fit, clearance and grouping

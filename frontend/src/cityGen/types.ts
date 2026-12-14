@@ -102,6 +102,7 @@ export interface GenerateCityOptions {
    */
   parkPonds?: boolean;
   /** Mark clear rear setbacks along service alleys. */
+  alleysEnabled?: boolean;
   alleyParking?: boolean;
   /** Percentage of blocks to check for independent street-access lots. */
   surfaceParkingDensity?: number;
@@ -135,10 +136,12 @@ export interface GenerateCityContext {
 /** Keep the district plan stable. A lane describes the smaller parcels
  * actually used by its buildings, keyed by their temporary grouping IDs. */
 export interface ServiceAlley extends Block {
+  /** For tapered blocks w spans the side streets, d is perpendicular width. */
+  slope?: number;
   lots: (Block & { plotId: string })[];
 }
 
-export type CityDetails = Pick<GenerateCityOptions, 'alleyParking' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
+export type CityDetails = Pick<GenerateCityOptions, 'alleysEnabled' | 'alleyParking' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
 
 export interface GenerateCityResult {
   /** Optional count of distinct parking areas, independent of stripe and car counts. */

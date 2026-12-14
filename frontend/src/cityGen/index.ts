@@ -3,6 +3,7 @@ import { campusInfill } from './campusInfill';
 import { courtDetails } from './courts';
 import { surfaceParking } from './surfaceParking';
 import { alleyParking } from './parking';
+import { laneBounds } from './streetRows';
 import { addAlleys } from './alleys';
 import { civicPool } from './civic';
 import { industrialPool } from './industrial';
@@ -26,7 +27,7 @@ import {
   lotCoverageFor,
   parkProbability,
   assignZoneType,
-  zonePrefixFor,
+  ZONE, zonePrefixFor,
   clampPlotAspect,
 } from './zoning';
 import { generatePark } from './parks';
@@ -339,7 +340,8 @@ export function generateCity(
     roads: roadsToCheck, decks, plazas, existing: context.locations, water: [...water, ...pondPolys], boundary,
   });
 
-  const alleys = groups.length && districts ? addAlleys({
+  const alleys = options.alleysEnabled !== false && groups.length && districts ? addAlleys({
+    urbanPlots: new Set([...architectureSites].filter(([, site]) => site.zone === ZONE.URBAN && !site.campus).map(([id]) => id)),
     groups, blocks, buildings, values: districts.map(d => d.value), roads: roadsToCheck, decks,
     existing: context.locations, water: [...water, ...pondPolys], boundary, plazas,
   }) : [];
@@ -357,7 +359,7 @@ export function generateCity(
     const parks = new Set(placed.filter(p => p.name === 'PARK').map(p => p.temp_block_id));
     const lots = surfaceParking({
       sites: groups.map(g => g.site), streets, decks, existing: context.locations, buildings: placed,
-      reserved: [...plazas, ...alleys, ...blocks.filter((_, i) => parks.has('gen_' + i))],
+      reserved: [...plazas, ...alleys.map(laneBounds), ...blocks.filter((_, i) => parks.has('gen_' + i))],
       water: [...water, ...pondPolys], boundary, density: options.surfaceParkingDensity ?? 80,
     });
     parkingAreas = {
@@ -386,7 +388,7 @@ export function generateCity(
     }
     if (limit > 0) {
       const reserve = (b: Block) => occupied.add({ x: b.x, z: b.z, width: b.w, depth: b.d });
-      for (const b of [...plazas, ...alleys]) reserve(b);
+      for (const b of [...plazas, ...alleys.map(laneBounds)]) reserve(b);
       const clearOfStructures = createIsBlocked(occupied, obstacles, true, wet, boundary);
       for (const { group, anchor } of campuses) {
         if (!ids.has('gen_' + anchor)) continue;

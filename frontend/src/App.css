@@ -1594,7 +1594,7 @@ button.choice-off:disabled {
 .city-actions button { min-width: 0; overflow-wrap: anywhere; padding-inline: 3px; }
 .city-flow .court-presets { border: 0; margin: 12px 0 0; padding: 0; min-width: 0; }
 .court-presets legend { padding: 0; font-size: .7rem; }
-.court-presets > div { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 5px; }
+.court-presets > div { display: grid; gap: 4px; margin-top: 5px; }
 .court-presets label { display: flex; align-items: center; gap: 6px; padding: 6px; cursor: pointer; border: 1px solid var(--dark-green); }
 .court-presets label:has(:checked) { border-color: var(--green); background: var(--dark-green); }
 .city-flow .court-presets input { margin: 0; width: 13px; height: 13px; accent-color: var(--green); }
@@ -1609,6 +1609,8 @@ button.choice-off:disabled {
   letter-spacing: .06em;
 }
 .city-flow summary { cursor: pointer; }
+.city-flow summary .detail-status { display: block; float: none; margin-top: 4px; }
+.city-flow details[open] > summary .detail-status { display: none; }
 .city-flow summary span { float: right; color: var(--green); letter-spacing: normal; }
 .city-flow select, .city-flow input { min-width: 0; box-sizing: border-box; }
 .city-flow input[type=range] { display: block; padding: 0; margin: 5px 0; cursor: pointer; }
