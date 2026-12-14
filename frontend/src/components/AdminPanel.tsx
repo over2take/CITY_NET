@@ -260,6 +260,7 @@ function CityAdminPanel({
   const localDetails = useState<CityDetails>({});
   const [details, setDetails]: typeof localDetails = cityDetailState ?? localDetails;
   const { openCourts = false, courtKinds = {} } = details;
+  const courtSummary = courtChoices(details).join(' + ').toUpperCase() || 'NONE SELECTED';
   const { alleysEnabled = true, campusInfill: infill = 0, courtDetail = 0, surfaceParkingDensity: parkingDensity = 80, alleyParking: parking = false } = details;
   const metropolis = cityLayout === 'METROPOLIS';
   const detailsEnabled = metropolis && citySectionType === 'MIXED' && !genExcludeRoads;
@@ -1699,11 +1700,11 @@ function CityAdminPanel({
                   <button
                     className={`utility-btn ${openCourts ? 'active' : ''}`}
                     style={{marginTop: '8px', width: '100%'}}
-                    aria-pressed={openCourts} aria-expanded={openCourts}
+                    aria-pressed={openCourts}
                     onClick={() => updateDetails({ openCourts: !openCourts })}
                   >OPEN COURTS: {openCourts ? 'ON' : 'OFF'}</button>
-                  {openCourts && <fieldset className="court-presets">
-                    <legend>OPEN COURT LAYOUTS</legend>
+                  {openCourts && <details className="court-presets" open>
+                    <summary>OPEN COURT LAYOUTS <span className="detail-status">{courtSummary}</span></summary>
                     <div>
                       {OPEN_COURT_KINDS.map(kind => {
                         const disabled = kind === 'garage' && !parking;
@@ -1715,7 +1716,7 @@ function CityAdminPanel({
                       })}
                     </div>
                     {!parking && <p className="city-hint">Turn on Parking to enable Garage Court.</p>}
-                  </fieldset>}
+                  </details>}
                   <fieldset className="court-presets">
                     <legend>CORPORATE COURTS</legend>
                     <div>
@@ -1829,7 +1830,7 @@ function CityAdminPanel({
                       : <p>HOLD LEFT-CLICK TO TRACE GENERATION AREA</p>)
                   : (roadSelectionBounds ? <p>AREA_SELECTED: {Math.round(Math.abs(roadSelectionBounds.max.x - roadSelectionBounds.min.x))}x{Math.round(Math.abs(roadSelectionBounds.max.z - roadSelectionBounds.min.z))} units</p> : <p>DRAG ON MAP TO SELECT GENERATION AREA</p>)}
                   <p>{cityLayout ?? 'BSP'} · {citySectionType} · {genExcludeRoads ? 'BUILDINGS ONLY' : 'ROADS ON'}</p>
-                  {detailsEnabled && openCourts && <p className="city-status">OPEN COURTS · {courtChoices(details).join(' + ').toUpperCase() || 'NONE SELECTED'}</p>}
+                  {detailsEnabled && openCourts && <p className="city-status">OPEN COURTS · {courtSummary}</p>}
                   {detailsEnabled && <p className="city-status">ALLEYS {alleysEnabled ? 'ON' : 'OFF'}</p>}
                   {detailsEnabled && <p className="city-status">PARKING {parking ? !alleysEnabled ? 'ON · STREET ' + parkingDensity + '%' : (parkingDensity ? 'ON · STREET ' + parkingDensity + '% + ALLEYS' : 'ON · ALLEYS ONLY') : 'OFF'}</p>}
                 </div>

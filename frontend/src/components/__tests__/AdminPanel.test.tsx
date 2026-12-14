@@ -918,6 +918,25 @@ describe('AdminPanel stays on the generator after generating', () => {
     vi.unstubAllGlobals();
   });
 
+  it('collapses the layout list without disabling courts or losing choices', async () => {
+    render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS' })} />);
+    await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
+    const summary = screen.getByText('OPEN COURT LAYOUTS', { selector: 'summary' });
+    const list = summary.closest('details')!;
+    expect(list.open).toBe(true);
+    await userEvent.click(screen.getByLabelText('MARKET COURT'));
+    await userEvent.click(summary);
+    expect(list.open).toBe(false);
+    expect(summary).toHaveTextContent('OPEN COURT LAYOUTS GARDEN');
+    expect(screen.getByText('OPEN COURTS: ON')).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByText('PARKING: OFF'));
+    expect(list.open).toBe(false);
+    expect(summary).toHaveTextContent('GARDEN + GARAGE');
+    await userEvent.click(summary);
+    expect(screen.getByLabelText('MARKET COURT')).not.toBeChecked();
+    expect(screen.getByLabelText('GARDEN COURT')).toBeChecked();
+  });
+
   it('keeps open court choices when hidden and saves walks and garage ramps with parking', async () => {
     const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '2026',
       roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
