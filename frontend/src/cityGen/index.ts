@@ -1,3 +1,4 @@
+import { placeArchitecture, type ArchitectureSite } from './architecturePlacement';
 import { campusInfill } from './campusInfill';
 import { courtDetails } from './courts';
 import { surfaceParking } from './surfaceParking';
@@ -145,7 +146,8 @@ export function generateCity(
     : undefined;
   const isBlocked = createIsBlocked(grid, roadsToCheck, !excludeRoads, water, boundary);
 
-  const buildings: RawBuilding[] = [];
+  let buildings: RawBuilding[] = [];
+  const architectureSites = new Map<string, ArchitectureSite>();
   // Ponds are collected separately from `water`: that array is what the split, the
   // shoreline roads and bridge siting were built from, and all of those have already
   // run by the time a park exists. Adding to it here would be a lie about what shaped
@@ -285,7 +287,12 @@ export function generateCity(
       buildings[i].height *= heightScale;
       buildings[i].y *= heightScale;
     }
-    tagPlot(zonePrefix);
+    if (tagPlot(zonePrefix) && district && groups.length && buildings.length > beforeFill) {
+      architectureSites.set(plotId, {
+        x: block.x, z: block.z, w: bw, d: bd, zone: district.zone,
+        campus: !!tower, value: district.value, heightScale,
+      });
+    }
   });
 
   // Dress each island. An empty disc reads as a hole in the road network rather than a
@@ -320,6 +327,11 @@ export function generateCity(
       buildings[k].temp_block_id = plotId;
       if (!buildings[k].name) buildings[k].name = monument ? 'LANDMARK' : 'PARK';
     }
+  });
+
+  if (architectureSites.size) buildings = placeArchitecture({
+    sites: architectureSites, buildings, existing: context.locations, streets, decks,
+    plazas, water: [...water, ...pondPolys], boundary,
   });
 
   if (groups.length) alignFrontages({
