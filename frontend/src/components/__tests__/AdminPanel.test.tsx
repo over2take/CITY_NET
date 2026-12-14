@@ -918,6 +918,38 @@ describe('AdminPanel stays on the generator after generating', () => {
     vi.unstubAllGlobals();
   });
 
+  it('retains campus selections and assigns a saved prefab to a role before generating', async () => {
+    const props = genProps({ cityLayout: 'METROPOLIS', userName: 'campus-test', citySeed: '2026',
+      roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
+    const library = [{ id: 19, name: 'Foundry', x: 0, z: 0, y: 0, width: 20, depth: 20, height: 30, shape: 'box', parts: [] }];
+    const fetchMock = vi.fn(async (url, init) => {
+      const rows = url === '/api/locations' ? JSON.parse(init.body) : [];
+      return { ok: true, json: async () => url.endsWith('custom-library') ? library :
+        { data: rows.map((row: object, id: number) => ({ ...row, id: id + 1 })) } };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      render(<AdminPanel {...props} />);
+      await userEvent.click(screen.getByText('CORPORATE CAMPUSES: OFF'));
+      await userEvent.click(screen.getByLabelText('TWIN RIVERS'));
+      await userEvent.click(screen.getByText('CAMPUS LAYOUTS'));
+      expect(screen.getByText('Union Square + Cascade Works', { selector: 'summary span' })).toBeInTheDocument();
+      await userEvent.click(screen.getByText('CUSTOM MODELS'));
+      const select = await screen.findByRole('combobox', { name: /Foundry/ });
+      await userEvent.selectOptions(select, 'headquarters');
+      expect(JSON.parse(localStorage.getItem('cityNet.campusRoles.campus-test')!)).toEqual({ 19: 'headquarters' });
+      await userEvent.click(screen.getByText('CORPORATE CAMPUSES: ON'));
+      await userEvent.click(screen.getByText('CORPORATE CAMPUSES: OFF'));
+      expect(screen.getByLabelText('TWIN RIVERS')).not.toBeChecked();
+      await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+      expect(await screen.findByText(/CITY GENERATED:.*CAMPUSES · [1-9]/)).toBeInTheDocument();
+      expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('custom-library'))).toHaveLength(2);
+    } finally {
+      localStorage.removeItem('cityNet.campusRoles.campus-test');
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('collapses the layout list without disabling courts or losing choices', async () => {
     render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS' })} />);
     await userEvent.click(screen.getByText('OPEN COURTS: OFF'));

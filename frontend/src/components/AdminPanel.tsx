@@ -1,3 +1,6 @@
+import { loadCampusModels, savedRoles } from '../utils/campusLibrary';
+import { CampusModels } from './CampusModels';
+import { campusLabels, type CampusKind } from '../cityGen/campusLayouts';
 import { courtChoices, OPEN_COURT_KINDS } from '../cityGen/openCourts';
 import { alleyPavement } from '../cityGen/alleys';
 import { architectureCatalog } from '../cityGen/architectureCatalog';
@@ -259,6 +262,11 @@ function CityAdminPanel({
 
   const localDetails = useState<CityDetails>({});
   const [details, setDetails]: typeof localDetails = cityDetailState ?? localDetails;
+  const roleKey = 'cityNet.campusRoles.' + userName;
+  const [modelRoles, setModelRoles] = useState(() => savedRoles(roleKey));
+  const { campusLayouts = false, campusKinds = {} } = details;
+  const campusKeys = Object.keys(campusLabels) as CampusKind[];
+  const campusSummary = campusKeys.filter(k => campusKinds[k] !== false).map(k => campusLabels[k]).join(' + ') || 'NONE SELECTED';
   const { openCourts = false, courtKinds = {} } = details;
   const courtSummary = courtChoices(details).join(' + ').toUpperCase() || 'NONE SELECTED';
   const { alleysEnabled = true, campusInfill: infill = 0, courtDetail = 0, surfaceParkingDensity: parkingDensity = 80, alleyParking: parking = false } = details;
@@ -621,6 +629,9 @@ function CityAdminPanel({
                   ? { min: { x: Math.min(...xs), z: Math.min(...zs) }, max: { x: Math.max(...xs), z: Math.max(...zs) } }
                   : roadSelectionBounds;
 
+                // Read opted-in prefabs before a regenerate can remove map content.
+                const library = detailsEnabled && campusLayouts && Object.keys(modelRoles).length
+                  ? await loadCampusModels(token) : [];
                 // Clear the previous generation before building, and use the world as
                 // it is *after* that — placement tests against existing locations, so
                 // stale ones would leave the new city avoiding buildings that are gone.
@@ -668,7 +679,7 @@ function CityAdminPanel({
                 // the purge having failed.
                 setLastCitySeed?.(String(seed));
 
-                const { blocks, openCourts: courts = [], alleys = [], parkingAreas, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = generateCity(
+                const { blocks, campusLayouts: layouts = [], openCourts: courts = [], alleys = [], parkingAreas, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = generateCity(
                   genBounds,
                   {
                     sectionType: citySectionType as SectionType,
@@ -679,13 +690,13 @@ function CityAdminPanel({
                     parkPonds: !!cityParkPonds,
                     campusInfill: infill,
                     courtDetail,
-                    openCourts, courtKinds, alleysEnabled,
+                    openCourts, courtKinds, alleysEnabled, campusLayouts, campusKinds, modelRoles,
                     alleyParking: parking,
                     surfaceParkingDensity: parkingDensity,
                     roundabouts: cityRoundabouts ?? 'off',
                     boundary: drawing ? { points: tracedPoints } : undefined,
                   },
-                  { locations: worldLocations, roads: worldRoads, waterBodies: worldWater },
+                  { locations: worldLocations, roads: worldRoads, waterBodies: worldWater, library },
                   seededRng(seed)
                 );
 
@@ -713,7 +724,7 @@ function CityAdminPanel({
                 }
                 
                 // Pedestrian passages share pavement geometry but remain independent of service lanes.
-                const walks = courts.map(({ passage }, i) => ({
+                const walks = [...courts, ...layouts].map(({ passage }, i) => ({
                   ...alleyPavement({ ...passage, lots: [] }, i), temp_block_id: 'gen_walk_' + i, shape: 'court_walk',
                 }));
                 // Grouping logic for parent_id using SPATIAL GRID for O(N) speed
@@ -764,13 +775,14 @@ function CityAdminPanel({
                 }
 
                 const bridgeNote = newOverpasses.length > 0 ? ` / ${newOverpasses.length} BRIDGE${newOverpasses.length > 1 ? 'S' : ''}` : '';
+                const campusNote = detailsEnabled && campusLayouts ? ' / CAMPUSES · ' + layouts.length : '';
                 const courtNote = detailsEnabled && openCourts ? ' / OPEN COURTS · ' + courts.length : '';
                 const alleyNote = !detailsEnabled ? '' : alleysEnabled ? ' / PAVED ALLEYS · ' + alleys.length : ' / ALLEYS OFF';
                 const parkingNote = !detailsEnabled ? '' : !parking ? ' / PARKING OFF'
                   : parkingAreas && (parkingAreas.street || parkingAreas.alley)
                     ? ` / PARKING AREAS · ${parkingAreas.street} STREET + ${parkingAreas.alley} ALLEY-SIDE`
                     : ' / NO PARKING FIT · CHECK DENSITY AND CLEAR SPACE';
-                setAdminAlert(`CITY GENERATED: ${blocks.length} SECTORS${bridgeNote}${courtNote}${alleyNote}${parkingNote}`);
+                setAdminAlert(`CITY GENERATED: ${blocks.length} SECTORS${bridgeNote}${campusNote}${courtNote}${alleyNote}${parkingNote}`);
                 refreshLocations();
                 if (newOverpasses.length > 0) refreshOverpasses?.();
                 // Stay on the panel with the area still selected, so layout and
@@ -1717,6 +1729,24 @@ function CityAdminPanel({
                     </div>
                     {!parking && <p className="city-hint">Turn on Parking to enable Garage Court.</p>}
                   </details>}
+                  <button type="button" className={`utility-btn ${campusLayouts ? 'active' : ''}`}
+                    style={{marginTop: '8px', width: '100%'}} aria-pressed={campusLayouts}
+                    onClick={() => updateDetails({ campusLayouts: !campusLayouts })}
+                  >CORPORATE CAMPUSES: {campusLayouts ? 'ON' : 'OFF'}</button>
+                  {campusLayouts && <>
+                    <details className="court-presets" open>
+                      <summary>CAMPUS LAYOUTS <span className="detail-status">{campusSummary}</span></summary>
+                      <div>{campusKeys.map(kind => (
+                        <label key={kind}>
+                          <input type="checkbox" checked={campusKinds[kind] !== false}
+                            onChange={e => updateDetails({ campusKinds: { ...campusKinds, [kind]: e.target.checked } })} />
+                          {campusLabels[kind].toUpperCase()}
+                        </label>
+                      ))}</div>
+                      <p className="city-hint">Larger sites can mix towers, offices, shops and services. Other sites keep their original layout.</p>
+                    </details>
+                    <CampusModels token={token} storageKey={roleKey} roles={modelRoles} onChange={setModelRoles} />
+                  </>}
                   <fieldset className="court-presets">
                     <legend>CORPORATE COURTS</legend>
                     <div>
@@ -1830,6 +1860,7 @@ function CityAdminPanel({
                       : <p>HOLD LEFT-CLICK TO TRACE GENERATION AREA</p>)
                   : (roadSelectionBounds ? <p>AREA_SELECTED: {Math.round(Math.abs(roadSelectionBounds.max.x - roadSelectionBounds.min.x))}x{Math.round(Math.abs(roadSelectionBounds.max.z - roadSelectionBounds.min.z))} units</p> : <p>DRAG ON MAP TO SELECT GENERATION AREA</p>)}
                   <p>{cityLayout ?? 'BSP'} · {citySectionType} · {genExcludeRoads ? 'BUILDINGS ONLY' : 'ROADS ON'}</p>
+                  {detailsEnabled && campusLayouts && <p className="city-status">CAMPUSES · {campusSummary}</p>}
                   {detailsEnabled && openCourts && <p className="city-status">OPEN COURTS · {courtSummary}</p>}
                   {detailsEnabled && <p className="city-status">ALLEYS {alleysEnabled ? 'ON' : 'OFF'}</p>}
                   {detailsEnabled && <p className="city-status">PARKING {parking ? !alleysEnabled ? 'ON · STREET ' + parkingDensity + '%' : (parkingDensity ? 'ON · STREET ' + parkingDensity + '% + ALLEYS' : 'ON · ALLEYS ONLY') : 'OFF'}</p>}
@@ -1868,7 +1899,7 @@ function CityAdminPanel({
               ))}
             </div>
             {selectedClassification === 'CUSTOM' && (
-              <p style={{fontSize: '0.65rem', opacity: 0.6, marginTop: '8px', lineHeight: '1.6'}}>This group will be saved as a prefab and appear under ADD_NEW_STRUCTURE when NEXT_STYLE cycles to CUSTOM.</p>
+              <p style={{fontSize: '0.65rem', opacity: 0.6, marginTop: '8px', lineHeight: '1.6'}}>This group will be saved as a prefab and appear under ADD_NEW_STRUCTURE when NEXT_STYLE cycles to CUSTOM. Assign a generation role under METROPOLIS DETAILS → CORPORATE CAMPUSES → CUSTOM MODELS.</p>
             )}
           </div>
           <button className="upload-btn" style={{marginTop: '15px'}} onClick={async () => { if (joinSelection.length < 1) return setAdminAlert("SELECT AT LEAST 1 UNIT"); const res = await fetch('/api/locations/join', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ ids: joinSelection, classification: selectedClassification || undefined }) }); if (res.ok) { setAdminAlert("STRUCTURES_CLASSIFIED/JOINED"); refreshLocations(); setView('list'); setJoinSelection([]); setSelectedClassification(''); } }}>SAVE_CUSTOM_STRUCTURE</button>

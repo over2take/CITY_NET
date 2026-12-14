@@ -4,10 +4,11 @@ import { stylePool, type StyleSelector } from './stylePool';
 import { seededRng } from './rng';
 import type { Block } from './types';
 
-const styles = ['linked', 'stepped', 'podium', ...headquartersStyles] as const;
-type Style = number | typeof styles[number];
+export const ORIGINAL_CORPORATE_COUNT = 11;
+export const towerStyles = ['linked', 'stepped', 'podium', ...headquartersStyles] as const;
+type Style = number | typeof towerStyles[number];
 type Site = { value: number; campus: boolean };
-export type TowerSelector = StyleSelector<typeof styles[number]>;
+export type TowerSelector = StyleSelector<typeof towerStyles[number]>;
 
 function designFor(style: Exclude<Style, number>): TowerDesign {
   return style === 'linked' || style === 'stepped' || style === 'podium'
@@ -53,5 +54,5 @@ export function fitTower(style: Exclude<Style, number>, site: Block, height: num
 /** A fresh history per city. Reuse the existing corporate style roll so
  * changing the catalog cannot advance the random stream for other plots. */
 export function corporatePool() {
-  return stylePool(styles, weight, 55, context => context.campus);
+  return stylePool(towerStyles, weight, 55, context => context.campus);
 }

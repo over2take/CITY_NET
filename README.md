@@ -860,6 +860,8 @@ CITY_NET/
 │   │   │   ├── streetPlan.ts   # Shared layout, shoreline, bridge and roundabout planning with optional per-stage random streams
 │   │   │   ├── districts.ts    # Scores sites by centrality, main road access, waterfront and proximity to a freight hub before assigning zones
 │   │   │   ├── plazas.ts       # Tracks frontage sides for lot groups, ranks corporate blocks and fits towers beside street-facing open courts
+│   │   │   ├── buildingSelection.ts # Role-based models, prefab geometry and seeded selection without local repeats
+│   │   │   ├── campusLayouts.ts # Corporate site templates, street-facing shops and reserved pedestrian walks
 │   │   │   ├── campusInfill.ts # Street-facing satellite offices, service bays and studios on reserved campuses
 │   │   │   ├── openCourts.ts   # Market, Garden and Garage block plans, pedestrian access and parking decks
 │   │   │   ├── courts.ts       # Optional entrance terraces, light posts, trees, gatehouses and shelters
@@ -896,6 +898,7 @@ CITY_NET/
 │   │   │       ├── streetPlan.test.ts # Shared presets, legacy draw order, optional infrastructure and stream isolation
 │   │   │       ├── districts.test.ts # Land value, waterfront industry, road access, zone overrides and height scaling
 │   │   │       ├── plazas.test.ts # Corporate site selection, street access and token clearance on dry and river maps
+│   │   │       ├── campusLayouts.test.ts # Corporate template fit, custom roles, fallback and repeat avoidance
 │   │   │       ├── campusInfill.test.ts # Model fit, access and deterministic campus density
 │   │   │       ├── openCourts.test.ts # Open court choices, diagonal clearance and garage eligibility
 │   │   │       ├── courts.test.ts # Court detail levels, clearance, grouping and generation stability
@@ -916,6 +919,7 @@ CITY_NET/
 │   │   │       ├── bootSounds.test.ts      # No audio at all being harmless, since there are no speakers to check the rest by
 │   │   │       └── useAmbientHum.test.tsx  # One hum per session: easing in once, the slider and mute adjusting it in place, and a start the browser holds back not taken for a start
 │   │   ├── components/
+│   │   │   ├── CampusModels.tsx # Opt custom structures into generation by role
 │   │   │   ├── AdminPanel.tsx          # GM dashboard — CITY / EXPORT / GAME / PLAYERS tabs (GAME has GIVE_ITEM beside PAY_PLAYERS, and SHOP_CATALOGUES wherever there are shops or GIVE ITEM); CITY_GENERATOR groups layouts under Legacy and 2.0, shows zoning first, groups road options before water, uses collapsible sections and court presets, pins both generation actions, retains details across dashboard toggles, reports parking counts in a themed dialog, delegates to cityGen/ and exposes LAYOUT (including METROPOLIS), DRAG_RECT/DRAW_AREA bounds, OVERPASS_DENSITY, WATER, PARK_PONDS, PARKING, STREET LOT DENSITY, CORPORATE COURTS, CAMPUS INFILL, an optional SEED and REGENERATE; CUSTOM type integrates into NEXT_STYLE cycle using cross-map custom_structure_library; data-driven HouseRulesPanel for CP:R, CWN, and SR6; SR6 Edge replenishment (reset all / give 1 to player); a built-in game's own CONDITIONS for the main admin (TableConditionsPanel); a custom game's RESTS for the GM and editors (GameRestsPanel), with the NPCs on the map being viewed; a custom game's own house rules beside the shared ones in HOUSE RULES, one APPLY for all, following the game when it changes. The GAME tab's RESTS and BANK are folders of its own (R2b, GameFolder.tsx), RESTS out of TTRPG_SYSTEM, a line before what the GM hands out; AWARD_EXPERIENCE where XP is spent (7f2c2); AdminPanel itself only picks the battle map's panel or the city's (CityAdminPanel), two components so their hooks never mix; HOUSE RULES offers a custom system's SHOW ENCUMBRANCE, BAND CONDITIONS and APPLY CONDITION MODIFIERS where it has what each switches (8a6b); BUILDING TYPE grouped as FEATURES groups them: the game's own shops first under THIS GAME'S SHOPS, then SHOPS and OTHER BUILDINGS, and shows a type the game hasn't got as it is so saving keeps it (8a7b3a); HOUSE RULES' choices (8b5b): APPLY DAMAGE and WORK OUT RESISTANCES picked from a few, the system's marked and kept as following it
 │   │   │   ├── SystemPicker.tsx        # GAME tab's system picker: a searchable dropdown, BUILT-IN then YOUR SYSTEMS, portalled into the theme, asking before it switches the game for everyone
 │   │   │   ├── systemPickerRules.ts    # The picker's rules on their own: grouping and order, search, arrow-key movement, what the button says
@@ -1708,6 +1712,7 @@ CITY_NET/
 │   │       ├── buildingParts.ts    # A building's root and child parts in the root's own frame, centered and measured, so a preview can draw the building alone and fit it to a box - the same arithmetic Buildings.tsx places them with
 │   │       ├── streetSidewalks.ts # Shared pavement, curved curb and slab seam geometry
 │   │       ├── junctions.ts        # Street approach cuts and curved junction surfaces
+│   │       ├── campusLibrary.ts # Read saved custom models and browser-local role assignments
 │   │       ├── roadHelpers.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry, getClosestPointOnRoads
 │   │       ├── overpassHelpers.ts  # Elevation profile, deck tile subdivision, pillar placement avoiding roads and lower decks
 │   │       ├── fontLoader.ts       # FontFace loader for remote fonts (cached by URL); BUILTIN_FONTS list

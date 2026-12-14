@@ -1,3 +1,5 @@
+import { buildingModels, libraryModels } from './buildingSelection';
+import { campusLabels, placeCampusLayouts, type CampusKind, type CampusLayout } from './campusLayouts';
 import { courtChoices } from './openCourts';
 import type { OpenCourt } from './types';
 import { placeArchitecture, type ArchitectureSite } from './architecturePlacement';
@@ -11,7 +13,7 @@ import { civicPool } from './civic';
 import { industrialPool } from './industrial';
 import { commercialPool } from './commercial';
 import { residentialPool } from './residential';
-import { corporatePool } from './corporatePool';
+import { corporatePool, ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages, envelope, polygonEdges } from './frontage';
 import { BOULEVARD_WIDTH, metropolisWithSites } from './metropolis';
 import { planCampuses, type SiteGroup } from './plazas';
@@ -353,6 +355,27 @@ export function generateCity(
   }) : [];
 
   const reservedCourts = openCourts.flatMap(court => [court.site, court.passage]);
+  const campusLayouts: CampusLayout[] = [];
+  const classic = [...campuses];
+  if (options.campusLayouts && campuses.length) {
+    const enabled = (Object.keys(campusLabels) as CampusKind[]).filter(k => options.campusKinds?.[k] !== false);
+    if (enabled.length) {
+      const result = placeCampusLayouts({
+        models: [...buildingModels(deps.fillPlot, ORIGINAL_CORPORATE_COUNT),
+          ...libraryModels(context.library ?? [], options.modelRoles ?? {})],
+        campuses, choices: enabled, buildings, existing: context.locations, roads: streets, decks,
+        water: [...water, ...pondPolys], boundary, level: options.courtDetail ?? 0,
+      });
+      buildings = result.buildings;
+      for (const layout of result.placed) {
+        const i = classic.findIndex(c => c.anchor === layout.anchor);
+        classic.splice(i, 1);
+        plazas.splice(i, 1);
+        campusLayouts.push(layout);
+        reservedCourts.push(layout.site, layout.passage);
+      }
+    }
+  }
   // Placement ignores overpasses so the ground beneath stays buildable; nothing there
   // stops a tower rising through a deck, so anything under one is capped just below it.
   // Applies to water bridges too, which pierce buildings for the same reason.
@@ -377,14 +400,14 @@ export function generateCity(
   }
   const level = options.courtDetail ?? 0;
   const limit = options.campusInfill ?? 0;
-  if ((level > 0 || limit > 0) && campuses.length) {
+  if ((level > 0 || limit > 0) && classic.length) {
     const occupied = new SpatialGrid(context.locations.map(envelope));
     for (const p of placed) occupied.add(envelope(p));
     const wet = [...water, ...pondPolys];
     const obstacles = [...decks, ...polygonEdges(wet, boundary)];
     const blocked = createIsBlocked(occupied, [...streets, ...obstacles], true, wet, boundary);
     const ids = new Set(placed.map(p => p.temp_block_id));
-    for (const { anchor, tower, plaza } of campuses) {
+    for (const { anchor, tower, plaza } of classic) {
       if (!ids.has('gen_' + anchor)) continue;
       const side = Math.sign(plaza.x - tower.x);
       const details = courtDetails(plaza, side, 'gen_court_' + anchor, level, blocked);
@@ -397,7 +420,7 @@ export function generateCity(
       const reserve = (b: Block) => occupied.add({ x: b.x, z: b.z, width: b.w, depth: b.d });
       for (const b of [...plazas, ...reservedCourts, ...alleys.map(laneBounds)]) reserve(b);
       const clearOfStructures = createIsBlocked(occupied, obstacles, true, wet, boundary);
-      for (const { group, anchor } of campuses) {
+      for (const { group, anchor } of classic) {
         if (!ids.has('gen_' + anchor)) continue;
         placed.push(...campusInfill({
           site: group.site, id: 'gen_annex_' + anchor, limit, streets, blocked: clearOfStructures, reserve,
@@ -407,6 +430,7 @@ export function generateCity(
   }
   return {
     blocks,
+    ...(campusLayouts.length ? { campusLayouts } : {}),
     ...(openCourts.length ? { openCourts } : {}),
     ...(parkingAreas ? { parkingAreas } : {}),
     ...(alleys.length ? { alleys } : {}),
