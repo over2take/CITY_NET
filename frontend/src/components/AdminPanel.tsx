@@ -1,3 +1,5 @@
+import { architectureCatalog } from '../cityGen/architectureCatalog';
+import { architectureParts } from '../cityGen/architecture';
 import React, { useState, useEffect } from 'react';
 import { themeRoot } from '../utils/themeRoot';
 import { viewCenterOf } from '../utils/viewCenter';
@@ -419,13 +421,14 @@ function CityAdminPanel({
                       x: pos.x,
                       y: pos.y,
                       z: pos.z,
-                      width: part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.width * targetObject.scale.x,
-                      height: part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.height * targetObject.scale.y,
-                      depth: part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.depth * targetObject.scale.z,
+                      width: part.shape === 'sphere' && editorGenType !== 'ARCHITECTURE' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.width * targetObject.scale.x,
+                      height: part.shape === 'sphere' && editorGenType !== 'ARCHITECTURE' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.height * targetObject.scale.y,
+                      depth: part.shape === 'sphere' && editorGenType !== 'ARCHITECTURE' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.depth * targetObject.scale.z,
                       rotation: finalEuler.y,
                       rotation_x: finalEuler.x,
                       rotation_z: finalEuler.z,
                     shape: part.shape,
+                    polyCount: part.polyCount ?? editData.polyCount,
                     color: part.color,
                     parent_name: part.parent_name,
                     isFavorite: isRoot ? editData.isFavorite : false,
@@ -714,9 +717,20 @@ function CityAdminPanel({
                   // Reuse the generator's spatial hash to match each child to a
                   // nearby persisted root in O(1) instead of scanning all roots.
                   const rootGrid = new SpatialGrid();
-                  rootData.data.forEach((r: any) => rootGrid.add(r));
+                  // A wide courtyard can put a wing beyond the root's neighboring cells.
+                  // Keep proximity matching for plots with several independent roots.
+                  const byPlot = new Map<string, number | null>();
+                  for (const r of rootData.data) {
+                    rootGrid.add(r);
+                    if (r.temp_block_id) byPlot.set(r.temp_block_id, byPlot.has(r.temp_block_id) ? null : r.id);
+                  }
 
                   rawBuildings.filter(b => b.parent_name === 'ROOT' || b.parent_name === 'CORP_ROOT').forEach(c => {
+                    const parent = c.temp_block_id ? byPlot.get(c.temp_block_id) : null;
+                    if (parent != null) {
+                      children.push({ ...c, parent_id: parent });
+                      return;
+                    }
                     for (const nKey of rootGrid.neighborKeys(c.x, c.z)) {
                       const cell = rootGrid.cells[nKey];
                       if (!cell) continue;
@@ -1930,7 +1944,29 @@ function CityAdminPanel({
                           }}
                         >CUSTOM</button>
                       </div>
-                      {editorGenType && (() => {
+                      {!editId && <select aria-label="Architecture II" style={{ marginTop: 6, width: '100%' }}
+                        value={editorGenType === 'ARCHITECTURE' ? editorStyleIndex : ''}
+                        onChange={e => {
+                          const index = Number(e.target.value);
+                          const plan = architectureCatalog[index];
+                          if (!plan) return;
+                          const { width, depth } = plan;
+                          const parts = architectureParts(plan, { x: 0, z: 0, w: width, d: depth }, 'south');
+                          const height = Math.max(...parts.map(part => part.y + part.height));
+                          setEditorGenType('ARCHITECTURE');
+                          setEditorStyleIndex(index);
+                          setEditorGenParts(parts);
+                          setEditData({ ...editData, width, depth, height, baseWidth: width, baseDepth: depth, baseHeight: height });
+                          targetObject?.scale.set(1, 1, 1);
+                        }}>
+                        <option value="" disabled>ARCHITECTURE II · SELECT DESIGN</option>
+                        {Array.from(new Set(architectureCatalog.map(plan => plan.family))).map(family =>
+                          <optgroup key={family} label={family}>
+                            {architectureCatalog.map((plan, index) => plan.family === family &&
+                              <option key={plan.name} value={index}>{plan.name}</option>)}
+                          </optgroup>)}
+                      </select>}
+                      {editorGenType && editorGenType !== 'ARCHITECTURE' && (() => {
                         if (editorGenType === 'CUSTOM') {
                           const maxStyle = customLibrary.length;
                           if (maxStyle === 0) return (
