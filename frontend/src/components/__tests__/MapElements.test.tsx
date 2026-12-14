@@ -1,3 +1,4 @@
+import { alleyPavement } from '../../cityGen/alleys';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
@@ -27,7 +28,7 @@ vi.mock('three', async () => {
   return { ...actual };
 });
 
-import { Roads, WaterBody, WaterBodies, GhostTraffic, DistrictInteractions } from '../MapElements';
+import { alleyRibbons, Roads, WaterBody, WaterBodies, GhostTraffic, DistrictInteractions } from '../MapElements';
 import { streetSurfaces } from '../../utils/junctions';
 import { getClosestPointOnRoads } from '../../utils/roadHelpers';
 
@@ -41,6 +42,21 @@ beforeEach(() => vi.clearAllMocks());
 // ─── Roads ────────────────────────────────────────────────────────────────────
 
 describe('Roads', () => {
+  it('draws saved service lanes at their true width and heading with two edges', () => {
+    const lanes = [
+      alleyPavement({ x: 0, z: 0, w: 80, d: 10, slope: -.1, lots: [] }, 0),
+      alleyPavement({ x: 1, z: 2, w: 7, d: 60, lots: [] }, 1),
+    ];
+    const { surfaces, edges } = alleyRibbons(JSON.parse(JSON.stringify(lanes)));
+    expect(edges).toHaveLength(4);
+    expect(surfaces.map(s => s.width)).toEqual([10, 7]);
+    expect(surfaces[0].points[0].x).toBeCloseTo(-40);
+    expect(surfaces[0].points[1].z).toBeCloseTo(-4);
+    expect(surfaces[1].points[0].z).toBeCloseTo(-28);
+    const { container } = render(<Roads streets={streetSurfaces([])} alleys={lanes} />);
+    expect(container.querySelectorAll('[name="service-alleys"] mesh')).toHaveLength(2);
+  });
+
   it('renders the instanced mesh container', () => {
     // Roads uses instanced mesh which requires a real WebGL context;
     // verify the component mounts without crashing at the JSX level.

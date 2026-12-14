@@ -239,6 +239,7 @@ panel), so a control that looks fine but does nothing is caught for all of them.
 | CAMPUS INFILL | Off to three satellite buildings per campus | AdminPanel.test.tsx and campusInfill.test.ts | Local preview | Live editing pending |
 | Generator sections | Collapse details, roads and water, or area independently. Keep both actions visible | AdminPanel.test.tsx | Local browser at 360, 400 and 500 px | Verify with a real map |
 | CORPORATE COURTS | Radio choices for open, lights, garden and gatehouse | AdminPanel.test.tsx and courts.test.ts | Local preview | Live save and token movement pending |
+| ALLEYS | Independent paved lanes, parking counts and tapered street rows | AdminPanel.test.tsx and MapElements.test.tsx | Component checks | Live reload pending |
 | PARKING | Off by default, alley bays and adjustable street lot density in MIXED METROPOLIS | AdminPanel.test.tsx and parking.test.ts | Local preview only | Live save and token movement pending |
 
 ## Gaps, in order

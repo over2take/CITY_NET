@@ -340,7 +340,7 @@ export function generateCity(
     roads: roadsToCheck, decks, plazas, existing: context.locations, water: [...water, ...pondPolys], boundary,
   });
 
-  const alleys = groups.length && districts ? addAlleys({
+  const alleys = options.alleysEnabled !== false && groups.length && districts ? addAlleys({
     urbanPlots: new Set([...architectureSites].filter(([, site]) => site.zone === ZONE.URBAN && !site.campus).map(([id]) => id)),
     groups, blocks, buildings, values: districts.map(d => d.value), roads: roadsToCheck, decks,
     existing: context.locations, water: [...water, ...pondPolys], boundary, plazas,

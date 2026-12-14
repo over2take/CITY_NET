@@ -559,7 +559,7 @@ function App() {
   const groupedLocations = useMemo(() => {
     const groups: any = {};
     locations.forEach(loc => {
-      const pid = loc.parent_id || 'root';
+      const pid = loc.shape === 'alley' ? 'alleys' : loc.parent_id || 'root';
       if (!groups[pid]) groups[pid] = [];
       groups[pid].push(loc);
     });
@@ -3019,7 +3019,7 @@ function App() {
               <>
                 {view === 'purge_roads'
                   ? <RoadEraser roads={roads} overpasses={overpasses} token={token} eraseMode={roadEraseMode} refreshRoads={fetchRoads} refreshOverpasses={fetchOverpasses} />
-                  : <Roads streets={streets} />
+                  : <Roads streets={streets} alleys={groupedLocations.alleys} />
                 }
                 <GhostTraffic roads={roads} overpasses={overpasses} />
                 <Overpasses overpasses={overpasses} roads={roads} />

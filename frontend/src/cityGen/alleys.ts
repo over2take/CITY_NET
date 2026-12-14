@@ -217,3 +217,15 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
   }
   return lanes;
 }
+
+/** Save as generated ground detail so region regeneration removes it alongside
+ * the lots. Keep it out of traffic, junction and ordinary sidewalk generation. */
+export function alleyPavement(lane: ServiceAlley, index: number) {
+  const slope = lane.slope ?? 0;
+  return {
+    name: 'URBAN', shape: 'alley', color: '', has_signage: 0,
+    temp_block_id: 'gen_alley_' + index,
+    x: lane.x, z: lane.z, y: 0, height: .04,
+    width: lane.w * Math.hypot(1, slope), depth: lane.d, rotation: -Math.atan(slope),
+  };
+}

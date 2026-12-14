@@ -918,6 +918,22 @@ describe('AdminPanel stays on the generator after generating', () => {
     vi.unstubAllGlobals();
   });
 
+  it('turns alleys off independently of street parking', async () => {
+    const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '43',
+      roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
+    render(<AdminPanel {...props} />);
+    const toggle = screen.getByRole('checkbox', { name: 'ALLEYS' });
+    expect(toggle).toBeChecked();
+    await userEvent.click(screen.getByText('PARKING: OFF'));
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText('PARKING: ON')).toBeInTheDocument();
+    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    expect(await screen.findByText(/CITY GENERATED:.*ALLEYS OFF.*[1-9]\d* STREET \+ 0 ALLEY-SIDE/)).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
   it('offers adjustable courts and parking for mixed METROPOLIS and saves markings with their parents', async () => {
     const props = genProps({ citySeed: '43', roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     const { rerender } = render(<AdminPanel {...props} />);
@@ -937,7 +953,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     expect((slider as HTMLInputElement).value).toBe('80');
     fireEvent.change(slider, { target: { value: '100' } });
     expect((slider as HTMLInputElement).value).toBe('100');
-    const saved: { height: number; y: number; parent_id?: number; temp_block_id: string }[][] = [];
+    const saved: { height: number; y: number; parent_id?: number; temp_block_id: string; shape: string }[][] = [];
     vi.stubGlobal('fetch', vi.fn(async (url, init) => {
       const rows = url === '/api/locations' ? JSON.parse(init.body) : [];
       if (rows.length) saved.push(rows);
@@ -947,6 +963,9 @@ describe('AdminPanel stays on the generator after generating', () => {
       await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
       await waitFor(() => expect(saved).toHaveLength(2));
       expect(await screen.findByText(/PARKING AREAS · [1-9]\d* STREET \+ [1-9]\d* ALLEY/)).toBeInTheDocument();
+      const lanes = saved[0].filter(p => p.shape === 'alley');
+      expect(lanes.length).toBeGreaterThan(0);
+      expect(screen.getByText(/CITY GENERATED:/).textContent).toContain('PAVED ALLEYS · ' + lanes.length);
       const annexes = saved[1].filter(p => p.temp_block_id?.startsWith('gen_annex_'));
       expect(annexes.length).toBeGreaterThan(0);
       for (const p of annexes) expect(saved[0][p.parent_id! - 1].temp_block_id).toBe(p.temp_block_id);
