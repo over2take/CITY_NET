@@ -849,6 +849,8 @@ CITY_NET/
 │   │   │   ├── corporatePool.ts # Weighted original and new corporate styles, spacing and seeded variations
 │   │   │   ├── stylePool.ts    # Shared weighted choice with local repeat avoidance and original editor IDs
 │   │   │   ├── residential.ts  # Street-facing residential models and site preferences
+│   │   │   ├── architecture.ts # Street-facing plans and seeded roof details for design review
+│   │   │   ├── architectureCatalog.ts # Phase 2 building candidates, separate from active pools
 │   │   │   ├── streetBuilding.ts # Shared street selection, clipped curb spans and lot-relative building parts
 │   │   │   ├── commercial.ts   # Street-weighted shops, arcade, cinema, diner, market hall and hotel
 │   │   │   ├── industrial.ts   # Four road-facing yards and two shoreline terminal assemblies
@@ -881,6 +883,7 @@ CITY_NET/
 │   │   │       ├── frontage.test.ts # Diagonal alignment, assembly transforms, setbacks, clearance and repeatability
 │   │   │       ├── alleys.test.ts # Service lanes, sidewalk clearance, obstacle checks and lot grouping
 │   │   │       ├── parking.test.ts # Street and alley parking fit, grouping, lane access and deterministic placement
+│   │   │       ├── architecture.test.ts # Catalog fit, rotation, grouping and repeatability
 │   │   │       ├── corporate.test.ts # Tower footprints, grouping, joins, weighted styles and neighbor spacing
 │   │   │       ├── residential.test.ts # Home orientations, lot fit, token clearance, style selection and compatibility
 │   │   │       ├── commercial.test.ts # Storefront orientation, access, selection and editor compatibility
