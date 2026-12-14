@@ -3,9 +3,62 @@ import { SIDEWALK_WIDTH, type CurbPair, type streetSurfaces } from './junctions'
 
 const SEAM_SPACING = 3;
 
+type Streets = ReturnType<typeof streetSurfaces>;
+
+function walkSidewalks({ chains, patches }: Streets,
+  append: (strip: CurbPair[], centerline?: CurbPair['inner'][]) => void) {
+  const miterLimit = 3;
+  for (const chain of chains) {
+    const cps = chain.points;
+    if (cps.length < 2) continue;
+    const halfRoad = chain.width / 2;
+    const dirs: { x: number; z: number }[] = [];
+    for (let i = 0; i < cps.length - 1; i++) {
+      const dx = cps[i + 1].x - cps[i].x;
+      const dz = cps[i + 1].z - cps[i].z;
+      const len = Math.hypot(dx, dz) || 1;
+      dirs.push({ x: dx / len, z: dz / len });
+    }
+
+    for (const side of [1, -1]) {
+      const strip: CurbPair[] = [];
+      for (let i = 0; i < cps.length; i++) {
+        const dPrev = dirs[Math.max(0, i - 1)];
+        const dNext = dirs[Math.min(dirs.length - 1, i)];
+        let mx = dPrev.x + dNext.x, mz = dPrev.z + dNext.z;
+        const mLen = Math.hypot(mx, mz);
+        if (mLen < 1e-6) { mx = dNext.x; mz = dNext.z; } else { mx /= mLen; mz /= mLen; }
+        const nx = -mz * side, nz = mx * side;
+        const cosHalf = mx * dNext.x + mz * dNext.z;
+        const miter = Math.min(miterLimit, 1 / Math.max(0.2, Math.abs(cosHalf)));
+        const offset = (distance: number) => ({
+          x: cps[i].x + nx * distance * miter, z: cps[i].z + nz * distance * miter,
+        });
+        strip.push({ inner: offset(halfRoad), outer: offset(halfRoad + SIDEWALK_WIDTH) });
+      }
+      append(strip, cps);
+    }
+  }
+  for (const patch of patches) {
+    for (const strip of patch.sidewalks) append(strip);
+  }
+}
+
+/** The outside of the walk is the boundary for service pavement. */
+export function sidewalkEdges(streets: Streets) {
+  const edges: { x1: number; z1: number; x2: number; z2: number }[] = [];
+  walkSidewalks(streets, strip => {
+    for (let i = 1; i < strip.length; i++) {
+      const a = strip[i - 1].outer, b = strip[i].outer;
+      edges.push({ x1: a.x, z1: a.z, x2: b.x, z2: b.z });
+    }
+  });
+  return edges;
+}
+
 /** Fill, outlines and slab seams all use the same pairs of curb vertices.
  * Each strip ends at a road mouth. Only the curved patches connect strips. */
-export function streetSidewalks({ chains, patches }: ReturnType<typeof streetSurfaces>) {
+export function streetSidewalks(streets: Streets) {
   const positions: number[] = [], indices: number[] = [], lines: number[] = [];
   function append(strip: CurbPair[], centerline?: CurbPair['inner'][]) {
     let nextSeam = SEAM_SPACING / 2;
@@ -55,42 +108,7 @@ export function streetSidewalks({ chains, patches }: ReturnType<typeof streetSur
     }
   }
 
-  const miterLimit = 3;
-  for (const chain of chains) {
-    const cps = chain.points;
-    if (cps.length < 2) continue;
-    const halfRoad = chain.width / 2;
-    const dirs: { x: number; z: number }[] = [];
-    for (let i = 0; i < cps.length - 1; i++) {
-      const dx = cps[i + 1].x - cps[i].x;
-      const dz = cps[i + 1].z - cps[i].z;
-      const len = Math.hypot(dx, dz) || 1;
-      dirs.push({ x: dx / len, z: dz / len });
-    }
-
-    for (const side of [1, -1]) {
-      const strip: CurbPair[] = [];
-      for (let i = 0; i < cps.length; i++) {
-        const dPrev = dirs[Math.max(0, i - 1)];
-        const dNext = dirs[Math.min(dirs.length - 1, i)];
-        let mx = dPrev.x + dNext.x, mz = dPrev.z + dNext.z;
-        const mLen = Math.hypot(mx, mz);
-        if (mLen < 1e-6) { mx = dNext.x; mz = dNext.z; } else { mx /= mLen; mz /= mLen; }
-        const nx = -mz * side, nz = mx * side;
-        const cosHalf = mx * dNext.x + mz * dNext.z;
-        const miter = Math.min(miterLimit, 1 / Math.max(0.2, Math.abs(cosHalf)));
-        const offset = (distance: number) => ({
-          x: cps[i].x + nx * distance * miter, z: cps[i].z + nz * distance * miter,
-        });
-        strip.push({ inner: offset(halfRoad), outer: offset(halfRoad + SIDEWALK_WIDTH) });
-      }
-      append(strip, cps);
-    }
-  }
-  for (const patch of patches) {
-    for (const strip of patch.sidewalks) append(strip);
-  }
-
+  walkSidewalks(streets, append);
   const fill = new THREE.BufferGeometry(), curbs = new THREE.BufferGeometry();
   fill.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   fill.setIndex(indices);

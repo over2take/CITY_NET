@@ -1,3 +1,4 @@
+import { segmentCrossing } from '../cityGen/water';
 import * as THREE from 'three';
 
 export interface RoadSegment {
@@ -194,8 +195,8 @@ export const consolidateRoads = (newSegments: RoadSegment[], existingRoads: Road
 export type PavedLane = { x: number; z: number; width: number; depth: number; rotation?: number };
 
 /** A single batch for the surface and one for both edges. No center stripe. */
-export function alleyRibbons(lanes: PavedLane[]) {
-  type Ribbons = Parameters<typeof buildRoadRibbonGeometry>[0];
+export function alleyRibbons(lanes: PavedLane[], boundaries: RoadSegment[]) {
+  type Ribbons = NonNullable<Parameters<typeof buildRoadRibbonGeometry>[3]>;
   const surfaces: Ribbons = [], edges: Ribbons = [];
   for (const lane of lanes) {
     const horizontal = lane.width >= lane.depth;
@@ -206,7 +207,26 @@ export function alleyRibbons(lanes: PavedLane[]) {
     const point = (u: number, v: number) => ({
       x: lane.x + u * c - v * s, z: lane.z + u * s + v * c,
     });
-    const strip = (v: number, w: number) => ({ points: [point(-half, v), point(half, v)], width: w });
+    // Intersect each corner independently. A square cap on an oblique
+    // entrance would either cross the sidewalk or leave a triangular gap.
+    function corner(u: number, v: number) {
+      const start = point(0, v);
+      let end = point(u, v);
+      const ray = { x1: start.x, z1: start.z, x2: end.x, z2: end.z };
+      for (const edge of boundaries) {
+        const hit = segmentCrossing(ray, edge);
+        if (!hit) continue;
+        end = hit;
+        ray.x2 = hit.x;
+        ray.z2 = hit.z;
+      }
+      return end;
+    }
+    function strip(v: number, w: number) {
+      const lo = v - w / 2, hi = v + w / 2;
+      const points = [corner(-half, lo), corner(half, lo), corner(half, hi), corner(-half, hi)];
+      return { center: point(0, v), points };
+    }
     surfaces.push(strip(0, width));
     for (const side of [-1, 1]) edges.push(strip(side * (width / 2 - .1), .2));
   }

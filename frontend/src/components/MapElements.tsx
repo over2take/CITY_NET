@@ -1,3 +1,4 @@
+import { sidewalkEdges } from '../utils/streetSidewalks';
 import React, { useRef, useState, useEffect, useMemo, useContext } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -418,12 +419,12 @@ export const WaterBodies = React.memo(({ waterBodies }: { waterBodies: any[] }) 
   );
 });
 
-function AlleySurfaces({ lanes }: { lanes: PavedLane[] }) {
+function AlleySurfaces({ lanes, streets }: { lanes: PavedLane[]; streets: ReturnType<typeof streetSurfaces> }) {
   const theme = useContext(ThemeContext);
   const [base, trim] = useMemo(() => {
-    const { surfaces, edges } = alleyRibbons(lanes);
-    return [buildRoadRibbonGeometry(surfaces), buildRoadRibbonGeometry(edges)];
-  }, [lanes]);
+    const { surfaces, edges } = alleyRibbons(lanes, sidewalkEdges(streets));
+    return [buildRoadRibbonGeometry([], 1, 3, surfaces), buildRoadRibbonGeometry([], 1, 3, edges)];
+  }, [lanes, streets]);
   useEffect(() => () => { base.dispose(); trim.dispose(); }, [base, trim]);
   return (
     <group name="service-alleys">
@@ -461,7 +462,7 @@ export const Roads = React.memo(({ streets, alleys }: {
 
   return (
     <group>
-      {!!alleys?.length && <AlleySurfaces lanes={alleys} />}
+      {!!alleys?.length && <AlleySurfaces lanes={alleys} streets={streets} />}
       {/* Road Base - Vibrant Cyber Green */}
       <mesh geometry={baseGeo} position={[0, 0.05, 0]} frustumCulled={false}>
         <meshBasicMaterial color={theme.border} transparent opacity={0.7} side={THREE.DoubleSide} />
