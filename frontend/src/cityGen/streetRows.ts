@@ -31,9 +31,36 @@ export function boulevardEdge(site: Block, side: number, roads: RoadSegment[]) {
   }
 }
 
+type Lane = Block & { slope?: number };
+
+/** A boulevard and the opposite straight street define two buildable edges.
+ * Interpolating their midpoints keeps both ends centered at the side streets. */
+function bisect(plan: Plan, side: number, road: RoadSegment) {
+  const { lane } = plan;
+  const opposite = side > 0 ? plan.low : plan.high;
+  const grade = (road.z2 - road.z1) / (road.x2 - road.x1);
+  const curb = road.z1 + grade * (lane.x - road.x1) -
+    side * ((road.width ?? 0) / 2 + 2.5) * Math.hypot(1, grade);
+  const back = opposite.z1 + side * ((opposite.width ?? 0) / 2 + 2.5);
+  return { ...lane, z: (curb + back) / 2, slope: grade / 2 };
+}
+
+/** Extreme edge toward a parcel over its entire X interval. */
+function laneEdge(lane: Lane, x: number, width: number, side: number) {
+  const slope = lane.slope ?? 0;
+  return lane.z + slope * (x - lane.x) +
+    side * (lane.d * Math.hypot(1, slope) + Math.abs(slope) * width) / 2;
+}
+
+export function laneBounds(lane: Lane): Block {
+  return lane.slope ? { x: lane.x, z: lane.z, w: lane.w,
+    d: lane.d * Math.hypot(1, lane.slope) + Math.abs(lane.slope) * lane.w } : lane;
+}
+
 export function streetRow(site: Block, plan: Plan, value: number, first: number,
   front: number, boulevard?: RoadSegment) {
   const { alongX, halfLot } = plan;
+  const lane: Lane = boulevard ? bisect(plan, front, boulevard) : plan.lane;
   const profile = rowProfile(value);
   const seed = seedFrom([site.x, site.z, site.w, site.d].join('/'));
   const rng = stageRng(seed, 'street-row');
@@ -46,13 +73,13 @@ export function streetRow(site: Block, plan: Plan, value: number, first: number,
   for (const side of [front, -front]) {
     const street = side === front;
     const row = halfLot(site, side);
-    const count = Math.max(1, Math.round(row[width] / (street ? profile.front : profile.rear)));
+    const count = Math.max(boulevard && row[width] >= 44 ? 2 : 1, Math.round(row[width] / (street ? profile.front : profile.rear)));
     const pitch = row[width] / count;
     const list = street ? (profile.open ? residentialFront : shops) : homes;
     const offset = Math.floor(rng() * list.length);
     const face = alongX ? (side > 0 ? 'south' : 'north') : (side > 0 ? 'east' : 'west');
     function place(lot: Block, name: string) {
-      const room = Math.min(lot[depth] - 1, street ? 17 : 25 + rng() * 6);
+      const room = Math.min(lot[depth] - 1, street ? (boulevard ? 34 : 17) : 25 + rng() * 6);
       if (room < 10 || lot[width] < 10) return;
       const footprint = { ...lot, [depth]: room, [cross]: lot[cross] + side * ((lot[depth] - room) / 2 - .5) };
       const model = architectureCatalog.find(p => p.name === name)!;
@@ -63,8 +90,12 @@ export function streetRow(site: Block, plan: Plan, value: number, first: number,
       const scale = Math.min(profile.scale, Math.sqrt(footprint.w * footprint.d / (model.width * model.depth)));
       for (const p of group) {
         const box = envelope(p);
-        const clearance = side * (box[cross] - site[cross]) - (alongX ? box.depth : box.width) / 2;
-        if (clearance < profile.lane / 2) return;
+        if (lane.slope) {
+          if (side * (box.z - laneEdge(lane, box.x, box.width, side)) < box.depth / 2) return;
+        } else {
+          const clearance = side * (box[cross] - site[cross]) - (alongX ? box.depth : box.width) / 2;
+          if (clearance < profile.lane / 2) return;
+        }
         parts.push({ ...p, name: shops.includes(name) ? 'MARKETS' : 'URBAN', y: p.y * scale,
           height: p.height * scale, temp_block_id: plotId });
       }
@@ -74,6 +105,16 @@ export function streetRow(site: Block, plan: Plan, value: number, first: number,
     for (let i = 0; i < count; i++) {
       const lot = { ...row, [width]: pitch - profile.gap,
         [axis]: row[axis] - row[width] / 2 + (i + .5) * pitch };
+      if (lane.slope) {
+        const inner = laneEdge(lane, lot.x, lot.w, side);
+        const middle = lane.z + lane.slope * (lot.x - lane.x);
+        // The opposite road is level. Reflect its curb about the local midpoint.
+        const back = front > 0 ? plan.low : plan.high;
+        const curb = back.z1 + front * ((back.width ?? 0) / 2 + 2.5);
+        const edge = street ? 2 * middle - curb : curb;
+        lot.z = (edge + inner) / 2;
+        lot.d = side * (edge - inner);
+      }
       // Reserve a separate service building only on a deep balanced corner.
       if (!street && !profile.open && i === count - 1 && lot[depth] >= 32) {
         const service = { ...lot, [depth]: 12, [cross]: lot[cross] - side * (lot[depth] - 12) / 2 };
@@ -84,5 +125,5 @@ export function streetRow(site: Block, plan: Plan, value: number, first: number,
       if (!place(lot, list[(offset + i) % list.length])) return;
     }
   }
-  return { parts, lots };
+  return { parts, lots, lane };
 }

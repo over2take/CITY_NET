@@ -1,4 +1,4 @@
-import { boulevardEdge, rowProfile, streetRow } from './streetRows';
+import { boulevardEdge, laneBounds, rowProfile, streetRow } from './streetRows';
 import { createIsBlocked, footprintOnRoad, SpatialGrid } from './collision';
 import { commercialPool } from './commercial';
 import { envelope, polygonEdges } from './frontage';
@@ -140,10 +140,10 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
     if (!plan || footprintOnRoad(roads, site.x, site.z, site.w, site.d)) return;
     const own = new Set(ids.flatMap(id => rows.get(id)!.map(p => boxes.get(p)!)));
     const clear = (b: Block) => !grid.overlapsBlock(b, own) && !blocked(b.x, b.z, b.w, b.d, 0);
-    if (!clear(site) || !clear(plan.lane)) return;
+    if (!clear(site)) return;
     const front = frontage ?? ((plan.high.width ?? 0) > (plan.low.width ?? 0) ? 1 : -1);
     const row = streetRow(site, plan, value, first, front, edge?.road);
-    if (!row) return;
+    if (!row || !clear(laneBounds(row.lane))) return;
     // faceStreet checks the sloping curb in its local frame.
     const others = edge ? roads.filter(r => r !== edge.road) : roads;
     const bounds = row.parts.map(envelope);
@@ -153,7 +153,7 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
     ids.forEach(id => replaced.add(id));
     for (const box of bounds) grid.add(box);
     buildings.push(...row.parts);
-    lanes.push({ ...plan.lane, lots: row.lots });
+    lanes.push({ ...row.lane, lots: row.lots });
     return true;
   }
 

@@ -135,6 +135,8 @@ export interface GenerateCityContext {
 /** Keep the district plan stable. A lane describes the smaller parcels
  * actually used by its buildings, keyed by their temporary grouping IDs. */
 export interface ServiceAlley extends Block {
+  /** For tapered blocks w spans the side streets, d is perpendicular width. */
+  slope?: number;
   lots: (Block & { plotId: string })[];
 }
 
