@@ -21,9 +21,8 @@ export function CampusModels({ token, storageKey, roles, onChange }: {
   }
   return (
     <details onToggle={e => { if (e.currentTarget.open && !library && !loading) void reload(); }}>
-      <summary>CUSTOM MODELS <span>{Object.keys(roles).length} ASSIGNED</span></summary>
-      <p className="city-hint">Save a group in CUSTOM_STRUCT as CUSTOM. Save the same root again to update it.
-        Roles stay in this browser. Compatible models join the built-in pool.</p>
+      <summary>SAVED MODELS <span>{Object.keys(roles).length} ASSIGNED</span></summary>
+      <p className="city-hint">Change generation roles here without placing a model. Changes save immediately in this browser.</p>
       {library?.length === 0 && <p className="city-hint">No saved CUSTOM structures yet.</p>}
       {library?.map(model => {
         const valid = libraryModels([model], { [model.id]: 'office' }).length > 0;

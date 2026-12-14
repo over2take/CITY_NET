@@ -977,15 +977,18 @@ describe('AdminPanel stays on the generator after generating', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     try {
-      render(<AdminPanel {...props} />);
+      const { rerender } = render(<AdminPanel {...props} view="join" joinSelection={[]} />);
+      await userEvent.click(screen.getByText('SAVED MODELS'));
+      const select = await screen.findByRole('combobox', { name: /Foundry/ });
+      await userEvent.selectOptions(select, 'headquarters');
+      expect(JSON.parse(localStorage.getItem('cityNet.campusRoles.campus-test')!)).toEqual({ 19: 'headquarters' });
+      rerender(<AdminPanel {...props} />);
       await userEvent.click(screen.getByText('CORPORATE CAMPUSES: OFF'));
       await userEvent.click(screen.getByLabelText('TWIN RIVERS'));
       await userEvent.click(screen.getByText('CAMPUS LAYOUTS'));
       expect(screen.getByText('Union Square + Cascade Works', { selector: 'summary span' })).toBeInTheDocument();
-      await userEvent.click(screen.getByText('CUSTOM MODELS'));
-      const select = await screen.findByRole('combobox', { name: /Foundry/ });
-      await userEvent.selectOptions(select, 'headquarters');
-      expect(JSON.parse(localStorage.getItem('cityNet.campusRoles.campus-test')!)).toEqual({ 19: 'headquarters' });
+      expect(screen.queryByText('SAVED MODELS')).toBeNull();
+      expect(screen.queryByText('CUSTOM MODELS')).toBeNull();
       await userEvent.click(screen.getByText('CORPORATE CAMPUSES: ON'));
       await userEvent.click(screen.getByText('CORPORATE CAMPUSES: OFF'));
       expect(screen.getByLabelText('TWIN RIVERS')).not.toBeChecked();

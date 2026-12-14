@@ -1745,7 +1745,6 @@ function CityAdminPanel({
                       ))}</div>
                       <p className="city-hint">Larger sites can mix towers, offices, shops and services. Other sites keep their original layout.</p>
                     </details>
-                    <CampusModels token={token} storageKey={roleKey} roles={modelRoles} onChange={setModelRoles} />
                   </>}
                   <fieldset className="court-presets">
                     <legend>CORPORATE COURTS</legend>
@@ -1891,6 +1890,9 @@ function CityAdminPanel({
             <p>SELECTION: {joinSelection.length} UNITS</p>
             <p style={{opacity: 0.7}}>Click buildings on the map to group them into a custom structure. The first building selected becomes the group root.</p>
           </div>
+          {!joinSelection.length && <div className="city-flow">
+            <CampusModels token={token} storageKey={roleKey} roles={modelRoles} onChange={setModelRoles} />
+          </div>}
           <StructureRegistration key={joinSelection[0] ?? 'empty'} ids={joinSelection} locations={locations}
             classification={selectedClassification} classify={setSelectedClassification} token={token}
             storageKey={roleKey} roles={modelRoles} onChange={setModelRoles} notify={setAdminAlert}
