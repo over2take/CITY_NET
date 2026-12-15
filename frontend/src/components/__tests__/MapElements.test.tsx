@@ -60,13 +60,13 @@ describe('Roads', () => {
     expect(container.querySelectorAll('[name="service-alleys"] mesh')).toHaveLength(3);
   });
 
-  it('narrows old and new service paving to 1.25 local lanes without shrinking court walks', () => {
+  it('narrows old and new service paving to 1.25 local lanes and matches court walks', () => {
     const lane = { x: 0, z: 0, w: 80, d: 6 };
     const saved = alleyPavement({ ...lane, lots: [] }, 0);
     expect(saved).toMatchObject({ width: 80, depth: 2.5 });
     const walk = pavedPassage(lane, 0, 'court_walk');
-    expect(walk).toMatchObject({ width: 80, depth: 6, temp_block_id: 'gen_walk_0' });
-    expect(alleyRibbons([walk], []).surfaces[0].points[0].z).toBe(-3);
+    expect(walk).toMatchObject({ width: 80, depth: 2.5, temp_block_id: 'gen_walk_0' });
+    expect(alleyRibbons([walk], []).surfaces[0].points[0].z).toBe(-1.25);
     const current = alleyRibbons([saved], []);
     expect(current.accents).toHaveLength(22);
     for (const depth of [7, 10, 12]) expect(alleyRibbons([{ ...saved, depth }], [])).toEqual(current);
@@ -83,10 +83,12 @@ describe('Roads', () => {
       expect(Math.abs(p.z)).toBeLessThan(3);
     }
     for (const site of [lane, { ...lane, w: 6, d: 70 }]) {
-      const walk = pavedPassage(site, 0, 'campus_walk');
+      const walk = pavedPassage(site, 0, 'court_walk');
       expect(walk.shape).toBe('court_walk');
       expect(Math.min(walk.width, walk.depth)).toBe(2.5);
       const result = alleyRibbons([walk], []);
+      const legacy = { ...walk, width: site.w, depth: site.d };
+      expect(alleyRibbons([legacy], [])).toEqual(result);
       expect(result.accents).toEqual([]);
       expect(result.joints.length).toBeGreaterThan(10);
     }
@@ -94,14 +96,14 @@ describe('Roads', () => {
 
   it('gives footpaths short slabs and reserves drains and utility covers for service lanes', () => {
     const lane = { x: 0, z: 0, width: 72, depth: 8 };
-    const service = alleyRibbons([lane], []);
+    const service = alleyRibbons([{ ...lane, shape: 'alley' }], []);
     const walk = alleyRibbons([{ ...lane, shape: 'court_walk' }], []);
     expect(walk.surfaces).toEqual(service.surfaces);
     expect(walk.joints.length).toBeGreaterThan(service.joints.length);
     expect(walk.accents).toHaveLength(0);
     expect(service.accents).toHaveLength(4 + 10 + 8);
     expect(alleyRibbons([{ ...lane, width: 7, depth: 6 }], []).joints).toEqual([]);
-    expect(alleyRibbons([lane], [])).toEqual(service);
+    expect(alleyRibbons([{ ...lane, shape: 'alley' }], [])).toEqual(service);
   });
 
   it.each([0, -.1, .2])('ends pavement and both stripes flush with unequal sidewalks at slope %s', slope => {

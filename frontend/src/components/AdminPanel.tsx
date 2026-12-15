@@ -732,10 +732,7 @@ function CityAdminPanel({
                 }
                 
                 // Pedestrian passages share pavement geometry but remain independent of service lanes.
-                const walks = [
-                  ...courts.map(({ passage }, i) => pavedPassage(passage, i, 'court_walk')),
-                  ...layouts.map(({ passage }, i) => pavedPassage(passage, courts.length + i, 'campus_walk')),
-                ];
+                const walks = [...courts, ...layouts].map(({ passage }, i) => pavedPassage(passage, i, 'court_walk'));
                 // Grouping logic for parent_id using SPATIAL GRID for O(N) speed
                 const res = await fetch('/api/locations', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify([...rawBuildings.filter(b => !b.parent_name), ...alleys.map(alleyPavement), ...walks]) });
                 if (!res.ok) throw new Error(`Building creation failed: ${res.status}`);

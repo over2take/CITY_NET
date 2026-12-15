@@ -1131,7 +1131,9 @@ describe('AdminPanel stays on the generator after generating', () => {
       await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
       expect(await screen.findByText(/MARKED · [1-9].*SERVICE PROPS · [1-9]/)).toBeInTheDocument();
       const walks = saved[0].filter(p => p.shape === 'court_walk');
-      expect(new Set(walks.map(p => Math.min(p.width, p.depth)))).toEqual(new Set([2.5, 6]));
+      const summary = screen.getByText(/CITY GENERATED:/).textContent!;
+      expect(summary).toMatch(/CAMPUSES · [1-9].*OPEN COURTS · [1-9]/);
+      expect(new Set(walks.map(p => Math.min(p.width, p.depth)))).toEqual(new Set([2.5]));
       expect(saved[0].some(p => p.shape === 'alley_marked')).toBe(true);
       expect(saved[0].some(p => p.shape === 'alley')).toBe(false);
     } finally { vi.unstubAllGlobals(); }

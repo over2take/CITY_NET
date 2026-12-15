@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planAlley } from '../alleys';
+import { pavedPassage, planAlley } from '../alleys';
 import { libraryModels } from '../buildingSelection';
 import { envelope } from '../frontage';
 import { generateCity, seededRng, seedFrom } from '../index';
@@ -36,6 +36,7 @@ describe('open courts', () => {
       const plan = planAlley(site, [edge.projected, ...roads], 10)!;
       const { parts, court } = planOpenCourt(site, plan, side, 0, kind, road)!;
       expect(court.passage).toMatchObject({ w: 6, d: 96, z: side * 3 });
+      expect(pavedPassage(court.passage, 0, 'court_walk')).toMatchObject({ width: 2.5, depth: 96, z: side * 3 });
       const stores = parts.filter(p => p.temp_block_id?.includes('shop'));
       expect(stores.length).toBeGreaterThan(0);
       for (const p of stores) expect(Math.tan(p.rotation!)).toBeCloseTo(-.1 * side);

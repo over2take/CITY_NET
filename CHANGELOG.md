@@ -923,7 +923,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
-- METROPOLIS now has collapsible Alley Details for service markings, utility equipment, dumpsters and crates, loading areas and optional delivery vehicles. Adjust density independently of Parking. New corporate campus walks are 2.5 units wide. Regenerate existing campuses to see the narrower paving. Open Court paths stay six units wide.
+- METROPOLIS now has collapsible Alley Details for service markings, utility equipment, dumpsters and crates, loading areas and optional delivery vehicles. Adjust density independently of Parking. Corporate Campus and Open Court paths now show 2.5 units of paving with six units clear for access. Reload existing maps to see the change.
 - Narrowed service alley pavement to 1¼ local traffic lanes even on existing maps. Newly generated blocks keep six units clear for access. Pedestrian court walks retain their full width.
 - Service alleys now show tapered gutters, drain grates and inspection covers. Court walks use shorter paving slabs. Existing saved lanes receive these details when rendered.
 - METROPOLIS Open Courts now mix compatible Architecture 2.0 and custom buildings. Assign Residential or Storefront in + CUSTOM_STRUCT for all three layouts, or Civic for Market Court. Both role menus explain where the selected model can appear.

@@ -243,15 +243,14 @@ export function alleyPavement(lane: ServiceAlley, index: number) {
   return pavedPassage(lane, index, lane.marked ? 'alley_marked' : 'alley');
 }
 
-export function pavedPassage(lane: Block & { slope?: number }, index: number, shape: 'alley' | 'alley_marked' | 'court_walk' | 'campus_walk') {
+export function pavedPassage(lane: Block & { slope?: number }, index: number, shape: 'alley' | 'alley_marked' | 'court_walk') {
   const horizontal = lane.w >= lane.d;
-  const width = shape === 'court_walk' ? Infinity : ALLEY_PAVEMENT_WIDTH;
   const slope = lane.slope ?? 0;
   return {
-    name: 'URBAN', shape: shape === 'campus_walk' ? 'court_walk' : shape, color: '', has_signage: 0,
+    name: 'URBAN', shape, color: '', has_signage: 0,
     temp_block_id: (shape.startsWith('alley') ? 'gen_alley_' : 'gen_walk_') + index,
     x: lane.x, z: lane.z, y: 0, height: .04,
-    width: horizontal ? lane.w * Math.hypot(1, slope) : Math.min(width, lane.w),
-    depth: horizontal ? Math.min(width, lane.d) : lane.d, rotation: -Math.atan(slope),
+    width: horizontal ? lane.w * Math.hypot(1, slope) : Math.min(ALLEY_PAVEMENT_WIDTH, lane.w),
+    depth: horizontal ? Math.min(ALLEY_PAVEMENT_WIDTH, lane.d) : lane.d, rotation: -Math.atan(slope),
   };
 }

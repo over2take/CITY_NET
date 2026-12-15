@@ -280,8 +280,9 @@ export function alleyRibbons(lanes: PavedLane[], boundaries: RoadSegment[]) {
     const angle = (horizontal ? 0 : Math.PI / 2) - (lane.rotation ?? 0);
     const c = Math.cos(angle), s = Math.sin(angle);
     const half = Math.max(lane.width, lane.depth) / 2;
-    // Legacy saves stored the entire 7–12 unit clearance as the paved lane.
-    const width = Math.min(lane.width, lane.depth, (lane.shape === 'alley' || lane.shape === 'alley_marked') ? ALLEY_PAVEMENT_WIDTH : Infinity);
+    // Older saves used the full reserved corridor for both service and pedestrian paving.
+    const generated = lane.shape === 'court_walk' || lane.shape === 'alley' || lane.shape === 'alley_marked';
+    const width = Math.min(lane.width, lane.depth, generated ? ALLEY_PAVEMENT_WIDTH : Infinity);
     const point = (u: number, v: number) => ({
       x: lane.x + u * c - v * s, z: lane.z + u * s + v * c,
     });
