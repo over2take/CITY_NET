@@ -200,7 +200,7 @@ type LanePoint = { x: number; z: number };
 
 /** Work inside the shortest clipped edge. Even a skew entrance keeps its sidewalk clear. */
 function pavingDetails(point: (u: number, v: number) => LanePoint, start: number, end: number,
-  width: number, walk: boolean, joints: LanePatches, accents: LanePatches) {
+  width: number, walk: boolean, marked: boolean, joints: LanePatches, accents: LanePatches) {
   const length = end - start;
   if (length < 8 || width < 2) return;
   function line(batch: LanePatches, a: number, b: number, x: number, y: number, thickness: number) {
@@ -235,6 +235,31 @@ function pavingDetails(point: (u: number, v: number) => LanePoint, start: number
       line(accents, u, v, u, side * outer, .15);
     }
   }
+  // Option C uses only the shoulders of the six-unit service corridor.
+  // The shorter clipped end plus a setback keeps paint off angled sidewalks.
+  if (marked && !walk && length >= 26) {
+    for (const side of [-1, 1]) {
+      const mid = (start + end) / 2;
+      const zone = mid + side * length * .23;
+      const hatch = mid - side * length * .18;
+      const box = (u: number, span: number, pad: number) => {
+        const a = u - span / 2, b = u + span / 2;
+        const low = side * (1.65 + pad), high = side * (2.65 - pad);
+        line(accents, a, low, b, low, .1);
+        line(accents, a, high, b, high, .1);
+        line(accents, a, low, a, high, .1);
+        line(accents, b, low, b, high, .1);
+      };
+      box(zone, 5, 0);
+      for (let j = -3; j <= 3; j++) {
+        const u = zone + j * .68;
+        line(joints, u - .28, side * 1.74, u + .28, side * 2.56, .13);
+      }
+      box(hatch, 1.8, 0);
+      box(hatch, 1.36, .2);
+      box(hatch + 1.65, .9, 0);
+    }
+  }
   if (walk || length < 30) return;
   // Octagonal inspection cover between slab joints, off the vehicle centerline.
   const u = start + (Math.floor(panels / 2) + .5) * pitch, v = -inset * .4;
@@ -256,7 +281,7 @@ export function alleyRibbons(lanes: PavedLane[], boundaries: RoadSegment[]) {
     const c = Math.cos(angle), s = Math.sin(angle);
     const half = Math.max(lane.width, lane.depth) / 2;
     // Legacy saves stored the entire 7–12 unit clearance as the paved lane.
-    const width = Math.min(lane.width, lane.depth, lane.shape === 'alley' ? ALLEY_PAVEMENT_WIDTH : Infinity);
+    const width = Math.min(lane.width, lane.depth, (lane.shape === 'alley' || lane.shape === 'alley_marked') ? ALLEY_PAVEMENT_WIDTH : Infinity);
     const point = (u: number, v: number) => ({
       x: lane.x + u * c - v * s, z: lane.z + u * s + v * c,
     });
@@ -285,7 +310,7 @@ export function alleyRibbons(lanes: PavedLane[], boundaries: RoadSegment[]) {
     const trim = Math.min(.14, width * .035);
     for (const side of [-1, 1]) edges.push(strip(side * (width - trim) / 2, trim));
     const [a, b, right, left] = surface.points.map(p => (p.x - lane.x) * c + (p.z - lane.z) * s);
-    pavingDetails(point, Math.max(a, left), Math.min(b, right), width, lane.shape === 'court_walk', joints, accents);
+    pavingDetails(point, Math.max(a, left), Math.min(b, right), width, lane.shape === 'court_walk', lane.shape === 'alley_marked', joints, accents);
   }
   return { surfaces, edges, joints, accents };
 }

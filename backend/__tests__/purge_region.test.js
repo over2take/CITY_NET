@@ -57,6 +57,24 @@ beforeEach(async () => {
 });
 
 describe('POST /api/locations/purge-region', () => {
+  it('reloads marked alleys and both walk widths and clears them with grouped props on regeneration', async () => {
+    const save = rows => request(app).post('/api/locations').set('Authorization', 'Bearer ' + ADMIN_TOKEN).send(rows);
+    const read = () => request(app).get('/api/locations').set('Authorization', 'Bearer ' + ADMIN_TOKEN);
+    const base = { name: 'URBAN', y: 0, z: 0, width: 2.5, depth: 65, height: .04, has_signage: 0 };
+    const paths = [{ ...base, x: -25, shape: 'alley_marked' }, { ...base, x: 0, shape: 'court_walk' },
+      { ...base, x: 25, shape: 'court_walk', width: 6 }];
+    const prop = { ...base, shape: 'box', x: -19, width: 1.8, depth: 1, height: 1 };
+    const added = await save([...paths, prop]);
+    expect(added.ok).toBe(true);
+    const parent_id = added.body.data[3].id;
+    expect((await save([{ ...prop, parent_id, y: 1, height: .1 }])).ok).toBe(true);
+    const rows = (await read()).body;
+    for (const { x, width, shape } of paths) expect(rows).toContainEqual(expect.objectContaining({ x, width, shape }));
+    expect(rows).toContainEqual(expect.objectContaining({ parent_id }));
+    expect((await purge(app)).ok).toBe(true);
+    expect((await read()).body).toHaveLength(0);
+  });
+
   it('requires authentication', async () => {
     const res = await request(app).post('/api/locations/purge-region').send(REGION);
     expect(res.status).toBe(401);

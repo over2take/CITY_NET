@@ -1,3 +1,4 @@
+import { pavedPassage } from '../alleys';
 import { describe, expect, it } from 'vitest';
 import { generateThemedBuildingsForPlot } from '../../components/Buildings';
 import { buildingModels, libraryModels, selectBuilding, type LibraryModel } from '../buildingSelection';
@@ -67,6 +68,9 @@ describe('corporate campus layouts', () => {
       const input = { ...campus, group: { ...campus.group, frontage } };
       const { parts, layout } = designCampus(input, kind, [road, ...roads], models, new Set(), 3)!;
       expect(layout.passage.w).toBe(6);
+      expect(pavedPassage(layout.passage, 0, 'campus_walk')).toMatchObject({
+        shape: 'court_walk', width: 2.5, depth: layout.passage.d,
+      });
       expect(layout.designs.length).toBe(kind === 'union' ? 4 : 6);
       expect(new Set(layout.designs).size).toBe(layout.designs.length);
       expect(parts.some(p => p.temp_block_id?.startsWith('gen_court_'))).toBe(true);

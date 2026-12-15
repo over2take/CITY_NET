@@ -171,7 +171,7 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
     }
     if (row) {
       recent = row.used;
-      lanes.push({ ...row.lane, lots: row.lots });
+      lanes.push({ ...row.lane, value, lots: row.lots });
     }
     return true;
   }
@@ -225,7 +225,7 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
         buildings.push(part);
       }
     }
-    lanes.push({ ...lane, lots: parcels });
+    lanes.push({ ...lane, value: values[first], lots: parcels });
   }
   if (replaced.size) {
     let next = 0;
@@ -240,16 +240,16 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
 /** Save as generated ground detail so region regeneration removes it alongside
  * the lots. Keep it out of traffic, junction and ordinary sidewalk generation. */
 export function alleyPavement(lane: ServiceAlley, index: number) {
-  return pavedPassage(lane, index, 'alley');
+  return pavedPassage(lane, index, lane.marked ? 'alley_marked' : 'alley');
 }
 
-export function pavedPassage(lane: Block & { slope?: number }, index: number, shape: 'alley' | 'court_walk') {
+export function pavedPassage(lane: Block & { slope?: number }, index: number, shape: 'alley' | 'alley_marked' | 'court_walk' | 'campus_walk') {
   const horizontal = lane.w >= lane.d;
-  const width = shape === 'alley' ? ALLEY_PAVEMENT_WIDTH : Infinity;
+  const width = shape === 'court_walk' ? Infinity : ALLEY_PAVEMENT_WIDTH;
   const slope = lane.slope ?? 0;
   return {
-    name: 'URBAN', shape, color: '', has_signage: 0,
-    temp_block_id: (shape === 'alley' ? 'gen_alley_' : 'gen_walk_') + index,
+    name: 'URBAN', shape: shape === 'campus_walk' ? 'court_walk' : shape, color: '', has_signage: 0,
+    temp_block_id: (shape.startsWith('alley') ? 'gen_alley_' : 'gen_walk_') + index,
     x: lane.x, z: lane.z, y: 0, height: .04,
     width: horizontal ? lane.w * Math.hypot(1, slope) : Math.min(width, lane.w),
     depth: horizontal ? Math.min(width, lane.d) : lane.d, rotation: -Math.atan(slope),

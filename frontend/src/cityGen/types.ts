@@ -1,3 +1,4 @@
+import type { AlleyKind, AlleyOptions } from './alleyDetails';
 import type { CampusKind, CampusLayout } from './campusLayouts';
 import type { LibraryModel, ModelRoles } from './buildingSelection';
 // Shared types for the city generator.
@@ -110,6 +111,7 @@ export interface GenerateCityOptions {
   modelRoles?: ModelRoles;
   courtKinds?: Partial<Record<OpenCourtKind, boolean>>;
   alleysEnabled?: boolean;
+  alleyDetails?: AlleyOptions;
   /** Enable street lots, alley bays and any selected garage courts. */
   alleyParking?: boolean;
   /** Percentage of blocks to check for independent street-access lots. */
@@ -150,6 +152,8 @@ export const ALLEY_PAVEMENT_WIDTH = LOCAL_STREET_WIDTH / 2 * 1.25;
 /** Keep the district plan stable. A lane describes the smaller parcels
  * actually used by its buildings, keyed by their temporary grouping IDs. */
 export interface ServiceAlley extends Block {
+  value?: number;
+  marked?: boolean;
   /** For tapered blocks w spans the side streets, d is perpendicular clearance. */
   slope?: number;
   lots: (Block & { plotId: string })[];
@@ -158,13 +162,14 @@ export interface ServiceAlley extends Block {
 export type OpenCourtKind = 'market' | 'garden' | 'garage';
 export interface OpenCourt { kind: OpenCourtKind; site: Block; passage: Block; plotPrefix: string }
 
-export type CityDetails = Pick<GenerateCityOptions, 'campusLayouts' | 'campusKinds' | 'openCourts' | 'courtKinds' | 'alleysEnabled' | 'alleyParking' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
+export type CityDetails = Pick<GenerateCityOptions, 'campusLayouts' | 'campusKinds' | 'openCourts' | 'courtKinds' | 'alleyDetails' | 'alleysEnabled' | 'alleyParking' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
 
 export interface GenerateCityResult {
   /** Optional count of distinct parking areas, independent of stripe and car counts. */
   parkingAreas?: { street: number; alley: number };
   /** Unbuilt service lanes. Planning geometry only, never saved as roads. */
   alleys?: ServiceAlley[];
+  alleyCounts?: Record<AlleyKind, number>;
   openCourts?: OpenCourt[];
   campusLayouts?: CampusLayout[];
   /** Open corporate courts. Planning geometry only, never saved as obstacles. */

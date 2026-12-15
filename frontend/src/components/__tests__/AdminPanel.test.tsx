@@ -849,7 +849,7 @@ describe('AdminPanel stays on the generator after generating', () => {
 
   it('groups roads above water and leaves both actions outside the collapsible options', async () => {
     const { container } = render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS' })} />);
-    const sections = container.querySelectorAll('.city-options details');
+    const sections = container.querySelectorAll('.city-options > details');
     expect(sections).toHaveLength(3);
     const rounds = screen.getByText('ROUNDABOUTS');
     expect(rounds.compareDocumentPosition(screen.getByLabelText('WATER')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -1104,6 +1104,39 @@ describe('AdminPanel stays on the generator after generating', () => {
     }
   });
 
+  it('retains alley details independently of parking and saves narrower campus walks', async () => {
+    const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '2026',
+      roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
+    const saved: { shape: string; width: number; depth: number }[][] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      const rows = url === '/api/locations' ? JSON.parse(init.body) : [];
+      if (rows.length) saved.push(rows);
+      return { ok: true, json: async () => ({ data: rows.map((row: object, id: number) => ({ ...row, id: id + 1 })) }) };
+    }));
+    try {
+      render(<AdminPanel {...props} />);
+      await userEvent.click(screen.getByText(/ALLEY DETAILS/));
+      expect(screen.getByLabelText('DELIVERY VEHICLES')).not.toBeChecked();
+      await userEvent.click(screen.getByLabelText('DELIVERY VEHICLES'));
+      fireEvent.change(screen.getByLabelText(/DETAIL DENSITY/), { target: { value: '100' } });
+      await userEvent.click(screen.getByText('ALLEYS: ON'));
+      expect(screen.queryByText(/ALLEY DETAILS/)).toBeNull();
+      await userEvent.click(screen.getByText('ALLEYS: OFF'));
+      await userEvent.click(screen.getByText(/ALLEY DETAILS/));
+      expect(screen.getByLabelText('DELIVERY VEHICLES')).toBeChecked();
+      expect(screen.getByLabelText(/DETAIL DENSITY/)).toHaveValue('100');
+      expect(screen.getByText('PARKING: OFF')).toBeInTheDocument();
+      await userEvent.click(screen.getByText('CORPORATE CAMPUSES: OFF'));
+      await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
+      await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+      expect(await screen.findByText(/MARKED · [1-9].*SERVICE PROPS · [1-9]/)).toBeInTheDocument();
+      const walks = saved[0].filter(p => p.shape === 'court_walk');
+      expect(new Set(walks.map(p => Math.min(p.width, p.depth)))).toEqual(new Set([2.5, 6]));
+      expect(saved[0].some(p => p.shape === 'alley_marked')).toBe(true);
+      expect(saved[0].some(p => p.shape === 'alley')).toBe(false);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('turns alleys off independently of street parking', async () => {
     const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '43',
       roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
@@ -1151,7 +1184,11 @@ describe('AdminPanel stays on the generator after generating', () => {
       await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
       await waitFor(() => expect(saved).toHaveLength(2));
       expect(await screen.findByText(/PARKING AREAS · [1-9]\d* STREET \+ [1-9]\d* ALLEY/)).toBeInTheDocument();
-      const lanes = saved[0].filter(p => p.shape === 'alley');
+      const lanes = saved[0].filter(p => p.shape === 'alley' || p.shape === 'alley_marked');
+      expect(lanes.some(p => p.shape === 'alley_marked')).toBe(true);
+      const propsSaved = saved[1].filter(p => p.temp_block_id?.startsWith('gen_service_'));
+      expect(propsSaved.length).toBeGreaterThan(0);
+      for (const p of propsSaved) expect(saved[0][p.parent_id! - 1].temp_block_id).toBe(p.temp_block_id);
       expect(lanes.length).toBeGreaterThan(0);
       expect(screen.getByText(/CITY GENERATED:/).textContent).toContain('PAVED ALLEYS · ' + lanes.length);
       const annexes = saved[1].filter(p => p.temp_block_id?.startsWith('gen_annex_'));

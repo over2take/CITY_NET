@@ -72,6 +72,26 @@ describe('Roads', () => {
     for (const depth of [7, 10, 12]) expect(alleyRibbons([{ ...saved, depth }], [])).toEqual(current);
   });
 
+  it('keeps service paint on the shoulders after reload and off pedestrian paths', () => {
+    const lane = { x: 0, z: 0, w: 70, d: 6 };
+    const marked = alleyPavement({ ...lane, marked: true, lots: [] }, 0);
+    const { accents } = alleyRibbons(JSON.parse(JSON.stringify([marked])), []);
+    const paint = accents.filter(a => Math.abs(a.center.z) > 1.25);
+    expect(paint.length).toBeGreaterThan(0);
+    for (const { points } of paint) for (const p of points) {
+      expect(Math.abs(p.z)).toBeGreaterThan(1.25);
+      expect(Math.abs(p.z)).toBeLessThan(3);
+    }
+    for (const site of [lane, { ...lane, w: 6, d: 70 }]) {
+      const walk = pavedPassage(site, 0, 'campus_walk');
+      expect(walk.shape).toBe('court_walk');
+      expect(Math.min(walk.width, walk.depth)).toBe(2.5);
+      const result = alleyRibbons([walk], []);
+      expect(result.accents).toEqual([]);
+      expect(result.joints.length).toBeGreaterThan(10);
+    }
+  });
+
   it('gives footpaths short slabs and reserves drains and utility covers for service lanes', () => {
     const lane = { x: 0, z: 0, width: 72, depth: 8 };
     const service = alleyRibbons([lane], []);
