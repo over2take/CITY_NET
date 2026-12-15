@@ -35,6 +35,8 @@ interface Options {
   inputStyle: React.CSSProperties;
   /** A condition with a number's modifier (8d2a): it may read @value. */
   number?: boolean;
+  /** Held: shown faded with what it holds, nothing typed and no help (a spell's OWN HIT switched off, 9d6e2b). */
+  disabled?: boolean;
 }
 
 const small: React.CSSProperties = { fontSize: 9, letterSpacing: 3, opacity: 0.7 };
@@ -54,7 +56,7 @@ const LEAD: Partial<Record<FormulaKind, string>> = { requires: 'NEEDS', amount: 
  * The box, as two parts the caller places: `field`, the text and its FORMULA button, where the
  * text box was; and `help`, the words line and (while open) SHAPE and INSERT, under the row.
  */
-export function useFormulaBox({ definition, api, kind, roll, value, onChange, label, id, placeholder, maxLength = 1000, inputStyle, number = false }: Options): { field: React.ReactElement; help: React.ReactElement } {
+export function useFormulaBox({ definition, api, kind, roll, value, onChange, label, id, placeholder, maxLength = 1000, inputStyle, number = false, disabled = false }: Options): { field: React.ReactElement; help: React.ReactElement } {
   const [open, setOpen] = useState(false);
   // What the server said, kept with the text it was said of: an answer for older text is never shown.
   const [read, setRead] = useState<{ text: string; result: FormulaRead } | null>(null);
@@ -98,13 +100,13 @@ export function useFormulaBox({ definition, api, kind, roll, value, onChange, la
   const bad = isMistake(shown);
 
   const field = (
-    <span style={{ display: 'flex', gap: 6, minWidth: 0 }}>
-      <input ref={input} id={id} type="text" aria-label={label} maxLength={maxLength} value={value} placeholder={placeholder} spellCheck={false}
+    <span style={{ display: 'flex', gap: 6, minWidth: 0, ...(disabled ? { opacity: 0.4 } : {}) }}>
+      <input ref={input} id={id} type="text" disabled={disabled} aria-label={label} maxLength={maxLength} value={value} placeholder={placeholder} spellCheck={false}
         aria-invalid={bad ? true : undefined}
         style={{ ...inputStyle, flex: 1, minWidth: 0, ...(bad ? { borderColor: 'var(--danger)' } : {}) }}
         onChange={(e) => { setShape(null); onChange(e.target.value); cursor.current = e.target.selectionStart ?? e.target.value.length; }}
         onSelect={(e) => { cursor.current = (e.target as HTMLInputElement).selectionStart ?? 0; }} />
-      <button type="button" aria-label={`Help writing ${label}`} aria-expanded={open} title="Help writing it" onClick={() => setOpen(!open)}
+      <button type="button" disabled={disabled} aria-label={`Help writing ${label}`} aria-expanded={open && !disabled} title="Help writing it" onClick={() => setOpen(!open)}
         style={{
           width: 28, flexShrink: 0, padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
           border: `1px ${open ? 'solid var(--cyan)' : 'dashed var(--green)'}`, color: open ? 'var(--cyan)' : 'var(--green)',
@@ -115,7 +117,7 @@ export function useFormulaBox({ definition, api, kind, roll, value, onChange, la
     </span>
   );
 
-  const help = (
+  const help = disabled ? <></> : (
     <>
       <FormulaWords kind={kind} text={value} read={shown || null} onFix={onChange} />
       {open && (

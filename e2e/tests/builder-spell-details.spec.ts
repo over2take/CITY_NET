@@ -36,6 +36,9 @@ test('a spell\'s HIT, SAVE, AT HIGHER LEVELS and marks, set on ITEMS, saved and 
   await lance.getByRole('switch', { name: 'Thunder Lance CONCENTRATION' }).click();
   await expect(lance.getByRole('switch', { name: 'Thunder Lance CONCENTRATION' })).toHaveAttribute('aria-checked', 'true');
   await lance.getByRole('textbox', { name: 'Thunder Lance AT HIGHER LEVELS' }).fill('1d8');
+  // A HIT of its own (9d6e2b: ROLLS TO HIT, then OWN HIT opens its box).
+  await lance.getByRole('switch', { name: 'Thunder Lance ROLLS TO HIT' }).click();
+  await lance.getByRole('switch', { name: 'Thunder Lance OWN HIT' }).click();
   await lance.getByRole('textbox', { name: 'Thunder Lance HIT' }).fill('1d20 + 5');
   await lance.getByLabel('SAVE', { exact: true }).fill('DEX · DC 8 + PROF + WIS · HALF');
 
