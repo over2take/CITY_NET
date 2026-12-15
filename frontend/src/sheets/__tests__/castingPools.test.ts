@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import {
-  presetPool, newPool, withShape, withPrepares, levelsOf, withNextLevel, withoutLevel, withRefill, withRest, refillWords, POOL_LIMITS,
+  presetPool, newPool, withShape, withPrepares, levelsOf, withNextLevel, withoutLevel, withRefill, withRest, refillWords, withCasting, withPreset, POOL_LIMITS,
   type CastingPool, type PresetId,
 } from '../castingPools';
 
@@ -105,5 +105,26 @@ describe('THIS CLASS PREPARES (9d3b1)', () => {
     expect(withPrepares(withPrepares(slots, true), false)).toEqual(slots);
     expect(withShape(withPrepares(slots, true), 'points').prepares).toBe(true);
     expect(withShape(slots, 'points')).not.toHaveProperty('prepares');
+  });
+});
+
+describe('SPELL HIT and SAVE DC (9d6e2a; approved mockup class-spell-hit, answer 3A)', () => {
+  const slots = presetPool('full', '@wizard_level', ['long_rest']);
+  const both = withCasting(slots, { hit: '1d20 + @wizard_level', dc: '8 + @wizard_level' });
+
+  it('written as typed, clean on the server and worked out there; blank stores nothing', () => {
+    expect(both).toEqual({ ...slots, hit: '1d20 + @wizard_level', dc: '8 + @wizard_level' });
+    expect(checkDefinition(withPool(both)).problems).toEqual([]);
+    expect(poolsOf(withPool(both), { [PICKS_KEY]: { classes: [{ option: 'wizard', level: 3 }] } })[0]).toMatchObject({ hit: '1d20 + @wizard_level', dc: 11 });
+    expect(withCasting(both, { hit: '  ' })).toEqual({ ...slots, dc: '8 + @wizard_level' });
+    expect(withCasting(withCasting(both, { hit: '' }), { dc: '' })).toEqual(slots);
+  });
+
+  it('kept, with PREPARES, through another shape and through a preset, which writes the rest over', () => {
+    const kept = { hit: both.hit, dc: both.dc, prepares: true };
+    expect(withShape(withPrepares(both, true), 'points')).toMatchObject({ shape: 'points', ...kept });
+    expect(withPreset(withPrepares(both, true), 'pact', '@wizard_level', RESTS)).toEqual({ ...presetPool('pact', '@wizard_level', RESTS), ...kept });
+    // Nothing to keep: the preset alone.
+    expect(withPreset(slots, 'mana', '@wizard_level', RESTS)).toEqual(presetPool('mana', '@wizard_level', RESTS));
   });
 });

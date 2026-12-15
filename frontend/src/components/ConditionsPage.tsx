@@ -93,7 +93,7 @@ function ModifierRow({ m, i, definition, api, targets, numbered, put, remove }: 
   const whole = rolls && !numbered;
   const amount = useFormulaBox({
     // Its sample said its way (8a5e2): ×0.5, to 0, at most 10; an ADD signed, as a formula's is.
-    definition, api, kind: m.way && m.way !== 'add' ? m.way : 'formula', value: String(m.amount), onChange: (text) => put(withModifier(m, { amount: amountFrom(text) }, numbered)),
+    definition, api, kind: m.way && m.way !== 'add' ? m.way : 'plus', value: String(m.amount), onChange: (text) => put(withModifier(m, { amount: amountFrom(text) }, numbered)),
     label: `Modifier ${i + 1} amount`, placeholder: rolls ? '-2 * @value' : '0.5', maxLength: LIMITS.formula, inputStyle: { ...input, width: '100%' }, number: numbered,
   });
   return (

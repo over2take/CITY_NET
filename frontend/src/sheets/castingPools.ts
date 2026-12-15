@@ -13,7 +13,7 @@ export interface CastingPool { name: string; shape: PoolShape; levels?: Record<s
   hit?: string; dc?: string }
 
 /** As the server holds them (castingPools.js LIMITS). */
-export const POOL_LIMITS = { name: 30, levels: 10 };
+export const POOL_LIMITS = { name: 30, levels: 10, formula: 200 };
 
 export const SHAPES: { id: PoolShape; label: string; words: string }[] = [
   { id: 'level', label: 'BY SPELL LEVEL', words: 'So many slots at each spell level. A spell is cast from a slot of its level or higher.' },
@@ -64,13 +64,29 @@ export const withPrepares = (pool: CastingPool, on: boolean): CastingPool => {
   return next;
 };
 
+/** The pool's SPELL HIT or SAVE DC written (9d6e2a; approved mockup class-spell-hit, answer 3A): blank stores nothing. */
+export const withCasting = (pool: CastingPool, patch: { hit?: string; dc?: string }): CastingPool => {
+  const next: CastingPool = { ...pool, ...patch };
+  if (!next.hit?.trim()) delete next.hit;
+  if (!next.dc?.trim()) delete next.dc;
+  return next;
+};
+
+/** What a class's magic keeps whatever its pool's size: whether it PREPARES, its SPELL HIT and its SAVE DC. */
+const castingKept = (pool: CastingPool): Partial<CastingPool> => ({
+  ...(pool.prepares ? { prepares: true } : {}), ...(pool.hit !== undefined ? { hit: pool.hit } : {}), ...(pool.dc !== undefined ? { dc: pool.dc } : {}),
+});
+
+/** A preset picked on a pool that is there: its name, shape, size and refill written over, the rest kept (9d6e2a). */
+export const withPreset = (pool: CastingPool, id: PresetId, level: string, rests: string[]): CastingPool => ({ ...presetPool(id, level, rests), ...castingKept(pool) });
+
 /** A new pool, before a preset is picked: a full caster's. */
 export const newPool = (level: string, rests: string[]): CastingPool => presetPool('full', level, rests);
 
-/** The pool in another shape: its name and refill kept, its size started again for the shape. */
+/** The pool in another shape: its name, refill, PREPARES, SPELL HIT and SAVE DC kept, its size started again for the shape. */
 export const withShape = (pool: CastingPool, shape: PoolShape): CastingPool => {
   if (pool.shape === shape) return pool;
-  const kept: CastingPool = { name: pool.name, shape, ...(pool.refill ? { refill: pool.refill } : {}), ...(pool.prepares ? { prepares: true } : {}) };
+  const kept: CastingPool = { name: pool.name, shape, ...(pool.refill ? { refill: pool.refill } : {}), ...castingKept(pool) };
   if (shape === 'level') return { ...kept, shape, levels: { 1: '2' } };
   return { ...kept, shape, count: '2', ...(shape === 'one' ? { at: '1' } : {}) };
 };

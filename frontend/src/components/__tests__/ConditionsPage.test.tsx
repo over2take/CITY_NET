@@ -343,11 +343,13 @@ describe('a modifier\'s words, said its way (8a5e2)', () => {
       asked.push(fs[0].kind);
       return { ok: true, value: { results: [{ ok: true, value: Number(fs[0].text) || 0, reads: [] }], sampleLevel: 3 } };
     }) };
-    open({ ...H, conditions: { poisoned: { modifiers: [{ target: 'str', way: 'times', amount: 0.5 }, { target: 'str', amount: -2 }] } } } as Definition, api as unknown as Partial<Api>);
+    open({ ...H, conditions: { poisoned: { modifiers: [{ target: 'str', way: 'times', amount: 0.5 }, { target: 'str', amount: -2 }, { target: 'str', amount: 3 }] } } } as Definition, api as unknown as Partial<Api>);
     await userEvent.click(list().getByRole('button', { name: 'POISONED' }));
     const d = detail('Poisoned condition');
     expect(await within(d.getByRole('group', { name: 'Modifier 1' })).findByText(/×0\.5/)).toBeTruthy();
     expect(await within(d.getByRole('group', { name: 'Modifier 2' })).findByText(/-2/)).toBeTruthy();
+    // What an ADD adds keeps its plus, where a total has none (9d6e2a).
+    expect(await within(d.getByRole('group', { name: 'Modifier 3' })).findByText(/· \+3$/)).toBeTruthy();
     expect(asked.every((k) => k === 'formula')).toBe(true);
   });
 });
