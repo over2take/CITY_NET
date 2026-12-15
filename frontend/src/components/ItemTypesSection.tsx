@@ -582,7 +582,8 @@ const ownRow: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: '4
 type SpellField = Props & { api?: ReturnType<typeof systemsApi>; item: Item; c: ItemColumn; id: string };
 
 /**
- * A spell's HIT (9d6e2b; approved mockup docs/mockups/class-spell-hit.html, all A): ROLLS TO HIT, with its caster's class's
+ * A spell's HIT (9d6e2b; approved mockup docs/mockups/class-spell-hit.html, all A; the two switches the user's, 2026-12-15):
+ * CLASS HIT or OWN HIT, one on at a time, neither for no attack. CLASS HIT rolls its caster's class's
  * SPELL HIT and a MODIFIER, or its OWN HIT, the box it always had, held with what is in it until switched on.
  */
 function SpellHitValue({ definition, edit, api, item, c, id }: SpellField) {
@@ -591,7 +592,6 @@ function SpellHitValue({ definition, edit, api, item, c, id }: SpellField) {
   const [held, setHeld] = useState<number | undefined>(undefined);
   const name = item.label || item.id;
   const value = itemValues(definition, item)[c.id];
-  const rolls = hit.from !== 'none';
   const own = hit.from === 'own';
   const mod = hit.from === 'class' ? hit.mod : held;
   const set = (from: 'class' | 'own' | 'none') => { setHeld(mod); edit(withHit(definition, item.id, { from, mod })); };
@@ -602,10 +602,12 @@ function SpellHitValue({ definition, edit, api, item, c, id }: SpellField) {
   });
   return (
     <span role="group" aria-label={`${name} to hit`} style={spellStack}>
-      <ToggleSwitch label="ROLLS TO HIT" name={`${name} ROLLS TO HIT`} on={rolls} onChange={(on) => set(on ? 'class' : 'none')} style={{ alignSelf: 'start' }} />
-      <SpellMod name={name} label="MODIFIER" value={mod} disabled={!rolls || own} onChange={(m) => edit(withHit(definition, item.id, { from: 'class', mod: m }))} />
       <span style={ownRow}>
-        <ToggleSwitch label="OWN HIT" name={`${name} OWN HIT`} on={own} disabled={!rolls} onChange={(on) => set(on ? 'own' : 'class')} />
+        <ToggleSwitch label="CLASS HIT" name={`${name} CLASS HIT`} on={hit.from === 'class'} onChange={(on) => set(on ? 'class' : 'none')} />
+        <SpellMod name={name} label="MODIFIER" value={mod} disabled={hit.from !== 'class'} onChange={(m) => edit(withHit(definition, item.id, { from: 'class', mod: m }))} />
+      </span>
+      <span style={ownRow}>
+        <ToggleSwitch label="OWN HIT" name={`${name} OWN HIT`} on={own} onChange={(on) => set(on ? 'own' : 'none')} />
         <span style={{ flex: '1 1 160px', minWidth: 0 }}>{box.field}</span>
       </span>
       {box.help}
@@ -614,7 +616,7 @@ function SpellHitValue({ definition, edit, api, item, c, id }: SpellField) {
   );
 }
 
-/** A spell's SAVE (9d6e2b): the words it always had, and under them, once there are some, HAS A DC, its class's or its OWN. */
+/** A spell's SAVE (9d6e2b): the words it always had, and under them, once there are some, CLASS DC or OWN DC, one on at a time, neither for the words alone. */
 function SpellSaveValue({ definition, edit, api, item, c, id }: SpellField) {
   const dc = dcOf(item);
   // What the way not used had: the DC MODIFIER, the OWN DC's formula.
@@ -635,10 +637,12 @@ function SpellSaveValue({ definition, edit, api, item, c, id }: SpellField) {
       <input id={id} type="text" maxLength={LIMITS.text} value={text} placeholder="empty: it has none" style={{ ...input, width: 220, alignSelf: 'start' }}
         onChange={(e) => edit(withSave(definition, item, c.id, e.target.value))} />
       {(!!text.trim() || !!dc) && <>
-        <ToggleSwitch label="HAS A DC" name={`${name} HAS A DC`} on={!!dc} onChange={(on) => set(on ? 'class' : null)} style={{ alignSelf: 'start' }} />
-        <SpellMod name={name} label="DC MODIFIER" value={mod} disabled={!dc || own} onChange={(m) => edit(withDc(definition, item.id, { from: 'class', mod: m }))} />
         <span style={ownRow}>
-          <ToggleSwitch label="OWN DC" name={`${name} OWN DC`} on={own} disabled={!dc} onChange={(on) => set(on ? 'own' : 'class')} />
+          <ToggleSwitch label="CLASS DC" name={`${name} CLASS DC`} on={dc?.from === 'class'} onChange={(on) => set(on ? 'class' : null)} />
+          <SpellMod name={name} label="DC MODIFIER" value={mod} disabled={dc?.from !== 'class'} onChange={(m) => edit(withDc(definition, item.id, { from: 'class', mod: m }))} />
+        </span>
+        <span style={ownRow}>
+          <ToggleSwitch label="OWN DC" name={`${name} OWN DC`} on={own} onChange={(on) => set(on ? 'own' : null)} />
           <span style={{ flex: '1 1 160px', minWidth: 0 }}>{box.field}</span>
         </span>
         {box.help}

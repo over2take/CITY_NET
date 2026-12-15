@@ -1238,37 +1238,45 @@ describe('a spell\'s hit and DC from its caster\'s class (9d6e2b; approved mocku
     } }) as unknown as Definition;
   const dart = () => within(screen.getByRole('region', { name: 'Dart item' }));
   const sw = (name: string) => dart().getByRole('switch', { name: `Dart ${name}` }) as HTMLButtonElement;
+  const on = (name: string) => sw(name).getAttribute('aria-checked');
   const box = (name: string) => dart().getByRole('textbox', { name: `Dart ${name}` }) as HTMLInputElement;
   const start = (d?: object) => { const last = open(SPELLS(d), 'ITEMS') as unknown as () => Said; return () => last().items!.list![0]; };
   const hitSaid = () => dart().getByRole('status', { name: 'Dart: its hit in words' }).textContent;
 
-  it('off to start, everything held; on, its class\'s; a MODIFIER typed +8; OWN HIT opens its box', async () => {
+  it('both off to start, their boxes held; CLASS HIT with a MODIFIER typed +8; OWN HIT on turns it off and opens its box', async () => {
     const item = start();
-    expect([sw('ROLLS TO HIT').getAttribute('aria-checked'), box('MODIFIER').disabled, sw('OWN HIT').disabled, box('HIT').disabled]).toEqual(['false', true, true, true]);
+    expect([on('CLASS HIT'), on('OWN HIT'), box('MODIFIER').disabled, box('HIT').disabled]).toEqual(['false', 'false', true, true]);
     expect(hitSaid()).toBe('No HIT: CAST rolls its damage only, as a save spell does.');
-    await userEvent.click(sw('ROLLS TO HIT'));
+    await userEvent.click(sw('CLASS HIT'));
     expect(item().spell_hit).toEqual({ from: 'class' });
-    expect([box('MODIFIER').disabled, sw('OWN HIT').disabled, box('HIT').disabled]).toEqual([false, false, true]);
+    expect([on('CLASS HIT'), on('OWN HIT'), box('MODIFIER').disabled, box('HIT').disabled]).toEqual(['true', 'false', false, true]);
     await userEvent.type(box('MODIFIER'), '+8x');
     expect(item().spell_hit).toEqual({ from: 'class', mod: 8 });
     expect(hitSaid()).toBe('Its caster\'s class\'s SPELL HIT + 8: MAGE 1d20 + 5 + 8.');
     await userEvent.click(sw('OWN HIT'));
     expect(item().spell_hit).toEqual({ from: 'own' });
+    expect([on('CLASS HIT'), on('OWN HIT')]).toEqual(['false', 'true']);
     expect([box('MODIFIER').disabled, box('MODIFIER').value, box('HIT').disabled]).toEqual([true, '+8', false]);
     expect(hitSaid()).toContain('Write its HIT, or switch OWN HIT off.');
     fireEvent.change(box('HIT'), { target: { value: '1d20 + 9' } });
     expect(item()).toMatchObject({ spell_hit: { from: 'own' }, values: { hit: '1d20 + 9' } });
-    // Off again: the class's with its +8 back, the formula kept but held.
-    await userEvent.click(sw('OWN HIT'));
+    // The class's again, its +8 back, the formula kept but held.
+    await userEvent.click(sw('CLASS HIT'));
     expect(item()).toMatchObject({ spell_hit: { from: 'class', mod: 8 }, values: { hit: '1d20 + 9' } });
     expect([box('HIT').disabled, box('HIT').value]).toEqual([true, '1d20 + 9']);
-    await userEvent.click(sw('ROLLS TO HIT'));
+    await userEvent.click(sw('CLASS HIT'));
     expect(item()).toMatchObject({ spell_hit: { from: 'none' }, values: { hit: '1d20 + 9' } });
+    // OWN HIT from neither, and off to neither.
+    await userEvent.click(sw('OWN HIT'));
+    expect(item().spell_hit).toEqual({ from: 'own' });
+    await userEvent.click(sw('OWN HIT'));
+    expect(item()).toMatchObject({ spell_hit: { from: 'none' }, values: { hit: '1d20 + 9' } });
+    expect([on('CLASS HIT'), on('OWN HIT')]).toEqual(['false', 'false']);
   });
 
   it('a HIT typed before stays its OWN, on; emptied while on, it stays on', () => {
     const item = start({ values: { hit: '1d20 + 8' } });
-    expect([sw('ROLLS TO HIT').getAttribute('aria-checked'), sw('OWN HIT').getAttribute('aria-checked'), box('HIT').disabled]).toEqual(['true', 'true', false]);
+    expect([on('CLASS HIT'), on('OWN HIT'), box('HIT').disabled]).toEqual(['false', 'true', false]);
     fireEvent.change(box('HIT'), { target: { value: '' } });
     expect(item().spell_hit).toEqual({ from: 'own' });
     expect(sw('OWN HIT').getAttribute('aria-checked')).toBe('true');
@@ -1286,11 +1294,12 @@ describe('a spell\'s hit and DC from its caster\'s class (9d6e2b; approved mocku
     expect(box('MODIFIER').value).toBe('+3');
   });
 
-  it('a SAVE written brings HAS A DC, its class\'s; DC MODIFIER, OWN DC and back, and off', async () => {
+  it('a SAVE written brings CLASS DC; DC MODIFIER, OWN DC and back, and both off', async () => {
     const item = start();
-    expect(dart().queryByRole('switch', { name: 'Dart HAS A DC' })).toBeNull();
+    expect(dart().queryByRole('switch', { name: 'Dart CLASS DC' })).toBeNull();
     await userEvent.type(dart().getByLabelText('SAVE'), 'MIGHT');
     expect(item()).toMatchObject({ values: { save: 'MIGHT' }, spell_dc: { from: 'class' } });
+    expect([on('CLASS DC'), on('OWN DC')]).toEqual(['true', 'false']);
     await userEvent.type(box('DC MODIFIER'), '1');
     expect(item().spell_dc).toEqual({ from: 'class', mod: 1 });
     expect(dart().getByRole('status', { name: 'Dart: its DC in words' }).textContent).toBe('Its caster\'s class\'s SAVE DC + 1: MAGE 13 + 1.');
@@ -1298,13 +1307,17 @@ describe('a spell\'s hit and DC from its caster\'s class (9d6e2b; approved mocku
     await userEvent.click(sw('OWN DC'));
     fireEvent.change(box('own DC'), { target: { value: '8 + 7' } });
     expect(item().spell_dc).toEqual({ from: 'own', formula: '8 + 7' });
-    expect(box('DC MODIFIER').disabled).toBe(true);
-    await userEvent.click(sw('OWN DC'));
+    expect([on('CLASS DC'), on('OWN DC'), box('DC MODIFIER').disabled]).toEqual(['false', 'true', true]);
+    await userEvent.click(sw('CLASS DC'));
     expect(item().spell_dc).toEqual({ from: 'class', mod: 1 });
     expect(box('own DC').value).toBe('8 + 7');
-    await userEvent.click(sw('HAS A DC'));
+    await userEvent.click(sw('CLASS DC'));
     expect(item()).not.toHaveProperty('spell_dc');
-    expect([box('DC MODIFIER').disabled, sw('OWN DC').disabled]).toEqual([true, true]);
+    expect([box('DC MODIFIER').disabled, box('own DC').disabled]).toEqual([true, true]);
+    await userEvent.click(sw('OWN DC'));
+    expect(item().spell_dc).toEqual({ from: 'own', formula: '8 + 7' });
+    await userEvent.click(sw('OWN DC'));
+    expect(item()).not.toHaveProperty('spell_dc');
   });
 
   it('on a spell only, each with its "?"; a thing with a HIT and a SAVE has its boxes as they were', () => {
@@ -1312,7 +1325,7 @@ describe('a spell\'s hit and DC from its caster\'s class (9d6e2b; approved mocku
     for (const k of ['items.spellHit', 'items.spellDc'] as (keyof typeof HINTS)[]) expect(dart().getByRole('note', { name: HINTS[k] })).toBeTruthy();
     cleanup();
     start({ type: 'gear' });
-    expect(dart().queryByRole('switch', { name: 'Dart ROLLS TO HIT' })).toBeNull();
+    expect(dart().queryByRole('switch', { name: 'Dart CLASS HIT' })).toBeNull();
     expect(box('HIT').disabled).toBe(false);
     expect(dart().getByLabelText('SAVE')).toBeTruthy();
   });

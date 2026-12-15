@@ -48,7 +48,7 @@ test('a class\'s SPELL HIT and SAVE DC on its casting pool: written, kept throug
   await expect(pool.getByRole('textbox', { name: 'Save DC' })).toHaveValue('8 + @wits + 2');
 });
 
-// The spell's side (9d6e2b): on ITEMS, Frost Dart ROLLS TO HIT with its caster's class's plus 8, then its OWN HIT and back, what
+// The spell's side (9d6e2b): on ITEMS, Frost Dart's CLASS HIT, its caster's class's plus 8, then its OWN HIT and back, what
 // each had kept; its SAVE written brings the class's DC. Saved as the server reads them, and kept after a reload.
 test('a spell rolls to hit with its class\'s SPELL HIT, a MODIFIER, or its OWN; its SAVE the same (9d6e2b)', async ({ page, request }, info) => {
   const name = `Darting Spire ${info.retry + 1}`;
@@ -77,17 +77,18 @@ test('a spell rolls to hit with its class\'s SPELL HIT, a MODIFIER, or its OWN; 
   let dart = await openDart();
   const hit = () => dart.getByRole('textbox', { name: 'Frost Dart HIT' });
   await expect(hit()).toBeDisabled();
-  await dart.getByRole('switch', { name: 'Frost Dart ROLLS TO HIT' }).click();
+  await dart.getByRole('switch', { name: 'Frost Dart CLASS HIT' }).click();
   await dart.getByRole('textbox', { name: 'Frost Dart MODIFIER', exact: true }).pressSequentially('+8');
   await expect(dart.getByRole('status', { name: 'Frost Dart: its hit in words' })).toHaveText('Its caster\'s class\'s SPELL HIT + 8: MAGE 1d20 + 5 + 8.');
   // Its OWN HIT, and back: the +8 and the formula are each kept.
   await dart.getByRole('switch', { name: 'Frost Dart OWN HIT' }).click();
+  await expect(dart.getByRole('switch', { name: 'Frost Dart CLASS HIT' })).toHaveAttribute('aria-checked', 'false');
   await hit().fill('1d20 + 9');
-  await dart.getByRole('switch', { name: 'Frost Dart OWN HIT' }).click();
+  await dart.getByRole('switch', { name: 'Frost Dart CLASS HIT' }).click();
   await expect(hit()).toBeDisabled();
   await expect(dart.getByRole('textbox', { name: 'Frost Dart MODIFIER', exact: true })).toHaveValue('+8');
   await dart.getByLabel('SAVE', { exact: true }).fill('MIGHT');
-  await expect(dart.getByRole('switch', { name: 'Frost Dart HAS A DC' })).toHaveAttribute('aria-checked', 'true');
+  await expect(dart.getByRole('switch', { name: 'Frost Dart CLASS DC' })).toHaveAttribute('aria-checked', 'true');
   await dart.getByRole('switch', { name: 'Frost Dart OWN DC' }).click();
   await dart.getByRole('textbox', { name: 'Frost Dart own DC' }).fill('8 + @mage_level');
 

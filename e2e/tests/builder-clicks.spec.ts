@@ -223,13 +223,10 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await item.getByRole('combobox', { name: 'TYPE', exact: true }).selectOption('spells');
       await expect(item.getByRole('switch', { name: 'NEW GEAR RITUAL' })).toBeVisible();
       await expect(item.getByRole('textbox', { name: 'NEW GEAR AT HIGHER LEVELS' })).toBeVisible();
-      // ROLLS TO HIT with its OWN HIT, and a SAVE with its OWN DC (9d6e2b), every box open.
-      await item.getByRole('switch', { name: 'NEW GEAR ROLLS TO HIT' }).click();
+      // Its OWN HIT, and a SAVE with its OWN DC (9d6e2b), both boxes open.
       await item.getByRole('switch', { name: 'NEW GEAR OWN HIT' }).click();
       await expect(item.getByRole('textbox', { name: 'NEW GEAR HIT' })).toBeEnabled();
       await item.getByLabel('SAVE', { exact: true }).fill('MIGHT');
-      const hasDc = item.getByRole('switch', { name: 'NEW GEAR HAS A DC' });
-      if (await hasDc.getAttribute('aria-checked') === 'false') await hasDc.click();
       await item.getByRole('switch', { name: 'NEW GEAR OWN DC' }).click();
       await expect(item.getByRole('textbox', { name: 'NEW GEAR own DC' })).toBeEnabled();
       missed['ITEMS · a spell\'s details'] = await faults(page);
