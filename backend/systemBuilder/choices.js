@@ -1081,7 +1081,10 @@ const poolsOf = (definition, data) => {
   const stored = isPlainObject(data) ? data[POOLS_KEY] : undefined;
   return [...unlockedOf(picksOf(definition, data)), ...workingFeatures(definition, data)]
     .filter(({ feature }) => isPlainObject(feature.pool) && SHAPES.includes(feature.pool.shape) && typeof feature.pool.name === 'string' && feature.pool.name.trim())
-    .map(({ feature }) => poolWorked(feature, stored, (text) => valueOn(definition, data, text)));
+    // Whose it is (9d6e1b2): the class (an option of a list) that gave it, so a spell rolls with its own class's SPELL HIT;
+    // an item's has none.
+    .map(({ feature, option }) => ({ ...poolWorked(feature, stored, (text) => valueOn(definition, data, text)),
+      ...(option ? { class: option.id, class_name: typeof option.label === 'string' && option.label.trim() ? option.label.trim() : option.id } : {}) }));
 };
 
 /** The kits going ONLY IF (7c4b), whose requirement is the sheet's to work out as an option's is. */

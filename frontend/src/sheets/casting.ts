@@ -18,6 +18,8 @@ export interface PoolWorked {
   levels?: PoolLevel[]; max?: number; spent?: number; at?: number;
   /** Its SPELL HIT as typed and SAVE DC worked out (9d6e1a), where the class says them; a DC it can't work out, null. */
   hit?: string; dc?: number | null;
+  /** Whose it is (9d6e1b2): the class that gave it, by id and name; none for an item's. */
+  class?: string; class_name?: string;
 }
 /** What CAST asks the server (the castFromPool socket): the spell, and the pool and level paying (none for a cantrip). */
 export interface CastAction { item: string; feature?: string; level?: number }
