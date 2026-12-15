@@ -1,3 +1,4 @@
+import { alleyDefaults, planAlleyDetails } from '../alleyDetails';
 import { describe, expect, it } from 'vitest';
 import { addAlleys, planAlley } from '../alleys';
 import { envelope } from '../frontage';
@@ -125,5 +126,46 @@ describe('through lots and service alleys', () => {
     }
     expect(run('BSP').alleys).toBeUndefined();
     expect(run('METROPOLIS', true).alleys).toBeUndefined();
+  });
+});
+
+describe('alley details', () => {
+  const lanes = [{ x: 0, z: 0, w: 64, d: 6, lots: [{ x: 0, z: 13, w: 22, d: 20, plotId: 'home' }] }];
+  const sites = { lanes, existing: [], buildings: [], reserved: [], streets: [], water: [] };
+  const off = { markings: false, bins: false, vehicles: false, utility: false, loading: false, density: 100 };
+
+  it.each(['bins', 'utility', 'loading', 'vehicles'] as const)('places only %s in clear rear parcels', kind => {
+    const settings = { ...off, [kind]: true };
+    const result = planAlleyDetails(sites, settings);
+    expect(result.counts[kind]).toBe(1);
+    expect(result.parts.filter(p => !p.parent_name)).toHaveLength(1);
+    expect(result.lanes).toEqual(lanes);
+    const existing = [{ x: 0, z: 5, width: 22, depth: 4 }];
+    expect(planAlleyDetails({ ...sites, existing }, settings).parts).toEqual([]);
+    expect(planAlleyDetails({ ...sites, streets: [{ x1: -12, z1: 4, x2: 12, z2: 4, width: 4 }] }, settings).parts).toEqual([]);
+    expect(planAlleyDetails({ ...sites, reserved: [{ x: 0, z: 5, w: 22, d: 4 }] }, settings).parts).toEqual([]);
+  });
+
+  it.each([true, false])('preserves streets, lots and parking with parking %s', alleyParking => {
+    const run = (density: number, alleysEnabled = true) => generateCity(
+      { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
+      { layout: 'METROPOLIS', sectionType: 'MIXED', alleyParking, alleysEnabled,
+        alleyDetails: { ...alleyDefaults, density, vehicles: true } },
+      { locations: [], roads: [] }, seededRng(42));
+    const blank = run(0);
+    const full = run(100);
+    expect(run(100, false).alleyCounts).toBeUndefined();
+    expect(blank.alleyCounts).toEqual({ markings: 0, utility: 0, loading: 0, bins: 0, vehicles: 0 });
+    expect(full.alleyCounts?.markings).toBe(full.alleys!.length);
+    expect(full.roads).toEqual(blank.roads);
+    expect(full.parkingAreas).toEqual(blank.parkingAreas);
+    expect(full.buildings.slice(0, blank.buildings.length)).toEqual(blank.buildings);
+    const props = full.buildings.slice(blank.buildings.length);
+    expect(props.length).toBeGreaterThan(0);
+    expect(run(100).buildings.slice(blank.buildings.length)).toEqual(props);
+    for (const lane of full.alleys!) expect(clear(lane, props)).toBe(true);
+    const boxes = blank.buildings.map(envelope);
+    for (const p of props) expect(boxes.some(b => 2 * Math.abs(b.x - p.x) < b.width + p.width &&
+      2 * Math.abs(b.z - p.z) < b.depth + p.depth)).toBe(false);
   });
 });

@@ -1,3 +1,4 @@
+import { planAlleyDetails } from './alleyDetails';
 import { buildingModels, libraryModels } from './buildingSelection';
 import { campusLabels, placeCampusLayouts, type CampusKind, type CampusLayout } from './campusLayouts';
 import { courtChoices, courtModels } from './openCourts';
@@ -429,12 +430,19 @@ export function generateCity(
       }
     }
   }
+  const service = alleys.length && options.alleyDetails ? planAlleyDetails({
+    lanes: alleys, buildings: placed, existing: context.locations,
+    reserved: [...plazas, ...reservedCourts], streets: [...streets, ...decks],
+    water: [...water, ...pondPolys], boundary,
+  }, options.alleyDetails) : undefined;
+  if (service) for (const part of service.parts) placed.push(part);
   return {
     blocks,
+    ...(service ? { alleyCounts: service.counts } : {}),
     ...(campusLayouts.length ? { campusLayouts } : {}),
     ...(openCourts.length ? { openCourts } : {}),
     ...(parkingAreas ? { parkingAreas } : {}),
-    ...(alleys.length ? { alleys } : {}),
+    ...(alleys.length ? { alleys: service?.lanes ?? alleys } : {}),
     ...(plazas.length ? { plazas } : {}),
     roads: roadsWithRoundabouts,
     buildings: placed,

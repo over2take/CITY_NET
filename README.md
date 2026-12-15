@@ -843,6 +843,7 @@ CITY_NET/
 │   │   │   ├── metropolis.ts   # Seeded streets, intact sites, lot ranges and boulevard-facing edges
 │   │   │   ├── frontage.ts     # Turns complete assemblies toward a diagonal street with perpendicular setbacks and shared polygon edge checks
 │   │   │   ├── streetRows.ts   # Density-based urban frontages and rear housing along service lanes
+│   │   │   ├── alleyDetails.ts # Seeded service markings and grouped props on clear rear parcels
 │   │   │   ├── alleys.ts       # Split deep through lots into two staggered street-facing rows with clear service lanes
 │   │   │   ├── parking.ts      # Optional parallel and perpendicular parking beside service alleys
 │   │   │   ├── surfaceParking.ts # Street-access parking rows, driveway clearance and per-block density
