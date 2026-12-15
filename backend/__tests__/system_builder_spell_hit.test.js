@@ -14,7 +14,7 @@ const { hitFromOf, ownHitOf, isHit, isSpell } = require_('../systemBuilder/spell
 const { readItemsFile } = require_('../systemBuilder/itemsImport');
 const citysys = require_('../systemBuilder/citysys');
 const { rollGear } = require_('../systemBuilder/gearRolls');
-const { PICKS_KEY } = require_('../systemBuilder/choices');
+const { PICKS_KEY, workedOf, itemsRenderedOf } = require_('../systemBuilder/choices');
 
 const SPELLS = { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [
   { id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'save', label: 'SAVE', kind: 'text' },
@@ -232,5 +232,50 @@ describe('rolled with the caster\'s class (9d6e1b2; answers: one class\'s list u
     expect(roll(caster('fighter'), 1, 'damage').history).toMatch(/\nSAVE: MIGHT$/);
     // The waiting hit keeps it, DC and all.
     expect(roll(caster('mage'), 1, 'damage').save).toBe('MIGHT · DC 14');
+  });
+
+  describe('told to the sheet (9d6e3a)', () => {
+    const said = (data, def = DEF) => Object.fromEntries(workedOf(def, data).items.map((i) => [i.id, { hit: i.hit, dc: i.dc }]));
+
+    it('each carried spell: its class\'s HIT as it will roll, whose, its modifier; its DC; its own, or none, nothing', () => {
+      expect(said(caster('mage'))).toEqual({
+        dart: { hit: { text: '1d20 + @wits + 2 + 8', of: 'MAGE', mod: 8, over: [] }, dc: undefined },
+        fan: { hit: undefined, dc: 14 },
+        gale: { hit: { text: '1d20 + @wits + 2', of: 'MAGE', mod: 0, over: [] }, dc: undefined },
+        bolt: { hit: undefined, dc: undefined },
+      });
+    });
+
+    it('the higher of two, saying whose it was over; a Mage-only spell the Mage\'s; with none, NO CASTING CLASS and no DC', () => {
+      const both = said(caster('mage', 'bard'));
+      expect(both.dart.hit).toEqual({ text: '1d20 + @cha + 2 + 8', of: 'BARD', mod: 8, over: ['MAGE'] });
+      expect(both.fan.dc).toBe(14);
+      const none = said(caster('fighter'));
+      expect(none.dart.hit).toEqual({ text: '1d20 + 8', of: null, mod: 8, over: [] });
+      expect(none.fan).toEqual({ hit: undefined, dc: undefined });
+    });
+
+    it('what it says is what rolls', () => {
+      for (const data of [caster('mage'), caster('mage', 'bard'), caster('fighter')]) {
+        expect(said(data).dart.hit.text).toBe(roll(data, 0, 'hit').text);
+      }
+    });
+
+    it('a HIT kept while its OWN HIT is off isn\'t told as its value; its own is', () => {
+      const values = (def, id) => itemsRenderedOf(def).list.find((i) => i.id === id).values;
+      expect(values(DEF, 'gale')).not.toHaveProperty('hit');
+      expect(values(DEF, 'gale')).toMatchObject({ damage: '1d6' });
+      expect(values(DEF, 'bolt').hit).toBe('1d20 + 5');
+      expect(values(SPELLBOOK([{ ...BOLT, spell_hit: { from: 'none' } }]), 'bolt')).not.toHaveProperty('hit');
+    });
+
+    it('a HIT typed on the line itself is the line\'s, over the class\'s and over none', () => {
+      const typed = { ...caster('mage'), inventory: JSON.stringify([{ ...line('Frost Dart'), values: { hit: '1d20 + 1' } }]) };
+      expect(roll(typed, 0, 'hit')).toMatchObject({ ok: true, label: 'HIT', text: '1d20 + 1' });
+      expect(roll(typed, 0, 'hit', SPELLBOOK([{ ...DART2, spell_hit: { from: 'none' } }]))).toMatchObject({ ok: true, text: '1d20 + 1' });
+      // Blank, or words that aren't dice, are nothing of its own.
+      const blank = { ...typed, inventory: JSON.stringify([{ ...line('Frost Dart'), values: { hit: ' ' } }]) };
+      expect(roll(blank, 0, 'hit')).toMatchObject({ label: 'HIT (MAGE)' });
+    });
   });
 });

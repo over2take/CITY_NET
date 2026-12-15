@@ -127,6 +127,7 @@ const { currenciesOf } = require('./currencies');
 const { checkItems, itemsOf, slotsOf, installsOf, workingFeatures, itemsOwned, itemsShown } = require('./items');
 const { stepFieldsOf, rankedStatsOf } = require('./ranks');
 const { ownTypes, typeNamed, itemValues, typesShown, classesOf, typesOf, CASTS } = require('./itemTypes');
+const { isHit, isSpell, hitFromOf } = require('./spellHit');
 const { checkLearns } = require('./learns');
 const { damageTypesOf } = require('./damageTypes');
 const { checkEncumbrance, encumbranceOf, carriedOf, capacityText, CARRIED, CAPACITY } = require('./encumbrance');
@@ -1093,6 +1094,14 @@ const kitsNeedingOf = (definition) => list(isPlainObject(definition.creation) ? 
 /** Whether a system has anything for workedOf to say: a list to pick from, or a kit with a requirement. */
 const worksOutPicks = (definition) => choicesOf(definition).length > 0 || kitsNeedingOf(definition).length > 0 || itemsOf(definition).length > 0;
 
+/** Each carried spell with what it will roll on this character (9d6e3a, gearRolls.js; loaded here, as it loads this). */
+const withSpellsSaid = (definition, data, pools, shown) => {
+  if (!shown.items.some((i) => i.spell)) return shown;
+  const says = require('./gearRolls').spellSaysOf(definition, data, pools);
+  const byId = new Map(itemsOf(definition).map((i) => [i.id, i]));
+  return { ...shown, items: shown.items.map((i) => (i.spell ? { ...i, ...says(byId.get(i.id)) } : i)) };
+};
+
 /**
  * What the sheet shows of a character's picks, worked out on every save: every pick kept with its
  * level, the feature it was picked under and whether it waits (7a5a), each feature's picks open, the
@@ -1134,7 +1143,7 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     })(),
     unmet: choicesOf(definition).flatMap((c) => optionsOf(c).filter((o) => !taken.has(o.id) && !meets(definition, data, o)).map((o) => o.id)),
     // 7e3: each carried item's state and each slot's count, for the sheet's gear.
-    ...(itemsOf(definition).length ? itemsShown(definition, data, (text) => valueOn(definition, data, text), pools) : {}),
+    ...(itemsOf(definition).length ? withSpellsSaid(definition, data, pools, itemsShown(definition, data, (text) => valueOn(definition, data, text), pools)) : {}),
   };
 };
 
@@ -1247,6 +1256,12 @@ const itemsRenderedOf = (definition) => {
   const boxNames = { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}` };
   const featuresShown = featuresShownBy(definition);
   const names = namesOf(definition);
+  // A HIT kept but not used, its OWN HIT off (9d6e3a), isn't shown as if it were: the class's is worked out on each character.
+  const valuesShown = (i) => {
+    const values = itemValues(definition, i, boxNames);
+    const hit = isSpell(definition, i) && hitFromOf(definition, i) !== 'own' ? typesOf(definition).find((t) => t.id === typeNamed(definition, i.type).id).columns.find(isHit) : null;
+    return hit ? Object.fromEntries(Object.entries(values).filter(([id]) => id !== hit.id)) : values;
+  };
   return {
     slots: slots.map((s) => ({ id: s.id, label: s.label || s.id, count: Number.isInteger(s.count) ? s.count : 0 })),
     // Each install (7e4c): its name, what it costs against by name, and which way; never the limit's formula.
@@ -1258,7 +1273,7 @@ const itemsRenderedOf = (definition) => {
       ...(typeof i.cost === 'number' && Number.isFinite(i.cost) && installs.some((s) => s.id === i.needs) ? { cost: i.cost } : {}),
       features: featuresShown(i.features),
       // Its type and its columns' values (8a1).
-      type: typeNamed(definition, i.type).id, values: itemValues(definition, i, boxNames),
+      type: typeNamed(definition, i.type).id, values: valuesShown(i),
     })),
     // The item types and their columns (8a1).
     // The types only where the system makes its own (8a3a): a sheet then draws a table per type; else the one list, as before.
