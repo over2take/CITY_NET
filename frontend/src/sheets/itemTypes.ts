@@ -132,8 +132,16 @@ export const typeOf = (def: Definition, id: unknown): ItemType => { const types 
 /** The items, as stored (each a record). */
 const storedItems = (def: Definition): Obj[] => list(itemsPart(def).list).filter(isObject);
 
-/** The definition with these types and items; an empty list stores nothing. */
-const withPart = (def: Definition, types: ItemType[], items: Obj[] = storedItems(def)): Definition => {
+/** What only a spell says (9d6e2b): where its hit and its DC come from. */
+const withoutSpellSays = (item: Obj): Obj => { const next = { ...item }; delete next.spell_hit; delete next.spell_dc; return next; };
+
+/**
+ * The definition with these types and items; an empty list stores nothing. An item that is no longer a spell (another type,
+ * or its type no longer cast from the pools) says nothing of a hit or a DC, as the server refuses it there (9d6e2b).
+ */
+const withPart = (def: Definition, types: ItemType[], stored: Obj[] = storedItems(def)): Definition => {
+  const typed = { ...def, items: { types } } as Definition;
+  const items = stored.map((i) => ((i.spell_hit !== undefined || i.spell_dc !== undefined) && typeOf(typed, i.type).cast !== 'pools' ? withoutSpellSays(i) : i));
   const rest: Obj = { ...itemsPart(def) };
   delete rest.types; delete rest.list;
   const part = { ...rest, ...(types.length ? { types } : {}), ...(items.length ? { list: items } : {}) };
@@ -285,6 +293,15 @@ export const withItemValue = (def: Definition, itemId: string, columnId: string,
     const values = { ...valuesOf(i) };
     if (value === undefined || value === false || (typeof value === 'string' && !value.trim()) || (Array.isArray(value) && !value.length)) delete values[columnId]; else values[columnId] = value;
     return itemWith(i, i.type as string | undefined, values);
+  }));
+
+/** What a spell says of its hit or its DC (9d6e2b; sheets/spellCasting.ts): undefined takes it away. */
+export const withSpellSays = (def: Definition, itemId: string, patch: { spell_hit?: object; spell_dc?: object | undefined }): Definition =>
+  withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => {
+    if (i.id !== itemId) return i;
+    const next: Obj = { ...i, ...patch };
+    for (const k of ['spell_hit', 'spell_dc']) if (next[k] === undefined) delete next[k];
+    return next;
   }));
 
 // ─── ITEMS NEEDED (9d6d2a; approved mockup material-components, 2026-12-12) ──
