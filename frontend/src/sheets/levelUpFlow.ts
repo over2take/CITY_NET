@@ -2,14 +2,15 @@
 // going up, and what the new level unlocks. The window only draws it. Nothing changes until FINISH: the server keeps
 // only the player's place (backend levelUp.js LEVELING_KEY). From 7d3b, a class they don't hold yet can be taken up,
 // and the picks a new level opens are made in the window, FINISH waiting for them. 7d6b: an INCREASE the new level
-// unlocks is spent in ABILITY INCREASE, FINISH waiting for every point, or (7d6c) a pick from the list it offers instead.
+// unlocks has its points spent, FINISH waiting for every one, or (7d6c) a pick from the list it offers instead: chosen
+// between on its card in WHAT IT UNLOCKS (approved mockup level-up-choice, 2026-12-15, all A), not on a step of its own.
 
 import { listShown, pickedOf, workedOn, type ChoiceListShown, type FeatureShown, type IncreaseShown, type OptionShown } from './choicesShown';
 import { characterLevel, levelUpOffer, HEALTH_SHOWN_KEY, type BeatShown, type HealthGainBy, type LevelTarget, type LevelUpIncreases, type LevelUpOffer, type LevelUpPick } from './xpMeter';
 import type { SheetTemplate } from './types';
 
-export type LevelUpStep = 'which' | 'health' | 'unlocks' | 'spells' | 'increase';
-export const LEVEL_UP_STEP_NAMES: Record<LevelUpStep, string> = { which: 'WHICH CLASS', health: 'HEALTH', unlocks: 'WHAT IT UNLOCKS', spells: 'SPELLS', increase: 'ABILITY INCREASE' };
+export type LevelUpStep = 'which' | 'health' | 'unlocks' | 'spells';
+export const LEVEL_UP_STEP_NAMES: Record<LevelUpStep, string> = { which: 'WHICH CLASS', health: 'HEALTH', unlocks: 'WHAT IT UNLOCKS', spells: 'SPELLS' };
 
 /**
  * The classes they could take up (7d3b): those of a levelled list they pick from themselves, not held, while it has
@@ -25,12 +26,11 @@ export const newClasses = (template: SheetTemplate | null | undefined, data: Rec
 };
 
 /**
- * The folders: WHICH CLASS only when there's a choice of what goes up, HEALTH only where it's per level (7d5a), and
- * ABILITY INCREASE only when the new level unlocks one (7d6b); SPELLS (9d4b2b) only when a feature that teaches spells has
- * something to decide at it.
+ * The folders: WHICH CLASS only when there's a choice of what goes up, HEALTH only where it's per level (7d5a), and SPELLS
+ * (9d4b2b) only when a feature that teaches spells has something to decide at it. An ability increase is spent in WHAT IT UNLOCKS.
  */
-export const levelUpSteps = (offer: LevelUpOffer, more = 0, health = false, increases = false, spells = false): LevelUpStep[] =>
-  [...(offer.targets.length + more > 1 ? ['which' as const] : []), ...(health ? ['health' as const] : []), 'unlocks', ...(spells ? ['spells' as const] : []), ...(increases ? ['increase' as const] : [])];
+export const levelUpSteps = (offer: LevelUpOffer, more = 0, health = false, spells = false): LevelUpStep[] =>
+  [...(offer.targets.length + more > 1 ? ['which' as const] : []), ...(health ? ['health' as const] : []), 'unlocks', ...(spells ? ['spells' as const] : [])];
 
 /**
  * What a level gains (7d5a; ROLL and THE PLAYER CHOOSES, 7d5b): the die, its average, what each level adds, how it's
@@ -242,6 +242,50 @@ export const withoutSpread = (spreads: LevelUpIncreases, feature: string): Level
  */
 export const increasesSpent = (unlocked: Unlocked[], spreads: LevelUpIncreases, picks: LevelUpPick[] = []): boolean =>
   unlocked.every((u) => pointsLeft(u, spreads[u.id]) === 0 || insteadTaken(picks, u));
+
+/** How an increase is taken: its points, or the pick offered in their place. */
+export type IncreaseWay = 'points' | 'instead';
+
+/**
+ * The ways an increase can be taken: its points where there is a stat to raise, the pick where its list has any left. With
+ * one way there is nothing to choose between, and its options are simply there.
+ */
+export const increaseWays = (u: Unlocked, other: PickAsked | null): IncreaseWay[] =>
+  [...(u.increase?.stats.length ? ['points' as const] : []), ...(other?.options.length ? ['instead' as const] : [])];
+
+/** Which way one is being taken: the only one, else as just chosen, else as what is kept says. Null: not chosen yet. */
+export const increaseWay = (u: Unlocked, ways: IncreaseWay[], chosen: IncreaseWay | undefined, picks: LevelUpPick[], spreads: LevelUpIncreases): IncreaseWay | null =>
+  (ways.length === 1 ? ways[0] : chosen ?? (insteadTaken(picks, u) ? 'instead' : spreads[u.id] ? 'points' : null));
+
+/** What the way not showing had, by feature, so swapping back brings it back. Only the way showing is ever sent. */
+export type SetAside = Record<string, { spread?: Record<string, number>; pick?: LevelUpPick }>;
+
+/** Swapped to a way: what the other had set aside, and what this one had put back. */
+export const withWay = (u: Unlocked, way: IncreaseWay, picks: LevelUpPick[], spreads: LevelUpIncreases, aside: SetAside): { picks: LevelUpPick[]; spreads: LevelUpIncreases; aside: SetAside } => {
+  const isMine = (p: LevelUpPick) => p.from === u.id && p.list === u.increase?.instead;
+  const had = { ...aside[u.id] };
+  if (way === 'instead') {
+    if (spreads[u.id]) had.spread = spreads[u.id];
+    return { picks: had.pick && !picks.some(isMine) ? [...picks, had.pick] : picks, spreads: withoutSpread(spreads, u.id), aside: { ...aside, [u.id]: had } };
+  }
+  const taken = picks.find(isMine);
+  if (taken) had.pick = taken;
+  return { picks: picks.filter((p) => !isMine(p)), spreads: had.spread && !spreads[u.id] ? { ...spreads, [u.id]: had.spread } : spreads, aside: { ...aside, [u.id]: had } };
+};
+
+/** What an increase still waits for, or what FINISH takes for it, in words: `Pick a Feat first`, `+1 MIGHT, +1 WITS`. */
+export const increaseWaits = (u: Unlocked, way: IncreaseWay | null, other: PickAsked | null, spreads: LevelUpIncreases, picks: LevelUpPick[]): string | null => {
+  if (way === 'instead') return insteadTaken(picks, u) ? null : `Pick a ${other?.list.one ?? 'pick'} first`;
+  if (pointsLeft(u, spreads[u.id]) === 0) return null;
+  return way === 'points' ? 'Spend the points first' : `Pick points or a ${other?.list.one ?? 'pick'} first`;
+};
+export const increaseTakes = (u: Unlocked, way: IncreaseWay | null, other: PickAsked | null, spreads: LevelUpIncreases, picks: LevelUpPick[]): string => {
+  if (way === 'instead') {
+    const taken = picks.find((p) => p.from === u.id && p.list === u.increase?.instead)?.option;
+    return (other?.options.find((o) => o.option.id === taken)?.option.label ?? '').toUpperCase();
+  }
+  return (u.increase?.stats ?? []).filter((s) => spreads[u.id]?.[s.id]).map((s) => `+${spreads[u.id][s.id]} ${s.label.toUpperCase()}`).join(', ');
+};
 
 /** The window's title: whose, and what it goes to. */
 export const levelUpTitle = (name: string, target: LevelTarget | null): string =>
