@@ -2,9 +2,9 @@ import { test, expect } from '@playwright/test';
 import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
 
 // Ability increases at the table (7d6b; approved mockup docs/mockups/level-up.html, 2026-11-07): a level that
-// unlocks an INCREASE has its own folder in LEVEL_UP.EXE, ABILITY INCREASE, where the points are spread with − and
-// +, within what it allows; FINISH waits for every point. The stat shows it on its badge, never written into what
-// was typed, and the GM's LEVEL_DOWN takes it off again. OR A FEAT INSTEAD (7d6c): a pick from the list it offers, in
+// unlocks an INCREASE has it on its card in LEVEL_UP.EXE (approved mockup level-up-choice, 2026-12-15), the points spread
+// with − and +, within what it allows; FINISH waits for every point. The stat shows it on its badge, never written into what
+// was typed, and the GM's LEVEL_DOWN takes it off again. 2 POINTS TO SPEND or A FEAT (7d6c): a pick from the list it offers, in
 // place of the points, kept under the feature on the sheet.
 
 test('points spread going up, named on the stat\'s badge, and taken off by LEVEL_DOWN (7d6b)', async ({ page, browser, request }, info) => {
@@ -37,8 +37,6 @@ test('points spread going up, named on the stat\'s badge, and taken off by LEVEL
   await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { _xp: 100 } });
 
   await mine.getByRole('button', { name: 'LEVEL UP READY' }).click();
-  await expect(mine.getByText('2 points to spend, in ABILITY INCREASE.')).toBeVisible();
-  await mine.getByRole('button', { name: 'NEXT', exact: true }).click();
   const spend = mine.getByRole('group', { name: 'Spend Ability Score Improvement' });
   await expect(spend.getByText('2 POINTS LEFT · AT MOST 2 ON ONE · STOPS AT 20')).toBeVisible();
   await expect(mine.getByRole('button', { name: 'FINISH', exact: true })).toBeDisabled();
@@ -103,12 +101,18 @@ test('a Feat taken instead of the points: kept under the feature, its bonus on t
   await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { _xp: 100 } });
 
   await mine.getByRole('button', { name: 'LEVEL UP READY' }).click();
-  await expect(mine.getByText('2 points to spend, or a Feat, in ABILITY INCREASE.')).toBeVisible();
-  await mine.getByRole('button', { name: 'NEXT', exact: true }).click();
   const spend = mine.getByRole('group', { name: 'Spend Ability Score Improvement' });
-  await spend.getByRole('button', { name: 'OR A FEAT INSTEAD' }).click();
-  await expect(spend.getByText('A FEAT INSTEAD OF THE POINTS')).toBeVisible();
-  await spend.getByRole('group', { name: 'Pick a Feat instead' }).getByRole('button', { name: 'TOUGH' }).click();
+  // Points spread first, then the Feat, and back and forth: each side is as it was left.
+  await spend.getByRole('button', { name: '2 POINTS TO SPEND' }).click();
+  await spend.getByRole('button', { name: 'More Wits' }).click();
+  await spend.getByRole('button', { name: 'A FEAT', exact: true }).click();
+  const tough = spend.getByRole('group', { name: 'Pick a Feat' }).getByRole('button', { name: 'TOUGH' });
+  await tough.click();
+  await spend.getByRole('button', { name: '2 POINTS TO SPEND' }).click();
+  await expect(spend.getByLabel('Wits with the points')).toHaveText('13');
+  await spend.getByRole('button', { name: 'A FEAT', exact: true }).click();
+  await expect(tough).toHaveAttribute('aria-pressed', 'true');
+  await expect(mine.getByRole('status', { name: 'What FINISH takes' })).toHaveText('FINISH takes TOUGH.');
   await expect(mine.getByRole('button', { name: 'FINISH', exact: true })).toBeEnabled();
   await mine.getByRole('button', { name: 'FINISH', exact: true }).click();
   await expect.poll(async () => (await sheetOf())._choices?.feats, { timeout: 15_000 }).toEqual([{ option: 'tough', from: 'asi' }]);

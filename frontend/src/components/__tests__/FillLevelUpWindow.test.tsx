@@ -73,9 +73,10 @@ describe('FILL IT IN FOR THEM, a level up (7d7a)', () => {
     expect(button('NEXT').disabled).toBe(false);
     await userEvent.click(button('NEXT'));
     await userEvent.click(button('NEXT'));
-    await userEvent.click(button('NEXT'));
     expect(button('FINISH').disabled).toBe(false);
     expect(button('FINISH').title).toBe('');
+    // The GM's own line says what it leaves; the player's, what FINISH waits for, isn't theirs.
+    expect(screen.queryByRole('status', { name: 'What FINISH takes' })).toBeNull();
     expect(screen.getByText('FOR THE PLAYER, LIMITS OFF: FINISH goes as it is, health at its average, picks left to make on the sheet, points left unspent.')).toBeTruthy();
     await userEvent.click(button('FINISH'));
     expect(socket.said('levelAction').at(-1)).toEqual({ kind: 'up', list: 'classes', option: 'soldier', username: 'wren' });
