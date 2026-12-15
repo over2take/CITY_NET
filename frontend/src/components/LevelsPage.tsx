@@ -69,7 +69,7 @@ export function LevelsPage({ definition, edit, onGoTo, api }: Props) {
     placeholder: '10 + @con * @level', onChange: (text) => edit(withHealthFormula(definition, text)),
   });
   const adds = useFormulaBox({
-    definition, api, kind: 'formula', value: health.adds, label: 'Each level adds', inputStyle: formulaInput,
+    definition, api, kind: 'plus', value: health.adds, label: 'Each level adds', inputStyle: formulaInput,
     placeholder: '@con_mod', onChange: (text) => edit(withHealthAdds(definition, text)),
   });
   const dice = classDice(definition);

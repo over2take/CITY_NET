@@ -347,6 +347,8 @@ export const HINTS = {
   'choices.poolShape': 'BY SPELL LEVEL: so many slots at each level, each its own formula. ONE LEVEL: a count of slots, all cast at one level. POINTS: a number to spend, each spell costing its COST.',
   'choices.poolCount': 'How many slots or points, as a number or a formula: it grows as the character does when it reads their level.',
   'choices.poolPrepares': 'On, this class prepares its spells: they wait in the book until PREPARED, in the slot their type says (a Wizard, a Cleric). Off, its spells are always ready once known (a Warlock, a Sorcerer).',
+  'choices.poolHit': 'What a spell of this class rolls to hit, said once here: a Mage\'s with Wits, a Bard\'s with Charm. Dice and what is added, like 1d20 + @int_mod + @prof. A spell set to roll with its caster\'s class uses it; one on two of a caster\'s classes\' lists uses the higher. Blank, this class gives none.',
+  'choices.poolDc': 'What a save against a spell of this class has to reach, like 8 + @int_mod + @prof. A spell whose DC is its caster\'s class\'s says it worked out, on its SAVE. Blank, this class gives none.',
   'choices.poolAt': 'The spell level every slot of this pool is cast at, as a number or a formula.',
   'choices.poolRefill': 'Which rests fill it again, and how much: ALL, HALF the most (at least 1) or BY an amount, which may roll dice. With none ticked, only the GM\'s REFILL puts it back.',
   'choices.learns': 'LEARNS SPELLS: how a class\'s spells are known. On a class\'s feature it teaches from the class\'s own list; on a feat, from the lists you tick. Each time it unlocks, as many more as it says, so an improvement on each class can give 2 more at every level.',

@@ -327,8 +327,8 @@ describe('help', () => {
     const keys = ['choices.lists', 'choices.names', 'choices.picked', 'choices.picks', 'choices.again', 'choices.levelled', 'choices.table', 'choices.options', 'choices.optionName', 'choices.description', 'choices.requires', 'choices.die', 'choices.features'] as (keyof typeof HINTS)[];
     // The two for what an option gives are that panel's: their test is below (7c4e).
     // RESISTANCES (8b3b) the feature's, in FeaturesEditor.test. A class's row for an improvement (8L2a), in ImprovementsSection.test.
-    // A CASTING POOL's seven (9d2a), in CastingPoolEditor.test.
-    expect(Object.keys(HINTS).filter((k) => k.startsWith('choices.'))).toHaveLength(50);
+    // A CASTING POOL's nine (9d2a; SPELL HIT and SAVE DC, 9d6e2a), in CastingPoolEditor.test.
+    expect(Object.keys(HINTS).filter((k) => k.startsWith('choices.'))).toHaveLength(52);
     for (const k of keys) expect(screen.getByRole('note', { name: HINTS[k] }), k).toBeTruthy();
   });
 

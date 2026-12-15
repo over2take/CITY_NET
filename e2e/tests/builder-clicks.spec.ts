@@ -143,6 +143,9 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await pool.getByRole('button', { name: 'BY AN AMOUNT' }).click();
       await expect(pool.getByRole('textbox', { name: 'How much comes back' })).toBeVisible();
       await expect(pool.getByRole('textbox', { name: 'Slots at spell level 9' })).toBeVisible();
+      // SPELL HIT and SAVE DC (9d6e2a), swept with it.
+      await expect(pool.getByRole('textbox', { name: 'Spell hit' })).toBeVisible();
+      await expect(pool.getByRole('textbox', { name: 'Save DC' })).toBeVisible();
       missed['CHOICES · casting pool by spell level'] = await faults(page);
       await pool.getByRole('button', { name: 'ONE LEVEL' }).click();
       await expect(pool.getByRole('textbox', { name: 'The level every slot is cast at' })).toBeVisible();
