@@ -125,7 +125,7 @@ const { healthLayout } = require('./core');
 const { partOn } = require('./parts');
 const { currenciesOf } = require('./currencies');
 const { checkItems, itemsOf, slotsOf, installsOf, workingFeatures, itemsOwned, itemsShown } = require('./items');
-const { stepFieldsOf, rankedStatsOf } = require('./ranks');
+const { stepFieldsOf, stepFieldOf, rankedStatsOf } = require('./ranks');
 const { ownTypes, typeNamed, itemValues, typesShown, classesOf, typesOf, CASTS } = require('./itemTypes');
 const { isHit, isSpell, hitFromOf } = require('./spellHit');
 const { checkLearns } = require('./learns');
@@ -880,9 +880,10 @@ const lineShown = (l) => ({ feature: l.feature, amount: l.amount, ...(l.got !== 
  * modified; `bonus` each formula's bonuses, { adds, least }, counted once it is worked out (7e1), and `add`
  * their ADDs summed; `from` every modifier by what it changes, [{ feature, amount }], for the sheet to name, with what
  * it really gave (`got`) where the cap cut it, and `least`; `applied`, filled in as derived.js works the formulas
- * out, the same for each formula. Empty for a sheet with no picks.
+ * out, the same for each formula. Empty for a sheet with no picks. `lasting` (2026-12-15) leaves out what can come off: the
+ * items working and the token's conditions.
  */
-const overlayOf = (definition, data) => {
+const overlayOf = (definition, data, { lasting = false } = {}) => {
   const sheet = isPlainObject(data) ? data : {};
   const picks = picksOf(definition, sheet);
   const levels = levelsOf(definition, picks);
@@ -909,7 +910,7 @@ const overlayOf = (definition, data) => {
     // An item's bonus is named by the item (7e3): Ring of Constitution +2.
     b[least ? 'least' : 'adds'].push({ feature: item ? item.label || item.id : feature.label || feature.id, amount, ...(cap === null ? {} : { cap }) });
   };
-  for (const { feature, item = null } of [...unlockedOf(picks), ...workingFeatures(definition, sheet)]) {
+  for (const { feature, item = null } of [...unlockedOf(picks), ...(lasting ? [] : workingFeatures(definition, sheet))]) {
     // An INCREASE as it was spent (7d6b), on the stats it raises.
     const inc = own(increases, feature.id) ? increaseOf(definition, feature) : null;
     // A pick taken instead (7d6c): the points don't count.
@@ -927,7 +928,7 @@ const overlayOf = (definition, data) => {
   // The token's conditions APPLIED (8a5e1; approved mockup docs/mockups/condition-modifiers.html, 2026-11-18): each modifier on a
   // stat or formula, its amount worked out as a feature's is, and of several changing one number one way only the strongest
   // (the user: "they shouldn't stack"). A condition names only stats and formulas (conditions.js), never the token's maximum.
-  const appliedIds = new Set(list(sheet[CONDITIONS_KEY]).filter((x) => typeof x === 'string'));
+  const appliedIds = new Set(lasting ? [] : list(sheet[CONDITIONS_KEY]).filter((x) => typeof x === 'string'));
   if (appliedIds.size) {
     const strongest = new Map();
     const values = isPlainObject(sheet[CONDITION_VALUES_KEY]) ? sheet[CONDITION_VALUES_KEY] : {};
@@ -1005,6 +1006,28 @@ const resistancesOf = (definition, data, conditionIds = []) => resistancesWorked
 
 /** The sheet as rolls read it: the stats and health fields with their modifiers, and the levels. Never stored. */
 const effectiveData = (definition, data) => ({ ...(isPlainObject(data) ? data : {}), ...overlayOf(definition, data).sheet });
+
+/**
+ * The sheet's lasting numbers (the user, 2026-12-15: "the base number with nothing improving it"): as typed, with the points of
+ * earlier INCREASEs and what the picks give for good; nothing worn, carried or on the token. What STOPS AT is judged by.
+ */
+const lastingData = (definition, data) => ({ ...(isPlainObject(data) ? data : {}), ...overlayOf(definition, data, { lasting: true }).sheet });
+
+/**
+ * Where an INCREASE's points can go: { rooms, points }. Each stat's room, its most on one and no further than where it stops
+ * (a rank, its top rank) by its lasting number, and how many of the points there is room for in all.
+ */
+const roomOf = (definition, sheet, inc) => {
+  const now = lastingData(definition, sheet);
+  const ranked = new Map(rankedStatsOf(definition).map(({ stat, ranks }) => [stat.id, ranks.list.length - 1]));
+  const rooms = Object.fromEntries(inc.stats.map((stat) => {
+    // A stat that isn't a number is never past where it stops.
+    const left = ranked.has(stat) ? ranked.get(stat) - Math.round(Number(now[stepFieldOf(stat)]) || 0)
+      : inc.cap === null || !Number.isFinite(Number(now[stat])) ? inc.most : Math.floor(inc.cap - Number(now[stat]));
+    return [stat, Math.max(0, Math.min(inc.most, left))];
+  }));
+  return { rooms, points: Math.min(inc.points, Object.values(rooms).reduce((n, r) => n + r, 0)) };
+};
 
 /**
  * Formula text worked out on the sheet as it reads now: stats with their modifiers, the levels, and
@@ -1123,6 +1146,13 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     // 7a5a: each unlocked feature opening a list picked through features, and how many it gives and has.
     opens: openingsOf(definition, picks, data).map((o) => ({ feature: o.feature.id, list: o.list.id, count: o.count, used: o.used, ...(o.instead ? { instead: true } : {}) })),
     levels: levelsOf(definition, picks),
+    // Each stat something changes, by its lasting number, for LEVEL_UP.EXE: what its points go on and where they stop.
+    ...(() => {
+      const changed = Object.keys(overlay.from).filter((id) => Object.prototype.hasOwnProperty.call(overlay.sheet, id));
+      if (!changed.length) return {};
+      const lasting = lastingData(definition, data);
+      return { base: Object.fromEntries(changed.map((id) => [id, Number(lasting[id]) || 0])) };
+    })(),
     // A formula's bonuses as derived.js counted them (7e1), when it has: what each really gave.
     from: { ...overlay.from, ...Object.fromEntries(Object.entries(overlay.applied || {}).map(([id, lines]) => [id, lines.map(lineShown)])) },
     uses: Object.fromEntries(usesOf(definition, data).map((u) => [u.feature.id, { max: u.max, spent: u.spent }])),
@@ -1137,7 +1167,9 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
       const spent = isPlainObject(data) && isPlainObject(data[INCREASES_KEY]) ? data[INCREASES_KEY] : {};
       const open = unlockedOf(picks).map((u) => u.feature).filter((f) => {
         const inc = increaseOf(definition, f);
-        return inc && !spentOf(inc, spent[f.id]) && !(inc.instead && picks.some((p) => p.from === f.id && p.list.id === inc.instead));
+        // With no room for a point and nothing offered in their place, there is nothing to spend (2026-12-15).
+        return inc && !spentOf(inc, spent[f.id]) && !(inc.instead && picks.some((p) => p.from === f.id && p.list.id === inc.instead))
+          && (!!inc.instead || roomOf(definition, data, inc).points > 0);
       }).map((f) => f.id);
       return open.length ? { increasesOpen: open } : {};
     })(),
@@ -1286,7 +1318,7 @@ const itemsRenderedOf = (definition) => {
 };
 
 module.exports = {
-  LIMITS, PICKED, PLAYERS, PICKS_KEY, USES_KEY, INCREASES_KEY, increaseOf, spentOf, WORKED_KEY, ROLLED_KEY, rolledOn, rolledKey, rolledOf, checkChoices, checkHasNames, ownableOf, choicesOf, heldOf, picksOf, pickedOf, unlocksByLevelOf, openingsOf, loopsOf, levelsOf, levelNamesOf, unlockedOf, overlayOf, effectiveData, resistanceSourcesOf, resistancesOf,
+  LIMITS, PICKED, PLAYERS, PICKS_KEY, USES_KEY, INCREASES_KEY, increaseOf, spentOf, WORKED_KEY, ROLLED_KEY, rolledOn, rolledKey, rolledOf, checkChoices, checkHasNames, ownableOf, choicesOf, heldOf, picksOf, pickedOf, unlocksByLevelOf, openingsOf, loopsOf, levelsOf, levelNamesOf, unlockedOf, overlayOf, effectiveData, lastingData, roomOf, resistanceSourcesOf, resistancesOf,
   tableOf, rollRangeOf, playersOf,
   capOf, valueOn, meets, namesOf, needsText, usesOf, poolsOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, tokenMaxFieldOf,
   MAIN_MONEY, moneyCurrencies, giftItemsOf, giftMoneyOf, openCountOf, targetsOf, CONDITIONS_KEY, CONDITION_VALUES_KEY,

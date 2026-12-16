@@ -9,7 +9,7 @@ import { useChoicesRefused } from '../hooks/useChoicesRefused';
 import type { SheetTemplate } from '../sheets/types';
 import { characterLevel, levelUpOffer, type LevelTarget, type LevelUpIncreases, type LevelUpPick } from '../sheets/xpMeter';
 import {
-  LEVEL_UP_STEP_NAMES, canRaise, chosenTarget, fromWords, healthGain, healthRolledFor, increasesSpent, increaseTakes, increaseWaits, increaseWay, increaseWays, insteadAsked, levelUpSteps, levelUpTitle, newClasses, picksAsked, picksMade, picksWanted,
+  LEVEL_UP_STEP_NAMES, canRaise, chosenTarget, fromWords, healthGain, healthRolledFor, increaseTakes, increaseWaits, increaseWay, increaseWays, insteadAsked, levelUpSteps, afterEarlier, nowhereWords, onTop, levelUpTitle, newClasses, picksAsked, picksMade, picksWanted,
   pointsLeft, raisedTo, unlockedBy, withPickToggled, withRaised, withWay, type IncreaseWay, type SetAside, type Unlocked,
 } from '../sheets/levelUpFlow';
 
@@ -127,14 +127,15 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
   const steps = levelUpSteps(offer, joinable.length, !!gain, spellsShown.length > 0);
   const asked = picksAsked(template, data, unlocked);
   const allMade = picksMade(asked, picks, gm);
-  const allSpent = increasesSpent(unlocked, spreads, picks);
-  /** An increase, with the ways it can be taken and the one it is. */
+  /** An increase, with the ways it can be taken and the one it is, on the sheet as those before it at this level leave it. */
   const taking = (u: Unlocked) => {
+    const at = afterEarlier(data, raising, spreads, u);
     const other = insteadAsked(template, data, u);
-    const all = increaseWays(u, other);
-    return { other, all, way: increaseWay(u, all, ways[u.id], picks, spreads) };
+    const all = increaseWays(at, u, other);
+    return { at, other, all, way: increaseWay(u, all, ways[u.id], picks, spreads) };
   };
-  const spendWait = raising.map((u) => { const t = taking(u); return increaseWaits(u, t.way, t.other, spreads, picks); }).find((w) => w) ?? null;
+  const spendWait = raising.map((u) => { const t = taking(u); return increaseWaits(t.at, u, t.way, t.other, spreads, picks); }).find((w) => w) ?? null;
+  const allSpent = !spendWait;
   // ROLL or THE PLAYER CHOOSES (7d5b): settled once rolled, or the average taken.
   const healthSettled = !gain || gain.gained !== null;
   const index = Math.min(step, steps.length - 1);
@@ -187,8 +188,9 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
   const spendCard = (u: Unlocked) => {
     const inc = u.increase!;
     const spread = spreads[u.id] ?? {};
-    const left = pointsLeft(u, spread);
-    const { other, all, way } = taking(u);
+    const { at, other, all, way } = taking(u);
+    const left = pointsLeft(at, u, spread);
+    const nowhere = nowhereWords(at, u);
     const seg = (w: IncreaseWay): React.CSSProperties => ({ ...btn, ...(way === w ? { background: 'var(--green)', color: 'var(--black)', borderColor: 'var(--green)' } : {}) });
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }} role="group" aria-label={`Spend ${u.label}`}>
@@ -223,16 +225,20 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
             <span style={{ ...why, color: left ? 'var(--cyan)' : 'var(--green)', opacity: 1 }}>
               {left} {left === 1 ? 'POINT' : 'POINTS'} LEFT{inc.points > 1 ? ` · AT MOST ${inc.most} ON ONE` : ''}{inc.cap !== undefined ? ` · STOPS AT ${inc.cap}` : ''}
             </span>
+            {nowhere && <span style={{ ...why, color: 'var(--warning)', opacity: 1 }}>{nowhere}.</span>}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               {inc.stats.map((s) => {
                 const on = spread[s.id] ?? 0;
+                const extra = onTop(data, s);
                 return (
                   <div key={s.id} style={statBox}>
                     <span style={{ fontSize: '0.6rem', letterSpacing: '1px', opacity: 0.8 }}>{s.label.toUpperCase()}</span>
-                    <b aria-label={`${s.label} with the points`} style={{ fontSize: '0.9rem', color: on ? 'var(--cyan)' : 'var(--green)' }}>{raisedTo(data, s, on)}</b>
+                    <b aria-label={`${s.label} with the points`} style={{ fontSize: '0.9rem', color: on ? 'var(--cyan)' : 'var(--green)' }}>{raisedTo(at, s, on)}</b>
+                    {/* Worn or on the token, it can come off: on top of the number the points go on, and not counted toward where it stops. */}
+                    {extra !== 0 && <span title="From what they wear or have on them: it can come off, so it doesn't count toward where the stat stops" style={{ fontSize: '0.55rem', letterSpacing: '1px', opacity: 0.8, whiteSpace: 'nowrap' }}>{extra > 0 ? '+' : '−'}{Math.abs(extra)} ON TOP</span>}
                     <span style={{ display: 'flex', gap: '4px' }}>
                       <button type="button" style={mini} aria-label={`Less ${s.label}`} disabled={!on} onClick={() => raise(u.id, s.id, -1)}>−</button>
-                      <button type="button" style={mini} aria-label={`More ${s.label}`} disabled={!canRaise(data, u, spread, s.id)} onClick={() => raise(u.id, s.id, 1)}>+</button>
+                      <button type="button" style={mini} aria-label={`More ${s.label}`} disabled={!canRaise(at, u, spread, s.id)} onClick={() => raise(u.id, s.id, 1)}>+</button>
                     </span>
                   </div>
                 );
@@ -361,7 +367,7 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
             })}
             {!gm && raising.length > 0 && (
               <p role="status" aria-label="What FINISH takes" style={why}>{!allMade ? 'Make the picks first.' : spendWait ? `${spendWait}.`
-                : `FINISH takes ${raising.map((u) => { const t = taking(u); return increaseTakes(u, t.way, t.other, spreads, picks); }).filter(Boolean).join(' · ')}.`}</p>
+                : `FINISH takes ${raising.map((u) => { const t = taking(u); return increaseTakes(u, t.way, t.other, spreads, picks); }).filter(Boolean).join(' · ') || 'nothing here'}.`}</p>
             )}
           </>
         )}

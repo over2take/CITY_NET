@@ -367,7 +367,7 @@ export const HINTS = {
   'choices.increase': 'Points the player spreads on stats once this unlocks, as D&D\'s Ability Score Improvement. Chosen when they go up a level.',
   'choices.increasePoints': 'How many points it gives, and the most on any one stat. D&D: 2, at most 2. Pathfinder 2e: 4, at most 1. 13th Age: 3, at most 1.',
   'choices.increaseStats': 'Which stats it may raise: every stat, or one group of them, as ABILITIES.',
-  'choices.increaseCap': 'No stat is raised past this, as D&D\'s 20. Leave it blank for no limit.',
+  'choices.increaseCap': 'No stat is raised past this, as D&D\'s 20, by the character\'s own number: typed, earlier points, and what a class or feat gives for good. A belt or a condition, which can come off, isn\'t counted. Leave it blank for no limit.',
   'choices.increaseInstead': 'A list the player may pick one from instead of the points, as D&D\'s feat in place of an Ability Score Improvement. It must be picked THROUGH FEATURES or BOTH.',
   'choices.import': 'Fill this list from a file: paste or upload a table of options and features, PREVIEW what it changes, then APPLY. Names are matched, nothing is deleted, and a line with a mistake is skipped and named. DOWNLOAD EXAMPLE shows the shape; DOWNLOAD THIS LIST keeps a copy first.',
   'rolls.preset': 'A ready-made roll from a game, like a PbtA move or a Blades action, put into the five steps. The roll\'s name and ROLLED BY stay; change anything after.',

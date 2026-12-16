@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { SheetTemplate } from '../sheets/types';
 import { baseLevels, levelRecord, levelTools, recordHead, type RecordIncrease, type RecordLevel } from '../sheets/levelRecord';
-import { canRaise, pointsLeft, statNow, withRaised, type Unlocked } from '../sheets/levelUpFlow';
+import { canRaise, pointsLeft, raisedTo, withRaised, type Unlocked } from '../sheets/levelUpFlow';
 import type { LevelUpIncreases } from '../sheets/xpMeter';
 
 // WHAT EACH LEVEL GAINED (7d7b2; approved mockup docs/mockups/level-record.html, 2026-11-09): on CHARACTER, under
@@ -84,7 +84,7 @@ function Increase({ inc, gm, data, ask }: { inc: RecordIncrease; gm: boolean; da
   const [spreads, setSpreads] = useState<LevelUpIncreases>({});
   const u: Unlocked = { id: inc.feature, label: inc.label, from: inc.from, increase: inc.increase };
   const spread = spreads[inc.feature] ?? {};
-  const left = pointsLeft(u, spread);
+  const left = pointsLeft(data, u, spread);
   return (
     <div role="group" aria-label={inc.label} style={row}>
       <span />
@@ -107,7 +107,7 @@ function Increase({ inc, gm, data, ask }: { inc: RecordIncrease; gm: boolean; da
             return (
               <span key={s.id} style={statBox}>
                 <span style={{ fontSize: '0.55rem', letterSpacing: '1px', opacity: 0.8 }}>{s.label.toUpperCase()}</span>
-                <b aria-label={`${s.label} with the points`} style={{ fontSize: '0.8rem', color: on ? 'var(--cyan)' : 'var(--green)' }}>{statNow(data, s.id) + on}</b>
+                <b aria-label={`${s.label} with the points`} style={{ fontSize: '0.8rem', color: on ? 'var(--cyan)' : 'var(--green)' }}>{raisedTo(data, s, on)}</b>
                 <span style={{ display: 'flex', gap: '3px' }}>
                   <button type="button" style={btn} aria-label={`Less ${s.label}`} disabled={!on} onClick={() => setSpreads(withRaised(spreads, inc.feature, s.id, -1))}>−</button>
                   <button type="button" style={btn} aria-label={`More ${s.label}`} disabled={!canRaise(data, u, spread, s.id)} onClick={() => setSpreads(withRaised(spreads, inc.feature, s.id, 1))}>+</button>
