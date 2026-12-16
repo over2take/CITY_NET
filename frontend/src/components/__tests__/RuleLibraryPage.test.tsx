@@ -281,3 +281,48 @@ describe("LUCK (8c5b)", () => {
     expect(luckCard().getByText(/this game has no rolls yet/)).toBeTruthy();
   });
 });
+
+describe('SHARED SPELL SLOTS (approved mockup shared-slots, section 1)', () => {
+  const pool = (id: string) => ({ name: 'SLOTS', shape: 'level', levels: { 1: `@${id}_level` } });
+  const TWO = { ...H, choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: ['mage', 'priest'].map((id) => ({ id, label: id, features: [{ id: `${id}_magic`, label: 'Magic', pool: pool(id) }] })) }] } as unknown as Definition;
+  const shared = () => within(screen.getByRole('region', { name: 'Shared spell slots' }));
+  const on = () => userEvent.click(shared().getByRole('switch', { name: 'Shared spell slots' }));
+  const said = (def: Definition) => def.shared_slots as Record<string, unknown>;
+  const box = (name: string) => shared().getByRole('textbox', { name }) as HTMLInputElement;
+
+  it('off to start, nothing to fill in; on, a FULL CASTER\'s table and who shares; off again, kept', async () => {
+    const { last } = open(TWO);
+    expect(shared().queryByRole('table')).toBeNull();
+    await on();
+    expect(said(last())).toEqual({});
+    expect(shared().getByRole('status', { name: 'Who shares' }).textContent).toContain('Sharing: MAGE, PRIEST.');
+    expect(within(shared().getByRole('table')).getAllByRole('row')).toHaveLength(21);
+    expect([box('Casting level 5, 1ST').value, box('Casting level 5, 3RD').value, box('Casting level 5, 4TH').value]).toEqual(['4', '2', '']);
+    expect((shared().getByRole('button', { name: /BACK TO A FULL CASTER/ }) as HTMLButtonElement).disabled).toBe(true);
+    await on();
+    expect(said(last())).toEqual({ on: false });
+    expect(checkDefinition(last()).problems).toEqual([]);
+  });
+
+  it('said where there aren\'t two classes to share yet', async () => {
+    open();
+    await on();
+    expect(shared().getByRole('status', { name: 'Who shares' }).textContent).toContain('Nothing to share yet');
+  });
+
+  it('its name, rests and a number changed, each sound; back to a FULL CASTER\'s', async () => {
+    const { last } = open(TWO);
+    await on();
+    fireEvent.change(box('CALLED'), { target: { value: 'THE WEAVE' } });
+    await userEvent.click(within(shared().getByRole('group', { name: 'Shared slots refilled by' })).getAllByRole('button')[0]);
+    fireEvent.change(box('Casting level 1, 2ND'), { target: { value: '3x' } });
+    expect(said(last())).toMatchObject({ name: 'THE WEAVE', slots: expect.arrayContaining([[2, 3]]) });
+    expect(said(last()).refills).toHaveLength(2);
+    expect(checkDefinition(last()).problems).toEqual([]);
+    fireEvent.change(box('Casting level 1, 2ND'), { target: { value: '' } });
+    expect(said(last())).not.toHaveProperty('slots');
+    fireEvent.change(box('Casting level 2, 1ST'), { target: { value: '9' } });
+    await userEvent.click(shared().getByRole('button', { name: /BACK TO A FULL CASTER/ }));
+    expect(said(last())).not.toHaveProperty('slots');
+  });
+});

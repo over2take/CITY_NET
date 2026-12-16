@@ -6,6 +6,8 @@ import {
   helperFields, stabilizeConditions, stabilizeOf, withStabilizePart, STABILIZE_THENS, stableMeansOf, withStableMeans, STABLE_SAID,
 } from '../sheets/dying';
 import * as L from '../sheets/luck';
+import * as S from '../sheets/sharedSlots';
+import { levelWord } from '../sheets/casting';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
@@ -15,7 +17,8 @@ import { ToggleSwitch } from './ToggleSwitch';
 // rules the app already knows, a card each, for the GM to switch on and fill in, never wire. Its first, WHEN HEALTH RUNS OUT:
 // death saves in one of four ways, picked from a preset named after a game and then changed as the GM likes. The card's switch
 // is the PARTS row DEATH SAVES'. STABILIZE (8c4b1): what someone else rolls to bring them back, under its own line. LUCK (8c5b):
-// points spent on a roll before it is thrown, its switch the PARTS row LUCK's (sheets/luck.ts). What it reads and writes is sheets/dying.ts; every
+// points spent on a roll before it is thrown, its switch the PARTS row LUCK's (sheets/luck.ts). SHARED SPELL SLOTS (2026-12-16): one set of
+// slots for a character's casting classes (sheets/sharedSlots.ts). What it reads and writes is sheets/dying.ts; every
 // change goes through the builder's `edit`.
 
 interface Props {
@@ -334,12 +337,81 @@ function LuckCard({ definition, edit, api }: Props) {
   );
 }
 
+const slotBox: React.CSSProperties = { ...input, width: '3em', padding: '2px 4px', textAlign: 'center' };
+const SPELL_LEVELS = Array.from({ length: S.LIMITS.levels }, (_, i) => i + 1);
+
+/** One number of the table: typed freely, written once it is one, 0 as a blank; held to its range. */
+function SlotBox({ label, value, onChange }: { label: string; value: number; onChange: (n: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input type="text" inputMode="numeric" aria-label={label} value={draft ?? (value ? String(value) : '')} placeholder="–" style={slotBox}
+      onChange={(e) => { const t = e.target.value.replace(/\D/g, '').slice(0, 2); setDraft(t); onChange(Number(t) || 0); }} onBlur={() => setDraft(null)} />
+  );
+}
+
+/**
+ * SHARED SPELL SLOTS (approved mockup docs/mockups/shared-slots.html, section 1): casting classes draw on one set of slots, sized by a table
+ * of their casting levels added up. How much each class counts is on its CASTING POOL, on CHOICES.
+ */
+function SharedSlotsCard({ definition, edit }: Props) {
+  const on = S.sharedOn(definition);
+  const s = S.sharedOf(definition);
+  const rests = S.sharedRests(definition);
+  const classes = S.sharingClasses(definition);
+  return (
+    <section aria-label="Shared spell slots" style={{ border: '1px solid var(--dark-green)', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 1000 }}>
+      <div style={{ ...row, justifyContent: 'space-between' }}>
+        <h3 style={{ ...small, margin: 0, color: 'var(--green)', opacity: 1, fontSize: 12 }}>SHARED SPELL SLOTS</h3>
+        <span style={row}>
+          <ToggleSwitch on={on} name="Shared spell slots" onChange={(next) => edit(S.withSharedOn(definition, next))} />
+          <span style={{ ...small, opacity: 1 }}>{on ? 'ON' : 'OFF'}</span>
+        </span>
+      </div>
+      <p style={why}>A character with two casting classes or more draws on one set of slots, sized by their casting levels added up. With one, they keep its own.</p>
+      {on && <>
+        <p role="status" aria-label="Who shares" style={{ ...why, fontSize: 11, ...(classes.length > 1 ? {} : { color: 'var(--warning)' }) }}>
+          {classes.length > 1 ? `Sharing: ${classes.join(', ')}. How much each counts is on its CASTING POOL, on CHOICES.`
+            : 'Nothing to share yet: it takes two classes with a CASTING POOL, BY SPELL LEVEL or of POINTS, on CHOICES.'}
+        </p>
+        <div style={grid}>
+          <FieldName beside htmlFor="shared-name" hint={HINTS['library.sharedName']} style={small}>CALLED</FieldName>
+          <input id="shared-name" type="text" maxLength={S.LIMITS.name} value={s.name} placeholder={S.START.name} style={{ ...input, width: '16em', maxWidth: '100%' }}
+            aria-invalid={!s.name.trim() ? true : undefined} onChange={(e) => edit(S.withSharedName(definition, e.target.value))} />
+          <FieldName beside hint={HINTS['library.sharedRefills']} style={small}>REFILLED BY</FieldName>
+          <span style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+            <Ticks name="Shared slots refilled by" of={rests} ticked={new Set(s.refills)} onTick={(id, t) => edit(S.withSharedRefill(definition, id, t))} />
+            <span style={{ ...why, fontSize: 11 }}>and REFILL POOLS on the GAME tab, the GM&apos;s, any time</span>
+          </span>
+          <FieldName beside hint={HINTS['library.sharedTable']} style={small}>THE SLOTS</FieldName>
+          <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+            <span style={row}>
+              <span style={{ ...why, fontSize: 11 }}>How many at each spell level, by the casting levels added up.</span>
+              <button type="button" className="utility-btn" style={btn} disabled={S.isFull(s.slots)} onClick={() => edit(S.withFullTable(definition))}>BACK TO A FULL CASTER&apos;S</button>
+            </span>
+            <div className="cyber-scroll" style={{ overflowX: 'auto', minWidth: 0 }}>
+              <table aria-label="Shared slots by casting level" style={{ borderCollapse: 'collapse', fontSize: 11 }}>
+                <thead><tr><th scope="col" style={{ ...small, fontWeight: 'normal', textAlign: 'left', padding: '2px 8px 2px 0', whiteSpace: 'nowrap' }}>CASTING LEVEL</th>
+                  {SPELL_LEVELS.map((lv) => <th key={lv} scope="col" style={{ ...small, fontWeight: 'normal', padding: '2px 3px' }}>{levelWord(lv)}</th>)}</tr></thead>
+                <tbody>{s.slots.map((r, i) => (
+                  <tr key={i}><th scope="row" style={{ fontWeight: 'normal', textAlign: 'left', verticalAlign: 'middle', lineHeight: 1, padding: '1px 8px 1px 0' }}>{i + 1}</th>
+                    {SPELL_LEVELS.map((lv) => <td key={lv} style={{ padding: '1px 3px' }}><SlotBox label={`Casting level ${i + 1}, ${levelWord(lv)}`} value={r[lv - 1] ?? 0} onChange={(n) => edit(S.withSlots(definition, i + 1, lv, n))} /></td>)}</tr>
+                ))}</tbody>
+              </table>
+            </div>
+          </span>
+        </div>
+      </>}
+    </section>
+  );
+}
+
 export function RuleLibraryPage({ definition, edit, api }: Props) {
   return (
     <div data-testid="rule-library-page" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <p style={{ ...why, maxWidth: '72ch' }}>Rules the app already knows, for you to switch on and fill in: pick a preset named after a game, then change anything.</p>
       <DyingCard definition={definition} edit={edit} api={api} />
       <LuckCard definition={definition} edit={edit} api={api} />
+      <SharedSlotsCard definition={definition} edit={edit} />
     </div>
   );
 }

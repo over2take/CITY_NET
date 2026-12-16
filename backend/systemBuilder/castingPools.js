@@ -14,6 +14,7 @@
 //     prepares: true,                              // 9d3a: THIS CLASS PREPARES, its spells waiting in the book until PREPARED
 //     hit: '1d20 + @int_mod + @prof',              // 9d6e1a: SPELL HIT, what this class's spells roll to hit (dice)
 //     dc: '8 + @int_mod + @prof',                  // 9d6e1a: SAVE DC, what this class's spells' saves are against
+//     shares: 'half',                              // how much this class counts where casters share slots (sharedSlots.js)
 //   }
 //
 // SPELL HIT and SAVE DC (9d6e1a; approved mockup docs/mockups/class-spell-hit.html, 2026-12-12, all A): a class says once
@@ -35,7 +36,8 @@ const ANY_NAME = { known: () => true, refused: () => '' };
 const SHAPES = ['level', 'one', 'points'];
 const HOWS = ['all', 'half', 'by'];
 const LIMITS = { name: 30, levels: 10, rests: 10, formula: 200 };
-const POOL_KEYS = new Set(['name', 'shape', 'levels', 'count', 'at', 'refill', 'prepares', 'hit', 'dc']);
+const POOL_KEYS = new Set(['name', 'shape', 'levels', 'count', 'at', 'refill', 'prepares', 'hit', 'dc', 'shares']);
+const SHARE_IDS = ['all', 'half', 'half_up', 'third', 'no'];
 const REFILL_KEYS = new Set(['rests', 'how', 'by']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -71,6 +73,12 @@ const checkPool = (pool, where, { formula, rests, problems, names = ANY_NAME }) 
   }
   // THIS CLASS PREPARES (9d3a): on, or unsaid.
   if (pool.prepares !== undefined && pool.prepares !== true) problems.push({ where: `${where}, prepares`, message: 'true, or nothing' });
+  // SHARES (sharedSlots.js): how much of its class counts; points are all in or not.
+  if (pool.shares !== undefined) {
+    if (pool.shape === 'one') problems.push({ where: `${where}, shares`, message: 'A pool of ONE LEVEL never shares' });
+    else if (!SHARE_IDS.includes(pool.shares)) problems.push({ where: `${where}, shares`, message: 'all, half, half_up, third or no' });
+    else if (pool.shape === 'points' && !['all', 'no'].includes(pool.shares)) problems.push({ where: `${where}, shares`, message: 'POINTS share all of them, or not: all or no' });
+  }
   // SPELL HIT (9d6e1a): dice, read on the caster, as a weapon's HIT; SAVE DC a number formula.
   if (pool.hit !== undefined) {
     if (typeof pool.hit !== 'string' || !pool.hit.trim()) problems.push({ where: `${where}, hit`, message: 'Dice to hit, like 1d20 + @int_mod + @prof, or nothing' });
@@ -152,6 +160,8 @@ const storedOf = (data) => (isPlainObject(data) && isPlainObject(data[POOLS_KEY]
 /** One feature's spent counts stored again: a pool BY SPELL LEVEL by level, none spent left out; none at all, no entry. */
 const storedWith = (stored, pool, spentByLevel, spent) => {
   const next = { ...stored };
+  // A shared pool's (sharedSlots.js) is kept under its first class alone.
+  for (const m of pool.members || []) delete next[m.feature];
   if (pool.shape === 'level') {
     const levels = Object.fromEntries(Object.entries(spentByLevel).filter(([, n]) => n > 0));
     if (Object.keys(levels).length) next[pool.feature] = levels; else delete next[pool.feature];
@@ -159,6 +169,9 @@ const storedWith = (stored, pool, spentByLevel, spent) => {
   else delete next[pool.feature];
   return next;
 };
+
+/** The pool a feature gives, or the shared one it is part of. */
+const poolBy = (pools, feature) => pools.find((p) => p.feature === feature || (p.members || []).some((m) => m.feature === feature));
 
 /** A pool BY SPELL LEVEL's spent counts, by level, as worked out. */
 const spentByLevelOf = (pool) => Object.fromEntries(pool.levels.map((l) => [l.level, l.spent]));
@@ -168,7 +181,7 @@ const spentByLevelOf = (pool) => Object.fromEntries(pool.levels.map((l) => [l.le
  * character's, as poolsOf works them out; `stored` the sheet's POOLS_KEY. Returns { ok: true, stored } or { ok: false, error }.
  */
 const spentWith = (pools, stored, { feature, level, spent }) => {
-  const pool = pools.find((p) => p.feature === feature);
+  const pool = poolBy(pools, feature);
   if (!pool) return { ok: false, error: 'This character has no such casting pool' };
   const n = Number(spent);
   if (pool.shape === 'level') {
@@ -234,4 +247,4 @@ const inReach = (pools, level, cost) => level === 0 || pools.some((p) => {
   return cost !== null && p.max >= cost;
 });
 
-module.exports = { POOLS_KEY, SHAPES, HOWS, LIMITS, checkPool, poolWorked, refillOf, storedOf, spentWith, refilledAt, costOf, inReach };
+module.exports = { SHARE_IDS, poolBy, POOLS_KEY, SHAPES, HOWS, LIMITS, checkPool, poolWorked, refillOf, storedOf, spentWith, refilledAt, costOf, inReach };
