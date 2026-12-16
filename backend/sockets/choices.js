@@ -65,9 +65,16 @@ const customSystems = require('../systemBuilder/runtime');
 const sheetTemplates = require('../sheets/templates');
 const { mutateSheet, mutateSheetForUser } = require('../sheets/mutate');
 const { spendRecovery } = require('../sheets/recover');
+const tokenAccess = require('../tokens/tokenAccess');
 
 const KINDS = new Set(['pick', 'drop', 'clear', 'level', 'use', 'pool', 'recovery', 'roll', 'learn', 'unlearn']);
 const COUNT_KINDS = new Set(['spend', 'reload']);
+/**
+ * What a player may do on an NPC the GM gave them (the user, 2026-12-15): use it, as their own and by a player's rules, never change
+ * it. Its features' uses and its casting pools ticked; its gear worn, attuned and prepared. FIRE, RELOAD and CAST are all use.
+ */
+const USED_CHOICES = new Set(['use', 'pool']);
+const USED_ITEMS = new Set(['wear', 'takeOff', 'attune', 'end', 'useMaterials']);
 const LOG_COLOR = '#00ff00';
 const cryptoRng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
 /** The most recovery dice one spend rolls from a pool. */
@@ -117,9 +124,10 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
    * The caller, the character they act on, and the running system's definition, or a refusal sent:
    * `none` in words when the game is a built-in one. With `npcs`, the GM may name an NPC's sheet (`npc_id`, 2026-12-15: "NPC
    * sheets shouldn't be much different from a player's"), given as `npc` { id, label }; an action without it never takes one, so
-   * it can't fall on the GM's own sheet instead.
+   * it can't fall on the GM's own sheet instead. `used(payload)` says whether a player the GM gave the NPC to may do it too: one
+   * of the tokens its sheet is on must be theirs to control (tokens/tokenAccess.js), so never an enemy.
    */
-  const withCaller = (payload, refused, go, none = 'This game has no choices to pick from', { npcs = false } = {}) => {
+  const withCaller = (payload, refused, go, none = 'This game has no choices to pick from', { npcs = false, used = () => false } = {}) => {
     const info = userSockets.get(socket.id);
     if (!info || !info.userName) return;
     const refuse = (error) => socket.emit(refused, { error });
@@ -131,11 +139,14 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
       const definition = customSystems.definitionOf(system);
       if (!definition) return refuse(none);
       if (payload.npc_id === undefined || payload.npc_id === null) return go({ gm, username, system, definition, refuse, npc: null });
-      if (!gm) return refuse('Only the GM changes an NPC\'s sheet');
+      if (!gm && !used(payload)) return refuse('Only the GM changes an NPC\'s sheet');
       if (!npcs) return refuse('NPCs don\'t do that yet');
       return db.get('SELECT id, npc_label FROM character_sheets WHERE id = ? AND is_npc = 1 AND system = ?', [payload.npc_id, system], (e, row) => {
         if (e || !row) return refuse('No such NPC in this game');
-        return go({ gm, username: info.userName, system, definition, refuse, npc: { id: row.id, label: row.npc_label || 'An NPC' } });
+        const act = () => go({ gm, username: info.userName, system, definition, refuse, npc: { id: row.id, label: row.npc_label || 'An NPC' } });
+        if (gm) return act();
+        return db.all('SELECT loc.shape, loc.owner, loc.controllers FROM npc_sheet_links l JOIN locations loc ON loc.id = l.location_id WHERE l.sheet_id = ?', [row.id],
+          (e2, tokens) => (!e2 && tokens.some((t) => tokenAccess.controls(t, info.userName)) ? act() : refuse('The GM hasn\'t given you this NPC')));
       });
     });
   };
@@ -164,7 +175,7 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
         });
       };
       return payload.kind === 'recovery' ? whileSpending(definition, gm, refuse, act) : act();
-    }, undefined, { npcs: true });
+    }, undefined, { npcs: true, used: (p) => USED_CHOICES.has(p.kind) });
   });
 
   socket.on('creationAction', (payload) => {
@@ -265,7 +276,7 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
         if (!stored) return undefined;
         return sheetChanged(who);
       });
-    }, 'This game has no items', { npcs: true });
+    }, 'This game has no items', { npcs: true, used: (p) => USED_ITEMS.has(p.kind) });
   });
 
   // CAST (9d3a3): the pool paid on the sheet as it is now, then a line in the log with no dice, as a dying line has.
@@ -274,11 +285,12 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
   socket.on('castFromPool', (payload, ack) => {
     if (!payload || typeof payload !== 'object') return;
     const answer = (a) => { if (typeof ack === 'function') ack(a); };
-    withCaller(payload, 'choicesRefused', ({ gm, username, system, definition, refuse: told }) => {
+    withCaller(payload, 'choicesRefused', (by) => {
+      const { gm, username, system, definition, refuse: told, npc } = by;
       const refuse = (error) => { told(error); answer({ ok: false, error }); };
       let error = null;
       let cast = null;
-      mutateSheetForUser(db, { username, system }, (data) => {
+      changeSheet(by, (data) => {
         const done = castAction(definition, data, payload, { gm });
         if (!done.ok) { error = done.error; return undefined; }
         cast = done;
@@ -288,12 +300,11 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
         if (error) return refuse(error);
         if (err2) return refuse('That character has no sheet yet');
         if (!cast) return undefined;
-        io.emit('sheetUpdated', { username, system });
-        const who = (stored && typeof stored.name === 'string' && stored.name.trim()) || identity.displayName(username);
+        if (npc) sheetChanged(by); else io.emit('sheetUpdated', { username, system });
+        const who = (stored && typeof stored.name === 'string' && stored.name.trim()) || (npc ? npc.label : identity.displayName(username));
         const line = castLineGm(who, cast);
         const players = line === castLine(who, cast) ? null : castLine(who, cast);
-        return db.get(`SELECT color FROM locations WHERE shape = 'rhombus' AND owner = ? ORDER BY id LIMIT 1`, [username], (e, token) => {
-          const color = (token && typeof token.color === 'string' && token.color) || LOG_COLOR;
+        return tokenColor(by, (color) => {
           db.run('INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)', [username, 0, '{}', color, line, players], (err3) => {
             if (err3) console.error('[choices] cast not logged:', err3.message);
             emitRoll(io, connections, isGmSocket, withThrow({ userName: who, account: username, results: {}, modifiers: [], color, total: 0, historyString: line, quiet: true,
@@ -302,7 +313,7 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
           });
         });
       });
-    }, 'This game has no spells');
+    }, 'This game has no spells', { npcs: true, used: () => true });
   });
 
   // A gear line's COUNT (8a4a): FIRE (or the button its column names) spends one, RELOAD fills it from a carried line. With
@@ -331,7 +342,7 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
         answer({ ok: true, now: done.now, most: done.most });
         return who.npc ? sheetChanged(who) : io.emit('sheetUpdated', { username: who.username, system });
       });
-    }, 'This game has no items', { npcs: true });
+    }, 'This game has no items', { npcs: true, used: () => true });
   });
 
   // Spending XP (7f2a2): the player's own purchases, or the GM's for the player they name, and the GM settling them.

@@ -1733,7 +1733,23 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
      * (none without a token).
      */
     const rollSheetOf = (info, payload, system, cb) => {
-      if (payload.location_id === undefined || payload.location_id === null) {
+      const noToken = payload.location_id === undefined || payload.location_id === null;
+      // The GM's NPC opened from the library (`npc_id`, 2026-12-15): rolled from its sheet, as its token where it is on one alone;
+      // on none, or several, no token's hit or health is guessed at.
+      if (noToken && payload.npc_id !== undefined && payload.npc_id !== null) {
+        if (!isAdminSocket(socket)) return;
+        db.get('SELECT id, npc_label, data FROM character_sheets WHERE id = ? AND is_npc = 1 AND system = ?', [payload.npc_id, system], (e, row) => {
+          if (e || !row) return;
+          db.all('SELECT location_id FROM npc_sheet_links WHERE sheet_id = ? LIMIT 2', [row.id], (e2, links) => {
+            if (!e2 && links.length === 1) return rollSheetOf(info, { ...payload, location_id: links[0].location_id }, system, cb);
+            let name = row.npc_label;
+            try { name = JSON.parse(row.data || '{}').name || row.npc_label; } catch { /* its label */ }
+            return cb({ row, hp: null, forName: name || 'an NPC', updated: { npc_id: row.id, system }, tokenId: `sheet:${row.id}`, conditions: [] });
+          });
+        });
+        return;
+      }
+      if (noToken) {
         db.get(`SELECT id, data FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0`, [info.userName, system], (e, row) => {
           if (e || !row) return;
           db.get(`SELECT hp_current, conditions FROM locations WHERE shape = 'rhombus' AND owner = ?

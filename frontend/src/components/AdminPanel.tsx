@@ -2026,9 +2026,9 @@ function CityAdminPanel({
             )}
 
             {editData.shape === 'friendly_rhombus' && (() => {
-              // Letting players move a friendly NPC. This grants movement and nothing
-              // else, and admins keep control whatever is set here - it shares the token
-              // rather than giving it away.
+              // Letting players play a friendly NPC: move it, change its health, roll for it, and
+              // (2026-12-15) use its gear, spells and features; never change its sheet. Admins keep
+              // control whatever is set here - it shares the token rather than giving it away.
               const grant = parseGrant(editData.controllers);
               const online = (activeUsers || [])
                 .filter((u: any) => !u.isAdmin && !u.isNPC)
@@ -2056,7 +2056,7 @@ function CityAdminPanel({
                 <div style={{ marginTop: '15px', borderTop: '1px solid #333', paddingTop: '10px' }}>
                   <h4 style={{ marginBottom: '4px' }}>PLAYER_CONTROL</h4>
                   <p style={{ fontSize: '0.62rem', opacity: 0.7, margin: '0 0 8px', lineHeight: 1.5 }}>
-                    Who else can move this NPC. You keep control either way.
+                    Who else can play this NPC: move it, change its health, roll for it, and use its gear and spells. Only you change its sheet, and you keep control either way.
                   </p>
 
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '8px' }}>
