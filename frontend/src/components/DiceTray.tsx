@@ -17,10 +17,12 @@ import { showOf, sayOf, emptyField, putShow, putNoise, decodedAt, COLS, WIDTH, H
 import { makeWaiting } from '../utils/trayWaiting';
 import { totalIn } from '../sheets/rollTotal';
 import { SendTo } from './SendTo';
+import { HealTo } from './HealTo';
 import { WaitingApply } from './WaitingApply';
 import { useWaitingLines } from '../hooks/useWaitingLines';
 import { rollIdOf, rollIdsOf } from '../sheets/waitingLines';
 import { sendOf, withSendNews, type RollSend, type SendTarget } from '../sheets/sendTo';
+import { healOf, withHealNews, type RollHeal } from '../sheets/healTo';
 
 // ─── CharacterBoard ──────────────────────────────────────────────────────────
 
@@ -280,6 +282,9 @@ interface DiceTrayWindowProps {
    * sendTargets). Only the GM's tray is told a line may be sent.
    */
   sendTargets?: SendTarget[];
+  /** HEAL ▾ (2026-12-15): the tokens here this person may heal (sheets/healTo.ts healTargets), and whether they are the GM. */
+  healTargets?: SendTarget[];
+  gm?: boolean;
   /**
    * Fixed in its page (8t2b, the user: "glue the tray somewhere on the page, just for this page"): TRY IT's, under its
    * sheet, the same tray in a plain frame instead of a window to drag or close, its history under the floor.
@@ -295,7 +300,7 @@ function BoldTotal({ line }: { line: string }) {
   return <>{split.before}<strong data-testid="roll-total" style={{ fontWeight: 800, ...(split.hit ? { fontSize: '1.3em' } : {}) }}>{split.total}</strong>{split.after}</>;
 }
 
-export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bell, onToggleBell, openHistory = false, openingRoll = null, sendTargets = [], docked = false }: DiceTrayWindowProps) {
+export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bell, onToggleBell, openHistory = false, openingRoll = null, sendTargets = [], healTargets = [], gm = false, docked = false }: DiceTrayWindowProps) {
   const theme = useContext(ThemeContext);
   const [motion, setMotion] = useTrayMotion(authToken);
   // Read when a roll arrives, inside the socket handlers set up once.
@@ -400,7 +405,9 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
     if (!socket) return;
     socket.on('diceRollBroadcast', handleBroadcast);
     socket.on('diceRollHistory', handleHistory);
+    const handleHealed = (news: unknown) => setHistory((prev) => withHealNews(prev, news as RollHeal));
     socket.on('rollSent', handleSent);
+    socket.on('rollHealed', handleHealed);
     // The roll that opened the tray, thrown now that it is listening; already in the history asked
     // for. Kept, not used up: React starting this twice (strict mode) throws it again rather than
     // leaving the board on ROLLING with its timer gone.
@@ -414,6 +421,7 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
       socket.off('diceRollBroadcast', handleBroadcast);
       socket.off('diceRollHistory', handleHistory);
       socket.off('rollSent', handleSent);
+      socket.off('rollHealed', handleHealed);
       if (rollTimer.current) clearTimeout(rollTimer.current);
       rollTimer.current = null;
       playing.current = null;
@@ -489,6 +497,7 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
               // "SHORT REST · cody: rolled 1d4 ...") is shown as written, never "cody::".
               const match = h.historyString.match(/^([^:]*?) rolled (.*)$/);
               const send = sendOf(h);
+              const heal = healOf(h);
               const rollId = rollIdOf(h);
               return (
                 <React.Fragment key={i}>
@@ -498,6 +507,10 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
                     {send && (
                       <SendTo send={send} targets={sendTargets} socketRef={socketRef} open={sendOpen === send.rollId}
                         onOpen={() => setSendOpen(send.rollId)} onClose={() => setSendOpen((o) => (o === send.rollId ? null : o))} />
+                    )}
+                    {heal && (
+                      <HealTo heal={heal} targets={healTargets} socketRef={socketRef} gm={gm} open={sendOpen === heal.rollId}
+                        onOpen={() => setSendOpen(heal.rollId)} onClose={() => setSendOpen((o) => (o === heal.rollId ? null : o))} />
                     )}
                     {rollId !== null && (
                       <WaitingApply line={lines.waiting.get(rollId)} done={lines.done[rollId]} error={lines.error[rollId]} onAct={lines.act} />

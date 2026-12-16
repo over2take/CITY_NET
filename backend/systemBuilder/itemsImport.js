@@ -27,12 +27,15 @@
 // A spell (9d6e1b; approved mockup class-spell-hit) also reads ROLLS TO HIT (class, own or no), HIT MODIFIER, DC (class or
 // own), DC MODIFIER and OWN DC; - clears one, and a spell said nothing is as it was before.
 //
+// An item of a type with a HEALING column (2026-12-15) also reads HEALS: one, each or split; - and unsaid, one.
+//
 // The rows are read with the catalogue import's own splitter (quotes, tabs, Excel's semicolons), as CHOICES' are.
 
 const { LIMITS: CHOICE_LIMITS, choicesOf, namesOf } = require('./choices');
 const { LIMITS, slotsOf, installsOf } = require('./items');
 const { typesOf, ownTypes, typeNamed, valueProblem, MOST_PRICE, CASTS } = require('./itemTypes');
 const { checkSpellCasting } = require('./spellHit');
+const { HOWS, canHeal } = require('./healing');
 const { idFrom, same, sameWords, refillsOf, formulaProblem, CLEAR, MAX_BYTES } = require('./choicesImport');
 const { tablesOf } = require('./derived');
 const { splitRow, delimiterOf, stripBom } = require('../shops/catalogueParse');
@@ -56,7 +59,10 @@ const installHeads = (type) => (ownCost(type) ? [INSTALL_COST] : ['cost', INSTAL
 /** A spell's hit and DC (9d6e1b): its type's lines read these, a type cast from the casting pools. */
 const SPELL_HEADS = ['rolls to hit', 'hit modifier', 'dc', 'dc modifier', 'own dc'];
 const spellColumnsOf = (type) => (CASTS.includes(type.cast) ? SPELL_HEADS : []);
-const itemColumnsOf = (type, installs, own) => [...type.columns.map((c) => (c.label || c.id).toLowerCase()), ...shopColumnsOf(type, own), ...spellColumnsOf(type), 'needs', ...(installs ? installHeads(type) : []), 'words'];
+/** Who a HEALING item heals (2026-12-15), unless a column of its own has the name. */
+const HEALS = 'heals';
+const healHeads = (type) => (type.columns.some((c) => c.kind === 'heal') && !type.columns.some((c) => same(c.label || c.id, HEALS)) ? [HEALS] : []);
+const itemColumnsOf = (type, installs, own) => [...type.columns.map((c) => (c.label || c.id).toLowerCase()), ...shopColumnsOf(type, own), ...spellColumnsOf(type), ...healHeads(type), 'needs', ...(installs ? installHeads(type) : []), 'words'];
 
 /** A spell's hit and DC as a file says them (9d6e1b): "class +8", "own", "no"; "class", "own"; blank for unsaid. */
 const sign = (n) => (n >= 0 ? `+${n}` : String(n));
@@ -329,6 +335,11 @@ const readItemsFile = (definition, input) => {
         if (said.length) { skip(row.line, `${name}: ${said[0].message}`); continue; }
       }
 
+      // Who it heals (2026-12-15): null clears it, undefined leaves it.
+      const healsText = healHeads(type).length ? (row.get(HEALS) || '').toLowerCase() : '';
+      if (healsText && !clearing(healsText) && !HOWS.includes(healsText)) { skip(row.line, `${name}: heals is one, each or split, not ${healsText}`); continue; }
+      const heals = !healsText ? undefined : clearing(healsText) ? null : healsText;
+
       let item = matches[0];
       const typeWas = item ? typeNamed(definition, item.type).id : null;
       const needsTo = needsRead ? needsRead.needs : clearing(needsText) ? 'worn' : (item ? item.needs || 'worn' : 'worn');
@@ -347,6 +358,7 @@ const readItemsFile = (definition, input) => {
         if (typeof shops === 'boolean') item.in_shops = shops;
         if (spell && spell.hit) item.spell_hit = spell.hit;
         if (spell && spell.dc) item.spell_dc = spell.dc;
+        if (heals && heals !== 'one') item.heals = heals;
         part.list.push(item);
         added.items.push({ line: row.line, item: name, type: (type.one || type.label || type.id) });
         continue;
@@ -405,6 +417,14 @@ const readItemsFile = (definition, input) => {
           parts.push({ part, from: words(item[key]), to: words(to) });
           if (to) item[key] = to; else delete item[key];
         }
+      }
+      // Another type that heals nothing: it says nothing of whom.
+      if (item.heals !== undefined && !canHeal(definition, item)) delete item.heals;
+      const healed = item.heals || 'one';
+      const healsTo = heals === null ? 'one' : heals ?? healed;
+      if (healsTo !== healed) {
+        parts.push({ part: HEALS, from: healed, to: healsTo });
+        if (healsTo === 'one') delete item.heals; else item.heals = healsTo;
       }
       if (parts.length) changed.items.push({ line: row.line, item: item.label, parts });
       else unchanged += 1;

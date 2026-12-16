@@ -13,6 +13,7 @@ const tokenVitals = require('../tokens/vitals');
 const customSystems = require('../systemBuilder/runtime');
 const { HAND_KEY, handProblem, handAfter } = require('../systemBuilder/resistances');
 const { syncTokenMax } = require('../systemBuilder/tokenMax');
+const { maxMove, moveNpcMax } = require('../sheets/npcHealth');
 const {
   TEMPLATES, DEFAULT_SYSTEM, isValidSystem, getLinkedFields, applyDerived, cwnEffectiveAc,
   TOKEN_SOURCES, acColumns, fillTokenFields,
@@ -573,52 +574,58 @@ module.exports = (db, io) => {
           function () { if (this && this.changes > 0) io.emit('dataUpdated', { isRhombusOnly: true }); done(); }
         );
       };
-      let data = row.data;
-      let mergedData = null;
-      if (cleanFields) {
-        const stored = JSON.parse(row.data || '{}');
+      // Through the sheet's write queue (2026-12-15), as everything done on an NPC's sheet now is: a box typed as the GM casts or
+      // wears on it loses neither. What it changes of max health moves its tokens' (sheets/npcHealth.js).
+      const definition = customSystems.definitionOf(row.system);
+      let by = 0;
+      const writeFields = (done) => (!cleanFields ? done(null, null) : mutateSheet(db, row.id, (stored) => {
         const merged = withHandRows(stored, { ...stored, ...cleanFields });
         // An NPC's line changed from its item (G5a): the GM's.
-        if (cleanFields.inventory !== undefined) merged.inventory = withChanges(customSystems.definitionOf(row.system), stored.inventory, cleanFields.inventory, { by: req.user.username, gm: true });
+        if (cleanFields.inventory !== undefined) merged.inventory = withChanges(definition, stored.inventory, cleanFields.inventory, { by: req.user.username, gm: true });
         Object.keys(cleanFields).forEach((f) => applyDerived(row.system, merged, f));
-        data = JSON.stringify(merged);
-        mergedData = merged;
-      }
-      // Armor fields drive the linked token's AC when set
-      if (mergedData && row.system === 'cities_without_number') {
-        const effAc = cwnEffectiveAc(mergedData);
-        if (effAc !== null) {
-          acCols = { sets: 'melee_ac = ?, ranged_ac = ?', values: [effAc.melee, effAc.ranged] };
+        if (definition) by = maxMove(definition, stored, merged);
+        return merged;
+      }, done));
+      const moveHealth = (done) => (!by ? done() : db.get("SELECT value FROM global_settings WHERE key = 'game_system'", [], (e, game) => (e || !game || game.value !== row.system ? done()
+        : moveNpcMax(db, row.id, by, (moved) => { if (moved) io.emit('dataUpdated', { isRhombusOnly: true }); done(); }))));
+      writeFields((wErr, mergedData) => {
+        if (wErr) return res.status(500).json({ error: wErr.message });
+        // Armor fields drive the linked token's AC when set
+        if (mergedData && row.system === 'cities_without_number') {
+          const effAc = cwnEffectiveAc(mergedData);
+          if (effAc !== null) {
+            acCols = { sets: 'melee_ac = ?, ranged_ac = ?', values: [effAc.melee, effAc.ranged] };
+          }
         }
-      }
-      const sets = ['data = ?', 'updated_at = CURRENT_TIMESTAMP'];
-      const params = [data];
-      if (npc_label !== undefined) { sets.push('npc_label = ?'); params.push(npc_label); }
-      if (folder !== undefined) { sets.push('folder = ?'); params.push(folder || null); }
-      params.push(req.params.id);
-      db.run(`UPDATE character_sheets SET ${sets.join(', ')} WHERE id = ?`, params, (err2) => {
-        if (err2) return res.status(500).json({ error: err2.message });
-        // Open token info windows refetch link data (name, description,
-        // portrait shadow) when the sheet behind a linked token changes
-        db.get(`SELECT location_id FROM npc_sheet_links WHERE sheet_id = ? LIMIT 1`, [req.params.id], (e3, link) => {
-          if (!e3 && link) {
-            io.emit('npcLinkChanged', { location_id: link.location_id, sheet_id: Number(req.params.id) });
-            // Mirror name/description back to the linked token so the map
-            // label and info panel stay in sync with the sheet.
-            if (cleanFields) {
-              const locCols = [];
-              const locVals = [];
-              if ('name' in cleanFields) { locCols.push('name = ?'); locVals.push(cleanFields.name); }
-              if ('description' in cleanFields) { locCols.push('description = ?'); locVals.push(cleanFields.description); }
-              if (locCols.length > 0) {
-                locVals.push(link.location_id);
-                db.run(`UPDATE locations SET ${locCols.join(', ')} WHERE id = ?`, locVals,
-                  () => io.emit('dataUpdated', { isRhombusOnly: true }));
+        const sets = ['updated_at = CURRENT_TIMESTAMP'];
+        const params = [];
+        if (npc_label !== undefined) { sets.push('npc_label = ?'); params.push(npc_label); }
+        if (folder !== undefined) { sets.push('folder = ?'); params.push(folder || null); }
+        params.push(req.params.id);
+        db.run(`UPDATE character_sheets SET ${sets.join(', ')} WHERE id = ?`, params, (err2) => {
+          if (err2) return res.status(500).json({ error: err2.message });
+          // Open token info windows refetch link data (name, description,
+          // portrait shadow) when the sheet behind a linked token changes
+          db.get(`SELECT location_id FROM npc_sheet_links WHERE sheet_id = ? LIMIT 1`, [req.params.id], (e3, link) => {
+            if (!e3 && link) {
+              io.emit('npcLinkChanged', { location_id: link.location_id, sheet_id: Number(req.params.id) });
+              // Mirror name/description back to the linked token so the map
+              // label and info panel stay in sync with the sheet.
+              if (cleanFields) {
+                const locCols = [];
+                const locVals = [];
+                if ('name' in cleanFields) { locCols.push('name = ?'); locVals.push(cleanFields.name); }
+                if ('description' in cleanFields) { locCols.push('description = ?'); locVals.push(cleanFields.description); }
+                if (locCols.length > 0) {
+                  locVals.push(link.location_id);
+                  db.run(`UPDATE locations SET ${locCols.join(', ')} WHERE id = ?`, locVals,
+                    () => io.emit('dataUpdated', { isRhombusOnly: true }));
+                }
               }
             }
-          }
+          });
+          moveHealth(() => routeAc(() => res.json({ message: 'NPC updated' })));
         });
-        routeAc(() => res.json({ message: 'NPC updated' }));
       });
     });
   });

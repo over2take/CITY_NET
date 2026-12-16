@@ -61,9 +61,9 @@ describe('rolling a line\'s dice', () => {
     expect(roll(9, 'damage')).toEqual({ ok: false, error: 'No such line' });
     expect(roll(-1, 'damage')).toEqual({ ok: false, error: 'No such line' });
     expect(roll('0', 'damage')).toEqual({ ok: false, error: 'No such line' });
-    expect(roll(0, 'range')).toEqual({ ok: false, error: 'Not a DAMAGE or DICE column' });
-    expect(roll(0, 'nope')).toEqual({ ok: false, error: 'Not a DAMAGE or DICE column' });
-    expect(roll(1, 'damage')).toEqual({ ok: false, error: 'Not a DAMAGE or DICE column' });
+    expect(roll(0, 'range')).toEqual({ ok: false, error: 'Not a DAMAGE, HEALING or DICE column' });
+    expect(roll(0, 'nope')).toEqual({ ok: false, error: 'Not a DAMAGE, HEALING or DICE column' });
+    expect(roll(1, 'damage')).toEqual({ ok: false, error: 'Not a DAMAGE, HEALING or DICE column' });
     // The club's own dice read a name the system hasn't: passed over, and it has no item's.
     expect(roll(2, 'damage')).toEqual({ ok: false, error: 'Nothing to roll' });
     expect(rollGear(ARMED, { inventory: 'not json' }, 0, 'damage', { rng: dice(0.5), who: 'Wren' })).toEqual({ ok: false, error: 'No such line' });

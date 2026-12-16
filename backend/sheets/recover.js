@@ -6,7 +6,8 @@
 // player's; and the roll is a dice-log line for everyone, opening the tray as any roll does.
 
 const crypto = require('crypto');
-const { mutateSheetForUser } = require('./mutate');
+const { mutateSheet, mutateSheetForUser } = require('./mutate');
+const { tokensOf, askOf } = require('./npcHealth');
 const { applyDerived } = require('./templates');
 const { spendFrom, restingOf, RECOVERY_KEY, ALL_POOL } = require('../systemBuilder/recovery');
 const { reachOf } = require('../systemBuilder/rests');
@@ -33,17 +34,22 @@ const spendLine = (name, who, spent, health) => {
 
 /**
  * Spend `count` of one pool of `username`'s character in the running system and roll them. Answers
- * { ok: true, heal, line } or { ok: false, error } in words for the one who asked.
+ * { ok: true, heal, line } or { ok: false, error } in words for the one who asked. An NPC's (2026-12-15), `npc` { id, label }, spent by
+ * the GM `username`: they heal the token `at`, or its only one; with several and none named, { ok: false, ask } says which.
  */
-const spendRecovery = async (db, io, { system, definition, username, pool, count, rng = cryptoRng }) => {
+const spendRecovery = async (db, io, { system, definition, username, pool, count, npc = null, at = null, rng = cryptoRng }) => {
   const recovery = restingOf(definition).recovery;
   if (!recovery) return { ok: false, error: 'This game has no recovery dice' };
-  const [token] = await all(db, `SELECT hp_current, hp_max, hp_temp, color FROM locations WHERE shape = 'rhombus' AND owner = ? ORDER BY id LIMIT 1`, [username]);
+  const theirs = npc ? await tokensOf(db, npc.id) : null;
+  if (npc && at === null && theirs.length > 1) return { ok: false, ask: askOf(theirs) };
+  if (npc && at !== null && !theirs.some((t) => t.id === at)) return { ok: false, error: 'That token isn\'t this NPC\'s' };
+  const [token] = npc ? theirs.filter((t) => at === null || t.id === at) : await all(db, `SELECT hp_current, hp_max, hp_temp, color FROM locations WHERE shape = 'rhombus' AND owner = ? ORDER BY id LIMIT 1`, [username]);
   const reach = reachOf(definition);
   let spent = null;
   let healed = null;
-  let who = username;
-  const stored = await new Promise((ok, no) => mutateSheetForUser(db, { username, system }, (data) => {
+  let who = npc ? npc.label : username;
+  const write = (change, cb) => (npc ? mutateSheet(db, npc.id, change, cb) : mutateSheetForUser(db, { username, system }, change, cb));
+  const stored = await new Promise((ok, no) => write((data) => {
     const worked = { ...data };
     applyDerived(system, worked);
     spent = spendFrom(definition, worked, pool, count, rng);
@@ -67,9 +73,10 @@ const spendRecovery = async (db, io, { system, definition, username, pool, count
 
   if (healed) {
     const t = healed.token;
-    await run(db, `UPDATE locations SET hp_current = ?, hp_max = ?, hp_temp = ? WHERE shape = 'rhombus' AND owner = ?`, [t.current, t.max, t.temp, username]);
+    const [where, whose] = npc ? ['id = ?', token.id] : ["shape = 'rhombus' AND owner = ?", username];
+    await run(db, `UPDATE locations SET hp_current = ?, hp_max = ?, hp_temp = ? WHERE ${where}`, [t.current, t.max, t.temp, whose]);
     // Back up, under the game's dying rule (8c1b1).
-    await require('../tokens/dyingTable').noticeHealth(db, { owner: username });
+    await require('../tokens/dyingTable').noticeHealth(db, npc ? { locationId: token.id } : { owner: username });
   }
   const line = spendLine(recovery.name, who, spent, healed);
   const results = { [spent.pool.die]: spent.rolls };
@@ -82,7 +89,7 @@ const spendRecovery = async (db, io, { system, definition, username, pool, count
   await run(db, 'INSERT INTO dice_rolls (username, total, results, color, historyString) VALUES (?, ?, ?, ?, ?)', [username, total, JSON.stringify(results), color, line])
     .catch((e) => console.error('[recovery] roll not logged:', e.message));
   io.emit('diceRollBroadcast', withThrow({ userName: who, account: username, results, modifiers, color, total, historyString: line, board: boardOf(String(recovery.name).toUpperCase()) }));
-  io.emit('sheetUpdated', { username, system });
+  io.emit('sheetUpdated', npc ? { npc_id: npc.id, system } : { username, system });
   if (healed) io.emit('dataUpdated', { isRhombusOnly: true });
   return { ok: true, heal: spent.heal, line };
 };

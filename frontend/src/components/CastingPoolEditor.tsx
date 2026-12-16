@@ -1,7 +1,7 @@
 import React from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
-  PRESETS, SHAPES, HOWS, POOL_LIMITS, presetPool, withShape, levelsOf, withNextLevel, withoutLevel, withRefill, withRest, refillWords, withPrepares,
+  PRESETS, SHAPES, HOWS, POOL_LIMITS, withPreset, withShape, levelsOf, withNextLevel, withoutLevel, withRefill, withRest, refillWords, withPrepares, withCasting,
   type CastingPool,
 } from '../sheets/castingPools';
 import { ToggleSwitch } from './ToggleSwitch';
@@ -12,7 +12,8 @@ import { useFormulaBox } from '../hooks/useFormulaBox';
 
 // A feature's CASTING POOL (9d2a; approved mockup docs/mockups/magic-pools.html, 2026-12-08): PRESETS that write one for the
 // class's level, its name, its SHAPE (BY SPELL LEVEL, ONE LEVEL or POINTS) and the size that shape takes, each a formula box,
-// then which rests refill it and how much. What it reads and writes is sheets/castingPools.ts.
+// then which rests refill it and how much; and (9d6e2a; approved mockup class-spell-hit) what the class's spells roll to hit and
+// what their saves are against. What it reads and writes is sheets/castingPools.ts.
 
 interface Props {
   definition: Definition;
@@ -35,11 +36,11 @@ const seg = (on: boolean): React.CSSProperties => ({
 const xBtn: React.CSSProperties = { fontFamily: 'monospace', fontSize: 11, padding: '2px 7px', color: 'var(--danger)', borderColor: 'var(--danger)' };
 
 /** One formula box with its words under it, for a size or an amount. */
-function PoolFormula({ definition, api, value, label, placeholder, input, onChange, kind = 'formula', after }: {
+function PoolFormula({ definition, api, value, label, placeholder, input, onChange, kind = 'formula', after, maxLength }: {
   definition: Definition; api?: Props['api']; value: string; label: string; placeholder: string; input: React.CSSProperties; onChange: (text: string) => void;
-  kind?: 'formula' | 'refill'; after?: React.ReactNode;
+  kind?: 'formula' | 'refill' | 'dc'; after?: React.ReactNode; maxLength?: number;
 }) {
-  const box = useFormulaBox({ definition, api, kind, value, onChange, label, placeholder, inputStyle: input });
+  const box = useFormulaBox({ definition, api, kind, value, onChange, label, placeholder, maxLength, inputStyle: input });
   return (
     <span style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
       <span style={{ display: 'grid', gridTemplateColumns: after ? 'minmax(0, 1fr) auto' : 'minmax(0, 1fr)', gap: 6, alignItems: 'center' }}>{box.field}{after}</span>
@@ -60,7 +61,7 @@ export function CastingPoolEditor({ definition, api, pool, level, idOf, onChange
       <FieldName beside hint={HINTS['choices.poolPresets']} style={small}>PRESETS</FieldName>
       <span role="group" aria-label="Presets" style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
         {PRESETS.map((p) => (
-          <button key={p.id} type="button" style={seg(false)} onClick={() => onChange(withPrepares(presetPool(p.id, level, restIds), !!pool.prepares))}>{p.label}</button>
+          <button key={p.id} type="button" style={seg(false)} onClick={() => onChange(withPreset(pool, p.id, level, restIds))}>{p.label}</button>
         ))}
       </span>
 
@@ -136,6 +137,14 @@ export function CastingPoolEditor({ definition, api, pool, level, idOf, onChange
           ? 'Its spells wait in the book until PREPARED, in the slot their type says.'
           : 'Its spells are always ready once known, as a Warlock\'s or a Sorcerer\'s are.'}</span>
       </span>
+
+      {/* What this class's spells roll to hit, and what their saves are against (9d6e2a). Dice for the one, a number for the other. */}
+      <FieldName beside hint={HINTS['choices.poolHit']} style={small}>SPELL HIT</FieldName>
+      <PoolFormula definition={definition} api={api} kind="refill" value={pool.hit ?? ''} label="Spell hit" placeholder="1d20 + @int_mod + @prof" maxLength={POOL_LIMITS.formula} input={input}
+        onChange={(text) => onChange(withCasting(pool, { hit: text }))} />
+      <FieldName beside hint={HINTS['choices.poolDc']} style={small}>SAVE DC</FieldName>
+      <PoolFormula definition={definition} api={api} kind="dc" value={pool.dc ?? ''} label="Save DC" placeholder="8 + @int_mod + @prof" maxLength={POOL_LIMITS.formula} input={input}
+        onChange={(text) => onChange(withCasting(pool, { dc: text }))} />
     </div>
   );
 }

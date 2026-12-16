@@ -36,6 +36,7 @@ import { createBootSounds, type BootSounds } from './sounds/bootSounds';
 import { useAmbientHum } from './sounds/useAmbientHum';
 import { buildTokenActions, fightTokens, createPlayerTokenRow, hitPointsTarget, linkedHealthTarget, isTokenShape, tokenView, stabilizeHelpers, type TokenViewer } from './components/tokenActions';
 import { sendTargets } from './sheets/sendTo';
+import { healTargets } from './sheets/healTo';
 import { QuickActions } from './components/QuickActions';
 import { buildBuildingActions } from './components/buildingActions';
 import { TERMINAL_PREVIEW, type TerminalAction } from './components/TerminalWindow';
@@ -2603,6 +2604,9 @@ function App() {
                     openingRoll={trayOpener}
                     // SEND TO (8b7b): the GM's map and floor, its fight first; only the GM's tray is told a line may be sent.
                     sendTargets={isAdmin ? sendTargets(locations, mapLevel, initiative.state?.combatants, (activeUsers || []).filter((u: { isNPC?: boolean }) => !u.isNPC).map((u: { userName?: string }) => u.userName ?? '').filter(Boolean)) : undefined}
+                    // HEAL ▾ (2026-12-15): whoever rolled a HEALING, and the GM; a player's without the enemies.
+                    healTargets={healTargets(locations, mapLevel, isAdmin, (activeUsers || []).filter((u: { isNPC?: boolean }) => !u.isNPC).map((u: { userName?: string }) => u.userName ?? '').filter(Boolean))}
+                    gm={isAdmin}
                 />
             )}
             {(() => {

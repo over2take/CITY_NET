@@ -20,7 +20,15 @@ import { levelWord, spellOfItem } from './casting';
 /** A slot as the render copy says it: its name, and how many each character has. */
 export interface SlotShown { id: string; label: string; count: number }
 /** An item as the render copy says it: what its features need ('carried', 'worn' or a slot's id), and its features. */
-export interface ItemShown { id: string; label: string; description?: string; needs: string; cost?: number; features: FeatureShown[]; type?: string; values?: Record<string, string | number> }
+export interface ItemShown {
+  id: string; label: string; description?: string; needs: string; cost?: number; features: FeatureShown[]; type?: string; values?: Record<string, string | number>;
+  /** A spell's HIT from its caster's class and its SAVE's DC, on this character (9d6e3a, withSpellsSaid). */
+  hit?: SpellHitSaid; dc?: number;
+  /** Who a HEALING one heals (2026-12-15): one, each in full, or split between them. */
+  heals?: 'one' | 'each' | 'split';
+}
+/** A spell's HIT from its caster's class as it will roll (backend gearRolls.js spellSaysOf): its dice, the class's name (null for none), its MODIFIER, and the classes' it was higher than. */
+export interface SpellHitSaid { text: string; of: string | null; mod: number; over: string[] }
 /** An install as the render copy says it (7e4c): its name, what it costs against by name, which way. */
 export interface InstallShown { id: string; label: string; against: string; way: 'adds' | 'takes' }
 /** A system's items, slots and installs (backend choices.js itemsRenderedOf). */
@@ -34,11 +42,25 @@ export interface ItemsShown { slots: SlotShown[]; installs?: InstallShown[]; lis
  * prepared; `high` (9d3d) where no pool the character has could pay for it; `granted` (9d4b3) the feature that gives it ALWAYS
  * PREPARED, by name.
  */
-export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: true; installed?: true; working?: true; spell?: true; ready?: true; high?: true; granted?: string }
+export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: true; installed?: true; working?: true; spell?: true; ready?: true; high?: true; granted?: string; hit?: SpellHitSaid; dc?: number }
 /** What the server worked out of one install (7e4c): its costs all told, the value it costs against now, and its limit. */
 export interface InstallWorked { id: string; used: number; value: number | null; limit: number | null }
 /** What the server worked out of one slot: this character's count, what the system gives them (9d2b: a formula read), and how many are used. */
 export interface SlotWorked { id: string; count: number; standard?: number; used: number }
+
+/**
+ * The game's items as this character's sheet shows them (9d6e3a): each spell with the HIT its class gives it and its DC, as the
+ * last save worked them out. Every line of it, in GEAR, FIND and the book, then reads them as it does any value (gearTypes.ts).
+ */
+export const withSpellsSaid = <T extends ItemsShown | undefined>(shown: T, worked: { items: ItemWorked[] }): T => {
+  const says = new Map(worked.items.filter((w) => w.spell && (isHitSaid(w.hit) || typeof w.dc === 'number')).map((w) => [w.id, w]));
+  if (!shown || !says.size) return shown;
+  return { ...shown, list: shown.list.map((i) => {
+    const w = says.get(i.id);
+    return w ? { ...i, ...(isHitSaid(w.hit) ? { hit: w.hit } : {}), ...(typeof w.dc === 'number' ? { dc: w.dc } : {}) } : i;
+  }) };
+};
+const isHitSaid = (h: unknown): h is SpellHitSaid => !!h && typeof h === 'object' && typeof (h as SpellHitSaid).text === 'string' && Array.isArray((h as SpellHitSaid).over);
 
 /** A change to what is worn and attuned, as the itemAction socket takes it (backend items.js itemAction). */
 export type ItemAction =

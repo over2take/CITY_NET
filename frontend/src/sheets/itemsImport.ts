@@ -101,6 +101,9 @@ const spellCells = (t: ItemType, item: Obj): string[] => {
     !dc ? '' : String(dc.from ?? ''), dc?.from === 'class' ? signed(dc.mod) : '', dc?.from === 'own' && typeof dc.formula === 'string' ? dc.formula : '',
   ];
 };
+/** Who a HEALING item heals (2026-12-15), as the server reads it; none where a column of the type has the name. */
+const healHeads = (t: ItemType) => (t.columns.some((c) => c.kind === 'heal') && !t.columns.some((c) => (c.label.trim() || c.id).toLowerCase() === 'heals') ? ['heals'] : []);
+const healCells = (t: ItemType, heals: unknown) => healHeads(t).map(() => (typeof heals === 'string' ? heals : ''));
 /** An item's cells for them: its own price, and IN SHOPS only where it says so, so a file read back changes nothing. */
 const shopCells = (def: Definition, t: ItemType, i: { price?: number; in_shops?: boolean }) => (ownTypes(def)
   ? [...(pricedByColumn(t) ? [] : [typeof i.price === 'number' ? i.price : '']), i.in_shops === true ? 'yes' : i.in_shops === false ? 'no' : ''] : []);
@@ -142,6 +145,7 @@ const sampleOf = (def: Definition, c: ItemColumn, second: boolean): string | num
   switch (c.kind) {
     // In its column's MOST LINES ARE (8b2b): 1d8 + @might_mod SLASHING DMG.
     case 'damage': { const usual = usualName(def, c); return `${second ? '1d6' : `1d8${name ? ` + @${name}` : ''}`}${usual ? ` ${usual} DMG` : ''}`; }
+    case 'heal': return second ? '1d8' : '2d4 + 2';
     case 'dice': return second ? '1d4' : '2d4 + 2';
     case 'text': return second ? 'melee' : '30 m';
     case 'count': return second ? 1 : 6;
@@ -178,7 +182,9 @@ const head = (def: Definition, intro: string[], types: ItemType[] = itemTypes(de
     ...(types.some((t) => t.cast === 'pools' && t.columns.some((c) => c.id === 'cost' && c.kind === 'number'))
       ? ['# COST is what casting it spends from a pool of points, like MANA.'] : []),
     ...(types.some((t) => t.columns.some((c) => c.kind === 'per_level'))
-      ? ['# PER LEVEL ABOVE is dice added to DAMAGE for each level the spell is cast above its own, like 1d6.'] : []),
+      ? ['# PER LEVEL ABOVE is dice added to DAMAGE and HEALING for each level the spell is cast above its own, like 1d6.'] : []),
+    ...(types.some((t) => healHeads(t).length)
+      ? ['# HEALING is dice that give health back; heals is who gets it: one (person), each (of them, in full) or split (between them).'] : []),
     ...(types.some((t) => t.columns.some((c) => c.kind === 'mark'))
       ? ['# A MARK, like RITUAL, is yes or no: yes shows its name as a tag on the line.'] : []),
     ...(types.some((t) => t.cast === 'pools')
@@ -205,7 +211,7 @@ export const itemsHint = (def: Definition): string => {
   const types = itemTypes(def);
   const t = types[0];
   return 'Paste a table here, or upload a file. DOWNLOAD EXAMPLE gives one in the right shape.\n\n'
-    + `[${sectionOf(types, t)}]\n${['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...spellHeads(t), ...tail(def, t)].join(', ')}\n\n[features]\nitem, feature, words, uses, refill`;
+    + `[${sectionOf(types, t)}]\n${['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...spellHeads(t), ...healHeads(t), ...tail(def, t)].join(', ')}\n\n[features]\nitem, feature, words, uses, refill`;
 };
 
 /** DOWNLOAD EXAMPLE: a file made from this system, a section per type (or one alone), with made-up rows that fit each column. */
@@ -227,11 +233,11 @@ export const exampleItemsFile = (def: Definition, typeId?: string): string => {
   const secondCost = installs.some((s) => s.id === other?.id) ? 1 : '';
   types.forEach((t) => {
     const one = t.one?.trim() || t.label.trim() || t.id;
-    lines.push('', `[${sectionOf(all, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...spellHeads(t), ...tail(def, t)].join(', '));
+    lines.push('', `[${sectionOf(all, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...spellHeads(t), ...healHeads(t), ...tail(def, t)].join(', '));
     // The first sold at a price, the second kept out of the shops (8a7a3b2).
     // A spell (9d6e1b): the first rolls with its caster's class, +2, its DC the class's; the second rolls no attack.
-    lines.push(row(`Sample ${one}`, ...t.columns.map((c) => sampleOf(def, c, false)), ...shopCells(def, t, { price: 25, in_shops: true }), ...spellCells(t, { spell_hit: { from: 'class', mod: 2 }, spell_dc: { from: 'class' } }), 'worn', ...(installs.length ? [''] : []), 'What the table reads about it.'));
-    lines.push(row(`Sample ${one} 2`, ...t.columns.map((c) => sampleOf(def, c, true)), ...shopCells(def, t, { in_shops: false }), ...spellCells(t, { spell_hit: { from: 'none' } }), secondNeeds, ...(installs.length ? [secondCost] : []), ''));
+    lines.push(row(`Sample ${one}`, ...t.columns.map((c) => sampleOf(def, c, false)), ...shopCells(def, t, { price: 25, in_shops: true }), ...spellCells(t, { spell_hit: { from: 'class', mod: 2 }, spell_dc: { from: 'class' } }), ...healCells(t, 'one'), 'worn', ...(installs.length ? [''] : []), 'What the table reads about it.'));
+    lines.push(row(`Sample ${one} 2`, ...t.columns.map((c) => sampleOf(def, c, true)), ...shopCells(def, t, { in_shops: false }), ...spellCells(t, { spell_hit: { from: 'none' } }), ...healCells(t, 'split'), secondNeeds, ...(installs.length ? [secondCost] : []), ''));
   });
   const first = types[0];
   lines.push('', '[features]', 'item, feature, words, uses, refill',
@@ -251,7 +257,7 @@ const cellOf = (def: Definition, c: ItemColumn, value: unknown): unknown => (c.k
     : c.kind === 'items' ? (Array.isArray(value) ? needsCell(def, value) : '') : value ?? '');
 
 /** The words an item's feature has beyond what a file carries, for its # note. */
-const ALSO: Record<string, string> = { modifier: 'modifiers', resistance: 'resistances', roll: 'rolls it gives', change: 'roll changes' };
+const ALSO: Record<string, string> = { healing: 'healing', modifier: 'modifiers', resistance: 'resistances', roll: 'rolls it gives', change: 'roll changes' };
 
 /** DOWNLOAD THIS LIST: the system's items as they are now (or one type's alone), to keep as a copy or edit and import back. */
 export const itemsListFile = (def: Definition, typeId?: string): string => {
@@ -263,10 +269,10 @@ export const itemsListFile = (def: Definition, typeId?: string): string => {
   for (const t of types) {
     const mine = items.filter((i) => typeOf(def, i.type).id === t.id);
     if (!mine.length && ownTypes(def)) continue;
-    lines.push('', `[${sectionOf(all, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...spellHeads(t), ...tail(def, t)].join(', '));
+    lines.push('', `[${sectionOf(all, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...spellHeads(t), ...healHeads(t), ...tail(def, t)].join(', '));
     for (const i of mine) {
       const values = itemValues(def, i);
-      lines.push(row(i.label, ...t.columns.map((c) => cellOf(def, c, values[c.id])), ...shopCells(def, t, i), ...spellCells(t, i as unknown as Obj), needsWord(def, i.needs),
+      lines.push(row(i.label, ...t.columns.map((c) => cellOf(def, c, values[c.id])), ...shopCells(def, t, i), ...spellCells(t, i as unknown as Obj), ...healCells(t, i.heals), needsWord(def, i.needs),
         ...(hasInstalls(def) ? [typeof i.cost === 'number' ? i.cost : ''] : []), i.description ?? ''));
     }
   }

@@ -143,6 +143,9 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await pool.getByRole('button', { name: 'BY AN AMOUNT' }).click();
       await expect(pool.getByRole('textbox', { name: 'How much comes back' })).toBeVisible();
       await expect(pool.getByRole('textbox', { name: 'Slots at spell level 9' })).toBeVisible();
+      // SPELL HIT and SAVE DC (9d6e2a), swept with it.
+      await expect(pool.getByRole('textbox', { name: 'Spell hit' })).toBeVisible();
+      await expect(pool.getByRole('textbox', { name: 'Save DC' })).toBeVisible();
       missed['CHOICES · casting pool by spell level'] = await faults(page);
       await pool.getByRole('button', { name: 'ONE LEVEL' }).click();
       await expect(pool.getByRole('textbox', { name: 'The level every slot is cast at' })).toBeVisible();
@@ -220,6 +223,12 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await item.getByRole('combobox', { name: 'TYPE', exact: true }).selectOption('spells');
       await expect(item.getByRole('switch', { name: 'NEW GEAR RITUAL' })).toBeVisible();
       await expect(item.getByRole('textbox', { name: 'NEW GEAR AT HIGHER LEVELS' })).toBeVisible();
+      // Its OWN HIT, and a SAVE with its OWN DC (9d6e2b), both boxes open.
+      await item.getByRole('switch', { name: 'NEW GEAR OWN HIT' }).click();
+      await expect(item.getByRole('textbox', { name: 'NEW GEAR HIT' })).toBeEnabled();
+      await item.getByLabel('SAVE', { exact: true }).fill('MIGHT');
+      await item.getByRole('switch', { name: 'NEW GEAR OWN DC' }).click();
+      await expect(item.getByRole('textbox', { name: 'NEW GEAR own DC' })).toBeEnabled();
       missed['ITEMS · a spell\'s details'] = await faults(page);
       // Its MATERIALS (9d6d2a): the box that finds items; (9d6d2b) an item made from it, opened under it, swept, then taken back.
       await item.getByRole('textbox', { name: 'NEW GEAR: add an item it needs' }).fill('Sweep Ash');

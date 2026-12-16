@@ -27,6 +27,8 @@ export interface FeatureShown {
   increase?: IncreaseShown;
   /** An improvement's time (8L3): which improvement, made on LEVELS; its level is `at`. */
   improvement?: string;
+  /** It heals (2026-12-15): one, each in full, or split between them. */
+  healing?: { how: 'one' | 'each' | 'split' };
 }
 /** An option as the sheet draws it; on a list with a table, the roll that gives it (7a5b2). */
 export interface OptionShown { id: string; label: string; description?: string; needs?: string; roll?: string; gives?: GiftsShown; features: FeatureShown[] }
@@ -50,7 +52,11 @@ export interface Worked {
   /** 7e1: what a bonus really gave (`got`) where a cap (`stop`) cut it, and AT LEAST (`least`). */
   // A condition's line (8a5e1) says so, with its way where it isn't an ADD.
   from: Record<string, { feature: string; amount: number; got?: number; least?: true; stop?: number; condition?: true; way?: 'times' | 'set' | 'most' }[]>;
+  /** Each stat something changes, by its lasting number (2026-12-15): typed, level points and picks, nothing worn or on the token. */
+  base: Record<string, number>;
   uses: Record<string, { max: number; spent: number }>;
+  /** What each feature that heals rolls on this character (2026-12-15), or that its uses are the healing. */
+  heals: Record<string, { text?: string | null; points?: true }>;
   unmet: string[];
   /** The recovery dice (R2b), in the sheet's words, with the character's pools; null without. */
   recovery: RecoveryWorked | null;
@@ -77,6 +83,8 @@ export type ChoicesAction =
   | { kind: 'clear'; list: string; option?: string; from?: string }
   | { kind: 'level'; list: string; option: string; level: number }
   | { kind: 'use'; feature: string; spent: number }
+  // HEAL on a feature that heals (2026-12-15), `points` how many of its uses where those are the healing.
+  | { kind: 'heal'; feature: string; points?: number }
   // A casting pool's spent count set by hand (9d1b's pool action; on the CASTING band 2026-12-09).
   | { kind: 'pool'; feature: string; level?: number; spent: number }
   | { kind: 'recovery'; pool: string; spent: number }
@@ -128,7 +136,9 @@ export const workedOn = (data: Obj | null | undefined): Worked => {
     opens: Array.isArray(w.opens) ? (w.opens as unknown[]).filter((o): o is Worked['opens'][number] => isObject(o) && typeof o.feature === 'string' && typeof o.list === 'string') : [],
     levels: isObject(w.levels) ? w.levels as Worked['levels'] : {},
     from: isObject(w.from) ? w.from as Worked['from'] : {},
+    base: isObject(w.base) ? Object.fromEntries(Object.entries(w.base).filter((e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1]))) : {},
     uses: isObject(w.uses) ? w.uses as Worked['uses'] : {},
+    heals: isObject(w.heals) ? w.heals as Worked['heals'] : {},
     unmet: Array.isArray(w.unmet) ? (w.unmet as unknown[]).filter((x): x is string => typeof x === 'string') : [],
     recovery: recoveryOn(w.recovery),
     increasesOpen: Array.isArray(w.increasesOpen) ? (w.increasesOpen as unknown[]).filter((x): x is string => typeof x === 'string') : [],

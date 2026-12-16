@@ -23,6 +23,7 @@ const { conditionsOf } = require('../systemBuilder/conditions');
 const { restingOf, REST_CALL_KEY, restCallOf, callOn, finishedCall, restCallsShown } = require('../systemBuilder/recovery');
 const { restsOf } = require('../systemBuilder/rests');
 const { withThrow, boardOf } = require('../utils/diceThrow');
+const { tokensOf, askOf } = require('./npcHealth');
 
 const LIMITS = { players: 100, npcs: 100 };
 const NPC_SHAPES = ['enemy_rhombus', 'friendly_rhombus'];
@@ -107,11 +108,16 @@ const previewRest = async (db, { system, definition, rest, players, npcs }) => {
 
 /**
  * Work one character's rest out at write time, and write its sheet. A rest the GM called on it,
- * the same one, is finished with it (R3a), kept as finished by `by` for the GM's list (R4).
+ * the same one, is finished with it (R3a), kept as finished by `by` for the GM's list (R4). `rested`: the sheet has had this rest
+ * already, as another token's (five goblins of one sheet, 2026-12-15), so only this token's health is worked out, off the sheet as it now is.
  */
 const restSheet = (db, system, definition, rest, c, rng, by) => new Promise((ok, no) => {
   const args = { definition, restId: rest.id, token: tokenOf(c.token), conditions: parseTokenConditions(c.token && c.token.conditions), rng };
   if (!c.sheetId) { ok(restOn({ ...args, sheet: {} })); return; }
+  if (c.rested) {
+    db.get('SELECT data FROM character_sheets WHERE id = ?', [c.sheetId], (e, row) => (e ? no(e) : ok(restOn({ ...args, sheet: worked(system, parse(row && row.data)) }))));
+    return;
+  }
   let result = null;
   mutateSheet(db, c.sheetId, (data) => {
     result = restOn({ ...args, sheet: worked(system, data) });
@@ -158,6 +164,7 @@ const restCharacter = async (db, io, { system, definition, rest, c, rng, by = 'g
   const quiet = Object.keys(results).length ? {} : { quiet: true };
   io.emit('diceRollBroadcast', withThrow({ userName: c.name, account, results, modifiers: [], color: LOG_COLOR, total, historyString, board: boardOf(String(rest.name).toUpperCase()), ...quiet }));
   if (c.kind === 'player') io.emit('sheetUpdated', { username: c.username });
+  else if (c.sheetId) io.emit('sheetUpdated', { npc_id: c.sheetId, system });
   return { ...shown(definition, c, result), line: historyString };
 };
 
@@ -175,13 +182,22 @@ const openOnSheet = (db, io, definition, rest, c, call) => new Promise((ok, no) 
   });
 });
 
+/** Each character, the second and later tokens of one NPC sheet marked `rested`: its uses and pools come back once, not once a goblin. */
+const oncePerSheet = (characters) => {
+  const seen = new Set();
+  return characters.map((c) => {
+    if (c.kind !== 'npc' || !c.sheetId || !seen.has(c.sheetId)) { if (c.sheetId) seen.add(c.sheetId); return c; }
+    return { ...c, rested: true };
+  });
+};
+
 /**
  * Call a rest: each character worked out and written in turn, a dice-log line each, and every
  * screen told. Answers what each one got. Where rests are finished on each sheet (R3b), a player
  * character's is opened on their sheet instead, answered as `called`, nothing changed yet.
  */
 const callRest = async (db, io, { system, definition, rest, players, npcs, rng = cryptoRng }) => {
-  const characters = await gather(db, system, players, npcs);
+  const characters = oncePerSheet(await gather(db, system, players, npcs));
   const onSheets = restingOf(definition).finish === 'sheet';
   // The call, kept on each sheet it opens on: the GM's list reads the latest one (R4).
   const call = { id: crypto.randomUUID(), at: new Date().toISOString(), npcs: characters.filter((c) => c.kind === 'npc').length };
@@ -214,6 +230,26 @@ const takeRest = async (db, io, { system, definition, restId, username, by = 'pl
   return got;
 };
 
+/**
+ * An NPC's rest, taken by the GM from its sheet (2026-12-15): `npc` { id, label }, on the tokens named in `at`, or its only one; with
+ * several and none named, `{ ask }` says which there are and nothing is done. On no token, its sheet alone rests.
+ */
+const takeNpcRest = async (db, io, { system, definition, restId, npc, at = null, rng = cryptoRng }) => {
+  const rest = restsOf(definition).find((r) => r.id === restId);
+  if (!rest) return { error: 'Not one of this game\'s rests' };
+  const tokens = await tokensOf(db, npc.id);
+  const named = Array.isArray(at) ? tokens.filter((t) => at.includes(t.id)) : tokens;
+  if (Array.isArray(at) && !named.length) return { error: 'None of those tokens is this NPC\'s' };
+  if (!Array.isArray(at) && tokens.length > 1) return { ask: askOf(tokens) };
+  const characters = tokens.length ? oncePerSheet(await gather(db, system, false, named.map((t) => t.id)))
+    : [{ kind: 'npc', name: npc.label, sheetId: npc.id, data: {}, token: null }];
+  let done = 0;
+  for (const c of characters) if (await restCharacter(db, io, { system, definition, rest, c, rng })) done += 1;
+  if (!done) return { error: 'The rest could not be taken' };
+  io.emit('dataUpdated', { isRhombusOnly: true });
+  return { done };
+};
+
 /** The GM's view of the latest rest called on the players' sheets (recovery.js restCallsShown), or null. */
 const calledShown = async (db, system, definition) => {
   const sheets = await all(db, 'SELECT username, data FROM character_sheets WHERE system = ? AND is_npc = 0', [system]);
@@ -237,4 +273,4 @@ const finishCalled = async (db, io, { system, definition, players, rng = cryptoR
   return { finished: left.filter((p) => done.has(p.username)).length, call: after };
 };
 
-module.exports = { LIMITS, whoProblem, gather, previewRest, callRest, takeRest, calledShown, finishCalled };
+module.exports = { LIMITS, whoProblem, gather, previewRest, callRest, takeRest, takeNpcRest, calledShown, finishCalled };

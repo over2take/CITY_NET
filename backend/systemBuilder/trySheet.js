@@ -20,6 +20,7 @@ const { maySpend } = require('./recovery');
 const { withThrow, boardOf } = require('../utils/diceThrow');
 const { fieldRoll, fieldHeard, gearHeard, luckSpent, costsPaid } = require('./sheetRoll');
 const { rollGear } = require('./gearRolls');
+const { healLine } = require('./featureHealing');
 const { markedByRoll } = require('./improveByUse');
 const { conditionsOf } = require('./conditions');
 const { onTokenWhole } = require('../tokens/conditions');
@@ -131,6 +132,8 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   if (action.act === 'choices') {
     if (action.kind === 'recovery' && !maySpend(definition, { gm, open: recoveryOpen })) return { ok: false, error: CLOSED };
     done = pickAction(definition, data, action, { gm, rng });
+    // HEAL on a feature (2026-12-15): its roll to the tray; giving it to someone is the table's.
+    if (done.ok && done.healed) rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...gearHeard({ ...done.healed, history: healLine(who, done.healed) }), ...(done.healed.points ? { quiet: true } : {}) }));
     if (done.ok && done.rolled) rolls.push(heard(who, done.rolled, rollLine, String(done.rolled.list.one || done.rolled.list.id).toUpperCase()));
   } else if (action.act === 'level') {
     done = levelAction(definition, data, action, { gm, rng });

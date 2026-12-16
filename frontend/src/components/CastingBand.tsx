@@ -58,6 +58,8 @@ export function CastingBand({ lines, onPool, onOpenBook }: {
             );
           })}
           {!l.parts.length && <span style={{ ...small, opacity: 0.7 }}>NONE AT THIS LEVEL</span>}
+          {/* What its class's spells roll to hit and their saves are against (9d6e3b; mockup class-spell-hit, answer 4A). */}
+          {l.says && <span title={l.says.title} style={{ ...small, color: 'var(--cyan)' }}>{l.says.text}</span>}
           {l.refill && <span style={{ ...small, opacity: 0.7 }}>· {l.refill}</span>}
         </div>
       ))}

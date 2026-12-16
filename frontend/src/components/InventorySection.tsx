@@ -8,12 +8,12 @@ import {
   INVENTORY_FIELD, CARRY_STATES, readInventory, writeInventory, blankItem, itemEnc,
   type InventoryItem,
 } from '../sheets/inventory';
-import { itemLines, itemsWorkedOn, gearRow, slotCounters, installCounters, countersInUse, itemUses, type ItemsShown, type ItemAction } from '../sheets/gearItems';
+import { itemLines, itemsWorkedOn, gearRow, slotCounters, installCounters, countersInUse, itemUses, withSpellsSaid, type ItemsShown, type ItemAction } from '../sheets/gearItems';
 import { workedOn, type ChoicesAction } from '../sheets/choicesShown';
 import { GearItemLine, GearSlots } from './GearItemLine';
 import { GearTypeTables } from './GearTypeTables';
 import { typesOf, type GearCount } from '../sheets/gearTypes';
-import { poolsWorkedOn, poolLines, waysToPay, castDamageColumn, castHitColumn, type CastAction, type CastAnswer } from '../sheets/casting';
+import { poolsWorkedOn, poolLines, waysToPay, castDamageColumn, healColumn, castHitColumn, type CastAction, type CastAnswer } from '../sheets/casting';
 import { materialsOfLine, castUseBox } from '../sheets/materials';
 import { CastingBand } from './CastingBand';
 
@@ -65,6 +65,11 @@ interface Props {
   section: SheetSection;
   data: SheetData;
   readOnly: boolean;
+  /**
+   * Read-only, but played (2026-12-15, the user: a player given an NPC may use it, not change it): WEAR, ATTUNE, PREPARE, CAST, its
+   * pools and uses as on one's own sheet; its lines, and what is installed, the GM's.
+   */
+  useOnly?: boolean;
   onFieldChange: (fieldId: string, value: SheetFieldValue) => void;
   /** Buttons the rows may carry. The first that applies to a row is the one drawn, so a
    *  drug offers CONSUME and a skillplug offers LOAD without either knowing about the
@@ -96,12 +101,16 @@ interface Props {
   rests?: { id: string; name: string }[];
 }
 
-export function InventorySection({ section, data, readOnly, onFieldChange, rowActions, itemsShown, gm = false, onItem, onChoices, refused, onGearRoll, onReadGearDice, onReadGearLines, onGearCount, columnsLocked = false, onCast, rests = [] }: Props) {
+export function InventorySection({ section, data, readOnly, useOnly = false, onFieldChange, rowActions, itemsShown: gameItems, gm = false, onItem, onChoices, refused, onGearRoll, onReadGearDice, onReadGearLines, onGearCount, columnsLocked = false, onCast, rests = [] }: Props) {
   const items = readInventory(data);
+  const still = readOnly && !useOnly;
   // A system's items (7e3b): which line draws which, and what the last save worked out.
-  const lineItems = itemLines(itemsShown, items);
   const worked = itemsWorkedOn(data as Record<string, unknown>);
-  const uses = lineItems.size ? workedOn(data as Record<string, unknown>).uses : {};
+  // A spell's HIT from this character's class, and its DC (9d6e3a).
+  const itemsShown = withSpellsSaid(gameItems, worked);
+  const lineItems = itemLines(itemsShown, items);
+  const worksOut = workedOn(data as Record<string, unknown>);
+  const uses = lineItems.size ? worksOut.uses : {};
   // Only the slots and installs something on this sheet uses (2026-11-22): no STRAIN on a sorcerer with no cyberware.
   const using = countersInUse(lineItems, worked);
   const counters = slotCounters(itemsShown, worked).filter((c) => using.has(c.id));
@@ -109,7 +118,7 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
   // The casting pools (9d3c): the band over the gear, and what pays for a spell's CAST.
   const pools = poolsWorkedOn(data as Record<string, unknown>);
   // SPELLBOOK.EXE (9d3d): every spell in the book, opened from SPELLBOOK ▸ and drawn outside the sheet.
-  const book = bookOf(itemsShown, items, worked, { gm, readOnly: readOnly || !onItem });
+  const book = bookOf(itemsShown, items, worked, { gm, readOnly: still || !onItem });
   const [bookOpen, setBookOpen] = useState(false);
   // A spell line neither prepared nor always ready: left to the book on GEAR (2026-12-09, the approved 3A).
   const inBook = (i: number) => { const w = lineItems.has(i) ? worked.items.find((x) => x.id === lineItems.get(i)!.id) : undefined; return !!w?.spell && !w.ready && !w.attuned; };
@@ -133,11 +142,11 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
   const underLine = (i: number) => {
     if (!lineItems.has(i)) return null;
     const it = lineItems.get(i)!;
-    const row = gearRow(it, worked, itemsShown?.slots ?? [], { gm, readOnly: readOnly || !onItem, installs: itemsShown?.installs ?? [] });
+    const row = gearRow(it, worked, itemsShown?.slots ?? [], { gm, readOnly: still || !onItem || (useOnly && !!itemsShown?.installs?.some((s) => s.id === it.needs)), installs: itemsShown?.installs ?? [] });
     // CAST, then its HIT and its DAMAGE, each once the server has the one before in the log (the mockup's: one line, then the
     // dice). A HIT that missed a waiting attack, the caster's own or the NPC's the GM attacks as, stops there (9d6c2; mockup
     // spell-details, answer 3A); not aimed, both roll.
-    const cast = onCast && !readOnly ? async (action: CastAction) => {
+    const cast = onCast && !still ? async (action: CastAction) => {
       const answer = await onCast(action);
       if (!answer?.ok || !onGearRoll) return;
       const hit = castHitColumn(itemsShown, items[i]);
@@ -148,15 +157,25 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
       const column = castDamageColumn(itemsShown, items[i]);
       // Cast higher (9d6c1): the DAMAGE adds its AT HIGHER LEVELS for each level above, as the server answered. With no HIT
       // (9d6c3b; mockup save-spell-target), aimed: a waiting attack takes it to its target, as a HIT would.
-      if (column) void onGearRoll(i, column, answer.above, hit ? undefined : true);
+      const heals = healColumn(itemsShown, items[i]);
+      const damaged = column ? onGearRoll(i, column, answer.above, hit ? undefined : true) : null;
+      // Its HEALING (2026-12-15), as many levels higher, after its DAMAGE where it has both; sent on from the tray.
+      if (heals) { await damaged; void onGearRoll(i, heals, answer.above); }
     } : undefined;
     return (
-      <GearItemLine item={it} row={row} uses={itemUses(it, uses)} canUse={!readOnly && !!onChoices} onItem={onItem} onChoices={onChoices}
+      <GearItemLine item={it} row={row} uses={itemUses(it, uses)} worked={worksOut} canUse={!still && !!onChoices} onItem={onItem} onChoices={onChoices}
         pay={row.cast ? waysToPay(it, pools) : null} onCast={cast}
         // USE beside CAST (9d6d3b): for a spell whose materials a use takes, kept by spell on the sheet.
         use={row.cast ? castUseBox(materialsOfLine(itemsShown, items, items[i]), data, it.id) : null} />
     );
   };
+  // USE on a potion (2026-12-15; mockup healing-spells): one spent, then its HEALING rolled, to send from the tray.
+  const useOne: GearCount | undefined = onGearCount && (async (i, column, kind, from) => {
+    const answer = await onGearCount(i, column, kind, from);
+    const heals = kind === 'spend' && answer && 'now' in answer ? healColumn(itemsShown, items[i]) : null;
+    if (heals && onGearRoll) void onGearRoll(i, heals);
+    return answer;
+  });
   const patch = (i: number, change: Partial<InventoryItem>) =>
     write(items.map((it, n) => (n === i ? { ...it, ...change } : it)));
 
@@ -178,7 +197,7 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
     // Typed GEAR keeps 8px between its parts, as inside it: the counters, then FIND (G4; the user found them too close).
     <div style={{ display: 'flex', flexDirection: 'column', gap: typed ? '8px' : '5px' }}>
       {/* Kept in view with SPELLBOOK ▸ in its head (9d6d3d); with no pool, the book's button stays on the SPELLS band. */}
-      <CastingBand lines={poolLines(pools, rests)} onPool={readOnly ? undefined : onChoices} onOpenBook={() => setBookOpen((o) => !o)} />
+      <CastingBand lines={poolLines(pools, rests)} onPool={still ? undefined : onChoices} onOpenBook={() => setBookOpen((o) => !o)} />
       {/* With spells, or a casting pool and none yet (the user, 2026-12-09: "how do I open the spell book?"). */}
       {bookOpen && (book.length > 0 || pools.length > 0) && createPortal(
         <SpellbookWindow who={who} spells={book} shown={itemsShown} worked={worked} gm={gm} onItem={onItem}
@@ -191,7 +210,7 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
           sits outside the body, so it never moves. */}
       <div data-testid="gear-list" style={{ paddingRight: '4px' }}>
         {typed && itemsShown ? (
-          <GearTypeTables items={items} itemsShown={itemsShown} readOnly={readOnly} columnsLocked={columnsLocked} write={write} locked={locked} on={onYou} under={(i) => underLine(i)} inBook={inBook} onOpenBook={book.length > 0 && !poolLines(pools, rests).length ? () => setBookOpen((o) => !o) : undefined} onRoll={onGearRoll} onReadDice={onReadGearDice} onReadLines={onReadGearLines} readVersion={data} onCount={onGearCount} />
+          <GearTypeTables items={items} itemsShown={itemsShown} readOnly={readOnly} columnsLocked={columnsLocked} write={write} locked={locked} on={onYou} under={(i) => underLine(i)} inBook={inBook} onOpenBook={book.length > 0 && !poolLines(pools, rests).length ? () => setBookOpen((o) => !o) : undefined} onRoll={onGearRoll} onReadDice={onReadGearDice} onReadLines={onReadGearLines} readVersion={data} onCount={useOne} />
         ) : (
         <div style={{ display: 'grid', gridTemplateColumns: columns, gap: '4px 6px', alignItems: 'center' }}>
           <div style={heading}>ITEM</div>

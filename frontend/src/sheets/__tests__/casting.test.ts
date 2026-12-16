@@ -131,3 +131,17 @@ describe('a cast spell\'s HIT (9d6c2)', () => {
     expect(at(typed([{ id: 'hit', label: 'HIT', kind: 'text' }], { hit: 'melee' }))).toBeNull();
   });
 });
+
+describe('each pool\'s HIT and DC on the CASTING band (9d6e3b; approved mockup class-spell-hit, answer 4A)', () => {
+  const says = (more: object) => poolLines(poolsWorkedOn({ _worked: { pools: [{ ...SLOTS, ...more }] } }))[0].says;
+  it('worked out, with the formula behind it; one alone; as typed where it has no plain sum; none, nothing', () => {
+    const worked = { dice: [{ count: 1, sides: 20 }], add: 5 };
+    expect(says({ hit: '1d20 + @wits', hit_worked: worked, dc: 13 })).toEqual({ text: 'HIT +5 · DC 13', title: 'To hit: 1d20 + @wits' });
+    expect(says({ dc: 13 })).toEqual({ text: 'DC 13' });
+    expect(says({ hit: '2d6 + 3', hit_worked: { dice: [{ count: 2, sides: 6 }], add: 3 } })).toMatchObject({ text: 'HIT 2d6+3' });
+    expect(says({ hit: '1d20 * 2' })).toMatchObject({ text: 'HIT 1d20 * 2' });
+    expect(says({ dc: null, hit_worked: 'x' })).toBeUndefined();
+    // Badly formed: as typed, never a crash.
+    for (const hit_worked of [{}, { dice: [] }, { dice: 2, add: 1 }]) expect(says({ hit: '1d20', hit_worked })).toMatchObject({ text: 'HIT 1d20' });
+  });
+});

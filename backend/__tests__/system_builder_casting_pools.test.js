@@ -91,17 +91,18 @@ describe('a character\'s pools, worked out', () => {
 
   it('BY SPELL LEVEL: each level\'s slots from its formula, a level of none left out, spent kept within', () => {
     const wizard3 = sheet([{ option: 'wizard', level: 3 }], { [POOLS_KEY]: { spellcasting: { 1: 2, 2: 9 } } });
+    // And (9d6e1b2) whose it is: the class that gave it.
     expect(poolsOf(EMBER(), wizard3)).toEqual([{ feature: 'spellcasting', name: 'SPELL SLOTS', shape: 'level', refill: { rests: ['long_rest'], how: 'all' },
-      levels: [{ level: 1, max: 4, spent: 2 }, { level: 2, max: 2, spent: 2 }] }]);
+      levels: [{ level: 1, max: 4, spent: 2 }, { level: 2, max: 2, spent: 2 }], class: 'wizard', class_name: 'Wizard' }]);
   });
 
   it('ONE LEVEL: how many and the level they are cast at; POINTS: how many; a Wizard 5 / Warlock 2 has both pools, each its own', () => {
     const both = sheet([{ option: 'wizard', level: 5 }, { option: 'warlock', level: 2 }], { [POOLS_KEY]: { pact_magic: 1 } });
     const [slots, pact] = poolsOf(EMBER(), both);
     expect(slots.levels.map((l) => [l.level, l.max])).toEqual([[1, 6], [2, 2], [3, 2]]);
-    expect(pact).toEqual({ feature: 'pact_magic', name: 'PACT MAGIC', shape: 'one', refill: { rests: ['short_rest', 'long_rest'], how: 'all' }, max: 2, spent: 1, at: 1 });
+    expect(pact).toEqual({ feature: 'pact_magic', name: 'PACT MAGIC', shape: 'one', refill: { rests: ['short_rest', 'long_rest'], how: 'all' }, max: 2, spent: 1, at: 1, class: 'warlock', class_name: 'Warlock' });
     const adept = sheet([{ option: 'adept', level: 2 }], { [POOLS_KEY]: { mana: 'x' } });
-    expect(poolsOf(EMBER(), adept)).toEqual([{ feature: 'mana', name: 'MANA', shape: 'points', refill: { rests: ['long_rest'], how: 'by', by: '@int' }, max: 11, spent: 0 }]);
+    expect(poolsOf(EMBER(), adept)).toEqual([{ feature: 'mana', name: 'MANA', shape: 'points', refill: { rests: ['long_rest'], how: 'by', by: '@int' }, max: 11, spent: 0, class: 'adept', class_name: 'Adept' }]);
     expect(workedOf(EMBER(), both).pools.map((p) => p.name)).toEqual(['SPELL SLOTS', 'PACT MAGIC']);
   });
 
@@ -109,12 +110,14 @@ describe('a character\'s pools, worked out', () => {
     const staffed = { ...EMBER(), items: { list: [{ id: 'staff', label: 'Staff of Embers', needs: 'carried', features: [{ id: 'embers', label: 'Embers', pool: { name: 'CHARGES', shape: 'points', count: '7' } }] }] } };
     const carrying = { inventory: JSON.stringify([{ name: 'Staff of Embers', qty: 1, carry: 'stowed' }]) };
     expect(poolsOf(staffed, carrying).map((p) => [p.name, p.max])).toEqual([['CHARGES', 7]]);
+    // An item's is no class's.
+    expect(poolsOf(staffed, carrying)[0]).not.toHaveProperty('class');
     expect(poolsOf(staffed, {})).toEqual([]);
   });
 
   it('a size it can\'t work out, or below 0, is none; a cast-at level is at least 1', () => {
     const odd = EMBER([{ ...CLASSES, options: [{ id: 'odd', label: 'Odd', features: [{ id: 'oddpool', label: 'Odd', at: 1, pool: { name: 'ODD', shape: 'one', count: '-3', at: '0' } }] }] }]);
-    expect(poolsOf(odd, sheet([{ option: 'odd', level: 1 }]))).toEqual([{ feature: 'oddpool', name: 'ODD', shape: 'one', refill: { rests: [], how: 'all' }, max: 0, spent: 0, at: 1 }]);
+    expect(poolsOf(odd, sheet([{ option: 'odd', level: 1 }]))).toEqual([{ feature: 'oddpool', name: 'ODD', shape: 'one', refill: { rests: [], how: 'all' }, max: 0, spent: 0, at: 1, class: 'odd', class_name: 'Odd' }]);
   });
 });
 

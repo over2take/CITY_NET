@@ -45,6 +45,7 @@ const { luckRuleOf, LUCK_KEY } = require('../systemBuilder/luck');
 const { POOLS_KEY } = require('../systemBuilder/castingPools');
 const { fieldRoll, fieldHeard, gearHeard, luckSpent, costsPaid } = require('../systemBuilder/sheetRoll');
 const { hitsOn, mayApply, shownTo, appliedWords, dismissedWords, keepHit, rowWords, onLine, waitingOnLines, waitingTokens } = require('../tokens/waitingHits');
+const { healableGear, keepHealing, healingShown, healingsOf, healPreview, sendHealing } = require('../tokens/healing');
 const { sendableGear, sendableField, targetsOf, sentWords, sendShown, keepSendable, sendsOf, claimSend, nameSend, dropSend } = require('../tokens/sendTo');
 const { attackAsProblem, characterKey, createHitsWaiting, isToHit } = require('../tokens/attackAs');
 const { damageRulesOf, BUILT_IN_APPLY_SETTING } = require('../systemBuilder/damageTypes');
@@ -343,11 +344,14 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             ? db.all(`SELECT DISTINCT roll_id FROM waiting_hits WHERE roll_id IN (${ids.map(() => '?').join(', ')})`, ids, (e, w) => cb(new Set(e ? [] : (w || []).map((x) => x.roll_id))))
             : cb(new Set()));
           withWaiting((waits) => {
-            const done = (sends) => socket.emit('diceRollHistory', lines.map(r => ({
+            // And those of a HEALING this person may send (2026-12-15): its roller's, and every one the GM's.
+            const reader = userSockets.get(socket.id);
+            const done = (sends) => healingsOf(db, ids, { gm, user: (reader && reader.userName) || null }).then((heals) => socket.emit('diceRollHistory', lines.map(r => ({
               userName: r.username, total: r.total, results: JSON.parse(r.results), color: r.color, historyString: historyFor(r, gm),
               ...(sends.has(r.id) ? { send: sends.get(r.id) } : {}),
+              ...(heals.has(r.id) ? { heal: heals.get(r.id) } : {}),
               ...(waits.has(r.id) ? { rollId: r.id } : {}),
-            })));
+            }))));
             if (!gm) return done(new Map());
             sendsOf(db, ids, done);
           });
@@ -1736,7 +1740,23 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
      * (none without a token).
      */
     const rollSheetOf = (info, payload, system, cb) => {
-      if (payload.location_id === undefined || payload.location_id === null) {
+      const noToken = payload.location_id === undefined || payload.location_id === null;
+      // The GM's NPC opened from the library (`npc_id`, 2026-12-15): rolled from its sheet, as its token where it is on one alone;
+      // on none, or several, no token's hit or health is guessed at.
+      if (noToken && payload.npc_id !== undefined && payload.npc_id !== null) {
+        if (!isAdminSocket(socket)) return;
+        db.get('SELECT id, npc_label, data FROM character_sheets WHERE id = ? AND is_npc = 1 AND system = ?', [payload.npc_id, system], (e, row) => {
+          if (e || !row) return;
+          db.all('SELECT location_id FROM npc_sheet_links WHERE sheet_id = ? LIMIT 2', [row.id], (e2, links) => {
+            if (!e2 && links.length === 1) return rollSheetOf(info, { ...payload, location_id: links[0].location_id }, system, cb);
+            let name = row.npc_label;
+            try { name = JSON.parse(row.data || '{}').name || row.npc_label; } catch { /* its label */ }
+            return cb({ row, hp: null, forName: name || 'an NPC', updated: { npc_id: row.id, system }, tokenId: `sheet:${row.id}`, conditions: [] });
+          });
+        });
+        return;
+      }
+      if (noToken) {
         db.get(`SELECT id, data FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0`, [info.userName, system], (e, row) => {
           if (e || !row) return;
           db.get(`SELECT hp_current, conditions FROM locations WHERE shape = 'rhombus' AND owner = ?
@@ -1878,8 +1898,15 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                   const rollId = !err3 && hit && hit.waiting ? this.lastID : null;
                   const lined = rollId ? { ...broadcastData, rollId } : broadcastData;
                   onLine(db, hit && hit.hitId, rollId, () => {
+                    // A HEALING (2026-12-15), kept for its roller or the GM to send to who it heals.
+                    const healing = err3 ? null : healableGear(made, customSystems.health(system));
+                    if (healing) {
+                      const kept = { roll_id: this.lastID, system, ...healing, from_name: from.name, by_user: info.userName };
+                      return keepHealing(db, kept).then(() => ({ ...lined, healing: { user: info.userName, heal: healingShown(kept) } }), () => lined)
+                        .then((said) => emitRoll(io, connections, isGmSocket, said, (s) => (userSockets.get(s.id) || {}).userName ?? null));
+                    }
                     // A DAMAGE that reached no target, kept for the GM to send on (8b7a).
-                    offerSend(err3 || hit ? null : this.lastID, sendableGear(made), { system, from: from.name, user: info.userName },
+                    return offerSend(err3 || hit ? null : this.lastID, sendableGear(made), { system, from: from.name, user: info.userName },
                       (gm) => emitRoll(io, connections, isGmSocket, gm ? { ...lined, gm } : lined));
                   });
                 }
@@ -3363,6 +3390,35 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         step(0);
       });
     });
+
+    // HEALING sent to who it heals (2026-12-15; approved mockup healing-spells, tokens/healing.js): the picker's people, and the send,
+    // its roller's or the GM's. Applied at once and said in the log, a line each.
+    const asHealer = (payload, ack, go) => {
+      const info = userSockets.get(socket.id);
+      if (typeof ack !== 'function') return;
+      if (!info || !info.userName || !payload || typeof payload !== 'object') return ack({ ok: false, error: 'Nothing to send' });
+      getGameSystem((err, system) => {
+        if (err || !customSystems.definitionOf(system)) return ack({ ok: false, error: 'No built system is running' });
+        go(info, { system, rollId: payload.rollId, gm: isGmSocket(socket), user: info.userName }).catch((e) => {
+          console.error('[healing]', e.message);
+          ack({ ok: false, error: 'Could not be done' });
+        });
+      });
+    };
+    socket.on('healPreview', (payload, ack) => asHealer(payload, ack, async (info, asked) => ack(await healPreview(db, { ...asked, ids: payload.ids }))));
+    socket.on('healRoll', (payload, ack) => asHealer(payload, ack, async (info, asked) => {
+      const done = await sendHealing(db, { ...asked, health: customSystems.health(asked.system), targets: payload.targets });
+      if (!done.ok) return ack(done);
+      for (const h of done.healed) {
+        if (h.owner) io.emit('sheetUpdated', { username: h.owner });
+        sayDone(info, { words: h.words, players: h.players || null });
+      }
+      emitUpdate({ isRhombusOnly: true });
+      // Every tray showing the line: who it healed, and what is left.
+      emitToGm('rollHealed', done.shown);
+      if (done.by) emitToUser(done.by, 'rollHealed', done.shown);
+      return ack({ ok: true, healed: done.healed.map((h) => h.name) });
+    }));
 
     // ATTACK AS (8b6a; mockup waiting-hits, section 1): who the attack picked on the map is made as. YOU, or an NPC with a
     // sheet in the target's scene that the asker may attack with (the GM any, a player those they control), never the
