@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Publishing changes everyone's sheets at once.** A saved sheet kept the old version's numbers until something on it was next saved, though WHAT CHANGES had just shown the new ones. Publishing a version, installing a file over a game you have, or switching a house rule now works out every saved sheet in that game again, players' and NPCs', and open sheets change on the spot. What anyone typed, picked or carries stays as it is; only worked-out values change, and a class that knows its whole spell list gets any new spells in its book.
 - **A spell with a SAVE and no DAMAGE says its save when it's cast.** The log said a spell's SAVE only on its DAMAGE, so one like Gale never mentioned it. It now goes under the cast itself: SAVE: MIGHT · PUSHED BACK · DC 13.
 - **Dice that didn't count are no longer shown.** A formula choosing between dice, like if(@level >= 5, 2d10, 1d10), showed both in the log with the one not taken added and taken away again. Only the dice that counted are shown, and thrown in the tray.
 - **Publishing tells you about items, and everything else.** WHAT CHANGES said nothing when items or spells were added, removed or changed, nor about what a condition does, a currency's coins, ranks, how rests finish, the setup answers or the sheet's layout. Items are now listed by name under ITEMS, and the rest is said too.
