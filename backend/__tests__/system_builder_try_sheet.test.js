@@ -253,7 +253,7 @@ describe('the rest of the sheet', () => {
   });
 
   it('nothing but the sheet\'s own actions', () => {
-    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying', 'strike', 'hitBack']);
+    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying', 'strike', 'hitBack', 'cast', 'refill']);
     for (const action of [null, 'level', { kind: 'up' }, { act: 'rest' }, { act: 'toString' }]) {
       expect(trySheet(IMPROVED, { sheet: {}, action }), JSON.stringify(action)).toEqual({ ok: false, error: 'Not something the sheet does' });
     }

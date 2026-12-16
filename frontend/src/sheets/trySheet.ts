@@ -11,6 +11,7 @@ import { typeChoices, resistancesIn, rowWords, ALL, type Resistance } from './re
 import type { SheetToken, SheetTemplate } from './types';
 import { advancesBy } from './levels';
 import type { CountAnswer, CountKind } from './gearTypes';
+import type { CastAction } from './casting';
 import type { PretendToken } from './tryIt';
 import { defenseOf } from './vitals';
 import { switchRules, APPLY_CONDITION_MODIFIERS, CONDITION_TURN_EFFECTS, SHOW_ENCUMBRANCE, PLAYERS_CHANGE_GEAR, type TableSwitches } from './tableSwitches';
@@ -33,6 +34,9 @@ export const giveAction = (item: string | null): TrySheetAction => (item === nul
 
 /** The draft's items GIVE AN ITEM offers, by name: [{ id, label }], each labelled by its name or else its id. */
 export const givableItems = (def: Definition): { id: string; label: string }[] => itemList(def).map((i) => ({ id: i.id, label: i.label.trim() || i.id }));
+
+/** CAST (2026-12-16), as the castFromPool socket would get it. */
+export const castAction = (action: CastAction): TrySheetAction => ({ ...action, act: 'cast' });
 
 /** What a picks, level, item, spend or improve socket would get, as TRY IT asks it. */
 export const sheetAction = (act: 'choices' | 'level' | 'item' | 'spend' | 'improve', action: object): TrySheetAction => ({ ...action, act });

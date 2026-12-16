@@ -48,7 +48,8 @@ export const attackAfter = (stage: AttackStage | null, made: TriedMade, target: 
     const hit = made.total >= target.defense;
     return { stage: hit ? 'hit' : null, line: `${who.toUpperCase()} → ${target.name.toUpperCase()} · ${made.total} VS DEFENSE ${target.defense} · ${hit ? 'HIT' : 'MISS'}` };
   }
-  if (stage === 'hit' && made.kind === 'damage') return { stage: null, strike: made.parts?.length ? made.parts : [{ value: made.total }], what: made.what || 'DAMAGE' };
+  // A spell with no HIT (2026-12-16): its DAMAGE goes to who was aimed at, as at the table.
+  if ((stage === 'hit' || (stage === 'aim' && made.aimed)) && made.kind === 'damage') return { stage: null, strike: made.parts?.length ? made.parts : [{ value: made.total }], what: made.what || 'DAMAGE' };
   return { stage };
 };
 

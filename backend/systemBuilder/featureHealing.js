@@ -41,6 +41,14 @@ const featureHeal = (definition, data, action, rng) => {
   return { ok: true, data: { ...sheet, ...spent }, healed: { ok: true, kind: 'heal', line: name, heals: howOf(feature.healing), points, ...made } };
 };
 
+/** The health models an amount heals; under harm levels one harm is healed at a time, by hand. */
+const BY_AMOUNT = new Set(['pool', 'tracks', 'typed', 'wounds', 'locations']);
+const healsByAmount = (health) => BY_AMOUNT.has(health && health.model ? health.model : 'pool');
+
+/** A roll as it is kept to heal with, or null: only a HEALING that came to something, in a game whose health an amount heals. */
+const healableGear = (made, health) => (made && made.ok && made.kind === 'heal' && made.value > 0 && healsByAmount(health)
+  ? { what: String(made.line || 'HEALING'), total: made.value, how: made.heals || 'one' } : null);
+
 /** Its line in the log: "Kes rolled Second Wind HEALING 1d10 + @fighter_level [7 + 5 = 12]", "Kes used 12 of Lay on Hands: 12 HEALING". */
 const healLine = (who, made) => {
   if (made.points) return `${who} used ${made.value} of ${made.line}: ${made.value} HEALING`;
@@ -63,4 +71,4 @@ const healsWorked = (definition, data) => {
   }));
 };
 
-module.exports = { featureHeal, healLine, healsWorked };
+module.exports = { featureHeal, healLine, healsWorked, healsByAmount, healableGear };
