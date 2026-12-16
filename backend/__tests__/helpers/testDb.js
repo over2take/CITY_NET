@@ -265,6 +265,22 @@ function makeTestDb() {
         target_name TEXT NOT NULL,
         UNIQUE (roll_id, location_id)
       )`);
+      // HEALING's kept rolls and who each healed (2026-12-15), as db.js makes them.
+      db.run(`CREATE TABLE healing_rolls (
+        roll_id INTEGER PRIMARY KEY,
+        system TEXT NOT NULL,
+        what TEXT NOT NULL,
+        from_name TEXT NOT NULL,
+        by_user TEXT,
+        total INTEGER NOT NULL,
+        how TEXT NOT NULL
+      )`);
+      db.run(`CREATE TABLE roll_heals (
+        roll_id INTEGER NOT NULL,
+        target_key TEXT NOT NULL,
+        target_name TEXT NOT NULL,
+        amount INTEGER NOT NULL
+      )`);
 
       db.run(`CREATE TABLE vehicle_occupants (
         location_id INTEGER NOT NULL UNIQUE,

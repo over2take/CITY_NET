@@ -302,18 +302,18 @@ describe('a type of spells (9d3b1; approved mockup spells-at-the-table)', () => 
     expect(kept[0].columns).toEqual([{ id: 'c', label: 'C', kind: 'classes' }]);
   });
 
-  it('the SPELL preset: HIT, LEVEL, COST, CLASSES, RANGE, DAMAGE, SAVE, AT HIGHER LEVELS, RITUAL, CONCENTRATION, MATERIALS, cast from the pools, sound', () => {
+  it('the SPELL preset: HIT, LEVEL, COST, CLASSES, RANGE, DAMAGE, HEALING, SAVE, AT HIGHER LEVELS, RITUAL, CONCENTRATION, MATERIALS, cast from the pools, sound', () => {
     const made = withNewType(CLASSED, 'spell')!;
     const spells = typesIn(made.definition)!.find((t) => t.id === 'spells')!;
     expect(spells.columns.map((c) => `${c.id}:${c.kind}`)).toEqual(['hit:dice', 'level:number', 'cost:number', 'classes:classes', 'range:text', 'damage:damage',
-      'save:text', 'higher:per_level', 'ritual:mark', 'concentration:mark', 'materials:items']);
-    expect(spells.columns.map((c) => c.label)).toEqual(['HIT', 'LEVEL', 'COST', 'CLASSES', 'RANGE', 'DAMAGE', 'SAVE', 'AT HIGHER LEVELS', 'RITUAL', 'CONCENTRATION', 'MATERIALS']);
+      'healing:heal', 'save:text', 'higher:per_level', 'ritual:mark', 'concentration:mark', 'materials:items']);
+    expect(spells.columns.map((c) => c.label)).toEqual(['HIT', 'LEVEL', 'COST', 'CLASSES', 'RANGE', 'DAMAGE', 'HEALING', 'SAVE', 'AT HIGHER LEVELS', 'RITUAL', 'CONCENTRATION', 'MATERIALS']);
     expect(spells.cast).toBe('pools');
     expect(spells).not.toHaveProperty('prepared');
     sound(made.definition);
     // A game without classes gets no CLASSES column, which the server would refuse.
     const bare = typesIn(withNewType(BASE, 'spell')!.definition)!.find((t) => t.id === 'spells')!;
-    expect(bare.columns.map((c) => c.id)).toEqual(['hit', 'level', 'cost', 'range', 'damage', 'save', 'higher', 'ritual', 'concentration', 'materials']);
+    expect(bare.columns.map((c) => c.id)).toEqual(['hit', 'level', 'cost', 'range', 'damage', 'healing', 'save', 'higher', 'ritual', 'concentration', 'materials']);
     sound(withNewType(BASE, 'spell')!.definition);
     expect(PRESETS.find((p) => p.id === 'spell')!.type.columns.some((c) => c.kind === 'classes')).toBe(true);
   });
@@ -375,7 +375,7 @@ describe('PER LEVEL ABOVE and MARK (9d6a1), kept though not yet offered', () => 
   });
 
   it('offered (9d6b): MARK on any type, PER LEVEL ABOVE only on a type of spells or on a column that is one', () => {
-    expect(kindsFor({}).map((k) => k.id)).toEqual(['number', 'text', 'damage', 'dice', 'count', 'pick', 'classes', 'mark', 'items']);
+    expect(kindsFor({}).map((k) => k.id)).toEqual(['number', 'text', 'damage', 'heal', 'dice', 'count', 'pick', 'classes', 'mark', 'items']);
     expect(kindsFor({ cast: 'pools' }).map((k) => k.id)).toContain('per_level');
     expect(kindsFor({}, 'per_level').map((k) => k.id)).toContain('per_level');
   });

@@ -22,6 +22,8 @@ export const WORDS_LEAST = 64;
 export const roomOf = (c: ColumnShown, damages: number): number => {
   if (c.kind === 'damage') return damages > 1 ? 160 : 110;
   if (c.kind === 'dice') return 80;
+  // Its button, and who it heals beside it.
+  if (c.kind === 'heal') return 150;
   if (c.kind === 'count') return 120;
   if (c.kind === 'pick') return 80;
   if (c.kind === 'number') return 70;

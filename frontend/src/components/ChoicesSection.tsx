@@ -9,6 +9,7 @@ import { pickLabel,
 import { RecoveryDice } from './RecoveryDice';
 import { spreadWords } from '../sheets/levelRecord';
 import { GiftsHeld, GiftsOffered } from './OptionGifts';
+import { FeatureHeal } from './FeatureHeal';
 
 // A character sheet's CHOICES block (7a3b1; approved mockup docs/mockups/builder-choices.html,
 // 2026-10-27): each list the system has, the character's picks in it with their levels (the list's
@@ -124,6 +125,7 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
             <span style={small}>{use.max - use.spent} OF {use.max}{f.uses.refill ? ` · ${f.uses.refill.toUpperCase()}` : ''}</span>
           </span>
         )}
+        <FeatureHeal f={f} worked={ctx.worked} can={ctx.canUse} ask={ctx.ask} />
       </div>
       {f.text && <span style={{ ...small, opacity: 0.65 }}>{f.text}</span>}
       {/* LEARNS SPELLS (9d4b1): its picker under it; taken back by the GM, or a player making their character. */}

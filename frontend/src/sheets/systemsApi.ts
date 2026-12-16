@@ -84,7 +84,7 @@ export interface TriedTurn {
   lines: string[];
 }
 /** A roll made on TRY IT's sheet, for ATTACK IT (8t5a): a field's ROLL, a gear line's one-d20 HIT, its DAMAGE (with its parts), other dice. */
-export interface TriedMade { kind: 'roll' | 'hit' | 'damage' | 'dice'; total: number; what?: string; parts?: { value: number; type?: string }[] }
+export interface TriedMade { kind: 'roll' | 'hit' | 'damage' | 'heal' | 'dice'; total: number; what?: string; parts?: { value: number; type?: string }[] }
 /** APPLY DAMAGE (8t5b): AUTO taken off, CONFIRM kept waiting for APPLY or DISMISS, OFF only said. */
 export type ApplyDamage = 'auto' | 'confirm' | 'off';
 /** ATTACK IT's DAMAGE on the NPC (8t5a), under APPLY DAMAGE (8t5b): what it takes and the log's words. */

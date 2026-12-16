@@ -981,13 +981,13 @@ describe('a spell\'s details on ITEMS (9d6b; approved mockup spell-details)', ()
   it('PER LEVEL ABOVE offered on a type of spells only, MARK on any; each column says what it does', async () => {
     open(WORN);
     await userEvent.click(preset('SPELL'));
-    expect(kinds('SPELLS', 'LEVEL')).toEqual(['NUMBER', 'TEXT', 'DAMAGE', 'DICE', 'COUNT', 'PICK ONE', 'CLASSES', 'PER LEVEL ABOVE', 'MARK', 'ITEMS NEEDED']);
-    expect(within(type('SPELLS').getByTestId('column-spells-higher')).getByText('ADDED TO DAMAGE FOR EACH LEVEL CAST ABOVE')).toBeTruthy();
+    expect(kinds('SPELLS', 'LEVEL')).toEqual(['NUMBER', 'TEXT', 'DAMAGE', 'HEALING', 'DICE', 'COUNT', 'PICK ONE', 'CLASSES', 'PER LEVEL ABOVE', 'MARK', 'ITEMS NEEDED']);
+    expect(within(type('SPELLS').getByTestId('column-spells-higher')).getByText('ADDED TO DAMAGE AND HEALING FOR EACH LEVEL CAST ABOVE')).toBeTruthy();
     expect(within(type('SPELLS').getByTestId('column-spells-ritual')).getByText('ON OR OFF ON EACH · ITS NAME A TAG')).toBeTruthy();
     cleanup();
     open(WORN);
     await userEvent.click(preset('WEAPON'));
-    expect(kinds('WEAPONS', 'HIT')).toEqual(['NUMBER', 'TEXT', 'DAMAGE', 'DICE', 'COUNT', 'PICK ONE', 'CLASSES', 'MARK', 'ITEMS NEEDED']);
+    expect(kinds('WEAPONS', 'HIT')).toEqual(['NUMBER', 'TEXT', 'DAMAGE', 'HEALING', 'DICE', 'COUNT', 'PICK ONE', 'CLASSES', 'MARK', 'ITEMS NEEDED']);
   });
 
   it('casting turned off, AT HIGHER LEVELS stays and says why it no longer fits; the kind still offered on it', async () => {
@@ -1221,6 +1221,29 @@ describe('+ MAKE IT and ✎ under a spell (9d6d2b; approved mockup material-comp
     await userEvent.type(inner.getByRole('textbox', { name: 'Blink Step: add an item it needs' }), 'Phoenix');
     expect(inner.queryByRole('button', { name: /^Make / })).toBeNull();
     expect(inner.getByText('No item is called that.')).toBeTruthy();
+  });
+});
+
+describe('HEALING on ITEMS (2026-12-15; approved mockup healing-spells)', () => {
+  it('its column says who is set on each; on the item, its dice and ONE, EACH or SPLIT', async () => {
+    const start = { ...WORN, items: { types: [{ id: 'potions', label: 'POTIONS', one: 'Potion', columns: [{ id: 'healing', label: 'HEALING', kind: 'heal' }, { id: 'more', label: 'MORE', kind: 'heal' }] }],
+      list: [{ id: 'salve', label: 'Salve', type: 'potions', values: { healing: '2d4 + 2' } }] } } as unknown as Definition;
+    open(start);
+    expect(within(screen.getByTestId('column-potions-healing')).getByText('WHO IT HEALS IS SET ON EACH')).toBeTruthy();
+    cleanup();
+    const last = open(start, 'ITEMS') as unknown as () => { items?: { list?: Record<string, unknown>[] } };
+    const item = within(screen.getByRole('region', { name: 'Salve item' }));
+    expect((item.getByRole('textbox', { name: 'Salve HEALING' }) as HTMLInputElement).value).toBe('2d4 + 2');
+    // Once for the item, however many HEALING columns it has.
+    const heals = within(item.getByRole('group', { name: 'Salve heals' }));
+    const pressed = () => heals.getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+    expect(pressed()).toEqual(['ONE']);
+    await userEvent.click(heals.getByRole('button', { name: 'SPLIT BETWEEN THEM' }));
+    expect(last().items!.list![0].heals).toBe('split');
+    expect(pressed()).toEqual(['SPLIT BETWEEN THEM']);
+    expect(item.getByText(/never more in all than was rolled/)).toBeTruthy();
+    await userEvent.click(heals.getByRole('button', { name: 'ONE' }));
+    expect(last().items!.list![0]).not.toHaveProperty('heals');
   });
 });
 

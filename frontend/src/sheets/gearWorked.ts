@@ -4,6 +4,7 @@
 // type. The formula and what each name is on this character behind a "?". Read by the server as ROLL would (backend
 // gearRolls.js readGearLines). Pure; GearTypeTables draws it.
 
+import { rollsFrom } from './gearTypes';
 import type { GearDiceRead } from './gearDice';
 
 /** A part's dice kept and all else summed (the server's `worked`): "1d8 + @str_mod + 3" as 1d8 and 7. */
@@ -59,6 +60,6 @@ export const cellShown = (text: string, read: GearDiceRead | null | undefined): 
   };
 };
 
-/** Every DAMAGE and DICE text on the lines, once each, in the order first met: what one reading asks of the server. */
+/** Every DAMAGE, HEALING and DICE text on the lines, once each, in the order first met: what one reading asks of the server. */
 export const textsToRead = (cells: { kind: string; text: string }[]): string[] =>
-  [...new Set(cells.filter((c) => (c.kind === 'damage' || c.kind === 'dice') && c.text.trim()).map((c) => c.text))];
+  [...new Set(cells.filter((c) => rollsFrom(c.kind) && c.text.trim()).map((c) => c.text))];

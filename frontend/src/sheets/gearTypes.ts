@@ -8,7 +8,7 @@ import type { InventoryItem } from './inventory';
 import type { ItemsShown, ItemShown } from './gearItems';
 import { findWords, textHasEvery } from './findWords';
 
-export type ColumnKind = 'number' | 'text' | 'damage' | 'dice' | 'count' | 'pick' | 'per_level';
+export type ColumnKind = 'number' | 'text' | 'damage' | 'heal' | 'dice' | 'count' | 'pick' | 'per_level';
 /** A column as the render copy says it: its name and kind, with a NUMBER's unit, PICK ONE's words, a COUNT's button. */
 /** `usual` (8b2b): a DAMAGE column's MOST LINES ARE, by the name a hit says (FIRE). */
 export interface ColumnShown { id: string; label: string; kind: ColumnKind; unit?: string; options?: string[]; button?: string; refill?: string; reload?: string[]; usual?: string }
@@ -31,7 +31,7 @@ export type Value = string | number;
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
-const KINDS = ['number', 'text', 'damage', 'dice', 'count', 'pick', 'per_level'];
+const KINDS = ['number', 'text', 'damage', 'heal', 'dice', 'count', 'pick', 'per_level'];
 /** The most a COUNT holds, and the longest words, as the server's limits. */
 export const LIMITS = { count: 1000, text: 200 };
 
@@ -47,7 +47,7 @@ export const fits = (column: ColumnShown, v: unknown): v is Value => {
   switch (column.kind) {
     case 'number': return typeof v === 'number' && Number.isFinite(v);
     case 'text': return typeof v === 'string' && v.length <= LIMITS.text;
-    case 'damage': case 'dice': case 'per_level': return typeof v === 'string' && !!v.trim() && v.length <= LIMITS.text;
+    case 'damage': case 'heal': case 'dice': case 'per_level': return typeof v === 'string' && !!v.trim() && v.length <= LIMITS.text;
     case 'count': return Number.isInteger(v) && (v as number) >= 0 && (v as number) <= LIMITS.count;
     case 'pick': return typeof v === 'string' && (column.options ?? []).includes(v);
     default: return false;
@@ -72,6 +72,9 @@ export interface Cell {
 }
 /** A line's type, the item it is named like, its cells in its type's order, and (9d6c1) the names of its MARKs that are on. */
 export interface LineColumns { type: TypeShown; item?: ItemShown; cells: Cell[]; marks: string[] }
+
+/** The kinds that roll from the sheet. */
+export const rollsFrom = (kind: string): boolean => kind === 'damage' || kind === 'heal' || kind === 'dice';
 
 const named = (column: ColumnShown, id: string) => column.id === id || (column.label || '').trim().toUpperCase() === id.toUpperCase();
 /** A type's HIT, DICE, and its SAVE, TEXT, by id or name, as the server finds them (spellHit.js isHit, itemTypes.js isSave). */
