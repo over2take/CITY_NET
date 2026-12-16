@@ -389,3 +389,42 @@ describe('the CASTING band kept in view, SPELLBOOK ▸ in its head (9d6d3d; appr
     expect(screen.getByText(/^SPELLBOOK\.EXE/)).toBeTruthy();
   });
 });
+
+describe('a spell\'s HIT from its caster\'s class, and its DC, on GEAR (9d6e3a; approved mockup class-spell-hit)', () => {
+  const CLASSED: ItemsShown = {
+    ...ITEMS,
+    list: [{ id: 'spark', label: 'Spark', needs: 'worn', features: [], type: 'spells', values: { level: 0, damage: '1d6 FIRE', save: 'MIGHT' } }],
+    types: [{ ...ITEMS.types![0], columns: [{ id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'save', label: 'SAVE', kind: 'text' }, ...ITEMS.types![0].columns] } as never],
+  };
+  const open = (says: object) => {
+    const onGearRoll = vi.fn((line: number, column: string) => { void line; void column; return Promise.resolve({ ok: true as const, hit: null }); });
+    const read = vi.fn((texts: string[]) => Promise.resolve(texts.map((t) => ({ ok: true as const, low: 9, high: 28, used: [], names: [], worked: [{ dice: [{ count: 1, sides: t.includes('d20') ? 20 : 6 }], add: 8, type: null }] }))));
+    const data = { inventory: JSON.stringify([line('Spark')]), _worked: { ...WORKED, items: [{ id: 'spark', needs: 'carried', spell: true, ready: true, working: true, ...says }] } };
+    render(<InventorySection section={SECTION} data={data as never} readOnly={false} onFieldChange={() => {}} itemsShown={CLASSED} onItem={vi.fn()}
+      onGearRoll={onGearRoll} onReadGearLines={read as never} onCast={() => Promise.resolve({ ok: true })} onChoices={vi.fn()} />);
+    return { onGearRoll };
+  };
+
+  it('its +8 a button, its "?" saying whose; its SAVE with the DC; CAST rolls the HIT, then the DAMAGE', async () => {
+    const { onGearRoll } = open({ hit: { text: '1d20 + @wits + 5', of: 'MAGE', mod: 5, over: [] }, dc: 14 });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Roll Item 1 HIT' }).textContent).toBe('+8'));
+    expect(screen.getByRole('note', { name: /^MAGE'S SPELL HIT \+ 5: 1d20 \+ @wits \+ 5/ })).toBeTruthy();
+    expect(screen.getByRole('note', { name: 'Item 1 SAVE: MIGHT · DC 14' })).toBeTruthy();
+    expect(screen.queryByText('NO CASTING CLASS')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'CAST Spark' }));
+    await waitFor(() => expect(onGearRoll.mock.calls.map((c) => c[1])).toEqual(['hit', 'damage']));
+  });
+
+  it('a caster with no casting class: said on the line', async () => {
+    open({ hit: { text: '1d20 + 8', of: null, mod: 8, over: [] } });
+    expect(await screen.findByText('NO CASTING CLASS')).toBeTruthy();
+    expect(screen.getByRole('note', { name: 'Item 1 SAVE: MIGHT' })).toBeTruthy();
+  });
+
+  it('SPELLBOOK.EXE says them too', async () => {
+    open({ hit: { text: '1d20 + @wits + 5', of: 'MAGE', mod: 5, over: [] }, dc: 14 });
+    fireEvent.click(screen.getByRole('button', { name: /SPELLBOOK/ }));
+    const spark = within(await screen.findByTestId('book-spell-spark'));
+    expect(spark.getByText(/HIT 1d20 \+ @wits \+ 5 · SAVE MIGHT · DC 14/)).toBeTruthy();
+  });
+});

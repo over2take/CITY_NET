@@ -345,7 +345,9 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
             <button type="button" className="utility-btn" aria-label={`Roll ${label}`} title={`Roll ${valueText(cell.value)}`}
               onClick={() => onRoll(i, cell.column.id)} style={smallButton}>ROLL</button>
           )}
-          {shown && shown.kind !== 'reading' && <HelpHint text={shown.hint} />}
+          {/* A caster with no casting class rolls 1d20 alone, for the GM to judge (9d6e3a; mockup class-spell-hit, answer 5A). */}
+          {cell.classless && <span style={{ ...small, color: 'var(--warning)' }}>NO CASTING CLASS</span>}
+          {shown && shown.kind !== 'reading' && <HelpHint text={cell.why ? `${cell.why}: ${shown.hint}` : shown.hint} />}
           {left && (
             <button type="button" className="utility-btn" aria-label={`${button} ${label}`} disabled={busy || left.now <= 0}
               title={left.now <= 0 ? `No ${word} left` : `Use one of the ${word}`}

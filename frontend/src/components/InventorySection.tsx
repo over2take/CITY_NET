@@ -8,7 +8,7 @@ import {
   INVENTORY_FIELD, CARRY_STATES, readInventory, writeInventory, blankItem, itemEnc,
   type InventoryItem,
 } from '../sheets/inventory';
-import { itemLines, itemsWorkedOn, gearRow, slotCounters, installCounters, countersInUse, itemUses, type ItemsShown, type ItemAction } from '../sheets/gearItems';
+import { itemLines, itemsWorkedOn, gearRow, slotCounters, installCounters, countersInUse, itemUses, withSpellsSaid, type ItemsShown, type ItemAction } from '../sheets/gearItems';
 import { workedOn, type ChoicesAction } from '../sheets/choicesShown';
 import { GearItemLine, GearSlots } from './GearItemLine';
 import { GearTypeTables } from './GearTypeTables';
@@ -96,11 +96,13 @@ interface Props {
   rests?: { id: string; name: string }[];
 }
 
-export function InventorySection({ section, data, readOnly, onFieldChange, rowActions, itemsShown, gm = false, onItem, onChoices, refused, onGearRoll, onReadGearDice, onReadGearLines, onGearCount, columnsLocked = false, onCast, rests = [] }: Props) {
+export function InventorySection({ section, data, readOnly, onFieldChange, rowActions, itemsShown: gameItems, gm = false, onItem, onChoices, refused, onGearRoll, onReadGearDice, onReadGearLines, onGearCount, columnsLocked = false, onCast, rests = [] }: Props) {
   const items = readInventory(data);
   // A system's items (7e3b): which line draws which, and what the last save worked out.
-  const lineItems = itemLines(itemsShown, items);
   const worked = itemsWorkedOn(data as Record<string, unknown>);
+  // A spell's HIT from this character's class, and its DC (9d6e3a).
+  const itemsShown = withSpellsSaid(gameItems, worked);
+  const lineItems = itemLines(itemsShown, items);
   const uses = lineItems.size ? workedOn(data as Record<string, unknown>).uses : {};
   // Only the slots and installs something on this sheet uses (2026-11-22): no STRAIN on a sorcerer with no cyberware.
   const using = countersInUse(lineItems, worked);
