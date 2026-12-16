@@ -130,10 +130,8 @@ describe('the GM on an NPC\'s sheet', () => {
   it('what an NPC doesn\'t do yet is refused, never done to the GM\'s own character', async () => {
     const { db, gm, ids, of } = await setUp();
     const was = await of(ids.own);
-    gm.levelAction({ kind: 'up', list: 'classes', option: 'mage', npc_id: ids.ogre });
-    gm.restTake({ rest: 'long_rest', npc_id: ids.ogre });
-    gm.recoverySpend({ pool: 'all', count: 1, npc_id: ids.ogre });
-    gm.spendAction({ kind: 'buy', npc_id: ids.ogre });
+    // NEW CHARACTER is a player's.
+    for (const kind of ['open', 'startOver', 'roll', 'finish']) gm.creationAction({ kind, npc_id: ids.ogre });
     await until(() => gm.refused().length === 4, { label: 'each refused' });
     expect(new Set(gm.refused())).toEqual(new Set(['NPCs don\'t do that yet']));
     await drain(db);
