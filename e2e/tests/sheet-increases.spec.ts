@@ -125,3 +125,54 @@ test('a Feat taken instead of the points: kept under the feature, its bonus on t
   await expect(mine.getByTitle('12 → 13 (Tough +1)')).toBeVisible({ timeout: 15_000 });
   await context.close();
 });
+
+// The cap is the character's own number (the user, 2026-12-15): a +4 belt worn neither fills the room nor makes any, and a
+// character with no room left still goes up.
+test('a +4 belt on doesn\'t count toward where a stat stops; with every stat at its most, the level still goes up (2026-12-15)', async ({ browser, request }, info) => {
+  test.setTimeout(150_000);
+  const again = info.retry ? `_${info.retry + 1}` : '';
+  const gm = await gmToken(request);
+  await runningSystem(request, gm, {
+    format: 1, name: `Beltfall${again}`, core: { health: { model: 'pool' }, advancement: ['levels'] },
+    stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }] }],
+    choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'soldier', label: 'Soldier', features: [
+      { id: 'asi', label: 'Ability Score Improvement', at: 2, increase: { points: 2, stats: 'abilities', cap: 20 } },
+      { id: 'asi2', label: 'More of It', at: 3, increase: { points: 2, stats: 'abilities', cap: 20 } },
+    ] }] }],
+    items: { list: [{ id: 'belt', label: 'Belt', needs: 'carried', features: [{ id: 'mighty', label: 'Mighty', modifiers: [{ target: 'might', amount: '4' }] }] }] },
+    levels: { top: 5, first: 100, ranges: [{ to: 5, x: 2 }] },
+  });
+  const player = { username: `e2e_belted${again}`, password: 'e2e-player-password' };
+  await approvedPlayer(request, gm, player);
+  const sheetOf = async () => (await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data;
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL });
+  const mine = await context.newPage();
+  await signInAsPlayer(mine, player);
+  await mine.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
+  await mine.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
+  await mine.getByLabel('Might', { exact: true }).fill('18');
+  await expect.poll(async () => (await sheetOf())?.might, { timeout: 15_000 }).toBe(18);
+  await sheetTab(mine, 'CHARACTER');
+  await mine.getByRole('group', { name: 'Pick a Class' }).getByRole('button', { name: 'SOLDIER' }).click();
+  await expect.poll(async () => (await sheetOf())._choices?.classes?.[0]?.option, { timeout: 15_000 }).toBe('soldier');
+  const belt = { name: 'Belt', qty: 1, enc: '', bundled: false, carry: 'stowed', location: '' };
+  await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { _xp: 300, inventory: JSON.stringify([belt]) } });
+
+  // Might reads 22 with the belt on; the points still go on 18, to 20.
+  await mine.getByRole('button', { name: 'LEVEL UP READY' }).click();
+  const spend = mine.getByRole('group', { name: 'Spend Ability Score Improvement' });
+  await expect(spend.getByLabel('Might with the points')).toHaveText('18');
+  await expect(spend.getByText('+4 ON TOP')).toBeVisible();
+  await spend.getByRole('button', { name: 'More Might' }).click();
+  await spend.getByRole('button', { name: 'More Might' }).click();
+  await mine.getByRole('button', { name: 'FINISH', exact: true }).click();
+  await expect.poll(async () => (await sheetOf())._increases, { timeout: 15_000 }).toEqual({ asi: { might: 2 } });
+
+  // The next level's two have nowhere to go: said, and FINISH goes.
+  await mine.getByRole('button', { name: 'LEVEL UP READY' }).click();
+  await expect(mine.getByRole('group', { name: 'Spend More of It' }).getByText('2 POINTS HAVE NOWHERE TO GO: EVERY STAT IT RAISES IS AS HIGH AS IT GOES.')).toBeVisible();
+  await mine.getByRole('button', { name: 'FINISH', exact: true }).click();
+  await expect.poll(async () => (await sheetOf())._choices.classes[0].level, { timeout: 15_000 }).toBe(3);
+  expect((await sheetOf())._increases).toEqual({ asi: { might: 2 } });
+  await context.close();
+});

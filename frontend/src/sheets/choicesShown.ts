@@ -50,6 +50,8 @@ export interface Worked {
   /** 7e1: what a bonus really gave (`got`) where a cap (`stop`) cut it, and AT LEAST (`least`). */
   // A condition's line (8a5e1) says so, with its way where it isn't an ADD.
   from: Record<string, { feature: string; amount: number; got?: number; least?: true; stop?: number; condition?: true; way?: 'times' | 'set' | 'most' }[]>;
+  /** Each stat something changes, by its lasting number (2026-12-15): typed, level points and picks, nothing worn or on the token. */
+  base: Record<string, number>;
   uses: Record<string, { max: number; spent: number }>;
   unmet: string[];
   /** The recovery dice (R2b), in the sheet's words, with the character's pools; null without. */
@@ -128,6 +130,7 @@ export const workedOn = (data: Obj | null | undefined): Worked => {
     opens: Array.isArray(w.opens) ? (w.opens as unknown[]).filter((o): o is Worked['opens'][number] => isObject(o) && typeof o.feature === 'string' && typeof o.list === 'string') : [],
     levels: isObject(w.levels) ? w.levels as Worked['levels'] : {},
     from: isObject(w.from) ? w.from as Worked['from'] : {},
+    base: isObject(w.base) ? Object.fromEntries(Object.entries(w.base).filter((e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1]))) : {},
     uses: isObject(w.uses) ? w.uses as Worked['uses'] : {},
     unmet: Array.isArray(w.unmet) ? (w.unmet as unknown[]).filter((x): x is string => typeof x === 'string') : [],
     recovery: recoveryOn(w.recovery),

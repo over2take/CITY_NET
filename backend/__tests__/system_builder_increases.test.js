@@ -280,3 +280,89 @@ describe('OR A FEAT INSTEAD (7d6c)', () => {
     expect(pickAction(def, up2.data, { kind: 'pick', list: 'feats', option: 'quick', from: 'asi' }).error).toBe('The points were spent there instead: no Feats as well');
   });
 });
+
+describe('the cap by the lasting number (the user, 2026-12-15: "the base number with nothing improving it")', () => {
+  const item = (id, label, modifiers) => ({ id, label, needs: 'carried', features: [{ id: `${id}_f`, label, modifiers }] });
+  const GEARED = { ...RAISED, conditions: { blessed: { name: 'Blessed', applied: true, modifiers: [{ target: 'might', amount: 5 }] } }, items: { list: [
+    item('belt', 'Belt', [{ target: 'might', amount: '4' }]), item('girdle', 'Girdle', [{ target: 'might', amount: '19', how: 'least' }]),
+    item('curse', 'Curse', [{ target: 'might', amount: '-3' }]),
+  ] } };
+  const wearing = (...names) => ({ inventory: JSON.stringify(names.map((name) => ({ name, qty: 1, enc: '', bundled: false, carry: 'stowed', location: '' }))) });
+  const raise = (data, spread, def = GEARED, opts = {}) => levelAction(def, data, { kind: 'up', list: 'classes', option: 'soldier', ...(spread ? { increases: { asi: spread } } : {}) }, opts);
+
+  it('an item worn neither fills the room nor makes any; a condition the same', () => {
+    // Might 17, 1 from Grit for good: 18, so 2 points go, whatever is worn.
+    for (const more of [{}, wearing('Belt'), wearing('Girdle'), { _conditions_applied: ['blessed'] }]) {
+      expect(raise(sheet({ might: 17, ...more }), { might: 2 }).data?.[INCREASES_KEY], JSON.stringify(more)).toEqual({ asi: { might: 2 } });
+    }
+    // The condition does change the sheet: it is only not counted here.
+    expect(effectiveData(GEARED, sheet({ might: 17, _conditions_applied: ['blessed'] })).might).toBe(23);
+    // Cursed down to 15, the lasting number is 18 still: 2 more, and at 19 only one.
+    expect(raise(sheet({ might: 18, ...wearing('Curse') }), { might: 2 }).error).toBe('Ability Score Improvement: Might stops at 20');
+  });
+
+  it('what is for good counts: a feature\'s +1, and the points of an earlier level', () => {
+    expect(raise(sheet({ might: 18 }), { might: 2 }).error).toBe('Ability Score Improvement: Might stops at 20');
+    const LATER = { ...GEARED, choices: GEARED.choices.map((c) => (c.id !== 'classes' ? c : { ...c, options: c.options.map((o) => (o.id !== 'soldier' ? o
+      : { ...o, features: [...o.features, { id: 'asi2', label: 'Again', at: 4, increase: { points: 2, stats: 'abilities', cap: 20 } }] })) })) };
+    const at3 = sheet({ might: 16, wits: 10, ...holding(['soldier', 3]), [INCREASES_KEY]: { asi: { might: 2 } } });
+    const again = (spread) => levelAction(LATER, at3, { kind: 'up', list: 'classes', option: 'soldier', increases: { asi2: spread } }, {});
+    // 16 typed, 2 spent at level 2, 1 from Grit: 19, so one more and no further.
+    expect(again({ might: 2 }).error).toBe('Again: Might stops at 20');
+    expect(again({ might: 1, wits: 1 }).data[INCREASES_KEY]).toEqual({ asi: { might: 2 }, asi2: { might: 1, wits: 1 } });
+  });
+
+  it('a point with nowhere to go isn\'t asked for; every one that has somewhere is', () => {
+    const near = sheet({ might: 19, wits: 19 });
+    expect(raise(near, { wits: 1 }).data[INCREASES_KEY]).toEqual({ asi: { wits: 1 } });
+    expect(raise(near).error).toBe('Spend Ability Score Improvement\'s points first');
+    // One typed far past where it stops takes no room from the other.
+    expect(raise(sheet({ might: 30, wits: 19 }), { wits: 1 }).ok).toBe(true);
+    const room = { ...GEARED, choices: GEARED.choices.map((c) => (c.id !== 'classes' ? c : { ...c, options: c.options.map((o) => (o.id !== 'soldier' ? o
+      : { ...o, features: o.features.map((f) => (f.id === 'asi' ? { ...f, increase: { ...f.increase, points: 4, most: 3 } } : f)) })) })) };
+    expect(raise(sheet({ might: 18, wits: 18 }), { wits: 1 }, room).error).toBe('Ability Score Improvement: spend all 3 points there is room for');
+    expect(raise(sheet({ might: 18, wits: 18 }), { might: 1, wits: 2 }, room).ok).toBe(true);
+  });
+
+  it('every stat at its most: they still go up, nothing spent, nothing left open on the sheet', () => {
+    const done = raise(sheet({ might: 19, wits: 20, ...wearing('Curse') }));
+    expect(done).toMatchObject({ ok: true, level: 2 });
+    expect(done.data).not.toHaveProperty(INCREASES_KEY);
+    expect(workedOf(GEARED, done.data)).not.toHaveProperty('increasesOpen');
+    // Room again (the GM lowered Wits): there to spend on the sheet.
+    expect(workedOf(GEARED, { ...done.data, wits: 18 }).increasesOpen).toEqual(['asi']);
+    // Past where it stops already, as a GM may type: no room, never less than none.
+    expect(raise(sheet({ might: 30, wits: 25 })).ok).toBe(true);
+  });
+
+  it('with a Feat offered: it must be picked while one can be; none to pick, they go up', () => {
+    const FEATS = (options) => ({ ...GEARED, choices: [...GEARED.choices.map((c) => (c.id !== 'classes' ? c : { ...c, options: c.options.map((o) => (o.id !== 'soldier' ? o
+      : { ...o, features: o.features.map((f) => (f.id === 'asi' ? { ...f, increase: { ...f.increase, instead: 'feats' } } : f)) })) })),
+    { id: 'feats', one: 'Feat', many: 'Feats', picked: 'features', options }] });
+    const full = sheet({ might: 19, wits: 20 });
+    const tough = { id: 'tough', label: 'Tough' };
+    expect(raise(full, null, FEATS([tough])).error).toBe('Spend Ability Score Improvement\'s points, or pick a Feat, first');
+    expect(levelAction(FEATS([tough]), full, { kind: 'up', list: 'classes', option: 'soldier', picks: [{ list: 'feats', option: 'tough', from: 'asi' }] }, {}).ok).toBe(true);
+    expect(raise(full, null, FEATS([{ ...tough, requires: '@might >= 99' }])).ok).toBe(true);
+  });
+
+  it('a ranked stat to its top rank, by its lasting step', () => {
+    const RANKED = { ...GEARED, ranks: [{ id: 'skill', label: 'Skill', list: [{ name: 'None', worth: '0' }, { name: 'Good', worth: '2' }, { name: 'Best', worth: '4' }] }],
+      stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'sneak', label: 'Sneak', rank: 'skill' }] }], conditions: undefined,
+      choices: [{ ...GEARED.choices[0], options: [{ id: 'soldier', label: 'Soldier', features: [{ id: 'asi', label: 'ASI', at: 2, increase: { points: 2, stats: 'abilities' } }] }] }],
+      items: { list: [item('gloves', 'Gloves', [{ target: 'sneak', amount: '1' }])] } };
+    const at = (step, more) => sheet({ sneak_rank: step, ...more });
+    expect(raise(at(0, wearing('Gloves')), { sneak: 2 }, RANKED).ok).toBe(true);
+    expect(raise(at(1, wearing('Gloves')), { sneak: 1 }, RANKED).ok).toBe(true);
+    expect(raise(at(1), { sneak: 2 }, RANKED).error).toBe('ASI: Sneak stops at Best');
+    expect(raise(at(2), null, RANKED).ok).toBe(true);
+    expect(workedOf(RANKED, at(0, wearing('Gloves'))).base).toEqual({ sneak_rank: 0 });
+  });
+
+  it('told to the sheet: the lasting number of each stat something changes', () => {
+    expect(workedOf(GEARED, sheet({ might: 14, ...wearing('Belt') })).base).toEqual({ might: 15 });
+    expect(workedOf(GEARED, sheet({ might: 14, ...wearing('Girdle') }))).toMatchObject({ base: { might: 15 }, from: { might: [{ feature: 'Grit' }, { feature: 'Girdle', got: 4 }] } });
+    // Nothing on any: nothing to say.
+    expect(workedOf(GEARED, { might: 14, [PICKS_KEY]: { classes: [{ option: 'mage', level: 1 }] } })).not.toHaveProperty('base');
+  });
+});

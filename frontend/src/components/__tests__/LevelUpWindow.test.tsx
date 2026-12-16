@@ -500,6 +500,42 @@ describe('an ability increase (7d6b), on its card (approved mockup level-up-choi
     expect(within(screen.getByRole('group', { name: 'Spend Nudge' })).getByText('1 POINT LEFT')).toBeTruthy();
   });
 
+  const worked = (base: object, from: object) => ({ _worked: { picks: [{ list: 'classes', option: 'soldier', level: 2 }], levels: { level: 2 }, unmet: [], base, from } });
+
+  it('a belt of +4 on: the points go on the number under it, the +4 said on top (2026-12-15)', async () => {
+    await open(data({ might: 16, ...worked({ might: 16 }, { might: [{ feature: 'Belt', amount: 4 }] }) }), [RAISING]);
+    expect(spend().getByLabelText('Might with the points').textContent).toBe('16');
+    expect(spend().getByText('+4 ON TOP')).toBeTruthy();
+    await userEvent.click(spend().getByRole('button', { name: 'More Might' }));
+    await userEvent.click(spend().getByRole('button', { name: 'More Might' }));
+    expect(spend().getByLabelText('Might with the points').textContent).toBe('18');
+    expect(button('FINISH').disabled).toBe(false);
+  });
+
+  it('a point with nowhere to go is said and not waited for; with none that has, FINISH goes', async () => {
+    const { socket } = await open(data({ might: 19, wits: 20 }), [RAISING]);
+    expect(spend().getByText('1 POINT HAS NOWHERE TO GO: EVERY STAT IT RAISES IS AS HIGH AS IT GOES.')).toBeTruthy();
+    expect(button('FINISH').disabled).toBe(true);
+    await userEvent.click(spend().getByRole('button', { name: 'More Might' }));
+    expect(button('FINISH').disabled).toBe(false);
+    cleanup();
+    const full = await open(data({ might: 20, wits: 20 }), [RAISING]);
+    expect(spend().getByText(/^2 POINTS HAVE NOWHERE TO GO/)).toBeTruthy();
+    expect(takes()).toBe('FINISH takes nothing here.');
+    await userEvent.click(button('FINISH'));
+    expect(full.socket.said('levelAction').at(-1)).toEqual({ kind: 'up', list: 'classes', option: 'soldier' });
+    expect(socket).toBeTruthy();
+  });
+
+  it('two at one level: the second goes on what the first leaves', async () => {
+    const asi = RAISING.options[0].features[0];
+    await open(data({ might: 19, wits: 12 }), [{ ...ONE, options: [{ id: 'soldier', label: 'Soldier', features: [asi, { ...asi, id: 'more', label: 'More of It' }] }] }]);
+    await userEvent.click(spend().getByRole('button', { name: 'More Might' }));
+    const more = within(screen.getByRole('group', { name: 'Spend More of It' }));
+    expect(more.getByLabelText('Might with the points').textContent).toBe('20');
+    expect((more.getByRole('button', { name: 'More Might' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('nothing to spend when the level unlocks none', async () => {
     await open(holding([['soldier', 1]]), [RAISING]);
     expect(screen.queryByRole('group', { name: /^Spend/ })).toBeNull();
