@@ -1157,7 +1157,8 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     from: { ...overlay.from, ...Object.fromEntries(Object.entries(overlay.applied || {}).map(([id, lines]) => [id, lines.map(lineShown)])) },
     uses: Object.fromEntries(usesOf(definition, data).map((u) => [u.feature.id, { max: u.max, spent: u.spent }])),
     // 9d1a: the casting pools the character has, only when they have any.
-    ...(pools.length ? { pools } : {}),
+    // Each with its SPELL HIT worked out for the CASTING band (9d6e3b; loaded here, as it loads this).
+    ...(pools.length ? { pools: require('./gearRolls').poolsShown(definition, data, pools) } : {}),
     // 9d4a: each unlocked feature that teaches spells, what it taught and offers (learning.js; loaded here, as it loads this).
     ...(() => { const learns = require('./learning').learningsShown(definition, data); return learns.length ? { learns } : {}; })(),
     // 9d4b2: while LEVEL_UP.EXE is open, what each teaches at the new level (levelUp.js; loaded here, as it loads this).

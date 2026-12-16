@@ -13,7 +13,7 @@ import { makeTestDb } from './helpers/testDb.js';
 
 process.env.JWT_SECRET = 'test-secret';
 const require_ = createRequire(import.meta.url);
-const { rollBox, rollTier, boxProblem, levelOf } = require_('../systemBuilder/tierRolls');
+const { rollAmount, rollBox, rollTier, boxProblem, levelOf } = require_('../systemBuilder/tierRolls');
 const { elevatedUsers } = require_('../middleware/auth');
 const systemsRoute = require_('../routes/systems.js');
 
@@ -194,5 +194,17 @@ describe('TRY IT (4b4a2)', () => {
     expect((await post({ definition: HEARTH, tier: 'boss' }, EDITOR)).status).toBe(403);
     expect((await post({ definition: HEARTH, tier: 'boss' }, PLAYER)).status).toBe(403);
     expect((await request(app).post('/api/systems/try-tier').send({ definition: HEARTH, tier: 'boss' })).status).toBe(401);
+  });
+});
+describe('only the dice that counted are told (2026-12-15)', () => {
+  const names = { known: () => true, refused: (n) => n };
+  const dice = (text, level) => rollAmount(text, { level }, names, () => 0.5).dice.map((d) => `${d.count}d${d.sides}`);
+  it('one way of an if, the other left out; every die of a plain sum', () => {
+    expect(dice('if(@level >= 5, 2d10, 1d8)', 5)).toEqual(['2d10']);
+    expect(dice('if(@level >= 5, 2d10, 1d8)', 4)).toEqual(['1d8']);
+    expect(dice('1d4 + if(@level >= 5, 1d10, 0) + 1d6', 1)).toEqual(['1d4', '1d6']);
+    expect(dice('1d4 + if(@level >= 5, 1d10, 0) + 1d6', 5)).toEqual(['1d4', '1d10', '1d6']);
+    expect(dice('max(1d20, 1d20) - 1d4', 1)).toEqual(['1d20', '1d20', '1d4']);
+    expect(rollAmount('if(@level >= 5, 2d10, 1d8)', { level: 5 }, names, () => 0.5).value).toBe(12);
   });
 });

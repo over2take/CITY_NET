@@ -217,3 +217,23 @@ describe('the SAVE on its DAMAGE\'s line (2026-12-12)', () => {
     expect(roll(own, 1).history).toMatch(/→ 6 FIRE DMG on a save\nSAVE: WIS$/);
   });
 });
+
+describe('a SAVE with no DAMAGE, on the cast\'s own line (9d6e3b)', () => {
+  const GALE = { id: 'gale', label: 'Gale', type: 'spells', values: { level: 0, save: 'MIGHT · PUSHED BACK' }, spell_dc: { from: 'own', formula: '13' } };
+  const game = (item) => ({ ...GAME, items: { ...GAME.items, list: [item] } });
+  const said = (item, values, gear = [{ ...line(item.label), ...(values ? { values } : {}) }]) =>
+    castLine('Vesna', castAction(game(item), { ...VESNA, inventory: JSON.stringify(gear) }, { item: item.id }, { gm: true }));
+
+  it('its words and its DC under the cast; no DC, its words; a DAMAGE says it instead; no SAVE, nothing', () => {
+    expect(said(GALE)).toBe('Vesna cast GALE · a cantrip, nothing spent\nSAVE: MIGHT · PUSHED BACK · DC 13');
+    expect(said({ ...GALE, spell_dc: undefined })).toBe('Vesna cast GALE · a cantrip, nothing spent\nSAVE: MIGHT · PUSHED BACK');
+    expect(said({ ...GALE, values: { ...GALE.values, damage: '1d6' } })).toBe('Vesna cast GALE · a cantrip, nothing spent');
+    expect(said({ ...GALE, values: { level: 0 } })).toBe('Vesna cast GALE · a cantrip, nothing spent');
+  });
+
+  it('as the line on their sheet has it: its own SAVE, or a DAMAGE written there', () => {
+    expect(said(GALE, { save: 'WITS' })).toBe('Vesna cast GALE · a cantrip, nothing spent\nSAVE: WITS · DC 13');
+    expect(said(GALE, { damage: '1d4' })).toBe('Vesna cast GALE · a cantrip, nothing spent');
+    expect(said(GALE, null, [line('Rope'), { ...line('gale '), values: { save: 'WITS' } }])).toContain('SAVE: WITS');
+  });
+});

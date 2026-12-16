@@ -236,6 +236,13 @@ const workedOf = (text, values, names) => {
   return { dice, add };
 };
 
+/** The casting pools as the CASTING band shows them (9d6e3b): each SPELL HIT worked out on this character, its dice and what is added. */
+const poolsShown = (definition, data, pools) => {
+  if (!pools.some((p) => p.hit)) return pools;
+  const { names, values } = readingOf(definition, data);
+  return pools.map((p) => { const hit = workedOf(p.hit, values, names); return hit ? { ...p, hit_worked: hit } : p; });
+};
+
 /** What one reading needs of the sheet, worked out once for every box read (readGearLines). */
 const readingOf = (definition, data) => {
   const labels = namesOf(definition);
@@ -291,4 +298,4 @@ const readGearLines = (definition, data, texts) => {
   return { ok: true, reads: texts.map((t) => (typeof t === 'string' ? readGearDice(definition, data, t.slice(0, 200), reading) : { ok: false, error: 'Not dice' })) };
 };
 
-module.exports = { rollGear, readGearDice, readGearLines, workedOf, READ_LINES_LIMIT, classHitOf, dcOf, poolFor, spellSaysOf };
+module.exports = { rollGear, readGearDice, readGearLines, workedOf, READ_LINES_LIMIT, classHitOf, dcOf, poolFor, spellSaysOf, poolsShown };
