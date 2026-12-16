@@ -65,8 +65,10 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
   }, [playerUsername]);
   const [sheet, setSheet] = useState<CharacterSheet | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Why the server said no to a pick the GM asked for on a player's sheet (7a3b2).
-  const choicesRefused = useChoicesRefused(playerUsername ? socket : null);
+  // Why the server said no to a pick the GM asked for on a player's sheet (7a3b2), or an NPC's (2026-12-15).
+  const choicesRefused = useChoicesRefused(socket);
+  // Whose sheet the GM's actions are on: the player named, or the NPC by its sheet, on the map or only in the library.
+  const whose = playerUsername ? { username: playerUsername } : { npc_id: npcId };
   const recoveryOpen = useRecoveryOpen(playerUsername ? socket : null);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [fillingIn, setFillingIn] = useState(false);
@@ -119,8 +121,8 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
       // Token HP is linked - re-fetch when locations change (attacks, HIT_POINTS)
       socket.on('dataUpdated', load);
       // Player sheets also change through the player's own socket edits
-      const onSheetUpdated = (info: { username: string }) => {
-        if (playerUsername && info.username === playerUsername) load();
+      const onSheetUpdated = (info: { username?: string; npc_id?: number }) => {
+        if (playerUsername ? info.username === playerUsername : info.npc_id !== undefined && info.npc_id === npcId) load();
       };
       socket.on('sheetUpdated', onSheetUpdated);
       return () => {
@@ -341,7 +343,18 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
             : undefined}
           onTogglePortraitShadow={handleTogglePortraitShadow}
           hiddenTabs={hiddenTabsFor(sheet.system, ruleSettings)}
-          // A player's picks (7a3b2): the GM picks, drops and changes them for the player named.
+          // What a player's sheet and an NPC's do alike (2026-12-15, the user: an NPC's "shouldn't be much different from a player's"):
+          // picks and their levels, dropped and changed, WEAR and ATTUNE with the GM's ANYWAY and own count, FIRE and RELOAD.
+          {...(socket ? {
+            onChoices: (action: ChoicesAction) => socket.emit('choicesAction', { ...action, ...whose }), choicesRefused,
+            onItem: (action: ItemAction) => socket.emit('itemAction', { ...action, ...whose }),
+            // FIRE and RELOAD (8a4b) on a line of theirs; no answer in 5 s is none.
+            onGearCount: (line: number, column: string, kind: CountKind, from?: number) => new Promise<CountAnswer | null>((resolve) => {
+              const timer = setTimeout(() => resolve(null), 5000);
+              socket.emit('countAction', { kind, line, column, ...whose, ...(from !== undefined ? { from } : {}) }, (answer: CountAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
+            }),
+          } : {})}
+          // A player's alone, so far: rolls by name, the level record, CAST, SPEND XP, marks, recovery dice and rests.
           {...(playerUsername && socket ? {
             // Rolled as the player (2026-12-12, the user: "the same as the user view in case the GM needs to play as them"): a
             // stat's roll, a line's DAMAGE or HIT (and CAST's after it), and the worked-out numbers, all on the player named.
@@ -358,11 +371,8 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
               const timer = setTimeout(() => resolve(null), 5000);
               socket.emit('readGearLines', { texts, username: playerUsername }, (answer: { ok: boolean; reads?: import('../sheets/gearDice').GearDiceRead[] }) => { clearTimeout(timer); resolve(answer && answer.ok && answer.reads ? answer.reads : null); });
             }),
-            onChoices: (action: ChoicesAction) => socket.emit('choicesAction', { ...action, username: playerUsername }), choicesRefused,
             // What each level gained (7d7b2), put right for the player named.
             onLevel: (action: Record<string, unknown>) => socket.emit('levelAction', { ...action, username: playerUsername }),
-            // WEAR and ATTUNE (7e3b): the GM's ATTUNE ANYWAY and own count, for the player named.
-            onItem: (action: ItemAction) => socket.emit('itemAction', { ...action, username: playerUsername }),
             // CAST (9d3c) for the player named: any spell of their book, as the server lets the GM.
             onCast: (action: CastAction) => new Promise<CastAnswer | null>((resolve) => {
               const timer = setTimeout(() => resolve(null), 5000);
@@ -374,11 +384,6 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
             onImprove: (action: ImproveAction) => socket.emit('improveAction', { ...action, username: playerUsername }),
             onRecoverySpend: (pool: string, count: number) => socket.emit('recoverySpend', { pool, count, username: playerUsername }), recoveryOpen,
             onRestTake: (rest: string) => socket.emit('restTake', { rest, username: playerUsername }),
-            // FIRE and RELOAD (8a4b) on a line of the player named; no answer in 5 s is none.
-            onGearCount: (line: number, column: string, kind: CountKind, from?: number) => new Promise<CountAnswer | null>((resolve) => {
-              const timer = setTimeout(() => resolve(null), 5000);
-              socket.emit('countAction', { kind, line, column, username: playerUsername, ...(from !== undefined ? { from } : {}) }, (answer: CountAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
-            }),
           } : {})}
         />
       ) : (

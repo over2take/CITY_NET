@@ -75,6 +75,14 @@ describe('the render copy as a template', () => {
     expect(npc.npcTiers).toEqual(VAULT.npc!.tiers);
   });
 
+  it('an NPC layout knows the game\'s lists and items, for the CHOICES and GEAR it has (2026-12-15)', () => {
+    const choices = [{ id: 'classes', one: 'Class', many: 'Classes', picks: 1, again: false, levelled: true, options: [] }];
+    const items = { slots: [], list: [] };
+    expect(npcTemplateOf(templateFromRender({ ...VAULT, choices, items } as never))).toMatchObject({ choices, items });
+    const bare = npcTemplateOf(templateFromRender(VAULT));
+    expect([bare.choices, bare.items]).toEqual([undefined, undefined]);
+  });
+
   it('draws NPCs with the character sheet, and offers no tiers, when the system gives neither', () => {
     const t = templateFromRender({ ...VAULT, npc: { sheet: null, tiers: [] } });
     expect(npcTemplateOf(t)).toBe(t);
