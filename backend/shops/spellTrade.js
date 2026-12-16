@@ -19,6 +19,17 @@ const TOO_HIGH = 'NO SLOT THAT HIGH YET';
 const NOT_BOUGHT = 'SHOPS DON\'T BUY THIS BACK';
 const keyOf = (name) => String(name ?? '').trim().toLowerCase();
 
+/**
+ * What a shop's line is, by the game's item of its name, else (an uploaded line no item has the name of) as its own columns say, on its
+ * type's shelf; or null.
+ */
+const thingOf = (definition, { name, catalogue, fields }) => {
+  const item = itemsOf(definition).find((i) => keyOf(i.label) === keyOf(name));
+  if (item) return item;
+  const shelf = String(catalogue || '');
+  return shelf.startsWith('type:') && keyOf(name) ? { label: String(name).trim(), type: shelf.slice(5), values: fields || {} } : null;
+};
+
 /** The classes a character has, and (9d4b3) the subclasses with spell lists of their own, by id. */
 const classesHad = (definition, data) => new Set(picksOf(definition, data).filter((p) => p.list.levelled === true || p.list.spell_lists === true).map((p) => p.option.id));
 
@@ -62,12 +73,15 @@ const sellRefusal = (definition, data, line, taught = taughtBy(definition, data)
   return type && !buysBack(definition, type) ? NOT_BOUGHT : null;
 };
 
-/** For the shop window: every spell's buying and each owned line's refusal, by name. `lines` are owned.js ownedItems'. */
-const tradeFor = (definition, data, lines) => {
+/**
+ * For the shop window: every spell's buying and each owned line's refusal, by name. `lines` are owned.js ownedItems'; `shelved` the lines on
+ * the types' shelves ({ name, catalogue, fields }), for an uploaded spell that is no item.
+ */
+const tradeFor = (definition, data, lines, shelved = []) => {
   const r = readingOf(definition, data);
   const taught = taughtBy(definition, data);
   const buy = {};
-  for (const item of itemsOf(definition)) {
+  for (const item of [...itemsOf(definition), ...shelved.map((l) => thingOf(definition, l)).filter(Boolean)]) {
     const spell = spellOf(definition, item);
     if (spell && keyOf(item.label)) buy[keyOf(item.label)] = buyingOf(definition, item, spell, r);
   }
@@ -76,20 +90,20 @@ const tradeFor = (definition, data, lines) => {
   return { buy, sell };
 };
 
-/** Why a cart's buys can't go through, in words, or null: `buys` [{ name, qty }]. A spell one at a time, and only one they may buy. */
+/** Why a cart's buys can't go through, in words, or null: `buys` [{ name, qty, catalogue, fields }], its line's. A spell one at a time, and only one they may buy. */
 const buyRefusal = (definition, data, buys) => {
   let r = null;
   const seen = new Set();
-  for (const { name, qty } of buys) {
-    const item = itemsOf(definition).find((i) => keyOf(i.label) === keyOf(name));
+  for (const { qty, ...line } of buys) {
+    const item = thingOf(definition, line);
     const spell = item ? spellOf(definition, item) : null;
     if (!spell) continue;
     r = r || readingOf(definition, data);
     const { no } = buyingOf(definition, item, spell, r);
     if (no === IN_BOOK) return `${item.label} is in your book already.`;
     if (no) return `${item.label} isn't for your classes: ${no.toLowerCase()}. Your GM can still give it to you.`;
-    if (qty > 1 || seen.has(item.id)) return `A book keeps one of each spell: one ${item.label} is enough.`;
-    seen.add(item.id);
+    if (qty > 1 || seen.has(keyOf(item.label))) return `A book keeps one of each spell: one ${item.label} is enough.`;
+    seen.add(keyOf(item.label));
   }
   return null;
 };

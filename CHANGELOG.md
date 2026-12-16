@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A shop's catalogue file can say whose a spell is.** A line with its CLASSES filled in was refused whole, and so was one saying "no" to a mark like RITUAL. CLASSES is now read by name, with ; between, and a mark as yes or no. DOWNLOAD EXAMPLE says how each is filled in and the downloads write them the same way. A spell that is only in an uploaded file is held to its classes when it's bought, like any other.
 - **A spell learned for free from a class could be sold for gold** at a shop that sells spells or buys anything.
 - **A type's CLASSES, marks and ITEMS NEEDED on a shop's shelf read as words.** They showed ids, "true" and [object Object].
 - **Resting several NPCs of one sheet from the GAME tab** gave its uses and points back once per token, so five goblins got five rests' worth. Now once.

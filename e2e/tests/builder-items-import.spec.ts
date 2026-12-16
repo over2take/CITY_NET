@@ -28,7 +28,7 @@ test('IMPORT on ITEMS: the example made from the system, edited and imported, a 
   const [download] = await Promise.all([page.waitForEvent('download'), files.getByRole('button', { name: 'DOWNLOAD EXAMPLE' }).click()]);
   expect(download.suggestedFilename()).toBe(`crateford-${info.retry + 1}-items-example.csv`);
   const example = await readFile((await download.path())!, 'utf8');
-  expect(example).toContain('[weapons]\nname, damage, grade, price, in shops, needs, words\nSample Weapon, 1d8 + @might, LIGHT, 25, yes, worn,');
+  expect(example).toContain('[weapons]\nname, damage, grade, price, in shops, buy back, needs, words\nSample Weapon, 1d8 + @might, LIGHT, 25, yes, , worn,');
 
   // Edited: the sample weapon named, and a row with a GRADE the column hasn't.
   const edited = example.replace('Sample Weapon, 1d8 + @might', 'Hand Crossbow, 1d6 + @might')

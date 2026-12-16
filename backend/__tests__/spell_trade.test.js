@@ -94,6 +94,39 @@ describe('buying', () => {
   });
 });
 
+describe('a spell only in an uploaded shop file', () => {
+  const { parseCatalogue } = require_('../shops/catalogueParse');
+  const { typesOf } = require_('../systemBuilder/itemTypes');
+  const marked = () => { const d = GAME(); d.items.types[1].columns.push({ id: 'ritual', label: 'RITUAL', kind: 'mark' }, { id: 'materials', label: 'MATERIALS', kind: 'items' }); return d; };
+  const read = (...rows) => parseCatalogue(['[spells]', 'name, price, level, classes, ritual, materials', ...rows].join('\n'), { types: typesOf(marked()) });
+  it('its CLASSES by name with ; between, in the game\'s order; a mark yes or no; a wrong one left out, said', () => {
+    const out = read('Ray, 70, 1, priest; MAGE, yes, Rope x1', 'Hum, 20, 0, , no, ', 'Storm Call, 60, 1, Storm, , ', 'Bad, 5, 1, Mage; Bard, , ', 'Odd, 5, 1, , maybe, ');
+    expect(out.sections['type:spells'].map((e) => [e.name, e.fields])).toEqual([
+      ['Ray', { level: 1, classes: ['mage', 'priest'], ritual: true }], ['Hum', { level: 0 }], ['Storm Call', { level: 1, classes: ['storm'] }]]);
+    expect(out.problems.map((p) => p.message)).toEqual([expect.stringContaining('CLASSES "Mage; Bard": Some of Mage, Priest, Soldier, Storm'), expect.stringContaining('RITUAL "maybe"')]);
+  });
+
+  it('a class by its id or its name, where they differ', () => {
+    const d = GAME();
+    d.choices[1].options[0].label = 'Storm Domain';
+    const out = parseCatalogue('[spells]\nname, price, classes\nA, 5, storm\nB, 5, storm domain', { types: typesOf(d) });
+    expect(out.sections['type:spells'].map((e) => e.fields.classes)).toEqual([['storm'], ['storm']]);
+  });
+
+  it('held to the same classes, book and slots as one on ITEMS', () => {
+    const on = (name, fields) => ({ name, catalogue: 'type:spells', fields });
+    const lines = [on('Ray', { level: 1, classes: ['priest'] }), on('Big Ray', { level: 9, classes: ['mage'] }), on('Hum', { level: 0 }), { name: 'Net', catalogue: 'type:gear', fields: {} }];
+    const me = being(['mage'], [line('Hum')]);
+    const { buy } = tradeFor(GAME(), me, [], lines);
+    expect([buy.ray.no, buy['big ray'].warn, buy.hum.no, buy.net]).toEqual(['PRIEST ONLY', 'NO SLOT THAT HIGH YET', 'IN YOUR BOOK', undefined]);
+    expect(buyRefusal(GAME(), me, [{ ...lines[0], qty: 1 }])).toContain('Ray isn\'t for your classes');
+    expect(buyRefusal(GAME(), me, [{ ...lines[1], qty: 1 }, { ...lines[3], qty: 4 }])).toBeNull();
+    expect(buyRefusal(GAME(), me, [{ ...lines[1], qty: 2 }])).toContain('one Big Ray is enough');
+    // A line of an item's name is that item, whatever the file says of it.
+    expect(buyRefusal(GAME(), me, [{ ...on('Mend Flesh', { classes: ['mage'] }), qty: 1 }])).toContain('priest only');
+  });
+});
+
 describe('a spell paid for in points', () => {
   const buy = (cost, pool = '4') => {
     const def = GAME();
@@ -268,6 +301,15 @@ describe('at the checkout', () => {
         expect([id, `spell ${id}` in told]).toEqual([id, !buys]);
       }
     }
+  });
+
+  it('one only in an uploaded file refused at the checkout, and the window told', async () => {
+    await boot(GAME());
+    await run(db, "INSERT INTO shop_catalogues (system, catalogue, id, name, price, fields) VALUES (?, 'type:spells', 'ray', 'Ray', 70, ?)", [ID, JSON.stringify({ level: 1, classes: ['priest'] })]);
+    const t = await shopping(being(['mage']));
+    expect((await t.trade()).buy.ray).toEqual({ classes: ['PRIEST'], no: 'PRIEST ONLY' });
+    expect(await t.checkout({ buys: [{ catalogue: 'type:spells', itemId: 'ray', qty: 1 }] })).toMatchObject({ ok: false, reason: 'not_for_them' });
+    expect(await t.balance()).toBe(1000);
   });
 
   it('the window told the same, of their own sheet', async () => {

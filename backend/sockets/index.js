@@ -2648,7 +2648,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                     if (definition && Array.isArray(data.buys) && data.buys.length) {
                       let mine = sheetData;
                       if (!mine) { try { mine = JSON.parse((sheetRow && sheetRow.data) || '{}'); } catch { mine = {}; } }
-                      const no = buyRefusal(definition, mine, data.buys.map((b) => ({ name: b && shopPrices.labelOf(b.catalogue, b.itemId), qty: Number(b && b.qty) })));
+                      const no = buyRefusal(definition, mine, data.buys.map((b) => ({ name: b && shopPrices.labelOf(b.catalogue, b.itemId), qty: Number(b && b.qty), catalogue: b && b.catalogue, fields: b ? shopPrices.fieldsOf(b.catalogue, b.itemId) : {} })));
                       if (no) return refuse('not_for_them', { message: no });
                     }
 
@@ -2732,7 +2732,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           if (e || !row) return ack({ ok: false });
           let mine = {};
           try { mine = JSON.parse(row.data || '{}'); } catch { return ack({ ok: false }); }
-          ack({ ok: true, ...tradeFor(definition, mine, shopOwned.ownedItems(mine, system)) });
+          const shelved = typesOf(definition).flatMap((t) => shopPrices.entriesIn(`type:${t.id}`).map((l) => ({ name: l.name, catalogue: `type:${t.id}`, fields: l.fields })));
+          ack({ ok: true, ...tradeFor(definition, mine, shopOwned.ownedItems(mine, system), shelved) });
         });
       });
     });
