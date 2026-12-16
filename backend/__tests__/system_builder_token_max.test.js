@@ -221,6 +221,6 @@ describe('at the table', () => {
     expect((await gm(request(app).put(`/api/systems/${id}/draft`)).send({ definition: tougher })).status).toBe(200);
     expect((await gm(request(app).post(`/api/systems/${id}/publish`))).status).toBe(200);
     expect(await tokenOf()).toEqual({ hp_current: 29, hp_max: 29 });
-    expect(emitted.map((e) => e.event)).toEqual(['dataUpdated', 'customSystemChanged']);
+    expect(emitted.map((e) => e.event)).toEqual(['customSystemChanged', 'sheetUpdated', 'dataUpdated']);
   });
 });
