@@ -539,6 +539,25 @@ db.serialize(() => {
   db.run(`CREATE TRIGGER IF NOT EXISTS sendable_rolls_line_gone AFTER DELETE ON dice_rolls
     BEGIN DELETE FROM sendable_rolls WHERE roll_id = OLD.id; DELETE FROM roll_sends WHERE roll_id = OLD.id; END`);
 
+  // A HEALING roll (2026-12-15; mockup healing-spells), kept the same way, and who it healed with how much (tokens/healing.js).
+  db.run(`CREATE TABLE IF NOT EXISTS healing_rolls (
+    roll_id INTEGER PRIMARY KEY,
+    system TEXT NOT NULL,
+    what TEXT NOT NULL,
+    from_name TEXT NOT NULL,
+    by_user TEXT,
+    total INTEGER NOT NULL,
+    how TEXT NOT NULL
+  )`);
+  db.run(`CREATE TABLE IF NOT EXISTS roll_heals (
+    roll_id INTEGER NOT NULL,
+    target_key TEXT NOT NULL,
+    target_name TEXT NOT NULL,
+    amount INTEGER NOT NULL
+  )`);
+  db.run(`CREATE TRIGGER IF NOT EXISTS healing_rolls_line_gone AFTER DELETE ON dice_rolls
+    BEGIN DELETE FROM healing_rolls WHERE roll_id = OLD.id; DELETE FROM roll_heals WHERE roll_id = OLD.id; END`);
+
   // Which of the GM's tokens are riding in which enemy vehicle.
   //
   // Keyed by the token rather than by a character sheet, because an enemy token need not

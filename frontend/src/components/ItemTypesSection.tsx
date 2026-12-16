@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   itemTypes, ownTypes, typeOf, itemValues, withNewType, withType, withoutType, withDefaultType, withNewColumn, withColumn, withoutColumn,
-  withItemType, withItemValue, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
+  withItemType, withItemValue, withHeals, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
   priceColumnOf, itemPriceOf, inShopsOf, priceNeeded, withItemPrice, withInShops, MOST_PRICE, BANDS, bandOf, PRESET_NEW_SHOP, classesOf,
   needsOf, needChoices, needsWords, type Need,
 } from '../sheets/itemTypes';
@@ -15,6 +15,7 @@ import { restsOf } from '../sheets/rests';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { useFormulaReads } from '../hooks/useFormulaReads';
 import { damageList } from '../sheets/damageTypes';
+import { HEALS, healsOf } from '../sheets/healTo';
 import { dcOf, dcWords, hitOf, hitWords, isHitColumn, isSaveColumn, isSpell, modFrom, withDc, withHit, withSave, SPELL_LIMITS } from '../sheets/spellCasting';
 import { damageParts } from '../sheets/damageRows';
 import { DamageRows } from './DamageRows';
@@ -64,9 +65,10 @@ function ColumnAnd({ definition, edit, type, c }: Props & { type: ItemType; c: I
   // A spell's details (9d6b): nothing to set on the column, its words say what it does.
   if (c.kind === 'per_level') {
     return type.cast === 'pools'
-      ? <span style={{ ...why, fontSize: 11 }}>ADDED TO DAMAGE FOR EACH LEVEL CAST ABOVE</span>
+      ? <span style={{ ...why, fontSize: 11 }}>ADDED TO DAMAGE AND HEALING FOR EACH LEVEL CAST ABOVE</span>
       : <span role="alert" style={{ ...why, fontSize: 11, color: 'var(--warning)', opacity: 1 }}>Only on a type of spells: turn on CAST FROM THE CASTING POOLS</span>;
   }
+  if (c.kind === 'heal') return <span style={{ ...why, fontSize: 11 }}>WHO IT HEALS IS SET ON EACH</span>;
   if (c.kind === 'mark') return <span style={{ ...why, fontSize: 11 }}>ON OR OFF ON EACH · ITS NAME A TAG</span>;
   // ITEMS NEEDED (9d6d2a): picked on each item, nothing set here.
   if (c.kind === 'items') return <span style={{ ...why, fontSize: 11 }}>PICKED ON EACH · CARRIED OR NOT, SHOWN · NEVER STOPS ANYTHING</span>;
@@ -400,6 +402,30 @@ function DiceValue({ definition, edit, api, item, c, id }: Props & { api?: Retur
   return <span style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>{box.field}{box.help}</span>;
 }
 
+/**
+ * A HEALING value (2026-12-15; approved mockup docs/mockups/healing-spells.html): its dice, and who the item heals under them, once for
+ * the item.
+ */
+function HealValue({ definition, edit, api, item, c, id }: Props & { api?: ReturnType<typeof systemsApi>; item: Item; c: ItemColumn; id: string }) {
+  const first = typeOf(definition, item.type).columns.find((x) => x.kind === 'heal')?.id === c.id;
+  const heals = healsOf(item.heals);
+  return (
+    <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+      <DiceValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />
+      {first && <>
+        <span role="group" aria-label={`${item.label || item.id} heals`} style={row}>
+          <span style={small}>HEALS</span>
+          {HEALS.map((h) => (
+            <button key={h.id} type="button" className={`utility-btn${h.id === heals.id ? ' active' : ''}`} aria-pressed={h.id === heals.id} style={btn}
+              onClick={() => edit(withHeals(definition, item.id, h.id))}>{h.label}</button>
+          ))}
+        </span>
+        <span style={{ ...why, fontSize: 11 }}>{heals.why}</span>
+      </>}
+    </span>
+  );
+}
+
 /** One of an item's values, by its column's kind. */
 /**
  * ITEMS NEEDED on an item (9d6d2a; approved mockup docs/mockups/material-components.html, 2026-12-12): each item it needs a chip,
@@ -505,6 +531,7 @@ function ValueField({ definition, edit, api, item, c, id, inline }: Props & { ap
   const value = itemValues(definition, item)[c.id];
   const set = (v: string | number | undefined) => edit(withItemValue(definition, item.id, c.id, v));
   if (c.kind === 'damage') return <DamageValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
+  if (c.kind === 'heal') return <HealValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
   if (c.kind === 'dice' || c.kind === 'per_level') return <DiceValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
   if (c.kind === 'items') return <NeedsValue definition={definition} edit={edit} item={item} c={c} id={id} inline={inline} />;
   // A MARK (9d6b): on or off, its name beside it.

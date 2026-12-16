@@ -57,7 +57,7 @@ describe('PER LEVEL ABOVE and MARK on a type', () => {
 
   it('the words for a kind that isn\'t one name them all', () => {
     const def = { ...GAME, items: { ...GAME.items, types: [{ ...GEAR, columns: [{ id: 'odd', label: 'ODD', kind: 'flag' }] }] } };
-    expect(problemsOf(def)).toContainEqual({ where: 'type gear, column odd, kind', message: 'NUMBER, TEXT, DAMAGE, DICE, COUNT, PICK ONE, CLASSES, PER LEVEL ABOVE, MARK or ITEMS NEEDED' });
+    expect(problemsOf(def)).toContainEqual({ where: 'type gear, column odd, kind', message: 'NUMBER, TEXT, DAMAGE, HEALING, DICE, COUNT, PICK ONE, CLASSES, PER LEVEL ABOVE, MARK or ITEMS NEEDED' });
   });
 });
 

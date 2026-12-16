@@ -19,6 +19,7 @@ const { rollAmount } = require('./tierRolls');
 const { namesOf, effectiveData, poolsOf, valueOn } = require('./choices');
 const { isHit, isSpell, hitFromOf } = require('./spellHit');
 const { damageParts, rollDamage, typed } = require('./damageText');
+const { healsOf } = require('./healing');
 
 /** A MODIFIER added to dice, as words: "+ 8", "- 2"; none, nothing. */
 const withMod = (text, mod) => (Number.isInteger(mod) && mod ? `${text} ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : text);
@@ -99,6 +100,9 @@ const spellSaysOf = (definition, data, pools = poolsOf(definition, data)) => {
   };
 };
 
+/** The kinds of column that roll from the sheet. */
+const ROLLED_KINDS = ['damage', 'heal', 'dice'];
+
 /** The most levels a spell is cast above its own (9d6a2): spell levels run 0 to 20. */
 const MOST_ABOVE = 20;
 
@@ -164,7 +168,8 @@ const rollTyped = (definition, data, text, names, rng, { who, forName, line, typ
  * Line `index`'s column `column` rolled: `{ ok: true, line, label, kind, text, value, dice, add, history, parts? }`, or
  * `{ ok: false, error }` where there is nothing of a DAMAGE or DICE column with dice to roll. `who` and `forName` say
  * whose roll it is in the log, as a sheet's other rolls do. `above` (9d6a2): a DAMAGE rolled for a spell cast that many
- * levels above its own adds the line's PER LEVEL ABOVE dice that many times; nothing where it has none.
+ * levels above its own adds the line's PER LEVEL ABOVE dice that many times; nothing where it has none. A HEALING (2026-12-15) the
+ * same, with `heals`: whether it goes to one, each or is split (healing.js), a line made by hand's to one.
  */
 const rollGear = (definition, data, index, column, { rng, who, forName = null, above = 0 }) => {
   const line = linesOf(data)[index];
@@ -174,9 +179,9 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const cols = lineColumns(definition, line, items, names);
   const type = typesOf(definition).find((t) => t.id === cols.type);
   const col = type && type.columns.find((c) => c.id === column);
-  if (!col || (col.kind !== 'damage' && col.kind !== 'dice')) return { ok: false, error: 'Not a DAMAGE or DICE column' };
+  if (!col || !ROLLED_KINDS.includes(col.kind)) return { ok: false, error: 'Not a DAMAGE, HEALING or DICE column' };
   // Its own dice or its item's, where they fit; none is a blank box, nothing to roll.
-  const by = col.kind === 'damage' && Number.isInteger(above) && above > 0 ? Math.min(above, MOST_ABOVE) : 0;
+  const by = (col.kind === 'damage' || col.kind === 'heal') && Number.isInteger(above) && above > 0 ? Math.min(above, MOST_ABOVE) : 0;
   const higher = by ? type.columns.find((c) => c.kind === 'per_level' && typeof cols.values[c.id] === 'string' && cols.values[c.id].trim()) : null;
   // A spell's HIT (9d6e1b2): its class's, its own as before, or none to roll; one typed on the line itself, the line's (9d6e3a).
   const item = cols.item ? items.find((i) => i.id === cols.item) : null;
@@ -194,6 +199,7 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   // Its DC worked out (9d6e1b2), said after its words.
   const dc = spell && typeof saveWords === 'string' && saveWords.trim() ? dcOf(definition, data, spell) : null;
   const save = dc !== null ? `${saveWords.trim()} · DC ${dc}` : saveWords;
+  // A type after the dice is a DAMAGE's alone: a HEALING's words are refused before they get here, as a DICE's are.
   if (typeof text === 'string' && typed(text)) return rollTyped(definition, data, text, names, rng, { who, forName, line, type, col, save });
   const rolled = rollAmount(text, effectiveData(definition, data), names, rng);
   if ('error' in rolled || 'blank' in rolled) return { ok: false, error: rolled.error || 'Nothing to roll' };
@@ -204,6 +210,7 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const shown = rolled.dice.map((d) => (d.rolls.length > 1 ? `(${d.rolls.join(', ')})` : String(d.rolls[0] ?? 0))).join(' + ');
   const history = `${who} rolled ${name} ${label}${forName ? ` for ${forName}` : ''} ${String(text).trim()} [${shown || '0'}${add ? ` ${add > 0 ? '+' : '-'} ${Math.abs(add)}` : ''} = ${rolled.value}]${save ? saveTail(save, rolled.value, null) : ''}`;
   return { ok: true, line: name, label, kind: col.kind, text: String(text).trim(), value: rolled.value, dice: rolled.dice, add, history,
+    ...(col.kind === 'heal' ? { heals: healsOf(item) } : {}),
     // Its SAVE's words (9d6c3a), for a hit on a target to wait for the GM's ALL / HALF / NONE.
     ...(typeof save === 'string' && save.trim() ? { save: save.trim() } : {}) };
 };

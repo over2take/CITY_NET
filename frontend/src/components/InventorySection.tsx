@@ -13,7 +13,7 @@ import { workedOn, type ChoicesAction } from '../sheets/choicesShown';
 import { GearItemLine, GearSlots } from './GearItemLine';
 import { GearTypeTables } from './GearTypeTables';
 import { typesOf, type GearCount } from '../sheets/gearTypes';
-import { poolsWorkedOn, poolLines, waysToPay, castDamageColumn, castHitColumn, type CastAction, type CastAnswer } from '../sheets/casting';
+import { poolsWorkedOn, poolLines, waysToPay, castDamageColumn, healColumn, castHitColumn, type CastAction, type CastAnswer } from '../sheets/casting';
 import { materialsOfLine, castUseBox } from '../sheets/materials';
 import { CastingBand } from './CastingBand';
 
@@ -109,7 +109,8 @@ export function InventorySection({ section, data, readOnly, useOnly = false, onF
   // A spell's HIT from this character's class, and its DC (9d6e3a).
   const itemsShown = withSpellsSaid(gameItems, worked);
   const lineItems = itemLines(itemsShown, items);
-  const uses = lineItems.size ? workedOn(data as Record<string, unknown>).uses : {};
+  const worksOut = workedOn(data as Record<string, unknown>);
+  const uses = lineItems.size ? worksOut.uses : {};
   // Only the slots and installs something on this sheet uses (2026-11-22): no STRAIN on a sorcerer with no cyberware.
   const using = countersInUse(lineItems, worked);
   const counters = slotCounters(itemsShown, worked).filter((c) => using.has(c.id));
@@ -156,15 +157,25 @@ export function InventorySection({ section, data, readOnly, useOnly = false, onF
       const column = castDamageColumn(itemsShown, items[i]);
       // Cast higher (9d6c1): the DAMAGE adds its AT HIGHER LEVELS for each level above, as the server answered. With no HIT
       // (9d6c3b; mockup save-spell-target), aimed: a waiting attack takes it to its target, as a HIT would.
-      if (column) void onGearRoll(i, column, answer.above, hit ? undefined : true);
+      const heals = healColumn(itemsShown, items[i]);
+      const damaged = column ? onGearRoll(i, column, answer.above, hit ? undefined : true) : null;
+      // Its HEALING (2026-12-15), as many levels higher, after its DAMAGE where it has both; sent on from the tray.
+      if (heals) { await damaged; void onGearRoll(i, heals, answer.above); }
     } : undefined;
     return (
-      <GearItemLine item={it} row={row} uses={itemUses(it, uses)} canUse={!still && !!onChoices} onItem={onItem} onChoices={onChoices}
+      <GearItemLine item={it} row={row} uses={itemUses(it, uses)} worked={worksOut} canUse={!still && !!onChoices} onItem={onItem} onChoices={onChoices}
         pay={row.cast ? waysToPay(it, pools) : null} onCast={cast}
         // USE beside CAST (9d6d3b): for a spell whose materials a use takes, kept by spell on the sheet.
         use={row.cast ? castUseBox(materialsOfLine(itemsShown, items, items[i]), data, it.id) : null} />
     );
   };
+  // USE on a potion (2026-12-15; mockup healing-spells): one spent, then its HEALING rolled, to send from the tray.
+  const useOne: GearCount | undefined = onGearCount && (async (i, column, kind, from) => {
+    const answer = await onGearCount(i, column, kind, from);
+    const heals = kind === 'spend' && answer && 'now' in answer ? healColumn(itemsShown, items[i]) : null;
+    if (heals && onGearRoll) void onGearRoll(i, heals);
+    return answer;
+  });
   const patch = (i: number, change: Partial<InventoryItem>) =>
     write(items.map((it, n) => (n === i ? { ...it, ...change } : it)));
 
@@ -199,7 +210,7 @@ export function InventorySection({ section, data, readOnly, useOnly = false, onF
           sits outside the body, so it never moves. */}
       <div data-testid="gear-list" style={{ paddingRight: '4px' }}>
         {typed && itemsShown ? (
-          <GearTypeTables items={items} itemsShown={itemsShown} readOnly={readOnly} columnsLocked={columnsLocked} write={write} locked={locked} on={onYou} under={(i) => underLine(i)} inBook={inBook} onOpenBook={book.length > 0 && !poolLines(pools, rests).length ? () => setBookOpen((o) => !o) : undefined} onRoll={onGearRoll} onReadDice={onReadGearDice} onReadLines={onReadGearLines} readVersion={data} onCount={onGearCount} />
+          <GearTypeTables items={items} itemsShown={itemsShown} readOnly={readOnly} columnsLocked={columnsLocked} write={write} locked={locked} on={onYou} under={(i) => underLine(i)} inBook={inBook} onOpenBook={book.length > 0 && !poolLines(pools, rests).length ? () => setBookOpen((o) => !o) : undefined} onRoll={onGearRoll} onReadDice={onReadGearDice} onReadLines={onReadGearLines} readVersion={data} onCount={useOne} />
         ) : (
         <div style={{ display: 'grid', gridTemplateColumns: columns, gap: '4px 6px', alignItems: 'center' }}>
           <div style={heading}>ITEM</div>

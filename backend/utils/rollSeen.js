@@ -6,10 +6,12 @@
 
 /**
  * `data` as one person is sent it. The players' version never goes out as itself: it only replaces the GM's words. `gm`,
- * what only the GM is told of it (SEND TO's, 8b7a), goes to the GM alone, spread into theirs.
+ * what only the GM is told of it (SEND TO's, 8b7a), goes to the GM alone, spread into theirs. `healing` (2026-12-15), { user, heal }: a
+ * HEALING roll its roller may send, told to them (`isMine`) and the GM as `heal`.
  */
-const rollFor = (data, isGm) => {
-  const { players, gm, ...sent } = data;
+const rollFor = (data, isGm, isMine = false) => {
+  const { players, gm, healing, ...rest } = data;
+  const sent = healing && (isGm || isMine) ? { ...rest, heal: healing.heal } : rest;
   if (isGm) return { ...sent, ...(gm || {}) };
   if (!players) return sent;
   return { ...sent, historyString: players.historyText, board: players.board };
@@ -17,11 +19,12 @@ const rollFor = (data, isGm) => {
 
 /**
  * Send a roll: to everyone at once where all see it alike, otherwise each of `connections` (the
- * sockets connected now) its own, `isGm(socket)` saying whose is the GM's.
+ * sockets connected now) its own, `isGm(socket)` saying whose is the GM's, and `userOf(socket)` who each is, for a HEALING's roller.
  */
-const emitRoll = (io, connections, isGm, data) => {
-  if (!data.players && !data.gm) return io.emit('diceRollBroadcast', rollFor(data, true));
-  for (const socket of connections.values()) socket.emit('diceRollBroadcast', rollFor(data, isGm(socket)));
+const emitRoll = (io, connections, isGm, data, userOf = () => null) => {
+  const mine = (socket) => !!data.healing && data.healing.user !== null && userOf(socket) === data.healing.user;
+  if (!data.players && !data.gm && !data.healing) return io.emit('diceRollBroadcast', rollFor(data, true));
+  for (const socket of connections.values()) socket.emit('diceRollBroadcast', rollFor(data, isGm(socket), mine(socket)));
 };
 
 /** A stored roll's line for the history replayed to one person: the players' where it has one. */

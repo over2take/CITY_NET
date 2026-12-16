@@ -193,6 +193,27 @@ describe('a feature open', () => {
     expect(features()[1].uses).toEqual({ count: '1', refill: 'short_rest' });
   });
 
+  it('heals (2026-12-15): its dice and who; its uses the healing, only where it has them', async () => {
+    const { features } = open();
+    await userEvent.click(row(/RALLY/));
+    const f = form('Rally');
+    await userEvent.click(f.getByRole('switch', { name: 'HEALS' }));
+    expect(features()[1].healing).toEqual({ dice: '1d8' });
+    fireEvent.change(f.getByRole('textbox', { name: 'What it heals' }), { target: { value: '1d10 + @con' } });
+    await userEvent.click(within(f.getByRole('group', { name: 'Who it heals' })).getByRole('button', { name: 'EACH, IN FULL' }));
+    expect(features()[1].healing).toEqual({ dice: '1d10 + @con', how: 'each' });
+    expect(f.getByText('HEAL rolls this and spends one use.')).toBeTruthy();
+    await userEvent.click(f.getByRole('switch', { name: 'ITS USES ARE THE HEALING' }));
+    expect(features()[1].healing).toEqual({ points: true, how: 'each' });
+    expect(f.queryByRole('textbox', { name: 'What it heals' })).toBeNull();
+    // Its uses taken away: dice again, to write, and nothing to give one for one.
+    await userEvent.click(f.getByRole('switch', { name: 'HAS USES' }));
+    expect(features()[1].healing).toEqual({ dice: '', how: 'each' });
+    expect((f.getByRole('switch', { name: 'ITS USES ARE THE HEALING' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(f.getByRole('switch', { name: 'HEALS' }));
+    expect(features()[1]).not.toHaveProperty('healing');
+  });
+
   it('rolls it gives, and a roll\'s change it lets the character take', async () => {
     const { features } = open();
     await userEvent.click(row(/GUARD STANCE/));

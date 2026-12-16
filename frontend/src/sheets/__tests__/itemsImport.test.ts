@@ -312,7 +312,7 @@ describe('PER LEVEL ABOVE and MARK in ITEMS files (9d6a1)', () => {
 
   it('the example says what each is, writes yes and no and dice, and reads back with nothing skipped', () => {
     const file = exampleItemsFile(MARKED);
-    expect(file).toContain('# PER LEVEL ABOVE is dice added to DAMAGE for each level the spell is cast above its own, like 1d6.');
+    expect(file).toContain('# PER LEVEL ABOVE is dice added to DAMAGE and HEALING for each level the spell is cast above its own, like 1d6.');
     expect(file).toContain('# A MARK, like RITUAL, is yes or no: yes shows its name as a tag on the line.');
     expect(file).toMatch(/Sample Spell, [^\n]*, 1d8, yes,/);
     expect(file).toMatch(/Sample Spell 2, [^\n]*, 1d6, no,/);

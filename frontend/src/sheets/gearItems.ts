@@ -24,6 +24,8 @@ export interface ItemShown {
   id: string; label: string; description?: string; needs: string; cost?: number; features: FeatureShown[]; type?: string; values?: Record<string, string | number>;
   /** A spell's HIT from its caster's class and its SAVE's DC, on this character (9d6e3a, withSpellsSaid). */
   hit?: SpellHitSaid; dc?: number;
+  /** Who a HEALING one heals (2026-12-15): one, each in full, or split between them. */
+  heals?: 'one' | 'each' | 'split';
 }
 /** A spell's HIT from its caster's class as it will roll (backend gearRolls.js spellSaysOf): its dice, the class's name (null for none), its MODIFIER, and the classes' it was higher than. */
 export interface SpellHitSaid { text: string; of: string | null; mod: number; over: string[] }

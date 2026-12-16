@@ -127,6 +127,7 @@ const { currenciesOf } = require('./currencies');
 const { checkItems, itemsOf, slotsOf, installsOf, workingFeatures, itemsOwned, itemsShown } = require('./items');
 const { stepFieldsOf, stepFieldOf, rankedStatsOf } = require('./ranks');
 const { ownTypes, typeNamed, itemValues, typesShown, classesOf, typesOf, CASTS } = require('./itemTypes');
+const { canHeal, healsOf, howOf, checkFeatureHealing } = require('./healing');
 const { isHit, isSpell, hitFromOf } = require('./spellHit');
 const { checkLearns } = require('./learns');
 const { damageTypesOf } = require('./damageTypes');
@@ -187,7 +188,7 @@ const PICKED = ['own', 'features', 'both', 'everyone'];
 const PLAYERS = ['hand', 'either', 'roll'];
 const LIST_KEYS = new Set(['id', 'one', 'many', 'picks', 'at_start', 'levelled', 'again', 'picked', 'table', 'players', 'spell_lists', 'options']);
 const OPTION_KEYS = new Set(['id', 'label', 'description', 'requires', 'die', 'roll', 'gives', 'features', 'improvements']);
-const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'changes', 'choice', 'choice_count', 'increase', 'resistances', 'learns']);
+const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'changes', 'choice', 'choice_count', 'increase', 'resistances', 'learns', 'healing']);
 const INCREASE_KEYS = new Set(['points', 'most', 'stats', 'cap', 'instead']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -408,6 +409,8 @@ const checkChoices = (definition, problems) => {
         }
       }
     }
+    // HEALING (2026-12-15, featureHealing.js): its dice, or its uses as points, and who it heals.
+    if (f.healing !== undefined) checkFeatureHealing(f.healing, `${where}, healing`, problems, { keys, uses: isPlainObject(f.uses), names: { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}: no stat or formula is called that` } });
     // A casting pool (9d1a, castingPools.js): what this class's magic is cast from.
     if (f.pool !== undefined) checkPool(f.pool, `${where}, pool`, { formula, rests, problems, names: { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}: no stat or formula is called that` } });
     // LEARNS SPELLS (9d4a, learns.js): how many, from whose lists, between which levels.
@@ -1097,6 +1100,10 @@ const usesOf = (definition, data) => {
   });
 };
 
+/** Each unlocked feature, and each working item's, that heals (2026-12-15; featureHealing.js). */
+const healingFeaturesOf = (definition, data) => [...unlockedOf(picksOf(definition, data)), ...workingFeatures(definition, data)].map(({ feature }) => feature)
+  .filter((f) => isPlainObject(f.healing));
+
 /**
  * Each unlocked feature's, and each working item's, casting pool (9d1a, castingPools.js): its slots or points worked out on
  * the character, what is spent, and its refill. A feature without one gives none.
@@ -1156,6 +1163,8 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     // A formula's bonuses as derived.js counted them (7e1), when it has: what each really gave.
     from: { ...overlay.from, ...Object.fromEntries(Object.entries(overlay.applied || {}).map(([id, lines]) => [id, lines.map(lineShown)])) },
     uses: Object.fromEntries(usesOf(definition, data).map((u) => [u.feature.id, { max: u.max, spent: u.spent }])),
+    // What each feature that heals would roll (2026-12-15; loaded here, as it loads this).
+    ...(() => { const heals = require('./featureHealing').healsWorked(definition, data); return heals ? { heals } : {}; })(),
     // 9d1a: the casting pools the character has, only when they have any.
     // Each with its SPELL HIT worked out for the CASTING band (9d6e3b; loaded here, as it loads this).
     ...(pools.length ? { pools: require('./gearRolls').poolsShown(definition, data, pools) } : {}),
@@ -1238,6 +1247,7 @@ const featuresShownBy = (definition) => {
     ...(typeof f.improvement === 'string' ? { improvement: f.improvement } : {}),
     ...(list(f.modifiers).length ? { modifies: [...new Set(list(f.modifiers).map((m) => String(names.get(m.target) || m.target)))] } : {}),
     ...(isPlainObject(f.uses) ? { uses: { refill: typeof f.uses.refill === 'string' ? (restName.get(f.uses.refill) || STANDARD_REST[f.uses.refill] || f.uses.refill) : null } } : {}),
+    ...(isPlainObject(f.healing) ? { healing: { how: howOf(f.healing) } } : {}),
     ...(Array.isArray(f.rolls) && f.rolls.length ? { rolls: f.rolls.map((id) => (rolls.get(id) ? rolls.get(id).label || id : id)) } : {}),
     ...(list(f.changes).length ? { changes: list(f.changes).map((ch) => {
       const roll = rolls.get(ch.roll);
@@ -1307,6 +1317,8 @@ const itemsRenderedOf = (definition) => {
       features: featuresShown(i.features),
       // Its type and its columns' values (8a1).
       type: typeNamed(definition, i.type).id, values: valuesShown(i),
+      // Who a HEALING one heals (2026-12-15): one, each or split between them.
+      ...(canHeal(definition, i) ? { heals: healsOf(i) } : {}),
     })),
     // The item types and their columns (8a1).
     // The types only where the system makes its own (8a3a): a sheet then draws a table per type; else the one list, as before.
@@ -1321,6 +1333,6 @@ const itemsRenderedOf = (definition) => {
 module.exports = {
   LIMITS, PICKED, PLAYERS, PICKS_KEY, USES_KEY, INCREASES_KEY, increaseOf, spentOf, WORKED_KEY, ROLLED_KEY, rolledOn, rolledKey, rolledOf, checkChoices, checkHasNames, ownableOf, choicesOf, heldOf, picksOf, pickedOf, unlocksByLevelOf, openingsOf, loopsOf, levelsOf, levelNamesOf, unlockedOf, overlayOf, effectiveData, lastingData, roomOf, resistanceSourcesOf, resistancesOf,
   tableOf, rollRangeOf, playersOf,
-  capOf, valueOn, meets, namesOf, needsText, usesOf, poolsOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, tokenMaxFieldOf,
+  capOf, valueOn, meets, namesOf, needsText, usesOf, healingFeaturesOf, poolsOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, tokenMaxFieldOf,
   MAIN_MONEY, moneyCurrencies, giftItemsOf, giftMoneyOf, openCountOf, targetsOf, CONDITIONS_KEY, CONDITION_VALUES_KEY,
 };

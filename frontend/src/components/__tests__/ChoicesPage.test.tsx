@@ -328,7 +328,7 @@ describe('help', () => {
     // The two for what an option gives are that panel's: their test is below (7c4e).
     // RESISTANCES (8b3b) the feature's, in FeaturesEditor.test. A class's row for an improvement (8L2a), in ImprovementsSection.test.
     // A CASTING POOL's nine (9d2a; SPELL HIT and SAVE DC, 9d6e2a), in CastingPoolEditor.test.
-    expect(Object.keys(HINTS).filter((k) => k.startsWith('choices.'))).toHaveLength(52);
+    expect(Object.keys(HINTS).filter((k) => k.startsWith('choices.'))).toHaveLength(53);
     for (const k of keys) expect(screen.getByRole('note', { name: HINTS[k] }), k).toBeTruthy();
   });
 

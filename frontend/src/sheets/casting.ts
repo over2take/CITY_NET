@@ -151,9 +151,12 @@ export const castHitColumn = (shown: ItemsShown | undefined, line: InventoryItem
   return cell ? cell.column.id : null;
 };
 
-/** The column a cast spell's line rolls after it (its first DAMAGE with something in it), or none. */
-export const castDamageColumn = (shown: ItemsShown | undefined, line: InventoryItem): string | null => {
+const firstOf = (kind: 'damage' | 'heal') => (shown: ItemsShown | undefined, line: InventoryItem): string | null => {
   const columns = lineColumns(shown, line);
-  const cell = columns?.cells.find((c) => c.column.kind === 'damage' && c.value !== undefined && String(c.value).trim() !== '');
+  const cell = columns?.cells.find((c) => c.column.kind === kind && c.value !== undefined && String(c.value).trim() !== '');
   return cell ? cell.column.id : null;
 };
+/** The column a cast spell's line rolls after it (its first DAMAGE with something in it), or none. */
+export const castDamageColumn = firstOf('damage');
+/** The HEALING a cast, or a USE of a potion, rolls after it (2026-12-15): its first with something in it, or none. */
+export const healColumn = firstOf('heal');

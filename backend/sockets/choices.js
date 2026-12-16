@@ -57,6 +57,9 @@ const { emitRoll } = require('../utils/rollSeen');
 const { spendAction } = require('../systemBuilder/spendXp');
 const { improveAction } = require('../systemBuilder/improveByUse');
 const { valueOn, poolsOf } = require('../systemBuilder/choices');
+const { healLine } = require('../systemBuilder/featureHealing');
+const { gearHeard } = require('../systemBuilder/sheetRoll');
+const { healableGear, keepHealing, healingShown } = require('../tokens/healing');
 const { spendCount, reloadCount } = require('../systemBuilder/gearCounts');
 const { kitPatch, kitTakenBack } = require('../sheets/kitGiving');
 const identity = require('../sheets/identity');
@@ -68,13 +71,13 @@ const { mutateSheet, mutateSheetForUser } = require('../sheets/mutate');
 const { spendRecovery } = require('../sheets/recover');
 const tokenAccess = require('../tokens/tokenAccess');
 
-const KINDS = new Set(['pick', 'drop', 'clear', 'level', 'use', 'pool', 'recovery', 'roll', 'learn', 'unlearn']);
+const KINDS = new Set(['pick', 'drop', 'clear', 'level', 'use', 'heal', 'pool', 'recovery', 'roll', 'learn', 'unlearn']);
 const COUNT_KINDS = new Set(['spend', 'reload']);
 /**
  * What a player may do on an NPC the GM gave them (the user, 2026-12-15): use it, as their own and by a player's rules, never change
  * it. Its features' uses and its casting pools ticked; its gear worn, attuned and prepared. FIRE, RELOAD and CAST are all use.
  */
-const USED_CHOICES = new Set(['use', 'pool']);
+const USED_CHOICES = new Set(['use', 'heal', 'pool']);
 const USED_ITEMS = new Set(['wear', 'takeOff', 'attune', 'end', 'useMaterials']);
 const LOG_COLOR = '#00ff00';
 const cryptoRng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
@@ -140,6 +143,26 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
     });
   };
   /**
+   * A feature's healing (2026-12-15) said to everyone, its dice thrown, and kept for the one who pressed HEAL, or the GM, to send to who
+   * it heals, as a spell's is (tokens/healing.js).
+   */
+  const announceHealing = (who, stored, made) => {
+    const info = userSockets.get(socket.id);
+    const name = (stored && typeof stored.name === 'string' && stored.name.trim()) || (who.npc ? who.npc.label : identity.displayName(who.username));
+    const heard = gearHeard({ ...made, history: healLine(name, made) });
+    tokenColor(who, (color) => {
+      db.run('INSERT INTO dice_rolls (username, total, results, color, historyString) VALUES (?, ?, ?, ?, ?)', [info.userName, made.value, JSON.stringify(heard.results), color, heard.historyString], function logged(err) {
+        if (err) console.error('[choices] healing not logged:', err.message);
+        const said = withThrow({ userName: name, account: info.userName, color, ...heard, ...(made.points ? { quiet: true } : {}) });
+        const tell = (data) => emitRoll(io, connections, isGmSocket, data, (s) => (userSockets.get(s.id) || {}).userName ?? null);
+        const healing = err ? null : healableGear(made, customSystems.health(who.system));
+        if (!healing) return tell(said);
+        const kept = { roll_id: this.lastID, system: who.system, ...healing, from_name: name, by_user: info.userName };
+        return keepHealing(db, kept).then(() => tell({ ...said, healing: { user: info.userName, heal: healingShown(kept) } }), () => tell(said));
+      });
+    });
+  };
+  /**
    * The caller, the character they act on, and the running system's definition, or a refusal sent:
    * `none` in words when the game is a built-in one. With `npcs`, the GM may name an NPC's sheet (`npc_id`, 2026-12-15: "NPC
    * sheets shouldn't be much different from a player's"), given as `npc` { id, label }; an action without it never takes one, so
@@ -179,10 +202,12 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
       const act = () => {
         let error = null;
         let rolled = null;
+        let healed = null;
         changeSheet(who, (data) => {
           const done = pickAction(definition, data, payload, { gm, rng });
           if (!done.ok) { error = done.error; return undefined; }
           rolled = done.rolled || null;
+          healed = done.healed || null;
           sheetTemplates.applyDerived(system, done.data);
           return done.data;
         }, (err2, stored) => {
@@ -190,6 +215,7 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
           if (err2) return refuse('That character has no sheet yet');
           if (!stored) return undefined;
           if (rolled) announceRoll(username, stored, rolled, rollLine, String(rolled.list.one || rolled.list.id).toUpperCase(), npc);
+          if (healed) announceHealing(who, stored, healed);
           return sheetChanged(who);
         });
       };
