@@ -3,17 +3,20 @@
 // until then it kept the old version's numbers, though WHAT CHANGES had just shown the new ones.
 //
 // Nothing here but what that next save would do: applyDerived, on each sheet in turn, through its write queue (mutate.js), so a
-// player's own save in flight is never lost. A sheet that comes out the same isn't written. One that can't be read, or whose
+// player's own save in flight is never lost. Before it, an item the new version renamed is renamed on each line of it
+// (systemBuilder/itemRenames.js), so a line keeps its item, and what was changed on it by hand, through the rename. A sheet that comes out the same isn't written. One that can't be read, or whose
 // write fails, is left as it is and logged, and the rest go on.
 
 const { mutateSheet } = require('./mutate');
 const { applyDerived } = require('./templates');
+const { renamesBetween, withRenames } = require('../systemBuilder/itemRenames');
 
 /**
  * Works out every sheet of `system` again, players' and NPCs'. cb({ players, npcs }): the usernames whose sheet changed, each
- * once, and how many NPCs' did.
+ * once, and how many NPCs' did. `from` and `to`, the version the sheets were saved in and the new one, for the items renamed.
  */
-const reworkSheets = (db, system, cb = () => {}) => {
+const reworkSheets = (db, system, cb = () => {}, { from = null, to = null } = {}) => {
+  const renames = renamesBetween(from, to);
   db.all('SELECT id, username, is_npc FROM character_sheets WHERE system = ? ORDER BY id', [system], (err, rows) => {
     if (err) { console.error('[sheets] not worked out again:', err.message); return cb({ players: [], npcs: 0 }); }
     const players = [];
@@ -21,8 +24,9 @@ const reworkSheets = (db, system, cb = () => {}) => {
     const next = (i) => {
       if (i === rows.length) return cb({ players, npcs });
       const row = rows[i];
-      return mutateSheet(db, row.id, (data) => {
-        const was = JSON.stringify(data);
+      return mutateSheet(db, row.id, (stored) => {
+        const was = JSON.stringify(stored);
+        const data = withRenames(stored, renames);
         applyDerived(system, data);
         return JSON.stringify(data) === was ? undefined : data;
       }, (err2, stored) => {

@@ -118,6 +118,41 @@ describe('a version published', () => {
   });
 });
 
+describe('gear changed by hand, through a new version (the user, 2026-12-15)', () => {
+  const armed = (label, damage, range) => game({ items: {
+    types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'range', label: 'RANGE', kind: 'text' }] }],
+    list: [{ id: 'axe', label, type: 'weapons', values: { damage, range } }] } });
+  const own = { name: 'Axe', qty: 1, enc: '', bundled: false, carry: 'readied', location: '', type: 'weapons', values: { damage: '3d12' }, changed: { damage: { by: 'kes', at: '2026-12-01' } } };
+  const gear = async (id) => { const d = await of(id); return typeof d.inventory === 'string' ? JSON.parse(d.inventory) : d.inventory; };
+  const becomes = async (to) => {
+    await run(db, 'UPDATE custom_systems SET draft = ?, published = ? WHERE id = ?', [JSON.stringify(to), JSON.stringify(armed('Axe', '1d8', 'near')), ID]);
+    await refresh(ID);
+    const ids = [await save('kes', { agility: 3, inventory: JSON.stringify([own]) }), await save('gm', { inventory: JSON.stringify([own]) }, { npc: 1 })];
+    expect((await publish()).status).toBe(200);
+    return Promise.all(ids.map(gear));
+  };
+
+  it('what was changed on the line stays, with who changed it', async () => {
+    expect(await becomes(armed('Axe', '1d10', 'far'))).toEqual([[own], [own]]);
+  });
+
+  it('its item renamed: the line too, a player\'s and an NPC\'s, still changed, and still its item', async () => {
+    expect(await becomes(armed('Great Axe', '1d10', 'far'))).toEqual([[{ ...own, name: 'Great Axe' }], [{ ...own, name: 'Great Axe' }]]);
+    const { lineColumns } = require_('../systemBuilder/itemTypes');
+    const now = armed('Great Axe', '1d10', 'far');
+    expect(lineColumns(now, { ...own, name: 'Great Axe' }, now.items.list, { known: () => true })).toMatchObject({ item: 'axe', values: { damage: '3d12', range: 'far' } });
+  });
+
+  it('renamed by an installed file as well', async () => {
+    await run(db, 'UPDATE custom_systems SET origin = ?, draft = ?, published = ? WHERE id = ?', [ID, JSON.stringify(armed('Axe', '1d8', 'near')), JSON.stringify(armed('Axe', '1d8', 'near')), ID]);
+    await refresh(ID);
+    const kes = await save('kes', { agility: 3, inventory: JSON.stringify([own]) });
+    const file = citysys.buildFile({ definition: armed('Great Axe', '1d8', 'near'), version: 2, origin: ID });
+    expect((await request(app).post('/api/systems/install').set(GM).send({ file: JSON.stringify(file), mode: 'update', replaceChanges: true })).status).toBeLessThan(300);
+    expect((await gear(kes))[0].name).toBe('Great Axe');
+  });
+});
+
 describe('the other ways its rules change', () => {
   it('a file installed over it', async () => {
     const kes = await save('kes', { agility: 3, defense: 13 });
