@@ -227,7 +227,8 @@ describe('calling a rest', () => {
     // The dog's sheet is another game's: not this game's to rest.
     expect(await dataOf(ids.dogOtherSheet)).toEqual({ fatigue: 3 });
     expect((await tokenOf(ids.vex)).hp).toEqual([9, 22]);
-    expect(emitted.filter((e) => e.event === 'sheetUpdated')).toEqual([]);
+    // Nobody's own sheet: only the NPC's, for the GM who has it open (2026-12-15).
+    expect(emitted.filter((e) => e.event === 'sheetUpdated').every((e) => e.payload.npc_id && !e.payload.username)).toBe(true);
     expect((await all(db, 'SELECT username FROM dice_rolls ORDER BY id')).map((l) => l.username)).toEqual(['GANGER', 'DOG']);
   });
 

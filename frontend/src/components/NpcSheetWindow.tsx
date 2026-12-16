@@ -10,9 +10,8 @@ import { FillLevelUpWindow } from './FillLevelUpWindow';
 import { ImportSheetDialog } from './ImportSheetDialog';
 import { getTemplate, getMaxPairs, hiddenTabsFor, npcTemplateOf, type CharacterSheet, type SheetTemplate } from '../sheets';
 import type { SheetFieldValue } from '../sheets/types';
-import { actsOn, rollsOn } from '../sheets/playSheet';
-import type { SpendAction } from '../sheets/spendShown';
-import type { ImproveAction } from '../sheets/improveShown';
+import { actsOn, gmActsOn, restsOn, rollsOn, type Which } from '../sheets/playSheet';
+import { WhichTokens, type TokenAsked } from './WhichTokens';
 import { useChoicesRefused } from '../hooks/useChoicesRefused';
 import { useRecoveryOpen } from '../hooks/useRecoveryOpen';
 import { npcInitiativePortrait } from '../modules/initiative/npcPortrait';
@@ -66,6 +65,8 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
   const choicesRefused = useChoicesRefused(socket);
   // Whose sheet the GM's actions are on: the player named, or the NPC by its sheet, on the map or only in the library.
   const whose = playerUsername ? { username: playerUsername } : { npc_id: npcId };
+  // A rest or recovery dice on a sheet behind several tokens: which of them (2026-12-15).
+  const [which, setWhich] = useState<Which<TokenAsked> | null>(null);
   const rollsAs = !playerUsername && locationId !== undefined ? { location_id: locationId } : whose;
   const recoveryOpen = useRecoveryOpen(playerUsername ? socket : null);
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -298,6 +299,10 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
           >{'>'}</button>
         </div>
       )}
+      {which && (
+        <WhichTokens what={(which.rest ? template?.resting?.rests.find((r) => r.id === which.rest)?.name ?? 'REST' : 'RECOVERY DICE').toUpperCase()} tokens={which.tokens} several={!!which.rest}
+          onPick={(ids) => { which.again(ids); setWhich(null); }} onCancel={() => setWhich(null)} />
+      )}
       {playerUsername && socket && sheet && (
         <GmCreatingLine template={template} data={sheet.data} system={sheet.system} refused={choicesRefused}
           onAct={(kind) => socket.emit('creationAction', { kind, username: playerUsername })}
@@ -332,17 +337,9 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
           // What a player's sheet and an NPC's do alike (2026-12-15, the user: an NPC's "shouldn't be much different from a player's"):
           // picks and their levels, dropped and changed, WEAR and ATTUNE with the GM's ANYWAY and own count, FIRE, RELOAD and CAST.
           {...(socket ? { ...actsOn(socket, whose), choicesRefused } : {})}
-          // A player's alone, so far: the level record, SPEND XP, marks, recovery dice and rests.
-          {...(playerUsername && socket ? {
-            // What each level gained (7d7b2), put right for the player named.
-            onLevel: (action: Record<string, unknown>) => socket.emit('levelAction', { ...action, username: playerUsername }),
-            // SPEND XP (7f2c1): a purchase made, approved, declined or undone, for the player named.
-            onSpend: (action: SpendAction) => socket.emit('spendAction', { ...action, username: playerUsername }),
-            // IMPROVE BY USE (7f3b): a mark ticked or cleared for the player named.
-            onImprove: (action: ImproveAction) => socket.emit('improveAction', { ...action, username: playerUsername }),
-            onRecoverySpend: (pool: string, count: number) => socket.emit('recoverySpend', { pool, count, username: playerUsername }), recoveryOpen,
-            onRestTake: (rest: string) => socket.emit('restTake', { rest, username: playerUsername }),
-          } : {})}
+          // The level record, purchases and marks; rests and recovery dice, an NPC's asking which token where its sheet is on several.
+          {...(socket ? { ...gmActsOn(socket, whose), recoveryOpen: playerUsername ? recoveryOpen : true,
+            ...restsOn<TokenAsked>(socket, whose, playerUsername ? undefined : locationId, setWhich) } : {})}
         />
       ) : (
         <div style={{ fontSize: '0.7rem', opacity: 0.6, padding: '10px' }}>
