@@ -10,6 +10,7 @@ import { createRequire } from 'module';
 const require_ = createRequire(import.meta.url);
 const { OTHER, versionChanges, characterChanges, sampleChanges } = require_('../systemBuilder/versionDiff');
 const { PARTS } = require_('../systemBuilder/parts');
+const { SECTIONS } = require_('../systemBuilder/definition');
 
 const sheet = (fields) => ({ tabs: ['MAIN'], sections: [{ id: 'main', label: 'MAIN', layout: 'list', fields }] });
 const CALLING = { id: 'calling', label: 'Calling', type: 'select', options: [{ value: 'knight', label: 'Knight' }, { value: 'hedge', label: 'Hedge mage' }, { label: 'Bard' }] };
@@ -145,6 +146,49 @@ describe('what a new version changes', () => {
   it('a condition formula reads as one', () => {
     const cond = { ...V2, derived: [{ id: 'defense', kind: 'condition', when: '@agility > 15', then: '14', else: '12' }] };
     expect(of(versionChanges(V2, cond), 'formula')[0]).toMatchObject({ change: 'changed', to: 'if @agility > 15 then 14 else 12' });
+  });
+});
+
+describe('nothing changed goes unsaid (2026-12-15)', () => {
+  /** A change to each section a system may have. A new one must join here, or be one nobody at the table would see. */
+  const CHANGED = {
+    name: 'Hearth II', description: 'x', author: 'x', license: 'x', words: { gm: { singular: 'K' } }, parts: { vehicles: { on: false } }, buildings: { x: 1 }, currencies: [{ id: 'gold', name: 'Gold' }],
+    bank: { x: 1 }, stats: [{ ...V2.stats[0], note: 'x' }], lookups: { x: 1 }, derived: V2.derived.slice(0, 1), sheet: { ...V2.sheet, tabs: ['MAIN', 'MORE'] }, npc: { x: 1 }, core: { advancement: ['levels'] },
+    conditions: {}, damage: { x: 1 }, dying: { x: 1 }, luck: { x: 1 }, rests: { x: 1 }, house_rules: [{ id: 'gritty', name: 'Gritty' }], rolls: [1], symbols: [1], dice: [1], target_seen: 'x', choices: [1],
+    items: { slots: [{ id: 'attuned' }] }, resting: { finish: 'sheet' }, creation: { on: true }, levels: { top: 5 }, spend: { x: 1 }, improve: { x: 1 }, ranks: [{ id: 'skill', list: [] }],
+  };
+  // The file's own, the GM's sample numbers, and where the graph view's boxes sit: nobody at the table sees them.
+  const UNSEEN = ['format', 'samples', 'graph'];
+
+  it('every section a system may have', () => {
+    expect([...Object.keys(CHANGED), ...UNSEEN].sort()).toEqual([...SECTIONS].sort());
+    for (const [section, to] of Object.entries(CHANGED)) expect(versionChanges(V2, { ...V2, [section]: to }).length, section).toBeGreaterThan(0);
+  });
+
+  const items = (...labels) => ({ ...V2, items: { list: labels.map(([id, label, hit]) => ({ id, label, ...(hit ? { values: { hit } } : {}) })) } });
+  it('items added, removed and changed, each once with their names; the types beside them in the one line', () => {
+    const was = items(['a', 'Axe'], ['b', 'Bow', '1d20'], ['c', 'Cap']);
+    expect(versionChanges(was, items(['a', 'Axe'], ['b', 'Bow', '1d20 + 1'], ['c', 'Hat'], ['d', ''], ['e', 'Egg']))).toEqual([
+      { kind: 'item', change: 'added', id: 'items', labels: ['d', 'Egg'] }, { kind: 'item', change: 'changed', id: 'items', labels: ['Bow', 'Hat'] },
+    ]);
+    expect(versionChanges(was, items(['a', 'Axe']))).toEqual([{ kind: 'item', change: 'removed', id: 'items', labels: ['Bow', 'Cap'] }]);
+    const typed = { ...was, items: { ...was.items, types: [{ id: 'gear' }] } };
+    expect(versionChanges(was, typed)).toEqual([{ kind: 'other', change: 'changed', id: 'items' }]);
+    // None, and an empty part, are the same.
+    expect(versionChanges(V2, { ...V2, items: {} })).toEqual([]);
+  });
+
+  it('what a condition does, a currency\'s coins but not its icon, and the setup without saying HEALTH twice', () => {
+    expect(versionChanges(V2, { ...V2, conditions: { cursed: { name: 'Cursed', modifiers: [{ target: 'might', amount: -2 }] } } })).toEqual([{ kind: 'condition', change: 'changed', id: 'cursed', label: 'Cursed' }]);
+    const money = (over) => ({ ...V2, currencies: [{ ...V2.currencies[0], ...over }, V2.currencies[1]] });
+    expect(versionChanges(V2, money({ short: 'GP' }))).toEqual([{ kind: 'currency', change: 'changed', id: 'gold', label: 'Gold' }]);
+    expect(versionChanges(V2, money({ icon: 'credits' }))).toEqual([]);
+    expect(versionChanges(V2, { ...V2, core: { health: { model: 'tracks' } } }).map((c) => c.kind)).toEqual(['health']);
+  });
+
+  it('a layout moved about is said once; a box added says itself', () => {
+    expect(versionChanges(V2, { ...V2, sheet: { ...V2.sheet, tabs: ['FIRST'] } })).toEqual([{ kind: 'other', change: 'changed', id: 'sheet' }]);
+    expect(of(versionChanges(V2, { ...V2, sheet: sheet([...V2.sheet.sections[0].fields, { id: 'oath', label: 'Oath', type: 'text' }]) }), 'other')).toEqual([]);
   });
 });
 

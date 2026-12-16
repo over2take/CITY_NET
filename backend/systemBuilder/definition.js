@@ -247,7 +247,7 @@ const NEW_SYSTEM_SEEN = 'gm';
 /** A new system's starting point: a name, and players kept from its rolls' targets. */
 const blankDefinition = (name) => ({ format: FORMAT, name: String(name || '').trim(), target_seen: NEW_SYSTEM_SEEN });
 
-module.exports = {
+module.exports = { SECTIONS,
   FORMAT, LIMITS, TERMS, PARTS, WORD_FORMS,
   parseDefinition, checkDefinition, blankDefinition, wordFor, resolveWords, ownWords, partOn, NEW_SYSTEM_SEEN,
 };

@@ -7,6 +7,7 @@ import { WORKED_KEY } from './choicesShown';
 import type { ItemShown, ItemsShown } from './gearItems';
 import { isHitColumn, lineColumns } from './gearTypes';
 import type { InventoryItem } from './inventory';
+import { partShown, type WorkedPart } from './gearWorked';
 
 /** One level of a pool BY SPELL LEVEL, as worked out on the character. */
 export interface PoolLevel { level: number; max: number; spent: number }
@@ -18,6 +19,8 @@ export interface PoolWorked {
   levels?: PoolLevel[]; max?: number; spent?: number; at?: number;
   /** Its SPELL HIT as typed and SAVE DC worked out (9d6e1a), where the class says them; a DC it can't work out, null. */
   hit?: string; dc?: number | null;
+  /** Its SPELL HIT on this character (9d6e3b): its dice and what is added, where it is a plain sum. */
+  hit_worked?: Omit<WorkedPart, 'type'>;
   /** Whose it is (9d6e1b2): the class that gave it, by id and name; none for an item's. */
   class?: string; class_name?: string;
 }
@@ -43,7 +46,10 @@ export const poolsWorkedOn = (data: Obj | null | undefined): PoolWorked[] => {
       how: r.how === 'half' || r.how === 'by' ? r.how : 'all',
       ...(r.how === 'by' && typeof r.by === 'string' ? { by: r.by } : {}),
     };
-    const base = { feature: p.feature, name: p.name, shape: p.shape as PoolWorked['shape'], refill };
+    const w = p.hit_worked;
+    const base = { feature: p.feature, name: p.name, shape: p.shape as PoolWorked['shape'], refill,
+      ...(typeof p.hit === 'string' ? { hit: p.hit } : {}), ...(typeof p.dc === 'number' ? { dc: p.dc } : {}),
+      ...(isObject(w) && Array.isArray(w.dice) && typeof w.add === 'number' ? { hit_worked: w as unknown as Omit<WorkedPart, 'type'> } : {}) };
     if (p.shape === 'level') {
       const levels = Array.isArray(p.levels) ? (p.levels as unknown[]).filter(isObject).map((l) => ({ level: count(l.level), max: count(l.max), spent: count(l.spent) })) : [];
       return [{ ...base, levels }];
@@ -65,7 +71,7 @@ export const MOST_PIPS = 12;
 /** One part of a pool's line on the CASTING band: a level's slots, or the pool's own. */
 export interface PoolPart { label: string; left: number; max: number; pips: boolean; spent: number; /** BY SPELL LEVEL: its level, for the server. */ level?: number }
 /** A pool's line on the CASTING band: its name, its parts, and when it comes back. */
-export interface PoolLine { feature: string; name: string; parts: PoolPart[]; refill: string }
+export interface PoolLine { feature: string; name: string; parts: PoolPart[]; refill: string; /** Its HIT and DC (9d6e3b): HIT +5 · DC 13, with the formula behind the HIT. */ says?: { text: string; title?: string } }
 
 /** When a pool comes back, by its rests' names: LONG REST, HALF ON A SHORT OR LONG REST. Nothing where no rest refills it. */
 export const refillWords = (refill: PoolRefill, rests: { id: string; name: string }[]): string => {
@@ -82,7 +88,9 @@ export const poolLines = (pools: PoolWorked[], rests: { id: string; name: string
   const parts: PoolPart[] = p.shape === 'level'
     ? (p.levels ?? []).map((l) => ({ label: levelWord(l.level), left: l.max - l.spent, max: l.max, pips: true, spent: l.spent, level: l.level }))
     : [{ label: p.shape === 'one' ? `AT ${levelWord(p.at ?? 1)}` : '', left: (p.max ?? 0) - (p.spent ?? 0), max: p.max ?? 0, pips: p.shape === 'one' || (p.max ?? 0) <= MOST_PIPS, spent: p.spent ?? 0 }];
-  return { feature: p.feature, name: p.name.toUpperCase(), parts, refill: refillWords(p.refill, rests) };
+  const says = [p.hit ? `HIT ${p.hit_worked ? partShown({ ...p.hit_worked, type: null }, true) : p.hit}` : '', typeof p.dc === 'number' ? `DC ${p.dc}` : ''].filter(Boolean).join(' · ');
+  return { feature: p.feature, name: p.name.toUpperCase(), parts, refill: refillWords(p.refill, rests),
+    ...(says ? { says: { text: says, ...(p.hit ? { title: `To hit: ${p.hit}` } : {}) } } : {}) };
 });
 
 /**

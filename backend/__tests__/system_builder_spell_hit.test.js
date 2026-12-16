@@ -261,6 +261,15 @@ describe('rolled with the caster\'s class (9d6e1b2; answers: one class\'s list u
       }
     });
 
+    it('each pool\'s SPELL HIT worked out for the CASTING band, and its DC (9d6e3b); one with no plain sum, or none, without', () => {
+      const pools = (def = DEF, data = caster('mage', 'bard')) => workedOf(def, data).pools.map((p) => [p.name, p.hit_worked, p.dc]);
+      expect(pools()).toEqual([['WITS SLOTS', { dice: [{ count: 1, sides: 20 }], add: 5 }, 13], ['CHA SLOTS', { dice: [{ count: 1, sides: 20 }], add: 7 }, 15]]);
+      const odd = SPELLBOOK([]);
+      odd.choices[0].options[0].features[0].pool = { ...pool('wits'), hit: '1d20 * 2' };
+      delete odd.choices[0].options[1].features[0].pool.hit;
+      expect(pools(odd).map((p) => p[1])).toEqual([undefined, undefined]);
+    });
+
     it('a HIT kept while its OWN HIT is off isn\'t told as its value; its own is', () => {
       const values = (def, id) => itemsRenderedOf(def).list.find((i) => i.id === id).values;
       expect(values(DEF, 'gale')).not.toHaveProperty('hit');

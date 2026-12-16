@@ -85,7 +85,8 @@ const rollBox = (text, level, rng = cryptoRng) => rollAmount(text, { level: leve
 /**
  * Any box worked out with `values` for the names it may use (`names`, a tier's by default), as
  * rollBox answers. A name with no value counts as 0; a count of dice from a name is held to 0 to
- * LIMITS.dice.
+ * LIMITS.dice. Only the dice that counted are told (2026-12-15): `if(@level >= 5, 2d10, 1d10)` rolls one way or the other, and the
+ * log showed both with the one not taken added and taken away.
  */
 const rollAmount = (text, values, names = TIER_NAMES, rng = cryptoRng) => {
   if (text === undefined || text === null || (typeof text === 'string' && !text.trim())) return { blank: true };
@@ -98,11 +99,13 @@ const rollAmount = (text, values, names = TIER_NAMES, rng = cryptoRng) => {
     const rolls = Array.from({ length: count }, () => Math.floor(rng() * d.sides) + 1);
     return { count, sides: d.sides, rolls };
   });
+  const counted = new Set();
+  const dieRolled = (i) => { counted.add(i); return rolled[i].rolls.reduce((a, b) => a + b, 0); };
   const value = evaluate(prepared.tree, {
-    field: (name) => (/^tier_die_\d+$/.test(name) ? rolled[Number(name.slice('tier_die_'.length))].rolls.reduce((a, b) => a + b, 0) : valueOf(name)),
+    field: (name) => (/^tier_die_\d+$/.test(name) ? dieRolled(Number(name.slice('tier_die_'.length))) : valueOf(name)),
     rule: () => 0,
   });
-  return { value: Math.round(value), dice: rolled };
+  return { value: Math.round(value), dice: rolled.filter((_, i) => counted.has(i)) };
 };
 
 /**

@@ -23,6 +23,8 @@ test('CLASS HIT and CLASS DC on the sheet and in the log (9d6e3a)', async ({ bro
         // Its own HIT is kept but off: never shown, never rolled.
         { id: 'dart', label: 'Frost Dart', type: 'spells', values: { hit: '1d20 + 99', level: 0, classes: ['mage'], damage: '2d8 COLD' }, spell_hit: { from: 'class', mod: 8 } },
         { id: 'fan', label: 'Ember Fan', type: 'spells', values: { hit: '1d20 + 99', level: 0, classes: ['mage'], damage: '3d6 FIRE', save: 'MIGHT' }, spell_hit: { from: 'none' }, spell_dc: { from: 'class' } },
+        // A SAVE and no DAMAGE (9d6e3b): its cast says it.
+        { id: 'gale', label: 'Gale', type: 'spells', values: { level: 0, classes: ['mage'], save: 'MIGHT · PUSHED BACK' }, spell_dc: { from: 'class' } },
       ],
     },
   });
@@ -41,15 +43,19 @@ test('CLASS HIT and CLASS DC on the sheet and in the log (9d6e3a)', async ({ bro
   await sheetTab(mine, 'CHARACTER');
   await mine.getByRole('group', { name: 'Pick a Class' }).getByRole('button', { name: 'MAGE' }).click();
   await expect.poll(async () => (await sheetOf())._choices?.classes?.[0]?.option, { timeout: 15_000 }).toBe('mage');
-  await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { inventory: JSON.stringify([line('Frost Dart'), line('Ember Fan')]) } });
+  await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { inventory: JSON.stringify([line('Frost Dart'), line('Ember Fan'), line('Gale')]) } });
   await sheetTab(mine, 'GEAR');
 
+  // The pool's own HIT and DC on the CASTING band (9d6e3b).
+  await expect(mine.getByRole('group', { name: 'SPELL SLOTS pool' }).getByText('HIT +5 · DC 13')).toBeVisible({ timeout: 15_000 });
   const spells = mine.getByRole('region', { name: 'SPELLS band' });
   await expect(spells.getByRole('button', { name: 'Roll Item 1 HIT' })).toHaveText('+13', { timeout: 15_000 });
   await expect(spells.getByRole('note', { name: /^MAGE'S SPELL HIT \+ 8: 1d20 \+ @wits \+ 2 \+ 8/ })).toBeVisible();
   await expect(spells.getByRole('note', { name: 'Item 2 SAVE: MIGHT · DC 13' })).toBeVisible();
   await expect(spells.getByRole('button', { name: 'Roll Item 2 HIT' })).toHaveCount(0);
 
+  // Gale rolls nothing, so the tray stays shut: its SAVE and DC go in the log under the cast itself, read once it opens (9d6e3b).
+  await mine.getByTestId('gear-item-gale').getByRole('button', { name: 'CAST Gale' }).click();
   // CAST: the HIT with the class named, then the DAMAGE.
   await mine.getByTestId('gear-item-dart').getByRole('button', { name: 'CAST Frost Dart' }).click();
   const tray = mine.getByText('DICE_TRAY.EXE', { exact: true });
@@ -58,6 +64,7 @@ test('CLASS HIT and CLASS DC on the sheet and in the log (9d6e3a)', async ({ bro
   const history = mine.getByTestId('dice-history').locator('> div');
   await expect(history.filter({ hasText: /rolled Frost Dart HIT \(MAGE\) 1d20 \+ @wits \+ 2 \+ 8 .* \+ 13/ })).toHaveCount(1, { timeout: 15_000 });
   await expect(history.filter({ hasText: /rolled Frost Dart DAMAGE 2d8 COLD/ })).toHaveCount(1, { timeout: 15_000 });
+  await expect(history.filter({ hasText: /cast GALE/ })).toContainText('SAVE: MIGHT · PUSHED BACK · DC 13', { timeout: 15_000 });
 
   // Ember Fan: no HIT, its DAMAGE and the DC.
   await mine.keyboard.press('Escape');
