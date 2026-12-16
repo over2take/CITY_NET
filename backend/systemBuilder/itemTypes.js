@@ -4,7 +4,8 @@
 //   items: {
 //     types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [
 //       { id: 'damage', label: 'DAMAGE', kind: 'damage' },              // dice that are damage (8b types and applies them)
-//       { id: 'heal', label: 'HEALS', kind: 'dice' },                   // any other roll: healing, an effect
+//       { id: 'healing', label: 'HEALING', kind: 'heal' },              // dice that give health back (healing.js says to whom)
+//       { id: 'effect', label: 'EFFECT', kind: 'dice' },                // any other roll
 //       { id: 'range', label: 'RANGE', kind: 'text' },
 //       { id: 'ammo', label: 'AMMO', kind: 'count', button: 'FIRE',     // so many of so many, spent by its button,
 //         refill: 'long_rest', reload: ['pistol_rounds'] },            //   refilled by a rest or from items carried
@@ -61,11 +62,12 @@ const linesOf = (data) => {
  * (PER LEVEL ABOVE, `per_level`, only on a type of spells), and a MARK, on or off on each item, its name a tag on the line.
  * And (9d6d; approved mockup docs/mockups/material-components.html, 2026-12-12) ITEMS NEEDED (`items`): the game's items a
  * line needs, each with how many and whether using it USES them (the user: not USED UP, which sounds like the last), `[{ item: 'sulfur', count: 1, used: true }]`. On any
- * type; shown on the sheet as carried or not, and never stops anything.
+ * type; shown on the sheet as carried or not, and never stops anything. And (2026-12-15) HEALING (`heal`): dice that give health
+ * back, sent from the tray to who they heal.
  */
-const KINDS = ['number', 'text', 'damage', 'dice', 'count', 'pick', 'classes', 'per_level', 'mark', 'items'];
+const KINDS = ['number', 'text', 'damage', 'heal', 'dice', 'count', 'pick', 'classes', 'per_level', 'mark', 'items'];
 /** The kinds as the builder names them, for a problem's words. */
-const KIND_WORDS = 'NUMBER, TEXT, DAMAGE, DICE, COUNT, PICK ONE, CLASSES, PER LEVEL ABOVE, MARK or ITEMS NEEDED';
+const KIND_WORDS = 'NUMBER, TEXT, DAMAGE, HEALING, DICE, COUNT, PICK ONE, CLASSES, PER LEVEL ABOVE, MARK or ITEMS NEEDED';
 const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, count: 1000, reload: 10, number: 1000000000, unit: 12, needs: 10, needed: 99 };
 /** The keys of one item an ITEMS NEEDED value needs (9d6d). */
 const NEED_KEYS = new Set(['item', 'count', 'used']);
@@ -83,7 +85,7 @@ const bandOf = (type) => (type && BANDS.includes(type.on_sheet) ? type.on_sheet 
 const BASE = ['id', 'label', 'kind'];
 const COLUMN_KEYS = {
   // A DAMAGE column's MOST LINES ARE (8b2b): the damage type a new line of it starts as.
-  number: new Set([...BASE, 'unit']), text: new Set(BASE), damage: new Set([...BASE, 'usual']), dice: new Set(BASE),
+  number: new Set([...BASE, 'unit']), text: new Set(BASE), damage: new Set([...BASE, 'usual']), dice: new Set(BASE), heal: new Set(BASE),
   count: new Set([...BASE, 'button', 'refill', 'reload']), pick: new Set([...BASE, 'options']), classes: new Set(BASE),
   per_level: new Set(BASE), mark: new Set(BASE), items: new Set(BASE),
 };
@@ -166,7 +168,7 @@ const valueProblem = (column, value, names) => {
   switch (column.kind) {
     case 'number': return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= LIMITS.number ? null : 'A number';
     case 'text': return typeof value === 'string' && value.length <= LIMITS.text ? null : `Words, at most ${LIMITS.text} characters`;
-    case 'damage': case 'dice': case 'per_level': {
+    case 'damage': case 'heal': case 'dice': case 'per_level': {
       if (typeof value !== 'string' || !value.trim()) return column.kind === 'per_level' ? 'Dice added for each level above, like 1d6' : 'Dice, like 1d8 + @might_mod';
       if (value.length > LIMITS.text) return `At most ${LIMITS.text} characters`;
       // DAMAGE names its type after its dice (8b2a, damageText.js): "2d6 FIRE DMG", "1d8 SLASHING + 2d6 FIRE".
@@ -252,7 +254,7 @@ const checkTypes = (definition, problems, { text, keys, labelMost, itemIds = new
       else cols.add(c.id);
       text(c.label, `${cw}, label`, labelMost, { required: true });
       if (!KINDS.includes(c.kind)) { problems.push({ where: `${cw}, kind`, message: KIND_WORDS }); return; }
-      keys(c, COLUMN_KEYS[c.kind], cw, `a ${c.kind === 'pick' ? 'PICK ONE' : c.kind === 'per_level' ? 'PER LEVEL ABOVE' : c.kind === 'items' ? 'ITEMS NEEDED' : c.kind.toUpperCase()} column`);
+      keys(c, COLUMN_KEYS[c.kind], cw, `a ${c.kind === 'pick' ? 'PICK ONE' : c.kind === 'per_level' ? 'PER LEVEL ABOVE' : c.kind === 'items' ? 'ITEMS NEEDED' : c.kind === 'heal' ? 'HEALING' : c.kind.toUpperCase()} column`);
       // PER LEVEL ABOVE (9d6a) adds when a spell is cast from a higher slot: only a type of spells is.
       if (c.kind === 'per_level' && !CASTS.includes(t.cast)) problems.push({ where: `${cw}, kind`, message: 'PER LEVEL ABOVE is for a type of spells: one CAST FROM THE CASTING POOLS' });
       if (c.kind === 'classes' && !classesOf(definition).length) problems.push({ where: `${cw}, kind`, message: 'CLASSES picks from the game\'s classes: a list with levels on CHOICES' });

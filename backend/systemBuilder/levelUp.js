@@ -34,11 +34,11 @@
 //
 // Pure: the socket (sockets/choices.js) stores it through the sheet's queue, and works the numbers out again.
 
-const { choicesOf, heldOf, levelsOf, targetsOf, pickedOf, picksOf: activePicks, unlockedOf, increaseOf, effectiveData, namesOf, INCREASES_KEY } = require('./choices');
+const { choicesOf, heldOf, levelsOf, targetsOf, pickedOf, picksOf: activePicks, unlockedOf, increaseOf, roomOf, namesOf, INCREASES_KEY } = require('./choices');
 const { pickAction } = require('./picking');
 const { XP_KEY, advances, earnsXp, levelTable, levelsOf: settingsOf, healthOf, levelDie, averageOf, HEALTH_LEVELS_KEY, HEALTH_BASE_KEY, healthBaseOf } = require('./levels');
 const { spentOf } = require('./choices');
-const { rankedStatsOf, stepFieldOf, rankNameAt } = require('./ranks');
+const { rankedStatsOf, rankNameAt } = require('./ranks');
 const { creatingNow, ROLLED_KEPT } = require('./creation');
 const crypto = require('crypto');
 
@@ -84,40 +84,41 @@ const newlyUnlocked = (definition, before, after) => {
 };
 
 /**
- * What's wrong with spending an increase so, or null (7d6b): every point, no more than its most on one stat, on stats it
- * raises, none past where they stop, each stat read as it is with everything else on it.
+ * What's wrong with spending an increase so, or null (7d6b): every point there is room for, no more than its most on one stat,
+ * on stats it raises, none past where they stop, each stat by its lasting number (2026-12-15; choices.js roomOf): what is worn
+ * or on the token neither fills the room nor makes any. A point with nowhere to go isn't asked for.
  */
 const spreadProblem = (definition, sheet, feature, inc, spread) => {
   const names = namesOf(definition);
   const name = feature.label || feature.id;
   let total = 0;
-  const now = effectiveData(definition, sheet);
+  const { rooms, points } = roomOf(definition, sheet, inc);
   // A stat held as a rank (7f1c2) is raised a step a point, up to its top rank, whatever a number would stop at.
   const ranked = new Map(rankedStatsOf(definition).map(({ stat, ranks }) => [stat.id, ranks]));
   for (const [stat, n] of Object.entries(spread)) {
     const statName = String(names.get(stat) || stat);
     if (!inc.stats.includes(stat)) return `${name} doesn't raise ${statName}`;
     if (n > inc.most) return `${name}: at most ${inc.most} on one stat`;
-    if (ranked.has(stat)) {
+    if (n > rooms[stat]) {
       const ranks = ranked.get(stat);
-      const top = ranks.list.length - 1;
-      if (Math.round(Number(now[stepFieldOf(stat)]) || 0) + n > top) return `${name}: ${statName} stops at ${rankNameAt(ranks, top)}`;
-    } else if (inc.cap !== null && Number(now[stat]) + n > inc.cap) {
-      // A stat that isn't a number is never past it.
-      return `${name}: ${statName} stops at ${inc.cap}`;
+      return `${name}: ${statName} stops at ${ranks ? rankNameAt(ranks, ranks.list.length - 1) : inc.cap}`;
     }
     total += n;
   }
-  return total === inc.points ? null : `${name}: spend all ${inc.points} ${inc.points === 1 ? 'point' : 'points'}`;
+  return total === points ? null : `${name}: spend all ${points} ${points === 1 ? 'point' : 'points'}${points < inc.points ? ' there is room for' : ''}`;
 };
 /** The sheet with an increase spent so, kept by its feature. */
 const withSpread = (sheet, feature, spread) => ({ ...sheet, [INCREASES_KEY]: { ...(isPlainObject(sheet[INCREASES_KEY]) ? sheet[INCREASES_KEY] : {}), [feature.id]: spread } });
 /** Whether a pick was taken in place of an increase's points (7d6c). */
 const takenInstead = (definition, sheet, feature, inc) => !!inc.instead && activePicks(definition, sheet).some((p) => p.from === feature.id && p.list.id === inc.instead);
 
+/** Whether a pick could be taken in place of an increase's points now: one of its list they don't have, and meet. */
+const offersInstead = (definition, sheet, feature, other) => (Array.isArray(other.options) ? other.options : []).filter(isPlainObject)
+  .some((o) => pickAction(definition, sheet, { kind: 'pick', list: other.id, option: o.id, from: feature.id }, { levelUp: true }).ok);
 /**
- * The sheet with each INCREASE the new level unlocked spent (7d6b): { data } or { error }. Each stat is checked as it
- * reads with everything else on it, the increases spent before it included. The GM may leave one unspent.
+ * The sheet with each INCREASE the new level unlocked spent (7d6b): { data } or { error }. Each stat is checked by its lasting
+ * number, the increases spent before it included. The GM may leave one unspent; so may anyone with no room for a point and
+ * nothing to pick in its place (2026-12-15), so a character with every stat at its most still goes up.
  */
 const withIncreasesSpent = (definition, before, after, increases, gm) => {
   let sheet = after;
@@ -133,7 +134,7 @@ const withIncreasesSpent = (definition, before, after, increases, gm) => {
       continue;
     }
     if (!spread) {
-      if (gm) continue;
+      if (gm || (roomOf(definition, sheet, inc).points === 0 && !(other && offersInstead(definition, sheet, feature, other)))) continue;
       return { error: other ? `Spend ${name}'s points, or pick a ${other.one || other.id}, first` : `Spend ${name}'s points first` };
     }
     const problem = spreadProblem(definition, sheet, feature, inc, spread);

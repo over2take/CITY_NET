@@ -1,7 +1,8 @@
 import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { CARRY_STATES, type InventoryItem } from '../sheets/inventory';
 import type { ItemsShown } from '../sheets/gearItems';
-import { gearTables, gearBands, foundIn, uniqueCells, uniqueTitle, itemWas, valueText, withLineValue, newLineOf, shownCells, cellWords, countOf, type Cell, type CountAnswer, type CountKind, type TableRow, type TypeShown } from '../sheets/gearTypes';
+import { gearTables, rollsFrom, gearBands, foundIn, uniqueCells, uniqueTitle, itemWas, valueText, withLineValue, newLineOf, shownCells, cellWords, countOf, type Cell, type CountAnswer, type CountKind, type TableRow, type TypeShown } from '../sheets/gearTypes';
+import { healsOf } from '../sheets/healTo';
 import { useGearBands } from '../hooks/useGearBands';
 import { diceWords, SHAPES, shapeText, insertName, type GearDiceRead } from '../sheets/gearDice';
 import { FormulaIcon } from './FormulaIcon';
@@ -310,7 +311,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
     /** A column's cell: its words, or its worked-out button and "?"; named (WORD) where no head says it. */
     const cellView = (cell: Cell, withWord: boolean) => {
       const label = `Item ${i + 1} ${cell.column.label}`;
-      const rolls = (cell.column.kind === 'damage' || cell.column.kind === 'dice') && onRoll;
+      const rolls = rollsFrom(cell.column.kind) && onRoll;
       // A COUNT (8a4b; decision 6 of the gear mockup): "AMMO 4 / 6", its button and RELOAD beside it, like ROLL.
       const left = cell.column.kind === 'count' && onCount ? countOf(line, cell) : null;
       const word = cell.column.label.toUpperCase();
@@ -345,7 +346,11 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
             <button type="button" className="utility-btn" aria-label={`Roll ${label}`} title={`Roll ${valueText(cell.value)}`}
               onClick={() => onRoll(i, cell.column.id)} style={smallButton}>ROLL</button>
           )}
-          {shown && shown.kind !== 'reading' && <HelpHint text={shown.hint} />}
+          {/* A caster with no casting class rolls 1d20 alone, for the GM to judge (9d6e3a; mockup class-spell-hit, answer 5A). */}
+          {cell.classless && <span style={{ ...small, color: 'var(--warning)' }}>NO CASTING CLASS</span>}
+          {shown && shown.kind !== 'reading' && <HelpHint text={cell.why ? `${cell.why}: ${shown.hint}` : shown.hint} />}
+          {/* Who it heals (2026-12-15; mockup healing-spells), as the item says; a line made by hand's, one. */}
+          {cell.column.kind === 'heal' && rolls && <span style={{ ...small, border: '1px solid currentColor', padding: '0 4px', lineHeight: 1.5, opacity: 0.75 }}>{healsOf(lc.item?.heals).said}</span>}
           {left && (
             <button type="button" className="utility-btn" aria-label={`${button} ${label}`} disabled={busy || left.now <= 0}
               title={left.now <= 0 ? `No ${word} left` : `Use one of the ${word}`}
@@ -517,7 +522,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
             <React.Fragment key={cell.column.id}>
               {/* Beside its box's top, not halfway down a DAMAGE with its words and eˣ open under it. */}
               <span style={{ ...small, textAlign: 'right', alignSelf: 'start', paddingTop: '4px' }}>{cell.column.label.toUpperCase()}{cell.column.kind === 'number' && cell.column.unit ? ` (${cell.column.unit})` : ''}</span>
-              {(cell.column.kind === 'damage' || cell.column.kind === 'dice') && onReadDice
+              {rollsFrom(cell.column.kind) && onReadDice
                 ? <DiceBox cell={cell} label={`Item ${i + 1} ${cell.column.label}`} readOnly={columnsLocked} focus={focusAt === cell.column.id} onType={(typed) => patch(i, withLineValue(line, cell.column, typed))} onRead={onReadDice} damageTypes={itemsShown.damage_types} />
                 : <CellBox cell={cell} label={`Item ${i + 1} ${cell.column.label}`} readOnly={readOnly || columnsLocked} focus={focusAt === cell.column.id} onType={(typed) => patch(i, withLineValue(line, cell.column, typed))} />}
               {/* Made its own (G5b): said, with the item's value, who changed it when, and THE ITEM'S to put it back. */}

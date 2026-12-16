@@ -5,11 +5,103 @@
 //
 // A DAMAGE that names its types (8b2a, damageText.js) rolls part by part, the log saying each: "Kes rolled Flame Tongue
 // DAMAGE 1d8 SLASHING + 2d6 FIRE [5] + [(4, 5)] = 5 SLASHING + 9 FIRE DMG (14)". Plain dice are rolled and said as before.
+//
+// A spell's HIT and DC from its caster's class (9d6e1b2; approved mockup docs/mockups/class-spell-hit.html, all A): a spell
+// that ROLLS TO HIT with its class (spellHit.js) rolls the SPELL HIT of the caster's pool whose class has it on its list, the
+// higher where two do; where none do (a domain's list, an item's spell), the higher of any pool of theirs; with none at all,
+// 1d20 alone, the GM to judge (answer 5A). Its MODIFIER is added, and the log names the class: "HIT (MAGE)". A spell whose
+// save's DC comes from its class, or its own formula, says the number on its SAVE's line: "SAVE: MIGHT · DC 13". The sheet is
+// told both for each spell carried (spellSaysOf, 9d6e3a), so its line shows what will roll. A HIT typed on the line itself is
+// the line's own, over the class's, as any column's is.
 
-const { lineColumns, typesOf, linesOf, isSave } = require('./itemTypes');
+const { lineColumns, typesOf, linesOf, isSave, typeNamed } = require('./itemTypes');
 const { rollAmount } = require('./tierRolls');
-const { namesOf, effectiveData } = require('./choices');
+const { namesOf, effectiveData, poolsOf, valueOn } = require('./choices');
+const { isHit, isSpell, hitFromOf } = require('./spellHit');
 const { damageParts, rollDamage, typed } = require('./damageText');
+const { healsOf } = require('./healing');
+
+/** A MODIFIER added to dice, as words: "+ 8", "- 2"; none, nothing. */
+const withMod = (text, mod) => (Number.isInteger(mod) && mod ? `${text} ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : text);
+
+/**
+ * The caster's pools a spell may roll with (9d6e1b2): of those that say `key` (hit or dc), the ones whose class has the spell
+ * on its list, else all of them.
+ */
+const poolsFor = (pools, classes, key) => {
+  const saying = pools.filter((p) => p[key] !== undefined && p[key] !== null);
+  const own = saying.filter((p) => p.class && classes.includes(p.class));
+  return own.length ? own : saying;
+};
+
+/** The one of them it rolls with: what comes to most (`rank`), the first where two come to the same. Null with none. */
+const poolFor = (pools, classes, key, rank) => {
+  const from = poolsFor(pools, classes, key);
+  return from.reduce((best, p) => (best === null || rank(p) > rank(best) ? p : best), null);
+};
+
+/** A spell's classes (9d3a): its CLASSES column's ids. */
+const classesOfSpell = (definition, item) => {
+  const type = typesOf(definition).find((t) => t.id === typeNamed(definition, item.type).id);
+  const column = type && type.columns.find((c) => c.kind === 'classes');
+  const value = column && isPlainObject(item.values) ? item.values[column.id] : undefined;
+  return Array.isArray(value) ? value.filter((v) => typeof v === 'string') : [];
+};
+
+/**
+ * What a spell's HIT rolls with its class (9d6e1b2): { text, label } the caster's SPELL HIT and its MODIFIER, the class named;
+ * 1d20 and the modifier, NO CASTING CLASS, where they cast with none. For the sheet (9d6e3a): `of`, the class's name or null;
+ * `mod`; and `over`, the others' it was higher than.
+ */
+const classHitOf = (definition, data, item, names, { pools = poolsOf(definition, data), values = effectiveData(definition, data) } = {}) => {
+  const mean = (text) => {
+    const low = rollAmount(text, values, names, () => 0);
+    const high = rollAmount(text, values, names, () => 0.999999);
+    return 'value' in low && 'value' in high ? (low.value + high.value) / 2 : -Infinity;
+  };
+  const classes = classesOfSpell(definition, item);
+  const pool = poolFor(pools, classes, 'hit', (p) => mean(p.hit));
+  const mod = isPlainObject(item.spell_hit) && Number.isInteger(item.spell_hit.mod) ? item.spell_hit.mod : 0;
+  const nameOf = (p) => String(p.class_name || p.name).toUpperCase();
+  if (!pool) return { text: withMod('1d20', mod), label: 'HIT · NO CASTING CLASS', of: null, mod, over: [] };
+  const of = nameOf(pool);
+  return { text: withMod(pool.hit, mod), label: `HIT (${of})`, of, mod, over: [...new Set(poolsFor(pools, classes, 'hit').map(nameOf))].filter((n) => n !== of) };
+};
+
+/**
+ * A spell's save DC worked out (9d6e1b2): its class's SAVE DC (the caster's pool as its HIT is chosen) and its DC MODIFIER,
+ * or its OWN DC's formula, a whole number; null where it says neither, or none can be worked out.
+ */
+const dcOf = (definition, data, item, pools = poolsOf(definition, data)) => {
+  const d = isPlainObject(item.spell_dc) ? item.spell_dc : null;
+  if (!d) return null;
+  if (d.from === 'own') {
+    const v = typeof d.formula === 'string' ? valueOn(definition, data, d.formula) : null;
+    return Number.isFinite(v) ? Math.floor(v) : null;
+  }
+  if (d.from !== 'class') return null;
+  const pool = poolFor(pools, classesOfSpell(definition, item), 'dc', (p) => p.dc);
+  return pool ? pool.dc + (Number.isInteger(d.mod) ? d.mod : 0) : null;
+};
+
+/**
+ * What the sheet shows a spell will roll (9d6e3a): for an item, `hit` where it is its caster's class's ({ text, of, mod, over }),
+ * and `dc`, its SAVE's number, where one is worked out; nothing for a thing, or a spell that says neither. The character's pools
+ * and values are read once for them all.
+ */
+const spellSaysOf = (definition, data, pools = poolsOf(definition, data)) => {
+  const values = effectiveData(definition, data);
+  const names = { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}` };
+  return (item) => {
+    if (!item || !isSpell(definition, item)) return {};
+    const { text, of, mod, over } = hitFromOf(definition, item) === 'class' ? classHitOf(definition, data, item, names, { pools, values }) : {};
+    const dc = dcOf(definition, data, item, pools);
+    return { ...(text ? { hit: { text, of, mod, over } } : {}), ...(dc !== null ? { dc } : {}) };
+  };
+};
+
+/** The kinds of column that roll from the sheet. */
+const ROLLED_KINDS = ['damage', 'heal', 'dice'];
 
 /** The most levels a spell is cast above its own (9d6a2): spell levels run 0 to 20. */
 const MOST_ABOVE = 20;
@@ -76,7 +168,8 @@ const rollTyped = (definition, data, text, names, rng, { who, forName, line, typ
  * Line `index`'s column `column` rolled: `{ ok: true, line, label, kind, text, value, dice, add, history, parts? }`, or
  * `{ ok: false, error }` where there is nothing of a DAMAGE or DICE column with dice to roll. `who` and `forName` say
  * whose roll it is in the log, as a sheet's other rolls do. `above` (9d6a2): a DAMAGE rolled for a spell cast that many
- * levels above its own adds the line's PER LEVEL ABOVE dice that many times; nothing where it has none.
+ * levels above its own adds the line's PER LEVEL ABOVE dice that many times; nothing where it has none. A HEALING (2026-12-15) the
+ * same, with `heals`: whether it goes to one, each or is split (healing.js), a line made by hand's to one.
  */
 const rollGear = (definition, data, index, column, { rng, who, forName = null, above = 0 }) => {
   const line = linesOf(data)[index];
@@ -86,26 +179,38 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const cols = lineColumns(definition, line, items, names);
   const type = typesOf(definition).find((t) => t.id === cols.type);
   const col = type && type.columns.find((c) => c.id === column);
-  if (!col || (col.kind !== 'damage' && col.kind !== 'dice')) return { ok: false, error: 'Not a DAMAGE or DICE column' };
+  if (!col || !ROLLED_KINDS.includes(col.kind)) return { ok: false, error: 'Not a DAMAGE, HEALING or DICE column' };
   // Its own dice or its item's, where they fit; none is a blank box, nothing to roll.
-  const by = col.kind === 'damage' && Number.isInteger(above) && above > 0 ? Math.min(above, MOST_ABOVE) : 0;
+  const by = (col.kind === 'damage' || col.kind === 'heal') && Number.isInteger(above) && above > 0 ? Math.min(above, MOST_ABOVE) : 0;
   const higher = by ? type.columns.find((c) => c.kind === 'per_level' && typeof cols.values[c.id] === 'string' && cols.values[c.id].trim()) : null;
-  const own = cols.values[column];
+  // A spell's HIT (9d6e1b2): its class's, its own as before, or none to roll; one typed on the line itself, the line's (9d6e3a).
+  const item = cols.item ? items.find((i) => i.id === cols.item) : null;
+  const spell = item && isSpell(definition, item) ? item : null;
+  const typedHere = isPlainObject(line.values) && typeof line.values[column] === 'string' && !!line.values[column].trim() && cols.values[column] === line.values[column];
+  const hitFrom = spell && isHit(col) && !typedHere ? hitFromOf(definition, spell) : null;
+  if (hitFrom === 'none') return { ok: false, error: `${spell.label || spell.id} rolls no attack` };
+  const fromClass = hitFrom === 'class' ? classHitOf(definition, data, spell, names) : null;
+  const own = fromClass ? fromClass.text : cols.values[column];
   const text = higher && typeof own === 'string' && own.trim() ? withHigher(own, cols.values[higher.id], by) : own;
   // A DICE column's value never names a type: its words are refused before it gets here (itemTypes.js valueProblem).
   // A spell's DAMAGE says its SAVE after it (2026-12-12); a DICE column, its HIT, never does.
   const saveColumn = col.kind === 'damage' ? type.columns.find(isSave) : null;
-  const save = saveColumn ? cols.values[saveColumn.id] : null;
+  const saveWords = saveColumn ? cols.values[saveColumn.id] : null;
+  // Its DC worked out (9d6e1b2), said after its words.
+  const dc = spell && typeof saveWords === 'string' && saveWords.trim() ? dcOf(definition, data, spell) : null;
+  const save = dc !== null ? `${saveWords.trim()} · DC ${dc}` : saveWords;
+  // A type after the dice is a DAMAGE's alone: a HEALING's words are refused before they get here, as a DICE's are.
   if (typeof text === 'string' && typed(text)) return rollTyped(definition, data, text, names, rng, { who, forName, line, type, col, save });
   const rolled = rollAmount(text, effectiveData(definition, data), names, rng);
   if ('error' in rolled || 'blank' in rolled) return { ok: false, error: rolled.error || 'Nothing to roll' };
   const sum = rolled.dice.reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0);
   const add = rolled.value - sum;
   const name = typeof line.name === 'string' && line.name.trim() ? line.name.trim() : (type.one || type.label || type.id);
-  const label = (col.label || col.id).toUpperCase();
+  const label = fromClass ? fromClass.label : (col.label || col.id).toUpperCase();
   const shown = rolled.dice.map((d) => (d.rolls.length > 1 ? `(${d.rolls.join(', ')})` : String(d.rolls[0] ?? 0))).join(' + ');
   const history = `${who} rolled ${name} ${label}${forName ? ` for ${forName}` : ''} ${String(text).trim()} [${shown || '0'}${add ? ` ${add > 0 ? '+' : '-'} ${Math.abs(add)}` : ''} = ${rolled.value}]${save ? saveTail(save, rolled.value, null) : ''}`;
   return { ok: true, line: name, label, kind: col.kind, text: String(text).trim(), value: rolled.value, dice: rolled.dice, add, history,
+    ...(col.kind === 'heal' ? { heals: healsOf(item) } : {}),
     // Its SAVE's words (9d6c3a), for a hit on a target to wait for the GM's ALL / HALF / NONE.
     ...(typeof save === 'string' && save.trim() ? { save: save.trim() } : {}) };
 };
@@ -136,6 +241,13 @@ const workedOf = (text, values, names) => {
     if (same) same.count += d.count; else dice.push({ count: d.count, sides: d.sides });
   }
   return { dice, add };
+};
+
+/** The casting pools as the CASTING band shows them (9d6e3b): each SPELL HIT worked out on this character, its dice and what is added. */
+const poolsShown = (definition, data, pools) => {
+  if (!pools.some((p) => p.hit)) return pools;
+  const { names, values } = readingOf(definition, data);
+  return pools.map((p) => { const hit = workedOf(p.hit, values, names); return hit ? { ...p, hit_worked: hit } : p; });
 };
 
 /** What one reading needs of the sheet, worked out once for every box read (readGearLines). */
@@ -193,4 +305,4 @@ const readGearLines = (definition, data, texts) => {
   return { ok: true, reads: texts.map((t) => (typeof t === 'string' ? readGearDice(definition, data, t.slice(0, 200), reading) : { ok: false, error: 'Not dice' })) };
 };
 
-module.exports = { rollGear, readGearDice, readGearLines, workedOf, READ_LINES_LIMIT };
+module.exports = { rollGear, readGearDice, readGearLines, workedOf, READ_LINES_LIMIT, classHitOf, dcOf, poolFor, spellSaysOf, poolsShown };

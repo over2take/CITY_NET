@@ -8,7 +8,7 @@ import type { InventoryItem } from './inventory';
 import type { ItemsShown, ItemShown } from './gearItems';
 import { findWords, textHasEvery } from './findWords';
 
-export type ColumnKind = 'number' | 'text' | 'damage' | 'dice' | 'count' | 'pick' | 'per_level';
+export type ColumnKind = 'number' | 'text' | 'damage' | 'heal' | 'dice' | 'count' | 'pick' | 'per_level';
 /** A column as the render copy says it: its name and kind, with a NUMBER's unit, PICK ONE's words, a COUNT's button. */
 /** `usual` (8b2b): a DAMAGE column's MOST LINES ARE, by the name a hit says (FIRE). */
 export interface ColumnShown { id: string; label: string; kind: ColumnKind; unit?: string; options?: string[]; button?: string; refill?: string; reload?: string[]; usual?: string }
@@ -31,7 +31,7 @@ export type Value = string | number;
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
-const KINDS = ['number', 'text', 'damage', 'dice', 'count', 'pick', 'per_level'];
+const KINDS = ['number', 'text', 'damage', 'heal', 'dice', 'count', 'pick', 'per_level'];
 /** The most a COUNT holds, and the longest words, as the server's limits. */
 export const LIMITS = { count: 1000, text: 200 };
 
@@ -47,7 +47,7 @@ export const fits = (column: ColumnShown, v: unknown): v is Value => {
   switch (column.kind) {
     case 'number': return typeof v === 'number' && Number.isFinite(v);
     case 'text': return typeof v === 'string' && v.length <= LIMITS.text;
-    case 'damage': case 'dice': case 'per_level': return typeof v === 'string' && !!v.trim() && v.length <= LIMITS.text;
+    case 'damage': case 'heal': case 'dice': case 'per_level': return typeof v === 'string' && !!v.trim() && v.length <= LIMITS.text;
     case 'count': return Number.isInteger(v) && (v as number) >= 0 && (v as number) <= LIMITS.count;
     case 'pick': return typeof v === 'string' && (column.options ?? []).includes(v);
     default: return false;
@@ -63,9 +63,30 @@ export const itemOfLine = (shown: ItemsShown | null | undefined, line: Inventory
  * One column of a line: its own value, its item's, and the one that counts (its own where it fits). `unique` where the line
  * is its item's, of its type, and its own isn't the item's (G5b; the server's uniqueLines.js, mirrored): the item made unique.
  */
-export interface Cell { column: ColumnShown; own?: Value; given?: Value; value?: Value; unique?: true }
+export interface Cell {
+  column: ColumnShown; own?: Value; given?: Value; value?: Value; unique?: true;
+  /** A spell's HIT that is its caster's class's (9d6e3a): whose, in words for its "?"; `classless` where they cast with none. */
+  why?: string; classless?: true;
+  /** A spell's SAVE with its DC worked out (9d6e3a), said after its words. */
+  dc?: number;
+}
 /** A line's type, the item it is named like, its cells in its type's order, and (9d6c1) the names of its MARKs that are on. */
 export interface LineColumns { type: TypeShown; item?: ItemShown; cells: Cell[]; marks: string[] }
+
+/** The kinds that roll from the sheet. */
+export const rollsFrom = (kind: string): boolean => kind === 'damage' || kind === 'heal' || kind === 'dice';
+
+const named = (column: ColumnShown, id: string) => column.id === id || (column.label || '').trim().toUpperCase() === id.toUpperCase();
+/** A type's HIT, DICE, and its SAVE, TEXT, by id or name, as the server finds them (spellHit.js isHit, itemTypes.js isSave). */
+export const isHitColumn = (column: ColumnShown): boolean => column.kind === 'dice' && named(column, 'hit');
+export const isSaveColumn = (column: ColumnShown): boolean => column.kind === 'text' && named(column, 'save');
+
+/** Whose a class's HIT is, for its "?" (9d6e3a): "MAGE'S SPELL HIT + 8", "BARD'S SPELL HIT, higher than MAGE'S", "NO CASTING CLASS + 8". */
+export const hitWhy = (hit: NonNullable<ItemShown['hit']>): string => {
+  const mod = hit.mod ? ` ${hit.mod > 0 ? '+' : '−'} ${Math.abs(hit.mod)}` : '';
+  if (!hit.of) return `NO CASTING CLASS${mod}`;
+  return `${hit.of}'S SPELL HIT${mod}${hit.over.length ? `, higher than ${hit.over.map((n) => `${n}'S`).join(' and ')}` : ''}`;
+};
 
 /** A line's type and columns. Null where the system has no types. */
 export const lineColumns = (shown: ItemsShown | null | undefined, line: InventoryItem): LineColumns | null => {
@@ -83,11 +104,15 @@ export const lineColumns = (shown: ItemsShown | null | undefined, line: Inventor
     marks: type.marks.filter((m) => (own as Obj)[m.id] === true || (given as Obj)[m.id] === true).map((m) => (m.label || m.id).toUpperCase()),
     cells: type.columns.map((column) => {
       const o = fits(column, own[column.id]) ? own[column.id] as Value : undefined;
-      const g = fits(column, given[column.id]) ? given[column.id] as Value : undefined;
+      // A spell's HIT from its class (9d6e3a) is what the item gives it here, as the server rolls it.
+      const said = ofItem && item.hit && column.id === type.columns.find(isHitColumn)?.id ? item.hit : undefined;
+      const g = said ? said.text : fits(column, given[column.id]) ? given[column.id] as Value : undefined;
       const value = o ?? g;
       // Read loosely, as the server does: 3 and "3", and spaces around, are the item's own; blank is nothing of its own.
       const unique = ofItem && o !== undefined && String(o).trim() !== String(g ?? '').trim();
-      return { column, ...(o !== undefined ? { own: o } : {}), ...(g !== undefined ? { given: g } : {}), ...(value !== undefined ? { value } : {}), ...(unique ? { unique: true as const } : {}) };
+      return { column, ...(o !== undefined ? { own: o } : {}), ...(g !== undefined ? { given: g } : {}), ...(value !== undefined ? { value } : {}), ...(unique ? { unique: true as const } : {}),
+        ...(said && o === undefined ? { why: hitWhy(said), ...(said.of ? {} : { classless: true as const }) } : {}),
+        ...(ofItem && typeof item.dc === 'number' && value !== undefined && column.id === type.columns.find(isSaveColumn)?.id ? { dc: item.dc } : {}) };
     }),
   };
 };
@@ -225,7 +250,8 @@ export const cellWords = (cell: Cell, line?: InventoryItem): string => {
   if (cell.column.kind === 'count' && line) { const { now, most } = countOf(line, cell); return `${now} / ${most}`; }
   // AT HIGHER LEVELS (9d6c1): what each level above adds.
   if (cell.column.kind === 'per_level' && cell.value !== undefined) return `+${valueText(cell.value)} PER LEVEL`;
-  return `${valueText(cell.value)}${cell.column.kind === 'number' && cell.column.unit ? ` ${cell.column.unit}` : ''}`;
+  // A spell's SAVE with its DC (9d6e3a): MIGHT · DC 14, as the log says it.
+  return `${valueText(cell.value)}${cell.column.kind === 'number' && cell.column.unit ? ` ${cell.column.unit}` : ''}${cell.dc !== undefined ? ` · DC ${cell.dc}` : ''}`;
 };
 
 /** What the server answers FIRE or RELOAD (sockets countAction): done, the carried lines to ask between, or why not. */

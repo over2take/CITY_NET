@@ -26,12 +26,16 @@ export type FormulaKind = 'amount' | 'least' | 'requires' | 'uses' | 'add' | 'ag
   // An item's DAMAGE (8b2a): dice as a rest's amount, with the type of each part after it ("1d8 SLASHING + 2d6 FIRE").
   | 'damage'
   // A condition's modifier counted TIMES, SET TO or AT MOST (8a5e2): a formula, its sample said its way.
-  | 'times' | 'set' | 'most';
-/** The ways a condition's modifier counts other than ADD, each a kind of box (8a5e2). */
-const WAY_KINDS = new Set<FormulaKind>(['times', 'set', 'most']);
+  | 'times' | 'set' | 'most'
+  // A formula that is added to something (9d6e2a): a condition's ADD, what each level adds. Its sample keeps its sign.
+  | 'plus'
+  // A class's SAVE DC (9d6e2a): a formula, said as written with its names, its sample a DC.
+  | 'dc';
+/** The ways a condition's modifier counts, each a kind of box (8a5e2): ADD is `plus` (9d6e2a). */
+const WAY_KINDS = new Set<FormulaKind>(['times', 'set', 'most', 'plus']);
 
-/** The kind the server reads a box as: an AT LEAST is an amount, and an option's price (7f2b) a formula. */
-export const serverKind = (kind: FormulaKind): FormulaKind => (kind === 'least' ? 'amount' : kind === 'price' || WAY_KINDS.has(kind) ? 'formula' : kind);
+/** The kind the server reads a box as: an AT LEAST is an amount, and an option's price (7f2b) or a SAVE DC (9d6e2a) a formula. */
+export const serverKind = (kind: FormulaKind): FormulaKind => (kind === 'least' ? 'amount' : kind === 'price' || kind === 'dc' || WAY_KINDS.has(kind) ? 'formula' : kind);
 
 /** One name a formula reads, as the server worked it out for the sample. */
 export interface FormulaReads { id: string; label: string; value: number }
@@ -73,8 +77,8 @@ export const wordsOf = (kind: FormulaKind, text: string, reads: FormulaReads[] =
   };
   // AT LEAST (7e1b): as a value is said, unsigned: at least 19, at least your Con.
   if (kind === 'least') return /^-?\d+$/.test(t) ? `at least ${t}` : `at least ${wordsOf('formula', t, reads)}`;
-  // A rest's amount, dice and all, said with names in place of the @ids: 1d8 + CON modifier.
-  if (DICE_KINDS.has(kind)) return t.replace(/@([a-z][a-z0-9_]*)/g, (_, id: string) => word(id, reads)).replace(/\s+/g, ' ');
+  // A rest's amount, dice and all, said with names in place of the @ids: 1d8 + CON modifier. A SAVE DC so too: 8 + Wits + 2.
+  if (DICE_KINDS.has(kind) || kind === 'dc') return t.replace(/@([a-z][a-z0-9_]*)/g, (_, id: string) => word(id, reads)).replace(/\s+/g, ' ');
   if (kind === 'against') {
     if ((m = t.match(/^(-?\d+)$/))) return `against ${m[1]}`;
     if ((m = t.match(/^@([a-z][a-z0-9_]*)$/))) return `against your ${word(m[1], reads)}`;
@@ -119,6 +123,9 @@ export const sampleLine = (kind: FormulaKind, read: FormulaRead & { ok: true }):
     : kind === 'least' ? `at least ${v}`
     : kind === 'cost' || kind === 'price' ? `costs ${v}`
     : kind === 'times' ? `×${v}` : kind === 'set' ? `to ${v}` : kind === 'most' ? `at most ${v}`
+    : kind === 'dc' ? `DC ${v}`
+    // A formula is a value, not something added, as its words say: no sign.
+    : kind === 'formula' ? (v < 0 ? signed(v) : String(v))
     : signed(v);
   const sample = read.rolling ? `sample, rolling ${read.rolling}${names ? ',' : ''}` : 'sample';
   return names || read.rolling ? `${sample}${names ? ` ${names}` : ''}: ${said}` : said;

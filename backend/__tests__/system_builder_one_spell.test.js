@@ -48,6 +48,16 @@ describe('one line of one for each spell', () => {
     expect(Array.isArray(oneOfEachSpell(GAME, data).inventory)).toBe(true);
   });
 
+  it('one changed by hand is never dropped: kept over the plain one wherever it is, two of them both (2026-12-15)', () => {
+    const own = (level, more = {}) => row('Veil', 1, { values: { level }, ...more });
+    const of = (...lines) => rows(oneOfEachSpell(GAME, { inventory: lines }));
+    expect(of(row('Veil'), row('Rope'), own(3))).toEqual([row('Rope'), own(3)]);
+    expect(of(own(3), row('Veil'))).toEqual([own(3)]);
+    expect(of(own(3), own(4, { qty: 2 }), row('VEIL'))).toEqual([own(3), own(4)]);
+    // A value that is the item's own is no change: one is dropped as before.
+    expect(of(row('Veil'), own(1))).toEqual([row('Veil')]);
+  });
+
   it('a line of another type that shares a spell\'s name is no spell', () => {
     const data = { inventory: JSON.stringify([row('Veil', 2, { type: 'gear' }), row('Veil', 1, { type: 'gear' })]) };
     expect(oneOfEachSpell(GAME, data)).toBe(data);

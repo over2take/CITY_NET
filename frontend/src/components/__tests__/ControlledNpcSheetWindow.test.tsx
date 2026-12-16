@@ -42,7 +42,7 @@ describe('the controlled NPC\'s sheet', () => {
   it('asks for the NPC\'s sheet with the player\'s own login, and shows it read-only', async () => {
     const asked = serve();
     open();
-    expect(screen.getByTestId('window-title').textContent).toBe('NPC_SHEET.EXE · REX [READ-ONLY]');
+    expect(screen.getByTestId('window-title').textContent).toBe('NPC_SHEET.EXE · REX');
     await screen.findByDisplayValue('Rex');
     expect(asked.find((a) => a.url === '/api/sheets/npcs/controlled/9')?.auth).toBe('Bearer player-login');
     const inputs = [...document.querySelectorAll('input')].filter((i) => i.type !== 'file');
@@ -92,10 +92,12 @@ describe('the GM\'s NPC sheet window', () => {
     expect(s.emit).toHaveBeenCalledWith('requestSheetRoll', expect.objectContaining({ location_id: 9 }));
   });
 
-  it('has nothing to roll as without a token', async () => {
+  it('opened from the library, rolls by its own sheet (2026-12-15)', async () => {
     serve();
-    render(<NpcSheetWindow token="gm" npcId={3} npcLabel="Rex" socket={socket()} pos={{ x: 0, y: 0 }} setPos={vi.fn()} onClose={vi.fn()} />);
+    const s = socket();
+    render(<NpcSheetWindow token="gm" npcId={3} npcLabel="Rex" socket={s} pos={{ x: 0, y: 0 }} setPos={vi.fn()} onClose={vi.fn()} />);
     await screen.findByDisplayValue('Rex');
-    expect(screen.queryAllByTitle(/^Roll /)).toEqual([]);
+    fireEvent.click((await screen.findAllByTitle(/^Roll /))[0]);
+    expect(s.emit).toHaveBeenCalledWith('requestSheetRoll', expect.objectContaining({ npc_id: 3 }));
   });
 });

@@ -18,6 +18,7 @@ const { unlockedOf, picksOf, valueOn, PICKS_KEY } = require('./choices');
 const { itemsOf, spellOf, carriedNames, gearNames, WORN_KEY } = require('./items');
 const { creatingNow } = require('./creation');
 const { learnsOf } = require('./learns');
+const { uniqueColumns } = require('./uniqueLines');
 
 const LEARNED_KEY = '_learned';
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -139,7 +140,8 @@ const withWholeLists = (definition, data) => {
 /**
  * One line for each spell, of one (the user, 2026-12-12: a book had Veil ×2, by HOW MANY or a gift stacked onto it). A line
  * that is a spell, its own type or its item's one of spells, is put back to one; a second line of the same spell is dropped,
- * the first kept as it is. A line of another type that shares a spell's name is no spell, and stays as it is. The same data
+ * the first kept as it is. One made UNIQUE (uniqueLines.js; the user, 2026-12-15) is never dropped: it is kept over the plain
+ * ones, wherever it is, and two changed by hand both stay. A line of another type that shares a spell's name is no spell, and stays as it is. The same data
  * where nothing changes.
  */
 const oneOfEachSpell = (definition, data) => {
@@ -154,11 +156,13 @@ const oneOfEachSpell = (definition, data) => {
   const rows = linesOf(data);
   const seen = new Set();
   let changed = false;
+  const own = new Set(rows.filter((r) => uniqueColumns(definition, r).length));
+  const changedByHand = new Set([...own].map((r) => r.name.trim().toLowerCase()));
   const kept = rows.flatMap((r) => {
     const key = isPlainObject(r) && typeof r.name === 'string' ? r.name.trim().toLowerCase() : '';
     const spell = key ? byName.get(key) : undefined;
     if (!spell || (typeof r.type === 'string' && r.type !== spell.type.id)) return [r];
-    if (seen.has(key)) { changed = true; return []; }
+    if (!own.has(r) && (seen.has(key) || changedByHand.has(key))) { changed = true; return []; }
     seen.add(key);
     if (r.qty === 1) return [r];
     changed = true;

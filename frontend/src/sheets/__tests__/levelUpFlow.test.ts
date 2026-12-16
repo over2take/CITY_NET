@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { canRaise, increasesSpent, insteadAsked, insteadTaken, pointsLeft, statNow, withRaised, withoutSpread, rankStepNow, raisedTo } from '../levelUpFlow';
+import { canRaise, insteadAsked, increaseWays, increaseWay, withWay, increaseWaits, increaseTakes, insteadTaken, pointsLeft, statNow, withRaised, withoutSpread, raisedTo, baseNow, onTop, pointsWithRoom, nowhereWords, afterEarlier } from '../levelUpFlow';
 import { fromWords, LEVEL_UP_STEP_NAMES, gmLevelingLine, healthGain, healthRolledFor, chosenTarget, levelUpSteps, levelUpTitle, newClasses, picksAsked, picksMade, picksWanted, unlockedBy, withPickToggled, type Unlocked } from '../levelUpFlow';
 import { WORKED_KEY } from '../choicesShown';
 import { levelUpOffer, type LevelUpOffer } from '../xpMeter';
@@ -44,9 +44,10 @@ describe('the folders', () => {
     // A class they could take up is a choice too (7d3b).
     expect(levelUpSteps(offer([SOLDIER]), 1)).toEqual(['which', 'unlocks']);
     expect(levelUpSteps(offer([SOLDIER]), 0)).toEqual(['unlocks']);
-    expect(LEVEL_UP_STEP_NAMES).toEqual({ which: 'WHICH CLASS', health: 'HEALTH', unlocks: 'WHAT IT UNLOCKS', spells: 'SPELLS', increase: 'ABILITY INCREASE' });
-    // SPELLS (9d4b2b): after WHAT IT UNLOCKS, before ABILITY INCREASE, only when asked.
-    expect(levelUpSteps(offer([SOLDIER]), 0, true, true, true)).toEqual(['health', 'unlocks', 'spells', 'increase']);
+    expect(LEVEL_UP_STEP_NAMES).toEqual({ which: 'WHICH CLASS', health: 'HEALTH', unlocks: 'WHAT IT UNLOCKS', spells: 'SPELLS' });
+    // SPELLS (9d4b2b): after WHAT IT UNLOCKS, only when asked.
+    expect(levelUpSteps(offer([SOLDIER]), 0, true, true)).toEqual(['health', 'unlocks', 'spells']);
+    expect(levelUpSteps(offer([SOLDIER]), 0, true)).toEqual(['health', 'unlocks']);
   });
 });
 
@@ -360,12 +361,6 @@ describe('ABILITY INCREASE (7d6b)', () => {
   // Might 18 typed, +1 from Grit: 19.
   const data = { might: 18, wits: '12', [WORKED_KEY]: { picks: [], levels: { level: 3 }, from: { might: [{ feature: 'Grit', amount: 1 }] } } };
 
-  it('a folder of its own, after what it unlocks, only when there is one to spend', () => {
-    expect(LEVEL_UP_STEP_NAMES.increase).toBe('ABILITY INCREASE');
-    expect(levelUpSteps(offer([SOLDIER]), 0, true, true)).toEqual(['health', 'unlocks', 'increase']);
-    expect(levelUpSteps(offer([SOLDIER]), 0, false, false)).toEqual(['unlocks']);
-  });
-
   it('carried with what the new level unlocks', () => {
     const tpl = { ...TEMPLATE, choices: [{ ...(TEMPLATE.choices as object[])[0] as object, options: [{ id: 'soldier', label: 'Soldier', features: [{ id: 'asi', label: 'Ability Score Improvement', at: 3, increase: ASI.increase }] }] }] } as unknown as SheetTemplate;
     expect(unlockedBy(tpl, sheet([{ list: 'classes', option: 'soldier', level: 2 }], 2), SOLDIER)).toEqual([{ id: 'asi', label: 'Ability Score Improvement', from: 'Soldier', increase: ASI.increase }]);
@@ -380,9 +375,9 @@ describe('ABILITY INCREASE (7d6b)', () => {
   });
 
   it('points left, and whether one more can go on a stat', () => {
-    expect(pointsLeft(ASI)).toBe(2);
-    expect(pointsLeft(ASI, { wits: 1 })).toBe(1);
-    expect(pointsLeft({ id: 'x', label: 'X', from: 'Y' })).toBe(0);
+    expect(pointsLeft(data, ASI)).toBe(2);
+    expect(pointsLeft(data, ASI, { wits: 1 })).toBe(1);
+    expect(pointsLeft(data, { id: 'x', label: 'X', from: 'Y' })).toBe(0);
     expect(canRaise(data, ASI, {}, 'wits')).toBe(true);
     expect(canRaise(data, ASI, { wits: 1 }, 'wits')).toBe(true);
     // None left.
@@ -408,15 +403,6 @@ describe('ABILITY INCREASE (7d6b)', () => {
     expect(withRaised({}, 'asi', 'might', -1)).toEqual({});
   });
 
-  it('FINISH waits for every point of each', () => {
-    const unlocked = [ASI, ONE_EACH, { id: 'extra', label: 'Extra', from: 'Soldier' } as Unlocked];
-    expect(increasesSpent(unlocked, {})).toBe(false);
-    expect(increasesSpent(unlocked, { asi: { might: 1, wits: 1 } })).toBe(false);
-    expect(increasesSpent([ASI], { asi: { might: 1 } })).toBe(false);
-    expect(increasesSpent([ASI], { asi: { might: 2 } })).toBe(true);
-    expect(increasesSpent(unlocked, { asi: { wits: 2 }, boost: { might: 1, wits: 1 } })).toBe(true);
-    expect(increasesSpent([{ id: 'extra', label: 'Extra', from: 'Soldier' } as Unlocked], {})).toBe(true);
-  });
 });
 
 describe('OR A FEAT INSTEAD (7d6c)', () => {
@@ -441,16 +427,59 @@ describe('OR A FEAT INSTEAD (7d6c)', () => {
     expect(insteadAsked(TEMPLATE, sheet([], 1), { ...ASI, increase: { ...ASI.increase!, instead: 'classes' } })).toBeNull();
   });
 
-  it('FINISH goes with the points or the pick', () => {
-    expect(increasesSpent([ASI], {}, [])).toBe(false);
-    expect(increasesSpent([ASI], {}, [CHAMPION])).toBe(true);
-    expect(increasesSpent([ASI], { asi: { might: 2 } })).toBe(true);
-    expect(increasesSpent([ASI, PLAIN], {}, [CHAMPION])).toBe(false);
-  });
-
   it('a feature\'s spread taken away', () => {
     expect(withoutSpread({ asi: { might: 1 }, plain: { might: 1 } }, 'asi')).toEqual({ plain: { might: 1 } });
     expect(withoutSpread({}, 'asi')).toEqual({});
+  });
+});
+
+describe('points or a pick, on the card (approved mockup level-up-choice, 2026-12-15, all A)', () => {
+  const STATS = [{ id: 'might', label: 'Might' }, { id: 'wits', label: 'Wits' }];
+  const ASI = { id: 'asi', label: 'Ability Score Improvement', from: 'Soldier', increase: { points: 2, most: 2, stats: STATS, instead: 'archetypes' } } as Unlocked;
+  const CHAMPION = { list: 'archetypes', option: 'champion', from: 'asi' };
+  const OTHER = { list: 'drills', option: 'march', from: 'drill' };
+  const asked = insteadAsked(TEMPLATE, sheet([{ list: 'classes', option: 'soldier', level: 1 }], 1), ASI)!;
+  const one = asked.list.one;
+
+  it('both ways, or the only one there is: no Feats left, or no stats to raise', () => {
+    expect(increaseWays({}, ASI, asked)).toEqual(['points', 'instead']);
+    expect(increaseWays({}, ASI, null)).toEqual(['points']);
+    expect(increaseWays({}, ASI, { ...asked, options: [] })).toEqual(['points']);
+    expect(increaseWays({}, { ...ASI, increase: { ...ASI.increase!, stats: [] } }, asked)).toEqual(['instead']);
+  });
+
+  it('which way: the only one, the one just chosen, what is kept, or none yet', () => {
+    const both = increaseWays({}, ASI, asked);
+    expect(increaseWay(ASI, both, undefined, [], {})).toBeNull();
+    expect(increaseWay(ASI, ['points'], undefined, [], {})).toBe('points');
+    expect(increaseWay(ASI, ['instead'], 'points', [], {})).toBe('instead');
+    expect(increaseWay(ASI, both, undefined, [CHAMPION], {})).toBe('instead');
+    expect(increaseWay(ASI, both, undefined, [], { asi: { might: 1 } })).toBe('points');
+    expect(increaseWay(ASI, both, 'points', [CHAMPION], {})).toBe('points');
+  });
+
+  it('swapping sets one side aside and puts the other back; other features\' are left alone', () => {
+    const spreads = { asi: { might: 1 }, plain: { wits: 1 } };
+    const feat = withWay(ASI, 'instead', [OTHER], spreads, {});
+    expect(feat).toEqual({ picks: [OTHER], spreads: { plain: { wits: 1 } }, aside: { asi: { spread: { might: 1 } } } });
+    const back = withWay(ASI, 'points', [...feat.picks, CHAMPION], feat.spreads, feat.aside);
+    expect(back.picks).toEqual([OTHER]);
+    expect(back.spreads).toEqual(spreads);
+    const again = withWay(ASI, 'instead', back.picks, back.spreads, back.aside);
+    expect(again.picks).toEqual([OTHER, CHAMPION]);
+    expect(again.spreads).toEqual({ plain: { wits: 1 } });
+    // Nothing had on either side: nothing made up.
+    expect(withWay(ASI, 'points', [], {}, {})).toEqual({ picks: [], spreads: {}, aside: { asi: {} } });
+  });
+
+  it('what it waits for, and what FINISH takes', () => {
+    expect(increaseWaits({}, ASI, null, asked, {}, [])).toBe(`Pick points or a ${one} first`);
+    expect(increaseWaits({}, ASI, 'points', asked, { asi: { might: 1 } }, [])).toBe('Spend the points first');
+    expect(increaseWaits({}, ASI, 'points', asked, { asi: { might: 2 } }, [])).toBeNull();
+    expect(increaseWaits({}, ASI, 'instead', asked, {}, [])).toBe(`Pick a ${one} first`);
+    expect(increaseWaits({}, ASI, 'instead', asked, {}, [CHAMPION])).toBeNull();
+    expect(increaseTakes(ASI, 'points', asked, { asi: { might: 1, wits: 1 } }, [])).toBe('+1 MIGHT, +1 WITS');
+    expect(increaseTakes(ASI, 'instead', asked, {}, [OTHER, CHAMPION])).toBe('CHAMPION');
   });
 });
 
@@ -474,7 +503,7 @@ describe('a ranked stat raised by an increase (7f1c2)', () => {
   const data = { lore_rank: '1', lore: 9, might: 19, [WORKED_KEY]: { picks: [], from: { lore_rank: [{ feature: 'Skilled', amount: 1 }] } } };
 
   it('its step now, with what the picks add; what a point more shows it at, by name, the top holding', () => {
-    expect(rankStepNow(data, 'lore')).toBe(2);
+    expect(statNow(data, 'lore_rank')).toBe(2);
     expect(raisedTo(data, SPARK.increase!.stats[0], 0)).toBe('EXPERT');
     expect(raisedTo(data, SPARK.increase!.stats[0], 1)).toBe('MASTER');
     expect(raisedTo(data, SPARK.increase!.stats[0], 5)).toBe('MASTER');
@@ -516,5 +545,69 @@ describe('an improvement\'s time (8L3)', () => {
       ['feat@fighter@8', { level: 8, n: 1, of: 1 }, 'Fighter 8 · 1 OF 1'],
       ['talent@8', { level: 8, n: 2, of: 3 }, 'Level 8 · 2 OF 3'],
     ]);
+  });
+});
+
+describe('points by the lasting number (the user, 2026-12-15)', () => {
+  const STATS = [{ id: 'might', label: 'Might' }, { id: 'wits', label: 'Wits' }];
+  const asi = (id = 'asi', more: object = {}) => ({ id, label: 'ASI', from: 'Soldier', increase: { points: 2, most: 2, stats: STATS, cap: 20, ...more } }) as Unlocked;
+  const on = (base: Record<string, number>, from: object = {}, typed: object = {}) => ({ might: 14, wits: 20, ...typed, [WORKED_KEY]: { picks: [], base, from } });
+  const BELT = on({ might: 18 }, { might: [{ feature: 'Grit', amount: 4 }, { feature: 'Belt', amount: 4 }] });
+
+  it('the base is what the points go on and what stops them; what is worn is said on top', () => {
+    expect(baseNow(BELT, STATS[0])).toBe(18);
+    expect(raisedTo(BELT, STATS[0], 2)).toBe('20');
+    expect(onTop(BELT, STATS[0])).toBe(4);
+    expect(onTop(BELT, STATS[1])).toBe(0);
+    expect([canRaise(BELT, asi(), { might: 1 }, 'might'), canRaise(BELT, asi(), { might: 2 }, 'might'), canRaise(BELT, asi(), {}, 'wits')]).toEqual([true, false, false]);
+    // AT LEAST 19 over 14 gives 5, not 19.
+    expect(statNow(on({ might: 14 }, { might: [{ feature: 'Girdle', amount: 19, got: 5, least: true }] }), 'might')).toBe(19);
+    // A sheet saved before the server said it: as it reads.
+    expect(baseNow({ might: 14, [WORKED_KEY]: { picks: [], from: { might: [{ feature: 'Grit', amount: 1 }] } } }, STATS[0])).toBe(15);
+  });
+
+  it('a ranked stat by its lasting step, to its top rank, nothing said on top', () => {
+    const SNEAK = { id: 'sneak', label: 'Sneak', ranks: ['None', 'Good', 'Best'] };
+    const data = { sneak_rank: 1, [WORKED_KEY]: { picks: [], base: { sneak_rank: 1 }, from: { sneak_rank: [{ feature: 'Gloves', amount: 1 }] } } };
+    expect([raisedTo(data, SNEAK, 0), raisedTo(data, SNEAK, 1), onTop(data, SNEAK)]).toEqual(['Good', 'Best', 0]);
+    const u = asi('asi', { stats: [SNEAK], cap: undefined });
+    expect(pointsWithRoom(data, u)).toBe(1);
+    expect([canRaise(data, u, {}, 'sneak'), canRaise(data, u, { sneak: 1 }, 'sneak')]).toEqual([true, false]);
+  });
+
+  it('only the points with room are asked for, the rest said', () => {
+    const near = on({}, {}, { might: 19 });
+    expect([pointsWithRoom(near, asi()), pointsLeft(near, asi()), pointsLeft(near, asi(), { might: 1 })]).toEqual([1, 1, 0]);
+    expect(nowhereWords(near, asi())).toBe('1 POINT HAS NOWHERE TO GO: EVERY STAT IT RAISES IS AS HIGH AS IT GOES');
+    expect(increaseWaits(near, asi(), 'points', null, {}, [])).toBe('Spend the points first');
+    expect(increaseWaits(near, asi(), 'points', null, { asi: { might: 1 } }, [])).toBeNull();
+    const full = on({}, {}, { might: 25 });
+    expect(pointsWithRoom(full, asi())).toBe(0);
+    expect(nowhereWords(full, asi())).toContain('2 POINTS HAVE');
+    expect(increaseWaits(full, asi(), 'points', null, {}, [])).toBeNull();
+    expect(nowhereWords(on({}, {}, { might: 10 }), asi())).toBeNull();
+    // No cap: as much room as the most on one.
+    expect(pointsWithRoom(full, asi('asi', { cap: undefined }))).toBe(2);
+    expect(pointsWithRoom(full, { id: 'x', label: 'X', from: 'Y' })).toBe(0);
+  });
+
+  it('with no room, points are no way while a Feat can be picked; with none to pick, they are', () => {
+    const feats = (unmet: string | null) => ({ feature: 'asi', list: { id: 'feats', one: 'Feat', many: 'Feats' }, count: 1, rolled: false, options: [{ option: { id: 'tough', label: 'Tough' }, unmet }] }) as never;
+    const full = on({}, {}, { might: 20 });
+    expect(increaseWays(full, asi(), feats(null))).toEqual(['instead']);
+    expect(increaseWays(full, asi(), feats('MIGHT >= 99'))).toEqual(['points', 'instead']);
+    expect(increaseWays(full, asi(), null)).toEqual(['points']);
+    // Neither chosen, and nothing can be: FINISH doesn't wait.
+    expect(increaseWaits(full, asi(), null, feats('MIGHT >= 99'), {}, [])).toBeNull();
+  });
+
+  it('two at one level: the second on what the first leaves', () => {
+    const data = on({}, {}, { might: 18, wits: 10 });
+    const both = [asi('one'), asi('two')];
+    const after = afterEarlier(data, both, { one: { might: 1, wits: 1 }, two: { might: 1 } }, both[1]);
+    expect([baseNow(after, STATS[0]), baseNow(after, STATS[1])]).toEqual([19, 11]);
+    expect(canRaise(after, both[1], { might: 1 }, 'might')).toBe(false);
+    expect(afterEarlier(data, both, { one: { might: 1 } }, both[0])).toBe(data);
+    expect(afterEarlier(data, both, { two: { might: 1 } }, both[1])).toBe(data);
   });
 });

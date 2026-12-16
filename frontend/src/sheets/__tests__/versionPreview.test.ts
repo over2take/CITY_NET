@@ -67,12 +67,27 @@ describe('held to the server', () => {
   });
 
   it('has a group for every kind but the one-line ones', () => {
-    expect(GROUPS.flatMap((g) => g.kinds).sort()).toEqual(['condition', 'currency', 'formula', 'health', 'house_rule', 'part', 'sheet', 'stat']);
+    expect(GROUPS.flatMap((g) => g.kinds).sort()).toEqual(['condition', 'currency', 'formula', 'health', 'house_rule', 'item', 'part', 'sheet', 'stat']);
   });
 });
 
 describe('each change, in words', () => {
   const line = (c: Partial<Change>) => changeLine({ id: 'x', ...c } as Change);
+
+  it('items together by name, so many and how many more; a condition and a currency changed (2026-12-15)', () => {
+    expect(line({ kind: 'item', change: 'changed', labels: ['Frost Dart', 'Axe'] })).toMatchObject({ what: 'FROST DART, AXE', how: expect.stringMatching(/^Changed\./) });
+    expect(line({ kind: 'item', change: 'added', labels: Array.from({ length: 8 }, (_, i) => `I${i}`) })!.what).toBe('I0, I1, I2, I3, I4, I5, I6, I7');
+    expect(line({ kind: 'item', change: 'added', labels: Array.from({ length: 11 }, (_, i) => `I${i}`) })!.what).toBe('I0, I1, I2, I3, I4, I5, I6, I7 AND 3 MORE');
+    expect(line({ kind: 'item', change: 'removed', labels: ['Axe'] })).toMatchObject({ what: 'AXE', kept: true });
+    expect(line({ kind: 'condition', change: 'changed', label: 'Slowed' })).toMatchObject({ what: 'SLOWED' });
+    expect(line({ kind: 'currency', change: 'changed', label: 'Gold' })).toMatchObject({ what: 'GOLD' });
+  });
+
+  it('items added and changed in one version are two lines under ITEMS', () => {
+    const p = { first: false, from: 1, to: 2, characters: [], sample: [], problems: 0, changes: [
+      { kind: 'item', change: 'added', id: 'items', labels: ['Axe'] }, { kind: 'item', change: 'changed', id: 'items', labels: ['Bow'] }] } as unknown as Parameters<typeof byChange>[0];
+    expect(byChange(p).map((g) => [g.label, g.lines.map((l) => l.what)])).toEqual([['ITEMS', ['AXE', 'BOW']]]);
+  });
 
   it('on the sheet', () => {
     expect(line({ kind: 'sheet', change: 'removed', label: 'Reputation' })).toMatchObject({ what: 'REPUTATION', kept: true, how: expect.stringMatching(/^No longer on the sheet/) });

@@ -39,6 +39,7 @@ const { checkTableConditions, saveTableConditions } = require('../systemBuilder/
 const { isBuiltIn } = require('../sheets/templates');
 const { houseRuleKey } = require('../systemBuilder/houseRules');
 const { syncAllTokenMax } = require('../systemBuilder/tokenMax');
+const { reworkSheets } = require('../sheets/reworkSheets');
 const locationShops = require('../shops/locationShops');
 const { ownShops } = require('../systemBuilder/buildings');
 
@@ -59,6 +60,22 @@ const ICON_EXT = new Set(['.png', '.webp', '.svg']);
 
 module.exports = (db, io = null) => {
   const router = express.Router();
+
+  /**
+   * The rules of a system changed under the sheets saved in it: a version published, a file installed, a house rule switched. Each
+   * sheet is worked out again (sheets/reworkSheets.js), its lines of an item renamed since `from`, the version before, renamed too, then the tokens' maximums brought in step (7a5a3, tokenMax.js), and every
+   * browser told: the system first, so a sheet coming again is drawn with it.
+   */
+  const rulesChanged = (id, then, from = null) => reworkSheets(db, id, ({ players, npcs }) => syncAllTokenMax(db, id, (moved) => {
+    if (io) {
+      io.emit('customSystemChanged', { id });
+      for (const username of players) io.emit('sheetUpdated', { username, system: id });
+      // An open NPC's sheet comes again with the tokens.
+      if (moved || npcs) io.emit('dataUpdated', { isRhombusOnly: true });
+    }
+    then();
+  }), { from, to: runtime.definitionOf(id) });
+
   // On every route rather than router.use, so the route walk in gm_route_auth.test.js sees them.
   const gm = [authenticate, requireMainAdmin];
 
@@ -196,10 +213,7 @@ module.exports = (db, io = null) => {
     db.run(`INSERT INTO global_settings (key, value) VALUES ${pairs.map(() => '(?, ?)').join(', ')}
       ON CONFLICT(key) DO UPDATE SET value = excluded.value`, pairs.flatMap(([rule, on]) => [houseRuleKey(req.params.id, rule), on ? '1' : '0']), (err) => {
       if (err) return answer(res, err);
-      return runtime.refresh(db, req.params.id, () => {
-        if (io) io.emit('customSystemChanged', { id: req.params.id });
-        res.json({ house_rules: runtime.houseRulesIn(req.params.id) });
-      });
+      return runtime.refresh(db, req.params.id, () => rulesChanged(req.params.id, () => res.json({ house_rules: runtime.houseRulesIn(req.params.id) })));
     });
   });
 
@@ -241,6 +255,8 @@ module.exports = (db, io = null) => {
   router.post('/:id/publish', gm, (req, res) => {
     store.publishSystem(db, req.params.id, (err, done) => {
       if (err) return answer(res, err);
+      // The version the sheets were saved in: still the one running until the refresh.
+      const from = runtime.definitionOf(req.params.id);
       runtime.refresh(db, req.params.id, () => {
         // A shop of its own deleted (8a7b3b): its buildings let go of it, each its shared type again, and every screen told.
         locationShops.dropGone(db, req.params.id, ownShops(runtime.definitionOf(req.params.id)).map((s) => s.id), (gErr, letGo) => {
@@ -248,12 +264,7 @@ module.exports = (db, io = null) => {
         // Its catalogue lines now exactly one of its items taken out (8a7a4b), the items selling themselves; the running
         // game's shops told, so their shelves come again without the copies.
         catalogueDb.dropItemCopies(db, req.params.id, runtime.definitionOf(req.params.id), (dErr, dropped) => {
-          const reloaded = () => syncAllTokenMax(db, req.params.id, (moved) => {
-            // A new version may change what a feature adds to the token's maximum (7a5a3, tokenMax.js).
-            if (io && moved) io.emit('dataUpdated', { isRhombusOnly: true });
-            if (io) io.emit('customSystemChanged', { id: req.params.id });
-            answer(res, null, { ...done, ...(!dErr && dropped ? { dropped } : {}) });
-          });
+          const reloaded = () => rulesChanged(req.params.id, () => answer(res, null, { ...done, ...(!dErr && dropped ? { dropped } : {}) }), from);
           if (dErr || !dropped) return reloaded();
           if (shopPrices.systemLoaded() !== req.params.id) return reloaded();
           catalogueDb.refresh(db, req.params.id, () => { if (io) io.emit('cataloguesChanged', { system: req.params.id }); reloaded(); });
@@ -552,10 +563,8 @@ module.exports = (db, io = null) => {
         return res.status(500).json({ error: 'The system installed, but its pictures could not be stored' });
       }
       // An update or a system brought back may be one a browser already has: it fetches it again.
-      runtime.refresh(db, installed.id, () => {
-        if (io) io.emit('customSystemChanged', { id: installed.id });
-        answer(res, null, { ...installed, images: images.length });
-      });
+      const from = runtime.definitionOf(installed.id);
+      runtime.refresh(db, installed.id, () => rulesChanged(installed.id, () => answer(res, null, { ...installed, images: images.length }), from));
     });
   };
 

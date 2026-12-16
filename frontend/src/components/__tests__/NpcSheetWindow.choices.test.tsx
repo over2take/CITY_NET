@@ -10,8 +10,8 @@ vi.mock('../DraggableWindow', () => ({
 
 /**
  * The GM's window onto a player's sheet (7a3b2): the CHOICES block there asks the server for the player
- * named, the GM's DROP and ADD ANYWAY included, and shows why the server said no. An NPC's sheet asks
- * nothing (picking on NPC sheets comes later).
+ * named, the GM's DROP and ADD ANYWAY included, and shows why the server said no. An NPC's sheet asks the
+ * same for its own sheet (2026-12-15: "shouldn't be much different from a player's").
  */
 
 const HEARTH = 'sys_aaaaaaaaaaaaaaaa';
@@ -96,19 +96,38 @@ describe('FIRE and RELOAD in the GM\'s view (8a4b)', () => {
     expect(s.emit).toHaveBeenCalledWith('countAction', { kind: 'reload', line: 0, column: 'ammo', username: 'GHOST', from: 2 }, expect.any(Function));
   });
 
-  it('an NPC\'s line: the count in words, no FIRE or RELOAD (the server\'s are for players)', async () => {
-    await openGear();
-    expect(screen.queryByRole('button', { name: 'FIRE Item 1 AMMO' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Reload Item 1 AMMO' })).toBeNull();
+  it('an NPC\'s line: FIRE and RELOAD sent for its sheet, on the map or not (2026-12-15)', async () => {
+    const s = await openGear();
+    fireEvent.click(screen.getByRole('button', { name: 'FIRE Item 1 AMMO' }));
+    expect(s.emit).toHaveBeenCalledWith('countAction', { kind: 'spend', line: 0, column: 'ammo', npc_id: 3 }, expect.any(Function));
+    const answer = s.emit.mock.calls.find((c) => c[0] === 'countAction')![2] as (a: unknown) => void;
+    act(() => answer({ ok: true, now: 1, most: 6 }));
+    expect(screen.getByRole('button', { name: 'Reload Item 1 AMMO' })).toBeTruthy();
   });
 });
 
 describe('an NPC\'s sheet', () => {
-  it('asks nothing: the block only shows', async () => {
+  it('picks, levels and drops for its own sheet, as a player\'s does, and says why not (2026-12-15)', async () => {
     const s = await open();
-    expect(screen.queryByRole('button', { name: 'Drop Soldier' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Soldier level up' })).toBeNull();
-    expect(s.on.mock.calls.some((c) => c[0] === 'choicesRefused')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'MAGE' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Soldier level up' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Drop Soldier' }));
+    fireEvent.click(screen.getByRole('button', { name: 'YES, DROP' }));
+    expect(s.emit.mock.calls.filter((c) => c[0] === 'choicesAction').map((c) => c[1])).toEqual([
+      { kind: 'pick', list: 'classes', option: 'mage', npc_id: 3 }, { kind: 'level', list: 'classes', option: 'soldier', level: 3, npc_id: 3 }, { kind: 'drop', list: 'classes', option: 'soldier', npc_id: 3 }]);
+    act(() => s.on.mock.calls.find((c) => c[0] === 'choicesRefused')![1]({ error: 'No such NPC in this game' }));
+    expect(screen.getByRole('alert').textContent).toBe('No such NPC in this game');
+  });
+
+  it('comes again when its own sheet changes, not another NPC\'s or a player\'s', async () => {
+    const s = await open();
+    const loads = () => vi.mocked(fetch).mock.calls.filter((c) => String(c[0]).includes('/npcs/3')).length;
+    const heard = s.on.mock.calls.find((c) => c[0] === 'sheetUpdated')![1];
+    const before = loads();
+    await act(async () => { heard({ npc_id: 4 }); heard({ username: 'GHOST' }); heard({}); });
+    expect(loads()).toBe(before);
+    await act(async () => { heard({ npc_id: 3 }); });
+    expect(loads()).toBe(before + 1);
   });
 });
 

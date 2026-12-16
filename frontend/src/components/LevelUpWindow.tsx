@@ -9,8 +9,8 @@ import { useChoicesRefused } from '../hooks/useChoicesRefused';
 import type { SheetTemplate } from '../sheets/types';
 import { characterLevel, levelUpOffer, type LevelTarget, type LevelUpIncreases, type LevelUpPick } from '../sheets/xpMeter';
 import {
-  LEVEL_UP_STEP_NAMES, canRaise, chosenTarget, fromWords, healthGain, healthRolledFor, increasesSpent, insteadAsked, insteadTaken, levelUpSteps, levelUpTitle, newClasses, picksAsked, picksMade, picksWanted,
-  pointsLeft, raisedTo, unlockedBy, withPickToggled, withRaised, withoutSpread,
+  LEVEL_UP_STEP_NAMES, canRaise, chosenTarget, fromWords, healthGain, healthRolledFor, increaseTakes, increaseWaits, increaseWay, increaseWays, insteadAsked, levelUpSteps, afterEarlier, nowhereWords, onTop, levelUpTitle, newClasses, picksAsked, picksMade, picksWanted,
+  pointsLeft, raisedTo, unlockedBy, withPickToggled, withRaised, withWay, type IncreaseWay, type SetAside, type Unlocked,
 } from '../sheets/levelUpFlow';
 
 // LEVEL_UP.EXE (7d3a; approved mockup docs/mockups/level-up.html, 2026-11-07): the same kind of window as
@@ -18,8 +18,9 @@ import {
 // UNLOCKS at the new level, with the picks it opens made right there, FINISH waiting for them. Nothing changes
 // until FINISH. Closing it, or LEAVE FOR NOW, loses nothing: which class is kept on the sheet, which then says
 // LEVELING UP · CONTINUE. What it shows is sheets/levelUpFlow.ts; going up is the server's (backend levelUp.js).
-// ABILITY INCREASE (7d6b): each INCREASE the new level unlocks, its points spread with − and +, FINISH waiting for all;
-// or (7d6c) OR A FEAT INSTEAD, a pick from the list it offers, and USE THE POINTS INSTEAD back again.
+// An INCREASE the new level unlocks (7d6b) is taken on its own card there (approved mockup level-up-choice, 2026-12-15, all
+// A): its points, spread with − and +, or (7d6c) a pick from the list it offers, two buttons choosing which, what each had
+// remembered while swapping. With only one way, its options are simply there. FINISH waits for it, and locks it in.
 //
 // The flow itself is LevelUpFlow, drawn on whichever sheet it's given: the player's own here, or (7d7a) a player's
 // as the GM fills it in for them (FillLevelUpWindow), with every limit off: it opens whenever there's a level to
@@ -83,8 +84,9 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
   const [picked, setPicked] = useState<LevelTarget | null>(null);
   const [made, setMade] = useState<LevelUpPick[] | null>(null);
   const [raised, setRaised] = useState<LevelUpIncreases | null>(null);
-  // Which increases are being taken as a pick instead (7d6c), ahead of one being picked.
-  const [insteadOn, setInsteadOn] = useState<Record<string, boolean>>({});
+  // Which way each increase is being taken, points or the pick in their place, and what the way not showing had.
+  const [ways, setWays] = useState<Record<string, IncreaseWay>>({});
+  const [aside, setAside] = useState<SetAside>({});
   // SPELLS (9d4b2b): each feature's ticked list ahead of the server's answer, and which are confirmed in this window.
   const [ticks, setTicks] = useState<SpellsTicked | null>(null);
   const [confirmed, setConfirmed] = useState<Set<string>>(() => new Set());
@@ -122,10 +124,18 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
   // SPELLS (9d4b2b): what each feature teaches at the new level, those with something to decide; NONE with nothing new, skipped.
   const spellsShown = spellSteps(workedOn(data).levelLearns, gm);
   const allConfirmed = spellsShown.every((l) => confirmed.has(l.feature));
-  const steps = levelUpSteps(offer, joinable.length, !!gain, raising.length > 0, spellsShown.length > 0);
+  const steps = levelUpSteps(offer, joinable.length, !!gain, spellsShown.length > 0);
   const asked = picksAsked(template, data, unlocked);
   const allMade = picksMade(asked, picks, gm);
-  const allSpent = increasesSpent(unlocked, spreads, picks);
+  /** An increase, with the ways it can be taken and the one it is, on the sheet as those before it at this level leave it. */
+  const taking = (u: Unlocked) => {
+    const at = afterEarlier(data, raising, spreads, u);
+    const other = insteadAsked(template, data, u);
+    const all = increaseWays(at, u, other);
+    return { at, other, all, way: increaseWay(u, all, ways[u.id], picks, spreads) };
+  };
+  const spendWait = raising.map((u) => { const t = taking(u); return increaseWaits(t.at, u, t.way, t.other, spreads, picks); }).find((w) => w) ?? null;
+  const allSpent = !spendWait;
   // ROLL or THE PLAYER CHOOSES (7d5b): settled once rolled, or the average taken.
   const healthSettled = !gain || gain.gained !== null;
   const index = Math.min(step, steps.length - 1);
@@ -138,7 +148,7 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
     {
       key: 'next', label: last ? 'FINISH' : 'NEXT', tone: 'primary', disabled: !gm && ((last && (!allMade || !allSpent || !allConfirmed)) || ((last || open === 'health') && !healthSettled)),
       title: gm ? undefined : (last || open === 'health') && !healthSettled ? (gain?.by === 'choose' ? 'Take the average or roll first' : 'Roll for health first')
-        : last && !allMade ? 'Make the picks first' : last && !allSpent ? 'Spend the points first' : last && !allConfirmed ? 'Confirm the spells first' : undefined,
+        : last && !allMade ? 'Make the picks first' : last && !allSpent ? spendWait ?? undefined : last && !allConfirmed ? 'Confirm the spells first' : undefined,
       onClick: () => {
         if (!last) return setStep(index + 1);
         emit({ kind: 'up', ...(target.list ? { list: target.list, option: target.option } : {}), ...(picks.length ? { picks } : {}), ...(Object.keys(spreads).length ? { increases: spreads } : {}),
@@ -147,7 +157,7 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
       },
     },
   ];
-  const choose = (t: LevelTarget) => { setPicked(t); setMade([]); setRaised({}); setTicks({}); setConfirmed(new Set()); place(t, [], {}, {}); };
+  const choose = (t: LevelTarget) => { setPicked(t); setMade([]); setRaised({}); setWays({}); setAside({}); setTicks({}); setConfirmed(new Set()); place(t, [], {}, {}); };
   // A box clicked (only while its feature isn't confirmed: confirmed, its boxes hold until UNDO): kept with the place.
   const tick = (feature: string, ticked: string[]) => {
     const next = { ...spellsKept, [feature]: ticked };
@@ -162,16 +172,83 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
   const lockedTo = gm ? null : healthRolledFor(offer, [...offer.targets, ...joinable], target) ?? (gain?.rolled !== null && gain?.rolled !== undefined ? target.name : null);
   const toggle = (a: (typeof asked)[number], option: string) => { const next = withPickToggled(picks, a, option); setMade(next); place(target, next, spreads); };
   const raise = (feature: string, stat: string, by: 1 | -1) => { const next = withRaised(spreads, feature, stat, by); setRaised(next); place(target, picks, next); };
-  // The points or a pick in their place (7d6c): switching drops what the other way had.
-  const takeInstead = (u: (typeof unlocked)[number], on: boolean) => {
-    setInsteadOn({ ...insteadOn, [u.id]: on });
-    const nextSpreads = on ? withoutSpread(spreads, u.id) : spreads;
-    const nextPicks = on ? picks : picks.filter((p) => !(p.from === u.id && p.list === u.increase?.instead));
-    setRaised(nextSpreads);
-    setMade(nextPicks);
-    place(target, nextPicks, nextSpreads);
+  // The points or a pick in their place (7d6c): only the way showing is kept with the place; the other is remembered here.
+  const take = (u: Unlocked, way: IncreaseWay) => {
+    if (taking(u).way === way) return;
+    const next = withWay(u, way, picks, spreads, aside);
+    setWays({ ...ways, [u.id]: way });
+    setAside(next.aside);
+    setRaised(next.spreads);
+    setMade(next.picks);
+    place(target, next.picks, next.spreads);
   };
   const pickInstead = (a: NonNullable<ReturnType<typeof insteadAsked>>, option: string) => { const next = withPickToggled(picks, a, option); setMade(next); place(target, next, spreads); };
+
+  /** An increase on its card: the two ways to take it, where there are two, and the options of the one taken. */
+  const spendCard = (u: Unlocked) => {
+    const inc = u.increase!;
+    const spread = spreads[u.id] ?? {};
+    const { at, other, all, way } = taking(u);
+    const left = pointsLeft(at, u, spread);
+    const nowhere = nowhereWords(at, u);
+    const seg = (w: IncreaseWay): React.CSSProperties => ({ ...btn, ...(way === w ? { background: 'var(--green)', color: 'var(--black)', borderColor: 'var(--green)' } : {}) });
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }} role="group" aria-label={`Spend ${u.label}`}>
+        {all.length > 1 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }} role="group" aria-label={`Points or a ${other!.list.one}`}>
+            <button type="button" aria-pressed={way === 'points'} style={seg('points')} onClick={() => take(u, 'points')}>{inc.points} {inc.points === 1 ? 'POINT' : 'POINTS'} TO SPEND</button>
+            <span style={why}>OR</span>
+            <button type="button" aria-pressed={way === 'instead'} style={seg('instead')} onClick={() => take(u, 'instead')}>A {other!.list.one.toUpperCase()}</button>
+          </div>
+        )}
+        {way === 'instead' && other && (
+          <>
+            <span style={{ ...why, color: 'var(--cyan)', opacity: 1 }}>Pick a {other.list.one}.</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }} role="group" aria-label={`Pick a ${other.list.one}`}>
+              {other.options.map(({ option, unmet }) => {
+                const on = picks.some((p) => p.from === u.id && p.list === other.list.id && p.option === option.id);
+                return (
+                  <span key={option.id} style={{ display: 'inline-flex', flexDirection: 'column', gap: '2px' }}>
+                    <button type="button" aria-pressed={on} disabled={!!unmet && !on && !gm} onClick={() => pickInstead(other, option.id)}
+                      style={{ ...btn, ...(on ? { background: 'var(--green)', color: 'var(--black)', borderColor: 'var(--green)' } : {}), ...(unmet && !on && !gm ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }}>
+                      {option.label.toUpperCase()}
+                    </button>
+                    {unmet && <span style={{ ...why, fontSize: '0.6rem' }}>NEEDS {unmet.toUpperCase()}{gm ? ' · ADD ANYWAY' : ''}</span>}
+                  </span>
+                );
+              })}
+            </div>
+          </>
+        )}
+        {way === 'points' && (
+          <>
+            <span style={{ ...why, color: left ? 'var(--cyan)' : 'var(--green)', opacity: 1 }}>
+              {left} {left === 1 ? 'POINT' : 'POINTS'} LEFT{inc.points > 1 ? ` · AT MOST ${inc.most} ON ONE` : ''}{inc.cap !== undefined ? ` · STOPS AT ${inc.cap}` : ''}
+            </span>
+            {nowhere && <span style={{ ...why, color: 'var(--warning)', opacity: 1 }}>{nowhere}.</span>}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+              {inc.stats.map((s) => {
+                const on = spread[s.id] ?? 0;
+                const extra = onTop(data, s);
+                return (
+                  <div key={s.id} style={statBox}>
+                    <span style={{ fontSize: '0.6rem', letterSpacing: '1px', opacity: 0.8 }}>{s.label.toUpperCase()}</span>
+                    <b aria-label={`${s.label} with the points`} style={{ fontSize: '0.9rem', color: on ? 'var(--cyan)' : 'var(--green)' }}>{raisedTo(at, s, on)}</b>
+                    {/* Worn or on the token, it can come off: on top of the number the points go on, and not counted toward where it stops. */}
+                    {extra !== 0 && <span title="From what they wear or have on them: it can come off, so it doesn't count toward where the stat stops" style={{ fontSize: '0.55rem', letterSpacing: '1px', opacity: 0.8, whiteSpace: 'nowrap' }}>{extra > 0 ? '+' : '−'}{Math.abs(extra)} ON TOP</span>}
+                    <span style={{ display: 'flex', gap: '4px' }}>
+                      <button type="button" style={mini} aria-label={`Less ${s.label}`} disabled={!on} onClick={() => raise(u.id, s.id, -1)}>−</button>
+                      <button type="button" style={mini} aria-label={`More ${s.label}`} disabled={!canRaise(at, u, spread, s.id)} onClick={() => raise(u.id, s.id, 1)}>+</button>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  };
 
   return (
     <TerminalWindow raiseOn={raiseOn} title={title} pos={pos} setPos={setPos} onClose={onLeave} panelMode="controls"
@@ -284,10 +361,14 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
                     </>
                   )}
                   {u.opens && !a && <span style={why}>Opens the {u.opens}: picked on its own, on your sheet.</span>}
-                  {u.increase && <span style={{ ...why, color: 'var(--cyan)', opacity: 1 }}>{u.increase.points} {u.increase.points === 1 ? 'point' : 'points'} to spend{insteadAsked(template, data, u) ? `, or a ${insteadAsked(template, data, u)!.list.one}` : ''}, in {LEVEL_UP_STEP_NAMES.increase}.</span>}
+                  {u.increase && spendCard(u)}
                 </div>
               );
             })}
+            {!gm && raising.length > 0 && (
+              <p role="status" aria-label="What FINISH takes" style={why}>{!allMade ? 'Make the picks first.' : spendWait ? `${spendWait}.`
+                : `FINISH takes ${raising.map((u) => { const t = taking(u); return increaseTakes(u, t.way, t.other, spreads, picks); }).filter(Boolean).join(' · ') || 'nothing here'}.`}</p>
+            )}
           </>
         )}
         {open === 'spells' && (
@@ -296,61 +377,6 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
             <LevelUpSpells learns={spellsShown} labelOf={labelOf} items={template?.items?.list ?? []} kept={spellsKept} gm={gm} confirmed={confirmed} onTicked={tick} onConfirmed={confirm} />
           </>
         )}
-        {open === 'increase' && raising.map((u) => {
-          const inc = u.increase!;
-          const spread = spreads[u.id] ?? {};
-          const left = pointsLeft(u, spread);
-          const other = insteadAsked(template, data, u);
-          const featWay = !!other && (insteadOn[u.id] ?? insteadTaken(picks, u));
-          if (other && featWay) {
-            return (
-              <div key={u.id} style={card} role="group" aria-label={`Spend ${u.label}`}>
-                <span style={{ fontSize: '0.75rem' }}>{u.label.toUpperCase()} <span style={{ ...why, display: 'inline' }}>· {fromWords(u)}</span></span>
-                <span style={{ ...why, color: 'var(--cyan)', opacity: 1 }}>A {other.list.one.toUpperCase()} INSTEAD OF THE POINTS</span>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }} role="group" aria-label={`Pick a ${other.list.one} instead`}>
-                  {other.options.map(({ option, unmet }) => {
-                    const on = picks.some((p) => p.from === u.id && p.list === other.list.id && p.option === option.id);
-                    return (
-                      <span key={option.id} style={{ display: 'inline-flex', flexDirection: 'column', gap: '2px' }}>
-                        <button type="button" aria-pressed={on} disabled={!!unmet && !on && !gm} onClick={() => pickInstead(other, option.id)}
-                          style={{ ...btn, ...(on ? { background: 'var(--green)', color: 'var(--black)', borderColor: 'var(--green)' } : {}), ...(unmet && !on && !gm ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }}>
-                          {option.label.toUpperCase()}
-                        </button>
-                        {unmet && <span style={{ ...why, fontSize: '0.6rem' }}>NEEDS {unmet.toUpperCase()}{gm ? ' · ADD ANYWAY' : ''}</span>}
-                      </span>
-                    );
-                  })}
-                </div>
-                <div><button type="button" style={btn} onClick={() => takeInstead(u, false)}>USE THE POINTS INSTEAD</button></div>
-              </div>
-            );
-          }
-          return (
-            <div key={u.id} style={card} role="group" aria-label={`Spend ${u.label}`}>
-              <span style={{ fontSize: '0.75rem' }}>{u.label.toUpperCase()} <span style={{ ...why, display: 'inline' }}>· {fromWords(u)}</span></span>
-              <span style={{ ...why, color: left ? 'var(--cyan)' : 'var(--green)', opacity: 1 }}>
-                {left} {left === 1 ? 'POINT' : 'POINTS'} LEFT{inc.points > 1 ? ` · AT MOST ${inc.most} ON ONE` : ''}{inc.cap !== undefined ? ` · STOPS AT ${inc.cap}` : ''}
-              </span>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {inc.stats.map((s) => {
-                  const on = spread[s.id] ?? 0;
-                  return (
-                    <div key={s.id} style={statBox}>
-                      <span style={{ fontSize: '0.6rem', letterSpacing: '1px', opacity: 0.8 }}>{s.label.toUpperCase()}</span>
-                      <b aria-label={`${s.label} with the points`} style={{ fontSize: '0.9rem', color: on ? 'var(--cyan)' : 'var(--green)' }}>{raisedTo(data, s, on)}</b>
-                      <span style={{ display: 'flex', gap: '4px' }}>
-                        <button type="button" style={mini} aria-label={`Less ${s.label}`} disabled={!on} onClick={() => raise(u.id, s.id, -1)}>−</button>
-                        <button type="button" style={mini} aria-label={`More ${s.label}`} disabled={!canRaise(data, u, spread, s.id)} onClick={() => raise(u.id, s.id, 1)}>+</button>
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-              {other && <div><button type="button" style={btn} onClick={() => takeInstead(u, true)}>OR A {other.list.one.toUpperCase()} INSTEAD</button></div>}
-              {u.text && <span style={why}>{u.text}</span>}
-            </div>
-          );
-        })}
         {gm && last && (!healthSettled || !allMade || !allSpent || !allConfirmed) && (
           <p style={{ ...why, color: 'var(--warning)', opacity: 1 }}>
             FOR THE PLAYER, LIMITS OFF: FINISH goes as it is{!healthSettled ? ', health at its average' : ''}{!allMade ? ', picks left to make on the sheet' : ''}{!allSpent ? ', points left unspent' : ''}{!allConfirmed ? ', spells as ticked' : ''}.

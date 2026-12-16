@@ -181,3 +181,26 @@ describe('THIS CLASS PREPARES (9d3b1; approved mockup spells-at-the-table, answe
     expect(HINTS['choices.poolPrepares']).toMatch(/Warlock/);
   });
 });
+
+describe('SPELL HIT and SAVE DC (9d6e2a; approved mockup class-spell-hit, answer 3A)', () => {
+  it('a box each with its "?", blank to start; typed, kept through a preset and a shape; emptied, nothing stored', async () => {
+    const { form, feature } = await open();
+    await userEvent.click(form.getByRole('switch', { name: 'HAS A CASTING POOL' }));
+    const hit = () => pool().getByRole('textbox', { name: 'Spell hit' }) as HTMLInputElement;
+    const dc = () => pool().getByRole('textbox', { name: 'Save DC' }) as HTMLInputElement;
+    for (const k of ['choices.poolHit', 'choices.poolDc'] as (keyof typeof HINTS)[]) expect(pool().getByRole('note', { name: HINTS[k] }), k).toBeTruthy();
+    expect([hit().value, dc().value]).toEqual(['', '']);
+    expect([hit().maxLength, dc().maxLength]).toEqual([200, 200]);
+    fireEvent.change(hit(), { target: { value: '1d20 + @int' } });
+    fireEvent.change(dc(), { target: { value: '8 + @int' } });
+    expect(feature().pool).toMatchObject({ hit: '1d20 + @int', dc: '8 + @int' });
+    await userEvent.click(pool().getByRole('button', { name: 'PACT MAGIC' }));
+    expect(feature().pool).toMatchObject({ name: 'PACT MAGIC', hit: '1d20 + @int', dc: '8 + @int' });
+    await userEvent.click(pool().getByRole('button', { name: 'POINTS' }));
+    expect(feature().pool).toMatchObject({ shape: 'points', hit: '1d20 + @int', dc: '8 + @int' });
+    fireEvent.change(hit(), { target: { value: '' } });
+    fireEvent.change(dc(), { target: { value: '' } });
+    expect(feature().pool).not.toHaveProperty('hit');
+    expect(feature().pool).not.toHaveProperty('dc');
+  });
+});

@@ -2,14 +2,15 @@
 // going up, and what the new level unlocks. The window only draws it. Nothing changes until FINISH: the server keeps
 // only the player's place (backend levelUp.js LEVELING_KEY). From 7d3b, a class they don't hold yet can be taken up,
 // and the picks a new level opens are made in the window, FINISH waiting for them. 7d6b: an INCREASE the new level
-// unlocks is spent in ABILITY INCREASE, FINISH waiting for every point, or (7d6c) a pick from the list it offers instead.
+// unlocks has its points spent, FINISH waiting for every one, or (7d6c) a pick from the list it offers instead: chosen
+// between on its card in WHAT IT UNLOCKS (approved mockup level-up-choice, 2026-12-15, all A), not on a step of its own.
 
-import { listShown, pickedOf, workedOn, type ChoiceListShown, type FeatureShown, type IncreaseShown, type OptionShown } from './choicesShown';
+import { WORKED_KEY, listShown, pickedOf, workedOn, type ChoiceListShown, type FeatureShown, type IncreaseShown, type OptionShown } from './choicesShown';
 import { characterLevel, levelUpOffer, HEALTH_SHOWN_KEY, type BeatShown, type HealthGainBy, type LevelTarget, type LevelUpIncreases, type LevelUpOffer, type LevelUpPick } from './xpMeter';
 import type { SheetTemplate } from './types';
 
-export type LevelUpStep = 'which' | 'health' | 'unlocks' | 'spells' | 'increase';
-export const LEVEL_UP_STEP_NAMES: Record<LevelUpStep, string> = { which: 'WHICH CLASS', health: 'HEALTH', unlocks: 'WHAT IT UNLOCKS', spells: 'SPELLS', increase: 'ABILITY INCREASE' };
+export type LevelUpStep = 'which' | 'health' | 'unlocks' | 'spells';
+export const LEVEL_UP_STEP_NAMES: Record<LevelUpStep, string> = { which: 'WHICH CLASS', health: 'HEALTH', unlocks: 'WHAT IT UNLOCKS', spells: 'SPELLS' };
 
 /**
  * The classes they could take up (7d3b): those of a levelled list they pick from themselves, not held, while it has
@@ -25,12 +26,11 @@ export const newClasses = (template: SheetTemplate | null | undefined, data: Rec
 };
 
 /**
- * The folders: WHICH CLASS only when there's a choice of what goes up, HEALTH only where it's per level (7d5a), and
- * ABILITY INCREASE only when the new level unlocks one (7d6b); SPELLS (9d4b2b) only when a feature that teaches spells has
- * something to decide at it.
+ * The folders: WHICH CLASS only when there's a choice of what goes up, HEALTH only where it's per level (7d5a), and SPELLS
+ * (9d4b2b) only when a feature that teaches spells has something to decide at it. An ability increase is spent in WHAT IT UNLOCKS.
  */
-export const levelUpSteps = (offer: LevelUpOffer, more = 0, health = false, increases = false, spells = false): LevelUpStep[] =>
-  [...(offer.targets.length + more > 1 ? ['which' as const] : []), ...(health ? ['health' as const] : []), 'unlocks', ...(spells ? ['spells' as const] : []), ...(increases ? ['increase' as const] : [])];
+export const levelUpSteps = (offer: LevelUpOffer, more = 0, health = false, spells = false): LevelUpStep[] =>
+  [...(offer.targets.length + more > 1 ? ['which' as const] : []), ...(health ? ['health' as const] : []), 'unlocks', ...(spells ? ['spells' as const] : [])];
 
 /**
  * What a level gains (7d5a; ROLL and THE PLAYER CHOOSES, 7d5b): the die, its average, what each level adds, how it's
@@ -184,35 +184,66 @@ export const withPickToggled = (picks: LevelUpPick[], asked: PickAsked, option: 
   return [...picks, { list: asked.list.id, option, from: asked.feature }];
 };
 
-/** A stat as the sheet reads it now (7d6b): as typed, with what the picks add (the server's worked.from). */
+/** A stat as the sheet reads it now (7d6b): as typed, with what everything on it really gives (the server's worked.from). */
 export const statNow = (data: Record<string, unknown> | null | undefined, stat: string): number => {
   const typed = Number(data?.[stat]);
-  return (Number.isFinite(typed) ? typed : 0) + (workedOn(data).from[stat] ?? []).reduce((n, s) => n + (Number.isFinite(s.amount) ? s.amount : 0), 0);
+  return (Number.isFinite(typed) ? typed : 0) + (workedOn(data).from[stat] ?? []).reduce((n, s) => { const got = s.got ?? s.amount; return n + (Number.isFinite(got) ? got : 0); }, 0);
 };
 
-/** A ranked stat's step now (7f1c2): as picked, with the steps the picks add (the server's worked.from on its step field). */
-export const rankStepNow = (data: Record<string, unknown> | null | undefined, stat: string): number => statNow(data, `${stat}_rank`);
+/** The field a stat's number is in: its own, or a ranked stat's step (7f1c2). */
+const fieldOf = (stat: { id: string; ranks?: string[] }) => (stat.ranks?.length ? `${stat.id}_rank` : stat.id);
+/**
+ * A stat's lasting number (the user, 2026-12-15: "the base number with nothing improving it"): typed, with earlier level points and
+ * what the picks give for good, nothing worn or on the token. What points go on, and what stops them. A sheet saved before the
+ * server said it: as it reads.
+ */
+export const baseNow = (data: Record<string, unknown> | null | undefined, stat: { id: string; ranks?: string[] }): number =>
+  workedOn(data).base[fieldOf(stat)] ?? statNow(data, fieldOf(stat));
+/** What is on top of it for now, worn or on the token: +4 with a belt of +4 on. A rank's isn't said. */
+export const onTop = (data: Record<string, unknown> | null | undefined, stat: { id: string; ranks?: string[] }): number =>
+  (stat.ranks?.length ? 0 : statNow(data, stat.id) - baseNow(data, stat));
 
 /** What an increase shows a stat at with `on` points more: a rank's name at its step (the top holding), or the number. */
 export const raisedTo = (data: Record<string, unknown> | null | undefined, stat: { id: string; ranks?: string[] }, on: number): string => {
-  if (!stat.ranks?.length) return String(statNow(data, stat.id) + on);
-  const at = Math.min(stat.ranks.length - 1, Math.max(0, Math.round(rankStepNow(data, stat.id)) + on));
+  if (!stat.ranks?.length) return String(baseNow(data, stat) + on);
+  const at = Math.min(stat.ranks.length - 1, Math.max(0, Math.round(baseNow(data, stat)) + on));
   return stat.ranks[at];
 };
 
-/** How many of an increase's points are still to spend. */
-export const pointsLeft = (u: Unlocked, spread: Record<string, number> = {}): number =>
-  (u.increase?.points ?? 0) - Object.values(spread).reduce((n, p) => n + p, 0);
+/** How many points a stat has room for: the most on one, and no further than where it stops (a rank, its top rank). */
+const roomFor = (data: Record<string, unknown> | null | undefined, inc: IncreaseShown, stat: IncreaseShown['stats'][number]): number => {
+  const left = stat.ranks?.length ? stat.ranks.length - 1 - Math.round(baseNow(data, stat)) : inc.cap === undefined ? inc.most : Math.floor(inc.cap - baseNow(data, stat));
+  return Math.max(0, Math.min(inc.most, left));
+};
+/** How many of an increase's points there is room for (2026-12-15; backend choices.js roomOf): the rest have nowhere to go. */
+export const pointsWithRoom = (data: Record<string, unknown> | null | undefined, u: Unlocked): number =>
+  (u.increase ? Math.min(u.increase.points, u.increase.stats.reduce((n, s) => n + roomFor(data, u.increase!, s), 0)) : 0);
+/** How many of them are still to spend. */
+export const pointsLeft = (data: Record<string, unknown> | null | undefined, u: Unlocked, spread: Record<string, number> = {}): number =>
+  pointsWithRoom(data, u) - Object.values(spread).reduce((n, p) => n + p, 0);
+/** The points with nowhere to go, in words; nothing where each has somewhere. */
+export const nowhereWords = (data: Record<string, unknown> | null | undefined, u: Unlocked): string | null => {
+  const n = (u.increase?.points ?? 0) - pointsWithRoom(data, u);
+  return n > 0 ? `${n} ${n === 1 ? 'POINT HAS' : 'POINTS HAVE'} NOWHERE TO GO: EVERY STAT IT RAISES IS AS HIGH AS IT GOES` : null;
+};
+
+/**
+ * The sheet as an increase finds it when the same level brings several: the points of those before it are on the stats
+ * already, as the server spends them in turn.
+ */
+export const afterEarlier = (data: Record<string, unknown> | undefined, raising: Unlocked[], spreads: LevelUpIncreases, u: Unlocked): Record<string, unknown> | undefined => {
+  const earlier = raising.slice(0, raising.findIndex((r) => r.id === u.id)).filter((r) => spreads[r.id]);
+  if (!earlier.length) return data;
+  const base = { ...workedOn(data).base };
+  for (const r of earlier) for (const s of r.increase!.stats) if (spreads[r.id][s.id]) base[fieldOf(s)] = (base[fieldOf(s)] ?? baseNow(data, s)) + spreads[r.id][s.id];
+  return { ...data, [WORKED_KEY]: { ...(data?.[WORKED_KEY] as object | undefined), base } };
+};
 
 /** Whether a point more can go on a stat: one left, under the most on one, and not past where it stops. */
 export const canRaise = (data: Record<string, unknown> | null | undefined, u: Unlocked, spread: Record<string, number>, stat: string): boolean => {
   const inc = u.increase;
-  const on = spread[stat] ?? 0;
-  if (!inc || pointsLeft(u, spread) <= 0 || on >= inc.most) return false;
-  // A rank goes up a step a point, to its top rank, whatever a number stops at (7f1c2).
-  const ranks = inc.stats.find((s) => s.id === stat)?.ranks;
-  if (ranks?.length) return Math.round(rankStepNow(data, stat)) + on + 1 <= ranks.length - 1;
-  return inc.cap === undefined || statNow(data, stat) + on + 1 <= inc.cap;
+  const shown = inc?.stats.find((s) => s.id === stat);
+  return !!inc && !!shown && pointsLeft(data, u, spread) > 0 && (spread[stat] ?? 0) < roomFor(data, inc, shown);
 };
 
 /** The spreads with a point more (by 1) or less (by -1) on a stat; one emptied is left out. */
@@ -236,12 +267,50 @@ export const insteadAsked = (template: SheetTemplate | null | undefined, data: R
 export const withoutSpread = (spreads: LevelUpIncreases, feature: string): LevelUpIncreases =>
   Object.fromEntries(Object.entries(spreads).filter(([id]) => id !== feature));
 
+/** How an increase is taken: its points, or the pick offered in their place. */
+export type IncreaseWay = 'points' | 'instead';
+
 /**
- * Whether every increase the new level unlocks has every point spent, or the pick taken instead (7d6c), so FINISH can
- * go. Anything else has none to spend.
+ * The ways an increase can be taken: its points where there is a stat to raise, the pick where its list has any left. With
+ * one way there is nothing to choose between, and its options are simply there. Points with no room for one (2026-12-15) are no
+ * way while there is something to pick.
  */
-export const increasesSpent = (unlocked: Unlocked[], spreads: LevelUpIncreases, picks: LevelUpPick[] = []): boolean =>
-  unlocked.every((u) => pointsLeft(u, spreads[u.id]) === 0 || insteadTaken(picks, u));
+export const increaseWays = (data: Record<string, unknown> | null | undefined, u: Unlocked, other: PickAsked | null): IncreaseWay[] =>
+  [...(u.increase?.stats.length && (pointsWithRoom(data, u) > 0 || !other?.options.some((o) => !o.unmet)) ? ['points' as const] : []), ...(other?.options.length ? ['instead' as const] : [])];
+
+/** Which way one is being taken: the only one, else as just chosen, else as what is kept says. Null: not chosen yet. */
+export const increaseWay = (u: Unlocked, ways: IncreaseWay[], chosen: IncreaseWay | undefined, picks: LevelUpPick[], spreads: LevelUpIncreases): IncreaseWay | null =>
+  (ways.length === 1 ? ways[0] : chosen ?? (insteadTaken(picks, u) ? 'instead' : spreads[u.id] ? 'points' : null));
+
+/** What the way not showing had, by feature, so swapping back brings it back. Only the way showing is ever sent. */
+export type SetAside = Record<string, { spread?: Record<string, number>; pick?: LevelUpPick }>;
+
+/** Swapped to a way: what the other had set aside, and what this one had put back. */
+export const withWay = (u: Unlocked, way: IncreaseWay, picks: LevelUpPick[], spreads: LevelUpIncreases, aside: SetAside): { picks: LevelUpPick[]; spreads: LevelUpIncreases; aside: SetAside } => {
+  const isMine = (p: LevelUpPick) => p.from === u.id && p.list === u.increase?.instead;
+  const had = { ...aside[u.id] };
+  if (way === 'instead') {
+    if (spreads[u.id]) had.spread = spreads[u.id];
+    return { picks: had.pick && !picks.some(isMine) ? [...picks, had.pick] : picks, spreads: withoutSpread(spreads, u.id), aside: { ...aside, [u.id]: had } };
+  }
+  const taken = picks.find(isMine);
+  if (taken) had.pick = taken;
+  return { picks: picks.filter((p) => !isMine(p)), spreads: had.spread && !spreads[u.id] ? { ...spreads, [u.id]: had.spread } : spreads, aside: { ...aside, [u.id]: had } };
+};
+
+/** What an increase still waits for, or what FINISH takes for it, in words: `Pick a Feat first`, `+1 MIGHT, +1 WITS`. */
+export const increaseWaits = (data: Record<string, unknown> | null | undefined, u: Unlocked, way: IncreaseWay | null, other: PickAsked | null, spreads: LevelUpIncreases, picks: LevelUpPick[]): string | null => {
+  if (way === 'instead') return insteadTaken(picks, u) ? null : `Pick a ${other?.list.one ?? 'pick'} first`;
+  if (pointsLeft(data, u, spreads[u.id]) <= 0) return null;
+  return way === 'points' ? 'Spend the points first' : `Pick points or a ${other?.list.one ?? 'pick'} first`;
+};
+export const increaseTakes = (u: Unlocked, way: IncreaseWay | null, other: PickAsked | null, spreads: LevelUpIncreases, picks: LevelUpPick[]): string => {
+  if (way === 'instead') {
+    const taken = picks.find((p) => p.from === u.id && p.list === u.increase?.instead)?.option;
+    return (other?.options.find((o) => o.option.id === taken)?.option.label ?? '').toUpperCase();
+  }
+  return (u.increase?.stats ?? []).filter((s) => spreads[u.id]?.[s.id]).map((s) => `+${spreads[u.id][s.id]} ${s.label.toUpperCase()}`).join(', ');
+};
 
 /** The window's title: whose, and what it goes to. */
 export const levelUpTitle = (name: string, target: LevelTarget | null): string =>

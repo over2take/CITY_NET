@@ -284,13 +284,28 @@ describe('IMPROVE BY USE\'s boxes (7f3a2)', () => {
 
 describe('a condition\'s TIMES, SET TO and AT MOST (8a5e2)', () => {
   it('read by the server as a formula, said as one, the sample its way', () => {
-    for (const kind of ['times', 'set', 'most'] as const) {
+    for (const kind of ['times', 'set', 'most', 'plus'] as const) {
       expect(serverKind(kind)).toBe('formula');
       expect(wordsOf(kind, '@str / 2', [{ id: 'str', label: 'Strength', value: 14 }])).toBe(wordsOf('formula', '@str / 2', [{ id: 'str', label: 'Strength', value: 14 }]));
       // A lone name unsigned, as a formula says it: never "+ your Strength".
       expect(wordsOf(kind, '@str', [{ id: 'str', label: 'Strength', value: 14 }])).toBe(wordsOf('formula', '@str', [{ id: 'str', label: 'Strength', value: 14 }]));
     }
     const read = { ok: true as const, value: 0.5, reads: [] };
-    expect([sampleLine('times', read), sampleLine('set', { ...read, value: 0 }), sampleLine('most', { ...read, value: 10 }), sampleLine('formula', read)]).toEqual(['×0.5', 'to 0', 'at most 10', '+0.5']);
+    expect([sampleLine('times', read), sampleLine('set', { ...read, value: 0 }), sampleLine('most', { ...read, value: 10 }), sampleLine('formula', read)]).toEqual(['×0.5', 'to 0', 'at most 10', '0.5']);
+  });
+});
+
+describe('a class\'s SAVE DC, and a value without a sign (9d6e2a)', () => {
+  const wits = [{ id: 'wits_mod', label: 'WITS modifier', value: 3 }];
+  it('a DC is said as written with its names, its sample a DC, and read by the server as a formula', () => {
+    expect(serverKind('dc')).toBe('formula');
+    expect(wordsOf('dc', '8 + @wits_mod + 2', wits)).toBe('8 + WITS modifier + 2');
+    expect(sampleLine('dc', { ok: true, value: 13, reads: wits })).toBe('sample WITS modifier 3: DC 13');
+    expect(sampleLine('dc', { ok: true, value: 13, reads: [] })).toBe('DC 13');
+  });
+  it('a plain formula is a total, so no plus; what is added keeps its sign', () => {
+    expect(sampleLine('formula', { ok: true, value: 2, reads: [] })).toBe('2');
+    expect(sampleLine('formula', { ok: true, value: -1, reads: wits })).toBe('sample WITS modifier 3: −1');
+    expect([sampleLine('amount', { ok: true, value: 2, reads: [] }), sampleLine('plus', { ok: true, value: 2, reads: [] })]).toEqual(['+2', '+2']);
   });
 });

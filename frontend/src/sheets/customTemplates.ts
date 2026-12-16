@@ -175,7 +175,9 @@ export const templateFromRender = (render: CustomRender): SheetTemplate => {
     // IMPROVE BY USE (7f3b), for the marks beside its stats.
     ...(render.improve ? { improve: render.improve } : {}),
     ...tiers,
-    ...(npcSheet ? { npcLayout: { ...layoutTemplate(render.id, render.name, npcSheet, derived, rolls), ...tiers } } : {}),
+    // The game's lists and items too (2026-12-15), for the CHOICES and GEAR an NPC layout has.
+    ...(npcSheet ? { npcLayout: { ...layoutTemplate(render.id, render.name, npcSheet, derived, rolls), ...tiers,
+      ...(render.choices?.length ? { choices: render.choices } : {}), ...(render.items ? { items: render.items } : {}) } } : {}),
   };
 };
 

@@ -45,10 +45,15 @@ describe('the server\'s worked-out view', () => {
     expect(w.unmet).toEqual(['mage']);
   });
 
+  it('each stat\'s lasting number, whole numbers and fractions; anything else left out', () => {
+    expect(workedOn({ _worked: { base: { might: 18, wits: 2.5, lore: 'x', luck: null } } }).base).toEqual({ might: 18, wits: 2.5 });
+    expect(workedOn({ _worked: { base: [1] } }).base).toEqual({});
+  });
+
   it('empty when a sheet has none yet, or something else is there', () => {
-    expect(workedOn({})).toEqual({ picks: [], opens: [], levels: {}, from: {}, uses: {}, unmet: [], recovery: null, increasesOpen: [], learns: [], levelLearns: [] });
+    expect(workedOn({})).toEqual({ picks: [], opens: [], levels: {}, from: {}, base: {}, uses: {}, heals: {}, unmet: [], recovery: null, increasesOpen: [], learns: [], levelLearns: [] });
     expect(workedOn(null).picks).toEqual([]);
-    expect(workedOn({ [WORKED_KEY]: { picks: 'soldier', opens: [{ feature: 3 }], uses: [], unmet: [1, 'mage'], increasesOpen: 'asi' } })).toEqual({ picks: [], opens: [], levels: {}, from: {}, uses: {}, unmet: ['mage'], recovery: null, increasesOpen: [], learns: [], levelLearns: [] });
+    expect(workedOn({ [WORKED_KEY]: { picks: 'soldier', opens: [{ feature: 3 }], uses: [], unmet: [1, 'mage'], increasesOpen: 'asi' } })).toEqual({ picks: [], opens: [], levels: {}, from: {}, base: {}, uses: {}, heals: {}, unmet: ['mage'], recovery: null, increasesOpen: [], learns: [], levelLearns: [] });
     expect(workedOn({ [WORKED_KEY]: { increasesOpen: [2, 'asi'] } }).increasesOpen).toEqual(['asi']);
   });
 });

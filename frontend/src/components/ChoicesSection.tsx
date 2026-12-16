@@ -9,6 +9,7 @@ import { pickLabel,
 import { RecoveryDice } from './RecoveryDice';
 import { spreadWords } from '../sheets/levelRecord';
 import { GiftsHeld, GiftsOffered } from './OptionGifts';
+import { FeatureHeal } from './FeatureHeal';
 
 // A character sheet's CHOICES block (7a3b1; approved mockup docs/mockups/builder-choices.html,
 // 2026-10-27): each list the system has, the character's picks in it with their levels (the list's
@@ -39,6 +40,8 @@ interface Props {
   lists: ChoiceListShown[];
   data: Record<string, unknown>;
   readOnly: boolean;
+  /** Read-only, but played (2026-12-15): its features' uses still tick, for an NPC the GM gave a player. */
+  useOnly?: boolean;
   /** Asks the server to pick, set a level or tick a use. Absent: nothing can be changed here. */
   onChoices?: (action: ChoicesAction) => void;
   /** Why the server last said no, to show under the block. */
@@ -82,6 +85,8 @@ interface Ctx {
   lists: ChoiceListShown[];
   worked: Worked;
   can: boolean;
+  /** Uses may be ticked: as `can`, or on an NPC a player was given (2026-12-15). */
+  canUse: boolean;
   gm: boolean;
   ask: (action: ChoicesAction) => void;
   dropping: string | null;
@@ -111,15 +116,16 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
             {Array.from({ length: use.max }, (_, i) => {
               const left = i >= use.spent;
               return (
-                <button key={i} type="button" aria-label={`${f.label} use ${i + 1}`} aria-pressed={!left} disabled={!ctx.can}
+                <button key={i} type="button" aria-label={`${f.label} use ${i + 1}`} aria-pressed={!left} disabled={!ctx.canUse}
                   title={left ? 'Left: click to spend' : 'Spent: click to take back'}
                   onClick={() => ctx.ask({ kind: 'use', feature: f.id, spent: spentAfterClick(i, use.spent) })}
-                  style={{ width: 11, height: 11, padding: 0, border: '1px solid var(--cyan)', background: left ? 'var(--cyan)' : 'none', cursor: ctx.can ? 'pointer' : 'default' }} />
+                  style={{ width: 11, height: 11, padding: 0, border: '1px solid var(--cyan)', background: left ? 'var(--cyan)' : 'none', cursor: ctx.canUse ? 'pointer' : 'default' }} />
               );
             })}
             <span style={small}>{use.max - use.spent} OF {use.max}{f.uses.refill ? ` · ${f.uses.refill.toUpperCase()}` : ''}</span>
           </span>
         )}
+        <FeatureHeal f={f} worked={ctx.worked} can={ctx.canUse} ask={ctx.ask} />
       </div>
       {f.text && <span style={{ ...small, opacity: 0.65 }}>{f.text}</span>}
       {/* LEARNS SPELLS (9d4b1): its picker under it; taken back by the GM, or a player making their character. */}
@@ -280,7 +286,7 @@ function Pick({ list, p, ctx, fixed = false }: { list: ChoiceListShown; p: PickS
   );
 }
 
-export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false, creation = 'off', game, spells = [] }: Props) {
+export function ChoicesSection({ lists, data, readOnly, useOnly = false, onChoices, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false, creation = 'off', game, spells = [] }: Props) {
   const worked = workedOn(data);
   // The pick the GM asked to take away, waiting for YES: "list:option".
   const [dropping, setDropping] = useState<string | null>(null);
@@ -288,9 +294,11 @@ export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm =
   // game (2026-12-09: CLASSES folded reopened when the tab was opened again).
   const { shut: folded, toggle: fold } = useSectionFolds(game ? `${game} · choices` : null);
   const can = !readOnly && !!onChoices;
+  // Uses ticked though nothing is picked or changed: an NPC a player was given (2026-12-15).
+  const canUse = can || (useOnly && !!onChoices);
   // In the builder's previews nothing is published yet: the block says what will be here.
   if (!lists.length) return <div style={small}>A character&apos;s picks from the system&apos;s lists show here: classes, backgrounds, feats.</div>;
-  const ctx: Ctx = { lists, worked, can, gm, ask: (action) => onChoices?.(action), dropping, setDropping, data, takeBack, gifts, levelsFixed, spells };
+  const ctx: Ctx = { lists, worked, can, canUse, gm, ask: (action) => onChoices?.(action), dropping, setDropping, data, takeBack, gifts, levelsFixed, spells };
   const aside = keptAside(lists, worked).filter((a) => !only || a.list.id === only);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>

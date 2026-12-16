@@ -13,6 +13,8 @@ const { checkDefinition } = require_('../systemBuilder/definition');
 const { hitFromOf, ownHitOf, isHit, isSpell } = require_('../systemBuilder/spellHit');
 const { readItemsFile } = require_('../systemBuilder/itemsImport');
 const citysys = require_('../systemBuilder/citysys');
+const { rollGear } = require_('../systemBuilder/gearRolls');
+const { PICKS_KEY, workedOf, itemsRenderedOf } = require_('../systemBuilder/choices');
 
 const SPELLS = { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [
   { id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'save', label: 'SAVE', kind: 'text' },
@@ -147,5 +149,142 @@ describe('the system file', () => {
     const read = citysys.readFile(JSON.stringify({ citysys: 1, manifest: { name: 'Hitfall', origin: 'o' }, definition: def }));
     expect(read.problems).toEqual([]);
     expect(read.file.definition.items).toEqual(def.items);
+  });
+});
+
+describe('rolled with the caster\'s class (9d6e1b2; answers: one class\'s list uses it, both lists the higher, none NO CASTING CLASS)', () => {
+  const pool = (stat) => ({ name: `${stat.toUpperCase()} SLOTS`, shape: 'level', levels: { 1: '2' }, hit: `1d20 + @${stat} + 2`, dc: `8 + @${stat} + 2` });
+  const COLUMNS = [{ id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'classes', label: 'CLASSES', kind: 'classes' },
+    { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'save', label: 'SAVE', kind: 'text' }];
+  const SPELLBOOK = (list) => ({ format: 1, name: 'Classfall',
+    stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'wits', label: 'Wits' }, { id: 'cha', label: 'Charm' }] }],
+    choices: [
+      { id: 'classes', one: 'Class', many: 'Classes', levelled: true, again: true, options: [
+        { id: 'mage', label: 'Mage', features: [{ id: 'arcana', label: 'Arcana', at: 1, pool: pool('wits') }] },
+        { id: 'bard', label: 'Bard', features: [{ id: 'song', label: 'Song', at: 1, pool: pool('cha') }] },
+        { id: 'fighter', label: 'Fighter', features: [] },
+      ] },
+      { id: 'domains', one: 'Domain', many: 'Domains', spell_lists: true, options: [{ id: 'storm', label: 'Storm', features: [] }] },
+    ],
+    items: { types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: COLUMNS }], list } });
+  const DART2 = { id: 'dart', label: 'Frost Dart', type: 'spells', values: { level: 1, classes: ['mage', 'bard'], damage: '2d8' }, spell_hit: { from: 'class', mod: 8 } };
+  const FAN2 = { id: 'fan', label: 'Ember Fan', type: 'spells', values: { level: 1, classes: ['mage'], damage: '3d6', save: 'MIGHT' }, spell_dc: { from: 'class', mod: 1 } };
+  const GALE = { id: 'gale', label: 'Gale', type: 'spells', values: { level: 1, classes: ['storm'], hit: '1d20', damage: '1d6' }, spell_hit: { from: 'class' } };
+  const BOLT = { id: 'bolt', label: 'Arc Bolt', type: 'spells', values: { level: 1, classes: ['mage'], hit: '1d20 + 5', damage: '1d10' } };
+  const DEF = SPELLBOOK([DART2, FAN2, GALE, BOLT]);
+  const line = (name) => ({ name, qty: 1, enc: '', bundled: false, carry: 'stowed', location: '', type: 'spells' });
+  const caster = (...classes) => ({ name: 'Vesna', wits: 3, cha: 5, inventory: JSON.stringify(['Frost Dart', 'Ember Fan', 'Gale', 'Arc Bolt'].map(line)),
+    [PICKS_KEY]: { classes: classes.map((option) => ({ option, level: 1 })) } });
+  // A d20 always 1: what is added shows in the total.
+  const roll = (data, index, column, def = DEF) => rollGear(def, data, index, column, { rng: () => 0, who: 'Vesna' });
+
+  it('a spell on one of the caster\'s lists: that class\'s SPELL HIT, its MODIFIER added, the class named', () => {
+    const r = roll(caster('mage'), 0, 'hit');
+    expect(r).toMatchObject({ ok: true, label: 'HIT (MAGE)', text: '1d20 + @wits + 2 + 8', value: 1 + 3 + 2 + 8, kind: 'dice' });
+    expect(r.history).toMatch(/^Vesna rolled Frost Dart HIT \(MAGE\) 1d20 \+ @wits \+ 2 \+ 8 \[/);
+    // One d20 and what is added: a waiting attack takes it as a to-hit, as a weapon's.
+    expect(r.dice.map((d) => [d.count, d.sides])).toEqual([[1, 20]]);
+  });
+
+  it('on both of a Mage-Bard\'s lists: the higher, the Bard\'s here (Charm 5 over Wits 3)', () => {
+    expect(roll(caster('mage', 'bard'), 0, 'hit')).toMatchObject({ label: 'HIT (BARD)', value: 1 + 5 + 2 + 8 });
+  });
+
+  it('on none of theirs (a domain\'s list): the higher of any they cast with; none at all: 1d20 and the modifier, NO CASTING CLASS', () => {
+    expect(roll(caster('mage'), 2, 'hit')).toMatchObject({ label: 'HIT (MAGE)', value: 1 + 3 + 2 });
+    expect(roll(caster('mage', 'bard'), 2, 'hit')).toMatchObject({ label: 'HIT (BARD)' });
+    expect(roll(caster('fighter'), 0, 'hit')).toMatchObject({ ok: true, label: 'HIT · NO CASTING CLASS', text: '1d20 + 8', value: 9 });
+  });
+
+  it('its own HIT, as before; one that rolls no attack refuses', () => {
+    expect(roll(caster('mage', 'bard'), 3, 'hit')).toMatchObject({ label: 'HIT', text: '1d20 + 5', value: 6 });
+    const none = SPELLBOOK([DART2, FAN2, GALE, { ...BOLT, spell_hit: { from: 'none' } }]);
+    expect(roll(caster('mage'), 3, 'hit', none)).toEqual({ ok: false, error: 'Arc Bolt rolls no attack' });
+    // Its DAMAGE still rolls.
+    expect(roll(caster('mage'), 3, 'damage', none)).toMatchObject({ ok: true, kind: 'damage' });
+  });
+
+  it('a class whose pool has no SPELL HIT gives none: the next that has one', () => {
+    const quiet = SPELLBOOK([DART2]);
+    quiet.choices[0].options[0].features[0].pool = { name: 'WITS SLOTS', shape: 'level', levels: { 1: '2' } };
+    // A Mage-only spell, its Mage saying no SPELL HIT: the Bard's, the one that does.
+    const mageOnly = SPELLBOOK([{ ...DART2, values: { ...DART2.values, classes: ['mage'] } }]);
+    mageOnly.choices[0].options[0].features[0].pool = { name: 'WITS SLOTS', shape: 'level', levels: { 1: '2' } };
+    expect(roll(caster('mage', 'bard'), 0, 'hit', mageOnly)).toMatchObject({ label: 'HIT (BARD)' });
+    expect(roll(caster('mage'), 0, 'hit', quiet)).toMatchObject({ label: 'HIT · NO CASTING CLASS' });
+  });
+
+  it('a negative modifier taken away', () => {
+    const minus = SPELLBOOK([{ ...DART2, spell_hit: { from: 'class', mod: -2 } }]);
+    expect(roll(caster('mage'), 0, 'hit', minus)).toMatchObject({ text: '1d20 + @wits + 2 - 2', value: 1 + 3 + 2 - 2 });
+  });
+
+  it('the SAVE\'s line says its DC: the class\'s and its modifier, a Mage-only spell the Mage\'s though the Bard\'s is higher', () => {
+    expect(roll(caster('mage', 'bard'), 1, 'damage').history).toMatch(/\nSAVE: MIGHT · DC 14$/);
+    const own = SPELLBOOK([DART2, { ...FAN2, spell_dc: { from: 'own', formula: '10 + @wits' } }]);
+    expect(roll(caster('mage'), 1, 'damage', own).history).toMatch(/\nSAVE: MIGHT · DC 13$/);
+    // One that comes to a fraction: the whole number under it.
+    const half = SPELLBOOK([DART2, { ...FAN2, spell_dc: { from: 'own', formula: '10 + @wits / 2' } }]);
+    expect(roll(caster('mage'), 1, 'damage', half).history).toMatch(/\nSAVE: MIGHT · DC 11$/);
+    // Said nothing: its words alone, as before; a class DC with no class to give it, the same.
+    const plain = SPELLBOOK([DART2, { ...FAN2, spell_dc: undefined }]);
+    expect(roll(caster('mage'), 1, 'damage', plain).history).toMatch(/\nSAVE: MIGHT$/);
+    expect(roll(caster('fighter'), 1, 'damage').history).toMatch(/\nSAVE: MIGHT$/);
+    // The waiting hit keeps it, DC and all.
+    expect(roll(caster('mage'), 1, 'damage').save).toBe('MIGHT · DC 14');
+  });
+
+  describe('told to the sheet (9d6e3a)', () => {
+    const said = (data, def = DEF) => Object.fromEntries(workedOf(def, data).items.map((i) => [i.id, { hit: i.hit, dc: i.dc }]));
+
+    it('each carried spell: its class\'s HIT as it will roll, whose, its modifier; its DC; its own, or none, nothing', () => {
+      expect(said(caster('mage'))).toEqual({
+        dart: { hit: { text: '1d20 + @wits + 2 + 8', of: 'MAGE', mod: 8, over: [] }, dc: undefined },
+        fan: { hit: undefined, dc: 14 },
+        gale: { hit: { text: '1d20 + @wits + 2', of: 'MAGE', mod: 0, over: [] }, dc: undefined },
+        bolt: { hit: undefined, dc: undefined },
+      });
+    });
+
+    it('the higher of two, saying whose it was over; a Mage-only spell the Mage\'s; with none, NO CASTING CLASS and no DC', () => {
+      const both = said(caster('mage', 'bard'));
+      expect(both.dart.hit).toEqual({ text: '1d20 + @cha + 2 + 8', of: 'BARD', mod: 8, over: ['MAGE'] });
+      expect(both.fan.dc).toBe(14);
+      const none = said(caster('fighter'));
+      expect(none.dart.hit).toEqual({ text: '1d20 + 8', of: null, mod: 8, over: [] });
+      expect(none.fan).toEqual({ hit: undefined, dc: undefined });
+    });
+
+    it('what it says is what rolls', () => {
+      for (const data of [caster('mage'), caster('mage', 'bard'), caster('fighter')]) {
+        expect(said(data).dart.hit.text).toBe(roll(data, 0, 'hit').text);
+      }
+    });
+
+    it('each pool\'s SPELL HIT worked out for the CASTING band, and its DC (9d6e3b); one with no plain sum, or none, without', () => {
+      const pools = (def = DEF, data = caster('mage', 'bard')) => workedOf(def, data).pools.map((p) => [p.name, p.hit_worked, p.dc]);
+      expect(pools()).toEqual([['WITS SLOTS', { dice: [{ count: 1, sides: 20 }], add: 5 }, 13], ['CHA SLOTS', { dice: [{ count: 1, sides: 20 }], add: 7 }, 15]]);
+      const odd = SPELLBOOK([]);
+      odd.choices[0].options[0].features[0].pool = { ...pool('wits'), hit: '1d20 * 2' };
+      delete odd.choices[0].options[1].features[0].pool.hit;
+      expect(pools(odd).map((p) => p[1])).toEqual([undefined, undefined]);
+    });
+
+    it('a HIT kept while its OWN HIT is off isn\'t told as its value; its own is', () => {
+      const values = (def, id) => itemsRenderedOf(def).list.find((i) => i.id === id).values;
+      expect(values(DEF, 'gale')).not.toHaveProperty('hit');
+      expect(values(DEF, 'gale')).toMatchObject({ damage: '1d6' });
+      expect(values(DEF, 'bolt').hit).toBe('1d20 + 5');
+      expect(values(SPELLBOOK([{ ...BOLT, spell_hit: { from: 'none' } }]), 'bolt')).not.toHaveProperty('hit');
+    });
+
+    it('a HIT typed on the line itself is the line\'s, over the class\'s and over none', () => {
+      const typed = { ...caster('mage'), inventory: JSON.stringify([{ ...line('Frost Dart'), values: { hit: '1d20 + 1' } }]) };
+      expect(roll(typed, 0, 'hit')).toMatchObject({ ok: true, label: 'HIT', text: '1d20 + 1' });
+      expect(roll(typed, 0, 'hit', SPELLBOOK([{ ...DART2, spell_hit: { from: 'none' } }]))).toMatchObject({ ok: true, text: '1d20 + 1' });
+      // Blank, or words that aren't dice, are nothing of its own.
+      const blank = { ...typed, inventory: JSON.stringify([{ ...line('Frost Dart'), values: { hit: ' ' } }]) };
+      expect(roll(blank, 0, 'hit')).toMatchObject({ label: 'HIT (MAGE)' });
+    });
   });
 });

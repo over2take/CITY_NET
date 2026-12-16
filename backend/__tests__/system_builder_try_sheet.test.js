@@ -347,7 +347,7 @@ describe('ROLL and the gear\'s dice (8t1b), as the table rolls them', () => {
     });
     expect(done.rolls[0].throw).toBeTruthy();
     expect(done.sheet.inventory).toBe(KES.inventory);
-    expect(trySheet(ROLLER, { sheet: KES, action: { act: 'gear', line: 0, column: 'note' } })).toEqual({ ok: false, error: 'Not a DAMAGE or DICE column' });
+    expect(trySheet(ROLLER, { sheet: KES, action: { act: 'gear', line: 0, column: 'note' } })).toEqual({ ok: false, error: 'Not a DAMAGE, HEALING or DICE column' });
     // Nothing added: no modifier.
     expect(trySheet(ROLLER, { sheet: KES, action: { act: 'gear', line: 1, column: 'damage' } }, { rng: () => 0.5 }).rolls[0]).toMatchObject({ modifiers: [], total: 3 });
   });

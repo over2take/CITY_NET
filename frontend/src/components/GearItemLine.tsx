@@ -4,6 +4,8 @@ import { slotCountAsked } from '../sheets/gearItems';
 import { spentAfterClick, type ChoicesAction } from '../sheets/choicesShown';
 import { levelWord, spellOfItem, NOTHING_PAYS, TOO_HIGH, type CastAction, type PayWay } from '../sheets/casting';
 import type { UseBox } from '../sheets/materials';
+import { FeatureHeal } from './FeatureHeal';
+import type { Worked } from '../sheets/choicesShown';
 
 // A system's item on its gear line, and the slot counters over the gear (7e3b; approved mockup docs/mockups/items.html).
 // Only draws: what each line says and asks is sheets/gearItems.ts gearRow, and the server decides (itemAction).
@@ -17,10 +19,12 @@ const button = (on?: true, hot?: true): React.CSSProperties => ({
 });
 
 /** One item's line under its gear row: the NEEDS tag, WEAR and ATTUNE, what it is doing, and its features' uses; a spell's CAST (9d3c). */
-export function GearItemLine({ item, row, uses, canUse, onItem, onChoices, pay, onCast, use }: {
+export function GearItemLine({ item, row, uses, worked, canUse, onItem, onChoices, pay, onCast, use }: {
   item: ItemShown;
   row: GearRow;
   uses: { feature: ItemShown['features'][number]; max: number; spent: number }[];
+  /** What the last save worked out, for an item's feature that heals (2026-12-15). */
+  worked?: Worked;
   /** Whether the viewer may tick the uses. */
   canUse: boolean;
   onItem?: (action: ItemAction) => void;
@@ -91,6 +95,13 @@ export function GearItemLine({ item, row, uses, canUse, onItem, onChoices, pay, 
             );
           })}
           <span style={small}>{max - spent} OF {max}{f.uses?.refill ? ` · ${f.uses.refill.toUpperCase()}` : ''}</span>
+        </span>
+      ))}
+      {/* An item's feature that heals (2026-12-15), while the item counts. */}
+      {worked && onChoices && item.features.filter((f) => f.healing && worked.heals[f.id]).map((f) => (
+        <span key={`heal-${f.id}`} style={{ display: 'inline-flex', gap: '5px', alignItems: 'center', fontSize: '0.62rem' }}>
+          {!f.uses && <span>{f.label}</span>}
+          <FeatureHeal f={f} worked={worked} can={canUse} ask={onChoices} />
         </span>
       ))}
     </div>

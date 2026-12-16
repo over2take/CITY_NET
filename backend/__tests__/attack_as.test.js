@@ -396,7 +396,7 @@ describe('the to-hit from the sheet', () => {
     // No attack waiting: rolled, nothing settled.
     expect(await ask({ line: 0, column: 'hit' }, t.goblin)).toEqual({ ok: true, hit: null });
     expect(await ask({ line: 0, column: 'damage' }, t.ogre)).toEqual({ ok: true, hit: null });
-    expect(await ask({ line: 0, column: 'nope' }, t.ogre)).toEqual({ ok: false, error: 'Not a DAMAGE or DICE column' });
+    expect(await ask({ line: 0, column: 'nope' }, t.ogre)).toEqual({ ok: false, error: 'Not a DAMAGE, HEALING or DICE column' });
   });
 
   it('a player\'s own attack on an NPC answered the same: their own HIT settles it, MISS false', async () => {

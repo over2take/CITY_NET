@@ -47,9 +47,8 @@ test('an improvement asked for at each of its levels, each its own line; one for
   // Level 2: the first time, SOLDIER 2 · 1 OF 2, its points spent.
   await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { _xp: 100 } });
   await mine.getByRole('button', { name: 'LEVEL UP READY' }).click();
-  await mine.getByRole('button', { name: 'NEXT', exact: true }).click();
   let spend = mine.getByRole('group', { name: 'Spend Ability Score Improvement' });
-  await expect(spend.getByText('· Soldier 2 · 1 OF 2')).toBeVisible();
+  await expect(mine.getByText('· Soldier 2 · 1 OF 2')).toBeVisible();
   await spend.getByRole('button', { name: 'More Might' }).click();
   await spend.getByRole('button', { name: 'More Might' }).click();
   await mine.getByRole('button', { name: 'FINISH', exact: true }).click();
@@ -59,9 +58,8 @@ test('an improvement asked for at each of its levels, each its own line; one for
   // Level 3: the second time, 2 OF 2, spent on its own.
   await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { _xp: 300 } });
   await mine.getByRole('button', { name: 'LEVEL UP READY' }).click();
-  await mine.getByRole('button', { name: 'NEXT', exact: true }).click();
   spend = mine.getByRole('group', { name: 'Spend Ability Score Improvement' });
-  await expect(spend.getByText('· Soldier 3 · 2 OF 2')).toBeVisible();
+  await expect(mine.getByText('· Soldier 3 · 2 OF 2')).toBeVisible();
   await spend.getByRole('button', { name: 'More Wits' }).click();
   await spend.getByRole('button', { name: 'More Might' }).click();
   await mine.getByRole('button', { name: 'FINISH', exact: true }).click();

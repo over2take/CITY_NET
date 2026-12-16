@@ -57,6 +57,8 @@ export type OptionPatch = Partial<Pick<ChoiceOption, 'label' | 'description' | '
 export interface Modifier { target: string; amount: string; how?: 'least'; cap?: number }
 export interface Uses { count: string; refill?: string }
 export interface RollChange { roll: string; change: string }
+/** What a feature heals with (2026-12-15; backend featureHealing.js): dice, or its uses one for one; and who. */
+export interface Healing { dice?: string; points?: true; how?: 'each' | 'split' }
 /**
  * An INCREASE (7d6a; backend choices.js): points the player spreads on stats, at most `most` on one
  * (all the points when absent), from one group of stats (all when absent), none past `cap` (no cap).
@@ -64,9 +66,10 @@ export interface RollChange { roll: string; change: string }
 export interface Increase { points: number; most?: number; stats?: string; cap?: number; /** OR A FEAT INSTEAD (7d6c): a list picked through features. */ instead?: string }
 export interface Feature { id: string; label: string; text?: string; at?: number; modifiers?: Modifier[]; uses?: Uses; rolls?: string[]; changes?: RollChange[]; choice?: string; choice_count?: number; increase?: Increase; /** 8b3b: RESIST, IMMUNE or VULNERABLE to a type or ALL (sheets/resistances.ts). */ resistances?: Resistance[];
   /** 9d2a: a CASTING POOL, what a class's magic is cast from (sheets/castingPools.ts). */ pool?: CastingPool;
-  /** 9d4c: LEARNS SPELLS, how it teaches spells (sheets/learnsSpells.ts). */ learns?: LearnsSpells }
+  /** 9d4c: LEARNS SPELLS, how it teaches spells (sheets/learnsSpells.ts). */ learns?: LearnsSpells;
+  /** HEALS (2026-12-15). */ healing?: Healing }
 /** A change to a feature: `uses: null`, `choice: null`, `increase: null`, `pool: null` and `learns: null` take them away. */
-export type FeaturePatch = Partial<Omit<Feature, 'id' | 'uses' | 'choice' | 'increase' | 'pool' | 'learns'>> & { uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null };
+export type FeaturePatch = Partial<Omit<Feature, 'id' | 'uses' | 'choice' | 'increase' | 'pool' | 'learns' | 'healing'>> & { healing?: Healing | null; uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null };
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -304,13 +307,14 @@ export const featureList = (o: ChoiceOption): Feature[] => (Array.isArray(o.feat
 export const levelOf = (f: Feature): number => (Number.isInteger(f.at) && (f.at as number) >= 1 ? f.at as number : 1);
 
 /** What a feature does, in the order the page lists them; none is words only. */
-export type FeatureKind = 'modifier' | 'resistance' | 'increase' | 'uses' | 'pool' | 'learns' | 'roll' | 'change' | 'choice' | 'text';
+export type FeatureKind = 'modifier' | 'resistance' | 'increase' | 'uses' | 'healing' | 'pool' | 'learns' | 'roll' | 'change' | 'choice' | 'text';
 export const kindsOf = (f: Feature): FeatureKind[] => {
   const kinds: FeatureKind[] = [];
   if (f.modifiers?.length) kinds.push('modifier');
   if (f.resistances?.length) kinds.push('resistance');
   if (f.increase) kinds.push('increase');
   if (f.uses) kinds.push('uses');
+  if (f.healing) kinds.push('healing');
   if (f.pool) kinds.push('pool');
   if (f.learns) kinds.push('learns');
   if (f.rolls?.length) kinds.push('roll');
@@ -354,13 +358,16 @@ export const withFeature = (def: Definition, listId: string, optionId: string, f
 
 /** A feature with a change, kept as withFeature says; `levelled` where it unlocks by level. An item's (7e2b) never does. */
 export const keptFeature = (f: Feature, patch: FeaturePatch, levelled: boolean): Feature => {
-    const next = { ...f, ...patch } as Feature & { uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null };
+    const next = { ...f, ...patch } as Feature & { uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null; healing?: Healing | null };
     if (typeof next.text === 'string' && !next.text.trim()) delete next.text;
     if (!levelled || !(Number.isInteger(next.at) && (next.at as number) > 1)) delete next.at;
     else next.at = Math.min(next.at as number, LIMITS.level);
     for (const k of ['modifiers', 'rolls', 'changes', 'resistances'] as const) if (!next[k]?.length) delete next[k];
     if (!next.pool) delete next.pool;
     if (!next.learns) delete next.learns;
+    if (!next.healing) delete next.healing;
+    // Its uses were the healing, and it has none now: dice again, to write.
+    else if (next.healing.points && !next.uses) next.healing = { dice: '', ...(next.healing.how ? { how: next.healing.how } : {}) };
     if (!next.uses) delete next.uses;
     else if (!next.uses.refill) next.uses = { count: next.uses.count };
     if (!next.choice) delete next.choice;
