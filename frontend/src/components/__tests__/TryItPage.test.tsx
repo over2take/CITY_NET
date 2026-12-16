@@ -903,12 +903,12 @@ describe('the "?"', () => {
     expect(keys).toHaveLength(count);
     for (const k of keys) expect(screen.getByRole('note', { name: HINTS[k] }), k).toBeTruthy();
   };
-    open({ ...WITH_TIERS, house_rules: [{ id: 'magic', name: 'MAGIC' }], conditions: { weak: { name: 'Weak', applied: true, modifiers: [{ target: 'str', amount: -1 }] } } } as Definition);
+    open({ ...WITH_TIERS, items: { types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', columns: [{ id: 'healing', label: 'HEALING', kind: 'heal' }] }], list: [] }, house_rules: [{ id: 'magic', name: 'MAGIC' }], conditions: { weak: { name: 'Weak', applied: true, modifiers: [{ target: 'str', amount: -1 }] } } } as Definition);
     await screen.findByText('WHAT OTHERS SEE');
     await screen.findByRole('group', { name: 'The table' });
     fireEvent.click(screen.getByRole('button', { name: 'MAKE AN NPC' }));
     await screen.findByRole('group', { name: 'As a target' });
-    allShown('try', 7);
+    allShown('try', 8);
     expect(screen.getByRole('spinbutton', { name: 'NPC level' })).toBeTruthy();
   });
 });

@@ -11,20 +11,14 @@
 const { targetOf, takeOff } = require('./hitOnTarget');
 const { stateOf } = require('../systemBuilder/dying');
 const { HIT_TOTALS_SETTING } = require('../systemBuilder/damageTypes');
+const { healsByAmount, healableGear } = require('../systemBuilder/featureHealing');
 
 /** The most people one send heals. */
 const MOST_HEALED = 30;
-/** The health models an amount heals; under harm levels one harm is healed at a time, by hand. */
-const BY_AMOUNT = new Set(['pool', 'tracks', 'typed', 'wounds', 'locations']);
-const healsByAmount = (health) => BY_AMOUNT.has(health && health.model ? health.model : 'pool');
 
 const all = (db, sql, args = []) => new Promise((ok, no) => db.all(sql, args, (e, rows) => (e ? no(e) : ok(rows || []))));
 const get = (db, sql, args = []) => new Promise((ok, no) => db.get(sql, args, (e, row) => (e ? no(e) : ok(row))));
 const run = (db, sql, args = []) => new Promise((ok, no) => db.run(sql, args, (e) => (e ? no(e) : ok())));
-
-/** A roll as it is kept to heal with, or null: only a HEALING that came to something, in a game whose health an amount heals. */
-const healableGear = (made, health) => (made && made.ok && made.kind === 'heal' && made.value > 0 && healsByAmount(health)
-  ? { what: String(made.line || 'HEALING'), total: made.value, how: made.heals || 'one' } : null);
 
 /** Keeps one: { roll_id, system, what, from_name, by_user, total, how }. */
 const keepHealing = (db, r) => run(db, 'INSERT INTO healing_rolls (roll_id, system, what, from_name, by_user, total, how) VALUES (?, ?, ?, ?, ?, ?, ?)',

@@ -16,6 +16,8 @@ import {
   type Logged, type TryCondition,
 } from '../sheets/trySheet';
 import { pretendTraySocket, rollFor, type PretendTraySocket } from '../sheets/tryTray';
+import { ALLIES, MOST_HEALTH, FIRST_NPC, withAlly, draftHeals, healPeople, peopleAsked, checkHeal, withHealed, healedLine, type Ally } from '../sheets/tryHeal';
+import type { HealPerson } from '../sheets/healTo';
 import { DiceTrayWindow } from './DiceTray';
 import { useTrySheet } from '../hooks/useTrySheet';
 import { LevelUpFlow } from './LevelUpWindow';
@@ -43,6 +45,8 @@ import { ToggleSwitch } from './ToggleSwitch';
 // render copy as SHEET.EXE draws a published system's, and every one of its buttons works: each asked of the server's try
 // route (hooks/useTrySheet.ts), LEVEL UP in LEVEL_UP.EXE's own flow. Its rolls (8t2b) go to the players' own DICE_TRAY.EXE on a
 // pretend socket (sheets/tryTray.ts), everything else to the TRY IT LOG; AS THE PLAYER or AS THE GM says whose eyes and hands.
+// Its spells (approved mockup docs/mockups/try-it-magic.html, 2026-12-16, all A) are CAST as at the table, and a HEALING is sent from
+// the tray to the character, ALLIES TO HEAL or, AS THE GM, the NPC to fight (sheets/tryHeal.ts).
 
 interface Props {
   definition: Definition;
@@ -167,6 +171,9 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const [backDamage, setBackDamage] = useState('1d6');
   const [backType, setBackType] = useState('');
   const [backError, setBackError] = useState<string | null>(null);
+  // ALLIES TO HEAL (2026-12-16), made up, and which NPC made this is, each a new one to heal.
+  const [allies, setAllies] = useState<Ally[]>(ALLIES);
+  const [npcAt, setNpcAt] = useState(FIRST_NPC);
   const [backWaiting, setBackWaiting] = useState<WaitingHit[]>([]);
   // The NPC to fight as a target, and where ATTACK IT stands (8t5a); read by a roll's answer at once, before React draws them.
   const [target, setTargetShown] = useState<TryTarget | null>(null);
@@ -179,7 +186,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     gm: asGm,
     conditions,
     conditionModifiers: table.modifiers,
-    onMade: (made) => { void attackTook(made); },
+    onMade: (made) => attackTook(made),
     // Heard by the tray and thrown, in the words the one trying it would be sent.
     onRolled: (rolled) => { for (const r of rolled) traySocket.hear(rollFor(r, asGm)); },
   });
@@ -229,8 +236,10 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     return () => { live = false; };
   }, [api, definition]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const send: SendHealth = async (action, extra = {}) => {
-    const refuse = (error: string) => { setHealthError(error); return { ok: false, body: { error } }; };
+  const send: SendHealth = (action, extra) => change(action, extra);
+  /** Its health changed, as `send`, with the token after; `said` by the one asking where it has a line of its own (HEAL ▾). */
+  const change = async (action: string, extra: Record<string, unknown> = {}, said = false) => {
+    const refuse = (error: string) => { setHealthError(error); return { ok: false, body: { error }, token }; };
     if (!api) return refuse('No server to try it on');
     // The token's own maximum is set outside the model's rules, as the health route sets it for
     // every system; only a second track's maximum goes through them.
@@ -248,11 +257,11 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     setHealthSheet(tried.sheet);
     setHealth(tried);
     const amount = typeof extra.amount === 'number' ? ` ${extra.amount}` : '';
-    logged('HEALTH', ownMax ? `MAX → ${tried.token.max}` : ownTemp ? `TEMP → ${tried.token.temp}`
+    if (!said) logged('HEALTH', ownMax ? `MAX → ${tried.token.max}` : ownTemp ? `TEMP → ${tried.token.temp}`
       : `${action.toUpperCase()}${amount} → ${tried.token.current}/${tried.token.max}${tried.token.current <= 0 ? ' — DOWN' : ''}`);
     // Down, hurt while down or back up (8t4b), as the health route notices it: hurt by a DAMAGE of something.
     await noticeHealth(tried.token, tried.sheet, action === 'damage' && !(typeof extra.amount === 'number' && extra.amount <= 0));
-    return { ok: true, body: tried.result ?? {} };
+    return { ok: true, body: tried.result ?? {}, token: tried.token };
   };
 
   /** A change to the character's health seen by the draft's dying rule (8t4b): its state kept, its words in the log. */
@@ -290,6 +299,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     setAttack(null);
     setBackWaiting([]);
     setBackError(null);
+    setAllies(ALLIES);
     traySocket.clear();
     setHealthError(null);
     if (api) api.tryHealth(definition, { token: fresh, sheet: {} }).then((r) => { if (r.ok) setHealth(r.value); });
@@ -352,6 +362,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
       setNpc(r.value);
       setNpcError(null);
       // A new one to fight (8t5a): full HP, the resistances given the last kept; nothing waiting on the old.
+      setNpcAt((n) => n + 1);
       setTarget({ ...targetOf(tiers.find((t) => t.id === pickedTier)?.label ?? pickedTier, r.value), hand: targetNow.current?.hand ?? [] });
       // Its TO HIT from a value it calls Attack (8t5c), as the mockup says, until typed.
       setBackToHit(null);
@@ -388,25 +399,61 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
 
   /**
    * A roll made on the sheet, taken by ATTACK IT where it waits (8t5a): the to-hit said HIT or MISS in the log; a HIT's DAMAGE worked
-   * out through the NPC's resistances on the server, said, and taken off its HP (APPLY DAMAGE's AUTO).
+   * out through the NPC's resistances on the server, said, and taken off its HP (APPLY DAMAGE's AUTO). Answers whether a to-hit hit, so
+   * a spell's that missed stops there (2026-12-16).
    */
   const attackTook = async (made: TriedMade) => {
     const aimed = targetNow.current;
     // Nothing waiting, nothing taken (attackAfter).
-    if (!aimed) return;
+    if (!aimed) return undefined;
+    const aiming = attackNow.current === 'aim';
     const out = attackAfter(attackNow.current, made, aimed, String(played.sheet.name ?? '').trim() || 'SAMPLE');
     setAttack(out.stage);
     if (out.line) logged('ATTACK', out.line);
-    if (!out.strike) return;
+    if (!out.strike) return aiming ? { hit: out.stage === 'hit' } : undefined;
     const { struck, error } = await played.strike({ name: aimed.name, hand: aimed.hand }, out.strike, applyDamage ?? undefined);
-    if (!struck) { logged('ATTACK', `NOT TAKEN: ${error}`); return; }
+    if (!struck) { logged('ATTACK', `NOT TAKEN: ${error}`); return undefined; }
     logged('ATTACK', struck.words);
     // As APPLY DAMAGE says (8t5b): taken off, kept waiting for APPLY or DISMISS, or only said.
     const now = targetNow.current;
     if (now) setTarget(afterStrike(now, struck, { who: String(played.sheet.name ?? '').trim() || 'SAMPLE', what: out.what ?? 'DAMAGE' }));
+    return undefined;
   };
   const npcNumbers = settableFields(definition, sheet).filter((f) => f.type === 'number' && npc?.values[f.id]);
   const backToHit = backToHitTyped ?? (npc ? String(attackBonusOf(npc, settableFields(definition, sheet))) : '0');
+
+  // HEAL ▾ in the tray (2026-12-16): who may be healed, and a send, checked as the table checks it, then each one's health.
+  const people = healPeople({ name: String(played.sheet.name ?? '').trim() || 'SAMPLE', token, down, allies, npc: target ? { id: npcAt, target } : null }, asGm);
+  /** One of them healed: their health after, or null where it couldn't be. */
+  const healOne = async (person: HealPerson, amount: number): Promise<{ current: number; max: number } | null> => {
+    const after = { current: Math.min(person.max, person.current + amount), max: person.max };
+    if (allies.some((a) => a.id === person.locationId)) { setAllies((l) => withAlly(l, person.locationId, after)); return after; }
+    const aimed = targetNow.current;
+    if (person.locationId === npcAt && aimed) { setTarget({ ...aimed, current: after.current }); return after; }
+    const r = await change('heal', { amount }, true);
+    return r.ok ? { current: r.token.current, max: r.token.max } : null;
+  };
+  const healAsked = async ({ rollId, targets }: { rollId: unknown; targets: unknown }) => {
+    const heal = traySocket.healing(rollId);
+    const checked = checkHeal(heal, targets, people, asGm);
+    if ('error' in checked || !heal) return { ok: false, error: 'error' in checked ? checked.error : '' };
+    const went: typeof checked.picks = [];
+    for (const pick of checked.picks) {
+      const after = await healOne(pick.person, pick.amount);
+      if (after) { went.push(pick); logged('HEAL', healedLine(heal, pick.person, after)); }
+    }
+    if (!went.length) return { ok: false, error: 'Nobody could be healed' };
+    traySocket.healed(withHealed(heal, went));
+    return { ok: true, healed: went.map((w) => w.person.name) };
+  };
+  // Answered with the page as it is now.
+  useEffect(() => {
+    traySocket.answers('healPreview', ({ rollId, ids }: { rollId: unknown; ids: unknown }) => {
+      const heal = traySocket.healing(rollId);
+      return heal ? { ok: true, targets: peopleAsked(heal, people, ids) } : { ok: false };
+    });
+    traySocket.answers('healRoll', healAsked);
+  });
 
   const givable = givableItems(definition);
   const [giveId, setGiveId] = useState('');
@@ -425,6 +472,10 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   };
   const giveLevel = async () => {
     if (await played.gmDoes({ act: 'level', kind: 'give' })) logged('THE GM', 'GAVE A LEVEL');
+  };
+
+  const refillPools = async () => {
+    if (await played.gmDoes({ act: 'refill' })) logged('THE GM', 'REFILLED THE CASTING POOLS');
   };
 
   // PUT ON a condition at a number, − and + on it, TAKE OFF: each said in the log.
@@ -593,7 +644,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
           <p style={{ ...why, margin: 0, fontSize: 11 }}>Type to try it: formulas from STATS &amp; RULES work themselves out a moment later, by the game&apos;s own engine. Every button on the sheet works as at the table, and nothing is saved.</p>
           {/* Under the sheet (the user, 2026-12-02), as wide as the table's tray window: its floor keeps one shape, so wider is taller. */}
           <div data-testid="try-tray-dock" style={{ width: '100%', maxWidth: TRAY_WIDTH, alignSelf: 'center' }}>
-            <DiceTrayWindow docked socketRef={trayRef} pos={NOWHERE} setPos={ignore} onClose={ignore} />
+            <DiceTrayWindow docked socketRef={trayRef} pos={NOWHERE} setPos={ignore} onClose={ignore} gm={asGm}
+              healTargets={people.map((p) => ({ id: p.locationId, name: p.name, inFight: false }))} />
           </div>
           {levelUpAt && template && (
             <LevelUpFlow sheet={{ data: played.sheet }} template={template} refused={played.refused} name={String(played.sheet.name ?? '')}
@@ -706,6 +758,12 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
             {(
               <ResistPicker name="Resistances" label="RESISTANCE" definition={definition} rows={hand} disabled={!api} onChange={(rows, words) => { void setHand(rows, words); }} />
             )}
+            {template?.casting && (
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <button type="button" className="utility-btn" style={btn} disabled={!api} onClick={() => { void refillPools(); }}>REFILL POOLS</button>
+                <span style={{ ...why, fontSize: 11 }}>Every slot and point back, as on the GAME tab.</span>
+              </div>
+            )}
             {givable.length === 0 ? <p style={{ ...why, margin: 0 }}>No items yet: make some in ITEMS.</p> : (
               <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                 <span style={small}>GIVE AN ITEM</span>
@@ -798,6 +856,26 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
               </>
             )}
           </section>
+
+          {draftHeals(definition, model) && (
+            <section aria-label="Allies to heal" style={box}>
+              <FieldName hint={HINTS['try.allies']} style={small}>ALLIES TO HEAL</FieldName>
+              {allies.map((a) => (
+                <div key={a.id} role="group" aria-label={a.name} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto 44px', gap: 8, alignItems: 'center', fontSize: 12 }}>
+                  <span>{a.name}</span>
+                  <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                    <input type="number" className="in-place-number" aria-label={`${a.name} health`} min={0} max={a.max} value={a.current} style={{ ...input, width: 56 }}
+                      onChange={(e) => setAllies((l) => withAlly(l, a.id, { current: Number(e.target.value) }))} />
+                    /
+                    <input type="number" className="in-place-number" aria-label={`${a.name} most health`} min={1} max={MOST_HEALTH} value={a.max} style={{ ...input, width: 56 }}
+                      onChange={(e) => setAllies((l) => withAlly(l, a.id, { max: Number(e.target.value) }))} />
+                  </span>
+                  <span style={{ ...small, opacity: 1, color: a.current > 0 ? 'var(--green)' : 'var(--danger)' }}>{a.current > 0 ? 'UP' : 'DOWN'}</span>
+                </div>
+              ))}
+              <p style={{ ...why, margin: 0, fontSize: 11 }}>Made up, for HEAL in the dice tray. Type their health; at 0 they are down.</p>
+            </section>
+          )}
 
           {/* At the bottom of the column (the user, 2026-12-02): it grows as things happen, and nothing above it moves while used. */}
           <section aria-label="TRY IT log" style={box}>

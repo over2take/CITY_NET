@@ -156,6 +156,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Try your game's magic before publishing it.** Spells can be CAST on TRY IT, paid from the draft's own slots or points, with their HIT, DAMAGE and HEALING rolled as at the table. With ATTACK IT on, the NPC takes the spell, and a HIT that misses stops there.
+  - **Healing has someone to go to:** two made-up allies, one hurt and one down, whose health you can type. HEAL in the dice tray sends a healing spell, potion or feature to one, to each, or split between them, as at the table. AS THE GM, the NPC can be healed too.
+  - **REFILL POOLS** in THE GM'S HAND gives every slot and point back, so you can keep casting without a rest.
 - **Shared spell slots for multiclass casters.** A Mage/Priest used to have two separate sets of slots, each as small as a low-level caster's. With SHARED SPELL SLOTS on, a new card in the RULE LIBRARY, their casting levels add up and they draw on one set, as in D&D. It is off in every game until the GM switches it on.
   - **The table** on the card says how many slots each casting level has. It starts as a full caster's, and every number can be changed, as can its name and the rests that refill it.
   - **How much a class counts** is set on its CASTING POOL: ALL ITS LEVELS, HALF, HALF ROUNDED UP, A THIRD, or NOT SHARED. The HALF CASTER preset counts half. Pools of points like MANA can share too: their points add up.
