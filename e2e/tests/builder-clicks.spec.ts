@@ -357,7 +357,10 @@ test('every control in the builder takes a click, on every page', async ({ page 
       // LUCK on, ONLY THESE ROLLS, so its parts are there (8c5b).
       await page.getByRole('switch', { name: 'Luck', exact: true }).click();
       await page.getByRole('group', { name: 'Luck is on' }).getByRole('button', { name: 'ONLY THESE ROLLS' }).click();
-      await expect(page.getByRole('group', { name: 'Refilled by' })).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Refilled by', exact: true })).toBeVisible();
+      // SHARED SPELL SLOTS on, its table there (2026-12-16); CHOICES, visited before it, has no SHARES, shared-slots.spec.ts does.
+      await page.getByRole('switch', { name: 'Shared spell slots' }).click();
+      await expect(page.getByRole('table', { name: 'Shared slots by casting level' })).toBeVisible();
     }
     if (p === 'PARTS') {
       // SHOPS opened, with a shop of the game's own made, so BUYS and its row (name, BUYS, ON, DELETE) are there (8a7b3b).

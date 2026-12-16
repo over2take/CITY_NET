@@ -62,6 +62,7 @@ const { checkConditions } = require('./conditions');
 const { checkDamage } = require('./damageTypes');
 const { checkDying } = require('./dying');
 const { checkLuck } = require('./luck');
+const { checkSharedSlots } = require('./sharedSlots');
 const { checkResistances } = require('./resistances');
 const { checkRests, restIdsOf } = require('./rests');
 const { checkHouseRules } = require('./houseRules');
@@ -90,7 +91,7 @@ const LIMITS = {
   word: 40,
 };
 
-const SECTIONS = new Set(['improve', 'spend', 'ranks', 'levels', 'format', 'name', 'description', 'author', 'license', 'words', 'parts', 'buildings', 'currencies', 'bank', 'stats', 'samples', 'lookups', 'derived', 'sheet', 'npc', 'core', 'conditions', 'damage', 'dying', 'luck', 'rests', 'house_rules', 'graph', 'rolls', 'symbols', 'dice', 'target_seen', 'choices', 'items', 'resting', 'creation']);
+const SECTIONS = new Set(['shared_slots', 'improve', 'spend', 'ranks', 'levels', 'format', 'name', 'description', 'author', 'license', 'words', 'parts', 'buildings', 'currencies', 'bank', 'stats', 'samples', 'lookups', 'derived', 'sheet', 'npc', 'core', 'conditions', 'damage', 'dying', 'luck', 'rests', 'house_rules', 'graph', 'rolls', 'symbols', 'dice', 'target_seen', 'choices', 'items', 'resting', 'creation']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
@@ -218,6 +219,7 @@ const checkDefinition = (definition) => {
   checkDamage(definition.damage, problems);
   checkDying(definition, problems);
   checkLuck(definition, problems);
+  checkSharedSlots(definition, problems);
   checkRests(definition, problems);
   checkHouseRules(definition, problems);
   checkGraph(definition, problems);

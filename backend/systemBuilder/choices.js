@@ -120,6 +120,7 @@ const { tablesOf, lookupIn } = require('./derived');
 const { statIdsOf } = require('./stats');
 const { LEAST, STOP_LIMIT, applyBonuses, stopOf } = require('./bonuses');
 const { POOLS_KEY, SHAPES, checkPool, poolWorked } = require('./castingPools');
+const { sharedRuleOf, joinPools } = require('./sharedSlots');
 const { restIdsOf } = require('./rests');
 const { healthLayout } = require('./core');
 const { partOn } = require('./parts');
@@ -1106,16 +1107,27 @@ const healingFeaturesOf = (definition, data) => [...unlockedOf(picksOf(definitio
 
 /**
  * Each unlocked feature's, and each working item's, casting pool (9d1a, castingPools.js): its slots or points worked out on
- * the character, what is spent, and its refill. A feature without one gives none.
+ * the character, what is spent, and its refill. A feature without one gives none. Where the game's casters share slots, those that do
+ * come as one (sharedSlots.js).
  */
 const poolsOf = (definition, data) => {
   const stored = isPlainObject(data) ? data[POOLS_KEY] : undefined;
-  return [...unlockedOf(picksOf(definition, data)), ...workingFeatures(definition, data)]
-    .filter(({ feature }) => isPlainObject(feature.pool) && SHAPES.includes(feature.pool.shape) && typeof feature.pool.name === 'string' && feature.pool.name.trim())
-    // Whose it is (9d6e1b2): the class (an option of a list) that gave it, so a spell rolls with its own class's SPELL HIT;
-    // an item's has none.
-    .map(({ feature, option }) => ({ ...poolWorked(feature, stored, (text) => valueOn(definition, data, text)),
-      ...(option ? { class: option.id, class_name: typeof option.label === 'string' && option.label.trim() ? option.label.trim() : option.id } : {}) }));
+  const picks = picksOf(definition, data);
+  const has = ({ feature }) => isPlainObject(feature.pool) && SHAPES.includes(feature.pool.shape) && typeof feature.pool.name === 'string' && feature.pool.name.trim();
+  // Whose it is (9d6e1b2): the class (an option of a list) that gave it, so a spell rolls with its own class's SPELL HIT;
+  // an item's has none.
+  const worked = ({ feature, option }) => ({ ...poolWorked(feature, stored, (text) => valueOn(definition, data, text)),
+    ...(option ? { class: option.id, class_name: typeof option.label === 'string' && option.label.trim() ? option.label.trim() : option.id } : {}) });
+  // A subclass's pool is its class's: the pick whose feature opened it, up to one picked on its own.
+  const rootOf = (p) => { let at = p; for (let n = 0; at && at.from && n < LIMITS.lists; n += 1) { const { from } = at; at = picks.find((q) => list(q.option.features).some((f) => f && f.id === from)); } return at; };
+  return joinPools(sharedRuleOf(definition), [
+    ...picks.flatMap((p) => unlockedOf([p]).filter(has).map((u) => {
+      const root = rootOf(p);
+      const own = !!root && root.level !== null && root.level !== undefined;
+      return { pool: worked(u), root: own ? root.option.id : null, level: own ? root.level : null, shares: u.feature.pool.shares };
+    })),
+    ...workingFeatures(definition, data).filter(has).map((w) => ({ pool: worked(w), root: null, level: null })),
+  ], stored);
 };
 
 /** The kits going ONLY IF (7c4b), whose requirement is the sheet's to work out as an option's is. */

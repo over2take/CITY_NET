@@ -154,7 +154,7 @@ describe('nothing changed goes unsaid (2026-12-15)', () => {
   const CHANGED = {
     name: 'Hearth II', description: 'x', author: 'x', license: 'x', words: { gm: { singular: 'K' } }, parts: { vehicles: { on: false } }, buildings: { x: 1 }, currencies: [{ id: 'gold', name: 'Gold' }],
     bank: { x: 1 }, stats: [{ ...V2.stats[0], note: 'x' }], lookups: { x: 1 }, derived: V2.derived.slice(0, 1), sheet: { ...V2.sheet, tabs: ['MAIN', 'MORE'] }, npc: { x: 1 }, core: { advancement: ['levels'] },
-    conditions: {}, damage: { x: 1 }, dying: { x: 1 }, luck: { x: 1 }, rests: { x: 1 }, house_rules: [{ id: 'gritty', name: 'Gritty' }], rolls: [1], symbols: [1], dice: [1], target_seen: 'x', choices: [1],
+    conditions: {}, damage: { x: 1 }, dying: { x: 1 }, luck: { x: 1 }, shared_slots: { name: 'WEAVE' }, rests: { x: 1 }, house_rules: [{ id: 'gritty', name: 'Gritty' }], rolls: [1], symbols: [1], dice: [1], target_seen: 'x', choices: [1],
     items: { slots: [{ id: 'attuned' }] }, resting: { finish: 'sheet' }, creation: { on: true }, levels: { top: 5 }, spend: { x: 1 }, improve: { x: 1 }, ranks: [{ id: 'skill', list: [] }],
   };
   // The file's own, the GM's sample numbers, and where the graph view's boxes sit: nobody at the table sees them.

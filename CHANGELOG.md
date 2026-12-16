@@ -156,6 +156,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Shared spell slots for multiclass casters.** A Mage/Priest used to have two separate sets of slots, each as small as a low-level caster's. With SHARED SPELL SLOTS on, a new card in the RULE LIBRARY, their casting levels add up and they draw on one set, as in D&D. It is off in every game until the GM switches it on.
+  - **The table** on the card says how many slots each casting level has. It starts as a full caster's, and every number can be changed, as can its name and the rests that refill it.
+  - **How much a class counts** is set on its CASTING POOL: ALL ITS LEVELS, HALF, HALF ROUNDED UP, A THIRD, or NOT SHARED. The HALF CASTER preset counts half. Pools of points like MANA can share too: their points add up.
+  - **What stays the same:** a character with one casting class keeps its own slots, PACT MAGIC stays separate, and each class keeps its own SPELL HIT, SAVE DC and spells. Slots already spent stay spent when someone takes a second casting class.
 - **Shops sell spells to those who can use them.** A spell outside a character's classes stays on the shelf, faint, saying why: PRIEST ONLY. One already in their book says IN YOUR BOOK, as a book keeps one of each. One too high for any slot they have is sold with a warning, NO SLOT THAT HIGH YET. A FOR ME switch leaves only what they can buy. The GM can still give anyone any spell. Give spells a PRICE and their type a shop under SOLD AT to put them on sale.
 - **BUY BACK: whether shops buy something back,** set on an item type and, where one item differs, on the item. Spells start off and everything else on, so only spells change. A spell learned from a class is never bought back. Item files read and write it as a BUY BACK column.
 - **REFILL POOLS on the GAME tab,** beside REFILL LUCK under RESTS: every player's spell slots and points back at once, without a rest. Rests refill them as before.
