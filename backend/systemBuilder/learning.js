@@ -283,4 +283,4 @@ const withSpellsSet = (definition, data, spells, { gm = false } = {}) => {
   return { data: sheet };
 };
 
-module.exports = { LEARNED_KEY, learningsOf, learningsShown, offersOf, knownOf, learnAction, withSpellsSet, withWholeLists, oneOfEachSpell, grantedOf };
+module.exports = { learnedOf, LEARNED_KEY, learningsOf, learningsShown, offersOf, knownOf, learnAction, withSpellsSet, withWholeLists, oneOfEachSpell, grantedOf };

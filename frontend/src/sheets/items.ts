@@ -29,6 +29,8 @@ export interface Item {
   spell_hit?: Record<string, unknown>; spell_dc?: Record<string, unknown>;
   /** Who a HEALING one heals (2026-12-15): each in full, or split between them; unsaid, one. */
   heals?: 'one' | 'each' | 'split';
+  /** Whether shops buy it back (9d3e); unsaid, as its type. */
+  buy_back?: boolean;
 }
 /** An install (7e4): what each costs against, ADDING TO it (`adds`, as when it says nothing) or TAKING FROM it, and its limit, a formula. */
 export interface ItemInstall { id: string; label: string; against: string; way?: 'adds' | 'takes'; limit: string; weighs?: boolean }

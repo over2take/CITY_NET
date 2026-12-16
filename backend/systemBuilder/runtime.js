@@ -43,6 +43,13 @@ const { houseRulesOf, houseRulesOn, withHouseRules, choicesFrom } = require('./h
 const { withImprovements } = require('./improvements');
 const { dyingShown } = require('./dying');
 const { luckShown, luckRuleOf, luckOf } = require('./luck');
+
+/** Whether a feature anywhere in a system, an option's or an item's, gives a casting pool. */
+const hasPools = (definition) => {
+  const some = (v) => (Array.isArray(v) ? v : []).filter((x) => x && typeof x === 'object');
+  const given = (x) => some(x.features).some((f) => f.pool && typeof f.pool === 'object');
+  return some(definition.choices).some((c) => some(c.options).some(given)) || some((definition.items || {}).list).some(given);
+};
 const { damageRulesOf } = require('./damageTypes');
 const templates = require('../sheets/templates');
 const npcTiers = require('../sheets/npcTiers');
@@ -198,6 +205,8 @@ const renderOf = (id, definition, on = new Set()) => ({
   dying: dyingShown(definition),
   // Luck (8c5a), as the sheet's strip offers it; null without the rule.
   luck: luckShown(definition),
+  // Whether any class, feat or item gives a casting pool (9d3e), for the GAME tab's REFILL POOLS.
+  ...(hasPools(definition) ? { casting: true } : {}),
   // Its own rolls (6b2a), only what a sheet needs to offer them: each one's name, the fields with a
   // die button for it, and the changes a player may pick with what they cost. How it rolls stays
   // on the server (tableRolls.js), as its formulas do.

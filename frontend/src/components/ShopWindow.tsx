@@ -33,6 +33,8 @@ import {
 } from '../sheets/inventory';
 import { CWN_WEAPON_ROWS, CWN_VEHICLE_ROWS } from '../sheets/templates/cities_without_number';
 import { usePlayerSheet } from '../hooks/usePlayerSheet';
+import { useShopTrade, tradeKey, type SpellTrade } from '../hooks/useShopTrade';
+import { ToggleSwitch } from './ToggleSwitch';
 import { useWords, asLabel, todaysWords, type WordLookup } from '../sheets/words';
 import {
   addBuy, stepBuy, sellCounts, cartTotals, cartTotalsIn, groupSells, slotsWanted, cartCarry,
@@ -140,6 +142,9 @@ const money = (n: number): string => `${n < 0 ? '-' : ''}${Math.abs(n).toLocaleS
  */
 const moneyIn = (c: Currency | null, n: number): string => (c ? formatAmount(c, n) : money(n));
 const priceIn = (c: Currency | null, n: number): string => (c ? (n === 0 ? 'N/A' : formatAmount(c, n)) : credits(n));
+
+/** Why a line can't go in this shopper's cart, in its button's place, or (9d3e) what to know before it does. */
+const NotForYou = ({ why }: { why: string }) => <span style={{ color: 'var(--warning)', fontSize: 9, letterSpacing: 0, marginRight: 6 }}>{why}</span>;
 
 /** One currency's part of a checkout in a custom system's currencies, for the receipt. */
 interface ReceiptCurrency {
@@ -519,6 +524,14 @@ export function ShopWindow({
   /** The sell list as shown: narrowed by its filter. Totals still count the whole list. */
   const shownSellable = sellQuery ? sellable.filter((l) => l.label.toLowerCase().includes(sellQuery)) : sellable;
 
+  // What the server would refuse this shopper (9d3e): a spell not for their classes or in their book, a thing shops don't buy back.
+  const traded = (sheet?.data ?? {}) as Record<string, unknown>;
+  const trade = useShopTrade(socket, !!sheet && !!customTemplate(system)?.items, JSON.stringify([traded.inventory, traded._choices, traded._learned, traded._worked]));
+  /** One of a spells' shelf's lines to this shopper, or undefined for anything else. */
+  const spellTrade = (shelfOfIt: string, name: unknown): SpellTrade | undefined => (itemTypeOfShelf(system, shelfOfIt)?.cast === 'pools' ? trade.buy[tradeKey(name)] : undefined);
+  /** FOR ME (answer 5A): a spells' shelf narrowed to what they may buy. */
+  const [forMe, setForMe] = useState(false);
+
   /** How many of each owned line are in the cart to be sold, by line key. */
   const basket = sellCounts(cartSells);
 
@@ -694,7 +707,7 @@ export function ShopWindow({
   useEffect(() => {
     if (!socket) return;
     const onCheckout = (res: {
-      ok: boolean; reason?: RefusalReason | 'total_changed' | 'no_room'; net?: number; buyTotal?: number;
+      ok: boolean; reason?: RefusalReason | 'total_changed' | 'no_room' | 'not_for_them' | 'not_bought'; net?: number; buyTotal?: number;
       payout?: number; balance?: number; debt?: number; settled?: Settle; fromBody?: number;
       buys?: { catalogue: string; itemId: string; qty: number; price: number }[];
       /** In a custom system's currencies: the one a refusal is about, and each one's outcome. */
@@ -717,6 +730,8 @@ export function ShopWindow({
         }
         // Something bought wouldn't fit on the sheet (8n6a): the server's reason, refused before anything was charged.
         if (res.reason === 'no_room') { setRefused(`${res.message || 'There is no room on your sheet for that.'} Nothing was charged.`); return; }
+        // A spell not for them, or something shops don't buy back (9d3e): the server's own words.
+        if ((res.reason === 'not_for_them' || res.reason === 'not_bought') && res.message) { setRefused(`${res.message} Nothing was bought or sold.`); return; }
         if (res.reason === 'total_changed') {
           setRepriced(Number(res.net) || 0);
           setRefused(`Prices changed while this sat in the cart — it now comes to ${money(Number(res.net) || 0)}. Check it, then CHECK OUT again.`);
@@ -1318,19 +1333,34 @@ export function ShopWindow({
       // In the catalogue's own currency where the system has currencies (3c2b4).
       price: { label: 'PRICE', value: (e) => e.price, numeric: true, first: 'desc', align: 'right', render: (e) => priceIn(currencyOf(id), e.price) },
     };
+    // What a type's columns hold that isn't a word or a number, in words (9d3e): CLASSES by name, a MARK yes, ITEMS NEEDED by name and how
+    // many; on a spell, what the server says of its classes.
+    const gameItems = customTemplate(system)?.items?.list ?? [];
+    const said = (e: UploadedEntry, col: string): string => {
+      const v = e.fields[col] as unknown;
+      const column = itemType?.columns.find((c) => c.id === col) as { kind?: string; classes?: { id: string; label: string }[] } | undefined;
+      if (column?.kind === 'classes') return (Array.isArray(v) ? v : []).map((id) => (column.classes ?? []).find((c) => c.id === id)?.label ?? String(id)).join(', ').toUpperCase() || (itemType?.cast === 'pools' ? 'ANYONE' : '');
+      if (v === true) return 'YES';
+      if (Array.isArray(v)) return v.map((n: { item?: string; count?: number }) => `${gameItems.find((i) => i.id === n?.item)?.label ?? n?.item ?? ''} ×${n?.count ?? 1}`).join(', ');
+      return String(v ?? '');
+    };
     for (const col of extra) {
-      const cells = rows.map((e) => String(e.fields[col] ?? '')).filter(Boolean);
+      const cells = rows.map((e) => said(e, col)).filter(Boolean);
       // Sorted as numbers only when every filled cell is one - "3d6" is not.
       const numeric = cells.length > 0 && cells.every((v) => Number.isFinite(Number(v)));
       columns[col] = {
         label: labelOf(col).toUpperCase(),
-        value: (e) => (numeric ? Number(e.fields[col]) || 0 : String(e.fields[col] ?? '')),
-        render: (e) => String(e.fields[col] ?? '') || '—',
+        value: (e) => (numeric ? Number(e.fields[col]) || 0 : said(e, col)),
+        render: (e) => said(e, col) || '—',
         numeric,
         first: numeric ? 'desc' : 'asc',
         ...(numeric ? { align: 'right' as const } : {}),
         ...(col === 'effect' || col === 'description' ? { clip: 360 } : {}),
       };
+    }
+    // A shelf of spells (9d3e): LEVEL 0 a cantrip.
+    if (itemType?.cast === 'pools' && columns.level) {
+      columns.level = { ...columns.level, render: (e) => (Number(e.fields.level) === 0 && e.fields.level !== undefined && e.fields.level !== '' ? 'CANTRIP' : String(e.fields.level ?? '') || '—') };
     }
     columns.owned = {
       label: 'OWNED', value: ownedOf, numeric: true, first: 'desc', align: 'right',
@@ -1426,6 +1456,8 @@ export function ShopWindow({
   };
   // A type's quick filters (8a7c3): each of its PICK ONE columns as buttons, ALL first.
   const pickColumns = shelf ? pickColumnsOf(itemTypeOfShelf(system, shelf.id)) : [];
+  // FOR ME only where there is something it could leave out.
+  const spellShelf = !!shelf && itemTypeOfShelf(system, shelf.id)?.cast === 'pools' && Object.keys(trade.buy).length > 0;
   const rows: any[] = (() => {
     if (!shelf) return [];
     let list = shelf.rows;
@@ -1435,6 +1467,7 @@ export function ShopWindow({
       list = list.filter((w: CwnWeaponPreset) =>
         (kinds.ranged ? w.skill === 'shoot' : w.skill !== 'shoot'));
     }
+    if (spellShelf && forMe) list = list.filter((e: UploadedEntry) => !spellTrade(shelf.id, e.name)?.no);
     if (words.length) list = list.filter((row) => shelfHas(shelf, row));
     return applySort(list, sort, shelf.columns);
   })();
@@ -1841,6 +1874,12 @@ export function ShopWindow({
                   }}
                 />
                 {!finding && shelf.controls}
+                {!finding && spellShelf && (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+                    <ToggleSwitch label="FOR ME" name="Only spells for me" on={forMe} onChange={(on) => { setForMe(on); firstPage(); }} />
+                    <span style={{ ...mono(9), color: 'var(--grid-section)', letterSpacing: 0 }}>{forMe ? 'Only what your classes can learn and your book hasn\'t got' : 'Every spell this shop has'}</span>
+                  </div>
+                )}
                 {/* A type's PICK ONE columns as buttons (8a7c3), ALL first; out of the way while QUICK FIND lists every shelf. */}
                 {!finding && pickColumns.length > 0 && (
                   <div data-testid="shop-picks" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', marginBottom: 6 }}>
@@ -1890,6 +1929,7 @@ export function ShopWindow({
                           const inCart = cartBuys.find((l) => l.key === cartKey(s.id, key))?.qty ?? 0;
                           const canBuy = s.buyable ? s.buyable(row) : true;
                           const label = String(s.columns.name.value(row));
+                          const forThem = spellTrade(s.id, label);
                           return (
                             <tr key={`${s.id}/${key}`}>
                               <td style={{ ...cell, whiteSpace: 'nowrap' }}>{label}</td>
@@ -1899,10 +1939,13 @@ export function ShopWindow({
                               <td style={{ ...cell, textAlign: 'right', whiteSpace: 'nowrap' }}>{priceCell(s, row)}</td>
                               <td style={{ ...cell, color: 'var(--grid-section)' }}>{lineSaid(s, row)}</td>
                               <td style={{ ...cell, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                {canBuy ? (
-                                  <button type="button" className="utility-btn" disabled={!sheet} aria-label={`Add ${label} to the cart`}
+                                {forThem?.no ? <NotForYou why={forThem.no} /> : canBuy ? (
+                                  <>
+                                  {forThem?.warn && <NotForYou why={forThem.warn} />}
+                                  <button type="button" className="utility-btn" disabled={!sheet || (!!forThem && inCart > 0)} aria-label={`Add ${label} to the cart`}
                                     title={sheet ? s.notice : `No ${characterWord} sheet loaded`} onClick={() => s.buy(row)}
-                                    style={{ padding: '1px 6px', fontSize: 9 }}>+ CART{inCart ? ` ×${inCart}` : ''}</button>
+                                    style={{ padding: '1px 6px', fontSize: 9 }}>{forThem && inCart ? 'IN CART' : <>+ CART{inCart ? ` ×${inCart}` : ''}</>}</button>
+                                  </>
                                 ) : <span style={{ color: 'var(--grid-section)' }}>—</span>}
                               </td>
                             </tr>
@@ -1955,8 +1998,9 @@ export function ShopWindow({
                         const inCart = cartBuys.find((l) => l.key === cartKey(shelf.id, key))?.qty ?? 0;
                         const canBuy = shelf.buyable ? shelf.buyable(row) : true;
                         const label = String(shelf.columns.name.value(row));
+                        const forThem = spellTrade(shelf.id, label);
                         return (
-                          <tr key={key}>
+                          <tr key={key} style={forThem?.no ? { opacity: 0.6 } : undefined}>
                             {Object.entries(shelf.columns).map(([colKey, col]) => (
                               <td
                                 key={colKey}
@@ -1980,16 +2024,17 @@ export function ShopWindow({
                               >{col.render ? col.render(row) : col.value(row)}</td>
                             ))}
                             <td style={{ ...cell, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                              {canBuy ? (
+                              {forThem?.warn && <NotForYou why={forThem.warn} />}
+                              {forThem?.no ? <NotForYou why={forThem.no} /> : canBuy ? (
                                 <button
                                   type="button"
                                   className="utility-btn"
-                                  disabled={!sheet}
+                                  disabled={!sheet || (!!forThem && inCart > 0)}
                                   aria-label={`Add ${label} to the cart`}
                                   title={sheet ? shelf.notice : `No ${characterWord} sheet loaded`}
                                   onClick={() => shelf.buy(row)}
                                   style={{ padding: '1px 6px', fontSize: 9 }}
-                                >+ CART{inCart ? ` ×${inCart}` : ''}</button>
+                                >{forThem && inCart ? 'IN CART' : <>+ CART{inCart ? ` ×${inCart}` : ''}</>}</button>
                               ) : (
                                 <span style={{ color: 'var(--grid-section)' }}>—</span>
                               )}
@@ -2075,8 +2120,9 @@ export function ShopWindow({
                         const left = l.qty - staged;
                         const each = buybackValue(l.unitPrice, pct);
                         const installed = l.at.some((a) => a.placed);
+                        const notBought = trade.sell[tradeKey(l.label)];
                         return (
-                          <tr key={l.key}>
+                          <tr key={l.key} style={notBought ? { opacity: 0.6 } : undefined}>
                             <td style={{ ...cell, whiteSpace: 'nowrap' }}>
                               {l.label}
                               {/* The book puts surgery on taking chrome out and this app
@@ -2098,20 +2144,20 @@ export function ShopWindow({
                             </td>
                             <td style={{ ...cell, textAlign: 'right' }}>×{left}</td>
                             <td style={{ ...cell, textAlign: 'right' }}>
-                              {l.unitPrice === null ? '—' : priceIn(currencyOf(l.catalogue), each)}
+                              {l.unitPrice === null || notBought ? '—' : priceIn(currencyOf(l.catalogue), each)}
                             </td>
                             <td style={{ ...cell, textAlign: 'right', color: 'var(--cyan)' }}>
                               {staged > 0 ? `×${staged}` : ''}
                             </td>
                             <td style={{ ...cell, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                              <button
+                              {notBought ? <NotForYou why={notBought} /> : <button
                                 type="button"
                                 className="utility-btn"
                                 disabled={left <= 0}
                                 aria-label={`Add ${l.label} to the cart`}
                                 onClick={() => stage(l.key, 1)}
                                 style={{ padding: '1px 6px', fontSize: 9 }}
-                              >+ CART</button>
+                              >+ CART</button>}
                               {staged > 0 && (
                                 <button
                                   type="button"

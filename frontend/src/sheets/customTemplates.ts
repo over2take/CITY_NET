@@ -87,6 +87,8 @@ export interface CustomRender {
   dying?: import('./dyingBox').DyingShown | null;
   /** Luck (8c6), null without it. */
   luck?: import('./luckPoints').LuckShown | null;
+  /** Some class, feat or item gives a casting pool (9d3e), so the GAME tab has REFILL POOLS. */
+  casting?: boolean;
 }
 
 /** Fired on window when a custom template has been loaded, so the app can redraw. */
@@ -166,6 +168,7 @@ export const templateFromRender = (render: CustomRender): SheetTemplate => {
     ...(render.resting ? { resting: render.resting } : {}),
     ...(render.dying ? { dying: render.dying } : {}),
     ...(render.luck ? { luck: render.luck } : {}),
+    ...(render.casting ? { casting: true } : {}),
     ...(render.creation ? { creation: render.creation } : {}),
     ...(render.levels ? { levels: render.levels } : {}),
     ...(render.items ? { items: render.items } : {}),

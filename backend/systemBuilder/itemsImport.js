@@ -19,7 +19,8 @@
 // goes in. What a feature does beyond words, uses and a rest stays as the builder has it.
 //
 // In a game with types of its own (8a7a3b2; decided 2026-11-21), each section also reads PRICE, an item's own (only for a
-// type with no column of that name, which holds it otherwise), and IN SHOPS, yes or no.
+// type with no column of that name, which holds it otherwise), and IN SHOPS, yes or no; and (9d3e) BUY BACK, yes or no, - for its
+// type's.
 //
 // ITEMS NEEDED (9d6d) is the game's items by name, ; between, each with x and how many (1 unsaid) and USED where a use
 // takes them (USED UP read too): "Sulfur Pinch x1 used; Silver Mirror". An item made in the same file is known from its row on.
@@ -47,7 +48,7 @@ const FEATURE_COLUMNS = ['item', 'feature', 'words', 'uses', 'refill'];
 /** Whether a type has a column called price, by name or id: then it holds the price, and no own PRICE is read (8a7a3b2). */
 const pricedByColumn = (type) => type.columns.some((c) => same(c.id, 'price') || same(c.label || '', 'price'));
 /** What an item section reads for the shops (8a7a3b2), in a game with types of its own: its own price, IN SHOPS. */
-const shopColumnsOf = (type, own) => (own ? [...(pricedByColumn(type) ? [] : ['price']), 'in shops'] : []);
+const shopColumnsOf = (type, own) => (own ? [...(pricedByColumn(type) ? [] : ['price']), 'in shops', 'buy back'] : []);
 /** The columns an item section reads: its type's, then what every item has (COST only where an install is). */
 /**
  * The head of what installing an item costs (9d3b2): INSTALL COST, always read; COST too, but in a type with a COST column of
@@ -323,6 +324,10 @@ const readItemsFile = (definition, input) => {
       const shopsWord = shopsText.toLowerCase();
       const shops = !shopsText ? undefined : clearing(shopsText) ? null : SHOPS_WORDS[shopsWord];
       if (shops === undefined && shopsText) { skip(row.line, `${name}: in shops is yes or no, not ${shopsText}`); continue; }
+      // BUY BACK (9d3e): null clears it to its type's, undefined leaves it.
+      const backText = own ? (row.get('buy back') || '').toLowerCase() : '';
+      const back = !backText ? undefined : clearing(backText) ? null : SHOPS_WORDS[backText];
+      if (back === undefined && backText) { skip(row.line, `${name}: buy back is yes or no, or - for its type's, not ${backText}`); continue; }
       // A spell's hit and DC (9d6e1b), over what it had, checked as the builder's are.
       const spell = CASTS.includes(type.cast) ? spellFrom(row, matches[0] || {}, clearing) : null;
       if (spell && spell.problem) { skip(row.line, `${name}: ${spell.problem}`); continue; }
@@ -356,6 +361,7 @@ const readItemsFile = (definition, input) => {
         if (words && !clearing(words)) item.description = words;
         if (typeof price === 'number') item.price = price;
         if (typeof shops === 'boolean') item.in_shops = shops;
+        if (typeof back === 'boolean') item.buy_back = back;
         if (spell && spell.hit) item.spell_hit = spell.hit;
         if (spell && spell.dc) item.spell_dc = spell.dc;
         if (heals && heals !== 'one') item.heals = heals;
@@ -408,6 +414,10 @@ const readItemsFile = (definition, input) => {
       if (shops !== undefined && (shops === null ? item.in_shops !== undefined : item.in_shops !== shops)) {
         parts.push({ part: 'in shops', from: yesNo(item.in_shops), to: yesNo(shops) });
         if (shops === null) delete item.in_shops; else item.in_shops = shops;
+      }
+      if (back !== undefined && (back === null ? item.buy_back !== undefined : item.buy_back !== back)) {
+        parts.push({ part: 'buy back', from: yesNo(item.buy_back), to: yesNo(back) });
+        if (back === null) delete item.buy_back; else item.buy_back = back;
       }
       // A spell's hit and DC (9d6e1b): said as a file says them.
       if (spell) {

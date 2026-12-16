@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A spell learned for free from a class could be sold for gold** at a shop that sells spells or buys anything.
+- **A type's CLASSES, marks and ITEMS NEEDED on a shop's shelf read as words.** They showed ids, "true" and [object Object].
 - **Resting several NPCs of one sheet from the GAME tab** gave its uses and points back once per token, so five goblins got five rests' worth. Now once.
 - **Typing on an NPC's sheet while something else was done on it** (a cast, an item worn) could lose one of the two. Both are now kept.
 - **Publishing changes everyone's sheets at once.** A saved sheet kept the old version's numbers until something on it was next saved, though WHAT CHANGES had just shown the new ones. Publishing a version, installing a file over a game you have, or switching a house rule now works out every saved sheet in that game again, players' and NPCs', and open sheets change on the spot. What anyone typed, picked or carries stays as it is; only worked-out values change, and a class that knows its whole spell list gets any new spells in its book.
@@ -153,6 +155,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Shops sell spells to those who can use them.** A spell outside a character's classes stays on the shelf, faint, saying why: PRIEST ONLY. One already in their book says IN YOUR BOOK, as a book keeps one of each. One too high for any slot they have is sold with a warning, NO SLOT THAT HIGH YET. A FOR ME switch leaves only what they can buy. The GM can still give anyone any spell. Give spells a PRICE and their type a shop under SOLD AT to put them on sale.
+- **BUY BACK: whether shops buy something back,** set on an item type and, where one item differs, on the item. Spells start off and everything else on, so only spells change. A spell learned from a class is never bought back. Item files read and write it as a BUY BACK column.
+- **REFILL POOLS on the GAME tab,** beside REFILL LUCK under RESTS: every player's spell slots and points back at once, without a rest. Rests refill them as before.
 - **Healing spells, potions and class features heal people.** Cast a healing spell and roll it, and its line in the dice tray has HEAL ▾: pick who it heals, with everyone's health beside them, and it applies at once. Whoever rolled it can send it, to any player's character or friendly NPC; the GM can too, and to enemies. The healing never goes past someone's maximum, and someone who is down comes back up with their failed saves cleared. The dead can't be picked.
   - **In the builder**, item types have a new HEALING kind of column (the SPELL and CONSUMABLE presets come with one), and each item says who it heals: ONE person, EACH of them in full, or SPLIT BETWEEN THEM, with an amount typed for each and what's left kept on the line for later. AT HIGHER LEVELS adds to healing as it does to damage. A DICE column you already use for healing needs changing to HEALING to get this.
   - **Potions:** USE spends one and rolls its healing.

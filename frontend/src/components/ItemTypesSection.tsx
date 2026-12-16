@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   itemTypes, ownTypes, typeOf, itemValues, withNewType, withType, withoutType, withDefaultType, withNewColumn, withColumn, withoutColumn,
-  withItemType, withItemValue, withHeals, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
+  withItemType, withItemValue, withHeals, withBuyBack, typeBuysBack, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
   priceColumnOf, itemPriceOf, inShopsOf, priceNeeded, withItemPrice, withInShops, MOST_PRICE, BANDS, bandOf, PRESET_NEW_SHOP, classesOf,
   needsOf, needChoices, needsWords, type Need,
 } from '../sheets/itemTypes';
@@ -355,6 +355,12 @@ export function ItemTypesSection({ definition, edit, place = 'items' }: Props & 
         <div style={grid}>
           <FieldName beside hint={HINTS['items.soldAt']} style={small}>SOLD AT</FieldName>
           <SoldAt definition={definition} edit={edit} type={type} shopName={shopName} setShopName={setShopName} />
+          {/* BUY BACK (9d3e; approved mockup spells-in-shops, section 1). */}
+          <FieldName beside hint={HINTS['items.buyBack']} style={small}>BUY BACK</FieldName>
+          <span style={row}>
+            <ToggleSwitch label="SHOPS BUY THESE BACK" name={`Shops buy ${nameOf(type)} back`} on={typeBuysBack(type)} onChange={(on) => edit(withType(definition, type.id, { buy_back: on }))} />
+            <span style={{ ...why, fontSize: 11 }}>{typeBuysBack(type) ? 'A shop selling these, or buying anything, pays its usual rate for one' : 'No shop buys one, not even one that buys anything'}</span>
+          </span>
         </div>
         <OnTheSheet definition={definition} edit={edit} type={type} />
       </div>
@@ -726,6 +732,17 @@ function ItemPrice({ definition, edit, item, id }: Props & { item: Item; id: (pa
       <span style={row}>
         <ToggleSwitch on={on} name={`${item.label.trim() || item.id} in shops`} onChange={(next) => edit(withInShops(definition, item.id, next))} />
         <span style={{ ...why, fontSize: 11 }}>{on ? 'Sold at its price, in the shops its type is sold at' : 'Never sold in any shop; only given, from GIVE.EXE'}</span>
+      </span>
+      {/* BUY BACK (9d3e): as its type, or its own. */}
+      <FieldName beside hint={HINTS['items.buyBack']} style={small}>BUY BACK</FieldName>
+      <span style={row}>
+        <span role="group" aria-label={`${item.label.trim() || item.id} bought back`} style={row}>
+          {([['AS ITS TYPE', undefined], ['YES', true], ['NO', false]] as [string, boolean | undefined][]).map(([label, value]) => (
+            <button key={label} type="button" className={`utility-btn${item.buy_back === value ? ' active' : ''}`} aria-pressed={item.buy_back === value} style={btn}
+              onClick={() => edit(withBuyBack(definition, item.id, value))}>{label}</button>
+          ))}
+        </span>
+        <span style={{ ...why, fontSize: 11 }}>{item.buy_back === undefined ? `${nameOf(typeOf(definition, item.type)).toUpperCase()}: ${typeBuysBack(typeOf(definition, item.type)) ? 'bought back' : 'not bought back'}` : item.buy_back ? 'Shops buy it back, whatever its type says' : 'Never bought back, whatever its type says'}</span>
       </span>
       {needed && <>
         <span />
