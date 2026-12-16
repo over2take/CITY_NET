@@ -31,6 +31,8 @@ export interface ItemType {
   /** A type of spells (9d3b1): cast from the casting pools, and the slot each is prepared in (none: always ready). */
   cast?: 'pools';
   prepared?: string;
+  /** Whether shops buy its lines back (9d3e): unsaid, not spells, and everything else. */
+  buy_back?: boolean;
 }
 
 /** Where a type's lines sit on the sheet's GEAR tab (G1; approved mockup sheet-gear-layout.html), as the server checks them. */
@@ -183,7 +185,7 @@ export const withNewType = (def: Definition, preset?: string): { definition: Def
 };
 
 /** A type's name or what one of it is called; its id stays. A blank ONE stores nothing. */
-export const withType = (def: Definition, id: string, patch: { label?: string; one?: string; on_sheet?: Band; sold_at?: string[]; cast?: 'pools' | null; prepared?: string | null }): Definition =>
+export const withType = (def: Definition, id: string, patch: { label?: string; one?: string; on_sheet?: Band; sold_at?: string[]; cast?: 'pools' | null; prepared?: string | null; buy_back?: boolean }): Definition =>
   withPart(def, itemTypes(def).map((t) => {
     if (t.id !== id) return t;
     const next = { ...t, ...patch } as ItemType;
@@ -193,6 +195,8 @@ export const withType = (def: Definition, id: string, patch: { label?: string; o
     // Not cast from the pools, or prepared in no slot (9d3b1): nothing stored. Off, nothing is prepared either.
     if (next.cast !== 'pools') { delete next.cast; delete next.prepared; }
     if (typeof next.prepared !== 'string' || !next.prepared) delete next.prepared;
+    // As it starts (9d3e), nothing stored.
+    if (next.buy_back === (next.cast !== 'pools')) delete next.buy_back;
     return next;
   }));
 
@@ -412,6 +416,17 @@ export const withItemPrice = (def: Definition, itemId: string, price: number | u
 /** Whether the shops sell an item, as it is switched. */
 export const withInShops = (def: Definition, itemId: string, on: boolean): Definition =>
   withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => (i.id === itemId ? { ...i, in_shops: on } : i)));
+
+/** Whether shops buy a type's lines back (9d3e; backend itemTypes.js buysBack): as it says, else all but spells. */
+export const typeBuysBack = (type: ItemType): boolean => type.buy_back ?? type.cast !== 'pools';
+/** An item's own BUY BACK: yes, no, or (undefined) as its type. */
+export const withBuyBack = (def: Definition, itemId: string, back: boolean | undefined): Definition =>
+  withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => {
+    if (i.id !== itemId) return i;
+    const next: Obj = { ...i, buy_back: back };
+    if (back === undefined) delete next.buy_back;
+    return next;
+  }));
 
 // ─── WHAT ELSE GOES WITH A REST OR AN ITEM ──────────────────────────────────
 

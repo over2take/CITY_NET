@@ -73,6 +73,8 @@ const catalogueDb = require('../shops/catalogueDb');
 const catalogueParse = require('../shops/catalogueParse');
 const shopPurchase = require('../shops/purchase');
 const shopCheckout = require('../shops/checkout');
+const { tradeFor, buyRefusal } = require('../shops/spellTrade');
+const shopOwned = require('../shops/owned');
 const shopSell = require('../shops/sell');
 const shopBuyback = require('../shops/buyback');
 const locationShops = require('../shops/locationShops');
@@ -2640,7 +2642,14 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                         data: sheetData, items: sells, catalogues: bought,
                         locationPct: loc.buyback_pct, globalPct, system,
                       });
-                      if (!sale.ok) return refuse(sale.reason, { itemId: sale.itemId });
+                      if (!sale.ok) return refuse(sale.reason, { itemId: sale.itemId, ...(sale.message ? { message: sale.message } : {}) });
+                    }
+                    // A spell outside their classes, or in their book already (9d3e, shops/spellTrade.js): refused before anything is charged.
+                    if (definition && Array.isArray(data.buys) && data.buys.length) {
+                      let mine = sheetData;
+                      if (!mine) { try { mine = JSON.parse((sheetRow && sheetRow.data) || '{}'); } catch { mine = {}; } }
+                      const no = buyRefusal(definition, mine, data.buys.map((b) => ({ name: b && shopPrices.labelOf(b.catalogue, b.itemId), qty: Number(b && b.qty), catalogue: b && b.catalogue, fields: b ? shopPrices.fieldsOf(b.catalogue, b.itemId) : {} })));
+                      if (no) return refuse('not_for_them', { message: no });
                     }
 
                     // A custom system with currencies of its own prices each catalogue in its
@@ -2705,6 +2714,27 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             );
           },
         );
+      });
+    });
+
+    /**
+     * What the shopper may buy and sell of a custom system's items (9d3e, shops/spellTrade.js), for the shop window to say before the
+     * cart: { ok, buy: { name: { classes, no?, warn? } }, sell: { name: why not } }, of their own sheet.
+     */
+    socket.on('shopTrade', (_payload, ack) => {
+      const info = userSockets.get(socket.id);
+      if (typeof ack !== 'function') return;
+      if (!info || !info.userName) return ack({ ok: false });
+      getShopSystem((err, system) => {
+        const definition = err ? null : customSystems.definitionOf(system);
+        if (!definition) return ack({ ok: false });
+        db.get('SELECT data FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [info.userName, system], (e, row) => {
+          if (e || !row) return ack({ ok: false });
+          let mine = {};
+          try { mine = JSON.parse(row.data || '{}'); } catch { return ack({ ok: false }); }
+          const shelved = typesOf(definition).flatMap((t) => shopPrices.entriesIn(`type:${t.id}`).map((l) => ({ name: l.name, catalogue: `type:${t.id}`, fields: l.fields })));
+          ack({ ok: true, ...tradeFor(definition, mine, shopOwned.ownedItems(mine, system), shelved) });
+        });
       });
     });
 
@@ -3142,7 +3172,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           let left = spent.length;
           if (!left) return reply({ ok: true, refilled: 0 });
           for (const r of spent) {
-            mutateSheet(db, r.id, (d) => { const next = { ...d }; delete next[LUCK_KEY]; return next; }, (e3) => {
+            mutateSheet(db, r.id, (d) => { const next = { ...d }; delete next[LUCK_KEY]; sheetTemplates.applyDerived(system, next); return next; }, (e3) => {
               if (!e3) io.emit('sheetUpdated', { username: r.username });
               left -= 1;
               if (!left) reply({ ok: true, refilled: spent.length });
@@ -3168,7 +3198,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           let left = spent.length;
           if (!left) return reply({ ok: true, refilled: 0 });
           for (const r of spent) {
-            mutateSheet(db, r.id, (d) => { const next = { ...d }; delete next[POOLS_KEY]; return next; }, (e3) => {
+            // Worked out as any save is (9d3e: the sheet's slots are drawn from that, and stayed spent).
+            mutateSheet(db, r.id, (d) => { const next = { ...d }; delete next[POOLS_KEY]; sheetTemplates.applyDerived(system, next); return next; }, (e3) => {
               if (!e3) io.emit('sheetUpdated', { username: r.username });
               left -= 1;
               if (!left) reply({ ok: true, refilled: spent.length });

@@ -73,10 +73,10 @@ describe('a section per type', () => {
   it('a section by its type\'s name or id, a column by its name or id; what isn\'t read said', () => {
     const r = read(FILE('[Weapons]', 'NAME, Damage, grade, colour', 'Club, 1d6, LIGHT, red', '[spells]', 'name', 'Fireball', '[gear]', 'weight', 'Rope'));
     expect(byId(r, 'club')).toMatchObject({ type: 'weapons', values: { damage: '1d6', grade: 'LIGHT' } });
-    expect(r.notes).toEqual([{ line: 2, message: 'The colour column isn\'t one of WEAPONS\'s: only name, damage, range, ammo, weight, price, grade, in shops, needs, cost, words' }]);
+    expect(r.notes).toEqual([{ line: 2, message: 'The colour column isn\'t one of WEAPONS\'s: only name, damage, range, ammo, weight, price, grade, in shops, buy back, needs, cost, words' }]);
     expect(r.skipped).toEqual([
       { line: 4, message: '[spells] is no type of this system\'s (GEAR, WEAPONS): make it on TYPES first, or name the section after one' },
-      { line: 8, message: '[gear] needs a name column: its first line names the columns (name, weight, price, in shops, needs, cost, words)' },
+      { line: 8, message: '[gear] needs a name column: its first line names the columns (name, weight, price, in shops, buy back, needs, cost, words)' },
     ]);
     const byIdColumn = read(FILE('[weapons]', 'name, ammo', 'Sling, 3'));
     expect(byId(byIdColumn, 'sling').values).toEqual({ ammo: 3 });

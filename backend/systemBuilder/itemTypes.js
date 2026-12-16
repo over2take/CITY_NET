@@ -71,7 +71,7 @@ const KIND_WORDS = 'NUMBER, TEXT, DAMAGE, HEALING, DICE, COUNT, PICK ONE, CLASSE
 const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, count: 1000, reload: 10, number: 1000000000, unit: 12, needs: 10, needed: 99 };
 /** The keys of one item an ITEMS NEEDED value needs (9d6d). */
 const NEED_KEYS = new Set(['item', 'count', 'used']);
-const TYPE_KEYS = new Set(['id', 'label', 'one', 'columns', 'sold_at', 'on_sheet', 'cast', 'prepared']);
+const TYPE_KEYS = new Set(['id', 'label', 'one', 'columns', 'sold_at', 'on_sheet', 'cast', 'prepared', 'buy_back']);
 /** What a type of spells is cast from (9d3a): the casting pools. */
 const CASTS = ['pools'];
 /**
@@ -229,6 +229,8 @@ const checkTypes = (definition, problems, { text, keys, labelMost, itemIds = new
     // Where its lines are sold (8a7a2): a list of the kinds of shop, each once.
     // Its band on the sheet (G1): one of the three.
     if (t.on_sheet !== undefined && !BANDS.includes(t.on_sheet)) problems.push({ where: `${where}, on_sheet`, message: 'EQUIPPED, USABLE or PACK' });
+    // Whether shops buy its lines back (9d3e).
+    if (t.buy_back !== undefined && typeof t.buy_back !== 'boolean') problems.push({ where: `${where}, buy_back`, message: 'On or off' });
     // A type of spells (9d3a): cast from the pools, and prepared in one of the system's slots.
     if (t.cast !== undefined && !CASTS.includes(t.cast)) problems.push({ where: `${where}, cast`, message: 'pools (the casting pools), or nothing' });
     if (t.prepared !== undefined) {
@@ -361,6 +363,15 @@ const itemPrice = (definition, item) => {
 const inShops = (definition, item) => (isPlainObject(item) && typeof item.in_shops === 'boolean' ? item.in_shops : itemPrice(definition, item) !== undefined);
 
 /**
+ * Whether shops buy one back (9d3e; approved mockup spells-in-shops, answer 1A): as the item says, else its type; unsaid, not spells,
+ * and everything else.
+ */
+const buysBack = (definition, type, item = null) => {
+  if (isPlainObject(item) && typeof item.buy_back === 'boolean') return item.buy_back;
+  return typeof type.buy_back === 'boolean' ? type.buy_back : !CASTS.includes(type.cast);
+};
+
+/**
  * A line of gear's columns (8a1): its type (its own, an item's of its name, or the first), each column's value (the
  * line's own where it fills one, else the item's), and each COUNT as { now, most }, `now` the line's own, held to 0 to
  * most, as many as it holds where unsaid. `items` are the system's, matched to the line by name. `names` tells the sheet's
@@ -387,4 +398,4 @@ const lineColumns = (definition, line, items, names) => {
   return { type: type.id, ...(item ? { item: item.id } : {}), values, counts };
 };
 
-module.exports = { isSave, CASTS, classesOf, itemsKnown, BANDS, DEFAULT_BAND, bandOf, PRICE_COLUMN, MOST_PRICE, isPrice, itemPrice, inShops, KINDS, LIMITS, GEAR, NAME, SHOP_TYPES, DEFAULT_SOLD_AT, soldAt, typeShelvesAt, boughtAt, linesOf, typesOf, ownTypes, typeNamed, defaultType, valueProblem, checkTypes, checkItemType, typesShown, itemValues, lineColumns };
+module.exports = { buysBack, isSave, CASTS, classesOf, itemsKnown, BANDS, DEFAULT_BAND, bandOf, PRICE_COLUMN, MOST_PRICE, isPrice, itemPrice, inShops, KINDS, LIMITS, GEAR, NAME, SHOP_TYPES, DEFAULT_SOLD_AT, soldAt, typeShelvesAt, boughtAt, linesOf, typesOf, ownTypes, typeNamed, defaultType, valueProblem, checkTypes, checkItemType, typesShown, itemValues, lineColumns };

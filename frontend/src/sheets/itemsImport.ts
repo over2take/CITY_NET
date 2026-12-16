@@ -71,7 +71,7 @@ const sectionOf = (types: ItemType[], t: ItemType) => {
 /** A column's head: its name, or its id where the name is taken (by another column or what every item has). */
 const headOf = (t: ItemType, c: ItemColumn) => {
   const name = (c.label.trim() || c.id).toLowerCase();
-  const clash = ['name', 'needs', 'cost', 'words', 'in shops'].includes(name) || t.columns.filter((x) => (x.label.trim() || x.id).toLowerCase() === name).length > 1;
+  const clash = ['name', 'needs', 'cost', 'words', 'in shops', 'buy back'].includes(name) || t.columns.filter((x) => (x.label.trim() || x.id).toLowerCase() === name).length > 1;
   return clash ? c.id : name;
 };
 const hasInstalls = (def: Definition) => itemInstalls(def).length > 0;
@@ -86,7 +86,7 @@ const tail = (def: Definition, t?: ItemType) => ['needs', ...(hasInstalls(def) ?
 const pricedByColumn = (t: ItemType) => t.columns.some((c) => c.id.toLowerCase() === 'price' || c.label.trim().toLowerCase() === 'price');
 /** The shops' columns a section has (8a7a3b2), in a game with types of its own: an item's own price, where its type has no
  *  column holding it, and IN SHOPS. */
-const shopHeads = (def: Definition, t: ItemType) => (ownTypes(def) ? [...(pricedByColumn(t) ? [] : ['price']), 'in shops'] : []);
+const shopHeads = (def: Definition, t: ItemType) => (ownTypes(def) ? [...(pricedByColumn(t) ? [] : ['price']), 'in shops', 'buy back'] : []);
 /** A spell's hit and DC (9d6e1b; approved mockup class-spell-hit), on a type cast from the casting pools, as the server reads them. */
 const SPELL_HEADS = ['rolls to hit', 'hit modifier', 'dc', 'dc modifier', 'own dc'];
 const spellHeads = (t: ItemType) => (t.cast === 'pools' ? SPELL_HEADS : []);
@@ -105,8 +105,8 @@ const spellCells = (t: ItemType, item: Obj): string[] => {
 const healHeads = (t: ItemType) => (t.columns.some((c) => c.kind === 'heal') && !t.columns.some((c) => (c.label.trim() || c.id).toLowerCase() === 'heals') ? ['heals'] : []);
 const healCells = (t: ItemType, heals: unknown) => healHeads(t).map(() => (typeof heals === 'string' ? heals : ''));
 /** An item's cells for them: its own price, and IN SHOPS only where it says so, so a file read back changes nothing. */
-const shopCells = (def: Definition, t: ItemType, i: { price?: number; in_shops?: boolean }) => (ownTypes(def)
-  ? [...(pricedByColumn(t) ? [] : [typeof i.price === 'number' ? i.price : '']), i.in_shops === true ? 'yes' : i.in_shops === false ? 'no' : ''] : []);
+const shopCells = (def: Definition, t: ItemType, i: { price?: number; in_shops?: boolean; buy_back?: boolean }) => (ownTypes(def)
+  ? [...(pricedByColumn(t) ? [] : [typeof i.price === 'number' ? i.price : '']), i.in_shops === true ? 'yes' : i.in_shops === false ? 'no' : '', i.buy_back === true ? 'yes' : i.buy_back === false ? 'no' : ''] : []);
 
 /** What an item needs, in the words a file says it: worn, carried, or a slot's or install's name. */
 const needsWord = (def: Definition, needs: string | undefined) => {
@@ -197,7 +197,8 @@ const head = (def: Definition, intro: string[], types: ItemType[] = itemTypes(de
     `# needs is when its features count: ${needs.join(', ')}.`,
     ...(hasInstalls(def) ? ['# cost is what installing it costs, for an item that needs an install: fractions are fine, 0.25.'] : []),
     ...(ownTypes(def) ? ['# price is what it costs in the shops, a number (a type with a PRICE column of its own has it there). in shops is yes or no:',
-      '# no keeps it out of every shop, only given; yes needs a price.'] : []),
+      '# no keeps it out of every shop, only given; yes needs a price.',
+      '# buy back is whether a shop buys one back, yes or no; empty, as its type says.'] : []),
     `# [features]: refill is one of this system's rests, by name: ${rests.length ? rests.join(', ') : 'none (it has none on)'}. It needs uses.`,
     '# Modifiers, rolls and roll changes are set in the builder; an import never changes them.',
   ];

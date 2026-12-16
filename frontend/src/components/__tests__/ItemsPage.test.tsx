@@ -1224,6 +1224,39 @@ describe('+ MAKE IT and ✎ under a spell (9d6d2b; approved mockup material-comp
   });
 });
 
+describe('BUY BACK (9d3e; approved mockup spells-in-shops)', () => {
+  const start = { ...WORN, items: { types: [{ id: 'gear', label: 'GEAR', one: 'Gear', columns: [] }, { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [] }],
+    list: [{ id: 'dart', label: 'Dart', type: 'spells', price: 5 }] } } as unknown as Definition;
+  type Kept = () => { items?: { types?: Record<string, unknown>[]; list?: Record<string, unknown>[] } };
+  it('on a type: spells off to start, the rest on; put back as it starts, nothing stored', async () => {
+    const last = open(start) as unknown as Kept;
+    const sw = () => screen.getByRole('switch', { name: /^Shops buy .* back$/ });
+    expect(sw().getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(sw());
+    expect(last().items!.types![0].buy_back).toBe(false);
+    await userEvent.click(sw());
+    expect(last().items!.types![0]).not.toHaveProperty('buy_back');
+    cleanup();
+    const spells = open({ ...start, items: { ...(start.items as object), types: [(start.items as { types: object[] }).types[1]] } } as unknown as Definition) as unknown as Kept;
+    expect(sw().getAttribute('aria-checked')).toBe('false');
+    await userEvent.click(sw());
+    expect(spells().items!.types![0].buy_back).toBe(true);
+  });
+
+  it('on an item: as its type, or its own', async () => {
+    const last = open(start, 'ITEMS') as unknown as Kept;
+    const back = within(screen.getByRole('group', { name: 'Dart bought back' }));
+    expect(back.getByRole('button', { name: 'AS ITS TYPE' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('SPELLS: not bought back')).toBeTruthy();
+    await userEvent.click(back.getByRole('button', { name: 'YES' }));
+    expect(last().items!.list![0].buy_back).toBe(true);
+    await userEvent.click(back.getByRole('button', { name: 'NO' }));
+    expect(last().items!.list![0].buy_back).toBe(false);
+    await userEvent.click(back.getByRole('button', { name: 'AS ITS TYPE' }));
+    expect(last().items!.list![0]).not.toHaveProperty('buy_back');
+  });
+});
+
 describe('HEALING on ITEMS (2026-12-15; approved mockup healing-spells)', () => {
   it('its column says who is set on each; on the item, its dice and ONE, EACH or SPLIT', async () => {
     const start = { ...WORN, items: { types: [{ id: 'potions', label: 'POTIONS', one: 'Potion', columns: [{ id: 'healing', label: 'HEALING', kind: 'heal' }, { id: 'more', label: 'MORE', kind: 'heal' }] }],
