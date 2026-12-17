@@ -101,7 +101,7 @@ describe('who an item heals, in the builder', () => {
 
   it('DOWNLOAD THIS LIST read back changes nothing; the example has each way, none skipped', () => {
     const file = itemsListFile(DEF);
-    expect(file).toContain('name, healing, price, in shops, heals, needs, words');
+    expect(file).toContain('name, healing, price, in shops, buy back, heals, needs, words');
     const back = readItemsFile(DEF, file);
     expect(back.skipped).toEqual([]);
     expect(back.changes).toBe(0);

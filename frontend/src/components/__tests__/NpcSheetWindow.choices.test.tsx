@@ -96,6 +96,24 @@ describe('FIRE and RELOAD in the GM\'s view (8a4b)', () => {
     expect(s.emit).toHaveBeenCalledWith('countAction', { kind: 'reload', line: 0, column: 'ammo', username: 'GHOST', from: 2 }, expect.any(Function));
   });
 
+  it('a change to the gear still waiting is saved before the shot, so it can\'t land after and undo it (2026-12-16)', async () => {
+    const s = await openGear('GHOST');
+    const order: string[] = [];
+    vi.mocked(fetch).mockImplementation((async (_url: string, init?: { method?: string; body?: string }) => {
+      // Slow to answer: the shot waits for it.
+      if (init?.method === 'PUT') await new Promise((done) => setTimeout(done, 60));
+      if (init?.method === 'PUT') order.push(`saved ${JSON.parse(JSON.parse(init.body!).fields.inventory)[0].qty}`);
+      return { ok: true, json: async () => ({}) };
+    }) as never);
+    s.emit.mockImplementation(((event: string) => { if (event === 'countAction') order.push('fired'); }) as never);
+    fireEvent.click(screen.getByRole('button', { name: 'One more Pistol' }));
+    fireEvent.click(screen.getByRole('button', { name: 'FIRE Item 1 AMMO' }));
+    await waitFor(() => expect(order).toEqual(['saved 2', 'fired']));
+    // Once: its own timer, stopped, never saves it again over the shot.
+    await new Promise((done) => setTimeout(done, 500));
+    expect(order).toEqual(['saved 2', 'fired']);
+  });
+
   it('an NPC\'s line: FIRE and RELOAD sent for its sheet, on the map or not (2026-12-15)', async () => {
     const s = await openGear();
     fireEvent.click(screen.getByRole('button', { name: 'FIRE Item 1 AMMO' }));
@@ -175,7 +193,7 @@ describe('a player\'s sheet in the GM\'s view, played as the player (2026-12-12)
     vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('/api/settings')
       ? { ok: true, json: async () => [] }
       : { ok: true, json: async () => ({ id: 3, username: 'sam', system: ARMORY, portrait_url: null, is_npc: 0,
-        data: { name: 'Sam', inventory: JSON.stringify([{ name: 'Spark', qty: 1, enc: '', bundled: false, carry: 'stowed', location: '' }]) } }) })));
+        data: { name: 'Sam', inventory: JSON.stringify([{ name: 'Spark', qty: 1, enc: '', bundled: false, carry: 'readied', location: '' }]) } }) })));
     const answer = { ok: true, reads: [{ ok: true, low: 4, high: 13, used: [], names: [], worked: [{ dice: [{ count: 1, sides: 10 }], add: 3, type: null }] }] };
     const s = socket();
     s.emit.mockImplementation((e: string, _p: unknown, ack?: (a: unknown) => void) => { if (e === 'readGearLines' && ack) ack(answer); });

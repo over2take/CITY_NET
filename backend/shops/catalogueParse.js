@@ -71,11 +71,17 @@ const resolveSection = (name, options) => {
 
 /**
  * A cell read as its column holds it: a number for a NUMBER or a COUNT, one of the words for PICK ONE, on for a MARK that
- * says yes (9d6a; anything else is left as written, for its problem to name), else the text.
+ * says yes (9d6a), blank for one that says no, the game's classes by name with ; between (9d3e: "Mage; Priest"), in the game's order
+ * as the builder keeps them; anything else is left as written, for its problem to name.
  */
 const cellValue = (column, text) => {
   if (column.kind === 'number' || column.kind === 'count') { const n = Number(text.replace(/,/g, '')); return text && Number.isFinite(n) ? n : text; }
-  if (column.kind === 'mark') return ['yes', 'y', 'x', 'true', 'on'].includes(plain(text)) ? true : text;
+  if (column.kind === 'mark') return ['yes', 'y', 'x', 'true', 'on'].includes(plain(text)) ? true : ['no', 'n', 'false', 'off'].includes(plain(text)) ? undefined : text;
+  if (column.kind === 'classes') {
+    const known = column.classes || [];
+    const said = text.split(';').map(plain).filter(Boolean);
+    return said.length && said.every((w) => known.some((c) => plain(c.id) === w || plain(c.label) === w)) ? known.filter((c) => said.includes(plain(c.id)) || said.includes(plain(c.label))).map((c) => c.id) : text;
+  }
   if (column.kind === 'pick') return (column.options || []).find((w) => plain(w) === plain(text)) ?? text;
   return text;
 };
@@ -213,6 +219,8 @@ const readRow = (catalogue, columns, cells, line, problems, options = {}) => {
       const label = String(column.label || column.id).toUpperCase();
       if (!text) { blank.push(label); continue; }
       const value = cellValue(column, text);
+      // A MARK off is one it doesn't have.
+      if (value === undefined) continue;
       const problem = valueProblem(column, value, options.names || { known: () => true, refused: (n) => `@${n}` });
       if (problem) {
         problems.push({ line, catalogue, name, message: `${label} "${text}": ${problem}` });

@@ -72,7 +72,7 @@ export interface TestedRoll {
 
 /** A tier worked out for a level (tierRolls.js rollTier). */
 /** What TRY IT's sheet asks the server (backend systemBuilder/trySheet.js ACTS): `act` and what its socket would get. */
-export type TrySheetAction = { act: 'choices' | 'level' | 'item' | 'count' | 'spend' | 'improve' | 'roll' | 'gear' | 'typed' | 'give' | 'xp' | 'resistances' | 'taken' | 'turn' | 'dying' | 'strike' | 'hitBack' } & Record<string, unknown>;
+export type TrySheetAction = { act: 'choices' | 'level' | 'item' | 'count' | 'spend' | 'improve' | 'roll' | 'gear' | 'typed' | 'give' | 'xp' | 'resistances' | 'taken' | 'turn' | 'dying' | 'strike' | 'hitBack' | 'cast' | 'refill' } & Record<string, unknown>;
 /** What a typed hit comes to on TRY IT's character (8t3b): as rolled, as taken, and the log's words. */
 export interface TriedHit { rolled: number; taken: number; words: string }
 /** What a turn left on TRY IT's character (8t4a): its pretend token, its conditions as a token keeps them, the log's lines. */
@@ -84,7 +84,8 @@ export interface TriedTurn {
   lines: string[];
 }
 /** A roll made on TRY IT's sheet, for ATTACK IT (8t5a): a field's ROLL, a gear line's one-d20 HIT, its DAMAGE (with its parts), other dice. */
-export interface TriedMade { kind: 'roll' | 'hit' | 'damage' | 'heal' | 'dice'; total: number; what?: string; parts?: { value: number; type?: string }[] }
+export interface TriedMade { kind: 'roll' | 'hit' | 'damage' | 'heal' | 'dice'; total: number; what?: string; parts?: { value: number; type?: string }[];
+  /** A spell's DAMAGE with no HIT before it (2026-12-16): ATTACK IT, waiting, takes it as it is. */ aimed?: boolean }
 /** APPLY DAMAGE (8t5b): AUTO taken off, CONFIRM kept waiting for APPLY or DISMISS, OFF only said. */
 export type ApplyDamage = 'auto' | 'confirm' | 'off';
 /** ATTACK IT's DAMAGE on the NPC (8t5a), under APPLY DAMAGE (8t5b): what it takes and the log's words. */
@@ -99,7 +100,7 @@ export interface TriedDown { dying: DownKept | null; line: string | null; heal: 
 export type TryRoll = { historyString: string; total: number } & Record<string, unknown>;
 /** TRY IT's sheet after an action: the sheet worked out and its rolls, a count's left and most; or a RELOAD asking which. */
 export type TriedSheet =
-  | { ok: true; sheet: Record<string, unknown>; rolls: TryRoll[]; now?: number; most?: number; hit?: TriedHit; turn?: TriedTurn; down?: TriedDown; made?: TriedMade; struck?: TriedStruck; back?: TriedBack }
+  | { ok: true; sheet: Record<string, unknown>; rolls: TryRoll[]; now?: number; most?: number; /** How many levels above its own a spell was cast. */ above?: number; hit?: TriedHit; turn?: TriedTurn; down?: TriedDown; made?: TriedMade; struck?: TriedStruck; back?: TriedBack }
   | { ok: false; ask: { line: number; name: string; qty: number }[] };
 
 export interface TriedTier { level: number; hp: TriedBox; defense: TriedBox; values: Record<string, TriedBox> }

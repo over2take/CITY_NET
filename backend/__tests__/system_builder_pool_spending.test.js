@@ -189,6 +189,9 @@ describe('REFILL POOLS, the GM\'s', () => {
     expect(await new Promise((ok) => handlers.refillPools({}, ok))).toEqual({ ok: true, refilled: 2 });
     expect(await pools('kes')).toBeUndefined();
     expect(await pools('ash')).toBeUndefined();
+    // What the sheet draws, worked out again (9d3e).
+    const { _worked } = JSON.parse((await get(db, "SELECT data FROM character_sheets WHERE username = 'kes'")).data);
+    expect(_worked.pools.map((p) => p.spent ?? p.levels.map((l) => l.spent)).flat().every((n) => n === 0)).toBe(true);
     expect(await pools('npc')).toEqual({ mana: 2 });
     expect(emitted.filter((e) => e.event === 'sheetUpdated').map((e) => e.data.username).sort()).toEqual(['ash', 'kes']);
     expect(await new Promise((ok) => handlers.refillPools(ok))).toEqual({ ok: true, refilled: 0 });

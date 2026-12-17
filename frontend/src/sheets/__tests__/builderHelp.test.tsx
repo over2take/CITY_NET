@@ -23,7 +23,7 @@ afterEach(() => cleanup());
 
 describe('the tour', () => {
   it('welcomes, then walks the rail top to bottom, SETUP to PUBLISH', () => {
-    expect(TOUR.map((s) => s.at)).toEqual([null, 'setup', 'words', 'features', 'rules', 'choices', 'items', 'sheet', 'new_character', 'levels', 'damage', 'rule_library', 'try', 'publish']);
+    expect(TOUR.map((s) => s.at)).toEqual([null, 'setup', 'words', 'features', 'rules', 'rule_library', 'choices', 'items', 'sheet', 'new_character', 'levels', 'damage', 'try', 'publish']);
     const pages = new Set(BUILDER_PAGES.map((p) => p.id as string));
     for (const s of TOUR) {
       if (s.at && s.at !== 'publish') expect(pages.has(s.at), s.at).toBe(true);
@@ -61,7 +61,7 @@ describe('the HELP page\'s topics', () => {
   it('says what Phase 8 added (its end, 2026-12-03): each page\'s topic names its new parts, and TRY IT plays the sheet', () => {
     const says = (id: string) => topicById(id).body.join(' ');
     const tour = (at: string) => TOUR.find((s) => s.at === at)!.text;
-    expect(says('start')).toContain('CONDITIONS, DAMAGE TYPES and the RULE LIBRARY');
+    expect(says('start')).toContain('STATS & RULES, the RULE LIBRARY, CHOICES');
     expect(says('features')).toContain('WHAT IT SELLS, or ANYTHING');
     for (const w of ['RESISTANCES', 'LEVEL UP']) expect(says('choices')).toContain(w);
     for (const w of ['+ PART', 'SOLD AT', '+ NEW SHOP', 'CARRYING']) expect(says('items')).toContain(w);

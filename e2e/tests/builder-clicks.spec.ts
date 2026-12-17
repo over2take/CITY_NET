@@ -101,7 +101,7 @@ test('every control in the builder takes a click, on every page', async ({ page 
   // ROLLS is swept: + MODIFIER gives the open condition ALL ROLLS -1.
   await builderPage(page, 'CONDITIONS');
   await page.getByRole('button', { name: '+ MODIFIER' }).click();
-  for (const p of ['SETUP', 'WORDS', 'PARTS', 'STATS & RULES', 'CHOICES', 'ITEMS', 'CHARACTER SHEET', 'NEW CHARACTER', 'LEVELS', 'NPCS', 'CONDITIONS', 'DAMAGE TYPES', 'RULE LIBRARY', 'RESTS', 'HOUSE RULES', 'TRY IT']) {
+  for (const p of ['SETUP', 'WORDS', 'PARTS', 'STATS & RULES', 'RULE LIBRARY', 'CHOICES', 'ITEMS', 'CHARACTER SHEET', 'NEW CHARACTER', 'LEVELS', 'NPCS', 'CONDITIONS', 'DAMAGE TYPES', 'RESTS', 'HOUSE RULES', 'TRY IT']) {
     await builderPage(page, p);
     if (p === 'CHOICES') {
       // A list picking several, with an option, so every box on the page is there (7a2b1); a second
@@ -357,7 +357,17 @@ test('every control in the builder takes a click, on every page', async ({ page 
       // LUCK on, ONLY THESE ROLLS, so its parts are there (8c5b).
       await page.getByRole('switch', { name: 'Luck', exact: true }).click();
       await page.getByRole('group', { name: 'Luck is on' }).getByRole('button', { name: 'ONLY THESE ROLLS' }).click();
-      await expect(page.getByRole('group', { name: 'Refilled by' })).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Refilled by', exact: true })).toBeVisible();
+      // SHARED SPELL SLOTS on, its table there (2026-12-16).
+      await page.getByRole('switch', { name: 'Shared spell slots' }).click();
+      await expect(page.getByRole('table', { name: 'Shared slots by casting level' })).toBeVisible();
+      // KINDS OF ACTION on, its table there (2026-12-16), so a TAKES is asked on CHOICES and ITEMS, swept after it.
+      await page.getByRole('switch', { name: 'Kinds of action' }).click();
+      await expect(page.getByRole('table', { name: 'The kinds of action' })).toBeVisible();
+      // MOVES on, a preset's in its table.
+      await page.getByRole('switch', { name: 'Moves', exact: true }).click();
+      await page.getByRole('button', { name: 'A FANTASY GAME' }).click();
+      await expect(page.getByRole('table', { name: 'The moves' })).toBeVisible();
     }
     if (p === 'PARTS') {
       // SHOPS opened, with a shop of the game's own made, so BUYS and its row (name, BUYS, ON, DELETE) are there (8a7b3b).

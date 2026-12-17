@@ -19,7 +19,8 @@
 // goes in. What a feature does beyond words, uses and a rest stays as the builder has it.
 //
 // In a game with types of its own (8a7a3b2; decided 2026-11-21), each section also reads PRICE, an item's own (only for a
-// type with no column of that name, which holds it otherwise), and IN SHOPS, yes or no.
+// type with no column of that name, which holds it otherwise), and IN SHOPS, yes or no; and (9d3e) BUY BACK, yes or no, - for its
+// type's.
 //
 // ITEMS NEEDED (9d6d) is the game's items by name, ; between, each with x and how many (1 unsaid) and USED where a use
 // takes them (USED UP read too): "Sulfur Pinch x1 used; Silver Mirror". An item made in the same file is known from its row on.
@@ -29,6 +30,9 @@
 //
 // An item of a type with a HEALING column (2026-12-15) also reads HEALS: one, each or split; - and unsaid, one.
 //
+// In a game with KINDS OF ACTION (actionKinds.js), each item and feature also reads TAKES: a kind by its name; NONE, whatever the item's
+// type takes; - for its type's.
+//
 // The rows are read with the catalogue import's own splitter (quotes, tabs, Excel's semicolons), as CHOICES' are.
 
 const { LIMITS: CHOICE_LIMITS, choicesOf, namesOf } = require('./choices');
@@ -36,6 +40,7 @@ const { LIMITS, slotsOf, installsOf } = require('./items');
 const { typesOf, ownTypes, typeNamed, valueProblem, MOST_PRICE, CASTS } = require('./itemTypes');
 const { checkSpellCasting } = require('./spellHit');
 const { HOWS, canHeal } = require('./healing');
+const { TAKES, takesHeads, takesFrom, writeTakes } = require('./actionKinds');
 const { idFrom, same, sameWords, refillsOf, formulaProblem, CLEAR, MAX_BYTES } = require('./choicesImport');
 const { tablesOf } = require('./derived');
 const { splitRow, delimiterOf, stripBom } = require('../shops/catalogueParse');
@@ -47,7 +52,7 @@ const FEATURE_COLUMNS = ['item', 'feature', 'words', 'uses', 'refill'];
 /** Whether a type has a column called price, by name or id: then it holds the price, and no own PRICE is read (8a7a3b2). */
 const pricedByColumn = (type) => type.columns.some((c) => same(c.id, 'price') || same(c.label || '', 'price'));
 /** What an item section reads for the shops (8a7a3b2), in a game with types of its own: its own price, IN SHOPS. */
-const shopColumnsOf = (type, own) => (own ? [...(pricedByColumn(type) ? [] : ['price']), 'in shops'] : []);
+const shopColumnsOf = (type, own) => (own ? [...(pricedByColumn(type) ? [] : ['price']), 'in shops', 'buy back'] : []);
 /** The columns an item section reads: its type's, then what every item has (COST only where an install is). */
 /**
  * The head of what installing an item costs (9d3b2): INSTALL COST, always read; COST too, but in a type with a COST column of
@@ -62,7 +67,8 @@ const spellColumnsOf = (type) => (CASTS.includes(type.cast) ? SPELL_HEADS : []);
 /** Who a HEALING item heals (2026-12-15), unless a column of its own has the name. */
 const HEALS = 'heals';
 const healHeads = (type) => (type.columns.some((c) => c.kind === 'heal') && !type.columns.some((c) => same(c.label || c.id, HEALS)) ? [HEALS] : []);
-const itemColumnsOf = (type, installs, own) => [...type.columns.map((c) => (c.label || c.id).toLowerCase()), ...shopColumnsOf(type, own), ...spellColumnsOf(type), ...healHeads(type), 'needs', ...(installs ? installHeads(type) : []), 'words'];
+const takesColumnsOf = (definition, type) => takesHeads(definition, type.columns.map((c) => c.label || c.id));
+const itemColumnsOf = (definition, type, installs, own) => [...type.columns.map((c) => (c.label || c.id).toLowerCase()), ...shopColumnsOf(type, own), ...spellColumnsOf(type), ...healHeads(type), ...takesColumnsOf(definition, type), 'needs', ...(installs ? installHeads(type) : []), 'words'];
 
 /** A spell's hit and DC as a file says them (9d6e1b): "class +8", "own", "no"; "class", "own"; blank for unsaid. */
 const sign = (n) => (n >= 0 ? `+${n}` : String(n));
@@ -159,11 +165,12 @@ const rowsOf = (text, definition) => {
     if (!columns) {
       const named = cells.map((c) => c.trim().toLowerCase());
       if (at.kind === 'features') {
+        const reads = [...FEATURE_COLUMNS, ...takesHeads(definition)];
         const missing = ['item', 'feature'].filter((c) => !named.includes(c));
-        if (missing.length) { skipped.push({ line, message: `[features] needs ${missing.map((c) => `a ${c} column`).join(' and ')}: its first line names the columns (${FEATURE_COLUMNS.join(', ')})` }); ignoring = true; return; }
-        for (const c of named.filter((x) => x && !FEATURE_COLUMNS.includes(x))) notes.push({ line, message: `The ${c} column isn't read in [features]: only ${FEATURE_COLUMNS.join(', ')}` });
+        if (missing.length) { skipped.push({ line, message: `[features] needs ${missing.map((c) => `a ${c} column`).join(' and ')}: its first line names the columns (${reads.join(', ')})` }); ignoring = true; return; }
+        for (const c of named.filter((x) => x && !reads.includes(x))) notes.push({ line, message: `The ${c} column isn't read in [features]: only ${reads.join(', ')}` });
       } else {
-        const read = itemColumnsOf(at.type, installs, ownTypes(definition));
+        const read = itemColumnsOf(definition, at.type, installs, ownTypes(definition));
         // Said as the downloads write them: INSTALL COST only where COST is the type's own (9d3b2).
         const told = read.filter((c) => !(c === INSTALL_COST && read.includes('cost') && !ownCost(at.type)));
         if (!named.includes('name')) { skipped.push({ line, message: `[${(at.type.label || at.type.id).toLowerCase()}] needs a name column: its first line names the columns (name, ${told.join(', ')})` }); ignoring = true; return; }
@@ -323,6 +330,10 @@ const readItemsFile = (definition, input) => {
       const shopsWord = shopsText.toLowerCase();
       const shops = !shopsText ? undefined : clearing(shopsText) ? null : SHOPS_WORDS[shopsWord];
       if (shops === undefined && shopsText) { skip(row.line, `${name}: in shops is yes or no, not ${shopsText}`); continue; }
+      // BUY BACK (9d3e): null clears it to its type's, undefined leaves it.
+      const backText = own ? (row.get('buy back') || '').toLowerCase() : '';
+      const back = !backText ? undefined : clearing(backText) ? null : SHOPS_WORDS[backText];
+      if (back === undefined && backText) { skip(row.line, `${name}: buy back is yes or no, or - for its type's, not ${backText}`); continue; }
       // A spell's hit and DC (9d6e1b), over what it had, checked as the builder's are.
       const spell = CASTS.includes(type.cast) ? spellFrom(row, matches[0] || {}, clearing) : null;
       if (spell && spell.problem) { skip(row.line, `${name}: ${spell.problem}`); continue; }
@@ -339,6 +350,9 @@ const readItemsFile = (definition, input) => {
       const healsText = healHeads(type).length ? (row.get(HEALS) || '').toLowerCase() : '';
       if (healsText && !clearing(healsText) && !HOWS.includes(healsText)) { skip(row.line, `${name}: heals is one, each or split, not ${healsText}`); continue; }
       const heals = !healsText ? undefined : clearing(healsText) ? null : healsText;
+      // What using it TAKES.
+      const taking = takesFrom(definition, takesColumnsOf(definition, type).length ? row.get(TAKES) : '', matches[0] && matches[0].takes, { none: true });
+      if (taking.problem) { skip(row.line, `${name}: ${taking.problem}`); continue; }
 
       let item = matches[0];
       const typeWas = item ? typeNamed(definition, item.type).id : null;
@@ -356,9 +370,11 @@ const readItemsFile = (definition, input) => {
         if (words && !clearing(words)) item.description = words;
         if (typeof price === 'number') item.price = price;
         if (typeof shops === 'boolean') item.in_shops = shops;
+        if (typeof back === 'boolean') item.buy_back = back;
         if (spell && spell.hit) item.spell_hit = spell.hit;
         if (spell && spell.dc) item.spell_dc = spell.dc;
         if (heals && heals !== 'one') item.heals = heals;
+        writeTakes(definition, item, taking.takes);
         part.list.push(item);
         added.items.push({ line: row.line, item: name, type: (type.one || type.label || type.id) });
         continue;
@@ -409,6 +425,10 @@ const readItemsFile = (definition, input) => {
         parts.push({ part: 'in shops', from: yesNo(item.in_shops), to: yesNo(shops) });
         if (shops === null) delete item.in_shops; else item.in_shops = shops;
       }
+      if (back !== undefined && (back === null ? item.buy_back !== undefined : item.buy_back !== back)) {
+        parts.push({ part: 'buy back', from: yesNo(item.buy_back), to: yesNo(back) });
+        if (back === null) delete item.buy_back; else item.buy_back = back;
+      }
       // A spell's hit and DC (9d6e1b): said as a file says them.
       if (spell) {
         for (const [key, part, words] of [['spell_hit', 'rolls to hit', hitWords], ['spell_dc', 'dc', dcWords]]) {
@@ -426,6 +446,8 @@ const readItemsFile = (definition, input) => {
         parts.push({ part: HEALS, from: healed, to: healsTo });
         if (healsTo === 'one') delete item.heals; else item.heals = healsTo;
       }
+      const took = writeTakes(definition, item, taking.takes);
+      if (took) parts.push(took);
       if (parts.length) changed.items.push({ line: row.line, item: item.label, parts });
       else unchanged += 1;
     }
@@ -460,6 +482,8 @@ const readItemsFile = (definition, input) => {
       if (!rest) { skip(row.line, `${name}: refill: "${refill}" isn't one of this system's rests (${rests.names})`); continue; }
     }
     const feature = item.features.find((f) => isPlainObject(f) && same(f.label ?? '', name));
+    const taking = takesFrom(definition, row.get(TAKES), feature && feature.takes);
+    if (taking.problem) { skip(row.line, `${name}: ${taking.problem}`); continue; }
     if (!feature) {
       if (item.features.length >= LIMITS.features) { skip(row.line, `${name}: ${item.label} has ${LIMITS.features} features, the most an item holds`); continue; }
       const count = uses && !clearing(uses) ? uses : null;
@@ -467,6 +491,7 @@ const readItemsFile = (definition, input) => {
       const made = { id: idFrom(name, taken), label: name };
       if (words && !clearing(words)) made.text = words;
       if (count) made.uses = { count, ...(rest ? { refill: rest } : {}) };
+      writeTakes(definition, made, taking.takes);
       item.features.push(made);
       added.features.push({ line: row.line, item: item.label, feature: name });
       continue;
@@ -485,6 +510,8 @@ const readItemsFile = (definition, input) => {
     if (refill && (had && typeof had.refill === 'string' ? had.refill : '') !== (count ? refillTo ?? '' : '')) parts.push({ part: 'refill', from: had && typeof had.refill === 'string' ? had.refill : '', to: count ? refillTo ?? '' : '' });
     if (count) feature.uses = { count, ...(refillTo ? { refill: refillTo } : {}) };
     else delete feature.uses;
+    const took = writeTakes(definition, feature, taking.takes);
+    if (took) parts.push(took);
     if (parts.length) changed.features.push({ line: row.line, item: item.label, feature: feature.label, parts });
     else unchanged += 1;
     const keeps = [['modifiers', 'its modifiers'], ['rolls', 'the rolls it gives'], ['changes', 'the roll changes it allows'], ['resistances', 'its resistances'], ['pool', 'its casting pool']]

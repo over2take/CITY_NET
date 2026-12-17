@@ -17,6 +17,8 @@ import { CastingPoolEditor } from './CastingPoolEditor';
 import { LearnsSpellsEditor } from './LearnsSpellsEditor';
 import { hasSpells, newLearns } from '../sheets/learnsSpells';
 import { newPool } from '../sheets/castingPools';
+import { kindsOffered } from '../sheets/actionKinds';
+import { TakesPicker } from './TakesPicker';
 
 // An option's features on the CHOICES page (7a2b2; approved mockup docs/mockups/builder-choices.html,
 // 2026-10-27): what a pick gives, grouped by the level each unlocks at in a levelled list. Each row
@@ -238,6 +240,12 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
           )}
           {feature.uses && usesBox.help}
         </div>
+
+        {/* TAKES (approved mockup actions-tab, section 2), where the game has KINDS OF ACTION on. */}
+        {kindsOffered(definition).length > 0 && <>
+          <FieldName beside htmlFor={id('takes')} hint={HINTS['choices.takes']} style={small}>TAKES</FieldName>
+          <TakesPicker definition={definition} takes={feature.takes} id={id('takes')} name={feature.label.trim() || feature.id} onChange={(takes) => set({ takes })} />
+        </>}
 
         {/* HEALS (2026-12-15; approved mockup healing-spells, answer 5A): HEAL on the sheet, then who, from the dice tray. */}
         <FieldName beside hint={HINTS['choices.healing']} style={small}>HEALING</FieldName>

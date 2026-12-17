@@ -54,6 +54,7 @@ test('GEAR as a table per type: a stick made by hand and its DAMAGE rolled, the 
   await weapons.getByRole('button', { name: 'DONE', exact: true }).click();
   await expect(weapons.getByRole('note', { name: 'Item 1 DAMAGE: 1d4' })).toBeVisible();
   await weapons.getByRole('button', { name: 'Roll Item 1 DAMAGE' }).click();
+  await weapons.getByRole('button', { name: 'EQUIP AND ROLL' }).click();
   const tray = mine.getByText('DICE_TRAY.EXE', { exact: true });
   await expect(tray).toBeVisible({ timeout: 15_000 });
   await mine.getByTitle('TOGGLE_HISTORY').click();
@@ -74,7 +75,7 @@ test('GEAR as a table per type: a stick made by hand and its DAMAGE rolled, the 
 
   const line = (name: string, more: object) => ({ name, qty: 1, enc: '', bundled: false, carry: 'stowed', location: '', ...more });
   await expect.poll(async () => JSON.parse(String((await sheetOf()).inventory ?? '[]')), { timeout: 15_000 }).toEqual([
-    line('A stick', { type: 'weapons', values: { damage: '1d4', grade: 'HEAVY' } }),
+    line('A stick', { type: 'weapons', carry: 'readied', values: { damage: '1d4', grade: 'HEAVY' } }),
     // Its RANGE its own, not the item's 30 m: the Pistol made unique, the server noting who and when (G5a).
     line('Pistol', { type: 'weapons', values: { range: '50 m' }, changed: { range: { by: player.username, at: expect.any(String) } } }),
     line('Rope', { type: 'gear', values: { weight: 10 } }),

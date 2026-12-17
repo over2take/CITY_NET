@@ -18,12 +18,13 @@ import { formatAmount, type Currency } from './currencies';
 import { kitItemsText } from './newCharacterFlow';
 import { moneyRows } from './newCharacter';
 import { classImprovements, improvementsText } from './improvements';
+import { firstKind, takesHeads, takesNote, takesWords } from './actionKinds';
 
 /** backend choicesImport.js MAX_BYTES, held equal by a test. */
 export const MAX_BYTES = 200_000;
 
 /** What changed in one part of an option or feature, as the server says it. */
-export interface ImportPart { part: 'description' | 'requires' | 'die' | 'roll' | 'gives' | 'money' | 'improvements' | 'level' | 'words' | 'uses' | 'refill'; from: string | number; to: string | number }
+export interface ImportPart { part: 'description' | 'requires' | 'die' | 'roll' | 'gives' | 'money' | 'improvements' | 'level' | 'words' | 'uses' | 'refill' | 'takes'; from: string | number; to: string | number }
 /** A preview: the list as it would be, what is new and what changes, and each line skipped and why. */
 export interface ImportPreview {
   list: ChoiceList;
@@ -104,6 +105,7 @@ const head = (def: Definition, list: ChoiceList, rests: string[], intro: string[
     unlocksByLevel(def, list)
       ? `# level is when a feature unlocks, 1 to 30${followed.length ? `: the level of the pick that opened it (${followed.join(', ')})` : ''}. Features of one name at several levels are told apart by level.`
       : `# ${many} has no levels, so features have no level.`,
+    ...takesNote(def),
     '# Modifiers, rolls and the lists a feature opens are set in the builder; an import never changes them.',
   ];
 };
@@ -150,7 +152,7 @@ const evenTwo = (list: ChoiceList): [string, string] => {
   return [rolls.a ?? '', rolls.b ?? ''];
 };
 
-const featureColumns = (def: Definition, list: ChoiceList) => (unlocksByLevel(def, list) ? 'option, feature, level, words, uses, refill' : 'option, feature, words, uses, refill');
+const featureColumns = (def: Definition, list: ChoiceList) => ['option, feature', ...(unlocksByLevel(def, list) ? ['level'] : []), 'words, uses, refill', ...takesHeads(def)].join(', ');
 
 /** DOWNLOAD EXAMPLE: a file in the right shape for this list, with made-up rows to replace. */
 export const exampleFile = (def: Definition, list: ChoiceList): string => {
@@ -160,7 +162,7 @@ export const exampleFile = (def: Definition, list: ChoiceList): string => {
   const stat = allStats(def).map((s) => s.id).find((id) => typeof id === 'string');
   const byLevel = unlocksByLevel(def, list);
   const f = (option: string, feature: string, level: number, words: string, uses = '', refill = '') =>
-    (byLevel ? row(option, feature, level, words, uses, uses ? refill : '') : row(option, feature, words, uses, uses ? refill : ''));
+    row(option, feature, ...(byLevel ? [level] : []), words, uses, uses ? refill : '', ...takesHeads(def).map(() => (uses ? firstKind(def) : '')));
   return [
     ...head(def, list, rests, [
       `# ${many} for ${def.name || 'this system'}, to import on the builder's CHOICES page (IMPORT on the ${many} list).`,
@@ -207,7 +209,7 @@ export const listFile = (def: Definition, list: ChoiceList): string => {
       if (also.length) lines.push(`# ${o.label} · ${f.label} also has ${also.join(', ')}, set in the builder`);
       const uses = isObject(f.uses) && f.uses.count !== undefined ? String(f.uses.count) : '';
       const refill = uses && typeof f.uses?.refill === 'string' ? rests.of(f.uses.refill) : '';
-      lines.push(byLevel ? row(o.label, f.label, levelOf(f), f.text ?? '', uses, refill) : row(o.label, f.label, f.text ?? '', uses, refill));
+      lines.push(row(o.label, f.label, ...(byLevel ? [levelOf(f)] : []), f.text ?? '', uses, refill, ...takesHeads(def).map(() => takesWords(def, f.takes))));
     }
   }
   return [...lines, ''].join('\n');
@@ -231,7 +233,7 @@ export const lineRange = (text: string, line: number): { from: number; to: numbe
   return { from, to: (end < 0 ? text.length : end) - (text[end - 1] === '\r' ? 1 : 0) };
 };
 
-const PART_NAMES: Record<ImportPart['part'], string> = { description: 'WHAT IT IS', requires: 'REQUIRES', die: 'HIT DIE', roll: 'ROLL', gives: 'GIVES', money: 'STARTING MONEY', improvements: 'IMPROVEMENTS', level: 'LEVEL', words: 'WORDS', uses: 'USES', refill: 'REFILL' };
+const PART_NAMES: Record<ImportPart['part'], string> = { description: 'WHAT IT IS', requires: 'REQUIRES', die: 'HIT DIE', roll: 'ROLL', gives: 'GIVES', money: 'STARTING MONEY', improvements: 'IMPROVEMENTS', level: 'LEVEL', words: 'WORDS', uses: 'USES', refill: 'REFILL', takes: 'TAKES' };
 const short = (s: string) => (s.length > 60 ? `${s.slice(0, 59)}…` : s);
 
 /** One change as the preview says it: WHAT IT IS "Reads the weave." → "Reads it, and bends it.". */

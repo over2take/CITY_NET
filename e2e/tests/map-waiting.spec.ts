@@ -46,6 +46,7 @@ test("a blinking ! above an NPC while a hit waits on it, the GM's alone; clicked
   await expect.poll(async () => JSON.parse(String((await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data.inventory ?? '[]'))[0]?.name, { timeout: 15_000 }).toBe('Flame Tongue');
   await weapons.getByRole('button', { name: 'DONE', exact: true }).click();
   await weapons.getByRole('button', { name: 'Roll Item 1 DAMAGE' }).click();
+  await weapons.getByRole('button', { name: 'EQUIP AND ROLL' }).click();
 
   // The GM sends it from the tray.
   await page.getByRole('button', { name: 'DICE_ROLLER', exact: true }).click();

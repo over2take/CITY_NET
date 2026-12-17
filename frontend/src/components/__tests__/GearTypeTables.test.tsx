@@ -37,6 +37,8 @@ const line = (name: string, more = {}) => ({ name, qty: 1, enc: '', bundled: fal
 
 /** What the server sends next, from outside the sheet (a WEAR, a gift): set on the sheet shown. */
 const outside: { set: (more: Record<string, unknown>) => void } = { set: () => {} };
+/** In hand: equipped, so used without asking (2026-12-16). */
+const HELD = { carry: 'readied' };
 const show = (lines: object[], { readOnly = false, items = ITEMS as ItemsShown | undefined, onGearRoll = undefined as ((line: number, column: string) => void) | undefined,
   onReadGearDice = undefined as ((text: string) => Promise<GearDiceRead | null>) | undefined, onGearCount = undefined as GearCount | undefined,
   worked = undefined as object | undefined, columnsLocked = false, onReadGearLines = undefined as ((texts: string[]) => Promise<GearDiceRead[] | null>) | undefined } = {}) => {
@@ -155,7 +157,7 @@ describe('a compact line per thing, by type', () => {
 
   it('ROLL beside each DAMAGE (8a3b): its line and column sent; none where there is no DAMAGE; read only, still there', async () => {
     const rolled: [number, string][] = [];
-    show([line('Rope'), line('Pistol'), line('A stick', { type: 'weapons', values: { damage: '1d4' } })], { onGearRoll: (l, c) => rolled.push([l, c]) });
+    show([line('Rope'), line('Pistol', HELD), line('A stick', { ...HELD, type: 'weapons', values: { damage: '1d4' } })], { onGearRoll: (l, c) => rolled.push([l, c]) });
     await userEvent.click(table('WEAPONS').getByRole('button', { name: 'Roll Item 2 DAMAGE' }));
     await userEvent.click(table('WEAPONS').getByRole('button', { name: 'Roll Item 3 DAMAGE' }));
     expect(rolled).toEqual([[1, 'damage'], [2, 'damage']]);
@@ -245,7 +247,7 @@ describe('a COUNT on its line (8a4b; decision 6 of the gear mockup)', () => {
 
   it('"AMMO 4 / 6" with its button and RELOAD beside it; the line and column sent; held while the server answers', async () => {
     const s = server();
-    show([line('Rope'), line('Pistol', { counts: { ammo: 4 } })], { onGearCount: s.onGearCount });
+    show([line('Rope'), line('Pistol', { ...HELD, counts: { ammo: 4 } })], { onGearCount: s.onGearCount });
     expect(at(1).getByRole('note', { name: 'Item 2 AMMO: 4 / 6' })).toBeTruthy();
     const fire = at(1).getByRole('button', { name: 'FIRE Item 2 AMMO' }) as HTMLButtonElement;
     expect(fire.title).toBe('Use one of the AMMO');
@@ -301,7 +303,7 @@ describe('a COUNT on its line (8a4b; decision 6 of the gear mockup)', () => {
 
   it('a refusal said on the line that asked; no answer said so; gone at the next ask', async () => {
     const s = server();
-    show([line('Rope'), line('Pistol', { counts: { ammo: 2 } })], { onGearCount: s.onGearCount });
+    show([line('Rope'), line('Pistol', { ...HELD, counts: { ammo: 2 } })], { onGearCount: s.onGearCount });
     await userEvent.click(at(1).getByRole('button', { name: 'Reload Item 2 AMMO' }));
     s.answer({ ok: false, error: 'Nothing carried to reload from: Pistol Rounds or AP Rounds' });
     expect((await waitFor(() => at(1).getByRole('status'))).textContent).toBe('Nothing carried to reload from: Pistol Rounds or AP Rounds');
@@ -316,6 +318,77 @@ describe('a COUNT on its line (8a4b; decision 6 of the gear mockup)', () => {
     show([line('Pistol', { counts: { ammo: 4 } })]);
     expect(at(0).getByRole('note', { name: 'Item 1 AMMO: 4 / 6' })).toBeTruthy();
     expect(at(0).queryByRole('button', { name: /AMMO$/ })).toBeNull();
+  });
+});
+
+describe('using what isn\'t equipped (the user, 2026-12-16)', () => {
+  const at = (i: number) => within(screen.getByTestId(`gear-line-${i}`));
+  const asks = () => screen.queryByRole('alertdialog', { name: 'Pistol isn\'t equipped' });
+  const game = (more: object, opts: object = {}) => {
+    const did: string[] = [];
+    const last = show([line('Pistol', { counts: { ammo: 4 }, ...more })], { onGearRoll: (l, c) => { did.push(`roll ${l} ${c}`); }, onGearCount: async (l, c, k) => { did.push(`${k} ${l} ${c}`); return { ok: true, now: 3, most: 6 }; }, ...opts });
+    return { did, carry: () => last()?.[0].carry };
+  };
+  const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+
+  it('asks on the line first: EQUIP AND ROLL puts it in hand, then rolls; CANCEL does neither', async () => {
+    const { did, carry } = game({});
+    await press('Roll Item 1 DAMAGE');
+    expect([did, at(0).getByText('PISTOL ISN\'T EQUIPPED.')]).toEqual([[], expect.anything()]);
+    await press('CANCEL');
+    expect([asks(), did, carry()]).toEqual([null, [], undefined]);
+    await press('Roll Item 1 DAMAGE');
+    await press('EQUIP AND ROLL');
+    expect([asks(), did, carry()]).toEqual([null, ['roll 0 damage'], 'readied']);
+    // Equipped now: no more asking.
+    await press('Roll Item 1 DAMAGE');
+    expect([asks(), did.length]).toEqual([null, 2]);
+  });
+
+  it('its button too, by its name; from the stash as well; RELOAD only fills it, so never', async () => {
+    const { did, carry } = game({ carry: 'stash' });
+    await userEvent.click(screen.getByRole('button', { name: /STASH · 1/ }));
+    await press('Reload Item 1 AMMO');
+    expect([asks(), did]).toEqual([null, ['reload 0 ammo']]);
+    await waitFor(() => expect((screen.getByRole('button', { name: 'FIRE Item 1 AMMO' }) as HTMLButtonElement).disabled).toBe(false));
+    await press('FIRE Item 1 AMMO');
+    await press('EQUIP AND FIRE');
+    expect([did.at(-1), carry()]).toEqual(['spend 0 ammo', 'readied']);
+  });
+
+  it('nothing asked of what is in hand or worn, nor where the gear can\'t be changed', async () => {
+    for (const [more, opts] of [[HELD, {}], [{}, { worked: { items: [{ id: 'pistol', needs: 'worn', worn: true }] } }], [{}, { readOnly: true }]] as const) {
+      const { did } = game(more, opts);
+      await press('Roll Item 1 DAMAGE');
+      expect([asks(), did], JSON.stringify([more, opts])).toEqual([null, ['roll 0 damage']]);
+      cleanup();
+    }
+  });
+
+  it('gone with its line', async () => {
+    game({ qty: 1 });
+    await press('Roll Item 1 DAMAGE');
+    await press('One fewer Pistol');
+    await press('REMOVE');
+    expect(asks()).toBeNull();
+  });
+
+  it('nor left on another line when one above it goes', async () => {
+    show([line('Rope', HELD), line('Pistol'), line('Pistol', { type: 'weapons' })], { onGearRoll: () => undefined });
+    await press('Roll Item 2 DAMAGE');
+    expect(asks()).toBeTruthy();
+    await press('One fewer Rope');
+    await press('REMOVE');
+    expect(asks()).toBeNull();
+  });
+
+  it('never of a spell: it is prepared, not equipped', async () => {
+    const rolled: number[] = [];
+    const SPELLS = { slots: [], list: [], types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'charges', label: 'CHARGES', kind: 'count' }] }] } as unknown as ItemsShown;
+    show([line('Bolt', { type: 'spells', values: { damage: '1d6', charges: 2 } })], { items: SPELLS, onGearRoll: (l) => rolled.push(l), onGearCount: async (l) => { rolled.push(l); return { ok: true, now: 1, most: 2 }; } });
+    await press('Roll Item 1 DAMAGE');
+    await press('USE Item 1 CHARGES');
+    expect([rolled, screen.queryByRole('alertdialog')]).toEqual([[0, 0], null]);
   });
 });
 
@@ -413,7 +486,7 @@ describe('one line a thing, its card on a click (G3)', () => {
 
   it('a click on the line opens its card: NAME, HOW MANY, every column, LOCATION, REMOVE; its own buttons and where it is carried don\'t', async () => {
     const rolled: number[] = [];
-    show([line('Pistol', { qty: 2 }), line('A stick', { type: 'weapons', values: { damage: '1d4' } })], { onGearRoll: (l) => rolled.push(l) });
+    show([line('Pistol', { ...HELD, qty: 2 }), line('A stick', { type: 'weapons', values: { damage: '1d4' } })], { onGearRoll: (l) => rolled.push(l) });
     // On the line: its name, how many where more than one, its columns as words, where it is carried; no boxes.
     expect(at(0).getByText('×2')).toBeTruthy();
     expect(at(1).queryByText(/^×/)).toBeNull();
@@ -807,7 +880,7 @@ describe('the numbers worked out on the character (8e1; mockup gear-table, answe
 
   it('the sum done as the button, its type\'s icon in it; pressed, the roll ROLL made; its "?" saying the formula and the sum', async () => {
     const s = server(ANSWERS);
-    show([line('Bone Striker')], { items: TYPED, onGearRoll: roll, onReadGearLines: s.read });
+    show([line('Bone Striker', HELD)], { items: TYPED, onGearRoll: roll, onReadGearLines: s.read });
     await waitFor(() => expect(button(1).textContent).toBe('1d8+7'));
     expect(button(1).querySelector('svg')).toBeTruthy();
     // Not ROLL beside it any more, nor the formula as words.

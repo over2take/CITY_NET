@@ -303,6 +303,10 @@ export interface SheetTemplate {
   dying?: import('./dyingBox').DyingShown;
   /** A custom system's luck, as a sheet shows it (8c6, sheets/luckPoints.ts); absent without it. */
   luck?: import('./luckPoints').LuckShown;
+  /** The game has casting pools (9d3e). */
+  casting?: boolean;
+  /** A game made in the builder: its kinds of action and moves, for its ACTIONS tab (sheets/actionsTab.ts). */
+  actions?: import('./actionsTab').ActionsShown;
   /** A custom system's lists to pick from, in words (backend choices.js choicesShown, 7a3b1): what
    *  its CHOICES block draws, with the character's own picks from the sheet's worked-out view. */
   choices?: import('./choicesShown').ChoiceListShown[];

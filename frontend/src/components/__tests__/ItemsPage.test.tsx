@@ -1224,6 +1224,107 @@ describe('+ MAKE IT and ✎ under a spell (9d6d2b; approved mockup material-comp
   });
 });
 
+describe('BUY BACK (9d3e; approved mockup spells-in-shops)', () => {
+  const start = { ...WORN, items: { types: [{ id: 'gear', label: 'GEAR', one: 'Gear', columns: [] }, { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [] }],
+    list: [{ id: 'dart', label: 'Dart', type: 'spells', price: 5 }] } } as unknown as Definition;
+  type Kept = () => { items?: { types?: Record<string, unknown>[]; list?: Record<string, unknown>[] } };
+  it('on a type: spells off to start, the rest on; put back as it starts, nothing stored', async () => {
+    const last = open(start) as unknown as Kept;
+    const sw = () => screen.getByRole('switch', { name: /^Shops buy .* back$/ });
+    expect(sw().getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(sw());
+    expect(last().items!.types![0].buy_back).toBe(false);
+    await userEvent.click(sw());
+    expect(last().items!.types![0]).not.toHaveProperty('buy_back');
+    cleanup();
+    const spells = open({ ...start, items: { ...(start.items as object), types: [(start.items as { types: object[] }).types[1]] } } as unknown as Definition) as unknown as Kept;
+    expect(sw().getAttribute('aria-checked')).toBe('false');
+    await userEvent.click(sw());
+    expect(spells().items!.types![0].buy_back).toBe(true);
+  });
+
+  it('on an item: as its type, or its own', async () => {
+    const last = open(start, 'ITEMS') as unknown as Kept;
+    const back = within(screen.getByRole('group', { name: 'Dart bought back' }));
+    expect(back.getByRole('button', { name: 'AS ITS TYPE' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('SPELLS: not bought back')).toBeTruthy();
+    await userEvent.click(back.getByRole('button', { name: 'YES' }));
+    expect(last().items!.list![0].buy_back).toBe(true);
+    await userEvent.click(back.getByRole('button', { name: 'NO' }));
+    expect(last().items!.list![0].buy_back).toBe(false);
+    await userEvent.click(back.getByRole('button', { name: 'AS ITS TYPE' }));
+    expect(last().items!.list![0]).not.toHaveProperty('buy_back');
+  });
+});
+
+describe('TAKES (approved mockup actions-tab, section 2)', () => {
+  const game = (more: object = {}) => ({ ...WORN, action_kinds: { list: [{ id: 'action', label: 'ACTION' }, { id: 'bonus', label: 'Bonus Action' }], ...more },
+    items: { types: [{ id: 'arms', label: 'ARMS', one: 'Arm', columns: [] }], list: [{ id: 'knife', label: 'Knife', type: 'arms' }] } }) as unknown as Definition;
+  type Kept = () => { items: { types: Record<string, unknown>[]; list: Record<string, unknown>[] } };
+  const takes = () => screen.getByRole('combobox', { name: 'TAKES' }) as HTMLSelectElement;
+  const offered = () => [...takes().options].map((o) => o.textContent);
+
+  it('asked on a type only while the game\'s kinds are on; NONE to start, and nothing stored for it', async () => {
+    open(game({ on: false }));
+    expect(screen.queryByRole('combobox', { name: 'TAKES' })).toBeNull();
+    cleanup();
+    const last = open(game()) as unknown as Kept;
+    expect(offered()).toEqual(['NONE', 'ACTION', 'BONUS ACTION']);
+    expect(takes().value).toBe('');
+    await userEvent.selectOptions(takes(), 'BONUS ACTION');
+    expect(last().items.types[0].takes).toBe('bonus');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'ARMS: how many it takes' }), '3');
+    expect(last().items.types[0].takes).toEqual({ kind: 'bonus', count: 3 });
+    // Another kind keeps how many.
+    await userEvent.selectOptions(takes(), 'ACTION');
+    expect(last().items.types[0].takes).toEqual({ kind: 'action', count: 3 });
+    await userEvent.selectOptions(takes(), 'NONE');
+    expect(last().items.types[0]).not.toHaveProperty('takes');
+    expect(screen.queryByRole('combobox', { name: 'ARMS: how many it takes' })).toBeNull();
+  });
+
+  it('RELOAD TAKES, asked only of a COUNT that reloads, for the whole type', async () => {
+    const guns = game() as unknown as { items: { types: object[] } };
+    guns.items.types = [{ id: 'arms', label: 'ARMS', one: 'Arm', columns: [{ id: 'ammo', label: 'AMMO', kind: 'count' }] }];
+    const last = open(guns as unknown as Definition) as unknown as Kept;
+    const reload = () => screen.queryByRole('combobox', { name: 'AMMO: reload takes' }) as HTMLSelectElement;
+    expect(reload()).toBeNull();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'AMMO: reload from an item' }), 'Knife');
+    expect([...reload().options].map((o) => o.textContent)).toEqual(['NONE', 'ACTION', 'BONUS ACTION']);
+    await userEvent.selectOptions(reload(), 'BONUS ACTION');
+    expect((last().items.types[0].columns as object[])[0]).toEqual({ id: 'ammo', label: 'AMMO', kind: 'count', reload: ['knife'], reload_takes: 'bonus' });
+    await userEvent.click(screen.getByRole('button', { name: 'AMMO no longer reloads from Knife' }));
+    expect(reload()).toBeNull();
+    expect((last().items.types[0].columns as object[])[0]).not.toHaveProperty('reload_takes');
+    cleanup();
+    open({ ...guns, action_kinds: { on: false, list: [{ id: 'a', label: 'A' }] }, items: { ...guns.items, types: [{ id: 'arms', label: 'ARMS', columns: [{ id: 'ammo', label: 'AMMO', kind: 'count', reload: ['knife'] }] }] } } as unknown as Definition);
+    expect(reload()).toBeNull();
+  });
+
+  it('on an item: as its type, its own, or NONE where its type takes one', async () => {
+    open(game(), 'ITEMS');
+    expect(offered()).toEqual(['NONE', 'ACTION', 'BONUS ACTION']);
+    cleanup();
+    const def = game() as unknown as { items: { types: object[]; list: object[] } };
+    def.items.types = [{ ...def.items.types[0], takes: { kind: 'bonus', count: 2 } }];
+    const last = open(def as unknown as Definition, 'ITEMS') as unknown as Kept;
+    expect(offered()).toEqual(['AS ITS TYPE: BONUS ACTION X2', 'NONE', 'ACTION', 'BONUS ACTION']);
+    await userEvent.selectOptions(takes(), 'NONE');
+    expect(last().items.list[0].takes).toBe('none');
+    expect(screen.queryByRole('combobox', { name: 'Knife: how many it takes' })).toBeNull();
+    await userEvent.selectOptions(takes(), 'ACTION');
+    expect(last().items.list[0].takes).toBe('action');
+    await userEvent.selectOptions(takes(), 'AS ITS TYPE: BONUS ACTION X2');
+    expect(last().items.list[0]).not.toHaveProperty('takes');
+    cleanup();
+    // Its type takes nothing any more, and it still says NONE: shown as it is.
+    const said = game() as unknown as { items: { list: object[] } };
+    said.items.list = [{ ...said.items.list[0], takes: 'none' }];
+    open(said as unknown as Definition, 'ITEMS');
+    expect(takes().selectedOptions[0].textContent).toBe('NONE, WHATEVER ITS TYPE SAYS');
+  });
+});
+
 describe('HEALING on ITEMS (2026-12-15; approved mockup healing-spells)', () => {
   it('its column says who is set on each; on the item, its dice and ONE, EACH or SPLIT', async () => {
     const start = { ...WORN, items: { types: [{ id: 'potions', label: 'POTIONS', one: 'Potion', columns: [{ id: 'healing', label: 'HEALING', kind: 'heal' }, { id: 'more', label: 'MORE', kind: 'heal' }] }],

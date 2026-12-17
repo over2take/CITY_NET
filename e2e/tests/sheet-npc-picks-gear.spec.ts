@@ -23,7 +23,7 @@ test('the GM gives an NPC a class and levels, and it wears, attunes and fires it
   const ogre = `Ogre Grove${again}`;
   const shape = { name: ogre, description: 'An NPC', shape: 'friendly_rhombus', x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1 };
   const tokenId = (await asGm(request, gm, 'post', '/api/locations', { ...shape, hp_current: 20, hp_max: 20, hp_temp: 0 })).data[0].id as number;
-  const line = { name: 'Bow', qty: 1, enc: '', bundled: false, carry: 'stowed', location: '', type: 'weapons' };
+  const line = { name: 'Bow', qty: 1, enc: '', bundled: false, carry: 'readied', location: '', type: 'weapons' };
   const npc = await asGm(request, gm, 'post', '/api/sheets/npcs', { npc_label: ogre, data: { name: ogre, wits: 10, inventory: JSON.stringify([line]) } });
   await asGm(request, gm, 'post', `/api/sheets/npcs/${npc.id}/link`, { location_id: tokenId });
   const sheetOf = async () => (await asGm(request, gm, 'get', `/api/sheets/npcs/${npc.id}`)).data;

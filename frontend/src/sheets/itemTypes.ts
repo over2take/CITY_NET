@@ -11,6 +11,7 @@
 // none keeps GEAR beside it. A column's id is made from its name when it is added and stays, as an item's does.
 
 import type { Definition } from './systemsApi';
+import type { Takes } from './actionKinds';
 import type { Item } from './items';
 import { idFor } from './setup';
 
@@ -21,7 +22,7 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 export type ColumnKind = 'number' | 'text' | 'damage' | 'heal' | 'dice' | 'count' | 'pick' | 'classes' | 'per_level' | 'mark' | 'items';
 /** A column: its name and kind, with what its kind has (a NUMBER's unit, a COUNT's button, rest and reloads, PICK ONE's words). */
 /** `usual` (8b2b): a DAMAGE column's MOST LINES ARE, the damage type a new line of it starts as. */
-export interface ItemColumn { id: string; label: string; kind: ColumnKind; unit?: string; button?: string; refill?: string; reload?: string[]; options?: string[]; usual?: string }
+export interface ItemColumn { id: string; label: string; kind: ColumnKind; unit?: string; button?: string; refill?: string; reload?: string[]; /** What RELOAD TAKES of a turn (sheets/actionKinds.ts); unsaid, nothing. */ reload_takes?: Takes; options?: string[]; usual?: string }
 export interface ItemType {
   id: string; label: string; one?: string; columns: ItemColumn[];
   /** Its band on the sheet's GEAR tab (G1): unsaid is PACK. */
@@ -31,6 +32,10 @@ export interface ItemType {
   /** A type of spells (9d3b1): cast from the casting pools, and the slot each is prepared in (none: always ready). */
   cast?: 'pools';
   prepared?: string;
+  /** Whether shops buy its lines back (9d3e): unsaid, not spells, and everything else. */
+  buy_back?: boolean;
+  /** What using one of them TAKES of a turn (sheets/actionKinds.ts): unsaid, nothing. */
+  takes?: Takes;
 }
 
 /** Where a type's lines sit on the sheet's GEAR tab (G1; approved mockup sheet-gear-layout.html), as the server checks them. */
@@ -183,7 +188,7 @@ export const withNewType = (def: Definition, preset?: string): { definition: Def
 };
 
 /** A type's name or what one of it is called; its id stays. A blank ONE stores nothing. */
-export const withType = (def: Definition, id: string, patch: { label?: string; one?: string; on_sheet?: Band; sold_at?: string[]; cast?: 'pools' | null; prepared?: string | null }): Definition =>
+export const withType = (def: Definition, id: string, patch: { label?: string; one?: string; on_sheet?: Band; sold_at?: string[]; cast?: 'pools' | null; prepared?: string | null; buy_back?: boolean; takes?: Takes }): Definition =>
   withPart(def, itemTypes(def).map((t) => {
     if (t.id !== id) return t;
     const next = { ...t, ...patch } as ItemType;
@@ -193,6 +198,9 @@ export const withType = (def: Definition, id: string, patch: { label?: string; o
     // Not cast from the pools, or prepared in no slot (9d3b1): nothing stored. Off, nothing is prepared either.
     if (next.cast !== 'pools') { delete next.cast; delete next.prepared; }
     if (typeof next.prepared !== 'string' || !next.prepared) delete next.prepared;
+    // As it starts (9d3e), nothing stored.
+    if (next.buy_back === (next.cast !== 'pools')) delete next.buy_back;
+    if (next.takes === undefined) delete next.takes;
     return next;
   }));
 
@@ -240,6 +248,8 @@ const kept = (c: ItemColumn): ItemColumn => {
     if (typeof c.refill === 'string' && c.refill) next.refill = c.refill;
     const reload = [...new Set((c.reload ?? []).filter((r) => typeof r === 'string'))].slice(0, LIMITS.reload);
     if (reload.length) next.reload = reload;
+    // With nothing to reload from there is no RELOAD to take anything.
+    if (reload.length && c.reload_takes !== undefined) next.reload_takes = c.reload_takes;
   }
   if (c.kind === 'pick') next.options = (c.options ?? []).slice(0, LIMITS.options);
   if (c.kind === 'damage' && typeof c.usual === 'string' && c.usual) next.usual = c.usual;
@@ -252,7 +262,7 @@ const kept = (c: ItemColumn): ItemColumn => {
  * an item's word that is gone goes too.
  */
 export const withColumn = (def: Definition, typeId: string, columnId: string,
-  patch: { label?: string; kind?: ColumnKind; unit?: string; button?: string; refill?: string; reload?: string[]; options?: string[]; usual?: string }): Definition => {
+  patch: { label?: string; kind?: ColumnKind; unit?: string; button?: string; refill?: string; reload?: string[]; reload_takes?: Takes; options?: string[]; usual?: string }): Definition => {
   const was = itemTypes(def).find((t) => t.id === typeId)?.columns.find((c) => c.id === columnId);
   if (!was) return def;
   const next = kept({ ...was, ...patch });
@@ -412,6 +422,21 @@ export const withItemPrice = (def: Definition, itemId: string, price: number | u
 /** Whether the shops sell an item, as it is switched. */
 export const withInShops = (def: Definition, itemId: string, on: boolean): Definition =>
   withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => (i.id === itemId ? { ...i, in_shops: on } : i)));
+
+/** Whether shops buy a type's lines back (9d3e; backend itemTypes.js buysBack): as it says, else all but spells. */
+export const typeBuysBack = (type: ItemType): boolean => type.buy_back ?? type.cast !== 'pools';
+/** One thing an item says over its type; undefined, as its type. */
+const withOwn = (def: Definition, itemId: string, key: 'buy_back' | 'takes', said: unknown): Definition =>
+  withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => {
+    if (i.id !== itemId) return i;
+    const next: Obj = { ...i, [key]: said };
+    if (said === undefined) delete next[key];
+    return next;
+  }));
+/** An item's own BUY BACK: yes, no, or (undefined) as its type. */
+export const withBuyBack = (def: Definition, itemId: string, back: boolean | undefined): Definition => withOwn(def, itemId, 'buy_back', back);
+/** What using an item TAKES: a kind of action, 'none', or (undefined) as its type. */
+export const withItemTakes = (def: Definition, itemId: string, takes: Takes | undefined): Definition => withOwn(def, itemId, 'takes', takes);
 
 // ─── WHAT ELSE GOES WITH A REST OR AN ITEM ──────────────────────────────────
 

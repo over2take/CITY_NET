@@ -4,6 +4,7 @@ import {
   PRESETS, SHAPES, HOWS, POOL_LIMITS, withPreset, withShape, levelsOf, withNextLevel, withoutLevel, withRefill, withRest, refillWords, withPrepares, withCasting,
   type CastingPool,
 } from '../sheets/castingPools';
+import { POINT_SHARES, SHARES, sharedOn, sharesOf, withShares } from '../sheets/sharedSlots';
 import { ToggleSwitch } from './ToggleSwitch';
 import { refillRests } from '../sheets/choices';
 import { HINTS } from '../sheets/builderHelp';
@@ -104,6 +105,23 @@ export function CastingPoolEditor({ definition, api, pool, level, idOf, onChange
         <PoolFormula definition={definition} api={api} value={pool.at ?? ''} label="The level every slot is cast at" placeholder="1 · ceil(@warlock_level / 2)" input={input}
           onChange={(text) => onChange({ ...pool, at: text })} />
       </>}
+
+      {/* SHARES (approved mockup shared-slots, section 2): only while the game's casters share, and never PACT MAGIC's one level. */}
+      {pool.shape !== 'one' && sharedOn(definition) && (() => {
+        const of = pool.shape === 'points' ? POINT_SHARES : SHARES;
+        const now = of.find((s) => s.id === sharesOf(pool)) ?? of[0];
+        return (
+          <>
+            <FieldName beside hint={HINTS['choices.poolShares']} style={small}>SHARES</FieldName>
+            <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span role="group" aria-label="Shares" style={{ display: 'inline-flex', flexWrap: 'wrap' }}>
+                {of.map((s) => <button key={s.id} type="button" aria-pressed={s.id === now.id} style={seg(s.id === now.id)} onClick={() => onChange(withShares(pool, s.id))}>{s.label}</button>)}
+              </span>
+              <span style={words}>{now.words}</span>
+            </span>
+          </>
+        );
+      })()}
 
       <FieldName beside hint={HINTS['choices.poolRefill']} style={small}>REFILLED BY</FieldName>
       <span role="group" aria-label="Refilled by" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px' }}>

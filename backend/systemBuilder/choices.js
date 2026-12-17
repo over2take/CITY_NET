@@ -120,6 +120,8 @@ const { tablesOf, lookupIn } = require('./derived');
 const { statIdsOf } = require('./stats');
 const { LEAST, STOP_LIMIT, applyBonuses, stopOf } = require('./bonuses');
 const { POOLS_KEY, SHAPES, checkPool, poolWorked } = require('./castingPools');
+const { sharedRuleOf, joinPools } = require('./sharedSlots');
+const { takesProblem, takesShown } = require('./actionKinds');
 const { restIdsOf } = require('./rests');
 const { healthLayout } = require('./core');
 const { partOn } = require('./parts');
@@ -188,7 +190,7 @@ const PICKED = ['own', 'features', 'both', 'everyone'];
 const PLAYERS = ['hand', 'either', 'roll'];
 const LIST_KEYS = new Set(['id', 'one', 'many', 'picks', 'at_start', 'levelled', 'again', 'picked', 'table', 'players', 'spell_lists', 'options']);
 const OPTION_KEYS = new Set(['id', 'label', 'description', 'requires', 'die', 'roll', 'gives', 'features', 'improvements']);
-const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'changes', 'choice', 'choice_count', 'increase', 'resistances', 'learns', 'healing']);
+const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'changes', 'choice', 'choice_count', 'increase', 'resistances', 'learns', 'healing', 'takes']);
 const INCREASE_KEYS = new Set(['points', 'most', 'stats', 'cap', 'instead']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -409,6 +411,9 @@ const checkChoices = (definition, problems) => {
         }
       }
     }
+    // What doing it TAKES of a turn (actionKinds.js).
+    const taking = takesProblem(definition, f.takes);
+    if (taking) problems.push({ where: `${where}, takes`, message: taking });
     // HEALING (2026-12-15, featureHealing.js): its dice, or its uses as points, and who it heals.
     if (f.healing !== undefined) checkFeatureHealing(f.healing, `${where}, healing`, problems, { keys, uses: isPlainObject(f.uses), names: { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}: no stat or formula is called that` } });
     // A casting pool (9d1a, castingPools.js): what this class's magic is cast from.
@@ -1106,16 +1111,27 @@ const healingFeaturesOf = (definition, data) => [...unlockedOf(picksOf(definitio
 
 /**
  * Each unlocked feature's, and each working item's, casting pool (9d1a, castingPools.js): its slots or points worked out on
- * the character, what is spent, and its refill. A feature without one gives none.
+ * the character, what is spent, and its refill. A feature without one gives none. Where the game's casters share slots, those that do
+ * come as one (sharedSlots.js).
  */
 const poolsOf = (definition, data) => {
   const stored = isPlainObject(data) ? data[POOLS_KEY] : undefined;
-  return [...unlockedOf(picksOf(definition, data)), ...workingFeatures(definition, data)]
-    .filter(({ feature }) => isPlainObject(feature.pool) && SHAPES.includes(feature.pool.shape) && typeof feature.pool.name === 'string' && feature.pool.name.trim())
-    // Whose it is (9d6e1b2): the class (an option of a list) that gave it, so a spell rolls with its own class's SPELL HIT;
-    // an item's has none.
-    .map(({ feature, option }) => ({ ...poolWorked(feature, stored, (text) => valueOn(definition, data, text)),
-      ...(option ? { class: option.id, class_name: typeof option.label === 'string' && option.label.trim() ? option.label.trim() : option.id } : {}) }));
+  const picks = picksOf(definition, data);
+  const has = ({ feature }) => isPlainObject(feature.pool) && SHAPES.includes(feature.pool.shape) && typeof feature.pool.name === 'string' && feature.pool.name.trim();
+  // Whose it is (9d6e1b2): the class (an option of a list) that gave it, so a spell rolls with its own class's SPELL HIT;
+  // an item's has none.
+  const worked = ({ feature, option }) => ({ ...poolWorked(feature, stored, (text) => valueOn(definition, data, text)),
+    ...(option ? { class: option.id, class_name: typeof option.label === 'string' && option.label.trim() ? option.label.trim() : option.id } : {}) });
+  // A subclass's pool is its class's: the pick whose feature opened it, up to one picked on its own.
+  const rootOf = (p) => { let at = p; for (let n = 0; at && at.from && n < LIMITS.lists; n += 1) { const { from } = at; at = picks.find((q) => list(q.option.features).some((f) => f && f.id === from)); } return at; };
+  return joinPools(sharedRuleOf(definition), [
+    ...picks.flatMap((p) => unlockedOf([p]).filter(has).map((u) => {
+      const root = rootOf(p);
+      const own = !!root && root.level !== null && root.level !== undefined;
+      return { pool: worked(u), root: own ? root.option.id : null, level: own ? root.level : null, shares: u.feature.pool.shares };
+    })),
+    ...workingFeatures(definition, data).filter(has).map((w) => ({ pool: worked(w), root: null, level: null })),
+  ], stored);
 };
 
 /** The kits going ONLY IF (7c4b), whose requirement is the sheet's to work out as an option's is. */
@@ -1165,6 +1181,8 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     uses: Object.fromEntries(usesOf(definition, data).map((u) => [u.feature.id, { max: u.max, spent: u.spent }])),
     // What each feature that heals would roll (2026-12-15; loaded here, as it loads this).
     ...(() => { const heals = require('./featureHealing').healsWorked(definition, data); return heals ? { heals } : {}; })(),
+    // Each feature they have that TAKES a kind of action, with uses or not, for the ACTIONS tab.
+    ...(() => { const acts = [...unlockedOf(picks), ...workingFeatures(definition, data)].map((u) => u.feature).filter((f) => takesShown(definition, f.takes).takes); return acts.length ? { acts: acts.map((f) => f.id) } : {}; })(),
     // 9d1a: the casting pools the character has, only when they have any.
     // Each with its SPELL HIT worked out for the CASTING band (9d6e3b; loaded here, as it loads this).
     ...(pools.length ? { pools: require('./gearRolls').poolsShown(definition, data, pools) } : {}),
@@ -1248,6 +1266,7 @@ const featuresShownBy = (definition) => {
     ...(list(f.modifiers).length ? { modifies: [...new Set(list(f.modifiers).map((m) => String(names.get(m.target) || m.target)))] } : {}),
     ...(isPlainObject(f.uses) ? { uses: { refill: typeof f.uses.refill === 'string' ? (restName.get(f.uses.refill) || STANDARD_REST[f.uses.refill] || f.uses.refill) : null } } : {}),
     ...(isPlainObject(f.healing) ? { healing: { how: howOf(f.healing) } } : {}),
+    ...takesShown(definition, f.takes),
     ...(Array.isArray(f.rolls) && f.rolls.length ? { rolls: f.rolls.map((id) => (rolls.get(id) ? rolls.get(id).label || id : id)) } : {}),
     ...(list(f.changes).length ? { changes: list(f.changes).map((ch) => {
       const roll = rolls.get(ch.roll);
@@ -1319,6 +1338,8 @@ const itemsRenderedOf = (definition) => {
       type: typeNamed(definition, i.type).id, values: valuesShown(i),
       // Who a HEALING one heals (2026-12-15): one, each or split between them.
       ...(canHeal(definition, i) ? { heals: healsOf(i) } : {}),
+      // What using it TAKES of a turn: its own, else its type's.
+      ...takesShown(definition, i.takes, typeNamed(definition, i.type).takes),
     })),
     // The item types and their columns (8a1).
     // The types only where the system makes its own (8a3a): a sheet then draws a table per type; else the one list, as before.

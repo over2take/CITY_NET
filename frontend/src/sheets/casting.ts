@@ -23,7 +23,11 @@ export interface PoolWorked {
   hit_worked?: Omit<WorkedPart, 'type'>;
   /** Whose it is (9d6e1b2): the class that gave it, by id and name; none for an item's. */
   class?: string; class_name?: string;
+  /** A shared pool's (backend sharedSlots.js): each class's part of it, with its own HIT and DC. */
+  members?: PoolSays[];
 }
+/** What a class's spells roll to hit and their saves are against, on a pool of its own or its part of a shared one. */
+export interface PoolSays { hit?: string; dc?: number | null; hit_worked?: Omit<WorkedPart, 'type'>; class_name?: string }
 /** What CAST asks the server (the castFromPool socket): the spell, and the pool and level paying (none for a cantrip). */
 export interface CastAction { item: string; feature?: string; level?: number }
 /** The server's answer to a CAST: done, or why not. */
@@ -33,6 +37,12 @@ type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const count = (v: unknown): number => (Number.isInteger(v) && (v as number) >= 0 ? v as number : 0);
 const SHAPES = ['level', 'one', 'points'];
+
+const saysOf = (p: Obj): PoolSays => {
+  const w = p.hit_worked;
+  return { ...(typeof p.hit === 'string' ? { hit: p.hit } : {}), ...(typeof p.dc === 'number' ? { dc: p.dc } : {}),
+    ...(isObject(w) && Array.isArray(w.dice) && typeof w.add === 'number' ? { hit_worked: w as unknown as Omit<WorkedPart, 'type'> } : {}) };
+};
 
 /** The pools the last save worked out, those well formed enough to draw. */
 export const poolsWorkedOn = (data: Obj | null | undefined): PoolWorked[] => {
@@ -46,10 +56,8 @@ export const poolsWorkedOn = (data: Obj | null | undefined): PoolWorked[] => {
       how: r.how === 'half' || r.how === 'by' ? r.how : 'all',
       ...(r.how === 'by' && typeof r.by === 'string' ? { by: r.by } : {}),
     };
-    const w = p.hit_worked;
-    const base = { feature: p.feature, name: p.name, shape: p.shape as PoolWorked['shape'], refill,
-      ...(typeof p.hit === 'string' ? { hit: p.hit } : {}), ...(typeof p.dc === 'number' ? { dc: p.dc } : {}),
-      ...(isObject(w) && Array.isArray(w.dice) && typeof w.add === 'number' ? { hit_worked: w as unknown as Omit<WorkedPart, 'type'> } : {}) };
+    const base = { feature: p.feature, name: p.name, shape: p.shape as PoolWorked['shape'], refill, ...saysOf(p),
+      ...(Array.isArray(p.members) ? { members: p.members.filter(isObject).map((m) => ({ ...saysOf(m), ...(typeof m.class_name === 'string' ? { class_name: m.class_name } : {}) })) } : {}) };
     if (p.shape === 'level') {
       const levels = Array.isArray(p.levels) ? (p.levels as unknown[]).filter(isObject).map((l) => ({ level: count(l.level), max: count(l.max), spent: count(l.spent) })) : [];
       return [{ ...base, levels }];
@@ -83,14 +91,22 @@ export const refillWords = (refill: PoolRefill, rests: { id: string; name: strin
   return when;
 };
 
+/** A class's HIT and DC as the band says them: HIT +5 · DC 13, by the class's name on a shared pool. */
+const saidBy = (p: PoolSays, named: boolean): string => {
+  const says = [p.hit ? `HIT ${p.hit_worked ? partShown({ ...p.hit_worked, type: null }, true) : p.hit}` : '', typeof p.dc === 'number' ? `DC ${p.dc}` : ''].filter(Boolean).join(' · ');
+  return says && named && p.class_name ? `${p.class_name.toUpperCase()} ${says}` : says;
+};
+
 /** The CASTING band's lines (the mockup's): SPELL SLOTS 1ST ●●●○ 2ND ●●○, PACT MAGIC ●○ at 1ST, MANA 7 OF 10. */
 export const poolLines = (pools: PoolWorked[], rests: { id: string; name: string }[] = []): PoolLine[] => pools.map((p) => {
   const parts: PoolPart[] = p.shape === 'level'
     ? (p.levels ?? []).map((l) => ({ label: levelWord(l.level), left: l.max - l.spent, max: l.max, pips: true, spent: l.spent, level: l.level }))
     : [{ label: p.shape === 'one' ? `AT ${levelWord(p.at ?? 1)}` : '', left: (p.max ?? 0) - (p.spent ?? 0), max: p.max ?? 0, pips: p.shape === 'one' || (p.max ?? 0) <= MOST_PIPS, spent: p.spent ?? 0 }];
-  const says = [p.hit ? `HIT ${p.hit_worked ? partShown({ ...p.hit_worked, type: null }, true) : p.hit}` : '', typeof p.dc === 'number' ? `DC ${p.dc}` : ''].filter(Boolean).join(' · ');
+  const from: PoolSays[] = p.members ?? [p];
+  const says = from.map((m) => saidBy(m, !!p.members)).filter(Boolean).join(' / ');
+  const title = from.filter((m) => m.hit).map((m) => `${p.members && m.class_name ? `${m.class_name}, to hit` : 'To hit'}: ${m.hit}`).join('\n');
   return { feature: p.feature, name: p.name.toUpperCase(), parts, refill: refillWords(p.refill, rests),
-    ...(says ? { says: { text: says, ...(p.hit ? { title: `To hit: ${p.hit}` } : {}) } } : {}) };
+    ...(says ? { says: { text: says, ...(title ? { title } : {}) } } : {}) };
 });
 
 /**
@@ -160,3 +176,13 @@ const firstOf = (kind: 'damage' | 'heal') => (shown: ItemsShown | undefined, lin
 export const castDamageColumn = firstOf('damage');
 /** The HEALING a cast, or a USE of a potion, rolls after it (2026-12-15): its first with something in it, or none. */
 export const healColumn = firstOf('heal');
+
+/** USE on a potion (2026-12-15; mockup healing-spells): one spent, then its HEALING rolled, to send from the tray. On GEAR and ACTIONS alike. */
+export const spendThenHeal = (
+  onGearCount: import('./gearTypes').GearCount | undefined, onGearRoll: ((line: number, column: string) => unknown) | undefined, shown: ItemsShown | undefined, items: InventoryItem[],
+): import('./gearTypes').GearCount | undefined => onGearCount && (async (i, column, kind, from) => {
+  const answer = await onGearCount(i, column, kind, from);
+  const heals = kind === 'spend' && answer && 'now' in answer ? healColumn(shown, items[i]) : null;
+  if (heals && onGearRoll) void onGearRoll(i, heals);
+  return answer;
+});

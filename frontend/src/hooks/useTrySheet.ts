@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Definition, DownKept, systemsApi, TriedMade, TriedSheet, TrySheetAction, TryRoll } from '../sheets/systemsApi';
 import type { PlayerSheetActions } from './usePlayerSheet';
-import { rollAction, gearAction, countAction, sheetAction, giveAction, countAnswerOf, type TryCondition, type TurnMoment } from '../sheets/trySheet';
+import { rollAction, gearAction, countAction, sheetAction, giveAction, castAction, countAnswerOf, type TryCondition, type TurnMoment } from '../sheets/trySheet';
 import type { PretendToken } from '../sheets/tryIt';
 import { sampleCharacter } from '../sheets/tryIt';
 
@@ -12,8 +12,10 @@ const NONE: TryCondition[] = [];
 export const TYPED_DELAY_MS = 400;
 
 type Api = ReturnType<typeof systemsApi>;
+/** What ATTACK IT made of a roll: whether it hit, where it was a to-hit it waited for. */
+export type MadeAnswer = { hit?: boolean } | void;
 /** SHEET.EXE's actions TRY IT can do (8t2a): those of PlayerSheetActions the try route answers. */
-export type TrySheetActions = Pick<PlayerSheetActions, 'onRoll' | 'onGearRoll' | 'onGearCount' | 'onChoices' | 'onLevel' | 'onItem' | 'onSpend' | 'onImprove'>;
+export type TrySheetActions = Pick<PlayerSheetActions, 'onRoll' | 'onGearRoll' | 'onGearCount' | 'onChoices' | 'onLevel' | 'onItem' | 'onSpend' | 'onImprove' | 'onCast'>;
 
 /**
  * TRY IT's made-up character played as SHEET.EXE plays a real one (8t2a): every action asked of the server's try route
@@ -23,10 +25,11 @@ export type TrySheetActions = Pick<PlayerSheetActions, 'onRoll' | 'onGearRoll' |
  * `conditions` (8t3a), the character's, go with every ask, so its rolls are made under them and the sheet is worked out with
  * them, again whenever they change. Nothing is saved.
  * `conditionModifiers` (8t4c), THE TABLE's CONDITION MODIFIERS: off, every condition a reminder, the sheet worked out again.
- * `onMade` (8t5a), each roll made, what kind and its total, for ATTACK IT.
+ * `onMade` (8t5a), each roll made, what kind and its total, for ATTACK IT; it may answer whether a to-hit hit, for a spell's HIT that
+ * missed to stop there (2026-12-16).
  */
 export function useTrySheet(api: Api | undefined, definition: Definition, { gm = false, onRolled, conditions = NONE, conditionModifiers = true, onMade }: {
-  gm?: boolean; onRolled?: (rolls: TryRoll[]) => void; conditions?: TryCondition[]; conditionModifiers?: boolean; onMade?: (made: TriedMade) => void;
+  gm?: boolean; onRolled?: (rolls: TryRoll[]) => void; conditions?: TryCondition[]; conditionModifiers?: boolean; onMade?: (made: TriedMade) => MadeAnswer | Promise<MadeAnswer>;
 } = {}) {
   const [sheet, setSheet] = useState<Record<string, unknown>>(() => sampleCharacter(definition));
   const [refused, setRefused] = useState<string | null>(null);
@@ -38,9 +41,9 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
 
   /**
    * One action tried, AS THE GM where the switch says or `asGm` (THE GM'S HAND): the sheet it leaves and its rolls kept; a refusal
-   * said, unless `quiet` (one the asker says itself, as the DYING box does).
+   * said, unless `quiet` (one the asker says itself, as the DYING box does); `aimed`, a spell's DAMAGE for who is aimed at.
    */
-  const send = async (action: TrySheetAction, asGm = gm, quiet = false): Promise<{ tried: TriedSheet | null; error: string | null }> => {
+  const send = async (action: TrySheetAction, asGm = gm, quiet = false, aimed = false): Promise<{ tried: TriedSheet | null; error: string | null; hit?: boolean }> => {
     if (!api) return { tried: null, error: 'No server to try it on' };
     const typedAt = typedTimes.current;
     const r = await api.trySheet(definition, { sheet: current.current, action, gm: asGm, conditions, conditionModifiers });
@@ -51,8 +54,8 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     // Typed into since it was asked: what was typed stands, and is worked out again when typing stops.
     if (!(action.act === 'typed' && typedTimes.current !== typedAt)) keep(tried.sheet);
     if (tried.rolls.length && onRolled) onRolled(tried.rolls);
-    if (tried.made && onMade) onMade(tried.made);
-    return { tried, error: null };
+    const took = tried.made && onMade ? await onMade(aimed ? { ...tried.made, aimed } : tried.made) : undefined;
+    return { tried, error: null, ...(took && took.hit !== undefined ? { hit: took.hit } : {}) };
   };
 
   // Worked out at the start, and whenever the draft changes (a house rule switched, the draft edited) or the conditions on it
@@ -85,7 +88,10 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
 
   const actions: TrySheetActions = {
     onRoll: (fieldId, luck, _negateFumble, pick) => { void send(rollAction(fieldId, luck, pick)); },
-    onGearRoll: (line, column, above) => { void send(gearAction(line, column, above)); },
+    onGearRoll: async (line, column, above, aim) => {
+      const { error, hit } = await send(gearAction(line, column, above), gm, false, aim === true);
+      return error ? { ok: false, error } : { ok: true, hit: hit ?? null };
+    },
     onGearCount: async (line, column, kind, from) => {
       const { tried, error } = await send(countAction(line, column, kind, from));
       return countAnswerOf(tried, error);
@@ -93,6 +99,10 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     onChoices: (action) => { void send(sheetAction('choices', action)); },
     onLevel: (action) => { void send(sheetAction('level', action)); },
     onItem: (action) => { void send(sheetAction('item', action)); },
+    onCast: async (action) => {
+      const { tried, error } = await send(castAction(action));
+      return tried && tried.ok ? { ok: true, above: tried.above ?? 0 } : { ok: false, error: error ?? 'NOT CAST' };
+    },
     onSpend: (action) => { void send(sheetAction('spend', action)); },
     onImprove: (action) => { void send(sheetAction('improve', action)); },
   };

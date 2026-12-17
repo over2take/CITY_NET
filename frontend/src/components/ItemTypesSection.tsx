@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   itemTypes, ownTypes, typeOf, itemValues, withNewType, withType, withoutType, withDefaultType, withNewColumn, withColumn, withoutColumn,
-  withItemType, withItemValue, withHeals, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
+  withItemType, withItemValue, withHeals, withBuyBack, withItemTakes, typeBuysBack, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
   priceColumnOf, itemPriceOf, inShopsOf, priceNeeded, withItemPrice, withInShops, MOST_PRICE, BANDS, bandOf, PRESET_NEW_SHOP, classesOf,
   needsOf, needChoices, needsWords, type Need,
 } from '../sheets/itemTypes';
@@ -19,6 +19,8 @@ import { HEALS, healsOf } from '../sheets/healTo';
 import { dcOf, dcWords, hitOf, hitWords, isHitColumn, isSaveColumn, isSpell, modFrom, withDc, withHit, withSave, SPELL_LIMITS } from '../sheets/spellCasting';
 import { damageParts } from '../sheets/damageRows';
 import { DamageRows } from './DamageRows';
+import { kindsOffered } from '../sheets/actionKinds';
+import { TakesPicker } from './TakesPicker';
 import { useBuilderPlace } from '../hooks/useBuilderPlace';
 import { HINTS } from '../sheets/builderHelp';
 import { ColumnHead, FieldName } from './HelpHint';
@@ -137,6 +139,13 @@ function ColumnAnd({ definition, edit, type, c }: Props & { type: ItemType; c: I
           {items.filter((i) => !reload.includes(i.id)).map((i) => <option key={i.id} value={i.id}>{i.label.trim() || i.id}</option>)}
         </select>
       </span>
+      {/* RELOAD TAKES (approved mockup actions-tab, answer 12A): for the whole type, where it reloads and the game has kinds on. */}
+      {reload.length > 0 && kindsOffered(definition).length > 0 && (
+        <span style={row}>
+          <span style={{ ...why, fontSize: 11 }}>RELOAD TAKES</span>
+          <TakesPicker definition={definition} takes={c.reload_takes} name={`${name} reload`} label={`${name}: reload takes`} onChange={(takes) => set({ reload_takes: takes })} />
+        </span>
+      )}
     </span>
   );
 }
@@ -355,6 +364,17 @@ export function ItemTypesSection({ definition, edit, place = 'items' }: Props & 
         <div style={grid}>
           <FieldName beside hint={HINTS['items.soldAt']} style={small}>SOLD AT</FieldName>
           <SoldAt definition={definition} edit={edit} type={type} shopName={shopName} setShopName={setShopName} />
+          {/* BUY BACK (9d3e; approved mockup spells-in-shops, section 1). */}
+          <FieldName beside hint={HINTS['items.buyBack']} style={small}>BUY BACK</FieldName>
+          <span style={row}>
+            <ToggleSwitch label="SHOPS BUY THESE BACK" name={`Shops buy ${nameOf(type)} back`} on={typeBuysBack(type)} onChange={(on) => edit(withType(definition, type.id, { buy_back: on }))} />
+            <span style={{ ...why, fontSize: 11 }}>{typeBuysBack(type) ? 'A shop selling these, or buying anything, pays its usual rate for one' : 'No shop buys one, not even one that buys anything'}</span>
+          </span>
+          {/* TAKES (approved mockup actions-tab, section 2), where the game has KINDS OF ACTION on. */}
+          {kindsOffered(definition).length > 0 && <>
+            <FieldName beside htmlFor={`type-${type.id}-takes`} hint={HINTS['items.typeTakes']} style={small}>TAKES</FieldName>
+            <TakesPicker definition={definition} takes={type.takes} id={`type-${type.id}-takes`} name={nameOf(type)} onChange={(takes) => edit(withType(definition, type.id, { takes }))} />
+          </>}
         </div>
         <OnTheSheet definition={definition} edit={edit} type={type} />
       </div>
@@ -694,6 +714,10 @@ export function ItemValues({ definition, edit, api, item, inline }: Props & { ap
         {types.map((t) => <option key={t.id} value={t.id}>{nameOf(t).toUpperCase()}</option>)}
       </select>
       {ownTypes(definition) && <ItemPrice definition={definition} edit={edit} item={item} id={id} />}
+      {kindsOffered(definition).length > 0 && <>
+        <FieldName beside htmlFor={id('takes')} hint={HINTS['items.takes']} style={small}>TAKES</FieldName>
+        <TakesPicker definition={definition} takes={item.takes} type={type} id={id('takes')} name={item.label.trim() || item.id} onChange={(takes) => edit(withItemTakes(definition, item.id, takes))} />
+      </>}
       {/* Its type's PRICE column is the PRICE above (8a7a3b1), so it isn't listed again. */}
       {type.columns.filter((c) => !ownTypes(definition) || c.id !== priceColumnOf(definition, item)?.id).map((c) => (
         <React.Fragment key={c.id}>
@@ -726,6 +750,17 @@ function ItemPrice({ definition, edit, item, id }: Props & { item: Item; id: (pa
       <span style={row}>
         <ToggleSwitch on={on} name={`${item.label.trim() || item.id} in shops`} onChange={(next) => edit(withInShops(definition, item.id, next))} />
         <span style={{ ...why, fontSize: 11 }}>{on ? 'Sold at its price, in the shops its type is sold at' : 'Never sold in any shop; only given, from GIVE.EXE'}</span>
+      </span>
+      {/* BUY BACK (9d3e): as its type, or its own. */}
+      <FieldName beside hint={HINTS['items.buyBack']} style={small}>BUY BACK</FieldName>
+      <span style={row}>
+        <span role="group" aria-label={`${item.label.trim() || item.id} bought back`} style={row}>
+          {([['AS ITS TYPE', undefined], ['YES', true], ['NO', false]] as [string, boolean | undefined][]).map(([label, value]) => (
+            <button key={label} type="button" className={`utility-btn${item.buy_back === value ? ' active' : ''}`} aria-pressed={item.buy_back === value} style={btn}
+              onClick={() => edit(withBuyBack(definition, item.id, value))}>{label}</button>
+          ))}
+        </span>
+        <span style={{ ...why, fontSize: 11 }}>{item.buy_back === undefined ? `${nameOf(typeOf(definition, item.type)).toUpperCase()}: ${typeBuysBack(typeOf(definition, item.type)) ? 'bought back' : 'not bought back'}` : item.buy_back ? 'Shops buy it back, whatever its type says' : 'Never bought back, whatever its type says'}</span>
       </span>
       {needed && <>
         <span />
