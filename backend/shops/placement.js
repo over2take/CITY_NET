@@ -60,6 +60,9 @@ const normaliseItem = (raw) => {
     ...(isPlainObject(r.counts) ? { counts: { ...r.counts } } : {}),
     // What it TAKES of a turn, where the line says its own (2026-12-17).
     ...((typeof r.takes === 'string' && r.takes) || isPlainObject(r.takes) ? { takes: r.takes } : {}),
+    // Its WORDS and who its HEALING heals, the same (2026-12-17).
+    ...(typeof r.description === 'string' ? { description: r.description } : {}),
+    ...(typeof r.heals === 'string' && r.heals ? { heals: r.heals } : {}),
   };
 };
 
@@ -102,7 +105,7 @@ const addToInventory = (data, name, enc, same = (item) => item.name === name) =>
 const addTypedLine = (data, entry, type, columns) => {
   const fields = entry.fields || {};
   const values = Object.fromEntries(columns.filter((id) => fields[id] !== undefined && fields[id] !== '').map((id) => [id, fields[id]]));
-  const same = (item) => item.carry !== 'stash' && item.name === entry.name && item.type === type && !item.counts && item.takes === undefined
+  const same = (item) => item.carry !== 'stash' && item.name === entry.name && item.type === type && !item.counts && item.takes === undefined && item.description === undefined && item.heals === undefined
     && JSON.stringify(item.values || {}) === JSON.stringify(values);
   const items = readInventory(data);
   const i = items.findIndex(same);

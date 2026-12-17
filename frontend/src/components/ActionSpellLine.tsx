@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React from 'react';
+import { WhatItDoes } from './WhatItDoes';
 import type { ItemAction } from '../sheets/gearItems';
 import { saveParts, isUnique, uniqueTitle, type Cell } from '../sheets/gearTypes';
 import type { CastAction, PayWay } from '../sheets/casting';
@@ -41,7 +42,6 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
   card?: React.ReactNode;
 }) {
   const { item, hit, save, rolls, words, high } = spell;
-  const [open, setOpen] = useState(false);
   const casting = useCasting(item?.id ?? '', pay, onCast);
   const full: React.CSSProperties = { gridColumn: '1 / -1' };
   const saving = save && saveParts(String(save.value), save.dc);
@@ -76,11 +76,7 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
           </span>
           {item && <UseMaterials item={item} casting={casting} use={use} onItem={onItem} />}
         </div>}
-        {spell.row.columns.item?.description?.trim() && (
-          <button type="button" aria-expanded={open} aria-label={`What ${name} does`} title={open ? 'Less' : 'Read all of it'} onClick={() => setOpen((o) => !o)}
-            style={{ background: 'none', border: 0, padding: 0, color: 'var(--green)', opacity: 0.75, fontFamily: 'inherit', fontSize: '0.62rem', lineHeight: 1.45, textAlign: 'left', cursor: 'pointer', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
-              ...(open ? {} : { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }) }}>{spell.row.columns.item.description.trim()}</button>
-        )}
+        <WhatItDoes name={name} words={spell.row.columns.more?.words.value} />
       </div>
       {card}
       {says}

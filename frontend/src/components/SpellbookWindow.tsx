@@ -102,7 +102,7 @@ export function SpellbookWindow({ who, spells, shown, worked, gm, onItem, edit, 
               )}
             </span>
             {columns && (
-              <GearCard line={edit!.lines[s.index]} index={s.index} columns={columns} itemsShown={shown!} columnsLocked={edit!.columnsLocked} focusAt={card!.focus} where style={{ flexBasis: '100%' }}
+              <GearCard line={edit!.lines[s.index]} index={s.index} columns={columns} itemsShown={shown!} lines={edit!.lines} columnsLocked={edit!.columnsLocked} focusAt={card!.focus} where style={{ flexBasis: '100%' }}
                 onLine={(next) => patch(s.index, next)} onRemove={() => { setCard(null); edit!.write(edit!.lines.filter((_, i) => i !== s.index)); }} onClose={shut} onReadDice={edit!.onReadDice} />
             )}
           </div>

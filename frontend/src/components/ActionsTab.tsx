@@ -23,6 +23,7 @@ import { GearSlots } from './GearItemLine';
 import { GearCell, GearCountSays } from './GearCell';
 import { GearStepper } from './GearStepper';
 import { UseBoxes } from './UseBoxes';
+import { WhatItDoes } from './WhatItDoes';
 import { FeatureHeal } from './FeatureHeal';
 
 // The sheet's ACTIONS tab (approved mockup docs/mockups/actions-tab.html, 2026-12-16): ATTACKS, SPELLS, ITEMS, USES, MOVES and CHECKS, bands
@@ -142,7 +143,7 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
             const byId = new Map(shownCells(columns).map((c) => [c.column.id, c]));
             const cell = (c: Cell, withWord: boolean) => (
               <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} damageTypes={shown?.damage_types}
-                heals={columns.item?.heals} onRoll={onGearRoll} counts={onGearCount ? counts : undefined} reloadTag={<Takes kinds={kinds} takes={c.column.reload_takes} of={`Reloading ${name}`} />} />
+                heals={columns.more?.heals?.value} onRoll={onGearRoll} counts={onGearCount ? counts : undefined} reloadTag={<Takes kinds={kinds} takes={c.column.reload_takes} of={`Reloading ${name}`} />} />
             );
             const folded = plan.folded.map((c) => byId.get(c.id)).filter((c): c is Cell => !!c);
             return (
@@ -174,6 +175,7 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
                   );
                 })}
                 {folded.length > 0 && <div style={{ ...full, display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-start', fontSize: '0.7rem', paddingBottom: '3px' }}>{folded.map((c) => cell(c, true))}</div>}
+                <WhatItDoes name={name} words={columns.more?.words.value} style={{ ...full, paddingBottom: '3px' }} />
                 <GearCountSays index={i} label={name} counts={counts} style={full} />
                 <div aria-hidden style={{ ...full, ...rule }} />
               </div>
@@ -219,7 +221,7 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
                 <ActionSpellLine key={i} spell={s} name={name} takes={<Takes kinds={kinds} takes={takesOfLine(s.row, s.type)} of={name} />}
                   cell={(c, withWord) => (
                     <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} damageTypes={shown?.damage_types}
-                      heals={columns.item?.heals} onRoll={onGearRoll} counts={onGearCount ? counts : undefined} />
+                      heals={columns.more?.heals?.value} onRoll={onGearRoll} counts={onGearCount ? counts : undefined} />
                   )}
                   pay={s.item && played ? waysToPay(s.item, pools) : null} onCast={onCast && castThenRoll(onCast, onGearRoll, shown, line, i)}
                   onSave={onCast && played && s.item ? () => { void onCast({ item: s.item!.id, say: 'save' }); } : undefined}
@@ -230,7 +232,7 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
                       style={{ background: card === i ? 'var(--green)' : 'none', color: card === i ? 'var(--black)' : 'var(--green)', border: '1px solid var(--green)', cursor: 'pointer', padding: '0 4px', fontSize: '0.7rem', lineHeight: 1.2, fontFamily: 'inherit' }}>✎</button>
                   )}
                   card={!readOnly && card === i && (
-                    <GearCard line={line} index={i} columns={columns} itemsShown={shown!} columnsLocked={columnsLocked} where style={{ gridColumn: '1 / -1' }}
+                    <GearCard line={line} index={i} columns={columns} itemsShown={shown!} lines={lines} columnsLocked={columnsLocked} where style={{ gridColumn: '1 / -1' }}
                       onLine={(next) => write(lines.map((l, n) => (n === i ? next : l)))} onRemove={() => { setCard(null); remove(i); }} onClose={() => setCard(null)} onReadDice={onReadGearDice} />
                   )} />
               );

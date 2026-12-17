@@ -19,7 +19,7 @@ const { rollAmount } = require('./tierRolls');
 const { namesOf, effectiveData, poolsOf, valueOn } = require('./choices');
 const { isHit, isSpell, hitFromOf } = require('./spellHit');
 const { damageParts, rollDamage, typed } = require('./damageText');
-const { healsOf } = require('./healing');
+const { healsOfLine } = require('./healing');
 const { heldLine, itemsHeld } = require('./items');
 const { castersOf } = require('./sharedSlots');
 
@@ -185,7 +185,7 @@ const rollTyped = (definition, data, text, names, rng, { who, forName, line, typ
  * `{ ok: false, error }` where there is nothing of a DAMAGE or DICE column with dice to roll. `who` and `forName` say
  * whose roll it is in the log, as a sheet's other rolls do. `above` (9d6a2): a DAMAGE rolled for a spell cast that many
  * levels above its own adds the line's PER LEVEL ABOVE dice that many times; nothing where it has none. A HEALING (2026-12-15) the
- * same, with `heals`: whether it goes to one, each or is split (healing.js), a line made by hand's to one.
+ * same, with `heals`: whether it goes to one, each or is split (healing.js), as the line says, or its item.
  */
 const rollGear = (definition, data, index, column, { rng, who, forName = null, above = 0 }) => {
   const line = linesOf(data)[index];
@@ -228,7 +228,7 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const shown = rolled.dice.map((d) => (d.rolls.length > 1 ? `(${d.rolls.join(', ')})` : String(d.rolls[0] ?? 0))).join(' + ');
   const history = `${who} rolled ${name} ${label}${forName ? ` for ${forName}` : ''} ${String(text).trim()} [${shown || '0'}${add ? ` ${add > 0 ? '+' : '-'} ${Math.abs(add)}` : ''} = ${rolled.value}]${save ? saveTail(save, rolled.value, null) : ''}`;
   return { ok: true, line: name, label, kind: col.kind, text: String(text).trim(), value: rolled.value, dice: rolled.dice, add, history,
-    ...(col.kind === 'heal' ? { heals: healsOf(item) } : {}),
+    ...(col.kind === 'heal' ? { heals: healsOfLine(line, item) } : {}),
     // Its SAVE's words (9d6c3a), for a hit on a target to wait for the GM's ALL / HALF / NONE.
     ...(typeof save === 'string' && save.trim() ? { save: save.trim() } : {}) };
 };

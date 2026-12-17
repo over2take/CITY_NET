@@ -365,7 +365,7 @@ describe('one line a thing, its card on a click (G3)', () => {
     await userEvent.click(at(0).getByText('30 m'));
     const card = within(at(0).getByRole('group', { name: 'Item 1 columns' }));
     expect([...card.getAllByRole('textbox'), ...card.getAllByRole('spinbutton'), ...card.getAllByRole('combobox')].map((b) => b.getAttribute('aria-label')))
-      .toEqual(['Item 1 name', 'Item 1 DAMAGE', 'Item 1 RANGE', 'Item 1 location', 'Item 1 quantity', 'Item 1 AMMO', 'Item 1 WEIGHT', 'Item 1 CHARGES', 'Item 1 GRADE']);
+      .toEqual(['Item 1 name', 'Item 1 DAMAGE', 'Item 1 RANGE', 'Item 1 words', 'Item 1 location', 'Item 1 quantity', 'Item 1 AMMO', 'Item 1 WEIGHT', 'Item 1 CHARGES', 'Item 1 GRADE']);
     expect((card.getByLabelText('Item 1 quantity') as HTMLInputElement).value).toBe('2');
     expect(card.getByRole('button', { name: 'Remove item 1' })).toBeTruthy();
     // Another line's opens it and closes this one; its name again closes it.

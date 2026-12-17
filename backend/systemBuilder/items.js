@@ -45,7 +45,7 @@
 //
 // Pure: checks, reads and the changes asked for.
 
-const { checkTypes, checkItemType, isPrice, itemPrice, MOST_PRICE, typeNamed, CASTS, typesOf, valueProblem, linesOf } = require('./itemTypes');
+const { clears, checkTypes, checkItemType, isPrice, itemPrice, MOST_PRICE, typeNamed, CASTS, typesOf, valueProblem, linesOf } = require('./itemTypes');
 const { checkSpellCasting } = require('./spellHit');
 const { checkHeals } = require('./healing');
 const { takesProblem } = require('./actionKinds');
@@ -256,7 +256,11 @@ const heldItem = (definition, data, item) => {
   const type = typeNamed(definition, item.type);
   if ((typesOf(definition).find((t) => t.id === line.type) || type).id !== type.id) return item;
   const own = type.columns.filter((c) => line.values[c.id] !== undefined && String(line.values[c.id]).trim() !== '' && !valueProblem(c, line.values[c.id], { known: () => true, refused: (n) => `@${n}` }));
-  return own.length ? { ...item, values: { ...(isPlainObject(item.values) ? item.values : {}), ...Object.fromEntries(own.map((c) => [c.id, line.values[c.id]])) } } : item;
+  const cleared = type.columns.filter((c) => clears(c, line.values[c.id]));
+  if (!own.length && !cleared.length) return item;
+  const values = { ...(isPlainObject(item.values) ? item.values : {}), ...Object.fromEntries(own.map((c) => [c.id, line.values[c.id]])) };
+  for (const c of cleared) delete values[c.id];
+  return { ...item, values };
 };
 
 /** The spells ALWAYS PREPARED on a sheet, by id (9d4b3, learning.js; loaded here, as it loads this). */
@@ -450,7 +454,8 @@ const itemAction = (definition, data, action, { gm = false, readValue = () => nu
   if (kind === 'useMaterials') {
     const item = itemsHeld(definition, sheet).find((i) => i.id === action.item);
     if (!item) return fail('No such item');
-    if (!usesMaterials(definition, item)) return fail(`${item.label || item.id} uses nothing up`);
+    // As they have it (2026-12-17): a spell written by hand, or one whose materials they changed.
+    if (!usesMaterials(definition, heldItem(definition, sheet, item))) return fail(`${item.label || item.id} uses nothing up`);
     if (typeof action.on !== 'boolean') return fail('USE is on or off');
     const all = { ...(isPlainObject(sheet[MATERIALS_KEY]) ? sheet[MATERIALS_KEY] : {}) };
     if (action.on) all[item.id] = true; else delete all[item.id];

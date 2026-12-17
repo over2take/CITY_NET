@@ -18,17 +18,26 @@
 /** The table's setting (global_settings): '0' switches PLAYERS CHANGE GEAR off. */
 const PLAYERS_GEAR_SETTING = 'players_change_gear';
 
-const { typesOf, typeNamed } = require('./itemTypes');
+const { typesOf, typeNamed, clears } = require('./itemTypes');
 const { NONE, kindsShown, takesShown } = require('./actionKinds');
+const { HOWS, canHeal, healsOf } = require('./healing');
 
-/** What a line TAKES of a turn (2026-12-17), among its columns here: no column's id starts with _. */
-const TAKES = '_takes';
+/**
+ * What a line says of itself beside its columns (2026-12-17): what it TAKES of a turn, its WORDS and who its HEALING heals. Among its
+ * columns here by these names: no column's id starts with _.
+ */
+const SAYS = { _takes: 'takes', _description: 'description', _heals: 'heals' };
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
 const key = (s) => (typeof s === 'string' ? s.trim().toLowerCase() : '');
-/** A value as given, read loosely: 2 and "2" are one, spaces around don't count. */
-const same = (a, b) => a !== undefined && b !== undefined && String(a).trim() === String(b).trim();
+/** A value as one word, read loosely: 2 and "2" are one, spaces around don't count, ITEMS NEEDED its items in any order; '' for none. */
+const word = (v) => {
+  if (v === undefined || v === null) return '';
+  if (Array.isArray(v)) return v.map((n) => JSON.stringify(isPlainObject(n) ? [n.item, n.count, n.used === true] : n)).sort().join(' ');
+  return isPlainObject(v) ? JSON.stringify(v) : String(v).trim();
+};
+const same = (a, b) => a !== undefined && b !== undefined && word(a) === word(b);
 const filled = (v) => v !== undefined && v !== null && String(v).trim() !== '';
 
 /** Gear lines as stored (a JSON string or a list), or null where they can't be read. */
@@ -52,17 +61,22 @@ const itemOf = (definition, line) => {
 const takesWord = (definition, ...says) => { const { takes } = takesShown(definition, ...says); return takes ? `${takes.kind} x${takes.count}` : ''; };
 /** Whether a line says a TAKES of its own: one of the game's kinds, or NONE. */
 const saysTakes = (definition, line) => kindsShown(definition).length > 0 && (line.takes === NONE || takesWord(definition, line.takes) !== '');
-/** What a line has of its own in a column, or its TAKES. */
-const ownOf = (line, id) => (id === TAKES ? (line && line.takes !== undefined ? JSON.stringify(line.takes) : undefined) : line && isPlainObject(line.values) ? line.values[id] : undefined);
+/** What a line has of its own in a column, or of what it SAYS. */
+const ownOf = (line, id) => (SAYS[id] ? line && line[SAYS[id]] : line && isPlainObject(line.values) ? line.values[id] : undefined);
 
-/** The columns a line fills with a value of its own that isn't its item's, by id, in the type's order; then its TAKES, where that is its own. */
+/** The columns a line fills with a value of its own that isn't its item's, by id, in the type's order; then what it SAYS that is its own. */
 const uniqueColumns = (definition, line) => {
   const of = isPlainObject(line) ? itemOf(definition, line) : null;
   if (!of) return [];
   const own = isPlainObject(line.values) ? line.values : {};
   const given = isPlainObject(of.item.values) ? of.item.values : {};
-  const takes = saysTakes(definition, line) && takesWord(definition, line.takes) !== takesWord(definition, of.item.takes, of.type.takes);
-  return [...of.type.columns.filter((c) => filled(own[c.id]) && !same(own[c.id], given[c.id])).map((c) => c.id), ...(takes ? [TAKES] : [])];
+  const says = [
+    saysTakes(definition, line) && takesWord(definition, line.takes) !== takesWord(definition, of.item.takes, of.type.takes) && '_takes',
+    typeof line.description === 'string' && word(line.description) !== word(of.item.description) && '_description',
+    HOWS.includes(line.heals) && canHeal(definition, of.item) && line.heals !== healsOf(of.item) && '_heals',
+  ].filter(Boolean);
+  // One its item has, cleared here, is as much its own as one changed.
+  return [...of.type.columns.filter((c) => (clears(c, own[c.id]) ? filled(given[c.id]) : filled(own[c.id]) && word(own[c.id]) !== word(given[c.id]))).map((c) => c.id), ...says];
 };
 
 /**
@@ -81,7 +95,7 @@ const pairLines = (prev, next) => {
 };
 
 /**
- * A player's lines with PLAYERS CHANGE GEAR off (G6a): each line's column values, and its TAKES, as stored for the line it was, none on a
+ * A player's lines with PLAYERS CHANGE GEAR off (G6a): each line's column values, and what it SAYS, as stored for the line it was, none on a
  * line that is new; its name, how many, where it is and the rest as sent. In the form given; as given where unreadable.
  */
 const keepColumns = (before, after) => {
@@ -90,8 +104,12 @@ const keepColumns = (before, after) => {
   const was = pairLines(parse(before) || [], next);
   const out = next.map((line, i) => {
     if (!isPlainObject(line)) return line;
-    const { values: _typed, takes: _said, ...rest } = line;
-    return { ...rest, ...(was[i] && isPlainObject(was[i].values) ? { values: { ...was[i].values } } : {}), ...(was[i] && was[i].takes !== undefined ? { takes: was[i].takes } : {}) };
+    const { values: _typed, ...rest } = line;
+    for (const said of Object.values(SAYS)) {
+      delete rest[said];
+      if (was[i] && was[i][said] !== undefined) rest[said] = was[i][said];
+    }
+    return { ...rest, ...(was[i] && isPlainObject(was[i].values) ? { values: { ...was[i].values } } : {}) };
   });
   return typeof after === 'string' ? JSON.stringify(out) : out;
 };
