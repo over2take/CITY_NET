@@ -8,6 +8,7 @@ const { checkDefinition } = require_('../systemBuilder/definition');
 const { buildFile, readFile } = require_('../systemBuilder/citysys');
 const { readItemsFile } = require_('../systemBuilder/itemsImport');
 const { readChoicesFile } = require_('../systemBuilder/choicesImport');
+const { typesShown } = require_('../systemBuilder/itemTypes');
 
 const KINDS = [{ id: 'action', label: 'ACTION', count: '1' }, { id: 'bonus', label: 'BONUS ACTION' }, { id: 'reaction', label: 'REACTION', back: 'round' }];
 const GAME = ({ kinds = { list: KINDS }, type, item, feature, pick } = {}) => ({
@@ -42,7 +43,9 @@ describe('the kinds', () => {
     expect(problems(GAME({ kinds: { on: 1, list: [], more: 1 } }))).toEqual(['action_kinds, more: Not part of the kinds of action', 'action_kinds, on: On or off']);
     expect(problems(GAME({ kinds: { list: [null] } }))).toEqual(['action_kinds, kind 1: Must be a kind of action']);
     expect(problems(kind({ back: 'never' }))).toEqual(['action_kinds, action, back: turn or round']);
-    expect(problems(kind({ color: 'red' }))).toEqual(['action_kinds, action, color: Not part of a kind of action']);
+    expect(problems(kind({ shape: 'round' }))).toEqual(['action_kinds, action, shape: Not part of a kind of action']);
+    for (const color of ['red', '#fc0', '#ffcc00;', 7]) expect(problems(kind({ color }))).toEqual(['action_kinds, action, color: A color, like #ffcc00']);
+    expect(problems(kind({ color: '#FFcc00' }))).toEqual([]);
     expect(problems(kind({ label: ' ' }))).toEqual(['action_kinds, action, label: Needs a name, at most 20 characters']);
     expect(problems(kind({ label: 'A'.repeat(21) }))).toEqual(['action_kinds, action, label: Needs a name, at most 20 characters']);
     expect(problems(kind({ label: 'none' }))).toEqual(['action_kinds, action, label: NONE is what takes no action: call it something else']);
@@ -73,10 +76,54 @@ describe('TAKES', () => {
     expect(problems(GAME({ type: { takes: { kind: 'action', count: 2, each: 1 } } }))).toEqual(['type weapons, takes: A kind of action, or nothing']);
   });
 
+  it('RELOAD says its own, on a COUNT alone', () => {
+    const guns = (over) => GAME({ type: { columns: [{ id: 'ammo', label: 'AMMO', kind: 'count', reload: ['sword'], ...over }] } });
+    expect(problems(guns({ reload_takes: 'bonus' }))).toEqual([]);
+    expect(problems(guns({ reload_takes: { kind: 'bonus', count: 2 } }))).toEqual([]);
+    expect(problems(guns({ reload_takes: 'swift' }))).toEqual(['type weapons, column ammo, reload_takes: No kind of action is called swift']);
+    expect(problems(GAME({ type: { columns: [{ id: 'range', label: 'RANGE', kind: 'text', reload_takes: 'bonus' }] } }))[0]).toMatch(/^type weapons, column range.*reload_takes/);
+    // Nothing on a sheet reads it yet: the column is told as it was.
+    expect(typesShown(guns({ reload_takes: 'bonus' }), [{ id: 'sword', label: 'Sword' }])[0].columns[0]).toEqual({ id: 'ammo', label: 'AMMO', kind: 'count', button: 'USE', reload: ['Sword'] });
+  });
+
   it('a system file carries it all, and says the kinds beside the definition for an older builder', () => {
     const def = GAME({ type: { takes: 'action' }, item: { takes: 'none' }, pick: { takes: 'bonus' } });
     const file = buildFile({ definition: def, version: 1, origin: 'sys_0123456789abcdef' });
     expect(JSON.stringify(file.definition)).not.toContain('action_kinds');
+    expect(readFile(JSON.stringify(file)).file.definition).toEqual(def);
+  });
+});
+
+describe('MOVES (section 3)', () => {
+  const DASH = { id: 'dash', label: 'DASH', text: 'Move again.', takes: 'action' };
+  const moves = (m, kinds = { list: KINDS }) => problems({ ...GAME({ kinds }), moves: m });
+  const one = (over) => moves({ list: [{ ...DASH, ...over }] });
+
+  it('on or off, a name and, if it likes, words and what it TAKES', () => {
+    for (const m of [{ list: [] }, { list: [DASH] }, { on: false, list: [DASH] }, { list: [{ id: 'hide', label: 'HIDE' }] }]) expect(moves(m)).toEqual([]);
+    expect(one({ takes: { kind: 'reaction', count: 2 } })).toEqual([]);
+    expect(one({ label: 'A'.repeat(40), text: 'x'.repeat(1000) })).toEqual([]);
+  });
+
+  it('says what is wrong with one', () => {
+    expect(moves('x')).toEqual(['moves: Must say the moves']);
+    expect(moves({})).toEqual(['moves, list: Must be a list of moves']);
+    expect(moves({ on: 1, list: [null], more: 1 })).toEqual(['moves, more: Not part of the moves', 'moves, on: On or off', 'moves, move 1: Must be a move']);
+    expect(one({ id: 'Big Dash' })).toEqual(['moves, Big Dash: Ids use lowercase letters, digits and _, starting with a letter']);
+    expect(moves({ list: [DASH, DASH] })).toEqual(['moves, dash: Another move has this id already']);
+    for (const label of [' ', 'A'.repeat(41), 7]) expect(one({ label })).toEqual(['moves, dash, label: Needs a name, at most 40 characters']);
+    for (const text of ['x'.repeat(1001), 7]) expect(one({ text })).toEqual(['moves, dash, text: Words, at most 1000 characters']);
+    expect(one({ roll: '1d20' })).toEqual(['moves, dash, roll: Not part of a move']);
+    expect(one({ takes: 'swift' })).toEqual(['moves, dash, takes: No kind of action is called swift']);
+    expect(moves({ list: [DASH] }, null)).toEqual(['moves, dash, takes: No kind of action is called action']);
+    const many = (n) => moves({ list: Array.from({ length: n }, (_, i) => ({ id: `m${i}`, label: `M${i}` })) });
+    expect([many(30), many(31)]).toEqual([[], ['moves, list: At most 30 moves']]);
+  });
+
+  it('a system file carries them beside the definition', () => {
+    const def = { ...GAME(), moves: { list: [DASH] } };
+    const file = buildFile({ definition: def, version: 1, origin: 'sys_0123456789abcdef' });
+    expect(file.definition).not.toHaveProperty('moves');
     expect(readFile(JSON.stringify(file)).file.definition).toEqual(def);
   });
 });

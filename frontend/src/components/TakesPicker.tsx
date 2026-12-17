@@ -11,20 +11,22 @@ const input: React.CSSProperties = {
 };
 const why: React.CSSProperties = { fontSize: 11, lineHeight: 1.45, opacity: 0.85 };
 
-export function TakesPicker({ definition, takes, type, id, name, onChange }: {
+export function TakesPicker({ definition, takes, type, id, name, label, onChange }: {
   definition: Definition;
   takes: Takes | undefined;
   /** An item's type: what it takes unless it says its own. */
   type?: { takes?: Takes };
-  id: string;
+  /** Its name's, where that is a label beside it; else `label` is said alone, and the words after NONE left out. */
+  id?: string;
   name: string;
+  label?: string;
   onChange: (takes: Takes | undefined) => void;
 }) {
   const { kind, count } = takesParts(takes);
   const types = type ? takesWords(definition, type.takes) : '';
   return (
-    <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-      <select id={id} value={kind} style={input} onChange={(e) => onChange(takesFrom(e.target.value, count))}>
+    <span style={{ display: 'flex', gap: 8, flexWrap: label ? 'nowrap' : 'wrap', alignItems: 'center' }}>
+      <select id={id} aria-label={label} value={kind} style={input} onChange={(e) => onChange(takesFrom(e.target.value, count))}>
         <option value="">{types ? `AS ITS TYPE: ${types.toUpperCase()}` : 'NONE'}</option>
         {/* Its own NONE: only where the type takes something, or it says so already. */}
         {(types || kind === NONE) && <option value={NONE}>{types ? 'NONE' : 'NONE, WHATEVER ITS TYPE SAYS'}</option>}
@@ -36,7 +38,7 @@ export function TakesPicker({ definition, takes, type, id, name, onChange }: {
           {Array.from({ length: LIMITS.takes }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
         </select>
       </>}
-      {!types && !kind && <span style={why}>Takes nothing of a turn: no tag, nothing counted</span>}
+      {!types && !kind && !label && <span style={why}>Takes nothing of a turn: no tag, nothing counted</span>}
     </span>
   );
 }

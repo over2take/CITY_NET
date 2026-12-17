@@ -1283,6 +1283,24 @@ describe('TAKES (approved mockup actions-tab, section 2)', () => {
     expect(screen.queryByRole('combobox', { name: 'ARMS: how many it takes' })).toBeNull();
   });
 
+  it('RELOAD TAKES, asked only of a COUNT that reloads, for the whole type', async () => {
+    const guns = game() as unknown as { items: { types: object[] } };
+    guns.items.types = [{ id: 'arms', label: 'ARMS', one: 'Arm', columns: [{ id: 'ammo', label: 'AMMO', kind: 'count' }] }];
+    const last = open(guns as unknown as Definition) as unknown as Kept;
+    const reload = () => screen.queryByRole('combobox', { name: 'AMMO: reload takes' }) as HTMLSelectElement;
+    expect(reload()).toBeNull();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'AMMO: reload from an item' }), 'Knife');
+    expect([...reload().options].map((o) => o.textContent)).toEqual(['NONE', 'ACTION', 'BONUS ACTION']);
+    await userEvent.selectOptions(reload(), 'BONUS ACTION');
+    expect((last().items.types[0].columns as object[])[0]).toEqual({ id: 'ammo', label: 'AMMO', kind: 'count', reload: ['knife'], reload_takes: 'bonus' });
+    await userEvent.click(screen.getByRole('button', { name: 'AMMO no longer reloads from Knife' }));
+    expect(reload()).toBeNull();
+    expect((last().items.types[0].columns as object[])[0]).not.toHaveProperty('reload_takes');
+    cleanup();
+    open({ ...guns, action_kinds: { on: false, list: [{ id: 'a', label: 'A' }] }, items: { ...guns.items, types: [{ id: 'arms', label: 'ARMS', columns: [{ id: 'ammo', label: 'AMMO', kind: 'count', reload: ['knife'] }] }] } } as unknown as Definition);
+    expect(reload()).toBeNull();
+  });
+
   it('on an item: as its type, its own, or NONE where its type takes one', async () => {
     open(game(), 'ITEMS');
     expect(offered()).toEqual(['NONE', 'ACTION', 'BONUS ACTION']);

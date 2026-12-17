@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import {
-  kindsOn, kindList, kindsOffered, withKindsOn, withNewKind, withKind, withoutKind, takersOf, takesParts, takesFrom, takesWords, LIMITS, START,
+  kindsOn, kindList, kindsOffered, withKindsOn, withNewKind, withKind, withoutKind, takersOf, takesParts, takesFrom, takesWords, kindColor, COLORS, LIMITS, START,
 } from '../actionKinds';
-import { withType, withItemTakes } from '../itemTypes';
+import { withType, withItemTakes, withColumn, itemTypes } from '../itemTypes';
+import { FANTASY, hasFantasy, moveList, movesOn, withFantasy, withMove, withMovesOn, withNewMove, withoutMove, LIMITS as MOVES } from '../moves';
 import { withItemFeature } from '../items';
 import { choiceLists, withFeature } from '../choices';
 import { exampleItemsFile, itemsHint, itemsListFile } from '../itemsImport';
@@ -14,6 +15,7 @@ import type { Definition } from '../systemsApi';
 const require_ = createRequire(import.meta.url);
 const { checkDefinition } = require_('../../../../backend/systemBuilder/definition.js');
 const { LIMITS: SERVER } = require_('../../../../backend/systemBuilder/actionKinds.js');
+const { LIMITS: SERVER_MOVES } = require_('../../../../backend/systemBuilder/moves.js');
 const { readItemsFile } = require_('../../../../backend/systemBuilder/itemsImport.js');
 const { readChoicesFile } = require_('../../../../backend/systemBuilder/choicesImport.js');
 
@@ -48,7 +50,7 @@ describe('the kinds', () => {
     const gap = withoutKind(withNewKind(withNewKind(ON)), 'kind_4');
     expect(kindList(withNewKind(gap)).map((k) => k.id)).toEqual(['action', 'bonus_action', 'reaction', 'kind_5', 'kind_6']);
     // A name taken by hand is passed over too.
-    expect(kindList(withNewKind(withKind(ON, 'action', { label: 'Kind 4' }))).at(-1)).toEqual({ id: 'kind_5', label: 'KIND 5' });
+    expect(kindList(withNewKind(withKind(ON, 'action', { label: 'Kind 4' }))).at(-1)).toMatchObject({ id: 'kind_5', label: 'KIND 5' });
     let def = ON;
     for (let i = 0; i < 12; i += 1) def = withNewKind(def);
     expect(kindList(def)).toHaveLength(LIMITS.kinds);
@@ -57,8 +59,76 @@ describe('the kinds', () => {
 
   it('stores nothing for one a turn and their own turn', () => {
     const changed = withKind(ON, 'action', { count: '3', back: 'round' });
-    expect(kindList(changed)[0]).toEqual({ id: 'action', label: 'ACTION', count: '3', back: 'round' });
+    expect(kindList(changed)[0]).toEqual({ id: 'action', label: 'ACTION', color: COLORS[0], count: '3', back: 'round' });
     expect(withKind(changed, 'action', { count: '1', back: 'turn' })).toEqual(ON);
+  });
+});
+
+describe('a kind\'s color', () => {
+  it('its own, else the one of its place; a new one gets one no other has, and one gone leaves the rest as they were', () => {
+    const plain = { ...BARE, action_kinds: { list: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C', color: '#123456' }] } } as Definition;
+    const colors = (def: Definition) => kindList(def).map((k) => kindColor(def, k));
+    expect(colors(plain)).toEqual([COLORS[0], COLORS[1], '#123456']);
+    expect(colors(withNewKind(plain)).at(-1)).toBe(COLORS[2]);
+    expect(colors(withoutKind(plain, 'a'))).toEqual([COLORS[1], '#123456']);
+    expect(colors(withKind(plain, 'b', { color: '#abcdef' }))[1]).toBe('#abcdef');
+    expect(new Set(COLORS).size).toBe(LIMITS.kinds);
+    expect(kindList(ON).map((k) => k.color)).toEqual(COLORS.slice(0, 3));
+  });
+});
+
+describe('RELOAD TAKES', () => {
+  it('kept on a COUNT while it reloads from something, and gone with its kind', () => {
+    const guns = withColumn(withColumn(withType(ON, 'weapons', { takes: 'action' }), 'weapons', 'damage', { kind: 'count', reload: ['draught'] }), 'weapons', 'damage', { reload_takes: 'bonus_action' });
+    const of = (def: Definition) => itemTypes(def)[0].columns[0];
+    expect(of(guns).reload_takes).toBe('bonus_action');
+    sound(guns);
+    expect(takersOf(guns, 'bonus_action')).toBe(1);
+    expect(of(withoutKind(guns, 'bonus_action'))).not.toHaveProperty('reload_takes');
+    expect(itemTypes(withoutKind(guns, 'bonus_action'))[0].takes).toBe('action');
+    expect(of(withColumn(guns, 'weapons', 'damage', { reload: [] }))).not.toHaveProperty('reload_takes');
+    expect(of(withColumn(guns, 'weapons', 'damage', { reload_takes: undefined }))).not.toHaveProperty('reload_takes');
+  });
+});
+
+describe('MOVES (section 3)', () => {
+  it('mirrors the server\'s limits; on with none, off kept', () => {
+    expect(MOVES).toEqual(SERVER_MOVES);
+    expect(movesOn(BARE)).toBe(false);
+    const on = withMovesOn(BARE, true);
+    expect([movesOn(on), on.moves]).toEqual([true, { list: [] }]);
+    const off = withMovesOn(withNewMove(on), false);
+    expect([movesOn(off), moveList(off).length, off.moves]).toEqual([false, 1, { on: false, list: [{ id: 'new_move', label: 'NEW MOVE' }] }]);
+    expect(withMovesOn(off, true).moves).toEqual({ list: [{ id: 'new_move', label: 'NEW MOVE' }] });
+  });
+
+  it('the fantasy ones after the GM\'s own, none twice by name, each an ACTION where the game has one', () => {
+    const mine = withMove(withNewMove(withMovesOn(ON, true)), 'new_move', { label: 'Dodge', text: 'Mine.' });
+    expect(hasFantasy(mine)).toBe(false);
+    const all = withFantasy(mine);
+    expect(moveList(all)).toHaveLength(FANTASY.length);
+    expect(moveList(all)[0]).toEqual({ id: 'new_move', label: 'Dodge', text: 'Mine.' });
+    expect(moveList(all)[1]).toEqual({ id: 'dash', ...FANTASY[0], takes: 'action' });
+    expect(hasFantasy(all)).toBe(true);
+    sound(all);
+    expect(moveList(withFantasy(withMovesOn(BARE, true))).some((m) => m.takes)).toBe(false);
+    sound(withFantasy(withMovesOn(BARE, true)));
+  });
+
+  it('changed, its id kept; nothing stored for no words or nothing taken; deleted; up to the most', () => {
+    let def = withNewMove(withNewMove(withMovesOn(ON, true)));
+    expect(moveList(def).map((m) => m.id)).toEqual(['new_move', 'new_move_2']);
+    def = withMove(def, 'new_move', { text: 'Run.', takes: 'reaction' });
+    expect(moveList(def)[0]).toEqual({ id: 'new_move', label: 'NEW MOVE', text: 'Run.', takes: 'reaction' });
+    expect(moveList(withMove(def, 'new_move', { text: ' ', takes: undefined }))[0]).toStrictEqual({ id: 'new_move', label: 'NEW MOVE' });
+    // A kind gone is gone from it too.
+    expect(takersOf(def, 'reaction')).toBe(1);
+    expect(moveList(withoutKind(def, 'reaction'))[0]).not.toHaveProperty('takes');
+    expect(moveList(withoutMove(def, 'new_move')).map((m) => m.id)).toEqual(['new_move_2']);
+    for (let i = 0; i < 40; i += 1) def = withNewMove(def);
+    expect(moveList(def)).toHaveLength(MOVES.moves);
+    expect(moveList(withFantasy(def))).toHaveLength(MOVES.moves);
+    sound(def);
   });
 });
 

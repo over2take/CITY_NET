@@ -41,6 +41,7 @@ test('the GM names the KINDS OF ACTION and says what each thing TAKES (2026-12-1
   const card = page.getByRole('region', { name: 'Kinds of action' });
   await card.getByRole('switch', { name: 'Kinds of action' }).click();
   await card.getByRole('textbox', { name: 'REACTION name' }).fill('Response');
+  await card.getByLabel('ACTION color', { exact: true }).fill('#00ff88');
   await card.getByRole('button', { name: '+ KIND' }).click();
   await card.getByRole('textbox', { name: 'KIND 4 a turn' }).fill('0');
 
@@ -66,7 +67,7 @@ test('the GM names the KINDS OF ACTION and says what each thing TAKES (2026-12-1
 
   const all = await saved();
   expect(all.problems).toEqual([]);
-  expect(all.draft.action_kinds.list).toEqual([{ id: 'action', label: 'ACTION' }, { id: 'bonus_action', label: 'BONUS ACTION' }, { id: 'reaction', label: 'Response' }, { id: 'kind_4', label: 'KIND 4', count: '0' }]);
+  expect(all.draft.action_kinds.list).toEqual([{ id: 'action', label: 'ACTION', color: '#00ff88' }, { id: 'bonus_action', label: 'BONUS ACTION', color: '#33bbff' }, { id: 'reaction', label: 'Response', color: '#ff66cc' }, { id: 'kind_4', label: 'KIND 4', color: '#ffcc00', count: '0' }]);
   expect(all.draft.items.types[0].takes).toBe('action');
   expect(all.draft.items.list.map((i: { takes?: unknown }) => i.takes)).toEqual([{ kind: 'action', count: 2 }, 'none']);
   expect(all.draft.choices[0].options[0].features[0].takes).toBe('bonus_action');
@@ -80,4 +81,42 @@ test('the GM names the KINDS OF ACTION and says what each thing TAKES (2026-12-1
   const after = await asGm(request, gm, 'get', `/api/systems/${id}`);
   expect(after.problems).toEqual([]);
   expect(after.draft.choices[0].options[0].features[0]).not.toHaveProperty('takes');
+});
+
+test('MOVES anyone can make, from a preset and the GM\'s own, and what a gun\'s RELOAD TAKES (2026-12-16)', async ({ page, request }, info) => {
+  test.setTimeout(180_000);
+  const name = `Sidestep${info.retry ? ` ${info.retry + 1}` : ''}`;
+  const gm = await gmToken(request);
+  const id = await runningSystem(request, gm, { ...SYSTEM(name), action_kinds: { list: [{ id: 'action', label: 'ACTION' }, { id: 'reaction', label: 'REACTION' }] }, items: {
+    types: [{ id: 'guns', label: 'GUNS', one: 'Gun', columns: [{ id: 'ammo', label: 'AMMO', kind: 'count', button: 'FIRE', reload: ['rounds'] }] }],
+    list: [{ id: 'rounds', label: 'Rounds', type: 'guns' }],
+  } });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAsGm(page);
+  await openBuilder(page);
+  const systemCard = page.getByTestId(/^system-/).filter({ hasText: name.toUpperCase() });
+  await expect(systemCard).toBeVisible();
+  if (!(await systemCard.getByText('OPEN NOW', { exact: true }).first().isVisible())) {
+    if (!(await systemCard.getByRole('button', { name: 'OPEN', exact: true }).isVisible())) await systemCard.getByRole('button').first().click();
+    await systemCard.getByRole('button', { name: 'OPEN', exact: true }).click();
+  }
+  await builderPage(page, 'RULE LIBRARY');
+  const moves = page.getByRole('region', { name: 'Moves' });
+  await moves.getByRole('switch', { name: 'Moves' }).click();
+  await moves.getByRole('button', { name: 'A FANTASY GAME' }).click();
+  await expect(moves.getByRole('textbox', { name: 'DASH words' })).toHaveValue('Move your speed again this turn.');
+  await moves.getByRole('button', { name: '+ MOVE' }).click();
+  await moves.getByRole('textbox', { name: 'NEW MOVE name' }).fill('Step aside');
+  await moves.getByRole('textbox', { name: 'STEP ASIDE words' }).fill('Swap places with an ally beside you.');
+  await moves.getByRole('combobox', { name: 'STEP ASIDE takes' }).selectOption('REACTION');
+  await moves.getByRole('button', { name: 'Delete SEARCH' }).click();
+
+  await builderPage(page, 'ITEMS');
+  await page.getByRole('tablist', { name: 'Items' }).getByRole('tab', { name: 'TYPES', exact: true }).click();
+  await page.getByRole('combobox', { name: 'AMMO: reload takes' }).selectOption('ACTION');
+  await expect(page.getByTestId('save-status')).toHaveText(/· SAVED /, { timeout: 15_000 });
+  const saved = await asGm(request, gm, 'get', `/api/systems/${id}`);
+  expect(saved.problems).toEqual([]);
+  expect(saved.draft.moves.list.map((m: { label: string; takes?: string }) => `${m.label}: ${m.takes}`)).toEqual(['DASH: action', 'DISENGAGE: action', 'DODGE: action', 'HELP: action', 'HIDE: action', 'READY: action', 'Step aside: reaction']);
+  expect(saved.draft.items.types[0].columns[0].reload_takes).toBe('action');
 });

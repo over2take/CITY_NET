@@ -6,9 +6,11 @@
 //     list: [{ id: 'action', label: 'ACTION',
 //              count: '1 + @extra',                       // how many A TURN, a number or a formula of the character's; unsaid, 1;
 //                                                        //   0, a tag alone, never counted: FREE, 1 MINUTE
+//              color: '#ffcc00',                          // its tag's and its pips'; unsaid, one by its place
 //              back: 'round' }],                          // COMES BACK at the start of the round; unsaid, of their own turn
 //   }
 //   type.takes / item.takes / feature.takes: 'action'     // what using it TAKES: one, or several, { kind: 'action', count: 2 }
+//   a COUNT column's reload_takes, a move's takes: the same
 //
 // Everything starts at NONE. A type says it for all its things; an item may say its own, or 'none' where its type takes one. An action
 // used never stops another of its kind (the user: a fighter has more than one attack): the sheet only counts them.
@@ -22,7 +24,8 @@ const LIMITS = { kinds: 10, label: 20, count: 200, takes: 20 };
 const NONE = 'none';
 const BACKS = ['turn', 'round'];
 const KEYS = new Set(['on', 'list']);
-const KIND_KEYS = new Set(['id', 'label', 'count', 'back']);
+const KIND_KEYS = new Set(['id', 'label', 'count', 'back', 'color']);
+const COLOR = /^#[0-9a-f]{6}$/i;
 const ID = /^[a-z][a-z0-9_]{0,63}$/;
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -67,6 +70,7 @@ const checkActionKinds = (definition, problems, names) => {
       else if (read.dice.length) bad(`${where}, count`, 'A number or a formula, not dice');
     }
     if (k.back !== undefined && !BACKS.includes(k.back)) bad(`${where}, back`, 'turn or round');
+    if (k.color !== undefined && !(typeof k.color === 'string' && COLOR.test(k.color))) bad(`${where}, color`, 'A color, like #ffcc00');
   });
 };
 
