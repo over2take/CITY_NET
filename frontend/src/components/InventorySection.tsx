@@ -1,8 +1,5 @@
-import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
-import { themeRoot } from '../utils/themeRoot';
-import { bookOf } from '../sheets/spellbook';
-import { SpellbookWindow } from './SpellbookWindow';
+import React from 'react';
+import { useSpellbook } from '../hooks/useSpellbook';
 import type { SheetSection, SheetData, SheetFieldValue } from '../sheets/types';
 import {
   INVENTORY_FIELD, CARRY_STATES, readInventory, writeInventory, blankItem, itemEnc,
@@ -13,7 +10,7 @@ import { workedOn, type ChoicesAction } from '../sheets/choicesShown';
 import { GearItemLine, GearSlots } from './GearItemLine';
 import { GearTypeTables } from './GearTypeTables';
 import { typesOf, type GearCount } from '../sheets/gearTypes';
-import { poolsWorkedOn, poolLines, waysToPay, castDamageColumn, healColumn, castHitColumn, spendThenHeal, type CastAction, type CastAnswer } from '../sheets/casting';
+import { poolsWorkedOn, poolLines, waysToPay, castThenRoll, spendThenHeal, type CastAction, type CastAnswer } from '../sheets/casting';
 import { materialsOfLine, castUseBox } from '../sheets/materials';
 import { CastingBand } from './CastingBand';
 
@@ -118,12 +115,9 @@ export function InventorySection({ section, data, readOnly, useOnly = false, onF
   // The casting pools (9d3c): the band over the gear, and what pays for a spell's CAST.
   const pools = poolsWorkedOn(data as Record<string, unknown>);
   // SPELLBOOK.EXE (9d3d): every spell in the book, opened from SPELLBOOK ▸ and drawn outside the sheet.
-  const book = bookOf(itemsShown, items, worked, { gm, readOnly: still || !onItem });
-  const [bookOpen, setBookOpen] = useState(false);
+  const { book, toggle: toggleBook, view: bookView } = useSpellbook({ shown: itemsShown, items, worked, gm, readOnly: still || !onItem, onItem, pools: pools.length, name: data.name });
   // A spell line neither prepared nor always ready: left to the book on GEAR (2026-12-09, the approved 3A).
   const inBook = (i: number) => { const w = lineItems.has(i) ? worked.items.find((x) => x.id === lineItems.get(i)!.id) : undefined; return !!w?.spell && !w.ready && !w.attuned; };
-  const [bookPos, setBookPos] = useState({ x: 140, y: 90 });
-  const who = typeof (data as Record<string, unknown>).name === 'string' && String((data as Record<string, unknown>).name).trim() ? String((data as Record<string, unknown>).name).trim() : '';
   /** Whether a line is an item installed (7e4c): kept as it is, named and in place, until REMOVE. */
   const locked = (i: number) => lineItems.has(i) && !!worked.items.find((w) => w.id === lineItems.get(i)!.id)?.installed;
   /** Whether a line is an item worn, attuned or installed: on you, so EQUIPPED on GEAR's bands (G3). */
@@ -145,25 +139,7 @@ export function InventorySection({ section, data, readOnly, useOnly = false, onF
     if (!lineItems.has(i)) return null;
     const it = lineItems.get(i)!;
     const row = gearRow(it, worked, itemsShown?.slots ?? [], { gm, readOnly: still || !onItem || (useOnly && !!itemsShown?.installs?.some((s) => s.id === it.needs)), installs: itemsShown?.installs ?? [] });
-    // CAST, then its HIT and its DAMAGE, each once the server has the one before in the log (the mockup's: one line, then the
-    // dice). A HIT that missed a waiting attack, the caster's own or the NPC's the GM attacks as, stops there (9d6c2; mockup
-    // spell-details, answer 3A); not aimed, both roll.
-    const cast = onCast && !still ? async (action: CastAction) => {
-      const answer = await onCast(action);
-      if (!answer?.ok || !onGearRoll) return;
-      const hit = castHitColumn(itemsShown, items[i]);
-      if (hit) {
-        const rolled = await onGearRoll(i, hit);
-        if (rolled && rolled.ok && rolled.hit === false) return;
-      }
-      const column = castDamageColumn(itemsShown, items[i]);
-      // Cast higher (9d6c1): the DAMAGE adds its AT HIGHER LEVELS for each level above, as the server answered. With no HIT
-      // (9d6c3b; mockup save-spell-target), aimed: a waiting attack takes it to its target, as a HIT would.
-      const heals = healColumn(itemsShown, items[i]);
-      const damaged = column ? onGearRoll(i, column, answer.above, hit ? undefined : true) : null;
-      // Its HEALING (2026-12-15), as many levels higher, after its DAMAGE where it has both; sent on from the tray.
-      if (heals) { await damaged; void onGearRoll(i, heals, answer.above); }
-    } : undefined;
+    const cast = onCast && !still ? castThenRoll(onCast, onGearRoll, itemsShown, items[i], i) : undefined;
     return (
       <GearItemLine item={it} row={row} uses={itemUses(it, uses)} worked={worksOut} canUse={!still && !!onChoices} onItem={onItem} onChoices={onChoices}
         pay={row.cast ? waysToPay(it, pools) : null} onCast={cast}
@@ -194,20 +170,15 @@ export function InventorySection({ section, data, readOnly, useOnly = false, onF
     // Typed GEAR keeps 8px between its parts, as inside it: the counters, then FIND (G4; the user found them too close).
     <div style={{ display: 'flex', flexDirection: 'column', gap: typed ? '8px' : '5px' }}>
       {/* Kept in view with SPELLBOOK ▸ in its head (9d6d3d); with no pool, the book's button stays on the SPELLS band. */}
-      <CastingBand lines={poolLines(pools, rests)} onPool={still ? undefined : onChoices} onOpenBook={() => setBookOpen((o) => !o)} />
-      {/* With spells, or a casting pool and none yet (the user, 2026-12-09: "how do I open the spell book?"). */}
-      {bookOpen && (book.length > 0 || pools.length > 0) && createPortal(
-        <SpellbookWindow who={who} spells={book} shown={itemsShown} worked={worked} gm={gm} onItem={onItem}
-          pos={bookPos} setPos={setBookPos} onClose={() => setBookOpen(false)} />,
-        themeRoot(),
-      )}
+      <CastingBand lines={poolLines(pools, rests)} onPool={still ? undefined : onChoices} onOpenBook={toggleBook} />
+      {bookView}
       <GearSlots counters={counters} installs={installs} gm={gm && !readOnly} onItem={onItem} />
       {/* As long as the gear is (the user, 2026-12-12, answer A): the tab's body scrolls as one, so a taller window shows more of
           it and MONEY follows; a box of its own here stayed 360px in any window, a small scroll inside the big one. The tab strip
           sits outside the body, so it never moves. */}
       <div data-testid="gear-list" style={{ paddingRight: '4px' }}>
         {typed && itemsShown ? (
-          <GearTypeTables items={items} itemsShown={itemsShown} readOnly={readOnly} columnsLocked={columnsLocked} write={write} locked={locked} equipped={equipped} on={onYou} under={(i) => underLine(i)} inBook={inBook} onOpenBook={book.length > 0 && !poolLines(pools, rests).length ? () => setBookOpen((o) => !o) : undefined} onRoll={onGearRoll} onReadDice={onReadGearDice} onReadLines={onReadGearLines} readVersion={data} onCount={useOne} />
+          <GearTypeTables items={items} itemsShown={itemsShown} readOnly={readOnly} columnsLocked={columnsLocked} write={write} locked={locked} equipped={equipped} on={onYou} under={(i) => underLine(i)} inBook={inBook} onOpenBook={book.length > 0 && !poolLines(pools, rests).length ? toggleBook : undefined} onRoll={onGearRoll} onReadDice={onReadGearDice} onReadLines={onReadGearLines} readVersion={data} onCount={useOne} />
         ) : (
         <div style={{ display: 'grid', gridTemplateColumns: columns, gap: '4px 6px', alignItems: 'center' }}>
           <div style={heading}>ITEM</div>

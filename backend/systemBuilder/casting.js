@@ -94,21 +94,20 @@ const takenOff = (data, materials) => {
   return after.some((m) => m.taken) ? { data: { ...data, inventory: written(data, rows) }, materials: after } : { data, materials };
 };
 
-/**
- * A spell's SAVE for the line of its cast (9d6e3b), where no DAMAGE is rolled after it to say it: "SAVE: MIGHT · DC 13", as its line
- * on the sheet has them. Null with no SAVE, or with a DAMAGE, whose own line says it.
- */
-const saveSaid = (definition, sheet, item) => {
+/** A spell's SAVE as the log says it, "SAVE: MIGHT · DC 13", as its line on the sheet has them, and whether it has a DAMAGE; null with no SAVE. */
+const saveOf = (definition, sheet, item) => {
   const name = String(item.label || '').trim().toLowerCase();
   const line = linesOf(sheet).find((l) => isPlainObject(l) && typeof l.name === 'string' && l.name.trim().toLowerCase() === name);
   const cols = lineColumns(definition, line, itemsOf(definition), ANY_NAME);
   const type = typesOf(definition).find((t) => t.id === cols.type);
   const has = (c) => typeof cols.values[c.id] === 'string' && !!cols.values[c.id].trim();
   const save = type.columns.find((c) => isSave(c) && has(c));
-  if (!save || type.columns.some((c) => c.kind === 'damage' && has(c))) return null;
+  if (!save) return null;
   const { dc } = spellSaysOf(definition, sheet)(item);
-  return `SAVE: ${cols.values[save.id].trim()}${dc === undefined ? '' : ` · DC ${dc}`}`;
+  return { text: `SAVE: ${cols.values[save.id].trim()}${dc === undefined ? '' : ` · DC ${dc}`}`, damages: type.columns.some((c) => c.kind === 'damage' && has(c)) };
 };
+/** For the line of its cast (9d6e3b), where no DAMAGE is rolled after it to say it. */
+const saveSaid = (definition, sheet, item) => { const save = saveOf(definition, sheet, item); return save && !save.damages ? save.text : null; };
 
 /** What the GM's log says of a cast's materials (9d6d): each missing, then each a cast uses (USED, 9d6d3a, where taken). */
 const materialNotes = (materials) => (materials || []).map((m) => (m.has < m.count
@@ -122,7 +121,7 @@ const higherWords = (by, perLevel) => (by <= 0 ? '' : perLevel ? ` (${by} level$
 /**
  * One CAST: { item, feature, level } (the pool's feature and, BY SPELL LEVEL, the slot's level; neither for a cantrip).
  * Gives { ok: true, data, name, words, above, marks, save, saveLine? } with the sheet's spent counts after, or { ok: false, error } in
- * words. `above` is how many levels over the spell's own it was cast (0 for a cantrip, a cost in points, or at its own level).
+ * words. With `say: 'save'` (2026-12-17, the sheet's DC button) nothing is cast or spent: its SAVE is only said, as `said`. `above` is how many levels over the spell's own it was cast (0 for a cantrip, a cost in points, or at its own level).
  */
 const castAction = (definition, data, action, { gm = false } = {}) => {
   const sheet = isPlainObject(data) ? data : {};
@@ -133,6 +132,10 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
   if (!spell) return fail('Not a spell of this game');
   const name = item.label || item.id;
   if (!carriedIn(carriedNames(sheet), item)) return fail(`${name} isn't in their book`);
+  if (action.say === 'save') {
+    const save = saveOf(definition, sheet, item);
+    return save ? { ok: true, data: sheet, name, said: save.text, above: 0 } : fail(`${name} has no SAVE to say`);
+  }
   if (!gm && !alwaysReady(definition, sheet, spell) && !stateOf(sheet, item.id).attuned) return fail(`${name} isn't prepared`);
   const details = spellDetails(definition, item);
   const saveLine = saveSaid(definition, sheet, item);
@@ -189,7 +192,7 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
  * The log's line of a cast: "Wren cast MAGIC MISSILE · SPELL SLOTS at 1st level", who, what, how it was paid, then its MARKs that are
  * on (9d6a2). Its SAVE is said on its DAMAGE's line, or (9d6e3b) with no DAMAGE, on a line of its own here.
  */
-const castLine = (who, cast) => `${[`${who} cast ${String(cast.name).toUpperCase()}`, cast.words, ...(cast.marks || [])].join(' · ')}${cast.saveLine ? `\n${cast.saveLine}` : ''}`;
+const castLine = (who, cast) => (cast.said ? `${who}: ${String(cast.name).toUpperCase()} · ${cast.said}` : `${[`${who} cast ${String(cast.name).toUpperCase()}`, cast.words, ...(cast.marks || [])].join(' · ')}${cast.saveLine ? `\n${cast.saveLine}` : ''}`);
 /** The GM's line of a cast (9d6d): the log's, then its materials' notes under it; the same line where there are none. */
 const castLineGm = (who, cast) => [castLine(who, cast), ...materialNotes(cast.materials)].join('\n');
 

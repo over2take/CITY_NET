@@ -158,6 +158,116 @@ describe('its buttons', () => {
   });
 });
 
+describe('SPELLS', () => {
+  const SPELLS = { ...TEMPLATE, resting: { finish: 'sheet', rests: [{ id: 'long_rest', name: 'Long rest', spends: false }] }, items: { slots: [{ id: 'prepared', label: 'PREPARED', count: 2 }],
+    types: [...TEMPLATE.items!.types!, { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', prepared: 'prepared', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'save', label: 'SAVE', kind: 'text' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'range', label: 'RANGE', kind: 'text' }] }],
+    list: [...TEMPLATE.items!.list, { id: 'ray', label: 'Ray', needs: 'worn', type: 'spells', features: [], values: { level: 0, hit: '1d20 + 5', damage: '1d10', range: '40 m' }, takes: { kind: 'action', count: 1 }, description: 'Two beams.' },
+      { id: 'fan', label: 'Fan', needs: 'worn', type: 'spells', features: [], values: { level: 1, save: 'GRACE', damage: '3d6' } }, { id: 'ward', label: 'Ward', needs: 'worn', type: 'spells', features: [], values: { level: 1 } }] } } as unknown as SheetTemplate;
+  const spell = (name: string) => line(name, 'spells', { carry: 'stowed' });
+  const worked = (over: object = {}) => ({ items: [{ id: 'ray', needs: 'carried', spell: true, ready: true }, { id: 'fan', needs: 'prepared', spell: true, attuned: true, dc: 15 }, { id: 'ward', needs: 'prepared', spell: true }],
+    slots: [{ id: 'prepared', count: 2, used: 1 }], pools: [{ feature: 'arcana', name: 'Slots', shape: 'level', refill: { rests: ['long_rest'], how: 'all' }, levels: [{ level: 1, max: 2, spent: 0 }, { level: 2, max: 1, spent: 0 }] }], ...over });
+  const CASTER = { name: 'Wren', inventory: JSON.stringify([spell('Fan'), spell('Ray'), spell('Ward')]), _worked: worked() } as unknown as SheetData;
+  const cast = () => vi.fn<NonNullable<React.ComponentProps<typeof SheetRenderer>['onCast']>>(async () => ({ ok: true as const, above: 1 }));
+
+  it('CASTING, then what can be cast now by level with its HIT or DC, DAMAGE and words; the rest waiting in the book', async () => {
+    open({ onCast: cast() }, CASTER, SPELLS);
+    expect(screen.getAllByRole('region', { name: / band$/ }).map((r) => r.getAttribute('aria-label')).slice(0, 2)).toEqual(['SPELLS band', 'MOVES band']);
+    expect(band('SPELLS').getByRole('group', { name: 'SLOTS 1ST: 2 of 2 left' })).toBeTruthy();
+    expect(band('SPELLS').getAllByTestId(/^action-line-/).map((l) => l.dataset.testid)).toEqual(['action-line-1', 'action-line-0']);
+    const ray = within(screen.getByTestId('action-line-1'));
+    expect(ray.getByText('CANTRIP')).toBeTruthy();
+    expect(ray.getByRole('note', { name: 'Ray takes ACTION' })).toBeTruthy();
+    expect(ray.getByRole('note', { name: 'Ray RANGE: 40 m' })).toBeTruthy();
+    expect(within(screen.getByTestId('action-line-0')).getByRole('button', { name: 'Say the save of Fan: DC 15 GRACE' }).textContent).toBe('DC 15 GRACE');
+    expect(band('SPELLS').getByRole('note', { name: 'In the book' }).textContent).toBe('1 MORE IN THE BOOK');
+    // A dash where it has neither, and only there.
+    expect(within(screen.getByTestId('action-line-0')).queryByText('—')).toBeNull();
+    await userEvent.click(band('SPELLS').getByRole('button', { name: 'SPELLBOOK ▸' }));
+    expect(screen.getByText(/^SPELLBOOK\.EXE/)).toBeTruthy();
+  });
+
+  it('CAST: a cantrip at once, its HIT then its DAMAGE; another asks what pays, then its DAMAGE as many levels higher', async () => {
+    const onCast = cast();
+    const calls = open({ onCast }, CASTER, SPELLS);
+    await userEvent.click(screen.getByRole('button', { name: 'CAST Ray' }));
+    await vi.waitFor(() => expect(calls.onGearRoll.mock.calls).toEqual([[1, 'hit'], [1, 'damage', 1, undefined]]));
+    await userEvent.click(screen.getByRole('button', { name: 'CAST Fan' }));
+    expect(onCast).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('button', { name: 'NOT NOW' }));
+    expect(screen.queryByRole('group', { name: 'Pay for Fan' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'CAST Fan' }));
+    await userEvent.click(screen.getByRole('button', { name: 'SLOTS · 2ND (1 LEFT)' }));
+    expect(onCast).toHaveBeenLastCalledWith({ item: 'fan', feature: 'arcana', level: 2 });
+    await vi.waitFor(() => expect(calls.onGearRoll).toHaveBeenLastCalledWith(0, 'damage', 1, true));
+  });
+
+  it('its HIT and DAMAGE alone, for another beam; its DC said, nothing cast or rolled', async () => {
+    const onCast = cast();
+    const calls = open({ onCast }, CASTER, SPELLS);
+    await userEvent.click(screen.getByRole('button', { name: 'Roll Ray HIT' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Roll Ray DAMAGE' }));
+    expect([onCast.mock.calls.length, calls.onGearRoll.mock.calls]).toEqual([0, [[1, 'hit'], [1, 'damage']]]);
+    await userEvent.click(screen.getByRole('button', { name: /^Say the save of Fan/ }));
+    expect(onCast.mock.calls).toEqual([[{ item: 'fan', say: 'save' }]]);
+    expect(calls.onGearRoll).toHaveBeenCalledTimes(2);
+  });
+
+  it('a HIT that missed a waiting attack stops there', async () => {
+    const onGearRoll = vi.fn(async () => ({ ok: true as const, hit: false }));
+    open({ onCast: cast(), onGearRoll }, CASTER, SPELLS);
+    await userEvent.click(screen.getByRole('button', { name: 'CAST Ray' }));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(onGearRoll.mock.calls).toEqual([[1, 'hit']]);
+  });
+
+  it('its numbers worked out on the character, as GEAR\'s are', async () => {
+    const asked: string[][] = [];
+    open({ onCast: cast(), onReadGearLines: async (texts) => { asked.push(texts); return null; } }, CASTER, SPELLS);
+    await vi.waitFor(() => expect(asked).toEqual([['1d20 + 5', '1d10', '3d6']]));
+  });
+
+  it('too high for any slot of theirs: PAY WITH says so', async () => {
+    const high = { ...CASTER, _worked: worked({ items: [{ id: 'fan', needs: 'prepared', spell: true, attuned: true, high: true }], pools: [{ feature: 'arcana', name: 'Slots', shape: 'level', refill: { rests: [], how: 'all' }, levels: [] }] }), inventory: JSON.stringify([spell('Fan')]) } as unknown as SheetData;
+    open({ onCast: cast() }, high, SPELLS);
+    expect(band('SPELLS').queryByRole('note', { name: 'In the book' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'CAST Fan' }));
+    expect(screen.getByText('NO SLOT THAT HIGH YET: ASK THE GM')).toBeTruthy();
+  });
+
+  it('what it does: two lines, a click for the rest, and back', async () => {
+    open({ onCast: cast() }, CASTER, SPELLS);
+    const words = screen.getByRole('button', { name: 'What Ray does' });
+    expect([words.textContent, words.getAttribute('aria-expanded'), words.style.overflow]).toEqual(['Two beams.', 'false', 'hidden']);
+    await userEvent.click(words);
+    expect([words.getAttribute('aria-expanded'), words.style.overflow]).toEqual(['true', '']);
+    expect(screen.queryByRole('button', { name: 'What Fan does' })).toBeNull();
+  });
+
+  it('read only: no CAST, the DC only words; a caster with nothing ready still has CASTING and the book; none, no band', () => {
+    open({ onCast: cast(), readOnly: true }, CASTER, SPELLS);
+    expect(screen.queryByRole('button', { name: /^CAST |^Say the save/ })).toBeNull();
+    expect(within(screen.getByTestId('action-line-0')).getByText('DC 15 GRACE')).toBeTruthy();
+    expect((band('SPELLS').getByRole('button', { name: 'SLOTS 1ST slot 1' }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    open({ onCast: cast(), readOnly: true, useOnly: true }, CASTER, SPELLS);
+    expect(screen.getByRole('button', { name: 'CAST Ray' })).toBeTruthy();
+    cleanup();
+    open({ onCast: cast() }, { name: 'New', _worked: worked({ items: [] }) } as unknown as SheetData, SPELLS);
+    expect(band('SPELLS').getByRole('button', { name: 'SPELLBOOK ▸' })).toBeTruthy();
+    cleanup();
+    open({ onCast: cast() }, { name: 'None', _worked: {} } as unknown as SheetData, SPELLS);
+    expect(screen.queryByRole('region', { name: 'SPELLS band' })).toBeNull();
+    cleanup();
+    // No pool, but spells: the book's button by the count.
+    open({ onCast: cast() }, { ...CASTER, _worked: worked({ pools: [] }) } as unknown as SheetData, SPELLS);
+    expect(band('SPELLS').getAllByRole('button', { name: 'SPELLBOOK ▸' })).toHaveLength(1);
+    cleanup();
+    open({ onCast: cast() }, { ...CASTER, inventory: JSON.stringify([spell('Ray')]), _worked: worked({ pools: [] }) } as unknown as SheetData, SPELLS);
+    expect(band('SPELLS').getByRole('button', { name: 'SPELLBOOK ▸' })).toBeTruthy();
+    expect(screen.queryByText(/MORE IN THE BOOK/)).toBeNull();
+  });
+});
+
 describe('who may', () => {
   it('read only: nothing counted changes; an NPC a player was given is played', () => {
     open({ readOnly: true });
