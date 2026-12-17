@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import type { ItemShown, ItemAction, GearRow, SlotCounter, InstallCounter } from '../sheets/gearItems';
 import { slotCountAsked } from '../sheets/gearItems';
 import { spentAfterClick, type ChoicesAction } from '../sheets/choicesShown';
-import { levelWord, spellOfItem, NOTHING_PAYS, TOO_HIGH, type CastAction, type PayWay } from '../sheets/casting';
+import type { CastAction, PayWay } from '../sheets/casting';
+import { useCasting } from '../hooks/useCasting';
+import { CastButton, PayWith } from './CastControls';
 import type { UseBox } from '../sheets/materials';
 import { FeatureHeal } from './FeatureHeal';
 import type { Worked } from '../sheets/choicesShown';
@@ -39,14 +41,7 @@ export function GearItemLine({ item, row, uses, worked, canUse, onItem, onChoice
    */
   use?: UseBox | null;
 }) {
-  // PAY WITH, open under the line once CAST is pressed for a spell a pool pays for.
-  const [paying, setPaying] = useState(false);
-  const casts = !!pay && !!onCast;
-  const cast = () => {
-    if (pay!.free) onCast!({ item: item.id });
-    else setPaying((o) => !o);
-  };
-  const paid = (way: PayWay) => { setPaying(false); onCast!(way.action); };
+  const casting = useCasting(item.id, pay, onCast);
   return (
     <div data-testid={`gear-item-${item.id}`} style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '2px', padding: '0 0 4px 8px', borderLeft: '1px solid var(--cyan)' }}>
       <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -58,30 +53,10 @@ export function GearItemLine({ item, row, uses, worked, canUse, onItem, onChoice
             {b.label}
           </button>
         ))}
-        {casts && (
-          <button type="button" className="utility-btn" aria-label={`CAST ${item.label}`} aria-expanded={pay!.free ? undefined : paying}
-            title={pay!.free ? 'A cantrip: nothing spent' : 'Pick what pays for it'} onClick={cast} style={button()}>CAST</button>
-        )}
-        {casts && use && (
-          <label title={use.enough ? 'Ticked, a cast takes these off your gear; kept for the next' : 'None carried to take: the cast goes on without them'}
-            style={{ ...small, display: 'inline-flex', gap: '4px', alignItems: 'center', color: 'var(--warning)', opacity: use.enough ? 1 : 0.5, cursor: use.enough && onItem ? 'pointer' : 'default' }}>
-            <input type="checkbox" aria-label={`USE ${use.words} when casting ${item.label}`} checked={use.on} disabled={!use.enough || !onItem}
-              onChange={(e) => onItem?.({ kind: 'useMaterials', item: item.id, on: e.target.checked })} style={{ margin: 0, accentColor: 'var(--warning)' }} />
-            USE {use.words}
-          </label>
-        )}
+        <CastButton item={item} casting={casting} use={use} onItem={onItem} />
         {row.say && <span role="note" aria-label={`${item.label}: what it is doing`} style={{ ...small, color: row.say.warn ? 'var(--warning)' : 'var(--green)', opacity: row.say.warn ? 1 : 0.75 }}>{row.say.text}</span>}
       </div>
-      {casts && paying && (
-        <div role="group" aria-label={`Pay for ${item.label}`} style={{ display: 'flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <span style={{ ...small, color: 'var(--cyan)' }}>CAST {item.label.toUpperCase()} ({levelWord(spellOfItem(item).level)}) · PAY WITH</span>
-          {pay!.ways.map((w) => (
-            <button key={w.label} type="button" className="utility-btn" onClick={() => paid(w)} style={button()}>{w.label}</button>
-          ))}
-          {!pay!.ways.length && <span role="note" style={{ ...small, color: 'var(--warning)' }}>{row.high ? TOO_HIGH : NOTHING_PAYS}</span>}
-          <button type="button" className="utility-btn" onClick={() => setPaying(false)} style={{ ...button(), borderStyle: 'dashed' }}>NOT NOW</button>
-        </div>
-      )}
+      <PayWith item={item} casting={casting} high={!!row.high} />
       {uses.map(({ feature: f, max, spent }) => (
         <span key={f.id} role="group" aria-label={`${f.label} uses`} style={{ display: 'inline-flex', gap: '3px', alignItems: 'center', fontSize: '0.62rem' }}>
           <span>{f.label}</span>

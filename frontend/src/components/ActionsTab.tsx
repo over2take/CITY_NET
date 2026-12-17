@@ -3,23 +3,27 @@ import type { SheetData, SheetFieldValue, SheetTemplate } from '../sheets/types'
 import type { SheetEffects } from '../sheets/cyberwareEffects';
 import type { GearDiceRead } from '../sheets/gearDice';
 import { INVENTORY_FIELD, readInventory, writeInventory, type InventoryItem } from '../sheets/inventory';
-import { equippedLine, itemLines, itemsWorkedOn } from '../sheets/gearItems';
+import { equippedLine, itemLines, itemsWorkedOn, withSpellsSaid, type ItemAction } from '../sheets/gearItems';
 import { workedOn, type ChoicesAction } from '../sheets/choicesShown';
 import { shownCells, valueText, type Cell, type GearCount } from '../sheets/gearTypes';
 import { textsToRead } from '../sheets/gearWorked';
 import { tablePlan, gridTemplate } from '../sheets/gearTable';
-import { spendThenHeal } from '../sheets/casting';
-import { actionChecks, actionFeatures, actionGear, takesOfLine, takesTag, type ActionGear, type KindShown, type TakesShown } from '../sheets/actionsTab';
+import { castThenRoll, poolLines, poolsWorkedOn, spendThenHeal, waysToPay, type CastAction, type CastAnswer, type GearRollAnswer } from '../sheets/casting';
+import { castUseBox, materialsOfLine } from '../sheets/materials';
+import { actionChecks, actionFeatures, actionGear, actionSpells, takesOfLine, takesTag, type ActionGear, type KindShown, type TakesShown } from '../sheets/actionsTab';
 import { useGearReads } from '../hooks/useGearReads';
 import { useGearCounts } from '../hooks/useGearCounts';
 import { useElementWidth } from '../hooks/useElementWidth';
+import { useSpellbook } from '../hooks/useSpellbook';
+import { CastingBand } from './CastingBand';
+import { ActionSpellLine } from './ActionSpellLine';
 import { GearCell, GearCountSays } from './GearCell';
 import { GearStepper } from './GearStepper';
 import { UseBoxes } from './UseBoxes';
 import { FeatureHeal } from './FeatureHeal';
 
-// The sheet's ACTIONS tab (approved mockup docs/mockups/actions-tab.html, 2026-12-16): ATTACKS, ITEMS, USES, MOVES and CHECKS, bands that
-// close and stay closed, each left out while it has nothing. Its buttons are GEAR's and CHOICES' own (GearCell, UseBoxes, FeatureHeal),
+// The sheet's ACTIONS tab (approved mockup docs/mockups/actions-tab.html, 2026-12-16): ATTACKS, SPELLS, ITEMS, USES, MOVES and CHECKS, bands
+// that close and stay closed, each left out while it has nothing. Its buttons are GEAR's and CHOICES' own (GearCell, CastControls, UseBoxes, FeatureHeal),
 // so a thing rolls the same from either. Drawn by SheetRenderer, so SHEET.EXE, the CHARACTER_SHEET tab, TRY IT and an NPC's sheet have
 // the one tab. What is on it is sheets/actionsTab.ts.
 
@@ -45,11 +49,19 @@ interface Props {
   effects: SheetEffects;
   onFieldChange: (fieldId: string, value: SheetFieldValue) => void;
   onChoices?: (action: ChoicesAction) => void;
-  onGearRoll?: (line: number, column: string) => unknown;
+  onGearRoll?: (line: number, column: string, above?: number, aim?: boolean) => Promise<GearRollAnswer | null> | void;
   onReadGearLines?: (texts: string[]) => Promise<GearDiceRead[] | null>;
   onGearCount?: GearCount;
   /** A field's roll, asked as its own die button does; without it, no CHECKS. */
   onRoll?: (fieldId: string) => void;
+  /** The viewer is the GM, for SPELLBOOK.EXE's PREPARE ANYWAY. */
+  gm?: boolean;
+  /** PREPARE in the book, and USE beside CAST. */
+  onItem?: (action: ItemAction) => void;
+  /** CAST, and a spell's DC said in the log. */
+  onCast?: (action: CastAction) => Promise<CastAnswer | null>;
+  /** The game's rests by name, for when each casting pool comes back. */
+  rests?: { id: string; name: string }[];
   /** Why the server last refused something asked here. */
   refused?: string | null;
   /** The bands closed, and one's head clicked: kept with the sheet's sections, by game. */
@@ -57,26 +69,32 @@ interface Props {
   toggle: (id: string) => void;
 }
 
-export function ActionsTab({ template, data, readOnly, useOnly, effects, onFieldChange, onChoices, onGearRoll, onReadGearLines, onGearCount, onRoll, refused, shut, toggle }: Props) {
+export function ActionsTab({ template, data, readOnly, useOnly, effects, onFieldChange, onChoices, onGearRoll, onReadGearLines, onGearCount, onRoll, gm = false, onItem, onCast, rests, refused, shut, toggle }: Props) {
   const kinds = template.actions?.kinds ?? [];
   const moves = template.actions?.moves ?? [];
-  const shown = template.items;
   const lines = readInventory(data);
+  const onSheet = itemsWorkedOn(data as Record<string, unknown>);
+  // A spell's HIT from this character's class, and its DC, as GEAR has them.
+  const shown = withSpellsSaid(template.items, onSheet);
   const worked = workedOn(data as Record<string, unknown>);
   // Each line's item as the last save worked it out, for what is equipped and what is installed.
-  const states = itemsWorkedOn(data as Record<string, unknown>).items;
+  const states = onSheet.items;
   const ofLine = itemLines(shown, lines);
   const stateOf = (i: number) => states.find((w) => w.id === ofLine.get(i)?.id);
   const gear = actionGear(shown, lines, (i) => equippedLine(lines[i], stateOf(i)));
   const features = actionFeatures(template, worked);
   const checks = onRoll ? actionChecks(template) : [];
-  const canUse = !!onChoices && (!readOnly || useOnly);
+  const played = !readOnly || useOnly;
+  const canUse = !!onChoices && played;
+  const pools = poolsWorkedOn(data as Record<string, unknown>);
+  const { spells, waiting } = actionSpells(shown, lines, stateOf);
+  const { book, toggle: toggleBook, view: bookView } = useSpellbook({ shown, items: lines, worked: onSheet, gm, readOnly: !played || !onItem, onItem, pools: pools.length, name: data.name });
 
   const [measure, width] = useElementWidth();
   const counts = useGearCounts(spendThenHeal(onGearCount, onGearRoll, shown, lines));
   const [lastAsked, setLastAsked] = useState<number | null>(null);
   const reads = useGearReads(
-    textsToRead([...gear.attacks, ...gear.items].flatMap((g) => g.rows.flatMap((r) => shownCells(r.columns).map((c) => ({ kind: c.column.kind, text: valueText(c.value) }))))),
+    textsToRead([...[...gear.attacks, ...gear.items].flatMap((g) => g.rows), ...spells.map((s) => s.row)].flatMap((r) => shownCells(r.columns).map((c) => ({ kind: c.column.kind, text: valueText(c.value) })))),
     onGearRoll ? onReadGearLines : undefined, data);
 
   const write = (next: InventoryItem[]) => onFieldChange(INVENTORY_FIELD, writeInventory(next));
@@ -141,6 +159,38 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
 
   const bands: { id: string; label: string; body: React.ReactNode }[] = [
     ...(gear.attacks.length ? [{ id: 'attacks', label: 'ATTACKS', body: gear.attacks.map((g) => table(g, false)) }] : []),
+    ...(spells.length || pools.length || book.length ? [{ id: 'spells', label: 'SPELLS', body: (
+      <>
+        <CastingBand lines={poolLines(pools, rests)} onPool={played ? onChoices : undefined} onOpenBook={toggleBook} />
+        {/* How many wait in the book; with no pool, its button here. */}
+        {(waiting > 0 || (!pools.length && book.length > 0)) && (
+          <span style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            {waiting > 0 && <span role="note" aria-label="In the book" style={small}>{waiting} MORE IN THE BOOK</span>}
+            {!pools.length && <button type="button" className="utility-btn" onClick={toggleBook} title="Every spell in the book, to prepare" style={{ fontSize: '0.6rem', padding: '1px 8px' }}>SPELLBOOK ▸</button>}
+          </span>
+        )}
+        {spells.length > 0 && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(90px, 1fr) auto auto auto', columnGap: '10px', alignItems: 'center', minWidth: 0 }}>
+            {['SPELL', 'HIT / DC', 'ROLLS', ''].map((h, n) => <span key={n} style={head}>{h}</span>)}
+            {spells.map((s) => {
+              const { index: i, line, columns } = s.row;
+              const name = line.name.trim() || 'UNNAMED';
+              return (
+                <ActionSpellLine key={i} spell={s} name={name} takes={<Takes kinds={kinds} takes={takesOfLine(s.row, s.type)} of={name} />}
+                  cell={(c, withWord) => (
+                    <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} damageTypes={shown?.damage_types}
+                      heals={columns.item?.heals} onRoll={onGearRoll} counts={onGearCount ? counts : undefined} />
+                  )}
+                  pay={s.item && played ? waysToPay(s.item, pools) : null} onCast={onCast && castThenRoll(onCast, onGearRoll, shown, line, i)}
+                  onSave={onCast && played && s.item ? () => { void onCast({ item: s.item!.id, say: 'save' }); } : undefined}
+                  materials={materialsOfLine(shown, lines, line)} use={s.item ? castUseBox(materialsOfLine(shown, lines, line), data, s.item.id) : null} onItem={played ? onItem : undefined}
+                  says={<GearCountSays index={i} label={name} counts={counts} style={{ gridColumn: '1 / -1' }} />} />
+              );
+            })}
+          </div>
+        )}
+      </>
+    ) }] : []),
     ...(gear.items.length ? [{ id: 'items', label: 'ITEMS', body: gear.items.map((g) => table(g, true)) }] : []),
     ...(features.length ? [{ id: 'uses', label: 'USES', body: features.map(({ feature: f, item }) => {
       const use = worked.uses[f.id];
@@ -192,6 +242,7 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
   return (
     <div ref={measure} data-testid="actions-tab" style={{ display: 'flex', flexDirection: 'column', gap: '8px', textAlign: 'left' }}>
       {refused && <div role="alert" style={{ fontSize: '0.6rem', color: 'var(--warning)' }}>{refused}</div>}
+      {bookView}
       {!bands.length && <p style={{ ...small, margin: 0 }}>Nothing to act with yet. What this character has equipped on GEAR, learns and can roll shows here.</p>}
       {bands.map((b) => {
         const id = `actions_${b.id}`;

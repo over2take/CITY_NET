@@ -3,19 +3,21 @@
 // one too, before the tab its gear is on. Its bands, each left out while it has nothing:
 //
 //   ATTACKS   equipped gear of the types that sit in EQUIPPED, with a button: HIT, DAMAGE, FIRE
+//   SPELLS    CASTING, then every spell that can be cast now: its HIT, DC, DAMAGE, words and CAST; the rest wait in SPELLBOOK.EXE
 //   ITEMS     other equipped gear with a button: a potion's HEALING, a kit's USE
 //   USES      features with uses, that heal, or that TAKE a kind of action; a class's and a working item's
 //   MOVES     the game's moves, to read (the builder's RULE LIBRARY)
 //   CHECKS    every field with a roll
 //
 // Only what is equipped (gearItems.ts equippedLine; the user, 2026-12-16: the rest "would make the action list too long"); anything else
-// is used from GEAR, which asks first. Spells join next. Pure; components/ActionsTab.tsx draws it.
+// is used from GEAR, which asks first. Pure; components/ActionsTab.tsx draws it.
 
 import type { FeatureShown, Worked } from './choicesShown';
 import type { InventoryItem } from './inventory';
-import type { ItemsShown, ItemShown } from './gearItems';
+import type { ItemsShown, ItemShown, ItemWorked } from './gearItems';
 import type { SheetField, SheetTemplate } from './types';
-import { gearTables, shownCells, countOf, type Cell, type TableRow, type TypeShown } from './gearTypes';
+import { gearTables, isHitColumn, isSaveColumn, shownCells, countOf, rollsFrom, type Cell, type ColumnShown, type TableRow, type TypeShown } from './gearTypes';
+import { spellOfItem } from './casting';
 
 /** What using something takes of a turn, as the server says it: a kind's id, and how many of it. */
 export interface TakesShown { kind: string; count: number }
@@ -36,7 +38,7 @@ export const hasActions = (template: SheetTemplate): boolean => !!template.actio
   || template.sections.some((s) => s.fields.some((f) => f.roll))
   || (template.choices ?? []).some((c) => c.options.some((o) => o.features.some(acts)))
   || (template.items?.list ?? []).some((i) => i.features.some(acts))
-  || (template.items?.types ?? []).some((t) => t.cast !== 'pools' && t.columns.some((c) => PRESSED.includes(c.kind))));
+  || (template.items?.types ?? []).some((t) => t.cast === 'pools' || t.columns.some((c) => PRESSED.includes(c.kind))));
 
 /**
  * The sheet's tabs with ACTIONS among them: before the one its gear is on (CHARACTER, STATS, ACTIONS, GEAR, NOTES), never first, as a
@@ -49,6 +51,9 @@ export const withActionsTab = (tabs: string[], template: SheetTemplate): string[
   const at = gear ? Math.max(1, tabs.indexOf(gear.tab ?? tabs[0])) : tabs.length;
   return [...tabs.slice(0, at), ACTIONS_TAB, ...tabs.slice(at)];
 };
+
+/** What a thing costs and weighs, by a column's id or name: GEAR's to say, not a turn's. */
+const keeping = (c: ColumnShown) => ['price', 'weight'].some((w) => c.id === w || c.label.trim().toLowerCase() === w);
 
 /** One type's lines that can be acted with, its columns only those some line of it fills. */
 export interface ActionGear { type: TypeShown; rows: TableRow[] }
@@ -66,10 +71,38 @@ export const actionGear = (shown: ItemsShown | null | undefined, lines: Inventor
     if (!can.length) continue;
     const filled = new Set(can.flatMap((r) => shownCells(r.columns).map((c) => c.column.id)));
     out[type.on_sheet === 'equipped' ? 'attacks' : 'items'].push({
-      type: { ...type, columns: type.columns.filter((c) => filled.has(c.id)) }, rows: can,
+      type: { ...type, columns: type.columns.filter((c) => filled.has(c.id) && !keeping(c)) }, rows: can,
     });
   }
   return out;
+};
+
+/**
+ * One spell ready to be cast: its line, its item (none for one made by hand, which no pool can pay for), its level, and its cells by
+ * where they are drawn: HIT, SAVE, what else rolls, and the rest as words (RANGE, DURATION), never its LEVEL, which its tag says.
+ */
+export interface ActionSpell { row: TableRow; type: TypeShown; item?: ItemShown; level: number; high: boolean; hit?: Cell; save?: Cell; rolls: Cell[]; words: Cell[] }
+
+/** The spells that can be cast now, by level: carried, and always ready or prepared; the rest counted, left to SPELLBOOK.EXE. */
+export const actionSpells = (shown: ItemsShown | null | undefined, lines: InventoryItem[], stateOf: (index: number) => ItemWorked | undefined): { spells: ActionSpell[]; waiting: number } => {
+  const spells: ActionSpell[] = [];
+  let waiting = 0;
+  for (const { type, rows } of gearTables(shown, lines)) {
+    if (type.cast !== 'pools') continue;
+    for (const row of rows) {
+      if (row.line.carry === 'stash') continue;
+      const state = stateOf(row.index);
+      if (state && !state.ready && !state.attuned) { waiting += 1; continue; }
+      const item = state ? row.columns.item : undefined;
+      const level = row.line.values?.level ?? row.columns.item?.values?.level;
+      const cells = shownCells(row.columns).filter((c) => c.column.id !== 'level' && !keeping(c.column));
+      const hit = cells.find((c) => isHitColumn(c.column)), save = cells.find((c) => isSaveColumn(c.column));
+      const rolls = cells.filter((c) => c !== hit && (rollsFrom(c.column.kind) || c.column.kind === 'count'));
+      spells.push({ row, type, ...(item ? { item } : {}), level: item ? spellOfItem(item).level : typeof level === 'number' ? level : 1, high: !!state?.high,
+        ...(hit ? { hit } : {}), ...(save ? { save } : {}), rolls, words: cells.filter((c) => c !== hit && c !== save && !rolls.includes(c)) });
+    }
+  }
+  return { spells: spells.map((s, n) => ({ s, n })).sort((a, b) => a.s.level - b.s.level || a.n - b.n).map(({ s }) => s), waiting };
 };
 
 /** What using a line takes: its item's, where it is still that item's type; else its type's, as a thing made by hand. */

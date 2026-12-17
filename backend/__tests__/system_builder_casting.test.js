@@ -156,6 +156,29 @@ describe('paid in points', () => {
   });
 });
 
+describe('its SAVE said alone, for the sheet\'s DC button (2026-12-17)', () => {
+  const { castLine, castLineGm } = createRequire(import.meta.url)('../systemBuilder/casting');
+  const GAME = {
+    format: 1, name: 'Saves', stats: [{ id: 'a', label: 'A', stats: [{ id: 'wits', label: 'Wits' }] }],
+    choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'mage', label: 'Mage', features: [{ id: 'arcana', label: 'Arcana', pool: { name: 'SLOTS', shape: 'level', levels: { 1: '1' }, dc: '10 + @wits' } }] }] }],
+    items: { slots: [{ id: 'prepared', label: 'PREPARED', count: 1 }], types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', prepared: 'prepared', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'classes', label: 'CLASSES', kind: 'classes' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'save', label: 'SAVE', kind: 'text' }] }],
+      list: [{ id: 'fan', label: 'Fan', type: 'spells', values: { level: 1, classes: ['mage'], damage: '3d6', save: 'GRACE' }, spell_dc: { from: 'class' } }, { id: 'dart', label: 'Dart', type: 'spells', values: { level: 1, classes: ['mage'], damage: '1d6' } }] },
+  };
+  const DATA = { name: 'Wren', wits: 3, _choices: { classes: [{ option: 'mage', level: 1 }] }, inventory: JSON.stringify(['Fan', 'Dart'].map((name) => ({ name, qty: 1, carry: 'readied', type: 'spells' }))) };
+  const say = (item, data = DATA) => castAction(GAME, data, { item, say: 'save' });
+
+  it('nothing cast, spent or asked of it, prepared or not; its DAMAGE\'s line no reason to keep quiet', () => {
+    const said = say('fan');
+    expect(said).toEqual({ ok: true, data: DATA, name: 'Fan', said: 'SAVE: GRACE · DC 13', above: 0 });
+    expect([castLine('Wren', said), castLineGm('Wren', said)]).toEqual(['Wren: FAN · SAVE: GRACE · DC 13', 'Wren: FAN · SAVE: GRACE · DC 13']);
+  });
+
+  it('refused with no SAVE, or not in their book', () => {
+    expect(say('dart')).toEqual({ ok: false, error: 'Dart has no SAVE to say' });
+    expect(say('fan', { ...DATA, inventory: '[]' })).toEqual({ ok: false, error: 'Fan isn\'t in their book' });
+  });
+});
+
 describe('through the socket', () => {
   it('a player casts: the pool paid, a line in the log; refused, told why; the GM for a player', async () => {
     const db = await makeTestDb();
