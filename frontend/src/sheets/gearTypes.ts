@@ -247,13 +247,20 @@ export const countOf = (line: InventoryItem, cell: Cell): { now: number; most: n
   return { now: Number.isInteger(left) ? Math.max(0, Math.min(most, left as number)) : most, most };
 };
 
+/** A SAVE in its parts (2026-12-17): what to roll with its DC, "WITS · DC 31", and the rest of its words, "HALF" (backend gearRolls.js saveSays). */
+export const saveParts = (words: string, dc?: number): { roll: string; rest: string } => {
+  const [first = '', ...rest] = words.split('·').map((w) => w.trim()).filter(Boolean);
+  return { roll: `${first}${dc === undefined ? '' : ` · DC ${dc}`}`, rest: rest.join(' · ') };
+};
+
 /** A cell as words on its line: its value, with a NUMBER's unit; a COUNT as so many of so many ("4 / 6"). */
 export const cellWords = (cell: Cell, line?: InventoryItem): string => {
   if (cell.column.kind === 'count' && line) { const { now, most } = countOf(line, cell); return `${now} / ${most}`; }
   // AT HIGHER LEVELS (9d6c1): what each level above adds.
   if (cell.column.kind === 'per_level' && cell.value !== undefined) return `+${valueText(cell.value)} PER LEVEL`;
   // A spell's SAVE with its DC (9d6e3a): MIGHT · DC 14, as the log says it.
-  return `${valueText(cell.value)}${cell.column.kind === 'number' && cell.column.unit ? ` ${cell.column.unit}` : ''}${cell.dc !== undefined ? ` · DC ${cell.dc}` : ''}`;
+  if (cell.dc !== undefined) { const { roll, rest } = saveParts(valueText(cell.value), cell.dc); return rest ? `${roll} · ${rest}` : roll; }
+  return `${valueText(cell.value)}${cell.column.kind === 'number' && cell.column.unit ? ` ${cell.column.unit}` : ''}`;
 };
 
 /** What the server answers FIRE or RELOAD (sockets countAction): done, the carried lines to ask between, or why not. */

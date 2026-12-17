@@ -10,25 +10,28 @@ import type { Casting } from '../hooks/useCasting';
 const small: React.CSSProperties = { fontSize: '0.55rem', letterSpacing: '1px' };
 const button: React.CSSProperties = { fontSize: '0.55rem', padding: '1px 6px', whiteSpace: 'nowrap' };
 
-/**
- * CAST, and USE beside it (9d6d3b; approved mockup material-components, answers 6A and 7A): ticked, a cast takes what the spell USES off
- * the gear; kept by spell. None carried, it can't be ticked, a tick kept, dimmed and saying what is carried.
- */
-export function CastButton({ item, casting, use, onItem }: { item: ItemShown; casting: Casting | null; use?: UseBox | null; onItem?: (action: ItemAction) => void }) {
+/** CAST on a spell's line. */
+export function CastButton({ item, casting }: { item: ItemShown; casting: Casting | null }) {
   if (!casting) return null;
   return (
-    <>
-      <button type="button" className="utility-btn" aria-label={`CAST ${item.label}`} aria-expanded={casting.free ? undefined : casting.paying}
-        title={casting.free ? 'A cantrip: nothing spent' : 'Pick what pays for it'} onClick={casting.press} style={button}>CAST</button>
-      {use && (
-        <label title={use.enough ? 'Ticked, a cast takes these off your gear; kept for the next' : 'None carried to take: the cast goes on without them'}
-          style={{ ...small, display: 'inline-flex', gap: '4px', alignItems: 'center', color: 'var(--warning)', opacity: use.enough ? 1 : 0.5, cursor: use.enough && onItem ? 'pointer' : 'default' }}>
-          <input type="checkbox" aria-label={`USE ${use.words} when casting ${item.label}`} checked={use.on} disabled={!use.enough || !onItem}
-            onChange={(e) => onItem?.({ kind: 'useMaterials', item: item.id, on: e.target.checked })} style={{ margin: 0, accentColor: 'var(--warning)' }} />
-          USE {use.words}
-        </label>
-      )}
-    </>
+    <button type="button" className="utility-btn" aria-label={`CAST ${item.label}`} aria-expanded={casting.free ? undefined : casting.paying}
+      title={casting.free ? 'A cantrip: nothing spent' : 'Pick what pays for it'} onClick={casting.press} style={button}>CAST</button>
+  );
+}
+
+/**
+ * USE, beside CAST on GEAR and on its MATERIALS line on ACTIONS (9d6d3b; approved mockup material-components, answers 6A and 7A): ticked, a cast takes what the spell USES off
+ * the gear; kept by spell. None carried, it can't be ticked, a tick kept, dimmed and saying what is carried.
+ */
+export function UseMaterials({ item, casting, use, onItem }: { item: ItemShown; casting: Casting | null; use?: UseBox | null; onItem?: (action: ItemAction) => void }) {
+  if (!casting || !use) return null;
+  return (
+    <label title={use.enough ? 'Ticked, a cast takes these off your gear; kept for the next' : 'None carried to take: the cast goes on without them'}
+      style={{ ...small, display: 'inline-flex', gap: '4px', alignItems: 'center', color: 'var(--warning)', opacity: use.enough ? 1 : 0.5, cursor: use.enough && onItem ? 'pointer' : 'default' }}>
+      <input type="checkbox" aria-label={`USE ${use.words} when casting ${item.label}`} checked={use.on} disabled={!use.enough || !onItem}
+        onChange={(e) => onItem?.({ kind: 'useMaterials', item: item.id, on: e.target.checked })} style={{ margin: 0, accentColor: 'var(--warning)' }} />
+      USE {use.words}
+    </label>
   );
 }
 

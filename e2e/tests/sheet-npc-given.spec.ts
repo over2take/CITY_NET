@@ -39,7 +39,8 @@ test('a player plays the NPC the GM gave them: worked-out rolls, FIRE and CAST o
     if (!(await list.getByText(ogre, { exact: true }).isVisible())) await list.getByText(/DEFINED_STRUCTURES/).click();
     await list.getByText(ogre, { exact: true }).click();
   };
-  await page.setViewportSize({ width: 1280, height: 900 });
+  // Wide enough that ID.EXE, opened with the token, leaves the dashboard's EDIT clear.
+  await page.setViewportSize({ width: 1800, height: 900 });
   await signInAsGm(page);
   await pickOut(page);
   await page.locator('.selection-panel').getByRole('button', { name: 'EDIT', exact: true }).click();

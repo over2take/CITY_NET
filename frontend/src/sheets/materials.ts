@@ -53,8 +53,8 @@ export const materialsOfLine = (shown: ItemsShown | null | undefined, lines: Inv
   return out;
 };
 
-/** A material as the line says it: "Sulfur Pinch ×1 ✓ (HAS 2) · USED", or ✗ where too few are carried. */
-export const materialWords = (m: Material): string => `${m.label} ×${m.count} ${m.has >= m.count ? '✓' : '✗'} (HAS ${m.has})${m.used ? ' · USED' : ''}`;
+/** A material as the line says it: "Sulfur Pinch ×1 ✓ (HAS 2) · USED", or ✗ where too few are carried; KEPT, where a cast takes none (the user, 2026-12-17: not asked about a Firefly Jar). */
+export const materialWords = (m: Material): string => `${m.label} ×${m.count} ${m.has >= m.count ? '✓' : '✗'} (HAS ${m.has})${m.used ? ' · USED' : ' · KEPT'}`;
 
 /** The USE box on a CAST line: shown for a spell that USES something; on as the sheet keeps it; `enough` where one can be taken. */
 export interface UseBox { on: boolean; enough: boolean; words: string }

@@ -15,7 +15,7 @@ import type { ChoicesAction } from '../sheets/choicesShown';
 import { useChoicesRefused } from '../hooks/useChoicesRefused';
 import { canImport } from '../sheets/importable';
 import {
-  flowDone, flowStepName, flowSteps, gmStatsWords, isStatsStep, rolledPool, savedStep, statProblem, statsToSet, stepAnswered, stepListId, stepWay, whoFields,
+  flowDone, flowStepName, flowSteps, gmStatsWords, isStatsStep, rolledPool, savedStep, statProblem, statsToSet, stepAnswered, stepTicked, stepListId, stepWay, whoFields,
   ranksToSet, rankOpen, pickWords, type CreationShown,
 } from '../sheets/newCharacterFlow';
 import { themeRoot } from '../utils/themeRoot';
@@ -172,7 +172,7 @@ export function FlowWindow({ pos, setPos, sheet, template, onField, act, choose,
 
   const folders: TerminalFolder[] = starting ? WAYS : steps.map((id, i) => {
     const name = flowStepName(template, id);
-    const ticked = id !== open && reachable(i) && answered(id);
+    const ticked = id !== open && reachable(i) && stepTicked(template, id, data, i < index);
     return { id, label: `${ticked ? '✓ ' : ''}${name}`, name: ticked ? `${name}, answered` : name, disabled: !reachable(i) };
   });
 

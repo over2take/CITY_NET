@@ -10,7 +10,7 @@ import { textsToRead } from '../sheets/gearWorked';
 import { tablePlan, gridTemplate } from '../sheets/gearTable';
 import { castThenRoll, poolLines, poolsWorkedOn, spendThenHeal, waysToPay, type CastAction, type CastAnswer, type GearRollAnswer } from '../sheets/casting';
 import { castUseBox, materialsOfLine } from '../sheets/materials';
-import { actionChecks, actionFeatures, actionGear, actionSpells, takesOfLine, takesTag, type ActionGear, type KindShown, type TakesShown } from '../sheets/actionsTab';
+import { actionChecks, actionFeatures, actionGear, actionSpells, ROW_LINE, takesOfLine, takesTag, type ActionGear, type KindShown, type TakesShown } from '../sheets/actionsTab';
 import { useGearReads } from '../hooks/useGearReads';
 import { useGearCounts } from '../hooks/useGearCounts';
 import { useElementWidth } from '../hooks/useElementWidth';
@@ -30,7 +30,9 @@ import { FeatureHeal } from './FeatureHeal';
 const small: React.CSSProperties = { fontSize: '0.55rem', letterSpacing: '1px', opacity: 0.7 };
 const head: React.CSSProperties = { fontSize: '0.5rem', letterSpacing: '1px', opacity: 0.75, borderBottom: '1px solid var(--dark-green)', paddingBottom: '2px', whiteSpace: 'nowrap', alignSelf: 'end', textAlign: 'left' };
 const rule: React.CSSProperties = { borderBottom: '1px solid color-mix(in srgb, var(--dark-green) 70%, transparent)' };
-const cellBox: React.CSSProperties = { padding: '5px 0 3px', minWidth: 0, fontSize: '0.7rem', alignSelf: 'center', textAlign: 'left' };
+// Every cell starts at the row's top, its first line as tall as any button, so they all stand in line however much is under them.
+const cellBox: React.CSSProperties = { padding: '5px 0 3px', minWidth: 0, fontSize: '0.7rem', alignSelf: 'start', textAlign: 'left' };
+const first: React.CSSProperties = { display: 'flex', alignItems: 'center', minHeight: ROW_LINE, minWidth: 0 };
 const tag: React.CSSProperties = { fontSize: '0.5rem', letterSpacing: '1px', padding: '0 4px', lineHeight: 1.5, border: '1px solid currentColor', whiteSpace: 'nowrap' };
 const bandHead: React.CSSProperties = { background: 'none', border: 'none', color: 'var(--green)', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.62rem', letterSpacing: '2px', opacity: 0.7, padding: '2px 0', textAlign: 'left', width: '100%' };
 
@@ -120,8 +122,8 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
             const folded = plan.folded.map((c) => byId.get(c.id)).filter((c): c is Cell => !!c);
             return (
               <div key={i} data-testid={`action-line-${i}`} style={{ display: 'contents' }}>
-                <div style={{ ...cellBox, display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span style={{ overflowWrap: 'anywhere' }}>{name}</span>
+                <div style={{ ...cellBox, display: 'flex', gap: '0 6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={{ ...first, overflowWrap: 'anywhere' }}>{name}</span>
                   {columns.marks.map((m) => <span key={m} style={{ ...tag, color: 'var(--warning)' }}>{m}</span>)}
                   <Takes kinds={kinds} takes={takesOfLine(row, type)} of={name} />
                   {/* How many, to change where they are used up; a weapon's only said. One installed stays as it is until REMOVE. */}
@@ -134,15 +136,15 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
                   const mine = h.columns.map((c) => byId.get(c.id)).filter((c): c is Cell => !!c);
                   return (
                     <div key={h.key} style={cellBox}>
-                      {!mine.length ? <span style={{ ...small, opacity: 0.4 }}>—</span> : h.damage
+                      {!mine.length ? <div style={first}><span style={{ ...small, opacity: 0.4 }}>—</span></div> : h.damage
                         ? <span style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' }}>
                             {mine.map((c) => (
-                              <span key={c.column.id} style={{ display: 'inline-flex', gap: '5px', alignItems: 'center' }}>
+                              <span key={c.column.id} style={{ ...first, gap: '5px' }}>
                                 {cell(c, false)}{h.columns.length > 1 && <span style={{ ...small, fontSize: '0.5rem' }}>{c.column.label.toUpperCase()}</span>}
                               </span>
                             ))}
                           </span>
-                        : cell(mine[0], false)}
+                        : <div style={first}>{cell(mine[0], false)}</div>}
                     </div>
                   );
                 })}

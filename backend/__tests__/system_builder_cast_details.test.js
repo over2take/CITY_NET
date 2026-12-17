@@ -225,7 +225,7 @@ describe('a SAVE with no DAMAGE, on the cast\'s own line (9d6e3b)', () => {
     castLine('Vesna', castAction(game(item), { ...VESNA, inventory: JSON.stringify(gear) }, { item: item.id }, { gm: true }));
 
   it('its words and its DC under the cast; no DC, its words; a DAMAGE says it instead; no SAVE, nothing', () => {
-    expect(said(GALE)).toBe('Vesna cast GALE · a cantrip, nothing spent\nSAVE: MIGHT · PUSHED BACK · DC 13');
+    expect(said(GALE)).toBe('Vesna cast GALE · a cantrip, nothing spent\nSAVE: MIGHT · DC 13 · PUSHED BACK');
     expect(said({ ...GALE, spell_dc: undefined })).toBe('Vesna cast GALE · a cantrip, nothing spent\nSAVE: MIGHT · PUSHED BACK');
     expect(said({ ...GALE, values: { ...GALE.values, damage: '1d6' } })).toBe('Vesna cast GALE · a cantrip, nothing spent');
     expect(said({ ...GALE, values: { level: 0 } })).toBe('Vesna cast GALE · a cantrip, nothing spent');

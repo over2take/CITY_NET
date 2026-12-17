@@ -18,10 +18,11 @@ test('a Mage casts from ACTIONS: CAST and its slot, a HIT alone, a DC said, and 
     items: {
       slots: [{ id: 'prepared', label: 'PREPARED', count: 2 }],
       types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', prepared: 'prepared', takes: 'action', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'classes', label: 'CLASSES', kind: 'classes' }, { id: 'hit', label: 'HIT', kind: 'dice' },
-        { id: 'save', label: 'SAVE', kind: 'text' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'more', label: 'AT HIGHER LEVELS', kind: 'per_level' }, { id: 'range', label: 'RANGE', kind: 'text' }] }],
+        { id: 'save', label: 'SAVE', kind: 'text' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'more', label: 'AT HIGHER LEVELS', kind: 'per_level' }, { id: 'range', label: 'RANGE', kind: 'text' }, { id: 'materials', label: 'MATERIALS', kind: 'items' }] }],
       list: [
         { id: 'ray', label: 'Force Ray', type: 'spells', description: 'A beam for each thing you point at. '.repeat(12).trim(), values: { level: 0, classes: ['mage'], damage: '1d10', range: '40 m' }, spell_hit: { from: 'class' } },
-        { id: 'fan', label: 'Ember Fan', type: 'spells', values: { level: 1, classes: ['mage'], damage: '3d6', more: '1d6', save: 'GRACE' }, spell_dc: { from: 'class' } },
+        { id: 'fan', label: 'Ember Fan', type: 'spells', values: { level: 1, classes: ['mage'], damage: '3d6', more: '1d6', save: 'GRACE · HALF', materials: [{ item: 'sulfur', count: 1, used: true }] }, spell_dc: { from: 'class' } },
+        { id: 'sulfur', label: 'Sulfur Pinch' },
         { id: 'ward', label: 'Glass Ward', type: 'spells', values: { level: 1, classes: ['mage'] } },
       ],
     },
@@ -53,14 +54,23 @@ test('a Mage casts from ACTIONS: CAST and its slot, a HIT alone, a DC said, and 
   expect((await words.boundingBox())!.height).toBeGreaterThan(short + 5);
   await words.click();
 
+  // However much a row holds, its buttons stand on its first line, each column's under the last (the user, 2026-12-17).
+  await expect(fan.getByRole('checkbox', { name: /^USE SULFUR PINCH ×1/ })).toBeVisible();
+  const at = async (line: typeof ray, name: RegExp) => { const b = (await line.getByRole('button', { name }).first().boundingBox())!; return { left: b.x, right: b.x + b.width, middle: b.y + b.height / 2 }; };
+  const rows = [await Promise.all([/^Roll .* HIT/, /^Roll .* DAMAGE/, /^CAST/].map((n) => at(ray, n))), await Promise.all([/^Say the save/, /^Roll .* DAMAGE/, /^CAST/].map((n) => at(fan, n)))];
+  for (const row of rows) for (const b of row) expect(Math.abs(b.middle - row[0].middle)).toBeLessThanOrEqual(2);
+  expect(Math.abs(rows[0][0].left - rows[1][0].left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(rows[0][1].left - rows[1][1].left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(rows[0][2].right - rows[1][2].right)).toBeLessThanOrEqual(1);
+
   // The DC said first, nothing spent; then CAST from the 2nd-level slot, one die more.
-  await fan.getByRole('button', { name: 'Say the save of Ember Fan: DC 14 GRACE' }).click();
+  await fan.getByRole('button', { name: 'Say the save of Ember Fan: SAVE GRACE · DC 14' }).click();
   await fan.getByRole('button', { name: 'CAST Ember Fan' }).click();
   await fan.getByRole('group', { name: 'Pay for Ember Fan' }).getByRole('button', { name: 'SPELL SLOTS · 2ND (1 LEFT)' }).click();
   await expect(mine.getByText('DICE_TRAY.EXE', { exact: true })).toBeVisible({ timeout: 15_000 });
   await mine.getByTitle('TOGGLE_HISTORY').click();
   const log = mine.getByTestId('dice-history');
-  await expect(log).toContainText('Wren: EMBER FAN · SAVE: GRACE · DC 14', { timeout: 15_000 });
+  await expect(log).toContainText('Wren: EMBER FAN · SAVE: GRACE · DC 14 · HALF', { timeout: 15_000 });
   await expect(log).toContainText(/Wren cast EMBER FAN · SPELL SLOTS at 2nd level/);
   await expect(log.locator('> div').filter({ hasText: /rolled Ember Fan DAMAGE/ })).toHaveCount(1, { timeout: 15_000 });
   await expect(band.getByRole('group', { name: 'SPELL SLOTS 2ND: 0 of 1 left' })).toBeVisible({ timeout: 15_000 });

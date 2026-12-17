@@ -212,14 +212,26 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const downNow = useRef<DownKept | null>(null);
   const setDown = (d: DownKept | null) => { downNow.current = d; setDownShown(d); };
   const first = useRef(true);
+  const firstSheet = useRef(true);
 
-  // The sheet as the server draws the players' (8t2a), and the formulas' problems from what is typed: at once the first time,
-  // then a moment after the last change. A late answer never replaces a newer one.
+  // The sheet as the server draws the players' (8t2a): at once the first time, then a moment after the last change. A late answer
+  // never replaces a newer one. Apart from the problems below, as nothing on the character changes it: asked again for each of their
+  // numbers, its answer was thrown away as they came in, and on a slow connection it stayed LOADING (2026-12-17).
   useEffect(() => {
     if (!api) return undefined;
     let live = true;
     const timer = setTimeout(() => {
       api.previewRender(definition).then((r) => { if (live && r.ok) setRender(r.value.render); });
+    }, firstSheet.current ? 0 : TRY_IT_DELAY_MS);
+    firstSheet.current = false;
+    return () => { live = false; clearTimeout(timer); };
+  }, [api, definition]);
+
+  // The formulas' problems from what is typed, the same way.
+  useEffect(() => {
+    if (!api) return undefined;
+    let live = true;
+    const timer = setTimeout(() => {
       api.previewValues(withCharacterAsData(definition, character)).then((r) => {
         if (live && r.ok) setProblems(r.value.problems);
       });

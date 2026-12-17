@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { actionChecks, actionFeatures, actionGear, actionSpells, hasActions, takesOfLine, takesTag, withActionsTab } from '../actionsTab';
+import { cellWords, saveParts } from '../gearTypes';
 import { workedOn } from '../choicesShown';
 import { equippedLine, type ItemsShown } from '../gearItems';
 import type { InventoryItem } from '../inventory';
@@ -79,6 +80,20 @@ describe('what is on it', () => {
     expect(actionSpells(s, [line('Glow', 'spells')], () => undefined).spells.map((x) => [x.level, x.item])).toEqual([[0, undefined]]);
     const bolt = spells[2];
     expect([bolt.hit?.column.id, bolt.save?.column.id, bolt.rolls.map((c) => c.column.id), bolt.words.map((c) => c.column.id)]).toEqual(['hit', 'save', ['damage', 'heal', 'charges'], ['range']]);
+  });
+
+  it('a COST of 0 is left off a spell, any other said', () => {
+    const s = shown([{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'cost', label: 'COST', kind: 'number' }] }],
+      [['Free', 0], ['Dear', 2]].map(([id, cost]) => ({ id: id as string, label: id as string, type: 'spells', features: [], values: { level: 0, cost } })));
+    const { spells } = actionSpells(s, ['Free', 'Dear'].map((n) => line(n, 'spells')), () => undefined);
+    expect(spells.map((x) => x.words.map((c) => c.value))).toEqual([[], [2]]);
+  });
+
+  it('a SAVE\'s parts: what to roll with its DC, then the rest', () => {
+    expect(saveParts('WITS · HALF', 31)).toEqual({ roll: 'WITS · DC 31', rest: 'HALF' });
+    expect(saveParts(' DEX ')).toEqual({ roll: 'DEX', rest: '' });
+    const says = (value: string, dc?: number) => cellWords({ column: { id: 'save', label: 'SAVE', kind: 'text' }, value, dc } as never);
+    expect([says('WITS · HALF', 31), says('WITS', 31), says('WITS · HALF')]).toEqual(['WITS · DC 31 · HALF', 'WITS · DC 31', 'WITS · HALF']);
   });
 
   it('a line takes what its item says, or its type where it is made by hand or made another type', () => {

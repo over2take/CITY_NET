@@ -1,19 +1,21 @@
 import React, { useState } from 'react';
 import type { ItemAction } from '../sheets/gearItems';
-import type { Cell } from '../sheets/gearTypes';
+import { saveParts, type Cell } from '../sheets/gearTypes';
 import { levelWord, type CastAction, type PayWay } from '../sheets/casting';
 import { materialWords, type Material, type UseBox } from '../sheets/materials';
-import type { ActionSpell } from '../sheets/actionsTab';
+import { ROW_LINE, type ActionSpell } from '../sheets/actionsTab';
 import { useCasting } from '../hooks/useCasting';
-import { CastButton, PayWith } from './CastControls';
+import { CastButton, PayWith, UseMaterials } from './CastControls';
 
 // One spell on the ACTIONS tab (approved mockup docs/mockups/actions-tab.html, 2026-12-16), a row of its SPELLS band: its name, level and
-// tags; its HIT, and its DC as a button that says the save in the log; what else it rolls; CAST. Under it, PAY WITH, its other words
+// tags; its HIT, and its SAVE as a button that says it in the log, the rest of its words (HALF) beside; what else it rolls; CAST. Under it, PAY WITH, its other words
 // (RANGE, DURATION), its materials, and what it does: two lines, a click for the rest.
 
 const small: React.CSSProperties = { fontSize: '0.55rem', letterSpacing: '1px', opacity: 0.7 };
 const tag: React.CSSProperties = { fontSize: '0.5rem', letterSpacing: '1px', padding: '0 4px', lineHeight: 1.5, border: '1px solid currentColor', whiteSpace: 'nowrap' };
-const box: React.CSSProperties = { padding: '6px 0 3px', minWidth: 0, fontSize: '0.7rem', textAlign: 'left' };
+// Every cell starts at the row's top, its first line as tall as any button, so they all stand in line however much is under them.
+const box: React.CSSProperties = { padding: '5px 0 3px', minWidth: 0, fontSize: '0.7rem', textAlign: 'left', alignSelf: 'start' };
+const first: React.CSSProperties = { display: 'flex', alignItems: 'center', minHeight: ROW_LINE, minWidth: 0 };
 const stack: React.CSSProperties = { ...box, display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' };
 const none = <span style={{ ...small, opacity: 0.4 }}>—</span>;
 
@@ -39,34 +41,37 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
   const [open, setOpen] = useState(false);
   const casting = useCasting(item?.id ?? '', pay, onCast);
   const full: React.CSSProperties = { gridColumn: '1 / -1' };
-  const saves = save && `${save.dc === undefined ? 'SAVE' : `DC ${save.dc}`} ${String(save.value).trim()}`;
+  const saving = save && saveParts(String(save.value), save.dc);
+  const saves = saving && `SAVE ${saving.roll}`;
   return (
     <div data-testid={`action-line-${spell.row.index}`} style={{ display: 'contents' }}>
-      <div style={{ ...box, display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
-        <span style={{ overflowWrap: 'anywhere' }}>{name}</span>
+      <div style={{ ...box, display: 'flex', gap: '0 6px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <span style={{ ...first, overflowWrap: 'anywhere' }}>{name}</span>
         <span style={{ ...tag, color: 'var(--cyan)' }}>{levelWord(level)}</span>
         {spell.row.columns.marks.map((m) => <span key={m} style={{ ...tag, color: 'var(--warning)' }}>{m}</span>)}
         {takes}
       </div>
       <div style={stack}>
-        {hit && cell(hit, false)}
-        {saves && (onSave
+        {hit && <div style={first}>{cell(hit, false)}</div>}
+        {saves && <div style={first}>{onSave
           ? <button type="button" className="utility-btn" aria-label={`Say the save of ${name}: ${saves}`} title="Say the save in the log, for the table to roll" onClick={onSave}
               style={{ background: 'none', border: '1px solid var(--cyan)', color: 'var(--cyan)', fontWeight: 'bold', fontSize: '0.65rem', padding: '1px 6px', textAlign: 'left', overflowWrap: 'anywhere' }}>{saves}</button>
-          : <span>{saves}</span>)}
-        {!hit && !saves && none}
+          : <span>{saves}</span>}</div>}
+        {saving?.rest && <span style={small}>{saving.rest}</span>}
+        {!hit && !saves && <div style={first}>{none}</div>}
       </div>
-      <div style={stack}>{rolls.length ? rolls.map((c) => cell(c, rolls.length > 1 || c.column.kind === 'dice' || c.column.kind === 'count')) : none}</div>
-      <div style={{ ...stack, alignItems: 'flex-end' }}>{item && <CastButton item={item} casting={casting} use={use} onItem={onItem} />}</div>
+      <div style={stack}>{rolls.length ? rolls.map((c) => <div key={c.column.id} style={first}>{cell(c, rolls.length > 1 || c.column.kind === 'dice' || c.column.kind === 'count')}</div>) : <div style={first}>{none}</div>}</div>
+      <div style={{ ...stack, alignItems: 'flex-end' }}>{item && <div style={first}><CastButton item={item} casting={casting} /></div>}</div>
       <div style={{ ...full, display: 'flex', flexDirection: 'column', gap: '3px', paddingBottom: '4px', textAlign: 'left', minWidth: 0 }}>
         {item && <PayWith item={item} casting={casting} high={high} />}
         {words.length > 0 && <span style={{ display: 'flex', gap: '2px 12px', flexWrap: 'wrap', fontSize: '0.65rem' }}>{words.map((c) => cell(c, true))}</span>}
-        {materials.length > 0 && (
+        {materials.length > 0 && <div style={{ display: 'flex', gap: '2px 12px', alignItems: 'center', flexWrap: 'wrap' }}>
           <span role="note" aria-label={`${name} MATERIALS: ${materials.map(materialWords).join('; ')}`} style={{ display: 'flex', gap: '2px 8px', flexWrap: 'wrap', fontSize: '0.65rem' }}>
             <b style={{ ...small, fontWeight: 'normal' }}>MATERIALS</b>
             {materials.map((m) => <span key={m.item} style={{ color: m.has >= m.count ? 'var(--cyan)' : 'var(--danger)' }}>{materialWords(m)}</span>)}
           </span>
-        )}
+          {item && <UseMaterials item={item} casting={casting} use={use} onItem={onItem} />}
+        </div>}
         {spell.row.columns.item?.description?.trim() && (
           <button type="button" aria-expanded={open} aria-label={`What ${name} does`} title={open ? 'Less' : 'Read all of it'} onClick={() => setOpen((o) => !o)}
             style={{ background: 'none', border: 0, padding: 0, color: 'var(--green)', opacity: 0.75, fontFamily: 'inherit', fontSize: '0.62rem', lineHeight: 1.45, textAlign: 'left', cursor: 'pointer', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',

@@ -114,6 +114,12 @@ const timesOver = (dice, by) => {
   return one ? `${Number(one[1] || 1) * by}d${one[2]}` : Array.from({ length: by }, () => `(${dice.trim()})`).join(' + ');
 };
 
+/** A SAVE as it is said (2026-12-17): what to roll, its DC, then the rest of its words: "WITS · DC 31 · HALF". */
+const saveSays = (words, dc) => {
+  const [first, ...rest] = words.split('·').map((w) => w.trim()).filter(Boolean);
+  return [first, ...(dc === undefined || dc === null ? [] : [`DC ${dc}`]), ...rest].join(' · ');
+};
+
 /**
  * What a DAMAGE says after it where its type has a SAVE (the user, 2026-12-12): where the words say HALF, what a made save
  * leaves, each type's half rounded down, right after what it did; then the SAVE's words on a line of their own, HALF left out as
@@ -200,7 +206,7 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const saveWords = saveColumn ? cols.values[saveColumn.id] : null;
   // Its DC worked out (9d6e1b2), said after its words.
   const dc = spell && typeof saveWords === 'string' && saveWords.trim() ? dcOf(definition, data, spell) : null;
-  const save = dc !== null ? `${saveWords.trim()} · DC ${dc}` : saveWords;
+  const save = dc !== null ? saveSays(saveWords, dc) : saveWords;
   // A type after the dice is a DAMAGE's alone: a HEALING's words are refused before they get here, as a DICE's are.
   if (typeof text === 'string' && typed(text)) return rollTyped(definition, data, text, names, rng, { who, forName, line, type, col, save });
   const rolled = rollAmount(text, effectiveData(definition, data), names, rng);
@@ -308,4 +314,4 @@ const readGearLines = (definition, data, texts) => {
   return { ok: true, reads: texts.map((t) => (typeof t === 'string' ? readGearDice(definition, data, t.slice(0, 200), reading) : { ok: false, error: 'Not dice' })) };
 };
 
-module.exports = { rollGear, readGearDice, readGearLines, workedOf, READ_LINES_LIMIT, classHitOf, dcOf, poolFor, spellSaysOf, poolsShown };
+module.exports = { rollGear, readGearDice, readGearLines, workedOf, READ_LINES_LIMIT, classHitOf, dcOf, poolFor, spellSaysOf, saveSays, poolsShown };

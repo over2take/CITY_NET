@@ -162,7 +162,7 @@ describe('SPELLS', () => {
   const SPELLS = { ...TEMPLATE, resting: { finish: 'sheet', rests: [{ id: 'long_rest', name: 'Long rest', spends: false }] }, items: { slots: [{ id: 'prepared', label: 'PREPARED', count: 2 }],
     types: [...TEMPLATE.items!.types!, { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', prepared: 'prepared', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'save', label: 'SAVE', kind: 'text' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'range', label: 'RANGE', kind: 'text' }] }],
     list: [...TEMPLATE.items!.list, { id: 'ray', label: 'Ray', needs: 'worn', type: 'spells', features: [], values: { level: 0, hit: '1d20 + 5', damage: '1d10', range: '40 m' }, takes: { kind: 'action', count: 1 }, description: 'Two beams.' },
-      { id: 'fan', label: 'Fan', needs: 'worn', type: 'spells', features: [], values: { level: 1, save: 'GRACE', damage: '3d6' } }, { id: 'ward', label: 'Ward', needs: 'worn', type: 'spells', features: [], values: { level: 1 } }] } } as unknown as SheetTemplate;
+      { id: 'fan', label: 'Fan', needs: 'worn', type: 'spells', features: [], values: { level: 1, save: 'GRACE · HALF', damage: '3d6' } }, { id: 'ward', label: 'Ward', needs: 'worn', type: 'spells', features: [], values: { level: 1 } }] } } as unknown as SheetTemplate;
   const spell = (name: string) => line(name, 'spells', { carry: 'stowed' });
   const worked = (over: object = {}) => ({ items: [{ id: 'ray', needs: 'carried', spell: true, ready: true }, { id: 'fan', needs: 'prepared', spell: true, attuned: true, dc: 15 }, { id: 'ward', needs: 'prepared', spell: true }],
     slots: [{ id: 'prepared', count: 2, used: 1 }], pools: [{ feature: 'arcana', name: 'Slots', shape: 'level', refill: { rests: ['long_rest'], how: 'all' }, levels: [{ level: 1, max: 2, spent: 0 }, { level: 2, max: 1, spent: 0 }] }], ...over });
@@ -178,7 +178,8 @@ describe('SPELLS', () => {
     expect(ray.getByText('CANTRIP')).toBeTruthy();
     expect(ray.getByRole('note', { name: 'Ray takes ACTION' })).toBeTruthy();
     expect(ray.getByRole('note', { name: 'Ray RANGE: 40 m' })).toBeTruthy();
-    expect(within(screen.getByTestId('action-line-0')).getByRole('button', { name: 'Say the save of Fan: DC 15 GRACE' }).textContent).toBe('DC 15 GRACE');
+    expect(within(screen.getByTestId('action-line-0')).getByRole('button', { name: 'Say the save of Fan: SAVE GRACE · DC 15' }).textContent).toBe('SAVE GRACE · DC 15');
+    expect(within(screen.getByTestId('action-line-0')).getByText('HALF')).toBeTruthy();
     expect(band('SPELLS').getByRole('note', { name: 'In the book' }).textContent).toBe('1 MORE IN THE BOOK');
     // A dash where it has neither, and only there.
     expect(within(screen.getByTestId('action-line-0')).queryByText('—')).toBeNull();
@@ -234,6 +235,22 @@ describe('SPELLS', () => {
     expect(screen.getByText('NO SLOT THAT HIGH YET: ASK THE GM')).toBeTruthy();
   });
 
+  it('its MATERIALS with how many are carried, and USE beside CAST', async () => {
+    const types = SPELLS.items!.types!.map((x) => (x.id === 'spells' ? { ...x, columns: [...x.columns, { id: 'materials', label: 'MATERIALS', kind: 'items' }] } : x));
+    const list = [...SPELLS.items!.list.map((i) => (i.id === 'ray' ? { ...i, values: { ...i.values, materials: [{ item: 'sulfur', count: 1, used: true }, { item: 'feather', count: 1 }] } } : i)),
+      { id: 'sulfur', label: 'Sulfur', needs: 'carried', features: [] }, { id: 'feather', label: 'Feather', needs: 'carried', features: [] }];
+    const game = { ...SPELLS, items: { ...SPELLS.items, types, list } } as unknown as SheetTemplate;
+    const onItem = vi.fn();
+    open({ onCast: cast(), onItem }, { ...CASTER, inventory: JSON.stringify([spell('Fan'), spell('Ray'), spell('Ward'), line('Sulfur', undefined, { carry: 'stowed', qty: 2 })]) } as unknown as SheetData, game);
+    const ray = within(screen.getByTestId('action-line-1'));
+    expect(ray.getByRole('note', { name: 'Ray MATERIALS: Sulfur ×1 ✓ (HAS 2) · USED; Feather ×1 ✗ (HAS 0) · KEPT' })).toBeTruthy();
+    // Said once: not among its other words too.
+    expect(ray.getAllByText(/Sulfur ×1/)).toHaveLength(1);
+    await userEvent.click(ray.getByRole('checkbox', { name: 'USE SULFUR ×1 when casting Ray' }));
+    expect(onItem).toHaveBeenCalledWith({ kind: 'useMaterials', item: 'ray', on: true });
+    expect(within(screen.getByTestId('action-line-0')).queryByText('MATERIALS')).toBeNull();
+  });
+
   it('what it does: two lines, a click for the rest, and back', async () => {
     open({ onCast: cast() }, CASTER, SPELLS);
     const words = screen.getByRole('button', { name: 'What Ray does' });
@@ -246,7 +263,7 @@ describe('SPELLS', () => {
   it('read only: no CAST, the DC only words; a caster with nothing ready still has CASTING and the book; none, no band', () => {
     open({ onCast: cast(), readOnly: true }, CASTER, SPELLS);
     expect(screen.queryByRole('button', { name: /^CAST |^Say the save/ })).toBeNull();
-    expect(within(screen.getByTestId('action-line-0')).getByText('DC 15 GRACE')).toBeTruthy();
+    expect(within(screen.getByTestId('action-line-0')).getByText('SAVE GRACE · DC 15')).toBeTruthy();
     expect((band('SPELLS').getByRole('button', { name: 'SLOTS 1ST slot 1' }) as HTMLButtonElement).disabled).toBe(true);
     cleanup();
     open({ onCast: cast(), readOnly: true, useOnly: true }, CASTER, SPELLS);

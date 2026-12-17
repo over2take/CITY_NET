@@ -119,7 +119,8 @@ test('an NPC the GM gave a player is played from its own ACTIONS (2026-12-16)', 
   const npc = await asGm(request, gm, 'post', '/api/sheets/npcs', { npc_label: guard, data: { name: guard, might: 1, grace: 4, inventory: JSON.stringify([line('Pistol', 'weapons')]), _choices: { classes: [{ option: 'fighter', level: 1 }] } } });
   await asGm(request, gm, 'post', `/api/sheets/npcs/${npc.id}/link`, { location_id: token });
   const open = async (who: 'gm' | 'player') => {
-    const context = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 1280, height: 900 } });
+    // The GM's wide enough that ID.EXE, opened with the token, leaves the dashboard's EDIT clear.
+    const context = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: who === 'gm' ? 1800 : 1280, height: 900 } });
     const p = await context.newPage();
     if (who === 'gm') await signInAsGm(p); else await signInAsPlayer(p, player);
     await p.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();

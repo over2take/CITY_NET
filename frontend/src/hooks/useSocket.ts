@@ -277,9 +277,8 @@ export function useSocket({
       });
     });
 
-    newSocket.on('editingRequested', (data: PendingRequest & { userName?: string }) => {
-      setPendingRequests(prev => [...prev, data]);
-    });
+    // Every edit request still waiting, as the server keeps them: at sign-in and whenever they change.
+    newSocket.on('editingRequests', (list: PendingRequest[]) => setPendingRequests(list));
 
     newSocket.on('editingStarted', (data: { userId: string; location: Location }) => {
       setIsSomeoneEditing(true);
@@ -291,12 +290,7 @@ export function useSocket({
 
     newSocket.on('editingStopped', () => setIsSomeoneEditing(false));
 
-    newSocket.on('editingApproved', (data: { userId: string }) => {
-      setPendingRequests(prev => prev.filter(r => r.userId !== data.userId));
-    });
-
     newSocket.on('editingDenied', (data: { userId: string }) => {
-      setPendingRequests(prev => prev.filter(r => r.userId !== data.userId));
       if (data.userId === userNameRef.current) onNotification('EDITING_ACCESS_DENIED_BY_ADMIN');
     });
 
