@@ -500,10 +500,10 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     fireEvent.click(target.getByRole('button', { name: 'ATTACK IT' }));
     fireEvent.click(character().getByRole('button', { name: 'Roll Check' }));
     await waitFor(() => expect(log()).toContain('SAMPLE CHARACTER → BRUTE · 30 VS DEFENSE 30 · HIT'));
-    expect(target.getByTestId('try-attack-at').textContent).toBe('HIT: ROLL ITS DAMAGE FROM THE GEAR');
+    expect(target.getByTestId('try-attack-at').textContent).toBe('HIT: ROLL ITS DAMAGE FROM ACTIONS');
     // The Sword's DAMAGE, every die its highest: 10 SLASHING, resisted to 5, off the HP.
     fireEvent.click(within(screen.getByRole('region', { name: 'The GM\'s hand' })).getByRole('button', { name: 'ADD EVERY ITEM' }));
-    fireEvent.click(character().getByRole('button', { name: 'GEAR', exact: true } as never));
+    fireEvent.click(character().getByRole('button', { name: 'ACTIONS', exact: true } as never));
     fireEvent.click(await character().findByRole('button', { name: /^Roll .*DAMAGE/ }));
     await waitFor(() => expect(log()).toContain('BRUTE · RESISTS SLASHING: 10 → 5 · TAKES 5 OF 10'));
     expect(target.getByTestId('try-target-hp').textContent).toBe('13/18');
@@ -555,8 +555,8 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
       fireEvent.click(target.getByRole('button', { name: 'ATTACK IT' }));
       toCheck();
       fireEvent.click(await character().findByRole('button', { name: 'Roll Check' }));
-      await waitFor(() => expect(target.getByTestId('try-attack-at').textContent).toBe('HIT: ROLL ITS DAMAGE FROM THE GEAR'));
-      fireEvent.click(character().getByRole('button', { name: 'GEAR', exact: true } as never));
+      await waitFor(() => expect(target.getByTestId('try-attack-at').textContent).toBe('HIT: ROLL ITS DAMAGE FROM ACTIONS'));
+      fireEvent.click(character().getByRole('button', { name: 'ACTIONS', exact: true } as never));
       fireEvent.click(await character().findByRole('button', { name: /^Roll .*DAMAGE/ }));
     };
     // CONFIRM: kept, its HP as it was; APPLY takes it off.

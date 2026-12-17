@@ -6,7 +6,7 @@ import { InventorySection } from '../InventorySection';
 import type { SheetSection } from '../../sheets/types';
 import type { ItemsShown } from '../../sheets/gearItems';
 import type { GearDiceRead } from '../../sheets/gearDice';
-import type { CountAnswer, GearCount } from '../../sheets/gearTypes';
+import type { GearCount } from '../../sheets/gearTypes';
 
 /**
  * The GEAR tab by item type (8a3a; approved mockup docs/mockups/item-types.html, 2026-11-14), each thing a compact line
@@ -71,13 +71,14 @@ describe('a compact line per thing, by type', () => {
     expect(within(screen.getByTestId('gear-line-0')).queryAllByRole('note').filter((n) => /^Item [0-9]+ /.test(n.getAttribute('aria-label') ?? ''))).toHaveLength(0);
     // Every column blank: FILL IN says which (G3).
     expect(within(screen.getByTestId('gear-line-0')).getByRole('button', { name: 'Fill in item 1: DAMAGE, RANGE, AMMO, WEIGHT, CHARGES, GRADE' })).toBeTruthy();
-    // The Pistol: its item's DAMAGE, RANGE, AMMO, WEIGHT with its unit, GRADE.
+    // The Pistol: its item's RANGE, WEIGHT with its unit, GRADE; its DAMAGE and AMMO are on ACTIONS (2026-12-17).
     expect(within(screen.getByTestId('gear-line-1')).getAllByRole('note').map((n) => n.getAttribute('aria-label')).filter((l) => /^Item [0-9]+ /.test(l ?? '')))
-      .toEqual(['Item 2 DAMAGE: 2d6', 'Item 2 RANGE: 30 m', 'Item 2 AMMO: 6 / 6', 'Item 2 WEIGHT: 2 LB', 'Item 2 GRADE: LIGHT']);
+      .toEqual(['Item 2 RANGE: 30 m', 'Item 2 WEIGHT: 2 LB', 'Item 2 GRADE: LIGHT']);
     expect(within(note('WEAPONS', 'Item 2 RANGE')!).getByText('30 m').getAttribute('title')).toBe('As the item has it');
-    // A stick: its own DAMAGE, and nothing else (doesn't apply).
-    expect(within(screen.getByTestId('gear-line-2')).getAllByRole('note').map((n) => n.getAttribute('aria-label')).filter((l) => /^Item [0-9]+ /.test(l ?? ''))).toEqual(['Item 3 DAMAGE: 1d4']);
-    expect(within(note('WEAPONS', 'Item 3 DAMAGE')!).getByText('1d4').getAttribute('title')).toBe('This line\'s own');
+    // A stick: a DAMAGE and nothing else, so nothing to say here.
+    expect(within(screen.getByTestId('gear-line-2')).queryAllByRole('note')).toEqual([]);
+    // No head for what moved, in the table or the STASH.
+    expect(table('WEAPONS').queryByText('DAMAGE')).toBeNull();
     // A type with no lines has no group in its band (G2): GEAR has none.
     expect(screen.queryByRole('region', { name: 'GEAR gear' })).toBeNull();
     // No boxes for the columns until ✎; no one list, and no + ITEM under it.
@@ -155,24 +156,6 @@ describe('a compact line per thing, by type', () => {
     expect(screen.queryByRole('button', { name: /^Fill in/ })).toBeNull();
   });
 
-  it('ROLL beside each DAMAGE (8a3b): its line and column sent; none where there is no DAMAGE; read only, still there', async () => {
-    const rolled: [number, string][] = [];
-    show([line('Rope'), line('Pistol', HELD), line('A stick', { ...HELD, type: 'weapons', values: { damage: '1d4' } })], { onGearRoll: (l, c) => rolled.push([l, c]) });
-    await userEvent.click(table('WEAPONS').getByRole('button', { name: 'Roll Item 2 DAMAGE' }));
-    await userEvent.click(table('WEAPONS').getByRole('button', { name: 'Roll Item 3 DAMAGE' }));
-    expect(rolled).toEqual([[1, 'damage'], [2, 'damage']]);
-    // Only DAMAGE and DICE roll: RANGE has none; the Rope has no DAMAGE, so nothing to roll.
-    expect(table('WEAPONS').queryByRole('button', { name: 'Roll Item 2 RANGE' })).toBeNull();
-    expect(table('WEAPONS').getByRole('button', { name: 'Roll Item 2 DAMAGE' }).title).toBe('Roll 2d6');
-    expect(table('WEAPONS').queryByRole('button', { name: 'Roll Item 1 DAMAGE' })).toBeNull();
-    cleanup();
-    show([line('Pistol')], { readOnly: true, onGearRoll: () => {} });
-    expect(table('WEAPONS').getByRole('button', { name: 'Roll Item 1 DAMAGE' })).toBeTruthy();
-    cleanup();
-    show([line('Pistol')]);
-    expect(table('WEAPONS').queryByRole('button', { name: /^Roll/ })).toBeNull();
-  });
-
   it('a system without types keeps the one list', () => {
     show([line('Pistol')], { items: { slots: [], list: ITEMS.list } });
     expect(screen.queryByRole('region', { name: /gear$/ })).toBeNull();
@@ -235,160 +218,44 @@ describe('a DAMAGE or DICE under ✎ (8a3c2)', () => {
   });
 });
 
-describe('a COUNT on its line (8a4b; decision 6 of the gear mockup)', () => {
-  /** onGearCount, each call kept, answered when the test says. */
-  const server = () => {
-    const calls: unknown[][] = [];
-    let reply: (a: CountAnswer | null) => void = () => {};
-    const onGearCount: GearCount = (...args) => { calls.push(args); return new Promise((resolve) => { reply = resolve; }); };
-    return { calls, onGearCount, answer: (a: CountAnswer | null) => reply(a) };
-  };
-  const at = (i: number) => within(screen.getByTestId(`gear-line-${i}`));
+describe('EQUIP (the user, 2026-12-16: answer A)', () => {
+  const equip = (name: string) => screen.queryByRole('button', { name: `EQUIP ${name}` });
 
-  it('"AMMO 4 / 6" with its button and RELOAD beside it; the line and column sent; held while the server answers', async () => {
-    const s = server();
-    show([line('Rope'), line('Pistol', { ...HELD, counts: { ammo: 4 } })], { onGearCount: s.onGearCount });
-    expect(at(1).getByRole('note', { name: 'Item 2 AMMO: 4 / 6' })).toBeTruthy();
-    const fire = at(1).getByRole('button', { name: 'FIRE Item 2 AMMO' }) as HTMLButtonElement;
-    expect(fire.title).toBe('Use one of the AMMO');
-    expect((at(1).getByRole('button', { name: 'Reload Item 2 AMMO' }) as HTMLButtonElement).title).toBe('From Pistol Rounds or AP Rounds you carry');
-    await userEvent.click(fire);
-    expect(s.calls).toEqual([[1, 'ammo', 'spend', undefined]]);
-    // Waiting on the answer: neither again, so a quick second FIRE never spends from a count not yet back.
-    expect(fire.disabled).toBe(true);
-    expect((at(1).getByRole('button', { name: 'Reload Item 2 AMMO' }) as HTMLButtonElement).disabled).toBe(true);
-    s.answer({ ok: true, now: 3, most: 6 });
-    await waitFor(() => expect(fire.disabled).toBe(false));
-    await userEvent.click(at(1).getByRole('button', { name: 'Reload Item 2 AMMO' }));
-    expect(s.calls[1]).toEqual([1, 'ammo', 'reload', undefined]);
+  it('on a thing not in hand with something to act with: one click, and it is READIED; nothing to press left on GEAR', async () => {
+    const last = show([line('Pistol'), line('Rope'), line('Map', { type: 'weapons', values: { range: 'far' } })], { onGearRoll: () => undefined, onGearCount: async () => null });
+    expect([equip('Rope'), equip('Map')]).toEqual([null, null]);
+    expect(screen.queryByRole('button', { name: /^(Roll|FIRE|USE|Reload) / })).toBeNull();
+    await userEvent.click(equip('Pistol')!);
+    expect(last()[0]).toMatchObject({ name: 'Pistol', carry: 'readied' });
+    expect(equip('Pistol')).toBeNull();
+    // Its card not opened by it.
+    expect(screen.queryByRole('group', { name: 'Item 1 columns' })).toBeNull();
   });
 
-  it('none left: no FIRE; full: no RELOAD; refilled only by a rest: no RELOAD at all; a column with no button, USE', () => {
-    const items: ItemsShown = { ...ITEMS, list: [...ITEMS.list, { id: 'wand', label: 'Wand', needs: 'carried', features: [], type: 'weapons', values: { charges: 3 } }] };
-    show([line('Pistol', { counts: { ammo: 0 } }), line('Pistol'), line('Wand', { counts: { charges: 1 } })], { items, onGearCount: server().onGearCount });
-    const empty = at(0).getByRole('button', { name: 'FIRE Item 1 AMMO' }) as HTMLButtonElement;
-    expect(empty.disabled).toBe(true);
-    expect(empty.title).toBe('No AMMO left');
-    expect((at(0).getByRole('button', { name: 'Reload Item 1 AMMO' }) as HTMLButtonElement).disabled).toBe(false);
-    const full = at(1).getByRole('button', { name: 'Reload Item 2 AMMO' }) as HTMLButtonElement;
-    expect(full.disabled).toBe(true);
-    expect(full.title).toBe('The AMMO is full');
-    expect(at(2).getByRole('note', { name: 'Item 3 CHARGES: 1 / 3' })).toBeTruthy();
-    expect(at(2).getByRole('button', { name: 'USE Item 3 CHARGES' })).toBeTruthy();
-    expect(at(2).queryByRole('button', { name: /^Reload/ })).toBeNull();
-  });
-
-  it('several carried: RELOAD asks which on the line, each with how many; the one picked sent; CANCEL leaves it', async () => {
-    const s = server();
-    const ask: CountAnswer = { ok: false, ask: [{ line: 1, name: 'Pistol Rounds', qty: 10 }, { line: 2, name: 'AP Rounds', qty: 2 }] };
-    show([line('Pistol', { counts: { ammo: 1 } }), line('Pistol Rounds', { qty: 10 }), line('AP Rounds', { qty: 2 })], { onGearCount: s.onGearCount });
-    await userEvent.click(at(0).getByRole('button', { name: 'Reload Item 1 AMMO' }));
-    s.answer(ask);
-    const which = await waitFor(() => at(0).getByRole('group', { name: 'Item 1 reload AMMO from' }));
-    expect(within(which).getByText('RELOAD AMMO FROM')).toBeTruthy();
-    // On the line that asked alone, not under the rounds' lines.
-    expect(screen.getAllByRole('group', { name: /reload/ })).toHaveLength(1);
-    await userEvent.click(within(which).getByRole('button', { name: 'AP Rounds ×2' }));
-    expect(s.calls[1]).toEqual([0, 'ammo', 'reload', 2]);
-    expect(at(0).queryByRole('group', { name: /reload/ })).toBeNull();
-    s.answer({ ok: true, now: 3, most: 6 });
-    const again = at(0).getByRole('button', { name: 'Reload Item 1 AMMO' }) as HTMLButtonElement;
-    await waitFor(() => expect(again.disabled).toBe(false));
-    await userEvent.click(again);
-    s.answer(ask);
-    await userEvent.click(await waitFor(() => at(0).getByRole('button', { name: 'CANCEL' })));
-    expect(at(0).queryByRole('group', { name: /reload/ })).toBeNull();
-    expect(s.calls).toHaveLength(3);
-  });
-
-  it('a refusal said on the line that asked; no answer said so; gone at the next ask', async () => {
-    const s = server();
-    show([line('Rope'), line('Pistol', { ...HELD, counts: { ammo: 2 } })], { onGearCount: s.onGearCount });
-    await userEvent.click(at(1).getByRole('button', { name: 'Reload Item 2 AMMO' }));
-    s.answer({ ok: false, error: 'Nothing carried to reload from: Pistol Rounds or AP Rounds' });
-    expect((await waitFor(() => at(1).getByRole('status'))).textContent).toBe('Nothing carried to reload from: Pistol Rounds or AP Rounds');
-    expect(at(0).queryByRole('status')).toBeNull();
-    await userEvent.click(at(1).getByRole('button', { name: 'FIRE Item 2 AMMO' }));
-    expect(at(1).queryByRole('status')).toBeNull();
-    s.answer(null);
-    expect((await waitFor(() => at(1).getByRole('status'))).textContent).toBe('No answer from the server: try again');
-  });
-
-  it('no FIRE or RELOAD where the sheet can\'t send them; the count still in words', () => {
-    show([line('Pistol', { counts: { ammo: 4 } })]);
-    expect(at(0).getByRole('note', { name: 'Item 1 AMMO: 4 / 6' })).toBeTruthy();
-    expect(at(0).queryByRole('button', { name: /AMMO$/ })).toBeNull();
-  });
-});
-
-describe('using what isn\'t equipped (the user, 2026-12-16)', () => {
-  const at = (i: number) => within(screen.getByTestId(`gear-line-${i}`));
-  const asks = () => screen.queryByRole('alertdialog', { name: 'Pistol isn\'t equipped' });
-  const game = (more: object, opts: object = {}) => {
-    const did: string[] = [];
-    const last = show([line('Pistol', { counts: { ammo: 4 }, ...more })], { onGearRoll: (l, c) => { did.push(`roll ${l} ${c}`); }, onGearCount: async (l, c, k) => { did.push(`${k} ${l} ${c}`); return { ok: true, now: 3, most: 6 }; }, ...opts });
-    return { did, carry: () => last()?.[0].carry };
-  };
-  const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
-
-  it('asks on the line first: EQUIP AND ROLL puts it in hand, then rolls; CANCEL does neither', async () => {
-    const { did, carry } = game({});
-    await press('Roll Item 1 DAMAGE');
-    expect([did, at(0).getByText('PISTOL ISN\'T EQUIPPED.')]).toEqual([[], expect.anything()]);
-    await press('CANCEL');
-    expect([asks(), did, carry()]).toEqual([null, [], undefined]);
-    await press('Roll Item 1 DAMAGE');
-    await press('EQUIP AND ROLL');
-    expect([asks(), did, carry()]).toEqual([null, ['roll 0 damage'], 'readied']);
-    // Equipped now: no more asking.
-    await press('Roll Item 1 DAMAGE');
-    expect([asks(), did.length]).toEqual([null, 2]);
-  });
-
-  it('its button too, by its name; from the stash as well; RELOAD only fills it, so never', async () => {
-    const { did, carry } = game({ carry: 'stash' });
+  it('from the STASH, landing in its band, opened if closed', async () => {
+    const last = show([line('Pistol', { carry: 'stash' })], { items: { ...ITEMS, types: [{ ...ITEMS.types![0], on_sheet: 'equipped' }, ITEMS.types![1]] } as ItemsShown });
+    await userEvent.click(screen.getByRole('button', { name: /EQUIPPED · 0/ }));
     await userEvent.click(screen.getByRole('button', { name: /STASH · 1/ }));
-    await press('Reload Item 1 AMMO');
-    expect([asks(), did]).toEqual([null, ['reload 0 ammo']]);
-    await waitFor(() => expect((screen.getByRole('button', { name: 'FIRE Item 1 AMMO' }) as HTMLButtonElement).disabled).toBe(false));
-    await press('FIRE Item 1 AMMO');
-    await press('EQUIP AND FIRE');
-    expect([did.at(-1), carry()]).toEqual(['spend 0 ammo', 'readied']);
+    await userEvent.click(equip('Pistol')!);
+    expect(last()[0].carry).toBe('readied');
+    expect(screen.getByRole('button', { name: /EQUIPPED · 1/ }).getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('nothing asked of what is in hand or worn, nor where the gear can\'t be changed', async () => {
-    for (const [more, opts] of [[HELD, {}], [{}, { worked: { items: [{ id: 'pistol', needs: 'worn', worn: true }] } }], [{}, { readOnly: true }]] as const) {
-      const { did } = game(more, opts);
-      await press('Roll Item 1 DAMAGE');
-      expect([asks(), did], JSON.stringify([more, opts])).toEqual([null, ['roll 0 damage']]);
+  it('none on what is worn or installed, nor where the gear can\'t be changed', () => {
+    for (const opts of [{ worked: { items: [{ id: 'pistol', needs: 'worn', worn: true }] } }, { worked: { items: [{ id: 'pistol', needs: 'installs', installed: true }] } }, { readOnly: true }]) {
+      show([line('Pistol')], opts);
+      expect(equip('Pistol'), JSON.stringify(opts)).toBeNull();
       cleanup();
     }
   });
 
-  it('gone with its line', async () => {
-    game({ qty: 1 });
-    await press('Roll Item 1 DAMAGE');
-    await press('One fewer Pistol');
-    await press('REMOVE');
-    expect(asks()).toBeNull();
-  });
-
-  it('nor left on another line when one above it goes', async () => {
-    show([line('Rope', HELD), line('Pistol'), line('Pistol', { type: 'weapons' })], { onGearRoll: () => undefined });
-    await press('Roll Item 2 DAMAGE');
-    expect(asks()).toBeTruthy();
-    await press('One fewer Rope');
-    await press('REMOVE');
-    expect(asks()).toBeNull();
-  });
-
-  it('never of a spell: it is prepared, not equipped', async () => {
+  it('a spell keeps its own buttons, and is prepared, not equipped', async () => {
     const rolled: number[] = [];
     const SPELLS = { slots: [], list: [], types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'charges', label: 'CHARGES', kind: 'count' }] }] } as unknown as ItemsShown;
     show([line('Bolt', { type: 'spells', values: { damage: '1d6', charges: 2 } })], { items: SPELLS, onGearRoll: (l) => rolled.push(l), onGearCount: async (l) => { rolled.push(l); return { ok: true, now: 1, most: 2 }; } });
-    await press('Roll Item 1 DAMAGE');
-    await press('USE Item 1 CHARGES');
-    expect([rolled, screen.queryByRole('alertdialog')]).toEqual([[0, 0], null]);
+    await userEvent.click(screen.getByRole('button', { name: 'Roll Item 1 DAMAGE' }));
+    await userEvent.click(screen.getByRole('button', { name: 'USE Item 1 CHARGES' }));
+    expect([rolled, equip('Bolt')]).toEqual([[0, 0], null]);
   });
 });
 
@@ -485,17 +352,14 @@ describe('one line a thing, its card on a click (G3)', () => {
   const at = (i: number) => within(screen.getByTestId(`gear-line-${i}`));
 
   it('a click on the line opens its card: NAME, HOW MANY, every column, LOCATION, REMOVE; its own buttons and where it is carried don\'t', async () => {
-    const rolled: number[] = [];
-    show([line('Pistol', { ...HELD, qty: 2 }), line('A stick', { type: 'weapons', values: { damage: '1d4' } })], { onGearRoll: (l) => rolled.push(l) });
+    show([line('Pistol', { ...HELD, qty: 2 }), line('A stick', { type: 'weapons', values: { damage: '1d4' } })]);
     // On the line: its name, how many where more than one, its columns as words, where it is carried; no boxes.
     expect(at(0).getByText('×2')).toBeTruthy();
     expect(at(1).queryByText(/^×/)).toBeNull();
     expect(at(0).queryByLabelText('Item 1 name')).toBeNull();
     expect(at(0).queryByRole('button', { name: 'Remove item 1' })).toBeNull();
-    // ROLL and the carried box do their own thing.
-    await userEvent.click(at(0).getByRole('button', { name: 'Roll Item 1 DAMAGE' }));
+    // The carried box does its own thing.
     fireEvent.click(at(0).getByLabelText('Item 1 carried'));
-    expect(rolled).toEqual([0]);
     expect(at(0).queryByRole('group', { name: 'Item 1 columns' })).toBeNull();
     // Anywhere else on the line opens it.
     await userEvent.click(at(0).getByText('30 m'));
@@ -850,130 +714,6 @@ describe('a DAMAGE as rows under ✎ (8b2c)', () => {
   });
 });
 
-describe('the numbers worked out on the character (8e1; mockup gear-table, answered 2026-11-25)', () => {
-  const TYPED: ItemsShown = {
-    ...ITEMS,
-    list: [
-      ...ITEMS.list,
-      { id: 'striker', label: 'Bone Striker', needs: 'carried', features: [], type: 'weapons', values: { damage: '1d8 + @str_mod + 3 SLASHING DMG' } },
-      { id: 'javelin', label: 'Javelin', needs: 'carried', features: [], type: 'weapons', values: { damage: '1d6 + @str_mod PIERCING + 4d6 LIGHTNING DMG' } },
-    ],
-    damage_types: [{ id: 'slashing', name: 'Slashing', icon: 'blade' }, { id: 'piercing', name: 'Piercing', icon: 'point' }, { id: 'lightning', name: 'Lightning', icon: 'bolt' }],
-  };
-  const ok = (low: number, high: number, worked: unknown, used: { token: string; label: string; value: number }[] = []): GearDiceRead =>
-    ({ ok: true, low, high, used, names: [], worked } as GearDiceRead);
-  /** The server's answers, by text; each asking kept. */
-  const server = (answers: Record<string, GearDiceRead>) => {
-    const asked: string[][] = [];
-    return { asked, read: async (texts: string[]) => { asked.push(texts); return texts.map((t) => answers[t] ?? { ok: false, error: 'Nothing to roll' }); } };
-  };
-  const ANSWERS: Record<string, GearDiceRead> = {
-    '2d6': ok(2, 12, [{ dice: [{ count: 2, sides: 6 }], add: 0, type: null }]),
-    '1d8 + @str_mod + 3 SLASHING DMG': ok(8, 15, [{ dice: [{ count: 1, sides: 8 }], add: 7, type: 'SLASHING' }], [{ token: '@str_mod', label: 'STR mod', value: 4 }]),
-    '1d6 + @str_mod PIERCING + 4d6 LIGHTNING DMG': ok(9, 34, [{ dice: [{ count: 1, sides: 6 }], add: 4, type: 'PIERCING' }, { dice: [{ count: 4, sides: 6 }], add: 0, type: 'LIGHTNING' }]),
-    '1d20 + @str_mod': ok(5, 24, [{ dice: [{ count: 1, sides: 20 }], add: 4, type: null }]),
-    '10 - 1d4': ok(6, 9, null),
-  };
-  const rolled: [number, string][] = [];
-  const roll = (line: number, column: string) => { rolled.push([line, column]); };
-  const button = (i: number) => table('WEAPONS').getByRole('button', { name: `Roll Item ${i} DAMAGE` });
-
-  it('the sum done as the button, its type\'s icon in it; pressed, the roll ROLL made; its "?" saying the formula and the sum', async () => {
-    const s = server(ANSWERS);
-    show([line('Bone Striker', HELD)], { items: TYPED, onGearRoll: roll, onReadGearLines: s.read });
-    await waitFor(() => expect(button(1).textContent).toBe('1d8+7'));
-    expect(button(1).querySelector('svg')).toBeTruthy();
-    // Not ROLL beside it any more, nor the formula as words.
-    expect(table('WEAPONS').queryByText('ROLL')).toBeNull();
-    expect(table('WEAPONS').queryByText('1d8 + @str_mod + 3 SLASHING DMG')).toBeNull();
-    await userEvent.click(button(1));
-    expect(rolled.at(-1)).toEqual([0, 'damage']);
-    const hint = table('WEAPONS').getByRole('note', { name: /^1d8 \+ @str_mod \+ 3 SLASHING DMG · / });
-    expect(hint.getAttribute('aria-label')).toBe('1d8 + @str_mod + 3 SLASHING DMG · on this character 1d8 + STR mod (4) + 3 SLASHING DMG = 1d8 + 7 SLASHING (8 to 15)');
-    // Every box read in one asking.
-    expect(s.asked).toEqual([['1d8 + @str_mod + 3 SLASHING DMG']]);
-  });
-
-  it('several parts each with its type; a lone d20 its bonus; the item\'s faint, the line\'s own bright', async () => {
-    const withHit: ItemsShown = { ...TYPED, types: [{ ...TYPED.types![0], columns: [...TYPED.types![0].columns, { id: 'hit', label: 'HIT', kind: 'dice' }] }, TYPED.types![1]] };
-    const s = server(ANSWERS);
-    show([line('Javelin'), line('Pistol', { values: { hit: '1d20 + @str_mod' } })], { items: withHit, onGearRoll: roll, onReadGearLines: s.read });
-    await waitFor(() => expect(within(button(1)).getAllByTestId('worked').map((w) => w.textContent)).toEqual(['1d6+4', '4d6']));
-    expect(button(1).querySelectorAll('svg')).toHaveLength(2);
-    const hit = table('WEAPONS').getByRole('button', { name: 'Roll Item 2 HIT' });
-    expect(hit.textContent).toBe('+4');
-    expect(hit.style.fontSize).toBe('0.85rem');
-    expect(button(2).textContent).toBe('2d6');
-    expect(button(2).style.fontSize).toBe('0.72rem');
-    // Pistol's DAMAGE is its item's (faint); its HIT its own (bright).
-    expect(button(2).style.opacity).toBe('0.85');
-    expect(hit.style.opacity).toBe('1');
-    expect(s.asked).toHaveLength(1);
-    expect([...s.asked[0]].sort()).toEqual(['1d20 + @str_mod', '1d6 + @str_mod PIERCING + 4d6 LIGHTNING DMG', '2d6']);
-  });
-
-  it('no plain sum: as typed with ROLL and a "?"; won\'t roll: as typed, no button, the "?" saying why', async () => {
-    const s = server(ANSWERS);
-    show([line('Odd', { type: 'weapons', values: { damage: '10 - 1d4' } }), line('Bad', { type: 'weapons', values: { damage: '1d6 + @gone' } })],
-      { items: TYPED, onGearRoll: roll, onReadGearLines: s.read });
-    await waitFor(() => expect(table('WEAPONS').getByRole('note', { name: /^10 - 1d4: / })).toBeTruthy());
-    expect(button(1).textContent).toBe('ROLL');
-    expect(table('WEAPONS').getByRole('note', { name: /^10 - 1d4: / }).getAttribute('aria-label')).toBe('10 - 1d4: 6 to 9');
-    expect(table('WEAPONS').queryByRole('button', { name: 'Roll Item 2 DAMAGE' })).toBeNull();
-    expect(table('WEAPONS').getByRole('note', { name: '1d6 + @gone: Nothing to roll. It won\'t roll.' })).toBeTruthy();
-    expect(table('WEAPONS').getByText('1d6 + @gone')).toBeTruthy();
-  });
-
-  it('until read, or with nobody to ask, or nothing to roll with: as before, words and ROLL', async () => {
-    let answer!: (v: GearDiceRead[] | null) => void;
-    show([line('Bone Striker')], { items: TYPED, onGearRoll: roll, onReadGearLines: () => new Promise((r) => { answer = r; }) });
-    expect(button(1).textContent).toBe('ROLL');
-    expect(table('WEAPONS').getByText('1d8 + @str_mod + 3 SLASHING DMG')).toBeTruthy();
-    // No answer at all (the connection down): still as before.
-    await waitFor(() => expect(answer).toBeTruthy());
-    await act(async () => { answer(null); });
-    expect(button(1).textContent).toBe('ROLL');
-    cleanup();
-    show([line('Bone Striker')], { items: TYPED, onGearRoll: roll });
-    expect(button(1).textContent).toBe('ROLL');
-    cleanup();
-    // Read only with no ROLL (nothing to roll with): not asked at all.
-    const s = server(ANSWERS);
-    show([line('Bone Striker')], { items: TYPED, onReadGearLines: s.read });
-    await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
-    expect(s.asked).toHaveLength(0);
-  });
-
-  it('an answer to an older asking, come late, is not drawn over the newer one', async () => {
-    const answers: ((v: GearDiceRead[] | null) => void)[] = [];
-    const read = () => new Promise<GearDiceRead[] | null>((r) => { answers.push(r); });
-    const at = (add: number) => [ok(1 + add, 8 + add, [{ dice: [{ count: 1, sides: 8 }], add, type: 'SLASHING' }])];
-    show([line('Bone Striker')], { items: TYPED, onGearRoll: roll, onReadGearLines: read });
-    await waitFor(() => expect(answers).toHaveLength(1));
-    act(() => outside.set({ str: 20 }));
-    await waitFor(() => expect(answers).toHaveLength(2));
-    await act(async () => { answers[1](at(8)); });
-    await waitFor(() => expect(button(1).textContent).toBe('1d8+8'));
-    // The first asking's answer, late: the sheet has moved on.
-    await act(async () => { answers[0](at(7)); });
-    expect(button(1).textContent).toBe('1d8+8');
-  });
-
-  it('asked again when the sheet changes, the numbers following its stats; the last ones kept meanwhile', async () => {
-    let str = 4;
-    const asked: string[][] = [];
-    const read = async (texts: string[]) => { asked.push(texts); return texts.map(() => ok(1 + str + 3, 8 + str + 3, [{ dice: [{ count: 1, sides: 8 }], add: str + 3, type: 'SLASHING' }])); };
-    show([line('Bone Striker')], { items: TYPED, onGearRoll: roll, onReadGearLines: read });
-    await waitFor(() => expect(button(1).textContent).toBe('1d8+7'));
-    str = 5;
-    act(() => outside.set({ str: 20, str_mod: 5 }));
-    // Kept while asking.
-    expect(button(1).textContent).toBe('1d8+7');
-    await waitFor(() => expect(button(1).textContent).toBe('1d8+8'));
-    expect(asked).toHaveLength(2);
-  });
-});
-
 describe('each type a table (8e2a; mockup gear-table, answered 2026-11-25)', () => {
   /** The browser saying the GEAR tab is `width` wide. */
   const drawnAt = (width: number) => {
@@ -982,51 +722,27 @@ describe('each type a table (8e2a; mockup gear-table, answered 2026-11-25)', () 
   };
   afterEach(() => vi.unstubAllGlobals());
   const at = (i: number) => within(screen.getByTestId(`gear-line-${i}`));
-  const TWO: ItemsShown = {
-    ...ITEMS,
-    types: [{ ...ITEMS.types![0], columns: [{ id: 'one', label: 'One handed', kind: 'damage' }, { id: 'two', label: 'Two handed', kind: 'damage' }, ...ITEMS.types![0].columns.filter((c) => c.id !== 'damage')] }, ITEMS.types![1]],
-    list: [{ id: 'striker', label: 'Bone Striker', needs: 'carried', features: [], type: 'weapons', values: { one: '1d8', two: '1d10', range: '5 ft.', ammo: 6 } }, ...ITEMS.list],
-  };
   const heads = (name: string) => within(screen.getByRole('region', { name: `${name} gear` })).getAllByText((_, el) => !!el && el.tagName === 'SPAN' && (el as HTMLElement).style.alignSelf === 'end').map((h) => h.textContent);
 
   it('wide: heads once, the name\'s first; a cell each, a dim dash where a line has none; no words beside a cell', () => {
     drawnAt(900);
     show([line('Pistol'), line('Rope', { type: 'weapons', values: { range: '50 ft.' } })], { items: ITEMS });
-    expect(heads('WEAPONS')).toEqual(['WEAPON', 'DAMAGE', 'RANGE', 'AMMO', 'WEIGHT', 'CHARGES', 'GRADE']);
-    expect(heads('WEAPONS')).toHaveLength(7);
+    expect(heads('WEAPONS')).toEqual(['WEAPON', 'RANGE', 'WEIGHT', 'GRADE']);
+    expect(heads('WEAPONS')).toHaveLength(4);
     // The Pistol's RANGE its own cell, its head saying what it is: no RANGE word on the line.
     const pistol = at(0);
     expect(pistol.getByRole('note', { name: 'Item 1 RANGE: 30 m' }).textContent).toBe('30 m');
-    // The Rope has no DAMAGE: a dash in its cell.
+    // The Rope has no GRADE: a dash in its cell.
     expect(at(1).getAllByText('—').length).toBeGreaterThan(0);
   });
 
-  it('narrow: what fits in the row, the rest folded under it, named; a COUNT that reloads folded with what is carried beside it', () => {
+  it('narrow: what fits in the row, the rest folded under it, named, each on a line of its own', () => {
     drawnAt(480);
-    show([line('Pistol'), line('Pistol Rounds', { type: 'gear', qty: 24, carry: 'readied' }), line('AP Rounds', { type: 'gear', qty: 6 }), line('AP Rounds', { type: 'gear', qty: 40, carry: 'stash' })],
-      { items: ITEMS, onGearCount: async () => ({ ok: true, now: 6, most: 6 }) });
-    expect(heads('WEAPONS')).toEqual(['WEAPON', 'DAMAGE']);
-    const ammo = at(0).getByRole('note', { name: 'Item 1 AMMO: 6 / 6' });
-    expect(ammo.textContent).toMatch(/^AMMO/);
-    expect(at(0).getByRole('note', { name: 'Item 1 AMMO carried' }).textContent).toBe('· PISTOL ROUNDS ×24 · AP ROUNDS ×6 CARRIED');
-    expect(at(0).getByRole('note', { name: 'Item 1 RANGE: 30 m' }).textContent).toBe('RANGE30 m');
-    // Each folded on a line of its own.
-    expect((ammo.parentElement as HTMLElement).style.flexDirection).toBe('column');
-  });
-
-  it('every DAMAGE under one head, a button each, each named where there are two', () => {
-    drawnAt(900);
-    show([line('Bone Striker')], { items: TWO, onGearRoll: () => {} });
-    expect(heads('WEAPONS').slice(0, 2)).toEqual(['WEAPON', 'DAMAGE']);
-    const cell = at(0).getByRole('button', { name: 'Roll Item 1 One handed' }).closest('div')!;
-    expect(within(cell).getByRole('button', { name: 'Roll Item 1 Two handed' })).toBeTruthy();
-    expect(within(cell).getByText('ONE HANDED')).toBeTruthy();
-    expect(within(cell).getByText('TWO HANDED')).toBeTruthy();
-    // One DAMAGE: its own head, no name beside it.
-    cleanup();
-    drawnAt(900);
-    show([line('Pistol')], { items: ITEMS, onGearRoll: () => {} });
-    expect(at(0).getByRole('button', { name: 'Roll Item 1 DAMAGE' }).closest('div')!.textContent).not.toMatch(/DAMAGE/);
+    show([line('Pistol')], { items: ITEMS });
+    expect(heads('WEAPONS')).toEqual(['WEAPON']);
+    const range = at(0).getByRole('note', { name: 'Item 1 RANGE: 30 m' });
+    expect(range.textContent).toBe('RANGE30 m');
+    expect((range.parentElement as HTMLElement).style.flexDirection).toBe('column');
   });
 
   it('the name\'s cell: how many, where carried and ✎ under it; ✎ and a click on the row open the card under it', async () => {
@@ -1050,6 +766,8 @@ describe('each type a table (8e2a; mockup gear-table, answered 2026-11-25)', () 
     const stashed = at(0);
     expect(stashed.getByText('WEAPONS')).toBeTruthy();
     expect(stashed.getByRole('note', { name: 'Item 1 RANGE: 30 m' }).textContent).toBe('RANGE30 m');
+    // What is on ACTIONS isn't said here either.
+    expect(stashed.queryByRole('note', { name: /DAMAGE|AMMO/ })).toBeNull();
   });
 });
 

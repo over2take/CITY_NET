@@ -201,7 +201,7 @@ describe('a spell\'s details on GEAR (9d6c1; approved mockup spell-details)', ()
   const MARKED: ItemsShown = {
     ...ITEMS,
     list: ITEMS.list.map((i) => (i.id === 'bolt' ? { ...i, values: { ...i.values, higher: '1d6', concentration: true, save: 'DEX · DC 8 + PROF + WIS · HALF' } } : i)),
-    types: [{ ...ITEMS.types![0], columns: [...ITEMS.types![0].columns, { id: 'save', label: 'SAVE', kind: 'text' }, { id: 'higher', label: 'AT HIGHER LEVELS', kind: 'per_level' },
+    types: [{ ...ITEMS.types![0], cast: 'pools', columns: [...ITEMS.types![0].columns, { id: 'save', label: 'SAVE', kind: 'text' }, { id: 'higher', label: 'AT HIGHER LEVELS', kind: 'per_level' },
       { id: 'ritual', label: 'RITUAL', kind: 'mark' }, { id: 'concentration', label: 'CONCENTRATION', kind: 'mark' }] } as never],
   };
   const showMarked = (answer: CastAnswer) => {
@@ -394,7 +394,7 @@ describe('a spell\'s HIT from its caster\'s class, and its DC, on GEAR (9d6e3a; 
   const CLASSED: ItemsShown = {
     ...ITEMS,
     list: [{ id: 'spark', label: 'Spark', needs: 'worn', features: [], type: 'spells', values: { level: 0, damage: '1d6 FIRE', save: 'MIGHT' } }],
-    types: [{ ...ITEMS.types![0], columns: [{ id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'save', label: 'SAVE', kind: 'text' }, ...ITEMS.types![0].columns] } as never],
+    types: [{ ...ITEMS.types![0], cast: 'pools', columns: [{ id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'save', label: 'SAVE', kind: 'text' }, ...ITEMS.types![0].columns] } as never],
   };
   const open = (says: object) => {
     const onGearRoll = vi.fn((line: number, column: string) => { void line; void column; return Promise.resolve({ ok: true as const, hit: null }); });

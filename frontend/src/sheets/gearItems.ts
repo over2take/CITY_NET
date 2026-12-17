@@ -304,8 +304,3 @@ export const slotCountAsked = (counter: SlotCounter, typed: string): ItemAction 
   if (!Number.isInteger(n) || n < 0 || n > 20 || n === counter.count) return null;
   return { kind: 'slots', slot: counter.id, count: n };
 };
-
-/** An item's features with uses, for their pips on its line, and how many are left by the last save. */
-export const itemUses = (item: ItemShown, uses: Record<string, { max: number; spent: number }>) => item.features
-  .filter((f) => f.uses && uses[f.id])
-  .map((f) => ({ feature: f, max: uses[f.id].max, spent: Math.min(uses[f.id].max, uses[f.id].spent) }));

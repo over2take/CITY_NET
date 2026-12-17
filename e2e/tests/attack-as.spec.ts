@@ -42,13 +42,13 @@ const hitAs = async (page: Page, target: string, as: string, offered: string[]) 
   await expect(d20).toBeHidden();
 };
 
-/** From `npc`'s own sheet, its first line of gear's DAMAGE. */
+/** From `npc`'s own sheet, its weapon's DAMAGE. */
 const damageFrom = async (page: Page, npc: string) => {
   await openToken(page, npc);
   await page.getByRole('button', { name: 'OPEN_SHEET', exact: true }).click();
-  await sheetTab(page, 'GEAR');
-  const sheet = page.locator('.win95-window').filter({ has: page.getByRole('region', { name: 'WEAPONS gear' }) });
-  await page.getByRole('region', { name: 'WEAPONS gear' }).getByRole('button', { name: 'Roll Item 1 DAMAGE' }).click();
+  await sheetTab(page, 'ACTIONS');
+  const sheet = page.locator('.win95-window').filter({ has: page.getByTestId('actions-tab') });
+  await page.getByTestId('actions-tab').getByRole('button', { name: /^Roll .* DAMAGE$/ }).click();
   const tray = page.getByText('DICE_TRAY.EXE', { exact: true });
   await expect(tray).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press('Escape');

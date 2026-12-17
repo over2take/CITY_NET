@@ -62,8 +62,17 @@ export const ROW_LINE = 24;
 export interface ActionGear { type: TypeShown; rows: TableRow[] }
 
 /** Whether a cell is something to press: dice, or a COUNT that holds any. */
-const pressed = (cell: Cell, line: InventoryItem): boolean =>
+export const pressed = (cell: Cell, line: InventoryItem): boolean =>
   PRESSED.includes(cell.column.kind) && cell.value !== undefined && (cell.column.kind !== 'count' || (countOf(line, cell)?.most ?? 0) > 0);
+
+/**
+ * A type as GEAR lists it (the user, 2026-12-16: "simplify gear"): without what ACTIONS has the buttons of, its dice, its counts and, with
+ * one of those, its SAVE; the ✎ card still has every column. A type of spells, and one with nothing to press, as it is.
+ */
+export const gearColumns = (type: TypeShown): TypeShown => {
+  const buttons = (c: ColumnShown) => PRESSED.includes(c.kind);
+  return type.cast === 'pools' || !type.columns.some(buttons) ? type : { ...type, columns: type.columns.filter((c) => !buttons(c) && !isSaveColumn(c)) };
+};
 
 /** The gear with something to press, for ATTACKS and ITEMS, of the lines `equipped` says are; never a spell. */
 export const actionGear = (shown: ItemsShown | null | undefined, lines: InventoryItem[], equipped: (index: number) => boolean): { attacks: ActionGear[]; items: ActionGear[] } => {

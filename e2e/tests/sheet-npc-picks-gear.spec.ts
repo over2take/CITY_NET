@@ -48,7 +48,8 @@ test('the GM gives an NPC a class and levels, and it wears, attunes and fires it
   await bow.getByRole('button', { name: 'WEAR Bow' }).click();
   await bow.getByRole('button', { name: 'ATTUNE Bow' }).click();
   await expect.poll(async () => (await sheetOf())._worked?.from?.wits?.[0]?.amount, { timeout: 15_000 }).toBe(2);
-  await page.getByRole('button', { name: 'FIRE Item 1 AMMO' }).click();
-  await expect(page.getByRole('note', { name: 'Item 1 AMMO: 5 / 6' })).toBeVisible({ timeout: 15_000 });
+  await sheetTab(page, 'ACTIONS');
+  await page.getByRole('button', { name: 'FIRE Bow AMMO' }).click();
+  await expect(page.getByRole('note', { name: 'Bow AMMO: 5 / 6' })).toBeVisible({ timeout: 15_000 });
   expect(JSON.parse((await sheetOf()).inventory)[0].counts).toEqual({ ammo: 5 });
 });

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, equipAndAct } from './helpers';
 
 // The GEAR tab as a table per item type (8a3a; approved mockup docs/mockups/item-types.html, 2026-11-14): a WEAPONS table
 // and a GEAR table; a stick made by hand, its DAMAGE and GRADE its own; a line named like the Pistol showing its values
@@ -48,19 +48,20 @@ test('GEAR as a table per type: a stick made by hand and its DAMAGE rolled, the 
   await weapons.getByLabel('Item 1 DAMAGE', { exact: true }).fill('1d4');
   await weapons.getByLabel('Item 1 GRADE', { exact: true }).selectOption('HEAVY');
 
-  // ROLL beside its DAMAGE (8a3b): rolled by the server into the log, said in the tray's history.
+  // Its DAMAGE, on ACTIONS once it is in hand (8a3b, 2026-12-17): rolled by the server into the log, said in the tray's history.
   await expect.poll(async () => JSON.parse(String((await sheetOf()).inventory ?? '[]'))[0]?.values?.damage, { timeout: 15_000 }).toBe('1d4');
-  // A line made by hand opens under ✎ (8a3c1); DONE shows it as a compact line, ROLL beside its DAMAGE.
+  // A line made by hand opens under ✎ (8a3c1); DONE shows it as a compact line, its GRADE in words.
   await weapons.getByRole('button', { name: 'DONE', exact: true }).click();
-  await expect(weapons.getByRole('note', { name: 'Item 1 DAMAGE: 1d4' })).toBeVisible();
-  await weapons.getByRole('button', { name: 'Roll Item 1 DAMAGE' }).click();
-  await weapons.getByRole('button', { name: 'EQUIP AND ROLL' }).click();
+  await expect(weapons.getByRole('note', { name: 'Item 1 GRADE: HEAVY' })).toBeVisible();
+  await equipAndAct(mine, 'A stick');
+  await mine.getByRole('button', { name: 'Roll A stick DAMAGE' }).click();
   const tray = mine.getByText('DICE_TRAY.EXE', { exact: true });
   await expect(tray).toBeVisible({ timeout: 15_000 });
   await mine.getByTitle('TOGGLE_HISTORY').click();
   await expect(mine.getByTestId('dice-history').locator('> div').filter({ hasText: 'rolled A stick DAMAGE 1d4' }).last()).toBeVisible({ timeout: 15_000 });
   await mine.keyboard.press('Escape');
   await expect(tray).toBeHidden();
+  await sheetTab(mine, 'GEAR');
 
   // A line named like the Pistol: its values faint, until RANGE is typed over.
   await add.getByRole('button', { name: 'Add a Weapon by hand' }).click();

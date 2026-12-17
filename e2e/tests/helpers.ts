@@ -73,6 +73,12 @@ export const approvedPlayer = async (request: APIRequestContext, token: string, 
 export const sheetTab = (page: Page, tab: 'STATS' | 'CHARACTER' | 'ACTIONS' | 'GEAR' | 'NOTES') =>
   page.getByRole('button', { name: tab, exact: true }).click();
 
+/** EQUIP a thing on GEAR, then ACTIONS, where its HIT, DAMAGE, FIRE and USE are (2026-12-17). */
+export const equipAndAct = async (page: Page, name: string) => {
+  await page.getByRole('button', { name: `EQUIP ${name}`, exact: true }).click();
+  await sheetTab(page, 'ACTIONS');
+};
+
 /** The dashboard's GAME tab, open at TTRPG_SYSTEM. */
 export const openGameSystem = async (page: Page) => {
   await page.getByRole('button', { name: 'GAME', exact: true }).click();

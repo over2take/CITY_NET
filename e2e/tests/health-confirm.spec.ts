@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab } from './helpers';
+import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, equipAndAct } from './helpers';
 
 // APPLY DAMAGE CONFIRM at the table (8b6b1, 8b6b2; approved mockup docs/mockups/waiting-hits.html). A player hits an NPC that
 // RESISTS FIRE with MELEE and a d20 (AC 0, a HIT), then rolls a Flame Tongue's "4 SLASHING + 6 FIRE DMG": the log says WAITING
@@ -21,7 +21,7 @@ const openToken = async (page: Page, name: string) => {
 };
 const window = (page: Page, name: string) => page.locator('.win95-window').filter({ hasText: `ID.EXE · ${name}` });
 
-/** MELEE on its window and a d20 (a HIT on AC 0), then the Flame Tongue's DAMAGE from GEAR. */
+/** MELEE on its window and a d20 (a HIT on AC 0), then the Flame Tongue's DAMAGE from ACTIONS. */
 const hitWithFlameTongue = async (page: Page, name: string) => {
   await openToken(page, name);
   await page.getByRole('button', { name: /MELEE/ }).first().click();
@@ -38,7 +38,7 @@ const hitWithFlameTongue = async (page: Page, name: string) => {
   await window(page, name).locator('.win95-close-btn', { hasText: '×' }).first().click();
   await page.getByRole('button', { name: 'DICE_ROLLER', exact: true }).click();
   await expect(d20).toBeHidden();
-  await page.getByRole('region', { name: 'WEAPONS gear' }).getByRole('button', { name: 'Roll Item 1 DAMAGE' }).click();
+  await page.getByRole('button', { name: 'Roll Flame Tongue DAMAGE' }).click();
   await expect(tray).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press('Escape');
   await expect(tray).toBeHidden();
@@ -82,8 +82,7 @@ test('APPLY DAMAGE CONFIRM: the hit waits on the NPC\'s HEALTH, the player told 
   await weapons.getByLabel('Item 1 name', { exact: true }).fill('Flame Tongue');
   await expect.poll(async () => JSON.parse(String((await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data.inventory ?? '[]'))[0]?.name, { timeout: 15_000 }).toBe('Flame Tongue');
   await weapons.getByRole('button', { name: 'DONE', exact: true }).click();
-  // In hand, so each hit rolls without being asked to EQUIP it.
-  await weapons.getByLabel('Item 1 carried').selectOption('readied');
+  await equipAndAct(mine, 'Flame Tongue');
 
   // The hit: kept, nothing taken.
   await hitWithFlameTongue(mine, ghoul);

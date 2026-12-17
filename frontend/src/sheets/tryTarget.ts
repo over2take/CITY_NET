@@ -24,7 +24,7 @@ export type AttackStage = 'aim' | 'hit';
 /** What the panel says while it waits. */
 export const ATTACK_WORDS: Record<AttackStage, string> = {
   aim: 'ROLL THE ATTACK: THE SHEET\'S NEXT ROLL',
-  hit: 'HIT: ROLL ITS DAMAGE FROM THE GEAR',
+  hit: 'HIT: ROLL ITS DAMAGE FROM ACTIONS',
 };
 
 const whole = (b: TriedTier['hp']): number => {
