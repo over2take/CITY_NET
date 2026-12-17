@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { isMainAdmin } = require('../middleware/auth');
 const bank = require('../bank/accounts');
+const viewSettings = require('../viewSettings');
 const bankCurrencies = require('../bank/currencies');
 const moneyRules = require('../bank/moneyRules');
 const { cryptoRng } = require('../utils/random');
@@ -366,6 +367,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       });
     });
 
+    /** The map's SIDEWALKS and SIGNAGE as the GM left them, to this one signing in: it used to see them only if they changed while it was here. */
+    const tellViewSettings = () => viewSettings.read(db, (settings) => socket.emit('viewSettingsUpdated', settings));
+
     // An edit request sent while the player's connection was down arrives as they reconnect, before this says who they are: it waits here.
     let askedEarly = null;
     /** Ask to edit a building, as whoever this connection is signed in as, never a name in the message. One each: the last asked for. */
@@ -387,6 +391,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         socket.join('spectators');
         console.log(`Spectator connected: ${socket.id}`);
         if (directorState) socket.emit('directorUpdate', directorState);
+        tellViewSettings();
         // Send the current roster directly — spectators join silently (no
         // broadcastActiveUsers), but player rhombuses only render for owners
         // present in the active users list.
@@ -442,6 +447,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       userSockets.set(socket.id, info);
       // Until now anything asked of this socket as a person was dropped: this says ask again.
       socket.emit('identified');
+      tellViewSettings();
       broadcastActiveUsers();
       if (askedEarly) { askToEdit(askedEarly); askedEarly = null; } else if (editRequests.size) tellEditRequests();
 
@@ -627,11 +633,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     });
 
     socket.on('updateViewSettings', (data) => {
-      if (!isAdminSocket(socket)) return;
-      const renderSignage = !!data.renderSignage;
-      const signageDensity = Math.min(5, Math.max(0.5, Number(data.signageDensity) || 1));
-      const renderSidewalks = !!data.renderSidewalks;
-      io.emit('viewSettingsUpdated', { renderSignage, signageDensity, renderSidewalks });
+      if (!isAdminSocket(socket) || !data) return;
+      io.emit('viewSettingsUpdated', viewSettings.save(db, data));
     });
 
     socket.on('requestEditing', askToEdit);

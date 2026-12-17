@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **SIDEWALKS and SIGNAGE hold for everyone, whenever they sign in.** They were only told to whoever was online as the GM changed them, so a player signing in later saw the signs the GM had turned off, and a reload put both back on. The server now keeps them, with SIGN_DENSITY, and tells everyone at sign-in, players and broadcasts alike, after a restart too.
 - **A player's request to edit a building no longer gets lost.** It was passed to the GM once and not kept, so a GM who was away, reloading or reconnecting just then never had it, and a GM with the dashboard open on another tab saw no sign of it. The request now waits until it is approved or denied, also when the player's connection dropped as they asked: the dashboard opens on PLAYERS with one waiting, and from any other tab PLAYERS flashes with how many. A request can no longer be sent in another player's name.
 - **Deleting a music folder takes its tracks too.** Deleting a folder in RADIO_LIBRARY.EXE removed the folder but left its tracks (and any folders inside it) in the library, unseen, pointing at files already deleted. Everything under it now goes with it.
 - **RADIO_LIBRARY.EXE says why an upload didn't go in.** A track that was too big or of the wrong kind simply never appeared. The window now says the server's reason ("over the 25.0MB limit", "is .txt, which is not supported"), and the same for a new folder or a delete that failed.
@@ -870,6 +871,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **SIGNAGE is off until a GM turns it on.** It used to start on. A GM who likes the signs ticks SIGNAGE on the dashboard's CITY tab once, and it stays on.
 - **The builder's tour and HELP know Phase 8.** The first-time tour now stops at DAMAGE TYPES and RULE LIBRARY, and its TRY IT step says what TRY IT does now. HELP's page topics say what Phase 8 added (a condition's number and EACH TURN, resistances, what a hit does, STABILIZE and STABLE MEANS, improvements, SOLD AT and your own shops, TRY IT playing the sheet), and a new topic, A HIT, START TO FINISH, follows an attack from the map to the target's HP and the DYING box.
 - **TRY IT's sheet has more room.** The page grows wider on a wide screen, so the GEAR tab fits more in a row, and the dice tray sits centered under the sheet.
 - **TRY IT tries resistances.** THE GM'S HAND gives the TRY IT character a resistance, immunity or vulnerability by hand, and HEALTH's DAMAGE takes a damage type: the hit is worked out through every resistance the character has (its features and items, conditions on it, and those given by hand) as the table works one out, the line saying what met it ("RESISTS FIRE: 6 → 3 · TAKES 3 OF 6"). HEAL, TEMP and MAX are the sheet's own strip's now.

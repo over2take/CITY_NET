@@ -239,6 +239,19 @@ describe('AdminPanel list view road tools', () => {
 
 const makePendingRequest = () => ({ userId: 'user-99', userName: 'GHOST', locationId: 42, locationName: '' });
 
+describe('AdminPanel SIDEWALKS and SIGNAGE', () => {
+  it('with nothing said yet: sidewalks on, signs off and no density; as the server says after', () => {
+    const { rerender } = render(<AdminPanel {...baseProps()} view="list" />);
+    expect(screen.getByRole('checkbox', { name: 'SIDEWALKS' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'SIGNAGE' })).not.toBeChecked();
+    expect(screen.queryByText(/^SIGN_DENSITY/)).toBeNull();
+    rerender(<AdminPanel {...baseProps()} view="list" renderSidewalks={false} renderSignage signageDensity={2} />);
+    expect(screen.getByRole('checkbox', { name: 'SIDEWALKS' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'SIGNAGE' })).toBeChecked();
+    expect(screen.getByText('SIGN_DENSITY: 2.0')).toBeInTheDocument();
+  });
+});
+
 describe('AdminPanel pending requests', () => {
   it('shows APPROVE and DENY for pending requests on players tab', async () => {
     const props = baseProps();

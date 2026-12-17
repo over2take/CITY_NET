@@ -968,7 +968,7 @@ function CityAdminPanel({
               SIDEWALKS
             </label>
             <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.7rem'}}>
-              <input type="checkbox" checked={renderSignage ?? true} onChange={e => setRenderSignage(e.target.checked)} />
+              <input type="checkbox" checked={renderSignage ?? false} onChange={e => setRenderSignage(e.target.checked)} />
               SIGNAGE
             </label>
           </div>

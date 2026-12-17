@@ -466,7 +466,7 @@ function App() {
   const [drawingRoadWidth, setDrawingRoadWidth] = useState(2.4);
   const [roadLayerMode, setRoadLayerMode] = useState<'road' | 'overpass'>('road');
   const [renderSidewalks, setRenderSidewalks] = useState(true);
-  const [renderSignage, setRenderSignage] = useState(true);
+  const [renderSignage, setRenderSignage] = useState(false); // the server says, at every sign-in
   const [signageDensity, setSignageDensity] = useState(1);
   // Map export: drops is_hidden structures for the duration of a capture.
   const [exportSuppressHidden, setExportSuppressHidden] = useState(false);
