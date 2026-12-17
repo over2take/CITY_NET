@@ -260,6 +260,37 @@ describe('SPELLS', () => {
     expect(within(screen.getByTestId('action-line-0')).queryByText('MATERIALS')).toBeNull();
   });
 
+  it('its ✎ opens its card; changed, it is UNIQUE and cast at its own LEVEL; none to read only or a given NPC', async () => {
+    const onCast = cast();
+    const calls = open({ onCast }, CASTER, SPELLS);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Fan' }));
+    fireEvent.change(screen.getByLabelText('Item 1 LEVEL'), { target: { value: '2' } });
+    expect(JSON.parse(calls.onFieldChange.mock.calls.at(-1)![1] as string)[0]).toMatchObject({ name: 'Fan', values: { level: 2 } });
+    const fan = within(screen.getByTestId('action-line-0'));
+    expect(fan.getByText('2ND')).toBeTruthy();
+    expect(fan.getByRole('note', { name: 'Fan is unique' }).title).toContain("LEVEL 2, the item's: 1");
+    await userEvent.click(fan.getByRole('button', { name: 'DONE' }));
+    expect(screen.queryByLabelText('Item 1 LEVEL')).toBeNull();
+    // Only a 2nd-level slot pays now.
+    await userEvent.click(screen.getByRole('button', { name: 'CAST Fan' }));
+    const pay = within(screen.getByRole('group', { name: 'Pay for Fan' }));
+    expect(pay.queryByRole('button', { name: /1ST/ })).toBeNull();
+    expect(pay.getByRole('button', { name: 'SLOTS · 2ND (1 LEFT)' })).toBeTruthy();
+    cleanup();
+    for (const viewer of [{ readOnly: true }, { readOnly: true, useOnly: true }]) {
+      open({ onCast: cast(), ...viewer }, CASTER, SPELLS);
+      expect(screen.queryByRole('button', { name: /^Edit / })).toBeNull();
+      cleanup();
+    }
+    open({ onCast: cast(), playersChangeGear: false }, CASTER, SPELLS);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Fan' }));
+    expect((screen.getByLabelText('Item 1 LEVEL') as HTMLInputElement).readOnly).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove item 1' }));
+    // Ray takes its place, its card not opened for it.
+    expect(within(screen.getByTestId('action-line-0')).getByText('Ray')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: /columns$/ })).toBeNull();
+  });
+
   it('what it does: two lines, a click for the rest, and back', async () => {
     open({ onCast: cast() }, CASTER, SPELLS);
     const words = screen.getByRole('button', { name: 'What Ray does' });

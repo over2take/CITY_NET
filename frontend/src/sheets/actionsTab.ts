@@ -16,7 +16,7 @@ import type { FeatureShown, Worked } from './choicesShown';
 import type { InventoryItem } from './inventory';
 import type { ItemsShown, ItemShown, ItemWorked } from './gearItems';
 import type { SheetField, SheetTemplate } from './types';
-import { gearTables, isHitColumn, isSaveColumn, shownCells, countOf, rollsFrom, type Cell, type ColumnShown, type TableRow, type TypeShown } from './gearTypes';
+import { gearTables, heldItem, isHitColumn, isSaveColumn, shownCells, countOf, rollsFrom, type Cell, type ColumnShown, type TableRow, type TypeShown } from './gearTypes';
 import { spellOfItem } from './casting';
 
 /** What using something takes of a turn, as the server says it: a kind's id, and how many of it. */
@@ -105,8 +105,10 @@ export const actionSpells = (shown: ItemsShown | null | undefined, lines: Invent
       if (row.line.carry === 'stash') continue;
       const state = stateOf(row.index);
       if (state && !state.ready && !state.attuned) { waiting += 1; continue; }
-      const item = state ? row.columns.item : undefined;
-      const level = row.line.values?.level ?? row.columns.item?.values?.level;
+      // As this character has it: a LEVEL or COST made their own is what it is cast at (2026-12-17).
+      const held = heldItem(row.columns);
+      const item = state ? held : undefined;
+      const level = held?.values?.level ?? row.line.values?.level;
       const cells = shownCells(row.columns).filter((c) => c.column.id !== 'level' && !keeping(c.column) && !(c.column.id === 'cost' && c.value === 0));
       const hit = cells.find((c) => isHitColumn(c.column)), save = cells.find((c) => isSaveColumn(c.column));
       const rolls = cells.filter((c) => c !== hit && (rollsFrom(c.column.kind) || c.column.kind === 'count'));

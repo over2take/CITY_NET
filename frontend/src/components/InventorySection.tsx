@@ -9,7 +9,7 @@ import { equippedLine, itemLines, itemsWorkedOn, gearRow, slotCounters, installC
 import type { ChoicesAction } from '../sheets/choicesShown';
 import { GearItemLine, GearSlots } from './GearItemLine';
 import { GearTypeTables } from './GearTypeTables';
-import { typesOf, type GearCount } from '../sheets/gearTypes';
+import { heldItem, lineColumns, typesOf, type GearCount } from '../sheets/gearTypes';
 import { poolsWorkedOn, poolLines, waysToPay, castThenRoll, spendThenHeal, type CastAction, type CastAnswer } from '../sheets/casting';
 import { materialsOfLine, castUseBox } from '../sheets/materials';
 import { CastingBand } from './CastingBand';
@@ -113,7 +113,7 @@ export function InventorySection({ section, data, readOnly, useOnly = false, onF
   // The casting pools (9d3c): the band over the gear, and what pays for a spell's CAST.
   const pools = poolsWorkedOn(data as Record<string, unknown>);
   // SPELLBOOK.EXE (9d3d): every spell in the book, opened from SPELLBOOK ▸ and drawn outside the sheet.
-  const { book, toggle: toggleBook, view: bookView } = useSpellbook({ shown: itemsShown, items, worked, gm, readOnly: still || !onItem, onItem, pools: pools.length, name: data.name });
+  const { book, toggle: toggleBook, view: bookView } = useSpellbook({ shown: itemsShown, items, worked, gm, readOnly: still || !onItem, onItem, edit: readOnly ? undefined : { write: (next) => onFieldChange(INVENTORY_FIELD, writeInventory(next)), columnsLocked, onReadDice: onReadGearDice }, pools: pools.length, name: data.name });
   // A spell line neither prepared nor always ready: left to the book on GEAR (2026-12-09, the approved 3A).
   const inBook = (i: number) => { const w = lineItems.has(i) ? worked.items.find((x) => x.id === lineItems.get(i)!.id) : undefined; return !!w?.spell && !w.ready && !w.attuned; };
   /** Whether a line is an item installed (7e4c): kept as it is, named and in place, until REMOVE. */
@@ -135,7 +135,9 @@ export function InventorySection({ section, data, readOnly, useOnly = false, onF
   /** Under a line that is a system's item: its WEAR and ATTUNE (7e3b), a spell's CAST. */
   const underLine = (i: number) => {
     if (!lineItems.has(i)) return null;
-    const it = lineItems.get(i)!;
+    // A spell as this character has it: its LEVEL and COST may be their own (2026-12-17).
+    const columns = lineColumns(itemsShown, items[i]);
+    const it = (columns && heldItem(columns)) ?? lineItems.get(i)!;
     const row = gearRow(it, worked, itemsShown?.slots ?? [], { gm, readOnly: still || !onItem || (useOnly && !!itemsShown?.installs?.some((s) => s.id === it.needs)), installs: itemsShown?.installs ?? [] });
     const cast = onCast && !still ? castThenRoll(onCast, onGearRoll, itemsShown, items[i], i) : undefined;
     return (

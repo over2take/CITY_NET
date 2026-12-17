@@ -34,7 +34,7 @@ const worked = (used = 1) => ({ items: ITEMS, slots: [{ id: 'prepared', count: 2
 describe('the book', () => {
   it('only the spells the server lists, by level then as the gear has them; each with its words and its line\'s buttons', () => {
     const book = bookOf(SHOWN, LINES, worked());
-    expect(book.map((s) => [s.item.id, s.index, s.level])).toEqual([['spark', 2, 0], ['bolt', 3, 1], ['hex', 4, 1], ['ward', 1, 2]]);
+    expect(book.map((s) => [s.item?.id, s.index, s.level])).toEqual([['spark', 2, 0], ['bolt', 3, 1], ['hex', 4, 1], ['ward', 1, 2]]);
     expect(book[0].words).toBe('A crackle of light. · DAMAGE 1d10 FIRE');
     expect(book[1].words).toBe('RANGE 120 ft · DAMAGE 3d4 + 3');
     expect(book[3].words).toBe('');
@@ -43,15 +43,28 @@ describe('the book', () => {
     expect(book[0].row.tag).toBe('CANTRIP · ALWAYS READY');
   });
 
-  it('a stashed spell, one not saved yet, or no items: not in it', () => {
-    expect(bookOf(SHOWN, LINES, { items: ITEMS.filter((i) => i.id !== 'hex'), slots: [] }).map((s) => s.item.id)).not.toContain('hex');
+  it('every other line of a type of spells too (2026-12-17), with nothing to prepare: not saved yet, stashed, written by hand, a second copy', () => {
+    const more = [...LINES, { ...line('Glass Ward', 'spells'), carry: 'stash' as const }, { ...line('My Own', 'spells'), values: { level: 3 } }, { ...line('', 'spells') }, { ...line('Hex', 'spells'), values: { level: 2 } }];
+    const book = bookOf(SHOWN, more, { items: ITEMS.filter((i) => i.id !== 'bolt'), slots: [] });
+    expect(book.filter((s) => [3, 5, 6, 7, 8].includes(s.index)).map((s) => [s.index, s.name, s.level, s.row.tag, s.row.buttons.length]))
+      .toEqual([[3, 'Arc Bolt', 1, null, 0], [7, 'UNNAMED', 1, 'WRITTEN BY HAND', 0], [5, 'Glass Ward', 2, 'STASHED', 0], [8, 'Hex', 2, 'ANOTHER COPY', 0], [6, 'My Own', 3, 'WRITTEN BY HAND', 0]]);
     expect(bookOf(undefined, LINES, worked())).toEqual([]);
   });
 
+  it('one changed from its item: at its own LEVEL, UNIQUE with what it was and who changed it, found by the word', () => {
+    const mine = LINES.map((l) => (l.name === 'Hex' ? { ...l, values: { level: 3 }, changed: { level: { by: 'kes', at: '2026-12-17T10:00:00Z' } } } : l));
+    const book = bookOf(SHOWN, mine, worked());
+    const hex = book.find((s) => s.item?.id === 'hex')!;
+    expect([hex.level, hex.item!.values!.level, hex.unique]).toEqual([3, 3, "Unique: changed from its item\nLEVEL 3, the item's: 1 · changed by kes, 2026-12-17"]);
+    expect(book.filter((s) => s.unique)).toHaveLength(1);
+    expect(bookFound(book, 'unique').map((s) => s.name)).toEqual(['Hex']);
+    expect(bookFolders(book).map((f) => f.label)).toEqual(['CANTRIPS', '1ST', '2ND', '3RD']);
+  });
+
   it('full: a player\'s PREPARE held, the GM\'s ANYWAY; read-only, nothing to press', () => {
-    expect(bookOf(SHOWN, LINES, worked(2)).find((s) => s.item.id === 'ward')!.row.buttons[0].action).toBeNull();
-    expect(bookOf(SHOWN, LINES, worked(2), { gm: true }).find((s) => s.item.id === 'ward')!.row.buttons[0].label).toBe('PREPARE ANYWAY');
-    expect(bookOf(SHOWN, LINES, worked(), { readOnly: true }).find((s) => s.item.id === 'ward')!.row.buttons[0].action).toBeNull();
+    expect(bookOf(SHOWN, LINES, worked(2)).find((s) => s.item?.id === 'ward')!.row.buttons[0].action).toBeNull();
+    expect(bookOf(SHOWN, LINES, worked(2), { gm: true }).find((s) => s.item?.id === 'ward')!.row.buttons[0].label).toBe('PREPARE ANYWAY');
+    expect(bookOf(SHOWN, LINES, worked(), { readOnly: true }).find((s) => s.item?.id === 'ward')!.row.buttons[0].action).toBeNull();
   });
 });
 
@@ -63,9 +76,9 @@ describe('its folders and FIND', () => {
   });
 
   it('every word somewhere in a name, the words or the level; nothing typed, nothing', () => {
-    expect(bookFound(book, 'fire').map((s) => s.item.id)).toEqual(['spark']);
-    expect(bookFound(book, '1st').map((s) => s.item.id)).toEqual(['bolt', 'hex']);
-    expect(bookFound(book, 'ARC 120').map((s) => s.item.id)).toEqual(['bolt']);
+    expect(bookFound(book, 'fire').map((s) => s.item?.id)).toEqual(['spark']);
+    expect(bookFound(book, '1st').map((s) => s.item?.id)).toEqual(['bolt', 'hex']);
+    expect(bookFound(book, 'ARC 120').map((s) => s.item?.id)).toEqual(['bolt']);
     expect(bookFound(book, 'arc fire')).toEqual([]);
     expect(bookFound(book, '   ')).toEqual([]);
   });
@@ -94,9 +107,9 @@ describe('a spell\'s details in the book (9d6c1)', () => {
     const shown = { ...SHOWN, list: SHOWN.list.map((i) => (i.id === 'bolt' ? { ...i, values: { ...i.values, higher: '1d4 + 1', concentration: true } } : i)),
       types: [{ ...SHOWN.types![0], columns: [...SHOWN.types![0].columns, { id: 'higher', label: 'AT HIGHER LEVELS', kind: 'per_level' }, { id: 'concentration', label: 'CONCENTRATION', kind: 'mark' }] }, SHOWN.types![1]] } as unknown as ItemsShown;
     const book = bookOf(shown, LINES, worked());
-    const bolt = book.find((s) => s.item.id === 'bolt')!;
+    const bolt = book.find((s) => s.item?.id === 'bolt')!;
     expect(bolt.marks).toEqual(['CONCENTRATION']);
     expect(bolt.words).toBe('RANGE 120 ft · DAMAGE 3d4 + 3 · AT HIGHER LEVELS +1d4 + 1 PER LEVEL');
-    expect(book.find((s) => s.item.id === 'hex')!.marks).toEqual([]);
+    expect(book.find((s) => s.item?.id === 'hex')!.marks).toEqual([]);
   });
 });

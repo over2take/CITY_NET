@@ -223,6 +223,13 @@ describe('a spell\'s details on GEAR (9d6c1; approved mockup spell-details)', ()
     expect(lines.getByRole('note', { name: 'Item 2 AT HIGHER LEVELS: +1d6 PER LEVEL' })).toBeTruthy();
   });
 
+  it('one given a LEVEL of its own is paid for at it (2026-12-17)', () => {
+    const data = { inventory: JSON.stringify([line('Spark'), { ...line('Arc Bolt'), values: { level: 4 } }]), _worked: WORKED };
+    render(<InventorySection section={SECTION} data={data as never} onFieldChange={() => {}} itemsShown={MARKED} onItem={vi.fn()} onCast={vi.fn()} onChoices={vi.fn()} rests={[{ id: 'long', name: 'Long rest' }]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'CAST Arc Bolt' }));
+    expect(screen.getByText(/CAST ARC BOLT \(4TH\) · PAY WITH/)).toBeTruthy();
+  });
+
   it('in the STASH, a line of words, not a table: the tag still beside its name', () => {
     const data = { inventory: JSON.stringify([line('Spark'), { ...line('Arc Bolt'), carry: 'stash' }]), _worked: WORKED };
     render(<InventorySection section={SECTION} data={data as never} onFieldChange={() => {}} itemsShown={MARKED} onItem={vi.fn()} rests={[{ id: 'long', name: 'Long rest' }]} />);

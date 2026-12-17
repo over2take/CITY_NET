@@ -156,6 +156,55 @@ describe('paid in points', () => {
   });
 });
 
+describe('a spell the character made UNIQUE is cast as theirs (2026-12-17)', () => {
+  const { itemAction, itemsShown, heldItem } = require_('../systemBuilder/items');
+  const own = (name, values, more = {}) => ({ ...line(name), type: 'spells', values, ...more });
+  const having = (...lines) => ({ ...WREN, inventory: JSON.stringify(lines) });
+  const missile = ARCANE.items.list.find((i) => i.id === 'magic_missile');
+
+  it('its own LEVEL and COST are what is paid; the original changing changes neither', () => {
+    const data = having(own('Magic Missile', { level: 2, cost: 4 }));
+    const later = structuredClone(ARCANE);
+    Object.assign(later.items.list.find((i) => i.id === 'magic_missile').values, { level: 1, cost: 1 });
+    for (const game of [ARCANE, later]) {
+      expect(castAction(game, data, { item: 'magic_missile', feature: 'spellcasting', level: 1 }).error).toBe('A 2nd-level spell takes a slot of 2nd level or higher');
+      expect(castAction(game, data, { item: 'magic_missile', feature: 'spellcasting', level: 2 })).toMatchObject({ ok: true, above: 0, words: 'SPELL SLOTS at 2nd level' });
+      expect(castAction(game, data, { item: 'magic_missile', feature: 'mana' }).words).toBe('4 MANA');
+    }
+    // One of the two changed: the other still the item's.
+    expect(cast({ item: 'magic_missile', feature: 'mana' }, having(own('Magic Missile', { level: 2 }))).words).toBe('2 MANA');
+  });
+
+  it('made a cantrip, always ready and free; made too high, marked so and only the GM prepares it', () => {
+    const free = { ...having(own('Magic Missile', { level: 0 })), [WORN_KEY]: {} };
+    expect(cast({ item: 'magic_missile' }, free).words).toBe('a cantrip, nothing spent');
+    expect(itemsShown(ARCANE, free).items).toEqual([expect.objectContaining({ id: 'magic_missile', ready: true, needs: 'carried', working: true })]);
+    const high = { ...having(own('Magic Missile', { level: 5, cost: 9 })), [WORN_KEY]: {} };
+    const pools = [{ feature: 'spellcasting', shape: 'level', levels: [{ level: 2, max: 1, spent: 0 }] }, { feature: 'mana', shape: 'points', max: 5, spent: 0 }];
+    expect(itemsShown(ARCANE, high, () => null, pools).items[0].high).toBe(true);
+    expect(itemAction(ARCANE, high, { kind: 'attune', item: 'magic_missile' }, { pools, readValue: () => 5 }).error).toBe('Magic Missile is a level 5 spell: no slot that high yet. Ask your GM');
+    expect(itemAction(ARCANE, { ...having(line('Magic Missile')), [WORN_KEY]: {} }, { kind: 'attune', item: 'magic_missile' }, { pools, readValue: () => 5 }).ok).toBe(true);
+  });
+
+  it('the slots it takes follow it: one made a cantrip frees its own', () => {
+    const used = (data) => itemsShown(ARCANE, data).slots[0].used;
+    expect([used(having(line('Magic Missile'), line('Shield'))), used(having(own('Magic Missile', { level: 0 }), line('Shield')))]).toEqual([2, 1]);
+  });
+
+  it('the carried line of its name, a value that fits, on a line of its own type; else the spell as the game has it', () => {
+    const held = (...lines) => heldItem(ARCANE, having(...lines), missile).values;
+    expect(held(own('Magic Missile', { level: 3 }, { carry: 'stash' }), own(' magic missile ', { level: 2 }))).toMatchObject({ level: 2, cost: 2, classes: ['wizard'] });
+    expect(held(own('Magic Missile', { level: 3 }, { carry: 'stash' }))).toMatchObject({ level: 3 });
+    for (const lines of [[], [line('Shield')], [own('Magic Missile', { level: 'x', cost: '  ', gone: 1 })], [own('Magic Missile', { level: 4 }, { type: 'gear' })], [own('Magic Missile', 'x')]]) {
+      expect(heldItem(ARCANE, having(...lines), missile), JSON.stringify(lines)).toBe(missile);
+    }
+    // A TEXT cleared to spaces is nothing of its own, as on the sheet.
+    const texts = { ...ARCANE, items: { ...ARCANE.items, types: [{ ...SPELLS, columns: [...SPELLS.columns, { id: 'range', label: 'RANGE', kind: 'text' }] }] } };
+    const ranged = { ...missile, values: { ...missile.values, range: 'far' } };
+    expect(['  ', 'near'].map((range) => heldItem(texts, having(own('Magic Missile', { range })), ranged).values.range)).toEqual(['far', 'near']);
+  });
+});
+
 describe('its SAVE said alone, for the sheet\'s DC button (2026-12-17)', () => {
   const { castLine, castLineGm } = createRequire(import.meta.url)('../systemBuilder/casting');
   const GAME = {

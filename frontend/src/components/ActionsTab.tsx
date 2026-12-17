@@ -17,6 +17,7 @@ import { useElementWidth } from '../hooks/useElementWidth';
 import { useSpellbook } from '../hooks/useSpellbook';
 import { CastingBand } from './CastingBand';
 import { ActionSpellLine } from './ActionSpellLine';
+import { GearCard } from './GearCard';
 import { GearCell, GearCountSays } from './GearCell';
 import { GearStepper } from './GearStepper';
 import { UseBoxes } from './UseBoxes';
@@ -58,6 +59,10 @@ interface Props {
   onRoll?: (fieldId: string) => void;
   /** The viewer is the GM, for SPELLBOOK.EXE's PREPARE ANYWAY. */
   gm?: boolean;
+  /** PLAYERS CHANGE GEAR off at this table, for a player: a spell's card shows its columns, not to change. */
+  columnsLocked?: boolean;
+  /** A spell's dice as typed in its card, read as a roll would (8a3c2). */
+  onReadGearDice?: (text: string) => Promise<GearDiceRead | null>;
   /** PREPARE in the book, and USE beside CAST. */
   onItem?: (action: ItemAction) => void;
   /** CAST, and a spell's DC said in the log. */
@@ -71,7 +76,7 @@ interface Props {
   toggle: (id: string) => void;
 }
 
-export function ActionsTab({ template, data, readOnly, useOnly, effects, onFieldChange, onChoices, onGearRoll, onReadGearLines, onGearCount, onRoll, gm = false, onItem, onCast, rests, refused, shut, toggle }: Props) {
+export function ActionsTab({ template, data, readOnly, useOnly, effects, onFieldChange, onChoices, onGearRoll, onReadGearLines, onGearCount, onRoll, gm = false, columnsLocked = false, onReadGearDice, onItem, onCast, rests, refused, shut, toggle }: Props) {
   const kinds = template.actions?.kinds ?? [];
   const moves = template.actions?.moves ?? [];
   const lines = readInventory(data);
@@ -91,7 +96,10 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
   const canUse = !!onChoices && played;
   const pools = poolsWorkedOn(data as Record<string, unknown>);
   const { spells, waiting } = actionSpells(shown, lines, stateOf);
-  const { book, toggle: toggleBook, view: bookView } = useSpellbook({ shown, items: lines, worked: onSheet, gm, readOnly: !played || !onItem, onItem, pools: pools.length, name: data.name });
+  const { book, toggle: toggleBook, view: bookView } = useSpellbook({ shown, items: lines, worked: onSheet, gm, readOnly: !played || !onItem, onItem,
+    edit: readOnly ? undefined : { write: (next) => onFieldChange(INVENTORY_FIELD, writeInventory(next)), columnsLocked, onReadDice: onReadGearDice }, pools: pools.length, name: data.name });
+  // The one spell open under its ✎.
+  const [card, setCard] = useState<number | null>(null);
 
   const [measure, width] = useElementWidth();
   const counts = useGearCounts(spendThenHeal(onGearCount, onGearRoll, shown, lines));
@@ -187,7 +195,15 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
                   pay={s.item && played ? waysToPay(s.item, pools) : null} onCast={onCast && castThenRoll(onCast, onGearRoll, shown, line, i)}
                   onSave={onCast && played && s.item ? () => { void onCast({ item: s.item!.id, say: 'save' }); } : undefined}
                   materials={materialsOfLine(shown, lines, line)} use={s.item ? castUseBox(materialsOfLine(shown, lines, line), data, s.item.id) : null} onItem={played ? onItem : undefined}
-                  says={<GearCountSays index={i} label={name} counts={counts} style={{ gridColumn: '1 / -1' }} />} />
+                  says={<GearCountSays index={i} label={name} counts={counts} style={{ gridColumn: '1 / -1' }} />}
+                  pencil={!readOnly && (
+                    <button type="button" aria-label={`Edit ${name}`} aria-expanded={card === i} title={card === i ? 'Close its card' : 'Every column, to change'} onClick={() => setCard(card === i ? null : i)}
+                      style={{ background: card === i ? 'var(--green)' : 'none', color: card === i ? 'var(--black)' : 'var(--green)', border: '1px solid var(--green)', cursor: 'pointer', padding: '0 4px', fontSize: '0.7rem', lineHeight: 1.2, fontFamily: 'inherit' }}>✎</button>
+                  )}
+                  card={!readOnly && card === i && (
+                    <GearCard line={line} index={i} columns={columns} itemsShown={shown!} columnsLocked={columnsLocked} where style={{ gridColumn: '1 / -1' }}
+                      onLine={(next) => write(lines.map((l, n) => (n === i ? next : l)))} onRemove={() => { setCard(null); remove(i); }} onClose={() => setCard(null)} onReadDice={onReadGearDice} />
+                  )} />
               );
             })}
           </div>

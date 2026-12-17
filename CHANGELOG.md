@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A spell changed by hand is cast as changed.** Its own LEVEL, COST and materials are what CAST and PREPARE go by; they used the original's, so a spell made 2nd level was still paid for as 1st.
 - **ID.EXE and SITE.EXE open clear of the dashboard and the dice.** On a narrower screen they opened over the dashboard, hiding its EDIT. Until you move one, it opens between the sidebar and the dashboard, or low on the screen where there is too little room for that.
 - **TRY IT's sheet no longer stays on LOADING on a slow connection.** It was thrown away and asked for again each time the character's numbers came in; it is now kept once it arrives.
 - **NEW CHARACTER ticks a step only once you have done it.** A step that can be left empty (an optional Feat, fixed starting money, points to buy stats with) showed its ✓ before you had reached it. It is now ticked once you have gone past it or put something in it, and can still be skipped.
@@ -163,6 +164,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Change a spell in the book.** Every spell in SPELLBOOK.EXE has a ✎, and so has each on ACTIONS, opening the card the rest of the gear has; + SPELL in the book writes in one of your own, and a spell put away in the STASH is still listed there. A spell you change is marked UNIQUE, with what it was and who changed it: the original changing never changes what you made your own, and THE ITEM'S puts it back.
 - **ACTIONS, a new tab on the sheet:** everything a character can act with in one place, in games made in the builder. ATTACKS and ITEMS are the gear they have equipped (READIED, worn, attuned or installed) that has something to press: HIT, DAMAGE, FIRE, RELOAD, a potion's HEALING; SPELLS are CASTING and every spell they can cast now, each with its HIT, DAMAGE and CAST, what it does in two lines (a click for the rest), and a SAVE button that puts its save in the log; USES are features with uses, healing or a kind of action; MOVES are the game's; CHECKS are every field with a roll. Each says what it takes of a turn, in its kind's color. It is on SHEET.EXE, the CHARACTER_SHEET tab, TRY IT and an NPC's sheet alike.
 - **Moves anyone can make.** Another card in the RULE LIBRARY, off to start: DASH, DODGE, HELP and the like, in your game's own words, each with the kind of action it takes. Start from A FANTASY GAME's seven or write your own. Every character has them to read on the ACTIONS tab.
 - **Kinds of action have a color**, picked by the GM, for their tags on a sheet and their pips in the initiative tracker.

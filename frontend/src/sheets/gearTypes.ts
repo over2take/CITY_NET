@@ -119,6 +119,13 @@ export const lineColumns = (shown: ItemsShown | null | undefined, line: Inventor
   };
 };
 
+/** An item as this line has it (2026-12-17; backend items.js heldItem, mirrored): its values with those the line made its own. */
+export const heldItem = (columns: LineColumns): ItemShown | undefined => {
+  const { item } = columns;
+  const own = columns.cells.filter((c) => c.unique);
+  return item && own.length ? { ...item, values: { ...item.values, ...Object.fromEntries(own.map((c) => [c.column.id, c.own!])) } } : item;
+};
+
 /** One line in its table: where it is in the inventory, and its columns. */
 export interface TableRow { index: number; line: InventoryItem; columns: LineColumns }
 /** The gear as a table per type, in the system's order, every type there even with no lines. Empty where it has none. */
