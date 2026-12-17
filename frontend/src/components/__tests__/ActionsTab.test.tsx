@@ -260,6 +260,34 @@ describe('SPELLS', () => {
     expect(within(screen.getByTestId('action-line-0')).queryByText('MATERIALS')).toBeNull();
   });
 
+  it('one written by hand: BY HAND, CAST as any other; not prepared, in the book with PREPARE (2026-12-17)', async () => {
+    const mine = (state: object) => ({ name: 'Wren', inventory: JSON.stringify([line('Moth', 'spells', { carry: 'stowed', values: { level: 1, damage: '1d4' } })]), _worked: worked({ items: [{ id: 'own:moth', needs: 'prepared', spell: true, ...state }] }) }) as unknown as SheetData;
+    const onCast = cast();
+    const calls = open({ onCast }, mine({ attuned: true }), SPELLS);
+    const moth = within(screen.getByTestId('action-line-0'));
+    expect(moth.getByText('BY HAND')).toBeTruthy();
+    await userEvent.click(moth.getByRole('button', { name: 'CAST Moth' }));
+    await userEvent.click(moth.getByRole('button', { name: 'SLOTS · 1ST (2 LEFT)' }));
+    expect(onCast).toHaveBeenCalledWith({ item: 'own:moth', feature: 'arcana', level: 1 });
+    await vi.waitFor(() => expect(calls.onGearRoll).toHaveBeenCalledWith(0, 'damage', 1, true));
+    cleanup();
+    const onItem = vi.fn();
+    open({ onCast, onItem }, mine({}), SPELLS);
+    expect(screen.queryByTestId('action-line-0')).toBeNull();
+    await userEvent.click(band('SPELLS').getByRole('button', { name: 'SPELLBOOK ▸' }));
+    await userEvent.click(screen.getByRole('button', { name: 'PREPARE Moth' }));
+    expect(onItem).toHaveBeenCalledWith({ kind: 'attune', item: 'own:moth' });
+  });
+
+  it('its SAVE with the DC their class gives it; with none from the server, as they typed it (2026-12-17)', () => {
+    const mine = (save: string, dc?: number) => ({ name: 'Wren', inventory: JSON.stringify([line('Moth', 'spells', { carry: 'stowed', values: { level: 0, save } })]), _worked: worked({ items: [{ id: 'own:moth', needs: 'carried', spell: true, ready: true, ...(dc ? { dc } : {}) }] }) }) as unknown as SheetData;
+    open({ onCast: cast() }, mine('GRACE · HALF', 13), SPELLS);
+    expect(screen.getByRole('button', { name: 'Say the save of Moth: SAVE GRACE · DC 13' })).toBeTruthy();
+    cleanup();
+    open({ onCast: cast() }, mine('GRACE · DC 19'), SPELLS);
+    expect(screen.getByRole('button', { name: /^Say the save of Moth/ }).textContent).toBe('SAVE GRACE · DC 19');
+  });
+
   it('its ✎ opens its card; changed, it is UNIQUE and cast at its own LEVEL; none to read only or a given NPC', async () => {
     const onCast = cast();
     const calls = open({ onCast }, CASTER, SPELLS);

@@ -14,7 +14,7 @@
 
 import type { FeatureShown, Worked } from './choicesShown';
 import type { InventoryItem } from './inventory';
-import type { ItemsShown, ItemShown, ItemWorked } from './gearItems';
+import { itemLines, type ItemsShown, type ItemShown, type ItemWorked } from './gearItems';
 import type { SheetField, SheetTemplate } from './types';
 import { gearTables, heldItem, isHitColumn, isSaveColumn, shownCells, countOf, rollsFrom, type Cell, type ColumnShown, type TableRow, type TypeShown } from './gearTypes';
 import { spellOfItem } from './casting';
@@ -90,7 +90,7 @@ export const actionGear = (shown: ItemsShown | null | undefined, lines: Inventor
 };
 
 /**
- * One spell ready to be cast: its line, its item (none for one made by hand, which no pool can pay for), its level, and its cells by
+ * One spell ready to be cast: its line, its item (none until the server has seen it, or for a second copy), its level, and its cells by
  * where they are drawn: HIT, SAVE, what else rolls, and the rest as words (RANGE, DURATION), never its LEVEL, which its tag says, nor a COST of 0.
  */
 export interface ActionSpell { row: TableRow; type: TypeShown; item?: ItemShown; level: number; high: boolean; hit?: Cell; save?: Cell; rolls: Cell[]; words: Cell[] }
@@ -98,6 +98,7 @@ export interface ActionSpell { row: TableRow; type: TypeShown; item?: ItemShown;
 /** The spells that can be cast now, by level: carried, and always ready or prepared; the rest counted, left to SPELLBOOK.EXE. */
 export const actionSpells = (shown: ItemsShown | null | undefined, lines: InventoryItem[], stateOf: (index: number) => ItemWorked | undefined): { spells: ActionSpell[]; waiting: number } => {
   const spells: ActionSpell[] = [];
+  const drawn = itemLines(shown ?? undefined, lines);
   let waiting = 0;
   for (const { type, rows } of gearTables(shown, lines)) {
     if (type.cast !== 'pools') continue;
@@ -106,7 +107,7 @@ export const actionSpells = (shown: ItemsShown | null | undefined, lines: Invent
       const state = stateOf(row.index);
       if (state && !state.ready && !state.attuned) { waiting += 1; continue; }
       // As this character has it: a LEVEL or COST made their own is what it is cast at (2026-12-17).
-      const held = heldItem(row.columns);
+      const held = heldItem(row.columns) ?? drawn.get(row.index);
       const item = state ? held : undefined;
       const level = held?.values?.level ?? row.line.values?.level;
       const cells = shownCells(row.columns).filter((c) => c.column.id !== 'level' && !keeping(c.column) && !(c.column.id === 'cost' && c.value === 0));

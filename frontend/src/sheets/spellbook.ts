@@ -3,7 +3,8 @@
 // (CANTRIPS, 1ST, 2ND…), FIND across them all, and the PREPARED meter. Each spell's button is its GEAR line's own
 // (gearItems.ts spellRow): PREPARE, PREPARED · UNPREPARE, the GM's PREPARE ANYWAY, or ALWAYS READY. Pure, so the window only
 // draws it; the server decides (the itemAction socket). Since 2026-12-17 every line of a type of spells is in it, one written by hand, put
-// away or a second copy too, so each can be opened by its ✎; only the first carried line of a spell can be prepared, as it is the one cast.
+// away or a second copy too, so each can be opened by its ✎; one written by hand is prepared and cast like the rest. Only the first carried
+// line of a spell can be prepared, as it is the one cast.
 
 import { gearRow, itemLines, slotCounters, slotVerb, type GearRow, type ItemShown, type ItemsShown, type ItemWorked, type SlotWorked } from './gearItems';
 import { gearTables, heldItem, lineColumns, shownCells, cellWords, uniqueCells, uniqueTitle, type LineColumns } from './gearTypes';
@@ -15,7 +16,7 @@ import type { InventoryItem } from './inventory';
  * One spell in the book: its gear line, its name, its item as this character has it (none for one written by hand), its level, what it says,
  * its line's buttons, and, changed from its item, what was and who changed it (`unique`, its hover).
  */
-export interface BookSpell { index: number; name: string; item?: ItemShown; level: number; words: string; row: GearRow; unique?: string; /** Its MARKs that are on (9d6c1), as tags. */ marks: string[] }
+export interface BookSpell { index: number; name: string; item?: ItemShown; level: number; words: string; row: GearRow; unique?: string; /** Written by hand: no spell of the game's. */ byHand?: true; /** Its MARKs that are on (9d6c1), as tags. */ marks: string[] }
 /** A folder of the book: one spell level, how many it holds. */
 export interface BookFolder { id: string; label: string; count: number }
 /** The book's meter: SPELLS · PREPARED 3 OF 8, amber when full; all ready where nothing is prepared. */
@@ -40,7 +41,7 @@ export const bookOf = (
     const line = lines[index];
     const typed = line.values?.level;
     spells.push({ index, name: item?.label ?? (line.name.trim() || 'UNNAMED'), ...(item ? { item } : {}), level: item ? spellOfItem(item).level : typeof typed === 'number' && typed >= 0 ? typed : 1,
-      words: wordsOf(shown!, lines, line, item, columns), row, marks: columns?.marks ?? [], ...(columns && uniqueCells(columns).length ? { unique: uniqueTitle({ index, line, columns }) } : {}) });
+      words: wordsOf(shown!, lines, line, item, columns), row, marks: columns?.marks ?? [], ...(columns && uniqueCells(columns).length ? { unique: uniqueTitle({ index, line, columns }) } : {}), ...(columns && !columns.item ? { byHand: true as const } : {}) });
   };
   const drawn = itemLines(shown, lines);
   for (const [index, item] of drawn) {
@@ -55,8 +56,8 @@ export const bookOf = (
     if (type.cast !== 'pools') continue;
     for (const { index, line, columns } of rows) {
       if (listed.has(index)) continue;
-      const tag = line.carry === 'stash' ? 'STASHED' : !columns.item ? 'WRITTEN BY HAND' : drawn.has(index) ? null : 'ANOTHER COPY';
-      add(index, heldItem(columns), columns, { tag, buttons: [], say: null });
+      const tag = line.carry === 'stash' ? 'STASHED' : drawn.has(index) || !line.name.trim() ? null : 'ANOTHER COPY';
+      add(index, heldItem(columns) ?? drawn.get(index), columns, { tag, buttons: [], say: null });
     }
   }
   return spells.sort((a, b) => a.level - b.level || a.index - b.index);

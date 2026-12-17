@@ -51,6 +51,7 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
       <div style={{ ...box, display: 'flex', gap: '0 6px', alignItems: 'center', flexWrap: 'wrap' }}>
         <span style={{ ...first, overflowWrap: 'anywhere' }}>{name}</span>
         <span style={{ ...tag, color: 'var(--cyan)' }}>{levelWord(level)}</span>
+        {!spell.row.columns.item && <span style={{ ...tag, color: 'var(--green)' }} title="Written by hand: no spell of the game's">BY HAND</span>}
         {uniqueCells(spell.row.columns).length > 0 && <span role="note" aria-label={`${name} is unique`} title={uniqueTitle(spell.row)} style={{ ...tag, color: 'var(--warning)', cursor: 'help' }}>UNIQUE</span>}
         {spell.row.columns.marks.map((m) => <span key={m} style={{ ...tag, color: 'var(--warning)' }}>{m}</span>)}
         {takes}

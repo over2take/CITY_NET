@@ -126,7 +126,7 @@ const { restIdsOf } = require('./rests');
 const { healthLayout } = require('./core');
 const { partOn } = require('./parts');
 const { currenciesOf } = require('./currencies');
-const { checkItems, itemsOf, slotsOf, installsOf, workingFeatures, itemsOwned, itemsShown } = require('./items');
+const { checkItems, itemsOf, hasItems, itemsHeld, slotsOf, installsOf, workingFeatures, itemsOwned, itemsShown } = require('./items');
 const { stepFieldsOf, stepFieldOf, rankedStatsOf } = require('./ranks');
 const { ownTypes, typeNamed, itemValues, typesShown, classesOf, typesOf, CASTS } = require('./itemTypes');
 const { canHeal, healsOf, howOf, checkFeatureHealing } = require('./healing');
@@ -1144,7 +1144,7 @@ const worksOutPicks = (definition) => choicesOf(definition).length > 0 || kitsNe
 const withSpellsSaid = (definition, data, pools, shown) => {
   if (!shown.items.some((i) => i.spell)) return shown;
   const says = require('./gearRolls').spellSaysOf(definition, data, pools);
-  const byId = new Map(itemsOf(definition).map((i) => [i.id, i]));
+  const byId = new Map(itemsHeld(definition, data).map((i) => [i.id, i]));
   return { ...shown, items: shown.items.map((i) => (i.spell ? { ...i, ...says(byId.get(i.id)) } : i)) };
 };
 
@@ -1203,7 +1203,7 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     })(),
     unmet: choicesOf(definition).flatMap((c) => optionsOf(c).filter((o) => !taken.has(o.id) && !meets(definition, data, o)).map((o) => o.id)),
     // 7e3: each carried item's state and each slot's count, for the sheet's gear.
-    ...(itemsOf(definition).length ? withSpellsSaid(definition, data, pools, itemsShown(definition, data, (text) => valueOn(definition, data, text), pools)) : {}),
+    ...(hasItems(definition) ? withSpellsSaid(definition, data, pools, itemsShown(definition, data, (text) => valueOn(definition, data, text), pools)) : {}),
   };
 };
 

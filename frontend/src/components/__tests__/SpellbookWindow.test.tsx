@@ -178,7 +178,7 @@ describe('SPELLBOOK.EXE', () => {
       const name = book.getByLabelText('Item 2 name');
       expect(document.activeElement).toBe(name);
       fireEvent.change(name, { target: { value: 'Mine' } });
-      expect(book.getByText('WRITTEN BY HAND')).toBeTruthy();
+      expect(within(book.getByTestId('book-spell-own:mine')).getByText('WRITTEN BY HAND')).toBeTruthy();
       fireEvent.change(book.getByLabelText('Item 2 name'), { target: { value: 'Ember Fan' } });
       expect(book.getByTestId('book-spell-ember')).toBeTruthy();
       fireEvent.click(book.getByRole('button', { name: 'Remove item 2' }));

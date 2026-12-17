@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { bookOf, bookFolders, bookFound, bookMeter } from '../spellbook';
-import type { ItemsShown, ItemWorked } from '../gearItems';
+import { itemLines, type ItemsShown, type ItemWorked } from '../gearItems';
 
 /**
  * SPELLBOOK.EXE as logic (9d3d; approved mockup spells-at-the-table, 3A and 5A): the spells in the book by level, a folder
@@ -43,12 +43,26 @@ describe('the book', () => {
     expect(book[0].row.tag).toBe('CANTRIP · ALWAYS READY');
   });
 
-  it('every other line of a type of spells too (2026-12-17), with nothing to prepare: not saved yet, stashed, written by hand, a second copy', () => {
+  it('every other line of a type of spells too (2026-12-17), with nothing to prepare: not saved yet, stashed, not named, a second copy', () => {
     const more = [...LINES, { ...line('Glass Ward', 'spells'), carry: 'stash' as const }, { ...line('My Own', 'spells'), values: { level: 3 } }, { ...line('', 'spells') }, { ...line('Hex', 'spells'), values: { level: 2 } }];
     const book = bookOf(SHOWN, more, { items: ITEMS.filter((i) => i.id !== 'bolt'), slots: [] });
     expect(book.filter((s) => [3, 5, 6, 7, 8].includes(s.index)).map((s) => [s.index, s.name, s.level, s.row.tag, s.row.buttons.length]))
-      .toEqual([[3, 'Arc Bolt', 1, null, 0], [7, 'UNNAMED', 1, 'WRITTEN BY HAND', 0], [5, 'Glass Ward', 2, 'STASHED', 0], [8, 'Hex', 2, 'ANOTHER COPY', 0], [6, 'My Own', 3, 'WRITTEN BY HAND', 0]]);
+      .toEqual([[3, 'Arc Bolt', 1, null, 0], [7, 'UNNAMED', 1, null, 0], [5, 'Glass Ward', 2, 'STASHED', 0], [8, 'Hex', 2, 'ANOTHER COPY', 0], [6, 'My Own', 3, null, 0]]);
+    expect(book.filter((s) => s.byHand).map((s) => s.index)).toEqual([7, 6]);
     expect(bookOf(undefined, LINES, worked())).toEqual([]);
+  });
+
+  it('one written by hand is prepared as any other, by the id the server has it under; the carried line of its name', () => {
+    const mine = [{ ...line(' Moth Light ', 'spells'), carry: 'stash' as const }, { ...line('moth light', 'spells'), values: { level: 2 } }];
+    const say = (more: object) => bookOf(SHOWN, mine, { items: [{ id: 'own:moth light', needs: 'prepared', spell: true, ...more }], slots: [{ id: 'prepared', count: 2, used: 0 }] });
+    const book = say({});
+    expect(book.map((s) => [s.index, s.name, s.level, s.byHand, s.row.tag])).toEqual([[0, 'Moth Light', 1, true, 'STASHED'], [1, 'moth light', 2, true, null]]);
+    expect(book[1].row.buttons).toEqual([{ label: 'PREPARE', action: { kind: 'attune', item: 'own:moth light' } }]);
+    expect(say({ attuned: true })[1].row.buttons[0]).toMatchObject({ label: 'PREPARED · UNPREPARE', action: { kind: 'end', item: 'own:moth light' } });
+  });
+
+  it('a thing made by hand of another type is nothing of theirs to prepare', () => {
+    expect([...itemLines(SHOWN, [line('Odd Sword', 'gear'), line('Moth', 'spells'), line('Rope', 'gear')])].map(([i, item]) => [i, item.id])).toEqual([[2, 'rope'], [1, 'own:moth']]);
   });
 
   it('one changed from its item: at its own LEVEL, UNIQUE with what it was and who changed it, found by the word', () => {

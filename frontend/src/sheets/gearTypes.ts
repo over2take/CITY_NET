@@ -100,6 +100,8 @@ export const lineColumns = (shown: ItemsShown | null | undefined, line: Inventor
   // An item's values count only on a line of its own type: made a WEAPON, the Pistol Rounds keep none.
   const ofItem = !!item && (types.find((t) => t.id === item.type) ?? defaultType(types)).id === type.id;
   const given = ofItem && isObject(item.values) ? item.values : {};
+  // Its SAVE's DC, worked out by the server: its item's here, or that of a spell they wrote.
+  const dc = ofItem ? item.dc : item ? undefined : shown?.own_dc?.[`own:${key(line.name)}`];
   return {
     type, ...(item ? { item } : {}),
     // A MARK is on where the line or its item says so (9d6c1).
@@ -114,7 +116,7 @@ export const lineColumns = (shown: ItemsShown | null | undefined, line: Inventor
       const unique = ofItem && o !== undefined && String(o).trim() !== String(g ?? '').trim();
       return { column, ...(o !== undefined ? { own: o } : {}), ...(g !== undefined ? { given: g } : {}), ...(value !== undefined ? { value } : {}), ...(unique ? { unique: true as const } : {}),
         ...(said && o === undefined ? { why: hitWhy(said), ...(said.of ? {} : { classless: true as const }) } : {}),
-        ...(ofItem && typeof item.dc === 'number' && value !== undefined && column.id === type.columns.find(isSaveColumn)?.id ? { dc: item.dc } : {}) };
+        ...(typeof dc === 'number' && value !== undefined && column.id === type.columns.find(isSaveColumn)?.id ? { dc } : {}) };
     }),
   };
 };
@@ -257,7 +259,9 @@ export const countOf = (line: InventoryItem, cell: Cell): { now: number; most: n
 /** A SAVE in its parts (2026-12-17): what to roll with its DC, "WITS · DC 31", and the rest of its words, "HALF" (backend gearRolls.js saveSays). */
 export const saveParts = (words: string, dc?: number): { roll: string; rest: string } => {
   const [first = '', ...rest] = words.split('·').map((w) => w.trim()).filter(Boolean);
-  return { roll: `${first}${dc === undefined ? '' : ` · DC ${dc}`}`, rest: rest.join(' · ') };
+  // A DC typed into it stands where a worked-out one would (2026-12-17).
+  const said = dc !== undefined ? `DC ${dc}` : /^dc\b/i.test(rest[0] ?? '') ? rest.shift() : undefined;
+  return { roll: `${first}${said ? ` · ${said}` : ''}`, rest: rest.join(' · ') };
 };
 
 /** A cell as words on its line: its value, with a NUMBER's unit; a COUNT as so many of so many ("4 / 6"). */

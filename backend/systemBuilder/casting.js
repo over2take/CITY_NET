@@ -25,7 +25,7 @@
 
 const { POOLS_KEY, storedOf, spentWith, costOf, poolBy } = require('./castingPools');
 const { poolsOf } = require('./choices');
-const { itemsOf, spellOf, heldItem, heldLine, alwaysReady, stateOf, carriedNames, carriedIn, usingMaterials } = require('./items');
+const { itemsOf, spellOf, heldItem, heldLine, itemsHeld, alwaysReady, stateOf, carriedNames, carriedIn, usingMaterials } = require('./items');
 const { typeNamed, valueProblem, isSave, typesOf, linesOf, lineColumns } = require('./itemTypes');
 const { spellSaysOf, saveSays } = require('./gearRolls');
 const { qtyOf, carried, written } = require('./gearCounts');
@@ -125,7 +125,7 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
   const sheet = isPlainObject(data) ? data : {};
   const fail = (error) => ({ ok: false, error });
   if (!isPlainObject(action)) return fail('Nothing to cast');
-  const found = itemsOf(definition).find((i) => i.id === action.item);
+  const found = itemsHeld(definition, sheet).find((i) => i.id === action.item);
   // As they have it: a LEVEL, COST or anything else made their own is what is cast and paid (2026-12-17).
   const item = found && heldItem(definition, sheet, found);
   const spell = item ? spellOf(definition, item) : null;

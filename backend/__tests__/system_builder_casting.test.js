@@ -205,6 +205,89 @@ describe('a spell the character made UNIQUE is cast as theirs (2026-12-17)', () 
   });
 });
 
+describe('a spell written by hand is prepared and cast as any other (2026-12-17)', () => {
+  const { itemAction, itemsShown } = require_('../systemBuilder/items');
+  const { workedOf } = require_('../systemBuilder/choices');
+  const own = (name, values, more = {}) => ({ ...line(name), type: 'spells', ...(values ? { values } : {}), ...more });
+  const having = (lines, more = {}) => ({ ...WREN, [PICKS_KEY]: { classes: [{ option: 'wizard', level: 3 }, { option: 'adept', level: 1 }] }, inventory: JSON.stringify(lines), [WORN_KEY]: {}, ...more });
+  const GLOW = 'own:glow +';
+  // Every class of this game's prepares, but the Warlock.
+  const PREPARES = structuredClone(ARCANE);
+  PREPARES.choices[0].options[2].features[0].pool.prepares = true;
+  const cast = (action, data, gm = false) => castAction(PREPARES, data, action, { gm });
+  const seen = (data, game = PREPARES) => itemsShown(game, data).items.filter((i) => i.id.startsWith('own:'));
+
+  it('PREPARE takes a slot, then CAST is paid at its LEVEL or COST; UNPREPARE frees it, and it waits again', () => {
+    const data = having([own('Glow +', { level: 2, cost: 3 }), line('Shield')]);
+    expect(seen(data)).toEqual([{ id: GLOW, needs: 'prepared', spell: true }]);
+    expect(cast({ item: GLOW, feature: 'mana' }, data).error).toBe("Glow + isn't prepared");
+    const ready = itemAction(PREPARES, data, { kind: 'attune', item: GLOW }, { readValue: () => 5 });
+    expect(ready.ok).toBe(true);
+    expect(itemsShown(PREPARES, ready.data).slots[0].used).toBe(1);
+    expect(seen(ready.data)[0]).toMatchObject({ attuned: true, working: true });
+    expect(cast({ item: GLOW, feature: 'spellcasting', level: 1 }, ready.data).error).toBe('A 2nd-level spell takes a slot of 2nd level or higher');
+    expect(cast({ item: GLOW, feature: 'mana' }, ready.data)).toMatchObject({ ok: true, name: 'Glow +', words: '3 MANA' });
+    const waits = itemAction(PREPARES, ready.data, { kind: 'end', item: GLOW });
+    expect(itemsShown(PREPARES, waits.data).slots[0].used).toBe(0);
+    const full = structuredClone(PREPARES);
+    full.items.slots[0].count = 1;
+    const taken = { ...data, [WORN_KEY]: { shield: { attuned: true } } };
+    expect(itemAction(full, taken, { kind: 'attune', item: GLOW }, { readValue: () => 1 }).error).toMatch(/^No PREPARED free/);
+  });
+
+  it('LEVEL 0 always ready and free; none said, 1st; ready too for a class that knows its spells', () => {
+    const data = having([own('Spark', { level: 0 }), own('Plain')]);
+    expect(seen(data).map((i) => [i.id, !!i.ready])).toEqual([['own:spark', true], ['own:plain', false]]);
+    expect(cast({ item: 'own:spark' }, data).words).toBe('a cantrip, nothing spent');
+    const knows = having([own('Plain')], { [PICKS_KEY]: { classes: [{ option: 'warlock', level: 1 }] } });
+    expect(seen(knows)[0].ready).toBe(true);
+    expect(cast({ item: 'own:plain', feature: 'pact' }, knows).ok).toBe(true);
+    // A class with no casting of its own makes nothing ready.
+    const fights = structuredClone(PREPARES);
+    fights.choices[0].options.push({ id: 'fighter', label: 'Fighter', features: [] });
+    expect(seen(having([own('Plain')], { [PICKS_KEY]: { classes: [{ option: 'wizard', level: 1 }, { option: 'fighter', level: 1 }] } }), fights)[0].ready).toBeUndefined();
+  });
+
+  it('only a named line of a type of spells, once, and never one named like the game\'s; a stashed one waits', () => {
+    const data = having([own(''), own('Rope'), own(' SHIELD '), line('Lamp'), { ...line('Lamp'), type: 'gear' }, own('Mine'), own('mine', { level: 4 }), own('Away', null, { carry: 'stash' }), 'x']);
+    expect(seen(data).map((i) => i.id)).toEqual(['own:mine']);
+    expect(cast({ item: 'own:away' }, data, true).error).toBe("Away isn't in their book");
+    expect(cast({ item: 'own:lamp' }, data, true).error).toBe('Not a spell of this game');
+  });
+
+  it('its SAVE against their class\'s DC, on the sheet, in the log and after its DAMAGE; what they typed instead, as typed', () => {
+    const { rollGear } = require_('../systemBuilder/gearRolls');
+    const saves = (classes) => ({ ...PREPARES, choices: [{ ...PREPARES.choices[0], options: [
+      { id: 'wizard', label: 'Wizard', features: [{ id: 'spellcasting', label: 'Spellcasting', pool: { ...SLOTS, dc: '8 + @int' } }] }, { id: 'adept', label: 'Adept', features: [{ id: 'mana', label: 'Mana', pool: { ...MANA, dc: '15', prepares: true } }] }] }],
+    items: { ...ARCANE.items, types: [{ ...SPELLS, columns: [...SPELLS.columns.filter((c) => classes || c.kind !== 'classes'), { id: 'save', label: 'SAVE', kind: 'text' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }] }, ARCANE.items.types[1]] } });
+    const wizard = { [PICKS_KEY]: { classes: [{ option: 'wizard', level: 1 }] } };
+    const dc = (game, save, more = wizard) => workedOf(game, having([own('Moth', { level: 0, damage: '2d4', save })], more)).items[0].dc;
+    for (const game of [saves(true), saves(false)]) {
+      expect(dc(game, 'MIGHT · HALF')).toBe(11);
+      const data = having([own('Moth', { level: 0, damage: '2d4', save: 'MIGHT · HALF' })], wizard);
+      expect(castAction(game, data, { item: 'own:moth', say: 'save' }).said).toBe('SAVE: MIGHT · DC 11 · HALF');
+      expect(rollGear(game, data, 0, 'damage', { rng: () => 0, who: 'Wren' }).history).toMatch(/\nSAVE: MIGHT · DC 11$/);
+    }
+    const game = saves(true);
+    // The highest of theirs, as a spell on both lists has it; none, with no casting class.
+    expect(dc(game, 'MIGHT', { [PICKS_KEY]: { classes: [{ option: 'wizard', level: 1 }, { option: 'adept', level: 1 }] } })).toBe(15);
+    expect(dc(game, 'MIGHT', { [PICKS_KEY]: {} })).toBeUndefined();
+    for (const typed of ['MIGHT · DC 19', 'MIGHT 19', 'MIGHT · dc @int', 'MIGHT 8 + @int']) expect(dc(game, typed), typed).toBeUndefined();
+    const special = having([own('Moth', { level: 0, damage: '2d4', save: 'MIGHT · DC 19' })], wizard);
+    expect(castAction(game, special, { item: 'own:moth', say: 'save' }).said).toBe('SAVE: MIGHT · DC 19');
+    expect(rollGear(game, special, 0, 'damage', { rng: () => 0, who: 'Wren' }).history).toMatch(/\nSAVE: MIGHT · DC 19$/);
+    // A spell of the game's with its class's DC, the same: one typed into its SAVE is the one.
+    const listed = { ...game, items: { ...game.items, list: [{ ...spell('zap', 'Zap', 0), spell_dc: { from: 'class' } }] } };
+    const zap = (save) => workedOf(listed, having([own('Zap', { save })], wizard)).items[0].dc;
+    expect([zap('GRACE'), zap('GRACE · DC 20')]).toEqual([11, undefined]);
+  });
+
+  it('in a game with a type of spells and no spells yet', () => {
+    const bare = { ...ARCANE, items: { ...ARCANE.items, list: [] } };
+    expect(workedOf(bare, having([own('Mine')])).items.map((i) => i.id)).toEqual(['own:mine']);
+  });
+});
+
 describe('its SAVE said alone, for the sheet\'s DC button (2026-12-17)', () => {
   const { castLine, castLineGm } = createRequire(import.meta.url)('../systemBuilder/casting');
   const GAME = {

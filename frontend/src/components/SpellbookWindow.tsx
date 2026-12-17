@@ -84,6 +84,7 @@ export function SpellbookWindow({ who, spells, shown, worked, gm, onItem, edit, 
           <div key={s.index} data-testid={`book-spell-${s.item?.id ?? `line-${s.index}`}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: '4px 0', borderBottom: '1px solid var(--dark-green)', ...(s.row.high ? { opacity: 0.6 } : {}) }}>
             <span style={{ minWidth: 0 }}>
               <span style={{ color: 'var(--cyan)' }}>{s.name.toUpperCase()}</span>{' '}
+              {s.byHand && <span style={{ ...small, border: '1px solid var(--green)', padding: '0 4px', marginRight: 4 }} title="No spell of the game's: one of their own">WRITTEN BY HAND</span>}
               {s.unique && <span role="note" aria-label={`${s.name} is unique`} title={s.unique} style={{ ...small, border: '1px solid var(--warning)', color: 'var(--warning)', padding: '0 4px', marginRight: 4, cursor: 'help' }}>UNIQUE</span>}
               {/* Its MARKs (9d6c1): RITUAL, CONCENTRATION. */}
               {s.marks.map((m) => <span key={m} role="note" aria-label={`${s.name} is ${m}`} style={{ ...small, border: '1px solid var(--warning)', color: 'var(--warning)', padding: '0 4px', marginRight: 4 }}>{m}</span>)}
