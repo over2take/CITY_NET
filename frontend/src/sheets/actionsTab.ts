@@ -17,7 +17,7 @@ import type { InventoryItem } from './inventory';
 import { itemLines, type ItemsShown, type ItemShown, type ItemWorked } from './gearItems';
 import type { SheetField, SheetTemplate } from './types';
 import { gearTables, heldItem, isHitColumn, isSaveColumn, shownCells, countOf, rollsFrom, type Cell, type ColumnShown, type TableRow, type TypeShown } from './gearTypes';
-import { spellOfItem } from './casting';
+import { levelWord, spellOfItem, type PoolWorked } from './casting';
 
 /** What using something takes of a turn, as the server says it: a kind's id, and how many of it. */
 export interface TakesShown { kind: string; count: number }
@@ -30,7 +30,7 @@ export const ACTIONS_TAB = 'ACTIONS';
 
 /** The kinds of column with something to press. */
 const PRESSED = ['damage', 'heal', 'dice', 'count'];
-const acts = (f: FeatureShown) => !!(f.uses || f.healing || f.takes);
+const acts = (f: FeatureShown) => !!(f.uses || f.healing || f.takes || f.pool);
 
 /** Whether a game has anything that could ever be on the tab: one with only numbers and notes isn't given it. */
 export const hasActions = (template: SheetTemplate): boolean => !!template.actions && (
@@ -67,11 +67,11 @@ export const pressed = (cell: Cell, line: InventoryItem): boolean =>
 
 /**
  * A type as GEAR lists it (the user, 2026-12-16: "simplify gear"): without what ACTIONS has the buttons of, its dice, its counts and, with
- * one of those, its SAVE; the ✎ card still has every column. A type of spells, and one with nothing to press, as it is.
+ * one of those, its SAVE; the ✎ card still has every column. One with nothing to press, as it is.
  */
 export const gearColumns = (type: TypeShown): TypeShown => {
   const buttons = (c: ColumnShown) => PRESSED.includes(c.kind);
-  return type.cast === 'pools' || !type.columns.some(buttons) ? type : { ...type, columns: type.columns.filter((c) => !buttons(c) && !isSaveColumn(c)) };
+  return !type.columns.some(buttons) ? type : { ...type, columns: type.columns.filter((c) => !buttons(c) && !isSaveColumn(c)) };
 };
 
 /** The gear with something to press, for ATTACKS and ITEMS, of the lines `equipped` says are; never a spell. */
@@ -119,6 +119,20 @@ export const actionSpells = (shown: ItemsShown | null | undefined, lines: Invent
   }
   return { spells: spells.map((s, n) => ({ s, n })).sort((a, b) => a.s.level - b.s.level || a.n - b.n).map(({ s }) => s), waiting };
 };
+
+/** A level's heading over its spells (the user, 2026-12-17): CANTRIPS, 1ST LEVEL, and what each pool has left of slots at it. */
+export interface SpellLevel { level: number; label: string; slots: string; spells: ActionSpell[] }
+/**
+ * The spells by level, cantrips first, only the levels with something to cast; each spell once, under its own level, never again under a
+ * higher one it could be cast at (that is asked at PAY WITH). `slots`: "2 OF 3 SPELL SLOTS", a pool of points having none.
+ */
+export const spellLevels = (spells: ActionSpell[], pools: PoolWorked[]): SpellLevel[] => [...new Set(spells.map((s) => s.level))].sort((a, b) => a - b).map((level) => ({
+  level, label: level === 0 ? 'CANTRIPS' : `${levelWord(level)} LEVEL`, spells: spells.filter((s) => s.level === level),
+  slots: pools.flatMap((p) => {
+    const at = p.shape === 'level' ? p.levels?.find((l) => l.level === level) : p.shape === 'one' && (p.at ?? 1) === level ? { max: p.max ?? 0, spent: p.spent ?? 0 } : undefined;
+    return at ? [`${at.max - at.spent} OF ${at.max} ${p.name.toUpperCase()}`] : [];
+  }).join(' · '),
+}));
 
 /** What using a line takes: its item's, where it is still that item's type; else its type's, as a thing made by hand. */
 export const takesOfLine = (row: TableRow, type: TypeShown): TakesShown | undefined =>

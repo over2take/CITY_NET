@@ -1266,6 +1266,8 @@ const featuresShownBy = (definition) => {
     ...(list(f.modifiers).length ? { modifies: [...new Set(list(f.modifiers).map((m) => String(names.get(m.target) || m.target)))] } : {}),
     ...(isPlainObject(f.uses) ? { uses: { refill: typeof f.uses.refill === 'string' ? (restName.get(f.uses.refill) || STANDARD_REST[f.uses.refill] || f.uses.refill) : null } } : {}),
     ...(isPlainObject(f.healing) ? { healing: { how: howOf(f.healing) } } : {}),
+    // A casting pool (2026-12-17): CASTING is on ACTIONS, so a game with one has the tab.
+    ...(isPlainObject(f.pool) ? { pool: true } : {}),
     ...takesShown(definition, f.takes),
     ...(Array.isArray(f.rolls) && f.rolls.length ? { rolls: f.rolls.map((id) => (rolls.get(id) ? rolls.get(id).label || id : id)) } : {}),
     ...(list(f.changes).length ? { changes: list(f.changes).map((ch) => {

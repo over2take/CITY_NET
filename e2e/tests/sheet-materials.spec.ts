@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, gmToken, runningSystem, approvedPlayer, asGm, sheetTab } from './helpers';
+import { signInAsPlayer, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, spellLine } from './helpers';
 
 // A spell's materials at the table (9d6d3b; approved mockup docs/mockups/material-components.html, 2026-12-12, all A). Ember Fan
-// needs a Sulfur Pinch a cast uses. On GEAR its line says MATERIALS Sulfur Pinch ×1 ✓ (HAS 2) · USED; the player ticks USE beside
+// needs a Sulfur Pinch a cast uses. On ACTIONS its line says MATERIALS Sulfur Pinch ×1 ✓ (HAS 2) · USED; the player ticks USE beside
 // CAST, and each cast takes one off their gear. With none left the cast still goes, and USE stays ticked but can't be changed.
 // Signed in on another device, USE is still ticked: it is kept on the character's sheet. (9d6d3c) − and + change how many.
 
-test('a spell\'s MATERIALS on GEAR, USE ticked: each cast takes one, none left still casts, the tick kept on another device (9d6d3b)', async ({ page, browser, request }, info) => {
+test('a spell\'s MATERIALS on ACTIONS, USE ticked: each cast takes one, none left still casts, the tick kept on another device (9d6d3b)', async ({ page, browser, request }, info) => {
   test.setTimeout(120_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
@@ -37,11 +37,12 @@ test('a spell\'s MATERIALS on GEAR, USE ticked: each cast takes one, none left s
     { name: 'Ember Fan', qty: 1, enc: '', bundled: false, carry: 'stowed', location: '', type: 'spells' },
     { name: 'Sulfur Pinch', qty: 2, enc: '', bundled: false, carry: 'stowed', location: '', type: 'gear' },
   ]) } });
-  await sheetTab(page, 'GEAR');
-  const fan = page.getByTestId('gear-item-fan');
+  await sheetTab(page, 'ACTIONS');
+  const fan = spellLine(page, 'Ember Fan');
   await expect(page.getByRole('note', { name: /MATERIALS: Sulfur Pinch ×1 ✓ \(HAS 2\) · USED$/ })).toBeVisible({ timeout: 15_000 });
 
-  // − and + on the sulfur's line (9d6d3c): one more, one fewer, its card never opened by them.
+  // − and + on the sulfur's line, on GEAR (9d6d3c): one more, one fewer, its card never opened by them.
+  await sheetTab(page, 'GEAR');
   const many = page.getByRole('group', { name: 'How many Sulfur Pinch' });
   await many.getByRole('button', { name: 'One more Sulfur Pinch' }).click();
   await expect.poll(sulfur, { timeout: 15_000 }).toBe(3);
@@ -49,6 +50,7 @@ test('a spell\'s MATERIALS on GEAR, USE ticked: each cast takes one, none left s
   await expect.poll(sulfur, { timeout: 15_000 }).toBe(2);
 
   // USE ticked, kept on the sheet.
+  await sheetTab(page, 'ACTIONS');
   const use = fan.getByRole('checkbox', { name: /^USE SULFUR PINCH ×1/ });
   // Ticked once the server has kept it: the box shows the sheet as saved.
   await use.click();
@@ -75,7 +77,7 @@ test('a spell\'s MATERIALS on GEAR, USE ticked: each cast takes one, none left s
   await signInAsPlayer(second, player);
   await second.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
   await second.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
-  await sheetTab(second, 'GEAR');
-  await expect(second.getByTestId('gear-item-fan').getByRole('checkbox', { name: /^USE SULFUR PINCH ×1/ })).toBeChecked({ timeout: 15_000 });
+  await sheetTab(second, 'ACTIONS');
+  await expect(spellLine(second, 'Ember Fan').getByRole('checkbox', { name: /^USE SULFUR PINCH ×1/ })).toBeChecked({ timeout: 15_000 });
   await other.close();
 });

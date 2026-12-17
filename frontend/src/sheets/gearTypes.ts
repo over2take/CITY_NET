@@ -19,8 +19,9 @@ export interface TypeShown {
   sold_at?: string[];
   /** Its band on the GEAR tab (G1), as the server works it out: PACK where unsaid. */
   on_sheet?: 'equipped' | 'usable' | 'pack';
-  /** A type of spells (9d3a): cast from the casting pools. Its lines have the SPELLS band (9d3c). */
+  /** A type of spells (9d3a): cast from the casting pools, and the slot they are prepared in. Its lines are on ACTIONS, never GEAR. */
   cast?: 'pools';
+  prepared?: string;
   /** What using one made by hand TAKES of a turn (2026-12-16); an item of the game's says its own. */
   takes?: import('./actionsTab').TakesShown;
   /** Its MARK columns (9d6c1; approved mockup spell-details), kept apart from the cells: each a tag beside a line's name. */
@@ -147,30 +148,21 @@ export const gearTables = (shown: ItemsShown | null | undefined, lines: Inventor
  * (`on`, by its place) is on you, so EQUIPPED whatever its type's band (the user, 2026-11-22: "my Cutlass is worn, should it
  * be in EQUIPPED?"); in the stash it is still the STASH's.
  */
-export type GearBand = 'spells' | 'equipped' | 'usable' | 'pack' | 'stash';
+export type GearBand = 'equipped' | 'usable' | 'pack' | 'stash';
 export const GEAR_BANDS: { id: GearBand; label: string }[] = [
-  // 9d3c: a game's spells in a band of their own, first, under CASTING (the approved mockup), never EQUIPPED for being prepared.
-  { id: 'spells', label: 'SPELLS' }, { id: 'equipped', label: 'EQUIPPED' }, { id: 'usable', label: 'USABLE' }, { id: 'pack', label: 'PACK' }, { id: 'stash', label: 'STASH' },
+  { id: 'equipped', label: 'EQUIPPED' }, { id: 'usable', label: 'USABLE' }, { id: 'pack', label: 'PACK' }, { id: 'stash', label: 'STASH' },
 ];
-export interface BandShown { band: GearBand; label: string; count: number; groups: { type: TypeShown; rows: TableRow[] }[]; loose: { type: TypeShown; row: TableRow }[]; /** SPELLS: the spells left to the book. */ inBook?: number }
-/**
- * `inBook` (2026-12-09; the approved spells-at-the-table 3A): a spell line not castable now (not prepared, not always ready) is left to
- * SPELLBOOK.EXE, counted on the SPELLS band; FIND, given none, shows every line.
- */
-export const gearBands = (shown: ItemsShown | null | undefined, lines: InventoryItem[], on: (index: number) => boolean = () => false, inBook?: (index: number) => boolean): BandShown[] => {
+export interface BandShown { band: GearBand; label: string; count: number; groups: { type: TypeShown; rows: TableRow[] }[]; loose: { type: TypeShown; row: TableRow }[]; }
+/** Never a spell (2026-12-17, the user: "so no spells in gear"): those are on ACTIONS and in SPELLBOOK.EXE. */
+export const gearBands = (shown: ItemsShown | null | undefined, lines: InventoryItem[], on: (index: number) => boolean = () => false): BandShown[] => {
   const bands: BandShown[] = GEAR_BANDS.map((b) => ({ band: b.id, label: b.label, count: 0, groups: [], loose: [] }));
   const at = (id: GearBand) => bands.find((b) => b.band === id)!;
   const inHand = (r: TableRow) => (r.line.carry === 'readied' ? 0 : 1);
   const inOrder = (rows: TableRow[]) => rows.map((r, n) => ({ r, n })).sort((a, b) => inHand(a.r) - inHand(b.r) || a.n - b.n).map(({ r }) => r);
   for (const { type, rows } of gearTables(shown, lines)) {
+    if (type.cast === 'pools') continue;
     const here = rows.filter((r) => r.line.carry !== 'stash');
     for (const row of rows.filter((r) => r.line.carry === 'stash')) at('stash').loose.push({ type, row });
-    if (type.cast === 'pools') {
-      const ready = inBook ? here.filter((r) => !inBook(r.index)) : here;
-      if (here.length > ready.length) at('spells').inBook = (at('spells').inBook ?? 0) + here.length - ready.length;
-      if (ready.length) at('spells').groups.push({ type, rows: inOrder(ready) });
-      continue;
-    }
     const home: GearBand = type.on_sheet === 'equipped' || type.on_sheet === 'usable' ? type.on_sheet : 'pack';
     // Its type's band, and EQUIPPED for what is on you: a group each, in the system's order of types.
     const worn = here.filter((r) => on(r.index));
@@ -182,8 +174,7 @@ export const gearBands = (shown: ItemsShown | null | undefined, lines: Inventory
     }
   }
   for (const b of bands) b.count = b.groups.reduce((n, g) => n + g.rows.length, 0) + b.loose.length;
-  // SPELLS only in a game with a type of spells.
-  return typesOf(shown).some((t) => t.cast === 'pools') ? bands : bands.filter((b) => b.band !== 'spells');
+  return bands;
 };
 
 /**

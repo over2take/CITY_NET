@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, spellLine } from './helpers';
 
 // A spell rolled with its caster's class at the table (9d6e3a; approved mockup docs/mockups/class-spell-hit.html, 2026-12-12, all
 // A): a Mage with Wits 3 reads Frost Dart's HIT as +13 (3 + 2 for the Mage, 8 for the spell), its "?" saying whose, and Ember
@@ -44,20 +44,20 @@ test('CLASS HIT and CLASS DC on the sheet and in the log (9d6e3a)', async ({ bro
   await mine.getByRole('group', { name: 'Pick a Class' }).getByRole('button', { name: 'MAGE' }).click();
   await expect.poll(async () => (await sheetOf())._choices?.classes?.[0]?.option, { timeout: 15_000 }).toBe('mage');
   await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { inventory: JSON.stringify([line('Frost Dart'), line('Ember Fan'), line('Gale')]) } });
-  await sheetTab(mine, 'GEAR');
+  await sheetTab(mine, 'ACTIONS');
 
   // The pool's own HIT and DC on the CASTING band (9d6e3b).
   await expect(mine.getByRole('group', { name: 'SPELL SLOTS pool' }).getByText('HIT +5 · DC 13')).toBeVisible({ timeout: 15_000 });
   const spells = mine.getByRole('region', { name: 'SPELLS band' });
-  await expect(spells.getByRole('button', { name: 'Roll Item 1 HIT' })).toHaveText('+13', { timeout: 15_000 });
+  await expect(spells.getByRole('button', { name: 'Roll Frost Dart HIT' })).toHaveText('+13', { timeout: 15_000 });
   await expect(spells.getByRole('note', { name: /^MAGE'S SPELL HIT \+ 8: 1d20 \+ @wits \+ 2 \+ 8/ })).toBeVisible();
-  await expect(spells.getByRole('note', { name: 'Item 2 SAVE: MIGHT · DC 13' })).toBeVisible();
-  await expect(spells.getByRole('button', { name: 'Roll Item 2 HIT' })).toHaveCount(0);
+  await expect(spells.getByRole('button', { name: 'Say the save of Ember Fan: SAVE MIGHT · DC 13' })).toBeVisible();
+  await expect(spells.getByRole('button', { name: 'Roll Ember Fan HIT' })).toHaveCount(0);
 
   // Gale rolls nothing, so the tray stays shut: its SAVE and DC go in the log under the cast itself, read once it opens (9d6e3b).
-  await mine.getByTestId('gear-item-gale').getByRole('button', { name: 'CAST Gale' }).click();
+  await spellLine(mine, 'Gale').getByRole('button', { name: 'CAST Gale' }).click();
   // CAST: the HIT with the class named, then the DAMAGE.
-  await mine.getByTestId('gear-item-dart').getByRole('button', { name: 'CAST Frost Dart' }).click();
+  await spellLine(mine, 'Frost Dart').getByRole('button', { name: 'CAST Frost Dart' }).click();
   const tray = mine.getByText('DICE_TRAY.EXE', { exact: true });
   await expect(tray).toBeVisible({ timeout: 15_000 });
   await mine.getByTitle('TOGGLE_HISTORY').click();
@@ -69,7 +69,7 @@ test('CLASS HIT and CLASS DC on the sheet and in the log (9d6e3a)', async ({ bro
   // Ember Fan: no HIT, its DAMAGE and the DC.
   await mine.keyboard.press('Escape');
   await expect(tray).toBeHidden();
-  await mine.getByTestId('gear-item-fan').getByRole('button', { name: 'CAST Ember Fan' }).click();
+  await spellLine(mine, 'Ember Fan').getByRole('button', { name: 'CAST Ember Fan' }).click();
   await expect(tray).toBeVisible({ timeout: 15_000 });
   if (!(await mine.getByTestId('dice-history').isVisible())) await mine.getByTitle('TOGGLE_HISTORY').click();
   await expect(history.filter({ hasText: /rolled Ember Fan DAMAGE 3d6 FIRE/ })).toContainText('SAVE: MIGHT · DC 13', { timeout: 15_000 });
@@ -80,8 +80,8 @@ test('CLASS HIT and CLASS DC on the sheet and in the log (9d6e3a)', async ({ bro
   // The sheet in a tab of its own says the same.
   const [tab] = await Promise.all([context.waitForEvent('page'), mine.getByRole('button', { name: 'Open in new tab' }).click()]);
   await tab.waitForLoadState();
-  await sheetTab(tab, 'GEAR');
-  await expect(tab.getByRole('button', { name: 'Roll Item 1 HIT' })).toHaveText('+13', { timeout: 15_000 });
-  await expect(tab.getByRole('note', { name: 'Item 2 SAVE: MIGHT · DC 13' })).toBeVisible();
+  await sheetTab(tab, 'ACTIONS');
+  await expect(tab.getByRole('button', { name: 'Roll Frost Dart HIT' })).toHaveText('+13', { timeout: 15_000 });
+  await expect(tab.getByRole('button', { name: 'Say the save of Ember Fan: SAVE MIGHT · DC 13' })).toBeVisible();
   await context.close();
 });

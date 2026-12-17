@@ -2,7 +2,7 @@ import type { PoolLine } from '../sheets/casting';
 import { poolAsked } from '../sheets/casting';
 import { spentAfterClick, type ChoicesAction } from '../sheets/choicesShown';
 
-// The CASTING band over the gear (9d3c; approved mockup docs/mockups/spells-at-the-table.html): each casting pool the
+// The CASTING band over ACTIONS' spells (9d3c, over the gear until 2026-12-17; approved mockup docs/mockups/spells-at-the-table.html): each casting pool the
 // character has, its slots as pips by level or its points, and the rest that brings it back. Only draws: what each line
 // says is sheets/casting.ts poolLines, and CAST spends them (the spell's line, GearItemLine). The pips are buttons
 // (2026-12-09: "should the spell slots be bigger? shouldn't I be able to click it to reset it if used on accident?"), the size

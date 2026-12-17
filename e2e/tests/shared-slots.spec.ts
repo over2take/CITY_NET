@@ -73,7 +73,7 @@ test('a Mage takes a level of Priest: one set of slots, what was spent still spe
     .map((p: { name: string; levels: { max: number; spent: number }[] }) => `${p.name} ${p.levels.map((l) => `${l.spent}/${l.max}`).join(' ')}`);
 
   // One class: its own two slots, one spent.
-  await sheetTab(mine, 'GEAR');
+  await sheetTab(mine, 'ACTIONS');
   await mine.getByRole('group', { name: 'MAGE SLOTS pool' }).getByRole('button', { name: / slot 1$/ }).click({ timeout: 15_000 });
   await expect.poll(spent, { timeout: 15_000 }).toEqual(['MAGE SLOTS 1/2']);
 
@@ -83,7 +83,7 @@ test('a Mage takes a level of Priest: one set of slots, what was spent still spe
   await expect.poll(spent, { timeout: 15_000 }).toEqual(['SPELL SLOTS 1/4 0/3']);
   await mine.getByRole('group', { name: 'Priest', exact: true }).getByRole('button', { name: 'Priest level up' }).click();
   await expect.poll(spent, { timeout: 15_000 }).toEqual(['SPELL SLOTS 1/4 0/3 0/2']);
-  await sheetTab(mine, 'GEAR');
+  await sheetTab(mine, 'ACTIONS');
   const line = mine.getByRole('group', { name: 'SPELL SLOTS pool' });
   await expect(line).toContainText('MAGE HIT +5 / PRIEST HIT +3');
   await expect(mine.getByRole('group', { name: 'MAGE SLOTS pool' })).toHaveCount(0);

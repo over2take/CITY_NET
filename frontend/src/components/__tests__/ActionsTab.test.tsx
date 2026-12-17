@@ -184,7 +184,11 @@ describe('SPELLS', () => {
     expect(band('SPELLS').getByRole('group', { name: 'SLOTS 1ST: 2 of 2 left' })).toBeTruthy();
     expect(band('SPELLS').getAllByTestId(/^action-line-/).map((l) => l.dataset.testid)).toEqual(['action-line-1', 'action-line-0']);
     const ray = within(screen.getByTestId('action-line-1'));
-    expect(ray.getByText('CANTRIP')).toBeTruthy();
+    // Under its level, cantrips first, with what is left beside; no tag for it on the line.
+    expect(band('SPELLS').getAllByRole('group', { name: /^CANTRIPS$|LEVEL$/ }).map((g) => [g.getAttribute('aria-label'), within(g).getAllByTestId(/^action-line-/).map((l) => l.dataset.testid)])).toEqual([['CANTRIPS', ['action-line-1']], ['1ST LEVEL', ['action-line-0']]]);
+    expect(band('SPELLS').getByRole('note', { name: '1ST LEVEL left' }).textContent).toBe('2 OF 2 SLOTS');
+    expect(band('SPELLS').queryByRole('note', { name: 'CANTRIPS left' })).toBeNull();
+    expect(ray.queryByText('CANTRIP')).toBeNull();
     expect(ray.getByRole('note', { name: 'Ray takes ACTION' })).toBeTruthy();
     expect(ray.getByRole('note', { name: 'Ray RANGE: 40 m' })).toBeTruthy();
     expect(within(screen.getByTestId('action-line-0')).getByRole('button', { name: 'Say the save of Fan: SAVE GRACE · DC 15' }).textContent).toBe('SAVE GRACE · DC 15');
@@ -295,7 +299,7 @@ describe('SPELLS', () => {
     fireEvent.change(screen.getByLabelText('Item 1 LEVEL'), { target: { value: '2' } });
     expect(JSON.parse(calls.onFieldChange.mock.calls.at(-1)![1] as string)[0]).toMatchObject({ name: 'Fan', values: { level: 2 } });
     const fan = within(screen.getByTestId('action-line-0'));
-    expect(fan.getByText('2ND')).toBeTruthy();
+    expect(within(screen.getByRole('group', { name: '2ND LEVEL' })).getByTestId('action-line-0')).toBeTruthy();
     expect(fan.getByRole('note', { name: 'Fan is unique' }).title).toContain("LEVEL 2, the item's: 1");
     await userEvent.click(fan.getByRole('button', { name: 'DONE' }));
     expect(screen.queryByLabelText('Item 1 LEVEL')).toBeNull();

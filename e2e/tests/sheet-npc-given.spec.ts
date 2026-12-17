@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, spellLine } from './helpers';
 
 // An NPC the GM gives a player, played and not changed (the user, 2026-12-15): the GM grants a friendly Ogre Mage to the players; the
 // player opens it from its token, its Bow's HIT worked out (+3), FIREs, CASTs Gale from its slots, the log saying it by the Ogre's
@@ -60,7 +60,8 @@ test('a player plays the NPC the GM gave them: worked-out rolls, FIRE and CAST o
   await sheetTab(mine, 'GEAR');
   await expect(mine.getByRole('button', { name: '+ WEAPON' })).toHaveCount(0);
   await expect(mine.getByRole('button', { name: /^EQUIP / })).toHaveCount(0);
-  const gale = mine.getByTestId('gear-item-gale');
+  await sheetTab(mine, 'ACTIONS');
+  const gale = spellLine(mine, 'Gale');
   await gale.getByRole('button', { name: 'CAST Gale' }).click();
   await gale.getByRole('group', { name: 'Pay for Gale' }).getByRole('button', { name: 'SPELL SLOTS · 1ST (2 LEFT)' }).click();
   await expect(mine.getByRole('group', { name: 'SPELL SLOTS 1ST: 1 of 2 left' })).toBeVisible({ timeout: 15_000 });

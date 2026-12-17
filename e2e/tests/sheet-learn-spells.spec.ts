@@ -29,7 +29,7 @@ const definition = (name: string) => ({
 
 const picker = (page: Page, label: string) => page.getByRole('group', { name: `${label}: learn spells` });
 
-test('learning spells in the creator: under each feature, NEXT waits, one taken back; the book on GEAR after (9d4b1)', async ({ browser, request }, info) => {
+test('learning spells in the creator: under each feature, NEXT waits, one taken back; cast from ACTIONS after (9d4b1)', async ({ browser, request }, info) => {
   test.setTimeout(120_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const player = { username: `e2e_spellpupil${again}`, password: 'e2e-player-password' };
@@ -78,12 +78,14 @@ test('learning spells in the creator: under each feature, NEXT waits, one taken 
   await page.getByRole('spinbutton', { name: 'Wits' }).fill('12');
   await page.getByRole('button', { name: 'FINISH' }).click();
 
-  // The book on GEAR, and CHOICES saying what each taught.
+  // Cast from ACTIONS, none on GEAR, and CHOICES saying what each taught.
   await expect(page.getByText(/^SHEET\.EXE/)).toBeVisible({ timeout: 15_000 });
+  await sheetTab(page, 'ACTIONS');
+  for (const name of ['Spark', 'Arc Bolt', 'Glass Ward']) await expect(page.getByRole('button', { name: `CAST ${name}` })).toBeVisible();
+  await expect(page.getByTestId(/^action-line-/)).toHaveCount(3);
   await sheetTab(page, 'GEAR');
-  const spells = page.getByRole('region', { name: 'SPELLS band' });
-  for (const id of ['spark', 'bolt', 'ward']) await expect(spells.getByTestId(`gear-item-${id}`)).toBeVisible();
-  await expect(spells.getByTestId('gear-item-veil')).toHaveCount(0);
+  await expect(page.getByRole('searchbox', { name: 'Find in your gear' })).toBeVisible();
+  await expect(page.getByText('Arc Bolt')).toHaveCount(0);
   await sheetTab(page, 'CHARACTER');
   await expect(picker(page, 'Grimoire').getByRole('status')).toHaveText('LEARNED 2 OF 2 · ARC BOLT, GLASS WARD');
   await expect(picker(page, 'Grimoire').getByRole('button')).toHaveCount(0);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { actionChecks, actionFeatures, actionGear, actionSpells, gearColumns, hasActions, takesOfLine, takesTag, withActionsTab } from '../actionsTab';
+import { actionChecks, actionFeatures, actionGear, actionSpells, gearColumns, spellLevels, hasActions, takesOfLine, takesTag, withActionsTab } from '../actionsTab';
 import { cellWords, saveParts } from '../gearTypes';
 import { workedOn } from '../choicesShown';
 import { equippedLine, type ItemsShown } from '../gearItems';
@@ -22,7 +22,7 @@ describe('which sheets have the tab', () => {
     expect(hasActions(game({ ...MOVES, actions: undefined }))).toBe(false);
     const feature = (f: object) => [{ id: 'l', one: 'L', many: 'L', options: [{ id: 'o', label: 'O', features: [{ id: 'f', label: 'F', ...f }] }] }];
     expect(hasActions(game({ choices: feature({}) }))).toBe(false);
-    for (const f of [{ uses: { refill: null } }, { healing: { how: 'one' } }, { takes: { kind: 'a', count: 1 } }]) {
+    for (const f of [{ uses: { refill: null } }, { healing: { how: 'one' } }, { takes: { kind: 'a', count: 1 } }, { pool: true }]) {
       expect(hasActions(game({ choices: feature(f) }))).toBe(true);
       expect(hasActions(game({ items: shown([], [{ id: 'i', label: 'I', features: [{ id: 'f', label: 'F', ...f }] }]) }))).toBe(true);
     }
@@ -105,11 +105,17 @@ describe('what is on it', () => {
     expect(at({ attuned: true }).spells.map((x) => [x.item?.id, x.level])).toEqual([['own:moth light', 2]]);
   });
 
-  it('a type as GEAR lists it: no dice, counts or the SAVE with them; a type of spells, and one with nothing to press, as it is', () => {
+  it('the spells by level, cantrips first, each level with the slots left at it; only levels with something to cast', () => {
+    const at = (...levels: number[]) => levels.map((level) => ({ level }) as never);
+    const pools = [{ feature: 'a', name: 'Spell Slots', shape: 'level', levels: [{ level: 1, max: 3, spent: 1 }, { level: 2, max: 1, spent: 0 }, { level: 3, max: 1, spent: 1 }] }, { feature: 'b', name: 'Pact', shape: 'one', at: 2, max: 2, spent: 2 }, { feature: 'c', name: 'Mana', shape: 'points', max: 9, spent: 0 }] as never;
+    expect(spellLevels(at(2, 0, 1, 1, 5), pools).map((l) => [l.label, l.spells.length, l.slots])).toEqual([['CANTRIPS', 1, ''], ['1ST LEVEL', 2, '2 OF 3 SPELL SLOTS'], ['2ND LEVEL', 1, '1 OF 1 SPELL SLOTS · 0 OF 2 PACT'], ['5TH LEVEL', 1, '']]);
+    expect(spellLevels([], pools)).toEqual([]);
+  });
+
+  it('a type as GEAR lists it: no dice, counts or the SAVE with them; one with nothing to press, as it is', () => {
     const cols = [['hit', 'HIT', 'dice'], ['damage', 'DAMAGE', 'damage'], ['heal', 'HEALING', 'heal'], ['ammo', 'AMMO', 'count'], ['save', 'SAVE', 'text'], ['range', 'RANGE', 'text'], ['weight', 'WEIGHT', 'number']].map(([id, label, kind]) => ({ id, label, kind }));
     const listed = (over: object) => gearColumns({ id: 't', label: 'T', one: 'T', columns: cols, ...over } as never).columns.map((c) => c.id);
     expect(listed({})).toEqual(['range', 'weight']);
-    expect(listed({ cast: 'pools' })).toEqual(cols.map((c) => c.id));
     // A trap with a SAVE and no dice is never on ACTIONS, so GEAR still says it.
     expect(listed({ columns: cols.slice(4) })).toEqual(['save', 'range', 'weight']);
   });

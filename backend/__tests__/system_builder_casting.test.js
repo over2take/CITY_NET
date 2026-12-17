@@ -282,6 +282,12 @@ describe('a spell written by hand is prepared and cast as any other (2026-12-17)
     expect([zap('GRACE'), zap('GRACE · DC 20')]).toEqual([11, undefined]);
   });
 
+  it('the sheet is told which features give a casting pool, for its ACTIONS tab', () => {
+    const { choicesShown } = require_('../systemBuilder/choices');
+    const shown = choicesShown({ ...ARCANE, choices: [{ ...ARCANE.choices[0], options: [...ARCANE.choices[0].options, { id: 'fighter', label: 'Fighter', features: [{ id: 'grit', label: 'Grit' }] }] }] });
+    expect(shown.flatMap((c) => c.options.flatMap((o) => o.features)).map((f) => [f.id, f.pool])).toEqual([['spellcasting', true], ['pact', true], ['mana', true], ['grit', undefined]]);
+  });
+
   it('in a game with a type of spells and no spells yet', () => {
     const bare = { ...ARCANE, items: { ...ARCANE.items, list: [] } };
     expect(workedOf(bare, having([own('Mine')])).items.map((i) => i.id)).toEqual(['own:mine']);

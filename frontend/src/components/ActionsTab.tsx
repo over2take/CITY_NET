@@ -3,14 +3,14 @@ import type { SheetData, SheetFieldValue, SheetTemplate } from '../sheets/types'
 import type { SheetEffects } from '../sheets/cyberwareEffects';
 import type { GearDiceRead } from '../sheets/gearDice';
 import { INVENTORY_FIELD, readInventory, writeInventory, type InventoryItem } from '../sheets/inventory';
-import { equippedLine, itemLines, itemsWorkedOn, withSpellsSaid, type ItemAction } from '../sheets/gearItems';
+import { equippedLine, itemLines, itemsWorkedOn, slotCounters, spellSlots, withSpellsSaid, type ItemAction } from '../sheets/gearItems';
 import { workedOn, type ChoicesAction } from '../sheets/choicesShown';
 import { shownCells, valueText, type Cell, type GearCount } from '../sheets/gearTypes';
 import { textsToRead } from '../sheets/gearWorked';
 import { tablePlan, gridTemplate } from '../sheets/gearTable';
 import { castThenRoll, poolLines, poolsWorkedOn, spendThenHeal, waysToPay, type CastAction, type CastAnswer, type GearRollAnswer } from '../sheets/casting';
 import { castUseBox, materialsOfLine } from '../sheets/materials';
-import { actionChecks, actionFeatures, actionGear, actionSpells, ROW_LINE, takesOfLine, takesTag, type ActionGear, type KindShown, type TakesShown } from '../sheets/actionsTab';
+import { actionChecks, actionFeatures, actionGear, actionSpells, ROW_LINE, spellLevels, takesOfLine, takesTag, type ActionGear, type KindShown, type TakesShown } from '../sheets/actionsTab';
 import { useGearReads } from '../hooks/useGearReads';
 import { useGearCounts } from '../hooks/useGearCounts';
 import { useElementWidth } from '../hooks/useElementWidth';
@@ -18,6 +18,7 @@ import { useSpellbook } from '../hooks/useSpellbook';
 import { CastingBand } from './CastingBand';
 import { ActionSpellLine } from './ActionSpellLine';
 import { GearCard } from './GearCard';
+import { GearSlots } from './GearItemLine';
 import { GearCell, GearCountSays } from './GearCell';
 import { GearStepper } from './GearStepper';
 import { UseBoxes } from './UseBoxes';
@@ -98,6 +99,8 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
   const { spells, waiting } = actionSpells(shown, lines, stateOf);
   const { book, toggle: toggleBook, view: bookView } = useSpellbook({ shown, items: lines, worked: onSheet, gm, readOnly: !played || !onItem, onItem,
     edit: readOnly ? undefined : { write: (next) => onFieldChange(INVENTORY_FIELD, writeInventory(next)), columnsLocked, onReadDice: onReadGearDice }, pools: pools.length, name: data.name });
+  // The slots spells are prepared in, once they have one or the GM could give some.
+  const prepared = slotCounters(shown, onSheet).filter((c) => spellSlots(shown).has(c.id) && (book.length > 0 || c.used > 0));
   // The one spell open under its ✎.
   const [card, setCard] = useState<number | null>(null);
 
@@ -173,6 +176,8 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
     ...(spells.length || pools.length || book.length ? [{ id: 'spells', label: 'SPELLS', body: (
       <>
         <CastingBand lines={poolLines(pools, rests)} onPool={played ? onChoices : undefined} onOpenBook={toggleBook} />
+        {/* PREPARED 1 OF 2, and the GM's own count for this character (9d2b), over the gear until 2026-12-17. */}
+        <GearSlots counters={prepared} gm={gm && !readOnly} onItem={onItem} />
         {/* How many wait in the book; with no pool, its button here. */}
         {(waiting > 0 || (!pools.length && book.length > 0)) && (
           <span style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -183,7 +188,13 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
         {spells.length > 0 && (
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(90px, 1fr) auto auto auto', columnGap: '10px', alignItems: 'center', minWidth: 0 }}>
             {['SPELL', 'HIT / DC', 'ROLLS', ''].map((h, n) => <span key={n} style={head}>{h}</span>)}
-            {spells.map((s) => {
+            {spellLevels(spells, pools).map((lv) => (
+              <div key={lv.level} role="group" aria-label={lv.label} style={{ display: 'contents' }}>
+                <span style={{ gridColumn: '1 / -1', display: 'flex', gap: '8px', alignItems: 'baseline', flexWrap: 'wrap', padding: '8px 0 2px', borderBottom: '1px solid var(--dark-green)', textAlign: 'left' }}>
+                  <b style={{ color: 'var(--cyan)', fontSize: '0.65rem', letterSpacing: '1px' }}>{lv.label}</b>
+                  {lv.slots && <span role="note" aria-label={`${lv.label} left`} style={small}>{lv.slots}</span>}
+                </span>
+            {lv.spells.map((s) => {
               const { index: i, line, columns } = s.row;
               const name = line.name.trim() || 'UNNAMED';
               return (
@@ -206,6 +217,8 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
                   )} />
               );
             })}
+              </div>
+            ))}
           </div>
         )}
       </>

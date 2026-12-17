@@ -1,10 +1,6 @@
 import React, { useState } from 'react';
 import type { ItemShown, ItemAction, GearRow, SlotCounter, InstallCounter } from '../sheets/gearItems';
 import { slotCountAsked } from '../sheets/gearItems';
-import type { CastAction, PayWay } from '../sheets/casting';
-import { useCasting } from '../hooks/useCasting';
-import { CastButton, PayWith, UseMaterials } from './CastControls';
-import type { UseBox } from '../sheets/materials';
 
 // A system's item on its gear line, and the slot counters over the gear (7e3b; approved mockup docs/mockups/items.html).
 // Only draws: what each line says and asks is sheets/gearItems.ts gearRow, and the server decides (itemAction).
@@ -17,22 +13,12 @@ const button = (on?: true, hot?: true): React.CSSProperties => ({
   ...(hot ? { borderColor: 'var(--warning)', color: 'var(--warning)' } : {}),
 });
 
-/** One item's line under its gear row: the NEEDS tag, WEAR and ATTUNE, what it is doing; a spell's CAST (9d3c). Its features' uses are on ACTIONS (2026-12-17). */
-export function GearItemLine({ item, row, onItem, pay, onCast, use }: {
+/** One item's line under its gear row: the NEEDS tag, WEAR and ATTUNE, what it is doing. Its features' uses are on ACTIONS (2026-12-17). */
+export function GearItemLine({ item, row, onItem }: {
   item: ItemShown;
   row: GearRow;
   onItem?: (action: ItemAction) => void;
-  /** A spell's ways to pay (sheets/casting.ts waysToPay), given only for one ready to CAST: free for a cantrip. */
-  pay?: { free: boolean; ways: PayWay[] } | null;
-  /** Casts it (the castFromPool socket). */
-  onCast?: (action: CastAction) => void;
-  /**
-   * USE beside CAST (9d6d3b; approved mockup material-components, answers 6A and 7A): ticked, a cast takes what the spell USES
-   * off the gear; kept by spell. None carried, it can't be ticked, a tick kept, dimmed and saying what is carried.
-   */
-  use?: UseBox | null;
 }) {
-  const casting = useCasting(item.id, pay, onCast);
   return (
     <div data-testid={`gear-item-${item.id}`} style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '2px', padding: '0 0 4px 8px', borderLeft: '1px solid var(--cyan)' }}>
       <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -44,11 +30,8 @@ export function GearItemLine({ item, row, onItem, pay, onCast, use }: {
             {b.label}
           </button>
         ))}
-        <CastButton item={item} casting={casting} />
-        <UseMaterials item={item} casting={casting} use={use} onItem={onItem} />
         {row.say && <span role="note" aria-label={`${item.label}: what it is doing`} style={{ ...small, color: row.say.warn ? 'var(--warning)' : 'var(--green)', opacity: row.say.warn ? 1 : 0.75 }}>{row.say.text}</span>}
       </div>
-      <PayWith item={item} casting={casting} high={!!row.high} />
     </div>
   );
 }

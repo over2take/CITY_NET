@@ -1,15 +1,12 @@
 import React, { useState } from 'react';
 import { CARRY_STATES, type InventoryItem } from '../sheets/inventory';
 import type { ItemsShown } from '../sheets/gearItems';
-import { gearTables, gearBands, foundIn, uniqueCells, uniqueTitle, valueText, newLineOf, shownCells, type Cell, type CountAnswer, type CountKind, type TableRow, type TypeShown } from '../sheets/gearTypes';
+import { gearTables, gearBands, foundIn, uniqueCells, uniqueTitle, newLineOf, shownCells, type Cell, type TableRow, type TypeShown } from '../sheets/gearTypes';
 import { useGearBands } from '../hooks/useGearBands';
-import { GearCell, GearCountSays } from './GearCell';
+import { GearCell } from './GearCell';
 import { GearStepper } from './GearStepper';
-import { useGearCounts } from '../hooks/useGearCounts';
 import type { GearDiceRead } from '../sheets/gearDice';
 import { GearCard } from './GearCard';
-import { textsToRead } from '../sheets/gearWorked';
-import { useGearReads } from '../hooks/useGearReads';
 import { useElementWidth } from '../hooks/useElementWidth';
 import { tablePlan, gridTemplate, type TablePlan } from '../sheets/gearTable';
 import { materialsOfLine, materialWords } from '../sheets/materials';
@@ -37,10 +34,6 @@ import { gearColumns, pressed } from '../sheets/actionsTab';
 // words.
 
 interface Props {
-  /** A spell line not castable now (2026-12-09): left to SPELLBOOK.EXE, counted on SPELLS. */
-  inBook?: (index: number) => boolean;
-  /** Opens SPELLBOOK.EXE: its button heads the SPELLS band (2026-12-09: moved there from over the gear). */
-  onOpenBook?: () => void;
   items: InventoryItem[];
   itemsShown: ItemsShown;
   readOnly: boolean;
@@ -58,22 +51,8 @@ interface Props {
   on?: (index: number) => boolean;
   /** What goes under a line: an item's WEAR, ATTUNE and uses. */
   under: (index: number) => React.ReactNode;
-  /** A DAMAGE or DICE rolled into the log (8a3b), where the viewer may roll: read only or not, as a stat's ROLL. */
-  onRoll?: (index: number, column: string) => void;
   /** A DAMAGE or DICE as typed under ✎, read as ROLL would on this character (8a3c2): its words line and eˣ. */
   onReadDice?: (text: string) => Promise<GearDiceRead | null>;
-  /**
-   * Every DAMAGE and DICE on the lines read at once (8e1): what each comes to on this character, for its worked-out number
-   * on the line and its "?". Asked again when the lines or `readVersion` (the sheet) change. Without it, ROLL as before.
-   */
-  onReadLines?: (texts: string[]) => Promise<GearDiceRead[] | null>;
-  /** The sheet as it is now: a change asks the lines again, their numbers following its stats. */
-  readVersion?: unknown;
-  /**
-   * A COUNT's button (FIRE, USE) or RELOAD, done by the server (8a4b): the line by its place, the column by id, RELOAD's
-   * `from` the carried line picked once asked. Null where no answer came.
-   */
-  onCount?: (index: number, column: string, kind: CountKind, from?: number) => Promise<CountAnswer | null>;
 }
 
 /** A head of a type's table (8e2a): small, once, over its column. */
@@ -87,28 +66,25 @@ const heading: React.CSSProperties = { fontSize: '0.55rem', opacity: 0.85, lette
 const small: React.CSSProperties = { fontSize: '0.55rem', letterSpacing: '1px', opacity: 0.65 };
 const smallButton: React.CSSProperties = { fontSize: '0.5rem', padding: '0 5px', letterSpacing: '1px', flexShrink: 0 };
 
-export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = false, write, locked, equipped, on, under, onRoll, onReadDice, onReadLines, readVersion, onCount, inBook, onOpenBook }: Props) {
+/** Nothing is rolled from GEAR (2026-12-17), so no number is worked out on it. */
+const NO_READS = new Map<string, GearDiceRead>();
+
+export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = false, write, locked, equipped, on, under, onReadDice }: Props) {
   // The one line open under ✎, by its place in the inventory.
   const [open, setOpen] = useState<number | null>(null);
   // The box the open card starts at: a column's id from FILL IN, 'name' for a line made by hand, else none.
   const [focusAt, setFocusAt] = useState<string | null>(null);
-  // A COUNT's button and RELOAD, what was asked and said of one (hooks/useGearCounts.ts).
-  const counts = useGearCounts(onCount);
   // − on a line of 1 (9d6d3c; approved mockup material-components, answer 9A): asking, on the line, before it is taken off.
   const [lastAsked, setLastAsked] = useState<number | null>(null);
-  const tables = gearTables(itemsShown, items);
+  // Its types but the spells', which are on ACTIONS and in SPELLBOOK.EXE (2026-12-17).
+  const types = gearTables(itemsShown, items).map((t) => t.type).filter((t) => t.cast !== 'pools');
   // How wide the GEAR tab is drawn (8e2a): what each type's row holds.
   const [measure, width] = useElementWidth();
-  // What each DAMAGE and DICE comes to on this character (8e1), every line's at once.
-  const reads = useGearReads(
-    textsToRead(tables.filter((t) => t.type.cast === 'pools').flatMap((t) => t.rows.flatMap((r) => shownCells(r.columns).map((c) => ({ kind: c.column.kind, text: valueText(c.value) }))))),
-    onRoll ? onReadLines : undefined, readVersion);
   const patch = (i: number, next: InventoryItem) => write(items.map((it, n) => (n === i ? next : it)));
   const remove = (i: number) => {
     write(items.filter((_, n) => n !== i));
     setOpen((o) => (o === null || o === i ? null : o > i ? o - 1 : o));
-    // Lines after it move up: what was asked or said of one is no longer where it was.
-    counts.clear();
+    // Lines after it move up: what was asked of one is no longer where it was.
     setLastAsked(null);
   };
   const bands = gearBands(itemsShown, items, on);
@@ -117,10 +93,9 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
   // FIND (G4): as typed, not kept; while it has words every band is open and shows only its matches.
   const [find, setFind] = useState('');
   const finding = find.trim() !== '';
-  // Spells not castable now left to the book (2026-12-09), but FIND finds every line.
-  const shown = foundIn(finding || !inBook ? bands : gearBands(itemsShown, items, on, inBook), find);
+  const shown = foundIn(bands, find);
   const found = shown.reduce((n, b) => n + b.count, 0);
-  const bandOfType = (type: TypeShown) => (type.cast === 'pools' ? 'spells' : type.on_sheet === 'equipped' || type.on_sheet === 'usable' ? type.on_sheet : 'pack');
+  const bandOfType = (type: TypeShown) => (type.on_sheet === 'equipped' || type.on_sheet === 'usable' ? type.on_sheet : 'pack');
   /**
    * One line a thing (G3), by its place; a click opens its card. `tagged`, in the STASH, says its type. With `plan`, a row of
    * its type's table (8e2a; mockup gear-table): its name's cell (how many, UNIQUE, where carried, ✎), a cell under each head,
@@ -141,20 +116,16 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
     const openAt = (at: string | null) => { setOpen(editing && at === null ? null : i); setFocusAt(at); };
     // A click anywhere on the line but its buttons and boxes opens or closes the card.
     const opens = (e: React.MouseEvent) => { if (!readOnly && !(e.target as HTMLElement).closest('button, input, select, a')) openAt(null); };
-    /** A column's cell: its words, or its worked-out button and "?"; named (WORD) where no head says it. */
+    /** A column's cell: its words; named (WORD) where no head says it. */
     const cellView = (cell: Cell, withWord: boolean) => (
-      <GearCell key={cell.column.id} cell={cell} line={line} index={i} items={items} label={`Item ${i + 1} ${cell.column.label}`} withWord={withWord} reads={reads} damageTypes={itemsShown.damage_types}
-        heals={lc.item?.heals}
-        onRoll={onRoll} counts={onCount ? counts : undefined} />
+      <GearCell key={cell.column.id} cell={cell} line={line} index={i} items={items} label={`Item ${i + 1} ${cell.column.label}`} withWord={withWord} reads={NO_READS} />
     );
     const nameView = readOnly
       ? <span style={{ color: 'var(--green)', overflowWrap: 'anywhere' }}>{name}</span>
       : <button type="button" aria-label={`${name}, item ${i + 1}`} aria-expanded={editing} title={editing ? 'Close its card' : 'Open its card: every column, to change'}
           onClick={() => openAt(null)}
           style={{ background: 'none', border: 0, padding: 0, color: 'var(--green)', fontFamily: 'inherit', fontSize: '0.75rem', textAlign: 'left', cursor: 'pointer', overflowWrap: 'anywhere', textDecoration: editing ? 'underline' : 'none', opacity: line.name.trim() ? 1 : 0.6 }}>{name}</button>;
-    // A spell is in the book or not (2026-12-12): never ×2, and no HOW MANY on its card.
-    const spell = type.cast === 'pools';
-    const qtyView = line.qty > 1 && !spell && <span title="How many">×{line.qty}</span>;
+    const qtyView = line.qty > 1 && <span title="How many">×{line.qty}</span>;
     // Its MARKs that are on (9d6c1; approved mockup spell-details): RITUAL, CONCENTRATION, beside its name.
     const marksView = lc.marks.map((m) => (
       <span key={m} role="note" aria-label={`${name} is ${m}`} style={{ ...smallButton, border: '1px solid var(--warning)', color: 'var(--warning)', padding: '0 4px' }}>{m}</span>
@@ -180,13 +151,13 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
     );
     // − and + (9d6d3c; approved mockup material-components, answers 8A and 9A): on the line's second row, beside STOWED and ✎,
     // set apart by a rule and a gap, full-size, the number between, never on the name (which opens the line). − at 1 asks
-    // first. Not on a spell (in the book or not) nor on an item installed (REMOVE first).
+    // first. Not on an item installed (REMOVE first).
     const lineName = line.name.trim() || `item ${i + 1}`;
-    const stepper = !readOnly && !spell && !locked(i) && (
+    const stepper = !readOnly && !locked(i) && (
       <GearStepper name={lineName} qty={line.qty} asking={lastAsked === i} onAsk={(on) => setLastAsked(on ? i : null)} onQty={(qty) => patch(i, { ...line, qty })} onRemove={() => remove(i)} />
     );
     // EQUIP (2026-12-16, the user's pick): in hand, so on ACTIONS with its buttons.
-    const equip = !readOnly && !spell && equipped && !equipped(i) && lc.cells.some((c) => pressed(c, line)) && (
+    const equip = !readOnly && equipped && !equipped(i) && lc.cells.some((c) => pressed(c, line)) && (
       <button type="button" className="utility-btn" aria-label={`EQUIP ${lineName}`} title="In hand: its buttons are then on the ACTIONS tab"
         onClick={() => { patch(i, { ...line, carry: 'readied' }); if (stashed) openBand(bandOfType(type)); }} style={{ ...smallButton, padding: '1px 6px' }}>EQUIP</button>
     );
@@ -205,7 +176,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
     const folded = plan ? plan.folded.map((c) => byId.get(c.id)).filter((c): c is Cell => !!c) : [];
     const rowCell: React.CSSProperties = { padding: '5px 0 3px', minWidth: 0, fontSize: '0.7rem', cursor: readOnly ? 'default' : 'pointer', alignSelf: 'center', textAlign: 'left' };
     const none = <span style={{ ...small, opacity: 0.4 }}>—</span>;
-    // A spell's MATERIALS (9d6d3b; approved mockup material-components): each carried or not, cyan or red, never stopping it.
+    // Its MATERIALS (9d6d3b; approved mockup material-components): each carried or not, cyan or red, never stopping it.
     const materials = materialsOfLine(itemsShown, items, line);
     const materialsView = materials.length > 0 && (
       <span role="note" aria-label={`Item ${i + 1} MATERIALS: ${materials.map(materialWords).join('; ')}`} style={{ display: 'inline-flex', gap: '4px 8px', alignItems: 'center', flexWrap: 'wrap', fontSize: '0.7rem' }}>
@@ -266,7 +237,6 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
             {stepper}
           </div>
         )}
-        <GearCountSays index={i} label={`Item ${i + 1}`} counts={counts} style={full} />
         {/* The card: NAME and HOW MANY, every column as a box, its item's value faint until typed over, "none" where it has
             none; LOCATION; DONE and REMOVE. Under its row, across the table (8e2a); in the tab's width two columns, its DAMAGE
             boxes on the right, under the same DAMAGE word the table has (8e2b; mockup gear-table, answer 7 A). */}
@@ -296,7 +266,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
       {/* A thing made by hand, of any type (G2): it opens under ✎ in its type's band, opened if closed. */}
       {!readOnly && (
         <div role="group" aria-label="Add by hand" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-          {tables.map(({ type }) => (
+          {types.map((type) => (
             <button key={type.id} type="button" className="utility-btn" style={{ fontSize: '0.55rem', padding: '1px 8px' }} aria-label={`Add a ${type.one} by hand`}
               onClick={() => { write([...items, newLineOf(type)]); setOpen(items.length); setFocusAt('name'); openBand(bandOfType(type)); }}>+ {type.one.toUpperCase()}</button>
           ))}
@@ -317,16 +287,9 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
               style={{ background: fresh ? 'color-mix(in srgb, var(--green) 20%, transparent)' : 'none', border: 0, borderBottom: '1px solid var(--dark-green)', color: 'var(--green)', fontFamily: 'monospace', fontSize: '0.6rem', letterSpacing: '1px', textAlign: 'left', padding: '2px 0', cursor: finding ? 'default' : 'pointer' }}>
               {closed ? '▸' : '▾'} {b.label} · {b.count}
             </button>
-            {/* SPELLS' head (2026-12-09): how many wait in the book, and its button. */}
-            {!closed && b.band === 'spells' && (b.inBook || onOpenBook) ? (
-              <span style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                {b.inBook ? <span role="note" aria-label="In the book" style={small}>{b.inBook} MORE IN THE BOOK</span> : null}
-                {onOpenBook && <button type="button" className="utility-btn" onClick={onOpenBook} title="Every spell in the book, to prepare" style={{ fontSize: '0.6rem', padding: '1px 8px' }}>SPELLBOOK ▸</button>}
-              </span>
-            ) : null}
             {!closed && (b.count === 0
-              // While finding, a band with no match says so by its · 0 alone; SPELLS with all in the book says that instead.
-              ? (finding || b.inBook ? null : <span style={small}>Nothing here.</span>)
+              // While finding, a band with no match says so by its · 0 alone.
+              ? (finding ? null : <span style={small}>Nothing here.</span>)
               : <>
                 {b.groups.map(({ type, rows }) => {
                   // Its lines a table (8e2a): heads once, what the width can't hold folded under each row.
