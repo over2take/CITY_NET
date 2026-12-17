@@ -60,12 +60,14 @@ test('a typed DAMAGE at the table: a Torch\'s FIRE, and a Flame Tongue\'s SLASHI
   const tray = mine.getByText('DICE_TRAY.EXE', { exact: true });
   const history = mine.getByTestId('dice-history').locator('> div');
   await weapons.getByRole('button', { name: 'Roll Item 1 DAMAGE' }).click();
+  await weapons.getByRole('button', { name: 'EQUIP AND ROLL' }).click();
   await expect(tray).toBeVisible({ timeout: 15_000 });
   await mine.getByTitle('TOGGLE_HISTORY').click();
   await expect(history.filter({ hasText: /rolled Torch DAMAGE 2d6 FIRE DMG \[\(\d+, \d+\)\] = \d+ FIRE DMG$/ }).last()).toBeVisible({ timeout: 15_000 });
   await mine.keyboard.press('Escape');
   await expect(tray).toBeHidden();
   await weapons.getByRole('button', { name: 'Roll Item 2 DAMAGE' }).click();
+  await weapons.getByRole('button', { name: 'EQUIP AND ROLL' }).click();
   await expect(tray).toBeVisible({ timeout: 15_000 });
   await mine.getByTitle('TOGGLE_HISTORY').click();
   await expect(history.filter({ hasText: /rolled Flame Tongue DAMAGE 1d8 SLASHING \+ 2d6 FIRE DMG \[\d+\] \+ \[\(\d+, \d+\)\] = \d+ SLASHING \+ \d+ FIRE DMG \(\d+\)$/ }).last())

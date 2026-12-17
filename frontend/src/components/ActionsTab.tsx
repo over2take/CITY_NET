@@ -3,7 +3,7 @@ import type { SheetData, SheetFieldValue, SheetTemplate } from '../sheets/types'
 import type { SheetEffects } from '../sheets/cyberwareEffects';
 import type { GearDiceRead } from '../sheets/gearDice';
 import { INVENTORY_FIELD, readInventory, writeInventory, type InventoryItem } from '../sheets/inventory';
-import { itemsWorkedOn } from '../sheets/gearItems';
+import { equippedLine, itemLines, itemsWorkedOn } from '../sheets/gearItems';
 import { workedOn, type ChoicesAction } from '../sheets/choicesShown';
 import { shownCells, valueText, type Cell, type GearCount } from '../sheets/gearTypes';
 import { textsToRead } from '../sheets/gearWorked';
@@ -63,7 +63,11 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
   const shown = template.items;
   const lines = readInventory(data);
   const worked = workedOn(data as Record<string, unknown>);
-  const gear = actionGear(shown, lines);
+  // Each line's item as the last save worked it out, for what is equipped and what is installed.
+  const states = itemsWorkedOn(data as Record<string, unknown>).items;
+  const ofLine = itemLines(shown, lines);
+  const stateOf = (i: number) => states.find((w) => w.id === ofLine.get(i)?.id);
+  const gear = actionGear(shown, lines, (i) => equippedLine(lines[i], stateOf(i)));
   const features = actionFeatures(template, worked);
   const checks = onRoll ? actionChecks(template) : [];
   const canUse = !!onChoices && (!readOnly || useOnly);
@@ -77,8 +81,6 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
 
   const write = (next: InventoryItem[]) => onFieldChange(INVENTORY_FIELD, writeInventory(next));
   const remove = (i: number) => { write(lines.filter((_, n) => n !== i)); counts.clear(); setLastAsked(null); };
-  // An item installed stays as it is until REMOVE, as on GEAR.
-  const installed = new Set(itemsWorkedOn(data as Record<string, unknown>).items.filter((w) => w.installed).map((w) => w.id));
 
   const table = ({ type, rows }: ActionGear, steps: boolean) => {
     const plan = tablePlan(type, width);
@@ -104,9 +106,8 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
                   <span style={{ overflowWrap: 'anywhere' }}>{name}</span>
                   {columns.marks.map((m) => <span key={m} style={{ ...tag, color: 'var(--warning)' }}>{m}</span>)}
                   <Takes kinds={kinds} takes={takesOfLine(row, type)} of={name} />
-                  {line.carry === 'stowed' && <span style={{ ...tag, opacity: 0.6 }}>STOWED</span>}
-                  {/* How many, to change where they are used up; a weapon's only said. */}
-                  {steps && !readOnly && !(columns.item && installed.has(columns.item.id))
+                  {/* How many, to change where they are used up; a weapon's only said. One installed stays as it is until REMOVE. */}
+                  {steps && !readOnly && !stateOf(i)?.installed
                     ? <GearStepper name={name} qty={line.qty} asking={lastAsked === i} onAsk={(on) => setLastAsked(on ? i : null)} onRemove={() => remove(i)}
                         onQty={(qty) => write(lines.map((l, n) => (n === i ? { ...l, qty } : l)))} />
                     : line.qty > 1 && <span title="How many">×{line.qty}</span>}
@@ -191,7 +192,7 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
   return (
     <div ref={measure} data-testid="actions-tab" style={{ display: 'flex', flexDirection: 'column', gap: '8px', textAlign: 'left' }}>
       {refused && <div role="alert" style={{ fontSize: '0.6rem', color: 'var(--warning)' }}>{refused}</div>}
-      {!bands.length && <p style={{ ...small, margin: 0 }}>Nothing to act with yet. What this character carries, learns and can roll shows here.</p>}
+      {!bands.length && <p style={{ ...small, margin: 0 }}>Nothing to act with yet. What this character has equipped on GEAR, learns and can roll shows here.</p>}
       {bands.map((b) => {
         const id = `actions_${b.id}`;
         const closed = shut.has(id);

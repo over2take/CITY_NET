@@ -2,13 +2,14 @@
 // in one place, on every sheet of a game made in the builder. Not part of the sheet's layout: each sheet gets it by itself, a customized
 // one too, before the tab its gear is on. Its bands, each left out while it has nothing:
 //
-//   ATTACKS   carried gear of the types that sit in EQUIPPED, with a button: HIT, DAMAGE, FIRE
-//   ITEMS     other carried gear with a button: a potion's HEALING, a kit's USE
+//   ATTACKS   equipped gear of the types that sit in EQUIPPED, with a button: HIT, DAMAGE, FIRE
+//   ITEMS     other equipped gear with a button: a potion's HEALING, a kit's USE
 //   USES      features with uses, that heal, or that TAKE a kind of action; a class's and a working item's
 //   MOVES     the game's moves, to read (the builder's RULE LIBRARY)
 //   CHECKS    every field with a roll
 //
-// In hand first, then stowed; never the stash. Spells join next. Pure; components/ActionsTab.tsx draws it.
+// Only what is equipped (gearItems.ts equippedLine; the user, 2026-12-16: the rest "would make the action list too long"); anything else
+// is used from GEAR, which asks first. Spells join next. Pure; components/ActionsTab.tsx draws it.
 
 import type { FeatureShown, Worked } from './choicesShown';
 import type { InventoryItem } from './inventory';
@@ -56,17 +57,16 @@ export interface ActionGear { type: TypeShown; rows: TableRow[] }
 const pressed = (cell: Cell, line: InventoryItem): boolean =>
   PRESSED.includes(cell.column.kind) && cell.value !== undefined && (cell.column.kind !== 'count' || (countOf(line, cell)?.most ?? 0) > 0);
 
-/** The carried gear with something to press, for ATTACKS and ITEMS: in hand first in each type, never from the stash, nor a spell. */
-export const actionGear = (shown: ItemsShown | null | undefined, lines: InventoryItem[]): { attacks: ActionGear[]; items: ActionGear[] } => {
+/** The gear with something to press, for ATTACKS and ITEMS, of the lines `equipped` says are; never a spell. */
+export const actionGear = (shown: ItemsShown | null | undefined, lines: InventoryItem[], equipped: (index: number) => boolean): { attacks: ActionGear[]; items: ActionGear[] } => {
   const out: { attacks: ActionGear[]; items: ActionGear[] } = { attacks: [], items: [] };
   for (const { type, rows } of gearTables(shown, lines)) {
     if (type.cast === 'pools') continue;
-    const can = rows.filter((r) => r.line.carry !== 'stash' && r.columns.cells.some((c) => pressed(c, r.line)));
+    const can = rows.filter((r) => equipped(r.index) && r.columns.cells.some((c) => pressed(c, r.line)));
     if (!can.length) continue;
-    const inHand = can.filter((r) => r.line.carry === 'readied');
     const filled = new Set(can.flatMap((r) => shownCells(r.columns).map((c) => c.column.id)));
     out[type.on_sheet === 'equipped' ? 'attacks' : 'items'].push({
-      type: { ...type, columns: type.columns.filter((c) => filled.has(c.id)) }, rows: [...inHand, ...can.filter((r) => !inHand.includes(r))],
+      type: { ...type, columns: type.columns.filter((c) => filled.has(c.id)) }, rows: can,
     });
   }
   return out;

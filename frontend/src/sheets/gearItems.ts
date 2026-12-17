@@ -89,6 +89,13 @@ export const itemsWorkedOn = (data: Obj | null | undefined): { items: ItemWorked
   };
 };
 
+/**
+ * Whether a line is equipped (the user, 2026-12-16): in hand (READIED), or worn, attuned or installed. Only what is equipped is on the
+ * ACTIONS tab, and using anything else from GEAR asks first. `state` is what the last save worked out of its item, if it is one.
+ */
+export const equippedLine = (line: InventoryItem, state: ItemWorked | undefined): boolean =>
+  line.carry === 'readied' || !!state?.installed || (line.carry === 'stowed' && !!(state?.worn || state?.attuned));
+
 const key = (name: string) => name.trim().toLowerCase();
 const carried = (line: InventoryItem) => line.carry === 'readied' || line.carry === 'stowed';
 

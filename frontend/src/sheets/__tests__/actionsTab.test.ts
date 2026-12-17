@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { actionChecks, actionFeatures, actionGear, hasActions, takesOfLine, takesTag, withActionsTab } from '../actionsTab';
 import { workedOn } from '../choicesShown';
-import type { ItemsShown } from '../gearItems';
+import { equippedLine, type ItemsShown } from '../gearItems';
 import type { InventoryItem } from '../inventory';
 import type { SheetTemplate } from '../types';
 
@@ -40,22 +40,30 @@ describe('which sheets have the tab', () => {
   });
 });
 
+describe('what is equipped', () => {
+  it('in hand, or stowed but worn or attuned, or installed wherever it is; nothing else', () => {
+    const at = (carry: string, state?: object) => equippedLine(line('X', 'g', { carry }), state && ({ id: 'x', needs: 'worn', ...state } as never));
+    expect([at('readied'), at('stowed'), at('stash')]).toEqual([true, false, false]);
+    expect([at('stowed', { worn: true }), at('stowed', { attuned: true }), at('stowed', {}), at('stash', { worn: true }), at('stash', { installed: true })]).toEqual([true, true, false, false, true]);
+  });
+});
+
 describe('what is on it', () => {
-  it('carried gear with something to press: in hand first, EQUIPPED types to ATTACKS, the rest to ITEMS; no stash, no spells, only filled columns', () => {
+  it('carried gear with something to press: EQUIPPED types to ATTACKS, the rest to ITEMS; only what is equipped, no spells, only filled columns', () => {
     const types = [{ ...type('guns', 'damage', { on_sheet: 'equipped' }), columns: [{ id: 'c', label: 'C', kind: 'damage' }, { id: 'n', label: 'N', kind: 'text' }, { id: 'e', label: 'E', kind: 'dice' }] }, type('kits', 'count', { on_sheet: 'usable' }), type('spells', 'damage', { cast: 'pools' })];
     const v = (c: unknown, more: object = {}) => ({ values: { c }, ...more });
     const { attacks, items } = actionGear(shown(types), [line('Stowed', 'guns', v('1d4', { carry: 'stowed' })), line('Held', 'guns', { values: { c: '1d6', n: 'loud' } }), line('Stashed', 'guns', v('1d8', { carry: 'stash' })), line('Plain', 'guns', { values: { n: 'quiet' } }),
-      line('Kit', 'kits', v(3)), line('Empty', 'kits', v(0)), line('Bolt', 'spells', v('1d10'))]);
-    expect(attacks.map((g) => g.rows.map((r) => [r.line.name, r.index]))).toEqual([[['Held', 1], ['Stowed', 0]]]);
+      line('Kit', 'kits', v(3)), line('Empty', 'kits', v(0)), line('Bolt', 'spells', v('1d10'))], (i) => i !== 0 && i !== 2);
+    expect(attacks.map((g) => g.rows.map((r) => [r.line.name, r.index]))).toEqual([[['Held', 1]]]);
     expect(attacks[0].type.columns.map((c) => c.id)).toEqual(['c', 'n']);
     expect(items.map((g) => g.rows.map((r) => r.line.name))).toEqual([['Kit']]);
-    expect(actionGear(undefined, [line('X', 'guns')])).toEqual({ attacks: [], items: [] });
+    expect(actionGear(undefined, [line('X', 'guns')], () => true)).toEqual({ attacks: [], items: [] });
   });
 
   it('a line takes what its item says, or its type where it is made by hand or made another type', () => {
     const a = { kind: 'a', count: 1 }, b = { kind: 'b', count: 2 };
     const s = shown([type('guns', 'damage', { on_sheet: 'equipped', takes: a }), type('kits', 'damage', { takes: { kind: 'c', count: 1 } })], [{ id: 'p', label: 'P', type: 'guns', features: [], takes: b }, { id: 'q', label: 'Q', type: 'guns', features: [] }]);
-    const took = (l: InventoryItem) => { const g = actionGear(s, [l]); const one = [...g.attacks, ...g.items][0]; return takesOfLine(one.rows[0], one.type); };
+    const took = (l: InventoryItem) => { const g = actionGear(s, [l], () => true); const one = [...g.attacks, ...g.items][0]; return takesOfLine(one.rows[0], one.type); };
     const values = { values: { c: '1d6' } };
     expect([took(line('P', 'guns', values)), took(line('By hand', 'guns', values)), took(line('Q', 'guns', values)), took(line('P', 'kits', values))]).toEqual([b, a, undefined, { kind: 'c', count: 1 }]);
   });

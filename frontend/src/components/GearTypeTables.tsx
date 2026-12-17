@@ -54,6 +54,8 @@ interface Props {
    * changed, said once; no FILL IN or THE ITEM'S. The name, how many, where and REMOVE still theirs. The server holds it too.
    */
   columnsLocked?: boolean;
+  /** Whether a line is equipped (2026-12-16): rolled or used when it isn't, the line asks to EQUIP it first. Unsaid, nothing asks. */
+  equipped?: (index: number) => boolean;
   /** Whether a line is an item worn, attuned or installed: on you, so in EQUIPPED whatever its type's band. */
   on?: (index: number) => boolean;
   /** What goes under a line: an item's WEAR, ATTUNE and uses. */
@@ -229,13 +231,19 @@ function DiceBox({ cell, label, onType, onRead, damageTypes, focus = false, read
   );
 }
 
-export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = false, write, locked, on, under, onRoll, onReadDice, onReadLines, readVersion, onCount, inBook, onOpenBook }: Props) {
+export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = false, write, locked, equipped, on, under, onRoll, onReadDice, onReadLines, readVersion, onCount, inBook, onOpenBook }: Props) {
   // The one line open under ✎, by its place in the inventory.
   const [open, setOpen] = useState<number | null>(null);
   // The box the open card starts at: a column's id from FILL IN, 'name' for a line made by hand, else none.
   const [focusAt, setFocusAt] = useState<string | null>(null);
   // A COUNT's button and RELOAD, what was asked and said of one (hooks/useGearCounts.ts).
   const counts = useGearCounts(onCount);
+  // A line not equipped, rolled or used: what it was about to do, once EQUIPped (2026-12-16; the user: "warn the user and ask if they
+  // want to equip or cancel"). Only where the gear may be changed: an NPC a player was given is used as it is.
+  const [unready, setUnready] = useState<{ index: number; what: string; go: () => void } | null>(null);
+  const ready = (index: number, what: string, go: () => void) => {
+    if (readOnly || !equipped || equipped(index)) { setUnready(null); go(); } else setUnready({ index, what, go });
+  };
   // − on a line of 1 (9d6d3c; approved mockup material-components, answer 9A): asking, on the line, before it is taken off.
   const [lastAsked, setLastAsked] = useState<number | null>(null);
   const tables = gearTables(itemsShown, items);
@@ -252,6 +260,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
     // Lines after it move up: what was asked or said of one is no longer where it was.
     counts.clear();
     setLastAsked(null);
+    setUnready(null);
   };
   const bands = gearBands(itemsShown, items, on);
   // The counts of everything, not of what FIND shows: clearing it is nothing landing anywhere.
@@ -284,7 +293,11 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
     /** A column's cell: its words, or its worked-out button and "?"; named (WORD) where no head says it. */
     const cellView = (cell: Cell, withWord: boolean) => (
       <GearCell key={cell.column.id} cell={cell} line={line} index={i} items={items} label={`Item ${i + 1} ${cell.column.label}`} withWord={withWord} reads={reads} damageTypes={itemsShown.damage_types}
-        heals={lc.item?.heals} onRoll={onRoll} counts={onCount ? counts : undefined} />
+        heals={lc.item?.heals}
+        // A spell is prepared, not equipped; RELOAD only fills it, so never asks.
+        onRoll={onRoll && ((index, column) => (type.cast === 'pools' ? onRoll(index, column) : ready(index, 'ROLL', () => onRoll(index, column))))}
+        counts={onCount ? { ...counts, count: (index, column, word, kind, from) => (kind === 'spend' && type.cast !== 'pools'
+          ? ready(index, (cell.column.button || 'USE').toUpperCase(), () => counts.count(index, column, word, kind, from)) : counts.count(index, column, word, kind, from)) } : undefined} />
     );
     const nameView = readOnly
       ? <span style={{ color: 'var(--green)', overflowWrap: 'anywhere' }}>{name}</span>
@@ -397,6 +410,20 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
             {pencil}
             {carrySelect}
             {stepper}
+          </div>
+        )}
+        {unready && unready.index === i && (
+          <div role="alertdialog" aria-label={`${name} isn't equipped`} style={{ ...full, display: 'flex', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center', fontSize: '0.65rem', color: 'var(--warning)', padding: '2px 0' }}>
+            <span>{name.toUpperCase()} ISN&apos;T EQUIPPED.</span>
+            <button type="button" className="utility-btn" autoFocus style={{ fontSize: '0.6rem', padding: '1px 8px' }}
+              onClick={() => {
+                // In hand first, as its box would put it there; then what was asked.
+                patch(i, { ...line, carry: 'readied' });
+                if (stashed) openBand(bandOfType(type));
+                unready.go();
+                setUnready(null);
+              }}>EQUIP AND {unready.what}</button>
+            <button type="button" className="utility-btn" style={{ fontSize: '0.6rem', padding: '1px 8px', borderStyle: 'dashed' }} onClick={() => setUnready(null)}>CANCEL</button>
           </div>
         )}
         <GearCountSays index={i} label={`Item ${i + 1}`} counts={counts} style={full} />

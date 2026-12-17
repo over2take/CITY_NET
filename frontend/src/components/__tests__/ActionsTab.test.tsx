@@ -54,6 +54,16 @@ describe('the bands', () => {
     expect(screen.getByText(/Nothing to act with yet/)).toBeTruthy();
   });
 
+  it('only what is equipped: in hand, or worn though stowed', () => {
+    const gear = (worked: object) => ({ ...DATA, inventory: JSON.stringify([line('Pistol', 'guns', { carry: 'stowed' }), line('Draught', 'potions', { carry: 'stash' }), line('Tonic', 'potions', { values: { doses: 1 } })]), _worked: worked }) as unknown as SheetData;
+    open({}, gear({}));
+    expect(screen.getAllByTestId(/^action-line-/).map((l) => l.dataset.testid)).toEqual(['action-line-2']);
+    expect(screen.queryByRole('region', { name: 'ATTACKS band' })).toBeNull();
+    cleanup();
+    open({}, gear({ items: [{ id: 'pistol', needs: 'worn', worn: true }] }));
+    expect(screen.getAllByTestId(/^action-line-/).map((l) => l.dataset.testid)).toEqual(['action-line-0', 'action-line-2']);
+  });
+
   it('one closed stays closed, its head saying so', async () => {
     open();
     await userEvent.click(band('MOVES').getByRole('button'));
@@ -114,9 +124,7 @@ describe('its buttons', () => {
     expect(screen.queryByRole('button', { name: 'One more Draught' })).toBeNull();
     expect(screen.getByTestId('action-line-1').textContent).toContain('×2');
     cleanup();
-    open({}, { ...DATA, inventory: JSON.stringify([line('Draught', 'potions'), line('Tonic', 'potions', { values: { doses: 1 }, carry: 'stowed' })]) } as unknown as SheetData);
-    expect(within(screen.getByTestId('action-line-1')).getByText('STOWED')).toBeTruthy();
-    expect(within(screen.getByTestId('action-line-0')).queryByText('STOWED')).toBeNull();
+    open({}, { ...DATA, inventory: JSON.stringify([line('Draught', 'potions'), line('Tonic', 'potions', { values: { doses: 1 } })]) } as unknown as SheetData);
     await userEvent.click(screen.getByRole('button', { name: 'One fewer Draught' }));
     await userEvent.click(screen.getByRole('button', { name: 'REMOVE' }));
     expect(screen.getByTestId('action-line-0').textContent).toContain('Tonic');

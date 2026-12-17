@@ -82,6 +82,8 @@ test('APPLY DAMAGE CONFIRM: the hit waits on the NPC\'s HEALTH, the player told 
   await weapons.getByLabel('Item 1 name', { exact: true }).fill('Flame Tongue');
   await expect.poll(async () => JSON.parse(String((await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data.inventory ?? '[]'))[0]?.name, { timeout: 15_000 }).toBe('Flame Tongue');
   await weapons.getByRole('button', { name: 'DONE', exact: true }).click();
+  // In hand, so each hit rolls without being asked to EQUIP it.
+  await weapons.getByLabel('Item 1 carried').selectOption('readied');
 
   // The hit: kept, nothing taken.
   await hitWithFlameTongue(mine, ghoul);

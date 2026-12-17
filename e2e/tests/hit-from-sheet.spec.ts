@@ -60,6 +60,7 @@ test("a player answers their MELEE with their weapon's HIT from GEAR: the attack
 
   // The Cleaver's HIT from GEAR answers it.
   await weapons.getByRole('button', { name: 'Roll Item 1 HIT' }).click();
+  await weapons.getByRole('button', { name: 'EQUIP AND ROLL' }).click();
   await expect(page.getByText(/AWAITING_ROLL/)).toHaveCount(0, { timeout: 15_000 });
   expect(await hp()).toBe(20);
 
