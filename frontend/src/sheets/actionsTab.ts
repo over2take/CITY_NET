@@ -138,6 +138,25 @@ export const spellLevels = (spells: ActionSpell[], pools: PoolWorked[]): SpellLe
 export const takesOfLine = (row: TableRow, type: TypeShown): TakesShown | undefined =>
   (row.columns.item && (row.columns.item.type ?? type.id) === type.id ? row.columns.item.takes : type.takes);
 
+/** Every kind of action a line of gear is under (the filter, 2026-12-17): what using it TAKES, and what RELOAD does where it has one. */
+export const kindsOfLine = (row: TableRow, type: TypeShown): string[] => [takesOfLine(row, type)?.kind,
+  ...row.columns.cells.filter((c) => c.column.kind === 'count' && c.value !== undefined && (c.column.reload?.length ?? 0) > 0).map((c) => c.column.reload_takes?.kind)].filter((k): k is string => !!k);
+
+/** What is on the tab, as the bands draw it. */
+export interface OnTab { attacks: ActionGear[]; items: ActionGear[]; spells: ActionSpell[]; features: ActionFeature[]; moves: MoveShown[] }
+/** The kinds anything on it takes: the rest have nothing to show. */
+export const kindsOn = (on: OnTab): Set<string> => new Set([
+  ...[...on.attacks, ...on.items].flatMap((g) => g.rows.flatMap((r) => kindsOfLine(r, g.type))), ...on.spells.flatMap((s) => kindsOfLine(s.row, s.type)),
+  ...on.features.map((f) => f.feature.takes?.kind), ...on.moves.map((m) => m.takes?.kind),
+].filter((k): k is string => !!k));
+/** Only what takes `kind` (the user, 2026-12-17: "filter buttons ... by type of action"); null, all of it. */
+export const onlyKind = (on: OnTab, kind: string | null): OnTab => {
+  if (kind === null) return on;
+  const gear = (all: ActionGear[]) => all.map((g) => ({ ...g, rows: g.rows.filter((r) => kindsOfLine(r, g.type).includes(kind)) })).filter((g) => g.rows.length > 0);
+  return { attacks: gear(on.attacks), items: gear(on.items), spells: on.spells.filter((s) => kindsOfLine(s.row, s.type).includes(kind)),
+    features: on.features.filter((f) => f.feature.takes?.kind === kind), moves: on.moves.filter((m) => m.takes?.kind === kind) };
+};
+
 /** A feature to act with: the working item it is of, for an item's. */
 export interface ActionFeature { feature: FeatureShown; item?: ItemShown }
 /** The features a character has to act with, as the last save worked them out: a class's in the game's order, then a working item's. */

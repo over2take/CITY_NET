@@ -64,6 +64,21 @@ test('a player acts from ACTIONS: weapons, a potion, uses, moves and checks, on 
   await expect(band('ITEMS')).toContainText('Healing Draught');
   await expect(mine.getByTestId('actions-tab')).not.toContainText(/Old Sword|Rope/);
 
+  // Shown by kind of action (2026-12-17): a BONUS ACTION is the Pistol's RELOAD, the potion and SECOND WIND; ALL, everything again.
+  const show = mine.getByRole('group', { name: 'Show by kind of action' });
+  await show.getByRole('button', { name: 'Show only BONUS ACTION' }).click();
+  await expect(mine.getByTestId(/^action-line-/)).toHaveCount(2);
+  await expect(mine.getByRole('button', { name: 'Roll Cutlass HIT' })).toHaveCount(0);
+  await expect(band('USES').getByRole('group', { name: 'Second Wind', exact: true })).toBeVisible();
+  await expect(band('USES')).not.toContainText('PARRY');
+  await expect(band('CHECKS')).toHaveCount(0);
+  await show.getByRole('button', { name: 'Show only REACTION' }).click();
+  await expect(mine.getByTestId(/^action-line-/)).toHaveCount(0);
+  await expect(band('USES')).toContainText('PARRY');
+  await show.getByRole('button', { name: 'Show all' }).click();
+  await expect(mine.getByTestId(/^action-line-/)).toHaveCount(3);
+  await expect(band('CHECKS')).toBeVisible();
+
   // FIRE and RELOAD, and the potion's healing.
   const pistol = mine.getByTestId('action-line-1');
   await pistol.getByRole('button', { name: 'FIRE Pistol AMMO' }).click();

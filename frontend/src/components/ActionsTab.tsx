@@ -10,7 +10,7 @@ import { textsToRead } from '../sheets/gearWorked';
 import { tablePlan, gridTemplate } from '../sheets/gearTable';
 import { castThenRoll, poolLines, poolsWorkedOn, spendThenHeal, waysToPay, type CastAction, type CastAnswer, type GearRollAnswer } from '../sheets/casting';
 import { castUseBox, materialsOfLine } from '../sheets/materials';
-import { actionChecks, actionFeatures, actionGear, actionSpells, ROW_LINE, spellLevels, takesOfLine, takesTag, type ActionGear, type KindShown, type TakesShown } from '../sheets/actionsTab';
+import { actionChecks, actionFeatures, actionGear, actionSpells, ROW_LINE, spellLevels, takesOfLine, takesTag, type ActionGear, type KindShown, type TakesShown, kindsOn, onlyKind, type OnTab } from '../sheets/actionsTab';
 import { useGearReads } from '../hooks/useGearReads';
 import { useGearCounts } from '../hooks/useGearCounts';
 import { useElementWidth } from '../hooks/useElementWidth';
@@ -37,6 +37,9 @@ const cellBox: React.CSSProperties = { padding: '5px 0 3px', minWidth: 0, fontSi
 const first: React.CSSProperties = { display: 'flex', alignItems: 'center', minHeight: ROW_LINE, minWidth: 0 };
 const tag: React.CSSProperties = { fontSize: '0.5rem', letterSpacing: '1px', padding: '0 4px', lineHeight: 1.5, border: '1px solid currentColor', whiteSpace: 'nowrap' };
 const bandHead: React.CSSProperties = { background: 'none', border: 'none', color: 'var(--green)', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.62rem', letterSpacing: '2px', opacity: 0.7, padding: '2px 0', textAlign: 'left', width: '100%' };
+
+/** A filter's button, in its kind's own color (the GM's pick), filled while it is the one on. */
+const filter = (color: string, on: boolean): React.CSSProperties => ({ ...tag, background: on ? `color-mix(in srgb, ${color} 25%, transparent)` : 'none', color, borderColor: color, fontFamily: 'inherit', fontSize: '0.55rem', padding: '2px 8px', cursor: 'pointer', fontWeight: on ? 'bold' : 'normal' });
 
 /** What something TAKES, as a tag in its kind's color; nothing for nothing. */
 function Takes({ kinds, takes, of }: { kinds: KindShown[]; takes: TakesShown | undefined; of: string }) {
@@ -101,6 +104,9 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
     edit: readOnly ? undefined : { write: (next) => onFieldChange(INVENTORY_FIELD, writeInventory(next)), columnsLocked, onReadDice: onReadGearDice }, pools: pools.length, name: data.name });
   // The slots spells are prepared in, once they have one or the GM could give some.
   const prepared = slotCounters(shown, onSheet).filter((c) => spellSlots(shown).has(c.id) && (book.length > 0 || c.used > 0));
+  // The kind of action shown alone, until this tab is left; one the game no longer has is none.
+  const [picked, setPicked] = useState<string | null>(null);
+  const only = kinds.some((k) => k.id === picked) ? picked : null;
   // The one spell open under its ✎.
   const [card, setCard] = useState<number | null>(null);
 
@@ -171,9 +177,14 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
     );
   };
 
+  // Only what takes the kind of action picked, every band open to show it (2026-12-17); a CHECK takes none, so is in ALL alone.
+  const all: OnTab = { ...gear, spells, features, moves };
+  const taken = kindsOn(all);
+  const on = onlyKind(all, only);
+
   const bands: { id: string; label: string; body: React.ReactNode }[] = [
-    ...(gear.attacks.length ? [{ id: 'attacks', label: 'ATTACKS', body: gear.attacks.map((g) => table(g, false)) }] : []),
-    ...(spells.length || pools.length || book.length ? [{ id: 'spells', label: 'SPELLS', body: (
+    ...(on.attacks.length ? [{ id: 'attacks', label: 'ATTACKS', body: on.attacks.map((g) => table(g, false)) }] : []),
+    ...(on.spells.length || (only === null && (pools.length || book.length)) ? [{ id: 'spells', label: 'SPELLS', body: (
       <>
         <CastingBand lines={poolLines(pools, rests)} onPool={played ? onChoices : undefined} onOpenBook={toggleBook} />
         {/* PREPARED 1 OF 2, and the GM's own count for this character (9d2b), over the gear until 2026-12-17. */}
@@ -185,10 +196,10 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
             {!pools.length && <button type="button" className="utility-btn" onClick={toggleBook} title="Every spell in the book, to prepare" style={{ fontSize: '0.6rem', padding: '1px 8px' }}>SPELLBOOK ▸</button>}
           </span>
         )}
-        {spells.length > 0 && (
+        {on.spells.length > 0 && (
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(90px, 1fr) auto auto auto', columnGap: '10px', alignItems: 'center', minWidth: 0 }}>
             {['SPELL', 'HIT / DC', 'ROLLS', ''].map((h, n) => <span key={n} style={head}>{h}</span>)}
-            {spellLevels(spells, pools).map((lv) => (
+            {spellLevels(on.spells, pools).map((lv) => (
               <div key={lv.level} role="group" aria-label={lv.label} style={{ display: 'contents' }}>
                 <span style={{ gridColumn: '1 / -1', display: 'flex', gap: '8px', alignItems: 'baseline', flexWrap: 'wrap', padding: '8px 0 2px', borderBottom: '1px solid var(--dark-green)', textAlign: 'left' }}>
                   <b style={{ color: 'var(--cyan)', fontSize: '0.65rem', letterSpacing: '1px' }}>{lv.label}</b>
@@ -223,8 +234,8 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
         )}
       </>
     ) }] : []),
-    ...(gear.items.length ? [{ id: 'items', label: 'ITEMS', body: gear.items.map((g) => table(g, true)) }] : []),
-    ...(features.length ? [{ id: 'uses', label: 'USES', body: features.map(({ feature: f, item }) => {
+    ...(on.items.length ? [{ id: 'items', label: 'ITEMS', body: on.items.map((g) => table(g, true)) }] : []),
+    ...(on.features.length ? [{ id: 'uses', label: 'USES', body: on.features.map(({ feature: f, item }) => {
       const use = worked.uses[f.id];
       const name = item ? `${item.label} · ${f.label}` : f.label;
       return (
@@ -246,13 +257,13 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
         </div>
       );
     }) }] : []),
-    ...(moves.length ? [{ id: 'moves', label: 'MOVES', body: moves.map((m) => (
+    ...(on.moves.length ? [{ id: 'moves', label: 'MOVES', body: on.moves.map((m) => (
       <div key={m.id} role="group" aria-label={m.label} style={{ ...rule, padding: '4px 0', fontSize: '0.7rem' }}>
         <span style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>{m.label.toUpperCase()}<Takes kinds={kinds} takes={m.takes} of={m.label} /></span>
         {m.text && <div style={{ ...small, letterSpacing: 0, fontSize: '0.62rem', whiteSpace: 'pre-wrap' }}>{m.text}</div>}
       </div>
     )) }] : []),
-    ...(checks.length ? [{ id: 'checks', label: 'CHECKS', body: checks.map((s) => (
+    ...(checks.length && only === null ? [{ id: 'checks', label: 'CHECKS', body: checks.map((s) => (
       <div key={s.id} role="group" aria-label={`${s.label} checks`} style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
         {checks.length > 1 && <span style={small}>{s.label}</span>}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(118px, 1fr))', gap: '4px' }}>
@@ -275,13 +286,28 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
     <div ref={measure} data-testid="actions-tab" style={{ display: 'flex', flexDirection: 'column', gap: '8px', textAlign: 'left' }}>
       {refused && <div role="alert" style={{ fontSize: '0.6rem', color: 'var(--warning)' }}>{refused}</div>}
       {bookView}
-      {!bands.length && <p style={{ ...small, margin: 0 }}>Nothing to act with yet. What this character has equipped on GEAR, learns and can roll shows here.</p>}
+      {kinds.length > 0 && (
+        <div role="group" aria-label="Show by kind of action" style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={small}>SHOW</span>
+          <button type="button" aria-label="Show all" aria-pressed={only === null} onClick={() => setPicked(null)} style={filter('var(--green)', only === null)}>ALL</button>
+          {kinds.map((k) => {
+            const has = taken.has(k.id) || only === k.id;
+            return (
+              <button key={k.id} type="button" aria-label={`Show only ${k.label.toUpperCase()}`} aria-pressed={only === k.id} disabled={!has} title={has ? undefined : 'Nothing here takes it'}
+                onClick={() => setPicked(only === k.id ? null : k.id)} style={{ ...filter(k.color, only === k.id), ...(has ? {} : { opacity: 0.35, cursor: 'default' }) }}>{k.label.toUpperCase()}</button>
+            );
+          })}
+        </div>
+      )}
+      {only !== null && !bands.length && <p role="status" style={{ ...small, margin: 0 }}>Nothing here takes {kinds.find((k) => k.id === only)!.label.toUpperCase()} now.</p>}
+      {only === null && !bands.length && <p style={{ ...small, margin: 0 }}>Nothing to act with yet. What this character has equipped on GEAR, learns and can roll shows here.</p>}
       {bands.map((b) => {
         const id = `actions_${b.id}`;
-        const closed = shut.has(id);
+        const closed = only === null && shut.has(id);
         return (
           <section key={b.id} aria-label={`${b.label} band`} style={{ display: 'flex', flexDirection: 'column', gap: '5px', minWidth: 0 }}>
-            <button type="button" aria-expanded={!closed} onClick={() => toggle(id)} style={bandHead}>{closed ? '▸' : '▾'} ─── {b.label} ───</button>
+            <button type="button" aria-expanded={!closed} aria-disabled={only !== null || undefined} title={only !== null ? 'Showing one kind of action: ALL to open or close bands' : undefined}
+              onClick={() => { if (only === null) toggle(id); }} style={bandHead}>{closed ? '▸' : '▾'} ─── {b.label} ───</button>
             {!closed && b.body}
           </section>
         );

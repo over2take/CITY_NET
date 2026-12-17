@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { actionChecks, actionFeatures, actionGear, actionSpells, gearColumns, spellLevels, hasActions, takesOfLine, takesTag, withActionsTab } from '../actionsTab';
+import { actionChecks, actionFeatures, actionGear, actionSpells, gearColumns, kindsOn, onlyKind, spellLevels, hasActions, takesOfLine, takesTag, withActionsTab } from '../actionsTab';
 import { cellWords, saveParts } from '../gearTypes';
 import { workedOn } from '../choicesShown';
 import { equippedLine, type ItemsShown } from '../gearItems';
@@ -103,6 +103,23 @@ describe('what is on it', () => {
     const at = (state: object) => actionSpells(s, mine, () => ({ id: 'own:moth light', needs: 'prepared', spell: true, ...state }) as never);
     expect(at({})).toEqual({ spells: [], waiting: 1 });
     expect(at({ attuned: true }).spells.map((x) => [x.item?.id, x.level])).toEqual([['own:moth light', 2]]);
+  });
+
+  it('only what takes a kind: a gun under its own and its RELOAD\'s, a spell, a feature, a move; a type with none left gone', () => {
+    const guns = { ...type('guns', 'damage', { on_sheet: 'equipped', takes: { kind: 'a', count: 1 } }), columns: [{ id: 'c', label: 'C', kind: 'damage' }, { id: 'ammo', label: 'AMMO', kind: 'count', reload: ['Rounds'], reload_takes: { kind: 'b', count: 1 } }] };
+    const { attacks, items } = actionGear(shown([guns, type('potions', 'heal', { takes: { kind: 'b', count: 2 } }), type('traps', 'damage', { on_sheet: 'equipped' })]),
+      [line('Gun', 'guns', { values: { c: '1d6', ammo: 6 } }), line('Club', 'guns', { values: { c: '1d4' } }), line('Draught', 'potions', { values: { c: '1d4' } }), line('Trap', 'traps', { values: { c: '1d8' } })], () => true);
+    const on = { attacks, items, spells: [{ row: { line: {}, columns: { cells: [] } }, type: { id: 's', takes: { kind: 'a', count: 1 } } }], features: [{ feature: { id: 'wind', takes: { kind: 'b', count: 1 } } }, { feature: { id: 'calm' } }], moves: [{ id: 'dash', label: 'Dash', takes: { kind: 'a', count: 1 } }, { id: 'shout', label: 'Shout' }] } as never;
+    const said = (kind: string | null) => { const o = onlyKind(on, kind); return [[...o.attacks, ...o.items].flatMap((g) => g.rows.map((r) => r.line.name)), o.spells.length, o.features.map((f) => f.feature.id), o.moves.map((m) => m.id)]; };
+    expect(said('a')).toEqual([['Gun', 'Club'], 1, [], ['dash']]);
+    expect(said('b')).toEqual([['Gun', 'Draught'], 0, ['wind'], []]);
+    expect(onlyKind(on, 'b').attacks).toHaveLength(1);
+    expect(said(null)).toEqual([['Gun', 'Club', 'Trap', 'Draught'], 1, ['wind', 'calm'], ['dash', 'shout']]);
+    expect([...kindsOn(on)].sort()).toEqual(['a', 'b']);
+    // Each alone gives its kind a button to press.
+    const none = { attacks: [], items: [], spells: [], features: [], moves: [] };
+    for (const part of ['attacks', 'items', 'spells', 'features', 'moves'] as const) expect(kindsOn({ ...none, [part]: (on as Record<string, never>)[part] }).size, part).toBeGreaterThan(0);
+    expect(kindsOn(none).size).toBe(0);
   });
 
   it('the spells by level, cantrips first, each level with the slots left at it; only levels with something to cast', () => {

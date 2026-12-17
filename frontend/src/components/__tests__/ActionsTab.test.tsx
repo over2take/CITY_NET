@@ -167,6 +167,63 @@ describe('its buttons', () => {
   });
 });
 
+describe('shown by kind of action (the user, 2026-12-17)', () => {
+  const bands = () => screen.queryAllByRole('region', { name: / band$/ }).map((r) => r.getAttribute('aria-label')!.replace(' band', ''));
+  const pick = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+  const on = () => within(screen.getByRole('group', { name: 'Show by kind of action' })).getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+
+  it('ALL to start; one kind, only what takes it, in its color; pressed again or ALL, everything', async () => {
+    open();
+    const all = bands();
+    expect([on(), all]).toEqual([['ALL'], ['ATTACKS', 'ITEMS', 'USES', 'MOVES', 'CHECKS']]);
+    await pick('Show only ACTION');
+    expect([on(), bands()]).toEqual([['ACTION'], ['ATTACKS', 'MOVES']]);
+    expect(screen.getByText('Duck.')).toBeTruthy();
+    expect(screen.queryByText('SHOUT')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show only ACTION' }).style.color).toBe('rgb(255, 204, 0)');
+    await pick('Show only BONUS ACTION');
+    // The Pistol's RELOAD takes one, and SECOND WIND.
+    expect(bands()).toEqual(['ATTACKS', 'USES']);
+    expect(within(screen.getByRole('region', { name: 'USES band' })).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toContain('Second Wind');
+    expect(screen.queryByRole('group', { name: 'Mend' })).toBeNull();
+    await pick('Show only BONUS ACTION');
+    expect([on(), bands()]).toEqual([['ALL'], all]);
+    await pick('Show only ACTION');
+    await pick('Show all');
+    expect(bands()).toEqual(all);
+  });
+
+  it('a closed band open while one is shown, its head held; closed again after', async () => {
+    open();
+    const head = () => band('MOVES').getAllByRole('button')[0];
+    await userEvent.click(head());
+    expect(band('MOVES').queryByText('Duck.')).toBeNull();
+    await pick('Show only ACTION');
+    expect(band('MOVES').getByText('Duck.')).toBeTruthy();
+    await userEvent.click(head());
+    expect(band('MOVES').getByText('Duck.')).toBeTruthy();
+    await pick('Show all');
+    expect(band('MOVES').queryByText('Duck.')).toBeNull();
+  });
+
+  it('a kind nothing here takes can\'t be pressed; a game with no kinds has no row; the last thing of a kind gone, said so', async () => {
+    const react = { ...TEMPLATE, actions: { ...TEMPLATE.actions!, kinds: [...TEMPLATE.actions!.kinds, { id: 'react', label: 'Reaction', color: '#ff66aa' }] } } as SheetTemplate;
+    open({}, DATA, react);
+    expect((screen.getByRole('button', { name: 'Show only REACTION' }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    open({}, DATA, { ...TEMPLATE, actions: { ...TEMPLATE.actions!, kinds: [] } } as SheetTemplate);
+    expect(screen.queryByRole('group', { name: 'Show by kind of action' })).toBeNull();
+    cleanup();
+    const sips = { ...TEMPLATE, actions: { ...TEMPLATE.actions!, moves: [] }, items: { ...TEMPLATE.items!, list: TEMPLATE.items!.list.map((i) => (i.id === 'draught' ? { ...i, takes: { kind: 'action', count: 1 } } : i)) } } as SheetTemplate;
+    open({}, { name: 'Wren', inventory: JSON.stringify([line('Draught', 'potions')]), _worked: {} } as unknown as SheetData, sips);
+    await pick('Show only ACTION');
+    await pick('One fewer Draught');
+    await pick('REMOVE');
+    expect(screen.getByRole('status').textContent).toBe('Nothing here takes ACTION now.');
+    expect((screen.getByRole('button', { name: 'Show only ACTION' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
 describe('SPELLS', () => {
   const SPELLS = { ...TEMPLATE, resting: { finish: 'sheet', rests: [{ id: 'long_rest', name: 'Long rest', spends: false }] }, items: { slots: [{ id: 'prepared', label: 'PREPARED', count: 2 }],
     types: [...TEMPLATE.items!.types!, { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', prepared: 'prepared', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'save', label: 'SAVE', kind: 'text' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'range', label: 'RANGE', kind: 'text' }] }],
@@ -198,6 +255,19 @@ describe('SPELLS', () => {
     expect(within(screen.getByTestId('action-line-0')).queryByText('—')).toBeNull();
     await userEvent.click(band('SPELLS').getByRole('button', { name: 'SPELLBOOK ▸' }));
     expect(screen.getByText(/^SPELLBOOK\.EXE/)).toBeTruthy();
+  });
+
+  it('shown by kind of action: only the spells that take it, with CASTING; a kind none take, no SPELLS at all', async () => {
+    open({ onCast: cast() }, CASTER, SPELLS);
+    await userEvent.click(screen.getByRole('button', { name: 'Show only ACTION' }));
+    expect(band('SPELLS').getAllByTestId(/^action-line-/).map((l) => l.dataset.testid)).toEqual(['action-line-1']);
+    expect(band('SPELLS').getByRole('group', { name: 'Casting' })).toBeTruthy();
+    expect(band('SPELLS').queryByRole('group', { name: '1ST LEVEL' })).toBeNull();
+    cleanup();
+    const bonus = { ...SPELLS, items: { ...SPELLS.items!, list: SPELLS.items!.list.map((i) => (i.id === 'ray' ? { ...i, takes: undefined } : i)) }, actions: { ...SPELLS.actions!, moves: [{ id: 'hop', label: 'Hop', takes: { kind: 'bonus', count: 1 } }] } } as unknown as SheetTemplate;
+    open({ onCast: cast() }, CASTER, bonus);
+    await userEvent.click(screen.getByRole('button', { name: 'Show only BONUS ACTION' }));
+    expect(screen.queryByRole('region', { name: 'SPELLS band' })).toBeNull();
   });
 
   it('CAST: a cantrip at once, its HIT then its DAMAGE; another asks what pays, then its DAMAGE as many levels higher', async () => {
