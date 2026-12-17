@@ -1,0 +1,208 @@
+import React, { useState } from 'react';
+import type { SheetData, SheetFieldValue, SheetTemplate } from '../sheets/types';
+import type { SheetEffects } from '../sheets/cyberwareEffects';
+import type { GearDiceRead } from '../sheets/gearDice';
+import { INVENTORY_FIELD, readInventory, writeInventory, type InventoryItem } from '../sheets/inventory';
+import { equippedLine, itemLines, itemsWorkedOn } from '../sheets/gearItems';
+import { workedOn, type ChoicesAction } from '../sheets/choicesShown';
+import { shownCells, valueText, type Cell, type GearCount } from '../sheets/gearTypes';
+import { textsToRead } from '../sheets/gearWorked';
+import { tablePlan, gridTemplate } from '../sheets/gearTable';
+import { spendThenHeal } from '../sheets/casting';
+import { actionChecks, actionFeatures, actionGear, takesOfLine, takesTag, type ActionGear, type KindShown, type TakesShown } from '../sheets/actionsTab';
+import { useGearReads } from '../hooks/useGearReads';
+import { useGearCounts } from '../hooks/useGearCounts';
+import { useElementWidth } from '../hooks/useElementWidth';
+import { GearCell, GearCountSays } from './GearCell';
+import { GearStepper } from './GearStepper';
+import { UseBoxes } from './UseBoxes';
+import { FeatureHeal } from './FeatureHeal';
+
+// The sheet's ACTIONS tab (approved mockup docs/mockups/actions-tab.html, 2026-12-16): ATTACKS, ITEMS, USES, MOVES and CHECKS, bands that
+// close and stay closed, each left out while it has nothing. Its buttons are GEAR's and CHOICES' own (GearCell, UseBoxes, FeatureHeal),
+// so a thing rolls the same from either. Drawn by SheetRenderer, so SHEET.EXE, the CHARACTER_SHEET tab, TRY IT and an NPC's sheet have
+// the one tab. What is on it is sheets/actionsTab.ts.
+
+const small: React.CSSProperties = { fontSize: '0.55rem', letterSpacing: '1px', opacity: 0.7 };
+const head: React.CSSProperties = { fontSize: '0.5rem', letterSpacing: '1px', opacity: 0.75, borderBottom: '1px solid var(--dark-green)', paddingBottom: '2px', whiteSpace: 'nowrap', alignSelf: 'end', textAlign: 'left' };
+const rule: React.CSSProperties = { borderBottom: '1px solid color-mix(in srgb, var(--dark-green) 70%, transparent)' };
+const cellBox: React.CSSProperties = { padding: '5px 0 3px', minWidth: 0, fontSize: '0.7rem', alignSelf: 'center', textAlign: 'left' };
+const tag: React.CSSProperties = { fontSize: '0.5rem', letterSpacing: '1px', padding: '0 4px', lineHeight: 1.5, border: '1px solid currentColor', whiteSpace: 'nowrap' };
+const bandHead: React.CSSProperties = { background: 'none', border: 'none', color: 'var(--green)', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.62rem', letterSpacing: '2px', opacity: 0.7, padding: '2px 0', textAlign: 'left', width: '100%' };
+
+/** What something TAKES, as a tag in its kind's color; nothing for nothing. */
+function Takes({ kinds, takes, of }: { kinds: KindShown[]; takes: TakesShown | undefined; of: string }) {
+  const says = takesTag(kinds, takes);
+  return says && <span role="note" aria-label={`${of} takes ${says.text}`} style={{ ...tag, color: says.color }}>{says.text}</span>;
+}
+
+interface Props {
+  template: SheetTemplate;
+  data: SheetData;
+  /** Nothing of its own changed: no − and +, and its uses ticked only where it is played (`useOnly`). */
+  readOnly: boolean;
+  useOnly: boolean;
+  effects: SheetEffects;
+  onFieldChange: (fieldId: string, value: SheetFieldValue) => void;
+  onChoices?: (action: ChoicesAction) => void;
+  onGearRoll?: (line: number, column: string) => unknown;
+  onReadGearLines?: (texts: string[]) => Promise<GearDiceRead[] | null>;
+  onGearCount?: GearCount;
+  /** A field's roll, asked as its own die button does; without it, no CHECKS. */
+  onRoll?: (fieldId: string) => void;
+  /** Why the server last refused something asked here. */
+  refused?: string | null;
+  /** The bands closed, and one's head clicked: kept with the sheet's sections, by game. */
+  shut: Set<string>;
+  toggle: (id: string) => void;
+}
+
+export function ActionsTab({ template, data, readOnly, useOnly, effects, onFieldChange, onChoices, onGearRoll, onReadGearLines, onGearCount, onRoll, refused, shut, toggle }: Props) {
+  const kinds = template.actions?.kinds ?? [];
+  const moves = template.actions?.moves ?? [];
+  const shown = template.items;
+  const lines = readInventory(data);
+  const worked = workedOn(data as Record<string, unknown>);
+  // Each line's item as the last save worked it out, for what is equipped and what is installed.
+  const states = itemsWorkedOn(data as Record<string, unknown>).items;
+  const ofLine = itemLines(shown, lines);
+  const stateOf = (i: number) => states.find((w) => w.id === ofLine.get(i)?.id);
+  const gear = actionGear(shown, lines, (i) => equippedLine(lines[i], stateOf(i)));
+  const features = actionFeatures(template, worked);
+  const checks = onRoll ? actionChecks(template) : [];
+  const canUse = !!onChoices && (!readOnly || useOnly);
+
+  const [measure, width] = useElementWidth();
+  const counts = useGearCounts(spendThenHeal(onGearCount, onGearRoll, shown, lines));
+  const [lastAsked, setLastAsked] = useState<number | null>(null);
+  const reads = useGearReads(
+    textsToRead([...gear.attacks, ...gear.items].flatMap((g) => g.rows.flatMap((r) => shownCells(r.columns).map((c) => ({ kind: c.column.kind, text: valueText(c.value) }))))),
+    onGearRoll ? onReadGearLines : undefined, data);
+
+  const write = (next: InventoryItem[]) => onFieldChange(INVENTORY_FIELD, writeInventory(next));
+  const remove = (i: number) => { write(lines.filter((_, n) => n !== i)); counts.clear(); setLastAsked(null); };
+
+  const table = ({ type, rows }: ActionGear, steps: boolean) => {
+    const plan = tablePlan(type, width);
+    const full: React.CSSProperties = { gridColumn: '1 / -1' };
+    return (
+      <section key={type.id} aria-label={`${type.label} to act with`} style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 }}>
+        <span style={small}>{type.label.toUpperCase()} · {rows.length}</span>
+        <div style={{ display: 'grid', gridTemplateColumns: gridTemplate(plan), columnGap: '10px', alignItems: 'center', minWidth: 0 }}>
+          <span style={head}>{type.one.toUpperCase()}</span>
+          {plan.heads.map((h) => <span key={h.key} style={head}>{h.label}</span>)}
+          {rows.map((row) => {
+            const { index: i, line, columns } = row;
+            const name = line.name.trim() || 'UNNAMED';
+            const byId = new Map(shownCells(columns).map((c) => [c.column.id, c]));
+            const cell = (c: Cell, withWord: boolean) => (
+              <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} damageTypes={shown?.damage_types}
+                heals={columns.item?.heals} onRoll={onGearRoll} counts={onGearCount ? counts : undefined} reloadTag={<Takes kinds={kinds} takes={c.column.reload_takes} of={`Reloading ${name}`} />} />
+            );
+            const folded = plan.folded.map((c) => byId.get(c.id)).filter((c): c is Cell => !!c);
+            return (
+              <div key={i} data-testid={`action-line-${i}`} style={{ display: 'contents' }}>
+                <div style={{ ...cellBox, display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={{ overflowWrap: 'anywhere' }}>{name}</span>
+                  {columns.marks.map((m) => <span key={m} style={{ ...tag, color: 'var(--warning)' }}>{m}</span>)}
+                  <Takes kinds={kinds} takes={takesOfLine(row, type)} of={name} />
+                  {/* How many, to change where they are used up; a weapon's only said. One installed stays as it is until REMOVE. */}
+                  {steps && !readOnly && !stateOf(i)?.installed
+                    ? <GearStepper name={name} qty={line.qty} asking={lastAsked === i} onAsk={(on) => setLastAsked(on ? i : null)} onRemove={() => remove(i)}
+                        onQty={(qty) => write(lines.map((l, n) => (n === i ? { ...l, qty } : l)))} />
+                    : line.qty > 1 && <span title="How many">×{line.qty}</span>}
+                </div>
+                {plan.heads.map((h) => {
+                  const mine = h.columns.map((c) => byId.get(c.id)).filter((c): c is Cell => !!c);
+                  return (
+                    <div key={h.key} style={cellBox}>
+                      {!mine.length ? <span style={{ ...small, opacity: 0.4 }}>—</span> : h.damage
+                        ? <span style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' }}>
+                            {mine.map((c) => (
+                              <span key={c.column.id} style={{ display: 'inline-flex', gap: '5px', alignItems: 'center' }}>
+                                {cell(c, false)}{h.columns.length > 1 && <span style={{ ...small, fontSize: '0.5rem' }}>{c.column.label.toUpperCase()}</span>}
+                              </span>
+                            ))}
+                          </span>
+                        : cell(mine[0], false)}
+                    </div>
+                  );
+                })}
+                {folded.length > 0 && <div style={{ ...full, display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-start', fontSize: '0.7rem', paddingBottom: '3px' }}>{folded.map((c) => cell(c, true))}</div>}
+                <GearCountSays index={i} label={name} counts={counts} style={full} />
+                <div aria-hidden style={{ ...full, ...rule }} />
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  };
+
+  const bands: { id: string; label: string; body: React.ReactNode }[] = [
+    ...(gear.attacks.length ? [{ id: 'attacks', label: 'ATTACKS', body: gear.attacks.map((g) => table(g, false)) }] : []),
+    ...(gear.items.length ? [{ id: 'items', label: 'ITEMS', body: gear.items.map((g) => table(g, true)) }] : []),
+    ...(features.length ? [{ id: 'uses', label: 'USES', body: features.map(({ feature: f, item }) => {
+      const use = worked.uses[f.id];
+      const name = item ? `${item.label} · ${f.label}` : f.label;
+      return (
+        <div key={f.id} role="group" aria-label={name} style={{ ...rule, padding: '4px 0', display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '0.7rem' }}>
+          <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <span>{name.toUpperCase()}</span>
+            <Takes kinds={kinds} takes={f.takes} of={f.label} />
+            {use && use.max > 0 && <UseBoxes label={f.label} use={use} refill={f.uses?.refill ?? null} can={canUse} onSpent={(spent) => onChoices!({ kind: 'use', feature: f.id, spent })} />}
+            <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: '6px' }}>
+              {/* HEAL spends its own; anything else with uses has USE. */}
+              {worked.heals[f.id] ? <FeatureHeal f={f} worked={worked} can={canUse} ask={(action) => onChoices?.(action)} />
+                : use && use.max > 0 && (
+                  <button type="button" className="utility-btn" aria-label={`Use ${f.label}`} disabled={!canUse || use.spent >= use.max} title={use.spent >= use.max ? 'None left' : 'Spend one use'}
+                    onClick={() => onChoices!({ kind: 'use', feature: f.id, spent: use.spent + 1 })} style={{ fontSize: '0.6rem', padding: '1px 8px' }}>USE</button>
+                )}
+            </span>
+          </div>
+          {f.text && <span style={{ ...small, letterSpacing: 0, fontSize: '0.62rem', whiteSpace: 'pre-wrap' }}>{f.text}</span>}
+        </div>
+      );
+    }) }] : []),
+    ...(moves.length ? [{ id: 'moves', label: 'MOVES', body: moves.map((m) => (
+      <div key={m.id} role="group" aria-label={m.label} style={{ ...rule, padding: '4px 0', fontSize: '0.7rem' }}>
+        <span style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>{m.label.toUpperCase()}<Takes kinds={kinds} takes={m.takes} of={m.label} /></span>
+        {m.text && <div style={{ ...small, letterSpacing: 0, fontSize: '0.62rem', whiteSpace: 'pre-wrap' }}>{m.text}</div>}
+      </div>
+    )) }] : []),
+    ...(checks.length ? [{ id: 'checks', label: 'CHECKS', body: checks.map((s) => (
+      <div key={s.id} role="group" aria-label={`${s.label} checks`} style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+        {checks.length > 1 && <span style={small}>{s.label}</span>}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(118px, 1fr))', gap: '4px' }}>
+          {s.fields.map((f) => {
+            const value = effects.fields[f.id]?.value ?? data[f.id];
+            return (
+              <button key={f.id} type="button" className="utility-btn" aria-label={`Roll ${f.label}`} title={f.roll!.label} onClick={() => onRoll!(f.id)}
+                style={{ display: 'flex', justifyContent: 'space-between', gap: '6px', fontSize: '0.62rem', padding: '3px 6px', textAlign: 'left' }}>
+                <span style={{ overflowWrap: 'anywhere' }}>{f.label.toUpperCase()}</span>
+                {typeof value === 'number' && <span style={{ opacity: 0.7 }}>{value}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    )) }] : []),
+  ];
+
+  return (
+    <div ref={measure} data-testid="actions-tab" style={{ display: 'flex', flexDirection: 'column', gap: '8px', textAlign: 'left' }}>
+      {refused && <div role="alert" style={{ fontSize: '0.6rem', color: 'var(--warning)' }}>{refused}</div>}
+      {!bands.length && <p style={{ ...small, margin: 0 }}>Nothing to act with yet. What this character has equipped on GEAR, learns and can roll shows here.</p>}
+      {bands.map((b) => {
+        const id = `actions_${b.id}`;
+        const closed = shut.has(id);
+        return (
+          <section key={b.id} aria-label={`${b.label} band`} style={{ display: 'flex', flexDirection: 'column', gap: '5px', minWidth: 0 }}>
+            <button type="button" aria-expanded={!closed} onClick={() => toggle(id)} style={bandHead}>{closed ? '▸' : '▾'} ─── {b.label} ───</button>
+            {!closed && b.body}
+          </section>
+        );
+      })}
+    </div>
+  );
+}

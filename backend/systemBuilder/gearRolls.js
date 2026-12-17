@@ -20,6 +20,7 @@ const { namesOf, effectiveData, poolsOf, valueOn } = require('./choices');
 const { isHit, isSpell, hitFromOf } = require('./spellHit');
 const { damageParts, rollDamage, typed } = require('./damageText');
 const { healsOf } = require('./healing');
+const { castersOf } = require('./sharedSlots');
 
 /** A MODIFIER added to dice, as words: "+ 8", "- 2"; none, nothing. */
 const withMod = (text, mod) => (Number.isInteger(mod) && mod ? `${text} ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : text);
@@ -29,7 +30,8 @@ const withMod = (text, mod) => (Number.isInteger(mod) && mod ? `${text} ${mod > 
  * on its list, else all of them.
  */
 const poolsFor = (pools, classes, key) => {
-  const saying = pools.filter((p) => p[key] !== undefined && p[key] !== null);
+  // Each class of a shared pool still rolls with its own (sharedSlots.js).
+  const saying = castersOf(pools).filter((p) => p[key] !== undefined && p[key] !== null);
   const own = saying.filter((p) => p.class && classes.includes(p.class));
   return own.length ? own : saying;
 };
@@ -245,9 +247,10 @@ const workedOf = (text, values, names) => {
 
 /** The casting pools as the CASTING band shows them (9d6e3b): each SPELL HIT worked out on this character, its dice and what is added. */
 const poolsShown = (definition, data, pools) => {
-  if (!pools.some((p) => p.hit)) return pools;
+  if (!castersOf(pools).some((p) => p.hit)) return pools;
   const { names, values } = readingOf(definition, data);
-  return pools.map((p) => { const hit = workedOf(p.hit, values, names); return hit ? { ...p, hit_worked: hit } : p; });
+  const said = (p) => { const hit = workedOf(p.hit, values, names); return hit ? { ...p, hit_worked: hit } : p; };
+  return pools.map((p) => (p.members ? { ...p, members: p.members.map(said) } : said(p)));
 };
 
 /** What one reading needs of the sheet, worked out once for every box read (readGearLines). */

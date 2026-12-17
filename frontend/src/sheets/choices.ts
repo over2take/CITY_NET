@@ -15,6 +15,7 @@ import type { Resistance } from './resistances';
 import type { CastingPool } from './castingPools';
 import type { LearnsSpells } from './learnsSpells';
 import type { Definition } from './systemsApi';
+import type { Takes } from './actionKinds';
 import { idFor } from './setup';
 import { allStats, formulaList, statGroups } from './statsRules';
 import { healthLayout } from './setup';
@@ -67,7 +68,8 @@ export interface Increase { points: number; most?: number; stats?: string; cap?:
 export interface Feature { id: string; label: string; text?: string; at?: number; modifiers?: Modifier[]; uses?: Uses; rolls?: string[]; changes?: RollChange[]; choice?: string; choice_count?: number; increase?: Increase; /** 8b3b: RESIST, IMMUNE or VULNERABLE to a type or ALL (sheets/resistances.ts). */ resistances?: Resistance[];
   /** 9d2a: a CASTING POOL, what a class's magic is cast from (sheets/castingPools.ts). */ pool?: CastingPool;
   /** 9d4c: LEARNS SPELLS, how it teaches spells (sheets/learnsSpells.ts). */ learns?: LearnsSpells;
-  /** HEALS (2026-12-15). */ healing?: Healing }
+  /** HEALS (2026-12-15). */ healing?: Healing;
+  /** What doing it TAKES of a turn (sheets/actionKinds.ts). */ takes?: Takes }
 /** A change to a feature: `uses: null`, `choice: null`, `increase: null`, `pool: null` and `learns: null` take them away. */
 export type FeaturePatch = Partial<Omit<Feature, 'id' | 'uses' | 'choice' | 'increase' | 'pool' | 'learns' | 'healing'>> & { healing?: Healing | null; uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null };
 
@@ -365,6 +367,7 @@ export const keptFeature = (f: Feature, patch: FeaturePatch, levelled: boolean):
     for (const k of ['modifiers', 'rolls', 'changes', 'resistances'] as const) if (!next[k]?.length) delete next[k];
     if (!next.pool) delete next.pool;
     if (!next.learns) delete next.learns;
+    if (next.takes === undefined) delete next.takes;
     if (!next.healing) delete next.healing;
     // Its uses were the healing, and it has none now: dice again, to write.
     else if (next.healing.points && !next.uses) next.healing = { dice: '', ...(next.healing.how ? { how: next.healing.how } : {}) };

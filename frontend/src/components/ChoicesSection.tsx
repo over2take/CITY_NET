@@ -3,13 +3,14 @@ import { useSectionFolds } from '../hooks/useSectionFolds';
 import { LearnSpells } from './LearnSpells';
 import type { ItemShown } from '../sheets/gearItems';
 import { pickLabel,
-  workedOn, listShown, onlyEarned, earnedWords, type Creation, spentAfterClick, featureDoes, pickedOf, listsOnTheirOwn, underFeature, listsUnder, keptAside, rolledOf, rollOffer,
+  workedOn, listShown, onlyEarned, earnedWords, type Creation, featureDoes, pickedOf, listsOnTheirOwn, underFeature, listsUnder, keptAside, rolledOf, rollOffer,
   type ChoiceListShown, type ChoicesAction, type FeatureShown, type OptionShown, type PickShown, type Worked,
 } from '../sheets/choicesShown';
 import { RecoveryDice } from './RecoveryDice';
 import { spreadWords } from '../sheets/levelRecord';
 import { GiftsHeld, GiftsOffered } from './OptionGifts';
 import { FeatureHeal } from './FeatureHeal';
+import { UseBoxes } from './UseBoxes';
 
 // A character sheet's CHOICES block (7a3b1; approved mockup docs/mockups/builder-choices.html,
 // 2026-10-27): each list the system has, the character's picks in it with their levels (the list's
@@ -112,18 +113,7 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
         {/* What it does, in words, not boxes: boxed, they read as buttons that can't be pressed (the user, 2026-12-09). */}
         {does.map((d) => <span key={d} style={{ ...small, color: 'var(--cyan)', opacity: 0.8, whiteSpace: 'nowrap' }}><span aria-hidden="true">· </span>{d}</span>)}
         {f.uses && use && (
-          <span role="group" aria-label={`${f.label} uses`} style={{ display: 'inline-flex', gap: '3px', alignItems: 'center' }}>
-            {Array.from({ length: use.max }, (_, i) => {
-              const left = i >= use.spent;
-              return (
-                <button key={i} type="button" aria-label={`${f.label} use ${i + 1}`} aria-pressed={!left} disabled={!ctx.canUse}
-                  title={left ? 'Left: click to spend' : 'Spent: click to take back'}
-                  onClick={() => ctx.ask({ kind: 'use', feature: f.id, spent: spentAfterClick(i, use.spent) })}
-                  style={{ width: 11, height: 11, padding: 0, border: '1px solid var(--cyan)', background: left ? 'var(--cyan)' : 'none', cursor: ctx.canUse ? 'pointer' : 'default' }} />
-              );
-            })}
-            <span style={small}>{use.max - use.spent} OF {use.max}{f.uses.refill ? ` · ${f.uses.refill.toUpperCase()}` : ''}</span>
-          </span>
+          <UseBoxes label={f.label} use={use} refill={f.uses.refill} can={ctx.canUse} onSpent={(spent) => ctx.ask({ kind: 'use', feature: f.id, spent })} />
         )}
         <FeatureHeal f={f} worked={ctx.worked} can={ctx.canUse} ask={ctx.ask} />
       </div>

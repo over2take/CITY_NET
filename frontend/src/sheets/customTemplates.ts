@@ -87,6 +87,10 @@ export interface CustomRender {
   dying?: import('./dyingBox').DyingShown | null;
   /** Luck (8c6), null without it. */
   luck?: import('./luckPoints').LuckShown | null;
+  /** Its kinds of action and its moves, for the ACTIONS tab (2026-12-16). */
+  actions?: import('./actionsTab').ActionsShown;
+  /** Some class, feat or item gives a casting pool (9d3e), so the GAME tab has REFILL POOLS. */
+  casting?: boolean;
 }
 
 /** Fired on window when a custom template has been loaded, so the app can redraw. */
@@ -166,6 +170,8 @@ export const templateFromRender = (render: CustomRender): SheetTemplate => {
     ...(render.resting ? { resting: render.resting } : {}),
     ...(render.dying ? { dying: render.dying } : {}),
     ...(render.luck ? { luck: render.luck } : {}),
+    ...(render.casting ? { casting: true } : {}),
+    ...(render.actions ? { actions: render.actions } : {}),
     ...(render.creation ? { creation: render.creation } : {}),
     ...(render.levels ? { levels: render.levels } : {}),
     ...(render.items ? { items: render.items } : {}),
@@ -177,7 +183,7 @@ export const templateFromRender = (render: CustomRender): SheetTemplate => {
     ...tiers,
     // The game's lists and items too (2026-12-15), for the CHOICES and GEAR an NPC layout has.
     ...(npcSheet ? { npcLayout: { ...layoutTemplate(render.id, render.name, npcSheet, derived, rolls), ...tiers,
-      ...(render.choices?.length ? { choices: render.choices } : {}), ...(render.items ? { items: render.items } : {}) } } : {}),
+      ...(render.choices?.length ? { choices: render.choices } : {}), ...(render.items ? { items: render.items } : {}), ...(render.actions ? { actions: render.actions } : {}) } } : {}),
   };
 };
 

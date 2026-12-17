@@ -9,6 +9,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A shot fired right after changing the gear on the GM's view of a sheet could be undone.** The change was saved a moment later, over the shot. It is now saved first.
+- **Sections closed on the CHARACTER_SHEET tab stay closed after a refresh.** It drew the plain sheet for a moment before it knew your game, and read what was closed for that one.
+- **A shop's catalogue file can say whose a spell is.** A line with its CLASSES filled in was refused whole, and so was one saying "no" to a mark like RITUAL. CLASSES is now read by name, with ; between, and a mark as yes or no. DOWNLOAD EXAMPLE says how each is filled in and the downloads write them the same way. A spell that is only in an uploaded file is held to its classes when it's bought, like any other.
+- **A spell learned for free from a class could be sold for gold** at a shop that sells spells or buys anything.
+- **A type's CLASSES, marks and ITEMS NEEDED on a shop's shelf read as words.** They showed ids, "true" and [object Object].
+
 Alley pavement and both edge lines now stop at the outside of the sidewalk, including angled entrances on saved maps.
 - **Resting several NPCs of one sheet from the GAME tab** gave its uses and points back once per token, so five goblins got five rests' worth. Now once.
 - **Typing on an NPC's sheet while something else was done on it** (a cast, an item worn) could lose one of the two. Both are now kept.
@@ -153,6 +159,22 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
   then an in-app update after going back.
 
 ### Added
+
+- **ACTIONS, a new tab on the sheet:** everything a character can act with in one place, in games made in the builder. ATTACKS and ITEMS are the gear they have equipped (READIED, worn, attuned or installed) that has something to press: HIT, DAMAGE, FIRE, RELOAD, a potion's HEALING; USES are features with uses, healing or a kind of action; MOVES are the game's; CHECKS are every field with a roll. Each says what it takes of a turn, in its kind's color. It is on SHEET.EXE, the CHARACTER_SHEET tab, TRY IT and an NPC's sheet alike. Spells join it next.
+- **Moves anyone can make.** Another card in the RULE LIBRARY, off to start: DASH, DODGE, HELP and the like, in your game's own words, each with the kind of action it takes. Start from A FANTASY GAME's seven or write your own. Every character has them to read on the ACTIONS tab.
+- **Kinds of action have a color**, picked by the GM, for their tags on a sheet and their pips in the initiative tracker.
+- **RELOAD can take an action.** Where a type of item reloads from what is carried, ITEMS now asks what its RELOAD TAKES: NONE, or one of your kinds.
+- **Kinds of action, for games with turns.** A new card in the RULE LIBRARY, off to start, names what a turn is made of: ACTION, BONUS ACTION and REACTION, or whatever your game calls them, with how many a character has each turn and when they come back. Each item type, item, spell and feature can then say which it TAKES, and how many; everything starts at NONE. TAKES is also a column in the ITEMS and CHOICES files of a game that has them. Each shows as a tag on the sheet's ACTIONS tab.
+- **Try your game's magic before publishing it.** Spells can be CAST on TRY IT, paid from the draft's own slots or points, with their HIT, DAMAGE and HEALING rolled as at the table. With ATTACK IT on, the NPC takes the spell, and a HIT that misses stops there.
+  - **Healing has someone to go to:** two made-up allies, one hurt and one down, whose health you can type. HEAL in the dice tray sends a healing spell, potion or feature to one, to each, or split between them, as at the table. AS THE GM, the NPC can be healed too.
+  - **REFILL POOLS** in THE GM'S HAND gives every slot and point back, so you can keep casting without a rest.
+- **Shared spell slots for multiclass casters.** A Mage/Priest used to have two separate sets of slots, each as small as a low-level caster's. With SHARED SPELL SLOTS on, a new card in the RULE LIBRARY, their casting levels add up and they draw on one set, as in D&D. It is off in every game until the GM switches it on.
+  - **The table** on the card says how many slots each casting level has. It starts as a full caster's, and every number can be changed, as can its name and the rests that refill it.
+  - **How much a class counts** is set on its CASTING POOL: ALL ITS LEVELS, HALF, HALF ROUNDED UP, A THIRD, or NOT SHARED. The HALF CASTER preset counts half. Pools of points like MANA can share too: their points add up.
+  - **What stays the same:** a character with one casting class keeps its own slots, PACT MAGIC stays separate, and each class keeps its own SPELL HIT, SAVE DC and spells. Slots already spent stay spent when someone takes a second casting class.
+- **Shops sell spells to those who can use them.** A spell outside a character's classes stays on the shelf, faint, saying why: PRIEST ONLY. One already in their book says IN YOUR BOOK, as a book keeps one of each. One too high for any slot they have is sold with a warning, NO SLOT THAT HIGH YET. A FOR ME switch leaves only what they can buy. The GM can still give anyone any spell. Give spells a PRICE and their type a shop under SOLD AT to put them on sale.
+- **BUY BACK: whether shops buy something back,** set on an item type and, where one item differs, on the item. Spells start off and everything else on, so only spells change. A spell learned from a class is never bought back. Item files read and write it as a BUY BACK column.
+- **REFILL POOLS on the GAME tab,** beside REFILL LUCK under RESTS: every player's spell slots and points back at once, without a rest. Rests refill them as before.
 
 Mixed METROPOLIS cities can now use Twin Rivers, Union Square and Cascade Works campus layouts. In CUSTOM_STRUCT, assign a saved CUSTOM structure to Headquarters, Office, Storefront or Service Building. Re-save the same root to update the design. Roles stay in this browser and generated copies use the current theme.
 Open Courts in METROPOLIS Details adds Market, Garden and Garage layouts around pedestrian paths. Choose any combination for mixed cities with roads. Garage Court requires Parking. Collapse the layout list to see the active choices without changing them.
@@ -947,6 +969,8 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **Using something you haven't equipped asks first.** Rolled, fired or used from GEAR while it is stowed or in the stash, a thing says it isn't equipped and offers EQUIP AND ROLL (or FIRE, or USE), which puts it in hand, or CANCEL. Spells, RELOAD and an NPC you were only given to play don't ask. In games made in the builder. TRY IT's ADD EVERY ITEM now gives things already in hand.
+- **The RULE LIBRARY is higher up in the builder:** after STATS & RULES and before CHOICES, as what it switches on is then used on CHOICES and ITEMS. The tour and HELP follow it.
 - METROPOLIS now has collapsible Alley Details for service markings, utility equipment, dumpsters and crates, loading areas and optional delivery vehicles. Adjust density independently of Parking. Corporate Campus and Open Court paths now show 2.5 units of paving with six units clear for access. Reload existing maps to see the change.
 - Narrowed service alley pavement to 1¼ local traffic lanes even on existing maps. Newly generated blocks keep six units clear for access. Pedestrian court walks retain their full width.
 - Service alleys now show tapered gutters, drain grates and inspection covers. Court walks use shorter paving slabs. Existing saved lanes receive these details when rendered.

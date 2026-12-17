@@ -43,9 +43,9 @@ describe('DOWNLOAD EXAMPLE: made from the system it comes from', () => {
   it('a section per type with its own columns; needs in its words; cost because it has an install; read back without a mistake', () => {
     const file = exampleItemsFile(TESTFALL);
     // In shops (8a7a3b2): the first sold, the second kept out; a type without a PRICE column has its own price column.
-    expect(file).toContain('\n[gear]\nname, weight, price, in shops, needs, cost, words\nSample Gear, 2, 25, yes, worn, , What the table reads about it.\nSample Gear 2, 1, 5, no, attuned, , \n');
-    expect(file).toContain('\n[weapons]\nname, damage, heals, range, ammo, grade, price, in shops, needs, cost, words\nSample Weapon, 1d8 + @might_mod, 2d4 + 2, 30 m, 6, LIGHT, 25, yes, worn, , What the table reads about it.\nSample Weapon 2, 1d6, 1d4, melee, 1, HEAVY, , no, attuned, , \n');
-    expect(file).toContain('\n[empty]\nname, price, in shops, needs, cost, words\n');
+    expect(file).toContain('\n[gear]\nname, weight, price, in shops, buy back, needs, cost, words\nSample Gear, 2, 25, yes, , worn, , What the table reads about it.\nSample Gear 2, 1, 5, no, , attuned, , \n');
+    expect(file).toContain('\n[weapons]\nname, damage, heals, range, ammo, grade, price, in shops, buy back, needs, cost, words\nSample Weapon, 1d8 + @might_mod, 2d4 + 2, 30 m, 6, LIGHT, 25, yes, , worn, , What the table reads about it.\nSample Weapon 2, 1d6, 1d4, melee, 1, HEAVY, , no, , attuned, , \n');
+    expect(file).toContain('\n[empty]\nname, price, in shops, buy back, needs, cost, words\n');
     expect(file).toContain('# price is what it costs in the shops, a number (a type with a PRICE column of its own has it there). in shops is yes or no:');
     expect(file).toContain('[features]\nitem, feature, words, uses, refill\nSample Gear, A feature, "What it does, in words.", 1, Short rest');
     expect(file).toContain('# needs is when its features count: worn, carried, attuned (a slot), cyberware (an install).');
@@ -82,7 +82,7 @@ describe('DOWNLOAD EXAMPLE: made from the system it comes from', () => {
 
   it('an install and no slot: the second row installed, at a cost of 1', () => {
     const wired = { ...TESTFALL, items: { ...(TESTFALL.items as object), slots: [] } } as unknown as Definition;
-    expect(exampleItemsFile(wired)).toContain('Sample Gear 2, 1, 5, no, cyberware, 1, \n');
+    expect(exampleItemsFile(wired)).toContain('Sample Gear 2, 1, 5, no, , cyberware, 1, \n');
     expect(readItemsFile(wired, exampleItemsFile(wired)).skipped).toEqual([]);
   });
 });
@@ -90,8 +90,8 @@ describe('DOWNLOAD EXAMPLE: made from the system it comes from', () => {
 describe('DOWNLOAD THIS LIST: the items as they are, back unchanged', () => {
   it('each type\'s items under its own columns, features below, notes for what a file never carries', () => {
     const file = itemsListFile(TESTFALL);
-    expect(file).toContain('\n[weapons]\nname, damage, heals, range, ammo, grade, price, in shops, needs, cost, words\nPistol, 2d6 + @might_mod, , "30 m, more or less", 6, LIGHT, , , worn, , "A snub revolver; loud."\n');
-    expect(file).toContain('\n[gear]\nname, weight, price, in shops, needs, cost, words\nPistol Rounds, 0.05, 1, , worn, , \nCranial Jack, , , , cyberware, 0.25, \nBoots of Quiet, , , , carried, , \nRing of Might, , , , attuned, , \n');
+    expect(file).toContain('\n[weapons]\nname, damage, heals, range, ammo, grade, price, in shops, buy back, needs, cost, words\nPistol, 2d6 + @might_mod, , "30 m, more or less", 6, LIGHT, , , , worn, , "A snub revolver; loud."\n');
+    expect(file).toContain('\n[gear]\nname, weight, price, in shops, buy back, needs, cost, words\nPistol Rounds, 0.05, 1, , , worn, , \nCranial Jack, , , , , cyberware, 0.25, \nBoots of Quiet, , , , , carried, , \nRing of Might, , , , , attuned, , \n');
     // A type with no items has no section.
     expect(file).not.toContain('[empty]');
     expect(file).toContain('Boots of Quiet, Quiet Step, "Hush, now.", 1, Long rest');
@@ -109,7 +109,7 @@ describe('DOWNLOAD THIS LIST: the items as they are, back unchanged', () => {
     const odd = { ...TESTFALL, items: { ...(TESTFALL.items as object), slots: [{ id: 'attuned', label: 'Bonded', count: 1 }],
       list: [{ id: 'pick', label: '#1 Pick', type: 'gear', needs: 'attuned' }] } } as unknown as Definition;
     const file = itemsListFile(odd);
-    expect(file).toContain('"#1 Pick", , , , bonded, , ');
+    expect(file).toContain('"#1 Pick", , , , , bonded, , ');
     const read = readItemsFile(odd, file);
     expect(read).toMatchObject({ changes: 0, skipped: [] });
     expect(read.items).toEqual(odd.items);
@@ -125,8 +125,8 @@ describe('DOWNLOAD THIS LIST: the items as they are, back unchanged', () => {
     const odd = { ...PLAIN, items: { types: [{ id: 'a', label: 'KIT', columns: [{ id: 'w1', label: 'WEIGHT', kind: 'number' }, { id: 'w2', label: 'WEIGHT', kind: 'number' }, { id: 'n', label: 'NAME', kind: 'text' }] }, { id: 'b', label: 'KIT', columns: [] }],
       list: [{ id: 'x', label: 'X', type: 'a', values: { w1: 1, w2: 2, n: 'n' } }, { id: 'y', label: 'Y', type: 'b' }] } } as unknown as Definition;
     const file = itemsListFile(odd);
-    expect(file).toContain('[a]\nname, w1, w2, n, price, in shops, needs, words');
-    expect(file).toContain('[b]\nname, price, in shops, needs, words');
+    expect(file).toContain('[a]\nname, w1, w2, n, price, in shops, buy back, needs, words');
+    expect(file).toContain('[b]\nname, price, in shops, buy back, needs, words');
   });
 });
 
@@ -140,8 +140,8 @@ describe('PRICE and IN SHOPS (8a7a3b2)', () => {
 
   it('written as each item has them: its own price where its type has no PRICE column; IN SHOPS only where it says; back unchanged', () => {
     const file = itemsListFile(SHOPPED);
-    expect(file).toContain('\nPistol, 2d6, , , 6, , 200, yes, worn, , \n');
-    expect(file).toContain('\nPistol Rounds, 0.05, 1, yes, worn, , \nRing of Might, , , no, worn, , \nRope, , , , worn, , \n');
+    expect(file).toContain('\nPistol, 2d6, , , 6, , 200, yes, , worn, , \n');
+    expect(file).toContain('\nPistol Rounds, 0.05, 1, yes, , worn, , \nRing of Might, , , no, , worn, , \nRope, , , , , worn, , \n');
     const read = readItemsFile(SHOPPED, file);
     expect(read).toMatchObject({ changes: 0, skipped: [] });
     expect(read.items).toEqual(SHOPPED.items);
@@ -150,7 +150,7 @@ describe('PRICE and IN SHOPS (8a7a3b2)', () => {
 
   it('a column named PRICE under another id holds the price too: no own price column beside it', () => {
     const named = { ...PLAIN, items: { types: [{ id: 'kit', label: 'KIT', columns: [{ id: 'cost', label: 'PRICE', kind: 'number' }] }], list: [{ id: 'x', label: 'X', type: 'kit', values: { cost: 4 } }] } } as unknown as Definition;
-    expect(itemsListFile(named)).toContain('[kit]\nname, price, in shops, needs, words\nX, 4, , worn, \n');
+    expect(itemsListFile(named)).toContain('[kit]\nname, price, in shops, buy back, needs, words\nX, 4, , , worn, \n');
   });
 
   it('a game without types of its own: neither column, as before', () => {
@@ -162,7 +162,7 @@ describe('PRICE and IN SHOPS (8a7a3b2)', () => {
 describe('the import box\'s hint (8a7a5)', () => {
   it('the system\'s first type headed by the columns its file has, and the features; read back without a mistake', () => {
     const hint = itemsHint(TESTFALL);
-    expect(hint).toBe('Paste a table here, or upload a file. DOWNLOAD EXAMPLE gives one in the right shape.\n\n[gear]\nname, weight, price, in shops, needs, cost, words\n\n[features]\nitem, feature, words, uses, refill');
+    expect(hint).toBe('Paste a table here, or upload a file. DOWNLOAD EXAMPLE gives one in the right shape.\n\n[gear]\nname, weight, price, in shops, buy back, needs, cost, words\n\n[features]\nitem, feature, words, uses, refill');
     // Its table, below the words: read back without a mistake.
     expect(readItemsFile(TESTFALL, hint.slice(hint.indexOf('\n\n') + 2)).skipped).toEqual([]);
     expect(itemsHint(PLAIN)).toContain('[gear]\nname, weight, price, needs, words\n');
@@ -204,9 +204,9 @@ describe('CLASSES in the files (9d3b1)', () => {
     const file = itemsListFile(ARCANE);
     expect(file).toContain('# CLASSES is several of this system\'s classes, by name, with ; between: Wizard; Warlock.');
     // (9d6e1b1: a spell's ROLLS TO HIT, HIT MODIFIER, DC, DC MODIFIER and OWN DC after IN SHOPS, blank where unsaid.)
-    expect(file).toContain('\nHex, 1, "Wizard; Warlock", , , , , , , , worn, ');
-    expect(file).toContain('\nLight, 0, Wizard, , , , , , , , worn, ');
-    expect(file).toContain('\nOdd, 2, , , , , , , , , worn, ');
+    expect(file).toContain('\nHex, 1, "Wizard; Warlock", , , , , , , , , worn, ');
+    expect(file).toContain('\nLight, 0, Wizard, , , , , , , , , worn, ');
+    expect(file).toContain('\nOdd, 2, , , , , , , , , , worn, ');
     const read = readItemsFile(ARCANE, file);
     expect(read).toMatchObject({ skipped: [] });
     // Read back in the game's order: Hex's two classes as Wizard first.
@@ -244,7 +244,7 @@ describe('one type alone, and a type of spells told (9d3b2; approved mockup magi
 
   it('the list of one type: its section and its items\' features only, notes for its columns; back unchanged', () => {
     const file = itemsListFile(SPELLED, 'spells');
-    expect(file).toContain('\n[spells]\nname, level, cost, classes, price, in shops, rolls to hit, hit modifier, dc, dc modifier, own dc, needs, install cost, words\nSpark, 0, 0, Wizard, , , , , , , , worn, , \n');
+    expect(file).toContain('\n[spells]\nname, level, cost, classes, price, in shops, buy back, rolls to hit, hit modifier, dc, dc modifier, own dc, needs, install cost, words\nSpark, 0, 0, Wizard, , , , , , , , , worn, , \n');
     expect(file).not.toContain('[weapons]');
     expect(file).not.toContain('[gear]');
     expect(file).toContain('Spark, Crackle, Bright., , ');
@@ -389,7 +389,7 @@ describe('a spell\'s hit and DC in ITEMS files (9d6e1b1)', () => {
   it('the example says how they are written, and reads back with nothing skipped', () => {
     const file = exampleItemsFile(HITTING);
     expect(file).toContain('# rolls to hit is class (the caster\'s class\'s SPELL HIT), own (its own HIT) or no;');
-    expect(file).toMatch(/name, hit, level, price, in shops, rolls to hit, hit modifier, dc, dc modifier, own dc, needs, words/);
+    expect(file).toMatch(/name, hit, level, price, in shops, buy back, rolls to hit, hit modifier, dc, dc modifier, own dc, needs, words/);
     expect(file).toMatch(/Sample Spell, [^\n]*, class, \+2, class, , , worn,/);
     expect(file).toMatch(/Sample Spell 2, [^\n]*, no, , , , , carried,/);
     expect(readItemsFile(HITTING, file).skipped).toEqual([]);
@@ -397,10 +397,10 @@ describe('a spell\'s hit and DC in ITEMS files (9d6e1b1)', () => {
 
   it('DOWNLOAD THIS LIST: each spell\'s as it is, unsaid as blanks, back unchanged', () => {
     const file = itemsListFile(HITTING);
-    expect(file).toContain('Frost Dart, 1d20 + @wits + 8, 1, , , own, , own, , 8 + @wits, worn,');
-    expect(file).toContain('Ember Fan, , 1, , , class, +2, class, -1, , worn,');
-    expect(file).toContain('Spark, , 0, , , no, , , , , worn,');
-    expect(file).toContain('Glow, , 0, , , , , , , , worn,');
+    expect(file).toContain('Frost Dart, 1d20 + @wits + 8, 1, , , , own, , own, , 8 + @wits, worn,');
+    expect(file).toContain('Ember Fan, , 1, , , , class, +2, class, -1, , worn,');
+    expect(file).toContain('Spark, , 0, , , , no, , , , , worn,');
+    expect(file).toContain('Glow, , 0, , , , , , , , , worn,');
     const read = readItemsFile(HITTING, file);
     expect(read).toMatchObject({ changes: 0, skipped: [] });
     expect(read.items).toEqual(HITTING.items);

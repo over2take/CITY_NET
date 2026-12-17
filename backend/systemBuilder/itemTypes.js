@@ -8,7 +8,8 @@
 //       { id: 'effect', label: 'EFFECT', kind: 'dice' },                // any other roll
 //       { id: 'range', label: 'RANGE', kind: 'text' },
 //       { id: 'ammo', label: 'AMMO', kind: 'count', button: 'FIRE',     // so many of so many, spent by its button,
-//         refill: 'long_rest', reload: ['pistol_rounds'] },            //   refilled by a rest or from items carried
+//         refill: 'long_rest', reload: ['pistol_rounds'] },            //   refilled by a rest or from items carried,
+//                                                                     //   RELOAD taking `reload_takes: 'action'` of a turn (actionKinds.js)
 //       { id: 'weight', label: 'WEIGHT', kind: 'number', unit: 'LB' },
 //       { id: 'grade', label: 'GRADE', kind: 'pick', options: ['LIGHT', 'HEAVY'] },
 //       { id: 'classes', label: 'CLASSES', kind: 'classes' },          // 9d3a: several of the game's classes, by id
@@ -36,6 +37,7 @@
 const { boxProblem } = require('./tierRolls');
 const { damageProblem } = require('./damageText');
 const { damageTypesOf } = require('./damageTypes');
+const { takesProblem, takesShown } = require('./actionKinds');
 
 /** A DAMAGE column's MOST LINES ARE (8b2b) as a hit says it, or null: its type's name in capitals, where that type is on. */
 const usualOf = (definition, column) => {
@@ -71,7 +73,7 @@ const KIND_WORDS = 'NUMBER, TEXT, DAMAGE, HEALING, DICE, COUNT, PICK ONE, CLASSE
 const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, count: 1000, reload: 10, number: 1000000000, unit: 12, needs: 10, needed: 99 };
 /** The keys of one item an ITEMS NEEDED value needs (9d6d). */
 const NEED_KEYS = new Set(['item', 'count', 'used']);
-const TYPE_KEYS = new Set(['id', 'label', 'one', 'columns', 'sold_at', 'on_sheet', 'cast', 'prepared']);
+const TYPE_KEYS = new Set(['id', 'label', 'one', 'columns', 'sold_at', 'on_sheet', 'cast', 'prepared', 'buy_back', 'takes']);
 /** What a type of spells is cast from (9d3a): the casting pools. */
 const CASTS = ['pools'];
 /**
@@ -86,7 +88,7 @@ const BASE = ['id', 'label', 'kind'];
 const COLUMN_KEYS = {
   // A DAMAGE column's MOST LINES ARE (8b2b): the damage type a new line of it starts as.
   number: new Set([...BASE, 'unit']), text: new Set(BASE), damage: new Set([...BASE, 'usual']), dice: new Set(BASE), heal: new Set(BASE),
-  count: new Set([...BASE, 'button', 'refill', 'reload']), pick: new Set([...BASE, 'options']), classes: new Set(BASE),
+  count: new Set([...BASE, 'button', 'refill', 'reload', 'reload_takes']), pick: new Set([...BASE, 'options']), classes: new Set(BASE),
   per_level: new Set(BASE), mark: new Set(BASE), items: new Set(BASE),
 };
 
@@ -229,6 +231,11 @@ const checkTypes = (definition, problems, { text, keys, labelMost, itemIds = new
     // Where its lines are sold (8a7a2): a list of the kinds of shop, each once.
     // Its band on the sheet (G1): one of the three.
     if (t.on_sheet !== undefined && !BANDS.includes(t.on_sheet)) problems.push({ where: `${where}, on_sheet`, message: 'EQUIPPED, USABLE or PACK' });
+    // Whether shops buy its lines back (9d3e).
+    if (t.buy_back !== undefined && typeof t.buy_back !== 'boolean') problems.push({ where: `${where}, buy_back`, message: 'On or off' });
+    // What using one of them TAKES of a turn (actionKinds.js).
+    const taking = takesProblem(definition, t.takes);
+    if (taking) problems.push({ where: `${where}, takes`, message: taking });
     // A type of spells (9d3a): cast from the pools, and prepared in one of the system's slots.
     if (t.cast !== undefined && !CASTS.includes(t.cast)) problems.push({ where: `${where}, cast`, message: 'pools (the casting pools), or nothing' });
     if (t.prepared !== undefined) {
@@ -272,6 +279,8 @@ const checkTypes = (definition, problems, { text, keys, labelMost, itemIds = new
       if (c.kind === 'count') {
         if (c.button !== undefined) text(c.button, `${cw}, button`, LIMITS.word, { required: true });
         if (c.refill !== undefined && !restIds.has(c.refill)) problems.push({ where: `${cw}, refill`, message: typeof c.refill === 'string' ? `No rest is called ${c.refill}` : 'A rest, or nothing' });
+        const taking = takesProblem(definition, c.reload_takes);
+        if (taking) problems.push({ where: `${cw}, reload_takes`, message: taking });
         if (c.reload !== undefined) {
           if (!Array.isArray(c.reload)) problems.push({ where: `${cw}, reload`, message: 'The items it reloads from' });
           else if (c.reload.length > LIMITS.reload) problems.push({ where: `${cw}, reload`, message: `At most ${LIMITS.reload} items` });
@@ -312,6 +321,8 @@ const typesShown = (definition, items = []) => {
     // A type of spells (9d3a): cast from the pools, prepared in a slot.
     ...(CASTS.includes(t.cast) ? { cast: t.cast } : {}),
     ...(typeof t.prepared === 'string' ? { prepared: t.prepared } : {}),
+    // What using one made by hand TAKES; an item of the game's says its own (choices.js itemsRenderedOf).
+    ...takesShown(definition, t.takes),
     columns: t.columns.map((c) => ({
       id: c.id, label: c.label || c.id, kind: c.kind,
       ...(c.kind === 'number' && typeof c.unit === 'string' && c.unit.trim() ? { unit: c.unit } : {}),
@@ -324,6 +335,7 @@ const typesShown = (definition, items = []) => {
         button: typeof c.button === 'string' && c.button.trim() ? c.button : 'USE',
         ...(typeof c.refill === 'string' ? { refill: c.refill } : {}),
         ...(Array.isArray(c.reload) && c.reload.length ? { reload: c.reload.filter((r) => labels.has(r)).map((r) => labels.get(r)) } : {}),
+        ...(takesShown(definition, c.reload_takes).takes ? { reload_takes: takesShown(definition, c.reload_takes).takes } : {}),
       } : {}),
     })),
   }));
@@ -361,6 +373,15 @@ const itemPrice = (definition, item) => {
 const inShops = (definition, item) => (isPlainObject(item) && typeof item.in_shops === 'boolean' ? item.in_shops : itemPrice(definition, item) !== undefined);
 
 /**
+ * Whether shops buy one back (9d3e; approved mockup spells-in-shops, answer 1A): as the item says, else its type; unsaid, not spells,
+ * and everything else.
+ */
+const buysBack = (definition, type, item = null) => {
+  if (isPlainObject(item) && typeof item.buy_back === 'boolean') return item.buy_back;
+  return typeof type.buy_back === 'boolean' ? type.buy_back : !CASTS.includes(type.cast);
+};
+
+/**
  * A line of gear's columns (8a1): its type (its own, an item's of its name, or the first), each column's value (the
  * line's own where it fills one, else the item's), and each COUNT as { now, most }, `now` the line's own, held to 0 to
  * most, as many as it holds where unsaid. `items` are the system's, matched to the line by name. `names` tells the sheet's
@@ -387,4 +408,4 @@ const lineColumns = (definition, line, items, names) => {
   return { type: type.id, ...(item ? { item: item.id } : {}), values, counts };
 };
 
-module.exports = { isSave, CASTS, classesOf, itemsKnown, BANDS, DEFAULT_BAND, bandOf, PRICE_COLUMN, MOST_PRICE, isPrice, itemPrice, inShops, KINDS, LIMITS, GEAR, NAME, SHOP_TYPES, DEFAULT_SOLD_AT, soldAt, typeShelvesAt, boughtAt, linesOf, typesOf, ownTypes, typeNamed, defaultType, valueProblem, checkTypes, checkItemType, typesShown, itemValues, lineColumns };
+module.exports = { buysBack, isSave, CASTS, classesOf, itemsKnown, BANDS, DEFAULT_BAND, bandOf, PRICE_COLUMN, MOST_PRICE, isPrice, itemPrice, inShops, KINDS, LIMITS, GEAR, NAME, SHOP_TYPES, DEFAULT_SOLD_AT, soldAt, typeShelvesAt, boughtAt, linesOf, typesOf, ownTypes, typeNamed, defaultType, valueProblem, checkTypes, checkItemType, typesShown, itemValues, lineColumns };

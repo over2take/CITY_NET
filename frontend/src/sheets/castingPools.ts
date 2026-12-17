@@ -10,7 +10,9 @@ export interface PoolRefill { rests?: string[]; how?: RefillHow; by?: string }
 /** `prepares` (9d3b1): THIS CLASS PREPARES, its spells waiting in the book until PREPARED; unsaid, they are always ready. */
 export interface CastingPool { name: string; shape: PoolShape; levels?: Record<string, string>; count?: string; at?: string; refill?: PoolRefill; prepares?: true;
   /** SPELL HIT and SAVE DC (9d6e1a; approved mockup class-spell-hit): what this class's spells roll to hit, and their saves are against. */
-  hit?: string; dc?: string }
+  hit?: string; dc?: string;
+  /** How much of its class counts where casters share slots (sheets/sharedSlots.ts): unsaid, all of it. */
+  shares?: 'half' | 'half_up' | 'third' | 'no' | 'all' }
 
 /** As the server holds them (castingPools.js LIMITS). */
 export const POOL_LIMITS = { name: 30, levels: 10, formula: 200 };
@@ -48,7 +50,7 @@ export const presetPool = (id: PresetId, level: string, rests: string[]): Castin
   const table = (t: [number, number][][]) => Object.fromEntries(t.map((at, i) => [String(i + 1), steps(level, at)]));
   switch (id) {
     case 'full': return { name: 'SPELL SLOTS', shape: 'level', levels: table(FULL), refill: { rests: longRest(rests) } };
-    case 'half': return { name: 'SPELL SLOTS', shape: 'level', levels: table(HALF), refill: { rests: longRest(rests) } };
+    case 'half': return { name: 'SPELL SLOTS', shape: 'level', levels: table(HALF), refill: { rests: longRest(rests) }, shares: 'half' };
     case 'pact': return {
       name: 'PACT MAGIC', shape: 'one', count: steps(level, [[17, 4], [11, 3], [2, 2], [1, 1]]), at: `min(5, ceil(${level} / 2))`,
       refill: { rests: ['short_rest', 'long_rest'].filter((r) => rests.includes(r)) },
@@ -86,6 +88,7 @@ export const newPool = (level: string, rests: string[]): CastingPool => presetPo
 /** The pool in another shape: its name, refill, PREPARES, SPELL HIT and SAVE DC kept, its size started again for the shape. */
 export const withShape = (pool: CastingPool, shape: PoolShape): CastingPool => {
   if (pool.shape === shape) return pool;
+  // Its SHARES is the shape's: a half caster's slots aren't half a pool of points.
   const kept: CastingPool = { name: pool.name, shape, ...(pool.refill ? { refill: pool.refill } : {}), ...castingKept(pool) };
   if (shape === 'level') return { ...kept, shape, levels: { 1: '2' } };
   return { ...kept, shape, count: '2', ...(shape === 'one' ? { at: '1' } : {}) };

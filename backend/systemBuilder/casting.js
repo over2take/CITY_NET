@@ -23,7 +23,7 @@
 //
 // Pure: the sheet's POOLS_KEY after, and the words of the log's line. The socket (sockets/choices.js castFromPool) keeps and says it.
 
-const { POOLS_KEY, storedOf, spentWith, costOf } = require('./castingPools');
+const { POOLS_KEY, storedOf, spentWith, costOf, poolBy } = require('./castingPools');
 const { poolsOf } = require('./choices');
 const { itemsOf, spellOf, alwaysReady, stateOf, carriedNames, carriedIn, usingMaterials } = require('./items');
 const { typeNamed, valueProblem, isSave, typesOf, linesOf, lineColumns } = require('./itemTypes');
@@ -145,7 +145,7 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
   };
   if (spell.level === 0) return done(sheet, { name, words: 'a cantrip, nothing spent', above: 0 });
 
-  const pool = poolsOf(definition, sheet).find((p) => p.feature === action.feature);
+  const pool = poolBy(poolsOf(definition, sheet), action.feature);
   if (!pool) return fail(typeof action.feature === 'string' ? 'This character has no such casting pool' : 'Which pool pays for it?');
   const at = ordinal(spell.level);
   // Every count is checked above, so the pool always takes it.

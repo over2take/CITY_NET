@@ -9,6 +9,7 @@
 // They share the slots' names, as an item needs one or the other by the same word.
 
 import type { Definition } from './systemsApi';
+import type { Takes } from './actionKinds';
 import { idFor } from './setup';
 import { keptFeature, takenIds, type Feature, type FeaturePatch } from './choices';
 import { withoutReloadFrom, withoutNeedOf, ownTypes, typeOf, withItemType, withInShops, withItemValue, needsOf, LIMITS as TYPE_LIMITS } from './itemTypes';
@@ -29,6 +30,10 @@ export interface Item {
   spell_hit?: Record<string, unknown>; spell_dc?: Record<string, unknown>;
   /** Who a HEALING one heals (2026-12-15): each in full, or split between them; unsaid, one. */
   heals?: 'one' | 'each' | 'split';
+  /** Whether shops buy it back (9d3e); unsaid, as its type. */
+  buy_back?: boolean;
+  /** What using it TAKES of a turn (sheets/actionKinds.ts); unsaid, as its type. */
+  takes?: Takes;
 }
 /** An install (7e4): what each costs against, ADDING TO it (`adds`, as when it says nothing) or TAKING FROM it, and its limit, a formula. */
 export interface ItemInstall { id: string; label: string; against: string; way?: 'adds' | 'takes'; limit: string; weighs?: boolean }
