@@ -7,7 +7,7 @@
 // line of a spell can be prepared, as it is the one cast.
 
 import { gearRow, itemLines, slotCounters, slotVerb, type GearRow, type ItemShown, type ItemsShown, type ItemWorked, type SlotWorked } from './gearItems';
-import { gearTables, heldItem, lineColumns, shownCells, cellWords, uniqueCells, uniqueTitle, type LineColumns } from './gearTypes';
+import { gearTables, heldItem, lineColumns, shownCells, cellWords, isUnique, uniqueTitle, type LineColumns } from './gearTypes';
 import { materialsOfLine, materialWords } from './materials';
 import { levelWord, spellOfItem } from './casting';
 import type { InventoryItem } from './inventory';
@@ -41,7 +41,7 @@ export const bookOf = (
     const line = lines[index];
     const typed = line.values?.level;
     spells.push({ index, name: item?.label ?? (line.name.trim() || 'UNNAMED'), ...(item ? { item } : {}), level: item ? spellOfItem(item).level : typeof typed === 'number' && typed >= 0 ? typed : 1,
-      words: wordsOf(shown!, lines, line, item, columns), row, marks: columns?.marks ?? [], ...(columns && uniqueCells(columns).length ? { unique: uniqueTitle({ index, line, columns }) } : {}), ...(columns && !columns.item ? { byHand: true as const } : {}) });
+      words: wordsOf(shown!, lines, line, item, columns), row, marks: columns?.marks ?? [], ...(columns && isUnique(columns) ? { unique: uniqueTitle({ index, line, columns }) } : {}), ...(columns && !columns.item ? { byHand: true as const } : {}) });
   };
   const drawn = itemLines(shown, lines);
   for (const [index, item] of drawn) {

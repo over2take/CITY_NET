@@ -19,6 +19,10 @@
 const PLAYERS_GEAR_SETTING = 'players_change_gear';
 
 const { typesOf, typeNamed } = require('./itemTypes');
+const { NONE, kindsShown, takesShown } = require('./actionKinds');
+
+/** What a line TAKES of a turn (2026-12-17), among its columns here: no column's id starts with _. */
+const TAKES = '_takes';
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -44,13 +48,21 @@ const itemOf = (definition, line) => {
   return type.id === itemType.id ? { item, type } : null;
 };
 
-/** The columns a line fills with a value of its own that isn't its item's, by id, in the type's order. */
+/** A TAKES as one word, "action x2", to tell two apart; '' for none, and for a kind the game hasn't. */
+const takesWord = (definition, ...says) => { const { takes } = takesShown(definition, ...says); return takes ? `${takes.kind} x${takes.count}` : ''; };
+/** Whether a line says a TAKES of its own: one of the game's kinds, or NONE. */
+const saysTakes = (definition, line) => kindsShown(definition).length > 0 && (line.takes === NONE || takesWord(definition, line.takes) !== '');
+/** What a line has of its own in a column, or its TAKES. */
+const ownOf = (line, id) => (id === TAKES ? (line && line.takes !== undefined ? JSON.stringify(line.takes) : undefined) : line && isPlainObject(line.values) ? line.values[id] : undefined);
+
+/** The columns a line fills with a value of its own that isn't its item's, by id, in the type's order; then its TAKES, where that is its own. */
 const uniqueColumns = (definition, line) => {
   const of = isPlainObject(line) ? itemOf(definition, line) : null;
   if (!of) return [];
   const own = isPlainObject(line.values) ? line.values : {};
   const given = isPlainObject(of.item.values) ? of.item.values : {};
-  return of.type.columns.filter((c) => filled(own[c.id]) && !same(own[c.id], given[c.id])).map((c) => c.id);
+  const takes = saysTakes(definition, line) && takesWord(definition, line.takes) !== takesWord(definition, of.item.takes, of.type.takes);
+  return [...of.type.columns.filter((c) => filled(own[c.id]) && !same(own[c.id], given[c.id])).map((c) => c.id), ...(takes ? [TAKES] : [])];
 };
 
 /**
@@ -69,7 +81,7 @@ const pairLines = (prev, next) => {
 };
 
 /**
- * A player's lines with PLAYERS CHANGE GEAR off (G6a): each line's column values as stored for the line it was, none on a
+ * A player's lines with PLAYERS CHANGE GEAR off (G6a): each line's column values, and its TAKES, as stored for the line it was, none on a
  * line that is new; its name, how many, where it is and the rest as sent. In the form given; as given where unreadable.
  */
 const keepColumns = (before, after) => {
@@ -78,8 +90,8 @@ const keepColumns = (before, after) => {
   const was = pairLines(parse(before) || [], next);
   const out = next.map((line, i) => {
     if (!isPlainObject(line)) return line;
-    const { values: _typed, ...rest } = line;
-    return was[i] && isPlainObject(was[i].values) ? { ...rest, values: { ...was[i].values } } : rest;
+    const { values: _typed, takes: _said, ...rest } = line;
+    return { ...rest, ...(was[i] && isPlainObject(was[i].values) ? { values: { ...was[i].values } } : {}), ...(was[i] && was[i].takes !== undefined ? { takes: was[i].takes } : {}) };
   });
   return typeof after === 'string' ? JSON.stringify(out) : out;
 };
@@ -102,10 +114,9 @@ const withChanges = (definition, before, after, who, at = new Date().toISOString
     const { changed: _sent, ...rest } = line;
     const was = wasLines[i];
     const kept = was && isPlainObject(was.changed) ? was.changed : {};
-    const wasOwn = was && isPlainObject(was.values) ? was.values : {};
     const changed = {};
     for (const id of uniqueColumns(definition, rest)) {
-      if (was && same(rest.values[id], wasOwn[id])) { if (isPlainObject(kept[id])) changed[id] = kept[id]; } else changed[id] = stamp;
+      if (was && same(ownOf(rest, id), ownOf(was, id))) { if (isPlainObject(kept[id])) changed[id] = kept[id]; } else changed[id] = stamp;
     }
     return Object.keys(changed).length ? { ...rest, changed } : rest;
   });

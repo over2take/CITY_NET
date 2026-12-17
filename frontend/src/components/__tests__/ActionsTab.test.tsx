@@ -299,6 +299,56 @@ describe('SPELLS', () => {
     expect(screen.queryByRole('region', { name: 'SPELLS band' })).toBeNull();
   });
 
+  it('✎ TAKES: one written by hand, its own kind, shown by it; the game\'s, UNIQUE until put back', async () => {
+    const card = { ...SPELLS, items: { ...SPELLS.items!, types: SPELLS.items!.types!.map((t) => (t.id === 'spells' ? { ...t, takes: { kind: 'action', count: 1 } } : t)) } } as unknown as SheetTemplate;
+    const mine = { ...CASTER, inventory: JSON.stringify([spell('Moth Light'), spell('Ray')]), _worked: worked({ items: [{ id: 'ray', needs: 'carried', spell: true, ready: true }, { id: 'own:moth light', needs: 'prepared', spell: true, attuned: true }] }) } as unknown as SheetData;
+    const calls = open({ onCast: cast() }, mine, card);
+    const lines = () => JSON.parse(calls.onFieldChange.mock.lastCall![1] as string);
+    const moth = within(screen.getByTestId('action-line-0'));
+    expect(moth.getByRole('note', { name: 'Moth Light takes ACTION' })).toBeTruthy();
+    await userEvent.click(moth.getByRole('button', { name: 'Edit Moth Light' }));
+    const takes = screen.getByLabelText('Item 1 takes') as HTMLSelectElement;
+    expect([...takes.options].map((o) => o.text)).toEqual(['AS ITS TYPE: ACTION', 'NONE', 'ACTION', 'BONUS ACTION']);
+    await userEvent.selectOptions(takes, 'BONUS ACTION');
+    expect(lines()[0].takes).toBe('bonus');
+    expect(moth.getByRole('note', { name: 'Moth Light takes BONUS ACTION' })).toBeTruthy();
+    expect(screen.queryByRole('note', { name: 'Moth Light is unique' })).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('Item 1: how many it takes'), '2');
+    expect(lines()[0].takes).toEqual({ kind: 'bonus', count: 2 });
+    await userEvent.click(screen.getByRole('button', { name: 'Show only BONUS ACTION' }));
+    expect(band('SPELLS').getAllByTestId(/^action-line-/).map((l) => l.dataset.testid)).toEqual(['action-line-0']);
+    await userEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    // The game's own Ray, made to take none: its tag gone, UNIQUE, and THE ITEM'S puts it back.
+    const ray = within(screen.getByTestId('action-line-1'));
+    await userEvent.click(ray.getByRole('button', { name: 'Edit Ray' }));
+    expect((screen.getByLabelText('Item 2 takes') as HTMLSelectElement).options[0].text).toBe('AS THE ITEM: ACTION');
+    await userEvent.selectOptions(screen.getByLabelText('Item 2 takes'), 'NONE');
+    expect(ray.queryByRole('note', { name: /^Ray takes/ })).toBeNull();
+    expect(ray.getByRole('note', { name: 'Ray is unique' }).title).toContain("TAKES NONE, the item's: ACTION");
+    await userEvent.click(screen.getByRole('button', { name: "Item 2 takes: the item's" }));
+    expect([lines()[1].takes, !!ray.queryByRole('note', { name: 'Ray is unique' }), !!ray.getByRole('note', { name: 'Ray takes ACTION' })]).toEqual([undefined, false, true]);
+  });
+
+  it('✎ TAKES: not changed where only the GM changes gear; not asked in a game with no kinds', async () => {
+    open({ onCast: cast(), playersChangeGear: false }, CASTER, SPELLS);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Ray' }));
+    expect((screen.getByLabelText('Item 2 takes') as HTMLSelectElement).disabled).toBe(true);
+    cleanup();
+    open({ onCast: cast() }, CASTER, { ...SPELLS, actions: { kinds: [], moves: [] } } as SheetTemplate);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Ray' }));
+    expect(screen.queryByLabelText('Item 2 takes')).toBeNull();
+  });
+
+  it('✎ TAKES on GEAR\'s card too, a kind the game no longer has read as none of its own', async () => {
+    const calls = open({}, { ...DATA, inventory: JSON.stringify([line('Pistol', 'guns', { takes: 'gone' })]) } as unknown as SheetData, TEMPLATE, false);
+    await userEvent.click(screen.getByRole('button', { name: 'GEAR' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Pistol, item 1' }));
+    expect((screen.getByLabelText('Item 1 takes') as HTMLSelectElement).value).toBe('');
+    await userEvent.selectOptions(screen.getByLabelText('Item 1 takes'), 'BONUS ACTION');
+    expect(JSON.parse(calls.onFieldChange.mock.lastCall![1] as string)[0].takes).toBe('bonus');
+    expect(screen.getByRole('note', { name: 'Item 1 is unique' })).toBeTruthy();
+  });
+
   it('CAST: a cantrip at once, its HIT then its DAMAGE; another asks what pays, then its DAMAGE as many levels higher', async () => {
     const onCast = cast();
     const calls = open({ onCast }, CASTER, SPELLS);

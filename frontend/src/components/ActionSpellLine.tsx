@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { ItemAction } from '../sheets/gearItems';
-import { saveParts, uniqueCells, uniqueTitle, type Cell } from '../sheets/gearTypes';
+import { saveParts, isUnique, uniqueTitle, type Cell } from '../sheets/gearTypes';
 import type { CastAction, PayWay } from '../sheets/casting';
 import { materialWords, type Material, type UseBox } from '../sheets/materials';
 import { ROW_LINE, type ActionSpell } from '../sheets/actionsTab';
@@ -51,7 +51,7 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
       <div style={{ ...box, display: 'flex', gap: '0 6px', alignItems: 'center', flexWrap: 'wrap' }}>
         <span style={{ ...first, overflowWrap: 'anywhere' }}>{name}</span>
         {!spell.row.columns.item && <span style={{ ...tag, color: 'var(--green)' }} title="Written by hand: no spell of the game's">BY HAND</span>}
-        {uniqueCells(spell.row.columns).length > 0 && <span role="note" aria-label={`${name} is unique`} title={uniqueTitle(spell.row)} style={{ ...tag, color: 'var(--warning)', cursor: 'help' }}>UNIQUE</span>}
+        {isUnique(spell.row.columns) && <span role="note" aria-label={`${name} is unique`} title={uniqueTitle(spell.row)} style={{ ...tag, color: 'var(--warning)', cursor: 'help' }}>UNIQUE</span>}
         {spell.row.columns.marks.map((m) => <span key={m} role="note" aria-label={`${name} is ${m}`} style={{ ...tag, color: 'var(--warning)' }}>{m}</span>)}
         {takes}
       </div>

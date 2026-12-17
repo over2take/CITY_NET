@@ -4,6 +4,8 @@
 // its item's, where the item is of the same type: the server's lineColumns (backend itemTypes.js), mirrored. A line
 // made by hand ("a stick, 1d4") says its type and fills its own. Pure, so the table only draws.
 
+import { NONE, takesParts, type Takes } from './actionKinds';
+import type { KindShown, TakesShown } from './actionsTab';
 import type { InventoryItem } from './inventory';
 import type { ItemsShown, ItemShown } from './gearItems';
 import { findWords, textHasEvery } from './findWords';
@@ -73,8 +75,21 @@ export interface Cell {
   /** A spell's SAVE with its DC worked out (9d6e3a), said after its words. */
   dc?: number;
 }
+/**
+ * What a line TAKES of a turn (2026-12-17, the user: "we are missing what action type it is"), in a game with kinds of action: its own,
+ * what its item or its type gives it, each also in words, and `unique` as a cell's. NONE of its own is the kind 'none'.
+ */
+export interface LineTakes { own?: TakesShown; given?: TakesShown; words: string; was: string; ofItem: boolean; unique?: true }
 /** A line's type, the item it is named like, its cells in its type's order, and (9d6c1) the names of its MARKs that are on. */
-export interface LineColumns { type: TypeShown; item?: ItemShown; cells: Cell[]; marks: string[] }
+export interface LineColumns { type: TypeShown; item?: ItemShown; cells: Cell[]; marks: string[]; takes?: LineTakes }
+/** A line's own TAKES among who changed what, as the server keeps it (uniqueLines.js TAKES): no column's id starts with _. */
+const TAKES = '_takes';
+const lineTakes = (kinds: KindShown[], line: InventoryItem, given: TakesShown | undefined, ofItem: boolean): LineTakes => {
+  const says = takesParts(line.takes);
+  const own = says.kind === NONE || kinds.some((k) => k.id === says.kind) ? says : undefined;
+  const words = (t: TakesShown | undefined) => { const kind = t && kinds.find((k) => k.id === t.kind); return kind ? `${kind.label.toUpperCase()}${t.count > 1 ? ` ×${t.count}` : ''}` : 'NONE'; };
+  return { ...(own ? { own } : {}), ...(given ? { given } : {}), words: words(own ?? given), was: words(given), ofItem, ...(ofItem && own && words(own) !== words(given) ? { unique: true as const } : {}) };
+};
 
 /** The kinds that roll from the sheet. */
 export const rollsFrom = (kind: string): boolean => kind === 'damage' || kind === 'heal' || kind === 'dice';
@@ -105,6 +120,7 @@ export const lineColumns = (shown: ItemsShown | null | undefined, line: Inventor
   const dc = ofItem ? item.dc : item ? undefined : shown?.own_dc?.[`own:${key(line.name)}`];
   return {
     type, ...(item ? { item } : {}),
+    ...(shown?.kinds?.length ? { takes: lineTakes(shown.kinds, line, ofItem ? item.takes : type.takes, ofItem) } : {}),
     // A MARK is on where the line or its item says so (9d6c1).
     marks: type.marks.filter((m) => (own as Obj)[m.id] === true || (given as Obj)[m.id] === true).map((m) => (m.label || m.id).toUpperCase()),
     cells: type.columns.map((column) => {
@@ -193,7 +209,7 @@ export const landedIn = (before: Partial<Record<GearBand, number>> | null, after
 export const lineWords = (row: TableRow, type: TypeShown, band: string): string =>
   [row.line.name, type.label, type.one, band, row.line.carry === 'stash' ? 'stash' : row.line.carry, row.line.location,
     // A line made unique (G5b): "unique" in FIND lists them.
-    uniqueCells(row.columns).length ? 'unique' : '',
+    isUnique(row.columns) ? 'unique' : '',
     ...shownCells(row.columns).map((c) => `${c.column.label} ${cellWords(c, row.line)}`)].join(' ').toLowerCase();
 
 /** The bands showing only what FIND matches, each counted by its matches; blank, the bands as they are. */
@@ -211,6 +227,8 @@ export const foundIn = (bands: BandShown[], text: string): BandShown[] => {
 
 /** A line's unique cells (G5b): the columns it made its own, away from its item's. */
 export const uniqueCells = (columns: LineColumns): Cell[] => columns.cells.filter((c) => c.unique);
+/** Whether a line is its item made unique: a column of its own, or what it TAKES. */
+export const isUnique = (columns: LineColumns): boolean => uniqueCells(columns).length > 0 || !!columns.takes?.unique;
 
 /** Who changed a column, and when, as words (G5b): "changed by kes, 2026-11-20", "changed by the GM, …"; none where no one did. */
 export const changedWords = (changed: InventoryItem['changed'], column: string): string => {
@@ -219,14 +237,15 @@ export const changedWords = (changed: InventoryItem['changed'], column: string):
 };
 
 /** What a unique column was (G5b): "the item's: 1d8 + @might · changed by kes, 2026-11-20"; "the item's: none" where it had none. */
-export const itemWas = (cell: Cell, line: InventoryItem): string => {
-  const who = changedWords(line.changed, cell.column.id);
-  return `the item's: ${cell.given !== undefined ? valueText(cell.given) : 'none'}${who ? ` · ${who}` : ''}`;
-};
+export const itemWas = (cell: Cell, line: InventoryItem): string => wasWords(cell.given !== undefined ? valueText(cell.given) : 'none', changedWords(line.changed, cell.column.id));
+const wasWords = (was: string, who: string) => `the item's: ${was}${who ? ` · ${who}` : ''}`;
+/** The same of its TAKES. */
+export const takesWas = (takes: LineTakes, line: InventoryItem): string => wasWords(takes.was, changedWords(line.changed, TAKES));
 
 /** The hover on a unique line (G5b): each column it made its own, what the item's was, who changed it and when. */
 export const uniqueTitle = (row: TableRow): string =>
-  ['Unique: changed from its item', ...uniqueCells(row.columns).map((c) => `${c.column.label.toUpperCase()} ${valueText(c.own)}, ${itemWas(c, row.line)}`)].join('\n');
+  ['Unique: changed from its item', ...uniqueCells(row.columns).map((c) => `${c.column.label.toUpperCase()} ${valueText(c.own)}, ${itemWas(c, row.line)}`),
+    ...(row.columns.takes?.unique ? [`TAKES ${row.columns.takes.words}, ${takesWas(row.columns.takes, row.line)}`] : [])].join('\n');
 
 /** A value as a box shows it. */
 export const valueText = (v: Value | undefined): string => (v === undefined ? '' : String(v));
@@ -291,6 +310,9 @@ export const withLineValue = (line: InventoryItem, column: ColumnShown, typed: s
   if (!Object.keys(values).length) delete next.values;
   return next;
 };
+
+/** A line with a TAKES of its own, or none of its own again (undefined, left out as it is written). */
+export const withLineTakes = (line: InventoryItem, takes: Takes | undefined): InventoryItem => ({ ...line, takes });
 
 /** A new line of a type, made by hand: one of it, stowed, its type said. */
 export const newLineOf = (type: TypeShown): InventoryItem => ({ name: '', qty: 1, enc: '', bundled: false, carry: 'stowed', location: '', type: type.id });

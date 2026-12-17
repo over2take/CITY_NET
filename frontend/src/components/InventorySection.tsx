@@ -4,7 +4,7 @@ import {
   INVENTORY_FIELD, CARRY_STATES, readInventory, writeInventory, blankItem, itemEnc,
   type InventoryItem,
 } from '../sheets/inventory';
-import { equippedLine, itemLines, itemsWorkedOn, gearRow, slotCounters, installCounters, countersInUse, spellSlots, type ItemsShown, type ItemAction } from '../sheets/gearItems';
+import { equippedLine, itemLines, itemsWorkedOn, gearRow, slotCounters, installCounters, countersInUse, spellSlots, withKinds, type ItemsShown, type ItemAction } from '../sheets/gearItems';
 import { GearItemLine, GearSlots } from './GearItemLine';
 import { GearTypeTables } from './GearTypeTables';
 import { typesOf } from '../sheets/gearTypes';
@@ -69,6 +69,8 @@ interface Props {
   rowActions?: RowAction[];
   /** A custom system's items and slots (7e3b): a line of an item's name gets WEAR and ATTUNE under it. */
   itemsShown?: ItemsShown;
+  /** The game's kinds of action, for what a line TAKES (2026-12-17). */
+  kinds?: ItemsShown['kinds'];
   /** The viewer is the GM: ATTUNE ANYWAY, and this character's own count of a slot. */
   gm?: boolean;
   /** Asks the server to wear, take off, attune or end an item, or set a slot's count (the itemAction socket). */
@@ -81,8 +83,9 @@ interface Props {
   columnsLocked?: boolean;
 }
 
-export function InventorySection({ section, data, readOnly, useOnly = false, onFieldChange, rowActions, itemsShown, gm = false, onItem, refused, onReadGearDice, columnsLocked = false }: Props) {
+export function InventorySection({ section, data, readOnly, useOnly = false, onFieldChange, rowActions, itemsShown: given, kinds, gm = false, onItem, refused, onReadGearDice, columnsLocked = false }: Props) {
   const items = readInventory(data);
+  const itemsShown = withKinds(given, kinds);
   const still = readOnly && !useOnly;
   // A system's items (7e3b): which line draws which, and what the last save worked out.
   const worked = itemsWorkedOn(data as Record<string, unknown>);

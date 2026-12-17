@@ -3,7 +3,7 @@ import type { SheetData, SheetFieldValue, SheetTemplate } from '../sheets/types'
 import type { SheetEffects } from '../sheets/cyberwareEffects';
 import type { GearDiceRead } from '../sheets/gearDice';
 import { INVENTORY_FIELD, readInventory, writeInventory, type InventoryItem } from '../sheets/inventory';
-import { equippedLine, itemLines, itemsWorkedOn, slotCounters, spellSlots, withSpellsSaid, type ItemAction } from '../sheets/gearItems';
+import { equippedLine, itemLines, itemsWorkedOn, slotCounters, spellSlots, withKinds, withSpellsSaid, type ItemAction } from '../sheets/gearItems';
 import { workedOn, type ChoicesAction } from '../sheets/choicesShown';
 import { shownCells, valueText, type Cell, type GearCount } from '../sheets/gearTypes';
 import { textsToRead } from '../sheets/gearWorked';
@@ -87,7 +87,7 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
   const lines = readInventory(data);
   const onSheet = itemsWorkedOn(data as Record<string, unknown>);
   // A spell's HIT from this character's class, and its DC, as GEAR has them.
-  const shown = withSpellsSaid(template.items, onSheet);
+  const shown = withSpellsSaid(withKinds(template.items, template.actions?.kinds), onSheet);
   const worked = workedOn(data as Record<string, unknown>);
   // Each line's item as the last save worked it out, for what is equipped and what is installed.
   const states = onSheet.items;

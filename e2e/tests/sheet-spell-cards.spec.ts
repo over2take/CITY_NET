@@ -13,6 +13,7 @@ test('a spell changed in the book is UNIQUE, cast as theirs, and kept through a 
     stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'wits', label: 'Wits' }] }],
     choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'mage', label: 'Mage', features: [
       { id: 'arcana', label: 'Arcana', pool: { name: 'SPELL SLOTS', shape: 'level', levels: { 1: '2', 2: '1' }, prepares: true, dc: '10 + @wits' } }] }] }],
+    action_kinds: { list: [{ id: 'action', label: 'ACTION' }, { id: 'bonus', label: 'BONUS ACTION' }] },
     items: {
       slots: [{ id: 'prepared', label: 'PREPARED', count: 2 }],
       types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', prepared: 'prepared', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'classes', label: 'CLASSES', kind: 'classes' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'save', label: 'SAVE', kind: 'text' }] }],
@@ -48,6 +49,9 @@ test('a spell changed in the book is UNIQUE, cast as theirs, and kept through a 
   await book.getByLabel('Item 2 name', { exact: true }).fill('Moth Light');
   await expect(book.getByText('WRITTEN BY HAND')).toBeVisible();
   await book.getByLabel('Item 2 SAVE', { exact: true }).fill('WITS · HALF');
+  // What it takes of a turn, theirs to say.
+  await book.getByLabel('Item 2 takes', { exact: true }).selectOption({ label: 'BONUS ACTION' });
+  await expect.poll(async () => ((await gear())[1] as { takes?: unknown })?.takes, { timeout: 15_000 }).toBe('bonus');
   await expect.poll(async () => (await gear()).map((l) => [l.name, l.values]), { timeout: 15_000 }).toEqual([['Ember Fan', { level: 2 }], ['Moth Light', { save: 'WITS · HALF' }]]);
   await book.getByRole('button', { name: 'DONE', exact: true }).click();
   // Prepared like any other, and counted.
@@ -71,6 +75,7 @@ test('a spell changed in the book is UNIQUE, cast as theirs, and kept through a 
   await expect(band.getByRole('group', { name: 'SPELL SLOTS 1ST: 2 of 2 left' })).toBeVisible();
   // Theirs is cast from a slot too; UNPREPAREd, it leaves ACTIONS for the book.
   const moth = mine.getByTestId('action-line-1');
+  await expect(moth.getByRole('note', { name: 'Moth Light takes BONUS ACTION' })).toBeVisible();
   // Its SAVE against their class's DC, 10 and their Wits; one typed in is the one.
   await expect(moth.getByRole('button', { name: 'Say the save of Moth Light: SAVE WITS · DC 13' })).toBeVisible({ timeout: 15_000 });
   await moth.getByRole('button', { name: 'Edit Moth Light' }).click();

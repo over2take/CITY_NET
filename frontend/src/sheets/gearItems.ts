@@ -36,7 +36,7 @@ export interface InstallShown { id: string; label: string; against: string; way:
 /** A system's items, slots and installs (backend choices.js itemsRenderedOf). */
 /** One of the game's damage types that is on, as the sheet is told it (8b2c): its id, the name a hit says, and its picture. */
 export interface DamageTypeShown { id: string; name: string; icon?: string; drawn?: string[] }
-export interface ItemsShown { slots: SlotShown[]; installs?: InstallShown[]; list: ItemShown[]; types?: import('./gearTypes').TypeShown[]; damage_types?: DamageTypeShown[]; /** The SAVE DC of each spell they wrote, by its id (withSpellsSaid). */ own_dc?: Record<string, number> }
+export interface ItemsShown { /** The game's kinds of action (2026-12-17, withKinds), for a line's own TAKES. */ kinds?: import('./actionsTab').KindShown[]; slots: SlotShown[]; installs?: InstallShown[]; list: ItemShown[]; types?: import('./gearTypes').TypeShown[]; damage_types?: DamageTypeShown[]; /** The SAVE DC of each spell they wrote, by its id (withSpellsSaid). */ own_dc?: Record<string, number> }
 
 /** What the server worked out of one carried item (backend items.js itemsShown). */
 /**
@@ -49,6 +49,9 @@ export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: 
 export interface InstallWorked { id: string; used: number; value: number | null; limit: number | null }
 /** What the server worked out of one slot: this character's count, what the system gives them (9d2b: a formula read), and how many are used. */
 export interface SlotWorked { id: string; count: number; standard?: number; used: number }
+
+/** The game's items with its kinds of action, so a line's card can ask what it TAKES (2026-12-17); as they were where the game has none. */
+export const withKinds = <T extends ItemsShown | undefined>(shown: T, kinds: import('./actionsTab').KindShown[] | undefined): T => (shown && kinds?.length ? { ...shown, kinds } : shown);
 
 /**
  * The game's items as this character's sheet shows them (9d6e3a): each spell with the HIT its class gives it and its DC, as the
