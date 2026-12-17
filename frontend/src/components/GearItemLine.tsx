@@ -4,7 +4,7 @@ import { slotCountAsked } from '../sheets/gearItems';
 import { spentAfterClick, type ChoicesAction } from '../sheets/choicesShown';
 import type { CastAction, PayWay } from '../sheets/casting';
 import { useCasting } from '../hooks/useCasting';
-import { CastButton, PayWith } from './CastControls';
+import { CastButton, PayWith, UseMaterials } from './CastControls';
 import type { UseBox } from '../sheets/materials';
 import { FeatureHeal } from './FeatureHeal';
 import type { Worked } from '../sheets/choicesShown';
@@ -53,7 +53,8 @@ export function GearItemLine({ item, row, uses, worked, canUse, onItem, onChoice
             {b.label}
           </button>
         ))}
-        <CastButton item={item} casting={casting} use={use} onItem={onItem} />
+        <CastButton item={item} casting={casting} />
+        <UseMaterials item={item} casting={casting} use={use} onItem={onItem} />
         {row.say && <span role="note" aria-label={`${item.label}: what it is doing`} style={{ ...small, color: row.say.warn ? 'var(--warning)' : 'var(--green)', opacity: row.say.warn ? 1 : 0.75 }}>{row.say.text}</span>}
       </div>
       <PayWith item={item} casting={casting} high={!!row.high} />

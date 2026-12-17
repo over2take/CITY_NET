@@ -55,6 +55,9 @@ export const withActionsTab = (tabs: string[], template: SheetTemplate): string[
 /** What a thing costs and weighs, by a column's id or name: GEAR's to say, not a turn's. */
 const keeping = (c: ColumnShown) => ['price', 'weight'].some((w) => c.id === w || c.label.trim().toLowerCase() === w);
 
+/** How tall the first line of a row is, in pixels: its name and every button stand on it, whatever else the row holds (2026-12-17). */
+export const ROW_LINE = 24;
+
 /** One type's lines that can be acted with, its columns only those some line of it fills. */
 export interface ActionGear { type: TypeShown; rows: TableRow[] }
 
