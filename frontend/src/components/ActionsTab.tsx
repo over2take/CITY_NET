@@ -13,6 +13,7 @@ import { castUseBox, materialsOfLine } from '../sheets/materials';
 import { actionChecks, actionFeatures, actionGear, actionSpells, ROW_LINE, spellLevels, takesOfLine, takesTag, type ActionGear, type KindShown, type TakesShown, kindsOn, onlyKind, type OnTab } from '../sheets/actionsTab';
 import { useGearReads } from '../hooks/useGearReads';
 import { useGearCounts } from '../hooks/useGearCounts';
+import { useElementHeight } from '../hooks/useElementHeight';
 import { useElementWidth } from '../hooks/useElementWidth';
 import { useSpellbook } from '../hooks/useSpellbook';
 import { CastingBand } from './CastingBand';
@@ -107,6 +108,12 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
   // The kind of action shown alone, until this tab is left; one the game no longer has is none.
   const [picked, setPicked] = useState<string | null>(null);
   const only = kinds.some((k) => k.id === picked) ? picked : null;
+  // While one is shown its bands start open and close on their own, so a band closed before hides nothing and is as it was after.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const pick = (kind: string | null) => { setPicked(kind); setFolded(new Set()); };
+  const fold = (id: string) => setFolded((was) => { const now = new Set(was); if (!now.delete(id)) now.add(id); return now; });
+  // Kept in view as the tab scrolls (the user: "when scrolling down I lose the filters"), CASTING under it.
+  const [row, rowHeight] = useElementHeight();
   // The one spell open under its ✎.
   const [card, setCard] = useState<number | null>(null);
 
@@ -177,7 +184,7 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
     );
   };
 
-  // Only what takes the kind of action picked, every band open to show it (2026-12-17); a CHECK takes none, so is in ALL alone.
+  // Only what takes the kind of action picked (2026-12-17); a CHECK takes none, so is in ALL alone.
   const all: OnTab = { ...gear, spells, features, moves };
   const taken = kindsOn(all);
   const on = onlyKind(all, only);
@@ -186,7 +193,7 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
     ...(on.attacks.length ? [{ id: 'attacks', label: 'ATTACKS', body: on.attacks.map((g) => table(g, false)) }] : []),
     ...(on.spells.length || (only === null && (pools.length || book.length)) ? [{ id: 'spells', label: 'SPELLS', body: (
       <>
-        <CastingBand lines={poolLines(pools, rests)} onPool={played ? onChoices : undefined} onOpenBook={toggleBook} />
+        <CastingBand lines={poolLines(pools, rests)} onPool={played ? onChoices : undefined} onOpenBook={toggleBook} top={rowHeight} />
         {/* PREPARED 1 OF 2, and the GM's own count for this character (9d2b), over the gear until 2026-12-17. */}
         <GearSlots counters={prepared} gm={gm && !readOnly} onItem={onItem} />
         {/* How many wait in the book; with no pool, its button here. */}
@@ -287,14 +294,16 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
       {refused && <div role="alert" style={{ fontSize: '0.6rem', color: 'var(--warning)' }}>{refused}</div>}
       {bookView}
       {kinds.length > 0 && (
-        <div role="group" aria-label="Show by kind of action" style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div ref={row} role="group" aria-label="Show by kind of action" style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', alignItems: 'center', padding: '3px 0',
+          // Solid, as CASTING is: what scrolls under it never shows through.
+          position: 'sticky', top: 0, zIndex: 3, background: 'linear-gradient(var(--panel-bg), var(--panel-bg)), var(--black)' }}>
           <span style={small}>SHOW</span>
-          <button type="button" aria-label="Show all" aria-pressed={only === null} onClick={() => setPicked(null)} style={filter('var(--green)', only === null)}>ALL</button>
+          <button type="button" aria-label="Show all" aria-pressed={only === null} onClick={() => pick(null)} style={filter('var(--green)', only === null)}>ALL</button>
           {kinds.map((k) => {
             const has = taken.has(k.id) || only === k.id;
             return (
-              <button key={k.id} type="button" aria-label={`Show only ${k.label.toUpperCase()}`} aria-pressed={only === k.id} disabled={!has} title={has ? undefined : 'Nothing here takes it'}
-                onClick={() => setPicked(only === k.id ? null : k.id)} style={{ ...filter(k.color, only === k.id), ...(has ? {} : { opacity: 0.35, cursor: 'default' }) }}>{k.label.toUpperCase()}</button>
+              <button key={k.id} type="button" aria-label={`Show only ${k.label.toUpperCase()}`} aria-pressed={only === k.id} aria-disabled={has ? undefined : true} title={has ? undefined : 'Nothing here takes it'}
+                onClick={() => { if (has) pick(only === k.id ? null : k.id); }} style={{ ...filter(k.color, only === k.id), ...(has ? {} : { opacity: 0.5, borderStyle: 'dotted', cursor: 'default' }) }}>{k.label.toUpperCase()}</button>
             );
           })}
         </div>
@@ -303,11 +312,10 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
       {only === null && !bands.length && <p style={{ ...small, margin: 0 }}>Nothing to act with yet. What this character has equipped on GEAR, learns and can roll shows here.</p>}
       {bands.map((b) => {
         const id = `actions_${b.id}`;
-        const closed = only === null && shut.has(id);
+        const closed = (only === null ? shut : folded).has(id);
         return (
           <section key={b.id} aria-label={`${b.label} band`} style={{ display: 'flex', flexDirection: 'column', gap: '5px', minWidth: 0 }}>
-            <button type="button" aria-expanded={!closed} aria-disabled={only !== null || undefined} title={only !== null ? 'Showing one kind of action: ALL to open or close bands' : undefined}
-              onClick={() => { if (only === null) toggle(id); }} style={bandHead}>{closed ? '▸' : '▾'} ─── {b.label} ───</button>
+            <button type="button" aria-expanded={!closed} onClick={() => (only === null ? toggle(id) : fold(id))} style={bandHead}>{closed ? '▸' : '▾'} ─── {b.label} ───</button>
             {!closed && b.body}
           </section>
         );

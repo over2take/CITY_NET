@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { render, screen, cleanup, within, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, within, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { SheetRenderer } from '../SheetRenderer';
@@ -193,23 +193,52 @@ describe('shown by kind of action (the user, 2026-12-17)', () => {
     expect(bands()).toEqual(all);
   });
 
-  it('a closed band open while one is shown, its head held; closed again after', async () => {
+  it('a closed band opens to show a kind, and can be closed there; as it was with ALL, open again at the next kind', async () => {
     open();
     const head = () => band('MOVES').getAllByRole('button')[0];
     await userEvent.click(head());
     expect(band('MOVES').queryByText('Duck.')).toBeNull();
     await pick('Show only ACTION');
     expect(band('MOVES').getByText('Duck.')).toBeTruthy();
+    // Closed while it is shown, and opened again, as any other time.
+    await userEvent.click(head());
+    expect([band('MOVES').queryByText('Duck.'), head().getAttribute('aria-expanded')]).toEqual([null, 'false']);
     await userEvent.click(head());
     expect(band('MOVES').getByText('Duck.')).toBeTruthy();
+    await userEvent.click(band('ATTACKS').getAllByRole('button')[0]);
+    expect(band('ATTACKS').queryByTestId('action-line-0')).toBeNull();
+    // The next kind starts open; with ALL, only what was closed before is.
+    await pick('Show only BONUS ACTION');
+    expect(band('ATTACKS').getByTestId('action-line-0')).toBeTruthy();
     await pick('Show all');
+    expect(band('ATTACKS').getByTestId('action-line-0')).toBeTruthy();
     expect(band('MOVES').queryByText('Duck.')).toBeNull();
+  });
+
+  it('the row stays at the top as the tab scrolls, solid, CASTING kept under it however tall it is', () => {
+    const boxes: (() => void)[] = [];
+    vi.stubGlobal('ResizeObserver', class { constructor(fn: () => void) { boxes.push(fn); } observe() {} disconnect() {} });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(27);
+    const pools = [{ feature: 'arcana', name: 'Slots', shape: 'level', refill: { rests: [], how: 'all' }, levels: [{ level: 1, max: 2, spent: 0 }] }];
+    open({}, { ...DATA, _worked: { pools } } as unknown as SheetData);
+    const row = screen.getByRole('group', { name: 'Show by kind of action' });
+    expect([row.style.position, row.style.top, row.style.background]).toEqual(['sticky', '0px', 'linear-gradient(var(--panel-bg), var(--panel-bg)), var(--black)']);
+    expect(screen.getByRole('group', { name: 'Casting' }).style.top).toBe('0px');
+    act(() => boxes.forEach((fn) => { try { fn(); } catch { /* the width's own asks what it is told */ } }));
+    expect(screen.getByRole('group', { name: 'Casting' }).style.top).toBe('27px');
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('a kind nothing here takes can\'t be pressed; a game with no kinds has no row; the last thing of a kind gone, said so', async () => {
     const react = { ...TEMPLATE, actions: { ...TEMPLATE.actions!, kinds: [...TEMPLATE.actions!.kinds, { id: 'react', label: 'Reaction', color: '#ff66aa' }] } } as SheetTemplate;
     open({}, DATA, react);
-    expect((screen.getByRole('button', { name: 'Show only REACTION' }) as HTMLButtonElement).disabled).toBe(true);
+    // Dimmed, but read, its hover saying why: the app's own disabled look hides both.
+    const reaction = screen.getByRole('button', { name: 'Show only REACTION' }) as HTMLButtonElement;
+    expect([reaction.disabled, reaction.getAttribute('aria-disabled'), reaction.title]).toEqual([false, 'true', 'Nothing here takes it']);
+    const all = bands();
+    await userEvent.click(reaction);
+    expect([on(), bands()]).toEqual([['ALL'], all]);
     cleanup();
     open({}, DATA, { ...TEMPLATE, actions: { ...TEMPLATE.actions!, kinds: [] } } as SheetTemplate);
     expect(screen.queryByRole('group', { name: 'Show by kind of action' })).toBeNull();
@@ -220,7 +249,7 @@ describe('shown by kind of action (the user, 2026-12-17)', () => {
     await pick('One fewer Draught');
     await pick('REMOVE');
     expect(screen.getByRole('status').textContent).toBe('Nothing here takes ACTION now.');
-    expect((screen.getByRole('button', { name: 'Show only ACTION' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Show only ACTION' }).getAttribute('aria-disabled')).toBeNull();
   });
 });
 
