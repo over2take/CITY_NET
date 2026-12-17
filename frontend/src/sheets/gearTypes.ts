@@ -11,7 +11,7 @@ import { findWords, textHasEvery } from './findWords';
 export type ColumnKind = 'number' | 'text' | 'damage' | 'heal' | 'dice' | 'count' | 'pick' | 'per_level';
 /** A column as the render copy says it: its name and kind, with a NUMBER's unit, PICK ONE's words, a COUNT's button. */
 /** `usual` (8b2b): a DAMAGE column's MOST LINES ARE, by the name a hit says (FIRE). */
-export interface ColumnShown { id: string; label: string; kind: ColumnKind; unit?: string; options?: string[]; button?: string; refill?: string; reload?: string[]; usual?: string }
+export interface ColumnShown { id: string; label: string; kind: ColumnKind; unit?: string; options?: string[]; button?: string; refill?: string; reload?: string[]; /** What RELOAD TAKES of a turn (2026-12-16). */ reload_takes?: import('./actionsTab').TakesShown; usual?: string }
 /** A type as the render copy says it: its name, what one is called, its columns. */
 export interface TypeShown {
   id: string; label: string; one: string; columns: ColumnShown[];
@@ -21,6 +21,8 @@ export interface TypeShown {
   on_sheet?: 'equipped' | 'usable' | 'pack';
   /** A type of spells (9d3a): cast from the casting pools. Its lines have the SPELLS band (9d3c). */
   cast?: 'pools';
+  /** What using one made by hand TAKES of a turn (2026-12-16); an item of the game's says its own. */
+  takes?: import('./actionsTab').TakesShown;
   /** Its MARK columns (9d6c1; approved mockup spell-details), kept apart from the cells: each a tag beside a line's name. */
   marks: ColumnShown[];
 }

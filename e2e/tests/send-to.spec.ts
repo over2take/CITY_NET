@@ -50,6 +50,7 @@ test('the GM sends a player\'s Flame Tongue HALF to a fire-resisting NPC: 3 take
 
   // Rolled straight from the sheet: in the log, reaching nobody. The player's tray has no SEND TO.
   await weapons.getByRole('button', { name: 'Roll Item 1 DAMAGE' }).click();
+  await weapons.getByRole('button', { name: 'EQUIP AND ROLL' }).click();
   await mine.getByTitle('TOGGLE_HISTORY').click();
   const theirs = mine.getByTestId('dice-history').locator('> div').filter({ hasText: new RegExp(`^${player.username}:\\s*rolled Flame Tongue DAMAGE`) });
   await expect(theirs).toHaveCount(1, { timeout: 15_000 });

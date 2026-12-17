@@ -27,7 +27,7 @@ const { markedByRoll } = require('./improveByUse');
 const { conditionsOf } = require('./conditions');
 const { onTokenWhole } = require('../tokens/conditions');
 const { itemsOf } = require('./items');
-const { typesOf, ownTypes } = require('./itemTypes');
+const { typesOf, ownTypes, linesOf } = require('./itemTypes');
 const { placeUploaded, addToInventory } = require('../shops/placement');
 const { validate: awardProblem, applyAward } = require('../sheets/awardXp');
 const { XP_KEY } = require('./levels');
@@ -75,12 +75,14 @@ const healing = (definition, made) => {
 
 /**
  * One of the draft's items onto the sheet's gear (8t2a), as a shop or GIVE.EXE lands it at the table (shops/placement.js): a
- * line of its type with its own values in the type's columns, or a plain line where it has no type of the game's.
+ * line of its type with its own values in the type's columns, or a plain line where it has no type of the game's. But in hand, not
+ * stowed (2026-12-16): here to be tried, so on ACTIONS and rolled without the sheet asking to EQUIP it.
  */
 const givenTo = (definition, sheet, item) => {
   const type = ownTypes(definition) ? typesOf(definition).find((t) => t.id === item.type) : null;
   const entry = { name: item.label || item.id, fields: isPlainObject(item.values) ? item.values : {} };
-  return { ...sheet, ...(type ? placeUploaded(null, `type:${type.id}`, entry, sheet, type.columns.map((c) => c.id)).patch : addToInventory(sheet, entry.name, '')) };
+  const placed = { ...sheet, ...(type ? placeUploaded(null, `type:${type.id}`, entry, sheet, type.columns.map((c) => c.id)).patch : addToInventory(sheet, entry.name, '')) };
+  return { ...placed, inventory: JSON.stringify(linesOf(placed).map((l) => (l.name === entry.name && l.carry === 'stowed' ? { ...l, carry: 'readied' } : l))) };
 };
 
 /** The character's conditions as the game runs them, from TRY IT's [{ id, value? }]: the draft's own, whole, each with its number. */

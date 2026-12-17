@@ -61,6 +61,7 @@ test('the sheet in a new tab: in the theme, WEAR and a DAMAGE ROLL work there as
 
   // The club's DAMAGE rolled from the tab: in the log, said on the tab once the dice have landed.
   await tab.getByRole('region', { name: 'WEAPONS gear' }).getByRole('button', { name: 'Roll Item 2 DAMAGE' }).click();
+  await tab.getByRole('button', { name: 'EQUIP AND ROLL' }).click();
   // Thrown in the main app's dice tray (8s1b): the tab has none of its own.
   await expect(mine.getByText('DICE_TRAY.EXE', { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(tab.getByText(/^⌁ .* rolled Club DAMAGE 1d6 \[\d = \d\]$/)).toBeVisible({ timeout: 20_000 });

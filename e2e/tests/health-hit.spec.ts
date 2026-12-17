@@ -81,6 +81,7 @@ test('a HIT\'s Flame Tongue reaches the NPC: FIRE halved and taken off under AUT
   // AUTO: the hit, then its DAMAGE: 4 + 3 off the NPC; the player's log says it reached it, no more.
   await hitWithMelee(mine, ghoul);
   await weapons.getByRole('button', { name: 'Roll Item 1 DAMAGE' }).click();
+  await weapons.getByRole('button', { name: 'EQUIP AND ROLL' }).click();
   await mine.getByTitle('TOGGLE_HISTORY').click();
   const history = mine.getByTestId('dice-history').locator('> div');
   const line = history.filter({ hasText: /rolled Flame Tongue DAMAGE/ }).last();

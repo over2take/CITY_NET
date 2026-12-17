@@ -10,6 +10,8 @@ import { FillLevelUpWindow } from './FillLevelUpWindow';
 import { ImportSheetDialog } from './ImportSheetDialog';
 import { getTemplate, getMaxPairs, hiddenTabsFor, npcTemplateOf, type CharacterSheet, type SheetTemplate } from '../sheets';
 import type { SheetFieldValue } from '../sheets/types';
+import { INVENTORY_FIELD } from '../sheets/inventory';
+import type { GearCount } from '../sheets/gearTypes';
 import { actsOn, gmActsOn, restsOn, rollsOn, type Which } from '../sheets/playSheet';
 import { WhichTokens, type TokenAsked } from './WhichTokens';
 import { useChoicesRefused } from '../hooks/useChoicesRefused';
@@ -80,7 +82,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
   const [ruleSettings, setRuleSettings] = useState<{ key: string; value: string }[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerIndex, setPickerIndex] = useState(0);
-  const pendingSaves = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const pendingSaves = useRef<Map<string, { timer: ReturnType<typeof setTimeout>; save: () => Promise<void> }>>(new Map());
 
   // House rules gate sheet tabs (CWN DELUXE); refresh when the admin applies
   useEffect(() => {
@@ -135,7 +137,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
 
   // Cancel outstanding debounce timers on unmount
   useEffect(() => () => {
-    pendingSaves.current.forEach(t => clearTimeout(t));
+    pendingSaves.current.forEach((p) => clearTimeout(p.timer));
     pendingSaves.current.clear();
   }, []);
 
@@ -166,14 +168,25 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
     });
     const timers = pendingSaves.current;
     const existing = timers.get(fieldId);
-    if (existing) clearTimeout(existing);
-    timers.set(fieldId, setTimeout(() => {
+    if (existing) clearTimeout(existing.timer);
+    const save = () => {
       timers.delete(fieldId);
       const fields: Record<string, SheetFieldValue> = { [fieldId]: value };
       if (clampedCur) fields[clampedCur.fieldId] = clampedCur.value;
-      saveFields(fields);
-    }, 400));
+      return saveFields(fields);
+    };
+    timers.set(fieldId, { timer: setTimeout(() => { void save(); }, 400), save });
   }, [saveFields, layoutFor]);
+
+  /**
+   * FIRE and RELOAD after a change to the gear still waiting to be saved (EQUIP, or − and +): that saved first, as the player's own
+   * sheet does, or it would land after the shot and put the spent one back (found 2026-12-16).
+   */
+  const countSaved: GearCount = async (...asked) => {
+    const waiting = pendingSaves.current.get(INVENTORY_FIELD);
+    if (waiting) { clearTimeout(waiting.timer); await waiting.save(); }
+    return socket ? actsOn(socket, whose).onGearCount(...asked) : null;
+  };
 
   const handlePortraitUpload = useCallback(async (file: File) => {
     const form = new FormData();
@@ -336,7 +349,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
           hiddenTabs={hiddenTabsFor(sheet.system, ruleSettings)}
           // What a player's sheet and an NPC's do alike (2026-12-15, the user: an NPC's "shouldn't be much different from a player's"):
           // picks and their levels, dropped and changed, WEAR and ATTUNE with the GM's ANYWAY and own count, FIRE, RELOAD and CAST.
-          {...(socket ? { ...actsOn(socket, whose), choicesRefused } : {})}
+          {...(socket ? { ...actsOn(socket, whose), onGearCount: countSaved, choicesRefused } : {})}
           // The level record, purchases and marks; rests and recovery dice, an NPC's asking which token where its sheet is on several.
           {...(socket ? { ...gmActsOn(socket, whose), recoveryOpen: playerUsername ? recoveryOpen : true,
             ...restsOn<TokenAsked>(socket, whose, playerUsername ? undefined : locationId, setWhich) } : {})}

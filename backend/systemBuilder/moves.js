@@ -9,7 +9,7 @@
 //
 // Pure.
 
-const { takesProblem } = require('./actionKinds');
+const { takesProblem, kindsShown, takesShown } = require('./actionKinds');
 
 const LIMITS = { moves: 30, label: 40, text: 1000 };
 const KEYS = new Set(['on', 'list']);
@@ -43,4 +43,14 @@ const checkMoves = (definition, problems) => {
   });
 };
 
-module.exports = { LIMITS, checkMoves };
+/** What the sheet's ACTIONS tab is told of the game: its kinds of action, and its moves, each while its card is on. */
+const actionsShown = (definition) => {
+  const m = isPlainObject(definition) && isPlainObject(definition.moves) && definition.moves.on !== false && Array.isArray(definition.moves.list) ? definition.moves.list : [];
+  return {
+    kinds: kindsShown(definition),
+    moves: m.filter((v) => isPlainObject(v) && typeof v.id === 'string').map((v) => ({ id: v.id, label: v.label || v.id,
+      ...(typeof v.text === 'string' && v.text.trim() ? { text: v.text } : {}), ...takesShown(definition, v.takes) })),
+  };
+};
+
+module.exports = { LIMITS, checkMoves, actionsShown };

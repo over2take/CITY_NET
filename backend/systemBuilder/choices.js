@@ -121,7 +121,7 @@ const { statIdsOf } = require('./stats');
 const { LEAST, STOP_LIMIT, applyBonuses, stopOf } = require('./bonuses');
 const { POOLS_KEY, SHAPES, checkPool, poolWorked } = require('./castingPools');
 const { sharedRuleOf, joinPools } = require('./sharedSlots');
-const { takesProblem } = require('./actionKinds');
+const { takesProblem, takesShown } = require('./actionKinds');
 const { restIdsOf } = require('./rests');
 const { healthLayout } = require('./core');
 const { partOn } = require('./parts');
@@ -1181,6 +1181,8 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     uses: Object.fromEntries(usesOf(definition, data).map((u) => [u.feature.id, { max: u.max, spent: u.spent }])),
     // What each feature that heals would roll (2026-12-15; loaded here, as it loads this).
     ...(() => { const heals = require('./featureHealing').healsWorked(definition, data); return heals ? { heals } : {}; })(),
+    // Each feature they have that TAKES a kind of action, with uses or not, for the ACTIONS tab.
+    ...(() => { const acts = [...unlockedOf(picks), ...workingFeatures(definition, data)].map((u) => u.feature).filter((f) => takesShown(definition, f.takes).takes); return acts.length ? { acts: acts.map((f) => f.id) } : {}; })(),
     // 9d1a: the casting pools the character has, only when they have any.
     // Each with its SPELL HIT worked out for the CASTING band (9d6e3b; loaded here, as it loads this).
     ...(pools.length ? { pools: require('./gearRolls').poolsShown(definition, data, pools) } : {}),
@@ -1264,6 +1266,7 @@ const featuresShownBy = (definition) => {
     ...(list(f.modifiers).length ? { modifies: [...new Set(list(f.modifiers).map((m) => String(names.get(m.target) || m.target)))] } : {}),
     ...(isPlainObject(f.uses) ? { uses: { refill: typeof f.uses.refill === 'string' ? (restName.get(f.uses.refill) || STANDARD_REST[f.uses.refill] || f.uses.refill) : null } } : {}),
     ...(isPlainObject(f.healing) ? { healing: { how: howOf(f.healing) } } : {}),
+    ...takesShown(definition, f.takes),
     ...(Array.isArray(f.rolls) && f.rolls.length ? { rolls: f.rolls.map((id) => (rolls.get(id) ? rolls.get(id).label || id : id)) } : {}),
     ...(list(f.changes).length ? { changes: list(f.changes).map((ch) => {
       const roll = rolls.get(ch.roll);
@@ -1335,6 +1338,8 @@ const itemsRenderedOf = (definition) => {
       type: typeNamed(definition, i.type).id, values: valuesShown(i),
       // Who a HEALING one heals (2026-12-15): one, each or split between them.
       ...(canHeal(definition, i) ? { heals: healsOf(i) } : {}),
+      // What using it TAKES of a turn: its own, else its type's.
+      ...takesShown(definition, i.takes, typeNamed(definition, i.type).takes),
     })),
     // The item types and their columns (8a1).
     // The types only where the system makes its own (8a3a): a sheet then draws a table per type; else the one list, as before.
