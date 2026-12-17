@@ -41,7 +41,7 @@ describe('the types, from the render copy', () => {
     expect(typesOf(null)).toEqual([]);
     expect(typesOf({ slots: [], list: [] })).toEqual([]);
     expect(typesOf({ slots: [], list: [], types: ['x', { id: 'y', label: '', columns: [{ id: 'a', label: 'A', kind: 'odd' }] }, { id: 'z', label: 'Z' }] } as unknown as ItemsShown))
-      .toEqual([{ id: 'y', label: 'y', one: 'y', columns: [], marks: [] }]);
+      .toEqual([{ id: 'y', label: 'y', one: 'y', columns: [], marks: [], needs: [] }]);
     expect(lineColumns(null, line({ name: 'Pistol' }))).toBeNull();
   });
 

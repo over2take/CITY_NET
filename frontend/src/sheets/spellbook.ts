@@ -27,7 +27,7 @@ export interface BookMeter { text: string; full: boolean; verb: string | null }
 const wordsOf = (shown: ItemsShown, lines: InventoryItem[], line: InventoryItem, item: ItemShown | undefined, columns: LineColumns | null): string => {
   const cells = columns ? shownCells(columns).filter((c) => c.column.id !== 'level').map((c) => `${c.column.label.toUpperCase()} ${cellWords(c)}`) : [];
   const materials = materialsOfLine(shown, lines, line);
-  return [item?.description?.trim(), ...cells, ...(materials.length ? [`MATERIALS ${materials.map(materialWords).join('; ')}`] : [])].filter(Boolean).join(' · ');
+  return [(columns?.more?.words.value ?? item?.description)?.trim(), ...cells, ...(materials.length ? [`MATERIALS ${materials.map(materialWords).join('; ')}`] : [])].filter(Boolean).join(' · ');
 };
 
 /** The spells in the book, by level and then as the gear lists them. */

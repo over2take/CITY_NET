@@ -382,6 +382,12 @@ const buysBack = (definition, type, item = null) => {
 };
 
 /**
+ * Whether a line's own value says it has none of what its item has (2026-12-17, its card): a MARK switched off, ITEMS NEEDED emptied. A
+ * definition never holds either (valueProblem), so only a line is asked.
+ */
+const clears = (column, value) => (column.kind === 'mark' && value === false) || (column.kind === 'items' && Array.isArray(value) && !value.length);
+
+/**
  * A line of gear's columns (8a1): its type (its own, an item's of its name, or the first), each column's value (the
  * line's own where it fills one, else the item's), and each COUNT as { now, most }, `now` the line's own, held to 0 to
  * most, as many as it holds where unsaid. `items` are the system's, matched to the line by name. `names` tells the sheet's
@@ -398,7 +404,7 @@ const lineColumns = (definition, line, items, names) => {
   const values = {};
   const counts = {};
   for (const c of type.columns) {
-    const pick = [own[c.id], given[c.id]].find((v) => v !== undefined && !valueProblem(c, v, names));
+    const pick = clears(c, own[c.id]) ? undefined : [own[c.id], given[c.id]].find((v) => v !== undefined && !valueProblem(c, v, names));
     if (c.kind === 'count') {
       const most = pick === undefined ? 0 : pick;
       const left = isPlainObject(l.counts) ? l.counts[c.id] : undefined;
@@ -408,4 +414,4 @@ const lineColumns = (definition, line, items, names) => {
   return { type: type.id, ...(item ? { item: item.id } : {}), values, counts };
 };
 
-module.exports = { buysBack, isSave, CASTS, classesOf, itemsKnown, BANDS, DEFAULT_BAND, bandOf, PRICE_COLUMN, MOST_PRICE, isPrice, itemPrice, inShops, KINDS, LIMITS, GEAR, NAME, SHOP_TYPES, DEFAULT_SOLD_AT, soldAt, typeShelvesAt, boughtAt, linesOf, typesOf, ownTypes, typeNamed, defaultType, valueProblem, checkTypes, checkItemType, typesShown, itemValues, lineColumns };
+module.exports = { buysBack, isSave, CASTS, classesOf, itemsKnown, BANDS, DEFAULT_BAND, bandOf, PRICE_COLUMN, MOST_PRICE, isPrice, itemPrice, inShops, KINDS, LIMITS, GEAR, NAME, SHOP_TYPES, DEFAULT_SOLD_AT, soldAt, typeShelvesAt, boughtAt, linesOf, typesOf, ownTypes, typeNamed, defaultType, valueProblem, checkTypes, checkItemType, typesShown, itemValues, clears, lineColumns };

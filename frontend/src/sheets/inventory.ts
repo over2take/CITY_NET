@@ -50,6 +50,9 @@ export interface InventoryItem {
   values?: Record<string, string | number>;
   /** What using it TAKES of a turn (2026-12-17), over its item's or its type's: 'bonus', { kind: 'action', count: 2 } or 'none'. */
   takes?: Takes;
+  /** Its WORDS and who its HEALING heals (2026-12-17), over its item's. */
+  description?: string;
+  heals?: 'one' | 'each' | 'split';
   /** How many each COUNT column has left (8a1): { ammo: 4 }. Full where it says nothing. */
   counts?: Record<string, number>;
   /**
@@ -102,6 +105,8 @@ export const normaliseItem = (raw: unknown): InventoryItem => {
     ...(isObject(r.counts) ? { counts: { ...r.counts } as Record<string, number> } : {}),
     ...(typeof r.takes === 'string' && r.takes ? { takes: r.takes }
       : isObject(r.takes) && typeof r.takes.kind === 'string' && typeof r.takes.count === 'number' ? { takes: { kind: r.takes.kind, count: r.takes.count } } : {}),
+    ...(typeof r.description === 'string' ? { description: r.description } : {}),
+    ...(r.heals === 'one' || r.heals === 'each' || r.heals === 'split' ? { heals: r.heals } : {}),
     ...changedOf(r.changed),
   };
 };

@@ -121,8 +121,8 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
       <GearCell key={cell.column.id} cell={cell} line={line} index={i} items={items} label={`Item ${i + 1} ${cell.column.label}`} withWord={withWord} reads={NO_READS} />
     );
     const nameView = readOnly
-      ? <span style={{ color: 'var(--green)', overflowWrap: 'anywhere' }}>{name}</span>
-      : <button type="button" aria-label={`${name}, item ${i + 1}`} aria-expanded={editing} title={editing ? 'Close its card' : 'Open its card: every column, to change'}
+      ? <span title={lc.more?.words.value.trim() || undefined} style={{ color: 'var(--green)', overflowWrap: 'anywhere' }}>{name}</span>
+      : <button type="button" aria-label={`${name}, item ${i + 1}`} aria-expanded={editing} title={[lc.more?.words.value.trim(), editing ? 'Close its card' : 'Open its card: every column, to change'].filter(Boolean).join('\n\n')}
           onClick={() => openAt(null)}
           style={{ background: 'none', border: 0, padding: 0, color: 'var(--green)', fontFamily: 'inherit', fontSize: '0.75rem', textAlign: 'left', cursor: 'pointer', overflowWrap: 'anywhere', textDecoration: editing ? 'underline' : 'none', opacity: line.name.trim() ? 1 : 0.6 }}>{name}</button>;
     const qtyView = line.qty > 1 && <span title="How many">×{line.qty}</span>;
@@ -241,7 +241,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
             none; LOCATION; DONE and REMOVE. Under its row, across the table (8e2a); in the tab's width two columns, its DAMAGE
             boxes on the right, under the same DAMAGE word the table has (8e2b; mockup gear-table, answer 7 A). */}
         {editing && (
-          <GearCard line={line} index={i} columns={lc} itemsShown={itemsShown} readOnly={readOnly} columnsLocked={columnsLocked} lockedTitle={lockedTitle} wide={!!plan?.wide} focusAt={focusAt} style={full}
+          <GearCard line={line} index={i} columns={lc} itemsShown={itemsShown} lines={items} readOnly={readOnly} columnsLocked={columnsLocked} lockedTitle={lockedTitle} wide={!!plan?.wide} focusAt={focusAt} style={full}
             onLine={(next) => patch(i, next)} onRemove={() => remove(i)} onClose={() => setOpen(null)} onReadDice={onReadDice} />
         )}
         {plan ? <div style={full}>{under(i)}</div> : under(i)}
