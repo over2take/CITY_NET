@@ -234,6 +234,22 @@ describe('SPELLS', () => {
     expect(screen.getByText('NO SLOT THAT HIGH YET: ASK THE GM')).toBeTruthy();
   });
 
+  it('its MATERIALS with how many are carried, and USE beside CAST', async () => {
+    const types = SPELLS.items!.types!.map((x) => (x.id === 'spells' ? { ...x, columns: [...x.columns, { id: 'materials', label: 'MATERIALS', kind: 'items' }] } : x));
+    const list = [...SPELLS.items!.list.map((i) => (i.id === 'ray' ? { ...i, values: { ...i.values, materials: [{ item: 'sulfur', count: 1, used: true }, { item: 'feather', count: 1 }] } } : i)),
+      { id: 'sulfur', label: 'Sulfur', needs: 'carried', features: [] }, { id: 'feather', label: 'Feather', needs: 'carried', features: [] }];
+    const game = { ...SPELLS, items: { ...SPELLS.items, types, list } } as unknown as SheetTemplate;
+    const onItem = vi.fn();
+    open({ onCast: cast(), onItem }, { ...CASTER, inventory: JSON.stringify([spell('Fan'), spell('Ray'), spell('Ward'), line('Sulfur', undefined, { carry: 'stowed', qty: 2 })]) } as unknown as SheetData, game);
+    const ray = within(screen.getByTestId('action-line-1'));
+    expect(ray.getByRole('note', { name: 'Ray MATERIALS: Sulfur ×1 ✓ (HAS 2) · USED; Feather ×1 ✗ (HAS 0)' })).toBeTruthy();
+    // Said once: not among its other words too.
+    expect(ray.getAllByText(/Sulfur ×1/)).toHaveLength(1);
+    await userEvent.click(ray.getByRole('checkbox', { name: 'USE SULFUR ×1 when casting Ray' }));
+    expect(onItem).toHaveBeenCalledWith({ kind: 'useMaterials', item: 'ray', on: true });
+    expect(within(screen.getByTestId('action-line-0')).queryByText('MATERIALS')).toBeNull();
+  });
+
   it('what it does: two lines, a click for the rest, and back', async () => {
     open({ onCast: cast() }, CASTER, SPELLS);
     const words = screen.getByRole('button', { name: 'What Ray does' });
