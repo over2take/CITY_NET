@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **An update reaches saved sheets at once.** What a sheet works out was only redone when something on it was saved, so after an update a spell written by hand had no CAST or PREPARE until then. The server now brings every saved sheet of the games you made up to date as it starts.
 - **A spell changed by hand is cast as changed.** Its own LEVEL, COST and materials are what CAST and PREPARE go by; they used the original's, so a spell made 2nd level was still paid for as 1st.
 - **ID.EXE and SITE.EXE open clear of the dashboard and the dice.** On a narrower screen they opened over the dashboard, hiding its EDIT. Until you move one, it opens between the sidebar and the dashboard, or low on the screen where there is too little room for that.
 - **TRY IT's sheet no longer stays on LOADING on a slow connection.** It was thrown away and asked for again each time the character's numbers came in; it is now kept once it arrives.
