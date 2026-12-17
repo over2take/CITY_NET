@@ -288,7 +288,7 @@ function CityAdminPanel({
   const extrasRef = React.useRef<BuildingExtrasHandle>(null);
   const [purgeConfirm, setPurgeConfirm] = useState<{ label: string; onConfirm: () => void } | null>(null);
   const [adminAlert, setAdminAlert] = useState<string | null>(null);
-  const [adminTab, setAdminTab] = useState<'city' | 'export' | 'game' | 'players'>('city');
+  const [adminTab, setAdminTab] = useState<'city' | 'export' | 'game' | 'players'>(pendingRequests?.length ? 'players' : 'city');
   const [showOfflinePlayers, setShowOfflinePlayers] = useState(false);
   const [customLibrary, setCustomLibrary] = useState<any[]>([]);
   const [customLibraryLoading, setCustomLibraryLoading] = useState(false);
@@ -848,6 +848,7 @@ function CityAdminPanel({
               <button
                 key={tab}
                 onClick={() => setAdminTab(tab)}
+                className={tab === 'players' && adminTab !== tab && pendingRequests?.length > 0 ? 'unread-flash' : undefined}
                 style={{
                   flex: 1,
                   padding: '5px 4px',
@@ -861,7 +862,7 @@ function CityAdminPanel({
                   cursor: 'pointer',
                 }}
               >
-                {tab.toUpperCase()}
+                {tab.toUpperCase()}{tab === 'players' && pendingRequests?.length > 0 && <span> [{pendingRequests.length}]</span>}
               </button>
             ))}
           </div>
@@ -968,7 +969,7 @@ function CityAdminPanel({
               SIDEWALKS
             </label>
             <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.7rem'}}>
-              <input type="checkbox" checked={renderSignage ?? true} onChange={e => setRenderSignage(e.target.checked)} />
+              <input type="checkbox" checked={renderSignage ?? false} onChange={e => setRenderSignage(e.target.checked)} />
               SIGNAGE
             </label>
           </div>

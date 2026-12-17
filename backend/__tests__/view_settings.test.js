@@ -1,0 +1,81 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import jwt from 'jsonwebtoken';
+import { createRequire } from 'module';
+import { makeTestDb, get, run } from './helpers/testDb.js';
+import { drain } from './helpers/until.js';
+
+/**
+ * The city map's SIDEWALKS, SIGNAGE and SIGN_DENSITY are the GM's, for everyone (2026-12-17): they were only told to whoever was online as
+ * they changed, so a player signing in later saw the signs the GM had turned off. Kept by the server, told at every sign-in; signs off
+ * until a GM turns them on.
+ */
+process.env.JWT_SECRET = 'test-secret';
+const socketsFactory = createRequire(import.meta.url)('../sockets/index.js');
+const GM = jwt.sign({ id: 1, username: 'gm', role: 'admin', isTemporary: false }, 'test-secret');
+// Made anew each time: signing in takes the token out of what it is given.
+const asGm = () => ({ userName: 'gm', isAdmin: true, token: GM });
+const DEFAULTS = { renderSignage: false, signageDensity: 1, renderSidewalks: true };
+
+let db;
+beforeEach(async () => { db = await makeTestDb(); vi.spyOn(console, 'log').mockImplementation(() => {}); });
+afterEach(() => { vi.restoreAllMocks(); });
+
+/** A server on this database; `connect` signs someone in and gives what they alone were told, `all` what everyone was. */
+const server = () => {
+  let connection;
+  const all = [];
+  socketsFactory({ on: (e, cb) => { if (e === 'connection') connection = cb; }, emit: (event, data) => all.push({ event, data }), to: () => ({ emit: () => {} }), sockets: { adapter: { rooms: new Map() } } },
+    db, { elevatedUsers: new Set(), emitUpdate: vi.fn(), recordAction: vi.fn() });
+  const views = (list) => list.filter((e) => e.event === 'viewSettingsUpdated').map((e) => e.data);
+  const connect = async (who) => {
+    const handlers = {}, told = [];
+    connection({ id: `view-${Math.random()}`, on: (e, fn) => { handlers[e] = fn; }, emit: (event, data) => told.push({ event, data }), broadcast: { emit: () => {} }, use: () => {}, join: () => {}, disconnect: () => {} });
+    handlers.identify(who);
+    await drain(db);
+    return { handlers, views: () => views(told) };
+  };
+  return { connect, all: () => views(all) };
+};
+
+describe('SIDEWALKS and SIGNAGE', () => {
+  it('never set: signs off, sidewalks on, told to whoever signs in', async () => {
+    expect((await server().connect('wren')).views()).toEqual([DEFAULTS]);
+  });
+
+  it('set by the GM: told to everyone there, to a player and a broadcast signing in later, and after a restart', async () => {
+    const s = server();
+    const gm = await s.connect(asGm());
+    const set = { renderSignage: true, signageDensity: 2.5, renderSidewalks: false };
+    gm.handlers.updateViewSettings(set);
+    await drain(db);
+    expect(s.all()).toEqual([set]);
+    expect((await s.connect('wren')).views()).toEqual([set]);
+    expect((await s.connect({ spectator: true })).views()).toEqual([set]);
+    expect((await server().connect('wren')).views()).toEqual([set]);
+    // Off again, off for the next to sign in.
+    gm.handlers.updateViewSettings({ ...set, renderSignage: false });
+    await drain(db);
+    expect((await s.connect('rook')).views()).toEqual([{ ...set, renderSignage: false }]);
+  });
+
+  it('the GM\'s alone to set, the density held to 0.5 to 5', async () => {
+    const s = server();
+    const wren = await s.connect('wren');
+    wren.handlers.updateViewSettings({ renderSignage: true });
+    await drain(db);
+    expect(s.all()).toEqual([]);
+    expect((await s.connect('rook')).views()).toEqual([DEFAULTS]);
+    const gm = await s.connect(asGm());
+    gm.handlers.updateViewSettings();
+    gm.handlers.updateViewSettings({ renderSignage: true, signageDensity: 99, renderSidewalks: true });
+    gm.handlers.updateViewSettings({ renderSignage: true, signageDensity: 0.1, renderSidewalks: true });
+    await drain(db);
+    expect(s.all().map((v) => v.signageDensity)).toEqual([5, 0.5]);
+  });
+
+  it('kept in a shape nobody can read: the defaults', async () => {
+    await run(db, "INSERT INTO global_settings (key, value) VALUES ('map_view', '{oops')");
+    expect((await server().connect('wren')).views()).toEqual([DEFAULTS]);
+    expect((await get(db, "SELECT value FROM global_settings WHERE key = 'map_view'")).value).toBe('{oops');
+  });
+});

@@ -224,7 +224,7 @@ describe('sockets: sign-in, chat and editor rights', () => {
       to: (id) => ({ emit: (event, data) => sent.push({ event, data, to: id }) }),
     };
     socketsFactory(ioFake, db, { elevatedUsers, emitUpdate: vi.fn(), recordAction: vi.fn() });
-    const connect = async (identify) => {
+    const connect = async (identify, before) => {
       const handlers = {};
       const socket = {
         id: `auth-${Math.random().toString(36).slice(2)}`,
@@ -234,6 +234,7 @@ describe('sockets: sign-in, chat and editor rights', () => {
         use: () => {}, join: () => {}, disconnect: vi.fn(),
       };
       connectionCb(socket);
+      before?.(handlers);
       handlers.identify(identify);
       await drain(db);
       return { id: socket.id, handlers };
@@ -241,6 +242,8 @@ describe('sockets: sign-in, chat and editor rights', () => {
     return { sent, connect };
   };
   const events = (sent, name) => sent.filter((e) => e.event === name);
+  /** The requests this connection was last told of; null, never told. */
+  const asked = (s, who) => events(s.sent, 'editingRequests').filter((e) => e.to === who.id).pop()?.data ?? null;
 
   beforeEach(async () => {
     db = await makeTestDb();
@@ -338,7 +341,7 @@ describe('sockets: sign-in, chat and editor rights', () => {
       const vex = await s.connect('vex');
       const rook = await s.connect('rook');
       vex.handlers.requestEditing({ userId: 'vex', userName: 'vex', locationId: 1, locationName: 'BAR' });
-      expect(events(s.sent, 'editingRequested')).toHaveLength(1);
+      expect(asked(s, gm)).toEqual([{ userId: 'vex', userName: 'vex', locationId: 1, locationName: 'BAR' }]);
 
       gm.handlers.approveEditing({ userId: 'vex', location: { id: 1 } });
       expect(elevatedUsers.has('vex')).toBe(true);
@@ -350,6 +353,60 @@ describe('sockets: sign-in, chat and editor rights', () => {
       expect(to).not.toContain('all');
       expect(grants.every((g) => g.data.targetUser === 'vex' && g.data.forEditing === true)).toBe(true);
       expect(events(s.sent, 'editingApproved')).toHaveLength(1);
+    });
+
+    it('a request waits for a GM who was away, and comes back when they reload; answered, it is gone', async () => {
+      const s = server();
+      const vex = await s.connect('vex');
+      vex.handlers.requestEditing({ locationId: 1, locationName: 'BAR' });
+      vex.handlers.requestEditing({ locationId: 2, locationName: 'DOCKS' });
+      const gm = await s.connect({ userName: 'gm', isAdmin: true, token: GM });
+      // One each: the last building asked for.
+      expect(asked(s, gm)).toEqual([{ userId: 'vex', userName: 'vex', locationId: 2, locationName: 'DOCKS' }]);
+      gm.handlers.disconnect();
+      const back = await s.connect({ userName: 'gm', isAdmin: true, token: GM });
+      expect(asked(s, back)).toHaveLength(1);
+      back.handlers.denyEditing({ userId: 'vex' });
+      expect(asked(s, back)).toEqual([]);
+      vex.handlers.requestEditing({ locationId: 1, locationName: 'BAR' });
+      back.handlers.approveEditing({ userId: 'vex', location: { id: 1 } });
+      expect(asked(s, back)).toEqual([]);
+    });
+
+    it('shown only while its player is here, and not granted while they are away', async () => {
+      // A name no other test signs in: who is signed in outlives each test.
+      const s = server();
+      const gm = await s.connect({ userName: 'gm', isAdmin: true, token: GM });
+      const nix = await s.connect('nix');
+      nix.handlers.requestEditing({ locationId: 1, locationName: 'BAR' });
+      nix.handlers.disconnect();
+      expect(asked(s, gm)).toEqual([]);
+      gm.handlers.approveEditing({ userId: 'nix', location: { id: 1 } });
+      expect(elevatedUsers.has('nix')).toBe(false);
+      expect(events(s.sent, 'editingStarted')).toEqual([]);
+      await s.connect('nix');
+      expect(asked(s, gm)).toHaveLength(1);
+    });
+
+    it('sent while their connection was down, it arrives before they are signed in, and waits for that', async () => {
+      const s = server();
+      const gm = await s.connect({ userName: 'gm', isAdmin: true, token: GM });
+      await s.connect('kes', (early) => early.requestEditing({ userId: 'rook', userName: 'rook', locationId: 3, locationName: 'PIER' }));
+      expect(asked(s, gm)).toEqual([{ userId: 'kes', userName: 'kes', locationId: 3, locationName: 'PIER' }]);
+    });
+
+    it('asked for by the signed-in player only, never in another name; told to the GM and editors, no player', async () => {
+      elevatedUsers.add('ghost');
+      const s = server();
+      const gm = await s.connect({ userName: 'gm', isAdmin: true, token: GM });
+      const ghost = await s.connect('ghost');
+      const rook = await s.connect('rook');
+      rook.handlers.requestEditing({ userId: 'vex', userName: 'vex', locationId: 1, locationName: 'BAR' });
+      rook.handlers.requestEditing();
+      rook.handlers.requestEditing({ locationName: 'NOWHERE' });
+      expect(asked(s, gm)).toEqual([{ userId: 'rook', userName: 'rook', locationId: 1, locationName: 'BAR' }]);
+      expect(asked(s, ghost)).toHaveLength(1);
+      expect(asked(s, rook)).toBeNull();
     });
 
     it('a granted editor can still approve, as before', async () => {
