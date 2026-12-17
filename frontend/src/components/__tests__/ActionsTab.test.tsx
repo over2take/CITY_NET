@@ -243,7 +243,7 @@ describe('SPELLS', () => {
     const onItem = vi.fn();
     open({ onCast: cast(), onItem }, { ...CASTER, inventory: JSON.stringify([spell('Fan'), spell('Ray'), spell('Ward'), line('Sulfur', undefined, { carry: 'stowed', qty: 2 })]) } as unknown as SheetData, game);
     const ray = within(screen.getByTestId('action-line-1'));
-    expect(ray.getByRole('note', { name: 'Ray MATERIALS: Sulfur ×1 ✓ (HAS 2) · USED; Feather ×1 ✗ (HAS 0)' })).toBeTruthy();
+    expect(ray.getByRole('note', { name: 'Ray MATERIALS: Sulfur ×1 ✓ (HAS 2) · USED; Feather ×1 ✗ (HAS 0) · KEPT' })).toBeTruthy();
     // Said once: not among its other words too.
     expect(ray.getAllByText(/Sulfur ×1/)).toHaveLength(1);
     await userEvent.click(ray.getByRole('checkbox', { name: 'USE SULFUR ×1 when casting Ray' }));

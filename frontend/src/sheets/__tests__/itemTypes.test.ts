@@ -439,7 +439,7 @@ describe('an item\'s ITEMS NEEDED (9d6d2a; approved mockup material-components)'
   });
 
   it('said in words, for the type\'s ON THE SHEET', () => {
-    expect(needsWords(GAME, needsOf(GAME, item(GAME, 'fan'), 'materials'))).toBe('Sulfur Pinch ×1 · USED; Chalk ×3');
+    expect(needsWords(GAME, needsOf(GAME, item(GAME, 'fan'), 'materials'))).toBe('Sulfur Pinch ×1 · USED; Chalk ×3 · KEPT');
     expect(needsWords(GAME, [])).toBe('');
   });
 

@@ -346,11 +346,11 @@ export const needChoices = (def: Definition, itemId: string, held: Need[]): { id
   storedItems(def).filter((i) => typeof i.id === 'string' && i.id !== itemId && !held.some((n) => n.item === i.id))
     .map((i) => ({ id: i.id as string, label: typeof i.label === 'string' && i.label.trim() ? i.label.trim() : i.id as string }));
 
-/** ITEMS NEEDED as words, for a line shown: "Sulfur Pinch ×1 · USED; Chalk ×2". */
+/** ITEMS NEEDED as words, for a line shown: "Sulfur Pinch ×1 · USED; Chalk ×2 · KEPT". */
 export const needsWords = (def: Definition, needs: Need[]): string => needs.map((n) => {
   const found = storedItems(def).find((i) => i.id === n.item);
   const name = found && typeof found.label === 'string' && found.label.trim() ? found.label.trim() : n.item;
-  return `${name} ×${n.count}${n.used ? ' · USED' : ''}`;
+  return `${name} ×${n.count}${n.used ? ' · USED' : ' · KEPT'}`;
 }).join('; ');
 
 /** An item deleted (9d6d2a): taken out of every other item's ITEMS NEEDED, as RELOADS FROM lets it go. */

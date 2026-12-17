@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **TRY IT's sheet no longer stays on LOADING on a slow connection.** It was thrown away and asked for again each time the character's numbers came in; it is now kept once it arrives.
 - **NEW CHARACTER ticks a step only once you have done it.** A step that can be left empty (an optional Feat, fixed starting money, points to buy stats with) showed its ✓ before you had reached it. It is now ticked once you have gone past it or put something in it, and can still be skipped.
 - **A shot fired right after changing the gear on the GM's view of a sheet could be undone.** The change was saved a moment later, over the shot. It is now saved first.
 - **Sections closed on the CHARACTER_SHEET tab stay closed after a refresh.** It drew the plain sheet for a moment before it knew your game, and read what was closed for that one.
@@ -952,6 +953,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **A spell's MATERIALS say which are KEPT.** One a cast takes says USED, as before; one it only needs, like a focus, now says KEPT, on the sheet, in SPELLBOOK.EXE and in the builder's preview, so it's plain why casting doesn't offer to use it.
 - **Using something you haven't equipped asks first.** Rolled, fired or used from GEAR while it is stowed or in the stash, a thing says it isn't equipped and offers EQUIP AND ROLL (or FIRE, or USE), which puts it in hand, or CANCEL. Spells, RELOAD and an NPC you were only given to play don't ask. In games made in the builder. TRY IT's ADD EVERY ITEM now gives things already in hand.
 - **The RULE LIBRARY is higher up in the builder:** after STATS & RULES and before CHOICES, as what it switches on is then used on CHOICES and ITEMS. The tour and HELP follow it.
 - **LEVEL UP: points or a Feat, picked right where the level brings it.** An ability increase used to say "2 points to spend, or a Feat, in ABILITY INCREASE" and leave you to find that step. Its card in LEVEL_UP.EXE now has two buttons, 2 POINTS TO SPEND and A FEAT, and the one you press opens its options under it. Swap as often as you like: each side remembers what you had, and only the one showing counts when FINISH locks it in. A line at the bottom says what FINISH is waiting for or what it will take. A game with only points, or only Feats, shows them without the buttons. The ABILITY INCREASE step is gone, so most levels are one step shorter, in the GM's FILL IT IN FOR THEM too.
