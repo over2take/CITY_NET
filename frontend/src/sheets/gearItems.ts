@@ -26,6 +26,8 @@ export interface ItemShown {
   hit?: SpellHitSaid; dc?: number;
   /** Who a HEALING one heals (2026-12-15): one, each in full, or split between them. */
   heals?: 'one' | 'each' | 'split';
+  /** What using it TAKES of a turn (2026-12-16), its own or its type's, while the game has kinds of action on. */
+  takes?: import('./actionsTab').TakesShown;
 }
 /** A spell's HIT from its caster's class as it will roll (backend gearRolls.js spellSaysOf): its dice, the class's name (null for none), its MODIFIER, and the classes' it was higher than. */
 export interface SpellHitSaid { text: string; of: string | null; mod: number; over: string[] }

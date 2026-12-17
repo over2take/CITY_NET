@@ -1,20 +1,20 @@
 import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { CARRY_STATES, type InventoryItem } from '../sheets/inventory';
 import type { ItemsShown } from '../sheets/gearItems';
-import { gearTables, rollsFrom, gearBands, foundIn, uniqueCells, uniqueTitle, itemWas, valueText, withLineValue, newLineOf, shownCells, cellWords, countOf, type Cell, type CountAnswer, type CountKind, type TableRow, type TypeShown } from '../sheets/gearTypes';
-import { healsOf } from '../sheets/healTo';
+import { gearTables, rollsFrom, gearBands, foundIn, uniqueCells, uniqueTitle, itemWas, valueText, withLineValue, newLineOf, shownCells, type Cell, type CountAnswer, type CountKind, type TableRow, type TypeShown } from '../sheets/gearTypes';
 import { useGearBands } from '../hooks/useGearBands';
+import { GearCell, GearCountSays } from './GearCell';
+import { GearStepper } from './GearStepper';
+import { useGearCounts } from '../hooks/useGearCounts';
 import { diceWords, SHAPES, shapeText, insertName, type GearDiceRead } from '../sheets/gearDice';
 import { FormulaIcon } from './FormulaIcon';
 import { DamageRows } from './DamageRows';
 import { damageParts } from '../sheets/damageRows';
 import type { DamageTypeShown } from '../sheets/gearItems';
-import { cellShown, textsToRead } from '../sheets/gearWorked';
+import { textsToRead } from '../sheets/gearWorked';
 import { useGearReads } from '../hooks/useGearReads';
 import { useElementWidth } from '../hooks/useElementWidth';
-import { tablePlan, gridTemplate, reserveOf, reserveWords, type TablePlan } from '../sheets/gearTable';
-import { HelpHint } from './HelpHint';
-import { IconLook } from './IconLook';
+import { tablePlan, gridTemplate, type TablePlan } from '../sheets/gearTable';
 import { materialsOfLine, materialWords } from '../sheets/materials';
 
 // A custom system's gear by item type (8a3a; approved mockup docs/mockups/item-types.html, 2026-11-14), each thing one
@@ -75,16 +75,6 @@ interface Props {
    */
   onCount?: (index: number, column: string, kind: CountKind, from?: number) => Promise<CountAnswer | null>;
 }
-
-/**
- * A worked-out number as its button (8e1; mockup gear-table): a solid box, the theme's color, a lone d20's bonus larger;
- * the item's faint as its words were, a line's own bright.
- */
-const workedButton = (bonus: boolean, items: boolean): React.CSSProperties => ({
-  background: 'none', border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
-  fontSize: bonus ? '0.85rem' : '0.72rem', fontWeight: 'bold', padding: '0 6px', lineHeight: 1.5, opacity: items ? 0.85 : 1,
-  display: 'inline-flex', alignItems: 'center',
-});
 
 /** A head of a type's table (8e2a): small, once, over its column. */
 const headCell: React.CSSProperties = { fontSize: '0.5rem', letterSpacing: '1px', opacity: 0.75, borderBottom: '1px solid var(--dark-green)', paddingBottom: '2px', whiteSpace: 'nowrap', alignSelf: 'end', textAlign: 'left' };
@@ -244,11 +234,8 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
   const [open, setOpen] = useState<number | null>(null);
   // The box the open card starts at: a column's id from FILL IN, 'name' for a line made by hand, else none.
   const [focusAt, setFocusAt] = useState<string | null>(null);
-  // A COUNT's RELOAD asking which carried line to take from, or what the server said no with, on the line that asked.
-  const [asked, setAsked] = useState<{ index: number; column: string; label: string; from: { line: number; name: string; qty: number }[] } | null>(null);
-  const [said, setSaid] = useState<{ index: number; text: string } | null>(null);
-  // Waiting on the server: the buttons held, so a quick second FIRE never spends from an answer not yet back.
-  const [busy, setBusy] = useState(false);
+  // A COUNT's button and RELOAD, what was asked and said of one (hooks/useGearCounts.ts).
+  const counts = useGearCounts(onCount);
   // − on a line of 1 (9d6d3c; approved mockup material-components, answer 9A): asking, on the line, before it is taken off.
   const [lastAsked, setLastAsked] = useState<number | null>(null);
   const tables = gearTables(itemsShown, items);
@@ -258,27 +245,13 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
   const reads = useGearReads(
     textsToRead(tables.flatMap((t) => t.rows.flatMap((r) => shownCells(r.columns).map((c) => ({ kind: c.column.kind, text: valueText(c.value) }))))),
     onRoll ? onReadLines : undefined, readVersion);
-  const typeLook = (name: string | null) => (name ? (itemsShown.damage_types ?? []).find((t) => t.name.trim().toUpperCase() === name) : undefined);
   const patch = (i: number, next: InventoryItem) => write(items.map((it, n) => (n === i ? next : it)));
   const remove = (i: number) => {
     write(items.filter((_, n) => n !== i));
     setOpen((o) => (o === null || o === i ? null : o > i ? o - 1 : o));
     // Lines after it move up: what was asked or said of one is no longer where it was.
-    setAsked(null);
-    setSaid(null);
+    counts.clear();
     setLastAsked(null);
-  };
-  const count = (index: number, column: string, label: string, kind: CountKind, from?: number) => {
-    if (!onCount) return;
-    setBusy(true);
-    setAsked(null);
-    setSaid(null);
-    void onCount(index, column, kind, from).then((answer) => {
-      setBusy(false);
-      if (!answer) setSaid({ index, text: 'No answer from the server: try again' });
-      else if ('ask' in answer) setAsked({ index, column, label, from: answer.ask });
-      else if (!answer.ok) setSaid({ index, text: answer.error });
-    });
   };
   const bands = gearBands(itemsShown, items, on);
   // The counts of everything, not of what FIND shows: clearing it is nothing landing anywhere.
@@ -309,65 +282,10 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
     // A click anywhere on the line but its buttons and boxes opens or closes the card.
     const opens = (e: React.MouseEvent) => { if (!readOnly && !(e.target as HTMLElement).closest('button, input, select, a')) openAt(null); };
     /** A column's cell: its words, or its worked-out button and "?"; named (WORD) where no head says it. */
-    const cellView = (cell: Cell, withWord: boolean) => {
-      const label = `Item ${i + 1} ${cell.column.label}`;
-      const rolls = rollsFrom(cell.column.kind) && onRoll;
-      // A COUNT (8a4b; decision 6 of the gear mockup): "AMMO 4 / 6", its button and RELOAD beside it, like ROLL.
-      const left = cell.column.kind === 'count' && onCount ? countOf(line, cell) : null;
-      const word = cell.column.label.toUpperCase();
-      const button = (cell.column.button || 'USE').toUpperCase();
-      const reload = cell.column.reload ?? [];
-      // Worked out on this character (8e1): the sum done as the button, the formula behind its "?"; as typed where it
-      // has no plain sum or won't roll; as before until the server has read it.
-      const shown = rolls ? cellShown(valueText(cell.value), reads.get(valueText(cell.value))) : null;
-      return (
-        <span key={cell.column.id} role="note" aria-label={`${label}: ${cellWords(cell, line)}`} style={{ display: 'inline-flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap', textAlign: 'left',
-          // Words wrap in their column (RANGE, NOTES); a number and its buttons keep together.
-          ...(cell.column.kind === 'text' ? { overflowWrap: 'anywhere' } : { whiteSpace: 'nowrap' }) }}>
-          {withWord && <b style={{ ...small, fontWeight: 'normal' }}>{word}</b>}
-          {shown?.kind === 'roll' ? (
-            <button type="button" className="utility-btn" aria-label={`Roll ${label}`} title={`Roll ${valueText(cell.value)}`}
-              onClick={() => onRoll!(i, cell.column.id)} style={workedButton(shown.parts.length === 1 && /^[+−]\d+$/.test(shown.parts[0].text), cell.own === undefined)}>
-              {shown.parts.map((p, k) => {
-                const look = typeLook(p.type);
-                return (
-                  <React.Fragment key={k}>
-                    {k > 0 && <span style={{ opacity: 0.7, margin: '0 4px' }}>+</span>}
-                    <span data-testid="worked">{p.text}</span>
-                    {look && <span aria-hidden style={{ display: 'inline-flex', marginLeft: '2px' }}><IconLook icon={look.icon} drawn={look.drawn} size={11} /></span>}
-                  </React.Fragment>
-                );
-              })}
-            </button>
-          ) : (
-            <span title={cell.own === undefined ? 'As the item has it' : 'This line\'s own'} style={{ opacity: cell.own === undefined ? 0.7 : 1 }}>{cellWords(cell, line)}</span>
-          )}
-          {rolls && shown?.kind !== 'roll' && shown?.kind !== 'wont' && (
-            <button type="button" className="utility-btn" aria-label={`Roll ${label}`} title={`Roll ${valueText(cell.value)}`}
-              onClick={() => onRoll(i, cell.column.id)} style={smallButton}>ROLL</button>
-          )}
-          {/* A caster with no casting class rolls 1d20 alone, for the GM to judge (9d6e3a; mockup class-spell-hit, answer 5A). */}
-          {cell.classless && <span style={{ ...small, color: 'var(--warning)' }}>NO CASTING CLASS</span>}
-          {shown && shown.kind !== 'reading' && <HelpHint text={cell.why ? `${cell.why}: ${shown.hint}` : shown.hint} />}
-          {/* Who it heals (2026-12-15; mockup healing-spells), as the item says; a line made by hand's, one. */}
-          {cell.column.kind === 'heal' && rolls && <span style={{ ...small, border: '1px solid currentColor', padding: '0 4px', lineHeight: 1.5, opacity: 0.75 }}>{healsOf(lc.item?.heals).said}</span>}
-          {left && (
-            <button type="button" className="utility-btn" aria-label={`${button} ${label}`} disabled={busy || left.now <= 0}
-              title={left.now <= 0 ? `No ${word} left` : `Use one of the ${word}`}
-              onClick={() => count(i, cell.column.id, word, 'spend')} style={smallButton}>{button}</button>
-          )}
-          {left && reload.length > 0 && (
-            <button type="button" className="utility-btn" aria-label={`Reload ${label}`} disabled={busy || left.now >= left.most}
-              title={left.now >= left.most ? `The ${word} is full` : `From ${reload.join(' or ')} you carry`}
-              onClick={() => count(i, cell.column.id, word, 'reload')} style={smallButton}>RELOAD</button>
-          )}
-          {/* What it reloads from, carried (8e2a; the user: "a weapon may only hold 20 but the player could have 800"). */}
-          {left && reload.length > 0 && (
-            <span role="note" aria-label={`${label} carried`} style={{ ...small, opacity: 0.85 }}>· {reserveWords(reserveOf(items, reload, i))}</span>
-          )}
-        </span>
-      );
-    };
+    const cellView = (cell: Cell, withWord: boolean) => (
+      <GearCell key={cell.column.id} cell={cell} line={line} index={i} items={items} label={`Item ${i + 1} ${cell.column.label}`} withWord={withWord} reads={reads} damageTypes={itemsShown.damage_types}
+        heals={lc.item?.heals} onRoll={onRoll} counts={onCount ? counts : undefined} />
+    );
     const nameView = readOnly
       ? <span style={{ color: 'var(--green)', overflowWrap: 'anywhere' }}>{name}</span>
       : <button type="button" aria-label={`${name}, item ${i + 1}`} aria-expanded={editing} title={editing ? 'Close its card' : 'Open its card: every column, to change'}
@@ -403,24 +321,8 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
     // set apart by a rule and a gap, full-size, the number between, never on the name (which opens the line). − at 1 asks
     // first. Not on a spell (in the book or not) nor on an item installed (REMOVE first).
     const lineName = line.name.trim() || `item ${i + 1}`;
-    const step: React.CSSProperties = { width: '26px', height: '22px', padding: 0, background: 'none', border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'inherit', fontSize: '0.85rem', lineHeight: 1, cursor: 'pointer' };
     const stepper = !readOnly && !spell && !locked(i) && (
-      <span role="group" aria-label={`How many ${lineName}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', marginLeft: '6px', paddingLeft: '10px', borderLeft: '1px solid var(--dark-green)' }}>
-        {lastAsked === i ? (
-          <span role="group" aria-label={`Take off the last ${lineName}?`} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', ...small, opacity: 1, color: 'var(--warning)' }}>
-            TAKE OFF THE LAST?
-            <button type="button" onClick={() => remove(i)} style={{ ...smallButton, background: 'none', border: '1px solid var(--danger)', color: 'var(--danger)', fontFamily: 'inherit', cursor: 'pointer' }}>REMOVE</button>
-            <button type="button" onClick={() => setLastAsked(null)} style={{ ...smallButton, background: 'none', border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'inherit', cursor: 'pointer' }}>KEEP</button>
-          </span>
-        ) : (
-          <>
-            <button type="button" aria-label={`One fewer ${lineName}`} title={line.qty > 1 ? 'One fewer' : 'The last one: asks first'} style={step}
-              onClick={() => { if (line.qty > 1) patch(i, { ...line, qty: line.qty - 1 }); else setLastAsked(i); }}>−</button>
-            <span style={{ minWidth: '2ch', textAlign: 'center', fontSize: '0.7rem' }}>{line.qty}</span>
-            <button type="button" aria-label={`One more ${lineName}`} title="One more" style={step} onClick={() => patch(i, { ...line, qty: line.qty + 1 })}>+</button>
-          </>
-        )}
-      </span>
+      <GearStepper name={lineName} qty={line.qty} asking={lastAsked === i} onAsk={(on) => setLastAsked(on ? i : null)} onQty={(qty) => patch(i, { ...line, qty })} onRemove={() => remove(i)} />
     );
     // Where it is carried, one click to change.
     const carrySelect = (
@@ -497,21 +399,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
             {stepper}
           </div>
         )}
-        {/* RELOAD with more than one kind carried (Pistol Rounds, AP Rounds): which, asked on the line. */}
-        {asked && asked.index === i && (
-          <div role="group" aria-label={`Item ${i + 1} reload ${asked.label} from`} style={{ ...full, display: 'flex', flexWrap: 'wrap', gap: '4px 6px', alignItems: 'center', fontSize: '0.6rem' }}>
-            <span style={small}>RELOAD {asked.label} FROM</span>
-            {asked.from.map((s) => (
-              <button key={s.line} type="button" className="utility-btn" disabled={busy} onClick={() => count(i, asked.column, asked.label, 'reload', s.line)}
-                style={{ fontSize: '0.55rem', padding: '1px 6px' }}>{s.name} ×{s.qty}</button>
-            ))}
-            <button type="button" onClick={() => setAsked(null)}
-              style={{ background: 'none', border: 0, color: 'var(--green)', fontFamily: 'inherit', fontSize: '0.55rem', letterSpacing: '1px', cursor: 'pointer', opacity: 0.75 }}>CANCEL</button>
-          </div>
-        )}
-        {said && said.index === i && (
-          <span role="status" style={{ ...full, fontSize: '0.6rem', color: 'var(--warning)' }}>{said.text}</span>
-        )}
+        <GearCountSays index={i} label={`Item ${i + 1}`} counts={counts} style={full} />
         {/* The card: NAME and HOW MANY, every column as a box, its item's value faint until typed over, "none" where it has
             none; LOCATION; DONE and REMOVE. Under its row, across the table (8e2a); in the tab's width two columns, its DAMAGE
             boxes on the right, under the same DAMAGE word the table has (8e2b; mockup gear-table, answer 7 A). */}

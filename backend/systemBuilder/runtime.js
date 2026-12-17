@@ -43,6 +43,7 @@ const { houseRulesOf, houseRulesOn, withHouseRules, choicesFrom } = require('./h
 const { withImprovements } = require('./improvements');
 const { dyingShown } = require('./dying');
 const { luckShown, luckRuleOf, luckOf } = require('./luck');
+const { actionsShown } = require('./moves');
 
 /** Whether a feature anywhere in a system, an option's or an item's, gives a casting pool. */
 const hasPools = (definition) => {
@@ -205,6 +206,8 @@ const renderOf = (id, definition, on = new Set()) => ({
   dying: dyingShown(definition),
   // Luck (8c5a), as the sheet's strip offers it; null without the rule.
   luck: luckShown(definition),
+  // Its kinds of action and its moves (2026-12-16), for the sheet's ACTIONS tab.
+  actions: actionsShown(definition),
   // Whether any class, feat or item gives a casting pool (9d3e), for the GAME tab's REFILL POOLS.
   ...(hasPools(definition) ? { casting: true } : {}),
   // Its own rolls (6b2a), only what a sheet needs to offer them: each one's name, the fields with a

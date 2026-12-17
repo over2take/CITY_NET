@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Sections closed on the CHARACTER_SHEET tab stay closed after a refresh.** It drew the plain sheet for a moment before it knew your game, and read what was closed for that one.
 - **A shop's catalogue file can say whose a spell is.** A line with its CLASSES filled in was refused whole, and so was one saying "no" to a mark like RITUAL. CLASSES is now read by name, with ; between, and a mark as yes or no. DOWNLOAD EXAMPLE says how each is filled in and the downloads write them the same way. A spell that is only in an uploaded file is held to its classes when it's bought, like any other.
 - **A spell learned for free from a class could be sold for gold** at a shop that sells spells or buys anything.
 - **A type's CLASSES, marks and ITEMS NEEDED on a shop's shelf read as words.** They showed ids, "true" and [object Object].
@@ -156,10 +157,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
-- **Moves anyone can make.** Another card in the RULE LIBRARY, off to start: DASH, DODGE, HELP and the like, in your game's own words, each with the kind of action it takes. Start from A FANTASY GAME's seven or write your own. Every character will have them to read on the ACTIONS tab.
+- **ACTIONS, a new tab on the sheet:** everything a character can act with in one place, in games made in the builder. ATTACKS and ITEMS are the gear they carry that has something to press (HIT, DAMAGE, FIRE, RELOAD, a potion's HEALING), in hand first, the stash left out; USES are features with uses, healing or a kind of action; MOVES are the game's; CHECKS are every field with a roll. Each says what it takes of a turn, in its kind's color. It is on SHEET.EXE, the CHARACTER_SHEET tab, TRY IT and an NPC's sheet alike, and GEAR is as it was. Spells join it next.
+- **Moves anyone can make.** Another card in the RULE LIBRARY, off to start: DASH, DODGE, HELP and the like, in your game's own words, each with the kind of action it takes. Start from A FANTASY GAME's seven or write your own. Every character has them to read on the ACTIONS tab.
 - **Kinds of action have a color**, picked by the GM, for their tags on a sheet and their pips in the initiative tracker.
 - **RELOAD can take an action.** Where a type of item reloads from what is carried, ITEMS now asks what its RELOAD TAKES: NONE, or one of your kinds.
-- **Kinds of action, for games with turns.** A new card in the RULE LIBRARY, off to start, names what a turn is made of: ACTION, BONUS ACTION and REACTION, or whatever your game calls them, with how many a character has each turn and when they come back. Each item type, item, spell and feature can then say which it TAKES, and how many; everything starts at NONE. TAKES is also a column in the ITEMS and CHOICES files of a game that has them. It shows on sheets once the ACTIONS tab arrives.
+- **Kinds of action, for games with turns.** A new card in the RULE LIBRARY, off to start, names what a turn is made of: ACTION, BONUS ACTION and REACTION, or whatever your game calls them, with how many a character has each turn and when they come back. Each item type, item, spell and feature can then say which it TAKES, and how many; everything starts at NONE. TAKES is also a column in the ITEMS and CHOICES files of a game that has them. Each shows as a tag on the sheet's ACTIONS tab.
 - **Try your game's magic before publishing it.** Spells can be CAST on TRY IT, paid from the draft's own slots or points, with their HIT, DAMAGE and HEALING rolled as at the table. With ATTACK IT on, the NPC takes the spell, and a HIT that misses stops there.
   - **Healing has someone to go to:** two made-up allies, one hurt and one down, whose health you can type. HEAL in the dice tray sends a healing spell, potion or feature to one, to each, or split between them, as at the table. AS THE GM, the NPC can be healed too.
   - **REFILL POOLS** in THE GM'S HAND gives every slot and point back, so you can keep casting without a rest.

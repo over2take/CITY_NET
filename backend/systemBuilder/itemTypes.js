@@ -37,7 +37,7 @@
 const { boxProblem } = require('./tierRolls');
 const { damageProblem } = require('./damageText');
 const { damageTypesOf } = require('./damageTypes');
-const { takesProblem } = require('./actionKinds');
+const { takesProblem, takesShown } = require('./actionKinds');
 
 /** A DAMAGE column's MOST LINES ARE (8b2b) as a hit says it, or null: its type's name in capitals, where that type is on. */
 const usualOf = (definition, column) => {
@@ -321,6 +321,8 @@ const typesShown = (definition, items = []) => {
     // A type of spells (9d3a): cast from the pools, prepared in a slot.
     ...(CASTS.includes(t.cast) ? { cast: t.cast } : {}),
     ...(typeof t.prepared === 'string' ? { prepared: t.prepared } : {}),
+    // What using one made by hand TAKES; an item of the game's says its own (choices.js itemsRenderedOf).
+    ...takesShown(definition, t.takes),
     columns: t.columns.map((c) => ({
       id: c.id, label: c.label || c.id, kind: c.kind,
       ...(c.kind === 'number' && typeof c.unit === 'string' && c.unit.trim() ? { unit: c.unit } : {}),
@@ -333,6 +335,7 @@ const typesShown = (definition, items = []) => {
         button: typeof c.button === 'string' && c.button.trim() ? c.button : 'USE',
         ...(typeof c.refill === 'string' ? { refill: c.refill } : {}),
         ...(Array.isArray(c.reload) && c.reload.length ? { reload: c.reload.filter((r) => labels.has(r)).map((r) => labels.get(r)) } : {}),
+        ...(takesShown(definition, c.reload_takes).takes ? { reload_takes: takesShown(definition, c.reload_takes).takes } : {}),
       } : {}),
     })),
   }));

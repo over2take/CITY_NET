@@ -9,6 +9,9 @@ const { buildFile, readFile } = require_('../systemBuilder/citysys');
 const { readItemsFile } = require_('../systemBuilder/itemsImport');
 const { readChoicesFile } = require_('../systemBuilder/choicesImport');
 const { typesShown } = require_('../systemBuilder/itemTypes');
+const { itemsRenderedOf, choicesShown, workedOf } = require_('../systemBuilder/choices');
+const { actionsShown } = require_('../systemBuilder/moves');
+const { COLORS } = require_('../systemBuilder/actionKinds');
 
 const KINDS = [{ id: 'action', label: 'ACTION', count: '1' }, { id: 'bonus', label: 'BONUS ACTION' }, { id: 'reaction', label: 'REACTION', back: 'round' }];
 const GAME = ({ kinds = { list: KINDS }, type, item, feature, pick } = {}) => ({
@@ -82,8 +85,7 @@ describe('TAKES', () => {
     expect(problems(guns({ reload_takes: { kind: 'bonus', count: 2 } }))).toEqual([]);
     expect(problems(guns({ reload_takes: 'swift' }))).toEqual(['type weapons, column ammo, reload_takes: No kind of action is called swift']);
     expect(problems(GAME({ type: { columns: [{ id: 'range', label: 'RANGE', kind: 'text', reload_takes: 'bonus' }] } }))[0]).toMatch(/^type weapons, column range.*reload_takes/);
-    // Nothing on a sheet reads it yet: the column is told as it was.
-    expect(typesShown(guns({ reload_takes: 'bonus' }), [{ id: 'sword', label: 'Sword' }])[0].columns[0]).toEqual({ id: 'ammo', label: 'AMMO', kind: 'count', button: 'USE', reload: ['Sword'] });
+    expect(typesShown(guns({ reload_takes: 'bonus' }), [{ id: 'sword', label: 'Sword' }])[0].columns[0]).toEqual({ id: 'ammo', label: 'AMMO', kind: 'count', button: 'USE', reload: ['Sword'], reload_takes: { kind: 'bonus', count: 1 } });
   });
 
   it('a system file carries it all, and says the kinds beside the definition for an older builder', () => {
@@ -125,6 +127,42 @@ describe('MOVES (section 3)', () => {
     const file = buildFile({ definition: def, version: 1, origin: 'sys_0123456789abcdef' });
     expect(file.definition).not.toHaveProperty('moves');
     expect(readFile(JSON.stringify(file)).file.definition).toEqual(def);
+  });
+});
+
+describe('what the sheet is told, for its ACTIONS tab', () => {
+  const DASH = { id: 'dash', label: 'DASH', text: 'Move again.', takes: { kind: 'reaction', count: 2 } };
+  const def = (over = {}) => ({ ...GAME({ type: { takes: 'action' }, feature: { takes: 'reaction' }, pick: { takes: 'bonus' }, ...over }), moves: { list: [DASH, { id: 'hide', label: 'HIDE', text: ' ' }] } });
+  const takes = (d) => ({ item: itemsRenderedOf(d).list[0].takes, type: itemsRenderedOf(d).types[0].takes, its: itemsRenderedOf(d).list[0].features[0].takes, pick: choicesShown(d)[0].options[0].features[0].takes });
+  const one = (kind) => ({ kind, count: 1 });
+
+  it('the kinds by name and color, its own or its place\'s, and the moves', () => {
+    const kinds = KINDS.map((k, i) => ({ ...k, ...(i === 1 ? { color: '#abcdef' } : {}) }));
+    expect(actionsShown(def({ kinds: { list: kinds } }))).toEqual({
+      kinds: [{ id: 'action', label: 'ACTION', color: COLORS[0] }, { id: 'bonus', label: 'BONUS ACTION', color: '#abcdef' }, { id: 'reaction', label: 'REACTION', color: COLORS[2] }],
+      moves: [DASH, { id: 'hide', label: 'HIDE' }] });
+    expect(actionsShown({ ...GAME({ kinds: null }) })).toEqual({ kinds: [], moves: [] });
+    expect(actionsShown({ ...def(), moves: { on: false, list: [DASH] } }).moves).toEqual([]);
+  });
+
+  it('what each thing takes: an item its own, else its type\'s; NONE nothing', () => {
+    expect(takes(def())).toEqual({ item: one('action'), type: one('action'), its: one('reaction'), pick: one('bonus') });
+    expect(takes(def({ item: { takes: { kind: 'bonus', count: 3 } } })).item).toEqual({ kind: 'bonus', count: 3 });
+    expect(takes(def({ item: { takes: 'none' } })).item).toBeUndefined();
+  });
+
+  it('nothing of it while the rule is switched off; the moves stay, taking nothing', () => {
+    const off = def({ kinds: { on: false, list: KINDS } });
+    expect(takes(off)).toEqual({ item: undefined, type: undefined, its: undefined, pick: undefined });
+    expect(actionsShown(off)).toEqual({ kinds: [], moves: [{ id: 'dash', label: 'DASH', text: 'Move again.' }, { id: 'hide', label: 'HIDE' }] });
+  });
+
+  it('each feature a character has that takes a kind, a class\'s and a worn item\'s, uses or not', () => {
+    const data = { _choices: { calling: [{ option: 'fighter', level: 1 }] }, inventory: JSON.stringify([{ name: 'Sword', qty: 1, carry: 'readied' }]), _worn: { sword: { worn: true } } };
+    expect(workedOf(def(), data).acts).toEqual(['wind', 'flare']);
+    expect(workedOf(def(), { ...data, _worn: {} }).acts).toEqual(['wind']);
+    expect(workedOf(def(), {})).not.toHaveProperty('acts');
+    expect(workedOf(def({ kinds: { on: false, list: KINDS } }), data)).not.toHaveProperty('acts');
   });
 });
 

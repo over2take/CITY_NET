@@ -176,3 +176,13 @@ const firstOf = (kind: 'damage' | 'heal') => (shown: ItemsShown | undefined, lin
 export const castDamageColumn = firstOf('damage');
 /** The HEALING a cast, or a USE of a potion, rolls after it (2026-12-15): its first with something in it, or none. */
 export const healColumn = firstOf('heal');
+
+/** USE on a potion (2026-12-15; mockup healing-spells): one spent, then its HEALING rolled, to send from the tray. On GEAR and ACTIONS alike. */
+export const spendThenHeal = (
+  onGearCount: import('./gearTypes').GearCount | undefined, onGearRoll: ((line: number, column: string) => unknown) | undefined, shown: ItemsShown | undefined, items: InventoryItem[],
+): import('./gearTypes').GearCount | undefined => onGearCount && (async (i, column, kind, from) => {
+  const answer = await onGearCount(i, column, kind, from);
+  const heals = kind === 'spend' && answer && 'now' in answer ? healColumn(shown, items[i]) : null;
+  if (heals && onGearRoll) void onGearRoll(i, heals);
+  return answer;
+});

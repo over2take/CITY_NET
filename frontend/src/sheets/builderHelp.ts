@@ -88,6 +88,7 @@ const PAGE_TOPICS: { page: BuilderPage; title: string; body: string[] }[] = [
     'ENCUMBRANCE counts what each character carries against what they can, in bands you name, shown at the top of the sheet\'s GEAR as CARRYING 38 / 50 LB. A band can put a condition on, and a table can hide it all on the GAME tab.',
   ] },
   { page: 'sheet', title: 'CHARACTER SHEET', body: [
+    'ACTIONS is a tab every sheet gets by itself, customized or not, once the game has something to act with: carried weapons and things to use, features with uses, MOVES and every field with a roll, each with its buttons. It sits before the tab the gear is on.',
     'The layout players see. Until you CUSTOMIZE it, it arranges itself from your stats, formulas and health model.',
     'Customized, you move tabs, sections and fields, and say who sees each field and who changes it: the player, or only the GM. DOWNLOAD FORM gives the blank PDF players can fill in and upload.',
   ] },

@@ -19,6 +19,8 @@
 
 const { rollAmount } = require('./tierRolls');
 
+/** The colors a kind starts with by its place, mirrored in the browser (sheets/actionKinds.ts COLORS). */
+const COLORS = ['#ffcc00', '#33bbff', '#ff66cc', '#ff7a33', '#66e066', '#b388ff', '#ffffff', '#00d5c0', '#ff5252', '#c8a27a'];
 const LIMITS = { kinds: 10, label: 20, count: 200, takes: 20 };
 /** What an item says where its type takes a kind and it takes none. */
 const NONE = 'none';
@@ -36,6 +38,22 @@ const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLow
 const kindsOf = (definition) => list(isPlainObject(definition) && isPlainObject(definition.action_kinds) ? definition.action_kinds.list : undefined)
   .filter((k) => isPlainObject(k) && typeof k.id === 'string')
   .map((k) => ({ ...k, label: typeof k.label === 'string' && k.label.trim() ? k.label.trim() : k.id }));
+
+/** The kinds while the rule is on, as a sheet draws them: each by name, with its color. None while it is off. */
+const kindsShown = (definition) => {
+  const kinds = kindsOf(definition);
+  return kinds.length && definition.action_kinds.on !== false
+    ? kinds.map((k, i) => ({ id: k.id, label: k.label, color: typeof k.color === 'string' && COLOR.test(k.color) ? k.color : COLORS[i % COLORS.length] })) : [];
+};
+/**
+ * What using something takes, as a sheet is told it: { takes: { kind, count } }, the first of `says` that says anything (an item's
+ * own, then its type's); nothing for NONE, for nothing said, or while the rule is off.
+ */
+const takesShown = (definition, ...says) => {
+  const said = says.find((t) => t !== undefined);
+  const { kind, count } = isPlainObject(said) ? said : { kind: said, count: 1 };
+  return kindsShown(definition).some((k) => k.id === kind) ? { takes: { kind, count } } : {};
+};
 
 /** Problems with a definition's `action_kinds`, pushed onto `problems`. `names` tells the sheet's names, for A TURN's formula. */
 const checkActionKinds = (definition, problems, names) => {
@@ -124,4 +142,4 @@ const writeTakes = (definition, thing, takes) => {
   return part;
 };
 
-module.exports = { LIMITS, NONE, TAKES, kindsOf, checkActionKinds, takesProblem, takesHeads, takesFrom, writeTakes };
+module.exports = { COLORS, LIMITS, NONE, TAKES, kindsOf, kindsShown, takesShown, checkActionKinds, takesProblem, takesHeads, takesFrom, writeTakes };

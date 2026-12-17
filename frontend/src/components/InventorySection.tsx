@@ -13,7 +13,7 @@ import { workedOn, type ChoicesAction } from '../sheets/choicesShown';
 import { GearItemLine, GearSlots } from './GearItemLine';
 import { GearTypeTables } from './GearTypeTables';
 import { typesOf, type GearCount } from '../sheets/gearTypes';
-import { poolsWorkedOn, poolLines, waysToPay, castDamageColumn, healColumn, castHitColumn, type CastAction, type CastAnswer } from '../sheets/casting';
+import { poolsWorkedOn, poolLines, waysToPay, castDamageColumn, healColumn, castHitColumn, spendThenHeal, type CastAction, type CastAnswer } from '../sheets/casting';
 import { materialsOfLine, castUseBox } from '../sheets/materials';
 import { CastingBand } from './CastingBand';
 
@@ -170,12 +170,7 @@ export function InventorySection({ section, data, readOnly, useOnly = false, onF
     );
   };
   // USE on a potion (2026-12-15; mockup healing-spells): one spent, then its HEALING rolled, to send from the tray.
-  const useOne: GearCount | undefined = onGearCount && (async (i, column, kind, from) => {
-    const answer = await onGearCount(i, column, kind, from);
-    const heals = kind === 'spend' && answer && 'now' in answer ? healColumn(itemsShown, items[i]) : null;
-    if (heals && onGearRoll) void onGearRoll(i, heals);
-    return answer;
-  });
+  const useOne = spendThenHeal(onGearCount, onGearRoll, itemsShown, items);
   const patch = (i: number, change: Partial<InventoryItem>) =>
     write(items.map((it, n) => (n === i ? { ...it, ...change } : it)));
 

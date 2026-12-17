@@ -1,6 +1,8 @@
 import { CyberwareSection } from './CyberwareSection';
 import { useSectionFolds } from '../hooks/useSectionFolds';
 import { InventorySection, type RowAction } from './InventorySection';
+import { ActionsTab } from './ActionsTab';
+import { ACTIONS_TAB, hasActions, withActionsTab } from '../sheets/actionsTab';
 import { CarryingBlock } from './CarryingBlock';
 import { PharmaSection } from './PharmaSection';
 import { consumable, takeDoseFromRow, hasPharma, activeDrugs } from '../sheets/cwnPharma';
@@ -1922,7 +1924,9 @@ export function SheetRenderer({ onLevelUp, template, data, readOnly = false, use
         onRecoverySpend={onRecoverySpend} recoveryOpen={recoveryOpen} onRestTake={onRestTake}
         refused={template.sections.some((s) => s.layout === 'choices' || s.layout === 'rests') ? null : choicesRefused} />
     : undefined;
-  const tabs = (template.tabs ?? ['SHEET']).filter(t => !hiddenTabs?.includes(t));
+  const ownTabs = (template.tabs ?? ['SHEET']).filter(t => !hiddenTabs?.includes(t));
+  // ACTIONS (2026-12-16), in a game made in the builder: a tab of its own, beside the layout's.
+  const tabs = withActionsTab(ownTabs, template);
   // The tab it opens on: the one the template names (a built system's starter opens on STATS,
   // with CHARACTER first in the row), else the first.
   const firstTab = template.opens && tabs.includes(template.opens) ? template.opens : tabs[0];
@@ -2113,6 +2117,10 @@ export function SheetRenderer({ onLevelUp, template, data, readOnly = false, use
           <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '4px', fontSize: '0.6rem', opacity: 0.55, letterSpacing: '1px' }}>
             {onRoll ? <>click <DiceIcon size={11} /> to roll</> : <>rolls land in the dice tray</>}
           </div>
+        )}
+        {shownTab === ACTIONS_TAB && hasActions(template) && (
+          <ActionsTab template={template} data={data} readOnly={readOnly} useOnly={useOnly} effects={effects} onFieldChange={onFieldChange} onChoices={onChoices}
+            onGearRoll={onGearRoll} onReadGearLines={onReadGearLines} onGearCount={onGearCount} onRoll={handleRoll} refused={choicesRefused} shut={closedSections} toggle={toggle} />
         )}
         {/* A custom system's CARRYING (8a6a), at the top of the tab its INVENTORY is on, as CWN's count is. */}
         {carryingShown && sectionsForTab.some((s) => s.layout === 'inventory') && <CarryingBlock data={data} noToken={!!vitals && !readOnly && !vitals.token} />}

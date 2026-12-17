@@ -1,0 +1,98 @@
+// The sheet's ACTIONS tab as logic (approved mockup docs/mockups/actions-tab.html, 2026-12-16, all A): everything a character can act with,
+// in one place, on every sheet of a game made in the builder. Not part of the sheet's layout: each sheet gets it by itself, a customized
+// one too, before the tab its gear is on. Its bands, each left out while it has nothing:
+//
+//   ATTACKS   carried gear of the types that sit in EQUIPPED, with a button: HIT, DAMAGE, FIRE
+//   ITEMS     other carried gear with a button: a potion's HEALING, a kit's USE
+//   USES      features with uses, that heal, or that TAKE a kind of action; a class's and a working item's
+//   MOVES     the game's moves, to read (the builder's RULE LIBRARY)
+//   CHECKS    every field with a roll
+//
+// In hand first, then stowed; never the stash. Spells join next. Pure; components/ActionsTab.tsx draws it.
+
+import type { FeatureShown, Worked } from './choicesShown';
+import type { InventoryItem } from './inventory';
+import type { ItemsShown, ItemShown } from './gearItems';
+import type { SheetField, SheetTemplate } from './types';
+import { gearTables, shownCells, countOf, type Cell, type TableRow, type TypeShown } from './gearTypes';
+
+/** What using something takes of a turn, as the server says it: a kind's id, and how many of it. */
+export interface TakesShown { kind: string; count: number }
+export interface KindShown { id: string; label: string; color: string }
+export interface MoveShown { id: string; label: string; text?: string; takes?: TakesShown }
+/** The game's kinds of action and its moves (backend moves.js actionsShown), each empty while its card is off. */
+export interface ActionsShown { kinds: KindShown[]; moves: MoveShown[] }
+
+export const ACTIONS_TAB = 'ACTIONS';
+
+/** The kinds of column with something to press. */
+const PRESSED = ['damage', 'heal', 'dice', 'count'];
+const acts = (f: FeatureShown) => !!(f.uses || f.healing || f.takes);
+
+/** Whether a game has anything that could ever be on the tab: one with only numbers and notes isn't given it. */
+export const hasActions = (template: SheetTemplate): boolean => !!template.actions && (
+  template.actions.moves.length > 0
+  || template.sections.some((s) => s.fields.some((f) => f.roll))
+  || (template.choices ?? []).some((c) => c.options.some((o) => o.features.some(acts)))
+  || (template.items?.list ?? []).some((i) => i.features.some(acts))
+  || (template.items?.types ?? []).some((t) => t.cast !== 'pools' && t.columns.some((c) => PRESSED.includes(c.kind))));
+
+/**
+ * The sheet's tabs with ACTIONS among them: before the one its gear is on (CHARACTER, STATS, ACTIONS, GEAR, NOTES), never first, as a
+ * section without a tab of its own is on the first; after the rest on a sheet with no gear. A tab the GM called ACTIONS is that tab: it
+ * gets the bands, above its own sections.
+ */
+export const withActionsTab = (tabs: string[], template: SheetTemplate): string[] => {
+  if (tabs.includes(ACTIONS_TAB) || !hasActions(template)) return tabs;
+  const gear = template.sections.find((s) => s.layout === 'inventory');
+  const at = gear ? Math.max(1, tabs.indexOf(gear.tab ?? tabs[0])) : tabs.length;
+  return [...tabs.slice(0, at), ACTIONS_TAB, ...tabs.slice(at)];
+};
+
+/** One type's lines that can be acted with, its columns only those some line of it fills. */
+export interface ActionGear { type: TypeShown; rows: TableRow[] }
+
+/** Whether a cell is something to press: dice, or a COUNT that holds any. */
+const pressed = (cell: Cell, line: InventoryItem): boolean =>
+  PRESSED.includes(cell.column.kind) && cell.value !== undefined && (cell.column.kind !== 'count' || (countOf(line, cell)?.most ?? 0) > 0);
+
+/** The carried gear with something to press, for ATTACKS and ITEMS: in hand first in each type, never from the stash, nor a spell. */
+export const actionGear = (shown: ItemsShown | null | undefined, lines: InventoryItem[]): { attacks: ActionGear[]; items: ActionGear[] } => {
+  const out: { attacks: ActionGear[]; items: ActionGear[] } = { attacks: [], items: [] };
+  for (const { type, rows } of gearTables(shown, lines)) {
+    if (type.cast === 'pools') continue;
+    const can = rows.filter((r) => r.line.carry !== 'stash' && r.columns.cells.some((c) => pressed(c, r.line)));
+    if (!can.length) continue;
+    const inHand = can.filter((r) => r.line.carry === 'readied');
+    const filled = new Set(can.flatMap((r) => shownCells(r.columns).map((c) => c.column.id)));
+    out[type.on_sheet === 'equipped' ? 'attacks' : 'items'].push({
+      type: { ...type, columns: type.columns.filter((c) => filled.has(c.id)) }, rows: [...inHand, ...can.filter((r) => !inHand.includes(r))],
+    });
+  }
+  return out;
+};
+
+/** What using a line takes: its item's, where it is still that item's type; else its type's, as a thing made by hand. */
+export const takesOfLine = (row: TableRow, type: TypeShown): TakesShown | undefined =>
+  (row.columns.item && (row.columns.item.type ?? type.id) === type.id ? row.columns.item.takes : type.takes);
+
+/** A feature to act with: the working item it is of, for an item's. */
+export interface ActionFeature { feature: FeatureShown; item?: ItemShown }
+/** The features a character has to act with, as the last save worked them out: a class's in the game's order, then a working item's. */
+export const actionFeatures = (template: SheetTemplate, worked: Worked): ActionFeature[] => {
+  const has = (f: FeatureShown) => (worked.uses[f.id]?.max ?? 0) > 0 || !!worked.heals[f.id] || worked.acts.includes(f.id);
+  return [
+    ...(template.choices ?? []).flatMap((c) => c.options.flatMap((o) => o.features)).filter(has).map((feature) => ({ feature })),
+    ...(template.items?.list ?? []).flatMap((item) => item.features.filter(has).map((feature) => ({ feature, item }))),
+  ];
+};
+
+/** Every field with a roll, by the section it is in. */
+export const actionChecks = (template: SheetTemplate): { id: string; label: string; fields: SheetField[] }[] => template.sections
+  .map((s) => ({ id: s.id, label: s.label, fields: s.fields.filter((f) => f.roll) })).filter((s) => s.fields.length > 0);
+
+/** A TAKES as its tag: the kind's name and color, "ACTION ×2" for two. Null for none, or a kind the game no longer has. */
+export const takesTag = (kinds: KindShown[], takes: TakesShown | undefined): { text: string; color: string } | null => {
+  const kind = takes && kinds.find((k) => k.id === takes.kind);
+  return kind ? { text: `${kind.label.toUpperCase()}${takes.count > 1 ? ` ×${takes.count}` : ''}`, color: kind.color } : null;
+};

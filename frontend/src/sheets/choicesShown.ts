@@ -29,6 +29,8 @@ export interface FeatureShown {
   improvement?: string;
   /** It heals (2026-12-15): one, each in full, or split between them. */
   healing?: { how: 'one' | 'each' | 'split' };
+  /** What doing it TAKES of a turn (2026-12-16), while the game has kinds of action on. */
+  takes?: import('./actionsTab').TakesShown;
 }
 /** An option as the sheet draws it; on a list with a table, the roll that gives it (7a5b2). */
 export interface OptionShown { id: string; label: string; description?: string; needs?: string; roll?: string; gives?: GiftsShown; features: FeatureShown[] }
@@ -57,6 +59,8 @@ export interface Worked {
   uses: Record<string, { max: number; spent: number }>;
   /** What each feature that heals rolls on this character (2026-12-15), or that its uses are the healing. */
   heals: Record<string, { text?: string | null; points?: true }>;
+  /** Each feature they have that TAKES a kind of action (2026-12-16), for the ACTIONS tab. */
+  acts: string[];
   unmet: string[];
   /** The recovery dice (R2b), in the sheet's words, with the character's pools; null without. */
   recovery: RecoveryWorked | null;
@@ -139,6 +143,7 @@ export const workedOn = (data: Obj | null | undefined): Worked => {
     base: isObject(w.base) ? Object.fromEntries(Object.entries(w.base).filter((e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1]))) : {},
     uses: isObject(w.uses) ? w.uses as Worked['uses'] : {},
     heals: isObject(w.heals) ? w.heals as Worked['heals'] : {},
+    acts: Array.isArray(w.acts) ? (w.acts as unknown[]).filter((x): x is string => typeof x === 'string') : [],
     unmet: Array.isArray(w.unmet) ? (w.unmet as unknown[]).filter((x): x is string => typeof x === 'string') : [],
     recovery: recoveryOn(w.recovery),
     increasesOpen: Array.isArray(w.increasesOpen) ? (w.increasesOpen as unknown[]).filter((x): x is string => typeof x === 'string') : [],
