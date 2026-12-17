@@ -15,18 +15,20 @@ import { spentAfterClick, type ChoicesAction } from '../sheets/choicesShown';
 const small = { fontSize: '0.55rem', letterSpacing: '1px' } as const;
 const step = { fontSize: '0.6rem', padding: '0 6px', lineHeight: 1.3 } as const;
 
-export function CastingBand({ lines, onPool, onOpenBook }: {
+export function CastingBand({ lines, onPool, onOpenBook, top = 0 }: {
   lines: PoolLine[];
   /** Sets a pool's spent count (the pool action); none, the pips only show. */
   onPool?: (action: ChoicesAction) => void;
   /** Opens SPELLBOOK.EXE (9d6d3d), its button in the band's head. */
   onOpenBook?: () => void;
+  /** How far from the top it is kept: under ACTIONS' SHOW row (2026-12-17). */
+  top?: number;
 }) {
   if (!lines.length) return null;
   return (
     <div role="group" aria-label="Casting" style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '4px 6px', border: '1px solid var(--cyan)',
       // Solid: the panel's own color over the theme's black, so the gear scrolling under it never shows through.
-      position: 'sticky', top: 0, zIndex: 2, background: 'linear-gradient(var(--panel-bg), var(--panel-bg)), var(--black)' }}>
+      position: 'sticky', top, zIndex: 2, background: 'linear-gradient(var(--panel-bg), var(--panel-bg)), var(--black)' }}>
       <span style={{ display: 'flex', gap: '8px', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <span style={{ ...small, color: 'var(--cyan)' }}>CASTING</span>
         {onOpenBook && <button type="button" className="utility-btn" onClick={onOpenBook} title="Every spell in the book, to prepare" style={{ fontSize: '0.6rem', padding: '1px 8px' }}>SPELLBOOK ▸</button>}

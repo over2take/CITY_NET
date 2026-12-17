@@ -1,10 +1,12 @@
 import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { CARRY_STATES, type InventoryItem } from '../sheets/inventory';
 import type { DamageTypeShown, ItemsShown } from '../sheets/gearItems';
-import { rollsFrom, itemWas, valueText, withLineValue, type Cell, type LineColumns } from '../sheets/gearTypes';
+import { rollsFrom, itemWas, takesWas, valueText, withLineTakes, withLineValue, type Cell, type LineColumns } from '../sheets/gearTypes';
 import { diceWords, SHAPES, shapeText, insertName, type GearDiceRead } from '../sheets/gearDice';
+import { takesFrom } from '../sheets/actionKinds';
 import { FormulaIcon } from './FormulaIcon';
 import { DamageRows } from './DamageRows';
+import { TakesPicker } from './TakesPicker';
 import { damageParts } from '../sheets/damageRows';
 
 // A line's card, opened by its ✎ (8a3c1, 8e2b; out of GearTypeTables 2026-12-17): NAME and HOW MANY, every column as a box, LOCATION, DONE
@@ -187,6 +189,19 @@ export function GearCard({ line, index: i, columns, itemsShown, readOnly = false
   const spell = columns.type.cast === 'pools';
   const stashed = line.carry === 'stash';
   const pairs: React.CSSProperties = { display: 'grid', gridTemplateColumns: '90px minmax(0, 1fr)', gap: '3px 8px', alignItems: 'center', minWidth: 0 };
+  /** Made its own (G5b): said, with the item's value, who changed it when, and THE ITEM'S to put it back. */
+  const uniqueRow = (label: string, was: string, back: () => void) => (
+    <>
+      <span />
+      <span role="group" aria-label={`Item ${i + 1} ${label} is unique`} style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
+        <span style={{ ...smallButton, border: '1px solid var(--warning)', color: 'var(--warning)', padding: '0 4px' }}>UNIQUE</span>
+        {!columnsLocked && (
+          <button type="button" className="utility-btn" aria-label={`Item ${i + 1} ${label}: the item's`} title="Back to the item's own" onClick={back} style={smallButton}>THE ITEM&apos;S</button>
+        )}
+        <span style={{ ...small, overflowWrap: 'anywhere', textAlign: 'left' }}>{was}</span>
+      </span>
+    </>
+  );
   /** A column's label and box, and UNIQUE under it where the line made it its own. */
   const box = (cell: Cell) => (
     <React.Fragment key={cell.column.id}>
@@ -195,21 +210,18 @@ export function GearCard({ line, index: i, columns, itemsShown, readOnly = false
       {rollsFrom(cell.column.kind) && onReadDice
         ? <DiceBox cell={cell} label={`Item ${i + 1} ${cell.column.label}`} readOnly={columnsLocked} focus={focusAt === cell.column.id} onType={(typed) => onLine(withLineValue(line, cell.column, typed))} onRead={onReadDice} damageTypes={itemsShown.damage_types} />
         : <CellBox cell={cell} label={`Item ${i + 1} ${cell.column.label}`} readOnly={readOnly || columnsLocked} focus={focusAt === cell.column.id} onType={(typed) => onLine(withLineValue(line, cell.column, typed))} />}
-      {/* Made its own (G5b): said, with the item's value, who changed it when, and THE ITEM'S to put it back. */}
-      {cell.unique && (
-        <>
-          <span />
-          <span role="group" aria-label={`Item ${i + 1} ${cell.column.label} is unique`} style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
-            <span style={{ ...smallButton, border: '1px solid var(--warning)', color: 'var(--warning)', padding: '0 4px' }}>UNIQUE</span>
-            {!columnsLocked && (
-              <button type="button" className="utility-btn" aria-label={`Item ${i + 1} ${cell.column.label}: the item's`} title="Back to the item's own"
-                onClick={() => onLine(withLineValue(line, cell.column, ''))} style={smallButton}>THE ITEM&apos;S</button>
-            )}
-            <span style={{ ...small, overflowWrap: 'anywhere', textAlign: 'left' }}>{itemWas(cell, line)}</span>
-          </span>
-        </>
-      )}
+      {cell.unique && uniqueRow(cell.column.label, itemWas(cell, line), () => onLine(withLineValue(line, cell.column, '')))}
     </React.Fragment>
+  );
+  // What using it TAKES of a turn (2026-12-17), in a game with kinds of action: the builder's own picker, the item's or the type's until picked.
+  const { takes } = columns;
+  const takesBox = takes && (
+    <>
+      <span style={{ ...small, textAlign: 'right' }} title="What using it takes of a turn">TAKES</span>
+      <TakesPicker definition={{ format: 1, name: '', action_kinds: { on: true, list: itemsShown.kinds } }} takes={takes.own && takesFrom(takes.own.kind, takes.own.count)} type={{ takes: takes.given }} as={takes.ofItem ? 'THE ITEM' : 'ITS TYPE'}
+        name={`Item ${i + 1}`} label={`Item ${i + 1} takes`} disabled={readOnly || columnsLocked} style={{ ...input, width: 'auto', maxWidth: '100%' }} onChange={(next) => onLine(withLineTakes(line, next))} />
+      {takes.unique && uniqueRow('takes', takesWas(takes, line), () => onLine(withLineTakes(line, undefined)))}
+    </>
   );
   const damages = columns.cells.filter((c) => c.column.kind === 'damage');
   // Two or more DAMAGE boxes together, as the table's one DAMAGE head has them; one is a box like any other.
@@ -240,6 +252,7 @@ export function GearCard({ line, index: i, columns, itemsShown, readOnly = false
           <span role="note" aria-label={`Item ${i + 1} columns`} style={{ ...small, color: 'var(--warning)', opacity: 1 }}>ONLY THE GM CHANGES THESE AT THIS TABLE</span>
         </>
       )}
+      {takesBox}
     </>
   );
   // One column: each box in its place, the DAMAGE group where the first DAMAGE is.

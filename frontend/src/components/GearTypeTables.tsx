@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CARRY_STATES, type InventoryItem } from '../sheets/inventory';
 import type { ItemsShown } from '../sheets/gearItems';
-import { gearTables, gearBands, foundIn, uniqueCells, uniqueTitle, newLineOf, shownCells, type Cell, type TableRow, type TypeShown } from '../sheets/gearTypes';
+import { gearTables, gearBands, foundIn, isUnique, uniqueTitle, newLineOf, shownCells, type Cell, type TableRow, type TypeShown } from '../sheets/gearTypes';
 import { useGearBands } from '../hooks/useGearBands';
 import { GearCell } from './GearCell';
 import { GearStepper } from './GearStepper';
@@ -109,7 +109,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
     const blank = lc.cells.filter((c) => c.own === undefined && c.given === undefined);
     const nothingFilled = blank.length > 0 && blank.length === lc.cells.length;
     const editing = open === i;
-    const unique = uniqueCells(lc).length > 0;
+    const unique = isUnique(lc);
     const stashed = line.carry === 'stash';
     const lockedTitle = locked(i) ? 'Installed: REMOVE it first' : undefined;
     const name = line.name.trim() || 'UNNAMED';

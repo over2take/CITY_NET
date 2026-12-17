@@ -64,6 +64,38 @@ test('a player acts from ACTIONS: weapons, a potion, uses, moves and checks, on 
   await expect(band('ITEMS')).toContainText('Healing Draught');
   await expect(mine.getByTestId('actions-tab')).not.toContainText(/Old Sword|Rope/);
 
+  // Shown by kind of action (2026-12-17): a BONUS ACTION is the Pistol's RELOAD, the potion and SECOND WIND; ALL, everything again.
+  const show = mine.getByRole('group', { name: 'Show by kind of action' });
+  await show.getByRole('button', { name: 'Show only BONUS ACTION' }).click();
+  await expect(mine.getByTestId(/^action-line-/)).toHaveCount(2);
+  await expect(mine.getByRole('button', { name: 'Roll Cutlass HIT' })).toHaveCount(0);
+  await expect(band('USES').getByRole('group', { name: 'Second Wind', exact: true })).toBeVisible();
+  await expect(band('USES')).not.toContainText('PARRY');
+  await expect(band('CHECKS')).toHaveCount(0);
+  // Kept at the top as the tab scrolls under it.
+  const gap = await show.evaluate((el) => {
+    let box = el.parentElement;
+    while (box && !(box.scrollHeight > box.clientHeight && /(auto|scroll)/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (!box) return null;
+    box.scrollTop = box.scrollHeight;
+    const at = { scrolled: box.scrollTop, gap: Math.abs(el.getBoundingClientRect().top - box.getBoundingClientRect().top) };
+    box.scrollTop = 0;
+    return at;
+  });
+  expect(gap!.scrolled).toBeGreaterThan(20);
+  expect(gap!.gap).toBeLessThanOrEqual(2);
+  // A band closes while one kind is shown, and opens again.
+  await band('ATTACKS').getByRole('button', { name: /ATTACKS/ }).click();
+  await expect(mine.getByTestId('action-line-1')).toHaveCount(0);
+  await band('ATTACKS').getByRole('button', { name: /ATTACKS/ }).click();
+  await expect(mine.getByTestId('action-line-1')).toHaveCount(1);
+  await show.getByRole('button', { name: 'Show only REACTION' }).click();
+  await expect(mine.getByTestId(/^action-line-/)).toHaveCount(0);
+  await expect(band('USES')).toContainText('PARRY');
+  await show.getByRole('button', { name: 'Show all' }).click();
+  await expect(mine.getByTestId(/^action-line-/)).toHaveCount(3);
+  await expect(band('CHECKS')).toBeVisible();
+
   // FIRE and RELOAD, and the potion's healing.
   const pistol = mine.getByTestId('action-line-1');
   await pistol.getByRole('button', { name: 'FIRE Pistol AMMO' }).click();

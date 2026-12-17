@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { render, screen, cleanup, within, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, within, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { SheetRenderer } from '../SheetRenderer';
@@ -167,6 +167,92 @@ describe('its buttons', () => {
   });
 });
 
+describe('shown by kind of action (the user, 2026-12-17)', () => {
+  const bands = () => screen.queryAllByRole('region', { name: / band$/ }).map((r) => r.getAttribute('aria-label')!.replace(' band', ''));
+  const pick = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+  const on = () => within(screen.getByRole('group', { name: 'Show by kind of action' })).getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+
+  it('ALL to start; one kind, only what takes it, in its color; pressed again or ALL, everything', async () => {
+    open();
+    const all = bands();
+    expect([on(), all]).toEqual([['ALL'], ['ATTACKS', 'ITEMS', 'USES', 'MOVES', 'CHECKS']]);
+    await pick('Show only ACTION');
+    expect([on(), bands()]).toEqual([['ACTION'], ['ATTACKS', 'MOVES']]);
+    expect(screen.getByText('Duck.')).toBeTruthy();
+    expect(screen.queryByText('SHOUT')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show only ACTION' }).style.color).toBe('rgb(255, 204, 0)');
+    await pick('Show only BONUS ACTION');
+    // The Pistol's RELOAD takes one, and SECOND WIND.
+    expect(bands()).toEqual(['ATTACKS', 'USES']);
+    expect(within(screen.getByRole('region', { name: 'USES band' })).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toContain('Second Wind');
+    expect(screen.queryByRole('group', { name: 'Mend' })).toBeNull();
+    await pick('Show only BONUS ACTION');
+    expect([on(), bands()]).toEqual([['ALL'], all]);
+    await pick('Show only ACTION');
+    await pick('Show all');
+    expect(bands()).toEqual(all);
+  });
+
+  it('a closed band opens to show a kind, and can be closed there; as it was with ALL, open again at the next kind', async () => {
+    open();
+    const head = () => band('MOVES').getAllByRole('button')[0];
+    await userEvent.click(head());
+    expect(band('MOVES').queryByText('Duck.')).toBeNull();
+    await pick('Show only ACTION');
+    expect(band('MOVES').getByText('Duck.')).toBeTruthy();
+    // Closed while it is shown, and opened again, as any other time.
+    await userEvent.click(head());
+    expect([band('MOVES').queryByText('Duck.'), head().getAttribute('aria-expanded')]).toEqual([null, 'false']);
+    await userEvent.click(head());
+    expect(band('MOVES').getByText('Duck.')).toBeTruthy();
+    await userEvent.click(band('ATTACKS').getAllByRole('button')[0]);
+    expect(band('ATTACKS').queryByTestId('action-line-0')).toBeNull();
+    // The next kind starts open; with ALL, only what was closed before is.
+    await pick('Show only BONUS ACTION');
+    expect(band('ATTACKS').getByTestId('action-line-0')).toBeTruthy();
+    await pick('Show all');
+    expect(band('ATTACKS').getByTestId('action-line-0')).toBeTruthy();
+    expect(band('MOVES').queryByText('Duck.')).toBeNull();
+  });
+
+  it('the row stays at the top as the tab scrolls, solid, CASTING kept under it however tall it is', () => {
+    const boxes: (() => void)[] = [];
+    vi.stubGlobal('ResizeObserver', class { constructor(fn: () => void) { boxes.push(fn); } observe() {} disconnect() {} });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(27);
+    const pools = [{ feature: 'arcana', name: 'Slots', shape: 'level', refill: { rests: [], how: 'all' }, levels: [{ level: 1, max: 2, spent: 0 }] }];
+    open({}, { ...DATA, _worked: { pools } } as unknown as SheetData);
+    const row = screen.getByRole('group', { name: 'Show by kind of action' });
+    expect([row.style.position, row.style.top, row.style.background]).toEqual(['sticky', '0px', 'linear-gradient(var(--panel-bg), var(--panel-bg)), var(--black)']);
+    expect(screen.getByRole('group', { name: 'Casting' }).style.top).toBe('0px');
+    act(() => boxes.forEach((fn) => { try { fn(); } catch { /* the width's own asks what it is told */ } }));
+    expect(screen.getByRole('group', { name: 'Casting' }).style.top).toBe('27px');
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('a kind nothing here takes can\'t be pressed; a game with no kinds has no row; the last thing of a kind gone, said so', async () => {
+    const react = { ...TEMPLATE, actions: { ...TEMPLATE.actions!, kinds: [...TEMPLATE.actions!.kinds, { id: 'react', label: 'Reaction', color: '#ff66aa' }] } } as SheetTemplate;
+    open({}, DATA, react);
+    // Dimmed, but read, its hover saying why: the app's own disabled look hides both.
+    const reaction = screen.getByRole('button', { name: 'Show only REACTION' }) as HTMLButtonElement;
+    expect([reaction.disabled, reaction.getAttribute('aria-disabled'), reaction.title]).toEqual([false, 'true', 'Nothing here takes it']);
+    const all = bands();
+    await userEvent.click(reaction);
+    expect([on(), bands()]).toEqual([['ALL'], all]);
+    cleanup();
+    open({}, DATA, { ...TEMPLATE, actions: { ...TEMPLATE.actions!, kinds: [] } } as SheetTemplate);
+    expect(screen.queryByRole('group', { name: 'Show by kind of action' })).toBeNull();
+    cleanup();
+    const sips = { ...TEMPLATE, actions: { ...TEMPLATE.actions!, moves: [] }, items: { ...TEMPLATE.items!, list: TEMPLATE.items!.list.map((i) => (i.id === 'draught' ? { ...i, takes: { kind: 'action', count: 1 } } : i)) } } as SheetTemplate;
+    open({}, { name: 'Wren', inventory: JSON.stringify([line('Draught', 'potions')]), _worked: {} } as unknown as SheetData, sips);
+    await pick('Show only ACTION');
+    await pick('One fewer Draught');
+    await pick('REMOVE');
+    expect(screen.getByRole('status').textContent).toBe('Nothing here takes ACTION now.');
+    expect(screen.getByRole('button', { name: 'Show only ACTION' }).getAttribute('aria-disabled')).toBeNull();
+  });
+});
+
 describe('SPELLS', () => {
   const SPELLS = { ...TEMPLATE, resting: { finish: 'sheet', rests: [{ id: 'long_rest', name: 'Long rest', spends: false }] }, items: { slots: [{ id: 'prepared', label: 'PREPARED', count: 2 }],
     types: [...TEMPLATE.items!.types!, { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', prepared: 'prepared', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'save', label: 'SAVE', kind: 'text' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'range', label: 'RANGE', kind: 'text' }] }],
@@ -198,6 +284,69 @@ describe('SPELLS', () => {
     expect(within(screen.getByTestId('action-line-0')).queryByText('—')).toBeNull();
     await userEvent.click(band('SPELLS').getByRole('button', { name: 'SPELLBOOK ▸' }));
     expect(screen.getByText(/^SPELLBOOK\.EXE/)).toBeTruthy();
+  });
+
+  it('shown by kind of action: only the spells that take it, with CASTING; a kind none take, no SPELLS at all', async () => {
+    open({ onCast: cast() }, CASTER, SPELLS);
+    await userEvent.click(screen.getByRole('button', { name: 'Show only ACTION' }));
+    expect(band('SPELLS').getAllByTestId(/^action-line-/).map((l) => l.dataset.testid)).toEqual(['action-line-1']);
+    expect(band('SPELLS').getByRole('group', { name: 'Casting' })).toBeTruthy();
+    expect(band('SPELLS').queryByRole('group', { name: '1ST LEVEL' })).toBeNull();
+    cleanup();
+    const bonus = { ...SPELLS, items: { ...SPELLS.items!, list: SPELLS.items!.list.map((i) => (i.id === 'ray' ? { ...i, takes: undefined } : i)) }, actions: { ...SPELLS.actions!, moves: [{ id: 'hop', label: 'Hop', takes: { kind: 'bonus', count: 1 } }] } } as unknown as SheetTemplate;
+    open({ onCast: cast() }, CASTER, bonus);
+    await userEvent.click(screen.getByRole('button', { name: 'Show only BONUS ACTION' }));
+    expect(screen.queryByRole('region', { name: 'SPELLS band' })).toBeNull();
+  });
+
+  it('✎ TAKES: one written by hand, its own kind, shown by it; the game\'s, UNIQUE until put back', async () => {
+    const card = { ...SPELLS, items: { ...SPELLS.items!, types: SPELLS.items!.types!.map((t) => (t.id === 'spells' ? { ...t, takes: { kind: 'action', count: 1 } } : t)) } } as unknown as SheetTemplate;
+    const mine = { ...CASTER, inventory: JSON.stringify([spell('Moth Light'), spell('Ray')]), _worked: worked({ items: [{ id: 'ray', needs: 'carried', spell: true, ready: true }, { id: 'own:moth light', needs: 'prepared', spell: true, attuned: true }] }) } as unknown as SheetData;
+    const calls = open({ onCast: cast() }, mine, card);
+    const lines = () => JSON.parse(calls.onFieldChange.mock.lastCall![1] as string);
+    const moth = within(screen.getByTestId('action-line-0'));
+    expect(moth.getByRole('note', { name: 'Moth Light takes ACTION' })).toBeTruthy();
+    await userEvent.click(moth.getByRole('button', { name: 'Edit Moth Light' }));
+    const takes = screen.getByLabelText('Item 1 takes') as HTMLSelectElement;
+    expect([...takes.options].map((o) => o.text)).toEqual(['AS ITS TYPE: ACTION', 'NONE', 'ACTION', 'BONUS ACTION']);
+    await userEvent.selectOptions(takes, 'BONUS ACTION');
+    expect(lines()[0].takes).toBe('bonus');
+    expect(moth.getByRole('note', { name: 'Moth Light takes BONUS ACTION' })).toBeTruthy();
+    expect(screen.queryByRole('note', { name: 'Moth Light is unique' })).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('Item 1: how many it takes'), '2');
+    expect(lines()[0].takes).toEqual({ kind: 'bonus', count: 2 });
+    await userEvent.click(screen.getByRole('button', { name: 'Show only BONUS ACTION' }));
+    expect(band('SPELLS').getAllByTestId(/^action-line-/).map((l) => l.dataset.testid)).toEqual(['action-line-0']);
+    await userEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    // The game's own Ray, made to take none: its tag gone, UNIQUE, and THE ITEM'S puts it back.
+    const ray = within(screen.getByTestId('action-line-1'));
+    await userEvent.click(ray.getByRole('button', { name: 'Edit Ray' }));
+    expect((screen.getByLabelText('Item 2 takes') as HTMLSelectElement).options[0].text).toBe('AS THE ITEM: ACTION');
+    await userEvent.selectOptions(screen.getByLabelText('Item 2 takes'), 'NONE');
+    expect(ray.queryByRole('note', { name: /^Ray takes/ })).toBeNull();
+    expect(ray.getByRole('note', { name: 'Ray is unique' }).title).toContain("TAKES NONE, the item's: ACTION");
+    await userEvent.click(screen.getByRole('button', { name: "Item 2 takes: the item's" }));
+    expect([lines()[1].takes, !!ray.queryByRole('note', { name: 'Ray is unique' }), !!ray.getByRole('note', { name: 'Ray takes ACTION' })]).toEqual([undefined, false, true]);
+  });
+
+  it('✎ TAKES: not changed where only the GM changes gear; not asked in a game with no kinds', async () => {
+    open({ onCast: cast(), playersChangeGear: false }, CASTER, SPELLS);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Ray' }));
+    expect((screen.getByLabelText('Item 2 takes') as HTMLSelectElement).disabled).toBe(true);
+    cleanup();
+    open({ onCast: cast() }, CASTER, { ...SPELLS, actions: { kinds: [], moves: [] } } as SheetTemplate);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Ray' }));
+    expect(screen.queryByLabelText('Item 2 takes')).toBeNull();
+  });
+
+  it('✎ TAKES on GEAR\'s card too, a kind the game no longer has read as none of its own', async () => {
+    const calls = open({}, { ...DATA, inventory: JSON.stringify([line('Pistol', 'guns', { takes: 'gone' })]) } as unknown as SheetData, TEMPLATE, false);
+    await userEvent.click(screen.getByRole('button', { name: 'GEAR' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Pistol, item 1' }));
+    expect((screen.getByLabelText('Item 1 takes') as HTMLSelectElement).value).toBe('');
+    await userEvent.selectOptions(screen.getByLabelText('Item 1 takes'), 'BONUS ACTION');
+    expect(JSON.parse(calls.onFieldChange.mock.lastCall![1] as string)[0].takes).toBe('bonus');
+    expect(screen.getByRole('note', { name: 'Item 1 is unique' })).toBeTruthy();
   });
 
   it('CAST: a cantrip at once, its HIT then its DAMAGE; another asks what pays, then its DAMAGE as many levels higher', async () => {
