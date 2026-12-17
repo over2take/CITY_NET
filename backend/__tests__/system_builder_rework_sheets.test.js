@@ -177,3 +177,48 @@ describe('the other ways its rules change', () => {
     expect((await of(kes)).defense).toBe(13);
   });
 });
+
+describe('the server starting (2026-12-17)', () => {
+  const rework = require_('../startup/reworkSavedSheets');
+  const start = (io = { emit: (event, data) => told.push({ event, data }) }) => new Promise((ok) => runtime.load(db, () => rework(db, io, ok)));
+
+  it('a sheet saved before an update comes to what it does now, in every game; each player told, and how many changed', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const kes = await save('kes', { name: 'Kes', agility: 3, defense: 1, notes: 'mine' });
+    const other = await save('rook', { agility: 2 }, { system: ELSE });
+    const ganger = await save('gm', { agility: 1 }, { npc: 1 });
+    expect(await start()).toBe(3);
+    expect(await of(kes)).toMatchObject({ name: 'Kes', defense: 13, notes: 'mine' });
+    expect([(await of(other)).defense, (await of(ganger)).defense]).toEqual([12, 11]);
+    expect(heard('sheetUpdated').sort((a, b) => a.username.localeCompare(b.username))).toEqual([{ username: 'kes', system: ID }, { username: 'rook', system: ELSE }]);
+    expect(heard('dataUpdated')).toEqual([{ isRhombusOnly: true }]);
+    // Again: nothing to do, nothing written, no one told.
+    told.length = 0;
+    await run(db, "UPDATE character_sheets SET updated_at = '2000-01-01 00:00:00'");
+    expect(await start()).toBe(0);
+    expect(told).toEqual([]);
+    expect((await get(db, "SELECT COUNT(*) AS n FROM character_sheets WHERE updated_at = '2000-01-01 00:00:00'")).n).toBe(3);
+  });
+
+  it('a spell written by hand on such a sheet can be prepared at once', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const casting = game({ items: { slots: [{ id: 'prepared', label: 'PREPARED', count: 2 }], types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', prepared: 'prepared', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }] }], list: [] } });
+    await run(db, 'UPDATE custom_systems SET published = ? WHERE id = ?', [JSON.stringify(casting), ID]);
+    const wren = await save('wren', { wits: 1, inventory: JSON.stringify([{ name: 'Glow +', qty: 1, carry: 'stowed', type: 'spells' }]), _worked: { items: [] } });
+    await start(null);
+    expect((await of(wren))._worked.items).toEqual([expect.objectContaining({ id: 'own:glow +', spell: true, needs: 'prepared' })]);
+  });
+
+  it('a built-in game\'s sheets are left as they are, and one that can\'t be read stops nothing', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const raw = JSON.stringify({ str: 10, defense: 1 });
+    const plain = await save('ann', raw, { system: 'generic' });
+    const broken = await save('broken', '{"agility": 3,');
+    const kes = await save('kes', { agility: 3 });
+    expect(await start()).toBe(1);
+    expect((await get(db, 'SELECT data FROM character_sheets WHERE id = ?', [plain])).data).toBe(raw);
+    expect((await of(kes)).defense).toBe(13);
+    expect(logged.mock.calls.flat().join(' ')).toContain(`sheet ${broken} not worked out again`);
+  });
+});
