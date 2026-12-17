@@ -50,7 +50,7 @@ const list = (v) => (Array.isArray(v) ? v : []);
  * types, slots and installs, and the sheet's layout joined: a change to them said nothing. system_builder_version_diff.test.js
  * walks every section a system may have, so a new one can't be left out.
  */
-const OTHER = ['name', 'description', 'author', 'license', 'words', 'buildings', 'bank', 'lookups', 'npc', 'rests', 'rolls', 'symbols', 'dice', 'target_seen', 'choices', 'creation', 'levels', 'spend', 'improve', 'damage', 'dying', 'luck', 'shared_slots', 'ranks', 'resting', 'core', 'items', 'stats', 'sheet'];
+const OTHER = ['name', 'description', 'author', 'license', 'words', 'buildings', 'bank', 'lookups', 'npc', 'rests', 'rolls', 'symbols', 'dice', 'target_seen', 'choices', 'creation', 'levels', 'spend', 'improve', 'damage', 'dying', 'luck', 'shared_slots', 'action_kinds', 'ranks', 'resting', 'core', 'items', 'stats', 'sheet'];
 /** A section without what is said on its own: the setup's HEALTH, the items one by one, and CAN CARRY, a formula. */
 const without = (section, key) => { const { [key]: said, ...rest } = isPlainObject(section) ? section : {}; return rest; };
 const sectionOf = (definition, section) => {

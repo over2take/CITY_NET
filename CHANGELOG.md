@@ -156,6 +156,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Kinds of action, for games with turns.** A new card in the RULE LIBRARY, off to start, names what a turn is made of: ACTION, BONUS ACTION and REACTION, or whatever your game calls them, with how many a character has each turn and when they come back. Each item type, item, spell and feature can then say which it TAKES, and how many; everything starts at NONE. TAKES is also a column in the ITEMS and CHOICES files of a game that has them. It shows on sheets once the ACTIONS tab arrives.
 - **Try your game's magic before publishing it.** Spells can be CAST on TRY IT, paid from the draft's own slots or points, with their HIT, DAMAGE and HEALING rolled as at the table. With ATTACK IT on, the NPC takes the spell, and a HIT that misses stops there.
   - **Healing has someone to go to:** two made-up allies, one hurt and one down, whose health you can type. HEAL in the dice tray sends a healing spell, potion or feature to one, to each, or split between them, as at the table. AS THE GM, the NPC can be healed too.
   - **REFILL POOLS** in THE GM'S HAND gives every slot and point back, so you can keep casting without a rest.
@@ -942,6 +943,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **The RULE LIBRARY is higher up in the builder:** after STATS & RULES and before CHOICES, as what it switches on is then used on CHOICES and ITEMS. The tour and HELP follow it.
 - **LEVEL UP: points or a Feat, picked right where the level brings it.** An ability increase used to say "2 points to spend, or a Feat, in ABILITY INCREASE" and leave you to find that step. Its card in LEVEL_UP.EXE now has two buttons, 2 POINTS TO SPEND and A FEAT, and the one you press opens its options under it. Swap as often as you like: each side remembers what you had, and only the one showing counts when FINISH locks it in. A line at the bottom says what FINISH is waiting for or what it will take. A game with only points, or only Feats, shows them without the buttons. The ABILITY INCREASE step is gone, so most levels are one step shorter, in the GM's FILL IT IN FOR THEM too.
 - **Spell slots and SPELLBOOK stay in view (9d6d3d):** on GEAR, the CASTING band (your spell slots) now stays at the top as the gear scrolls under it, and the SPELLBOOK ▸ button sits in its head, so neither is a scroll away. A character with spells but no slots keeps the button on the SPELLS band.
 - **A spell's SAVE moved to its DAMAGE line:** "= 11 FIRE DMG → 5 FIRE DMG on a save", what a made save leaves worked out where the SAVE says HALF (each damage type halved, rounded down), then the SAVE's words on a line of their own under it: "SAVE: MIGHT · DC 8 + PROF + WITS". The cast's own line no longer repeats it.
