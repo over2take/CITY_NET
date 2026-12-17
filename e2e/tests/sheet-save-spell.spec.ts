@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab } from './helpers';
+import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, spellLine } from './helpers';
 
 // A save spell at a target (9d6c3b; approved mockup docs/mockups/save-spell-target.html, 2026-12-12, all A). A player picks MELEE on
 // an NPC that resists fire, then CASTs Ember Fan, a cantrip with a SAVE and no HIT: the attack is answered by the cast, and its
@@ -50,8 +50,8 @@ test('a save spell cast at an NPC being attacked: the cast answers the attack, t
   await page.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
   await expect.poll(async () => (await request.get(`/api/sheets/user/${player.username}`, { headers: { Authorization: `Bearer ${gm}` } })).ok(), { timeout: 15_000 }).toBe(true);
   await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { inventory: JSON.stringify([{ name: 'Ember Fan', qty: 1, enc: '', bundled: false, carry: 'stowed', location: '', type: 'spells' }]) } });
-  await sheetTab(page, 'GEAR');
-  const fan = page.getByTestId('gear-item-fan');
+  await sheetTab(page, 'ACTIONS');
+  const fan = spellLine(page, 'Ember Fan');
   await expect(fan.getByRole('button', { name: 'CAST Ember Fan' })).toBeVisible({ timeout: 15_000 });
   await openToken(page, jack);
   await page.getByRole('button', { name: /MELEE/ }).first().click();

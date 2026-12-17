@@ -303,6 +303,12 @@ export const installedNames = (items: ItemsShown | undefined, worked: { items: I
 /** A slot's counter over the gear: ATTUNED 2 OF 3, full when every one is used; `own` when the GM set this character's. */
 export interface SlotCounter { id: string; label: string; used: number; count: number; full: boolean; own: boolean; standard: number }
 
+/** The slots only spells are prepared in (2026-12-17): counted with them on ACTIONS, not over the gear; one a thing needs too, on both. */
+export const spellSlots = (items: ItemsShown | undefined): Set<string> => {
+  const things = new Set((items?.list ?? []).map((i) => i.needs));
+  return new Set((items?.types ?? []).filter((t) => t.cast === 'pools').map((t) => t.prepared).filter((id): id is string => !!id && !things.has(id)));
+};
+
 /** The counters, one for each slot the system has, as the last save worked them out. */
 export const slotCounters = (items: ItemsShown | undefined, worked: { slots: SlotWorked[] }): SlotCounter[] => (items?.slots ?? []).map((s) => {
   const w = worked.slots.find((x) => x.id === s.id);

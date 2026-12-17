@@ -79,7 +79,7 @@ const region = (name: string) => within(screen.getByRole('region', { name }));
 const character = () => region('Made-up character');
 const log = () => screen.getByTestId('try-log').textContent ?? '';
 const lines = () => screen.getAllByRole('listitem');
-/** A Mage with every spell, on GEAR. */
+/** A Mage with every spell, on ACTIONS. */
 const mage = async (def: Definition = GAME()) => {
   const server = api();
   render(<TryItPage definition={def} api={server as unknown as ReturnType<typeof systemsApi>} />);
@@ -88,7 +88,7 @@ const mage = async (def: Definition = GAME()) => {
   await waitFor(() => expect(server.trySheet.mock.calls.some((c) => c[1].action.act === 'choices')).toBe(true));
   fireEvent.click(await region('The GM\'s hand').findByRole('button', { name: 'ADD EVERY ITEM' }));
   await waitFor(() => expect(log()).toContain('GAVE EVERY ITEM'));
-  fireEvent.click(character().getByRole('button', { name: 'GEAR', exact: true } as never));
+  fireEvent.click(character().getByRole('button', { name: 'ACTIONS', exact: true } as never));
   await character().findByRole('group', { name: 'SLOTS pool' });
   return server;
 };

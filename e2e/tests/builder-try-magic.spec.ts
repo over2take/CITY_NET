@@ -40,7 +40,7 @@ test('a healing spell CAST on TRY IT, shared between its allies and the NPC; REF
   await expect(sheet.getByRole('group', { name: 'Healer', exact: true })).toBeVisible({ timeout: 15_000 });
   await hand.getByRole('button', { name: 'ADD EVERY ITEM' }).click();
   await expect(log).toContainText('GAVE EVERY ITEM', { timeout: 15_000 });
-  await sheet.getByRole('button', { name: 'GEAR', exact: true }).click();
+  await sheet.getByRole('button', { name: 'ACTIONS', exact: true }).click();
   const slot = (n: number) => sheet.getByRole('group', { name: 'PRAYERS pool' }).getByRole('button', { name: new RegExp(` slot ${n}$`) });
   await expect(slot(2)).toBeVisible();
   await page.getByRole('region', { name: 'An NPC to fight' }).getByRole('button', { name: 'MAKE AN NPC' }).click();

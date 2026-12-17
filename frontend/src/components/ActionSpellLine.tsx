@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 import type { ItemAction } from '../sheets/gearItems';
 import { saveParts, uniqueCells, uniqueTitle, type Cell } from '../sheets/gearTypes';
-import { levelWord, type CastAction, type PayWay } from '../sheets/casting';
+import type { CastAction, PayWay } from '../sheets/casting';
 import { materialWords, type Material, type UseBox } from '../sheets/materials';
 import { ROW_LINE, type ActionSpell } from '../sheets/actionsTab';
 import { useCasting } from '../hooks/useCasting';
 import { CastButton, PayWith, UseMaterials } from './CastControls';
 
-// One spell on the ACTIONS tab (approved mockup docs/mockups/actions-tab.html, 2026-12-16), a row of its SPELLS band: its name, level and
-// tags; its HIT, and its SAVE as a button that says it in the log, the rest of its words (HALF) beside; what else it rolls; CAST. Under it, PAY WITH, its other words
+// One spell on the ACTIONS tab (approved mockup docs/mockups/actions-tab.html, 2026-12-16), a row of its SPELLS band: its name and
+// tags (its level is the heading it is under); its HIT, and its SAVE as a button that says it in the log, the rest of its words (HALF) beside; what else it rolls; CAST. Under it, PAY WITH, its other words
 // (RANGE, DURATION), its materials, and what it does: two lines, a click for the rest.
 
 const small: React.CSSProperties = { fontSize: '0.55rem', letterSpacing: '1px', opacity: 0.7 };
@@ -40,7 +40,7 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
   pencil?: React.ReactNode;
   card?: React.ReactNode;
 }) {
-  const { item, hit, save, rolls, words, level, high } = spell;
+  const { item, hit, save, rolls, words, high } = spell;
   const [open, setOpen] = useState(false);
   const casting = useCasting(item?.id ?? '', pay, onCast);
   const full: React.CSSProperties = { gridColumn: '1 / -1' };
@@ -50,10 +50,9 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
     <div data-testid={`action-line-${spell.row.index}`} style={{ display: 'contents' }}>
       <div style={{ ...box, display: 'flex', gap: '0 6px', alignItems: 'center', flexWrap: 'wrap' }}>
         <span style={{ ...first, overflowWrap: 'anywhere' }}>{name}</span>
-        <span style={{ ...tag, color: 'var(--cyan)' }}>{levelWord(level)}</span>
         {!spell.row.columns.item && <span style={{ ...tag, color: 'var(--green)' }} title="Written by hand: no spell of the game's">BY HAND</span>}
         {uniqueCells(spell.row.columns).length > 0 && <span role="note" aria-label={`${name} is unique`} title={uniqueTitle(spell.row)} style={{ ...tag, color: 'var(--warning)', cursor: 'help' }}>UNIQUE</span>}
-        {spell.row.columns.marks.map((m) => <span key={m} style={{ ...tag, color: 'var(--warning)' }}>{m}</span>)}
+        {spell.row.columns.marks.map((m) => <span key={m} role="note" aria-label={`${name} is ${m}`} style={{ ...tag, color: 'var(--warning)' }}>{m}</span>)}
         {takes}
       </div>
       <div style={stack}>

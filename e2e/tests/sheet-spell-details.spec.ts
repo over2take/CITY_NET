@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, spellLine } from './helpers';
 
 // A spell's details at the table (9d6c1; approved mockup docs/mockups/spell-details.html, 2026-12-11): on GEAR Ember Fan says
 // CONCENTRATION beside its name, its SAVE and AT HIGHER LEVELS on its line; cast from a 2nd-level slot, the log's line says
 // how much higher, its mark and its SAVE's words, and its DAMAGE adds 1d6 for the level above. The pool is a carried Wand's,
 // and nothing is prepared, so every spell is ready. Set up through the API.
 
-test('a spell\'s CONCENTRATION, SAVE and AT HIGHER LEVELS on GEAR; cast higher, its log line and its DAMAGE made more (9d6c1)', async ({ browser, request }, info) => {
+test('a spell\'s CONCENTRATION, SAVE and AT HIGHER LEVELS on ACTIONS; cast higher, its log line and its DAMAGE made more (9d6c1)', async ({ browser, request }, info) => {
   test.setTimeout(120_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
@@ -40,14 +40,14 @@ test('a spell\'s CONCENTRATION, SAVE and AT HIGHER LEVELS on GEAR; cast higher, 
   await mine.getByLabel('Wits', { exact: true }).fill('12');
   await expect.poll(async () => (await request.get(`/api/sheets/user/${player.username}`, { headers: { Authorization: `Bearer ${gm}` } })).ok(), { timeout: 15_000 }).toBe(true);
   await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { inventory: JSON.stringify([line('Wand', 'gear'), line('Ember Fan', 'spells'), line('Spark', 'spells')]) } });
-  await sheetTab(mine, 'GEAR');
+  await sheetTab(mine, 'ACTIONS');
 
   // Before it is cast: its mark beside its name, its SAVE and what each level above adds on its line.
-  const fan = mine.getByTestId('gear-item-fan');
+  const fan = spellLine(mine, 'Ember Fan');
   const spells = mine.getByRole('region', { name: 'SPELLS band' });
   await expect(spells.getByRole('note', { name: 'Ember Fan is CONCENTRATION' })).toBeVisible({ timeout: 15_000 });
   await expect(spells.getByRole('note', { name: 'Ember Fan is RITUAL' })).toHaveCount(0);
-  await expect(spells.getByRole('note', { name: /SAVE: DEX · DC 8 \+ PROF \+ WIS · HALF$/ })).toBeVisible();
+  await expect(spells.getByRole('button', { name: 'Say the save of Ember Fan: SAVE DEX · DC 8 + PROF + WIS' })).toBeVisible();
   await expect(spells.getByRole('note', { name: /AT HIGHER LEVELS: \+1d6 PER LEVEL$/ })).toBeVisible();
 
   // Cast from the 2nd-level slot: one level higher.
@@ -69,10 +69,10 @@ test('a spell\'s CONCENTRATION, SAVE and AT HIGHER LEVELS on GEAR; cast higher, 
   expect(breaks).toBeGreaterThan(1);
   await expect(history.filter({ hasText: /cast EMBER FAN .*SAVE/ })).toHaveCount(0);
 
-  // A spell with a HIT (9d6c2): CAST rolls it, then its DAMAGE, no attack waiting. The tray closed first, as it covers the gear.
+  // A spell with a HIT (9d6c2): CAST rolls it, then its DAMAGE, no attack waiting. The tray closed first, as it covers the sheet.
   await mine.keyboard.press('Escape');
   await expect(tray).toBeHidden();
-  await mine.getByTestId('gear-item-spark').getByRole('button', { name: 'CAST Spark' }).click();
+  await spellLine(mine, 'Spark').getByRole('button', { name: 'CAST Spark' }).click();
   await expect(tray).toBeVisible({ timeout: 15_000 });
   if (!(await mine.getByTestId('dice-history').isVisible())) await mine.getByTitle('TOGGLE_HISTORY').click();
   await expect(history.filter({ hasText: /rolled Spark HIT 1d20 \+ 5/ })).toHaveCount(1, { timeout: 15_000 });

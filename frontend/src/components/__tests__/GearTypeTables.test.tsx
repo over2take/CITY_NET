@@ -218,6 +218,14 @@ describe('a DAMAGE or DICE under ✎ (8a3c2)', () => {
   });
 });
 
+describe('the GEAR list as long as the gear (2026-12-12, answer A)', () => {
+  it('no height or scroll of its own: the tab scrolls as one, so a taller window shows more of it', () => {
+    show([line('Pistol')]);
+    const list = screen.getByTestId('gear-list');
+    expect([list.style.maxHeight, list.style.height, list.style.overflowY, list.className]).toEqual(['', '', '', '']);
+  });
+});
+
 describe('EQUIP (the user, 2026-12-16: answer A)', () => {
   const equip = (name: string) => screen.queryByRole('button', { name: `EQUIP ${name}` });
 
@@ -249,14 +257,6 @@ describe('EQUIP (the user, 2026-12-16: answer A)', () => {
     }
   });
 
-  it('a spell keeps its own buttons, and is prepared, not equipped', async () => {
-    const rolled: number[] = [];
-    const SPELLS = { slots: [], list: [], types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'charges', label: 'CHARGES', kind: 'count' }] }] } as unknown as ItemsShown;
-    show([line('Bolt', { type: 'spells', values: { damage: '1d6', charges: 2 } })], { items: SPELLS, onGearRoll: (l) => rolled.push(l), onGearCount: async (l) => { rolled.push(l); return { ok: true, now: 1, most: 2 }; } });
-    await userEvent.click(screen.getByRole('button', { name: 'Roll Item 1 DAMAGE' }));
-    await userEvent.click(screen.getByRole('button', { name: 'USE Item 1 CHARGES' }));
-    expect([rolled, equip('Bolt')]).toEqual([[0, 0], null]);
-  });
 });
 
 describe('in bands (G2)', () => {

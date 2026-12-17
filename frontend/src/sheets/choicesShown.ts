@@ -27,6 +27,8 @@ export interface FeatureShown {
   increase?: IncreaseShown;
   /** An improvement's time (8L3): which improvement, made on LEVELS; its level is `at`. */
   improvement?: string;
+  /** It gives a casting pool (2026-12-17), so the game has ACTIONS, where CASTING is. */
+  pool?: true;
   /** It heals (2026-12-15): one, each in full, or split between them. */
   healing?: { how: 'one' | 'each' | 'split' };
   /** What doing it TAKES of a turn (2026-12-16), while the game has kinds of action on. */
