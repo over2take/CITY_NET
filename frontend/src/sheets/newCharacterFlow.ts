@@ -387,3 +387,21 @@ export const stepAnswered = (template: SheetTemplate, id: string, data: Obj | nu
   const list = listOfStep(template, id);
   return list ? listAnswered(template, list, data) : true;
 };
+
+/** Whether a step has anything of theirs in it, where it can be answered with nothing: a pick, a kit, money rolled or said, a stat bought up. */
+const stepBegun = (template: SheetTemplate, id: string, data: Obj | null | undefined): boolean => {
+  if (id === 'money') return (template.creation?.money ?? []).some((m) => moneyHeldOn(data, m.id) !== null);
+  if (id === 'kits') return !!kitsShownOn(template, data).picked;
+  const way = stepWay(template, id);
+  if (isStatsStep(id) && way.way === 'buy') return statsToSet(template, id).some((g) => g.stats.some((s) => typedIn(data?.[s.id])));
+  const list = listOfStep(template, id);
+  return !list || listShown(list, workedOn(data)).picks.length > 0;
+};
+
+/**
+ * Whether a step is ticked (the user, 2026-12-17: an optional FEAT was, before they had reached it): answered, and gone past, or with
+ * something in it. One that can be left empty is open to NEXT from the start, but isn't done until they have been by.
+ */
+export const stepTicked = (template: SheetTemplate, id: string, data: Obj | null | undefined, passed: boolean): boolean => (
+  stepAnswered(template, id, data) && (passed || stepBegun(template, id, data))
+);

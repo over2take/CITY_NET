@@ -9,7 +9,7 @@ test('an edit request reaches a GM who was away, survives a reload, and is appro
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
   const name = `ASKHALL${again}`;
-  await asGm(request, gm, 'post', '/api/locations', { name, description: '', shape: 'box', x: 0, y: 0, z: 0, width: 24, height: 8, depth: 24 });
+  const hall = await asGm(request, gm, 'post', '/api/locations', { name, description: '', shape: 'box', x: 0, y: 0, z: 0, width: 24, height: 8, depth: 24 });
   const player = { username: `e2e_asker${again}`, password: 'e2e-player-password' };
   await approvedPlayer(request, gm, player);
   const open = () => browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 1280, height: 800 } });
@@ -49,4 +49,6 @@ test('an edit request reaches a GM who was away, survives a reload, and is appro
   await expect(mine.getByText(name).first()).toBeVisible({ timeout: 15_000 });
   await theirs.close();
   await gms.close();
+  // Off the map's middle again, for whatever runs after.
+  await request.delete(`/api/locations/${hall.data[0].id}`, { headers: { Authorization: `Bearer ${gm}` } });
 });

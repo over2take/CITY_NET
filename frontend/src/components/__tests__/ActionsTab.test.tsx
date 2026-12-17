@@ -162,7 +162,7 @@ describe('SPELLS', () => {
   const SPELLS = { ...TEMPLATE, resting: { finish: 'sheet', rests: [{ id: 'long_rest', name: 'Long rest', spends: false }] }, items: { slots: [{ id: 'prepared', label: 'PREPARED', count: 2 }],
     types: [...TEMPLATE.items!.types!, { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', prepared: 'prepared', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'save', label: 'SAVE', kind: 'text' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'range', label: 'RANGE', kind: 'text' }] }],
     list: [...TEMPLATE.items!.list, { id: 'ray', label: 'Ray', needs: 'worn', type: 'spells', features: [], values: { level: 0, hit: '1d20 + 5', damage: '1d10', range: '40 m' }, takes: { kind: 'action', count: 1 }, description: 'Two beams.' },
-      { id: 'fan', label: 'Fan', needs: 'worn', type: 'spells', features: [], values: { level: 1, save: 'GRACE', damage: '3d6' } }, { id: 'ward', label: 'Ward', needs: 'worn', type: 'spells', features: [], values: { level: 1 } }] } } as unknown as SheetTemplate;
+      { id: 'fan', label: 'Fan', needs: 'worn', type: 'spells', features: [], values: { level: 1, save: 'GRACE · HALF', damage: '3d6' } }, { id: 'ward', label: 'Ward', needs: 'worn', type: 'spells', features: [], values: { level: 1 } }] } } as unknown as SheetTemplate;
   const spell = (name: string) => line(name, 'spells', { carry: 'stowed' });
   const worked = (over: object = {}) => ({ items: [{ id: 'ray', needs: 'carried', spell: true, ready: true }, { id: 'fan', needs: 'prepared', spell: true, attuned: true, dc: 15 }, { id: 'ward', needs: 'prepared', spell: true }],
     slots: [{ id: 'prepared', count: 2, used: 1 }], pools: [{ feature: 'arcana', name: 'Slots', shape: 'level', refill: { rests: ['long_rest'], how: 'all' }, levels: [{ level: 1, max: 2, spent: 0 }, { level: 2, max: 1, spent: 0 }] }], ...over });
@@ -178,7 +178,8 @@ describe('SPELLS', () => {
     expect(ray.getByText('CANTRIP')).toBeTruthy();
     expect(ray.getByRole('note', { name: 'Ray takes ACTION' })).toBeTruthy();
     expect(ray.getByRole('note', { name: 'Ray RANGE: 40 m' })).toBeTruthy();
-    expect(within(screen.getByTestId('action-line-0')).getByRole('button', { name: 'Say the save of Fan: DC 15 GRACE' }).textContent).toBe('DC 15 GRACE');
+    expect(within(screen.getByTestId('action-line-0')).getByRole('button', { name: 'Say the save of Fan: SAVE GRACE · DC 15' }).textContent).toBe('SAVE GRACE · DC 15');
+    expect(within(screen.getByTestId('action-line-0')).getByText('HALF')).toBeTruthy();
     expect(band('SPELLS').getByRole('note', { name: 'In the book' }).textContent).toBe('1 MORE IN THE BOOK');
     // A dash where it has neither, and only there.
     expect(within(screen.getByTestId('action-line-0')).queryByText('—')).toBeNull();
@@ -262,7 +263,7 @@ describe('SPELLS', () => {
   it('read only: no CAST, the DC only words; a caster with nothing ready still has CASTING and the book; none, no band', () => {
     open({ onCast: cast(), readOnly: true }, CASTER, SPELLS);
     expect(screen.queryByRole('button', { name: /^CAST |^Say the save/ })).toBeNull();
-    expect(within(screen.getByTestId('action-line-0')).getByText('DC 15 GRACE')).toBeTruthy();
+    expect(within(screen.getByTestId('action-line-0')).getByText('SAVE GRACE · DC 15')).toBeTruthy();
     expect((band('SPELLS').getByRole('button', { name: 'SLOTS 1ST slot 1' }) as HTMLButtonElement).disabled).toBe(true);
     cleanup();
     open({ onCast: cast(), readOnly: true, useOnly: true }, CASTER, SPELLS);

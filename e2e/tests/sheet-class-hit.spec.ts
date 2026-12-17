@@ -64,7 +64,7 @@ test('CLASS HIT and CLASS DC on the sheet and in the log (9d6e3a)', async ({ bro
   const history = mine.getByTestId('dice-history').locator('> div');
   await expect(history.filter({ hasText: /rolled Frost Dart HIT \(MAGE\) 1d20 \+ @wits \+ 2 \+ 8 .* \+ 13/ })).toHaveCount(1, { timeout: 15_000 });
   await expect(history.filter({ hasText: /rolled Frost Dart DAMAGE 2d8 COLD/ })).toHaveCount(1, { timeout: 15_000 });
-  await expect(history.filter({ hasText: /cast GALE/ })).toContainText('SAVE: MIGHT · PUSHED BACK · DC 13', { timeout: 15_000 });
+  await expect(history.filter({ hasText: /cast GALE/ })).toContainText('SAVE: MIGHT · DC 13 · PUSHED BACK', { timeout: 15_000 });
 
   // Ember Fan: no HIT, its DAMAGE and the DC.
   await mine.keyboard.press('Escape');

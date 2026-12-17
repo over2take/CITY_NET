@@ -79,7 +79,7 @@ export const actionGear = (shown: ItemsShown | null | undefined, lines: Inventor
 
 /**
  * One spell ready to be cast: its line, its item (none for one made by hand, which no pool can pay for), its level, and its cells by
- * where they are drawn: HIT, SAVE, what else rolls, and the rest as words (RANGE, DURATION), never its LEVEL, which its tag says.
+ * where they are drawn: HIT, SAVE, what else rolls, and the rest as words (RANGE, DURATION), never its LEVEL, which its tag says, nor a COST of 0.
  */
 export interface ActionSpell { row: TableRow; type: TypeShown; item?: ItemShown; level: number; high: boolean; hit?: Cell; save?: Cell; rolls: Cell[]; words: Cell[] }
 
@@ -95,7 +95,7 @@ export const actionSpells = (shown: ItemsShown | null | undefined, lines: Invent
       if (state && !state.ready && !state.attuned) { waiting += 1; continue; }
       const item = state ? row.columns.item : undefined;
       const level = row.line.values?.level ?? row.columns.item?.values?.level;
-      const cells = shownCells(row.columns).filter((c) => c.column.id !== 'level' && !keeping(c.column));
+      const cells = shownCells(row.columns).filter((c) => c.column.id !== 'level' && !keeping(c.column) && !(c.column.id === 'cost' && c.value === 0));
       const hit = cells.find((c) => isHitColumn(c.column)), save = cells.find((c) => isSaveColumn(c.column));
       const rolls = cells.filter((c) => c !== hit && (rollsFrom(c.column.kind) || c.column.kind === 'count'));
       spells.push({ row, type, ...(item ? { item } : {}), level: item ? spellOfItem(item).level : typeof level === 'number' ? level : 1, high: !!state?.high,

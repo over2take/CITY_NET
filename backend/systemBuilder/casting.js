@@ -27,7 +27,7 @@ const { POOLS_KEY, storedOf, spentWith, costOf, poolBy } = require('./castingPoo
 const { poolsOf } = require('./choices');
 const { itemsOf, spellOf, alwaysReady, stateOf, carriedNames, carriedIn, usingMaterials } = require('./items');
 const { typeNamed, valueProblem, isSave, typesOf, linesOf, lineColumns } = require('./itemTypes');
-const { spellSaysOf } = require('./gearRolls');
+const { spellSaysOf, saveSays } = require('./gearRolls');
 const { qtyOf, carried, written } = require('./gearCounts');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -104,7 +104,7 @@ const saveOf = (definition, sheet, item) => {
   const save = type.columns.find((c) => isSave(c) && has(c));
   if (!save) return null;
   const { dc } = spellSaysOf(definition, sheet)(item);
-  return { text: `SAVE: ${cols.values[save.id].trim()}${dc === undefined ? '' : ` · DC ${dc}`}`, damages: type.columns.some((c) => c.kind === 'damage' && has(c)) };
+  return { text: `SAVE: ${saveSays(cols.values[save.id], dc)}`, damages: type.columns.some((c) => c.kind === 'damage' && has(c)) };
 };
 /** For the line of its cast (9d6e3b), where no DAMAGE is rolled after it to say it. */
 const saveSaid = (definition, sheet, item) => { const save = saveOf(definition, sheet, item); return save && !save.damages ? save.text : null; };

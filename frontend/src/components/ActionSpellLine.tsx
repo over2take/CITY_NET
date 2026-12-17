@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { ItemAction } from '../sheets/gearItems';
-import type { Cell } from '../sheets/gearTypes';
+import { saveParts, type Cell } from '../sheets/gearTypes';
 import { levelWord, type CastAction, type PayWay } from '../sheets/casting';
 import { materialWords, type Material, type UseBox } from '../sheets/materials';
 import type { ActionSpell } from '../sheets/actionsTab';
@@ -8,7 +8,7 @@ import { useCasting } from '../hooks/useCasting';
 import { CastButton, PayWith } from './CastControls';
 
 // One spell on the ACTIONS tab (approved mockup docs/mockups/actions-tab.html, 2026-12-16), a row of its SPELLS band: its name, level and
-// tags; its HIT, and its DC as a button that says the save in the log; what else it rolls; CAST. Under it, PAY WITH, its other words
+// tags; its HIT, and its SAVE as a button that says it in the log, the rest of its words (HALF) beside; what else it rolls; CAST. Under it, PAY WITH, its other words
 // (RANGE, DURATION), its materials, and what it does: two lines, a click for the rest.
 
 const small: React.CSSProperties = { fontSize: '0.55rem', letterSpacing: '1px', opacity: 0.7 };
@@ -39,7 +39,8 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
   const [open, setOpen] = useState(false);
   const casting = useCasting(item?.id ?? '', pay, onCast);
   const full: React.CSSProperties = { gridColumn: '1 / -1' };
-  const saves = save && `${save.dc === undefined ? 'SAVE' : `DC ${save.dc}`} ${String(save.value).trim()}`;
+  const saving = save && saveParts(String(save.value), save.dc);
+  const saves = saving && `SAVE ${saving.roll}`;
   return (
     <div data-testid={`action-line-${spell.row.index}`} style={{ display: 'contents' }}>
       <div style={{ ...box, display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -54,6 +55,7 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
           ? <button type="button" className="utility-btn" aria-label={`Say the save of ${name}: ${saves}`} title="Say the save in the log, for the table to roll" onClick={onSave}
               style={{ background: 'none', border: '1px solid var(--cyan)', color: 'var(--cyan)', fontWeight: 'bold', fontSize: '0.65rem', padding: '1px 6px', textAlign: 'left', overflowWrap: 'anywhere' }}>{saves}</button>
           : <span>{saves}</span>)}
+        {saving?.rest && <span style={small}>{saving.rest}</span>}
         {!hit && !saves && none}
       </div>
       <div style={stack}>{rolls.length ? rolls.map((c) => cell(c, rolls.length > 1 || c.column.kind === 'dice' || c.column.kind === 'count')) : none}</div>
