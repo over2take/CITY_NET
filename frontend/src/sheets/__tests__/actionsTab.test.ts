@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { actionChecks, actionFeatures, actionGear, actionSpells, hasActions, takesOfLine, takesTag, withActionsTab } from '../actionsTab';
+import { actionChecks, actionFeatures, actionGear, actionSpells, gearColumns, hasActions, takesOfLine, takesTag, withActionsTab } from '../actionsTab';
 import { cellWords, saveParts } from '../gearTypes';
 import { workedOn } from '../choicesShown';
 import { equippedLine, type ItemsShown } from '../gearItems';
@@ -94,6 +94,15 @@ describe('what is on it', () => {
     expect(saveParts(' DEX ')).toEqual({ roll: 'DEX', rest: '' });
     const says = (value: string, dc?: number) => cellWords({ column: { id: 'save', label: 'SAVE', kind: 'text' }, value, dc } as never);
     expect([says('WITS · HALF', 31), says('WITS', 31), says('WITS · HALF')]).toEqual(['WITS · DC 31 · HALF', 'WITS · DC 31', 'WITS · HALF']);
+  });
+
+  it('a type as GEAR lists it: no dice, counts or the SAVE with them; a type of spells, and one with nothing to press, as it is', () => {
+    const cols = [['hit', 'HIT', 'dice'], ['damage', 'DAMAGE', 'damage'], ['heal', 'HEALING', 'heal'], ['ammo', 'AMMO', 'count'], ['save', 'SAVE', 'text'], ['range', 'RANGE', 'text'], ['weight', 'WEIGHT', 'number']].map(([id, label, kind]) => ({ id, label, kind }));
+    const listed = (over: object) => gearColumns({ id: 't', label: 'T', one: 'T', columns: cols, ...over } as never).columns.map((c) => c.id);
+    expect(listed({})).toEqual(['range', 'weight']);
+    expect(listed({ cast: 'pools' })).toEqual(cols.map((c) => c.id));
+    // A trap with a SAVE and no dice is never on ACTIONS, so GEAR still says it.
+    expect(listed({ columns: cols.slice(4) })).toEqual(['save', 'range', 'weight']);
   });
 
   it('a line takes what its item says, or its type where it is made by hand or made another type', () => {

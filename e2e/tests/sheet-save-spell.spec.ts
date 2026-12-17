@@ -56,7 +56,7 @@ test('a save spell cast at an NPC being attacked: the cast answers the attack, t
   await openToken(page, jack);
   await page.getByRole('button', { name: /MELEE/ }).first().click();
   await expect(page.getByText(/AWAITING_ROLL/).first()).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('attack-hit-hint')).toHaveText("ROLL A d20 BELOW, A WEAPON'S HIT ON YOUR SHEET'S GEAR, OR CAST A SPELL");
+  await expect(page.getByTestId('attack-hit-hint')).toHaveText("ROLL A d20 BELOW, A WEAPON'S HIT ON YOUR SHEET'S ACTIONS, OR CAST A SPELL");
   await page.locator('.win95-window').filter({ hasText: `ID.EXE · ${jack}` }).locator('.win95-close-btn', { hasText: '×' }).first().click();
 
   // The tray the attack opened covers the sheet: closed with its ×, the attack still waiting.

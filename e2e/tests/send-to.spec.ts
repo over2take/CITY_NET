@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab } from './helpers';
+import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, equipAndAct } from './helpers';
 
 // SEND TO, the GM's (8b7; approved mockup docs/mockups/send-to.html, 2026-11-26). A player rolls a Flame Tongue's
 // "4 SLASHING + 6 FIRE DMG" straight from their GEAR, no attack, and the GM sends it from the tray's history to an NPC that
@@ -49,8 +49,8 @@ test('the GM sends a player\'s Flame Tongue HALF to a fire-resisting NPC: 3 take
   await weapons.getByRole('button', { name: 'DONE', exact: true }).click();
 
   // Rolled straight from the sheet: in the log, reaching nobody. The player's tray has no SEND TO.
-  await weapons.getByRole('button', { name: 'Roll Item 1 DAMAGE' }).click();
-  await weapons.getByRole('button', { name: 'EQUIP AND ROLL' }).click();
+  await equipAndAct(mine, 'Flame Tongue');
+  await mine.getByRole('button', { name: 'Roll Flame Tongue DAMAGE' }).click();
   await mine.getByTitle('TOGGLE_HISTORY').click();
   const theirs = mine.getByTestId('dice-history').locator('> div').filter({ hasText: new RegExp(`^${player.username}:\\s*rolled Flame Tongue DAMAGE`) });
   await expect(theirs).toHaveCount(1, { timeout: 15_000 });

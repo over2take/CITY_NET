@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, equipAndAct } from './helpers';
 
 // A hit carries its type (8b2a; approved mockup docs/mockups/damage-pipeline.html, section 2, answered 2026-11-23: the item
 // carries it, "2d6 FIRE DMG"). On the player's GEAR: a Torch made by hand with "2d6 fire dmg" typed in, read on this
@@ -49,25 +49,25 @@ test('a typed DAMAGE at the table: a Torch\'s FIRE, and a Flame Tongue\'s SLASHI
   await expect.poll(async () => JSON.parse(String((await sheetOf()).inventory ?? '[]'))[1]?.name, { timeout: 15_000 }).toBe('Flame Tongue');
   await weapons.getByRole('button', { name: 'DONE', exact: true }).click();
 
-  // Worked out on this character (8e1): the sum done as the button, a part each with its type's icon; the formula behind its ?.
-  await expect(weapons.getByRole('button', { name: 'Roll Item 1 DAMAGE' })).toHaveText('2d6', { timeout: 15_000 });
-  await expect(weapons.getByRole('button', { name: 'Roll Item 2 DAMAGE' })).toHaveText('1d8+2d6');
-  await expect(weapons.getByRole('button', { name: 'Roll Item 2 DAMAGE' }).locator('svg')).toHaveCount(2);
+  // On ACTIONS, both in hand. Worked out on this character (8e1): the sum done as the button, a part each with its type's icon; the formula behind its ?.
+  await mine.getByRole('button', { name: 'EQUIP Torch', exact: true }).click();
+  await equipAndAct(mine, 'Flame Tongue');
+  await expect(mine.getByRole('button', { name: 'Roll Torch DAMAGE' })).toHaveText('2d6', { timeout: 15_000 });
+  await expect(mine.getByRole('button', { name: 'Roll Flame Tongue DAMAGE' })).toHaveText('1d8+2d6');
+  await expect(mine.getByRole('button', { name: 'Roll Flame Tongue DAMAGE' }).locator('svg')).toHaveCount(2);
   // No names in it: the formula and its sum, nothing said twice.
-  await expect(weapons.getByRole('note', { name: '1d8 SLASHING + 2d6 FIRE DMG = 1d8 SLASHING + 2d6 FIRE (3 to 20)' })).toBeVisible();
+  await expect(mine.getByRole('note', { name: '1d8 SLASHING + 2d6 FIRE DMG = 1d8 SLASHING + 2d6 FIRE (3 to 20)' })).toBeVisible();
 
   // Each rolled: the log says the type, and each part with the whole.
   const tray = mine.getByText('DICE_TRAY.EXE', { exact: true });
   const history = mine.getByTestId('dice-history').locator('> div');
-  await weapons.getByRole('button', { name: 'Roll Item 1 DAMAGE' }).click();
-  await weapons.getByRole('button', { name: 'EQUIP AND ROLL' }).click();
+  await mine.getByRole('button', { name: 'Roll Torch DAMAGE' }).click();
   await expect(tray).toBeVisible({ timeout: 15_000 });
   await mine.getByTitle('TOGGLE_HISTORY').click();
   await expect(history.filter({ hasText: /rolled Torch DAMAGE 2d6 FIRE DMG \[\(\d+, \d+\)\] = \d+ FIRE DMG$/ }).last()).toBeVisible({ timeout: 15_000 });
   await mine.keyboard.press('Escape');
   await expect(tray).toBeHidden();
-  await weapons.getByRole('button', { name: 'Roll Item 2 DAMAGE' }).click();
-  await weapons.getByRole('button', { name: 'EQUIP AND ROLL' }).click();
+  await mine.getByRole('button', { name: 'Roll Flame Tongue DAMAGE' }).click();
   await expect(tray).toBeVisible({ timeout: 15_000 });
   await mine.getByTitle('TOGGLE_HISTORY').click();
   await expect(history.filter({ hasText: /rolled Flame Tongue DAMAGE 1d8 SLASHING \+ 2d6 FIRE DMG \[\d+\] \+ \[\(\d+, \d+\)\] = \d+ SLASHING \+ \d+ FIRE DMG \(\d+\)$/ }).last())

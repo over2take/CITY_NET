@@ -64,6 +64,15 @@ describe('the bands', () => {
     expect(screen.getAllByTestId(/^action-line-/).map((l) => l.dataset.testid)).toEqual(['action-line-0', 'action-line-2']);
   });
 
+  it('an NPC a player was given: whatever it carries, as they can\'t EQUIP it; never its stash', () => {
+    const data = { ...DATA, inventory: JSON.stringify([line('Pistol', 'guns', { carry: 'stowed' }), line('Draught', 'potions', { carry: 'stash' })]) } as unknown as SheetData;
+    open({ readOnly: true, useOnly: true }, data);
+    expect(screen.getAllByTestId(/^action-line-/).map((l) => l.dataset.testid)).toEqual(['action-line-0']);
+    cleanup();
+    open({ readOnly: true }, data);
+    expect(screen.queryByTestId('action-line-0')).toBeNull();
+  });
+
   it('one closed stays closed, its head saying so', async () => {
     open();
     await userEvent.click(band('MOVES').getByRole('button'));

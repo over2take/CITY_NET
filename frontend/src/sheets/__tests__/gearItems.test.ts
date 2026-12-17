@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { itemsWorkedOn, itemLines, slotVerb, gearRow, slotCounters, slotCountAsked, itemUses, fits, installCounters, installedNames, countersInUse, amount, type ItemsShown, type ItemWorked } from '../gearItems';
+import { itemsWorkedOn, itemLines, slotVerb, gearRow, slotCounters, slotCountAsked, fits, installCounters, installedNames, countersInUse, amount, type ItemsShown, type ItemWorked } from '../gearItems';
 import { blankItem, type InventoryItem } from '../inventory';
 
 /**
@@ -141,14 +141,6 @@ describe('the slot counters', () => {
     expect(slotCountAsked(own, '2')).toEqual({ kind: 'slots', slot: 'attuned', count: null });
     for (const t of ['', '2', '21', '-1', '1.5', 'x']) expect(slotCountAsked(standard, t), t).toBeNull();
     expect(slotCountAsked(own, '4')).toBeNull();
-  });
-});
-
-describe('an item\'s uses', () => {
-  it('each feature with uses the last save counted, never more spent than there are', () => {
-    const boots = ITEMS.list[1];
-    expect(itemUses(boots, { quiet: { max: 2, spent: 5 }, soft: { max: 1, spent: 0 } })).toEqual([{ feature: boots.features[0], max: 2, spent: 2 }]);
-    expect(itemUses(boots, {})).toEqual([]);
   });
 });
 

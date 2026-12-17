@@ -96,12 +96,9 @@ describe('the GEAR tab with items', () => {
     expect(onItem).not.toHaveBeenCalled();
   });
 
-  it('an item feature\'s uses tick as the CHOICES block\'s do', () => {
-    const { onChoices } = show(WORN_RING);
-    const uses = screen.getByRole('group', { name: 'Quiet uses' });
-    expect(uses.textContent).toContain('1 OF 2 · LONG REST');
-    fireEvent.click(within(uses).getByRole('button', { name: 'Quiet use 2' }));
-    expect(onChoices).toHaveBeenLastCalledWith({ kind: 'use', feature: 'quiet', spent: 2 });
+  it('an item feature\'s uses are on ACTIONS, not here (2026-12-17)', () => {
+    show(WORN_RING);
+    expect(screen.queryByRole('group', { name: 'Quiet uses' })).toBeNull();
   });
 
   it('a refusal is said under the gear; none, or a system without items, says nothing', () => {

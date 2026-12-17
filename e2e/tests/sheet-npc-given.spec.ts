@@ -39,8 +39,8 @@ test('a player plays the NPC the GM gave them: worked-out rolls, FIRE and CAST o
     if (!(await list.getByText(ogre, { exact: true }).isVisible())) await list.getByText(/DEFINED_STRUCTURES/).click();
     await list.getByText(ogre, { exact: true }).click();
   };
-  // Wide enough that ID.EXE, opened with the token, leaves the dashboard's EDIT clear.
-  await page.setViewportSize({ width: 1800, height: 900 });
+  // ID.EXE, opened with the token, leaves the dashboard's EDIT clear (2026-12-17).
+  await page.setViewportSize({ width: 1280, height: 900 });
   await signInAsGm(page);
   await pickOut(page);
   await page.locator('.selection-panel').getByRole('button', { name: 'EDIT', exact: true }).click();
@@ -53,11 +53,13 @@ test('a player plays the NPC the GM gave them: worked-out rolls, FIRE and CAST o
   await pickOut(mine);
   await mine.getByRole('button', { name: 'OPEN_SHEET', exact: true }).click();
   await expect(mine.getByText('THE GM GAVE YOU THIS NPC · YOU PLAY IT · ONLY THE GM CHANGES ITS SHEET')).toBeVisible({ timeout: 15_000 });
+  await sheetTab(mine, 'ACTIONS');
+  await expect(mine.getByRole('button', { name: /^Roll .* HIT$/ }).first()).toHaveText('+3', { timeout: 15_000 });
+  await mine.getByRole('button', { name: /^FIRE .* AMMO$/ }).click();
+  await expect(mine.getByRole('note', { name: /AMMO: 5 \/ 6$/ })).toBeVisible({ timeout: 15_000 });
   await sheetTab(mine, 'GEAR');
-  await expect(mine.getByRole('button', { name: 'Roll Item 1 HIT' })).toHaveText('+3', { timeout: 15_000 });
   await expect(mine.getByRole('button', { name: '+ WEAPON' })).toHaveCount(0);
-  await mine.getByRole('button', { name: 'FIRE Item 1 AMMO' }).click();
-  await expect(mine.getByRole('note', { name: 'Item 1 AMMO: 5 / 6' })).toBeVisible({ timeout: 15_000 });
+  await expect(mine.getByRole('button', { name: /^EQUIP / })).toHaveCount(0);
   const gale = mine.getByTestId('gear-item-gale');
   await gale.getByRole('button', { name: 'CAST Gale' }).click();
   await gale.getByRole('group', { name: 'Pay for Gale' }).getByRole('button', { name: 'SPELL SLOTS · 1ST (2 LEFT)' }).click();
@@ -70,8 +72,8 @@ test('a player plays the NPC the GM gave them: worked-out rolls, FIRE and CAST o
 
   // On the Ogre's sheet; the log by its name.
   expect(JSON.parse((await sheetOf()).inventory)[0].counts).toEqual({ ammo: 5 });
-  await sheetTab(mine, 'GEAR');
-  await mine.getByRole('button', { name: 'Roll Item 1 HIT' }).click();
+  await sheetTab(mine, 'ACTIONS');
+  await mine.getByRole('button', { name: /^Roll .* HIT$/ }).first().click();
   await expect(mine.getByText('DICE_TRAY.EXE', { exact: true })).toBeVisible({ timeout: 15_000 });
   await mine.getByTitle('TOGGLE_HISTORY').click();
   await expect(mine.getByTestId('dice-history').locator('> div').filter({ hasText: `${ogre} cast GALE` })).toContainText('SAVE: MIGHT · DC 11', { timeout: 15_000 });

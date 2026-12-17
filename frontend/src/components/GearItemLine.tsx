@@ -1,13 +1,10 @@
 import React, { useState } from 'react';
 import type { ItemShown, ItemAction, GearRow, SlotCounter, InstallCounter } from '../sheets/gearItems';
 import { slotCountAsked } from '../sheets/gearItems';
-import { spentAfterClick, type ChoicesAction } from '../sheets/choicesShown';
 import type { CastAction, PayWay } from '../sheets/casting';
 import { useCasting } from '../hooks/useCasting';
 import { CastButton, PayWith, UseMaterials } from './CastControls';
 import type { UseBox } from '../sheets/materials';
-import { FeatureHeal } from './FeatureHeal';
-import type { Worked } from '../sheets/choicesShown';
 
 // A system's item on its gear line, and the slot counters over the gear (7e3b; approved mockup docs/mockups/items.html).
 // Only draws: what each line says and asks is sheets/gearItems.ts gearRow, and the server decides (itemAction).
@@ -20,17 +17,11 @@ const button = (on?: true, hot?: true): React.CSSProperties => ({
   ...(hot ? { borderColor: 'var(--warning)', color: 'var(--warning)' } : {}),
 });
 
-/** One item's line under its gear row: the NEEDS tag, WEAR and ATTUNE, what it is doing, and its features' uses; a spell's CAST (9d3c). */
-export function GearItemLine({ item, row, uses, worked, canUse, onItem, onChoices, pay, onCast, use }: {
+/** One item's line under its gear row: the NEEDS tag, WEAR and ATTUNE, what it is doing; a spell's CAST (9d3c). Its features' uses are on ACTIONS (2026-12-17). */
+export function GearItemLine({ item, row, onItem, pay, onCast, use }: {
   item: ItemShown;
   row: GearRow;
-  uses: { feature: ItemShown['features'][number]; max: number; spent: number }[];
-  /** What the last save worked out, for an item's feature that heals (2026-12-15). */
-  worked?: Worked;
-  /** Whether the viewer may tick the uses. */
-  canUse: boolean;
   onItem?: (action: ItemAction) => void;
-  onChoices?: (action: ChoicesAction) => void;
   /** A spell's ways to pay (sheets/casting.ts waysToPay), given only for one ready to CAST: free for a cantrip. */
   pay?: { free: boolean; ways: PayWay[] } | null;
   /** Casts it (the castFromPool socket). */
@@ -58,28 +49,6 @@ export function GearItemLine({ item, row, uses, worked, canUse, onItem, onChoice
         {row.say && <span role="note" aria-label={`${item.label}: what it is doing`} style={{ ...small, color: row.say.warn ? 'var(--warning)' : 'var(--green)', opacity: row.say.warn ? 1 : 0.75 }}>{row.say.text}</span>}
       </div>
       <PayWith item={item} casting={casting} high={!!row.high} />
-      {uses.map(({ feature: f, max, spent }) => (
-        <span key={f.id} role="group" aria-label={`${f.label} uses`} style={{ display: 'inline-flex', gap: '3px', alignItems: 'center', fontSize: '0.62rem' }}>
-          <span>{f.label}</span>
-          {Array.from({ length: max }, (_, i) => {
-            const left = i >= spent;
-            return (
-              <button key={i} type="button" aria-label={`${f.label} use ${i + 1}`} aria-pressed={!left} disabled={!canUse}
-                title={left ? 'Left: click to spend' : 'Spent: click to take back'}
-                onClick={() => onChoices?.({ kind: 'use', feature: f.id, spent: spentAfterClick(i, spent) })}
-                style={{ width: 11, height: 11, padding: 0, border: '1px solid var(--cyan)', background: left ? 'var(--cyan)' : 'none', cursor: canUse ? 'pointer' : 'default' }} />
-            );
-          })}
-          <span style={small}>{max - spent} OF {max}{f.uses?.refill ? ` · ${f.uses.refill.toUpperCase()}` : ''}</span>
-        </span>
-      ))}
-      {/* An item's feature that heals (2026-12-15), while the item counts. */}
-      {worked && onChoices && item.features.filter((f) => f.healing && worked.heals[f.id]).map((f) => (
-        <span key={`heal-${f.id}`} style={{ display: 'inline-flex', gap: '5px', alignItems: 'center', fontSize: '0.62rem' }}>
-          {!f.uses && <span>{f.label}</span>}
-          <FeatureHeal f={f} worked={worked} can={canUse} ask={onChoices} />
-        </span>
-      ))}
     </div>
   );
 }

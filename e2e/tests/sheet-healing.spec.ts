@@ -83,7 +83,8 @@ test('a player heals others with a spell split between them, a potion and a feat
   await expect(tray.getByText(`→ ${rookName.toUpperCase()} · HEALS 8 · BACK UP · 8 / 18`)).toBeVisible({ timeout: 15_000 });
 
   // The potion: USE spends one and rolls it, to one person.
-  await mine.getByRole('button', { name: 'USE Item 2 USES' }).click();
+  await sheetTab(mine, 'ACTIONS');
+  await mine.getByRole('button', { name: 'USE Draught USES' }).click();
   await tray.getByRole('button', { name: 'Heal with Draught' }).click({ timeout: 15_000 });
   const one = tray.getByRole('group', { name: 'HEAL WITH DRAUGHT (3)' });
   await one.getByRole('radio', { name: branName.toUpperCase(), exact: true }).check();

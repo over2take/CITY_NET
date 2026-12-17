@@ -165,8 +165,8 @@ test('the GM builds a system, fights with it on TRY IT, publishes it twice, swit
   const tryLog = page.getByTestId('try-log');
   await target.getByRole('button', { name: 'ATTACK IT' }).click();
   await trySheet.getByRole('button', { name: 'Roll Grit save' }).click();
-  await expect(target.getByTestId('try-attack-at')).toHaveText('HIT: ROLL ITS DAMAGE FROM THE GEAR');
-  await trySheet.getByRole('button', { name: 'GEAR', exact: true }).click();
+  await expect(target.getByTestId('try-attack-at')).toHaveText('HIT: ROLL ITS DAMAGE FROM ACTIONS');
+  await trySheet.getByRole('button', { name: 'ACTIONS', exact: true }).click();
   await trySheet.getByRole('button', { name: /^Roll .*DAMAGE/ }).click();
   // Nothing it resists: the whole hit, "BRUTE · TAKES 4".
   await expect(tryLog).toContainText(/BRUTE · TAKES [1-6]$/);

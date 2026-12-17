@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useEffectEvent } from 'react';
+import { infoWindowAt } from './utils/infoWindowAt';
 import { LIVE_THEME_KEY } from './utils/liveTheme';
 import { useTheme } from './hooks/useTheme';
 import { createPortal } from 'react-dom';
@@ -383,7 +384,8 @@ function App() {
   }, [selectedLocation?.id, selectedLocation?.shape, token, linkRefresh]); // eslint-disable-line react-hooks/exhaustive-deps
   const [npcSheetPos, setNpcSheetPos] = useState(() => ({ x: window.innerWidth / 2 - 260, y: 60 }));
 
-  const [infoPanelPos, setInfoPanelPos] = useState(() => ({ x: window.innerWidth / 2 - 175, y: window.innerHeight / 2 - 200 }));
+  // ID.EXE's and SITE.EXE's place, once moved; until then beside the dashboard or in the middle (utils/infoWindowAt.ts).
+  const [infoMoved, setInfoPanelPos] = useState<{ x: number; y: number } | null>(null);
   const [diceTrayPos, setDiceTrayPos] = useState(() => ({ x: window.innerWidth / 2 - 240, y: window.innerHeight / 2 - 250 }));
   
   const [chatPos, setChatPos] = useState(() => ({ x: window.innerWidth / 2 - 300, y: window.innerHeight / 2 - 200 }));
@@ -2670,7 +2672,7 @@ function App() {
                     parts={locations.filter((l: any) => l.parent_id === selectedLocation.id)}
                     title={`SITE.EXE · ${isUserDefinedName(selectedLocation.name) ? selectedLocation.name : getStructLabel(selectedLocation)}`}
                     gameSystem={gameSystem}
-                    pos={infoPanelPos}
+                    pos={infoMoved ?? infoWindowAt({ width: window.innerWidth, height: window.innerHeight }, !!token && showAdminPanel)}
                     setPos={setInfoPanelPos}
                     onClose={() => setSelectedLocation(null)}
                     actions={actions}
@@ -2766,7 +2768,7 @@ function App() {
                     gameSystem={gameSystem}
                     location={selectedLocation}
                     title={`ID.EXE · ${tokenSheetLink?.sheet_name || selectedLocation.name || (selectedLocation.shape === 'enemy_rhombus' ? 'UNKNOWN_HOSTILE' : selectedLocation.shape === 'friendly_rhombus' ? 'UNKNOWN_FRIENDLY' : 'UNTAGGED')}`}
-                    pos={infoPanelPos}
+                    pos={infoMoved ?? infoWindowAt({ width: window.innerWidth, height: window.innerHeight }, !!token && showAdminPanel)}
                     setPos={setInfoPanelPos}
                     onClose={() => setSelectedLocation(null)}
                     titleControls={

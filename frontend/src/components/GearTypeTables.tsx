@@ -16,6 +16,7 @@ import { useGearReads } from '../hooks/useGearReads';
 import { useElementWidth } from '../hooks/useElementWidth';
 import { tablePlan, gridTemplate, type TablePlan } from '../sheets/gearTable';
 import { materialsOfLine, materialWords } from '../sheets/materials';
+import { gearColumns, pressed } from '../sheets/actionsTab';
 
 // A custom system's gear by item type (8a3a; approved mockup docs/mockups/item-types.html, 2026-11-14), each thing one
 // compact line (8a3c1; approved mockup docs/mockups/gear-compact.html, 2026-11-15, after the user saw SHEET.EXE's table
@@ -32,7 +33,7 @@ import { materialsOfLine, materialWords } from '../sheets/materials';
 // the item's value and who changed it when, and "unique" in FIND lists them (G5b; no count at the top, the user: FIND
 // is enough and saves the room); FIND at the top, always shown, keeps only the lines it matches, every band open while it has words (G4);
 // a thing worn, attuned or installed is in EQUIPPED whatever its type. One line a thing (G3; the same mockup, decision 3): its name, how many,
-// the columns it has as words with ROLL, FIRE and RELOAD, where it is carried; a click on it opens the card, every column a
+// the columns it has as words, where it is carried (its ROLL, FIRE and RELOAD on ACTIONS since 2026-12-17, EQUIP here to put it there); a click on it opens the card, every column a
 // box with NAME, HOW MANY, LOCATION and REMOVE, one card at a time; ✎ at the end of every line opens it too. A line with
 // nothing filled in at all, on it or its item, says FILL IN, which opens the card at its first box: a column blank beside
 // others filled is one that doesn't apply (8a3c1), so says nothing (the user, 2026-11-22). A PICK ONE box is as wide as its
@@ -54,7 +55,7 @@ interface Props {
    * changed, said once; no FILL IN or THE ITEM'S. The name, how many, where and REMOVE still theirs. The server holds it too.
    */
   columnsLocked?: boolean;
-  /** Whether a line is equipped (2026-12-16): rolled or used when it isn't, the line asks to EQUIP it first. Unsaid, nothing asks. */
+  /** Whether a line is equipped (2026-12-16), so on ACTIONS: one that isn't, with something to act with, gets EQUIP. Unsaid, none does. */
   equipped?: (index: number) => boolean;
   /** Whether a line is an item worn, attuned or installed: on you, so in EQUIPPED whatever its type's band. */
   on?: (index: number) => boolean;
@@ -238,12 +239,6 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
   const [focusAt, setFocusAt] = useState<string | null>(null);
   // A COUNT's button and RELOAD, what was asked and said of one (hooks/useGearCounts.ts).
   const counts = useGearCounts(onCount);
-  // A line not equipped, rolled or used: what it was about to do, once EQUIPped (2026-12-16; the user: "warn the user and ask if they
-  // want to equip or cancel"). Only where the gear may be changed: an NPC a player was given is used as it is.
-  const [unready, setUnready] = useState<{ index: number; what: string; go: () => void } | null>(null);
-  const ready = (index: number, what: string, go: () => void) => {
-    if (readOnly || !equipped || equipped(index)) { setUnready(null); go(); } else setUnready({ index, what, go });
-  };
   // − on a line of 1 (9d6d3c; approved mockup material-components, answer 9A): asking, on the line, before it is taken off.
   const [lastAsked, setLastAsked] = useState<number | null>(null);
   const tables = gearTables(itemsShown, items);
@@ -251,7 +246,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
   const [measure, width] = useElementWidth();
   // What each DAMAGE and DICE comes to on this character (8e1), every line's at once.
   const reads = useGearReads(
-    textsToRead(tables.flatMap((t) => t.rows.flatMap((r) => shownCells(r.columns).map((c) => ({ kind: c.column.kind, text: valueText(c.value) }))))),
+    textsToRead(tables.filter((t) => t.type.cast === 'pools').flatMap((t) => t.rows.flatMap((r) => shownCells(r.columns).map((c) => ({ kind: c.column.kind, text: valueText(c.value) }))))),
     onRoll ? onReadLines : undefined, readVersion);
   const patch = (i: number, next: InventoryItem) => write(items.map((it, n) => (n === i ? next : it)));
   const remove = (i: number) => {
@@ -260,7 +255,6 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
     // Lines after it move up: what was asked or said of one is no longer where it was.
     counts.clear();
     setLastAsked(null);
-    setUnready(null);
   };
   const bands = gearBands(itemsShown, items, on);
   // The counts of everything, not of what FIND shows: clearing it is nothing landing anywhere.
@@ -278,7 +272,9 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
    * what the width can't hold folded under it, named.
    */
   const lineView = ({ index: i, line, columns: lc }: TableRow, type: TypeShown, tagged = false, plan?: TablePlan) => {
-    const cells = shownCells(lc);
+    // A thing's dice, counts and save are on ACTIONS with their buttons (2026-12-17); its card has them all.
+    const listed = new Set(gearColumns(type).columns.map((c) => c.id));
+    const cells = shownCells(lc).filter((c) => listed.has(c.column.id));
     // Blank on the line and its item alike. Only every column blank is FILL IN: one blank beside others filled doesn't apply.
     const blank = lc.cells.filter((c) => c.own === undefined && c.given === undefined);
     const nothingFilled = blank.length > 0 && blank.length === lc.cells.length;
@@ -294,10 +290,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
     const cellView = (cell: Cell, withWord: boolean) => (
       <GearCell key={cell.column.id} cell={cell} line={line} index={i} items={items} label={`Item ${i + 1} ${cell.column.label}`} withWord={withWord} reads={reads} damageTypes={itemsShown.damage_types}
         heals={lc.item?.heals}
-        // A spell is prepared, not equipped; RELOAD only fills it, so never asks.
-        onRoll={onRoll && ((index, column) => (type.cast === 'pools' ? onRoll(index, column) : ready(index, 'ROLL', () => onRoll(index, column))))}
-        counts={onCount ? { ...counts, count: (index, column, word, kind, from) => (kind === 'spend' && type.cast !== 'pools'
-          ? ready(index, (cell.column.button || 'USE').toUpperCase(), () => counts.count(index, column, word, kind, from)) : counts.count(index, column, word, kind, from)) } : undefined} />
+        onRoll={onRoll} counts={onCount ? counts : undefined} />
     );
     const nameView = readOnly
       ? <span style={{ color: 'var(--green)', overflowWrap: 'anywhere' }}>{name}</span>
@@ -337,6 +330,11 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
     const stepper = !readOnly && !spell && !locked(i) && (
       <GearStepper name={lineName} qty={line.qty} asking={lastAsked === i} onAsk={(on) => setLastAsked(on ? i : null)} onQty={(qty) => patch(i, { ...line, qty })} onRemove={() => remove(i)} />
     );
+    // EQUIP (2026-12-16, the user's pick): in hand, so on ACTIONS with its buttons.
+    const equip = !readOnly && !spell && equipped && !equipped(i) && lc.cells.some((c) => pressed(c, line)) && (
+      <button type="button" className="utility-btn" aria-label={`EQUIP ${lineName}`} title="In hand: its buttons are then on the ACTIONS tab"
+        onClick={() => { patch(i, { ...line, carry: 'readied' }); if (stashed) openBand(bandOfType(type)); }} style={{ ...smallButton, padding: '1px 6px' }}>EQUIP</button>
+    );
     // Where it is carried, one click to change.
     const carrySelect = (
       <select aria-label={`Item ${i + 1} carried`} value={line.carry} disabled={readOnly || locked(i)} title={lockedTitle ?? 'Where it is carried'}
@@ -364,7 +362,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
       <>
         <div onClick={opens} style={{ ...rowCell, display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-start' }}>
           <span style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>{nameView}{marksView}{qtyView}{uniqueView}</span>
-          <span style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>{carrySelect}{pencil}{stepper}{fillIn}{stashedView}</span>
+          <span style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>{carrySelect}{equip}{pencil}{stepper}{fillIn}{stashedView}</span>
         </div>
         {plan.heads.map((h) => {
           const mine = h.columns.map((c) => byId.get(c.id)).filter((c): c is Cell => !!c);
@@ -409,21 +407,8 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
             {fillIn}
             {pencil}
             {carrySelect}
+            {equip}
             {stepper}
-          </div>
-        )}
-        {unready && unready.index === i && (
-          <div role="alertdialog" aria-label={`${name} isn't equipped`} style={{ ...full, display: 'flex', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center', fontSize: '0.65rem', color: 'var(--warning)', padding: '2px 0' }}>
-            <span>{name.toUpperCase()} ISN&apos;T EQUIPPED.</span>
-            <button type="button" className="utility-btn" autoFocus style={{ fontSize: '0.6rem', padding: '1px 8px' }}
-              onClick={() => {
-                // In hand first, as its box would put it there; then what was asked.
-                patch(i, { ...line, carry: 'readied' });
-                if (stashed) openBand(bandOfType(type));
-                unready.go();
-                setUnready(null);
-              }}>EQUIP AND {unready.what}</button>
-            <button type="button" className="utility-btn" style={{ fontSize: '0.6rem', padding: '1px 8px', borderStyle: 'dashed' }} onClick={() => setUnready(null)}>CANCEL</button>
           </div>
         )}
         <GearCountSays index={i} label={`Item ${i + 1}`} counts={counts} style={full} />
@@ -579,7 +564,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
               : <>
                 {b.groups.map(({ type, rows }) => {
                   // Its lines a table (8e2a): heads once, what the width can't hold folded under each row.
-                  const plan = tablePlan(type, width);
+                  const plan = tablePlan(gearColumns(type), width);
                   return (
                     <section key={type.id} aria-label={`${type.label} gear`} style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 }}>
                       <span style={heading}>{type.label.toUpperCase()} · {rows.length}</span>

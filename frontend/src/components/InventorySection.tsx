@@ -5,8 +5,8 @@ import {
   INVENTORY_FIELD, CARRY_STATES, readInventory, writeInventory, blankItem, itemEnc,
   type InventoryItem,
 } from '../sheets/inventory';
-import { equippedLine, itemLines, itemsWorkedOn, gearRow, slotCounters, installCounters, countersInUse, itemUses, withSpellsSaid, type ItemsShown, type ItemAction } from '../sheets/gearItems';
-import { workedOn, type ChoicesAction } from '../sheets/choicesShown';
+import { equippedLine, itemLines, itemsWorkedOn, gearRow, slotCounters, installCounters, countersInUse, withSpellsSaid, type ItemsShown, type ItemAction } from '../sheets/gearItems';
+import type { ChoicesAction } from '../sheets/choicesShown';
 import { GearItemLine, GearSlots } from './GearItemLine';
 import { GearTypeTables } from './GearTypeTables';
 import { typesOf, type GearCount } from '../sheets/gearTypes';
@@ -106,8 +106,6 @@ export function InventorySection({ section, data, readOnly, useOnly = false, onF
   // A spell's HIT from this character's class, and its DC (9d6e3a).
   const itemsShown = withSpellsSaid(gameItems, worked);
   const lineItems = itemLines(itemsShown, items);
-  const worksOut = workedOn(data as Record<string, unknown>);
-  const uses = lineItems.size ? worksOut.uses : {};
   // Only the slots and installs something on this sheet uses (2026-11-22): no STRAIN on a sorcerer with no cyberware.
   const using = countersInUse(lineItems, worked);
   const counters = slotCounters(itemsShown, worked).filter((c) => using.has(c.id));
@@ -125,7 +123,7 @@ export function InventorySection({ section, data, readOnly, useOnly = false, onF
     const w = lineItems.has(i) ? worked.items.find((x) => x.id === lineItems.get(i)!.id) : undefined;
     return !!(w && (w.worn || w.attuned || w.installed));
   };
-  /** Whether a line is equipped: using one that isn't asks first (2026-12-16). */
+  /** Whether a line is equipped, so on ACTIONS (2026-12-16). */
   const equipped = (i: number) => equippedLine(items[i], lineItems.has(i) ? worked.items.find((w) => w.id === lineItems.get(i)!.id) : undefined);
   // Encumbrance is Cities Without Number's. A system with no carrying rule gets the table
   // without the column, rather than a rule invented for it.
@@ -134,14 +132,14 @@ export function InventorySection({ section, data, readOnly, useOnly = false, onF
   const typed = typesOf(itemsShown).length > 0;
 
   const write = (next: InventoryItem[]) => onFieldChange(INVENTORY_FIELD, writeInventory(next));
-  /** Under a line that is a system's item: its WEAR, ATTUNE and uses (7e3b). */
+  /** Under a line that is a system's item: its WEAR and ATTUNE (7e3b), a spell's CAST. */
   const underLine = (i: number) => {
     if (!lineItems.has(i)) return null;
     const it = lineItems.get(i)!;
     const row = gearRow(it, worked, itemsShown?.slots ?? [], { gm, readOnly: still || !onItem || (useOnly && !!itemsShown?.installs?.some((s) => s.id === it.needs)), installs: itemsShown?.installs ?? [] });
     const cast = onCast && !still ? castThenRoll(onCast, onGearRoll, itemsShown, items[i], i) : undefined;
     return (
-      <GearItemLine item={it} row={row} uses={itemUses(it, uses)} worked={worksOut} canUse={!still && !!onChoices} onItem={onItem} onChoices={onChoices}
+      <GearItemLine item={it} row={row} onItem={onItem}
         pay={row.cast ? waysToPay(it, pools) : null} onCast={cast}
         // USE beside CAST (9d6d3b): for a spell whose materials a use takes, kept by spell on the sheet.
         use={row.cast ? castUseBox(materialsOfLine(itemsShown, items, items[i]), data, it.id) : null} />

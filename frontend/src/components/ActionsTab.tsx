@@ -83,7 +83,8 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
   const states = onSheet.items;
   const ofLine = itemLines(shown, lines);
   const stateOf = (i: number) => states.find((w) => w.id === ofLine.get(i)?.id);
-  const gear = actionGear(shown, lines, (i) => equippedLine(lines[i], stateOf(i)));
+  // An NPC a player was given is used as it is: they can't EQUIP a thing for it, so whatever it carries is here.
+  const gear = actionGear(shown, lines, (i) => (useOnly ? lines[i].carry !== 'stash' : equippedLine(lines[i], stateOf(i))));
   const features = actionFeatures(template, worked);
   const checks = onRoll ? actionChecks(template) : [];
   const played = !readOnly || useOnly;
