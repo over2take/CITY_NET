@@ -92,8 +92,17 @@ describe('what is on it', () => {
   it('a SAVE\'s parts: what to roll with its DC, then the rest', () => {
     expect(saveParts('WITS · HALF', 31)).toEqual({ roll: 'WITS · DC 31', rest: 'HALF' });
     expect(saveParts(' DEX ')).toEqual({ roll: 'DEX', rest: '' });
+    expect(saveParts('WITS · DC 19 · HALF')).toEqual({ roll: 'WITS · DC 19', rest: 'HALF' });
     const says = (value: string, dc?: number) => cellWords({ column: { id: 'save', label: 'SAVE', kind: 'text' }, value, dc } as never);
     expect([says('WITS · HALF', 31), says('WITS', 31), says('WITS · HALF')]).toEqual(['WITS · DC 31 · HALF', 'WITS · DC 31', 'WITS · HALF']);
+  });
+
+  it('a spell written by hand (2026-12-17): its own item, cast at its LEVEL once ready; not prepared, waiting in the book', () => {
+    const s = shown([{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }] }]);
+    const mine = [line('Moth Light', 'spells', { values: { level: 2 } })];
+    const at = (state: object) => actionSpells(s, mine, () => ({ id: 'own:moth light', needs: 'prepared', spell: true, ...state }) as never);
+    expect(at({})).toEqual({ spells: [], waiting: 1 });
+    expect(at({ attuned: true }).spells.map((x) => [x.item?.id, x.level])).toEqual([['own:moth light', 2]]);
   });
 
   it('a type as GEAR lists it: no dice, counts or the SAVE with them; a type of spells, and one with nothing to press, as it is', () => {

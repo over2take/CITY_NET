@@ -36,7 +36,7 @@ export interface InstallShown { id: string; label: string; against: string; way:
 /** A system's items, slots and installs (backend choices.js itemsRenderedOf). */
 /** One of the game's damage types that is on, as the sheet is told it (8b2c): its id, the name a hit says, and its picture. */
 export interface DamageTypeShown { id: string; name: string; icon?: string; drawn?: string[] }
-export interface ItemsShown { slots: SlotShown[]; installs?: InstallShown[]; list: ItemShown[]; types?: import('./gearTypes').TypeShown[]; damage_types?: DamageTypeShown[] }
+export interface ItemsShown { slots: SlotShown[]; installs?: InstallShown[]; list: ItemShown[]; types?: import('./gearTypes').TypeShown[]; damage_types?: DamageTypeShown[]; /** The SAVE DC of each spell they wrote, by its id (withSpellsSaid). */ own_dc?: Record<string, number> }
 
 /** What the server worked out of one carried item (backend items.js itemsShown). */
 /**
@@ -57,7 +57,8 @@ export interface SlotWorked { id: string; count: number; standard?: number; used
 export const withSpellsSaid = <T extends ItemsShown | undefined>(shown: T, worked: { items: ItemWorked[] }): T => {
   const says = new Map(worked.items.filter((w) => w.spell && (isHitSaid(w.hit) || typeof w.dc === 'number')).map((w) => [w.id, w]));
   if (!shown || !says.size) return shown;
-  return { ...shown, list: shown.list.map((i) => {
+  const own = [...says].filter(([id, w]) => id.startsWith('own:') && typeof w.dc === 'number').map(([id, w]) => [id, w.dc!] as const);
+  return { ...shown, ...(own.length ? { own_dc: Object.fromEntries(own) } : {}), list: shown.list.map((i) => {
     const w = says.get(i.id);
     return w ? { ...i, ...(isHitSaid(w.hit) ? { hit: w.hit } : {}), ...(typeof w.dc === 'number' ? { dc: w.dc } : {}) } : i;
   }) };
@@ -100,8 +101,17 @@ const key = (name: string) => name.trim().toLowerCase();
 const carried = (line: InventoryItem) => line.carry === 'readied' || line.carry === 'stowed';
 
 /**
+ * A spell written by hand as an item of the character's own (2026-12-17; backend items.js ownSpells, mirrored): what its line says, by the
+ * id the server prepares and casts it under. Null for a line of no type of spells, or with no name yet.
+ */
+const ownSpell = (items: ItemsShown, line: InventoryItem): ItemShown | null => {
+  const type = (items.types ?? []).find((t) => t.id === line.type && t.cast === 'pools');
+  return type && key(line.name) ? { id: `own:${key(line.name)}`, label: line.name.trim(), needs: 'worn', type: type.id, features: [], values: { ...line.values } } : null;
+};
+
+/**
  * Which gear line draws each item, by line: the first carried line of its name, or, with none carried, the first of
- * its name, so a stashed one still says why it does nothing. Lines that are no item, or a second of one, get none.
+ * its name, so a stashed one still says why it does nothing. Lines that are no item, or a second of one, get none; a spell written by hand is one of their own.
  */
 export const itemLines = (items: ItemsShown | undefined, lines: InventoryItem[]): Map<number, ItemShown> => {
   const out = new Map<number, ItemShown>();
@@ -109,6 +119,16 @@ export const itemLines = (items: ItemsShown | undefined, lines: InventoryItem[])
     const named = lines.map((l, i) => [l, i] as const).filter(([l]) => key(l.name) !== '' && key(l.name) === key(item.label));
     const line = named.find(([l]) => carried(l)) ?? named[0];
     if (line) out.set(line[1], item);
+  }
+  // The spells they wrote, once by name: named like nothing of the game's.
+  const taken = new Set((items?.list ?? []).map((i) => key(i.label)));
+  for (const line of items ? lines : []) {
+    const own = ownSpell(items!, line);
+    if (!own || taken.has(key(own.label))) continue;
+    taken.add(key(own.label));
+    const named = lines.map((l, i) => [l, i] as const).filter(([l]) => key(l.name) === key(own.label) && l.type === own.type);
+    const [first, at] = named.find(([l]) => carried(l)) ?? named[0];
+    out.set(at, ownSpell(items!, first)!);
   }
   return out;
 };

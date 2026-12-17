@@ -20,6 +20,7 @@ const { namesOf, effectiveData, poolsOf, valueOn } = require('./choices');
 const { isHit, isSpell, hitFromOf } = require('./spellHit');
 const { damageParts, rollDamage, typed } = require('./damageText');
 const { healsOf } = require('./healing');
+const { heldLine, itemsHeld } = require('./items');
 const { castersOf } = require('./sharedSlots');
 
 /** A MODIFIER added to dice, as words: "+ 8", "- 2"; none, nothing. */
@@ -70,13 +71,20 @@ const classHitOf = (definition, data, item, names, { pools = poolsOf(definition,
   return { text: withMod(pool.hit, mod), label: `HIT (${of})`, of, mod, over: [...new Set(poolsFor(pools, classes, 'hit').map(nameOf))].filter((n) => n !== of) };
 };
 
+/** Whether a line's own SAVE says its DC itself (2026-12-17): a DC, a number or a name typed into it is what it is against. */
+const saysItsDc = (definition, item, line) => {
+  const save = typeNamed(definition, item.type).columns.find(isSave);
+  const typed = save && isPlainObject(line) && isPlainObject(line.values) ? line.values[save.id] : undefined;
+  return typeof typed === 'string' && /\bdc\b|[\d@]/i.test(typed);
+};
+
 /**
  * A spell's save DC worked out (9d6e1b2): its class's SAVE DC (the caster's pool as its HIT is chosen) and its DC MODIFIER,
  * or its OWN DC's formula, a whole number; null where it says neither, or none can be worked out.
  */
-const dcOf = (definition, data, item, pools = poolsOf(definition, data)) => {
+const dcOf = (definition, data, item, pools = poolsOf(definition, data), line = heldLine(data, item)) => {
   const d = isPlainObject(item.spell_dc) ? item.spell_dc : null;
-  if (!d) return null;
+  if (!d || saysItsDc(definition, item, line)) return null;
   if (d.from === 'own') {
     const v = typeof d.formula === 'string' ? valueOn(definition, data, d.formula) : null;
     return Number.isFinite(v) ? Math.floor(v) : null;
@@ -193,7 +201,9 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const higher = by ? type.columns.find((c) => c.kind === 'per_level' && typeof cols.values[c.id] === 'string' && cols.values[c.id].trim()) : null;
   // A spell's HIT (9d6e1b2): its class's, its own as before, or none to roll; one typed on the line itself, the line's (9d6e3a).
   const item = cols.item ? items.find((i) => i.id === cols.item) : null;
-  const spell = item && isSpell(definition, item) ? item : null;
+  // One written by hand is theirs (2026-12-17), for the DC its class gives it.
+  const theirs = item ? null : itemsHeld(definition, data).find((i) => i.own && i.type === type.id && i.label.toLowerCase() === String(line.name || '').trim().toLowerCase());
+  const spell = item && isSpell(definition, item) ? item : theirs;
   const typedHere = isPlainObject(line.values) && typeof line.values[column] === 'string' && !!line.values[column].trim() && cols.values[column] === line.values[column];
   const hitFrom = spell && isHit(col) && !typedHere ? hitFromOf(definition, spell) : null;
   if (hitFrom === 'none') return { ok: false, error: `${spell.label || spell.id} rolls no attack` };
@@ -205,7 +215,7 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const saveColumn = col.kind === 'damage' ? type.columns.find(isSave) : null;
   const saveWords = saveColumn ? cols.values[saveColumn.id] : null;
   // Its DC worked out (9d6e1b2), said after its words.
-  const dc = spell && typeof saveWords === 'string' && saveWords.trim() ? dcOf(definition, data, spell) : null;
+  const dc = spell && typeof saveWords === 'string' && saveWords.trim() ? dcOf(definition, data, spell, undefined, line) : null;
   const save = dc !== null ? saveSays(saveWords, dc) : saveWords;
   // A type after the dice is a DAMAGE's alone: a HEALING's words are refused before they get here, as a DICE's are.
   if (typeof text === 'string' && typed(text)) return rollTyped(definition, data, text, names, rng, { who, forName, line, type, col, save });

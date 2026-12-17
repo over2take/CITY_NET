@@ -25,7 +25,7 @@
 
 const { POOLS_KEY, storedOf, spentWith, costOf, poolBy } = require('./castingPools');
 const { poolsOf } = require('./choices');
-const { itemsOf, spellOf, alwaysReady, stateOf, carriedNames, carriedIn, usingMaterials } = require('./items');
+const { itemsOf, spellOf, heldItem, heldLine, itemsHeld, alwaysReady, stateOf, carriedNames, carriedIn, usingMaterials } = require('./items');
 const { typeNamed, valueProblem, isSave, typesOf, linesOf, lineColumns } = require('./itemTypes');
 const { spellSaysOf, saveSays } = require('./gearRolls');
 const { qtyOf, carried, written } = require('./gearCounts');
@@ -96,9 +96,7 @@ const takenOff = (data, materials) => {
 
 /** A spell's SAVE as the log says it, "SAVE: MIGHT · DC 13", as its line on the sheet has them, and whether it has a DAMAGE; null with no SAVE. */
 const saveOf = (definition, sheet, item) => {
-  const name = String(item.label || '').trim().toLowerCase();
-  const line = linesOf(sheet).find((l) => isPlainObject(l) && typeof l.name === 'string' && l.name.trim().toLowerCase() === name);
-  const cols = lineColumns(definition, line, itemsOf(definition), ANY_NAME);
+  const cols = lineColumns(definition, heldLine(sheet, item), itemsOf(definition), ANY_NAME);
   const type = typesOf(definition).find((t) => t.id === cols.type);
   const has = (c) => typeof cols.values[c.id] === 'string' && !!cols.values[c.id].trim();
   const save = type.columns.find((c) => isSave(c) && has(c));
@@ -127,7 +125,9 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
   const sheet = isPlainObject(data) ? data : {};
   const fail = (error) => ({ ok: false, error });
   if (!isPlainObject(action)) return fail('Nothing to cast');
-  const item = itemsOf(definition).find((i) => i.id === action.item);
+  const found = itemsHeld(definition, sheet).find((i) => i.id === action.item);
+  // As they have it: a LEVEL, COST or anything else made their own is what is cast and paid (2026-12-17).
+  const item = found && heldItem(definition, sheet, found);
   const spell = item ? spellOf(definition, item) : null;
   if (!spell) return fail('Not a spell of this game');
   const name = item.label || item.id;

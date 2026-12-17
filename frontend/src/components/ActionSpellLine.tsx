@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { ItemAction } from '../sheets/gearItems';
-import { saveParts, type Cell } from '../sheets/gearTypes';
+import { saveParts, uniqueCells, uniqueTitle, type Cell } from '../sheets/gearTypes';
 import { levelWord, type CastAction, type PayWay } from '../sheets/casting';
 import { materialWords, type Material, type UseBox } from '../sheets/materials';
 import { ROW_LINE, type ActionSpell } from '../sheets/actionsTab';
@@ -19,7 +19,7 @@ const first: React.CSSProperties = { display: 'flex', alignItems: 'center', minH
 const stack: React.CSSProperties = { ...box, display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' };
 const none = <span style={{ ...small, opacity: 0.4 }}>—</span>;
 
-export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave, materials, use, onItem, says }: {
+export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave, materials, use, onItem, says, pencil, card }: {
   spell: ActionSpell;
   name: string;
   /** What casting it takes of a turn, as its tag. */
@@ -36,6 +36,9 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
   onItem?: (action: ItemAction) => void;
   /** What a COUNT of its was told by the server. */
   says: React.ReactNode;
+  /** Its ✎ and, opened, its card (2026-12-17), for whoever may change the gear. */
+  pencil?: React.ReactNode;
+  card?: React.ReactNode;
 }) {
   const { item, hit, save, rolls, words, level, high } = spell;
   const [open, setOpen] = useState(false);
@@ -48,6 +51,8 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
       <div style={{ ...box, display: 'flex', gap: '0 6px', alignItems: 'center', flexWrap: 'wrap' }}>
         <span style={{ ...first, overflowWrap: 'anywhere' }}>{name}</span>
         <span style={{ ...tag, color: 'var(--cyan)' }}>{levelWord(level)}</span>
+        {!spell.row.columns.item && <span style={{ ...tag, color: 'var(--green)' }} title="Written by hand: no spell of the game's">BY HAND</span>}
+        {uniqueCells(spell.row.columns).length > 0 && <span role="note" aria-label={`${name} is unique`} title={uniqueTitle(spell.row)} style={{ ...tag, color: 'var(--warning)', cursor: 'help' }}>UNIQUE</span>}
         {spell.row.columns.marks.map((m) => <span key={m} style={{ ...tag, color: 'var(--warning)' }}>{m}</span>)}
         {takes}
       </div>
@@ -61,7 +66,7 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
         {!hit && !saves && <div style={first}>{none}</div>}
       </div>
       <div style={stack}>{rolls.length ? rolls.map((c) => <div key={c.column.id} style={first}>{cell(c, rolls.length > 1 || c.column.kind === 'dice' || c.column.kind === 'count')}</div>) : <div style={first}>{none}</div>}</div>
-      <div style={{ ...stack, alignItems: 'flex-end' }}>{item && <div style={first}><CastButton item={item} casting={casting} /></div>}</div>
+      <div style={{ ...stack, alignItems: 'flex-end' }}>{(item || pencil) && <div style={{ ...first, gap: '5px' }}>{item && <CastButton item={item} casting={casting} />}{pencil}</div>}</div>
       <div style={{ ...full, display: 'flex', flexDirection: 'column', gap: '3px', paddingBottom: '4px', textAlign: 'left', minWidth: 0 }}>
         {item && <PayWith item={item} casting={casting} high={high} />}
         {words.length > 0 && <span style={{ display: 'flex', gap: '2px 12px', flexWrap: 'wrap', fontSize: '0.65rem' }}>{words.map((c) => cell(c, true))}</span>}
@@ -78,6 +83,7 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
               ...(open ? {} : { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }) }}>{spell.row.columns.item.description.trim()}</button>
         )}
       </div>
+      {card}
       {says}
       <div aria-hidden style={{ ...full, borderBottom: '1px solid color-mix(in srgb, var(--dark-green) 70%, transparent)' }} />
     </div>

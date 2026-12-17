@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, cleanup } from '@testing-library/react';
 import { InventorySection } from '../InventorySection';
@@ -130,8 +130,89 @@ describe('SPELLBOOK.EXE', () => {
     fireEvent.click(screen.getByRole('button', { name: 'SPELLBOOK ▸' }));
     const book = within(screen.getByText('SPELLBOOK.EXE · SAM').closest('.win95-window') as HTMLElement);
     expect(book.queryAllByRole('tab')).toHaveLength(0);
-    expect(book.getByText('No spells in the book yet: + SPELL on GEAR writes one in, or your GM gives them.')).toBeTruthy();
+    expect(book.getByText('No spells in the book yet: + SPELL writes one in, or your GM gives them.')).toBeTruthy();
     expect(book.getByRole('status', { name: 'Prepared' }).textContent).toBe('SPELLS · NONE IN THE BOOK YET');
+  });
+
+  describe('written in and changed (2026-12-17)', () => {
+    const open = (props: object = {}, lines: object[] = ['Spark', 'Arc Bolt', 'Ember Fan', 'Blink Step'].map(line)) => {
+      const writes: Record<string, unknown>[][] = [];
+      const Sheet = () => {
+        const [data, setData] = useState<Record<string, unknown>>({ name: 'Wren', inventory: JSON.stringify(lines), _worked: worked(1) });
+        return <InventorySection section={SECTION} data={data as never} readOnly={false} itemsShown={ITEMS} onItem={vi.fn()} onReadGearDice={async () => null} {...props}
+          onFieldChange={(id, v) => { writes.push(JSON.parse(v as string)); setData((d) => ({ ...d, [id]: v })); }} />;
+      };
+      render(<Sheet />);
+      return { book: openBook(), last: () => writes.at(-1)! };
+    };
+    const folder = (book: ReturnType<typeof openBook>, name: string) => fireEvent.click(book.getByRole('tab', { name }));
+
+    it('✎ opens its card; a LEVEL of its own is kept on the line, says UNIQUE, and stays in sight until DONE shows its folder', () => {
+      const { book, last } = open();
+      folder(book, '1ST');
+      fireEvent.click(book.getByRole('button', { name: 'Edit Arc Bolt' }));
+      const card = within(book.getByRole('group', { name: 'Item 2 columns' }));
+      expect(card.queryByLabelText('Item 2 quantity')).toBeNull();
+      fireEvent.change(card.getByLabelText('Item 2 LEVEL'), { target: { value: '2' } });
+      expect(last()[1]).toMatchObject({ name: 'Arc Bolt', values: { level: 2 } });
+      const row = within(book.getByTestId('book-spell-bolt'));
+      expect(row.getByRole('note', { name: 'Arc Bolt is unique' }).title).toContain("LEVEL 2, the item's: 1");
+      expect(book.getByRole('tab', { name: '2ND' }).textContent).toBe('2ND · 2');
+      expect(book.getByRole('tab', { name: '1ST' }).getAttribute('aria-selected')).toBe('true');
+      // THE ITEM'S, as on GEAR, puts it back.
+      fireEvent.click(row.getByRole('button', { name: "Item 2 LEVEL: the item's" }));
+      expect(last()[1].values ?? {}).toEqual({});
+      expect(row.queryByRole('note', { name: 'Arc Bolt is unique' })).toBeNull();
+      fireEvent.change(row.getByLabelText('Item 2 LEVEL'), { target: { value: '2' } });
+      fireEvent.click(row.getByRole('button', { name: 'DONE' }));
+      expect(book.queryByRole('group', { name: 'Item 2 columns' })).toBeNull();
+      expect(book.getByRole('tab', { name: '2ND' }).getAttribute('aria-selected')).toBe('true');
+      expect(book.getByTestId('book-spell-bolt')).toBeTruthy();
+    });
+
+    it('+ SPELL writes one in, its card open at its name; named like a spell, it is that spell; REMOVE takes it out', () => {
+      const { book, last } = open({}, [line('Spark')]);
+      fireEvent.click(book.getByRole('button', { name: 'Write a Spell in' }));
+      expect(last()).toHaveLength(2);
+      expect(last()[1]).toMatchObject({ name: '', type: 'spells', carry: 'stowed' });
+      const name = book.getByLabelText('Item 2 name');
+      expect(document.activeElement).toBe(name);
+      fireEvent.change(name, { target: { value: 'Mine' } });
+      expect(within(book.getByTestId('book-spell-own:mine')).getByText('WRITTEN BY HAND')).toBeTruthy();
+      fireEvent.change(book.getByLabelText('Item 2 name'), { target: { value: 'Ember Fan' } });
+      expect(book.getByTestId('book-spell-ember')).toBeTruthy();
+      fireEvent.click(book.getByRole('button', { name: 'Remove item 2' }));
+      expect(last().map((l) => l.name)).toEqual(['Spark']);
+      expect(book.queryByRole('group', { name: /columns$/ })).toBeNull();
+    });
+
+    it('REMOVE closes the card, never opening the spell that takes its place', () => {
+      const { book, last } = open();
+      folder(book, '1ST');
+      fireEvent.click(book.getByRole('button', { name: 'Edit Arc Bolt' }));
+      fireEvent.click(book.getByRole('button', { name: 'Remove item 2' }));
+      expect(last().map((l) => l.name)).toEqual(['Spark', 'Ember Fan', 'Blink Step']);
+      expect(book.getByTestId('book-spell-ember')).toBeTruthy();
+      expect(book.queryByRole('group', { name: /columns$/ })).toBeNull();
+    });
+
+    it('put away with the STASH from its card, and still in the book to take out again', () => {
+      const { book, last } = open();
+      fireEvent.click(book.getByRole('button', { name: 'Edit Spark' }));
+      fireEvent.change(book.getByLabelText('Item 1 carried'), { target: { value: 'stash' } });
+      expect(last()[0].carry).toBe('stash');
+      expect(within(book.getByTestId('book-spell-spark')).getByText(/STASHED/)).toBeTruthy();
+    });
+
+    it('PLAYERS CHANGE GEAR off: every column shown, none changed; read only: no ✎, no + SPELL', () => {
+      const { book } = open({ columnsLocked: true });
+      fireEvent.click(book.getByRole('button', { name: 'Edit Spark' }));
+      expect((book.getByLabelText('Item 1 LEVEL') as HTMLInputElement).readOnly).toBe(true);
+      expect(book.getByText('ONLY THE GM CHANGES THESE AT THIS TABLE')).toBeTruthy();
+      cleanup();
+      const read = open({ readOnly: true }).book;
+      expect(read.queryByRole('button', { name: /^(Edit|Write) / })).toBeNull();
+    });
   });
 
   it('a character with no name: SPELLBOOK.EXE alone', () => {
