@@ -287,7 +287,7 @@ function CityAdminPanel({
   const extrasRef = React.useRef<BuildingExtrasHandle>(null);
   const [purgeConfirm, setPurgeConfirm] = useState<{ label: string; onConfirm: () => void } | null>(null);
   const [adminAlert, setAdminAlert] = useState<string | null>(null);
-  const [adminTab, setAdminTab] = useState<'city' | 'export' | 'game' | 'players'>('city');
+  const [adminTab, setAdminTab] = useState<'city' | 'export' | 'game' | 'players'>(pendingRequests?.length ? 'players' : 'city');
   const [showOfflinePlayers, setShowOfflinePlayers] = useState(false);
   const [customLibrary, setCustomLibrary] = useState<any[]>([]);
   const [customLibraryLoading, setCustomLibraryLoading] = useState(false);
@@ -847,6 +847,7 @@ function CityAdminPanel({
               <button
                 key={tab}
                 onClick={() => setAdminTab(tab)}
+                className={tab === 'players' && adminTab !== tab && pendingRequests?.length > 0 ? 'unread-flash' : undefined}
                 style={{
                   flex: 1,
                   padding: '5px 4px',
@@ -860,7 +861,7 @@ function CityAdminPanel({
                   cursor: 'pointer',
                 }}
               >
-                {tab.toUpperCase()}
+                {tab.toUpperCase()}{tab === 'players' && pendingRequests?.length > 0 && <span> [{pendingRequests.length}]</span>}
               </button>
             ))}
           </div>

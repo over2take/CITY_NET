@@ -249,6 +249,21 @@ describe('AdminPanel pending requests', () => {
     expect(screen.getByText('DENY')).toBeInTheDocument();
   });
 
+  it('opens on PLAYERS with one waiting, else on CITY; open on another tab, PLAYERS flashes with how many', async () => {
+    const { unmount } = render(<AdminPanel {...baseProps()} pendingRequests={[makePendingRequest()]} />);
+    expect(screen.getByText('EDIT_REQUEST: GHOST')).toBeInTheDocument();
+    expect(screen.getByText('PLAYERS')).not.toHaveClass('unread-flash');
+    unmount();
+    const { rerender: again } = render(<AdminPanel {...baseProps()} />);
+    expect(screen.getByText('PURGE_ROADS')).toBeInTheDocument();
+    expect(screen.getByText('PLAYERS')).toHaveTextContent(/^PLAYERS$/);
+    expect(screen.getByText('PLAYERS')).not.toHaveClass('unread-flash');
+    again(<AdminPanel {...baseProps()} pendingRequests={[makePendingRequest(), { ...makePendingRequest(), userId: 'b', userName: 'VIPER' }]} />);
+    expect(screen.getByText('PURGE_ROADS')).toBeInTheDocument();
+    expect(screen.getByText('PLAYERS')).toHaveClass('unread-flash');
+    expect(screen.getByText('PLAYERS')).toHaveTextContent('PLAYERS [2]');
+  });
+
   it('emits approveEditing on APPROVE click', async () => {
     const props = baseProps();
     props.pendingRequests = [makePendingRequest()];
