@@ -22,7 +22,7 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 export type ColumnKind = 'number' | 'text' | 'damage' | 'heal' | 'dice' | 'count' | 'pick' | 'classes' | 'per_level' | 'mark' | 'items';
 /** A column: its name and kind, with what its kind has (a NUMBER's unit, a COUNT's button, rest and reloads, PICK ONE's words). */
 /** `usual` (8b2b): a DAMAGE column's MOST LINES ARE, the damage type a new line of it starts as. */
-export interface ItemColumn { id: string; label: string; kind: ColumnKind; unit?: string; button?: string; refill?: string; reload?: string[]; options?: string[]; usual?: string }
+export interface ItemColumn { id: string; label: string; kind: ColumnKind; unit?: string; button?: string; refill?: string; reload?: string[]; /** What RELOAD TAKES of a turn (sheets/actionKinds.ts); unsaid, nothing. */ reload_takes?: Takes; options?: string[]; usual?: string }
 export interface ItemType {
   id: string; label: string; one?: string; columns: ItemColumn[];
   /** Its band on the sheet's GEAR tab (G1): unsaid is PACK. */
@@ -248,6 +248,8 @@ const kept = (c: ItemColumn): ItemColumn => {
     if (typeof c.refill === 'string' && c.refill) next.refill = c.refill;
     const reload = [...new Set((c.reload ?? []).filter((r) => typeof r === 'string'))].slice(0, LIMITS.reload);
     if (reload.length) next.reload = reload;
+    // With nothing to reload from there is no RELOAD to take anything.
+    if (reload.length && c.reload_takes !== undefined) next.reload_takes = c.reload_takes;
   }
   if (c.kind === 'pick') next.options = (c.options ?? []).slice(0, LIMITS.options);
   if (c.kind === 'damage' && typeof c.usual === 'string' && c.usual) next.usual = c.usual;
@@ -260,7 +262,7 @@ const kept = (c: ItemColumn): ItemColumn => {
  * an item's word that is gone goes too.
  */
 export const withColumn = (def: Definition, typeId: string, columnId: string,
-  patch: { label?: string; kind?: ColumnKind; unit?: string; button?: string; refill?: string; reload?: string[]; options?: string[]; usual?: string }): Definition => {
+  patch: { label?: string; kind?: ColumnKind; unit?: string; button?: string; refill?: string; reload?: string[]; reload_takes?: Takes; options?: string[]; usual?: string }): Definition => {
   const was = itemTypes(def).find((t) => t.id === typeId)?.columns.find((c) => c.id === columnId);
   if (!was) return def;
   const next = kept({ ...was, ...patch });

@@ -303,12 +303,15 @@ describe('KINDS OF ACTION (approved mockup actions-tab, section 2)', () => {
   it('a kind renamed, given more a turn, back each round, added and taken off, each sound', async () => {
     const { last } = open();
     await flip();
+    const color = kinds().getByLabelText('ACTION color') as HTMLInputElement;
+    expect(color.value).toBe('#ffcc00');
+    fireEvent.change(color, { target: { value: '#123abc' } });
     fireEvent.change(name('ACTION'), { target: { value: 'Primary' } });
     fireEvent.change(kinds().getByRole('textbox', { name: 'PRIMARY a turn' }), { target: { value: '1 + @body' } });
     await userEvent.selectOptions(kinds().getByRole('combobox', { name: 'PRIMARY comes back' }), 'START OF THE ROUND');
-    expect(said(last()).list[0]).toEqual({ id: 'action', label: 'Primary', count: '1 + @body', back: 'round' });
+    expect(said(last()).list[0]).toEqual({ id: 'action', label: 'Primary', color: '#123abc', count: '1 + @body', back: 'round' });
     await userEvent.click(kinds().getByRole('button', { name: '+ KIND' }));
-    expect(said(last()).list[3]).toEqual({ id: 'kind_4', label: 'KIND 4' });
+    expect(said(last()).list[3]).toEqual({ id: 'kind_4', label: 'KIND 4', color: '#ffcc00' }); // ACTION's, free since it was given another.
     // Nothing takes it: gone at a click.
     await userEvent.click(kinds().getByRole('button', { name: 'Delete KIND 4' }));
     expect(said(last()).list).toHaveLength(3);
@@ -334,6 +337,45 @@ describe('KINDS OF ACTION (approved mockup actions-tab, section 2)', () => {
   it('+ KIND stops at the most there can be', () => {
     open({ ...H, action_kinds: { list: Array.from({ length: 10 }, (_, i) => ({ id: `k${i}`, label: `K${i}` })) } });
     expect((kinds().getByRole('button', { name: '+ KIND' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('MOVES (approved mockup actions-tab, section 3)', () => {
+  const moves = () => within(screen.getByRole('region', { name: 'Moves' }));
+  const said = (def: Definition) => (def.moves as { list: Record<string, unknown>[] }).list;
+  const flip = () => userEvent.click(moves().getByRole('switch', { name: 'Moves' }));
+
+  it('off to start; on, none until made or taken from a preset; no TAKES until the game has kinds of action', async () => {
+    const { last } = open();
+    expect(moves().queryByRole('button', { name: '+ MOVE' })).toBeNull();
+    await flip();
+    expect(moves().queryByRole('table')).toBeNull();
+    const preset = () => moves().getByRole('button', { name: 'A FANTASY GAME' }) as HTMLButtonElement;
+    await userEvent.click(preset());
+    expect(said(last()).map((m) => m.label)).toEqual(['DASH', 'DISENGAGE', 'DODGE', 'HELP', 'HIDE', 'READY', 'SEARCH']);
+    expect(preset().disabled).toBe(true);
+    expect(moves().queryByRole('combobox')).toBeNull();
+    expect(moves().getByText(/Switch on KINDS OF ACTION/)).toBeTruthy();
+    expect(checkDefinition(last()).problems).toEqual([]);
+  });
+
+  it('one made, worded, taking a REACTION and deleted', async () => {
+    const { last } = open({ ...H, action_kinds: { list: [{ id: 'reaction', label: 'REACTION' }] } });
+    await flip();
+    await userEvent.click(moves().getByRole('button', { name: '+ MOVE' }));
+    fireEvent.change(moves().getByRole('textbox', { name: 'NEW MOVE name' }), { target: { value: 'Parry' } });
+    fireEvent.change(moves().getByRole('textbox', { name: 'PARRY words' }), { target: { value: 'Turn a blow aside.' } });
+    await userEvent.selectOptions(moves().getByRole('combobox', { name: 'PARRY takes' }), 'REACTION');
+    expect(said(last())).toEqual([{ id: 'new_move', label: 'Parry', text: 'Turn a blow aside.', takes: 'reaction' }]);
+    expect(checkDefinition(last()).problems).toEqual([]);
+    await userEvent.click(moves().getByRole('button', { name: 'Delete PARRY' }));
+    expect(said(last())).toEqual([]);
+  });
+
+  it('+ MOVE stops at the most there can be', () => {
+    open({ ...H, moves: { list: Array.from({ length: 30 }, (_, i) => ({ id: `m${i}`, label: `M${i}` })) } });
+    expect((moves().getByRole('button', { name: '+ MOVE' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((moves().getByRole('button', { name: 'A FANTASY GAME' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

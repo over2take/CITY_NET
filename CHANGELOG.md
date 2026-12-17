@@ -156,6 +156,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Moves anyone can make.** Another card in the RULE LIBRARY, off to start: DASH, DODGE, HELP and the like, in your game's own words, each with the kind of action it takes. Start from A FANTASY GAME's seven or write your own. Every character will have them to read on the ACTIONS tab.
+- **Kinds of action have a color**, picked by the GM, for their tags on a sheet and their pips in the initiative tracker.
+- **RELOAD can take an action.** Where a type of item reloads from what is carried, ITEMS now asks what its RELOAD TAKES: NONE, or one of your kinds.
 - **Kinds of action, for games with turns.** A new card in the RULE LIBRARY, off to start, names what a turn is made of: ACTION, BONUS ACTION and REACTION, or whatever your game calls them, with how many a character has each turn and when they come back. Each item type, item, spell and feature can then say which it TAKES, and how many; everything starts at NONE. TAKES is also a column in the ITEMS and CHOICES files of a game that has them. It shows on sheets once the ACTIONS tab arrives.
 - **Try your game's magic before publishing it.** Spells can be CAST on TRY IT, paid from the draft's own slots or points, with their HIT, DAMAGE and HEALING rolled as at the table. With ATTACK IT on, the NPC takes the spell, and a HIT that misses stops there.
   - **Healing has someone to go to:** two made-up allies, one hurt and one down, whose health you can type. HEAL in the dice tray sends a healing spell, potion or feature to one, to each, or split between them, as at the table. AS THE GM, the NPC can be healed too.

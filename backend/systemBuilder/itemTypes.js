@@ -8,7 +8,8 @@
 //       { id: 'effect', label: 'EFFECT', kind: 'dice' },                // any other roll
 //       { id: 'range', label: 'RANGE', kind: 'text' },
 //       { id: 'ammo', label: 'AMMO', kind: 'count', button: 'FIRE',     // so many of so many, spent by its button,
-//         refill: 'long_rest', reload: ['pistol_rounds'] },            //   refilled by a rest or from items carried
+//         refill: 'long_rest', reload: ['pistol_rounds'] },            //   refilled by a rest or from items carried,
+//                                                                     //   RELOAD taking `reload_takes: 'action'` of a turn (actionKinds.js)
 //       { id: 'weight', label: 'WEIGHT', kind: 'number', unit: 'LB' },
 //       { id: 'grade', label: 'GRADE', kind: 'pick', options: ['LIGHT', 'HEAVY'] },
 //       { id: 'classes', label: 'CLASSES', kind: 'classes' },          // 9d3a: several of the game's classes, by id
@@ -87,7 +88,7 @@ const BASE = ['id', 'label', 'kind'];
 const COLUMN_KEYS = {
   // A DAMAGE column's MOST LINES ARE (8b2b): the damage type a new line of it starts as.
   number: new Set([...BASE, 'unit']), text: new Set(BASE), damage: new Set([...BASE, 'usual']), dice: new Set(BASE), heal: new Set(BASE),
-  count: new Set([...BASE, 'button', 'refill', 'reload']), pick: new Set([...BASE, 'options']), classes: new Set(BASE),
+  count: new Set([...BASE, 'button', 'refill', 'reload', 'reload_takes']), pick: new Set([...BASE, 'options']), classes: new Set(BASE),
   per_level: new Set(BASE), mark: new Set(BASE), items: new Set(BASE),
 };
 
@@ -278,6 +279,8 @@ const checkTypes = (definition, problems, { text, keys, labelMost, itemIds = new
       if (c.kind === 'count') {
         if (c.button !== undefined) text(c.button, `${cw}, button`, LIMITS.word, { required: true });
         if (c.refill !== undefined && !restIds.has(c.refill)) problems.push({ where: `${cw}, refill`, message: typeof c.refill === 'string' ? `No rest is called ${c.refill}` : 'A rest, or nothing' });
+        const taking = takesProblem(definition, c.reload_takes);
+        if (taking) problems.push({ where: `${cw}, reload_takes`, message: taking });
         if (c.reload !== undefined) {
           if (!Array.isArray(c.reload)) problems.push({ where: `${cw}, reload`, message: 'The items it reloads from' });
           else if (c.reload.length > LIMITS.reload) problems.push({ where: `${cw}, reload`, message: `At most ${LIMITS.reload} items` });

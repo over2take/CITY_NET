@@ -139,6 +139,13 @@ function ColumnAnd({ definition, edit, type, c }: Props & { type: ItemType; c: I
           {items.filter((i) => !reload.includes(i.id)).map((i) => <option key={i.id} value={i.id}>{i.label.trim() || i.id}</option>)}
         </select>
       </span>
+      {/* RELOAD TAKES (approved mockup actions-tab, answer 12A): for the whole type, where it reloads and the game has kinds on. */}
+      {reload.length > 0 && kindsOffered(definition).length > 0 && (
+        <span style={row}>
+          <span style={{ ...why, fontSize: 11 }}>RELOAD TAKES</span>
+          <TakesPicker definition={definition} takes={c.reload_takes} name={`${name} reload`} label={`${name}: reload takes`} onChange={(takes) => set({ reload_takes: takes })} />
+        </span>
+      )}
     </span>
   );
 }

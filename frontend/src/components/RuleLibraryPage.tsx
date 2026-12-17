@@ -8,6 +8,8 @@ import {
 import * as L from '../sheets/luck';
 import * as S from '../sheets/sharedSlots';
 import * as A from '../sheets/actionKinds';
+import * as M from '../sheets/moves';
+import { TakesPicker } from './TakesPicker';
 import { levelWord } from '../sheets/casting';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { HINTS } from '../sheets/builderHelp';
@@ -20,7 +22,7 @@ import { ToggleSwitch } from './ToggleSwitch';
 // is the PARTS row DEATH SAVES'. STABILIZE (8c4b1): what someone else rolls to bring them back, under its own line. LUCK (8c5b):
 // points spent on a roll before it is thrown, its switch the PARTS row LUCK's (sheets/luck.ts). SHARED SPELL SLOTS (2026-12-16): one set of
 // slots for a character's casting classes (sheets/sharedSlots.ts). KINDS OF ACTION (2026-12-16): what doing things takes of a turn
-// (sheets/actionKinds.ts). What it reads and writes is sheets/dying.ts; every
+// (sheets/actionKinds.ts). MOVES: what anyone can do without a weapon or a spell, in words (sheets/moves.ts). What it reads and writes is sheets/dying.ts; every
 // change goes through the builder's `edit`.
 
 interface Props {
@@ -423,6 +425,8 @@ function KindRow({ definition, edit, api, kind }: Props & { kind: A.ActionKind }
   return (
     <>
       <tr>
+        <td style={kindCell}><input type="color" aria-label={`${name} color`} value={A.kindColor(definition, kind)} onChange={(e) => edit(A.withKind(definition, kind.id, { color: e.target.value }))}
+          style={{ width: 36, height: 25, padding: 1, background: 'none', border: '1px solid var(--green)', cursor: 'pointer', display: 'block', boxSizing: 'border-box' }} /></td>
         <td style={kindCell}><input type="text" aria-label={`${name} name`} maxLength={A.LIMITS.label} value={kind.label} style={{ ...input, width: 170 }}
           aria-invalid={!kind.label.trim() ? true : undefined} onChange={(e) => edit(A.withKind(definition, kind.id, { label: e.target.value }))} /></td>
         <td style={{ ...kindCell, width: 170 }}>{count.field}{count.help}</td>
@@ -432,7 +436,7 @@ function KindRow({ definition, edit, api, kind }: Props & { kind: A.ActionKind }
         <td style={kindCell}><button type="button" className="utility-btn" style={{ ...btn, padding: '2px 7px' }} aria-label={`Delete ${name}`} onClick={() => (takers ? setAsking(true) : remove())}>×</button></td>
       </tr>
       {asking && (
-        <tr><td colSpan={4} style={kindCell}>
+        <tr><td colSpan={5} style={kindCell}>
           <span role="group" aria-label={`Delete ${name}?`} style={row}>
             <span style={{ ...why, color: 'var(--danger)' }}>Delete {name}? {takers === 1 ? '1 thing takes' : `${takers} things take`} it, and will go back to NONE, or to what its type takes.</span>
             <button type="button" className="utility-btn danger-btn" style={btn} onClick={remove}>DELETE</button>
@@ -466,6 +470,7 @@ function ActionKindsCard({ definition, edit, api }: Props) {
           <div className="cyber-scroll" style={{ overflowX: 'auto', minWidth: 0 }}>
             <table aria-label="The kinds of action" style={{ borderCollapse: 'collapse', fontSize: 12 }}>
               <thead><tr>
+                <ColumnHead style={kindHead} hint={HINTS['library.kindColor']}>COLOR</ColumnHead>
                 <ColumnHead style={kindHead} hint={HINTS['library.kindName']}>NAME</ColumnHead>
                 <ColumnHead style={kindHead} hint={HINTS['library.kindCount']}>A TURN</ColumnHead>
                 <ColumnHead style={kindHead} hint={HINTS['library.kindBack']}>COMES BACK</ColumnHead>
@@ -477,7 +482,66 @@ function ActionKindsCard({ definition, edit, api }: Props) {
         )}
         <div style={row}>
           <button type="button" className="utility-btn" style={{ ...btn, borderStyle: 'dashed' }} disabled={kinds.length >= A.LIMITS.kinds} onClick={() => edit(A.withNewKind(definition))}>+ KIND</button>
-          <span style={{ ...why, fontSize: 11 }}>Set what each thing TAKES on ITEMS (a type, or one item or spell) and on a feature. Everything starts at NONE.</span>
+          <span style={{ ...why, fontSize: 11 }}>Set what each thing TAKES on ITEMS (a type, or one item or spell), on a feature and on a move below. Everything starts at NONE.</span>
+        </div>
+      </>}
+    </section>
+  );
+}
+
+/**
+ * MOVES (approved mockup docs/mockups/actions-tab.html, section 3): what anyone can do without a weapon or a spell, words to read on the
+ * sheet, each with the kind of action it TAKES where the game has kinds on.
+ */
+function MovesCard({ definition, edit }: Props) {
+  const on = M.movesOn(definition);
+  const moves = M.moveList(definition);
+  const kinds = A.kindsOffered(definition).length > 0;
+  return (
+    <section aria-label="Moves" style={{ border: '1px solid var(--dark-green)', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 1000 }}>
+      <div style={{ ...row, justifyContent: 'space-between' }}>
+        <h3 style={{ ...small, margin: 0, color: 'var(--green)', opacity: 1, fontSize: 12 }}>MOVES</h3>
+        <span style={row}>
+          <ToggleSwitch on={on} name="Moves" onChange={(next) => edit(M.withMovesOn(definition, next))} />
+          <span style={{ ...small, opacity: 1 }}>{on ? 'ON' : 'OFF'}</span>
+        </span>
+      </div>
+      <p style={why}>What anyone can do without a weapon or a spell, in your game&apos;s words: DASH, DODGE, HELP. Every character has them, to read on their sheet.</p>
+      {on && <>
+        <div style={row}>
+          <FieldName hint={HINTS['library.movePresets']} style={small}>PRESETS</FieldName>
+          <span role="group" aria-label="Move presets" style={row}>
+            <button type="button" className="utility-btn" style={btn} disabled={M.hasFantasy(definition) || moves.length >= M.LIMITS.moves} onClick={() => edit(M.withFantasy(definition))}>A FANTASY GAME</button>
+          </span>
+        </div>
+        {moves.length > 0 && (
+          <div className="cyber-scroll" style={{ overflowX: 'auto', minWidth: 0 }}>
+            <table aria-label="The moves" style={{ borderCollapse: 'collapse', fontSize: 12, width: '100%' }}>
+              <thead><tr>
+                <ColumnHead style={kindHead} hint={HINTS['library.moveName']}>NAME</ColumnHead>
+                <ColumnHead style={kindHead} hint={HINTS['library.moveWords']}>WORDS</ColumnHead>
+                {kinds && <ColumnHead style={kindHead} hint={HINTS['library.moveTakes']}>TAKES</ColumnHead>}
+                <ColumnHead style={kindHead} />
+              </tr></thead>
+              <tbody>{moves.map((m) => {
+                const name = (m.label.trim() || m.id).toUpperCase();
+                return (
+                  <tr key={m.id}>
+                    <td style={kindCell}><input type="text" aria-label={`${name} name`} maxLength={M.LIMITS.label} value={m.label} style={{ ...input, width: 150 }}
+                      aria-invalid={!m.label.trim() ? true : undefined} onChange={(e) => edit(M.withMove(definition, m.id, { label: e.target.value }))} /></td>
+                    <td style={{ ...kindCell, width: '100%' }}><textarea aria-label={`${name} words`} rows={2} maxLength={M.LIMITS.text} value={m.text ?? ''} style={{ ...input, width: '100%', minWidth: 180, resize: 'vertical', display: 'block' }}
+                      onChange={(e) => edit(M.withMove(definition, m.id, { text: e.target.value }))} /></td>
+                    {kinds && <td style={{ ...kindCell, whiteSpace: 'nowrap' }}><TakesPicker definition={definition} takes={m.takes} name={name} label={`${name} takes`} onChange={(takes) => edit(M.withMove(definition, m.id, { takes }))} /></td>}
+                    <td style={kindCell}><button type="button" className="utility-btn" style={{ ...btn, padding: '2px 7px' }} aria-label={`Delete ${name}`} onClick={() => edit(M.withoutMove(definition, m.id))}>×</button></td>
+                  </tr>
+                );
+              })}</tbody>
+            </table>
+          </div>
+        )}
+        <div style={row}>
+          <button type="button" className="utility-btn" style={{ ...btn, borderStyle: 'dashed' }} disabled={moves.length >= M.LIMITS.moves} onClick={() => edit(M.withNewMove(definition))}>+ MOVE</button>
+          <span style={{ ...why, fontSize: 11 }}>{kinds ? 'A move rolls nothing itself: where it needs a roll, its words say which.' : 'Switch on KINDS OF ACTION, above, to say what each one takes of a turn.'}</span>
         </div>
       </>}
     </section>
@@ -492,6 +556,7 @@ export function RuleLibraryPage({ definition, edit, api }: Props) {
       <LuckCard definition={definition} edit={edit} api={api} />
       <SharedSlotsCard definition={definition} edit={edit} />
       <ActionKindsCard definition={definition} edit={edit} api={api} />
+      <MovesCard definition={definition} edit={edit} />
     </div>
   );
 }
