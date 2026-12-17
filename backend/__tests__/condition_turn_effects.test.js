@@ -170,6 +170,10 @@ describe('a roll and what it did, in words', () => {
     expect(poolAfter({ current: 8, max: 10, temp: 0 }, 'heal', 5)).toEqual({ current: 10, max: 10, temp: 0 });
     expect(poolAfter({ current: 14, max: 10, temp: null }, 'set_max', 0)).toEqual({ current: 10, max: 10, temp: 0 });
     expect(poolAfter({ current: null, max: null, temp: null }, 'damage', 0)).toEqual({ current: 0, max: 0, temp: 0 });
+    // Never below 0, whatever is sent or was stored (the user, 2026-12-17); a fraction, its whole.
+    expect(poolAfter({ current: -3, max: -10, temp: -5 }, 'set_temp', 0)).toEqual({ current: 0, max: 0, temp: 0 });
+    expect(poolAfter({ current: 6, max: 10, temp: -5 }, 'damage', 2)).toEqual({ current: 4, max: 10, temp: 0 });
+    expect(poolAfter({ current: 6.7, max: 'x', temp: 2.9 }, 'none', 0)).toEqual({ current: 6, max: 0, temp: 2 });
   });
 });
 

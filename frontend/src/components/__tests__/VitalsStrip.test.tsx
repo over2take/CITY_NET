@@ -85,6 +85,21 @@ describe('DAMAGE, HEAL and TEMP', () => {
     await vi.waitFor(() => expect(screen.queryByRole('spinbutton', { name: 'Temp HP' })).toBeNull());
   });
 
+  it('a minus typed in TEMP is 0, in MAX nothing; a token stored below 0 before reads as none (2026-12-17)', async () => {
+    draw({ token: { ...TOKEN, hp_temp: -4 } });
+    await userEvent.click(screen.getByRole('button', { name: 'Temp HP: 0. Click to set it' }));
+    await userEvent.type(screen.getByRole('spinbutton', { name: 'Temp HP' }), '-6{Enter}');
+    // Once the TEMP is sent: every button waits on the one before.
+    await vi.waitFor(() => expect((screen.getByRole('button', { name: /^Max HP/ }) as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(screen.getByRole('button', { name: /^Max HP/ }));
+    const max = screen.getByRole('spinbutton', { name: 'Max HP' });
+    await userEvent.clear(max);
+    await userEvent.type(max, '-9{Enter}');
+    // A MAX of 0 the strip never sends: only the TEMP's 0 went.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(healthCalls().map((c) => c.body)).toEqual([{ action: 'set_temp', amount: 0, hp_temp: 0 }]);
+  });
+
   it('Enter damages; no amount damages or heals nothing, but TEMP emptied clears it; Escape leaves it', async () => {
     const { socket } = draw();
     await userEvent.type(amount(), '2{Enter}');

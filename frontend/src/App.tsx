@@ -112,6 +112,7 @@ import { Signs, AutoSignage, useSignEditing, type SignData } from './modules/sig
 import { type RemoteFont } from './utils/fontLoader';
 import type { LayoutType, WaterType, RoundaboutDensity } from './cityGen';
 import { GlobalCameraCapture, CursorPivotControls, CameraController, KeyboardPan } from './components/Camera';
+import { keyboardPanOn } from './utils/keyboardPan';
 import { AdminPanel } from './components/AdminPanel';
 import MapExportController, { type MapExportApi } from './components/MapExportController';
 import type { MapExportOptions } from './hooks/useMapExport';
@@ -2978,7 +2979,7 @@ function App() {
             <OverlapChecker locations={locations} setOverlapIds={setOverlapIds} />
             <GlobalCameraCapture />
             <CursorPivotControls />
-            <KeyboardPan active={isAdmin || view === 'draw_roads'} />
+            <KeyboardPan active={keyboardPanOn({ spectator: IS_SPECTATOR })} />
             <color attach="background" args={[THEMES[currentTheme].background]} />
             {/* @ts-ignore */}
             {isPlantingTrees && (

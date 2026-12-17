@@ -253,6 +253,15 @@ describe('PUT /api/locations/:id/health', () => {
     expect(res.body.hp_temp).toBe(5);
   });
 
+  it('never below 0: TEMP, MAX and CURRENT sent as a minus are 0 (2026-12-17)', async () => {
+    const r = await run(db, `INSERT INTO locations (name, x, y, z, shape, hp_current, hp_max, hp_temp) VALUES ('MINUS', 0, 0, 0, 'rhombus', 10, 20, 0)`);
+    const set = (body) => request(app).put(`/api/locations/${r.lastID}/health`).send(body);
+    expect((await set({ action: 'set_temp', amount: -5, hp_temp: -5 })).body.hp_temp).toBe(0);
+    expect((await set({ hp_current: -4, hp_temp: -1 })).body).toMatchObject({ hp_current: 0, hp_temp: 0 });
+    expect((await set({ action: 'set_max', hp_max: -8 })).body.hp_max).toBe(0);
+    expect(await get(db, 'SELECT hp_current, hp_max, hp_temp FROM locations WHERE id = ?', [r.lastID])).toEqual({ hp_current: 0, hp_max: 0, hp_temp: 0 });
+  });
+
   it('damage action reduces hp_current, absorbing temp hp first', async () => {
     const r = await run(db, `INSERT INTO locations (name, x, y, z, shape, hp_current, hp_max, hp_temp) VALUES ('TANK', 0, 0, 0, 'rhombus', 20, 20, 5)`);
     await request(app)
