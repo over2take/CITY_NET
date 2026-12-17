@@ -53,6 +53,7 @@ export const OTHER_NAMES: Record<string, string> = {
   dying: 'what happens when health runs out',
   luck: 'luck',
   shared_slots: 'shared spell slots',
+  action_kinds: 'kinds of action',
   ranks: 'ranks', resting: 'how rests finish and what they give back', core: 'setup answers', items: 'item types, slots and what is carried', stats: 'how stats are kept', sheet: 'the sheet\'s layout',
 };
 

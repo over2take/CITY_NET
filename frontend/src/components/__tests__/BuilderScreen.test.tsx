@@ -337,7 +337,7 @@ describe('the builder', () => {
     open({ startPage: 'problems' });
     await ready();
     const pages = within(sidebar()).getAllByRole('button').filter((b) => b.title && !['PUBLISH', 'MY SYSTEMS', 'HELP'].includes(b.textContent!));
-    expect(pages.map((b) => b.textContent)).toEqual(['SETUP', 'WORDS', 'PARTS', 'STATS & RULES', 'CHOICES', 'ITEMS', 'CHARACTER SHEET', 'NEW CHARACTER', 'LEVELS', 'NPCS', 'CONDITIONS', 'DAMAGE TYPES', 'RULE LIBRARY', 'RESTS', 'HOUSE RULES', 'TRY IT', 'PROBLEMS']);
+    expect(pages.map((b) => b.textContent)).toEqual(['SETUP', 'WORDS', 'PARTS', 'STATS & RULES', 'RULE LIBRARY', 'CHOICES', 'ITEMS', 'CHARACTER SHEET', 'NEW CHARACTER', 'LEVELS', 'NPCS', 'CONDITIONS', 'DAMAGE TYPES', 'RESTS', 'HOUSE RULES', 'TRY IT', 'PROBLEMS']);
     expect(pages[1].title).toBe('What the game calls things: HP, credits, skills.');
     await userEvent.click(pages[1]);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('WORDS');
@@ -993,7 +993,7 @@ describe('the tour (4i)', () => {
     expect(litNames()).toEqual([]);
     expect(within(dialog()!).queryByRole('button', { name: 'BACK' })).toBeNull();
     expect(document.activeElement).toBe(within(dialog()!).getByRole('button', { name: 'NEXT' }));
-    const expected = [['SETUP'], ['WORDS'], ['PARTS'], ['STATS & RULES'], ['CHOICES'], ['ITEMS'], ['CHARACTER SHEET'], ['NEW CHARACTER'], ['LEVELS'], ['DAMAGE TYPES'], ['RULE LIBRARY'], ['TRY IT'], ['SAVE', 'PUBLISH']];
+    const expected = [['SETUP'], ['WORDS'], ['PARTS'], ['STATS & RULES'], ['RULE LIBRARY'], ['CHOICES'], ['ITEMS'], ['CHARACTER SHEET'], ['NEW CHARACTER'], ['LEVELS'], ['DAMAGE TYPES'], ['TRY IT'], ['SAVE', 'PUBLISH']];
     for (const [i, names] of expected.entries()) {
       await press('NEXT');
       expect(step()).toBe(`STEP ${i + 2} OF 14`);

@@ -1257,6 +1257,56 @@ describe('BUY BACK (9d3e; approved mockup spells-in-shops)', () => {
   });
 });
 
+describe('TAKES (approved mockup actions-tab, section 2)', () => {
+  const game = (more: object = {}) => ({ ...WORN, action_kinds: { list: [{ id: 'action', label: 'ACTION' }, { id: 'bonus', label: 'Bonus Action' }], ...more },
+    items: { types: [{ id: 'arms', label: 'ARMS', one: 'Arm', columns: [] }], list: [{ id: 'knife', label: 'Knife', type: 'arms' }] } }) as unknown as Definition;
+  type Kept = () => { items: { types: Record<string, unknown>[]; list: Record<string, unknown>[] } };
+  const takes = () => screen.getByRole('combobox', { name: 'TAKES' }) as HTMLSelectElement;
+  const offered = () => [...takes().options].map((o) => o.textContent);
+
+  it('asked on a type only while the game\'s kinds are on; NONE to start, and nothing stored for it', async () => {
+    open(game({ on: false }));
+    expect(screen.queryByRole('combobox', { name: 'TAKES' })).toBeNull();
+    cleanup();
+    const last = open(game()) as unknown as Kept;
+    expect(offered()).toEqual(['NONE', 'ACTION', 'BONUS ACTION']);
+    expect(takes().value).toBe('');
+    await userEvent.selectOptions(takes(), 'BONUS ACTION');
+    expect(last().items.types[0].takes).toBe('bonus');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'ARMS: how many it takes' }), '3');
+    expect(last().items.types[0].takes).toEqual({ kind: 'bonus', count: 3 });
+    // Another kind keeps how many.
+    await userEvent.selectOptions(takes(), 'ACTION');
+    expect(last().items.types[0].takes).toEqual({ kind: 'action', count: 3 });
+    await userEvent.selectOptions(takes(), 'NONE');
+    expect(last().items.types[0]).not.toHaveProperty('takes');
+    expect(screen.queryByRole('combobox', { name: 'ARMS: how many it takes' })).toBeNull();
+  });
+
+  it('on an item: as its type, its own, or NONE where its type takes one', async () => {
+    open(game(), 'ITEMS');
+    expect(offered()).toEqual(['NONE', 'ACTION', 'BONUS ACTION']);
+    cleanup();
+    const def = game() as unknown as { items: { types: object[]; list: object[] } };
+    def.items.types = [{ ...def.items.types[0], takes: { kind: 'bonus', count: 2 } }];
+    const last = open(def as unknown as Definition, 'ITEMS') as unknown as Kept;
+    expect(offered()).toEqual(['AS ITS TYPE: BONUS ACTION X2', 'NONE', 'ACTION', 'BONUS ACTION']);
+    await userEvent.selectOptions(takes(), 'NONE');
+    expect(last().items.list[0].takes).toBe('none');
+    expect(screen.queryByRole('combobox', { name: 'Knife: how many it takes' })).toBeNull();
+    await userEvent.selectOptions(takes(), 'ACTION');
+    expect(last().items.list[0].takes).toBe('action');
+    await userEvent.selectOptions(takes(), 'AS ITS TYPE: BONUS ACTION X2');
+    expect(last().items.list[0]).not.toHaveProperty('takes');
+    cleanup();
+    // Its type takes nothing any more, and it still says NONE: shown as it is.
+    const said = game() as unknown as { items: { list: object[] } };
+    said.items.list = [{ ...said.items.list[0], takes: 'none' }];
+    open(said as unknown as Definition, 'ITEMS');
+    expect(takes().selectedOptions[0].textContent).toBe('NONE, WHATEVER ITS TYPE SAYS');
+  });
+});
+
 describe('HEALING on ITEMS (2026-12-15; approved mockup healing-spells)', () => {
   it('its column says who is set on each; on the item, its dice and ONE, EACH or SPLIT', async () => {
     const start = { ...WORN, items: { types: [{ id: 'potions', label: 'POTIONS', one: 'Potion', columns: [{ id: 'healing', label: 'HEALING', kind: 'heal' }, { id: 'more', label: 'MORE', kind: 'heal' }] }],

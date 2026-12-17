@@ -282,6 +282,61 @@ describe("LUCK (8c5b)", () => {
   });
 });
 
+describe('KINDS OF ACTION (approved mockup actions-tab, section 2)', () => {
+  const kinds = () => within(screen.getByRole('region', { name: 'Kinds of action' }));
+  const flip = () => userEvent.click(kinds().getByRole('switch', { name: 'Kinds of action' }));
+  const said = (def: Definition) => def.action_kinds as { on?: boolean; list: Record<string, unknown>[] };
+  const name = (n: string) => kinds().getByRole('textbox', { name: `${n} name` });
+
+  it('off to start; on, the three it starts with; off again, kept', async () => {
+    const { last } = open();
+    expect(kinds().queryByRole('table')).toBeNull();
+    await flip();
+    expect(said(last()).list.map((k) => k.label)).toEqual(['ACTION', 'BONUS ACTION', 'REACTION']);
+    expect((kinds().getByRole('textbox', { name: 'ACTION a turn' }) as HTMLInputElement).value).toBe('1');
+    expect(checkDefinition(last()).problems).toEqual([]);
+    await flip();
+    expect(said(last())).toMatchObject({ on: false, list: [{ id: 'action' }, { id: 'bonus_action' }, { id: 'reaction' }] });
+    expect(kinds().queryByRole('table')).toBeNull();
+  });
+
+  it('a kind renamed, given more a turn, back each round, added and taken off, each sound', async () => {
+    const { last } = open();
+    await flip();
+    fireEvent.change(name('ACTION'), { target: { value: 'Primary' } });
+    fireEvent.change(kinds().getByRole('textbox', { name: 'PRIMARY a turn' }), { target: { value: '1 + @body' } });
+    await userEvent.selectOptions(kinds().getByRole('combobox', { name: 'PRIMARY comes back' }), 'START OF THE ROUND');
+    expect(said(last()).list[0]).toEqual({ id: 'action', label: 'Primary', count: '1 + @body', back: 'round' });
+    await userEvent.click(kinds().getByRole('button', { name: '+ KIND' }));
+    expect(said(last()).list[3]).toEqual({ id: 'kind_4', label: 'KIND 4' });
+    // Nothing takes it: gone at a click.
+    await userEvent.click(kinds().getByRole('button', { name: 'Delete KIND 4' }));
+    expect(said(last()).list).toHaveLength(3);
+    expect(checkDefinition(last()).problems).toEqual([]);
+  });
+
+  it('one that things take asks first, and leaves none of them naming it', async () => {
+    const items = { types: [{ id: 'arms', label: 'ARMS', columns: [], takes: 'reaction' }], list: [{ id: 'knife', label: 'Knife', type: 'arms', takes: { kind: 'reaction', count: 2 } }] };
+    const { edits, last } = open({ ...H, items });
+    await flip();
+    const before = edits.length;
+    await userEvent.click(kinds().getByRole('button', { name: 'Delete REACTION' }));
+    expect(kinds().getByText(/Delete REACTION\? 2 things take it/)).toBeTruthy();
+    await userEvent.click(kinds().getByRole('button', { name: 'KEEP' }));
+    expect(edits).toHaveLength(before);
+    await userEvent.click(kinds().getByRole('button', { name: 'Delete REACTION' }));
+    await userEvent.click(kinds().getByRole('button', { name: 'DELETE' }));
+    expect(said(last()).list).toHaveLength(2);
+    expect(JSON.stringify(last().items)).not.toContain('reaction');
+    expect(checkDefinition(last()).problems).toEqual([]);
+  });
+
+  it('+ KIND stops at the most there can be', () => {
+    open({ ...H, action_kinds: { list: Array.from({ length: 10 }, (_, i) => ({ id: `k${i}`, label: `K${i}` })) } });
+    expect((kinds().getByRole('button', { name: '+ KIND' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
 describe('SHARED SPELL SLOTS (approved mockup shared-slots, section 1)', () => {
   const pool = (id: string) => ({ name: 'SLOTS', shape: 'level', levels: { 1: `@${id}_level` } });
   const TWO = { ...H, choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: ['mage', 'priest'].map((id) => ({ id, label: id, features: [{ id: `${id}_magic`, label: 'Magic', pool: pool(id) }] })) }] } as unknown as Definition;

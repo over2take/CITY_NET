@@ -219,6 +219,19 @@ describe('a feature open', () => {
     expect(features()[1].pool).not.toHaveProperty('shares');
   });
 
+  it('TAKES one of the game\'s kinds of action, asked only where they are on', async () => {
+    open();
+    await userEvent.click(row(/RALLY/));
+    expect(form('Rally').queryByRole('combobox', { name: 'TAKES' })).toBeNull();
+    cleanup();
+    const { features } = open({ ...HEARTH, action_kinds: { list: [{ id: 'bonus', label: 'BONUS ACTION' }] } } as Definition);
+    await userEvent.click(row(/RALLY/));
+    await userEvent.selectOptions(form('Rally').getByRole('combobox', { name: 'TAKES' }), 'BONUS ACTION');
+    expect(features()[1].takes).toBe('bonus');
+    await userEvent.selectOptions(form('Rally').getByRole('combobox', { name: 'TAKES' }), 'NONE');
+    expect(features()[1]).not.toHaveProperty('takes');
+  });
+
   it('heals (2026-12-15): its dice and who; its uses the healing, only where it has them', async () => {
     const { features } = open();
     await userEvent.click(row(/RALLY/));

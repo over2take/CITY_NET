@@ -11,6 +11,7 @@
 // none keeps GEAR beside it. A column's id is made from its name when it is added and stays, as an item's does.
 
 import type { Definition } from './systemsApi';
+import type { Takes } from './actionKinds';
 import type { Item } from './items';
 import { idFor } from './setup';
 
@@ -33,6 +34,8 @@ export interface ItemType {
   prepared?: string;
   /** Whether shops buy its lines back (9d3e): unsaid, not spells, and everything else. */
   buy_back?: boolean;
+  /** What using one of them TAKES of a turn (sheets/actionKinds.ts): unsaid, nothing. */
+  takes?: Takes;
 }
 
 /** Where a type's lines sit on the sheet's GEAR tab (G1; approved mockup sheet-gear-layout.html), as the server checks them. */
@@ -185,7 +188,7 @@ export const withNewType = (def: Definition, preset?: string): { definition: Def
 };
 
 /** A type's name or what one of it is called; its id stays. A blank ONE stores nothing. */
-export const withType = (def: Definition, id: string, patch: { label?: string; one?: string; on_sheet?: Band; sold_at?: string[]; cast?: 'pools' | null; prepared?: string | null; buy_back?: boolean }): Definition =>
+export const withType = (def: Definition, id: string, patch: { label?: string; one?: string; on_sheet?: Band; sold_at?: string[]; cast?: 'pools' | null; prepared?: string | null; buy_back?: boolean; takes?: Takes }): Definition =>
   withPart(def, itemTypes(def).map((t) => {
     if (t.id !== id) return t;
     const next = { ...t, ...patch } as ItemType;
@@ -197,6 +200,7 @@ export const withType = (def: Definition, id: string, patch: { label?: string; o
     if (typeof next.prepared !== 'string' || !next.prepared) delete next.prepared;
     // As it starts (9d3e), nothing stored.
     if (next.buy_back === (next.cast !== 'pools')) delete next.buy_back;
+    if (next.takes === undefined) delete next.takes;
     return next;
   }));
 
@@ -419,14 +423,18 @@ export const withInShops = (def: Definition, itemId: string, on: boolean): Defin
 
 /** Whether shops buy a type's lines back (9d3e; backend itemTypes.js buysBack): as it says, else all but spells. */
 export const typeBuysBack = (type: ItemType): boolean => type.buy_back ?? type.cast !== 'pools';
-/** An item's own BUY BACK: yes, no, or (undefined) as its type. */
-export const withBuyBack = (def: Definition, itemId: string, back: boolean | undefined): Definition =>
+/** One thing an item says over its type; undefined, as its type. */
+const withOwn = (def: Definition, itemId: string, key: 'buy_back' | 'takes', said: unknown): Definition =>
   withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => {
     if (i.id !== itemId) return i;
-    const next: Obj = { ...i, buy_back: back };
-    if (back === undefined) delete next.buy_back;
+    const next: Obj = { ...i, [key]: said };
+    if (said === undefined) delete next[key];
     return next;
   }));
+/** An item's own BUY BACK: yes, no, or (undefined) as its type. */
+export const withBuyBack = (def: Definition, itemId: string, back: boolean | undefined): Definition => withOwn(def, itemId, 'buy_back', back);
+/** What using an item TAKES: a kind of action, 'none', or (undefined) as its type. */
+export const withItemTakes = (def: Definition, itemId: string, takes: Takes | undefined): Definition => withOwn(def, itemId, 'takes', takes);
 
 // ─── WHAT ELSE GOES WITH A REST OR AN ITEM ──────────────────────────────────
 

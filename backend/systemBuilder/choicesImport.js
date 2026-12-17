@@ -22,6 +22,8 @@
 // list a feature opens and an INCREASE (7d6a) stay as the builder has them. A row with a mistake is skipped and said, by its
 // line, and the rest goes in (the user asked for the GM to be warned of each, 2026-10-28).
 //
+// In a game with KINDS OF ACTION (actionKinds.js) a feature also reads TAKES, a kind by its name; NONE and - clear it.
+//
 // The rows are read with the catalogue import's own splitter (quotes, tabs, Excel's semicolons). The
 // result is the list as it would be, which the builder puts into the draft: saved with it, live on
 // PUBLISH, through the version preview like any other change.
@@ -34,6 +36,7 @@ const { tablesOf } = require('./derived');
 const { partOn } = require('./parts');
 const { checkItems, parseItems, giftMoneyText, giftMoneyFrom, kitWords } = require('./creation');
 const { splitRow, delimiterOf, stripBom } = require('../shops/catalogueParse');
+const { TAKES, takesHeads, takesFrom, writeTakes } = require('./actionKinds');
 const { classImprovementsOf, improvementsText, improvementsFrom } = require('./improvements');
 
 /** The most a file may be, in bytes: a few hundred options and features with room to spare. */
@@ -98,7 +101,8 @@ const formulaProblem = (text, known, isTable) => {
  * The rows of a file by part, each with its line and its cells by column; the problems with whole
  * parts (a missing column, a part this doesn't read) as skipped lines; and notes about columns.
  */
-const rowsOf = (text, levelled, many, ownLevels = levelled, rolled = false, banked = true, improving = false) => {
+const rowsOf = (text, levelled, many, ownLevels = levelled, rolled = false, banked = true, improving = false, also = []) => {
+  const readIn = (name) => [...COLUMNS[name].read, ...(name === 'features' ? also : [])];
   const delimiter = delimiterOf(text);
   const rows = { options: [], features: [] };
   const skipped = [];
@@ -125,12 +129,12 @@ const rowsOf = (text, levelled, many, ownLevels = levelled, rolled = false, bank
       const named = cells.map((c) => c.trim().toLowerCase());
       const missing = COLUMNS[part].required.filter((c) => !named.includes(c));
       if (missing.length) {
-        skipped.push({ line, message: `[${part}] needs ${missing.map((c) => `a ${c} column`).join(' and ')}: its first line names the columns (${COLUMNS[part].read.join(', ')})` });
+        skipped.push({ line, message: `[${part}] needs ${missing.map((c) => `a ${c} column`).join(' and ')}: its first line names the columns (${readIn(part).join(', ')})` });
         ignoring = true;
         return;
       }
       columns = named;
-      for (const c of named.filter((x) => x && !COLUMNS[part].read.includes(x))) notes.push({ line, message: `The ${c} column isn't read: only ${COLUMNS[part].read.join(', ')}` });
+      for (const c of named.filter((x) => x && !readIn(part).includes(x))) notes.push({ line, message: `The ${c} column isn't read: only ${readIn(part).join(', ')}` });
       if (part === 'features' && named.includes('level') && !levelled) notes.push({ line, message: `${many} has no levels, so the level column is ignored` });
       if (part === 'options' && named.includes('die') && !ownLevels) notes.push({ line, message: `${many} isn't levelled, so the die column is ignored` });
       if (part === 'options' && named.includes('roll') && !rolled) notes.push({ line, message: `${many} has no table to roll on, so the roll column is ignored` });
@@ -170,7 +174,7 @@ const readChoicesFile = (definition, listId, input) => {
   const banked = partOn(definition, 'bank');
   // Improvements (8L2b): a class's levels for each made ON EACH CLASS on LEVELS.
   const improving = ownLevels && classImprovementsOf(definition).length > 0;
-  const { rows, skipped, notes } = rowsOf(stripBom(input), levelled, many, ownLevels, !!table, banked, improving);
+  const { rows, skipped, notes } = rowsOf(stripBom(input), levelled, many, ownLevels, !!table, banked, improving, takesHeads(definition));
   const added = { options: [], features: [] };
   const changed = { options: [], features: [] };
   let unchanged = 0;
@@ -363,6 +367,8 @@ const readChoicesFile = (definition, listId, input) => {
     const byLevel = levelled && repeats(nameKey(option.label ?? '', name));
     if (byLevel && level === undefined) { skip(row.line, `${name}: ${option.label} has more than one, so say which level`); continue; }
     const feature = byLevel ? named.find((f) => atOf(f) === level) : named[0];
+    const taking = takesFrom(definition, row.get(TAKES), feature && feature.takes);
+    if (taking.problem) { skip(row.line, `${name}: ${taking.problem}`); continue; }
 
     if (!feature) {
       if (option.features.length >= LIMITS.features) { skip(row.line, `${name}: ${option.label} has ${LIMITS.features} features, the most an option holds`); continue; }
@@ -373,6 +379,7 @@ const readChoicesFile = (definition, listId, input) => {
       if (levelled && level > 1) made.at = level;
       if (words && !clearing(words)) made.text = words;
       if (count) made.uses = { count, ...(rest ? { refill: rest } : {}) };
+      writeTakes(definition, made, taking.takes);
       option.features.push(made);
       if (levelled) option.features.sort((a, b) => atOf(a) - atOf(b));
       added.features.push({ line: row.line, option: option.label, feature: name, ...(levelled ? { level: atOf(made) } : {}), ...(made.uses ? { uses: made.uses.count, ...(rest ? { refill: rest } : {}) } : {}) });
@@ -396,6 +403,8 @@ const readChoicesFile = (definition, listId, input) => {
     if (refill) set('refill', had && typeof had.refill === 'string' ? had.refill : '', count ? refillTo ?? '' : '', () => {});
     if (count) feature.uses = { count, ...(refillTo ? { refill: refillTo } : {}) };
     else delete feature.uses;
+    const took = writeTakes(definition, feature, taking.takes);
+    if (took) parts.push(took);
     if (levelled && parts.some((p) => p.part === 'level')) option.features.sort((a, b) => atOf(a) - atOf(b));
     if (parts.length) changed.features.push({ line: row.line, option: option.label, feature: feature.label, parts });
     else unchanged += 1;
