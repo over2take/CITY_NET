@@ -222,7 +222,8 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
     ? { cur: view?.second?.current ?? 0, max: view?.second?.max ?? 0 }
     : { cur: token.hp_current ?? 0, max: token.hp_max ?? 0 });
   const { cur, max } = numbersOf(onSecond);
-  const temp = token.hp_temp ?? 0;
+  // A token stored below 0 before the server held it there (2026-12-17) has none.
+  const temp = Math.max(0, token.hp_temp ?? 0);
   // How much is left: the second track counts damage marked, so full is the worst there (STUN 4/4 had shown green).
   const filled = max > 0 ? Math.max(0, Math.min(cur, max)) / max : 0;
   const ratio = onSecond ? (max > 0 ? 1 - filled : 1) : filled;
