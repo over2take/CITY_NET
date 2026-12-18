@@ -896,7 +896,8 @@ CITY_NET/
 │   │   │   ├── buildingSelection.ts # Role-based models, prefab geometry and seeded selection without local repeats
 │   │   │   ├── campusLayouts.ts # Corporate site templates, street-facing shops and reserved pedestrian walks
 │   │   │   ├── campusInfill.ts # Street-facing satellite offices, service bays and studios on reserved campuses
-│   │   │   ├── openCourts.ts   # Market, Garden and Garage block plans, pedestrian access and parking decks
+│   │   │   ├── garageCatalog.ts # Shared garage models fitted to local parcel edges
+│   │   │   ├── openCourts.ts   # Market, Garden and Garage Court plans, pedestrian access and deck placement
 │   │   │   ├── courts.ts       # Optional entrance terraces, light posts, trees, gatehouses and shelters
 │   │   │   ├── lots.ts         # Cuts a block into building lots: a ring around the rim facing the street, ringing inward again while there is room and leaving the rest as back lot, with a block too thin for a rim and a middle becoming a terrace rather than one monolith. Rim depth and frontages vary per block. Each lot is flagged Block.lot so the generator takes the footprint as given instead of padding, squaring and setting it back
 │   │   │   ├── voronoi.ts      # Voronoi cells by half-plane clipping, shared-edge dedup, and the inscribed rectangle that lets an irregular cell feed a rectangle-only plot filler
@@ -934,6 +935,7 @@ CITY_NET/
 │   │   │       ├── plazas.test.ts # Corporate site selection, street access and token clearance on dry and river maps
 │   │   │       ├── campusLayouts.test.ts # Corporate template fit, custom roles, fallback and repeat avoidance
 │   │   │       ├── campusInfill.test.ts # Model fit, access and deterministic campus density
+│   │   │       ├── garageCatalog.test.ts # West Deck grouping, scaled ramps, floors and roof bays
 │   │   │       ├── openCourts.test.ts # Open court choices, diagonal clearance and garage eligibility
 │   │   │       ├── courts.test.ts # Court detail levels, clearance, grouping and generation stability
 │   │   │       ├── perimeter.test.ts   # Lots that tile a block without overlapping, terrace gaps under two units, varied frontages and rim depths, block coverage bracketed from both sides (hollow and solid are both wrong), varied block sizes, a drawn boundary tested per lot rather than per block, and every other layout left unflagged
