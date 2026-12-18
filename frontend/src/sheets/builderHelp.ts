@@ -479,7 +479,7 @@ export const HINTS = {
   'library.sharedTable': 'A row for each casting level, 1 to 20: how many slots at each spell level. A Mage 3 / Priest 2, both counting all their levels, reads row 5. It starts as a FULL CASTER\'s, as in D&D; change any number.',
   'library.kindColor': 'Its tag on a sheet and its pips in the initiative tracker are this color, with its first letter inside, so a glance says what is left. Pick any bright one: every theme is dark behind it.',
   'library.kindName': 'What your game calls it, as its tag reads on a sheet: ACTION, BONUS ACTION, PRIMARY.',
-  'library.kindCount': 'How many of it a character has each turn: a number, or a formula of their own numbers, so a level can give more. 0 is a tag alone, never counted: FREE, or 1 MINUTE for a long spell.',
+  'library.kindCount': 'How many of it a character has each turn: a number, or a formula of their own numbers, so a level, a class or a feature can give more (examples under the kinds). 0 is a tag alone, never counted: FREE, or 1 MINUTE for a long spell.',
   'library.kindBack': 'When what was used comes back: the START OF THEIR TURN, as most games have it, or the START OF THE ROUND for everyone at once.',
   'library.movePresets': 'A FANTASY GAME adds DASH, DISENGAGE, DODGE, HELP, HIDE, READY and SEARCH in plain words, each taking an ACTION where the game has one. Any you have by that name already stays as it is. Change or delete them after.',
   'library.moveName': 'What the move is called on the sheet: DASH, TAKE COVER.',
