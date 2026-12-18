@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { signInAsGm, gmToken, runningSystem, asGm, sheetTab } from './helpers';
 
 // ATTACK AS on a game made in the builder (8b6a; approved mockup docs/mockups/waiting-hits.html, sections 1 and 2). The GM
-// runs an Ogre and a Goblin: MELEE on the Scarecrow, ATTACK AS OGRE, a d20 (AC 0, so a HIT); MELEE on the Dummy, ATTACK AS
+// runs an Ogre and a Goblin: ATTACK on the Scarecrow, ATTACK AS OGRE, a d20 (AC 0, so a HIT); ATTACK on the Dummy, ATTACK AS
 // GOBLIN, a HIT. Both hits wait. The Ogre's Greataxe DAMAGE, rolled from its own sheet, reaches the Scarecrow and the
 // Goblin's Shortbow the Dummy (before, the Goblin's attack let the Ogre's hit go, and the Ogre's damage reached the Dummy).
 // The log names who swung: "Ogre (…) rolled 1d20". Friendly NPCs, as QUICK_ACCESS lists those.
@@ -19,10 +19,10 @@ const closeToken = async (page: Page, name: string) => {
   await page.locator('.win95-window').filter({ hasText: `ID.EXE · ${name}` }).locator('.win95-close-btn', { hasText: '×' }).first().click();
 };
 
-/** MELEE on `target`'s window, ATTACK AS `as` in the DICE_ROLLER's attack box, then a d20: a HIT on AC 0. */
+/** ATTACK on `target`'s window, ATTACK AS `as` in the DICE_ROLLER's attack box, then a d20: a HIT on AC 0. */
 const hitAs = async (page: Page, target: string, as: string, offered: string[]) => {
   await openToken(page, target);
-  await page.getByRole('button', { name: /MELEE/ }).first().click();
+  await page.getByRole('button', { name: '⚔ ATTACK', exact: true }).click();
   await expect(page.getByText(/AWAITING_ROLL/).first()).toBeVisible({ timeout: 15_000 });
   const d20 = page.getByRole('button', { name: 'One more d20', exact: true });
   if (!(await d20.isVisible())) await page.getByRole('button', { name: 'DICE_ROLLER', exact: true }).click();
@@ -42,13 +42,13 @@ const hitAs = async (page: Page, target: string, as: string, offered: string[]) 
   await expect(d20).toBeHidden();
 };
 
-/** From `npc`'s own sheet, its first line of gear's DAMAGE. */
+/** From `npc`'s own sheet, its weapon's DAMAGE. */
 const damageFrom = async (page: Page, npc: string) => {
   await openToken(page, npc);
   await page.getByRole('button', { name: 'OPEN_SHEET', exact: true }).click();
-  await sheetTab(page, 'GEAR');
-  const sheet = page.locator('.win95-window').filter({ has: page.getByRole('region', { name: 'WEAPONS gear' }) });
-  await page.getByRole('region', { name: 'WEAPONS gear' }).getByRole('button', { name: 'Roll Item 1 DAMAGE' }).click();
+  await sheetTab(page, 'ACTIONS');
+  const sheet = page.locator('.win95-window').filter({ has: page.getByTestId('actions-tab') });
+  await page.getByTestId('actions-tab').getByRole('button', { name: /^Roll .* DAMAGE$/ }).click();
   const tray = page.getByText('DICE_TRAY.EXE', { exact: true });
   await expect(tray).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press('Escape');

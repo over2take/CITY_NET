@@ -26,6 +26,7 @@ beforeEach(() => {
   clearCustomTemplates();
   registerCustomTemplate({
     id: GAME, name: 'Peopled', parts: {}, derived: [], words: {},
+    actions: { kinds: [], moves: [] },
     sheet: { sections: [{ id: 'choices', label: 'CLASSES', layout: 'choices', fields: [] }, { id: 'gear', label: 'GEAR', layout: 'inventory', fields: [] }] },
     choices: [{ id: 'classes', one: 'Class', many: 'Classes', picks: 'any', again: true, levelled: true, options: [
       { id: 'mage', label: 'Mage', features: [{ id: 'focus', label: 'Focus', uses: { refill: 'Long rest' } }] }, { id: 'rogue', label: 'Rogue', features: [] }] }],
@@ -59,14 +60,16 @@ describe('an NPC given to a player', () => {
   it('played: each thing done on its sheet', async () => {
     const { sent } = await open();
     press('WEAR Bow');
-    press('FIRE Item 1 AMMO');
+    press('Focus use 1');
+    // Its bow's buttons, its spells and its slots are on ACTIONS (2026-12-17).
+    press('ACTIONS');
+    press('FIRE Bow AMMO');
     press('CAST Spark');
     press('SLOTS 1ST slot 1');
-    press('Focus use 1');
     expect(sent('itemAction')).toEqual([{ kind: 'wear', item: 'bow', npc_id: 7 }]);
     expect(sent('countAction')).toEqual([{ kind: 'spend', line: 0, column: 'ammo', npc_id: 7 }]);
     expect(sent('castFromPool')).toEqual([{ item: 'spark', npc_id: 7 }]);
-    expect(sent('choicesAction')).toEqual([{ kind: 'pool', feature: 'focus', level: 1, spent: 0, npc_id: 7 }, { kind: 'use', feature: 'focus', spent: 1, npc_id: 7 }]);
+    expect(sent('choicesAction')).toEqual([{ kind: 'use', feature: 'focus', spent: 1, npc_id: 7 }, { kind: 'pool', feature: 'focus', level: 1, spent: 0, npc_id: 7 }]);
     // PREPARE is in its book.
     press(/SPELLBOOK/);
     fireEvent.click(await screen.findByRole('tab', { name: /1ST/ }));
@@ -76,9 +79,10 @@ describe('an NPC given to a player', () => {
 
   it('its numbers worked out, read by its token: +5, not a formula', async () => {
     const { sent } = await open();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Roll Item 1 HIT' }).textContent).toBe('+5'));
+    press('ACTIONS');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Roll Bow HIT' }).textContent).toBe('+5'));
     expect(sent('readGearLines')[0]).toEqual({ texts: ['1d20 + @wits'], location_id: 9 });
-    press('Roll Item 1 HIT');
+    press('Roll Bow HIT');
     expect(sent('requestSheetRoll')).toEqual([{ gear: { line: 0, column: 'hit' }, location_id: 9 }]);
   });
 

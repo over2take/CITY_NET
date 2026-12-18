@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, equipAndAct } from './helpers';
 
 // The sheet's ACTIONS tab (approved mockup docs/mockups/actions-tab.html, 2026-12-16): a player's carried weapons and potion, SECOND WIND,
 // the game's MOVES and CHECKS in one place, each with the kind of action it TAKES; FIRE, RELOAD, HIT, USE and a check from there, landing on
@@ -50,17 +50,13 @@ test('a player acts from ACTIONS: weapons, a potion, uses, moves and checks, on 
   const band = (name: string) => mine.getByRole('region', { name: `${name} band` });
   // Only what is equipped: the stowed Pistol, the stashed sword and the Rope, with nothing to press, left out.
   await expect(band('ATTACKS').getByTestId(/^action-line-/)).toHaveCount(1, { timeout: 15_000 });
-  // Fired from GEAR, the Pistol asks first: CANCEL leaves it, EQUIP AND FIRE puts it in hand and fires, and it is on ACTIONS.
+  // GEAR is a plain list (2026-12-17): nothing to roll or fire, and EQUIP on the stowed Pistol, which puts it in hand and on ACTIONS.
   await sheetTab(mine, 'GEAR');
-  await mine.getByRole('button', { name: 'FIRE Item 2 AMMO' }).click();
-  const ask = mine.getByRole('alertdialog', { name: 'Pistol isn\'t equipped' });
-  await ask.getByRole('button', { name: 'CANCEL' }).click();
-  await expect(mine.getByRole('note', { name: 'Item 2 AMMO: 4 / 6' })).toBeVisible();
-  await mine.getByRole('button', { name: 'FIRE Item 2 AMMO' }).click();
-  await ask.getByRole('button', { name: 'EQUIP AND FIRE' }).click();
-  await expect(mine.getByRole('note', { name: 'Item 2 AMMO: 3 / 6' })).toBeVisible({ timeout: 15_000 });
-  await expect.poll(async () => { const l = JSON.parse((await sheet()).inventory)[1]; return [l.carry, l.counts]; }, { timeout: 15_000 }).toEqual(['readied', { ammo: 3 }]);
-  await sheetTab(mine, 'ACTIONS');
+  await expect(mine.getByRole('button', { name: 'EQUIP Pistol' })).toBeVisible();
+  await expect(mine.getByRole('button', { name: /^(Roll|FIRE|Reload|USE) / })).toHaveCount(0);
+  await expect(mine.getByRole('button', { name: 'EQUIP Cutlass' })).toHaveCount(0);
+  await equipAndAct(mine, 'Pistol');
+  await expect.poll(async () => JSON.parse((await sheet()).inventory)[1].carry, { timeout: 15_000 }).toBe('readied');
   await expect(band('ATTACKS').getByTestId(/^action-line-/)).toHaveCount(2, { timeout: 15_000 });
   const cutlass = mine.getByTestId('action-line-2');
   await expect(cutlass.getByRole('button', { name: 'Roll Cutlass HIT' })).toHaveText('+3', { timeout: 15_000 });
@@ -68,15 +64,47 @@ test('a player acts from ACTIONS: weapons, a potion, uses, moves and checks, on 
   await expect(band('ITEMS')).toContainText('Healing Draught');
   await expect(mine.getByTestId('actions-tab')).not.toContainText(/Old Sword|Rope/);
 
+  // Shown by kind of action (2026-12-17): a BONUS ACTION is the Pistol's RELOAD, the potion and SECOND WIND; ALL, everything again.
+  const show = mine.getByRole('group', { name: 'Show by kind of action' });
+  await show.getByRole('button', { name: 'Show only BONUS ACTION' }).click();
+  await expect(mine.getByTestId(/^action-line-/)).toHaveCount(2);
+  await expect(mine.getByRole('button', { name: 'Roll Cutlass HIT' })).toHaveCount(0);
+  await expect(band('USES').getByRole('group', { name: 'Second Wind', exact: true })).toBeVisible();
+  await expect(band('USES')).not.toContainText('PARRY');
+  await expect(band('CHECKS')).toHaveCount(0);
+  // Kept at the top as the tab scrolls under it.
+  const gap = await show.evaluate((el) => {
+    let box = el.parentElement;
+    while (box && !(box.scrollHeight > box.clientHeight && /(auto|scroll)/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (!box) return null;
+    box.scrollTop = box.scrollHeight;
+    const at = { scrolled: box.scrollTop, gap: Math.abs(el.getBoundingClientRect().top - box.getBoundingClientRect().top) };
+    box.scrollTop = 0;
+    return at;
+  });
+  expect(gap!.scrolled).toBeGreaterThan(20);
+  expect(gap!.gap).toBeLessThanOrEqual(2);
+  // A band closes while one kind is shown, and opens again.
+  await band('ATTACKS').getByRole('button', { name: /ATTACKS/ }).click();
+  await expect(mine.getByTestId('action-line-1')).toHaveCount(0);
+  await band('ATTACKS').getByRole('button', { name: /ATTACKS/ }).click();
+  await expect(mine.getByTestId('action-line-1')).toHaveCount(1);
+  await show.getByRole('button', { name: 'Show only REACTION' }).click();
+  await expect(mine.getByTestId(/^action-line-/)).toHaveCount(0);
+  await expect(band('USES')).toContainText('PARRY');
+  await show.getByRole('button', { name: 'Show all' }).click();
+  await expect(mine.getByTestId(/^action-line-/)).toHaveCount(3);
+  await expect(band('CHECKS')).toBeVisible();
+
   // FIRE and RELOAD, and the potion's healing.
   const pistol = mine.getByTestId('action-line-1');
   await pistol.getByRole('button', { name: 'FIRE Pistol AMMO' }).click();
-  await expect(pistol.getByRole('note', { name: 'Pistol AMMO: 2 / 6' })).toBeVisible({ timeout: 15_000 });
+  await expect(pistol.getByRole('note', { name: 'Pistol AMMO: 3 / 6' })).toBeVisible({ timeout: 15_000 });
   await expect(pistol.getByRole('note', { name: 'Reloading Pistol takes BONUS ACTION' })).toBeVisible();
   await pistol.getByRole('button', { name: 'Reload Pistol AMMO' }).click();
   await expect(pistol.getByRole('note', { name: 'Pistol AMMO: 6 / 6' })).toBeVisible({ timeout: 15_000 });
   await band('ITEMS').getByRole('button', { name: 'One fewer Healing Draught' }).click();
-  await expect.poll(async () => JSON.parse((await sheet()).inventory).map((l: { qty: number }) => l.qty), { timeout: 15_000 }).toEqual([1, 1, 1, 2, 5, 1]);
+  await expect.poll(async () => JSON.parse((await sheet()).inventory).map((l: { qty: number }) => l.qty), { timeout: 15_000 }).toEqual([1, 1, 1, 2, 6, 1]);
 
   // A feature's use, one with none to count, and the moves.
   await band('USES').getByRole('button', { name: 'Use Second Wind', exact: true }).click();
@@ -119,6 +147,7 @@ test('an NPC the GM gave a player is played from its own ACTIONS (2026-12-16)', 
   const npc = await asGm(request, gm, 'post', '/api/sheets/npcs', { npc_label: guard, data: { name: guard, might: 1, grace: 4, inventory: JSON.stringify([line('Pistol', 'weapons')]), _choices: { classes: [{ option: 'fighter', level: 1 }] } } });
   await asGm(request, gm, 'post', `/api/sheets/npcs/${npc.id}/link`, { location_id: token });
   const open = async (who: 'gm' | 'player') => {
+    // ID.EXE, opened with the token, leaves the dashboard's EDIT clear at this width (2026-12-17).
     const context = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 1280, height: 900 } });
     const p = await context.newPage();
     if (who === 'gm') await signInAsGm(p); else await signInAsPlayer(p, player);

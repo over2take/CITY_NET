@@ -67,9 +67,8 @@ test('changing spells at LEVEL UP: the ticked list, the confirm FINISH waits for
 
   await expect.poll(async () => (await stored())._learned, { timeout: 15_000 }).toEqual({ grimoire: ['bolt', 'blink'] });
   expect(JSON.parse((await stored()).inventory).map((l: { name: string }) => l.name)).toEqual(['Arc Bolt', 'Blink Step']);
-  await sheetTab(page, 'GEAR');
-  const spells = page.getByRole('region', { name: 'SPELLS band' });
-  await expect(spells.getByTestId('gear-item-blink')).toBeVisible({ timeout: 15_000 });
-  await expect(spells.getByTestId('gear-item-ward')).toHaveCount(0);
+  await sheetTab(page, 'ACTIONS');
+  await expect(page.getByRole('button', { name: 'CAST Blink Step' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'CAST Glass Ward' })).toHaveCount(0);
   await context.close();
 });

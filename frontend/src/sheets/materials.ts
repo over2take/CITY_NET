@@ -5,23 +5,20 @@
 
 import type { InventoryItem } from './inventory';
 import type { ItemsShown } from './gearItems';
-import { lineColumns } from './gearTypes';
+import { lineColumns, lineIsItem } from './gearTypes';
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
-const key = (name: string) => name.trim().toLowerCase();
 
 /** Where the sheet keeps USE, by item (backend items.js MATERIALS_KEY). */
 export const MATERIALS_KEY = '_use_materials';
-/** The most of one item a spell needs, as the server checks it. */
-const MOST = 99;
 
 /** One item a line needs: which, by name, how many, whether a use takes them (USED), and how many are carried. */
 export interface Material { item: string; label: string; count: number; used: boolean; has: number }
 
-/** How many of an item by name the character carries: their readied or stowed lines of its name, each line's QTY. */
-const carriedOf = (lines: InventoryItem[], label: string): number => lines
-  .filter((l) => isObject(l) && (l.carry === 'readied' || l.carry === 'stowed') && typeof l.name === 'string' && key(l.name) === key(label))
+/** How many of an item the character carries: their readied or stowed lines that are it, renamed or by its name, each line's QTY. */
+const carriedOf = (lines: InventoryItem[], id: string, label: string): number => lines
+  .filter((l) => isObject(l) && (l.carry === 'readied' || l.carry === 'stowed') && typeof l.name === 'string' && lineIsItem(l, { id, label }))
   .reduce((n, l) => n + (Number.isInteger(l.qty) && l.qty >= 1 ? l.qty : 1), 0);
 
 /**
@@ -31,30 +28,21 @@ const carriedOf = (lines: InventoryItem[], label: string): number => lines
 export const materialsOfLine = (shown: ItemsShown | null | undefined, lines: InventoryItem[], line: InventoryItem): Material[] => {
   const columns = lineColumns(shown, line);
   if (!columns) return [];
-  const raw = (Array.isArray(shown?.types) ? shown!.types : []).find((t) => t.id === columns.type.id);
-  const needs = (raw ? (raw.columns as unknown[]) : []).filter((c): c is { id: string; kind: string } => isObject(c) && c.kind === 'items' && typeof c.id === 'string');
-  if (!needs.length) return [];
   const items = shown?.list ?? [];
-  const sameType = !!columns.item && (columns.item.type ?? columns.type.id) === columns.type.id;
-  const fits = (v: unknown): v is Obj[] => Array.isArray(v) && v.length > 0 && v.every((n) => isObject(n) && typeof n.item === 'string' && items.some((i) => i.id === n.item)
-    && Number.isInteger(n.count) && (n.count as number) >= 1 && (n.count as number) <= MOST);
   const out: Material[] = [];
-  for (const c of needs) {
-    const own = isObject(line.values) ? (line.values as Obj)[c.id] : undefined;
-    const given = sameType && isObject(columns.item!.values) ? (columns.item!.values as Obj)[c.id] : undefined;
-    const value = fits(own) ? own : fits(given) ? given : [];
+  for (const { value } of columns.more?.needs ?? []) {
     for (const n of value) {
       if (out.some((m) => m.item === n.item)) continue;
       const found = items.find((i) => i.id === n.item)!;
       const label = found.label.trim() || found.id;
-      out.push({ item: found.id, label, count: n.count as number, used: n.used === true, has: carriedOf(lines, label) });
+      out.push({ item: found.id, label, count: n.count, used: n.used === true, has: carriedOf(lines, found.id, label) });
     }
   }
   return out;
 };
 
-/** A material as the line says it: "Sulfur Pinch ×1 ✓ (HAS 2) · USED", or ✗ where too few are carried. */
-export const materialWords = (m: Material): string => `${m.label} ×${m.count} ${m.has >= m.count ? '✓' : '✗'} (HAS ${m.has})${m.used ? ' · USED' : ''}`;
+/** A material as the line says it: "Sulfur Pinch ×1 ✓ (HAS 2) · USED", or ✗ where too few are carried; KEPT, where a cast takes none (the user, 2026-12-17: not asked about a Firefly Jar). */
+export const materialWords = (m: Material): string => `${m.label} ×${m.count} ${m.has >= m.count ? '✓' : '✗'} (HAS ${m.has})${m.used ? ' · USED' : ' · KEPT'}`;
 
 /** The USE box on a CAST line: shown for a spell that USES something; on as the sheet keeps it; `enough` where one can be taken. */
 export interface UseBox { on: boolean; enough: boolean; words: string }

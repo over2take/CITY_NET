@@ -16,6 +16,20 @@ const WEAPONS: TypeShown = {
 const heads = (t: TypeShown, w: number) => tablePlan(t, w).heads.map((h) => h.label);
 const folded = (t: TypeShown, w: number) => tablePlan(t, w).folded.map((c) => c.id);
 
+describe('TYPE (2026-12-18)', () => {
+  it('right after DAMAGE, its DAMAGE columns, in a game with damage types; kept or folded with DAMAGE; never words', () => {
+    const plan = tablePlan(WEAPONS, 430, { types: true });
+    expect(plan.heads.map((h) => h.label)).toEqual(['HIT', 'DAMAGE', 'TYPE']);
+    expect(plan.heads[2].columns.map((c) => c.id)).toEqual(['one', 'two']);
+    expect(gridTemplate(plan)).toBe('minmax(110px, 1fr) auto auto auto');
+    // Too narrow for both: both fold; without it, DAMAGE stays.
+    expect([tablePlan(WEAPONS, 400, { types: true }).heads.map((h) => h.label), heads(WEAPONS, 400)]).toEqual([['HIT'], ['HIT', 'DAMAGE']]);
+    expect(tablePlan(WEAPONS, 400, { types: true }).folded.map((c) => c.id).slice(0, 2)).toEqual(['one', 'two']);
+    // A type with no DAMAGE: no TYPE.
+    expect(tablePlan({ ...WEAPONS, columns: [col('hit', 'dice')] }, 900, { types: true }).heads.map((h) => h.label)).toEqual(['HIT']);
+  });
+});
+
 describe('the table\'s heads', () => {
   it('wide: every column its head while the row has room, words and a COUNT that reloads too; every DAMAGE under one, where the first is', () => {
     const all = NAME_ROOM + 80 + 160 + WORDS_ROOM + RELOADS_ROOM + WORDS_ROOM;

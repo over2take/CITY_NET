@@ -61,7 +61,7 @@ test('a player heals others with a spell split between them, a potion and a feat
   await sheetTab(mine, 'CHARACTER');
   await mine.getByRole('group', { name: 'Pick a Class' }).getByRole('button', { name: 'PRIEST' }).click();
   await expect.poll(async () => (await sheetOf())._choices?.classes?.[0]?.option, { timeout: 15_000 }).toBe('priest');
-  await sheetTab(mine, 'GEAR');
+  await sheetTab(mine, 'ACTIONS');
 
   // CAST: the spell says it is split; paid from a slot, rolled, and HEAL is in her own tray.
   await expect(mine.getByText('SPLIT BETWEEN THEM').first()).toBeVisible({ timeout: 15_000 });
@@ -83,7 +83,9 @@ test('a player heals others with a spell split between them, a potion and a feat
   await expect(tray.getByText(`→ ${rookName.toUpperCase()} · HEALS 8 · BACK UP · 8 / 18`)).toBeVisible({ timeout: 15_000 });
 
   // The potion: USE spends one and rolls it, to one person.
-  await mine.getByRole('button', { name: 'USE Item 2 USES' }).click();
+  // The sheet to the front, from under the tray.
+  await sheetTab(mine, 'ACTIONS');
+  await mine.getByRole('button', { name: 'USE Draught USES' }).click();
   await tray.getByRole('button', { name: 'Heal with Draught' }).click({ timeout: 15_000 });
   const one = tray.getByRole('group', { name: 'HEAL WITH DRAUGHT (3)' });
   await one.getByRole('radio', { name: branName.toUpperCase(), exact: true }).check();

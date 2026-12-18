@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab } from './helpers';
+import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, equipAndAct } from './helpers';
 
 // The map's ! (8w2; approved mockup docs/mockups/waiting-hits-quicker.html, section 2). Under APPLY DAMAGE CONFIRM a player rolls a
 // Flame Tongue from GEAR and the GM SENDs it to an NPC: a blinking ! shows above the NPC on the GM's map, first in its row, and
@@ -45,8 +45,8 @@ test("a blinking ! above an NPC while a hit waits on it, the GM's alone; clicked
   await weapons.getByLabel('Item 1 name', { exact: true }).fill('Flame Tongue');
   await expect.poll(async () => JSON.parse(String((await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data.inventory ?? '[]'))[0]?.name, { timeout: 15_000 }).toBe('Flame Tongue');
   await weapons.getByRole('button', { name: 'DONE', exact: true }).click();
-  await weapons.getByRole('button', { name: 'Roll Item 1 DAMAGE' }).click();
-  await weapons.getByRole('button', { name: 'EQUIP AND ROLL' }).click();
+  await equipAndAct(mine, 'Flame Tongue');
+  await mine.getByRole('button', { name: 'Roll Flame Tongue DAMAGE' }).click();
 
   // The GM sends it from the tray.
   await page.getByRole('button', { name: 'DICE_ROLLER', exact: true }).click();

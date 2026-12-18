@@ -19,6 +19,9 @@ const HOWS = ['one', 'each', 'split'];
 /** Who an item heals: as it says, else ONE. */
 const healsOf = (item) => (item && HOWS.includes(item.heals) ? item.heals : 'one');
 
+/** Who a line's HEALING heals (2026-12-17): as the line itself says, by its card, else its item, else ONE. */
+const healsOfLine = (line, item) => (line && HOWS.includes(line.heals) ? line.heals : healsOf(item));
+
 /** Who a feature's healing heals (featureHealing.js): as its `how` says, else ONE. */
 const howOf = (healing) => (healing && HOWS.includes(healing.how) ? healing.how : 'one');
 
@@ -54,4 +57,4 @@ const checkHeals = (definition, item, where, problems) => {
   else if (!HOWS.includes(item.heals)) problems.push({ where: `${where}, heals`, message: 'one, each (in full) or split (between them)' });
 };
 
-module.exports = { HOWS, howOf, checkFeatureHealing, healsOf, canHeal, checkHeals };
+module.exports = { HOWS, howOf, checkFeatureHealing, healsOf, healsOfLine, canHeal, checkHeals };

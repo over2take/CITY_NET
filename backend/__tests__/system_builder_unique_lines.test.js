@@ -53,6 +53,43 @@ describe('which columns are unique', () => {
   });
 });
 
+describe('what a line TAKES of a turn (2026-12-17)', () => {
+  const ACTS = { ...BLADES, action_kinds: { on: true, list: [{ id: 'action', label: 'ACTION' }, { id: 'bonus', label: 'BONUS ACTION' }] },
+    items: { ...BLADES.items, types: BLADES.items.types.map((t) => (t.id === 'weapons' ? { ...t, takes: 'action' } : t)) } };
+  const cutlass = (takes, more = {}) => line('Cutlass', { ...(takes === undefined ? {} : { takes }), ...more });
+
+  it('its own, away from its item\'s or its type\'s, makes it unique; the same one, one the game hasn\'t, or the rule off, not', () => {
+    const is = (takes, def = ACTS) => uniqueColumns(def, cutlass(takes));
+    expect([is('bonus'), is('none'), is({ kind: 'action', count: 2 })]).toEqual([['_takes'], ['_takes'], ['_takes']]);
+    expect([is(undefined), is('action'), is({ kind: 'action', count: 1 }), is('gone')]).toEqual([[], [], [], []]);
+    expect(is('bonus', { ...ACTS, action_kinds: { ...ACTS.action_kinds, on: false } })).toEqual([]);
+    // Over its item's own.
+    const quick = { ...ACTS, items: { ...ACTS.items, list: [{ ...ACTS.items.list[0], takes: 'bonus' }] } };
+    expect([is('bonus', quick), is('action', quick)]).toEqual([[], ['_takes']]);
+    // One made by hand is no item's.
+    expect(uniqueColumns(ACTS, line('A stick', { type: 'weapons', takes: 'bonus' }))).toEqual([]);
+  });
+
+  it('who and when, kept while it stays as it is', () => {
+    const first = withChanges(ACTS, '[]', [cutlass('bonus')], { by: 'kes' }, AT);
+    expect(first[0].changed).toEqual({ _takes: { by: 'kes', at: AT } });
+    expect(withChanges(ACTS, first, [{ ...first[0], qty: 2 }], { by: 'gm', gm: true }, LATER)[0].changed).toEqual({ _takes: { by: 'kes', at: AT } });
+    expect(withChanges(ACTS, first, [cutlass({ kind: 'bonus', count: 2 })], { by: 'gm', gm: true }, LATER)[0].changed).toEqual({ _takes: { by: 'gm', gm: true, at: LATER } });
+    expect(withChanges(ACTS, first, [cutlass()], { by: 'kes' }, LATER)[0].changed).toBeUndefined();
+  });
+
+  it('PLAYERS CHANGE GEAR off: as stored, none on a new line', () => {
+    expect(keepColumns([cutlass('bonus')], [cutlass('none', { qty: 3 }), line('New', { takes: 'bonus' })])).toEqual([cutlass('bonus', { qty: 3 }), line('New')]);
+    expect(keepColumns([cutlass()], [cutlass('bonus')])).toEqual([cutlass()]);
+  });
+
+  it('bought again beside one with its own: a line of its own, and kept through it', () => {
+    const { placeUploaded, readInventory } = require_('../shops/placement');
+    const got = readInventory(placeUploaded('bladeworks', 'type:weapons', { name: 'Cutlass', fields: {} }, { inventory: [cutlass('bonus', { type: 'weapons' })] }, ['damage']).patch);
+    expect(got.map((l) => [l.qty, l.takes])).toEqual([[1, 'bonus'], [1, undefined]]);
+  });
+});
+
 describe('who changed it, and when', () => {
   const kes = { by: 'kes' };
 

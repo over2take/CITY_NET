@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { isMainAdmin } = require('../middleware/auth');
 const bank = require('../bank/accounts');
+const viewSettings = require('../viewSettings');
 const bankCurrencies = require('../bank/currencies');
 const moneyRules = require('../bank/moneyRules');
 const { cryptoRng } = require('../utils/random');
@@ -8,6 +9,7 @@ const { withThrow, boardOf } = require('../utils/diceThrow');
 const { registerInitiativeHandlers } = require('./initiative');
 const { registerChoicesHandlers } = require('./choices');
 const { registerTurnAskHandlers } = require('./turnAsks');
+const { registerTurnPipHandlers } = require('./turnPips');
 const sheetTemplates = require('../sheets/templates');
 const { mutateSheet, mutateSheetForUser, patchSheet, setAfterWrite } = require('../sheets/mutate');
 const { bandConditionHook } = require('../sheets/bandConditions');
@@ -234,6 +236,18 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     });
   };
 
+  // Players asking to edit a building, by name, until the GM or an editor answers: a request used to be passed on once, so a GM away,
+  // reloading or reconnecting just then never had it. In memory, like the grants themselves: a restart forgets both.
+  const editRequests = new Map();
+  const isHere = (username) => [...userSockets.values()].some((info) => info.userName === username);
+  /** The requests waiting, whole, to everyone who can answer them; only those whose player is here to be let in. */
+  const tellEditRequests = () => {
+    const waiting = [...editRequests.values()].filter((r) => isHere(r.userId));
+    userSockets.forEach((info, id) => {
+      if (info.isAdmin || elevatedUsers.has(info.userName)) io.to(id).emit('editingRequests', waiting);
+    });
+  };
+
   const buildActiveUsers = () => {
     const userMap = new Map();
     userSockets.forEach((info) => {
@@ -361,6 +375,20 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       });
     });
 
+    /** The map's SIDEWALKS and SIGNAGE as the GM left them, to this one signing in: it used to see them only if they changed while it was here. */
+    const tellViewSettings = () => viewSettings.read(db, (settings) => socket.emit('viewSettingsUpdated', settings));
+
+    // An edit request sent while the player's connection was down arrives as they reconnect, before this says who they are: it waits here.
+    let askedEarly = null;
+    /** Ask to edit a building, as whoever this connection is signed in as, never a name in the message. One each: the last asked for. */
+    const askToEdit = (data) => {
+      if (!data || data.locationId === undefined || data.locationId === null) return;
+      const userName = userSockets.get(socket.id)?.userName;
+      if (!userName) { askedEarly = data; return; }
+      editRequests.set(userName, { userId: userName, userName, locationId: data.locationId, locationName: data.locationName });
+      tellEditRequests();
+    };
+
     socket.on('identify', (data) => {
       let info = typeof data === 'string' ? { userName: data, isAdmin: false } : data;
 
@@ -371,6 +399,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         socket.join('spectators');
         console.log(`Spectator connected: ${socket.id}`);
         if (directorState) socket.emit('directorUpdate', directorState);
+        tellViewSettings();
         // Send the current roster directly — spectators join silently (no
         // broadcastActiveUsers), but player rhombuses only render for owners
         // present in the active users list.
@@ -426,7 +455,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       userSockets.set(socket.id, info);
       // Until now anything asked of this socket as a person was dropped: this says ask again.
       socket.emit('identified');
+      tellViewSettings();
       broadcastActiveUsers();
+      if (askedEarly) { askToEdit(askedEarly); askedEarly = null; } else if (editRequests.size) tellEditRequests();
 
       // Warm the display-name cache (sheet handle/name) for roll broadcasts
       if (info.userName) {
@@ -610,31 +641,38 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     });
 
     socket.on('updateViewSettings', (data) => {
-      if (!isAdminSocket(socket)) return;
-      const renderSignage = !!data.renderSignage;
-      const signageDensity = Math.min(5, Math.max(0.5, Number(data.signageDensity) || 1));
-      const renderSidewalks = !!data.renderSidewalks;
+      if (!isAdminSocket(socket) || !data) return;
+      // SIGNAGE, SIGN_DENSITY and SIDEWALKS kept (viewSettings.js); MESH LINES passed on as the city generation's own, not kept.
       io.emit('viewSettingsUpdated', {
-        renderSignage, signageDensity, renderSidewalks,
+        ...viewSettings.save(db, data),
         ...(typeof data.renderMeshLines === 'boolean' ? { renderMeshLines: data.renderMeshLines } : {}),
       });
     });
 
-    socket.on('requestEditing', (data) => { io.emit('editingRequested', data); });
+    socket.on('requestEditing', askToEdit);
 
     // Approving, denying and ending an edit are the GM's (or a granted editor's) buttons in the
     // admin panel. They had no check, so any player could send approveEditing for themselves and
     // become an editor; the connection's verified sign-in now decides.
     socket.on('approveEditing', (data) => {
       if (!isAdminSocket(socket) || !data || !data.userId) return;
+      // Left a moment ago: nobody to let in. Their request shows again once they are back.
+      if (!isHere(data.userId)) { tellEditRequests(); return; }
       elevatedUsers.add(data.userId);
+      editRequests.delete(data.userId);
+      tellEditRequests();
       const tempToken = jwt.sign({ username: data.userId, isTemporary: true }, SECRET, { expiresIn: '12h' });
       emitToUser(data.userId, 'accessGranted', { targetUser: data.userId, token: tempToken, forEditing: true });
       io.emit('editingStarted', data);
       io.emit('editingApproved', data);
     });
 
-    socket.on('denyEditing', (data) => { if (!isAdminSocket(socket)) return; io.emit('editingDenied', data); });
+    socket.on('denyEditing', (data) => {
+      if (!isAdminSocket(socket) || !data) return;
+      editRequests.delete(data.userId);
+      tellEditRequests();
+      io.emit('editingDenied', data);
+    });
     socket.on('revokeEditing', (data) => { if (!isAdminSocket(socket) || !data) return; elevatedUsers.delete(data.userId); io.emit('editingStopped'); io.emit('editingRevoked', data); broadcastActiveUsers(); });
     socket.on('editingFinished', (data) => { if (data?.userId) elevatedUsers.delete(data.userId); io.emit('editingStopped'); });
 
@@ -1464,6 +1502,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     registerChoicesHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, getShopSystem, withMoney, sendBankUpdate, connections, isGmSocket });
     // A condition's EACH TURN rolled by the player, or the GM for an NPC (8a9a2).
     registerTurnAskHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, emitUpdate });
+    // THIS TURN's pips in INITIATIVE.EXE (2026-12-17): the GM everyone's, a player the characters'.
+    registerTurnPipHandlers(socket, { db, userSockets, isAdminSocket, getGameSystem });
 
     socket.on('updateSheetField', (payload) => {
       const info = userSockets.get(socket.id);
@@ -1516,7 +1556,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             if (!isAdminSocket(socket) && pastStart(customSystems.definitionOf(system), data, payload.fieldId, payload.value)) return undefined;
             // The inventory: which lines are their item made unique, and by whom and when (G5a), from what was stored.
             // With PLAYERS CHANGE GEAR off, a player's lines keep their columns as stored (G6a).
-            const sent = keepGear && customSystems.definitionOf(system) ? keepColumns(data.inventory, payload.value) : payload.value;
+            const sent = keepGear && customSystems.definitionOf(system) ? keepColumns(data.inventory, payload.value, customSystems.definitionOf(system)) : payload.value;
             // The GM typing over a stat a new character's step sets (9d2a fix): theirs, and the step counts it done. Only the
             // GM gets here with one: a player's is refused above.
             Object.assign(data, withGmSet(customSystems.definitionOf(system), data, [payload.fieldId]));
@@ -3094,6 +3134,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         const ac = vehicle ? vehicle.ac : (data.attackType === 'ranged' ? rangedAc : meleeAc);
         pendingAttacks.set(socket.id, { targetId: data.targetId, targetName: target.name, attackType: data.attackType, ac, defense: (vehicle ? null : DEFENSE_WORDS[system]) || 'AC', as: null, asName: null, targetX: target.x, targetZ: target.z, targetBattleMapId: target.battle_map_id, targetFloorIndex: target.floor_index });
         socket.emit('attackPending', { targetId: data.targetId, targetName: target.name, attackType: data.attackType, ac, vehicle });
+        // Their sheet turns to ACTIONS, in this window and any other they have open (2026-12-17; approved mockup actions-tab, Q6 A).
+        const by = userSockets.get(socket.id);
+        if (by) emitToUser(by.userName, 'attackAimed', { targetId: data.targetId });
       });
     };
 
@@ -4486,6 +4529,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       if (info) {
         console.log('User disconnected:', socket.id, 'Username:', info.userName);
         userSockets.delete(socket.id);
+        if (editRequests.has(info.userName)) tellEditRequests();
         // Emit rhombusFading first, then broadcastActiveUsers so clients start
         // the fade animation before isOnline flips to false in their useFrame loop.
         db.get('SELECT id FROM locations WHERE shape = "rhombus" AND owner = ?', [info.userName], (err, row) => {

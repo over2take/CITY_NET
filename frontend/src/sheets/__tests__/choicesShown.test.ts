@@ -51,10 +51,12 @@ describe('the server\'s worked-out view', () => {
   });
 
   it('empty when a sheet has none yet, or something else is there', () => {
-    expect(workedOn({})).toEqual({ picks: [], opens: [], levels: {}, from: {}, base: {}, uses: {}, heals: {}, acts: [], unmet: [], recovery: null, increasesOpen: [], learns: [], levelLearns: [] });
+    expect(workedOn({})).toEqual({ picks: [], opens: [], levels: {}, from: {}, base: {}, uses: {}, turn: {}, heals: {}, acts: [], unmet: [], recovery: null, increasesOpen: [], learns: [], levelLearns: [] });
     expect(workedOn(null).picks).toEqual([]);
-    expect(workedOn({ [WORKED_KEY]: { picks: 'soldier', opens: [{ feature: 3 }], uses: [], unmet: [1, 'mage'], increasesOpen: 'asi' } })).toEqual({ picks: [], opens: [], levels: {}, from: {}, base: {}, uses: {}, heals: {}, acts: [], unmet: ['mage'], recovery: null, increasesOpen: [], learns: [], levelLearns: [] });
+    expect(workedOn({ [WORKED_KEY]: { picks: 'soldier', opens: [{ feature: 3 }], uses: [], unmet: [1, 'mage'], increasesOpen: 'asi' } })).toEqual({ picks: [], opens: [], levels: {}, from: {}, base: {}, uses: {}, turn: {}, heals: {}, acts: [], unmet: ['mage'], recovery: null, increasesOpen: [], learns: [], levelLearns: [] });
     expect(workedOn({ [WORKED_KEY]: { increasesOpen: [2, 'asi'] } }).increasesOpen).toEqual(['asi']);
+    // THIS TURN's counts (2026-12-17): whole numbers above 0 only.
+    expect(workedOn({ [WORKED_KEY]: { turn: { action: 1, bonus: 0, odd: 'x', half: 1.5 } } }).turn).toEqual({ action: 1 });
   });
 });
 

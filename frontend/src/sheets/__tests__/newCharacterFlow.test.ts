@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import {
-  buyCost, buyShown, CREATING_KEY, gmSetOf, pickWords, gmFlowLine, gmStatsWords, startOverWords, giftRolledOn, giftWords, moneyHeldOn, moneyWords, kitItemsText, kitsShownOn, flowDone, flowState, flowStepName, flowSteps, isBlankSheet, isStatsStep, placedFrom, rolledPool, savedStep, statProblem, statsToSet, stepAnswered, stepListId, stepWay, whoFields, withCreationLocks,
+  buyCost, buyShown, CREATING_KEY, gmSetOf, pickWords, gmFlowLine, gmStatsWords, startOverWords, giftRolledOn, giftWords, moneyHeldOn, moneyWords, kitItemsText, kitsShownOn, flowDone, flowState, flowStepName, flowSteps, isBlankSheet, isStatsStep, placedFrom, rolledPool, savedStep, statProblem, statsToSet, stepAnswered, stepTicked, stepListId, stepWay, whoFields, withCreationLocks,
 } from '../newCharacterFlow';
 import { WORKED_KEY, type ChoiceListShown } from '../choicesShown';
 import { clearCustomTemplates, registerCustomTemplate } from '../customTemplates';
@@ -429,6 +429,35 @@ describe('kits (7c4b)', () => {
     const worked_ = req('../../../../backend/systemBuilder/choices.js').workedOf(def, { wits: 3 });
     expect(kitsShownOn(template, { [WORKED_KEY]: worked_ }).offered[0].unmet).toBe('WITS >= 12');
     expect(stepAnswered(template, 'kits', { [WORKED_KEY]: worked_ })).toBe(true);
+  });
+});
+
+describe('a step ticked (2026-12-17)', () => {
+  const made = (creation: object, choices: unknown[] = []) => ({ ...TEMPLATE, choices, creation: { stats: [], ...creation } }) as unknown as SheetTemplate;
+  const both = (t: SheetTemplate, id: string, data: Record<string, unknown>) => [false, true].map((passed) => stepTicked(t, id, data, passed));
+
+  it('answered with nothing in it: once gone past; with something in it, at once; unanswered, never', () => {
+    const feats = made({ steps: ['list:feats'] }, [list({ id: 'feats', one: 'Feat', picks: 'any', options: [{ id: 'tough', label: 'Tough', features: [] }] })]);
+    expect(both(feats, 'list:feats', {})).toEqual([false, true]);
+    expect(both(feats, 'list:feats', worked({ picks: [{ list: 'feats', index: 0, option: 'tough' }] }))).toEqual([true, true]);
+    const money = made({ steps: ['money'], money: [{ id: 'tin', name: 'Tin', how: 'number', amount: 5 }, { id: 'gold', name: 'Gold', how: 'typed' }] });
+    expect(both(money, 'money', {})).toEqual([false, false]);
+    expect(both(money, 'money', { [CREATING_KEY]: { money: { gold: 0 } } })).toEqual([true, true]);
+    const kits = made({ steps: ['kits'], kits: [{ id: 'rope', name: 'ROPE', items: [], who: 'all' }] });
+    expect(both(kits, 'kits', {})).toEqual([false, true]);
+    const picked = made({ steps: ['kits'], kits: [{ id: 'traveler', name: 'TRAVELER', items: [], who: 'pick' }] });
+    expect(both(picked, 'kits', { [CREATING_KEY]: { kit: 'traveler' } })).toEqual([true, true]);
+  });
+
+  it('a point buy, answered before a point is spent, once gone past or bought', () => {
+    const buy = made({ steps: ['stats'], stats: [{ id: 'a', label: 'A', stats: [{ id: 'wits', label: 'Wits' }] }], ways: { stats: { way: 'buy', points: 5, lowest: 8, highest: 15 } } });
+    expect(both(buy, 'stats', {})).toEqual([false, true]);
+    expect(both(buy, 'stats', { wits: 10 })).toEqual([true, true]);
+    expect(both(buy, 'stats', { wits: 15 })).toEqual([false, false]);
+  });
+
+  it('a name typed ahead is ticked', () => {
+    expect(both(TEMPLATE, 'who', { name: 'Wren' })).toEqual([true, true]);
   });
 });
 

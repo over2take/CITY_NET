@@ -29,7 +29,7 @@ export interface PoolWorked {
 /** What a class's spells roll to hit and their saves are against, on a pool of its own or its part of a shared one. */
 export interface PoolSays { hit?: string; dc?: number | null; hit_worked?: Omit<WorkedPart, 'type'>; class_name?: string }
 /** What CAST asks the server (the castFromPool socket): the spell, and the pool and level paying (none for a cantrip). */
-export interface CastAction { item: string; feature?: string; level?: number }
+export interface CastAction { item: string; feature?: string; level?: number; /** Nothing cast: its SAVE and DC only said in the log (2026-12-17). */ say?: 'save' }
 /** The server's answer to a CAST: done, or why not. */
 export type CastAnswer = { ok: true; /** How many levels above its own it was cast (9d6a2), for the DAMAGE after. */ above?: number } | { ok: false; error: string };
 
@@ -186,3 +186,28 @@ export const spendThenHeal = (
   if (heals && onGearRoll) void onGearRoll(i, heals);
   return answer;
 });
+
+/**
+ * CAST on a spell's line, then its HIT and its DAMAGE, each once the server has the one before in the log (the mockup's: one line, then
+ * the dice). A HIT that missed a waiting attack, the caster's own or the NPC's the GM attacks as, stops there (9d6c2; mockup
+ * spell-details, answer 3A); not aimed, both roll. Cast higher (9d6c1), the DAMAGE adds its AT HIGHER LEVELS for each level above, as
+ * the server answered; with no HIT (9d6c3b; mockup save-spell-target), aimed: a waiting attack takes it to its target, as a HIT would.
+ * Its HEALING (2026-12-15), as many levels higher, after its DAMAGE where it has both; sent on from the tray.
+ */
+export const castThenRoll = (
+  onCast: (action: CastAction) => Promise<CastAnswer | null>,
+  onGearRoll: ((line: number, column: string, above?: number, aim?: boolean) => Promise<GearRollAnswer | null> | void) | undefined,
+  shown: ItemsShown | undefined, line: InventoryItem, i: number,
+) => async (action: CastAction): Promise<void> => {
+  const answer = await onCast(action);
+  if (!answer?.ok || !onGearRoll) return;
+  const hit = castHitColumn(shown, line);
+  if (hit) {
+    const rolled = await onGearRoll(i, hit);
+    if (rolled && rolled.ok && rolled.hit === false) return;
+  }
+  const column = castDamageColumn(shown, line);
+  const heals = healColumn(shown, line);
+  const damaged = column ? onGearRoll(i, column, answer.above, hit ? undefined : true) : null;
+  if (heals) { await damaged; void onGearRoll(i, heals, answer.above); }
+};

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, spellLine } from './helpers';
 
 // An NPC the GM gives a player, played and not changed (the user, 2026-12-15): the GM grants a friendly Ogre Mage to the players; the
 // player opens it from its token, its Bow's HIT worked out (+3), FIREs, CASTs Gale from its slots, the log saying it by the Ogre's
@@ -39,6 +39,7 @@ test('a player plays the NPC the GM gave them: worked-out rolls, FIRE and CAST o
     if (!(await list.getByText(ogre, { exact: true }).isVisible())) await list.getByText(/DEFINED_STRUCTURES/).click();
     await list.getByText(ogre, { exact: true }).click();
   };
+  // ID.EXE, opened with the token, leaves the dashboard's EDIT clear (2026-12-17).
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInAsGm(page);
   await pickOut(page);
@@ -52,12 +53,15 @@ test('a player plays the NPC the GM gave them: worked-out rolls, FIRE and CAST o
   await pickOut(mine);
   await mine.getByRole('button', { name: 'OPEN_SHEET', exact: true }).click();
   await expect(mine.getByText('THE GM GAVE YOU THIS NPC · YOU PLAY IT · ONLY THE GM CHANGES ITS SHEET')).toBeVisible({ timeout: 15_000 });
+  await sheetTab(mine, 'ACTIONS');
+  await expect(mine.getByRole('button', { name: /^Roll .* HIT$/ }).first()).toHaveText('+3', { timeout: 15_000 });
+  await mine.getByRole('button', { name: /^FIRE .* AMMO$/ }).click();
+  await expect(mine.getByRole('note', { name: /AMMO: 5 \/ 6$/ })).toBeVisible({ timeout: 15_000 });
   await sheetTab(mine, 'GEAR');
-  await expect(mine.getByRole('button', { name: 'Roll Item 1 HIT' })).toHaveText('+3', { timeout: 15_000 });
   await expect(mine.getByRole('button', { name: '+ WEAPON' })).toHaveCount(0);
-  await mine.getByRole('button', { name: 'FIRE Item 1 AMMO' }).click();
-  await expect(mine.getByRole('note', { name: 'Item 1 AMMO: 5 / 6' })).toBeVisible({ timeout: 15_000 });
-  const gale = mine.getByTestId('gear-item-gale');
+  await expect(mine.getByRole('button', { name: /^EQUIP / })).toHaveCount(0);
+  await sheetTab(mine, 'ACTIONS');
+  const gale = spellLine(mine, 'Gale');
   await gale.getByRole('button', { name: 'CAST Gale' }).click();
   await gale.getByRole('group', { name: 'Pay for Gale' }).getByRole('button', { name: 'SPELL SLOTS · 1ST (2 LEFT)' }).click();
   await expect(mine.getByRole('group', { name: 'SPELL SLOTS 1ST: 1 of 2 left' })).toBeVisible({ timeout: 15_000 });
@@ -69,8 +73,8 @@ test('a player plays the NPC the GM gave them: worked-out rolls, FIRE and CAST o
 
   // On the Ogre's sheet; the log by its name.
   expect(JSON.parse((await sheetOf()).inventory)[0].counts).toEqual({ ammo: 5 });
-  await sheetTab(mine, 'GEAR');
-  await mine.getByRole('button', { name: 'Roll Item 1 HIT' }).click();
+  await sheetTab(mine, 'ACTIONS');
+  await mine.getByRole('button', { name: /^Roll .* HIT$/ }).first().click();
   await expect(mine.getByText('DICE_TRAY.EXE', { exact: true })).toBeVisible({ timeout: 15_000 });
   await mine.getByTitle('TOGGLE_HISTORY').click();
   await expect(mine.getByTestId('dice-history').locator('> div').filter({ hasText: `${ogre} cast GALE` })).toContainText('SAVE: MIGHT · DC 11', { timeout: 15_000 });

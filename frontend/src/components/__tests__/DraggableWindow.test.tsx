@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DraggableWindow } from '../DraggableWindow';
+import { TextSizeContext } from '../../hooks/useTextSize';
 import { windowKey, setBuilderOpen, isBuilderOpen, InBuilderContext } from '../windowFocus';
 
 const baseProps = {
@@ -28,6 +29,15 @@ describe('DraggableWindow', () => {
     const win = container.querySelector('.win95-window') as HTMLElement;
     expect(win.style.left).toBe('100px');
     expect(win.style.top).toBe('200px');
+  });
+
+  it('grown by the TEXT SIZE (2026-12-18): drawn at its place divided, zoomed, never past the screen; as today at 100%', () => {
+    const { container } = render(<TextSizeContext.Provider value={1.5}><DraggableWindow {...baseProps} pos={{ x: 150, y: 300 }}><span /></DraggableWindow></TextSizeContext.Provider>);
+    const win = container.querySelector('.win95-window') as HTMLElement;
+    expect([win.style.left, win.style.top, win.style.zoom, win.style.maxHeight, win.style.maxWidth, win.style.display]).toEqual(['100px', '200px', '1.5', 'calc(66.6667vh)', 'calc(66.6667vw)', 'flex']);
+    expect((container.querySelector('.win95-content') as HTMLElement).style.minHeight).toBe('0px');
+    const plain = render(<DraggableWindow {...baseProps}><span /></DraggableWindow>).container.querySelector('.win95-window') as HTMLElement;
+    expect([plain.style.zoom, plain.style.maxHeight]).toEqual(['', '']);
   });
 
   it('calls onClose when × button is clicked', async () => {

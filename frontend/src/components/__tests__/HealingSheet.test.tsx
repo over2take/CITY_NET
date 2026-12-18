@@ -1,11 +1,10 @@
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
-import { InventorySection } from '../InventorySection';
+import { OnActions } from './helpers/OnActions';
 import { FeatureHeal } from '../FeatureHeal';
 import type { Worked } from '../../sheets/choicesShown';
 import type { ItemsShown } from '../../sheets/gearItems';
-import type { SheetSection } from '../../sheets/types';
 
 /** Healing on the sheet (2026-12-15; approved mockup docs/mockups/healing-spells.html): CAST and USE roll it, and a feature's HEAL. */
 
@@ -24,7 +23,7 @@ const line = (name: string, type: string) => ({ name, qty: 1, enc: '', bundled: 
 const sheet = (rolled: { ok: true; hit: null } = { ok: true, hit: null }, counted: unknown = { ok: true, now: 1, most: 2 }) => {
   const onGearRoll = vi.fn(async () => rolled);
   const onGearCount = vi.fn(async () => counted as never);
-  render(<InventorySection section={{ id: 'gear', label: 'GEAR', layout: 'inventory', fields: [] } as unknown as SheetSection} readOnly={false} onFieldChange={vi.fn()} itemsShown={SHOWN}
+  render(<OnActions readOnly={false} onFieldChange={vi.fn()} itemsShown={SHOWN}
     data={{ inventory: JSON.stringify([line('Drain', 'spells'), line('Draught', 'potions')]), _worked: { items: [{ id: 'drain', needs: 'worn', spell: true, ready: true }, { id: 'draught', needs: 'carried' }] } } as never}
     onItem={vi.fn()} onChoices={vi.fn()} onGearRoll={onGearRoll as never} onGearCount={onGearCount} onCast={vi.fn(async () => ({ ok: true, above: 2 }) as never)} />);
   return { onGearRoll, onGearCount };
@@ -46,11 +45,11 @@ describe('a HEALING column', () => {
 
   it('USE spends one, then rolls it; none spent, nothing rolled', async () => {
     const { onGearRoll } = sheet();
-    fireEvent.click(screen.getByRole('button', { name: 'USE Item 2 USES' }));
+    fireEvent.click(screen.getByRole('button', { name: 'USE Draught USES' }));
     await waitFor(() => expect(onGearRoll).toHaveBeenCalledWith(1, 'healing'));
     cleanup();
     const none = sheet(undefined, { ok: false, error: 'None left' });
-    fireEvent.click(screen.getByRole('button', { name: 'USE Item 2 USES' }));
+    fireEvent.click(screen.getByRole('button', { name: 'USE Draught USES' }));
     await waitFor(() => expect(screen.getByText('None left')).toBeTruthy());
     expect(none.onGearRoll).not.toHaveBeenCalled();
   });

@@ -9,6 +9,7 @@ import { healsOf } from '../sheets/healTo';
 import type { GearCounts } from '../hooks/useGearCounts';
 import { HelpHint } from './HelpHint';
 import { IconLook } from './IconLook';
+import { diceOnly } from '../sheets/damageRows';
 
 // One column of a line of gear as it is played (8a3b to 8e2a, out of GearTypeTables 2026-12-16 so GEAR and ACTIONS have the one
 // button): its words, or what its dice come to as a button with the sum behind a "?", a COUNT with its FIRE and RELOAD.
@@ -26,7 +27,7 @@ const workedButton = (bonus: boolean, items: boolean): React.CSSProperties => ({
   display: 'inline-flex', alignItems: 'center',
 });
 
-export function GearCell({ cell, line, index, items, label, withWord, reads, damageTypes = [], heals, onRoll, counts, reloadTag }: {
+export function GearCell({ typeIcons = true, cell, line, index, items, label, withWord, reads, damageTypes = [], heals, onRoll, counts, reloadTag, known = [] }: {
   cell: Cell;
   line: InventoryItem;
   /** The line's place in the inventory, as the server is told it. */
@@ -39,6 +40,8 @@ export function GearCell({ cell, line, index, items, label, withWord, reads, dam
   /** What each DAMAGE and DICE comes to on this character (8e1), by its text. */
   reads: Map<string, GearDiceRead>;
   damageTypes?: DamageTypeShown[];
+  /** False where a TYPE column says a DAMAGE's types (2026-12-18): the dice alone here. */
+  typeIcons?: boolean;
   /** Who a HEALING heals, as its item says. */
   heals?: 'one' | 'each' | 'split';
   onRoll?: (index: number, column: string) => void;
@@ -46,6 +49,8 @@ export function GearCell({ cell, line, index, items, label, withWord, reads, dam
   counts?: GearCounts;
   /** What RELOAD TAKES of a turn, on ACTIONS. */
   reloadTag?: React.ReactNode;
+  /** The game's items, for a renamed line that RELOAD finds by which it is (2026-12-17). */
+  known?: { id: string; label: string }[];
 }) {
   const { column } = cell;
   const rolls = rollsFrom(column.kind) && onRoll;
@@ -72,13 +77,13 @@ export function GearCell({ cell, line, index, items, label, withWord, reads, dam
               <React.Fragment key={k}>
                 {k > 0 && <span style={{ opacity: 0.7, margin: '0 4px' }}>+</span>}
                 <span data-testid="worked">{p.text}</span>
-                {look && <span aria-hidden style={{ display: 'inline-flex', marginLeft: '2px' }}><IconLook icon={look.icon} drawn={look.drawn} size={11} /></span>}
+                {typeIcons && look && <span aria-hidden title={look.name.toUpperCase()} style={{ display: 'inline-flex', marginLeft: '2px' }}><IconLook icon={look.icon} drawn={look.drawn} size={11} /></span>}
               </React.Fragment>
             );
           })}
         </button>
       ) : (
-        <span title={cell.own === undefined ? 'As the item has it' : 'This line\'s own'} style={{ opacity: cell.own === undefined ? 0.7 : 1 }}>{cellWords(cell, line)}</span>
+        <span title={cell.own === undefined ? 'As the item has it' : 'This line\'s own'} style={{ opacity: cell.own === undefined ? 0.7 : 1 }}>{!typeIcons && column.kind === 'damage' ? diceOnly(cellWords(cell, line)) : cellWords(cell, line)}</span>
       )}
       {rolls && shown?.kind !== 'roll' && shown?.kind !== 'wont' && (
         <button type="button" className="utility-btn" aria-label={`Roll ${label}`} title={`Roll ${valueText(cell.value)}`}
@@ -102,7 +107,7 @@ export function GearCell({ cell, line, index, items, label, withWord, reads, dam
       {left && reload.length > 0 && reloadTag}
       {/* What it reloads from, carried (8e2a; the user: "a weapon may only hold 20 but the player could have 800"). */}
       {left && reload.length > 0 && (
-        <span role="note" aria-label={`${label} carried`} style={{ ...small, opacity: 0.85 }}>· {reserveWords(reserveOf(items, reload, index))}</span>
+        <span role="note" aria-label={`${label} carried`} style={{ ...small, opacity: 0.85 }}>· {reserveWords(reserveOf(items, reload, index, (name) => known.find((k) => k.label.trim().toLowerCase() === name.trim().toLowerCase())?.id))}</span>
       )}
     </span>
   );

@@ -15,7 +15,8 @@
 // learning by workedOf (choices.js), for the picker at creation and LEVEL UP (9d4b).
 
 const { unlockedOf, picksOf, valueOn, PICKS_KEY } = require('./choices');
-const { itemsOf, spellOf, carriedNames, gearNames, WORN_KEY } = require('./items');
+const { itemsOf, spellOf, carriedNames, carriedIn, gearNames, WORN_KEY } = require('./items');
+const { lineIsItem } = require('./itemTypes');
 const { creatingNow } = require('./creation');
 const { learnsOf } = require('./learns');
 const { uniqueColumns } = require('./uniqueLines');
@@ -78,7 +79,7 @@ const withinLevels = (learning, spell) => spell.level >= learning.least && (lear
 const knownOf = (definition, data) => {
   const names = carriedNames(data);
   const learned = new Set(Object.values(learnedOf(data)).flatMap((ids) => list(ids)));
-  return new Set(itemsOf(definition).filter((i) => learned.has(i.id) || (typeof i.label === 'string' && names.has(i.label.trim().toLowerCase()))).map((i) => i.id));
+  return new Set(itemsOf(definition).filter((i) => learned.has(i.id) || carriedIn(names, i)).map((i) => i.id));
 };
 
 /**
@@ -231,14 +232,13 @@ const learnAction = (definition, data, action, { gm = false } = {}) => {
 const takenBack = (sheet, learning, item) => {
   const name = item.label || item.id;
   const kept = learnedOf(sheet);
-  const key = (s) => s.trim().toLowerCase();
   const learned = learning.learned.filter((id) => id !== item.id);
   const next = { ...sheet, [LEARNED_KEY]: { ...kept, [learning.feature.id]: learned } };
   if (!learned.length) delete next[LEARNED_KEY][learning.feature.id];
   if (!Object.keys(next[LEARNED_KEY]).length) delete next[LEARNED_KEY];
   // Its line out of the book (the first of its name), and what it was prepared as.
   const rows = linesOf(sheet);
-  const at = rows.findIndex((r) => isPlainObject(r) && typeof r.name === 'string' && key(r.name) === key(name));
+  const at = rows.findIndex((r) => lineIsItem(r, item));
   const out = at < 0 ? next : withLines(next, rows.filter((_, i) => i !== at));
   if (isPlainObject(out[WORN_KEY]) && out[WORN_KEY][item.id] !== undefined) {
     const worn = { ...out[WORN_KEY] };

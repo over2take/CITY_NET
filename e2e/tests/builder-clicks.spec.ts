@@ -364,6 +364,8 @@ test('every control in the builder takes a click, on every page', async ({ page 
       // KINDS OF ACTION on, its table there (2026-12-16), so a TAKES is asked on CHOICES and ITEMS, swept after it.
       await page.getByRole('switch', { name: 'Kinds of action' }).click();
       await expect(page.getByRole('table', { name: 'The kinds of action' })).toBeVisible();
+      // A TURN's examples under it (2026-12-17).
+      await expect(page.getByRole('group', { name: 'A TURN examples' })).toContainText('1 + @extra_bonus');
       // MOVES on, a preset's in its table.
       await page.getByRole('switch', { name: 'Moves', exact: true }).click();
       await page.getByRole('button', { name: 'A FANTASY GAME' }).click();

@@ -85,7 +85,7 @@ test('a Mage buys only spells for them, sells back the one the GM lets them, and
   await mine.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
   await mine.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
   const pools = async () => ((await sheetOf(request, gm, player.username))._worked as { pools?: { levels?: { spent: number }[] }[] } | undefined)?.pools?.[0]?.levels?.[0]?.spent;
-  await sheetTab(mine, 'GEAR');
+  await sheetTab(mine, 'ACTIONS');
   await mine.getByRole('group', { name: 'SLOTS pool' }).getByRole('button', { name: / slot 1$/ }).click();
   await expect.poll(pools, { timeout: 15_000 }).toBe(1);
   const rests = page.getByRole('button', { name: /RESTS$/ });

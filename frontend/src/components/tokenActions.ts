@@ -36,6 +36,11 @@ export interface TokenViewer {
   attackPending: boolean;
   /** The system resolves attacks from the sheet's weapons, so one ATTACK button. */
   sheetCombat: boolean;
+  /**
+   * A game made in the builder (the user, 2026-12-12: "systems made in the builder should just have a single attack button, to reduce
+   * confusion"): one ATTACK, as its sheet links one defense; MELEE and RANGED only in the plain generic game.
+   */
+  oneAttack?: boolean;
   /** The viewer may delete this token: the GM, or a player their own token. */
   canManage: boolean;
   /** Someone has a vehicle to be seated in. */
@@ -63,7 +68,7 @@ export function tokenActionKeys(v: TokenViewer): TokenActionKey[] {
 
   // Attacking: anyone signed in, at anything but their own token, when not already mid-attack.
   if (v.isLoggedIn && !v.isOwner && !v.attackPending && v.systemHasCombat) {
-    keys.push(...(v.sheetCombat ? ['attack' as const] : ['melee' as const, 'ranged' as const]));
+    keys.push(...(v.sheetCombat || v.oneAttack ? ['attack' as const] : ['melee' as const, 'ranged' as const]));
   }
   // A player's sheet: its owner, or the GM.
   if (v.isPlayerToken && v.hasOwner && (v.isOwner || v.isAdmin)) keys.push('player-sheet');
@@ -139,6 +144,8 @@ export interface TokenActionContext {
   words?: WordLookup;
   open: {
     ownSheet: () => void;
+    /** Their own SHEET.EXE opened on ACTIONS, as an attack they start in a game made in the builder (2026-12-18). */
+    sheetForAttack?: () => void;
     playerSheet: (owner: string) => void;
     npcSheet: (sheet: { id: number; npc_label: string; token_shape: string; locationId: number }) => void;
     /** The read-only sheet of a friendly NPC the GM gave this player (4b5b4). */
@@ -178,7 +185,8 @@ export function buildTokenActions(viewer: TokenViewer, c: TokenActionContext): B
   const attack = (attackType: 'melee' | 'ranged') => c.emit('initiateAttack', { targetId: loc.id, attackType });
 
   const does: Record<TokenActionKey, Omit<BuiltTokenAction, 'key' | 'label'>> = {
-    attack: { tone: 'primary', onClick: () => attack('melee') },
+    // In a game made in the builder a player's attack opens their sheet on ACTIONS too (the user, 2026-12-18): one open turns to it.
+    attack: { tone: 'primary', onClick: () => { attack('melee'); if (viewer.oneAttack && !viewer.isAdmin) c.open.sheetForAttack?.(); } },
     melee: { tone: 'primary', onClick: () => attack('melee') },
     ranged: { tone: 'primary', onClick: () => attack('ranged') },
     'player-sheet': { onClick: () => (c.isOwner ? c.open.ownSheet() : c.open.playerSheet(loc.owner)) },

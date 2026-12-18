@@ -13,8 +13,9 @@ import { TakesPicker } from './TakesPicker';
 import { levelWord } from '../sheets/casting';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { HINTS } from '../sheets/builderHelp';
-import { ColumnHead, FieldName } from './HelpHint';
+import { ColumnHead, FieldName, HelpHint } from './HelpHint';
 import { ToggleSwitch } from './ToggleSwitch';
+import { kindCountExamples } from '../sheets/kindExamples';
 
 // The builder's RULE LIBRARY page (8c2; approved mockup docs/mockups/rule-library.html, 2026-11-26, every recommended answer):
 // rules the app already knows, a card each, for the GM to switch on and fill in, never wire. Its first, WHEN HEALTH RUNS OUT:
@@ -484,6 +485,24 @@ function ActionKindsCard({ definition, edit, api }: Props) {
           <button type="button" className="utility-btn" style={{ ...btn, borderStyle: 'dashed' }} disabled={kinds.length >= A.LIMITS.kinds} onClick={() => edit(A.withNewKind(definition))}>+ KIND</button>
           <span style={{ ...why, fontSize: 11 }}>Set what each thing TAKES on ITEMS (a type, or one item or spell), on a feature and on a move below. Everything starts at NONE.</span>
         </div>
+        {/* Whose pips a player sees in INITIATIVE.EXE (the user, 2026-12-17): their own, or every character's. Never an NPC's; the GM's all. */}
+        <div style={row}>
+          <ToggleSwitch on={A.othersSee(definition)} name="Players see each other's pips" label="PLAYERS SEE EACH OTHER'S PIPS" onChange={(next) => edit(A.withOthersSee(definition, next))} />
+          <HelpHint text={HINTS['library.kindOthers']} />
+          <span style={{ ...why, fontSize: 11 }}>{A.othersSee(definition) ? 'In the initiative tracker every player sees what each character has left this turn.' : 'In the initiative tracker each player sees only what their own character has left this turn.'} You see everyone's, NPCs too.</span>
+        </div>
+        {/* A TURN takes a formula (the user, 2026-12-17): examples in the game's own names. */}
+        {kinds.length > 0 && (
+          <div role="group" aria-label="A TURN examples" style={{ display: 'flex', flexDirection: 'column', gap: 4, borderTop: '1px solid var(--dark-green)', paddingTop: 8 }}>
+            <span style={small}>A TURN TAKES A FORMULA OF THE CHARACTER&apos;S OWN NUMBERS, SO IT CAN GROW</span>
+            {kindCountExamples(definition).map((x) => (
+              <span key={x.formula} style={{ display: 'grid', gridTemplateColumns: 'minmax(170px, auto) minmax(0, 1fr)', gap: 10, alignItems: 'baseline' }}>
+                <code style={{ color: 'var(--cyan)', background: 'var(--black)', border: '1px solid var(--dark-green)', padding: '1px 6px', justifySelf: 'start', fontFamily: 'monospace', fontSize: 12, userSelect: 'all' }}>{x.formula}</code>
+                <span style={{ ...why, fontSize: 11 }}>{x.says}</span>
+              </span>
+            ))}
+          </div>
+        )}
       </>}
     </section>
   );

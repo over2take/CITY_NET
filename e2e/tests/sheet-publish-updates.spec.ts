@@ -67,7 +67,9 @@ test('a unique Axe keeps its 3d12 through a version that changes and renames it,
   await asGm(request, gm, 'put', `/api/systems/${id}/draft`, { definition: game('Great Axe', '1d10', 'far') });
   await asGm(request, gm, 'post', `/api/systems/${id}/publish`);
   await expect(mine.getByRole('note', { name: 'Item 1 RANGE: far' })).toBeVisible({ timeout: 15_000 });
-  await expect(mine.getByRole('note', { name: 'Item 1 DAMAGE: 3d12' })).toBeVisible();
   await expect(mine.getByText('Great Axe', { exact: true }).first()).toBeVisible();
+  // The DAMAGE the player gave it, still its own, in its card.
+  await mine.getByRole('button', { name: 'Edit item 1' }).click();
+  await expect(mine.getByLabel('Item 1 DAMAGE', { exact: true })).toHaveValue('3d12');
   await context.close();
 });

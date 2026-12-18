@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab } from './helpers';
+import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, spellLine } from './helpers';
 
-// A save spell at a target (9d6c3b; approved mockup docs/mockups/save-spell-target.html, 2026-12-12, all A). A player picks MELEE on
+// A save spell at a target (9d6c3b; approved mockup docs/mockups/save-spell-target.html, 2026-12-12, all A). A player picks ATTACK on
 // an NPC that resists fire, then CASTs Ember Fan, a cantrip with a SAVE and no HIT: the attack is answered by the cast, and its
 // 13 FIRE waits on the NPC though the game applies damage at once. In the GM's tray, under its line: ALL · 6, HALF · 3, NONE;
 // HALF takes 3 off the NPC's 20.
@@ -43,25 +43,23 @@ test('a save spell cast at an NPC being attacked: the cast answers the attack, t
   await asGm(request, gm, 'post', `/api/sheets/npcs/${sheet.id}/link`, { location_id: id });
   const hp = async () => (await asGm(request, gm, 'get', '/api/locations') as { id: number; hp_current: number }[]).find((l) => l.id === id)?.hp_current;
 
-  // The player: Ember Fan in their book, then MELEE on Jack.
+  // The player: Ember Fan in their book, then ATTACK on Jack.
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInAsPlayer(page, player);
   await page.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
   await page.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
   await expect.poll(async () => (await request.get(`/api/sheets/user/${player.username}`, { headers: { Authorization: `Bearer ${gm}` } })).ok(), { timeout: 15_000 }).toBe(true);
   await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { inventory: JSON.stringify([{ name: 'Ember Fan', qty: 1, enc: '', bundled: false, carry: 'stowed', location: '', type: 'spells' }]) } });
-  await sheetTab(page, 'GEAR');
-  const fan = page.getByTestId('gear-item-fan');
+  await sheetTab(page, 'ACTIONS');
+  const fan = spellLine(page, 'Ember Fan');
   await expect(fan.getByRole('button', { name: 'CAST Ember Fan' })).toBeVisible({ timeout: 15_000 });
   await openToken(page, jack);
-  await page.getByRole('button', { name: /MELEE/ }).first().click();
+  await page.getByRole('button', { name: '⚔ ATTACK', exact: true }).click();
   await expect(page.getByText(/AWAITING_ROLL/).first()).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('attack-hit-hint')).toHaveText("ROLL A d20 BELOW, A WEAPON'S HIT ON YOUR SHEET'S GEAR, OR CAST A SPELL");
+  await expect(page.getByTestId('attack-hit-hint')).toHaveText("ROLL A d20 BELOW, A WEAPON'S HIT ON YOUR SHEET'S ACTIONS, OR CAST A SPELL");
   await page.locator('.win95-window').filter({ hasText: `ID.EXE · ${jack}` }).locator('.win95-close-btn', { hasText: '×' }).first().click();
 
-  // The tray the attack opened covers the sheet: closed with its ×, the attack still waiting.
-  const trayWindow = page.locator('.win95-window').filter({ hasText: 'DICE_TRAY.EXE' });
-  if (await trayWindow.isVisible()) await trayWindow.locator('.win95-close-btn', { hasText: '×' }).first().click();
+  // The sheet comes in front of the tray the attack opened (2026-12-18), the attack still waiting.
   await expect(page.getByTestId('attack-hit-hint')).toBeVisible();
 
   // CAST: no HIT, so the cast answers the attack; its damage waits on Jack, though the game applies damage at once.

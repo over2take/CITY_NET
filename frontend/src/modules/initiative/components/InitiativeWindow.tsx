@@ -4,6 +4,7 @@ import { InitiativeCombatantRow } from './InitiativeCombatantRow';
 import { InitiativeSideView } from './InitiativeSideView';
 import { InitiativeControls } from './InitiativeControls';
 import { beginOffered, npcAsksOn, waitingLine, type TurnAsk } from '../../../sheets/turnAsks';
+import type { TurnPips } from '../hooks/useTurnPips';
 import type { InitiativeState, ActiveCombat } from '../hooks/useInitiative';
 import { getInitiativeSystem } from '../systems';
 import { useWords } from '../../../sheets/words';
@@ -34,6 +35,8 @@ interface Props {
   onBegin?: () => void;
   /** The GM's: EACH TURN rolls waiting (sheets/turnAsks.ts); an NPC's on its row, a player's said beside NEXT. */
   asks?: TurnAsk[];
+  /** THIS TURN's pips on each row (2026-12-17). */
+  pips?: TurnPips;
   rolling?: number[];
   onRollAsk?: (id: number) => void;
   /** A roll the tracker asked for and was refused, in words. */
@@ -57,6 +60,7 @@ function InitiativeTracker({
   system = 'generic',
   onBegin = () => {},
   asks = [],
+  pips,
   rolling = [],
   onRollAsk,
   askError = null,
@@ -181,6 +185,7 @@ function InitiativeTracker({
           counter={`${ROUND} ${state.turnCounter}${begin ? ' · NOT BEGUN' : ''}`}
           controls={controls}
           rowAsks={rowAsks}
+          pips={pips}
           rolling={rolling}
           onRollAsk={isAdmin ? onRollAsk : undefined}
         />
@@ -227,6 +232,7 @@ function InitiativeTracker({
                         onDragOver={handleDragOver}
                         onDrop={() => handleDrop(i)}
                         asks={rowAsks(c.id)}
+                        pips={pips}
                         rolling={rolling}
                         onRollAsk={isAdmin ? onRollAsk : undefined}
                       />
