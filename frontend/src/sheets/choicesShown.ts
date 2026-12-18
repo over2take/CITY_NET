@@ -98,6 +98,8 @@ export type ChoicesAction =
   | { kind: 'recovery'; pool: string; spent: number }
   /** THIS TURN (2026-12-17): how many of a kind of action are used now. */
   | { kind: 'turn'; of: string; spent: number }
+  /** A thing used in a fight ticks what it takes, once a turn (2026-12-17). */
+  | { kind: 'turnUse'; key: string; of: string; count: number }
   | { kind: 'roll'; list: string; from?: string; again?: string }
   // 9d4b1: a spell learned through a feature that teaches them, or taken back (backend learning.js learnAction).
   | { kind: 'learn' | 'unlearn'; feature: string; item: string };

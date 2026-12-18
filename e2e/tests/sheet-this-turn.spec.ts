@@ -69,6 +69,11 @@ test('THIS TURN: in the GM\'s fight a pip for each kind, ticked by the player, g
     await tracker(page).getByRole('button', { name: /^(NEXT|BEGIN ROUND 1)$/ }).first().click();
     await expect(show.getByRole('group', { name: 'ACTION this turn: 1 of 1 left' })).toBeVisible({ timeout: 15_000 });
 
+    // The Cutlass's DAMAGE rolled: its ACTION ticked by itself (2026-12-17); once a thing a turn, however often it is rolled (this_turn, ActionsTab tests).
+    await mine.getByRole('button', { name: 'Roll Cutlass DAMAGE' }).click();
+    await expect(show.getByRole('group', { name: 'ACTION this turn: 0 of 1 left' })).toBeVisible({ timeout: 15_000 });
+    await expect.poll(turn, { timeout: 15_000 }).toEqual({ fight: true, spent: { action: 1 }, used: { 'line:0': 'action' } });
+
     // END: THIS TURN gone.
     await tracker(page).getByRole('button', { name: /^END / }).click();
     await expect(show.getByText('SHOW', { exact: true })).toBeVisible({ timeout: 15_000 });

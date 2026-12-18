@@ -34,7 +34,7 @@
 // not. The socket (sockets/choices.js) stores it through the sheet queue and works the numbers out
 // again. Picks and spent uses are kept where choices.js says (PICKS_KEY, USES_KEY).
 
-const { turnSet } = require('./thisTurn');
+const { turnSet, turnUse } = require('./thisTurn');
 const { featureHeal } = require('./featureHealing');
 const {
   choicesOf, heldOf, pickedOf, openingsOf, capOf, meets, needsText, usesOf, tableOf, playersOf, rolledOn, rolledKey, rolledOf,
@@ -140,6 +140,8 @@ const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, lev
 
   // THIS TURN (2026-12-17): a pip ticked or taken back, by whoever plays the sheet.
   if (action.kind === 'turn') return turnSet(definition, sheet, action);
+  // And a thing used in a fight ticks its kind, once a turn (2026-12-17).
+  if (action.kind === 'turnUse') return turnUse(definition, sheet, action);
 
   if (action.kind === 'pool') {
     const done = spentWith(castingPoolsOf(definition, sheet), storedOf(sheet), action);

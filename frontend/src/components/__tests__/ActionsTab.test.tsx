@@ -280,6 +280,35 @@ describe('THIS TURN (2026-12-17)', () => {
     expect(screen.getByRole('button', { name: 'Roll Pistol DAMAGE' })).toBeTruthy();
   });
 
+  it('a press in a fight ticks what it takes: HIT, FIRE and a feature\'s USE their kind, RELOAD its own; each by the thing used', async () => {
+    const calls = open({}, fight());
+    const ticks = () => calls.onChoices.mock.calls.map((c) => c[0]).filter((a) => a.kind === 'turnUse');
+    await userEvent.click(screen.getByRole('button', { name: 'Roll Pistol HIT' }));
+    await userEvent.click(screen.getByRole('button', { name: 'FIRE Pistol AMMO' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Reload Pistol AMMO' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Use Second Wind', exact: true }));
+    expect(ticks()).toEqual([
+      { kind: 'turnUse', key: 'line:0', of: 'action', count: 1 }, { kind: 'turnUse', key: 'line:0', of: 'action', count: 1 },
+      { kind: 'turnUse', key: 'reload:0:ammo', of: 'bonus', count: 1 }, { kind: 'turnUse', key: 'feature:wind', of: 'bonus', count: 2 },
+    ]);
+    // The roll still asked, as ever.
+    expect(calls.onGearRoll).toHaveBeenCalledWith(0, 'hit');
+  });
+
+  it('out of a fight, a press ticks nothing; something that takes nothing ticks nothing', async () => {
+    const calls = open({}, { ...fight(), _turn: undefined } as unknown as SheetData);
+    await userEvent.click(screen.getByRole('button', { name: 'Roll Pistol HIT' }));
+    cleanup();
+    const more = open({}, fight());
+    await userEvent.click(screen.getByRole('button', { name: 'Roll Draught HEALING' }));
+    cleanup();
+    // A sheet only read: its rolls still roll, nothing ticked.
+    const read = open({ readOnly: true }, fight());
+    await userEvent.click(screen.getByRole('button', { name: 'Roll Pistol HIT' }));
+    expect(read.onGearRoll).toHaveBeenCalled();
+    expect([...calls.onChoices.mock.calls, ...more.onChoices.mock.calls, ...read.onChoices.mock.calls].filter((c) => c[0].kind === 'turnUse')).toEqual([]);
+  });
+
   it('out of a fight, SHOW alone; a kind they have none of has no pips; a sheet only read, no ticking', () => {
     for (const turn of [undefined, { fight: false, spent: { action: 1 } }]) {
       open({}, { ...fight(), _turn: turn } as unknown as SheetData);
@@ -389,6 +418,13 @@ describe('SPELLS', () => {
     await userEvent.selectOptions(screen.getByLabelText('Item 1 takes'), 'BONUS ACTION');
     expect(JSON.parse(calls.onFieldChange.mock.lastCall![1] as string)[0].takes).toBe('bonus');
     expect(screen.getByRole('note', { name: 'Item 1 is unique' })).toBeTruthy();
+  });
+
+  it('CAST in a fight ticks what the spell takes, once: its HIT and DAMAGE after it take no more (2026-12-17)', async () => {
+    const calls = open({ onCast: cast() }, { ...CASTER, _turn: { fight: true, spent: {} }, _worked: { ...worked(), turn: { action: 1 } } } as unknown as SheetData, SPELLS);
+    await userEvent.click(screen.getByRole('button', { name: 'CAST Ray' }));
+    await vi.waitFor(() => expect(calls.onGearRoll).toHaveBeenCalledTimes(2));
+    expect(calls.onChoices.mock.calls.map((c) => c[0]).filter((a) => a.kind === 'turnUse').map((a) => a.key)).toEqual(['line:1', 'line:1', 'line:1']);
   });
 
   it('CAST: a cantrip at once, its HIT then its DAMAGE; another asks what pays, then its DAMAGE as many levels higher', async () => {

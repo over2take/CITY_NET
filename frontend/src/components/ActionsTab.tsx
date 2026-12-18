@@ -10,7 +10,7 @@ import { textsToRead } from '../sheets/gearWorked';
 import { tablePlan, gridTemplate } from '../sheets/gearTable';
 import { castThenRoll, poolLines, poolsWorkedOn, spendThenHeal, waysToPay, type CastAction, type CastAnswer, type GearRollAnswer } from '../sheets/casting';
 import { castUseBox, materialsOfLine } from '../sheets/materials';
-import { actionChecks, actionFeatures, actionGear, actionSpells, ROW_LINE, spellLevels, takesOfLine, takesTag, type ActionGear, type KindShown, type TakesShown, kindsOn, onlyKind, type OnTab, turnPips, type TurnPips } from '../sheets/actionsTab';
+import { actionChecks, actionFeatures, actionGear, actionSpells, ROW_LINE, spellLevels, takesOfLine, takesTag, type ActionGear, type KindShown, type TakesShown, kindsOn, onlyKind, type OnTab, turnPips, type TurnPips, tickOf } from '../sheets/actionsTab';
 import { useGearReads } from '../hooks/useGearReads';
 import { useGearCounts } from '../hooks/useGearCounts';
 import { useElementHeight } from '../hooks/useElementHeight';
@@ -144,7 +144,19 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
   const [card, setCard] = useState<number | null>(null);
 
   const [measure, width] = useElementWidth();
-  const counts = useGearCounts(spendThenHeal(onGearCount, onGearRoll, shown, lines));
+  // A press ticks THIS TURN (2026-12-17): a line's HIT, DAMAGE, CAST, FIRE or USE what the line takes, its RELOAD what that takes, once a
+  // thing a turn (the server's). Only in a fight, for whoever plays the sheet; never holding anything back.
+  const tick = (key: string, takes: TakesShown | undefined) => { const t = canUse ? tickOf(pips, takes) : null; if (t) onChoices!({ kind: 'turnUse', key, ...t }); };
+  const rowAt = (i: number) => [...gear.attacks, ...gear.items].flatMap((g) => g.rows.map((r) => ({ row: r, type: g.type }))).find((x) => x.row.index === i)
+    ?? spells.map((s) => ({ row: s.row, type: s.type })).find((x) => x.row.index === i);
+  const lineTakes = (i: number) => { const at = rowAt(i); return at && takesOfLine(at.row, at.type); };
+  const reloadTakes = (i: number, column: string) => rowAt(i)?.row.columns.cells.find((c) => c.column.id === column)?.column.reload_takes;
+  const rolling: typeof onGearRoll = onGearRoll && ((...args) => { tick(`line:${args[0]}`, lineTakes(args[0])); return onGearRoll(...args); });
+  const counting: GearCount | undefined = onGearCount && ((i, column, kind, from) => {
+    tick(kind === 'reload' ? `reload:${i}:${column}` : `line:${i}`, kind === 'reload' ? reloadTakes(i, column) : lineTakes(i));
+    return onGearCount(i, column, kind, from);
+  });
+  const counts = useGearCounts(spendThenHeal(counting, rolling, shown, lines));
   const [lastAsked, setLastAsked] = useState<number | null>(null);
   const reads = useGearReads(
     textsToRead([...[...gear.attacks, ...gear.items].flatMap((g) => g.rows), ...spells.map((s) => s.row)].flatMap((r) => shownCells(r.columns).map((c) => ({ kind: c.column.kind, text: valueText(c.value) })))),
@@ -168,7 +180,7 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
             const byId = new Map(shownCells(columns).map((c) => [c.column.id, c]));
             const cell = (c: Cell, withWord: boolean) => (
               <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} known={shown?.list} damageTypes={shown?.damage_types}
-                heals={columns.more?.heals?.value} onRoll={onGearRoll} counts={onGearCount ? counts : undefined} reloadTag={<Takes kinds={kinds} takes={c.column.reload_takes} of={`Reloading ${name}`} />} />
+                heals={columns.more?.heals?.value} onRoll={rolling} counts={onGearCount ? counts : undefined} reloadTag={<Takes kinds={kinds} takes={c.column.reload_takes} of={`Reloading ${name}`} />} />
             );
             const folded = plan.folded.map((c) => byId.get(c.id)).filter((c): c is Cell => !!c);
             return (
@@ -246,10 +258,10 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
                 <ActionSpellLine key={i} spell={s} name={name} takes={<Takes kinds={kinds} takes={takesOfLine(s.row, s.type)} of={name} />}
                   cell={(c, withWord) => (
                     <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} known={shown?.list} damageTypes={shown?.damage_types}
-                      heals={columns.more?.heals?.value} onRoll={onGearRoll} counts={onGearCount ? counts : undefined} />
+                      heals={columns.more?.heals?.value} onRoll={rolling} counts={onGearCount ? counts : undefined} />
                   )}
-                  pay={s.item && played ? waysToPay(s.item, pools) : null} onCast={onCast && castThenRoll(onCast, onGearRoll, shown, line, i)}
-                  onSave={onCast && played && s.item ? () => { void onCast({ item: s.item!.id, say: 'save' }); } : undefined}
+                  pay={s.item && played ? waysToPay(s.item, pools) : null} onCast={onCast && castThenRoll((a) => { tick(`line:${i}`, lineTakes(i)); return onCast(a); }, rolling, shown, line, i)}
+                  onSave={onCast && played && s.item ? () => { tick(`line:${i}`, lineTakes(i)); void onCast({ item: s.item!.id, say: 'save' }); } : undefined}
                   materials={materialsOfLine(shown, lines, line)} use={s.item ? castUseBox(materialsOfLine(shown, lines, line), data, s.item.id) : null} onItem={played ? onItem : undefined}
                   says={<GearCountSays index={i} label={name} counts={counts} style={{ gridColumn: '1 / -1' }} />}
                   pencil={!readOnly && (
@@ -280,10 +292,10 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
             {use && use.max > 0 && <UseBoxes label={f.label} use={use} refill={f.uses?.refill ?? null} can={canUse} onSpent={(spent) => onChoices!({ kind: 'use', feature: f.id, spent })} />}
             <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: '6px' }}>
               {/* HEAL spends its own; anything else with uses has USE. */}
-              {worked.heals[f.id] ? <FeatureHeal f={f} worked={worked} can={canUse} ask={(action) => onChoices?.(action)} />
+              {worked.heals[f.id] ? <FeatureHeal f={f} worked={worked} can={canUse} ask={(action) => { tick(`feature:${f.id}`, f.takes); onChoices?.(action); }} />
                 : use && use.max > 0 && (
                   <button type="button" className="utility-btn" aria-label={`Use ${f.label}`} disabled={!canUse || use.spent >= use.max} title={use.spent >= use.max ? 'None left' : 'Spend one use'}
-                    onClick={() => onChoices!({ kind: 'use', feature: f.id, spent: use.spent + 1 })} style={{ fontSize: '0.6rem', padding: '1px 8px' }}>USE</button>
+                    onClick={() => { tick(`feature:${f.id}`, f.takes); onChoices!({ kind: 'use', feature: f.id, spent: use.spent + 1 }); }} style={{ fontSize: '0.6rem', padding: '1px 8px' }}>USE</button>
                 )}
             </span>
           </div>
