@@ -40,7 +40,7 @@ export const bookOf = (
   const add = (index: number, item: ItemShown | undefined, columns: LineColumns | null, row: GearRow) => {
     const line = lines[index];
     const typed = line.values?.level;
-    spells.push({ index, name: item?.label ?? (line.name.trim() || 'UNNAMED'), ...(item ? { item } : {}), level: item ? spellOfItem(item).level : typeof typed === 'number' && typed >= 0 ? typed : 1,
+    spells.push({ index, name: line.name.trim() || item?.label || 'UNNAMED', ...(item ? { item } : {}), level: item ? spellOfItem(item).level : typeof typed === 'number' && typed >= 0 ? typed : 1,
       words: wordsOf(shown!, lines, line, item, columns), row, marks: columns?.marks ?? [], ...(columns && isUnique(columns) ? { unique: uniqueTitle({ index, line, columns }) } : {}), ...(columns && !columns.item ? { byHand: true as const } : {}) });
   };
   const drawn = itemLines(shown, lines);

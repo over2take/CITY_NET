@@ -45,7 +45,7 @@
 //
 // Pure: checks, reads and the changes asked for.
 
-const { clears, checkTypes, checkItemType, isPrice, itemPrice, MOST_PRICE, typeNamed, CASTS, typesOf, valueProblem, linesOf } = require('./itemTypes');
+const { lineIsItem, clears, checkTypes, checkItemType, isPrice, itemPrice, MOST_PRICE, typeNamed, CASTS, typesOf, valueProblem, linesOf } = require('./itemTypes');
 const { checkSpellCasting } = require('./spellHit');
 const { checkHeals } = require('./healing');
 const { takesProblem } = require('./actionKinds');
@@ -185,21 +185,22 @@ const checkItems = (definition, problems, { id, text, keys, named, checkFeature,
   });
 };
 
-/** The names of the gear a sheet carries: its lines READIED or STOWED, not stashed, lowercased. */
-const carriedNames = (data) => {
+/**
+ * What a line is, as a word for a set: `#<id>` for one of the game's renamed (itemTypes.js itemOfLine, 2026-12-17), else its name,
+ * lowercased.
+ */
+const lineWord = (r) => (typeof r.item === 'string' && r.item ? `#${r.item}` : typeof r.name === 'string' ? r.name.trim().toLowerCase() : '');
+const rowsOf = (data) => {
   let rows = isPlainObject(data) ? data.inventory : undefined;
   if (typeof rows === 'string') { try { rows = JSON.parse(rows); } catch { rows = []; } }
-  return new Set(list(rows).filter((r) => isPlainObject(r) && (r.carry === 'readied' || r.carry === 'stowed') && typeof r.name === 'string')
-    .map((r) => r.name.trim().toLowerCase()).filter(Boolean));
+  return list(rows).filter(isPlainObject);
 };
-/** The names of every line of a sheet's gear, wherever it is, lowercased: an installed item's line works anywhere (7e4). */
-const gearNames = (data) => {
-  let rows = isPlainObject(data) ? data.inventory : undefined;
-  if (typeof rows === 'string') { try { rows = JSON.parse(rows); } catch { rows = []; } }
-  return new Set(list(rows).filter((r) => isPlainObject(r) && typeof r.name === 'string').map((r) => r.name.trim().toLowerCase()).filter(Boolean));
-};
-/** Whether an item is carried: a carried line has its name. */
-const carriedIn = (names, item) => typeof item.label === 'string' && names.has(item.label.trim().toLowerCase());
+/** The gear a sheet carries: its lines READIED or STOWED, not stashed, each as what it is (lineWord). */
+const carriedNames = (data) => new Set(rowsOf(data).filter((r) => r.carry === 'readied' || r.carry === 'stowed').map(lineWord).filter(Boolean));
+/** Every line of a sheet's gear, wherever it is, as what it is: an installed item's line works anywhere (7e4). */
+const gearNames = (data) => new Set(rowsOf(data).map(lineWord).filter(Boolean));
+/** Whether an item is carried: a carried line is it, renamed or by its name. */
+const carriedIn = (names, item) => names.has(`#${item.id}`) || (typeof item.label === 'string' && names.has(item.label.trim().toLowerCase()));
 
 /** What is worn and attuned, by item: { worn, attuned, anyway }. */
 const stateOf = (data, id) => {
@@ -239,10 +240,9 @@ const spellOf = (definition, item) => {
   return { id: item.id, type, level, classes, slot: level > 0 && typeof type.prepared === 'string' ? type.prepared : null };
 };
 
-/** The line of a sheet's gear an item is, by its name: the first carried, else the first of its name. */
+/** The line of a sheet's gear an item is (itemTypes.js lineIsItem: renamed, or by its name): the first carried, else the first. */
 const heldLine = (data, item) => {
-  const name = typeof item.label === 'string' ? item.label.trim().toLowerCase() : '';
-  const named = name ? linesOf(data).filter((l) => isPlainObject(l) && typeof l.name === 'string' && l.name.trim().toLowerCase() === name) : [];
+  const named = linesOf(data).filter((l) => lineIsItem(l, item));
   return named.find((l) => l.carry === 'readied' || l.carry === 'stowed') || named[0];
 };
 /**
@@ -306,7 +306,8 @@ const ownSpells = (definition, data) => {
   const held = [...classesHeld(definition, data)].filter((id) => classCasts(definition, id));
   const own = [];
   for (const l of linesOf(data)) {
-    const type = isPlainObject(l) ? types.find((t) => t.id === l.type) : undefined;
+    // One of the game's renamed is still the game's (2026-12-17).
+    const type = isPlainObject(l) && !(typeof l.item === 'string' && l.item) ? types.find((t) => t.id === l.type) : undefined;
     const name = type ? key(l.name) : '';
     if (!name || taken.has(name)) continue;
     taken.add(name);

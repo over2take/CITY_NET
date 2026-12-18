@@ -142,7 +142,7 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
             const name = line.name.trim() || 'UNNAMED';
             const byId = new Map(shownCells(columns).map((c) => [c.column.id, c]));
             const cell = (c: Cell, withWord: boolean) => (
-              <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} damageTypes={shown?.damage_types}
+              <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} known={shown?.list} damageTypes={shown?.damage_types}
                 heals={columns.more?.heals?.value} onRoll={onGearRoll} counts={onGearCount ? counts : undefined} reloadTag={<Takes kinds={kinds} takes={c.column.reload_takes} of={`Reloading ${name}`} />} />
             );
             const folded = plan.folded.map((c) => byId.get(c.id)).filter((c): c is Cell => !!c);
@@ -220,7 +220,7 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
               return (
                 <ActionSpellLine key={i} spell={s} name={name} takes={<Takes kinds={kinds} takes={takesOfLine(s.row, s.type)} of={name} />}
                   cell={(c, withWord) => (
-                    <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} damageTypes={shown?.damage_types}
+                    <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} known={shown?.list} damageTypes={shown?.damage_types}
                       heals={columns.more?.heals?.value} onRoll={onGearRoll} counts={onGearCount ? counts : undefined} />
                   )}
                   pay={s.item && played ? waysToPay(s.item, pools) : null} onCast={onCast && castThenRoll(onCast, onGearRoll, shown, line, i)}

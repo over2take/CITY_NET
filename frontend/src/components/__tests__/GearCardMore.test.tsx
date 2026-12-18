@@ -120,6 +120,39 @@ describe('the game\'s own, changed', () => {
   });
 });
 
+describe('renamed (the user, 2026-12-17: "should still be a cutlass just unique with a new name")', () => {
+  it('one of the game\'s keeps which it is: every value its item\'s, its NAME UNIQUE with what it was; THE ITEM\'S gives the name back', async () => {
+    const now = open([line('Draught', 'potions')]);
+    const name = screen.getByLabelText('Item 1 name');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Mother\'s Tonic');
+    expect(now()).toMatchObject({ name: 'Mother\'s Tonic', item: 'draught' });
+    expect(now().values).toBeUndefined();
+    const columns = lineColumns(SHOWN, now())!;
+    expect([columns.item?.id, columns.type.id, columns.cells.find((c) => c.column.id === 'healing')?.value, (screen.getByLabelText('Item 1 words') as HTMLTextAreaElement).value]).toEqual(['draught', 'potions', '1d4', 'Bitter.']);
+    expect(uniqueTitle({ index: 0, line: now(), columns }).split('\n')).toContain("NAME Mother's Tonic, the item's: Draught");
+    expect(group('Item 1 NAME is unique')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: "Item 1 NAME: the item's" }));
+    expect(now()).toMatchObject({ name: 'Draught', item: 'draught' });
+    expect(isUnique(lineColumns(SHOWN, now())!)).toBe(false);
+  });
+
+  it('one written by hand is only renamed, linked to nothing', async () => {
+    const now = open([line('My Brew', 'potions')]);
+    await userEvent.type(screen.getByLabelText('Item 1 name'), ' II');
+    expect(now()).not.toHaveProperty('item');
+    expect(now().name).toBe('My Brew II');
+  });
+
+  it('renamed by any name, even another item\'s, it is still the one it was', () => {
+    const columns = lineColumns(SHOWN, line('Chalk', 'potions', { item: 'draught' }))!;
+    expect(columns.item?.id).toBe('draught');
+    // A Sulfur Pinch renamed is counted as one.
+    const potion = { ...line('My Brew', 'potions'), values: { parts: [{ item: 'sulfur', count: 1 }] } };
+    expect(materialsOfLine(SHOWN, [potion, line('Brimstone', 'gear', { item: 'sulfur', qty: 2 })], potion)[0]).toMatchObject({ item: 'sulfur', has: 2 });
+  });
+});
+
 it('FIND has a line by its WORDS and its MARKs', () => {
   const l = line('My Brew', 'potions', { description: 'Smells of mint', values: { holy: true } });
   const columns = lineColumns(SHOWN, l)!;

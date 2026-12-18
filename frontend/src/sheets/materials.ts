@@ -5,11 +5,10 @@
 
 import type { InventoryItem } from './inventory';
 import type { ItemsShown } from './gearItems';
-import { lineColumns } from './gearTypes';
+import { lineColumns, lineIsItem } from './gearTypes';
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
-const key = (name: string) => name.trim().toLowerCase();
 
 /** Where the sheet keeps USE, by item (backend items.js MATERIALS_KEY). */
 export const MATERIALS_KEY = '_use_materials';
@@ -17,9 +16,9 @@ export const MATERIALS_KEY = '_use_materials';
 /** One item a line needs: which, by name, how many, whether a use takes them (USED), and how many are carried. */
 export interface Material { item: string; label: string; count: number; used: boolean; has: number }
 
-/** How many of an item by name the character carries: their readied or stowed lines of its name, each line's QTY. */
-const carriedOf = (lines: InventoryItem[], label: string): number => lines
-  .filter((l) => isObject(l) && (l.carry === 'readied' || l.carry === 'stowed') && typeof l.name === 'string' && key(l.name) === key(label))
+/** How many of an item the character carries: their readied or stowed lines that are it, renamed or by its name, each line's QTY. */
+const carriedOf = (lines: InventoryItem[], id: string, label: string): number => lines
+  .filter((l) => isObject(l) && (l.carry === 'readied' || l.carry === 'stowed') && typeof l.name === 'string' && lineIsItem(l, { id, label }))
   .reduce((n, l) => n + (Number.isInteger(l.qty) && l.qty >= 1 ? l.qty : 1), 0);
 
 /**
@@ -36,7 +35,7 @@ export const materialsOfLine = (shown: ItemsShown | null | undefined, lines: Inv
       if (out.some((m) => m.item === n.item)) continue;
       const found = items.find((i) => i.id === n.item)!;
       const label = found.label.trim() || found.id;
-      out.push({ item: found.id, label, count: n.count, used: n.used === true, has: carriedOf(lines, label) });
+      out.push({ item: found.id, label, count: n.count, used: n.used === true, has: carriedOf(lines, found.id, label) });
     }
   }
   return out;

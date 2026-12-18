@@ -79,10 +79,11 @@ const carried = (line: InventoryItem) => line.carry === 'readied' || line.carry 
  * 800"): each item it reloads from, with how many are carried, as RELOAD finds them (backend gearCounts.js): every other
  * line of that name, carried (readied or stowed, not in the stash), its quantity added.
  */
-export const reserveOf = (items: InventoryItem[], reload: string[], index: number): { name: string; qty: number }[] =>
+export const reserveOf = (items: InventoryItem[], reload: string[], index: number, idOf: (name: string) => string | undefined = () => undefined): { name: string; qty: number }[] =>
   reload.map((name) => ({
     name,
-    qty: items.reduce((n, line, i) => (i !== index && carried(line) && key(line.name) === key(name) ? n + Math.max(1, Math.floor(Number(line.qty)) || 1) : n), 0),
+    // Renamed, a line is still the item it was (2026-12-17).
+    qty: items.reduce((n, line, i) => (i !== index && carried(line) && (line.item ? line.item === idOf(name) : key(line.name) === key(name)) ? n + Math.max(1, Math.floor(Number(line.qty)) || 1) : n), 0),
   }));
 
 /** The reserve said beside the COUNT: "ARROWS ×800 CARRIED", several joined, "NONE CARRIED" where there is none. */
