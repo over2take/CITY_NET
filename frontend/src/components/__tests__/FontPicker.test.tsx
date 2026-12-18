@@ -2,8 +2,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { renderHook, act } from '@testing-library/react';
 import { SystemInfoMenu } from '../Sidebar';
-import { useFont, useFontFollowed, FONT_KEY } from '../../hooks/useFont';
-import { useTextSize, useTextSizeFollowed, TEXT_SIZE_KEY } from '../../hooks/useTextSize';
+import { useFont, FONT_KEY } from '../../hooks/useFont';
+import { useTextSize, TEXT_SIZE_KEY } from '../../hooks/useTextSize';
 
 // SYSTEM_INFO's FONT row (approved mockup docs/mockups/user-fonts.html, 2026-12-18), under THEME and above MAP SLOW?.
 
@@ -50,7 +50,7 @@ describe('the TEXT SIZE row (2026-12-18)', () => {
     expect(screen.queryByRole('combobox', { name: 'Text size' })).toBeNull();
   });
 
-  it('kept in the browser and sent to the account; the standalone tab follows it', () => {
+  it('kept in the browser and sent to the account; changed in another tab, taken here', () => {
     const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ textSize: null }) }));
     vi.stubGlobal('fetch', fetchMock);
     const { result } = renderHook(() => useTextSize('tok'));
@@ -59,10 +59,8 @@ describe('the TEXT SIZE row (2026-12-18)', () => {
     expect(localStorage.getItem(TEXT_SIZE_KEY)).toBe('1.5');
     const put = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find((c) => c[1]?.method === 'PUT');
     expect(JSON.parse(String(put![1].body))).toEqual({ textSize: '1.5' });
-    const followed = renderHook(() => useTextSizeFollowed());
-    expect(followed.result.current).toBe('1.5');
     act(() => { window.dispatchEvent(new StorageEvent('storage', { key: TEXT_SIZE_KEY, newValue: '0.9' })); });
-    expect(followed.result.current).toBe('0.9');
+    expect(result.current[0]).toBe('0.9');
   });
 });
 
@@ -78,11 +76,17 @@ describe('kept', () => {
     expect(JSON.parse(String(put![1].body))).toEqual({ font: 'readable' });
   });
 
-  it('the standalone tab follows the main app\'s as it changes', () => {
+  it('changed in another tab of the app (2026-12-18): taken here, never sent on again; one the app hasn\'t, let be', () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ font: null }) }));
+    vi.stubGlobal('fetch', fetchMock);
     localStorage.setItem(FONT_KEY, 'plain');
-    const { result } = renderHook(() => useFontFollowed());
-    expect(result.current).toBe('plain');
+    const { result } = renderHook(() => useFont('tok'));
+    expect(result.current[0]).toBe('plain');
     act(() => { window.dispatchEvent(new StorageEvent('storage', { key: FONT_KEY, newValue: 'dyslexic' })); });
-    expect(result.current).toBe('dyslexic');
+    expect(result.current[0]).toBe('dyslexic');
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: FONT_KEY, newValue: 'wingdings' })); });
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'citynet_other', newValue: 'georgia' })); });
+    expect(result.current[0]).toBe('dyslexic');
+    expect((fetchMock.mock.calls as unknown as [string, RequestInit][]).some((c) => c[1]?.method === 'PUT')).toBe(false);
   });
 });
