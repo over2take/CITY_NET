@@ -7,8 +7,11 @@ import { useCustomTemplates } from './hooks/useCustomTemplates';
 import { THEMES } from './theme/themes';
 import { withCreationLocks } from './sheets/newCharacterFlow';
 import { LIVE_THEME_KEY } from './utils/liveTheme';
-import { useFontFollowed } from './hooks/useFont';
-import { useTextSizeFollowed, TextSizeContext } from './hooks/useTextSize';
+import { useFont } from './hooks/useFont';
+import { useTextSize, TextSizeContext } from './hooks/useTextSize';
+import { useTheme } from './hooks/useTheme';
+import { SheetTabSettings } from './components/SheetTabSettings';
+import type { ThemeName } from './theme/themes';
 import { zoomOf } from './sheets/textSize';
 import { fontOnContainer } from './sheets/userFonts';
 import { SheetImportButton } from './components/SheetImportButton';
@@ -84,10 +87,13 @@ const readAuth = (): { userName: string | null; playerToken: string | null; admi
 export default function SheetPage() {
   const [{ userName, playerToken, adminToken, theme: opened }] = useState(readAuth);
   const [theme, setTheme] = useState(opened);
-  // The main app's FONT, followed as it changes (2026-12-18); this tab's own picker comes with TEXT SIZE.
-  const fontOn = fontOnContainer(useFontFollowed());
-  // And its TEXT SIZE (2026-12-18): the sheet grown, as SHEET.EXE is.
-  const pageZoom = zoomOf(useTextSizeFollowed());
+  // THEME, FONT and TEXT SIZE from this tab's ⚙ (2026-12-18), kept as the main app keeps them, each following the other's changes.
+  const authToken = adminToken || playerToken;
+  const [, keepTheme] = useTheme(authToken);
+  const [font, setFont] = useFont(authToken);
+  const [textSize, setTextSize] = useTextSize(authToken);
+  const fontOn = fontOnContainer(font);
+  const pageZoom = zoomOf(textSize);
   const [error, setError] = useState<string | null>(null);
   /** Whether the live connection is down: what is changed meanwhile isn't reaching the table. */
   const [lost, setLost] = useState(false);
@@ -178,7 +184,9 @@ export default function SheetPage() {
           empty either side - this page exists BECAUSE someone wanted more room than the
           in-app window gives. The cap is only there to stop an ultrawide stretching a
           notes box to a line nobody can read the end of. */}
-      <div style={{ width: '100%', maxWidth: '1600px', display: 'flex', flexDirection: 'column', ...(pageZoom !== 1 ? { zoom: pageZoom } : {}) }}>
+      {/* Its own THEME, FONT and TEXT SIZE, top left (2026-12-18): a pick here is the main app's too. */}
+      <SheetTabSettings theme={theme} onTheme={(t: ThemeName) => { setTheme(t); keepTheme(t); }} font={font} onFont={setFont} size={textSize} onSize={setTextSize} />
+      <div data-testid="sheet-tab-page" style={{ width: '100%', maxWidth: '1600px', display: 'flex', flexDirection: 'column', ...(pageZoom !== 1 ? { zoom: pageZoom } : {}) }}>
         <div style={{
           display: 'flex', justifyContent: 'space-between', alignItems: 'center',
           borderBottom: '1px solid var(--green)', paddingBottom: '8px', marginBottom: '4px',

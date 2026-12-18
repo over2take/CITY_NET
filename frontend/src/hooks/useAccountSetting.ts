@@ -1,19 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-/**
- * A setting the main app keeps in the browser under `localKey`, followed as it changes there (2026-12-18): for the standalone sheet tab,
- * which a browser tells of another tab's change. `fallback` where none is kept.
- */
-export function useFollowed(localKey: string, fallback: string): string {
-  const read = () => { try { return localStorage.getItem(localKey) ?? fallback; } catch { return fallback; } };
-  const [value, setValue] = useState(read);
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => { if (e.key === localKey) setValue(e.newValue ?? fallback); };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, [localKey, fallback]);
-  return value;
-}
 
 // One of a person's own settings (6c4b3a, /api/me/settings): kept on the signed-in account, so it
 // follows them to any computer, and in the browser too: the browser's copy is what someone not
@@ -50,6 +36,14 @@ export function useAccountSetting<T extends string>(name: string, choices: reado
       .catch(() => { /* offline: the browser's copy stands */ });
     return () => { gone = true; };
   }, [authToken]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Changed in another tab of the app (2026-12-18: the CHARACTER_SHEET tab's ⚙, or the main app's SYSTEM_INFO): taken here too, which
+  // a browser tells every other tab of the same app. Only taken, never sent on again: that tab has saved it already.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => { if (e.key === localKey && isChoice(e.newValue)) setValue(e.newValue); };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [localKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const choose = useCallback((next: T) => {
     chosen.current = true;
