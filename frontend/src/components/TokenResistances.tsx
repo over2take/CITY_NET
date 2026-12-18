@@ -4,6 +4,8 @@ import type { Kind } from '../sheets/damageTypes';
 import { IconLook } from './IconLook';
 import { popoverPlace, POP_WIDTH } from './HelpHint';
 import { themeRoot } from '../utils/themeRoot';
+import { useWindowZoom } from '../hooks/useTextSize';
+import { drawnAt } from '../sheets/textSize';
 import { useTokenResistances } from '../hooks/useTokenResistances';
 import {
   chipsOf, showVulnerabilities, showResistances, handRowOf, mayTakeOff, pickable, withAdded, withTakenOff, chipWords, ALL,
@@ -56,9 +58,12 @@ const gmMark: React.CSSProperties = {
 
 /** A chip's helper, on hover or keyboard focus: drawn in the theme's root beside the chip, so a scrolling panel can't clip it. */
 function Helper({ lines, at }: { lines: string[]; at: { left: number; top: number } }) {
+  // Grown with the window it is in (2026-12-18, sheets/textSize.ts), placed where it shows, as the "?" is.
+  const zoom = useWindowZoom();
+  const place = drawnAt({ x: at.left, y: at.top }, zoom);
   return createPortal(
     <span role="tooltip" style={{
-      position: 'fixed', left: at.left, top: at.top, width: POP_WIDTH, zIndex: 3000, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 2,
+      position: 'fixed', left: place.left, top: place.top, ...(zoom !== 1 ? { zoom } : {}), width: POP_WIDTH, zIndex: 3000, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 2,
       background: 'var(--black)', border: '1px solid var(--cyan)', color: 'var(--text)', padding: '6px 8px',
       fontSize: 11, lineHeight: 1.45, letterSpacing: 0, textAlign: 'left', textTransform: 'none', pointerEvents: 'none',
       boxShadow: '0 4px 18px color-mix(in srgb, var(--black) 70%, transparent)',

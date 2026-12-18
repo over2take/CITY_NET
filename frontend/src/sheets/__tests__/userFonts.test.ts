@@ -16,7 +16,9 @@ describe('the fonts', () => {
   });
 
   it('on the container: a class and the stack, nothing for the theme\'s', () => {
-    expect(fontOnContainer('readable')).toEqual({ className: ' has-user-font', style: { '--user-font': 'Verdana, "Segoe UI", system-ui, sans-serif' } });
+    expect(fontOnContainer('readable')).toEqual({ className: ' has-user-font own-spacing', style: { '--user-font': 'Verdana, "Segoe UI", system-ui, sans-serif' } });
+    // The terminal's wide spacing kept for a mono font; READABLE and DYSLEXIA FRIENDLY keep their own (2026-12-18).
+    expect([fontOnContainer('plain').className, fontOnContainer('georgia').className, fontOnContainer('dyslexic').className]).toEqual([' has-user-font', ' has-user-font', ' has-user-font own-spacing']);
     expect(fontOnContainer(THEME_FONT)).toEqual({ className: '' });
   });
 });

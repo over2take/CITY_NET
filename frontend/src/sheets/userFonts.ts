@@ -3,7 +3,8 @@
 // is (backend accounts/settings.js FONTS, the same ids). One rule draws every window's text in it (App.css .has-user-font); a font this
 // computer hasn't falls back to the theme's. Pure.
 
-export interface UserFont { id: string; label: string; stack: string; /** One of the computer's, offered only where it has it. */ computer?: true }
+export interface UserFont { id: string; label: string; stack: string; /** One of the computer's, offered only where it has it. */ computer?: true;
+  /** Its own spacing kept, not the terminal's wide one (2026-12-18: wide letters spaced wider still crowded the health box). */ ownSpacing?: true }
 
 /** The theme's font: the app as it is, nothing set. */
 export const THEME_FONT = 'theme';
@@ -15,9 +16,9 @@ const computer = (id: string, name: string): UserFont => ({ id, label: name, sta
 export const FONTS: UserFont[] = [
   { id: THEME_FONT, label: "THE THEME'S", stack: '' },
   { id: 'plain', label: 'PLAIN MONO', stack: `"Courier New", Courier, ${FALLBACK}` },
-  { id: 'readable', label: 'READABLE', stack: 'Verdana, "Segoe UI", system-ui, sans-serif' },
+  { id: 'readable', label: 'READABLE', stack: 'Verdana, "Segoe UI", system-ui, sans-serif', ownSpacing: true },
   // Shipped with the app (@fontsource/opendyslexic, main.tsx), downloaded only once someone picks it.
-  { id: 'dyslexic', label: 'DYSLEXIA FRIENDLY', stack: '"OpenDyslexic", Verdana, sans-serif' },
+  { id: 'dyslexic', label: 'DYSLEXIA FRIENDLY', stack: '"OpenDyslexic", Verdana, sans-serif', ownSpacing: true },
   computer('arial', 'Arial'), computer('verdana', 'Verdana'), computer('tahoma', 'Tahoma'), computer('trebuchet', 'Trebuchet MS'),
   computer('georgia', 'Georgia'), computer('times', 'Times New Roman'), computer('segoe', 'Segoe UI'), computer('calibri', 'Calibri'),
   computer('consolas', 'Consolas'), computer('lucida', 'Lucida Console'), computer('comic', 'Comic Sans MS'), computer('helvetica', 'Helvetica'),
@@ -44,5 +45,6 @@ export const fontsOffered = (has: (font: UserFont) => boolean, picked: string): 
 /** The themed container's class and variable for a font: none for the theme's. */
 export const fontOnContainer = (id: string | null | undefined): { className: string; style?: Record<string, string> } => {
   const stack = fontStack(id);
-  return stack ? { className: ' has-user-font', style: { '--user-font': stack } } : { className: '' };
+  const spacing = FONTS.find((f) => f.id === id)?.ownSpacing ? ' own-spacing' : '';
+  return stack ? { className: ` has-user-font${spacing}`, style: { '--user-font': stack } } : { className: '' };
 };

@@ -267,13 +267,15 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
         position: 'relative', display: 'flex', gap: '10px', alignItems: 'stretch', border: '1px solid var(--green)', padding: '6px 8px',
         background: 'color-mix(in srgb, var(--black) 40%, transparent)',
       }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', width: '64px', flexShrink: 0 }}>
+        {/* As wide as its widest button, 64 at least (2026-12-18: a wide FONT ran HEAL and DAMAGE into CURRENT and HP DETAILS); the amount box
+            fills it but never widens it. */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: '64px', flexShrink: 0 }}>
           <button type="button" disabled={busy} onClick={() => byAmount('heal')} style={button('var(--green)')}>HEAL</button>
           <input
             className="sheet-input" type="number" min={0} inputMode="numeric" placeholder="0" aria-label={`Amount of ${hp}`}
             value={amount} onChange={(e) => setAmount(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') byAmount('damage'); }}
-            style={{ width: '100%', boxSizing: 'border-box', textAlign: 'center', fontSize: '0.75rem', padding: '1px 4px', background: 'color-mix(in srgb, var(--black) 50%, transparent)', color: 'var(--green)', border: '1px solid var(--green)', fontFamily: 'inherit' }}
+            style={{ width: 0, minWidth: '100%', boxSizing: 'border-box', textAlign: 'center', fontSize: '0.75rem', padding: '1px 4px', background: 'color-mix(in srgb, var(--black) 50%, transparent)', color: 'var(--green)', border: '1px solid var(--green)', fontFamily: 'inherit' }}
           />
           <button type="button" disabled={busy} onClick={() => byAmount('damage')} style={button('var(--danger)')}>DAMAGE</button>
           {hasStim(system) && (
@@ -285,7 +287,7 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
         </div>
         {/* CURRENT / MAX in the middle column, TEMP in a right column as wide as the buttons' on the left: the box is
             symmetric, so the slash is centered on it, as HP DETAILS ▾ under it is (the user, 2026-11-17). */}
-        <div style={{ flex: 1, minWidth: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)', gridTemplateRows: 'auto auto 1.25rem', alignItems: 'center', justifyItems: 'center', rowGap: '2px' }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)', gridTemplateRows: 'auto auto minmax(1.25rem, auto)', alignItems: 'center', justifyItems: 'center', rowGap: '2px' }}>
           <span style={label}>CURRENT</span><span />
           <span style={label}>MAX</span>
           <span aria-label={`Current ${hp}`} style={{ ...big, color: hpColor, transition: 'color 0.3s' }}>{cur}</span>
@@ -304,6 +306,18 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
               onBlur={setMax} style={inPlace(maxText, 'var(--cyan)')}
             />
           )}
+          {/* In the numbers' last row (2026-12-18: drawn over the whole box, a wide FONT ran it under DAMAGE): centered on the slash, wrapping
+              inside the numbers. Its own small padding and line height: with the browser's, its pressed fill reached up into the numbers. */}
+          <button type="button" aria-expanded={open} onClick={onToggle} title={`Open HEALTH here: injuries and resistances`}
+            style={{
+              gridColumn: '1 / -1', alignSelf: 'end', maxWidth: '100%', textAlign: 'center',
+              background: 'none', border: 'none', color: 'var(--green)', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.65rem', letterSpacing: '2px', fontWeight: 'bold',
+              padding: '2px 8px', lineHeight: 1.2, margin: 0, boxSizing: 'border-box',
+            }}>
+            {/* HP DETAILS (the user, 2026-11-24: "Hit Points is the issue"): what it opens, not the numbers above it; the game's
+                own word for HP, and with two tracks the track buttons over the box say which. */}
+            {hp} DETAILS {open ? '▴' : '▾'}
+          </button>
         </div>
         <div style={{ width: '64px', flexShrink: 0, display: 'grid', gridTemplateRows: 'auto auto 1.25rem', alignItems: 'center', justifyItems: 'center', rowGap: '2px' }}>
           <span style={label}>TEMP</span>
@@ -322,17 +336,6 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
             />
           )}
         </div>
-        {/* Its own small padding and line height: with the browser's, its pressed fill reached up into the numbers. */}
-        <button type="button" aria-expanded={open} onClick={onToggle} title={`Open HEALTH here: injuries and resistances`}
-          style={{
-            position: 'absolute', left: '50%', bottom: '6px', transform: 'translateX(-50%)', whiteSpace: 'nowrap',
-            background: 'none', border: 'none', color: 'var(--green)', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.65rem', letterSpacing: '2px', fontWeight: 'bold',
-            padding: '2px 8px', lineHeight: 1.2, margin: 0, boxSizing: 'border-box',
-          }}>
-          {/* HP DETAILS (the user, 2026-11-24: "Hit Points is the issue"): what it opens, not the numbers above it; the game's
-              own word for HP, and with two tracks the track buttons over the box say which. */}
-          {hp} DETAILS {open ? '▴' : '▾'}
-        </button>
       </div>
       {downBox}
       {alert}
