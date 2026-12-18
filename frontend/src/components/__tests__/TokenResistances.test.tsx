@@ -4,6 +4,8 @@ import { render, screen, cleanup, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRequire } from 'module';
 import { TokenResistances } from '../TokenResistances';
+import { TextSizeContext } from '../../hooks/useTextSize';
+import { popoverPlace } from '../HelpHint';
 
 /**
  * RESISTANCES and VULNERABILITIES on a token's HEALTH (8b3c2b; the user, 2026-11-24, draft 2 approved): two rows of chips,
@@ -210,6 +212,17 @@ describe('REVEAL (8b4b)', () => {
 });
 
 describe('the helper (8b4b)', () => {
+  it('grown with the window by the TEXT SIZE (2026-12-18): zoomed, placed where it shows', async () => {
+    answer = { on: true, ...resistancesShown(DEF, sheet, ['soaked'], null) };
+    render(<TextSizeContext.Provider value={1.5}><TokenResistances locationId={7} authToken="tok" /></TextSizeContext.Provider>);
+    const cold = await screen.findByRole('button', { name: 'RESIST COLD' });
+    cold.getBoundingClientRect = () => ({ left: 300, right: 360, top: 150, bottom: 170, width: 60, height: 20, x: 300, y: 150, toJSON: () => ({}) });
+    await userEvent.hover(cold);
+    const tip = screen.getByRole('tooltip');
+    const at = popoverPlace({ left: 300, right: 360, top: 150 }, window.innerWidth);
+    expect([tip.style.zoom, tip.style.left, tip.style.top]).toEqual(['1.5', `${at.left / 1.5}px`, `${at.top / 1.5}px`]);
+  });
+
   it('on hover and keyboard focus, in the theme\'s root, saying what the chip does; gone on leaving, Esc, or opening it', async () => {
     draw();
     const cold = await screen.findByRole('button', { name: 'RESIST COLD' });

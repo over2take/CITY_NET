@@ -477,11 +477,11 @@ export function SystemInfoMenu({ userName, token, currentTheme, onThemeChange, f
       <div style={{ fontSize: '0.8rem', lineHeight: '1.8', borderTop: '1px solid var(--dark-green)', paddingTop: '15px' }}>
         <div style={{ marginBottom: '10px' }}>
           <span style={{ opacity: 0.6 }}>OPERATOR_ID:</span><br />
-          <span style={{ color: 'var(--green)', fontWeight: 'bold' }}>{userName}</span>
+          <span style={{ color: 'var(--green)', fontWeight: 'bold', overflowWrap: 'anywhere' }}>{userName}</span>
         </div>
         <div style={{ marginBottom: '20px' }}>
           <span style={{ opacity: 0.6 }}>ACCESS_LEVEL:</span><br />
-          <span style={{ color: 'var(--green)', fontWeight: 'bold' }}>{token ? 'ADMIN_PRIVILEGES' : 'UNPRIVILEGED_USER'}</span>
+          <span style={{ color: 'var(--green)', fontWeight: 'bold', overflowWrap: 'anywhere' }}>{token ? 'ADMIN_PRIVILEGES' : 'UNPRIVILEGED_USER'}</span>
         </div>
         <div style={{ marginBottom: '20px' }}>
           <span style={{ opacity: 0.6 }}>THEME:</span><br />
