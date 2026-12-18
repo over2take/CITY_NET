@@ -3,6 +3,7 @@
 //
 //   action_kinds: {
 //     on: false,                                          // switched off, the rest kept; unsaid, on
+//     others: true,                                       // players see each other's pips in the tracker; unsaid, only their own
 //     list: [{ id: 'action', label: 'ACTION',
 //              count: '1 + @extra',                       // how many A TURN, a number or a formula of the character's; unsaid, 1;
 //                                                        //   0, a tag alone, never counted: FREE, 1 MINUTE
@@ -25,7 +26,7 @@ const LIMITS = { kinds: 10, label: 20, count: 200, takes: 20 };
 /** What an item says where its type takes a kind and it takes none. */
 const NONE = 'none';
 const BACKS = ['turn', 'round'];
-const KEYS = new Set(['on', 'list']);
+const KEYS = new Set(['on', 'list', 'others']);
 const KIND_KEYS = new Set(['id', 'label', 'count', 'back', 'color']);
 const COLOR = /^#[0-9a-f]{6}$/i;
 const ID = /^[a-z][a-z0-9_]{0,63}$/;
@@ -63,6 +64,7 @@ const checkActionKinds = (definition, problems, names) => {
   if (!isPlainObject(a)) { bad('', 'Must say the kinds of action'); return; }
   for (const key of Object.keys(a)) if (!KEYS.has(key)) bad(key, 'Not part of the kinds of action');
   if (a.on !== undefined && typeof a.on !== 'boolean') bad('on', 'On or off');
+  if (a.others !== undefined && typeof a.others !== 'boolean') bad('others', 'On or off');
   if (!Array.isArray(a.list)) { bad('list', 'Must be a list of kinds'); return; }
   if (a.list.length > LIMITS.kinds) bad('list', `At most ${LIMITS.kinds} kinds of action`);
   const ids = new Set();
@@ -142,4 +144,7 @@ const writeTakes = (definition, thing, takes) => {
   return part;
 };
 
-module.exports = { COLORS, LIMITS, NONE, TAKES, kindsOf, kindsShown, takesShown, checkActionKinds, takesProblem, takesHeads, takesFrom, writeTakes };
+/** Whether players see each other's pips in the initiative tracker (2026-12-17, the user asked); unsaid, only their own. */
+const othersSeen = (definition) => isPlainObject(definition) && isPlainObject(definition.action_kinds) && definition.action_kinds.others === true;
+
+module.exports = { othersSeen, COLORS, LIMITS, NONE, TAKES, kindsOf, kindsShown, takesShown, checkActionKinds, takesProblem, takesHeads, takesFrom, writeTakes };

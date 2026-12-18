@@ -9,6 +9,7 @@ const { withThrow, boardOf } = require('../utils/diceThrow');
 const { registerInitiativeHandlers } = require('./initiative');
 const { registerChoicesHandlers } = require('./choices');
 const { registerTurnAskHandlers } = require('./turnAsks');
+const { registerTurnPipHandlers } = require('./turnPips');
 const sheetTemplates = require('../sheets/templates');
 const { mutateSheet, mutateSheetForUser, patchSheet, setAfterWrite } = require('../sheets/mutate');
 const { bandConditionHook } = require('../sheets/bandConditions');
@@ -1497,6 +1498,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     registerChoicesHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, getShopSystem, withMoney, sendBankUpdate, connections, isGmSocket });
     // A condition's EACH TURN rolled by the player, or the GM for an NPC (8a9a2).
     registerTurnAskHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, emitUpdate });
+    // THIS TURN's pips in INITIATIVE.EXE (2026-12-17): the GM everyone's, a player the characters'.
+    registerTurnPipHandlers(socket, { db, userSockets, isAdminSocket, getGameSystem });
 
     socket.on('updateSheetField', (payload) => {
       const info = userSockets.get(socket.id);
