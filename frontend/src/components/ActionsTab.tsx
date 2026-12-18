@@ -10,7 +10,7 @@ import { textsToRead } from '../sheets/gearWorked';
 import { tablePlan, gridTemplate } from '../sheets/gearTable';
 import { castThenRoll, poolLines, poolsWorkedOn, spendThenHeal, waysToPay, type CastAction, type CastAnswer, type GearRollAnswer } from '../sheets/casting';
 import { castUseBox, materialsOfLine } from '../sheets/materials';
-import { actionChecks, actionFeatures, actionGear, actionSpells, ROW_LINE, spellLevels, takesOfLine, takesTag, type ActionGear, type KindShown, type TakesShown, kindsOn, onlyKind, type OnTab, turnPips, type TurnPips, tickOf } from '../sheets/actionsTab';
+import { actionChecks, actionFeatures, actionGear, actionSpells, ROW_LINE, spellLevels, takesOfLine, takesTag, type ActionGear, type KindShown, type TakesShown, kindsOn, onlyKind, type OnTab, turnPips, type TurnPips, tickOf, stoppedOn, stoppedWords } from '../sheets/actionsTab';
 import { useGearReads } from '../hooks/useGearReads';
 import { useGearCounts } from '../hooks/useGearCounts';
 import { useElementHeight } from '../hooks/useElementHeight';
@@ -23,6 +23,8 @@ import { GearSlots } from './GearItemLine';
 import { GearCell, GearCountSays } from './GearCell';
 import { GearStepper } from './GearStepper';
 import { UseBoxes } from './UseBoxes';
+import { parseOnToken } from '../sheets/tokenConditions';
+import { useConditionList } from '../hooks/useConditionList';
 import { WhatItDoes } from './WhatItDoes';
 import { FeatureHeal } from './FeatureHeal';
 
@@ -47,17 +49,17 @@ const filter = (color: string, on: boolean): React.CSSProperties => ({ ...tag, b
  * One kind's pips on THIS TURN (approved mockup actions-tab, Q10 A): a box for each it has, its color and first letter, hollow once used. A
  * click uses up to it, or takes one back, as a feature's USE boxes; never a limit on anything.
  */
-function TurnPipBoxes({ pips: { kind, max, spent }, can, onSpent }: { pips: TurnPips; can: boolean; onSpent: (spent: number) => void }) {
+function TurnPipBoxes({ pips: { kind, max, spent, stopped }, can, onSpent }: { pips: TurnPips; can: boolean; onSpent: (spent: number) => void }) {
   const name = kind.label.toUpperCase();
   return (
-    <span role="group" aria-label={`${name} this turn: ${max - spent} of ${max} left`} style={{ display: 'inline-flex', gap: '2px' }}>
+    <span role="group" aria-label={stopped ? `${name} this turn: stopped` : `${name} this turn: ${max - spent} of ${max} left`} style={{ display: 'inline-flex', gap: '2px' }}>
       {Array.from({ length: max }, (_, i) => {
         const left = i >= spent;
         return (
-          <button key={i} type="button" aria-label={`${name} ${i + 1}`} aria-pressed={!left} disabled={!can} title={left ? `${name}: left, click to use` : `${name}: used, click to take back`}
+          <button key={i} type="button" aria-label={`${name} ${i + 1}${stopped ? ', stopped' : ''}`} aria-pressed={!left} disabled={!can || stopped} title={stopped ? `${name}: stopped by a condition` : left ? `${name}: left, click to use` : `${name}: used, click to take back`}
             onClick={() => onSpent(spentAfterClick(i, spent))}
             style={{ width: 15, height: 15, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'inherit', fontSize: '0.55rem', fontWeight: 'bold', lineHeight: 1,
-              border: `1px solid ${kind.color}`, background: left ? kind.color : 'none', color: left ? 'var(--black)' : kind.color, opacity: left ? 1 : 0.75, cursor: can ? 'pointer' : 'default' }}>
+              border: `1px solid ${kind.color}`, background: stopped ? CROSSED : left ? kind.color : 'none', color: left && !stopped ? 'var(--black)' : kind.color, opacity: left && !stopped ? 1 : 0.75, cursor: can && !stopped ? 'pointer' : 'default' }}>
             {(kind.label.trim()[0] ?? '?').toUpperCase()}
           </button>
         );
@@ -66,10 +68,19 @@ function TurnPipBoxes({ pips: { kind, max, spent }, can, onSpent }: { pips: Turn
   );
 }
 
+/** A stopped kind's pip (2026-12-17): crossed out, in the danger color. */
+const CROSSED = 'linear-gradient(to top right, transparent 44%, var(--danger) 44%, var(--danger) 56%, transparent 56%)';
+/** A line whose kind is stopped: dimmed, still pressed. */
+const dimmed: React.CSSProperties = { opacity: 0.5 };
+
 /** What something TAKES, as a tag in its kind's color; nothing for nothing. */
-function Takes({ kinds, takes, of }: { kinds: KindShown[]; takes: TakesShown | undefined; of: string }) {
+function Takes({ kinds, takes, of, stopped = false }: { kinds: KindShown[]; takes: TakesShown | undefined; of: string; stopped?: boolean }) {
   const says = takesTag(kinds, takes);
-  return says && <span role="note" aria-label={`${of} takes ${says.text}`} style={{ ...tag, color: says.color }}>{says.text}</span>;
+  return says && <>
+    <span role="note" aria-label={`${of} takes ${says.text}`} style={{ ...tag, color: says.color }}>{says.text}</span>
+    {/* Its kind stopped by a condition (2026-12-17): said, never held back. */}
+    {stopped && <span role="note" aria-label={`${of} is stopped`} style={{ ...tag, color: 'var(--warning)' }}>STOPPED</span>}
+  </>;
 }
 
 interface Props {
@@ -81,6 +92,8 @@ interface Props {
   effects: SheetEffects;
   onFieldChange: (fieldId: string, value: SheetFieldValue) => void;
   onChoices?: (action: ChoicesAction) => void;
+  /** The conditions on this character's token, raw as the map keeps them (2026-12-17): what they stop is dimmed and crossed out. */
+  conditionsOn?: string | null;
   onGearRoll?: (line: number, column: string, above?: number, aim?: boolean) => Promise<GearRollAnswer | null> | void;
   onReadGearLines?: (texts: string[]) => Promise<GearDiceRead[] | null>;
   onGearCount?: GearCount;
@@ -105,10 +118,15 @@ interface Props {
   toggle: (id: string) => void;
 }
 
-export function ActionsTab({ template, data, readOnly, useOnly, effects, onFieldChange, onChoices, onGearRoll, onReadGearLines, onGearCount, onRoll, gm = false, columnsLocked = false, onReadGearDice, onItem, onCast, rests, refused, shut, toggle }: Props) {
+export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, effects, onFieldChange, onChoices, onGearRoll, onReadGearLines, onGearCount, onRoll, gm = false, columnsLocked = false, onReadGearDice, onItem, onCast, rests, refused, shut, toggle }: Props) {
   const kinds = template.actions?.kinds ?? [];
+  // What a condition on them stops (2026-12-17; approved mockup actions-tab, section 6): the game's list asked only once something is on.
+  const onIds = parseOnToken(conditionsOn).map((c) => c.id);
+  const gameConditions = useConditionList(onIds.length && kinds.length ? template.id : undefined);
+  const stopped = stoppedOn(kinds, gameConditions, onIds);
+  const isStopped = (takes: TakesShown | undefined) => !!takes && stopped.has(takes.kind);
   // THIS TURN's pips, while in a fight (2026-12-17).
-  const pips = turnPips(kinds, workedOn(data as Record<string, unknown>).turn, data);
+  const pips = turnPips(kinds, workedOn(data as Record<string, unknown>).turn, data, stopped);
   const moves = template.actions?.moves ?? [];
   const lines = readInventory(data);
   const onSheet = itemsWorkedOn(data as Record<string, unknown>);
@@ -184,11 +202,11 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
             );
             const folded = plan.folded.map((c) => byId.get(c.id)).filter((c): c is Cell => !!c);
             return (
-              <div key={i} data-testid={`action-line-${i}`} style={{ display: 'contents' }}>
+              <div key={i} data-testid={`action-line-${i}`} className={isStopped(takesOfLine(row, type)) ? 'action-stopped' : undefined} style={{ display: 'contents' }}>
                 <div style={{ ...cellBox, display: 'flex', gap: '0 6px', alignItems: 'center', flexWrap: 'wrap' }}>
                   <span style={{ ...first, overflowWrap: 'anywhere' }}>{name}</span>
                   {columns.marks.map((m) => <span key={m} style={{ ...tag, color: 'var(--warning)' }}>{m}</span>)}
-                  <Takes kinds={kinds} takes={takesOfLine(row, type)} of={name} />
+                  <Takes kinds={kinds} takes={takesOfLine(row, type)} of={name} stopped={isStopped(takesOfLine(row, type))} />
                   {/* How many, to change where they are used up; a weapon's only said. One installed stays as it is until REMOVE. */}
                   {steps && !readOnly && !stateOf(i)?.installed
                     ? <GearStepper name={name} qty={line.qty} asking={lastAsked === i} onAsk={(on) => setLastAsked(on ? i : null)} onRemove={() => remove(i)}
@@ -255,7 +273,7 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
               const { index: i, line, columns } = s.row;
               const name = line.name.trim() || 'UNNAMED';
               return (
-                <ActionSpellLine key={i} spell={s} name={name} takes={<Takes kinds={kinds} takes={takesOfLine(s.row, s.type)} of={name} />}
+                <ActionSpellLine key={i} spell={s} name={name} stopped={isStopped(takesOfLine(s.row, s.type))} takes={<Takes kinds={kinds} takes={takesOfLine(s.row, s.type)} of={name} stopped={isStopped(takesOfLine(s.row, s.type))} />}
                   cell={(c, withWord) => (
                     <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} known={shown?.list} damageTypes={shown?.damage_types}
                       heals={columns.more?.heals?.value} onRoll={rolling} counts={onGearCount ? counts : undefined} />
@@ -285,10 +303,10 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
       const use = worked.uses[f.id];
       const name = item ? `${item.label} · ${f.label}` : f.label;
       return (
-        <div key={f.id} role="group" aria-label={name} style={{ ...rule, padding: '4px 0', display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '0.7rem' }}>
+        <div key={f.id} role="group" aria-label={name} style={{ ...rule, ...(isStopped(f.takes) ? dimmed : {}), padding: '4px 0', display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '0.7rem' }}>
           <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
             <span>{name.toUpperCase()}</span>
-            <Takes kinds={kinds} takes={f.takes} of={f.label} />
+            <Takes kinds={kinds} takes={f.takes} of={f.label} stopped={isStopped(f.takes)} />
             {use && use.max > 0 && <UseBoxes label={f.label} use={use} refill={f.uses?.refill ?? null} can={canUse} onSpent={(spent) => onChoices!({ kind: 'use', feature: f.id, spent })} />}
             <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: '6px' }}>
               {/* HEAL spends its own; anything else with uses has USE. */}
@@ -304,8 +322,8 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
       );
     }) }] : []),
     ...(on.moves.length ? [{ id: 'moves', label: 'MOVES', body: on.moves.map((m) => (
-      <div key={m.id} role="group" aria-label={m.label} style={{ ...rule, padding: '4px 0', fontSize: '0.7rem' }}>
-        <span style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>{m.label.toUpperCase()}<Takes kinds={kinds} takes={m.takes} of={m.label} /></span>
+      <div key={m.id} role="group" aria-label={m.label} style={{ ...rule, ...(isStopped(m.takes) ? dimmed : {}), padding: '4px 0', fontSize: '0.7rem' }}>
+        <span style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>{m.label.toUpperCase()}<Takes kinds={kinds} takes={m.takes} of={m.label} stopped={isStopped(m.takes)} /></span>
         {m.text && <div style={{ ...small, letterSpacing: 0, fontSize: '0.62rem', whiteSpace: 'pre-wrap' }}>{m.text}</div>}
       </div>
     )) }] : []),
@@ -353,6 +371,8 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
           })}
         </div>
       )}
+      {/* What a condition stops, a line each (2026-12-17). */}
+      {stoppedWords(kinds, stopped).map((w) => <div key={w} role="note" aria-label="Stopped" style={{ fontSize: '0.62rem', letterSpacing: '1px', color: 'var(--warning)', border: '1px solid var(--warning)', padding: '2px 6px' }}>{w}</div>)}
       {only !== null && !bands.length && <p role="status" style={{ ...small, margin: 0 }}>Nothing here takes {kinds.find((k) => k.id === only)!.label.toUpperCase()} now.</p>}
       {only === null && !bands.length && <p style={{ ...small, margin: 0 }}>Nothing to act with yet. What this character has equipped on GEAR, learns and can roll shows here.</p>}
       {bands.map((b) => {

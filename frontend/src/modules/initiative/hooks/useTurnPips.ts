@@ -4,7 +4,7 @@ import type { AskSocket } from './useTurnAsks';
 /** One kind of action, as the tracker colors it. */
 export interface PipKind { id: string; label: string; color: string }
 /** One kind's pips on a row: how many they have a turn, and how many are used. */
-export interface RowPip { kind: string; max: number; spent: number }
+export interface RowPip { kind: string; max: number; spent: number; /** A condition stops it (2026-12-17): crossed out. */ stopped?: boolean }
 /** What the server says of a scene (backend sockets/turnPips.js): the game's kinds, and each combatant's pips it lets this viewer see. */
 export interface TurnPips { sceneKey: string | null; kinds: PipKind[]; rows: Record<string, RowPip[]> }
 

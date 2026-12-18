@@ -155,6 +155,8 @@ export interface SheetRendererProps {
   vitals?: SheetVitals;
   /** A tab to turn to, each `at` once (2026-12-17): an attack the player starts turns their sheet to ACTIONS (hooks/useAttackShowsActions.ts). */
   showTab?: { tab: string; at: number };
+  /** The tab it opens on, where it has it (2026-12-18): ACTIONS when an attack opened SHEET.EXE. */
+  opensOn?: string;
   /** Opens LEVEL_UP.EXE (7d3a): the player's own sheet, in the game, offers it. */
   onLevelUp?: () => void;
   /** WEAR and ATTUNE a custom system's items on the GEAR tab (7e3b): asks the server (an itemAction). */
@@ -1916,7 +1918,7 @@ function dropEmptyRetired(section: SheetSection, data: SheetData): SheetSection 
   return fields.length === 0 ? null : { ...section, fields };
 }
 
-export function SheetRenderer({ showTab, onLevelUp, template, data, readOnly = false, useOnly = false, onFieldChange, portraitUrl, onPortraitUpload, portraitShadow, onTogglePortraitShadow, onOpenLink, onRoll, onDeathSave, onStabilize, allowFumbleShield = false, xpRate, encumbranceEnforced = false, hiddenTabs, onCastSpell, onRollAbility, onResistDrain, onFieldsChange, onSectionAction, gm = false, onChoices, choicesRefused, onLevel, onRecoverySpend, recoveryOpen, onRestTake, onItem, onCast, onGearRoll, onReadGearDice, onReadGearLines, onGearCount, onSpend, onImprove, vitals, carryingShown = true, playersChangeGear = true }: SheetRendererProps) {
+export function SheetRenderer({ opensOn, showTab, onLevelUp, template, data, readOnly = false, useOnly = false, onFieldChange, portraitUrl, onPortraitUpload, portraitShadow, onTogglePortraitShadow, onOpenLink, onRoll, onDeathSave, onStabilize, allowFumbleShield = false, xpRate, encumbranceEnforced = false, hiddenTabs, onCastSpell, onRollAbility, onResistDrain, onFieldsChange, onSectionAction, gm = false, onChoices, choicesRefused, onLevel, onRecoverySpend, recoveryOpen, onRestTake, onItem, onCast, onGearRoll, onReadGearDice, onReadGearLines, onGearCount, onSpend, onImprove, vitals, carryingShown = true, playersChangeGear = true }: SheetRendererProps) {
   // The vitals strip's REST ▾ (8s3c): the sheet's own RESTS, where this character has a rest to take from here or the GM
   // has called one; on the player's own sheet, beside the strip.
   const restView = vitals && !readOnly && onRestTake && template.resting ? restSection(template.resting, data as Record<string, unknown>, gm) : null;
@@ -1931,7 +1933,7 @@ export function SheetRenderer({ showTab, onLevelUp, template, data, readOnly = f
   const tabs = withActionsTab(ownTabs, template);
   // The tab it opens on: the one the template names (a built system's starter opens on STATS,
   // with CHARACTER first in the row), else the first.
-  const firstTab = template.opens && tabs.includes(template.opens) ? template.opens : tabs[0];
+  const firstTab = opensOn && tabs.includes(opensOn) ? opensOn : template.opens && tabs.includes(template.opens) ? template.opens : tabs[0];
   const [activeTab, setActiveTab] = useState(firstTab);
   // A tab asked for from outside, each ask once (2026-12-17: an attack turns the sheet to ACTIONS): set while drawing, as React has a
   // prop change met, never in an effect; one the sheet hasn't is let be.
@@ -2128,7 +2130,7 @@ export function SheetRenderer({ showTab, onLevelUp, template, data, readOnly = f
           </div>
         )}
         {shownTab === ACTIONS_TAB && hasActions(template) && (
-          <ActionsTab template={template} data={data} readOnly={readOnly} useOnly={useOnly} effects={effects} onFieldChange={onFieldChange} onChoices={onChoices}
+          <ActionsTab conditionsOn={vitals?.token?.conditions} template={template} data={data} readOnly={readOnly} useOnly={useOnly} effects={effects} onFieldChange={onFieldChange} onChoices={onChoices}
             onGearRoll={onGearRoll} onReadGearLines={onReadGearLines} onGearCount={onGearCount} onRoll={handleRoll} refused={choicesRefused} shut={closedSections} toggle={toggle}
             gm={gm} columnsLocked={playersChangeGear === false && !gm} onReadGearDice={onReadGearDice} onItem={onItem} onCast={onCast} rests={template.resting?.rests} />
         )}

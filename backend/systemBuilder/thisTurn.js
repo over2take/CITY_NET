@@ -89,7 +89,7 @@ const turnStarts = (definition, data, when) => {
  * ticked by as many, never past what they have, once for that thing until the kind comes back; out of a fight, or used already, the
  * sheet as it was. Never refused for having none left: nothing is ever stopped. Gives { ok: true, data } or { ok: false, error }.
  */
-const turnUse = (definition, data, action) => {
+const turnUse = (definition, data, action, { stopped = new Map() } = {}) => {
   const key = action && typeof action.key === 'string' ? action.key : '';
   if (!key || key.length > USED.key) return { ok: false, error: 'Which thing was used' };
   const max = turnMaxes(definition, data)[action.of];
@@ -98,19 +98,61 @@ const turnUse = (definition, data, action) => {
   if (!Number.isInteger(count) || count < 1 || count > MOST) return { ok: false, error: 'How many it takes' };
   const turn = turnOf(data);
   if (!turn.fight || turn.used[key] || Object.keys(turn.used).length >= USED.most) return { ok: true, data };
+  // Stopped (2026-12-17): nothing ticked, its pips stay crossed; kept as used, so the log says it once a thing, and by what.
+  const by = stopped.get(action.of);
+  if (by) return { ok: true, data: withTurn(data, { ...turn, used: { ...turn.used, [key]: action.of } }), stoppedBy: by.join(' and '), thing: thingOf(definition, data, key) };
   return { ok: true, data: withTurn(data, { fight: true, spent: { ...turn.spent, [action.of]: Math.min(max, (turn.spent[action.of] || 0) + count) }, used: { ...turn.used, [key]: action.of } }) };
 };
 
 /**
  * Each kind's pips as the initiative tracker draws them (2026-12-17): `[{ kind, max, spent }]`, those they have any of; null out of a fight.
  */
-const pipsOf = (definition, data) => {
+const pipsOf = (definition, data, stopped = new Map()) => {
   const turn = turnOf(data);
   if (!turn.fight) return null;
-  return Object.entries(turnMaxes(definition, data)).map(([kind, max]) => ({ kind, max, spent: Math.min(max, turn.spent[kind] || 0) }));
+  return Object.entries(turnMaxes(definition, data)).map(([kind, max]) => ({ kind, max, spent: Math.min(max, turn.spent[kind] || 0), ...(stopped.has(kind) ? { stopped: true } : {}) }));
+};
+
+/**
+ * The kinds of action stopped while the conditions `onIds` are on (2026-12-17; approved mockup actions-tab, section 6, all A): a Map of
+ * each kind to the names of what stops it, STUNNED, a condition's STOPS every kind or some. None in a game without kinds.
+ */
+const stoppedBy = (definition, onIds) => {
+  const { conditionsOf } = require('./conditions');
+  const kinds = kindsShown(definition).map((k) => k.id);
+  const on = new Set(onIds || []);
+  const out = new Map();
+  for (const c of conditionsOf(definition)) {
+    if (!on.has(c.id) || !c.stops) continue;
+    for (const k of c.stops === 'all' ? kinds : c.stops.filter((x) => kinds.includes(x))) out.set(k, [...(out.get(k) || []), String(c.name).toUpperCase()]);
+  }
+  return out;
+};
+
+const linesOfSheet = (data) => {
+  let rows = isPlainObject(data) ? data.inventory : undefined;
+  if (typeof rows === 'string') { try { rows = JSON.parse(rows); } catch { rows = []; } }
+  return Array.isArray(rows) ? rows : [];
+};
+/** A thing used, by the key the sheet sends (a gear line, its RELOAD, a feature), in words for the log; its key where none says. */
+const thingOf = (definition, data, key) => {
+  const line = /^(line|reload):(\d+)/.exec(key);
+  if (line) {
+    const l = linesOfSheet(data)[Number(line[2])];
+    const name = isPlainObject(l) && typeof l.name === 'string' && l.name.trim() ? l.name.trim() : 'a thing';
+    return line[1] === 'reload' ? `${name}'s RELOAD` : name;
+  }
+  const feature = /^feature:(.+)$/.exec(key);
+  if (feature) {
+    const options = (Array.isArray(definition.choices) ? definition.choices : []).flatMap((c) => (isPlainObject(c) && Array.isArray(c.options) ? c.options : []));
+    const items = isPlainObject(definition.items) && Array.isArray(definition.items.list) ? definition.items.list : [];
+    const f = [...options, ...items].flatMap((o) => (isPlainObject(o) && Array.isArray(o.features) ? o.features : [])).find((x) => isPlainObject(x) && x.id === feature[1]);
+    return f && typeof f.label === 'string' && f.label.trim() ? f.label.trim() : feature[1];
+  }
+  return key;
 };
 
 /** The sheet once its fight is over: THIS TURN gone. */
 const turnEnds = (data) => withTurn(data, { fight: false, spent: {}, used: {} });
 
-module.exports = { TURN_KEY, MOST, USED, turnMaxes, turnOf, turnSet, turnUse, turnStarts, turnEnds, pipsOf };
+module.exports = { TURN_KEY, MOST, USED, turnMaxes, turnOf, turnSet, turnUse, turnStarts, turnEnds, pipsOf, stoppedBy, thingOf };

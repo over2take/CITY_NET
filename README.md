@@ -1879,6 +1879,7 @@ CITY_NET/
 │       ├── map-keys.spec.ts     # A player moves the city map with WASD; a D typed in a box moves nothing (2026-12-17)
 │       ├── sheet-rename-item.spec.ts # A Cutlass renamed Glimmer and Spark renamed Spark D stay what they are, UNIQUE by their name, rolled and cast (2026-12-17)
 │       ├── sheet-this-turn.spec.ts # A player joins the GM's fight: THIS TURN's pips under each kind on ACTIONS, ticked, given back by NEXT, gone at END (2026-12-17)
+│       ├── sheet-stopped.spec.ts # STUNNED on a player's token: ACTIONS says what it stops, pips crossed, a roll still goes and the log says while STUNNED (2026-12-17)
 │       ├── sheet-vitals.spec.ts # The vitals strip (8s3b): DAMAGE in SHEET.EXE and HEAL on the ⧉ tab moving the token and both sheets; the HP bar opening HEALTH in place on the tab; a condition put on in SHEET.EXE shown on the tab and taken off there, and a long rest taken from the tab's REST ▾ (8s3c); two tracks: STUN picked, damage past its maximum spilling into PHYSICAL, said (8s3d1); the GM taking damage off a player from the box in their view of the sheet, the player's SHEET.EXE following (8s3d2)
 │       ├── sheet-ranks.spec.ts     # A rank on the sheet (7f1c1): Athletics picked as EXPERT, its worth = 7 beside it, a formula reading it at 8, the step and worth kept by the server
 │       ├── sheet-ranks-start.spec.ts # Ranks making a character (7f1c2): Lore under RANKS in NEW CHARACTER, EXPERT off past AT START, TRAINED picked and kept with its worth

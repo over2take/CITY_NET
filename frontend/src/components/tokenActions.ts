@@ -144,6 +144,8 @@ export interface TokenActionContext {
   words?: WordLookup;
   open: {
     ownSheet: () => void;
+    /** Their own SHEET.EXE opened on ACTIONS, as an attack they start in a game made in the builder (2026-12-18). */
+    sheetForAttack?: () => void;
     playerSheet: (owner: string) => void;
     npcSheet: (sheet: { id: number; npc_label: string; token_shape: string; locationId: number }) => void;
     /** The read-only sheet of a friendly NPC the GM gave this player (4b5b4). */
@@ -183,7 +185,8 @@ export function buildTokenActions(viewer: TokenViewer, c: TokenActionContext): B
   const attack = (attackType: 'melee' | 'ranged') => c.emit('initiateAttack', { targetId: loc.id, attackType });
 
   const does: Record<TokenActionKey, Omit<BuiltTokenAction, 'key' | 'label'>> = {
-    attack: { tone: 'primary', onClick: () => attack('melee') },
+    // In a game made in the builder a player's attack opens their sheet on ACTIONS too (the user, 2026-12-18): one open turns to it.
+    attack: { tone: 'primary', onClick: () => { attack('melee'); if (viewer.oneAttack && !viewer.isAdmin) c.open.sheetForAttack?.(); } },
     melee: { tone: 'primary', onClick: () => attack('melee') },
     ranged: { tone: 'primary', onClick: () => attack('ranged') },
     'player-sheet': { onClick: () => (c.isOwner ? c.open.ownSheet() : c.open.playerSheet(loc.owner)) },

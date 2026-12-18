@@ -20,7 +20,7 @@ const first: React.CSSProperties = { display: 'flex', alignItems: 'center', minH
 const stack: React.CSSProperties = { ...box, display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' };
 const none = <span style={{ ...small, opacity: 0.4 }}>—</span>;
 
-export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave, materials, use, onItem, says, pencil, card }: {
+export function ActionSpellLine({ stopped = false, spell, name, takes, cell, pay, onCast, onSave, materials, use, onItem, says, pencil, card }: {
   spell: ActionSpell;
   name: string;
   /** What casting it takes of a turn, as its tag. */
@@ -40,6 +40,8 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
   /** Its ✎ and, opened, its card (2026-12-17), for whoever may change the gear. */
   pencil?: React.ReactNode;
   card?: React.ReactNode;
+  /** Its kind stopped by a condition (2026-12-17): the line dimmed, still cast. */
+  stopped?: boolean;
 }) {
   const { item, hit, save, rolls, words, high } = spell;
   const casting = useCasting(item?.id ?? '', pay, onCast);
@@ -47,7 +49,7 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
   const saving = save && saveParts(String(save.value), save.dc);
   const saves = saving && `SAVE ${saving.roll}`;
   return (
-    <div data-testid={`action-line-${spell.row.index}`} style={{ display: 'contents' }}>
+    <div data-testid={`action-line-${spell.row.index}`} className={stopped ? 'action-stopped' : undefined} style={{ display: 'contents' }}>
       <div style={{ ...box, display: 'flex', gap: '0 6px', alignItems: 'center', flexWrap: 'wrap' }}>
         <span style={{ ...first, overflowWrap: 'anywhere' }}>{name}</span>
         {!spell.row.columns.item && <span style={{ ...tag, color: 'var(--green)' }} title="Written by hand: no spell of the game's">BY HAND</span>}

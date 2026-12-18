@@ -4,6 +4,7 @@ import { render, screen, cleanup, within, fireEvent, act } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 
 import { SheetRenderer } from '../SheetRenderer';
+import { forgetConditionLists } from '../../hooks/useConditionList';
 import type { SheetTemplate, SheetData } from '../../sheets/types';
 
 /**
@@ -270,6 +271,54 @@ describe('an attack turns the sheet to ACTIONS (2026-12-17)', () => {
     rerender(<Sheet at={3} tab="NOWHERE" />);
     // Left where the player put it: GEAR.
     expect([shown(), screen.getAllByRole('region', { name: / gear$/ }).length > 0]).toEqual([null, true]);
+  });
+  it('opened by an attack (2026-12-18): on ACTIONS from the start; a tab it hasn\'t, its own first', () => {
+    render(<SheetRenderer template={TEMPLATE} data={DATA} onFieldChange={() => {}} opensOn="ACTIONS" />);
+    expect(screen.getByTestId('actions-tab')).toBeTruthy();
+    cleanup();
+    render(<SheetRenderer template={TEMPLATE} data={DATA} onFieldChange={() => {}} opensOn="NOWHERE" />);
+    expect(screen.queryByTestId('actions-tab')).toBeNull();
+    expect(document.body.textContent).toMatch(/abilities/i);
+  });
+});
+
+describe('stopped by a condition (2026-12-17; approved mockup actions-tab, section 6, all A)', () => {
+  const GAME_CONDITIONS = [{ id: 'stunned', name: 'Stunned', short: 'STUN', icon: 'star', description: '', ends: 'removed', modifiers: [], standard: true, stops: 'all' },
+    { id: 'dazed', name: 'Dazed', short: 'DAZE', icon: 'star', description: '', ends: 'removed', modifiers: [], standard: false, stops: ['bonus'] }];
+  beforeEach(() => {
+    forgetConditionLists();
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => (String(url).startsWith('/api/systems/conditions/') ? GAME_CONDITIONS : {}) })));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const onToken = (ids: string[]) => ({ vitals: { token: { id: 7, name: 'WREN', shape: 'rhombus', owner: 'wren', hp_current: 5, hp_max: 5, hp_temp: 0, conditions: JSON.stringify(ids.map((id) => ({ id }))), injuries: '{}' },
+    owner: 'wren', system: TEMPLATE.id, authToken: '', socket: { emit: () => {}, on: () => {}, off: () => {} }, reload: () => {} } } as never);
+  const fight = { ...DATA, _turn: { fight: true, spent: {} }, _worked: { ...(DATA as unknown as { _worked: object })._worked, turn: { action: 1, bonus: 2 } } } as unknown as SheetData;
+
+  it('STUNNED: said, every pip crossed and not pressed, each line tagged and dimmed, every button still pressed', async () => {
+    const calls = open(onToken(['stunned']), fight);
+    await vi.waitFor(() => expect(screen.getByRole('note', { name: 'Stopped' }).textContent).toBe('STUNNED: NO ACTION OR BONUS ACTION UNTIL IT ENDS'));
+    const row = within(screen.getByRole('group', { name: 'Show by kind of action' }));
+    expect([row.getByRole('group', { name: 'ACTION this turn: stopped' }), row.getByRole('group', { name: 'BONUS ACTION this turn: stopped' })]).toHaveLength(2);
+    expect((row.getByRole('button', { name: 'ACTION 1, stopped' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('note', { name: 'Pistol is stopped' })).toBeTruthy();
+    expect(screen.getByTestId('action-line-0').className).toBe('action-stopped');
+    // Still rolled, and the server told, to say it.
+    await userEvent.click(screen.getByRole('button', { name: 'Roll Pistol HIT' }));
+    expect(calls.onGearRoll).toHaveBeenCalledWith(0, 'hit');
+    expect(calls.onChoices.mock.calls.map((c) => c[0]).filter((a) => a.kind === 'turnUse')).toEqual([{ kind: 'turnUse', key: 'line:0', of: 'action', count: 1 }]);
+  });
+
+  it('one that stops a kind: that kind alone; nothing on, nothing said and nothing asked of the server', async () => {
+    open(onToken(['dazed']), fight);
+    await vi.waitFor(() => expect(screen.getByRole('note', { name: 'Stopped' }).textContent).toBe('DAZED: NO BONUS ACTION UNTIL IT ENDS'));
+    expect(screen.queryByRole('note', { name: 'Pistol is stopped' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Second Wind' }).style.opacity).toBe('0.5');
+    cleanup();
+    forgetConditionLists();
+    open({}, fight);
+    expect(screen.queryByRole('note', { name: 'Stopped' })).toBeNull();
+    // No token, nothing on: the game's list never asked for (a token's health strip asks for it itself).
+    expect((fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(([u]) => String(u).startsWith('/api/systems/conditions/'))).toHaveLength(1);
   });
 });
 

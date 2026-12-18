@@ -6,8 +6,8 @@
 
 const customSystems = require('../systemBuilder/runtime');
 const { kindsShown, othersSeen } = require('../systemBuilder/actionKinds');
-const { pipsOf } = require('../systemBuilder/thisTurn');
-const { sheetBehind } = require('../tokens/thisTurn');
+const { pipsOf, stoppedBy } = require('../systemBuilder/thisTurn');
+const { sheetBehind, conditionsOnCombatant } = require('../tokens/thisTurn');
 
 const get = (db, sql, args = []) => new Promise((ok, no) => db.get(sql, args, (e, row) => (e ? no(e) : ok(row))));
 
@@ -31,7 +31,8 @@ const turnPipsFor = async (db, { system, sceneKey, gm, username = '' }) => {
     const row = await get(db, 'SELECT data FROM character_sheets WHERE id = ?', [sheet.id]).catch(() => null);
     let data = {};
     try { data = row ? JSON.parse(row.data || '{}') : {}; } catch { data = {}; }
-    const pips = pipsOf(definition, data);
+    // A kind a condition stops, crossed out (2026-12-17).
+    const pips = pipsOf(definition, data, stoppedBy(definition, await conditionsOnCombatant(db, id)));
     if (pips && pips.length) rows[id] = pips;
   }
   return { sceneKey, kinds, rows };

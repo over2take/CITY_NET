@@ -6,11 +6,15 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createRequire } from 'module';
-import { makeTestDb, get, run } from './helpers/testDb.js';
-import { until } from './helpers/until.js';
+import { vi } from 'vitest';
+import { makeTestDb, get, run, all } from './helpers/testDb.js';
+import { until, drain } from './helpers/until.js';
 
 const require_ = createRequire(import.meta.url);
-const { turnMaxes, turnOf, turnSet, turnUse, turnStarts, turnEnds, TURN_KEY } = require_('../systemBuilder/thisTurn');
+const { turnMaxes, turnOf, turnSet, turnUse, turnStarts, turnEnds, pipsOf, stoppedBy, thingOf, TURN_KEY } = require_('../systemBuilder/thisTurn');
+const { checkDefinition } = require_('../systemBuilder/definition');
+const { conditionsOf } = require_('../systemBuilder/conditions');
+const socketsFactory = (await import('../sockets/index.js')).default;
 const { pickAction } = require_('../systemBuilder/picking');
 const { workedOf } = require_('../systemBuilder/choices');
 const runtime = require_('../systemBuilder/runtime');
@@ -100,6 +104,73 @@ describe('ticked by what is used (2026-12-17)', () => {
     expect(turnEnds(used)).toEqual({});
     // Made-up ones dropped: not a kind's name, a key too long.
     expect(turnOf({ [TURN_KEY]: { fight: true, used: { 'line:0': 'action', 'line:1': 3, ['x'.repeat(81)]: 'action' } } }).used).toEqual({ 'line:0': 'action' });
+  });
+});
+
+describe('stopped by a condition (2026-12-17; approved mockup actions-tab, section 6, all A)', () => {
+  const STOPPING = { ...GAME, conditions: { dazed: { name: 'Dazed', stops: ['reaction'] }, slow: { name: 'Slow', stops: ['bonus', 'reaction'] } },
+    choices: [{ id: 'classes', one: 'Class', many: 'Classes', options: [{ id: 'fighter', label: 'Fighter', features: [{ id: 'wind', label: 'Second Wind' }] }] }] };
+  const fighting = (more = {}) => ({ haste: 1, inventory: JSON.stringify([{ name: 'Cutlass', qty: 1 }]), [TURN_KEY]: { fight: true, spent: {}, ...more } });
+
+  it('STUNNED and UNCONSCIOUS stop every kind to start; a GM\'s own STOPS some, or none; each kind to what stops it', () => {
+    expect(conditionsOf(STOPPING).filter((c) => c.stops).map((c) => [c.id, c.stops])).toEqual([['stunned', 'all'], ['unconscious', 'all'], ['dazed', ['reaction']], ['slow', ['bonus', 'reaction']]]);
+    expect([...stoppedBy(STOPPING, ['stunned'])]).toEqual([['action', ['STUNNED']], ['bonus', ['STUNNED']], ['reaction', ['STUNNED']], ['legend', ['STUNNED']]]);
+    expect(Object.fromEntries(stoppedBy(STOPPING, ['dazed', 'slow', 'blinded']))).toEqual({ bonus: ['SLOW'], reaction: ['DAZED', 'SLOW'] });
+    // STUNNED told to stop nothing; nothing in a game without kinds.
+    expect(stoppedBy({ ...STOPPING, conditions: { stunned: { stops: [] } } }, ['stunned']).size).toBe(0);
+    expect(conditionsOf({ ...STOPPING, conditions: { stunned: { stops: [] } } }).find((c) => c.id === 'stunned')).not.toHaveProperty('stops');
+    // A kind since taken out of the game: let be.
+    expect(Object.fromEntries(stoppedBy({ ...STOPPING, conditions: { dazed: { name: 'Dazed', stops: ['reaction', 'flying'] } } }, ['dazed']))).toEqual({ reaction: ['DAZED'] });
+    expect(stoppedBy({ ...STOPPING, action_kinds: { ...GAME.action_kinds, on: false } }, ['stunned']).size).toBe(0);
+  });
+
+  it('checked: every kind, or some of the game\'s, each once; never in a game without kinds', () => {
+    const problems = (stops, def = STOPPING) => checkDefinition({ ...def, conditions: { dazed: { name: 'Dazed', stops } } }).problems.map((p) => p.message);
+    expect([problems('all'), problems(['reaction']), problems([])]).toEqual([[], [], []]);
+    expect(problems(['reaction', 'reaction'])).toEqual(['A kind is there twice']);
+    expect(problems(['flying'])).toEqual(['No kind of action is called flying']);
+    expect(problems('most')).toEqual(['Every kind of action, or some of them']);
+  });
+
+  it('a stopped kind ticks nothing, its pips crossed; the thing kept as used, said by what, once', () => {
+    const stopped = stoppedBy(STOPPING, ['dazed']);
+    const first = turnUse(STOPPING, fighting(), { key: 'feature:wind', of: 'reaction', count: 1 }, { stopped });
+    expect(first).toMatchObject({ ok: true, stoppedBy: 'DAZED', thing: 'Second Wind', data: { [TURN_KEY]: { spent: {}, used: { 'feature:wind': 'reaction' } } } });
+    expect(turnUse(STOPPING, first.data, { key: 'feature:wind', of: 'reaction', count: 1 }, { stopped })).toEqual({ ok: true, data: first.data });
+    // A kind not stopped ticks as ever.
+    expect(turnUse(STOPPING, fighting(), { key: 'line:0', of: 'action', count: 1 }, { stopped }).data[TURN_KEY].spent).toEqual({ action: 1 });
+    // Stopped by two: both said.
+    expect(turnUse(STOPPING, fighting(), { key: 'feature:wind', of: 'reaction', count: 1 }, { stopped: stoppedBy(STOPPING, ['dazed', 'slow']) }).stoppedBy).toBe('DAZED and SLOW');
+    expect(pipsOf(STOPPING, fighting(), stopped)).toEqual([{ kind: 'action', max: 1, spent: 0 }, { kind: 'bonus', max: 2, spent: 0 }, { kind: 'reaction', max: 1, spent: 0, stopped: true }]);
+    expect([thingOf(STOPPING, fighting(), 'line:0'), thingOf(STOPPING, fighting(), 'reload:0:ammo'), thingOf(STOPPING, fighting(), 'line:9'), thingOf(STOPPING, fighting(), 'odd')]).toEqual(['Cutlass', "Cutlass's RELOAD", 'a thing', 'odd']);
+  });
+
+  it('at the table: a STUNNED player\'s Cutlass ticks nothing, and the log says it was used while STUNNED', async () => {
+    const ID = 'sys_stoppedwhilestunned';
+    const db = await makeTestDb();
+    await run(db, 'CREATE TABLE IF NOT EXISTS dice_rolls (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, total INTEGER, results TEXT, color TEXT, historyString TEXT, players_history TEXT, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP)');
+    const def = JSON.stringify(STOPPING);
+    await run(db, 'INSERT INTO custom_systems (id, name, draft, published, version) VALUES (?, ?, ?, ?, 1)', [ID, 'Stopwise', def, def]);
+    await new Promise((resolve) => runtime.load(db, resolve));
+    await run(db, "INSERT INTO global_settings (key, value) VALUES ('game_system', ?)", [ID]);
+    await run(db, "INSERT INTO locations (name, x, y, z, shape, owner, conditions) VALUES ('KES', 0, 0, 0, 'rhombus', 'kes', ?)", [JSON.stringify([{ id: 'stunned' }])]);
+    await run(db, 'INSERT INTO character_sheets (username, system, data, is_npc) VALUES (?, ?, ?, 0)', ['kes', ID, JSON.stringify({ name: 'Kes', ...fighting() })]);
+    let connect;
+    socketsFactory({ on: (e, cb) => { if (e === 'connection') connect = cb; }, emit: () => {}, to: () => ({ emit: () => {} }) }, db, { elevatedUsers: new Set(), emitUpdate: vi.fn(), recordAction: vi.fn() });
+    const on = {};
+    connect({ id: 'kes', on: (e, fn) => { on[e] = fn; }, emit: () => {}, broadcast: { emit: () => {} }, use: () => {}, join: () => {}, disconnect: () => {} });
+    on.identify({ userName: 'kes' });
+    await drain(db);
+    const log = async () => (await all(db, 'SELECT historyString FROM dice_rolls ORDER BY id').catch(() => [])).map((r) => r.historyString);
+    on.choicesAction({ kind: 'turnUse', key: 'line:0', of: 'action', count: 1 });
+    await until(async () => (await log()).length === 1, { label: 'said in the log' });
+    expect(await log()).toEqual(['Kes used Cutlass · while STUNNED']);
+    const saved = JSON.parse((await get(db, 'SELECT data FROM character_sheets WHERE username = ?', ['kes'])).data)[TURN_KEY];
+    expect(saved).toEqual({ fight: true, spent: {}, used: { 'line:0': 'action' } });
+    // Again, the same thing: said once.
+    on.choicesAction({ kind: 'turnUse', key: 'line:0', of: 'action', count: 1 });
+    await drain(db);
+    expect(await log()).toHaveLength(1);
   });
 });
 

@@ -1119,9 +1119,18 @@ function App() {
     setIsNewCharacterOpen(true);
   };
   // The first time on a blank sheet it is the flow that opens; after that the sheet, as ever.
+  // The tab SHEET.EXE opens on: ACTIONS when an attack opened it (2026-12-18), else its own first; forgotten once it closes.
+  const [sheetOpensOn, setSheetOpensOn] = useState<string | undefined>(undefined);
   const openSheet = (open: boolean) => {
+    if (!isSheetOpen) setSheetOpensOn(undefined);
     if (open && newCharacter === 'new') openNewCharacter();
     else setIsSheetOpen(open);
+  };
+  /** An attack they start opens their sheet on ACTIONS; one open turns there itself (hooks/useAttackShowsActions.ts). None while made. */
+  const openSheetForAttack = () => {
+    if (isSheetOpen || newCharacter === 'new') return;
+    setSheetOpensOn('ACTIONS');
+    setIsSheetOpen(true);
   };
   const initiative = useInitiative(socketRef, initiativeSceneKey, initiativeSystem);
   // The EACH TURN rolls waiting (8a9c): the GM's, for the tracker's NPC rows and its WAITING ON line.
@@ -2268,6 +2277,7 @@ function App() {
                 pos={sheetPos}
                 setPos={setSheetPos}
                 onClose={() => setIsSheetOpen(false)}
+                opensOn={sheetOpensOn}
                 socket={socketRef.current}
                 userName={userName}
                 playerToken={playerToken}
@@ -2727,6 +2737,7 @@ function App() {
                   words: (term, form, builtIn) => wordFor(gameSystem, term, form, builtIn),
                   open: {
                     ownSheet: () => openSheet(true),
+                    sheetForAttack: openSheetForAttack,
                     playerSheet: (owner) => setOpenPlayerSheetUser(owner),
                     npcSheet: (sheet) => setOpenNpcSheet(sheet),
                     controlledSheet: (npc) => setControlledNpc(npc),

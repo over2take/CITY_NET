@@ -51,6 +51,16 @@ describe('attacks', () => {
     expect(c.emit).toHaveBeenCalledWith('initiateAttack', { targetId: 42, attackType: 'melee' });
   });
 
+  it('a player\'s ATTACK in a game made in the builder opens their sheet on ACTIONS; the GM\'s, or another game\'s, opens nothing (2026-12-18)', async () => {
+    const c = context({ open: { ...context().open, sheetForAttack: vi.fn() } });
+    await press('attack', c, { oneAttack: true, isAdmin: false, isPrimaryAdmin: false });
+    expect(c.emit).toHaveBeenCalledWith('initiateAttack', { targetId: 42, attackType: 'melee' });
+    expect(c.open.sheetForAttack).toHaveBeenCalledTimes(1);
+    await press('attack', c, { oneAttack: true });
+    await press('attack', c, { sheetCombat: true, isAdmin: false, isPrimaryAdmin: false });
+    expect(c.open.sheetForAttack).toHaveBeenCalledTimes(1);
+  });
+
   it('MELEE and RANGED start that kind of attack', async () => {
     const c = context();
     await press('melee', c);
