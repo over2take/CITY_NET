@@ -253,6 +253,48 @@ describe('shown by kind of action (the user, 2026-12-17)', () => {
   });
 });
 
+describe('THIS TURN (2026-12-17)', () => {
+  const fight = (spent: object = {}, turn: object = { action: 1, bonus: 2 }) => ({ ...DATA, _turn: { fight: true, spent }, _worked: { ...(DATA as unknown as { _worked: object })._worked, turn } }) as unknown as SheetData;
+  const row = () => within(screen.getByRole('group', { name: 'Show by kind of action' }));
+
+  it('in a fight: THIS TURN, a pip for each they have beside its kind, its first letter, hollow once used', () => {
+    open({}, fight({ bonus: 1 }));
+    expect(row().getByText('THIS TURN')).toBeTruthy();
+    expect(row().getByRole('group', { name: 'ACTION this turn: 1 of 1 left' })).toBeTruthy();
+    const bonus = row().getByRole('group', { name: 'BONUS ACTION this turn: 1 of 2 left' });
+    expect(within(bonus).getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['B', 'true'], ['B', 'false']]);
+    expect(within(bonus).getAllByRole('button').map((b) => b.style.background)).toEqual(['none', 'rgb(51, 187, 255)']);
+    // More used than they have: none left, never fewer.
+    cleanup();
+    open({}, fight({ action: 5 }));
+    expect(row().getByRole('group', { name: 'ACTION this turn: 0 of 1 left' })).toBeTruthy();
+    // The kinds' own SHOW buttons still there.
+    expect(row().getByRole('button', { name: 'Show only BONUS ACTION' })).toBeTruthy();
+  });
+
+  it('a pip ticked or taken back, asked of the server; never anything held back', async () => {
+    const calls = open({}, fight({ bonus: 1 }));
+    await userEvent.click(row().getByRole('button', { name: 'ACTION 1' }));
+    await userEvent.click(row().getByRole('button', { name: 'BONUS ACTION 1' }));
+    expect(calls.onChoices.mock.calls.map((c) => c[0])).toEqual([{ kind: 'turn', of: 'action', spent: 1 }, { kind: 'turn', of: 'bonus', spent: 0 }]);
+    expect(screen.getByRole('button', { name: 'Roll Pistol DAMAGE' })).toBeTruthy();
+  });
+
+  it('out of a fight, SHOW alone; a kind they have none of has no pips; a sheet only read, no ticking', () => {
+    for (const turn of [undefined, { fight: false, spent: { action: 1 } }]) {
+      open({}, { ...fight(), _turn: turn } as unknown as SheetData);
+      expect([row().getByText('SHOW'), row().queryByText('THIS TURN'), row().queryByRole('group', { name: /this turn/ })]).toEqual([expect.anything(), null, null]);
+      cleanup();
+    }
+    cleanup();
+    open({}, fight({}, { action: 1 }));
+    expect(row().queryByRole('group', { name: /^BONUS ACTION this turn/ })).toBeNull();
+    cleanup();
+    open({ readOnly: true }, fight());
+    expect((row().getByRole('button', { name: 'ACTION 1' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
 describe('SPELLS', () => {
   const SPELLS = { ...TEMPLATE, resting: { finish: 'sheet', rests: [{ id: 'long_rest', name: 'Long rest', spends: false }] }, items: { slots: [{ id: 'prepared', label: 'PREPARED', count: 2 }],
     types: [...TEMPLATE.items!.types!, { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', prepared: 'prepared', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'save', label: 'SAVE', kind: 'text' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'range', label: 'RANGE', kind: 'text' }] }],

@@ -173,6 +173,24 @@ export const actionFeatures = (template: SheetTemplate, worked: Worked): ActionF
 export const actionChecks = (template: SheetTemplate): { id: string; label: string; fields: SheetField[] }[] => template.sections
   .map((s) => ({ id: s.id, label: s.label, fields: s.fields.filter((f) => f.roll) })).filter((s) => s.fields.length > 0);
 
+/** Where the sheet keeps THIS TURN (backend thisTurn.js TURN_KEY). */
+export const TURN_KEY = '_turn';
+/** One kind's pips on THIS TURN: how many they have a turn, and how many are used. */
+export interface TurnPips { kind: KindShown; max: number; spent: number }
+/**
+ * THIS TURN (2026-12-17; approved mockup actions-tab): while they are in a fight, as the initiative tracker says on the sheet, each of the
+ * game's kinds they have any of, with how many are used, never more than they have; null out of a fight.
+ */
+export const turnPips = (kinds: KindShown[], max: Record<string, number>, data: unknown): TurnPips[] | null => {
+  const raw = data && typeof data === 'object' ? (data as Record<string, unknown>)[TURN_KEY] : undefined;
+  const turn = raw && typeof raw === 'object' ? raw as { fight?: unknown; spent?: Record<string, unknown> } : null;
+  if (!turn || turn.fight !== true) return null;
+  return kinds.filter((k) => (max[k.id] ?? 0) > 0).map((kind) => {
+    const n = Number(turn.spent?.[kind.id]);
+    return { kind, max: max[kind.id], spent: Number.isInteger(n) ? Math.max(0, Math.min(max[kind.id], n)) : 0 };
+  });
+};
+
 /** A TAKES as its tag: the kind's name and color, "ACTION ×2" for two. Null for none, or a kind the game no longer has. */
 export const takesTag = (kinds: KindShown[], takes: TakesShown | undefined): { text: string; color: string } | null => {
   const kind = takes && kinds.find((k) => k.id === takes.kind);

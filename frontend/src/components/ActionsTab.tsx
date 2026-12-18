@@ -4,13 +4,13 @@ import type { SheetEffects } from '../sheets/cyberwareEffects';
 import type { GearDiceRead } from '../sheets/gearDice';
 import { INVENTORY_FIELD, readInventory, writeInventory, type InventoryItem } from '../sheets/inventory';
 import { equippedLine, itemLines, itemsWorkedOn, slotCounters, spellSlots, withKinds, withSpellsSaid, type ItemAction } from '../sheets/gearItems';
-import { workedOn, type ChoicesAction } from '../sheets/choicesShown';
+import { workedOn, type ChoicesAction, spentAfterClick } from '../sheets/choicesShown';
 import { shownCells, valueText, type Cell, type GearCount } from '../sheets/gearTypes';
 import { textsToRead } from '../sheets/gearWorked';
 import { tablePlan, gridTemplate } from '../sheets/gearTable';
 import { castThenRoll, poolLines, poolsWorkedOn, spendThenHeal, waysToPay, type CastAction, type CastAnswer, type GearRollAnswer } from '../sheets/casting';
 import { castUseBox, materialsOfLine } from '../sheets/materials';
-import { actionChecks, actionFeatures, actionGear, actionSpells, ROW_LINE, spellLevels, takesOfLine, takesTag, type ActionGear, type KindShown, type TakesShown, kindsOn, onlyKind, type OnTab } from '../sheets/actionsTab';
+import { actionChecks, actionFeatures, actionGear, actionSpells, ROW_LINE, spellLevels, takesOfLine, takesTag, type ActionGear, type KindShown, type TakesShown, kindsOn, onlyKind, type OnTab, turnPips, type TurnPips } from '../sheets/actionsTab';
 import { useGearReads } from '../hooks/useGearReads';
 import { useGearCounts } from '../hooks/useGearCounts';
 import { useElementHeight } from '../hooks/useElementHeight';
@@ -42,6 +42,29 @@ const bandHead: React.CSSProperties = { background: 'none', border: 'none', colo
 
 /** A filter's button, in its kind's own color (the GM's pick), filled while it is the one on. */
 const filter = (color: string, on: boolean): React.CSSProperties => ({ ...tag, background: on ? `color-mix(in srgb, ${color} 25%, transparent)` : 'none', color, borderColor: color, fontFamily: 'inherit', fontSize: '0.55rem', padding: '2px 8px', cursor: 'pointer', fontWeight: on ? 'bold' : 'normal' });
+
+/**
+ * One kind's pips on THIS TURN (approved mockup actions-tab, Q10 A): a box for each it has, its color and first letter, hollow once used. A
+ * click uses up to it, or takes one back, as a feature's USE boxes; never a limit on anything.
+ */
+function TurnPipBoxes({ pips: { kind, max, spent }, can, onSpent }: { pips: TurnPips; can: boolean; onSpent: (spent: number) => void }) {
+  const name = kind.label.toUpperCase();
+  return (
+    <span role="group" aria-label={`${name} this turn: ${max - spent} of ${max} left`} style={{ display: 'inline-flex', gap: '2px' }}>
+      {Array.from({ length: max }, (_, i) => {
+        const left = i >= spent;
+        return (
+          <button key={i} type="button" aria-label={`${name} ${i + 1}`} aria-pressed={!left} disabled={!can} title={left ? `${name}: left, click to use` : `${name}: used, click to take back`}
+            onClick={() => onSpent(spentAfterClick(i, spent))}
+            style={{ width: 15, height: 15, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'inherit', fontSize: '0.55rem', fontWeight: 'bold', lineHeight: 1,
+              border: `1px solid ${kind.color}`, background: left ? kind.color : 'none', color: left ? 'var(--black)' : kind.color, opacity: left ? 1 : 0.75, cursor: can ? 'pointer' : 'default' }}>
+            {(kind.label.trim()[0] ?? '?').toUpperCase()}
+          </button>
+        );
+      })}
+    </span>
+  );
+}
 
 /** What something TAKES, as a tag in its kind's color; nothing for nothing. */
 function Takes({ kinds, takes, of }: { kinds: KindShown[]; takes: TakesShown | undefined; of: string }) {
@@ -84,6 +107,8 @@ interface Props {
 
 export function ActionsTab({ template, data, readOnly, useOnly, effects, onFieldChange, onChoices, onGearRoll, onReadGearLines, onGearCount, onRoll, gm = false, columnsLocked = false, onReadGearDice, onItem, onCast, rests, refused, shut, toggle }: Props) {
   const kinds = template.actions?.kinds ?? [];
+  // THIS TURN's pips, while in a fight (2026-12-17).
+  const pips = turnPips(kinds, workedOn(data as Record<string, unknown>).turn, data);
   const moves = template.actions?.moves ?? [];
   const lines = readInventory(data);
   const onSheet = itemsWorkedOn(data as Record<string, unknown>);
@@ -296,16 +321,22 @@ export function ActionsTab({ template, data, readOnly, useOnly, effects, onField
       {refused && <div role="alert" style={{ fontSize: '0.6rem', color: 'var(--warning)' }}>{refused}</div>}
       {bookView}
       {kinds.length > 0 && (
-        <div ref={row} role="group" aria-label="Show by kind of action" style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', alignItems: 'center', padding: '3px 0',
+        <div ref={row} role="group" aria-label="Show by kind of action" style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', alignItems: 'flex-start', padding: '3px 0',
           // Solid, as CASTING is: what scrolls under it never shows through.
           position: 'sticky', top: 0, zIndex: 3, background: 'linear-gradient(var(--panel-bg), var(--panel-bg)), var(--black)' }}>
-          <span style={small}>SHOW</span>
+          {/* In a fight THIS TURN, its pips beside each kind (2026-12-17); else only SHOW. */}
+          <span style={pips ? { ...small, color: 'var(--warning)', opacity: 1 } : small}>{pips ? 'THIS TURN' : 'SHOW'}</span>
           <button type="button" aria-label="Show all" aria-pressed={only === null} onClick={() => pick(null)} style={filter('var(--green)', only === null)}>ALL</button>
           {kinds.map((k) => {
             const has = taken.has(k.id) || only === k.id;
+            const left = pips?.find((p) => p.kind.id === k.id);
             return (
-              <button key={k.id} type="button" aria-label={`Show only ${k.label.toUpperCase()}`} aria-pressed={only === k.id} aria-disabled={has ? undefined : true} title={has ? undefined : 'Nothing here takes it'}
+              // Its pips under its button (the user, 2026-12-17), so the row stays one line of buttons.
+              <span key={k.id} style={{ display: 'inline-flex', flexDirection: 'column', gap: '3px', alignItems: 'center' }}>
+              <button type="button" aria-label={`Show only ${k.label.toUpperCase()}`} aria-pressed={only === k.id} aria-disabled={has ? undefined : true} title={has ? undefined : 'Nothing here takes it'}
                 onClick={() => { if (has) pick(only === k.id ? null : k.id); }} style={{ ...filter(k.color, only === k.id), ...(has ? {} : { opacity: 0.5, borderStyle: 'dotted', cursor: 'default' }) }}>{k.label.toUpperCase()}</button>
+              {left && <TurnPipBoxes pips={left} can={canUse} onSpent={(spent) => onChoices!({ kind: 'turn', of: k.id, spent })} />}
+              </span>
             );
           })}
         </div>

@@ -71,13 +71,13 @@ const { mutateSheet, mutateSheetForUser } = require('../sheets/mutate');
 const { spendRecovery } = require('../sheets/recover');
 const tokenAccess = require('../tokens/tokenAccess');
 
-const KINDS = new Set(['pick', 'drop', 'clear', 'level', 'use', 'heal', 'pool', 'recovery', 'roll', 'learn', 'unlearn']);
+const KINDS = new Set(['pick', 'drop', 'clear', 'level', 'use', 'heal', 'pool', 'recovery', 'roll', 'learn', 'unlearn', 'turn']);
 const COUNT_KINDS = new Set(['spend', 'reload']);
 /**
  * What a player may do on an NPC the GM gave them (the user, 2026-12-15): use it, as their own and by a player's rules, never change
  * it. Its features' uses and its casting pools ticked; its gear worn, attuned and prepared. FIRE, RELOAD and CAST are all use.
  */
-const USED_CHOICES = new Set(['use', 'heal', 'pool']);
+const USED_CHOICES = new Set(['use', 'heal', 'pool', 'turn']);
 const USED_ITEMS = new Set(['wear', 'takeOff', 'attune', 'end', 'useMaterials']);
 const LOG_COLOR = '#00ff00';
 const cryptoRng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;

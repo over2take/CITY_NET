@@ -1179,6 +1179,8 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     // A formula's bonuses as derived.js counted them (7e1), when it has: what each really gave.
     from: { ...overlay.from, ...Object.fromEntries(Object.entries(overlay.applied || {}).map(([id, lines]) => [id, lines.map(lineShown)])) },
     uses: Object.fromEntries(usesOf(definition, data).map((u) => [u.feature.id, { max: u.max, spent: u.spent }])),
+    // THIS TURN (2026-12-17): how many of each kind of action they have a turn, those they have any of (thisTurn.js; loaded here, as it loads this).
+    ...(() => { const turn = require('./thisTurn').turnMaxes(definition, data); return Object.keys(turn).length ? { turn } : {}; })(),
     // What each feature that heals would roll (2026-12-15; loaded here, as it loads this).
     ...(() => { const heals = require('./featureHealing').healsWorked(definition, data); return heals ? { heals } : {}; })(),
     // Each feature they have that TAKES a kind of action, with uses or not, for the ACTIONS tab.
