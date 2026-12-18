@@ -276,6 +276,9 @@ function App() {
   // Active TTRPG system - drives token defense labels (AC vs DV) and the
   // token menu's armor section
   const [gameSystem, setGameSystem] = useState('generic');
+  /** The running game, read by the socket's handlers, which are made once. */
+  const gameSystemRef = useRef(gameSystem);
+  useEffect(() => { gameSystemRef.current = gameSystem; }, [gameSystem]);
   useEffect(() => {
     fetch('/api/sheets/system')
       .then(r => r.json())
@@ -963,7 +966,9 @@ function App() {
     onAttackPending: (data) => {
       setAttackPending(data);
       setActiveSidebarMenu('dice_menu');
-      setIsDiceTrayOpen(true);
+      // In a game made in the builder the attack opens SHEET.EXE on ACTIONS, its HIT the answer (2026-12-18): no empty tray over it,
+      // the roll opens it.
+      if (!isCustomSystem(gameSystemRef.current)) setIsDiceTrayOpen(true);
     },
     onGameSystemChanged: (system) => setGameSystem(system),
     onCustomDiceUpdated: (dice) => applyDice(dice),
@@ -1119,9 +1124,18 @@ function App() {
     setIsNewCharacterOpen(true);
   };
   // The first time on a blank sheet it is the flow that opens; after that the sheet, as ever.
+  // The tab SHEET.EXE opens on: ACTIONS when an attack opened it (2026-12-18), else its own first; forgotten once it closes.
+  const [sheetOpensOn, setSheetOpensOn] = useState<string | undefined>(undefined);
   const openSheet = (open: boolean) => {
+    if (!isSheetOpen) setSheetOpensOn(undefined);
     if (open && newCharacter === 'new') openNewCharacter();
     else setIsSheetOpen(open);
+  };
+  /** An attack they start opens their sheet on ACTIONS; one open turns there itself (hooks/useAttackShowsActions.ts). None while made. */
+  const openSheetForAttack = () => {
+    if (isSheetOpen || newCharacter === 'new') return;
+    setSheetOpensOn('ACTIONS');
+    setIsSheetOpen(true);
   };
   const initiative = useInitiative(socketRef, initiativeSceneKey, initiativeSystem);
   // The EACH TURN rolls waiting (8a9c): the GM's, for the tracker's NPC rows and its WAITING ON line.
@@ -2268,6 +2282,7 @@ function App() {
                 pos={sheetPos}
                 setPos={setSheetPos}
                 onClose={() => setIsSheetOpen(false)}
+                opensOn={sheetOpensOn}
                 socket={socketRef.current}
                 userName={userName}
                 playerToken={playerToken}
@@ -2727,6 +2742,7 @@ function App() {
                   words: (term, form, builtIn) => wordFor(gameSystem, term, form, builtIn),
                   open: {
                     ownSheet: () => openSheet(true),
+                    sheetForAttack: openSheetForAttack,
                     playerSheet: (owner) => setOpenPlayerSheetUser(owner),
                     npcSheet: (sheet) => setOpenNpcSheet(sheet),
                     controlledSheet: (npc) => setControlledNpc(npc),
@@ -2800,7 +2816,8 @@ function App() {
                     // public - it is on their ID card.
                     portrait={isNpc
                       ? (tokenSheetLink?.portrait_url ? { src: tokenSheetLink.portrait_url, silhouette: Number(tokenSheetLink.portrait_shadow_filter ?? 0) !== 0 } : null)
-                      : (selectedLocation.portrait_url ? { src: selectedLocation.portrait_url, silhouette: false } : null)}
+                      // A player's from the token list as it is now, not as it was when clicked (2026-12-18: a new picture never showed).
+                      : ((src: string | null | undefined) => (src ? { src, silhouette: false } : null))((locations.find((l) => l.id === selectedLocation.id) ?? selectedLocation).portrait_url)}
                     description={tokenSheetLink?.sheet_description || selectedLocation.description || ''}
                     actions={tokenActions}
                     operator={isPlayerRhombus && selectedLocation.owner ? selectedLocation.owner : null}

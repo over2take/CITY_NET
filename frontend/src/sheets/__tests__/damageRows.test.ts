@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
-import { damageParts, rowsOf, textOf, withRow, withNewRow, withoutRow, type DamageRow } from '../damageRows';
+import { damageParts, rowsOf, textOf, withRow, withNewRow, withoutRow, typesIn, diceOnly, type DamageRow } from '../damageRows';
 
 /**
  * An item's DAMAGE as rows (8b2b): read as the server reads it (backend damageText.js), held to it here on every shape; the
@@ -99,5 +99,17 @@ describe('a part changed, added, taken off', () => {
   it('×: one taken off, never the last', () => {
     expect(withoutRow(rows, 0)).toEqual([{ dice: '2d6', type: 'fire' }]);
     expect(withoutRow([rows[0]], 0)).toEqual([rows[0]]);
+  });
+});
+
+describe('the TYPE column (2026-12-18)', () => {
+  const TYPES = [{ id: 'fire', name: 'Fire' }, { id: 'cold', name: 'Cold Iron' }];
+  it('each type a DAMAGE says, once, in order, by the game\'s name; words it has no type of, as said; none, none', () => {
+    expect(typesIn('1d8 + @might cold  iron + 2d6 FIRE + 1d4 fire DMG', TYPES)).toEqual([{ name: 'COLD IRON', type: TYPES[1] }, { name: 'FIRE', type: TYPES[0] }]);
+    expect(typesIn('1d6 PSYCHIC DMG', TYPES)).toEqual([{ name: 'PSYCHIC' }]);
+    expect([typesIn('2d6', TYPES), typesIn('2d6 DMG', TYPES), typesIn('', TYPES)]).toEqual([[], [], []]);
+  });
+  it('the dice alone, the types left out', () => {
+    expect([diceOnly('1d8 + 3 SLASHING + 1d6 FIRE DMG'), diceOnly('2d6'), diceOnly('2d6 DMG'), diceOnly('FIRE DMG'), diceOnly('2d6 FIRE + COLD DMG')]).toEqual(['1d8 + 3 + 1d6', '2d6', '2d6', '', '2d6']);
   });
 });

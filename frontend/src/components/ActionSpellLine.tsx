@@ -20,7 +20,7 @@ const first: React.CSSProperties = { display: 'flex', alignItems: 'center', minH
 const stack: React.CSSProperties = { ...box, display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' };
 const none = <span style={{ ...small, opacity: 0.4 }}>—</span>;
 
-export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave, materials, use, onItem, says, pencil, card }: {
+export function ActionSpellLine({ types, stopped = false, spell, name, takes, cell, pay, onCast, onSave, materials, use, onItem, says, pencil, card }: {
   spell: ActionSpell;
   name: string;
   /** What casting it takes of a turn, as its tag. */
@@ -40,6 +40,10 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
   /** Its ✎ and, opened, its card (2026-12-17), for whoever may change the gear. */
   pencil?: React.ReactNode;
   card?: React.ReactNode;
+  /** Its kind stopped by a condition (2026-12-17): the line dimmed, still cast. */
+  stopped?: boolean;
+  /** Its TYPE cell (2026-12-18), in a game with damage types: the types its DAMAGE says. */
+  types?: React.ReactNode;
 }) {
   const { item, hit, save, rolls, words, high } = spell;
   const casting = useCasting(item?.id ?? '', pay, onCast);
@@ -47,7 +51,7 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
   const saving = save && saveParts(String(save.value), save.dc);
   const saves = saving && `SAVE ${saving.roll}`;
   return (
-    <div data-testid={`action-line-${spell.row.index}`} style={{ display: 'contents' }}>
+    <div data-testid={`action-line-${spell.row.index}`} className={stopped ? 'action-stopped' : undefined} style={{ display: 'contents' }}>
       <div style={{ ...box, display: 'flex', gap: '0 6px', alignItems: 'center', flexWrap: 'wrap' }}>
         <span style={{ ...first, overflowWrap: 'anywhere' }}>{name}</span>
         {!spell.row.columns.item && <span style={{ ...tag, color: 'var(--green)' }} title="Written by hand: no spell of the game's">BY HAND</span>}
@@ -65,6 +69,7 @@ export function ActionSpellLine({ spell, name, takes, cell, pay, onCast, onSave,
         {!hit && !saves && <div style={first}>{none}</div>}
       </div>
       <div style={stack}>{rolls.length ? rolls.map((c) => <div key={c.column.id} style={first}>{cell(c, rolls.length > 1 || c.column.kind === 'dice' || c.column.kind === 'count')}</div>) : <div style={first}>{none}</div>}</div>
+      {types !== undefined && <div style={box}><div style={{ ...first, justifyContent: 'center' }}>{types}</div></div>}
       <div style={{ ...stack, alignItems: 'flex-end' }}>{(item || pencil) && <div style={{ ...first, gap: '5px' }}>{item && <CastButton item={item} casting={casting} />}{pencil}</div>}</div>
       <div style={{ ...full, display: 'flex', flexDirection: 'column', gap: '3px', paddingBottom: '4px', textAlign: 'left', minWidth: 0 }}>
         {item && <PayWith item={item} casting={casting} high={high} />}

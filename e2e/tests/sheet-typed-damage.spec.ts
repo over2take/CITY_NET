@@ -49,12 +49,13 @@ test('a typed DAMAGE at the table: a Torch\'s FIRE, and a Flame Tongue\'s SLASHI
   await expect.poll(async () => JSON.parse(String((await sheetOf()).inventory ?? '[]'))[1]?.name, { timeout: 15_000 }).toBe('Flame Tongue');
   await weapons.getByRole('button', { name: 'DONE', exact: true }).click();
 
-  // On ACTIONS, both in hand. Worked out on this character (8e1): the sum done as the button, a part each with its type's icon; the formula behind its ?.
+  // On ACTIONS, both in hand. Worked out on this character (8e1): the sum done as the button, each type's icon in TYPE beside it (2026-12-18); the formula behind its ?.
   await mine.getByRole('button', { name: 'EQUIP Torch', exact: true }).click();
   await equipAndAct(mine, 'Flame Tongue');
   await expect(mine.getByRole('button', { name: 'Roll Torch DAMAGE' })).toHaveText('2d6', { timeout: 15_000 });
   await expect(mine.getByRole('button', { name: 'Roll Flame Tongue DAMAGE' })).toHaveText('1d8+2d6');
-  await expect(mine.getByRole('button', { name: 'Roll Flame Tongue DAMAGE' }).locator('svg')).toHaveCount(2);
+  await expect(mine.getByRole('group', { name: 'Flame Tongue damage type' }).getByRole('img')).toHaveCount(2);
+  await expect(mine.getByRole('img', { name: 'FIRE' }).first()).toHaveAttribute('title', 'FIRE');
   // No names in it: the formula and its sum, nothing said twice.
   await expect(mine.getByRole('note', { name: '1d8 SLASHING + 2d6 FIRE DMG = 1d8 SLASHING + 2d6 FIRE (3 to 20)' })).toBeVisible();
 

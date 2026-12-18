@@ -83,18 +83,18 @@ const STANDARD = [
   { id: 'bleeding', name: 'Bleeding', short: 'BLEED', icon: 'drop', description: 'Losing blood until treated.' },
   { id: 'poisoned', name: 'Poisoned', short: 'POISON', icon: 'skull', description: 'Sickened by a toxin.' },
   { id: 'prone', name: 'Prone', short: 'PRONE', icon: 'down', description: 'On the ground.' },
-  { id: 'stunned', name: 'Stunned', short: 'STUN', icon: 'star', description: 'Reeling, unable to act.' },
+  { id: 'stunned', name: 'Stunned', short: 'STUN', icon: 'star', description: 'Reeling, unable to act.', stops: 'all' },
   { id: 'grappled', name: 'Grappled', short: 'GRAB', icon: 'hand', description: 'Held in place by someone.' },
   { id: 'frightened', name: 'Frightened', short: 'FEAR', icon: 'ghost', description: 'Shaken by fear.' },
-  { id: 'unconscious', name: 'Unconscious', short: 'OUT', icon: 'zzz', description: 'Knocked out and unaware.' },
+  { id: 'unconscious', name: 'Unconscious', short: 'OUT', icon: 'zzz', description: 'Knocked out and unaware.', stops: 'all' },
   { id: 'restrained', name: 'Restrained', short: 'BOUND', icon: 'chain', description: 'Tied, cuffed or pinned.' },
   { id: 'exhausted', name: 'Exhausted', short: 'TIRED', icon: 'battery', description: 'Running on empty.' },
 ];
 const STANDARD_IDS = new Set(STANDARD.map((c) => c.id));
 
 // only_with, the house rule a condition waits on, is houseRules.js's to check.
-const STANDARD_KEYS = new Set(['number', 'on', 'name', 'short', 'icon', 'drawn', 'description', 'ends', 'rounds', 'at', 'modifiers', 'only_with', 'applied', 'each_turn', 'resistances']);
-const OWN_KEYS = new Set(['number', 'name', 'short', 'icon', 'drawn', 'description', 'ends', 'rounds', 'at', 'modifiers', 'only_with', 'applied', 'each_turn', 'resistances']);
+const STANDARD_KEYS = new Set(['number', 'on', 'name', 'short', 'icon', 'drawn', 'description', 'ends', 'rounds', 'at', 'modifiers', 'only_with', 'applied', 'each_turn', 'resistances', 'stops']);
+const OWN_KEYS = new Set(['number', 'name', 'short', 'icon', 'drawn', 'description', 'ends', 'rounds', 'at', 'modifiers', 'only_with', 'applied', 'each_turn', 'resistances', 'stops']);
 /** A condition's NUMBER (8d1a; approved mockup docs/mockups/condition-number.html, every recommended answer, 2026-11-27). */
 const NUMBER_KEYS = new Set(['start', 'most', 'again', 'at_most', 'rest', 'turn', 'steps']);
 /** Getting it again: ADDS ITS NUMBER (Exhaustion) or KEEPS THE HIGHER (Frightened). */
@@ -226,7 +226,7 @@ const checkNumber = (n, where, problems, { rests, conditionIds, self, ends }) =>
   }
 };
 
-const checkConditions = (conditions, targets, problems, rests = new Set(), parse = null, readRoll = null, checkResist = null) => {
+const checkConditions = (conditions, targets, problems, rests = new Set(), parse = null, readRoll = null, checkResist = null, kinds = null) => {
   if (conditions === undefined) return;
   if (!isPlainObject(conditions)) { problems.push({ where: 'conditions', message: 'Must be a set of conditions' }); return; }
   const own = Object.keys(conditions).filter((id) => !STANDARD_IDS.has(id));
@@ -271,6 +271,13 @@ const checkConditions = (conditions, targets, problems, rests = new Set(), parse
     // A condition with a number: its modifiers read it as @value (8d1b3), ALL ROLLS's too.
     checkModifiers(c.modifiers, `${where}, modifier`, targets, problems, parse, c.ends === 'number');
     checkEachTurn(c.each_turn, `${where}, each turn`, problems, readRoll);
+    // STOPS (2026-12-17; approved mockup actions-tab, section 6): every kind of action, or some of the game's, while it is on; [] none.
+    if (c.stops !== undefined && !kinds) problems.push({ where: `${where}, stops`, message: 'Not part of a condition' });
+    else if (c.stops !== undefined && c.stops !== 'all') {
+      if (!Array.isArray(c.stops) || c.stops.some((k) => typeof k !== 'string')) problems.push({ where: `${where}, stops`, message: 'Every kind of action, or some of them' });
+      else if (new Set(c.stops).size !== c.stops.length) problems.push({ where: `${where}, stops`, message: 'A kind is there twice' });
+      else c.stops.forEach((k) => { if (!kinds.has(k)) problems.push({ where: `${where}, stops`, message: `No kind of action is called ${k}` }); });
+    }
     // Its RESISTANCE row (8b3a), checked against the system's damage types; a built-in game's own conditions have none.
     if (c.resistances !== undefined) {
       if (checkResist) checkResist(c.resistances, `${where}, resistance`);
@@ -347,6 +354,9 @@ const conditionsOf = (definition) => {
       ...(c.applied === true ? { applied: true } : {}),
       // What it does on initiative turns (8a9a), each whole: changes_hp on and rolled by the table unless said otherwise.
       ...(eachTurnOf(c).length ? { each_turn: eachTurnOf(c) } : {}),
+      // The kinds of action it stops while on (2026-12-17): a standard one's as it starts (STUNNED and UNCONSCIOUS every kind) until
+      // the game says its own; [] none.
+      ...((s) => (s === 'all' ? { stops: 'all' } : Array.isArray(s) && s.length ? { stops: s.filter((k) => typeof k === 'string') } : {}))(c.stops !== undefined ? c.stops : base.stops),
       // What it resists while on (8b3a): the rows as written, resistances.js reading the kinds.
       ...(Array.isArray(c.resistances) && c.resistances.length ? { resistances: c.resistances.filter((r) => isPlainObject(r) && typeof r.kind === 'string' && typeof r.type === 'string').map((r) => ({ kind: r.kind, type: r.type })) } : {}),
       standard,

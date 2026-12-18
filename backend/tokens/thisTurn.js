@@ -47,4 +47,20 @@ const turnMoments = async (db, { io, runtime, system, moments }) => {
 /** A fight over for `ids`: their THIS TURN taken off. */
 const turnsEnd = (db, { io, runtime, system, ids }) => eachSheet(db, { io, runtime, system, ids }, (definition, data) => turnEnds(data));
 
-module.exports = { turnMoments, turnsEnd, sheetBehind };
+/** The condition ids on a token row, as kept: [] for none. */
+const idsOn = (row) => {
+  try { const list = JSON.parse(row && row.conditions ? row.conditions : '[]'); return Array.isArray(list) ? list.filter((c) => c && typeof c.id === 'string').map((c) => c.id) : []; } catch { return []; }
+};
+/** What is on a character (2026-12-17): a player's by their token, an NPC's by its sheet's token (`npcSheetId`); [] for none. */
+const conditionsOnCharacter = async (db, { username = null, npcSheetId = null }) => idsOn(npcSheetId !== null
+  ? await get(db, 'SELECT loc.conditions FROM npc_sheet_links l JOIN locations loc ON loc.id = l.location_id WHERE l.sheet_id = ? ORDER BY loc.id LIMIT 1', [npcSheetId]).catch(() => null)
+  : await get(db, "SELECT conditions FROM locations WHERE shape = 'rhombus' AND owner = ? LIMIT 1", [username]).catch(() => null));
+/** The same by a tracker id (`player:<name>` or `npc:<token id>`). */
+const conditionsOnCombatant = async (db, id) => {
+  const m = /^(npc|player):(.+)$/.exec(String(id));
+  if (!m) return [];
+  if (m[1] === 'player') return conditionsOnCharacter(db, { username: m[2] });
+  return idsOn(await get(db, 'SELECT conditions FROM locations WHERE id = ?', [Number(m[2])]).catch(() => null));
+};
+
+module.exports = { turnMoments, turnsEnd, sheetBehind, conditionsOnCharacter, conditionsOnCombatant };

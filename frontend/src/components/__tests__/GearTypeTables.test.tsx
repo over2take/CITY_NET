@@ -628,6 +628,16 @@ describe('a DAMAGE as rows under ✎ (8b2c)', () => {
     expect(own.title).toBe('');
   });
 
+  it('a type picked on the item\'s faint dice keeps them, so it is saved and still there at DONE (found 2026-12-18, a player\'s unique item)', async () => {
+    const last = show([line('Pistol', { name: 'Old Faithful', item: 'pistol' })], { items: TYPED, onReadGearDice: onRead });
+    await open(1);
+    fireEvent.change(parts(1).getByRole('combobox', { name: 'Item 1 DAMAGE type' }), { target: { value: 'fire' } });
+    expect(damageOf(last, 0)).toBe('2d6 FIRE DMG');
+    await userEvent.click(screen.getByRole('button', { name: 'DONE' }));
+    await open(1);
+    expect(chosen(parts(1).getByRole('combobox', { name: 'Item 1 DAMAGE type' }))).toBe('FIRE');
+  });
+
   it('an item\'s dice with no type: NO TYPE, the item\'s, not MOST LINES ARE; several parts: THE ITEM\'S', async () => {
     const last = show([line('Pistol')], { items: TYPED, onReadGearDice: onRead });
     await open(1);
@@ -639,13 +649,16 @@ describe('a DAMAGE as rows under ✎ (8b2c)', () => {
     expect(damageOf(last, 0)).toBe('1d8');
     cleanup();
     const items: ItemsShown = { ...TYPED, list: [...TYPED.list, { id: 'tongue', label: 'Flame Tongue', needs: 'carried', features: [], type: 'weapons', values: { damage: '1d8 SLASHING + 2d6 FIRE DMG' } }] };
-    show([line('Flame Tongue')], { items, onReadGearDice: onRead });
+    const last2 = show([line('Flame Tongue')], { items, onReadGearDice: onRead });
     await open(1);
     const several = parts(1).getByRole('combobox', { name: 'Item 1 DAMAGE type' }) as HTMLSelectElement;
     expect([several.value, chosen(several)]).toEqual(['', "THE ITEM'S"]);
     expect(parts(1).queryByRole('note', { name: "Item 1 DAMAGE type is the item's" })).toBeNull();
-    // A type picked before any dice: the line's own, said plainly.
+    // THE ITEM'S again: nothing written. A type picked: every one of the item's dice that type, the line's own, said plainly.
+    fireEvent.change(several, { target: { value: '' } });
+    expect(chosen(parts(1).getByRole('combobox', { name: 'Item 1 DAMAGE type' }))).toBe("THE ITEM'S");
     fireEvent.change(several, { target: { value: 'fire' } });
+    expect(damageOf(last2, 0)).toBe('1d8 + 2d6 FIRE DMG');
     expect(chosen(parts(1).getByRole('combobox', { name: 'Item 1 DAMAGE type' }))).toBe('FIRE');
     // Its own now: NO TYPE is NO TYPE again.
     expect(parts(1).getByRole('combobox', { name: 'Item 1 DAMAGE type' }).querySelector('option[value=""]')!.textContent).toBe('NO TYPE');

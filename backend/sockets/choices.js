@@ -44,6 +44,8 @@
 // In a system leaving spending to the GM, a player spends or ticks them off only while the GM has
 // spending open (recovery.js maySpend); the GM always may.
 
+const { stoppedBy } = require('../systemBuilder/thisTurn');
+const { conditionsOnCharacter } = require('../tokens/thisTurn');
 const crypto = require('crypto');
 const { pickAction, rollLine } = require('../systemBuilder/picking');
 const { withThrow, boardOf } = require('../utils/diceThrow');
@@ -192,6 +194,17 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
       });
     });
   };
+  /** A thing used while its kind is stopped, in the log (2026-12-17): "WREN used CUTLASS · while STUNNED", nothing rolled. */
+  const sayStopped = (who, stored, held) => {
+    const name = (stored && typeof stored.name === 'string' && stored.name.trim()) || (who.npc ? who.npc.label : identity.displayName(who.username));
+    const line = `${name} used ${held.thing} · while ${held.stoppedBy}`;
+    tokenColor(who, (color) => {
+      db.run('INSERT INTO dice_rolls (username, total, results, color, historyString) VALUES (?, ?, ?, ?, ?)', [who.username, 0, '{}', color, line], (err) => {
+        if (err) console.error('[choices] stopped use not logged:', err.message);
+        emitRoll(io, connections, isGmSocket, withThrow({ userName: name, account: who.username, results: {}, modifiers: [], color, total: 0, historyString: line, quiet: true }));
+      });
+    });
+  };
   /** Goes on only while the caller may spend recovery dice. */
   const whileSpending = (definition, gm, refuse, go) => spendingOpen(db, (open) => (maySpend(definition, { gm, open }) ? go() : refuse(CLOSED)));
 
@@ -199,12 +212,14 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
     if (!payload || typeof payload !== 'object' || !KINDS.has(payload.kind)) return;
     withCaller(payload, 'choicesRefused', (who) => {
       const { gm, username, definition, system, refuse, npc } = who;
-      const act = () => {
+      const act = (stopped = new Map()) => {
         let error = null;
         let rolled = null;
         let healed = null;
+        let held = null;
         changeSheet(who, (data) => {
-          const done = pickAction(definition, data, payload, { gm, rng });
+          const done = pickAction(definition, data, payload, { gm, rng, stopped });
+          held = done.stoppedBy ? done : null;
           if (!done.ok) { error = done.error; return undefined; }
           rolled = done.rolled || null;
           healed = done.healed || null;
@@ -216,9 +231,14 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
           if (!stored) return undefined;
           if (rolled) announceRoll(username, stored, rolled, rollLine, String(rolled.list.one || rolled.list.id).toUpperCase(), npc);
           if (healed) announceHealing(who, stored, healed);
+          // Used while stopped (2026-12-17; approved mockup actions-tab, Q14 A): said, once a thing, for the GM to rule on.
+          if (held) sayStopped(who, stored, held);
           return sheetChanged(who);
         });
       };
+      if (payload.kind === 'turnUse') {
+        return conditionsOnCharacter(db, npc ? { npcSheetId: npc.id } : { username }).then((on) => act(stoppedBy(definition, on)), () => act());
+      }
       return payload.kind === 'recovery' ? whileSpending(definition, gm, refuse, act) : act();
     }, undefined, { npcs: true, used: (p) => USED_CHOICES.has(p.kind) });
   });

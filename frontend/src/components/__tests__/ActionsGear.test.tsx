@@ -196,6 +196,30 @@ describe('the numbers worked out on the character (8e1; mockup gear-table, answe
     expect(s.asked).toEqual([['1d8 + @str_mod + 3 SLASHING DMG']]);
   });
 
+  it('TYPE (2026-12-18): a head after DAMAGE, each type\'s icon named when hovered, once each; none, a dash; the button the dice alone', async () => {
+    class Seen { constructor(private fn: (e: { contentRect: { width: number } }[]) => void) {} observe() { this.fn([{ contentRect: { width: 900 } }]); } disconnect() {} }
+    vi.stubGlobal('ResizeObserver', Seen);
+    show([line('Bone Striker'), line('Javelin'), line('Pistol')], { items: TYPED, onGearRoll: roll, onReadGearLines: server(ANSWERS).read });
+    await waitFor(() => expect(button(1).textContent).toBe('1d8+7'));
+    expect(screen.getByText('TYPE')).toBeTruthy();
+    expect(button(1).querySelector('svg')).toBeNull();
+    const striker = at(0).getByRole('img', { name: 'SLASHING' });
+    expect([striker.getAttribute('title'), !!striker.querySelector('svg')]).toEqual(['SLASHING', true]);
+    expect(within(at(1).getByRole('group', { name: 'Javelin damage type' })).getAllByRole('img').map((i) => i.getAttribute('title'))).toEqual(['PIERCING', 'LIGHTNING']);
+    expect(at(2).getByLabelText('Pistol: no damage type').textContent).toBe('—');
+    // Before the server has worked it out: its words, the dice alone.
+    cleanup();
+    show([line('Bone Striker')], { items: TYPED, onGearRoll: roll });
+    expect(at(0).getByRole('note', { name: /^Bone Striker DAMAGE/ }).textContent).toMatch(/^1d8 \+ @str_mod \+ 3ROLL$/);
+    // Two DAMAGE columns of one type: its icon once.
+    cleanup();
+    const two: ItemsShown = { ...TYPED, types: [{ ...TYPED.types![0], columns: [{ id: 'one', label: 'One handed', kind: 'damage' }, { id: 'two', label: 'Two handed', kind: 'damage' }] }, TYPED.types![1]],
+      list: [{ id: 'blade', label: 'Blade', needs: 'carried', features: [], type: 'weapons', values: { one: '1d8 SLASHING DMG', two: '1d10 SLASHING DMG' } }] };
+    show([line('Blade')], { items: two, onGearRoll: roll });
+    expect(within(at(0).getByRole('group', { name: 'Blade damage type' })).getAllByRole('img').map((i) => i.getAttribute('title'))).toEqual(['SLASHING']);
+    vi.unstubAllGlobals();
+  });
+
   it('several parts each with its type; a lone d20 its bonus; the item\'s faint, the line\'s own bright', async () => {
     const withHit: ItemsShown = { ...TYPED, types: [{ ...TYPED.types![0], columns: [...TYPED.types![0].columns, { id: 'hit', label: 'HIT', kind: 'dice' }] }, TYPED.types![1]] };
     const s = server(ANSWERS);

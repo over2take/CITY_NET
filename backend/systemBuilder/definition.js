@@ -63,7 +63,7 @@ const { checkDamage } = require('./damageTypes');
 const { checkDying } = require('./dying');
 const { checkLuck } = require('./luck');
 const { checkSharedSlots } = require('./sharedSlots');
-const { checkActionKinds } = require('./actionKinds');
+const { checkActionKinds, kindsOf } = require('./actionKinds');
 const { checkMoves } = require('./moves');
 const { checkResistances } = require('./resistances');
 const { checkRests, restIdsOf } = require('./rests');
@@ -217,7 +217,9 @@ const checkDefinition = (definition) => {
       return 'error' in read ? read.error : null;
     },
     // A RESISTANCE row (8b3a), naming the system's damage types.
-    (value, where) => checkResistances(value, where, definition, problems));
+    (value, where) => checkResistances(value, where, definition, problems),
+    // STOPS (2026-12-17) names the game's kinds of action.
+    new Set(kindsOf(definition).map((k) => k.id)));
   checkDamage(definition.damage, problems);
   checkDying(definition, problems);
   checkLuck(definition, problems);

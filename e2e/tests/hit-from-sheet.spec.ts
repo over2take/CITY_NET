@@ -50,9 +50,11 @@ test("a player answers their ATTACK with their weapon's HIT from ACTIONS: the at
   await expect.poll(async () => JSON.parse(String((await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data.inventory ?? '[]'))[0]?.name, { timeout: 15_000 }).toBe('Cleaver');
   await weapons.getByRole('button', { name: 'DONE', exact: true }).click();
   await equipAndAct(page, 'Cleaver');
-  // The sheet left on GEAR: the attack turns it to ACTIONS by itself (2026-12-17).
+  // The sheet left on GEAR, then closed: the attack opens it on ACTIONS by itself (2026-12-18; one open turns there, ActionsTab.test).
   await sheetTab(page, 'GEAR');
-  await expect(page.getByRole('button', { name: 'Roll Cleaver HIT' })).toHaveCount(0);
+  const sheetWindow = page.locator('.win95-window').filter({ hasText: 'SHEET.EXE' });
+  await sheetWindow.locator('.win95-close-btn', { hasText: '×' }).first().click();
+  await expect(sheetWindow).toHaveCount(0);
 
   // ATTACK on the NPC, one button in a game made in the builder: the attack waits for its roll.
   await openToken(page, rat);
@@ -63,7 +65,8 @@ test("a player answers their ATTACK with their weapon's HIT from ACTIONS: the at
   await expect(page.getByTestId('attack-hit-hint')).toHaveText("ROLL A d20 BELOW, A WEAPON'S HIT ON YOUR SHEET'S ACTIONS, OR CAST A SPELL");
   await page.locator('.win95-window').filter({ hasText: `ID.EXE · ${rat}` }).locator('.win95-close-btn', { hasText: '×' }).first().click();
 
-  // The Cleaver's HIT from ACTIONS answers it, the sheet on ACTIONS with no tab pressed.
+  // The Cleaver's HIT from ACTIONS answers it, the sheet opened on ACTIONS with no tab pressed.
+  await expect(sheetWindow).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Roll Cleaver HIT' })).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Roll Cleaver HIT' }).click();
   await expect(page.getByText(/AWAITING_ROLL/)).toHaveCount(0, { timeout: 15_000 });

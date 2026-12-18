@@ -758,6 +758,14 @@ module.exports = (db, io) => {
     );
   });
 
+  /** An NPC's picture changed (2026-12-18, an upload too, not only a stock headshot): its open token window and the token list told. */
+  const npcPictureChanged = (npcId) => {
+    db.get(`SELECT location_id FROM npc_sheet_links WHERE sheet_id = ? LIMIT 1`, [npcId], (e2, link) => {
+      if (!e2 && link) io.emit('npcLinkChanged', { location_id: link.location_id, sheet_id: Number(npcId) });
+    });
+    io.emit('dataUpdated', {});
+  };
+
   // Portrait upload — player uploads their own portrait; admin can upload
   // for any username via ?username= query param.
   router.post('/portrait', authenticatePlayer, upload.single('portrait'), (req, res) => {
@@ -784,6 +792,7 @@ module.exports = (db, io) => {
         function (err2) {
           if (err2) return res.status(500).json({ error: err2.message });
           if (this.changes === 0) return res.status(404).json({ error: 'NPC not found' });
+          npcPictureChanged(req.query.npc_id);
           res.json({ portrait_url });
         }
       );
@@ -800,6 +809,8 @@ module.exports = (db, io) => {
         (err2) => {
           if (err2) return res.status(500).json({ error: err2.message });
           io.emit('sheetUpdated', { username: targetUsername });
+          // ID.EXE draws it from the token list (2026-12-18: a new picture never reached it): read again.
+          io.emit('dataUpdated', {});
           res.json({ portrait_url });
         }
       );
@@ -820,10 +831,7 @@ module.exports = (db, io) => {
         function (err) {
           if (err) return res.status(500).json({ error: err.message });
           if (this.changes === 0) return res.status(404).json({ error: 'NPC not found' });
-          // Refresh any open token info window showing this NPC's portrait
-          db.get(`SELECT location_id FROM npc_sheet_links WHERE sheet_id = ? LIMIT 1`, [npc_id], (e2, link) => {
-            if (!e2 && link) io.emit('npcLinkChanged', { location_id: link.location_id, sheet_id: Number(npc_id) });
-          });
+          npcPictureChanged(npc_id);
           res.json({ portrait_url: url });
         }
       );
@@ -837,6 +845,7 @@ module.exports = (db, io) => {
           (err2) => {
             if (err2) return res.status(500).json({ error: err2.message });
             io.emit('sheetUpdated', { username });
+            io.emit('dataUpdated', {});
             res.json({ portrait_url: url });
           }
         );

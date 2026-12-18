@@ -176,19 +176,39 @@ export const actionChecks = (template: SheetTemplate): { id: string; label: stri
 /** Where the sheet keeps THIS TURN (backend thisTurn.js TURN_KEY). */
 export const TURN_KEY = '_turn';
 /** One kind's pips on THIS TURN: how many they have a turn, and how many are used. */
-export interface TurnPips { kind: KindShown; max: number; spent: number }
+export interface TurnPips { kind: KindShown; max: number; spent: number; /** A condition on them stops it (2026-12-17): its pips crossed out. */ stopped?: true }
 /**
  * THIS TURN (2026-12-17; approved mockup actions-tab): while they are in a fight, as the initiative tracker says on the sheet, each of the
  * game's kinds they have any of, with how many are used, never more than they have; null out of a fight.
  */
-export const turnPips = (kinds: KindShown[], max: Record<string, number>, data: unknown): TurnPips[] | null => {
+export const turnPips = (kinds: KindShown[], max: Record<string, number>, data: unknown, stopped: Map<string, string[]> = new Map()): TurnPips[] | null => {
   const raw = data && typeof data === 'object' ? (data as Record<string, unknown>)[TURN_KEY] : undefined;
   const turn = raw && typeof raw === 'object' ? raw as { fight?: unknown; spent?: Record<string, unknown> } : null;
   if (!turn || turn.fight !== true) return null;
   return kinds.filter((k) => (max[k.id] ?? 0) > 0).map((kind) => {
     const n = Number(turn.spent?.[kind.id]);
-    return { kind, max: max[kind.id], spent: Number.isInteger(n) ? Math.max(0, Math.min(max[kind.id], n)) : 0 };
+    return { kind, max: max[kind.id], spent: Number.isInteger(n) ? Math.max(0, Math.min(max[kind.id], n)) : 0, ...(stopped.has(kind.id) ? { stopped: true as const } : {}) };
   });
+};
+
+/**
+ * The kinds stopped while the conditions `onIds` are on (2026-12-17; approved mockup actions-tab, section 6; backend thisTurn.js stoppedBy,
+ * mirrored): each kind to the names of what stops it. `list` the game's conditions, each with its STOPS.
+ */
+export const stoppedOn = (kinds: KindShown[], list: { id: string; name: string; stops?: 'all' | string[] }[], onIds: string[]): Map<string, string[]> => {
+  const out = new Map<string, string[]>();
+  for (const c of kinds.length ? list : []) {
+    if (!onIds.includes(c.id) || !c.stops) continue;
+    for (const k of c.stops === 'all' ? kinds.map((x) => x.id) : c.stops.filter((x) => kinds.some((y) => y.id === x))) out.set(k, [...(out.get(k) ?? []), c.name.toUpperCase()]);
+  }
+  return out;
+};
+/** What is stopped, in words, a line a condition: "STUNNED: NO ACTION, BONUS ACTION OR REACTION UNTIL IT ENDS". */
+export const stoppedWords = (kinds: KindShown[], stopped: Map<string, string[]>): string[] => {
+  const by = new Map<string, string[]>();
+  for (const k of kinds) for (const name of stopped.get(k.id) ?? []) by.set(name, [...(by.get(name) ?? []), k.label.toUpperCase()]);
+  const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} OR ${names[names.length - 1]}` : names[0]);
+  return [...by].map(([name, which]) => `${name}: NO ${list(which)} UNTIL IT ENDS`);
 };
 
 /**

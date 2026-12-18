@@ -20,6 +20,12 @@ describe('RowPips', () => {
     expect(pips.querySelector('button')).toBeNull();
   });
 
+  it('a stopped kind crossed out, said so (2026-12-17)', () => {
+    render(<RowPips name="KES" kinds={KINDS} pips={[{ kind: 'action', max: 1, spent: 0, stopped: true }, { kind: 'bonus', max: 1, spent: 0 }]} />);
+    const pips = screen.getByRole('img', { name: 'KES this turn: ACTION stopped, BONUS ACTION 1 of 1 left' });
+    expect([...pips.querySelectorAll('span')].map((s) => s.style.background.startsWith('linear-gradient'))).toEqual([true, false]);
+  });
+
   it('nothing for a kind the game no longer has, or none at all', () => {
     const { container } = render(<RowPips name="KES" kinds={KINDS} pips={[{ kind: 'gone', max: 1, spent: 0 }, { kind: 'action', max: 0, spent: 0 }]} />);
     expect(container.innerHTML).toBe('');

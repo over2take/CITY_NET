@@ -72,6 +72,11 @@ describe('who sees whose', () => {
     expect([othersSeen({ action_kinds: { others: true } }), othersSeen({ action_kinds: { others: 'yes' } }), othersSeen({})]).toEqual([true, false, false]);
   });
 
+  it('a kind a condition on them stops, crossed (2026-12-17): STUNNED, every one', async () => {
+    await run(db, "UPDATE locations SET conditions = ? WHERE id = ?", [JSON.stringify([{ id: 'stunned' }]), npcToken]);
+    expect((await turnPipsFor(db, { system: ID, sceneKey: 'main', gm: true })).rows[`npc:${npcToken}`]).toEqual([{ kind: 'action', max: 1, spent: 0, stopped: true }, { kind: 'bonus', max: 2, spent: 0, stopped: true }]);
+  });
+
   it('nothing for a scene that isn\'t, a game without kinds, or no game', async () => {
     expect((await turnPipsFor(db, { system: ID, sceneKey: 'nowhere', gm: true })).rows).toEqual({});
     expect(await turnPipsFor(db, { system: 'generic', sceneKey: 'main', gm: true })).toEqual({ sceneKey: 'main', kinds: [], rows: {} });

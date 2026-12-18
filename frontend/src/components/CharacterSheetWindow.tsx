@@ -35,9 +35,11 @@ interface CharacterSheetWindowProps {
   onContinueCreating?: () => void;
   /** Opens LEVEL_UP.EXE (7d3a), from LEVEL UP READY. */
   onOpenLevelUp?: () => void;
+  /** The tab it opens on (2026-12-18): ACTIONS when an attack opened it. */
+  opensOn?: string;
 }
 
-export function CharacterSheetWindow({ pos, setPos, onClose, socket, userName, playerToken, adminToken, onOpenLink, onRolled, onOpenVehicles, currentTheme, onContinueCreating, onOpenLevelUp }: CharacterSheetWindowProps) {
+export function CharacterSheetWindow({ opensOn, pos, setPos, onClose, socket, userName, playerToken, adminToken, onOpenLink, onRolled, onOpenVehicles, currentTheme, onContinueCreating, onOpenLevelUp }: CharacterSheetWindowProps) {
   // Every play prop comes from the shared hook, as the standalone tab's do (8s1a): spread whole, never picked.
   const { sheet, template, handleFieldChange, handleFieldsChange, sheetProps } = usePlayerSheet(socket, userName, { onRolled, authToken: adminToken || playerToken });
   // An attack they start turns this to ACTIONS (2026-12-17).
@@ -55,6 +57,8 @@ export function CharacterSheetWindow({ pos, setPos, onClose, socket, userName, p
       pos={pos}
       setPos={setPos}
       onClose={onClose}
+      // In front on each attack (2026-12-18): over DICE_TRAY.EXE opening with it, as its HIT is what answers it.
+      raiseOn={showTab?.at}
       titleControls={
         <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           {/* Where you are, not what you own — the seating window is the shared record,
@@ -106,6 +110,7 @@ export function CharacterSheetWindow({ pos, setPos, onClose, socket, userName, p
       {sheet && template ? (
         <SheetRenderer
           showTab={showTab}
+          opensOn={opensOn}
           template={withCreationLocks(template, sheet.data)}
           data={sheet.data}
           portraitUrl={sheet.portrait_url}
