@@ -1,7 +1,7 @@
 import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { CARRY_STATES, type InventoryItem } from '../sheets/inventory';
 import type { DamageTypeShown, ItemsShown } from '../sheets/gearItems';
-import { rollsFrom, itemWas, saidWas, takesWas, valueText, withLineTakes, withLineValue, type Cell, type LineColumns } from '../sheets/gearTypes';
+import { rollsFrom, itemWas, saidWas, withLineName, takesWas, valueText, withLineTakes, withLineValue, type Cell, type LineColumns } from '../sheets/gearTypes';
 import { diceWords, SHAPES, shapeText, insertName, type GearDiceRead } from '../sheets/gearDice';
 import { takesFrom } from '../sheets/actionKinds';
 import { FormulaIcon } from './FormulaIcon';
@@ -283,7 +283,8 @@ export function GearCard({ line, index: i, columns, itemsShown, lines, readOnly 
     <>
       <span style={{ ...small, textAlign: 'right' }}>NAME</span>
       <input aria-label={`Item ${i + 1} name`} value={line.name} readOnly={!!lockedTitle} title={lockedTitle} autoFocus={focusAt === 'name'}
-        onChange={(e) => onLine({ ...line, name: e.target.value })} style={input} />
+        onChange={(e) => onLine(withLineName(line, e.target.value, columns.item))} style={input} />
+      {made('_name', () => onLine({ ...line, name: columns.item!.label }))}
       {!spell && <>
       <span style={{ ...small, textAlign: 'right' }}>HOW MANY</span>
       <input aria-label={`Item ${i + 1} quantity`} type="number" min="1" value={line.qty}

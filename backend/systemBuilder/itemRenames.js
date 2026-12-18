@@ -32,7 +32,8 @@ const withRenames = (data, renames) => {
   if (!isPlainObject(data) || !renames.size) return data;
   let changed = false;
   const rows = linesOf(data).map((line) => {
-    const to = isPlainObject(line) ? renames.get(key(line.name)) : undefined;
+    // One renamed by its player keeps their name (2026-12-17).
+    const to = isPlainObject(line) && !(typeof line.item === 'string' && line.item) ? renames.get(key(line.name)) : undefined;
     if (!to || (typeof line.type === 'string' && line.type !== to.type)) return line;
     changed = true;
     return { ...line, name: to.to };

@@ -16,6 +16,7 @@ import type { FeatureShown } from './choicesShown';
 import { WORKED_KEY } from './choicesShown';
 import type { InventoryItem } from './inventory';
 import { levelWord, spellOfItem } from './casting';
+import { lineIsItem } from './gearTypes';
 
 /** A slot as the render copy says it: its name, and how many each character has. */
 export interface SlotShown { id: string; label: string; count: number }
@@ -108,7 +109,8 @@ const carried = (line: InventoryItem) => line.carry === 'readied' || line.carry 
  * id the server prepares and casts it under. Null for a line of no type of spells, or with no name yet.
  */
 const ownSpell = (items: ItemsShown, line: InventoryItem): ItemShown | null => {
-  const type = (items.types ?? []).find((t) => t.id === line.type && t.cast === 'pools');
+  // One of the game's, renamed, is still the game's (2026-12-17).
+  const type = line.item ? undefined : (items.types ?? []).find((t) => t.id === line.type && t.cast === 'pools');
   return type && key(line.name) ? { id: `own:${key(line.name)}`, label: line.name.trim(), needs: 'worn', type: type.id, features: [], values: { ...line.values } } : null;
 };
 
@@ -119,7 +121,7 @@ const ownSpell = (items: ItemsShown, line: InventoryItem): ItemShown | null => {
 export const itemLines = (items: ItemsShown | undefined, lines: InventoryItem[]): Map<number, ItemShown> => {
   const out = new Map<number, ItemShown>();
   for (const item of items?.list ?? []) {
-    const named = lines.map((l, i) => [l, i] as const).filter(([l]) => key(l.name) !== '' && key(l.name) === key(item.label));
+    const named = lines.map((l, i) => [l, i] as const).filter(([l]) => lineIsItem(l, item));
     const line = named.find(([l]) => carried(l)) ?? named[0];
     if (line) out.set(line[1], item);
   }
@@ -129,7 +131,7 @@ export const itemLines = (items: ItemsShown | undefined, lines: InventoryItem[])
     const own = ownSpell(items!, line);
     if (!own || taken.has(key(own.label))) continue;
     taken.add(key(own.label));
-    const named = lines.map((l, i) => [l, i] as const).filter(([l]) => key(l.name) === key(own.label) && l.type === own.type);
+    const named = lines.map((l, i) => [l, i] as const).filter(([l]) => !l.item && key(l.name) === key(own.label) && l.type === own.type);
     const [first, at] = named.find(([l]) => carried(l)) ?? named[0];
     out.set(at, ownSpell(items!, first)!);
   }

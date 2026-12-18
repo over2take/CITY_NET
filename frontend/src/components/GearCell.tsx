@@ -26,7 +26,7 @@ const workedButton = (bonus: boolean, items: boolean): React.CSSProperties => ({
   display: 'inline-flex', alignItems: 'center',
 });
 
-export function GearCell({ cell, line, index, items, label, withWord, reads, damageTypes = [], heals, onRoll, counts, reloadTag }: {
+export function GearCell({ cell, line, index, items, label, withWord, reads, damageTypes = [], heals, onRoll, counts, reloadTag, known = [] }: {
   cell: Cell;
   line: InventoryItem;
   /** The line's place in the inventory, as the server is told it. */
@@ -46,6 +46,8 @@ export function GearCell({ cell, line, index, items, label, withWord, reads, dam
   counts?: GearCounts;
   /** What RELOAD TAKES of a turn, on ACTIONS. */
   reloadTag?: React.ReactNode;
+  /** The game's items, for a renamed line that RELOAD finds by which it is (2026-12-17). */
+  known?: { id: string; label: string }[];
 }) {
   const { column } = cell;
   const rolls = rollsFrom(column.kind) && onRoll;
@@ -102,7 +104,7 @@ export function GearCell({ cell, line, index, items, label, withWord, reads, dam
       {left && reload.length > 0 && reloadTag}
       {/* What it reloads from, carried (8e2a; the user: "a weapon may only hold 20 but the player could have 800"). */}
       {left && reload.length > 0 && (
-        <span role="note" aria-label={`${label} carried`} style={{ ...small, opacity: 0.85 }}>· {reserveWords(reserveOf(items, reload, index))}</span>
+        <span role="note" aria-label={`${label} carried`} style={{ ...small, opacity: 0.85 }}>· {reserveWords(reserveOf(items, reload, index, (name) => known.find((k) => k.label.trim().toLowerCase() === name.trim().toLowerCase())?.id))}</span>
       )}
     </span>
   );

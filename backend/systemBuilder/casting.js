@@ -26,7 +26,7 @@
 const { POOLS_KEY, storedOf, spentWith, costOf, poolBy } = require('./castingPools');
 const { poolsOf } = require('./choices');
 const { itemsOf, spellOf, heldItem, heldLine, itemsHeld, alwaysReady, stateOf, carriedNames, carriedIn, usingMaterials } = require('./items');
-const { typeNamed, valueProblem, isSave, typesOf, linesOf, lineColumns } = require('./itemTypes');
+const { typeNamed, valueProblem, isSave, typesOf, linesOf, lineColumns, lineIsItem } = require('./itemTypes');
 const { spellSaysOf, saveSays } = require('./gearRolls');
 const { qtyOf, carried, written } = require('./gearCounts');
 
@@ -66,11 +66,12 @@ const materialsOf = (definition, item, data) => {
   const type = typesOf(definition).find((t) => t.id === typeNamed(definition, item.type).id);
   const values = isPlainObject(item.values) ? item.values : {};
   const lines = linesOf(data).filter((l) => isPlainObject(l) && carried(l) && typeof l.name === 'string');
-  const has = (label) => lines.filter((l) => l.name.trim().toLowerCase() === label.toLowerCase()).reduce((n, l) => n + qtyOf(l), 0);
+  // Renamed, a line is still the item it was (2026-12-17).
+  const has = (id, label) => lines.filter((l) => lineIsItem(l, { id, label })).reduce((n, l) => n + qtyOf(l), 0);
   return type.columns.filter((c) => c.kind === 'items' && !valueProblem(c, values[c.id], ANY_NAME))
     .flatMap((c) => values[c.id].map((n) => {
       const label = c.items.find((i) => i.id === n.item).label;
-      return { item: n.item, label, count: n.count, used: n.used === true, has: has(label) };
+      return { item: n.item, label, count: n.count, used: n.used === true, has: has(n.item, label) };
     }));
 };
 
@@ -84,7 +85,7 @@ const takenOff = (data, materials) => {
     if (!m.used || m.has < m.count) return m;
     let left = m.count;
     rows = rows.map((r) => {
-      if (!left || !isPlainObject(r) || !carried(r) || typeof r.name !== 'string' || r.name.trim().toLowerCase() !== m.label.toLowerCase()) return r;
+      if (!left || !isPlainObject(r) || !carried(r) || !lineIsItem(r, { id: m.item, label: m.label })) return r;
       const took = Math.min(left, qtyOf(r));
       left -= took;
       return { ...r, qty: qtyOf(r) - took };

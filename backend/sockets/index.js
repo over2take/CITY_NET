@@ -1549,7 +1549,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             if (!isAdminSocket(socket) && pastStart(customSystems.definitionOf(system), data, payload.fieldId, payload.value)) return undefined;
             // The inventory: which lines are their item made unique, and by whom and when (G5a), from what was stored.
             // With PLAYERS CHANGE GEAR off, a player's lines keep their columns as stored (G6a).
-            const sent = keepGear && customSystems.definitionOf(system) ? keepColumns(data.inventory, payload.value) : payload.value;
+            const sent = keepGear && customSystems.definitionOf(system) ? keepColumns(data.inventory, payload.value, customSystems.definitionOf(system)) : payload.value;
             // The GM typing over a stat a new character's step sets (9d2a fix): theirs, and the step counts it done. Only the
             // GM gets here with one: a player's is refused above.
             Object.assign(data, withGmSet(customSystems.definitionOf(system), data, [payload.fieldId]));

@@ -60,7 +60,8 @@ const normaliseItem = (raw) => {
     ...(isPlainObject(r.counts) ? { counts: { ...r.counts } } : {}),
     // What it TAKES of a turn, where the line says its own (2026-12-17).
     ...((typeof r.takes === 'string' && r.takes) || isPlainObject(r.takes) ? { takes: r.takes } : {}),
-    // Its WORDS and who its HEALING heals, the same (2026-12-17).
+    // Its WORDS and who its HEALING heals, the same (2026-12-17), and which of the game's it is, renamed.
+    ...(typeof r.item === 'string' && r.item ? { item: r.item } : {}),
     ...(typeof r.description === 'string' ? { description: r.description } : {}),
     ...(typeof r.heals === 'string' && r.heals ? { heals: r.heals } : {}),
   };

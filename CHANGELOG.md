@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Renaming one of the game's items on a sheet made it something else:** a Cutlass renamed lost its type and everything the Cutlass gives, and a spell renamed became one written by hand. Now it stays that item, with its new name marked UNIQUE (THE ITEM'S gives the old name back): it is worn, rolled, cast, prepared, reloaded from and counted as a material as before, only on that character's sheet. A GM renaming the game's item leaves the name a player gave theirs.
 - **TEMP and MAX health could be set below 0:** a minus typed in the HEALTH panel was stored as it was. The server now holds TEMP, MAX and CURRENT at 0 or more however they are sent, both boxes take no minus, and a token already below 0 counts as none.
 - **Only the GM could move the city map with WASD and the arrow keys:** every player can now. A key pressed while typing in a box, a pick list or a slider stays there and moves nothing.
 - **An update reaches saved sheets at once.** What a sheet works out was only redone when something on it was saved, so after an update a spell written by hand had no CAST or PREPARE until then. The server now brings every saved sheet of the games you made up to date as it starts.

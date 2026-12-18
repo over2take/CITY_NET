@@ -64,9 +64,21 @@ export const fits = (column: ColumnShown, v: unknown): v is Value => {
 };
 
 const key = (name: string) => name.trim().toLowerCase();
-/** The system's item a line is named like, or none. */
+/**
+ * The game's item a line is (backend itemTypes.js itemOfLine, mirrored): the one its `item` names, once renamed, and nothing else;
+ * without one, the one named like it.
+ */
 export const itemOfLine = (shown: ItemsShown | null | undefined, line: InventoryItem): ItemShown | undefined =>
-  (shown?.list ?? []).find((i) => key(i.label || i.id) === key(line.name));
+  (line.item ? (shown?.list ?? []).find((i) => i.id === line.item) : (shown?.list ?? []).find((i) => key(i.label || i.id) === key(line.name)));
+/** Whether a line is an item, by the same rule. */
+export const lineIsItem = (line: InventoryItem, item: { id: string; label: string }): boolean =>
+  (line.item ? line.item === item.id : !!key(line.name) && key(line.name) === key(item.label || item.id));
+/**
+ * A line with a new name (2026-12-17): one of the game's items keeps which it is, so renamed it stays that item, UNIQUE by its name;
+ * `item` what it is now.
+ */
+export const withLineName = (line: InventoryItem, name: string, item: ItemShown | undefined): InventoryItem =>
+  ({ ...line, name, ...(item && !item.id.startsWith('own:') && !line.item ? { item: item.id } : {}) });
 
 /**
  * One column of a line: its own value, its item's, and the one that counts (its own where it fits). `unique` where the line
@@ -125,9 +137,10 @@ export const lineColumns = (shown: ItemsShown | null | undefined, line: Inventor
   const ofItem = !!item && (types.find((t) => t.id === item.type) ?? defaultType(types)).id === type.id;
   const given = ofItem && isObject(item.values) ? item.values : {};
   // Its SAVE's DC, worked out by the server: its item's here, or that of a spell they wrote.
-  const dc = ofItem ? item.dc : item ? undefined : shown?.own_dc?.[`own:${key(line.name)}`];
+  const dc = ofItem ? item.dc : item || line.item ? undefined : shown?.own_dc?.[`own:${key(line.name)}`];
   const more = lineMore(shown, line, type, ofItem ? item : undefined);
-  const said = ofItem ? ownSaid(shown, more) : [];
+  // Renamed, its NAME is its own too.
+  const said = ofItem ? [...(line.item && key(line.name) !== key(item.label) ? [{ id: '_name', label: 'NAME', words: line.name.trim() || 'none', was: item.label }] : []), ...ownSaid(shown, more)] : [];
   return {
     type, ...(item ? { item } : {}), more, ...(said.length ? { said } : {}),
     ...(shown?.kinds?.length ? { takes: lineTakes(shown.kinds, line, ofItem ? item.takes : type.takes, ofItem) } : {}),
