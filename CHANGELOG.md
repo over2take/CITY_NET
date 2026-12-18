@@ -160,6 +160,7 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- METROPOLIS now shows where details landed after generation. Select a count to cycle through sites overhead. Empty results include tips about density, available space and custom models.
 - **ACTIONS, a new tab on the sheet:** everything a character can act with in one place, in games made in the builder. ATTACKS and ITEMS are the gear they have equipped (READIED, worn, attuned or installed) that has something to press: HIT, DAMAGE, FIRE, RELOAD, a potion's HEALING; USES are features with uses, healing or a kind of action; MOVES are the game's; CHECKS are every field with a roll. Each says what it takes of a turn, in its kind's color. It is on SHEET.EXE, the CHARACTER_SHEET tab, TRY IT and an NPC's sheet alike. Spells join it next.
 - **Moves anyone can make.** Another card in the RULE LIBRARY, off to start: DASH, DODGE, HELP and the like, in your game's own words, each with the kind of action it takes. Start from A FANTASY GAME's seven or write your own. Every character has them to read on the ACTIONS tab.
 - **Kinds of action have a color**, picked by the GM, for their tags on a sheet and their pips in the initiative tracker.

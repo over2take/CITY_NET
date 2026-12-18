@@ -84,6 +84,7 @@ export interface Obstacle {
 }
 
 export interface GenerateCityOptions {
+  includeReport?: boolean;
   sectionType: SectionType;
   /**
    * Generate only inside this polygon. `bounds` still frames the work — the split
@@ -169,6 +170,7 @@ export interface OpenCourt { kind: OpenCourtKind; site: Block; passage: Block; p
 export type CityDetails = Pick<GenerateCityOptions, 'campusLayouts' | 'campusKinds' | 'openCourts' | 'courtKinds' | 'alleyDetails' | 'alleysEnabled' | 'alleyParking' | 'streetLots' | 'alleyBays' | 'parkingGarages' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
 
 export interface GenerateCityResult {
+  report?: import('./placementReport').PlacementRow[];
   /** Optional count of distinct parking areas, independent of stripe and car counts. */
   parkingAreas?: { street: number; alley: number };
   /** Unbuilt service lanes. Planning geometry only, never saved as roads. */

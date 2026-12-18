@@ -2,6 +2,8 @@ import React, { useRef, useEffect } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 
+import type { CameraTarget } from '../types';
+
 const PAN_SPEED = 1.6;
 const FORWARD_SPEED = 2.0;
 
@@ -85,7 +87,7 @@ export function CursorPivotControls() {
   return null;
 }
 
-export function CameraController({ target, onComplete }: { target: { pos: [number, number, number], size: number } | null, onComplete: () => void }) {
+export function CameraController({ target, onComplete }: { target: CameraTarget | null, onComplete: () => void }) {
     const { camera, controls, size } = useThree();
     const startTime = useRef<number | null>(null);
     const initialPos = useRef<THREE.Vector3>(new THREE.Vector3());
@@ -137,12 +139,13 @@ export function CameraController({ target, onComplete }: { target: { pos: [numbe
                 fitDistance = fitDistance / aspect;
             }
 
-            // 3. Force 45-degree up and 45-degree right angle (Isometric)
-            // x: right, y: up, z: toward viewer
-            const isoDir = new THREE.Vector3(0.5, 0.7071, 0.5).normalize();
+            // A slight offset keeps the overhead direction distinct from camera up.
+            const direction = target.overhead
+                ? new THREE.Vector3(0, 1, 0.001).normalize()
+                : new THREE.Vector3(0.5, 0.7071, 0.5).normalize();
             
             // Dest position is exactly the target center + offset direction * fitDistance
-            destPos.current.copy(destTarget.current).add(isoDir.multiplyScalar(fitDistance));
+            destPos.current.copy(destTarget.current).add(direction.multiplyScalar(fitDistance));
 
             distanceRef.current = initialPos.current.distanceTo(destPos.current);
         }

@@ -78,7 +78,7 @@ export function CityDetailControls({ details, active, updateDetails, genExcludeR
               disabled={!activeDetails} style={{ minWidth: 0, flex: 1, accentColor: 'var(--green)' }}
               onChange={e => updateDetails({ alleyDetails: { ...alleyDetails, density: Number(e.target.value) } })} />
           </label>
-          <p className="city-hint">Alleys enable street rows. Paint and props work with Parking off. Props need clear space behind buildings. Regenerate to apply changes.</p>
+          <p className="city-hint">Alleys enable street rows. Rows accept Residential, Storefront and Workshop models. Paint and props work with Parking off. Props need clear space behind buildings. Regenerate to apply changes.</p>
         </details>}
         <button
           className={`utility-btn ${parking ? 'active' : ''}`}
@@ -140,7 +140,7 @@ export function CityDetailControls({ details, active, updateDetails, genExcludeR
           {!active.garages && <p className="city-hint">{parking
             ? 'Turn on Parking garages in Parking options to enable Garage Court.'
             : 'Turn on Parking to enable Garage Court.'}</p>}
-          <p className="city-hint">Open courts can replace street rows. Market Court accepts Civic models.</p>
+          <p className="city-hint">Open courts can replace street rows. Courts accept Residential and Storefront models. Market Court also accepts Civic models.</p>
           {!active.courts.length && <p className="city-status">No active court layouts. Select one to generate courts.</p>}
         </details>}
         <button type="button" className={`utility-btn ${campusLayouts ? 'active' : ''}`}
@@ -156,7 +156,7 @@ export function CityDetailControls({ details, active, updateDetails, genExcludeR
               {campusLabels[kind].toUpperCase()}
             </label>
           ))}</div>
-          <p className="city-hint">Campus layouts replace some standard sites, leaving fewer sites for infill.</p>
+          <p className="city-hint">Campus layouts replace some standard sites, leaving fewer sites for infill. Campuses accept Headquarters, Office, Storefront and Service building models.</p>
           {!active.campuses.length && <p className="city-status">No active campus layouts. Select one to generate campuses.</p>}
         </details>}
         <details className="court-presets" open>
@@ -182,6 +182,7 @@ export function CityDetailControls({ details, active, updateDetails, genExcludeR
             Standard corporate sites only. Campus layouts can reduce available space.
           </label>
         </details>
+        <p className="city-hint">Assign roles in + CUSTOM_STRUCT. Placement depends on fit. Density controls attempts.</p>
       </> : <p className="city-hint">Metropolis details require MIXED zoning and roads. Your choices are retained. {genExcludeRoads && 'Turn off EXCLUDE_ROADS below.'}</p>}
     </details>
   );

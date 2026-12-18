@@ -2130,6 +2130,7 @@ function App() {
                 setCityLayout={setCityLayout}
                 cityGenDrawMode={cityGenDrawMode}
                 setCityGenDrawMode={setCityGenDrawMode}
+                onLocateCity={setCameraTarget}
                 genBoundaryTrail={genBoundaryTrail}
                 setGenBoundaryTrail={setGenBoundaryTrail}
                 renderMeshLines={renderMeshLines}

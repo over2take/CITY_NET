@@ -236,6 +236,7 @@ export type SidebarMenu =
   | 'initiative_tracker';
 
 export interface CameraTarget {
+  overhead?: boolean;
   pos: [number, number, number];
   size: number;
 }
