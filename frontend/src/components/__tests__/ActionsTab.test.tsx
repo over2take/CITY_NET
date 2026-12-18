@@ -404,6 +404,19 @@ describe('SPELLS', () => {
   const CASTER = { name: 'Wren', inventory: JSON.stringify([spell('Fan'), spell('Ray'), spell('Ward')]), _worked: worked() } as unknown as SheetData;
   const cast = () => vi.fn<NonNullable<React.ComponentProps<typeof SheetRenderer>['onCast']>>(async () => ({ ok: true as const, above: 1 }));
 
+  it('TYPE (2026-12-18), in a game with damage types: each spell\'s, named when hovered; one with no type a dash; none without types', () => {
+    const items = SPELLS.items as unknown as { list: { id: string; values: object }[] };
+    const FIRED = { ...SPELLS, items: { ...items, damage_types: [{ id: 'fire', name: 'Fire', icon: 'flame' }],
+      list: items.list.map((i) => (i.id === 'ray' ? { ...i, values: { ...i.values, damage: '1d10 FIRE DMG' } } : i)) } } as unknown as SheetTemplate;
+    open({ onCast: cast() }, CASTER, FIRED);
+    expect(band('SPELLS').getByText('TYPE')).toBeTruthy();
+    expect(within(screen.getByTestId('action-line-1')).getByRole('img', { name: 'FIRE' }).getAttribute('title')).toBe('FIRE');
+    expect(within(screen.getByTestId('action-line-0')).getByLabelText('Fan: no damage type')).toBeTruthy();
+    cleanup();
+    open({ onCast: cast() }, CASTER, SPELLS);
+    expect(band('SPELLS').queryByText('TYPE')).toBeNull();
+  });
+
   it('CASTING, then what can be cast now by level with its HIT or DC, DAMAGE and words; the rest waiting in the book', async () => {
     open({ onCast: cast() }, CASTER, SPELLS);
     expect(screen.getAllByRole('region', { name: / band$/ }).map((r) => r.getAttribute('aria-label')).slice(0, 2)).toEqual(['SPELLS band', 'MOVES band']);

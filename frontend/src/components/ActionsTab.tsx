@@ -24,6 +24,7 @@ import { GearCell, GearCountSays } from './GearCell';
 import { GearStepper } from './GearStepper';
 import { UseBoxes } from './UseBoxes';
 import { parseOnToken } from '../sheets/tokenConditions';
+import { DamageTypeIcons } from './DamageTypeIcons';
 import { useConditionList } from '../hooks/useConditionList';
 import { WhatItDoes } from './WhatItDoes';
 import { FeatureHeal } from './FeatureHeal';
@@ -132,6 +133,8 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
   const onSheet = itemsWorkedOn(data as Record<string, unknown>);
   // A spell's HIT from this character's class, and its DC, as GEAR has them.
   const shown = withSpellsSaid(withKinds(template.items, template.actions?.kinds), onSheet);
+  // A TYPE column wherever there is damage, in a game with damage types (the user, 2026-12-18).
+  const typed = (shown?.damage_types?.length ?? 0) > 0;
   const worked = workedOn(data as Record<string, unknown>);
   // Each line's item as the last save worked it out, for what is equipped and what is installed.
   const states = onSheet.items;
@@ -184,20 +187,21 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
   const remove = (i: number) => { write(lines.filter((_, n) => n !== i)); counts.clear(); setLastAsked(null); };
 
   const table = ({ type, rows }: ActionGear, steps: boolean) => {
-    const plan = tablePlan(type, width);
+    const plan = tablePlan(type, width, { types: typed });
+    const typeShown = plan.heads.some((h) => h.types);
     const full: React.CSSProperties = { gridColumn: '1 / -1' };
     return (
       <section key={type.id} aria-label={`${type.label} to act with`} style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 }}>
         <span style={small}>{type.label.toUpperCase()} · {rows.length}</span>
         <div style={{ display: 'grid', gridTemplateColumns: gridTemplate(plan), columnGap: '10px', alignItems: 'center', minWidth: 0 }}>
           <span style={head}>{type.one.toUpperCase()}</span>
-          {plan.heads.map((h) => <span key={h.key} style={head}>{h.label}</span>)}
+          {plan.heads.map((h) => <span key={h.key} style={h.types ? { ...head, textAlign: 'center' } : head}>{h.label}</span>)}
           {rows.map((row) => {
             const { index: i, line, columns } = row;
             const name = line.name.trim() || 'UNNAMED';
             const byId = new Map(shownCells(columns).map((c) => [c.column.id, c]));
             const cell = (c: Cell, withWord: boolean) => (
-              <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} known={shown?.list} damageTypes={shown?.damage_types}
+              <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} known={shown?.list} damageTypes={shown?.damage_types} typeIcons={!typeShown}
                 heals={columns.more?.heals?.value} onRoll={rolling} counts={onGearCount ? counts : undefined} reloadTag={<Takes kinds={kinds} takes={c.column.reload_takes} of={`Reloading ${name}`} />} />
             );
             const folded = plan.folded.map((c) => byId.get(c.id)).filter((c): c is Cell => !!c);
@@ -217,7 +221,9 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
                   const mine = h.columns.map((c) => byId.get(c.id)).filter((c): c is Cell => !!c);
                   return (
                     <div key={h.key} style={cellBox}>
-                      {!mine.length ? <div style={first}><span style={{ ...small, opacity: 0.4 }}>—</span></div> : h.damage
+                      {!mine.length ? <div style={first}><span style={{ ...small, opacity: 0.4 }}>—</span></div> : h.types
+                        ? <div style={{ ...first, justifyContent: 'center' }}><DamageTypeIcons values={mine.map((c) => valueText(c.value))} types={shown?.damage_types ?? []} of={name} /></div>
+                        : h.damage
                         ? <span style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' }}>
                             {mine.map((c) => (
                               <span key={c.column.id} style={{ ...first, gap: '5px' }}>
@@ -261,8 +267,8 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
           </span>
         )}
         {on.spells.length > 0 && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(90px, 1fr) auto auto auto', columnGap: '10px', alignItems: 'center', minWidth: 0 }}>
-            {['SPELL', 'HIT / DC', 'ROLLS', ''].map((h, n) => <span key={n} style={head}>{h}</span>)}
+          <div style={{ display: 'grid', gridTemplateColumns: `minmax(90px, 1fr) auto auto${typed ? ' auto' : ''} auto`, columnGap: '10px', alignItems: 'center', minWidth: 0 }}>
+            {['SPELL', 'HIT / DC', 'ROLLS', ...(typed ? ['TYPE'] : []), ''].map((h, n) => <span key={n} style={h === 'TYPE' ? { ...head, textAlign: 'center' } : head}>{h}</span>)}
             {spellLevels(on.spells, pools).map((lv) => (
               <div key={lv.level} role="group" aria-label={lv.label} style={{ display: 'contents' }}>
                 <span style={{ gridColumn: '1 / -1', display: 'flex', gap: '8px', alignItems: 'baseline', flexWrap: 'wrap', padding: '8px 0 2px', borderBottom: '1px solid var(--dark-green)', textAlign: 'left' }}>
@@ -273,9 +279,9 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
               const { index: i, line, columns } = s.row;
               const name = line.name.trim() || 'UNNAMED';
               return (
-                <ActionSpellLine key={i} spell={s} name={name} stopped={isStopped(takesOfLine(s.row, s.type))} takes={<Takes kinds={kinds} takes={takesOfLine(s.row, s.type)} of={name} stopped={isStopped(takesOfLine(s.row, s.type))} />}
+                <ActionSpellLine key={i} spell={s} name={name} types={typed ? <DamageTypeIcons values={shownCells(columns).filter((c) => c.column.kind === 'damage').map((c) => valueText(c.value))} types={shown?.damage_types ?? []} of={name} /> : undefined} stopped={isStopped(takesOfLine(s.row, s.type))} takes={<Takes kinds={kinds} takes={takesOfLine(s.row, s.type)} of={name} stopped={isStopped(takesOfLine(s.row, s.type))} />}
                   cell={(c, withWord) => (
-                    <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} known={shown?.list} damageTypes={shown?.damage_types}
+                    <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} known={shown?.list} damageTypes={shown?.damage_types} typeIcons={!typed}
                       heals={columns.more?.heals?.value} onRoll={rolling} counts={onGearCount ? counts : undefined} />
                   )}
                   pay={s.item && played ? waysToPay(s.item, pools) : null} onCast={onCast && castThenRoll((a) => { tick(`line:${i}`, lineTakes(i)); return onCast(a); }, rolling, shown, line, i)}

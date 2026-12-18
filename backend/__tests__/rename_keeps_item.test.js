@@ -106,6 +106,16 @@ describe('UNIQUE to that character', () => {
     expect(after[0].changed).toEqual({ damage: { by: 'kes', at: 'then' }, _name: { by: 'mo', at: 'now' } });
   });
 
+  it('a player changing a renamed one\'s DAMAGE type, its AMMO and its words: every change kept, each theirs, the line still the item (2026-12-18)', () => {
+    const before = [line('Glimmer', null, { item: 'pistol', changed: { _name: { by: 'kes', at: 'then' } } })];
+    const next = line('Glimmer', null, { item: 'pistol', values: { damage: '2d6 FIRE DMG', ammo: 8 }, description: 'Old and loud.' });
+    const after = withChanges(GAME, before, [next], { by: 'kes' }, 'now');
+    expect(after[0].values).toEqual({ damage: '2d6 FIRE DMG', ammo: 8 });
+    expect(after[0].changed).toEqual({ _name: { by: 'kes', at: 'then' }, damage: { by: 'kes', at: 'now' }, ammo: { by: 'kes', at: 'now' }, _description: { by: 'kes', at: 'now' } });
+    expect(uniqueColumns(GAME, after[0])).toEqual(['damage', 'ammo', '_description', '_name']);
+    expect(itemOfLine(ITEMS, after[0]).id).toBe('pistol');
+  });
+
   it('PLAYERS CHANGE GEAR off: renamed, it keeps its values as stored', () => {
     const before = [line('Cutlass', null, { values: { damage: '3d8' } })];
     expect(keepColumns(before, [line('Glimmer', null, { item: 'cutlass' })], GAME)).toEqual([line('Glimmer', null, { item: 'cutlass', values: { damage: '3d8' } })]);

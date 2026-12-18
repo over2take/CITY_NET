@@ -71,6 +71,8 @@ beforeEach(async () => {
   await npc(hidden, FACE, 1);
   await npc(shown, SHOWN, 0);
   await run(db, `INSERT INTO character_sheets (username, system, data, portrait_url, is_npc) VALUES ('vex', 'cwn', '{}', ?, 0)`, [PLAYER_FACE]);
+  // The running game: a player's picture is their sheet's in it (2026-12-18).
+  await run(db, "INSERT INTO global_settings (key, value) VALUES ('game_system', 'cwn')");
 });
 
 afterEach(() => elevatedUsers.delete('ghost'));
@@ -90,6 +92,15 @@ const card = async (id, token) => {
   expect(res.status).toBe(200);
   return res.body;
 };
+
+describe('a player\'s picture on their token (2026-12-18, ID.EXE showed an old one)', () => {
+  it('their sheet\'s in the running game, never another game\'s; none there, none', async () => {
+    await run(db, `INSERT INTO character_sheets (username, system, data, portrait_url, is_npc) VALUES ('vex', 'other_game', '{}', '/uploads/portraits/other.png', 0)`);
+    expect((await list(GM))[player].portrait_url).toBe(PLAYER_FACE);
+    await run(db, "UPDATE global_settings SET value = 'third_game' WHERE key = 'game_system'");
+    expect((await list(GM))[player].portrait_url).toBeNull();
+  });
+});
 
 describe('GET /api/locations', () => {
   for (const [who, token] of Object.entries(CALLERS)) {

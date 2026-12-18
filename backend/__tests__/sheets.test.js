@@ -314,6 +314,8 @@ describe('POST /api/sheets/portrait', () => {
       .attach('portrait', Buffer.from('fake-jpg'), { filename: 'me.jpg', contentType: 'image/jpeg' });
     expect(res.status).toBe(200);
     expect(res.body.portrait_url).toMatch(/^\/uploads\/portraits\/.+\.jpg$/);
+    // The token list read again, which ID.EXE draws the picture from (2026-12-18).
+    expect(emitted.map((e) => e.event)).toEqual(['sheetUpdated', 'dataUpdated']);
   });
 
   it('admin uploads portrait for a specific user via ?username=', async () => {
@@ -339,6 +341,19 @@ describe('POST /api/sheets/portrait', () => {
     expect(res.status).toBe(200);
     const updated = await get(db, `SELECT portrait_url FROM character_sheets WHERE id = ?`, [lastID]);
     expect(updated.portrait_url).toMatch(/\.png$/);
+    expect(emitted.map((e) => e.event)).toEqual(['dataUpdated']);
+  });
+
+  it('an NPC\'s, on a token: its open token window told, as a stock headshot\'s is (2026-12-18)', async () => {
+    await setSystem(db, 'cyberpunk_red');
+    const { lastID } = await run(db, `INSERT INTO character_sheets (username, system, data, is_npc, npc_label) VALUES ('testadmin', 'cyberpunk_red', '{}', 1, 'Fixer')`);
+    await run(db, 'INSERT INTO npc_sheet_links (location_id, sheet_id) VALUES (?, ?)', [42, lastID]);
+    emitted.length = 0;
+    const res = await request(app).post(`/api/sheets/portrait?npc_id=${lastID}`).set('Authorization', `Bearer ${ADMIN_TOKEN}`)
+      .attach('portrait', Buffer.from('fake-png-2'), { filename: 'npc.png', contentType: 'image/png' });
+    expect(res.status).toBe(200);
+    await vi.waitFor(() => expect(emitted.find((e) => e.event === 'npcLinkChanged')?.payload).toEqual({ location_id: 42, sheet_id: lastID }));
+    expect(emitted.some((e) => e.event === 'dataUpdated')).toBe(true);
   });
 
   it('npc_id targeting 404s for a missing NPC', async () => {

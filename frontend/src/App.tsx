@@ -2811,7 +2811,8 @@ function App() {
                     // public - it is on their ID card.
                     portrait={isNpc
                       ? (tokenSheetLink?.portrait_url ? { src: tokenSheetLink.portrait_url, silhouette: Number(tokenSheetLink.portrait_shadow_filter ?? 0) !== 0 } : null)
-                      : (selectedLocation.portrait_url ? { src: selectedLocation.portrait_url, silhouette: false } : null)}
+                      // A player's from the token list as it is now, not as it was when clicked (2026-12-18: a new picture never showed).
+                      : ((src: string | null | undefined) => (src ? { src, silhouette: false } : null))((locations.find((l) => l.id === selectedLocation.id) ?? selectedLocation).portrait_url)}
                     description={tokenSheetLink?.sheet_description || selectedLocation.description || ''}
                     actions={tokenActions}
                     operator={isPlayerRhombus && selectedLocation.owner ? selectedLocation.owner : null}

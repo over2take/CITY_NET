@@ -57,6 +57,8 @@ export function CharacterSheetWindow({ opensOn, pos, setPos, onClose, socket, us
       pos={pos}
       setPos={setPos}
       onClose={onClose}
+      // In front on each attack (2026-12-18): over DICE_TRAY.EXE opening with it, as its HIT is what answers it.
+      raiseOn={showTab?.at}
       titleControls={
         <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           {/* Where you are, not what you own — the seating window is the shared record,

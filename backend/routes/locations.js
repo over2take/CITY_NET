@@ -127,10 +127,11 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
        LEFT JOIN character_sheets npc_cs ON npc_cs.id = nsl.sheet_id
        LEFT JOIN (
          SELECT username, portrait_url FROM character_sheets
-         WHERE is_npc = 0 AND portrait_url IS NOT NULL
+         WHERE is_npc = 0 AND portrait_url IS NOT NULL AND system = ?
          GROUP BY username
        ) player_cs ON player_cs.username = l.owner`,
-      [],
+      // The running game's picture (2026-12-18): a player with a sheet in another game got that one's now and then.
+      [system],
       (err, rows) => {
         if (err) return res.status(500).json({ error: err.message });
         // Everyone sees which conditions a token has; how many rounds each has left is the GM's.
