@@ -7,6 +7,8 @@ import { useCustomTemplates } from './hooks/useCustomTemplates';
 import { THEMES } from './theme/themes';
 import { withCreationLocks } from './sheets/newCharacterFlow';
 import { LIVE_THEME_KEY } from './utils/liveTheme';
+import { useFontFollowed } from './hooks/useFont';
+import { fontOnContainer } from './sheets/userFonts';
 import { SheetImportButton } from './components/SheetImportButton';
 import { GiftNotices } from './components/GiftNotices';
 import { SheetCreatingLine } from './components/SheetCreatingLine';
@@ -80,6 +82,8 @@ const readAuth = (): { userName: string | null; playerToken: string | null; admi
 export default function SheetPage() {
   const [{ userName, playerToken, adminToken, theme: opened }] = useState(readAuth);
   const [theme, setTheme] = useState(opened);
+  // The main app's FONT, followed as it changes (2026-12-18); this tab's own picker comes with TEXT SIZE.
+  const fontOn = fontOnContainer(useFontFollowed());
   const [error, setError] = useState<string | null>(null);
   /** Whether the live connection is down: what is changed meanwhile isn't reaching the table. */
   const [lost, setLost] = useState(false);
@@ -158,7 +162,8 @@ export default function SheetPage() {
 
   return (
     // A `.crt-container` as the app's is, so what floats is drawn inside the theme (themeRoot); sized as a page here.
-    <div className={`crt-container theme-${theme}`} style={{
+    <div className={`crt-container theme-${theme}${fontOn.className}`} style={{
+      ...(fontOn.style as React.CSSProperties | undefined),
       width: '100%', height: 'auto', minHeight: '100vh', background: 'var(--black, #050805)', color: 'var(--green, #00ff00)',
       fontFamily: 'monospace', display: 'flex', justifyContent: 'center', padding: '20px 16px',
       boxSizing: 'border-box',

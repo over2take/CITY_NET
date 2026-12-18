@@ -11,10 +11,15 @@ const { isMainAdmin } = require('../middleware/auth');
 /** The app's themes (frontend theme/themes.ts). */
 const THEMES = ['classic', 'vaporwave', 'cyberpunk', 'crimson', 'ocean', 'solar', 'monochrome'];
 
+/** The fonts a person may pick (2026-12-18; frontend sheets/userFonts.ts FONTS, the same ids): the theme's, the app's own, and the common ones a computer may have. */
+const FONTS = ['theme', 'plain', 'readable', 'dyslexic', 'arial', 'verdana', 'tahoma', 'trebuchet', 'georgia', 'times', 'segoe', 'calibri', 'consolas', 'lucida', 'comic', 'helvetica'];
+
 const SETTINGS = {
   trayMotion: { choices: ['roll', 'landed'], start: 'roll' },
   trayNotify: { choices: ['on', 'off'], start: 'on' },
   theme: { choices: THEMES, start: null },
+  // None until one is picked, as the theme, so the browser's own stands.
+  font: { choices: FONTS, start: null },
 };
 
 /**
@@ -61,4 +66,4 @@ const saveSettings = (db, account, changes) => new Promise((resolve, reject) => 
   });
 });
 
-module.exports = { SETTINGS, THEMES, accountOf, settingsOf, problemWith, saveSettings };
+module.exports = { SETTINGS, THEMES, FONTS, accountOf, settingsOf, problemWith, saveSettings };

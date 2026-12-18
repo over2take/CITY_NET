@@ -1282,6 +1282,9 @@ select option {
   transition: all 0.2s;
 }
 
+/* The person's FONT (2026-12-18, sheets/userFonts.ts): every window's text in it, over each part's own font; the theme's when none. */
+.has-user-font, .has-user-font * { font-family: var(--user-font) !important; }
+
 /* A line on ACTIONS whose kind a condition stops (2026-12-17): its cells dimmed, every button still pressed. */
 .action-stopped > * { opacity: 0.5; }
 

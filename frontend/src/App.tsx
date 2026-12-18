@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useMemo, useCallback, useEffectEven
 import { infoWindowAt } from './utils/infoWindowAt';
 import { LIVE_THEME_KEY } from './utils/liveTheme';
 import { useTheme } from './hooks/useTheme';
+import { useFont } from './hooks/useFont';
+import { fontOnContainer } from './sheets/userFonts';
 import { createPortal } from 'react-dom';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls, CameraControls, PerspectiveCamera, Grid, TransformControls, Bvh, Html, OrthographicCamera } from '@react-three/drei';
@@ -239,6 +241,9 @@ function App() {
   // the account (2026-12-12: one picked in the game was lost on a refresh or a sign-in). Secure login also brings the
   // account's in its token. Said where an open standalone sheet tab hears it (SheetPage LIVE_THEME_KEY, 8s1a).
   const [currentTheme, setCurrentTheme] = useTheme(token || playerToken);
+  // The person's FONT (2026-12-18; approved mockup user-fonts): kept as the theme is, every window's text drawn in it.
+  const [font, setFont] = useFont(token || playerToken);
+  const fontOn = fontOnContainer(font);
   // A theme picked on the login screen just before signing in is the account's from then on (the GM's too, whose sign-in
   // doesn't carry it): chosen again once signed in, saving it there over what the account had.
   const pickedOnLogin = useRef<ThemeName | null>(null);
@@ -1750,7 +1755,7 @@ function App() {
     // The theme for everything drawn from code rather than CSS: the map, and windows such as
     // DICE_TRAY.EXE and the building window's render, which once sat outside it and drew Classic.
     <ThemeContext.Provider value={THEMES[currentTheme]}>
-    <div className={`crt-container theme-${currentTheme}`}>
+    <div className={`crt-container theme-${currentTheme}${fontOn.className}`} style={fontOn.style as React.CSSProperties | undefined}>
       <div className="scanlines"></div>
       {updateInfo && (
         <UpdateModal
@@ -1910,6 +1915,8 @@ function App() {
               currencyIcon={globalSettings?.currency_icon}
               currentTheme={currentTheme}
               onThemeChange={setCurrentTheme}
+              font={font}
+              onFontChange={setFont}
               isInitiativeOpen={isInitiativeOpen}
               onToggleInitiative={() => setIsInitiativeOpen((v) => !v)}
               initiativeActive={!!initiative.state}
