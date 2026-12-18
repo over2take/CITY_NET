@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useAccountSetting } from './useAccountSetting';
+import { useState } from 'react';
+import { useAccountSetting, useFollowed } from './useAccountSetting';
 import { FONTS, FONT_IDS, THEME_FONT, onThisComputer } from '../sheets/userFonts';
 
 /** Where the browser keeps the font picked, which an open standalone sheet tab hears (SheetPage). */
@@ -27,12 +27,5 @@ export function useComputerFonts(): Set<string> {
 
 /** The font the main app has picked, followed as it changes: for the standalone sheet tab, which has no FONT row of its own yet. */
 export function useFontFollowed(): string {
-  const read = () => { try { return localStorage.getItem(FONT_KEY) ?? THEME_FONT; } catch { return THEME_FONT; } };
-  const [font, setFont] = useState(read);
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => { if (e.key === FONT_KEY) setFont(e.newValue ?? THEME_FONT); };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
-  return font;
+  return useFollowed(FONT_KEY, THEME_FONT);
 }

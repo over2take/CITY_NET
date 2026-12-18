@@ -14,12 +14,16 @@ const THEMES = ['classic', 'vaporwave', 'cyberpunk', 'crimson', 'ocean', 'solar'
 /** The fonts a person may pick (2026-12-18; frontend sheets/userFonts.ts FONTS, the same ids): the theme's, the app's own, and the common ones a computer may have. */
 const FONTS = ['theme', 'plain', 'readable', 'dyslexic', 'arial', 'verdana', 'tahoma', 'trebuchet', 'georgia', 'times', 'segoe', 'calibri', 'consolas', 'lucida', 'comic', 'helvetica'];
 
+/** The text sizes a person may pick (2026-12-18; frontend sheets/textSize.ts SIZE_IDS, the same ids): how much the windows grow. */
+const TEXT_SIZES = ['0.9', '1', '1.1', '1.25', '1.5'];
+
 const SETTINGS = {
   trayMotion: { choices: ['roll', 'landed'], start: 'roll' },
   trayNotify: { choices: ['on', 'off'], start: 'on' },
   theme: { choices: THEMES, start: null },
   // None until one is picked, as the theme, so the browser's own stands.
   font: { choices: FONTS, start: null },
+  textSize: { choices: TEXT_SIZES, start: null },
 };
 
 /**
@@ -66,4 +70,4 @@ const saveSettings = (db, account, changes) => new Promise((resolve, reject) => 
   });
 });
 
-module.exports = { SETTINGS, THEMES, FONTS, accountOf, settingsOf, problemWith, saveSettings };
+module.exports = { SETTINGS, THEMES, FONTS, TEXT_SIZES, accountOf, settingsOf, problemWith, saveSettings };

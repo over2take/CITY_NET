@@ -8,6 +8,7 @@ import { TOUR, TOPICS, FORMULA_FUNCTIONS, EXAMPLES, HINTS, topicById } from '../
 import { BUILDER_PAGES } from '../builderSession';
 import { HEALTH_MODELS } from '../setup';
 import { HelpHint, FieldName, ColumnHead, popoverPlace, POP_WIDTH } from '../../components/HelpHint';
+import { TextSizeContext } from '../../hooks/useTextSize';
 
 /**
  * Help for GMs in the builder (4i; approved mockup docs/mockups/builder-help.html, 2026-10-13):
@@ -119,6 +120,18 @@ describe('the words beside each setting', () => {
       expect(text.length, k).toBeGreaterThan(30);
       expect(text.trim(), k).toMatch(/\.$/);
     }
+  });
+});
+
+describe('the "?" grown by the TEXT SIZE (2026-12-18)', () => {
+  it('its words grown with the window, placed where they show: divided as the window\'s place is', () => {
+    render(<TextSizeContext.Provider value={1.5}><p>Health model <HelpHint text="How characters get hurt." /></p></TextSizeContext.Provider>);
+    const q = screen.getByRole('note', { name: 'How characters get hurt.' });
+    q.getBoundingClientRect = () => ({ left: 300, right: 314, top: 150, bottom: 164, width: 14, height: 14, x: 300, y: 150, toJSON: () => ({}) });
+    fireEvent.mouseEnter(q);
+    const tip = screen.getByRole('tooltip');
+    const at = popoverPlace({ left: 300, right: 314, top: 150 }, window.innerWidth);
+    expect([tip.style.zoom, tip.style.left, tip.style.top]).toEqual(['1.5', `${at.left / 1.5}px`, `${at.top / 1.5}px`]);
   });
 });
 
