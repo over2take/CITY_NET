@@ -101,7 +101,16 @@ const turnUse = (definition, data, action) => {
   return { ok: true, data: withTurn(data, { fight: true, spent: { ...turn.spent, [action.of]: Math.min(max, (turn.spent[action.of] || 0) + count) }, used: { ...turn.used, [key]: action.of } }) };
 };
 
+/**
+ * Each kind's pips as the initiative tracker draws them (2026-12-17): `[{ kind, max, spent }]`, those they have any of; null out of a fight.
+ */
+const pipsOf = (definition, data) => {
+  const turn = turnOf(data);
+  if (!turn.fight) return null;
+  return Object.entries(turnMaxes(definition, data)).map(([kind, max]) => ({ kind, max, spent: Math.min(max, turn.spent[kind] || 0) }));
+};
+
 /** The sheet once its fight is over: THIS TURN gone. */
 const turnEnds = (data) => withTurn(data, { fight: false, spent: {}, used: {} });
 
-module.exports = { TURN_KEY, MOST, USED, turnMaxes, turnOf, turnSet, turnUse, turnStarts, turnEnds };
+module.exports = { TURN_KEY, MOST, USED, turnMaxes, turnOf, turnSet, turnUse, turnStarts, turnEnds, pipsOf };

@@ -116,7 +116,7 @@ import { keyboardPanOn } from './utils/keyboardPan';
 import { AdminPanel } from './components/AdminPanel';
 import MapExportController, { type MapExportApi } from './components/MapExportController';
 import type { MapExportOptions } from './hooks/useMapExport';
-import { InitiativeWindow, useInitiative, useTurnAsks, npcInitiativePortrait } from './modules/initiative';
+import { InitiativeWindow, useInitiative, useTurnAsks, useTurnPips, npcInitiativePortrait } from './modules/initiative';
 import { getInitiativeSystem } from './modules/initiative/systems';
 import { SpectatorCameraRig, AdminCameraBroadcaster, SpectatorBattleMapRig, AdminBattleMapBroadcaster, computeBroadcastFraming } from './components/Streamer';
 import { AttackAnimations } from './components/AttackAnimations';
@@ -1126,6 +1126,8 @@ function App() {
   const initiative = useInitiative(socketRef, initiativeSceneKey, initiativeSystem);
   // The EACH TURN rolls waiting (8a9c): the GM's, for the tracker's NPC rows and its WAITING ON line.
   const turnAsks = useTurnAsks(socketRef, isAdmin);
+  // THIS TURN's pips in the tracker (2026-12-17): asked of the scene the tracker shows.
+  const turnPips = useTurnPips(socketRef, isInitiativeOpen ? initiativeSceneKey : null);
   // Held here, not in the window: the buttons that open it need to know whether this
   // table owns any vehicles at all.
   const mapLevel = {
@@ -2396,6 +2398,7 @@ function App() {
                 state={initiative.state}
                 activeCombats={initiative.activeCombats}
                 sceneKey={initiativeSceneKey}
+                pips={turnPips}
                 sceneLabel={initiativeSceneLabel}
                 isAdmin={true}
                 onClose={() => setIsInitiativeOpen(false)}
@@ -2447,6 +2450,7 @@ function App() {
                 state={initiative.state}
                 activeCombats={[]}
                 sceneKey={initiativeSceneKey}
+                pips={turnPips}
                 sceneLabel={initiativeSceneLabel}
                 isAdmin={false}
                 onClose={() => setIsInitiativeOpen(false)}

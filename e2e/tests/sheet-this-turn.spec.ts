@@ -47,6 +47,9 @@ test('THIS TURN: in the GM\'s fight a pip for each kind, ticked by the player, g
     await expect(show.getByRole('group', { name: 'ACTION this turn: 1 of 1 left' })).toBeVisible();
     await expect(show.getByRole('group', { name: 'BONUS ACTION this turn: 2 of 2 left' })).toBeVisible();
     await expect(show.getByRole('group', { name: /^LEGENDARY this turn/ })).toHaveCount(0);
+    // On the GM's tracker, beside their name: small pips, never words (2026-12-17).
+    const theirs = rows(page).filter({ hasText: player.username.toUpperCase() }).getByRole('img', { name: /this turn/ });
+    await expect(theirs).toHaveAttribute('aria-label', `${player.username.toUpperCase()} this turn: ACTION 1 of 1, BONUS ACTION 2 of 2 left`, { timeout: 15_000 });
     // Each kind's pips under its own button (the user, 2026-12-17).
     const button = (await show.getByRole('button', { name: 'Show only BONUS ACTION' }).boundingBox())!;
     const pips = (await show.getByRole('group', { name: 'BONUS ACTION this turn: 2 of 2 left' }).boundingBox())!;
@@ -63,6 +66,7 @@ test('THIS TURN: in the GM\'s fight a pip for each kind, ticked by the player, g
     await show.getByRole('button', { name: 'ACTION 1', exact: true }).click();
     await expect(show.getByRole('group', { name: 'ACTION this turn: 0 of 1 left' })).toBeVisible({ timeout: 15_000 });
     await expect.poll(turn, { timeout: 15_000 }).toEqual({ fight: true, spent: { action: 1 } });
+    await expect(theirs).toHaveAttribute('aria-label', /ACTION 0 of 1/, { timeout: 15_000 });
     await expect(mine.getByRole('button', { name: 'Roll Cutlass DAMAGE' })).toBeEnabled();
 
     // The GM's NEXT, round to them again: given back.
