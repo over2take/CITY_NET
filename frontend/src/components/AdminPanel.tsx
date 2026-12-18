@@ -1,9 +1,8 @@
-import { alleyDefaults, alleyLabels, type AlleyKind } from '../cityGen/alleyDetails';
-import { campusRoles, rowRoles } from '../cityGen/buildingSelection';
+import { alleyDefaults } from '../cityGen/alleyDetails';
+import { resolveDetails } from '../cityGen/detailSettings';
+import { CityDetailControls, CityDetailReview, RectangleSize } from './CityDetailControls';
 import { loadCampusModels, savedRoles } from '../utils/campusLibrary';
 import { CampusModels, StructureRegistration } from './CampusModels';
-import { campusLabels, type CampusKind } from '../cityGen/campusLayouts';
-import { courtChoices, OPEN_COURT_KINDS, usesCourtRole } from '../cityGen/openCourts';
 import { alleyPavement, pavedPassage } from '../cityGen/alleys';
 import { architectureCatalog } from '../cityGen/architectureCatalog';
 import { architectureParts } from '../cityGen/architecture';
@@ -267,21 +266,24 @@ function CityAdminPanel({
   const [details, setDetails]: typeof localDetails = cityDetailState ?? localDetails;
   const roleKey = 'cityNet.campusRoles.' + userName;
   const [modelRoles, setModelRoles] = useState(() => savedRoles(roleKey));
-  const { campusLayouts = false, campusKinds = {} } = details;
-  const campusKeys = Object.keys(campusLabels) as CampusKind[];
-  const campusSummary = campusKeys.filter(k => campusKinds[k] !== false).map(k => campusLabels[k]).join(' + ') || 'NONE SELECTED';
-  const { openCourts = false, courtKinds = {} } = details;
-  const enabledCourts = courtChoices(details);
-  const courtSummary = enabledCourts.join(' + ').toUpperCase() || 'NONE SELECTED';
-  const alleyDetails = details.alleyDetails ?? alleyDefaults;
-  const alleyKeys = Object.keys(alleyLabels) as AlleyKind[];
-  const activeDetails = alleyKeys.filter(k => alleyDetails[k]).length;
-  const { alleysEnabled = true, campusInfill: infill = 0, courtDetail = 0, surfaceParkingDensity: parkingDensity = 80, alleyParking: parking = false } = details;
   const metropolis = cityLayout === 'METROPOLIS';
-  const detailsEnabled = metropolis && citySectionType === 'MIXED' && !genExcludeRoads;
+  const generation = {
+    ...details, alleyDetails: details.alleyDetails ?? alleyDefaults,
+    sectionType: citySectionType as SectionType, excludeRoads: !!genExcludeRoads,
+    layout: (cityLayout ?? 'BSP') as LayoutType, water: (cityWater ?? 'NONE') as WaterType,
+    parkPonds: !!cityParkPonds, roundabouts: (cityRoundabouts ?? 'off') as RoundaboutDensity,
+  };
+  const active = resolveDetails(generation);
+  const { enabled: detailsEnabled, alleys: alleysEnabled, parking } = active;
+  const { campusLayouts, openCourts } = details;
   const updateDetails = (change: CityDetails) => setDetails(prev => ({ ...prev, ...change }));
   const [density, setDensity] = useState(8);
   const [overpassDensity, setOverpassDensity] = useState<OverpassDensity>('normal');
+  const [lastPlan, setLastPlan] = useState<string>();
+  const planKey = view === 'city_gen' ? JSON.stringify([
+    generation, overpassDensity, modelRoles, citySeed, cityGenDrawMode,
+    cityGenDrawMode === 'draw' ? genBoundaryTrail : roadSelectionBounds,
+  ]) : undefined;
   const [allowedShapes, setAllowedShapes] = useState<string[]>(['box', 'cylinder', 'sphere']);
   const [activeUserEditing, setActiveUserEditing] = useState<any>(null);
   const [copyBuffer, setCopyBuffer] = useState<any>(null);
@@ -637,9 +639,7 @@ function CityAdminPanel({
                   : roadSelectionBounds;
 
                 // Read opted-in prefabs before a regenerate can remove map content.
-                const needsModels = Object.values(modelRoles).some(role =>
-                  role && (usesCourtRole(enabledCourts, role) || (alleysEnabled && rowRoles.has(role)) || (campusLayouts && campusRoles.has(role))));
-                const library = detailsEnabled && needsModels
+                const library = Object.values(modelRoles).some(active.usesRole)
                   ? await loadCampusModels(token) : [];
                 // Clear the previous generation before building, and use the world as
                 // it is *after* that — placement tests against existing locations, so
@@ -691,18 +691,7 @@ function CityAdminPanel({
                 const { blocks, campusLayouts: layouts = [], openCourts: courts = [], alleys = [], alleyCounts, parkingAreas, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = generateCity(
                   genBounds,
                   {
-                    sectionType: citySectionType as SectionType,
-                    excludeRoads: genExcludeRoads,
-                    overpassDensity,
-                    layout: cityLayout ?? 'BSP',
-                    water: cityWater ?? 'NONE',
-                    parkPonds: !!cityParkPonds,
-                    campusInfill: infill,
-                    courtDetail,
-                    openCourts, courtKinds, alleysEnabled, alleyDetails: detailsEnabled && alleysEnabled ? alleyDetails : undefined, campusLayouts, campusKinds, modelRoles,
-                    alleyParking: parking,
-                    surfaceParkingDensity: parkingDensity,
-                    roundabouts: cityRoundabouts ?? 'off',
+                    ...generation, overpassDensity, modelRoles,
                     boundary: drawing ? { points: tracedPoints } : undefined,
                   },
                   { locations: worldLocations, roads: worldRoads, waterBodies: worldWater, library },
@@ -787,11 +776,15 @@ function CityAdminPanel({
                 const alleyNote = !detailsEnabled ? '' : alleysEnabled ? ' / PAVED ALLEYS · ' + alleys.length : ' / ALLEYS OFF';
                 const serviceNote = alleyCounts ? ' / MARKED · ' + alleyCounts.markings + ' / SERVICE PROPS · ' +
                   (alleyCounts.utility + alleyCounts.bins + alleyCounts.loading + alleyCounts.vehicles) : '';
+                const garageNote = active.courts.includes('garage')
+                  ? ' / GARAGE COURTS · ' + courts.filter(c => c.kind === 'garage').length : '';
                 const parkingNote = !detailsEnabled ? '' : !parking ? ' / PARKING OFF'
+                  : !active.streetDensity && !active.bays ? (garageNote ? '' : ' / NO ACTIVE PARKING TYPES')
                   : parkingAreas && (parkingAreas.street || parkingAreas.alley)
                     ? ` / PARKING AREAS · ${parkingAreas.street} STREET + ${parkingAreas.alley} ALLEY-SIDE`
-                    : ' / NO PARKING FIT · CHECK DENSITY AND CLEAR SPACE';
-                setAdminAlert(`CITY GENERATED: ${blocks.length} SECTORS${bridgeNote}${campusNote}${courtNote}${alleyNote}${serviceNote}${parkingNote}`);
+                    : ' / NO STREET OR ALLEY PARKING FIT · CHECK DENSITY AND CLEAR SPACE';
+                setLastPlan(planKey);
+                setAdminAlert(`CITY GENERATED: ${blocks.length} SECTORS${bridgeNote}${campusNote}${courtNote}${alleyNote}${serviceNote}${parkingNote}${garageNote}`);
                 refreshLocations();
                 if (newOverpasses.length > 0) refreshOverpasses?.();
                 // Stay on the panel with the area still selected, so layout and
@@ -1661,7 +1654,7 @@ function CityAdminPanel({
 
       {view === 'city_gen' && (
         <>
-          <header style={{marginBottom: '10px'}}><h3>CITY_GENERATOR</h3><button onClick={() => { setView('list'); setRoadSelectionBounds(null); }} className="close-btn" style={{position: 'static'}}>X</button></header>
+          <header style={{marginBottom: '10px'}}><h3>CITY_GENERATOR</h3><button onClick={() => { setView('list'); setRoadSelectionBounds(null); setGenBoundaryTrail?.([]); }} className="close-btn" style={{position: 'static'}}>X</button></header>
           <div className="city-flow">
             <div className="city-options">
               <h4>01 / CITY PLAN</h4>
@@ -1691,110 +1684,8 @@ function CityAdminPanel({
                   </button>
                 ))}
               </div>
-              {metropolis && <details open>
-                <summary>METROPOLIS DETAILS
-                  {detailsEnabled
-                    ? <span className="detail-status">ALLEYS {alleysEnabled ? 'ON' : 'OFF'} · PARKING {parking ? 'ON' : 'OFF'} · COURTS {openCourts ? 'ON' : 'OFF'}</span>
-                    : <span>INACTIVE</span>}
-                </summary>
-                {detailsEnabled ? <>
-                  <button
-                    className={`utility-btn ${alleysEnabled ? 'active' : ''}`}
-                    style={{marginTop: '8px', width: '100%'}}
-                    aria-pressed={alleysEnabled}
-                    title="Add paved service lanes between rows of buildings where space permits."
-                    onClick={() => updateDetails({ alleysEnabled: !alleysEnabled })}
-                  >ALLEYS: {alleysEnabled ? 'ON' : 'OFF'}</button>
-                  {alleysEnabled && <details className="court-presets">
-                    <summary>ALLEY DETAILS <span className="detail-status">{activeDetails && alleyDetails.density
-                      ? activeDetails + ' / ' + alleyKeys.length + ' · ' + alleyDetails.density + '%' : 'OFF'}</span></summary>
-                    <div>{alleyKeys.map(k => (
-                      <label key={k}>
-                        <input type="checkbox" checked={alleyDetails[k]}
-                          onChange={e => updateDetails({ alleyDetails: { ...alleyDetails, [k]: e.target.checked } })} />
-                        {alleyLabels[k].toUpperCase()}
-                      </label>
-                    ))}</div>
-                    <label>DETAIL DENSITY · {alleyDetails.density}%
-                      <input type="range" min="0" max="100" step="5" value={alleyDetails.density}
-                        disabled={!activeDetails} style={{ minWidth: 0, flex: 1, accentColor: 'var(--green)' }}
-                        onChange={e => updateDetails({ alleyDetails: { ...alleyDetails, density: Number(e.target.value) } })} />
-                    </label>
-                    <p className="city-hint">Paint and props work with Parking off. Props need clear space behind buildings. Regenerate to apply changes.</p>
-                  </details>}
-                  <button
-                    className={`utility-btn ${parking ? 'active' : ''}`}
-                    style={{marginTop: '8px', width: '100%'}}
-                    aria-pressed={parking}
-                    title={alleysEnabled ? 'Add parking beside alleys and in open areas facing streets.' : 'Add parking in open areas facing streets.'}
-                    onClick={() => updateDetails({ alleyParking: !parking })}
-                  >PARKING: {parking ? 'ON' : 'OFF'}</button>
-                  {parking && <label style={{display: 'block', marginTop: '8px', fontSize: '0.7rem'}}>
-                    STREET LOT DENSITY · {parkingDensity}%
-                    <input type="range" min="0" max="100" step="5" value={parkingDensity}
-                      style={{width: '100%', accentColor: 'var(--green)'}}
-                      onChange={e => updateDetails({ surfaceParkingDensity: Number(e.target.value) })} />
-                    {alleysEnabled ? '0% = alleys only' : '0% = no parking'} · 100% = check every block
-                  </label>}
-                  <button
-                    className={`utility-btn ${openCourts ? 'active' : ''}`}
-                    style={{marginTop: '8px', width: '100%'}}
-                    aria-pressed={openCourts}
-                    onClick={() => updateDetails({ openCourts: !openCourts })}
-                  >OPEN COURTS: {openCourts ? 'ON' : 'OFF'}</button>
-                  {openCourts && <details className="court-presets" open>
-                    <summary>OPEN COURT LAYOUTS <span className="detail-status">{courtSummary}</span></summary>
-                    <div>
-                      {OPEN_COURT_KINDS.map(kind => {
-                        const disabled = kind === 'garage' && !parking;
-                        return <label key={kind}>
-                          <input type="checkbox" disabled={disabled} checked={!disabled && courtKinds[kind] !== false}
-                            onChange={e => updateDetails({ courtKinds: { ...courtKinds, [kind]: e.target.checked } })} />
-                          {kind.toUpperCase()} COURT
-                        </label>;
-                      })}
-                    </div>
-                    {!parking && <p className="city-hint">Turn on Parking to enable Garage Court.</p>}
-                  </details>}
-                  <button type="button" className={`utility-btn ${campusLayouts ? 'active' : ''}`}
-                    style={{marginTop: '8px', width: '100%'}} aria-pressed={campusLayouts}
-                    onClick={() => updateDetails({ campusLayouts: !campusLayouts })}
-                  >CORPORATE CAMPUSES: {campusLayouts ? 'ON' : 'OFF'}</button>
-                  {campusLayouts && <>
-                    <details className="court-presets" open>
-                      <summary>CAMPUS LAYOUTS <span className="detail-status">{campusSummary}</span></summary>
-                      <div>{campusKeys.map(kind => (
-                        <label key={kind}>
-                          <input type="checkbox" checked={campusKinds[kind] !== false}
-                            onChange={e => updateDetails({ campusKinds: { ...campusKinds, [kind]: e.target.checked } })} />
-                          {campusLabels[kind].toUpperCase()}
-                        </label>
-                      ))}</div>
-                      <p className="city-hint">Larger sites can mix towers, offices, shops and services. Other sites keep their original layout.</p>
-                    </details>
-                  </>}
-                  <fieldset className="court-presets">
-                    <legend>CORPORATE COURTS</legend>
-                    <div>
-                      {['OPEN', 'LIGHTS', 'LIGHTS + TREES', 'LIGHTS + TREES + GATEHOUSE'].map((label, index) => (
-                        <label key={label}>
-                          <input type="radio" name="corporate-court" checked={courtDetail === index}
-                            onChange={() => updateDetails({ courtDetail: index })} />
-                          {label}
-                        </label>
-                      ))}
-                    </div>
-                    <p className="city-hint">Choose one preset for courts with enough space.</p>
-                  </fieldset>
-                  <label style={{display: 'block', marginTop: '10px', fontSize: '0.7rem'}}>
-                    CAMPUS INFILL · {infill ? 'UP TO ' + infill : 'OFF'}
-                    <input type="range" min="0" max="3" step="1" value={infill}
-                      style={{width: '100%', accentColor: 'var(--green)'}}
-                      onChange={e => updateDetails({ campusInfill: Number(e.target.value) })} />
-                    Offices, service bays and studios where space permits
-                  </label>
-                </> : <p className="city-hint">Parking, courts and infill require MIXED zoning and roads. {genExcludeRoads && 'Turn off EXCLUDE_ROADS below.'}</p>}
-              </details>}
+              {metropolis && <CityDetailControls active={active} details={details}
+                updateDetails={updateDetails} genExcludeRoads={!!genExcludeRoads} />}
               <details>
                 <summary>ROADS &amp; WATER <span>{genExcludeRoads ? 'NO ROADS' : 'ROADS ON'} · {cityWater === 'NONE' || !cityWater ? 'DRY' : cityWater}</span></summary>
                 <button className={`utility-btn ${genExcludeRoads ? 'active' : ''}`} style={{marginTop: '10px', width: '100%'}} onClick={() => setGenExcludeRoads(!genExcludeRoads)}>{genExcludeRoads ? 'EXCLUDE_ROADS: ON' : 'EXCLUDE_ROADS: OFF'}</button>
@@ -1876,20 +1767,19 @@ function CityAdminPanel({
                 <p className="city-hint">SAME SEED + SAME AREA + SAME OPTIONS = SAME CITY</p>
                 <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
                   <button className={`utility-btn ${cityGenDrawMode !== 'draw' ? 'active' : ''}`} style={{flex: 1}}
-                    onClick={() => { setCityGenDrawMode?.('rect'); setGenBoundaryTrail?.([]); }}>DRAG_RECT</button>
+                    aria-pressed={cityGenDrawMode !== 'draw'} onClick={() => setCityGenDrawMode?.('rect')}>DRAG_RECT</button>
                   <button className={`utility-btn ${cityGenDrawMode === 'draw' ? 'active' : ''}`} style={{flex: 1}}
-                    onClick={() => { setCityGenDrawMode?.('draw'); setRoadSelectionBounds(null); }}>DRAW_AREA</button>
+                    aria-pressed={cityGenDrawMode === 'draw'} onClick={() => setCityGenDrawMode?.('draw')}>DRAW_AREA</button>
                 </div>
                 <div className="city-review">{cityGenDrawMode === 'draw'
                   ? (genBoundaryTrail?.length > 2
                       ? <><p>BOUNDARY_TRACED: {genBoundaryTrail.length} POINTS</p><button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => setGenBoundaryTrail?.([])}>CLEAR_BOUNDARY</button></>
                       : <p>HOLD LEFT-CLICK TO TRACE GENERATION AREA</p>)
                   : (roadSelectionBounds ? <p>AREA_SELECTED: {Math.round(Math.abs(roadSelectionBounds.max.x - roadSelectionBounds.min.x))}x{Math.round(Math.abs(roadSelectionBounds.max.z - roadSelectionBounds.min.z))} units</p> : <p>DRAG ON MAP TO SELECT GENERATION AREA</p>)}
+                  {cityGenDrawMode !== 'draw' && roadSelectionBounds &&
+                    <RectangleSize bounds={roadSelectionBounds} onChange={setRoadSelectionBounds} />}
                   <p>{cityLayout ?? 'BSP'} · {citySectionType} · {genExcludeRoads ? 'BUILDINGS ONLY' : 'ROADS ON'}</p>
-                  {detailsEnabled && campusLayouts && <p className="city-status">CAMPUSES · {campusSummary}</p>}
-                  {detailsEnabled && openCourts && <p className="city-status">OPEN COURTS · {courtSummary}</p>}
-                  {detailsEnabled && <p className="city-status">ALLEYS {alleysEnabled ? 'ON' : 'OFF'}</p>}
-                  {detailsEnabled && <p className="city-status">PARKING {parking ? !alleysEnabled ? 'ON · STREET ' + parkingDensity + '%' : (parkingDensity ? 'ON · STREET ' + parkingDensity + '% + ALLEYS' : 'ON · ALLEYS ONLY') : 'OFF'}</p>}
+                  <CityDetailReview active={active} details={details} />
                 </div>
               </details>
               {/* Same server-side undo as the admin header. Generating leaves the panel
@@ -1897,6 +1787,7 @@ function CityAdminPanel({
               <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>
             </div>
             <div className="city-actions">
+              {lastPlan && lastPlan !== planKey && <p className="city-status" role="status">CHANGES PENDING · Regenerate to update existing blocks.</p>}
               <p className="city-hint">Generate fills open space. Regenerate replaces generated structures in the area.</p>
               <div style={{display: 'flex', gap: '8px', marginTop: '6px'}}>
                 <button className="upload-btn" style={{flex: 1, marginTop: 0}}

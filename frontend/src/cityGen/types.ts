@@ -114,6 +114,10 @@ export interface GenerateCityOptions {
   alleyDetails?: AlleyOptions;
   /** Enable street lots, alley bays and any selected garage courts. */
   alleyParking?: boolean;
+  /** Subtypes default on so existing Parking preferences keep their meaning. */
+  streetLots?: boolean;
+  alleyBays?: boolean;
+  parkingGarages?: boolean;
   /** Percentage of blocks to check for independent street-access lots. */
   surfaceParkingDensity?: number;
   /** 0 open, 1 lit, 2 landscaped, 3 gatehouse and shelter. */
@@ -162,7 +166,7 @@ export interface ServiceAlley extends Block {
 export type OpenCourtKind = 'market' | 'garden' | 'garage';
 export interface OpenCourt { kind: OpenCourtKind; site: Block; passage: Block; plotPrefix: string }
 
-export type CityDetails = Pick<GenerateCityOptions, 'campusLayouts' | 'campusKinds' | 'openCourts' | 'courtKinds' | 'alleyDetails' | 'alleysEnabled' | 'alleyParking' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
+export type CityDetails = Pick<GenerateCityOptions, 'campusLayouts' | 'campusKinds' | 'openCourts' | 'courtKinds' | 'alleyDetails' | 'alleysEnabled' | 'alleyParking' | 'streetLots' | 'alleyBays' | 'parkingGarages' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
 
 export interface GenerateCityResult {
   /** Optional count of distinct parking areas, independent of stripe and car counts. */

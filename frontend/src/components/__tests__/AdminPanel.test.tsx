@@ -736,20 +736,20 @@ describe('AdminPanel city generator bounds mode', () => {
     expect(screen.getByText(/BOUNDARY_TRACED: 4 POINTS/)).toBeInTheDocument();
   });
 
-  it('clears the rectangle when switching to draw, so the two cannot both apply', async () => {
+  it('retains the rectangle when switching to draw', async () => {
     const props = genProps();
     render(<AdminPanel {...props} />);
     await userEvent.click(screen.getByText('DRAW_AREA'));
     expect(props.setCityGenDrawMode).toHaveBeenCalledWith('draw');
-    expect(props.setRoadSelectionBounds).toHaveBeenCalledWith(null);
+    expect(props.setRoadSelectionBounds).not.toHaveBeenCalled();
   });
 
-  it('clears the traced boundary when switching back to rectangle', async () => {
+  it('retains the traced boundary when switching back to rectangle', async () => {
     const props = genProps({ cityGenDrawMode: 'draw' });
     render(<AdminPanel {...props} />);
     await userEvent.click(screen.getByText('DRAG_RECT'));
     expect(props.setCityGenDrawMode).toHaveBeenCalledWith('rect');
-    expect(props.setGenBoundaryTrail).toHaveBeenCalledWith([]);
+    expect(props.setGenBoundaryTrail).not.toHaveBeenCalled();
   });
 
   it('offers to clear a traced boundary', async () => {
@@ -845,6 +845,70 @@ describe('AdminPanel stays on the generator after generating', () => {
     vi.stubGlobal('fetch', vi.fn(() =>
       Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response),
     ));
+  });
+
+  it('resizes around the selected center and keeps each mode independent', async () => {
+    const props = genProps();
+    const trail = [{ x: 1, z: 1 }, { x: 50, z: 1 }, { x: 1, z: 50 }];
+    function Editor() {
+      const [bounds, setBounds] = React.useState({ min: { x: -20, z: 100 }, max: { x: 100, z: 300 } });
+      const [mode, setMode] = React.useState('rect');
+      return <AdminPanel {...props} roadSelectionBounds={bounds} setRoadSelectionBounds={setBounds}
+        genBoundaryTrail={trail} cityGenDrawMode={mode} setCityGenDrawMode={setMode} />;
+    }
+    render(<Editor />);
+    const width = screen.getByLabelText('WIDTH');
+    expect(width).toHaveValue(120);
+    fireEvent.change(width, { target: { value: '10001' } });
+    expect(width).toBeInvalid();
+    fireEvent.blur(width);
+    expect(width).toHaveValue(120);
+    fireEvent.change(width, { target: { value: '260' } });
+    fireEvent.change(screen.getByLabelText('DEPTH'), { target: { value: '150' } });
+    await userEvent.click(screen.getByText('DRAW_AREA'));
+    expect(screen.queryByLabelText('WIDTH')).toBeNull();
+    expect(screen.getByText(/BOUNDARY_TRACED: 3/)).toBeInTheDocument();
+    await userEvent.click(screen.getByText('REGENERATE'));
+    const purges = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('purge-region'))
+      .map(([, init]) => JSON.parse(String(init?.body)));
+    expect(purges()).toEqual([{ polygon: trail }]);
+    await userEvent.click(screen.getByText('DRAG_RECT'));
+    expect(screen.getByLabelText('WIDTH')).toHaveValue(260);
+    expect(screen.getByLabelText('DEPTH')).toHaveValue(150);
+    await userEvent.click(screen.getByText('REGENERATE'));
+    expect(purges()[1]).toEqual({ bounds: { min: { x: -90, y: 0, z: 125 }, max: { x: 170, y: 0, z: 275 } } });
+    vi.unstubAllGlobals();
+  });
+
+  it('retains paused parking choices, reports pending changes and restores garage eligibility', async () => {
+    render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS' })} />);
+    await userEvent.click(screen.getByText('PARKING: OFF'));
+    await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
+    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    expect(await screen.findByText(/CITY GENERATED:/)).toBeInTheDocument();
+    const garage = screen.getByLabelText('GARAGE COURT');
+    const bays = screen.getByLabelText('ALLEY PARKING');
+    await userEvent.click(screen.getByLabelText('PARKING GARAGES'));
+    expect(garage).toBeDisabled();
+    expect(screen.getByText(/Turn on Parking garages/)).toBeInTheDocument();
+    expect(screen.getByText(/CHANGES PENDING/)).toBeInTheDocument();
+    await userEvent.click(screen.getByText('ALLEYS: ON'));
+    expect(bays).toBeDisabled();
+    expect(screen.getByLabelText('STREET PARKING LOTS')).toBeChecked();
+    await userEvent.click(screen.getByText('ALLEYS: OFF'));
+    expect(bays).toBeChecked();
+    const density = screen.getByRole('slider', { name: /STREET LOT/ });
+    fireEvent.change(density, { target: { value: '45' } });
+    await userEvent.click(screen.getByLabelText('STREET PARKING LOTS'));
+    expect(screen.queryByRole('slider', { name: /STREET LOT/ })).toBeNull();
+    await userEvent.click(bays);
+    expect(screen.getByText(/No parking will generate/)).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText('PARKING GARAGES'));
+    expect(garage).toBeEnabled();
+    expect(garage).toBeChecked();
+    await userEvent.click(screen.getByLabelText('STREET PARKING LOTS'));
+    expect(screen.getByRole('slider', { name: /STREET LOT/ })).toHaveValue('45');
+    vi.unstubAllGlobals();
   });
 
   it('groups roads above water and leaves both actions outside the collapsible options', async () => {
@@ -1084,6 +1148,8 @@ describe('AdminPanel stays on the generator after generating', () => {
     await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
     expect(screen.getByLabelText('MARKET COURT')).not.toBeChecked();
     await userEvent.click(screen.getByLabelText('MARKET COURT'));
+    await userEvent.click(screen.getByLabelText('STREET PARKING LOTS'));
+    await userEvent.click(screen.getByLabelText('ALLEY PARKING'));
     const saved: { shape: string; rotation_z?: number; parent_id?: number; temp_block_id: string }[][] = [];
     vi.stubGlobal('fetch', vi.fn(async (url, init) => {
       const rows = url === '/api/locations' ? JSON.parse(init.body) : [];
@@ -1096,7 +1162,9 @@ describe('AdminPanel stays on the generator after generating', () => {
       const walks = saved[0].filter(p => p.shape === 'court_walk');
       expect(walks.length).toBeGreaterThan(0);
       expect(screen.getByText(/CITY GENERATED:/).textContent).toContain('OPEN COURTS · ' + walks.length);
+      expect(screen.getByText(/CITY GENERATED:/).textContent).toMatch(/GARAGE COURTS · [1-9]/);
       const ramps = saved[1].filter(p => p.temp_block_id?.endsWith('_deck') && p.rotation_z);
+      expect(screen.getByText(/CITY GENERATED:/).textContent).not.toContain('NO PARKING FIT');
       expect(ramps.length).toBeGreaterThanOrEqual(3);
       for (const ramp of ramps) expect(saved[0][ramp.parent_id! - 1].temp_block_id).toBe(ramp.temp_block_id);
     } finally {
