@@ -59,6 +59,8 @@ export interface Worked {
   /** Each stat something changes, by its lasting number (2026-12-15): typed, level points and picks, nothing worn or on the token. */
   base: Record<string, number>;
   uses: Record<string, { max: number; spent: number }>;
+  /** How many of each kind of action they have a turn (2026-12-17, backend thisTurn.js), those they have any of. */
+  turn: Record<string, number>;
   /** What each feature that heals rolls on this character (2026-12-15), or that its uses are the healing. */
   heals: Record<string, { text?: string | null; points?: true }>;
   /** Each feature they have that TAKES a kind of action (2026-12-16), for the ACTIONS tab. */
@@ -94,6 +96,8 @@ export type ChoicesAction =
   // A casting pool's spent count set by hand (9d1b's pool action; on the CASTING band 2026-12-09).
   | { kind: 'pool'; feature: string; level?: number; spent: number }
   | { kind: 'recovery'; pool: string; spent: number }
+  /** THIS TURN (2026-12-17): how many of a kind of action are used now. */
+  | { kind: 'turn'; of: string; spent: number }
   | { kind: 'roll'; list: string; from?: string; again?: string }
   // 9d4b1: a spell learned through a feature that teaches them, or taken back (backend learning.js learnAction).
   | { kind: 'learn' | 'unlearn'; feature: string; item: string };
@@ -144,6 +148,7 @@ export const workedOn = (data: Obj | null | undefined): Worked => {
     from: isObject(w.from) ? w.from as Worked['from'] : {},
     base: isObject(w.base) ? Object.fromEntries(Object.entries(w.base).filter((e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1]))) : {},
     uses: isObject(w.uses) ? w.uses as Worked['uses'] : {},
+    turn: isObject(w.turn) ? Object.fromEntries(Object.entries(w.turn).filter(([, n]) => Number.isInteger(n) && (n as number) > 0)) as Worked['turn'] : {},
     heals: isObject(w.heals) ? w.heals as Worked['heals'] : {},
     acts: Array.isArray(w.acts) ? (w.acts as unknown[]).filter((x): x is string => typeof x === 'string') : [],
     unmet: Array.isArray(w.unmet) ? (w.unmet as unknown[]).filter((x): x is string => typeof x === 'string') : [],
