@@ -1625,6 +1625,16 @@ button.choice-off:disabled {
 .city-flow .upload-btn { letter-spacing: .05em; font-size: .72rem; }
 .admin-panel:has(.city-flow) { max-width: calc(100vw - 72px); right: 12px !important; }
 
+.city-flow .city-size { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
+.city-size .city-hint { grid-column: 1 / -1; margin: 0; }
+.city-size input:invalid { border-color: var(--warning); }
+.city-size input { display: block; width: 100%; padding: 5px; margin-top: 3px; font-size: .75rem; }
+.city-flow .court-presets .city-density { display: block; border: 0; padding: 2px 0; }
+.city-flow .city-density input { width: 100%; height: auto; margin-top: 6px; }
+.city-flow .court-presets label:has(:disabled) { cursor: default; opacity: .7; }
+.city-flow .court-presets .city-hint { margin: 3px 0 6px; }
+.city-flow .city-actions .city-status { font-size: .7rem; margin: 7px 0 0; }
+
 /* Keep the generator and its portalled result in the active palette. */
 .city-flow optgroup, .city-flow option {
   background: var(--black);

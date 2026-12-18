@@ -1,7 +1,8 @@
+import { resolveDetails } from './detailSettings';
 import { planAlleyDetails } from './alleyDetails';
 import { buildingModels, libraryModels } from './buildingSelection';
-import { campusLabels, placeCampusLayouts, type CampusKind, type CampusLayout } from './campusLayouts';
-import { courtChoices, courtModels } from './openCourts';
+import { placeCampusLayouts, type CampusLayout } from './campusLayouts';
+import { courtModels } from './openCourts';
 import type { OpenCourt } from './types';
 import { placeArchitecture, type ArchitectureSite } from './architecturePlacement';
 import { campusInfill } from './campusInfill';
@@ -134,8 +135,9 @@ export function generateCity(
   const sectors = createSectorLayout(rng);
 
   const mixedCity = layout === 'METROPOLIS' && sectionType === 'MIXED';
+  const active = resolveDetails(options);
   const groups: SiteGroup[] = [];
-  const streetLayout = mixedCity && !excludeRoads ? metropolisWithSites(groups) : LAYOUTS[layout];
+  const streetLayout = active.enabled ? metropolisWithSites(groups) : LAYOUTS[layout];
   const { blocks, roads: roadsWithRoundabouts, overpasses, roundabouts } = planStreets({
     bounds, layout: streetLayout ?? LAYOUTS.BSP, existingRoads: context.roads,
     water, boundary, excludeRoads, overpassDensity: options.overpassDensity, roundabouts: options.roundabouts,
@@ -347,10 +349,10 @@ export function generateCity(
 
   const customModels = groups.length ? libraryModels(context.library ?? [], options.modelRoles ?? {}) : [];
   const openCourts: OpenCourt[] = [];
-  const choices = courtChoices(options);
-  const alleys = (options.alleysEnabled !== false || choices.length) && groups.length && districts ? addAlleys({
+  const choices = active.courts;
+  const alleys = (active.alleys || choices.length) && groups.length && districts ? addAlleys({
     rowModels: streetModels(customModels),
-    alleysEnabled: options.alleysEnabled,
+    alleysEnabled: active.alleys,
     courts: choices.length ? { choices, placed: openCourts, models: courtModels(customModels) } : undefined,
     urbanPlots: new Set([...architectureSites].filter(([, site]) => site.zone === ZONE.URBAN && !site.campus).map(([id]) => id)),
     groups, blocks, buildings, values: districts.map(d => d.value), roads: roadsToCheck, decks,
@@ -360,22 +362,19 @@ export function generateCity(
   const reservedCourts = openCourts.flatMap(court => [court.site, court.passage]);
   const campusLayouts: CampusLayout[] = [];
   const classic = [...campuses];
-  if (options.campusLayouts && campuses.length) {
-    const enabled = (Object.keys(campusLabels) as CampusKind[]).filter(k => options.campusKinds?.[k] !== false);
-    if (enabled.length) {
-      const result = placeCampusLayouts({
-        models: [...buildingModels(deps.fillPlot, ORIGINAL_CORPORATE_COUNT), ...customModels],
-        campuses, choices: enabled, buildings, existing: context.locations, roads: streets, decks,
-        water: [...water, ...pondPolys], boundary, level: options.courtDetail ?? 0,
-      });
-      buildings = result.buildings;
-      for (const layout of result.placed) {
-        const i = classic.findIndex(c => c.anchor === layout.anchor);
-        classic.splice(i, 1);
-        plazas.splice(i, 1);
-        campusLayouts.push(layout);
-        reservedCourts.push(layout.site, layout.passage);
-      }
+  if (active.campuses.length && campuses.length) {
+    const result = placeCampusLayouts({
+      models: [...buildingModels(deps.fillPlot, ORIGINAL_CORPORATE_COUNT), ...customModels],
+      campuses, choices: active.campuses, buildings, existing: context.locations, roads: streets, decks,
+      water: [...water, ...pondPolys], boundary, level: active.courtDetail,
+    });
+    buildings = result.buildings;
+    for (const layout of result.placed) {
+      const i = classic.findIndex(c => c.anchor === layout.anchor);
+      classic.splice(i, 1);
+      plazas.splice(i, 1);
+      campusLayouts.push(layout);
+      reservedCourts.push(layout.site, layout.passage);
     }
   }
   // Placement ignores overpasses so the ground beneath stays buildable; nothing there
@@ -385,14 +384,14 @@ export function generateCity(
   // Alley sites already exclude decks. Append only after deck grouping so
   // the optional details cannot change the order or height of any building.
   let parkingAreas: GenerateCityResult['parkingAreas'];
-  if (options.alleyParking && mixedCity && !excludeRoads) {
-    const strips = alleys.length ? alleyParking(alleys, placed) : [];
+  if (active.parking) {
+    const strips = active.bays && alleys.length ? alleyParking(alleys, placed) : [];
     for (const detail of strips) placed.push(detail);
     const parks = new Set(placed.filter(p => p.name === 'PARK').map(p => p.temp_block_id));
     const lots = surfaceParking({
       sites: groups.map(g => g.site), streets, decks, existing: context.locations, buildings: placed,
       reserved: [...plazas, ...reservedCourts, ...alleys.map(laneBounds), ...blocks.filter((_, i) => parks.has('gen_' + i))],
-      water: [...water, ...pondPolys], boundary, density: options.surfaceParkingDensity ?? 80,
+      water: [...water, ...pondPolys], boundary, density: active.streetDensity,
     });
     parkingAreas = {
       street: lots.filter(p => !p.parent_name).length,
@@ -400,8 +399,8 @@ export function generateCity(
     };
     for (const detail of lots) placed.push(detail);
   }
-  const level = options.courtDetail ?? 0;
-  const limit = options.campusInfill ?? 0;
+  const level = active.courtDetail;
+  const limit = active.infill;
   if ((level > 0 || limit > 0) && classic.length) {
     const occupied = new SpatialGrid(context.locations.map(envelope));
     for (const p of placed) occupied.add(envelope(p));
@@ -430,11 +429,11 @@ export function generateCity(
       }
     }
   }
-  const service = alleys.length && options.alleyDetails ? planAlleyDetails({
+  const service = alleys.length && active.alleyDetails ? planAlleyDetails({
     lanes: alleys, buildings: placed, existing: context.locations,
     reserved: [...plazas, ...reservedCourts], streets: [...streets, ...decks],
     water: [...water, ...pondPolys], boundary,
-  }, options.alleyDetails) : undefined;
+  }, active.alleyDetails) : undefined;
   if (service) for (const part of service.parts) placed.push(part);
   return {
     blocks,

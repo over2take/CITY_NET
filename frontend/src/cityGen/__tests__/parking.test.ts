@@ -1,8 +1,9 @@
+import { resolveDetails } from '../detailSettings';
 import { surfaceParking } from '../surfaceParking';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { generateCity, seededRng } from '../index';
 import { alleyParking } from '../parking';
-import type { RawBuilding, ServiceAlley } from '../types';
+import type { CityDetails, RawBuilding, ServiceAlley } from '../types';
 
 const lane: ServiceAlley = {
   x: 0, z: 0, w: 60, d: 7,
@@ -138,4 +139,50 @@ it('centers a larger lot on an open superblock and favors nearby buildings over 
   expect(short.filter(p => p.width === .1)).toHaveLength(2);
   const shifted = surfaceParking({ ...input, buildings: [{ ...root, x: 39, z: -22 }] });
   expect(Math.min(...shifted.map(p => p.x))).toBeGreaterThan(-4);
+});
+
+describe('shared generator dependencies', () => {
+  const settings = { layout: 'METROPOLIS', sectionType: 'MIXED', alleyParking: true, openCourts: true,
+    campusLayouts: true, campusInfill: 2, courtDetail: 2 } as const;
+  it('pauses features without losing choices and accepts another preset', () => {
+    for (const change of [{ excludeRoads: true }, { layout: 'GRID' }, { sectionType: 'URBAN' }] as const) {
+      const result = resolveDetails({ ...settings, ...change });
+      expect(result).toMatchObject({ enabled: false, alleys: false, parking: false, streetDensity: 0,
+        bays: false, courts: [], campuses: [], infill: 0, courtDetail: 0 });
+      expect(result.usesRole('storefront')).toBe(false);
+    }
+    const alternate = resolveDetails({ ...settings, layout: 'GRID' }, { supported: true, streetDensity: 35 });
+    expect(alternate.streetDensity).toBe(35);
+    expect(alternate.bays).toBe(true);
+    expect(resolveDetails(settings).streetDensity).toBe(80);
+    const none = resolveDetails({ ...settings, alleysEnabled: false, campusKinds: { twin: false, union: false, cascade: false },
+      courtKinds: { garage: false, market: false, garden: false } });
+    expect(none.usesRole('office')).toBe(false);
+    expect(none.usesRole('civic')).toBe(false);
+    expect(none.courtDetail).toBe(2);
+    expect(none.infill).toBe(2);
+  });
+
+  it('places only the requested types and keeps Garage Court independent of street density', () => {
+    const run = (extra: CityDetails) => generateCity(
+      { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
+      { ...settings, ...extra }, { locations: [], roads: [] }, seededRng(2026));
+    const all = run({});
+    expect(all.parkingAreas!.street).toBeGreaterThan(0);
+    expect(all.parkingAreas!.alley).toBeGreaterThan(0);
+    expect(all.openCourts!.some(c => c.kind === 'garage')).toBe(true);
+    const noBays = run({ alleyBays: false });
+    expect(noBays.parkingAreas!.alley).toBe(0);
+    expect(noBays.parkingAreas!.street).toBeGreaterThan(0);
+    for (const opt of [{ streetLots: false }, { surfaceParkingDensity: 0 }]) {
+      const noLots = run(opt);
+      expect(noLots.parkingAreas!.street).toBe(0);
+      expect(noLots.parkingAreas!.alley).toBeGreaterThan(0);
+      expect(noLots.openCourts).toEqual(all.openCourts);
+    }
+    const noGarage = run({ parkingGarages: false });
+    expect(noGarage.openCourts!.some(c => c.kind === 'garage')).toBe(false);
+    expect(noGarage.buildings.some(b => b.design === 'West Deck')).toBe(false);
+    expect(run({ alleyParking: false }).parkingAreas).toBeUndefined();
+  });
 });

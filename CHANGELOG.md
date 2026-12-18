@@ -969,6 +969,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- CITY_GENERATOR now retains rectangle and drawn selections separately. Edit Width and Depth after dragging to resize around the center. METROPOLIS shares settings rules with the generator, explains inactive choices and separates street parking, alley bays and Garage Court. Garage placement currently requires Open Courts.
 - **Using something you haven't equipped asks first.** Rolled, fired or used from GEAR while it is stowed or in the stash, a thing says it isn't equipped and offers EQUIP AND ROLL (or FIRE, or USE), which puts it in hand, or CANCEL. Spells, RELOAD and an NPC you were only given to play don't ask. In games made in the builder. TRY IT's ADD EVERY ITEM now gives things already in hand.
 - **The RULE LIBRARY is higher up in the builder:** after STATS & RULES and before CHOICES, as what it switches on is then used on CHOICES and ITEMS. The tour and HELP follow it.
 - METROPOLIS now has collapsible Alley Details for service markings, utility equipment, dumpsters and crates, loading areas and optional delivery vehicles. Adjust density independently of Parking. Corporate Campus and Open Court paths now show 2.5 units of paving with six units clear for access. Reload existing maps to see the change.
