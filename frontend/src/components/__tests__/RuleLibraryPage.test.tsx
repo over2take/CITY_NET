@@ -370,6 +370,23 @@ describe('A TURN\'s examples (the user, 2026-12-17: "show how complex it can be"
   });
 });
 
+describe('PLAYERS SEE EACH OTHER\'S PIPS (the user, 2026-12-17)', () => {
+  const kinds = () => within(screen.getByRole('region', { name: 'Kinds of action' }));
+  const others = () => kinds().getByRole('switch', { name: 'Players see each other\'s pips' });
+
+  it('off to start, each player their own; on, every character\'s; off again, unsaid; a hint beside it', async () => {
+    const { last } = open({ ...H, action_kinds: { list: [{ id: 'action', label: 'ACTION' }] } } as unknown as Definition);
+    expect([others().getAttribute('aria-checked'), kinds().getByText(/each player sees only what their own character has left/)]).toEqual(['false', expect.anything()]);
+    await userEvent.click(others());
+    expect(last().action_kinds).toEqual({ list: [{ id: 'action', label: 'ACTION' }], others: true });
+    expect(kinds().getByText(/every player sees what each character has left/)).toBeTruthy();
+    expect(checkDefinition(last()).problems).toEqual([]);
+    await userEvent.click(others());
+    expect(last().action_kinds).toEqual({ list: [{ id: 'action', label: 'ACTION' }] });
+    expect(kinds().getByRole('note', { name: HINTS['library.kindOthers'] })).toBeTruthy();
+  });
+});
+
 describe('MOVES (approved mockup actions-tab, section 3)', () => {
   const moves = () => within(screen.getByRole('region', { name: 'Moves' }));
   const said = (def: Definition) => (def.moves as { list: Record<string, unknown>[] }).list;

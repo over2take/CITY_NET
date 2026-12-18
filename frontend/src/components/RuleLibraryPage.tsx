@@ -13,7 +13,7 @@ import { TakesPicker } from './TakesPicker';
 import { levelWord } from '../sheets/casting';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { HINTS } from '../sheets/builderHelp';
-import { ColumnHead, FieldName } from './HelpHint';
+import { ColumnHead, FieldName, HelpHint } from './HelpHint';
 import { ToggleSwitch } from './ToggleSwitch';
 import { kindCountExamples } from '../sheets/kindExamples';
 
@@ -484,6 +484,12 @@ function ActionKindsCard({ definition, edit, api }: Props) {
         <div style={row}>
           <button type="button" className="utility-btn" style={{ ...btn, borderStyle: 'dashed' }} disabled={kinds.length >= A.LIMITS.kinds} onClick={() => edit(A.withNewKind(definition))}>+ KIND</button>
           <span style={{ ...why, fontSize: 11 }}>Set what each thing TAKES on ITEMS (a type, or one item or spell), on a feature and on a move below. Everything starts at NONE.</span>
+        </div>
+        {/* Whose pips a player sees in INITIATIVE.EXE (the user, 2026-12-17): their own, or every character's. Never an NPC's; the GM's all. */}
+        <div style={row}>
+          <ToggleSwitch on={A.othersSee(definition)} name="Players see each other's pips" label="PLAYERS SEE EACH OTHER'S PIPS" onChange={(next) => edit(A.withOthersSee(definition, next))} />
+          <HelpHint text={HINTS['library.kindOthers']} />
+          <span style={{ ...why, fontSize: 11 }}>{A.othersSee(definition) ? 'In the initiative tracker every player sees what each character has left this turn.' : 'In the initiative tracker each player sees only what their own character has left this turn.'} You see everyone's, NPCs too.</span>
         </div>
         {/* A TURN takes a formula (the user, 2026-12-17): examples in the game's own names. */}
         {kinds.length > 0 && (

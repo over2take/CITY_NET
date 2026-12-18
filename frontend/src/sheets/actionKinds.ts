@@ -42,6 +42,14 @@ export const kindColor = (def: Definition, kind: ActionKind): string => kind.col
 const withList = (def: Definition, kinds: ActionKind[]): Definition => ({ ...def, action_kinds: { ...section(def), list: kinds } });
 
 /** The card's switch: on, the kinds it had or the three it starts with; off keeps them. */
+/** PLAYERS SEE EACH OTHER'S pips in the initiative tracker (2026-12-17); off, only their own. */
+export const othersSee = (def: Definition): boolean => section(def).others === true;
+export const withOthersSee = (def: Definition, on: boolean): Definition => {
+  const next: Obj = { ...section(def) };
+  if (on) next.others = true; else delete next.others;
+  return { ...def, action_kinds: next };
+};
+
 export const withKindsOn = (def: Definition, on: boolean): Definition => {
   const next: Obj = { ...section(def), list: Array.isArray(section(def).list) ? section(def).list : START.map((k) => ({ ...k })) };
   if (on) delete next.on; else next.on = false;

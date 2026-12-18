@@ -10,6 +10,8 @@ const require_ = createRequire(import.meta.url);
 const { turnPipsFor, registerTurnPipHandlers } = require_('../sockets/turnPips');
 const { pipsOf, TURN_KEY } = require_('../systemBuilder/thisTurn');
 const runtime = require_('../systemBuilder/runtime');
+const { checkDefinition } = require_('../systemBuilder/definition');
+const { othersSeen } = require_('../systemBuilder/actionKinds');
 
 const GAME = {
   format: 1, name: 'Pipline', core: { health: { model: 'pool' } },
@@ -53,8 +55,21 @@ describe('who sees whose', () => {
     });
   });
 
-  it('a player the characters\', never an NPC\'s', async () => {
-    expect(Object.keys((await turnPipsFor(db, { system: ID, sceneKey: 'main', gm: false })).rows)).toEqual(['player:kes']);
+  it('a player their own character\'s alone; never another\'s, nor an NPC\'s', async () => {
+    const seen = (username) => turnPipsFor(db, { system: ID, sceneKey: 'main', gm: false, username }).then((p) => Object.keys(p.rows));
+    expect([await seen('kes'), await seen('KES'), await seen('mo'), await seen('')]).toEqual([['player:kes'], ['player:kes'], [], []]);
+  });
+
+  it('PLAYERS SEE EACH OTHER\'S on (2026-12-17): every character\'s, still never an NPC\'s', async () => {
+    const def = JSON.stringify({ ...GAME, action_kinds: { ...GAME.action_kinds, others: true } });
+    await run(db, 'UPDATE custom_systems SET draft = ?, published = ? WHERE id = ?', [def, def, ID]);
+    await new Promise((resolve) => runtime.load(db, resolve));
+    expect(Object.keys((await turnPipsFor(db, { system: ID, sceneKey: 'main', gm: false, username: 'mo' })).rows)).toEqual(['player:kes']);
+    // Checked: on or off, nothing else.
+    expect(checkDefinition({ ...GAME, action_kinds: { ...GAME.action_kinds, others: 'yes' } }).problems).toEqual([{ where: 'action_kinds, others', message: 'On or off' }]);
+    expect(checkDefinition({ ...GAME, action_kinds: { ...GAME.action_kinds, others: true } }).problems).toEqual([]);
+    // Only true is on: anything else written by hand is off.
+    expect([othersSeen({ action_kinds: { others: true } }), othersSeen({ action_kinds: { others: 'yes' } }), othersSeen({})]).toEqual([true, false, false]);
   });
 
   it('nothing for a scene that isn\'t, a game without kinds, or no game', async () => {

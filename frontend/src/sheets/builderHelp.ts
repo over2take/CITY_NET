@@ -480,6 +480,7 @@ export const HINTS = {
   'library.kindColor': 'Its tag on a sheet and its pips in the initiative tracker are this color, with its first letter inside, so a glance says what is left. Pick any bright one: every theme is dark behind it.',
   'library.kindName': 'What your game calls it, as its tag reads on a sheet: ACTION, BONUS ACTION, PRIMARY.',
   'library.kindCount': 'How many of it a character has each turn: a number, or a formula of their own numbers, so a level, a class or a feature can give more (examples under the kinds). 0 is a tag alone, never counted: FREE, or 1 MINUTE for a long spell.',
+  'library.kindOthers': 'In a fight the initiative tracker shows each combatant\'s THIS TURN as small pips. Off, a player sees only their own character\'s; on, every character\'s, to plan together. Never an NPC\'s: those stay yours.',
   'library.kindBack': 'When what was used comes back: the START OF THEIR TURN, as most games have it, or the START OF THE ROUND for everyone at once.',
   'library.movePresets': 'A FANTASY GAME adds DASH, DISENGAGE, DODGE, HELP, HIDE, READY and SEARCH in plain words, each taking an ACTION where the game has one. Any you have by that name already stays as it is. Change or delete them after.',
   'library.moveName': 'What the move is called on the sheet: DASH, TAKE COVER.',

@@ -56,6 +56,8 @@ test('THIS TURN: in the GM\'s fight a pip for each kind, ticked by the player, g
     expect(pips.y).toBeGreaterThanOrEqual(button.y + button.height - 1);
     expect(Math.abs((pips.x + pips.width / 2) - (button.x + button.width / 2))).toBeLessThan(2);
 
+    // On their own tracker too: their own pips, as PLAYERS SEE EACH OTHER'S is off (2026-12-17).
+    await expect(rows(mine).filter({ hasText: player.username.toUpperCase() }).getByRole('img', { name: /this turn/ })).toBeVisible({ timeout: 15_000 });
     // Joining rolled initiative into the tray, and the tracker opened: both over the sheet, closed as a player would.
     const win = (title: string) => mine.locator('.win95-window').filter({ has: mine.locator('.win95-title-text', { hasText: title }) });
     await expect(win('DICE_TRAY.EXE')).toBeVisible({ timeout: 15_000 });
