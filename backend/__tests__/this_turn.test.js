@@ -10,7 +10,7 @@ import { makeTestDb, get, run } from './helpers/testDb.js';
 import { until } from './helpers/until.js';
 
 const require_ = createRequire(import.meta.url);
-const { turnMaxes, turnOf, turnSet, turnStarts, turnEnds, TURN_KEY } = require_('../systemBuilder/thisTurn');
+const { turnMaxes, turnOf, turnSet, turnUse, turnStarts, turnEnds, TURN_KEY } = require_('../systemBuilder/thisTurn');
 const { pickAction } = require_('../systemBuilder/picking');
 const { workedOf } = require_('../systemBuilder/choices');
 const runtime = require_('../systemBuilder/runtime');
@@ -57,7 +57,49 @@ describe('ticked and given back', () => {
     expect(turnStarts(GAME, spent, 'join')[TURN_KEY]).toEqual({ fight: true, spent: { action: 1, bonus: 1, reaction: 1 } });
     expect(turnEnds(spent)).toEqual({});
     // Anything else on it is left as it was; made-up numbers are dropped.
-    expect(turnOf({ [TURN_KEY]: { fight: 'yes', spent: { action: 2, bonus: -1, odd: 'x', half: 1.5, many: 1000 } } })).toEqual({ fight: false, spent: { action: 2 } });
+    expect(turnOf({ [TURN_KEY]: { fight: 'yes', spent: { action: 2, bonus: -1, odd: 'x', half: 1.5, many: 1000 } } })).toEqual({ fight: false, spent: { action: 2 }, used: {} });
+  });
+});
+
+describe('ticked by what is used (2026-12-17)', () => {
+  const fighting = (more = {}) => ({ haste: 1, [TURN_KEY]: { fight: true, spent: {}, ...more } });
+  const use = (data, key, of = 'action', count = 1) => turnUse(GAME, data, { key, of, count });
+
+  it('in a fight, its kind ticked once a thing: its DAMAGE after its HIT, or a second swing, takes no more', () => {
+    const hit = use(fighting(), 'line:0');
+    expect(hit.data[TURN_KEY]).toEqual({ fight: true, spent: { action: 1 }, used: { 'line:0': 'action' } });
+    expect(use(hit.data, 'line:0').data).toBe(hit.data);
+    // Another thing ticks again, never past what they have: never refused, nothing stopped.
+    const again = use(hit.data, 'line:1');
+    expect(again).toMatchObject({ ok: true, data: { [TURN_KEY]: { spent: { action: 1 }, used: { 'line:0': 'action', 'line:1': 'action' } } } });
+    expect(use(fighting(), 'feature:wind', 'bonus', 2).data[TURN_KEY].spent).toEqual({ bonus: 2 });
+    expect(use(fighting(), 'feature:wind', 'bonus', 5).data[TURN_KEY].spent).toEqual({ bonus: 2 });
+    // Through the sheet's own way in.
+    expect(pickAction(GAME, fighting(), { kind: 'turnUse', key: 'line:2', of: 'action', count: 1 }).data[TURN_KEY].spent).toEqual({ action: 1 });
+  });
+
+  it('a pip taken back by hand: the next press ticks it, the same thing again included; one ticked by hand forgets nothing', () => {
+    const swung = use(fighting(), 'line:0').data;
+    const back = turnSet(GAME, use(swung, 'feature:wind', 'bonus').data, { of: 'action', spent: 0 }).data;
+    expect(back[TURN_KEY]).toEqual({ fight: true, spent: { bonus: 1 }, used: { 'feature:wind': 'bonus' } });
+    expect(use(back, 'line:0').data[TURN_KEY].spent).toEqual({ action: 1, bonus: 1 });
+    expect(turnSet(GAME, swung, { of: 'action', spent: 1 }).data[TURN_KEY].used).toEqual({ 'line:0': 'action' });
+  });
+
+  it('out of a fight nothing; a kind they have none of, no thing named, or a count that isn\'t, refused', () => {
+    const calm = { haste: 1 };
+    expect(use(calm, 'line:0')).toEqual({ ok: true, data: calm });
+    expect(use(fighting(), 'line:0', 'legend').ok).toBe(false);
+    expect([use(fighting(), '').ok, use(fighting(), 'x'.repeat(81)).ok, use(fighting(), 'line:0', 'action', 0).ok, use(fighting(), 'line:0', 'action', 1.5).ok]).toEqual([false, false, false, false]);
+  });
+
+  it('given back with its kind: the thing can tick again; the round\'s kinds keep theirs till the round', () => {
+    const used = { [TURN_KEY]: { fight: true, spent: { action: 1, reaction: 1 }, used: { 'line:0': 'action', 'feature:parry': 'reaction' } } };
+    expect(turnStarts(GAME, used, 'turn_start')[TURN_KEY]).toEqual({ fight: true, spent: { reaction: 1 }, used: { 'feature:parry': 'reaction' } });
+    expect(turnStarts(GAME, used, 'round_start')[TURN_KEY]).toEqual({ fight: true, spent: { action: 1 }, used: { 'line:0': 'action' } });
+    expect(turnEnds(used)).toEqual({});
+    // Made-up ones dropped: not a kind's name, a key too long.
+    expect(turnOf({ [TURN_KEY]: { fight: true, used: { 'line:0': 'action', 'line:1': 3, ['x'.repeat(81)]: 'action' } } }).used).toEqual({ 'line:0': 'action' });
   });
 });
 

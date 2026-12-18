@@ -191,6 +191,13 @@ export const turnPips = (kinds: KindShown[], max: Record<string, number>, data: 
   });
 };
 
+/**
+ * What a press ticks (2026-12-17): the kind the thing TAKES and how many, while in a fight and where they have that kind; null for none.
+ * The server keeps it to once a thing a turn.
+ */
+export const tickOf = (pips: TurnPips[] | null, takes: TakesShown | undefined): { of: string; count: number } | null =>
+  (pips && takes && pips.some((p) => p.kind.id === takes.kind) ? { of: takes.kind, count: takes.count } : null);
+
 /** A TAKES as its tag: the kind's name and color, "ACTION ×2" for two. Null for none, or a kind the game no longer has. */
 export const takesTag = (kinds: KindShown[], takes: TakesShown | undefined): { text: string; color: string } | null => {
   const kind = takes && kinds.find((k) => k.id === takes.kind);

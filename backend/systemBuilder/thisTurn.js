@@ -2,7 +2,10 @@
 // and how many are used, while they are in a fight. Never a limit: an action used stops nothing (the user: a fighter has more than one
 // attack); the sheet only counts them. Kept on the sheet:
 //
-//   _turn: { fight: true, spent: { action: 1, reaction: 0 } }
+//   _turn: { fight: true, spent: { action: 1, reaction: 0 }, used: { 'line:3': 'action' } }
+//
+// `used`, what was pressed this turn and the kind it took (2026-12-17): HIT, CAST, USE, FIRE or HEAL tick their kind once for each thing,
+// so its DAMAGE after its HIT, or a second attack with the same sword, takes no more.
 //
 // The initiative tracker starts it, and gives back each kind at the start of the character's own turn, or of the round where the kind
 // COMES BACK then (tokens/thisTurn.js); its end takes it off. The player, or whoever plays the sheet, ticks a pip or takes one back.
@@ -14,6 +17,8 @@ const { kindsShown, kindsOf } = require('./actionKinds');
 const TURN_KEY = '_turn';
 /** The most of one kind a turn, as the kinds' own count is held. */
 const MOST = 99;
+/** The most things kept as used a turn, and the longest a thing's key. */
+const USED = { most: 100, key: 80 };
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -36,21 +41,24 @@ const turnMaxes = (definition, data) => {
 const turnOf = (data) => {
   const t = isPlainObject(data) && isPlainObject(data[TURN_KEY]) ? data[TURN_KEY] : {};
   const spent = isPlainObject(t.spent) ? Object.fromEntries(Object.entries(t.spent).filter(([, n]) => Number.isInteger(n) && n > 0 && n <= MOST)) : {};
-  return { fight: t.fight === true, spent };
+  const used = isPlainObject(t.used) ? Object.fromEntries(Object.entries(t.used).filter(([k, v]) => k.length <= USED.key && typeof v === 'string').slice(0, USED.most)) : {};
+  return { fight: t.fight === true, spent, used };
 };
 
 /** The sheet with THIS TURN as given: none spent and out of a fight, the key gone. */
 const withTurn = (data, turn) => {
   const next = { ...(isPlainObject(data) ? data : {}) };
   const spent = Object.fromEntries(Object.entries(turn.spent).filter(([, n]) => n > 0));
+  const used = turn.used || {};
   if (!turn.fight && !Object.keys(spent).length) delete next[TURN_KEY];
-  else next[TURN_KEY] = { fight: turn.fight, spent };
+  else next[TURN_KEY] = { fight: turn.fight, spent, ...(Object.keys(used).length ? { used } : {}) };
   return next;
 };
 
 /**
  * A pip ticked or taken back, by whoever plays the sheet: `{ of, spent }`, the kind and how many of it are used now, 0 to as many as
- * they have. Gives { ok: true, data } or { ok: false, error }.
+ * they have. One taken back forgets what used that kind (the user, 2026-12-17: "if a pip is available to be disabled with an action we
+ * should always disable it"), so the next thing pressed ticks it, the same sword again included. Gives { ok: true, data } or { ok: false, error }.
  */
 const turnSet = (definition, data, action) => {
   const max = turnMaxes(definition, data)[action && action.of];
@@ -58,7 +66,9 @@ const turnSet = (definition, data, action) => {
   const spent = Number(action.spent);
   if (!Number.isInteger(spent) || spent < 0 || spent > max) return { ok: false, error: `From none to all ${max}` };
   const turn = turnOf(data);
-  return { ok: true, data: withTurn(data, { ...turn, spent: { ...turn.spent, [action.of]: spent } }) };
+  const back = spent < (turn.spent[action.of] || 0);
+  const used = back ? Object.fromEntries(Object.entries(turn.used).filter(([, of]) => of !== action.of)) : turn.used;
+  return { ok: true, data: withTurn(data, { ...turn, spent: { ...turn.spent, [action.of]: spent }, used }) };
 };
 
 /**
@@ -70,10 +80,28 @@ const turnStarts = (definition, data, when) => {
   const round = new Set(kindsOf(definition).filter((k) => k.back === 'round').map((k) => k.id));
   const back = (id) => (when === 'round_start' ? round.has(id) : when === 'turn_start' ? !round.has(id) : false);
   const turn = turnOf(data);
-  return withTurn(data, { fight: true, spent: Object.fromEntries(Object.entries(turn.spent).filter(([id]) => !back(id))) });
+  return withTurn(data, { fight: true, spent: Object.fromEntries(Object.entries(turn.spent).filter(([id]) => !back(id))),
+    used: Object.fromEntries(Object.entries(turn.used).filter(([, id]) => !back(id))) });
+};
+
+/**
+ * A thing used in a fight (2026-12-17): `{ key, of, count }`, which thing (a gear line, a feature, a RELOAD) and what it takes. Its kind
+ * ticked by as many, never past what they have, once for that thing until the kind comes back; out of a fight, or used already, the
+ * sheet as it was. Never refused for having none left: nothing is ever stopped. Gives { ok: true, data } or { ok: false, error }.
+ */
+const turnUse = (definition, data, action) => {
+  const key = action && typeof action.key === 'string' ? action.key : '';
+  if (!key || key.length > USED.key) return { ok: false, error: 'Which thing was used' };
+  const max = turnMaxes(definition, data)[action.of];
+  if (max === undefined) return { ok: false, error: 'This character has none of that kind of action' };
+  const count = Number(action.count ?? 1);
+  if (!Number.isInteger(count) || count < 1 || count > MOST) return { ok: false, error: 'How many it takes' };
+  const turn = turnOf(data);
+  if (!turn.fight || turn.used[key] || Object.keys(turn.used).length >= USED.most) return { ok: true, data };
+  return { ok: true, data: withTurn(data, { fight: true, spent: { ...turn.spent, [action.of]: Math.min(max, (turn.spent[action.of] || 0) + count) }, used: { ...turn.used, [key]: action.of } }) };
 };
 
 /** The sheet once its fight is over: THIS TURN gone. */
-const turnEnds = (data) => withTurn(data, { fight: false, spent: {} });
+const turnEnds = (data) => withTurn(data, { fight: false, spent: {}, used: {} });
 
-module.exports = { TURN_KEY, MOST, turnMaxes, turnOf, turnSet, turnStarts, turnEnds };
+module.exports = { TURN_KEY, MOST, USED, turnMaxes, turnOf, turnSet, turnUse, turnStarts, turnEnds };
