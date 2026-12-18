@@ -59,9 +59,7 @@ test('a save spell cast at an NPC being attacked: the cast answers the attack, t
   await expect(page.getByTestId('attack-hit-hint')).toHaveText("ROLL A d20 BELOW, A WEAPON'S HIT ON YOUR SHEET'S ACTIONS, OR CAST A SPELL");
   await page.locator('.win95-window').filter({ hasText: `ID.EXE · ${jack}` }).locator('.win95-close-btn', { hasText: '×' }).first().click();
 
-  // The tray the attack opened covers the sheet: closed with its ×, the attack still waiting.
-  const trayWindow = page.locator('.win95-window').filter({ hasText: 'DICE_TRAY.EXE' });
-  if (await trayWindow.isVisible()) await trayWindow.locator('.win95-close-btn', { hasText: '×' }).first().click();
+  // The sheet comes in front of the tray the attack opened (2026-12-18), the attack still waiting.
   await expect(page.getByTestId('attack-hit-hint')).toBeVisible();
 
   // CAST: no HIT, so the cast answers the attack; its damage waits on Jack, though the game applies damage at once.
