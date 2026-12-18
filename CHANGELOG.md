@@ -1168,6 +1168,7 @@ New METROPOLIS cities with MIXED zoning group industry near a freight hub and fa
 
 ### Under the hood
 
+- Moved West Deck into a reusable garage catalog. Garage Court keeps its existing footprint, ramps and rooftop parking.
 City layouts share a street planner for shorelines, bridges and roundabouts. Existing layouts keep their seed behavior. New presets can use independent random streams for each step.
 - A test compares what the builder lets an item say with the card a line opens by its ✎, so a setting added to one can't be forgotten on the other.
 - **A spell rolls with its caster's class, on the server (9d6e1b2):** a spell set to roll to hit with its class rolls the SPELL HIT of the caster's class whose list has it (the higher where two do; any class of theirs where none does; plain 1d20 marked NO CASTING CLASS with none), adding its modifier, and the roll history names the class: "HIT (MAGE)". A spell whose DC comes from its class or its own formula says the number on its SAVE line: "SAVE: MIGHT · DC 13".
