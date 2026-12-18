@@ -22,9 +22,9 @@ describe('open courts', () => {
     const kinds = ['market', 'garden', 'garage'] as const;
     for (let mask = 0; mask < 8; mask++) {
       const courtKinds = Object.fromEntries(kinds.map((k, i) => [k, !!(mask & (1 << i))]));
-      for (const alleyParking of [true, false]) {
-        const expected = kinds.filter(k => courtKinds[k] && (alleyParking || k !== 'garage'));
-        expect(courtChoices({ openCourts: true, courtKinds, alleyParking })).toEqual(expected);
+      for (const garages of [true, false]) {
+        const expected = kinds.filter(k => courtKinds[k] && (garages || k !== 'garage'));
+        expect(courtChoices({ openCourts: true, courtKinds }, garages)).toEqual(expected);
       }
     }
   });

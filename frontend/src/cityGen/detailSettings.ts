@@ -1,22 +1,34 @@
 import { campusLabels, type CampusKind } from './campusLayouts';
 import { campusRoles, rowRoles, type BuildingRole } from './buildingSelection';
-import { courtChoices, garageEnabled, usesCourtRole } from './openCourts';
+import { courtChoices, usesCourtRole } from './openCourts';
 import type { CityDetails, GenerateCityOptions } from './types';
+import type { GarageDesign } from './garageSites';
+
+interface DetailPreset {
+  supported: boolean;
+  streetDensity: number;
+  garageDensity?: number;
+  designs?: readonly GarageDesign[];
+  parking?: boolean;
+  features?: Partial<Record<'street' | 'bays' | 'garages', boolean>>;
+}
 
 type Settings = Pick<GenerateCityOptions, 'layout' | 'sectionType' | 'excludeRoads'> & CityDetails;
 export const campusKeys = Object.keys(campusLabels) as CampusKind[];
 
 /** A preset opts into the shared planners explicitly. Keep stored choices intact
  * when the active layout, zoning or a parent switch pauses a feature. */
-export function resolveDetails(settings: Settings, preset = { supported: settings.layout === 'METROPOLIS', streetDensity: 80 }) {
+export function resolveDetails(settings: Settings, preset: DetailPreset = {
+  supported: settings.layout === 'METROPOLIS', streetDensity: 80, garageDensity: 25,
+}) {
   const enabled = preset.supported && settings.sectionType === 'MIXED' && !settings.excludeRoads;
   const alleys = enabled && settings.alleysEnabled !== false;
-  const parking = enabled && !!settings.alleyParking;
-  const street = parking && settings.streetLots !== false;
-  const bays = parking && alleys && settings.alleyBays !== false;
-  const garages = enabled && garageEnabled(settings);
+  const parking = enabled && (settings.parkingEnabled ?? settings.alleyParking ?? preset.parking ?? false);
+  const street = parking && preset.features?.street !== false && settings.streetLots !== false;
+  const bays = parking && alleys && preset.features?.bays !== false && settings.alleyBays !== false;
+  const garages = parking && preset.features?.garages !== false && settings.parkingGarages !== false;
   const density = settings.surfaceParkingDensity ?? preset.streetDensity;
-  const courts = enabled ? courtChoices(settings) : [];
+  const courts = enabled ? courtChoices(settings, garages) : [];
   const campuses = enabled && settings.campusLayouts
     ? campusKeys.filter(k => settings.campusKinds?.[k] !== false) : [];
   const usesRole = (role: BuildingRole | undefined) => !!role && (
@@ -24,6 +36,9 @@ export function resolveDetails(settings: Settings, preset = { supported: setting
     (campuses.length > 0 && campusRoles.has(role)));
   return {
     enabled, alleys, parking, street, bays, garages, courts, campuses, usesRole,
+    // Only presets with standalone meshes may claim space outside Garage Court.
+    designs: garages ? preset.designs ?? [] : [],
+    garageDensity: garages ? settings.garageDensity ?? preset.garageDensity ?? 0 : 0,
     streetDensity: street ? density : 0,
     alleyDetails: alleys ? settings.alleyDetails : undefined,
     courtDetail: enabled ? settings.courtDetail ?? 0 : 0,

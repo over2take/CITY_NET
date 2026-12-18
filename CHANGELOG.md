@@ -1168,6 +1168,7 @@ New METROPOLIS cities with MIXED zoning group industry near a freight hub and fa
 
 ### Under the hood
 
+- Shared parking planning now coordinates street lots, alley bays and optional garage reservations. The planner checks all 15 approved garage footprints and their entrances. Existing cities and Garage Court keep their current behavior.
 - Moved West Deck into a reusable garage catalog. Garage Court keeps its existing footprint, ramps and rooftop parking.
 City layouts share a street planner for shorelines, bridges and roundabouts. Existing layouts keep their seed behavior. New presets can use independent random streams for each step.
 - A test compares what the builder lets an item say with the card a line opens by its ✎, so a setting added to one can't be forgotten on the other.

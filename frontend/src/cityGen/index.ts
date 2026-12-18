@@ -8,8 +8,7 @@ import type { OpenCourt } from './types';
 import { placeArchitecture, type ArchitectureSite } from './architecturePlacement';
 import { campusInfill } from './campusInfill';
 import { courtDetails } from './courts';
-import { surfaceParking } from './surfaceParking';
-import { alleyParking } from './parking';
+import { planParking } from './parkingPlanner';
 import { laneBounds, streetModels } from './streetRows';
 import { addAlleys } from './alleys';
 import { civicPool } from './civic';
@@ -387,19 +386,17 @@ export function generateCity(
   let strips: RawBuilding[] = [];
   let parkingAreas: GenerateCityResult['parkingAreas'];
   if (active.parking) {
-    strips = active.bays && alleys.length ? alleyParking(alleys, placed) : [];
-    for (const detail of strips) placed.push(detail);
     const parks = new Set(placed.filter(p => p.name === 'PARK').map(p => p.temp_block_id));
-    const lots = surfaceParking({
+    const plan = planParking({
+      alleys,
       sites: groups.map(g => g.site), streets, decks, existing: context.locations, buildings: placed,
-      reserved: [...plazas, ...reservedCourts, ...alleys.map(laneBounds), ...blocks.filter((_, i) => parks.has('gen_' + i))],
-      water: [...water, ...pondPolys], boundary, density: active.streetDensity,
-    });
-    parkingAreas = {
-      street: lots.filter(p => !p.parent_name).length,
-      alley: new Set(strips.map(p => p.temp_block_id)).size,
-    };
-    for (const detail of lots) placed.push(detail);
+      reserved: [...plazas, ...reservedCourts, ...blocks.filter((_, i) => parks.has('gen_' + i))],
+      water: [...water, ...pondPolys], boundary,
+    }, active);
+    strips = plan.strips;
+    parkingAreas = plan.counts;
+    for (const detail of strips) placed.push(detail);
+    for (const detail of plan.lots) placed.push(detail);
   }
   const level = active.courtDetail;
   const limit = active.infill;

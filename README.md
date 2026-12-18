@@ -866,8 +866,8 @@ CITY_NET/
 │   │   ├── App.tsx             # Root component — state, routing, city site camera targets, socket wiring; TERMINATE_SESSION closes every window it opens (closeAllWindows, 7e3b)
 │   │   ├── App.css / index.css # Global styles, city result controls and the seven themes. Each is a block of CSS variables on `.crt-container` — primary, ground, grid, glow, plus `--danger` and `--warning`, which are per-theme rather than shared because two themes' own text colours were the reds and ambers the code had hardcoded. The base text colour lives on the container rather than `body`: `body` is outside the element the theme class sits on, so a var() resolved there reads the defaults and every inheriting element stays green whatever theme is chosen
 │   │   ├── cityGen/            # Pure city generator — bounds + options + world state in, blocks/roads/buildings/overpasses out. No React, no network; AdminPanel persists the result
-│   │   │   ├── index.ts        # generateCity orchestrator; delegates roads to streetPlan, plans METROPOLIS mixed districts and mixes residential, commercial, industrial, civic and corporate styles, reserves corporate sites, aligns boulevard frontage and opens alleys with optional parking, fills sites, caps buildings under decks and optionally reports placements; injected rng and fillPlot make it testable
-│   │   │   ├── types.ts        # Bounds, Block, RawBuilding, Obstacle, options/context/result shapes and optional placement reports, plazas, alley parking and lot footprints
+│   │   │   ├── index.ts        # generateCity orchestrator; delegates roads to streetPlan, plans METROPOLIS mixed districts and mixes residential, commercial, industrial, civic and corporate styles, reserves corporate sites, aligns boulevard frontage and delegates parking to the shared planner, fills sites, caps buildings under decks and optionally reports placements; injected rng and fillPlot make it testable
+│   │   │   ├── types.ts        # Bounds, Block, RawBuilding, Obstacle, options/context/result shapes and optional placement reports, plazas, parking preferences with legacy fallback and lot footprints
 │   │   │   ├── bsp.ts          # Recursive split into blocks + road seams; seams clipped to land and to any drawn boundary as they are laid; optional minimum block size
 │   │   │   ├── layouts.ts      # LayoutFn registry — BSP (default), GRID (avenues every 4th line), SUPERBLOCK (large floor), RING (beltways with elevated spokes filling a disc), VORONOI (organic cells, streets on the cell boundaries), PERIMETER (elongated blocks cut into street-facing lots), METROPOLIS (straight or diagonal boulevard and mixed blocks)
 │   │   │   ├── metropolis.ts   # Seeded streets, intact sites, lot ranges and boulevard-facing edges
@@ -875,10 +875,12 @@ CITY_NET/
 │   │   │   ├── streetRows.ts   # Density-based urban frontages and rear housing along service lanes
 │   │   │   ├── alleyDetails.ts # Seeded service markings and grouped props and their positions on clear rear parcels
 │   │   │   ├── placementReport.ts # Per-run site coordinates and zero-placement guidance for active options
-│   │   │   ├── detailSettings.ts # Shared eligibility and effective settings for the generator and panel
+│   │   │   ├── detailSettings.ts # Preset capabilities, parking defaults and active generator and panel settings
 │   │   │   ├── alleys.ts       # Split deep through lots into two staggered street-facing rows with clear service lanes
+│   │   │   ├── parkingPlanner.ts # Coordinates alley bays, opt-in garage reservations and street lots
+│   │   │   ├── garageSites.ts  # Fit and orient 15 approved garage envelopes against street access and protected space
 │   │   │   ├── parking.ts      # Optional parallel and perpendicular parking beside service alleys
-│   │   │   ├── surfaceParking.ts # Street-access parking rows, driveway clearance and per-block density
+│   │   │   ├── surfaceParking.ts # Shared parking constraints, street rows and per-block density
 │   │   │   ├── corporate.ts    # Podium, stepped and linked corporate tower assemblies
 │   │   │   ├── corporatePool.ts # Weighted original and new corporate styles, spacing and seeded variations
 │   │   │   ├── stylePool.ts    # Shared weighted choice with local repeat avoidance and original editor IDs
@@ -897,7 +899,7 @@ CITY_NET/
 │   │   │   ├── campusLayouts.ts # Corporate site templates, street-facing shops and reserved pedestrian walks
 │   │   │   ├── campusInfill.ts # Street-facing satellite offices, service bays and studios on reserved campuses
 │   │   │   ├── garageCatalog.ts # Shared garage models fitted to local parcel edges
-│   │   │   ├── openCourts.ts   # Market, Garden and Garage Court plans, pedestrian access and deck placement
+│   │   │   ├── openCourts.ts   # Market, Garden and Garage Court plans, pedestrian access and deck placement with resolved garage eligibility
 │   │   │   ├── courts.ts       # Optional entrance terraces, light posts, trees, gatehouses and shelters
 │   │   │   ├── lots.ts         # Cuts a block into building lots: a ring around the rim facing the street, ringing inward again while there is room and leaving the rest as back lot, with a block too thin for a rim and a middle becoming a terrace rather than one monolith. Rim depth and frontages vary per block. Each lot is flagged Block.lot so the generator takes the footprint as given instead of padding, squaring and setting it back
 │   │   │   ├── voronoi.ts      # Voronoi cells by half-plane clipping, shared-edge dedup, and the inscribed rectangle that lets an irregular cell feed a rectangle-only plot filler
@@ -923,6 +925,7 @@ CITY_NET/
 │   │   │       ├── streetRows.test.ts # Street row spacing, boulevard alignment and parking clearance
 │   │   │       ├── alleys.test.ts # Service lanes, sidewalk clearance, obstacle checks and lot grouping
 │   │   │       ├── placementReport.test.ts # Seed stability, planner counts, disabled options and zero placements
+│   │   │       ├── parkingPlanner.test.ts # Parking presets, legacy parity, all 15 garage fits, reservations and access
 │   │   │       ├── parking.test.ts # Street and alley parking fit, grouping, lane access and deterministic placement
 │   │   │       ├── architecturePlacement.test.ts # Zoning, lot fit, clearance and grouping
 │   │   │       ├── architecture.test.ts # Catalog fit, rotation, grouping and repeatability
@@ -936,7 +939,7 @@ CITY_NET/
 │   │   │       ├── campusLayouts.test.ts # Corporate template fit, custom roles, fallback and repeat avoidance
 │   │   │       ├── campusInfill.test.ts # Model fit, access and deterministic campus density
 │   │   │       ├── garageCatalog.test.ts # West Deck grouping, scaled ramps, floors and roof bays
-│   │   │       ├── openCourts.test.ts # Open court choices, diagonal clearance and garage eligibility
+│   │   │       ├── openCourts.test.ts # Open court choices, diagonal clearance and resolved garage eligibility
 │   │   │       ├── courts.test.ts # Court detail levels, clearance, grouping and generation stability
 │   │   │       ├── perimeter.test.ts   # Lots that tile a block without overlapping, terrace gaps under two units, varied frontages and rim depths, block coverage bracketed from both sides (hollow and solid are both wrong), varied block sizes, a drawn boundary tested per lot rather than per block, and every other layout left unflagged
 │   │   │       ├── voronoi.test.ts     # Cells closer to their own seed than any other, tiling without gaps, convexity, edge dedup, inscribed rectangle, and a road network that is not axis-aligned
@@ -958,7 +961,7 @@ CITY_NET/
 │   │   │   ├── CampusModels.tsx # Opt custom structures into generation by role
 │   │   │   ├── AdminPanel.tsx          # GM dashboard — CITY / EXPORT / GAME / PLAYERS tabs (GAME has GIVE_ITEM beside PAY_PLAYERS, and SHOP_CATALOGUES wherever there are shops or GIVE ITEM); CITY_GENERATOR groups layouts under Legacy and 2.0, shows zoning first, groups road options before water, uses collapsible sections and court presets, pins both generation actions, retains details across dashboard toggles, reports generated placements and supports overhead Locate, delegates to cityGen/ and exposes LAYOUT (including METROPOLIS), DRAG_RECT/DRAW_AREA bounds, OVERPASS_DENSITY, WATER, PARK_PONDS, PARKING, STREET LOT DENSITY, CORPORATE COURTS, CAMPUS INFILL, an optional SEED and REGENERATE; CUSTOM type integrates into NEXT_STYLE cycle using cross-map custom_structure_library; data-driven HouseRulesPanel for CP:R, CWN, and SR6; SR6 Edge replenishment (reset all / give 1 to player); a built-in game's own CONDITIONS for the main admin (TableConditionsPanel); a custom game's RESTS for the GM and editors (GameRestsPanel), with the NPCs on the map being viewed; a custom game's own house rules beside the shared ones in HOUSE RULES, one APPLY for all, following the game when it changes. The GAME tab's RESTS and BANK are folders of its own (R2b, GameFolder.tsx), RESTS out of TTRPG_SYSTEM, a line before what the GM hands out; AWARD_EXPERIENCE where XP is spent (7f2c2); AdminPanel itself only picks the battle map's panel or the city's (CityAdminPanel), two components so their hooks never mix; HOUSE RULES offers a custom system's SHOW ENCUMBRANCE, BAND CONDITIONS and APPLY CONDITION MODIFIERS where it has what each switches (8a6b); BUILDING TYPE grouped as FEATURES groups them: the game's own shops first under THIS GAME'S SHOPS, then SHOPS and OTHER BUILDINGS, and shows a type the game hasn't got as it is so saving keeps it (8a7b3a); HOUSE RULES' choices (8b5b): APPLY DAMAGE and WORK OUT RESISTANCES picked from a few, the system's marked and kept as following it
 │   │   │   ├── CityResults.tsx # Last run counts and overhead Locate controls
-│   │   │   ├── CityDetailControls.tsx # Metropolis settings, role guidance, dependencies and selection dimensions
+│   │   │   ├── CityDetailControls.tsx # Metropolis settings, independent parking switch, role guidance, dependencies and selection dimensions
 │   │   │   ├── SystemPicker.tsx        # GAME tab's system picker: a searchable dropdown, BUILT-IN then YOUR SYSTEMS, portalled into the theme, asking before it switches the game for everyone
 │   │   │   ├── systemPickerRules.ts    # The picker's rules on their own: grouping and order, search, arrow-key movement, what the button says
 │   │   │   ├── InventorySection.tsx    # The inventory table, on every system. Its own file because SheetRenderer is long enough, and generic: which rows carry an extra button, and what pressing it does, is supplied from outside - so a drug offers CONSUME and a skillplug offers LOAD without either knowing about the other A custom system's items (7e3b): the slot counters over it, and WEAR and ATTUNE under a line of an item's name (GearItemLine); an installed item's line locked, named and in place, until REMOVE (7e4c); a custom system with item types gets a table per type instead (8a3a, GearTypeTables.tsx); tells GEAR's bands which lines are worn, attuned or installed, from what the server worked out (G3); only the slot and install counters something on the sheet uses, 8px apart from FIND on a typed GEAR tab; columnsLocked on to GEAR (G6b); the CASTING band and a spell's CAST, its DAMAGE rolled once the server has the cast (9d3c); SPELLBOOK ▸ opening SPELLBOOK.EXE, portalled into the theme (9d3d); SPELLBOOK ▸ at the head of the SPELLS band (2026-12-09)

@@ -85,7 +85,7 @@ export function CityDetailControls({ details, active, updateDetails, genExcludeR
           style={{marginTop: '8px', width: '100%'}}
           aria-pressed={parking}
           title={alleysEnabled ? 'Add parking beside alleys and in open areas facing streets.' : 'Add parking in open areas facing streets.'}
-          onClick={() => updateDetails({ alleyParking: !parking })}
+          onClick={() => updateDetails({ parkingEnabled: !parking })}
         >PARKING: {parking ? 'ON' : 'OFF'}</button>
         {parking && <details className="court-presets" open>
           <summary>PARKING OPTIONS <span className="detail-status">{parkingStatus}</span></summary>
