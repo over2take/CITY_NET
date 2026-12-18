@@ -1,5 +1,7 @@
 import { alleyDefaults } from '../cityGen/alleyDetails';
 import { resolveDetails } from '../cityGen/detailSettings';
+import { CityResults } from './CityResults';
+import type { PlacementRow } from '../cityGen/placementReport';
 import { CityDetailControls, CityDetailReview, RectangleSize } from './CityDetailControls';
 import { loadCampusModels, savedRoles } from '../utils/campusLibrary';
 import { CampusModels, StructureRegistration } from './CampusModels';
@@ -255,7 +257,7 @@ function CityAdminPanel({
     activeUsers, onGrantAccess, onRevokeAccess, onOpenNpcLibrary, onOpenSystems, onToggleHidden,
     onExportPng, onStartRecording, onStopRecording, isRecording, isExporting, recordSecondsLeft,
     gameSystem,
-    cityGenDrawMode, setCityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail,
+    onLocateCity, cityGenDrawMode, setCityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail,
     cityDetailState, cityLayout, setCityLayout, citySeed, setCitySeed, lastCitySeed, setLastCitySeed, cityWater, setCityWater, cityParkPonds, setCityParkPonds, cityRoundabouts, setCityRoundabouts,
   }: any) {
   // A custom system's own words for the GAME tab; today's text otherwise.
@@ -279,6 +281,7 @@ function CityAdminPanel({
   const updateDetails = (change: CityDetails) => setDetails(prev => ({ ...prev, ...change }));
   const [density, setDensity] = useState(8);
   const [overpassDensity, setOverpassDensity] = useState<OverpassDensity>('normal');
+  const [report, setReport] = useState<{ rows: PlacementRow[]; seed: number }>();
   const [lastPlan, setLastPlan] = useState<string>();
   const planKey = view === 'city_gen' ? JSON.stringify([
     generation, overpassDensity, modelRoles, citySeed, cityGenDrawMode,
@@ -607,6 +610,7 @@ function CityAdminPanel({
     if (res.ok) {
         const data = await res.json();
         refreshLocations();
+        setReport(undefined);
         if (data.type === 'water_create') fetchWaterBodies();
     } else {
         const err = await res.json();
@@ -657,6 +661,7 @@ function CityAdminPanel({
                     if (!confirm(`This removes ${doomed.removed} generated structures.${kept}`)) return;
                   }
 
+                  setReport(undefined);
                   const purgeRes = await fetch('/api/locations/purge-region', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
@@ -688,10 +693,11 @@ function CityAdminPanel({
                 // the purge having failed.
                 setLastCitySeed?.(String(seed));
 
-                const { blocks, campusLayouts: layouts = [], openCourts: courts = [], alleys = [], alleyCounts, parkingAreas, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = generateCity(
+                if (!purgeFirst) setReport(undefined);
+                const { report: rows, blocks, campusLayouts: layouts = [], openCourts: courts = [], alleys = [], alleyCounts, parkingAreas, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = generateCity(
                   genBounds,
                   {
-                    ...generation, overpassDensity, modelRoles,
+                    ...generation, overpassDensity, modelRoles, includeReport: true,
                     boundary: drawing ? { points: tracedPoints } : undefined,
                   },
                   { locations: worldLocations, roads: worldRoads, waterBodies: worldWater, library },
@@ -783,6 +789,7 @@ function CityAdminPanel({
                   : parkingAreas && (parkingAreas.street || parkingAreas.alley)
                     ? ` / PARKING AREAS · ${parkingAreas.street} STREET + ${parkingAreas.alley} ALLEY-SIDE`
                     : ' / NO STREET OR ALLEY PARKING FIT · CHECK DENSITY AND CLEAR SPACE';
+                setReport(rows ? { rows, seed } : undefined);
                 setLastPlan(planKey);
                 setAdminAlert(`CITY GENERATED: ${blocks.length} SECTORS${bridgeNote}${campusNote}${courtNote}${alleyNote}${serviceNote}${parkingNote}${garageNote}`);
                 refreshLocations();
@@ -792,6 +799,7 @@ function CityAdminPanel({
                 // Generating again infills rather than overlapping: placement tests
                 // against existing locations, and roads consolidate onto existing ones.
             } catch (err: any) {
+              setReport(undefined);
               console.error(err);
               setAdminAlert(`SYSTEM_ERROR: ${err.message}. Area might be too large or complex.`);
             }
@@ -1657,6 +1665,7 @@ function CityAdminPanel({
           <header style={{marginBottom: '10px'}}><h3>CITY_GENERATOR</h3><button onClick={() => { setView('list'); setRoadSelectionBounds(null); setGenBoundaryTrail?.([]); }} className="close-btn" style={{position: 'static'}}>X</button></header>
           <div className="city-flow">
             <div className="city-options">
+              {report && <CityResults report={report} onLocate={onLocateCity} />}
               <h4>01 / CITY PLAN</h4>
               <label htmlFor="city-layout" style={{fontSize: '0.7rem', display: 'block', marginTop: '10px', marginBottom: '4px'}}>LAYOUT</label>
               <select

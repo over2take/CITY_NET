@@ -1589,6 +1589,18 @@ button.choice-off:disabled {
 .admin-panel:has(.city-flow) { display: flex; flex-direction: column; }
 .city-flow { font-size: .74rem; line-height: 1.4; min-height: 0; display: flex; flex-direction: column; }
 .city-options { min-height: 0; overflow-y: auto; padding-right: 6px; }
+.city-results .utility-btn {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr) auto;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.city-results .utility-btn span { color: var(--cyan); }
+.city-results .utility-btn:disabled { opacity: 1; border-style: dashed; cursor: default; }
+.city-results .utility-btn:disabled strong { color: var(--warning); }
 .city-options h4:first-child { margin-top: 0; }
 .city-flow .city-actions { flex: none; margin-top: 10px; border-top: 1px solid var(--green); }
 .city-actions button { min-width: 0; overflow-wrap: anywhere; padding-inline: 3px; }

@@ -53,6 +53,7 @@ export function planAlleyDetails(sites: Sites, options: AlleyOptions) {
   for (const b of reserved) occupied.add({ x: b.x, z: b.z, width: b.w, depth: b.d });
   const blocked = createIsBlocked(occupied, [...streets, ...polygonEdges(water, boundary)], true, water, boundary);
   const parts: RawBuilding[] = [];
+  const propSites: { kind: Prop; x: number; z: number }[] = [];
   const counts = { markings: 0, utility: 0, bins: 0, loading: 0, vehicles: 0 };
   const decorated = lanes.map((lane, i) => {
     const seed = seedFrom([lane.x, lane.z, lane.w, lane.d].join('/'));
@@ -89,6 +90,7 @@ export function planAlleyDetails(sites: Sites, options: AlleyOptions) {
           if (blocked(x, z, width, depth, .25)) continue;
           occupied.add({ x, z, width, depth });
           counts[kind]++;
+          propSites.push({ kind, x, z });
           model.boxes.forEach(([a, b, w, d, y, height], k) => parts.push({
             x: x + (horizontal ? a : side * b), z: z + (horizontal ? side * b : a),
             width: horizontal ? w : d, depth: horizontal ? d : w, y, height,
@@ -101,5 +103,5 @@ export function planAlleyDetails(sites: Sites, options: AlleyOptions) {
     }
     return marked ? { ...lane, marked: true } : lane;
   });
-  return { lanes: decorated, parts, counts };
+  return { lanes: decorated, parts, counts, sites: propSites };
 }

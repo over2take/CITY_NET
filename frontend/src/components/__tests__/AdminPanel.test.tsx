@@ -1226,7 +1226,8 @@ describe('AdminPanel stays on the generator after generating', () => {
   });
 
   it('offers adjustable courts and parking for mixed METROPOLIS and saves markings with their parents', async () => {
-    const props = genProps({ citySeed: '43', roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
+    const onLocateCity = vi.fn();
+    const props = genProps({ onLocateCity, citySeed: '43', roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     const { rerender } = render(<AdminPanel {...props} />);
     expect(screen.queryByText(/PARKING/)).toBeNull();
     rerender(<AdminPanel {...props} cityLayout="METROPOLIS" />);
@@ -1261,6 +1262,12 @@ describe('AdminPanel stays on the generator after generating', () => {
       for (const p of propsSaved) expect(saved[0][p.parent_id! - 1].temp_block_id).toBe(p.temp_block_id);
       expect(lanes.length).toBeGreaterThan(0);
       expect(screen.getByText(/CITY GENERATED:/).textContent).toContain('PAVED ALLEYS · ' + lanes.length);
+      fireEvent.click(screen.getByText('ACKNOWLEDGE'));
+      const locate = screen.getByRole('button', { name: lanes.length + ' Alleys LOCATE' });
+      fireEvent.click(locate);
+      fireEvent.click(locate);
+      expect(onLocateCity.mock.calls[0][0]).toMatchObject({ overhead: true, pos: expect.any(Array) });
+      expect(onLocateCity.mock.calls[1][0].pos).not.toEqual(onLocateCity.mock.calls[0][0].pos);
       const annexes = saved[1].filter(p => p.temp_block_id?.startsWith('gen_annex_'));
       expect(annexes.length).toBeGreaterThan(0);
       for (const p of annexes) expect(saved[0][p.parent_id! - 1].temp_block_id).toBe(p.temp_block_id);

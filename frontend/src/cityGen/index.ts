@@ -1,4 +1,5 @@
 import { resolveDetails } from './detailSettings';
+import { placementReport } from './placementReport';
 import { planAlleyDetails } from './alleyDetails';
 import { buildingModels, libraryModels } from './buildingSelection';
 import { placeCampusLayouts, type CampusLayout } from './campusLayouts';
@@ -347,7 +348,7 @@ export function generateCity(
     roads: roadsToCheck, decks, plazas, existing: context.locations, water: [...water, ...pondPolys], boundary,
   });
 
-  const customModels = groups.length ? libraryModels(context.library ?? [], options.modelRoles ?? {}) : [];
+  const customModels = groups.length || options.includeReport ? libraryModels(context.library ?? [], options.modelRoles ?? {}) : [];
   const openCourts: OpenCourt[] = [];
   const choices = active.courts;
   const alleys = (active.alleys || choices.length) && groups.length && districts ? addAlleys({
@@ -383,9 +384,10 @@ export function generateCity(
   const placed = clampBuildingsUnderDecks(buildings, overpasses);
   // Alley sites already exclude decks. Append only after deck grouping so
   // the optional details cannot change the order or height of any building.
+  let strips: RawBuilding[] = [];
   let parkingAreas: GenerateCityResult['parkingAreas'];
   if (active.parking) {
-    const strips = active.bays && alleys.length ? alleyParking(alleys, placed) : [];
+    strips = active.bays && alleys.length ? alleyParking(alleys, placed) : [];
     for (const detail of strips) placed.push(detail);
     const parks = new Set(placed.filter(p => p.name === 'PARK').map(p => p.temp_block_id));
     const lots = surfaceParking({
@@ -435,7 +437,7 @@ export function generateCity(
     water: [...water, ...pondPolys], boundary,
   }, active.alleyDetails) : undefined;
   if (service) for (const part of service.parts) placed.push(part);
-  return {
+  const result: GenerateCityResult = {
     blocks,
     ...(service ? { alleyCounts: service.counts } : {}),
     ...(campusLayouts.length ? { campusLayouts } : {}),
@@ -448,4 +450,10 @@ export function generateCity(
     overpasses,
     waterBodies: [...generatedWater, ...pondPolys],
   };
+  if (options.includeReport && active.enabled) {
+    result.report = placementReport(result, active, strips, service?.sites,
+      customModels.filter(model => active.usesRole(model.role)).length,
+      Object.values(options.modelRoles ?? {}).some(active.usesRole));
+  }
+  return result;
 }

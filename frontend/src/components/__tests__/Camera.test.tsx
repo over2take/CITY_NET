@@ -1,7 +1,10 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+
+const setLookAt = vi.hoisted(() => vi.fn());
 
 vi.mock('@react-three/fiber', () => ({
   useFrame: vi.fn(),
@@ -9,6 +12,7 @@ vi.mock('@react-three/fiber', () => ({
     camera: { position: new THREE.Vector3(0, 100, 0), lookAt: vi.fn(), fov: 60 },
     controls: {
       enabled: true,
+      setLookAt,
       setOrbitPoint: vi.fn(),
       getTarget: vi.fn((v: THREE.Vector3) => v),
       target: new THREE.Vector3(),
@@ -68,6 +72,16 @@ describe('CursorPivotControls', () => {
 // ─── CameraController ────────────────────────────────────────────────────────
 
 describe('CameraController', () => {
+  it.each([true, false])('frames a city site overhead only when requested (%s)', overhead => {
+    render(<CameraController target={{ pos: [10, 0, 20], size: 24, overhead }} onComplete={vi.fn()} />);
+    const tick = vi.mocked(useFrame).mock.calls.at(-1)![0];
+    for (const elapsedTime of [0, 2]) tick({ clock: { elapsedTime } } as Parameters<typeof tick>[0], 0);
+    const [x, y, z, ...target] = setLookAt.mock.calls.at(-1)!;
+    expect(target).toEqual([10, 0, 20, false]);
+    expect(y).toBeGreaterThan(0);
+    expect(Math.hypot(x - 10, z - 20) < 0.1).toBe(overhead);
+  });
+
   it('renders null when target is null', () => {
     const { container } = render(<CameraController target={null} onComplete={vi.fn()} />);
     expect(container.firstChild).toBeNull();
