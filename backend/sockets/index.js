@@ -3130,6 +3130,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         const ac = vehicle ? vehicle.ac : (data.attackType === 'ranged' ? rangedAc : meleeAc);
         pendingAttacks.set(socket.id, { targetId: data.targetId, targetName: target.name, attackType: data.attackType, ac, defense: (vehicle ? null : DEFENSE_WORDS[system]) || 'AC', as: null, asName: null, targetX: target.x, targetZ: target.z, targetBattleMapId: target.battle_map_id, targetFloorIndex: target.floor_index });
         socket.emit('attackPending', { targetId: data.targetId, targetName: target.name, attackType: data.attackType, ac, vehicle });
+        // Their sheet turns to ACTIONS, in this window and any other they have open (2026-12-17; approved mockup actions-tab, Q6 A).
+        const by = userSockets.get(socket.id);
+        if (by) emitToUser(by.userName, 'attackAimed', { targetId: data.targetId });
       });
     };
 

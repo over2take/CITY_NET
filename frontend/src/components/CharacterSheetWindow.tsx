@@ -7,6 +7,7 @@ import { VehicleBadgeButton } from './VehicleBadgeButton';
 import type { SheetLinkSource } from '../sheets';
 import { withCreationLocks } from '../sheets/newCharacterFlow';
 import { SheetCreatingLine } from './SheetCreatingLine';
+import { useAttackShowsActions } from '../hooks/useAttackShowsActions';
 
 // The player's own character sheet (in-game floating window). Identity is
 // the socket's registered user - the server only ever returns / edits the
@@ -39,6 +40,8 @@ interface CharacterSheetWindowProps {
 export function CharacterSheetWindow({ pos, setPos, onClose, socket, userName, playerToken, adminToken, onOpenLink, onRolled, onOpenVehicles, currentTheme, onContinueCreating, onOpenLevelUp }: CharacterSheetWindowProps) {
   // Every play prop comes from the shared hook, as the standalone tab's do (8s1a): spread whole, never picked.
   const { sheet, template, handleFieldChange, handleFieldsChange, sheetProps } = usePlayerSheet(socket, userName, { onRolled, authToken: adminToken || playerToken });
+  // An attack they start turns this to ACTIONS (2026-12-17).
+  const showTab = useAttackShowsActions(socket);
 
   const handlePortraitUpload = useCallback(
     (file: File) => uploadSheetPortrait(adminToken || playerToken, file),
@@ -102,6 +105,7 @@ export function CharacterSheetWindow({ pos, setPos, onClose, socket, userName, p
       <SheetCreatingLine template={template} data={sheet?.data} onContinue={onContinueCreating} />
       {sheet && template ? (
         <SheetRenderer
+          showTab={showTab}
           template={withCreationLocks(template, sheet.data)}
           data={sheet.data}
           portraitUrl={sheet.portrait_url}

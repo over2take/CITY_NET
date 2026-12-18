@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { signInAsPlayer, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, equipAndAct } from './helpers';
 
 // The to-hit from the sheet (the user, 2026-12-01: "I attack as me and roll the HIT option on the sheet but it remains"). A player
-// picks MELEE on an NPC (AC 0), then rolls their Cleaver's HIT from ACTIONS (1d20 + 30) instead of DICE_ROLLER's d20: the attack is
+// picks ATTACK on an NPC (AC 0), then rolls their Cleaver's HIT from ACTIONS (1d20 + 30) instead of DICE_ROLLER's d20: the attack is
 // answered, AWAITING_ROLL goes, the log says → TARGET · HIT, and the Cleaver's DAMAGE then reaches the NPC (AUTO, 5 off its 20).
 
 const SETTINGS = ['apply_damage', 'work_out_resistances', 'hit_totals_gm_only'];
@@ -17,7 +17,7 @@ const openToken = async (page: Page, name: string) => {
   await list.getByText(name, { exact: true }).click();
 };
 
-test("a player answers their MELEE with their weapon's HIT from ACTIONS: the attack resolves, HIT said, the DAMAGE reaches the NPC", async ({ page, request }, info) => {
+test("a player answers their ATTACK with their weapon's HIT from ACTIONS: the attack resolves, HIT said, the DAMAGE reaches the NPC", async ({ page, request }, info) => {
   test.setTimeout(180_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
@@ -50,16 +50,21 @@ test("a player answers their MELEE with their weapon's HIT from ACTIONS: the att
   await expect.poll(async () => JSON.parse(String((await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data.inventory ?? '[]'))[0]?.name, { timeout: 15_000 }).toBe('Cleaver');
   await weapons.getByRole('button', { name: 'DONE', exact: true }).click();
   await equipAndAct(page, 'Cleaver');
+  // The sheet left on GEAR: the attack turns it to ACTIONS by itself (2026-12-17).
+  await sheetTab(page, 'GEAR');
+  await expect(page.getByRole('button', { name: 'Roll Cleaver HIT' })).toHaveCount(0);
 
-  // MELEE on the NPC: the attack waits for its roll.
+  // ATTACK on the NPC, one button in a game made in the builder: the attack waits for its roll.
   await openToken(page, rat);
-  await page.getByRole('button', { name: /MELEE/ }).first().click();
+  await expect(page.getByRole('button', { name: /MELEE|RANGED/ })).toHaveCount(0);
+  await page.getByRole('button', { name: '⚔ ATTACK', exact: true }).click();
   await expect(page.getByText(/AWAITING_ROLL/).first()).toBeVisible({ timeout: 15_000 });
   // The attack box says it may be a weapon's HIT from ACTIONS.
   await expect(page.getByTestId('attack-hit-hint')).toHaveText("ROLL A d20 BELOW, A WEAPON'S HIT ON YOUR SHEET'S ACTIONS, OR CAST A SPELL");
   await page.locator('.win95-window').filter({ hasText: `ID.EXE · ${rat}` }).locator('.win95-close-btn', { hasText: '×' }).first().click();
 
-  // The Cleaver's HIT from ACTIONS answers it.
+  // The Cleaver's HIT from ACTIONS answers it, the sheet on ACTIONS with no tab pressed.
+  await expect(page.getByRole('button', { name: 'Roll Cleaver HIT' })).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Roll Cleaver HIT' }).click();
   await expect(page.getByText(/AWAITING_ROLL/)).toHaveCount(0, { timeout: 15_000 });
   expect(await hp()).toBe(20);

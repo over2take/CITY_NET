@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, spellLine } from './helpers';
 
-// A save spell at a target (9d6c3b; approved mockup docs/mockups/save-spell-target.html, 2026-12-12, all A). A player picks MELEE on
+// A save spell at a target (9d6c3b; approved mockup docs/mockups/save-spell-target.html, 2026-12-12, all A). A player picks ATTACK on
 // an NPC that resists fire, then CASTs Ember Fan, a cantrip with a SAVE and no HIT: the attack is answered by the cast, and its
 // 13 FIRE waits on the NPC though the game applies damage at once. In the GM's tray, under its line: ALL · 6, HALF · 3, NONE;
 // HALF takes 3 off the NPC's 20.
@@ -43,7 +43,7 @@ test('a save spell cast at an NPC being attacked: the cast answers the attack, t
   await asGm(request, gm, 'post', `/api/sheets/npcs/${sheet.id}/link`, { location_id: id });
   const hp = async () => (await asGm(request, gm, 'get', '/api/locations') as { id: number; hp_current: number }[]).find((l) => l.id === id)?.hp_current;
 
-  // The player: Ember Fan in their book, then MELEE on Jack.
+  // The player: Ember Fan in their book, then ATTACK on Jack.
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInAsPlayer(page, player);
   await page.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
@@ -54,7 +54,7 @@ test('a save spell cast at an NPC being attacked: the cast answers the attack, t
   const fan = spellLine(page, 'Ember Fan');
   await expect(fan.getByRole('button', { name: 'CAST Ember Fan' })).toBeVisible({ timeout: 15_000 });
   await openToken(page, jack);
-  await page.getByRole('button', { name: /MELEE/ }).first().click();
+  await page.getByRole('button', { name: '⚔ ATTACK', exact: true }).click();
   await expect(page.getByText(/AWAITING_ROLL/).first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('attack-hit-hint')).toHaveText("ROLL A d20 BELOW, A WEAPON'S HIT ON YOUR SHEET'S ACTIONS, OR CAST A SPELL");
   await page.locator('.win95-window').filter({ hasText: `ID.EXE · ${jack}` }).locator('.win95-close-btn', { hasText: '×' }).first().click();

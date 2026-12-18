@@ -36,6 +36,11 @@ export interface TokenViewer {
   attackPending: boolean;
   /** The system resolves attacks from the sheet's weapons, so one ATTACK button. */
   sheetCombat: boolean;
+  /**
+   * A game made in the builder (the user, 2026-12-12: "systems made in the builder should just have a single attack button, to reduce
+   * confusion"): one ATTACK, as its sheet links one defense; MELEE and RANGED only in the plain generic game.
+   */
+  oneAttack?: boolean;
   /** The viewer may delete this token: the GM, or a player their own token. */
   canManage: boolean;
   /** Someone has a vehicle to be seated in. */
@@ -63,7 +68,7 @@ export function tokenActionKeys(v: TokenViewer): TokenActionKey[] {
 
   // Attacking: anyone signed in, at anything but their own token, when not already mid-attack.
   if (v.isLoggedIn && !v.isOwner && !v.attackPending && v.systemHasCombat) {
-    keys.push(...(v.sheetCombat ? ['attack' as const] : ['melee' as const, 'ranged' as const]));
+    keys.push(...(v.sheetCombat || v.oneAttack ? ['attack' as const] : ['melee' as const, 'ranged' as const]));
   }
   // A player's sheet: its owner, or the GM.
   if (v.isPlayerToken && v.hasOwner && (v.isOwner || v.isAdmin)) keys.push('player-sheet');
