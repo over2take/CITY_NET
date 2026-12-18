@@ -3,6 +3,7 @@ import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { renderHook, act } from '@testing-library/react';
 import { SystemInfoMenu } from '../Sidebar';
 import { useFont, useFontFollowed, FONT_KEY } from '../../hooks/useFont';
+import { useTextSize, useTextSizeFollowed, TEXT_SIZE_KEY } from '../../hooks/useTextSize';
 
 // SYSTEM_INFO's FONT row (approved mockup docs/mockups/user-fonts.html, 2026-12-18), under THEME and above MAP SLOW?.
 
@@ -29,6 +30,39 @@ describe('the FONT row', () => {
   it('not there without a way to change it', () => {
     render(<SystemInfoMenu userName="kes" token="" currentTheme="classic" font="theme" />);
     expect(screen.queryByRole('combobox', { name: 'Font' })).toBeNull();
+  });
+});
+
+describe('the TEXT SIZE row (2026-12-18)', () => {
+  it('under FONT, above MAP SLOW?: five sizes, a pick sent', () => {
+    const onTextSizeChange = vi.fn();
+    render(<SystemInfoMenu userName="kes" token="" currentTheme="classic" onThemeChange={() => {}} font="theme" onFontChange={() => {}} textSize="1" onTextSizeChange={onTextSizeChange} />);
+    const text = document.body.textContent!;
+    expect([text.indexOf('FONT:') < text.indexOf('TEXT SIZE:'), text.indexOf('TEXT SIZE:') < text.indexOf('MAP SLOW?')]).toEqual([true, true]);
+    const pick = screen.getByRole('combobox', { name: 'Text size' }) as HTMLSelectElement;
+    expect([[...pick.options].map((o) => o.textContent), pick.value]).toEqual([['90%', '100%', '110%', '125%', '150%'], '1']);
+    fireEvent.change(pick, { target: { value: '1.25' } });
+    expect(onTextSizeChange).toHaveBeenCalledWith('1.25');
+  });
+
+  it('not there without a way to change it', () => {
+    render(<SystemInfoMenu userName="kes" token="" currentTheme="classic" textSize="1" />);
+    expect(screen.queryByRole('combobox', { name: 'Text size' })).toBeNull();
+  });
+
+  it('kept in the browser and sent to the account; the standalone tab follows it', () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ textSize: null }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { result } = renderHook(() => useTextSize('tok'));
+    expect(result.current[0]).toBe('1');
+    act(() => result.current[1]('1.5'));
+    expect(localStorage.getItem(TEXT_SIZE_KEY)).toBe('1.5');
+    const put = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find((c) => c[1]?.method === 'PUT');
+    expect(JSON.parse(String(put![1].body))).toEqual({ textSize: '1.5' });
+    const followed = renderHook(() => useTextSizeFollowed());
+    expect(followed.result.current).toBe('1.5');
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: TEXT_SIZE_KEY, newValue: '0.9' })); });
+    expect(followed.result.current).toBe('0.9');
   });
 });
 

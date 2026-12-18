@@ -1,4 +1,5 @@
 import { fontsOffered } from '../sheets/userFonts';
+import { SIZES } from '../sheets/textSize';
 import { useComputerFonts } from '../hooks/useFont';
 
 /**
@@ -20,6 +21,19 @@ export function FontPicker({ font, onChange }: { font: string; onChange: (font: 
         style={{ background: 'transparent', color: 'var(--green)', border: '1px solid var(--green)', padding: '2px', outline: 'none', cursor: 'pointer', fontFamily: 'inherit', maxWidth: '100%' }}>
         {own.map(option)}
         {computer.length > 0 && <optgroup label="ON THIS COMPUTER">{computer.map(option)}</optgroup>}
+      </select>
+    </div>
+  );
+}
+
+/** SYSTEM_INFO's TEXT SIZE row (2026-12-18), under FONT: five sizes, every window and the sidebar's panels grown by it. */
+export function TextSizePicker({ size, onChange }: { size: string; onChange: (size: string) => void }) {
+  return (
+    <div style={{ marginBottom: '20px' }}>
+      <span style={{ opacity: 0.6 }}>TEXT SIZE:</span><br />
+      <select aria-label="Text size" value={size} onChange={(e) => onChange(e.target.value)}
+        style={{ background: 'transparent', color: 'var(--green)', border: '1px solid var(--green)', padding: '2px', outline: 'none', cursor: 'pointer', fontFamily: 'inherit' }}>
+        {SIZES.map((s) => <option key={s.id} value={s.id} style={{ background: 'var(--black)' }}>{s.label}</option>)}
       </select>
     </div>
   );

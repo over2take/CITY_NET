@@ -4,6 +4,8 @@ import { LIVE_THEME_KEY } from './utils/liveTheme';
 import { useTheme } from './hooks/useTheme';
 import { useFont } from './hooks/useFont';
 import { fontOnContainer } from './sheets/userFonts';
+import { useTextSize, TextSizeContext } from './hooks/useTextSize';
+import { zoomOf } from './sheets/textSize';
 import { createPortal } from 'react-dom';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls, CameraControls, PerspectiveCamera, Grid, TransformControls, Bvh, Html, OrthographicCamera } from '@react-three/drei';
@@ -244,6 +246,9 @@ function App() {
   // The person's FONT (2026-12-18; approved mockup user-fonts): kept as the theme is, every window's text drawn in it.
   const [font, setFont] = useFont(token || playerToken);
   const fontOn = fontOnContainer(font);
+  // The person's TEXT SIZE (2026-12-18): every window and the sidebar's panels grown by it, not the map.
+  const [textSize, setTextSize] = useTextSize(token || playerToken);
+  const windowZoom = zoomOf(textSize);
   // A theme picked on the login screen just before signing in is the account's from then on (the GM's too, whose sign-in
   // doesn't carry it): chosen again once signed in, saving it there over what the account had.
   const pickedOnLogin = useRef<ThemeName | null>(null);
@@ -1755,7 +1760,8 @@ function App() {
     // The theme for everything drawn from code rather than CSS: the map, and windows such as
     // DICE_TRAY.EXE and the building window's render, which once sat outside it and drew Classic.
     <ThemeContext.Provider value={THEMES[currentTheme]}>
-    <div className={`crt-container theme-${currentTheme}${fontOn.className}`} style={fontOn.style as React.CSSProperties | undefined}>
+    <TextSizeContext.Provider value={windowZoom}>
+    <div className={`crt-container theme-${currentTheme}${fontOn.className}`} style={{ ...fontOn.style, '--text-size': windowZoom } as React.CSSProperties}>
       <div className="scanlines"></div>
       {updateInfo && (
         <UpdateModal
@@ -1917,6 +1923,8 @@ function App() {
               onThemeChange={setCurrentTheme}
               font={font}
               onFontChange={setFont}
+              textSize={textSize}
+              onTextSizeChange={setTextSize}
               isInitiativeOpen={isInitiativeOpen}
               onToggleInitiative={() => setIsInitiativeOpen((v) => !v)}
               initiativeActive={!!initiative.state}
@@ -3199,6 +3207,7 @@ function App() {
         </>
       )}
     </div>
+    </TextSizeContext.Provider>
     </ThemeContext.Provider>
   );
 }

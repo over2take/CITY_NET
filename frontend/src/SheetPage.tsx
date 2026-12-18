@@ -8,6 +8,8 @@ import { THEMES } from './theme/themes';
 import { withCreationLocks } from './sheets/newCharacterFlow';
 import { LIVE_THEME_KEY } from './utils/liveTheme';
 import { useFontFollowed } from './hooks/useFont';
+import { useTextSizeFollowed, TextSizeContext } from './hooks/useTextSize';
+import { zoomOf } from './sheets/textSize';
 import { fontOnContainer } from './sheets/userFonts';
 import { SheetImportButton } from './components/SheetImportButton';
 import { GiftNotices } from './components/GiftNotices';
@@ -84,6 +86,8 @@ export default function SheetPage() {
   const [theme, setTheme] = useState(opened);
   // The main app's FONT, followed as it changes (2026-12-18); this tab's own picker comes with TEXT SIZE.
   const fontOn = fontOnContainer(useFontFollowed());
+  // And its TEXT SIZE (2026-12-18): the sheet grown, as SHEET.EXE is.
+  const pageZoom = zoomOf(useTextSizeFollowed());
   const [error, setError] = useState<string | null>(null);
   /** Whether the live connection is down: what is changed meanwhile isn't reaching the table. */
   const [lost, setLost] = useState(false);
@@ -162,6 +166,8 @@ export default function SheetPage() {
 
   return (
     // A `.crt-container` as the app's is, so what floats is drawn inside the theme (themeRoot); sized as a page here.
+    // Its windows and tips grown by the TEXT SIZE (2026-12-18), as the sheet is.
+    <TextSizeContext.Provider value={pageZoom}>
     <div className={`crt-container theme-${theme}${fontOn.className}`} style={{
       ...(fontOn.style as React.CSSProperties | undefined),
       width: '100%', height: 'auto', minHeight: '100vh', background: 'var(--black, #050805)', color: 'var(--green, #00ff00)',
@@ -172,7 +178,7 @@ export default function SheetPage() {
           empty either side - this page exists BECAUSE someone wanted more room than the
           in-app window gives. The cap is only there to stop an ultrawide stretching a
           notes box to a line nobody can read the end of. */}
-      <div style={{ width: '100%', maxWidth: '1600px', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ width: '100%', maxWidth: '1600px', display: 'flex', flexDirection: 'column', ...(pageZoom !== 1 ? { zoom: pageZoom } : {}) }}>
         <div style={{
           display: 'flex', justifyContent: 'space-between', alignItems: 'center',
           borderBottom: '1px solid var(--green)', paddingBottom: '8px', marginBottom: '4px',
@@ -257,5 +263,6 @@ export default function SheetPage() {
           authToken={adminToken || playerToken} onLeave={() => setNewCharacterOpen(false)} onDone={() => setNewCharacterOpen(false)} />
       )}
     </div>
+    </TextSizeContext.Provider>
   );
 }
