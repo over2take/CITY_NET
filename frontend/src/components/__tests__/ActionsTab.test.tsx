@@ -253,6 +253,26 @@ describe('shown by kind of action (the user, 2026-12-17)', () => {
   });
 });
 
+describe('an attack turns the sheet to ACTIONS (2026-12-17)', () => {
+  it('each ask once: turned to, then the player\'s own pick kept, then turned again by the next; one the sheet hasn\'t, let be', async () => {
+    const Sheet = ({ at, tab = 'ACTIONS' }: { at?: number; tab?: string }) => <SheetRenderer template={TEMPLATE} data={DATA} onFieldChange={() => {}} showTab={at === undefined ? undefined : { tab, at }} />;
+    const shown = () => screen.queryByTestId('actions-tab');
+    const { rerender } = render(<Sheet />);
+    expect(shown()).toBeNull();
+    rerender(<Sheet at={1} />);
+    expect(shown()).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'GEAR' }));
+    rerender(<Sheet at={1} />);
+    expect(shown()).toBeNull();
+    rerender(<Sheet at={2} />);
+    expect(shown()).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'GEAR' }));
+    rerender(<Sheet at={3} tab="NOWHERE" />);
+    // Left where the player put it: GEAR.
+    expect([shown(), screen.getAllByRole('region', { name: / gear$/ }).length > 0]).toEqual([null, true]);
+  });
+});
+
 describe('THIS TURN (2026-12-17)', () => {
   const fight = (spent: object = {}, turn: object = { action: 1, bonus: 2 }) => ({ ...DATA, _turn: { fight: true, spent }, _worked: { ...(DATA as unknown as { _worked: object })._worked, turn } }) as unknown as SheetData;
   const row = () => within(screen.getByRole('group', { name: 'Show by kind of action' }));

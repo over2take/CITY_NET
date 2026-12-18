@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, equipAndAct } from './helpers';
 
 // APPLY DAMAGE CONFIRM at the table (8b6b1, 8b6b2; approved mockup docs/mockups/waiting-hits.html). A player hits an NPC that
-// RESISTS FIRE with MELEE and a d20 (AC 0, a HIT), then rolls a Flame Tongue's "4 SLASHING + 6 FIRE DMG": the log says WAITING
+// RESISTS FIRE with ATTACK and a d20 (AC 0, a HIT), then rolls a Flame Tongue's "4 SLASHING + 6 FIRE DMG": the log says WAITING
 // ON ITS HEALTH and nothing is taken. On the NPC's HEALTH the player, who made it but doesn't play the NPC, reads "1 HIT
 // WAITING · THE GM APPLIES IT". The GM's HEALTH tab says 1 WAITING and its row WOULD TAKE 7 OF 10; APPLY 7 takes 7 off. A
 // second hit the GM DISMISSes: nothing taken. A friendly NPC, as QUICK_ACCESS lists those.
@@ -21,10 +21,10 @@ const openToken = async (page: Page, name: string) => {
 };
 const window = (page: Page, name: string) => page.locator('.win95-window').filter({ hasText: `ID.EXE · ${name}` });
 
-/** MELEE on its window and a d20 (a HIT on AC 0), then the Flame Tongue's DAMAGE from ACTIONS. */
+/** ATTACK on its window and a d20 (a HIT on AC 0), then the Flame Tongue's DAMAGE from ACTIONS. */
 const hitWithFlameTongue = async (page: Page, name: string) => {
   await openToken(page, name);
-  await page.getByRole('button', { name: /MELEE/ }).first().click();
+  await page.getByRole('button', { name: '⚔ ATTACK', exact: true }).click();
   await expect(page.getByText(/AWAITING_ROLL/).first()).toBeVisible({ timeout: 15_000 });
   const d20 = page.getByRole('button', { name: 'One more d20', exact: true });
   if (!(await d20.isVisible())) await page.getByRole('button', { name: 'DICE_ROLLER', exact: true }).click();

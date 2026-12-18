@@ -14,6 +14,7 @@ import { LevelUpWindow } from './components/LevelUpWindow';
 import { NewCharacterWindow } from './components/NewCharacterWindow';
 import { VehicleBadgeButton } from './components/VehicleBadgeButton';
 import { askMainWindow, askOfLink, ASK_WORDS, type MainWindowAsk } from './utils/mainWindow';
+import { useAttackShowsActions } from './hooks/useAttackShowsActions';
 
 // Standalone character-sheet tab (?sheet=true). Gives the player a full
 // browser tab for their sheet instead of the in-game floating window.
@@ -139,6 +140,8 @@ export default function SheetPage() {
 
   // Every play prop from the shared hook, spread whole, as the window's are (8s1a).
   const { sheet, template, handleFieldChange, handleFieldsChange, sheetProps } = usePlayerSheet(socket, userName, { authToken: adminToken || playerToken });
+  // An attack they start, here or in the map's window, turns this to ACTIONS (2026-12-17), as SHEET.EXE.
+  const showTab = useAttackShowsActions(socket);
   // A custom system's sheet is drawn once its template arrives (sheets/customTemplates.ts).
   useCustomTemplates(sheet?.system);
 
@@ -222,6 +225,7 @@ export default function SheetPage() {
         {sheet && template ? (
           <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', height: 'calc(100vh - 90px)' }}>
             <SheetRenderer
+              showTab={showTab}
               template={withCreationLocks(template, sheet.data)}
               data={sheet.data}
               portraitUrl={sheet.portrait_url}

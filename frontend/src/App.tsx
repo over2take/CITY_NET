@@ -2707,7 +2707,7 @@ function App() {
                 const viewer: TokenViewer = {
                   isAdmin, isPrimaryAdmin: isAdmin && isPrimaryAdmin, isOwner, isLoggedIn,
                   isPlayerToken: isPlayerRhombus, hasOwner: !!selectedLocation.owner,
-                  sheetHere, linked, attackPending: !!attackPending, sheetCombat: hasSheetCombat(gameSystem),
+                  sheetHere, linked, attackPending: !!attackPending, sheetCombat: hasSheetCombat(gameSystem), oneAttack: isCustomSystem(gameSystem),
                   canManage, hasRoster: vehicleRoster.hasVehicles, systemHasVehicles: hasVehicles(gameSystem), systemHasBank: bankOn, systemHasCombat: combatOn,
                   systemHasGive: giveAvailable(gameSystem),
                   hasBattleMaps: currentLocBattleMaps.length > 0,
@@ -2843,7 +2843,7 @@ function App() {
                       : attackingThis
                         ? (hasSheetCombat(gameSystem)
                           ? 'SELECT_WEAPON — DICE_ROLLER'
-                          : <>AWAITING_ROLL — {attackPending!.attackType.toUpperCase()}{token ? ` vs ${defLabel} ${attackPending!.ac}` : ''}</>)
+                          : <>AWAITING_ROLL — {isCustomSystem(gameSystem) ? 'ATTACK' : attackPending!.attackType.toUpperCase()}{token ? ` vs ${defLabel} ${attackPending!.ac}` : ''}</>)
                         : attackPending ? `Attack in progress vs ${attackPending.targetName}` : null}
                     gmNotesToken={tokenFolders.gmNotes ? token : undefined}
                     folderRequest={tokenFolderRequest}

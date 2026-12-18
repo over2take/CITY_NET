@@ -964,6 +964,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **One ⚔ ATTACK in games made in the builder:** a token's window offers a single ATTACK, as the built-in games do, in place of MELEE and RANGED (which stay in the plain generic game). Starting an attack also turns the player's sheet to ACTIONS by itself, in SHEET.EXE and the CHARACTER_SHEET tab alike, so their weapon's HIT is right there.
 - **A spell's MATERIALS say which are KEPT.** One a cast takes says USED, as before; one it only needs, like a focus, now says KEPT, on the sheet, in SPELLBOOK.EXE and in the builder's preview, so it's plain why casting doesn't offer to use it.
 - **GEAR is a plain list.** In games made in the builder, a thing's HIT, DAMAGE, FIRE, RELOAD, USE and uses are on the new ACTIONS tab, where everything equipped is; GEAR keeps what it is, how many, where it is carried, WEAR and ATTUNE, its other columns and its card. A thing with something to act with that isn't equipped has an EQUIP button: one click puts it in hand and on ACTIONS. Spells are not on GEAR at all: CASTING, every spell you can cast and the PREPARED count (with the GM's box for it) are on ACTIONS, and the rest of the book in SPELLBOOK.EXE, opened from there. TRY IT's ADD EVERY ITEM now gives things already in hand.
 - **The RULE LIBRARY is higher up in the builder:** after STATS & RULES and before CHOICES, as what it switches on is then used on CHOICES and ITEMS. The tour and HELP follow it.
