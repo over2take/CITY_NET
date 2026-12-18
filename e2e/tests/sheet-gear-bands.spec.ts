@@ -64,7 +64,8 @@ test('GEAR in bands: EQUIPPED, USABLE, PACK by type, a sword stashed into the ST
   await expect(draught.getByLabel('Item 2 HEALS', { exact: true })).toBeFocused();
   await mine.keyboard.type('2d4');
   await draught.getByRole('button', { name: 'DONE', exact: true }).click();
-  await expect(draught.getByRole('note', { name: 'Item 2 HEALS: 2d4' })).toBeVisible();
+  // Something to act with now, so EQUIP would put it on ACTIONS, where its HEALS is (2026-12-17).
+  await expect(draught.getByRole('button', { name: 'EQUIP Draught' })).toBeVisible();
   await expect(draught.getByRole('button', { name: /^Fill in/ })).toHaveCount(0);
   await expect.poll(async () => JSON.parse(String((await sheetOf()).inventory ?? '[]'))[1]?.values, { timeout: 15_000 }).toEqual({ heals: '2d4' });
 

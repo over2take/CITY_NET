@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+
 // One of a person's own settings (6c4b3a, /api/me/settings): kept on the signed-in account, so it
 // follows them to any computer, and in the browser too: the browser's copy is what someone not
 // signed in keeps, and what shows at once while the account's is fetched.
@@ -35,6 +36,14 @@ export function useAccountSetting<T extends string>(name: string, choices: reado
       .catch(() => { /* offline: the browser's copy stands */ });
     return () => { gone = true; };
   }, [authToken]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Changed in another tab of the app (2026-12-18: the CHARACTER_SHEET tab's ⚙, or the main app's SYSTEM_INFO): taken here too, which
+  // a browser tells every other tab of the same app. Only taken, never sent on again: that tab has saved it already.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => { if (e.key === localKey && isChoice(e.newValue)) setValue(e.newValue); };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [localKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const choose = useCallback((next: T) => {
     chosen.current = true;

@@ -39,7 +39,7 @@ beforeEach(async () => {
 describe('your settings', () => {
   it('start as each setting starts: the dice tray rolls, and its bell is on', async () => {
     const res = await request(app).get('/api/me/settings').set('Authorization', KES);
-    expect([res.status, res.body]).toEqual([200, { trayMotion: 'roll', trayNotify: 'on', theme: null }]);
+    expect([res.status, res.body]).toEqual([200, { trayMotion: 'roll', trayNotify: 'on', theme: null, font: null, textSize: null }]);
     expect(SETTINGS.trayMotion).toEqual({ choices: ['roll', 'landed'], start: 'roll' });
     expect(SETTINGS.trayNotify).toEqual({ choices: ['on', 'off'], start: 'on' });
     // The theme (2026-12-12): none until one is picked, so the browser's own stands.
@@ -48,11 +48,34 @@ describe('your settings', () => {
 
   it('keep the tray\'s bell apart from its motion (6c4g)', async () => {
     const put = await request(app).put('/api/me/settings').set('Authorization', KES).send({ trayNotify: 'off' });
-    expect([put.status, put.body]).toEqual([200, { trayMotion: 'roll', trayNotify: 'off', theme: null }]);
+    expect([put.status, put.body]).toEqual([200, { trayMotion: 'roll', trayNotify: 'off', theme: null, font: null, textSize: null }]);
     await request(app).put('/api/me/settings').set('Authorization', KES).send({ trayMotion: 'landed' });
-    expect((await request(app).get('/api/me/settings').set('Authorization', KES)).body).toEqual({ trayMotion: 'landed', trayNotify: 'off', theme: null });
+    expect((await request(app).get('/api/me/settings').set('Authorization', KES)).body).toEqual({ trayMotion: 'landed', trayNotify: 'off', theme: null, font: null, textSize: null });
     const res = await request(app).put('/api/me/settings').set('Authorization', KES).send({ trayNotify: 'quiet' });
     expect([res.status, res.body.error]).toEqual([400, 'trayNotify is one of on, off']);
+  });
+
+  it('keep a TEXT SIZE, none until one is picked; never one the app hasn\'t (2026-12-18)', async () => {
+    const { TEXT_SIZES } = require_('../accounts/settings');
+    // The frontend's sheets/textSize.ts SIZE_IDS, word for word.
+    expect(TEXT_SIZES).toEqual(['0.9', '1', '1.1', '1.25', '1.5']);
+    const put = await request(app).put('/api/me/settings').set('Authorization', KES).send({ textSize: '1.25' });
+    expect([put.status, put.body.textSize]).toEqual([200, '1.25']);
+    const bad = await request(app).put('/api/me/settings').set('Authorization', KES).send({ textSize: '3' });
+    expect([bad.status, bad.body.error]).toEqual([400, 'textSize is one of 0.9, 1, 1.1, 1.25, 1.5']);
+    expect((await request(app).get('/api/me/settings').set('Authorization', KES)).body.textSize).toBe('1.25');
+  });
+
+  it('keep a FONT, none until one is picked; never one the app hasn\'t (2026-12-18)', async () => {
+    const { FONTS } = require_('../accounts/settings');
+    // The frontend's sheets/userFonts.ts FONT_IDS, word for word.
+    expect(FONTS).toEqual(['theme', 'plain', 'readable', 'dyslexic', 'arial', 'verdana', 'tahoma', 'trebuchet', 'georgia', 'times', 'segoe', 'calibri', 'consolas', 'lucida', 'comic', 'helvetica']);
+    const put = await request(app).put('/api/me/settings').set('Authorization', KES).send({ font: 'dyslexic' });
+    expect([put.status, put.body.font]).toEqual([200, 'dyslexic']);
+    expect((await request(app).get('/api/me/settings').set('Authorization', KES)).body.font).toBe('dyslexic');
+    const bad = await request(app).put('/api/me/settings').set('Authorization', KES).send({ font: 'Wingdings' });
+    expect([bad.status, bad.body.error]).toEqual([400, `font is one of ${FONTS.join(', ')}`]);
+    expect((await request(app).get('/api/me/settings').set('Authorization', KES)).body.font).toBe('dyslexic');
   });
 
   it('keep a theme picked in the game, the GM\'s as a player\'s; never one the app hasn\'t (2026-12-12)', async () => {
@@ -67,17 +90,17 @@ describe('your settings', () => {
 
   it('are kept on your account, and read back as you left them', async () => {
     const put = await request(app).put('/api/me/settings').set('Authorization', KES).send({ trayMotion: 'landed' });
-    expect([put.status, put.body]).toEqual([200, { trayMotion: 'landed', trayNotify: 'on', theme: null }]);
-    expect((await request(app).get('/api/me/settings').set('Authorization', KES)).body).toEqual({ trayMotion: 'landed', trayNotify: 'on', theme: null });
+    expect([put.status, put.body]).toEqual([200, { trayMotion: 'landed', trayNotify: 'on', theme: null, font: null, textSize: null }]);
+    expect((await request(app).get('/api/me/settings').set('Authorization', KES)).body).toEqual({ trayMotion: 'landed', trayNotify: 'on', theme: null, font: null, textSize: null });
     await request(app).put('/api/me/settings').set('Authorization', KES).send({ trayMotion: 'roll' });
-    expect((await request(app).get('/api/me/settings').set('Authorization', KES)).body).toEqual({ trayMotion: 'roll', trayNotify: 'on', theme: null });
+    expect((await request(app).get('/api/me/settings').set('Authorization', KES)).body).toEqual({ trayMotion: 'roll', trayNotify: 'on', theme: null, font: null, textSize: null });
     expect(await all(db, 'SELECT kind, username, key, value FROM account_settings')).toEqual([{ kind: 'player', username: 'kes', key: 'trayMotion', value: 'roll' }]);
   });
 
   it('are your own: another player and the GM each keep theirs', async () => {
     await request(app).put('/api/me/settings').set('Authorization', KES).send({ trayMotion: 'landed' });
-    expect((await request(app).get('/api/me/settings').set('Authorization', ROOK)).body).toEqual({ trayMotion: 'roll', trayNotify: 'on', theme: null });
-    expect((await request(app).get('/api/me/settings').set('Authorization', GM)).body).toEqual({ trayMotion: 'roll', trayNotify: 'on', theme: null });
+    expect((await request(app).get('/api/me/settings').set('Authorization', ROOK)).body).toEqual({ trayMotion: 'roll', trayNotify: 'on', theme: null, font: null, textSize: null });
+    expect((await request(app).get('/api/me/settings').set('Authorization', GM)).body).toEqual({ trayMotion: 'roll', trayNotify: 'on', theme: null, font: null, textSize: null });
     await request(app).put('/api/me/settings').set('Authorization', GM).send({ trayMotion: 'landed' });
     expect((await all(db, 'SELECT kind, username FROM account_settings ORDER BY kind')).map((r) => `${r.kind}:${r.username}`)).toEqual(['gm:gm', 'player:kes']);
   });
@@ -85,14 +108,14 @@ describe('your settings', () => {
   it('keep a GM and a player of the same name apart', async () => {
     const playerGm = sign({ username: 'gm', role: 'player' });
     await request(app).put('/api/me/settings').set('Authorization', playerGm).send({ trayMotion: 'landed' });
-    expect((await request(app).get('/api/me/settings').set('Authorization', GM)).body).toEqual({ trayMotion: 'roll', trayNotify: 'on', theme: null });
+    expect((await request(app).get('/api/me/settings').set('Authorization', GM)).body).toEqual({ trayMotion: 'roll', trayNotify: 'on', theme: null, font: null, textSize: null });
   });
 
   it('are a granted editor\'s own player settings', async () => {
     elevatedUsers.add('kes');
     const editor = sign({ username: 'kes', isTemporary: true });
     await request(app).put('/api/me/settings').set('Authorization', editor).send({ trayMotion: 'landed' });
-    expect((await request(app).get('/api/me/settings').set('Authorization', KES)).body).toEqual({ trayMotion: 'landed', trayNotify: 'on', theme: null });
+    expect((await request(app).get('/api/me/settings').set('Authorization', KES)).body).toEqual({ trayMotion: 'landed', trayNotify: 'on', theme: null, font: null, textSize: null });
   });
 
   it('take only a setting there is, as one of its choices, saving nothing otherwise', async () => {
@@ -122,7 +145,7 @@ describe('your settings', () => {
   it('ignore a saved choice the setting no longer has, starting it again', async () => {
     await new Promise((resolve) => db.run("INSERT INTO account_settings VALUES ('player', 'kes', 'trayMotion', 'wobble')", resolve));
     await new Promise((resolve) => db.run("INSERT INTO account_settings VALUES ('player', 'kes', 'oldThing', 'x')", resolve));
-    expect((await request(app).get('/api/me/settings').set('Authorization', KES)).body).toEqual({ trayMotion: 'roll', trayNotify: 'on', theme: null });
+    expect((await request(app).get('/api/me/settings').set('Authorization', KES)).body).toEqual({ trayMotion: 'roll', trayNotify: 'on', theme: null, font: null, textSize: null });
   });
 });
 

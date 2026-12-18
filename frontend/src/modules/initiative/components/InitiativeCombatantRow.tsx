@@ -1,6 +1,8 @@
 import React, { useRef, useEffect, useState } from 'react';
 import type { Combatant } from '../hooks/useInitiative';
 import type { TurnAsk } from '../../../sheets/turnAsks';
+import type { TurnPips } from '../hooks/useTurnPips';
+import { RowPips } from './RowPips';
 
 interface Props {
   combatant: Combatant;
@@ -16,9 +18,11 @@ interface Props {
   /** The asks being rolled, waiting for the answer. */
   rolling?: number[];
   onRollAsk?: (id: number) => void;
+  /** THIS TURN's pips (2026-12-17), as the server lets this viewer see them. */
+  pips?: TurnPips;
 }
 
-export function InitiativeCombatantRow({ combatant, index, isActive, isAdmin, onRemove, onDragStart, onDragOver, onDrop, asks = [], rolling = [], onRollAsk }: Props) {
+export function InitiativeCombatantRow({ combatant, index, isActive, isAdmin, onRemove, onDragStart, onDragOver, onDrop, asks = [], rolling = [], onRollAsk, pips }: Props) {
   const rowRef = useRef<HTMLDivElement>(null);
   const [showExplod, setShowExplod] = useState(combatant.exploded ?? false);
 
@@ -76,6 +80,9 @@ export function InitiativeCombatantRow({ combatant, index, isActive, isAdmin, on
       <span title={combatant.name.toUpperCase()} style={{ flex: 1, fontSize: '0.75rem', color: isActive ? 'var(--green)' : 'inherit', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {isActive && '▶ '}{combatant.name.toUpperCase()}
       </span>
+
+      {/* THIS TURN (2026-12-17): what they have left, small, beside the name. */}
+      {pips && pips.rows[combatant.id] && <RowPips name={combatant.name.toUpperCase()} kinds={pips.kinds} pips={pips.rows[combatant.id]} />}
 
       {/* An NPC's roll asked of the GM (8a9c): ROLL · POISONED SAVE, until rolled; NEXT never waits on it. */}
       {asks.map((a) => (

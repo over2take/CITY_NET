@@ -1,6 +1,11 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useEffectEvent } from 'react';
+import { infoWindowAt } from './utils/infoWindowAt';
 import { LIVE_THEME_KEY } from './utils/liveTheme';
 import { useTheme } from './hooks/useTheme';
+import { useFont } from './hooks/useFont';
+import { fontOnContainer } from './sheets/userFonts';
+import { useTextSize, TextSizeContext } from './hooks/useTextSize';
+import { zoomOf } from './sheets/textSize';
 import { createPortal } from 'react-dom';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls, CameraControls, PerspectiveCamera, Grid, TransformControls, Bvh, Html, OrthographicCamera } from '@react-three/drei';
@@ -112,10 +117,11 @@ import { Signs, AutoSignage, useSignEditing, type SignData } from './modules/sig
 import { type RemoteFont } from './utils/fontLoader';
 import type { CityDetails, LayoutType, WaterType, RoundaboutDensity } from './cityGen';
 import { GlobalCameraCapture, CursorPivotControls, CameraController, KeyboardPan } from './components/Camera';
+import { keyboardPanOn } from './utils/keyboardPan';
 import { AdminPanel } from './components/AdminPanel';
 import MapExportController, { type MapExportApi } from './components/MapExportController';
 import type { MapExportOptions } from './hooks/useMapExport';
-import { InitiativeWindow, useInitiative, useTurnAsks, npcInitiativePortrait } from './modules/initiative';
+import { InitiativeWindow, useInitiative, useTurnAsks, useTurnPips, npcInitiativePortrait } from './modules/initiative';
 import { getInitiativeSystem } from './modules/initiative/systems';
 import { SpectatorCameraRig, AdminCameraBroadcaster, SpectatorBattleMapRig, AdminBattleMapBroadcaster, computeBroadcastFraming } from './components/Streamer';
 import { AttackAnimations } from './components/AttackAnimations';
@@ -239,6 +245,12 @@ function App() {
   // the account (2026-12-12: one picked in the game was lost on a refresh or a sign-in). Secure login also brings the
   // account's in its token. Said where an open standalone sheet tab hears it (SheetPage LIVE_THEME_KEY, 8s1a).
   const [currentTheme, setCurrentTheme] = useTheme(token || playerToken);
+  // The person's FONT (2026-12-18; approved mockup user-fonts): kept as the theme is, every window's text drawn in it.
+  const [font, setFont] = useFont(token || playerToken);
+  const fontOn = fontOnContainer(font);
+  // The person's TEXT SIZE (2026-12-18): every window and the sidebar's panels grown by it, not the map.
+  const [textSize, setTextSize] = useTextSize(token || playerToken);
+  const windowZoom = zoomOf(textSize);
   // A theme picked on the login screen just before signing in is the account's from then on (the GM's too, whose sign-in
   // doesn't carry it): chosen again once signed in, saving it there over what the account had.
   const pickedOnLogin = useRef<ThemeName | null>(null);
@@ -276,6 +288,9 @@ function App() {
   // Active TTRPG system - drives token defense labels (AC vs DV) and the
   // token menu's armor section
   const [gameSystem, setGameSystem] = useState('generic');
+  /** The running game, read by the socket's handlers, which are made once. */
+  const gameSystemRef = useRef(gameSystem);
+  useEffect(() => { gameSystemRef.current = gameSystem; }, [gameSystem]);
   useEffect(() => {
     fetch('/api/sheets/system')
       .then(r => r.json())
@@ -385,7 +400,8 @@ function App() {
   }, [selectedLocation?.id, selectedLocation?.shape, token, linkRefresh]); // eslint-disable-line react-hooks/exhaustive-deps
   const [npcSheetPos, setNpcSheetPos] = useState(() => ({ x: window.innerWidth / 2 - 260, y: 60 }));
 
-  const [infoPanelPos, setInfoPanelPos] = useState(() => ({ x: window.innerWidth / 2 - 175, y: window.innerHeight / 2 - 200 }));
+  // ID.EXE's and SITE.EXE's place, once moved; until then beside the dashboard or in the middle (utils/infoWindowAt.ts).
+  const [infoMoved, setInfoPanelPos] = useState<{ x: number; y: number } | null>(null);
   const [diceTrayPos, setDiceTrayPos] = useState(() => ({ x: window.innerWidth / 2 - 240, y: window.innerHeight / 2 - 250 }));
   
   const [chatPos, setChatPos] = useState(() => ({ x: window.innerWidth / 2 - 300, y: window.innerHeight / 2 - 200 }));
@@ -470,7 +486,7 @@ function App() {
   const [roadLayerMode, setRoadLayerMode] = useState<'road' | 'overpass'>('road');
   const [renderMeshLines, setRenderMeshLines] = useState(true);
   const [renderSidewalks, setRenderSidewalks] = useState(true);
-  const [renderSignage, setRenderSignage] = useState(true);
+  const [renderSignage, setRenderSignage] = useState(false); // the server says, at every sign-in
   const [signageDensity, setSignageDensity] = useState(1);
   // Map export: drops is_hidden structures for the duration of a capture.
   const [exportSuppressHidden, setExportSuppressHidden] = useState(false);
@@ -966,7 +982,9 @@ function App() {
     onAttackPending: (data) => {
       setAttackPending(data);
       setActiveSidebarMenu('dice_menu');
-      setIsDiceTrayOpen(true);
+      // In a game made in the builder the attack opens SHEET.EXE on ACTIONS, its HIT the answer (2026-12-18): no empty tray over it,
+      // the roll opens it.
+      if (!isCustomSystem(gameSystemRef.current)) setIsDiceTrayOpen(true);
     },
     onGameSystemChanged: (system) => setGameSystem(system),
     onCustomDiceUpdated: (dice) => applyDice(dice),
@@ -1122,13 +1140,24 @@ function App() {
     setIsNewCharacterOpen(true);
   };
   // The first time on a blank sheet it is the flow that opens; after that the sheet, as ever.
+  // The tab SHEET.EXE opens on: ACTIONS when an attack opened it (2026-12-18), else its own first; forgotten once it closes.
+  const [sheetOpensOn, setSheetOpensOn] = useState<string | undefined>(undefined);
   const openSheet = (open: boolean) => {
+    if (!isSheetOpen) setSheetOpensOn(undefined);
     if (open && newCharacter === 'new') openNewCharacter();
     else setIsSheetOpen(open);
+  };
+  /** An attack they start opens their sheet on ACTIONS; one open turns there itself (hooks/useAttackShowsActions.ts). None while made. */
+  const openSheetForAttack = () => {
+    if (isSheetOpen || newCharacter === 'new') return;
+    setSheetOpensOn('ACTIONS');
+    setIsSheetOpen(true);
   };
   const initiative = useInitiative(socketRef, initiativeSceneKey, initiativeSystem);
   // The EACH TURN rolls waiting (8a9c): the GM's, for the tracker's NPC rows and its WAITING ON line.
   const turnAsks = useTurnAsks(socketRef, isAdmin);
+  // THIS TURN's pips in the tracker (2026-12-17): asked of the scene the tracker shows.
+  const turnPips = useTurnPips(socketRef, isInitiativeOpen ? initiativeSceneKey : null);
   // Held here, not in the window: the buttons that open it need to know whether this
   // table owns any vehicles at all.
   const mapLevel = {
@@ -1737,7 +1766,8 @@ function App() {
     // The theme for everything drawn from code rather than CSS: the map, and windows such as
     // DICE_TRAY.EXE and the building window's render, which once sat outside it and drew Classic.
     <ThemeContext.Provider value={THEMES[currentTheme]}>
-    <div className={`crt-container theme-${currentTheme}`}>
+    <TextSizeContext.Provider value={windowZoom}>
+    <div className={`crt-container theme-${currentTheme}${fontOn.className}`} style={{ ...fontOn.style, '--text-size': windowZoom } as React.CSSProperties}>
       <div className="scanlines"></div>
       {updateInfo && (
         <UpdateModal
@@ -1897,6 +1927,10 @@ function App() {
               currencyIcon={globalSettings?.currency_icon}
               currentTheme={currentTheme}
               onThemeChange={setCurrentTheme}
+              font={font}
+              onFontChange={setFont}
+              textSize={textSize}
+              onTextSizeChange={setTextSize}
               isInitiativeOpen={isInitiativeOpen}
               onToggleInitiative={() => setIsInitiativeOpen((v) => !v)}
               initiativeActive={!!initiative.state}
@@ -2273,6 +2307,7 @@ function App() {
                 pos={sheetPos}
                 setPos={setSheetPos}
                 onClose={() => setIsSheetOpen(false)}
+                opensOn={sheetOpensOn}
                 socket={socketRef.current}
                 userName={userName}
                 playerToken={playerToken}
@@ -2403,6 +2438,7 @@ function App() {
                 state={initiative.state}
                 activeCombats={initiative.activeCombats}
                 sceneKey={initiativeSceneKey}
+                pips={turnPips}
                 sceneLabel={initiativeSceneLabel}
                 isAdmin={true}
                 onClose={() => setIsInitiativeOpen(false)}
@@ -2454,6 +2490,7 @@ function App() {
                 state={initiative.state}
                 activeCombats={[]}
                 sceneKey={initiativeSceneKey}
+                pips={turnPips}
                 sceneLabel={initiativeSceneLabel}
                 isAdmin={false}
                 onClose={() => setIsInitiativeOpen(false)}
@@ -2680,7 +2717,7 @@ function App() {
                     parts={locations.filter((l: any) => l.parent_id === selectedLocation.id)}
                     title={`SITE.EXE · ${isUserDefinedName(selectedLocation.name) ? selectedLocation.name : getStructLabel(selectedLocation)}`}
                     gameSystem={gameSystem}
-                    pos={infoPanelPos}
+                    pos={infoMoved ?? infoWindowAt({ width: window.innerWidth, height: window.innerHeight }, !!token && showAdminPanel)}
                     setPos={setInfoPanelPos}
                     onClose={() => setSelectedLocation(null)}
                     actions={actions}
@@ -2710,7 +2747,7 @@ function App() {
                 const viewer: TokenViewer = {
                   isAdmin, isPrimaryAdmin: isAdmin && isPrimaryAdmin, isOwner, isLoggedIn,
                   isPlayerToken: isPlayerRhombus, hasOwner: !!selectedLocation.owner,
-                  sheetHere, linked, attackPending: !!attackPending, sheetCombat: hasSheetCombat(gameSystem),
+                  sheetHere, linked, attackPending: !!attackPending, sheetCombat: hasSheetCombat(gameSystem), oneAttack: isCustomSystem(gameSystem),
                   canManage, hasRoster: vehicleRoster.hasVehicles, systemHasVehicles: hasVehicles(gameSystem), systemHasBank: bankOn, systemHasCombat: combatOn,
                   systemHasGive: giveAvailable(gameSystem),
                   hasBattleMaps: currentLocBattleMaps.length > 0,
@@ -2730,6 +2767,7 @@ function App() {
                   words: (term, form, builtIn) => wordFor(gameSystem, term, form, builtIn),
                   open: {
                     ownSheet: () => openSheet(true),
+                    sheetForAttack: openSheetForAttack,
                     playerSheet: (owner) => setOpenPlayerSheetUser(owner),
                     npcSheet: (sheet) => setOpenNpcSheet(sheet),
                     controlledSheet: (npc) => setControlledNpc(npc),
@@ -2776,7 +2814,7 @@ function App() {
                     gameSystem={gameSystem}
                     location={selectedLocation}
                     title={`ID.EXE · ${tokenSheetLink?.sheet_name || selectedLocation.name || (selectedLocation.shape === 'enemy_rhombus' ? 'UNKNOWN_HOSTILE' : selectedLocation.shape === 'friendly_rhombus' ? 'UNKNOWN_FRIENDLY' : 'UNTAGGED')}`}
-                    pos={infoPanelPos}
+                    pos={infoMoved ?? infoWindowAt({ width: window.innerWidth, height: window.innerHeight }, !!token && showAdminPanel)}
                     setPos={setInfoPanelPos}
                     onClose={() => setSelectedLocation(null)}
                     titleControls={
@@ -2803,7 +2841,8 @@ function App() {
                     // public - it is on their ID card.
                     portrait={isNpc
                       ? (tokenSheetLink?.portrait_url ? { src: tokenSheetLink.portrait_url, silhouette: Number(tokenSheetLink.portrait_shadow_filter ?? 0) !== 0 } : null)
-                      : (selectedLocation.portrait_url ? { src: selectedLocation.portrait_url, silhouette: false } : null)}
+                      // A player's from the token list as it is now, not as it was when clicked (2026-12-18: a new picture never showed).
+                      : ((src: string | null | undefined) => (src ? { src, silhouette: false } : null))((locations.find((l) => l.id === selectedLocation.id) ?? selectedLocation).portrait_url)}
                     description={tokenSheetLink?.sheet_description || selectedLocation.description || ''}
                     actions={tokenActions}
                     operator={isPlayerRhombus && selectedLocation.owner ? selectedLocation.owner : null}
@@ -2846,7 +2885,7 @@ function App() {
                       : attackingThis
                         ? (hasSheetCombat(gameSystem)
                           ? 'SELECT_WEAPON — DICE_ROLLER'
-                          : <>AWAITING_ROLL — {attackPending!.attackType.toUpperCase()}{token ? ` vs ${defLabel} ${attackPending!.ac}` : ''}</>)
+                          : <>AWAITING_ROLL — {isCustomSystem(gameSystem) ? 'ATTACK' : attackPending!.attackType.toUpperCase()}{token ? ` vs ${defLabel} ${attackPending!.ac}` : ''}</>)
                         : attackPending ? `Attack in progress vs ${attackPending.targetName}` : null}
                     gmNotesToken={tokenFolders.gmNotes ? token : undefined}
                     folderRequest={tokenFolderRequest}
@@ -2986,7 +3025,7 @@ function App() {
             <OverlapChecker locations={locations} setOverlapIds={setOverlapIds} />
             <GlobalCameraCapture />
             <CursorPivotControls />
-            <KeyboardPan active={isAdmin || view === 'draw_roads'} />
+            <KeyboardPan active={keyboardPanOn({ spectator: IS_SPECTATOR })} />
             <color attach="background" args={[THEMES[currentTheme].background]} />
             {/* @ts-ignore */}
             {isPlantingTrees && (
@@ -3180,6 +3219,7 @@ function App() {
         </>
       )}
     </div>
+    </TextSizeContext.Provider>
     </ThemeContext.Provider>
   );
 }

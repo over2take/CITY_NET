@@ -67,13 +67,17 @@ export interface Condition {
   resistances?: Resistance[];
   /** Its NUMBER (8d2a), where it ends when that reaches 0: as stored, the GM's typing kept. */
   number?: NumberRule;
+  /** The kinds of action it stops while on (2026-12-17): every one, or some by id; none unsaid. STUNNED and UNCONSCIOUS start with every one. */
+  stops?: Stops;
   standard: boolean;
 }
+/** What a condition STOPS: every kind of action, or some of the game's. */
+export type Stops = 'all' | string[];
 /** A condition as the page lists it: whole, and whether it is on. */
 export type Listed = Condition & { on: boolean };
 /** What the page changes on one condition. */
 /** `only_with`: the house rule it waits on (4j), or null for none. */
-export type ConditionPatch = Partial<Pick<Condition, 'name' | 'short' | 'icon' | 'drawn' | 'description' | 'ends' | 'rounds' | 'at' | 'modifiers' | 'applied' | 'resistances' | 'number'>> & { on?: boolean; only_with?: string | null; each_turn?: EachTurn[] };
+export type ConditionPatch = Partial<Pick<Condition, 'name' | 'short' | 'icon' | 'drawn' | 'description' | 'ends' | 'rounds' | 'at' | 'modifiers' | 'applied' | 'resistances' | 'number' | 'stops'>> & { on?: boolean; only_with?: string | null; each_turn?: EachTurn[] };
 
 /** The standard set every system starts with, as the server has it. */
 export const STANDARD: Omit<Condition, 'ends' | 'modifiers' | 'standard'>[] = [
@@ -81,10 +85,10 @@ export const STANDARD: Omit<Condition, 'ends' | 'modifiers' | 'standard'>[] = [
   { id: 'bleeding', name: 'Bleeding', short: 'BLEED', icon: 'drop', description: 'Losing blood until treated.' },
   { id: 'poisoned', name: 'Poisoned', short: 'POISON', icon: 'skull', description: 'Sickened by a toxin.' },
   { id: 'prone', name: 'Prone', short: 'PRONE', icon: 'down', description: 'On the ground.' },
-  { id: 'stunned', name: 'Stunned', short: 'STUN', icon: 'star', description: 'Reeling, unable to act.' },
+  { id: 'stunned', name: 'Stunned', short: 'STUN', icon: 'star', description: 'Reeling, unable to act.', stops: 'all' },
   { id: 'grappled', name: 'Grappled', short: 'GRAB', icon: 'hand', description: 'Held in place by someone.' },
   { id: 'frightened', name: 'Frightened', short: 'FEAR', icon: 'ghost', description: 'Shaken by fear.' },
-  { id: 'unconscious', name: 'Unconscious', short: 'OUT', icon: 'zzz', description: 'Knocked out and unaware.' },
+  { id: 'unconscious', name: 'Unconscious', short: 'OUT', icon: 'zzz', description: 'Knocked out and unaware.', stops: 'all' },
   { id: 'restrained', name: 'Restrained', short: 'BOUND', icon: 'chain', description: 'Tied, cuffed or pinned.' },
   { id: 'exhausted', name: 'Exhausted', short: 'TIRED', icon: 'battery', description: 'Running on empty.' },
 ];
@@ -111,7 +115,7 @@ export const eachTurnOf = (c: Record<string, unknown>): EachTurn[] => (Array.isA
     rolled_by: e.rolled_by === 'player' ? 'player' as const : 'table' as const,
   }));
 
-const whole = (base: { id: string; name: string; short?: string; icon?: string; description?: string }, c: Record<string, unknown>, standard: boolean): Condition => {
+const whole = (base: { id: string; name: string; short?: string; icon?: string; description?: string; stops?: Stops }, c: Record<string, unknown>, standard: boolean): Condition => {
   const text = (v: unknown) => (typeof v === 'string' ? v : undefined);
   const ends: Ends = c.ends === 'rounds' || c.ends === 'rest' || c.ends === 'next_turn' || c.ends === 'number' ? c.ends : 'removed';
   return {
@@ -131,6 +135,8 @@ const whole = (base: { id: string; name: string; short?: string; icon?: string; 
     ...(eachTurnOf(c).length ? { each_turn: eachTurnOf(c) } : {}),
     ...(resistancesIn(c.resistances).length ? { resistances: resistancesIn(c.resistances) } : {}),
     ...(ends === 'number' && isObject(c.number) ? { number: c.number as unknown as NumberRule } : {}),
+    // As the server's: its own where it says, else a standard one's as it starts; [] none.
+    ...((s: unknown) => (s === 'all' ? { stops: 'all' as const } : Array.isArray(s) && s.length ? { stops: s.filter((k): k is string => typeof k === 'string') } : {}))(c.stops !== undefined ? c.stops : base.stops),
     standard,
   };
 };
@@ -234,6 +240,8 @@ export const withCondition = (def: Definition, id: string, patch: ConditionPatch
   if (Array.isArray(entry.modifiers) && entry.modifiers.length === 0) delete entry.modifiers;
   if (Array.isArray(entry.each_turn) && entry.each_turn.length === 0) delete entry.each_turn;
   if (Array.isArray(entry.resistances) && entry.resistances.length === 0) delete entry.resistances;
+  // STOPS as it starts is nothing to store; [] kept only where it starts with some, to say none.
+  if (patch.stops !== undefined && JSON.stringify(patch.stops) === JSON.stringify(base?.stops ?? [])) delete entry.stops;
   // A reminder, as every condition was before 8a5e: nothing to store.
   if (entry.applied !== true) delete entry.applied;
   if (typeof entry.only_with !== 'string' || !entry.only_with) delete entry.only_with;

@@ -1282,6 +1282,25 @@ select option {
   transition: all 0.2s;
 }
 
+/* The person's TEXT SIZE (2026-12-18, sheets/textSize.ts): the sidebar's panels grown by it, as every window is (DraggableWindow); the GM's
+   ADMIN panel too, its place and height divided as a window's are, which a zoom would grow; and a confirm box in the middle of the screen. */
+.sidebar-panel { zoom: var(--text-size, 1); }
+.admin-panel {
+  zoom: var(--text-size, 1);
+  top: calc(80px / var(--text-size, 1)) !important;
+  right: calc(20px / var(--text-size, 1)) !important;
+  max-height: calc(90vh / var(--text-size, 1)) !important;
+}
+.crt-container > .modal-overlay > .panel { zoom: var(--text-size, 1); }
+
+/* The person's FONT (2026-12-18, sheets/userFonts.ts): every window's text in it, over each part's own font; the theme's when none. */
+.has-user-font, .has-user-font * { font-family: var(--user-font) !important; }
+/* READABLE and DYSLEXIA FRIENDLY keep their own spacing, not the terminal's wide one, which crowded what they draw (2026-12-18). */
+.own-spacing, .own-spacing * { letter-spacing: normal !important; }
+
+/* A line on ACTIONS whose kind a condition stops (2026-12-17): its cells dimmed, every button still pressed. */
+.action-stopped > * { opacity: 0.5; }
+
 button:disabled, .utility-btn:disabled, .upload-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;

@@ -1,19 +1,17 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, cleanup } from '@testing-library/react';
-import { InventorySection } from '../InventorySection';
-import type { SheetSection } from '../../sheets/types';
+import { OnActions } from './helpers/OnActions';
 import type { ItemsShown } from '../../sheets/gearItems';
 
 /**
- * SPELLBOOK.EXE (9d3d; approved mockup spells-at-the-table): opened from GEAR's SPELLBOOK ▸, a folder per spell level, FIND
+ * SPELLBOOK.EXE (9d3d; approved mockup spells-at-the-table): opened from ACTIONS' SPELLBOOK ▸, a folder per spell level, FIND
  * across them, the PREPARED meter, PREPARE and UNPREPARE asking the server, the GM's PREPARE ANYWAY. What each says is
  * sheets/spellbook.ts's, tested there.
  */
 
 afterEach(cleanup);
 
-const SECTION: SheetSection = { id: 'gear', label: 'GEAR', layout: 'inventory', fields: [] };
 const ITEMS: ItemsShown = {
   slots: [{ id: 'prepared', label: 'PREPARED', count: 2 }],
   list: [
@@ -36,7 +34,7 @@ const worked = (used: number) => ({
 const show = ({ used = 1, gm = false, readOnly = false, name = 'Wren', lines = ['Spark', 'Arc Bolt', 'Ember Fan', 'Blink Step'] } = {}) => {
   const onItem = vi.fn();
   const data = { name, inventory: JSON.stringify(lines.map(line)), _worked: worked(used) };
-  render(<InventorySection section={SECTION} data={data as never} readOnly={readOnly} onFieldChange={() => {}} itemsShown={ITEMS} gm={gm} onItem={onItem} />);
+  render(<OnActions data={data as never} readOnly={readOnly} onFieldChange={() => {}} itemsShown={ITEMS} gm={gm} onItem={onItem} />);
   return { onItem };
 };
 const openBook = () => {
@@ -45,7 +43,7 @@ const openBook = () => {
 };
 
 describe('SPELLBOOK.EXE', () => {
-  it('opens from GEAR, a folder per level, the first open; UP and DOWN move between them', () => {
+  it('opens from ACTIONS, a folder per level, the first open; UP and DOWN move between them', () => {
     show();
     const book = openBook();
     expect(book.getAllByRole('tab').map((t) => t.textContent)).toEqual(['CANTRIPS · 1', '1ST · 2', '2ND · 1']);
@@ -113,7 +111,7 @@ describe('SPELLBOOK.EXE', () => {
     const onItem = vi.fn();
     const w = worked(1);
     const data = { name: 'Wren', inventory: JSON.stringify(['Spark', 'Arc Bolt', 'Ember Fan', 'Blink Step'].map(line)), _worked: { ...w, items: w.items.map((i) => (i.id === 'blink' ? { ...i, high: true } : i)) } };
-    render(<InventorySection section={SECTION} data={data as never} readOnly={false} onFieldChange={() => {}} itemsShown={ITEMS} onItem={onItem} />);
+    render(<OnActions data={data as never} readOnly={false} onFieldChange={() => {}} itemsShown={ITEMS} onItem={onItem} />);
     const book = openBook();
     fireEvent.click(book.getByRole('tab', { name: '2ND' }));
     const blink = book.getByTestId('book-spell-blink');
@@ -126,12 +124,93 @@ describe('SPELLBOOK.EXE', () => {
 
   it('a casting pool and no spells yet: the button, and an empty book saying how to fill it', () => {
     const data = { name: 'Sam', inventory: '[]', _worked: { items: [], slots: [], pools: [{ feature: 'f', name: 'Spell Slots', shape: 'level', refill: { rests: [], how: 'all' }, levels: [{ level: 1, max: 2, spent: 0 }] }] } };
-    render(<InventorySection section={SECTION} data={data as never} readOnly={false} onFieldChange={() => {}} itemsShown={ITEMS} onItem={vi.fn()} />);
+    render(<OnActions data={data as never} readOnly={false} onFieldChange={() => {}} itemsShown={ITEMS} onItem={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'SPELLBOOK ▸' }));
     const book = within(screen.getByText('SPELLBOOK.EXE · SAM').closest('.win95-window') as HTMLElement);
     expect(book.queryAllByRole('tab')).toHaveLength(0);
-    expect(book.getByText('No spells in the book yet: + SPELL on GEAR writes one in, or your GM gives them.')).toBeTruthy();
+    expect(book.getByText('No spells in the book yet: + SPELL writes one in, or your GM gives them.')).toBeTruthy();
     expect(book.getByRole('status', { name: 'Prepared' }).textContent).toBe('SPELLS · NONE IN THE BOOK YET');
+  });
+
+  describe('written in and changed (2026-12-17)', () => {
+    const open = (props: object = {}, lines: object[] = ['Spark', 'Arc Bolt', 'Ember Fan', 'Blink Step'].map(line)) => {
+      const writes: Record<string, unknown>[][] = [];
+      const Sheet = () => {
+        const [data, setData] = useState<Record<string, unknown>>({ name: 'Wren', inventory: JSON.stringify(lines), _worked: worked(1) });
+        return <OnActions data={data as never} readOnly={false} itemsShown={ITEMS} onItem={vi.fn()} onReadGearDice={async () => null} {...props}
+          onFieldChange={(id, v) => { writes.push(JSON.parse(v as string)); setData((d) => ({ ...d, [id]: v })); }} />;
+      };
+      render(<Sheet />);
+      return { book: openBook(), last: () => writes.at(-1)! };
+    };
+    const folder = (book: ReturnType<typeof openBook>, name: string) => fireEvent.click(book.getByRole('tab', { name }));
+
+    it('✎ opens its card; a LEVEL of its own is kept on the line, says UNIQUE, and stays in sight until DONE shows its folder', () => {
+      const { book, last } = open();
+      folder(book, '1ST');
+      fireEvent.click(book.getByRole('button', { name: 'Edit Arc Bolt' }));
+      const card = within(book.getByRole('group', { name: 'Item 2 columns' }));
+      expect(card.queryByLabelText('Item 2 quantity')).toBeNull();
+      fireEvent.change(card.getByLabelText('Item 2 LEVEL'), { target: { value: '2' } });
+      expect(last()[1]).toMatchObject({ name: 'Arc Bolt', values: { level: 2 } });
+      const row = within(book.getByTestId('book-spell-bolt'));
+      expect(row.getByRole('note', { name: 'Arc Bolt is unique' }).title).toContain("LEVEL 2, the item's: 1");
+      expect(book.getByRole('tab', { name: '2ND' }).textContent).toBe('2ND · 2');
+      expect(book.getByRole('tab', { name: '1ST' }).getAttribute('aria-selected')).toBe('true');
+      // THE ITEM'S, as on GEAR, puts it back.
+      fireEvent.click(row.getByRole('button', { name: "Item 2 LEVEL: the item's" }));
+      expect(last()[1].values ?? {}).toEqual({});
+      expect(row.queryByRole('note', { name: 'Arc Bolt is unique' })).toBeNull();
+      fireEvent.change(row.getByLabelText('Item 2 LEVEL'), { target: { value: '2' } });
+      fireEvent.click(row.getByRole('button', { name: 'DONE' }));
+      expect(book.queryByRole('group', { name: 'Item 2 columns' })).toBeNull();
+      expect(book.getByRole('tab', { name: '2ND' }).getAttribute('aria-selected')).toBe('true');
+      expect(book.getByTestId('book-spell-bolt')).toBeTruthy();
+    });
+
+    it('+ SPELL writes one in, its card open at its name; named like a spell, it is that spell; REMOVE takes it out', () => {
+      const { book, last } = open({}, [line('Spark')]);
+      fireEvent.click(book.getByRole('button', { name: 'Write a Spell in' }));
+      expect(last()).toHaveLength(2);
+      expect(last()[1]).toMatchObject({ name: '', type: 'spells', carry: 'stowed' });
+      const name = book.getByLabelText('Item 2 name');
+      expect(document.activeElement).toBe(name);
+      fireEvent.change(name, { target: { value: 'Mine' } });
+      expect(within(book.getByTestId('book-spell-own:mine')).getByText('WRITTEN BY HAND')).toBeTruthy();
+      fireEvent.change(book.getByLabelText('Item 2 name'), { target: { value: 'Ember Fan' } });
+      expect(book.getByTestId('book-spell-ember')).toBeTruthy();
+      fireEvent.click(book.getByRole('button', { name: 'Remove item 2' }));
+      expect(last().map((l) => l.name)).toEqual(['Spark']);
+      expect(book.queryByRole('group', { name: /columns$/ })).toBeNull();
+    });
+
+    it('REMOVE closes the card, never opening the spell that takes its place', () => {
+      const { book, last } = open();
+      folder(book, '1ST');
+      fireEvent.click(book.getByRole('button', { name: 'Edit Arc Bolt' }));
+      fireEvent.click(book.getByRole('button', { name: 'Remove item 2' }));
+      expect(last().map((l) => l.name)).toEqual(['Spark', 'Ember Fan', 'Blink Step']);
+      expect(book.getByTestId('book-spell-ember')).toBeTruthy();
+      expect(book.queryByRole('group', { name: /columns$/ })).toBeNull();
+    });
+
+    it('put away with the STASH from its card, and still in the book to take out again', () => {
+      const { book, last } = open();
+      fireEvent.click(book.getByRole('button', { name: 'Edit Spark' }));
+      fireEvent.change(book.getByLabelText('Item 1 carried'), { target: { value: 'stash' } });
+      expect(last()[0].carry).toBe('stash');
+      expect(within(book.getByTestId('book-spell-spark')).getByText(/STASHED/)).toBeTruthy();
+    });
+
+    it('PLAYERS CHANGE GEAR off: every column shown, none changed; read only: no ✎, no + SPELL', () => {
+      const { book } = open({ playersChangeGear: false });
+      fireEvent.click(book.getByRole('button', { name: 'Edit Spark' }));
+      expect((book.getByLabelText('Item 1 LEVEL') as HTMLInputElement).readOnly).toBe(true);
+      expect(book.getByText('ONLY THE GM CHANGES THESE AT THIS TABLE')).toBeTruthy();
+      cleanup();
+      const read = open({ readOnly: true }).book;
+      expect(read.queryByRole('button', { name: /^(Edit|Write) / })).toBeNull();
+    });
   });
 
   it('a character with no name: SPELLBOOK.EXE alone', () => {
@@ -149,7 +228,7 @@ describe('a spell\'s marks in SPELLBOOK.EXE (9d6c1)', () => {
       types: [{ ...ITEMS.types![0], columns: [...ITEMS.types![0].columns, { id: 'ritual', label: 'RITUAL', kind: 'mark' }] } as never],
     };
     const data = { name: 'Wren', inventory: JSON.stringify(['Spark', 'Arc Bolt', 'Ember Fan', 'Blink Step'].map(line)), _worked: worked(1) };
-    render(<InventorySection section={SECTION} data={data as never} onFieldChange={() => {}} itemsShown={marked} onItem={vi.fn()} />);
+    render(<OnActions data={data as never} onFieldChange={() => {}} itemsShown={marked} onItem={vi.fn()} />);
     const book = openBook();
     fireEvent.click(book.getByRole('tab', { name: '1ST' }));
     expect(within(book.getByTestId('book-spell-bolt')).getByRole('note', { name: 'Arc Bolt is RITUAL' }).textContent).toBe('RITUAL');

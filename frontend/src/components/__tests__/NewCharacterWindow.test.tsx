@@ -134,6 +134,17 @@ describe('the steps', () => {
     expect(screen.getByRole('tab', { name: 'THE STATS, answered' })).toBeTruthy();
   });
 
+  it('a step that can be left empty isn\'t ticked until they have gone past it, or put something in it', async () => {
+    const creation = { steps: ['who', 'list:classes', 'money'], stats: [], money: [{ id: 'gold', name: 'Gold', how: 'number', amount: 5 }] };
+    const none = answers({ opens: [], unmet: ['soldier', 'mage'] });
+    await open({ name: 'Wren', _worked: none, _creating: { at: 'who' } }, undefined, 'tok', creation);
+    // Both open, neither done.
+    expect(shape()).toEqual([['WHO THEY ARE', true, false], ['CLASS', false, false], ['MONEY', false, false]]);
+    await userEvent.click(button('NEXT'));
+    await userEvent.click(button('NEXT'));
+    expect(shape()).toEqual([['✓ WHO THEY ARE', false, false], ['✓ CLASS', false, false], ['MONEY', true, false]]);
+  });
+
   it('a name opens the next folder, and a folder opened is saved as their place', async () => {
     const { socket } = await open({ name: 'Wren', _creating: { at: 'who' } });
     expect(shape().map((f) => f[2])).toEqual([false, false, true]);

@@ -156,14 +156,15 @@ test('TRY IT plays the players\' sheet on the draft: a ROLL, a class and its lev
   // THE GM'S HAND: every item onto the gear, said in the TRY IT LOG; the pistol FIRED and its DAMAGE rolled into the tray.
   await page.getByRole('region', { name: 'The GM\'s hand' }).getByRole('button', { name: 'ADD EVERY ITEM' }).click();
   await expect(page.getByTestId('try-log')).toContainText('GAVE EVERY ITEM');
-  await sheet.getByRole('button', { name: 'GEAR', exact: true }).click();
-  const pistol = sheet.getByTestId('gear-line-0');
-  await expect(pistol.getByRole('note', { name: 'Item 1 AMMO: 6 / 6' })).toBeVisible();
-  await pistol.getByRole('button', { name: 'FIRE Item 1 AMMO' }).click();
-  await expect(pistol.getByRole('note', { name: 'Item 1 AMMO: 5 / 6' })).toBeVisible();
+  await sheet.getByRole('button', { name: 'ACTIONS', exact: true }).click();
+  const pistol = sheet.getByTestId('action-line-0');
+  await expect(pistol.getByRole('note', { name: 'Pistol AMMO: 6 / 6' })).toBeVisible();
+  await pistol.getByRole('button', { name: 'FIRE Pistol AMMO' }).click();
+  await expect(pistol.getByRole('note', { name: 'Pistol AMMO: 5 / 6' })).toBeVisible();
   await pistol.getByRole('button', { name: /^Roll .*DAMAGE/ }).click();
   await expect((await trayLines(page)).last()).toContainText(/Sample character: rolled Pistol DAMAGE 1d6\+1 \[\d \+ 1 = \d+\]/, { timeout: TRAY_WAIT });
   await expect(await trayLines(page)).toHaveCount(2, { timeout: TRAY_WAIT });
+  await sheet.getByRole('button', { name: 'GEAR', exact: true }).click();
   await expect(sheet.getByTestId('gear-line-1')).toBeVisible();
 
   // Nothing kept: back to the sample, no class, no gear, no rolls, an empty log.
@@ -426,9 +427,9 @@ test('ATTACK IT on TRY IT: the NPC given a resistance, the sheet\'s roll against
   const sheet = page.getByRole('region', { name: 'Made-up character' });
   await sheet.getByRole('button', { name: 'Roll Check' }).click();
   await expect(log).toContainText(/SAMPLE CHARACTER → BRUTE · \d+ VS DEFENSE 1 · HIT/);
-  await expect(target.getByTestId('try-attack-at')).toHaveText('HIT: ROLL ITS DAMAGE FROM THE GEAR');
+  await expect(target.getByTestId('try-attack-at')).toHaveText('HIT: ROLL ITS DAMAGE FROM ACTIONS');
   await page.getByRole('region', { name: 'The GM\'s hand' }).getByRole('button', { name: 'ADD EVERY ITEM' }).click();
-  await sheet.getByRole('button', { name: 'GEAR', exact: true }).click();
+  await sheet.getByRole('button', { name: 'ACTIONS', exact: true }).click();
   await sheet.getByRole('button', { name: /^Roll .*DAMAGE/ }).click();
   // APPLY DAMAGE (8t5b): the draft says nothing, so CONFIRM; the hit waits until APPLY.
   await expect(page.getByRole('group', { name: 'Apply damage' }).getByRole('button', { name: 'CONFIRM' })).toHaveAttribute('aria-pressed', 'true');

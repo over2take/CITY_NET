@@ -4,9 +4,12 @@
 // its item's, where the item is of the same type: the server's lineColumns (backend itemTypes.js), mirrored. A line
 // made by hand ("a stick, 1d4") says its type and fills its own. Pure, so the table only draws.
 
+import { NONE, takesParts, type Takes } from './actionKinds';
+import type { KindShown, TakesShown } from './actionsTab';
 import type { InventoryItem } from './inventory';
 import type { ItemsShown, ItemShown } from './gearItems';
 import { findWords, textHasEvery } from './findWords';
+import { lineMore, ownSaid, type LineMore, type OwnSaid } from './lineMore';
 
 export type ColumnKind = 'number' | 'text' | 'damage' | 'heal' | 'dice' | 'count' | 'pick' | 'per_level';
 /** A column as the render copy says it: its name and kind, with a NUMBER's unit, PICK ONE's words, a COUNT's button. */
@@ -19,12 +22,15 @@ export interface TypeShown {
   sold_at?: string[];
   /** Its band on the GEAR tab (G1), as the server works it out: PACK where unsaid. */
   on_sheet?: 'equipped' | 'usable' | 'pack';
-  /** A type of spells (9d3a): cast from the casting pools. Its lines have the SPELLS band (9d3c). */
+  /** A type of spells (9d3a): cast from the casting pools, and the slot they are prepared in. Its lines are on ACTIONS, never GEAR. */
   cast?: 'pools';
+  prepared?: string;
   /** What using one made by hand TAKES of a turn (2026-12-16); an item of the game's says its own. */
   takes?: import('./actionsTab').TakesShown;
   /** Its MARK columns (9d6c1; approved mockup spell-details), kept apart from the cells: each a tag beside a line's name. */
   marks: ColumnShown[];
+  /** Its ITEMS NEEDED columns (9d6d), apart from the cells too: what its card asks of them is sheets/lineMore.ts. */
+  needs?: ColumnShown[];
 }
 
 /** The type of a line that names none (9d3c), as the server's: the first that isn't a type of spells, or the first. */
@@ -42,7 +48,8 @@ export const typesOf = (shown: ItemsShown | null | undefined): TypeShown[] =>
   (Array.isArray(shown?.types) ? shown!.types : []).filter((t): t is TypeShown => isObject(t) && typeof t.id === 'string' && Array.isArray(t.columns))
     .map((t) => ({ ...t, label: t.label || t.id, one: t.one || t.label || t.id,
       columns: t.columns.filter((c): c is ColumnShown => isObject(c) && typeof c.id === 'string' && KINDS.includes(c.kind)),
-      marks: t.columns.filter((c): c is ColumnShown => isObject(c) && typeof c.id === 'string' && (c as { kind?: string }).kind === 'mark') }));
+      marks: t.columns.filter((c): c is ColumnShown => isObject(c) && typeof c.id === 'string' && (c as { kind?: string }).kind === 'mark'),
+      needs: t.columns.filter((c): c is ColumnShown => isObject(c) && typeof c.id === 'string' && (c as { kind?: string }).kind === 'items') }));
 
 /** Whether a value fits its column. Dice are any words here: the server says when one reads a name it hasn't. */
 export const fits = (column: ColumnShown, v: unknown): v is Value => {
@@ -57,9 +64,21 @@ export const fits = (column: ColumnShown, v: unknown): v is Value => {
 };
 
 const key = (name: string) => name.trim().toLowerCase();
-/** The system's item a line is named like, or none. */
+/**
+ * The game's item a line is (backend itemTypes.js itemOfLine, mirrored): the one its `item` names, once renamed, and nothing else;
+ * without one, the one named like it.
+ */
 export const itemOfLine = (shown: ItemsShown | null | undefined, line: InventoryItem): ItemShown | undefined =>
-  (shown?.list ?? []).find((i) => key(i.label || i.id) === key(line.name));
+  (line.item ? (shown?.list ?? []).find((i) => i.id === line.item) : (shown?.list ?? []).find((i) => key(i.label || i.id) === key(line.name)));
+/** Whether a line is an item, by the same rule. */
+export const lineIsItem = (line: InventoryItem, item: { id: string; label: string }): boolean =>
+  (line.item ? line.item === item.id : !!key(line.name) && key(line.name) === key(item.label || item.id));
+/**
+ * A line with a new name (2026-12-17): one of the game's items keeps which it is, so renamed it stays that item, UNIQUE by its name;
+ * `item` what it is now.
+ */
+export const withLineName = (line: InventoryItem, name: string, item: ItemShown | undefined): InventoryItem =>
+  ({ ...line, name, ...(item && !item.id.startsWith('own:') && !line.item ? { item: item.id } : {}) });
 
 /**
  * One column of a line: its own value, its item's, and the one that counts (its own where it fits). `unique` where the line
@@ -72,8 +91,25 @@ export interface Cell {
   /** A spell's SAVE with its DC worked out (9d6e3a), said after its words. */
   dc?: number;
 }
+/**
+ * What a line TAKES of a turn (2026-12-17, the user: "we are missing what action type it is"), in a game with kinds of action: its own,
+ * what its item or its type gives it, each also in words, and `unique` as a cell's. NONE of its own is the kind 'none'.
+ */
+export interface LineTakes { own?: TakesShown; given?: TakesShown; words: string; was: string; ofItem: boolean; unique?: true }
 /** A line's type, the item it is named like, its cells in its type's order, and (9d6c1) the names of its MARKs that are on. */
-export interface LineColumns { type: TypeShown; item?: ItemShown; cells: Cell[]; marks: string[] }
+export interface LineColumns {
+  type: TypeShown; item?: ItemShown; cells: Cell[]; marks: string[]; takes?: LineTakes;
+  /** Its WORDS, MARKs, ITEMS NEEDED and HEALS (2026-12-17), and those it made its own, away from its item's. */
+  more?: LineMore; said?: OwnSaid[];
+}
+/** A line's own TAKES among who changed what, as the server keeps it (uniqueLines.js TAKES): no column's id starts with _. */
+const TAKES = '_takes';
+const lineTakes = (kinds: KindShown[], line: InventoryItem, given: TakesShown | undefined, ofItem: boolean): LineTakes => {
+  const says = takesParts(line.takes);
+  const own = says.kind === NONE || kinds.some((k) => k.id === says.kind) ? says : undefined;
+  const words = (t: TakesShown | undefined) => { const kind = t && kinds.find((k) => k.id === t.kind); return kind ? `${kind.label.toUpperCase()}${t.count > 1 ? ` ×${t.count}` : ''}` : 'NONE'; };
+  return { ...(own ? { own } : {}), ...(given ? { given } : {}), words: words(own ?? given), was: words(given), ofItem, ...(ofItem && own && words(own) !== words(given) ? { unique: true as const } : {}) };
+};
 
 /** The kinds that roll from the sheet. */
 export const rollsFrom = (kind: string): boolean => kind === 'damage' || kind === 'heal' || kind === 'dice';
@@ -100,10 +136,16 @@ export const lineColumns = (shown: ItemsShown | null | undefined, line: Inventor
   // An item's values count only on a line of its own type: made a WEAPON, the Pistol Rounds keep none.
   const ofItem = !!item && (types.find((t) => t.id === item.type) ?? defaultType(types)).id === type.id;
   const given = ofItem && isObject(item.values) ? item.values : {};
+  // Its SAVE's DC, worked out by the server: its item's here, or that of a spell they wrote.
+  const dc = ofItem ? item.dc : item || line.item ? undefined : shown?.own_dc?.[`own:${key(line.name)}`];
+  const more = lineMore(shown, line, type, ofItem ? item : undefined);
+  // Renamed, its NAME is its own too.
+  const said = ofItem ? [...(line.item && key(line.name) !== key(item.label) ? [{ id: '_name', label: 'NAME', words: line.name.trim() || 'none', was: item.label }] : []), ...ownSaid(shown, more)] : [];
   return {
-    type, ...(item ? { item } : {}),
+    type, ...(item ? { item } : {}), more, ...(said.length ? { said } : {}),
+    ...(shown?.kinds?.length ? { takes: lineTakes(shown.kinds, line, ofItem ? item.takes : type.takes, ofItem) } : {}),
     // A MARK is on where the line or its item says so (9d6c1).
-    marks: type.marks.filter((m) => (own as Obj)[m.id] === true || (given as Obj)[m.id] === true).map((m) => (m.label || m.id).toUpperCase()),
+    marks: more.marks.filter((m) => m.value).map(({ column: m }) => (m.label || m.id).toUpperCase()),
     cells: type.columns.map((column) => {
       const o = fits(column, own[column.id]) ? own[column.id] as Value : undefined;
       // A spell's HIT from its class (9d6e3a) is what the item gives it here, as the server rolls it.
@@ -114,9 +156,17 @@ export const lineColumns = (shown: ItemsShown | null | undefined, line: Inventor
       const unique = ofItem && o !== undefined && String(o).trim() !== String(g ?? '').trim();
       return { column, ...(o !== undefined ? { own: o } : {}), ...(g !== undefined ? { given: g } : {}), ...(value !== undefined ? { value } : {}), ...(unique ? { unique: true as const } : {}),
         ...(said && o === undefined ? { why: hitWhy(said), ...(said.of ? {} : { classless: true as const }) } : {}),
-        ...(ofItem && typeof item.dc === 'number' && value !== undefined && column.id === type.columns.find(isSaveColumn)?.id ? { dc: item.dc } : {}) };
+        ...(typeof dc === 'number' && value !== undefined && column.id === type.columns.find(isSaveColumn)?.id ? { dc } : {}) };
     }),
   };
+};
+
+/** An item as this line has it (2026-12-17; backend items.js heldItem, mirrored): its values with those the line made its own. */
+export const heldItem = (columns: LineColumns): ItemShown | undefined => {
+  const { item } = columns;
+  const own = columns.cells.filter((c) => c.unique);
+  const held = item && own.length ? { ...item, values: { ...item.values, ...Object.fromEntries(own.map((c) => [c.column.id, c.own!])) } } : item;
+  return held && columns.said ? { ...held, description: columns.more!.words.value, ...(columns.more!.heals ? { heals: columns.more!.heals.value } : {}) } : held;
 };
 
 /** One line in its table: where it is in the inventory, and its columns. */
@@ -138,30 +188,21 @@ export const gearTables = (shown: ItemsShown | null | undefined, lines: Inventor
  * (`on`, by its place) is on you, so EQUIPPED whatever its type's band (the user, 2026-11-22: "my Cutlass is worn, should it
  * be in EQUIPPED?"); in the stash it is still the STASH's.
  */
-export type GearBand = 'spells' | 'equipped' | 'usable' | 'pack' | 'stash';
+export type GearBand = 'equipped' | 'usable' | 'pack' | 'stash';
 export const GEAR_BANDS: { id: GearBand; label: string }[] = [
-  // 9d3c: a game's spells in a band of their own, first, under CASTING (the approved mockup), never EQUIPPED for being prepared.
-  { id: 'spells', label: 'SPELLS' }, { id: 'equipped', label: 'EQUIPPED' }, { id: 'usable', label: 'USABLE' }, { id: 'pack', label: 'PACK' }, { id: 'stash', label: 'STASH' },
+  { id: 'equipped', label: 'EQUIPPED' }, { id: 'usable', label: 'USABLE' }, { id: 'pack', label: 'PACK' }, { id: 'stash', label: 'STASH' },
 ];
-export interface BandShown { band: GearBand; label: string; count: number; groups: { type: TypeShown; rows: TableRow[] }[]; loose: { type: TypeShown; row: TableRow }[]; /** SPELLS: the spells left to the book. */ inBook?: number }
-/**
- * `inBook` (2026-12-09; the approved spells-at-the-table 3A): a spell line not castable now (not prepared, not always ready) is left to
- * SPELLBOOK.EXE, counted on the SPELLS band; FIND, given none, shows every line.
- */
-export const gearBands = (shown: ItemsShown | null | undefined, lines: InventoryItem[], on: (index: number) => boolean = () => false, inBook?: (index: number) => boolean): BandShown[] => {
+export interface BandShown { band: GearBand; label: string; count: number; groups: { type: TypeShown; rows: TableRow[] }[]; loose: { type: TypeShown; row: TableRow }[]; }
+/** Never a spell (2026-12-17, the user: "so no spells in gear"): those are on ACTIONS and in SPELLBOOK.EXE. */
+export const gearBands = (shown: ItemsShown | null | undefined, lines: InventoryItem[], on: (index: number) => boolean = () => false): BandShown[] => {
   const bands: BandShown[] = GEAR_BANDS.map((b) => ({ band: b.id, label: b.label, count: 0, groups: [], loose: [] }));
   const at = (id: GearBand) => bands.find((b) => b.band === id)!;
   const inHand = (r: TableRow) => (r.line.carry === 'readied' ? 0 : 1);
   const inOrder = (rows: TableRow[]) => rows.map((r, n) => ({ r, n })).sort((a, b) => inHand(a.r) - inHand(b.r) || a.n - b.n).map(({ r }) => r);
   for (const { type, rows } of gearTables(shown, lines)) {
+    if (type.cast === 'pools') continue;
     const here = rows.filter((r) => r.line.carry !== 'stash');
     for (const row of rows.filter((r) => r.line.carry === 'stash')) at('stash').loose.push({ type, row });
-    if (type.cast === 'pools') {
-      const ready = inBook ? here.filter((r) => !inBook(r.index)) : here;
-      if (here.length > ready.length) at('spells').inBook = (at('spells').inBook ?? 0) + here.length - ready.length;
-      if (ready.length) at('spells').groups.push({ type, rows: inOrder(ready) });
-      continue;
-    }
     const home: GearBand = type.on_sheet === 'equipped' || type.on_sheet === 'usable' ? type.on_sheet : 'pack';
     // Its type's band, and EQUIPPED for what is on you: a group each, in the system's order of types.
     const worn = here.filter((r) => on(r.index));
@@ -173,8 +214,7 @@ export const gearBands = (shown: ItemsShown | null | undefined, lines: Inventory
     }
   }
   for (const b of bands) b.count = b.groups.reduce((n, g) => n + g.rows.length, 0) + b.loose.length;
-  // SPELLS only in a game with a type of spells.
-  return typesOf(shown).some((t) => t.cast === 'pools') ? bands : bands.filter((b) => b.band !== 'spells');
+  return bands;
 };
 
 /**
@@ -193,7 +233,7 @@ export const landedIn = (before: Partial<Record<GearBand, number>> | null, after
 export const lineWords = (row: TableRow, type: TypeShown, band: string): string =>
   [row.line.name, type.label, type.one, band, row.line.carry === 'stash' ? 'stash' : row.line.carry, row.line.location,
     // A line made unique (G5b): "unique" in FIND lists them.
-    uniqueCells(row.columns).length ? 'unique' : '',
+    isUnique(row.columns) ? 'unique' : '', row.columns.more?.words.value ?? '', ...row.columns.marks,
     ...shownCells(row.columns).map((c) => `${c.column.label} ${cellWords(c, row.line)}`)].join(' ').toLowerCase();
 
 /** The bands showing only what FIND matches, each counted by its matches; blank, the bands as they are. */
@@ -211,6 +251,8 @@ export const foundIn = (bands: BandShown[], text: string): BandShown[] => {
 
 /** A line's unique cells (G5b): the columns it made its own, away from its item's. */
 export const uniqueCells = (columns: LineColumns): Cell[] => columns.cells.filter((c) => c.unique);
+/** Whether a line is its item made unique: a column of its own, or what it TAKES. */
+export const isUnique = (columns: LineColumns): boolean => uniqueCells(columns).length > 0 || !!columns.takes?.unique || !!columns.said;
 
 /** Who changed a column, and when, as words (G5b): "changed by kes, 2026-11-20", "changed by the GM, …"; none where no one did. */
 export const changedWords = (changed: InventoryItem['changed'], column: string): string => {
@@ -219,14 +261,18 @@ export const changedWords = (changed: InventoryItem['changed'], column: string):
 };
 
 /** What a unique column was (G5b): "the item's: 1d8 + @might · changed by kes, 2026-11-20"; "the item's: none" where it had none. */
-export const itemWas = (cell: Cell, line: InventoryItem): string => {
-  const who = changedWords(line.changed, cell.column.id);
-  return `the item's: ${cell.given !== undefined ? valueText(cell.given) : 'none'}${who ? ` · ${who}` : ''}`;
-};
+export const itemWas = (cell: Cell, line: InventoryItem): string => wasWords(cell.given !== undefined ? valueText(cell.given) : 'none', changedWords(line.changed, cell.column.id));
+const wasWords = (was: string, who: string) => `the item's: ${was}${who ? ` · ${who}` : ''}`;
+/** The same of its WORDS, a MARK, its ITEMS NEEDED or its HEALS. */
+export const saidWas = (said: OwnSaid, line: InventoryItem): string => wasWords(said.was, changedWords(line.changed, said.id));
+/** The same of its TAKES. */
+export const takesWas = (takes: LineTakes, line: InventoryItem): string => wasWords(takes.was, changedWords(line.changed, TAKES));
 
 /** The hover on a unique line (G5b): each column it made its own, what the item's was, who changed it and when. */
 export const uniqueTitle = (row: TableRow): string =>
-  ['Unique: changed from its item', ...uniqueCells(row.columns).map((c) => `${c.column.label.toUpperCase()} ${valueText(c.own)}, ${itemWas(c, row.line)}`)].join('\n');
+  ['Unique: changed from its item', ...uniqueCells(row.columns).map((c) => `${c.column.label.toUpperCase()} ${valueText(c.own)}, ${itemWas(c, row.line)}`),
+    ...(row.columns.takes?.unique ? [`TAKES ${row.columns.takes.words}, ${takesWas(row.columns.takes, row.line)}`] : []),
+    ...(row.columns.said ?? []).map((s) => `${s.label} ${s.words}, ${saidWas(s, row.line)}`)].join('\n');
 
 /** A value as a box shows it. */
 export const valueText = (v: Value | undefined): string => (v === undefined ? '' : String(v));
@@ -247,13 +293,22 @@ export const countOf = (line: InventoryItem, cell: Cell): { now: number; most: n
   return { now: Number.isInteger(left) ? Math.max(0, Math.min(most, left as number)) : most, most };
 };
 
+/** A SAVE in its parts (2026-12-17): what to roll with its DC, "WITS · DC 31", and the rest of its words, "HALF" (backend gearRolls.js saveSays). */
+export const saveParts = (words: string, dc?: number): { roll: string; rest: string } => {
+  const [first = '', ...rest] = words.split('·').map((w) => w.trim()).filter(Boolean);
+  // A DC typed into it stands where a worked-out one would (2026-12-17).
+  const said = dc !== undefined ? `DC ${dc}` : /^dc\b/i.test(rest[0] ?? '') ? rest.shift() : undefined;
+  return { roll: `${first}${said ? ` · ${said}` : ''}`, rest: rest.join(' · ') };
+};
+
 /** A cell as words on its line: its value, with a NUMBER's unit; a COUNT as so many of so many ("4 / 6"). */
 export const cellWords = (cell: Cell, line?: InventoryItem): string => {
   if (cell.column.kind === 'count' && line) { const { now, most } = countOf(line, cell); return `${now} / ${most}`; }
   // AT HIGHER LEVELS (9d6c1): what each level above adds.
   if (cell.column.kind === 'per_level' && cell.value !== undefined) return `+${valueText(cell.value)} PER LEVEL`;
   // A spell's SAVE with its DC (9d6e3a): MIGHT · DC 14, as the log says it.
-  return `${valueText(cell.value)}${cell.column.kind === 'number' && cell.column.unit ? ` ${cell.column.unit}` : ''}${cell.dc !== undefined ? ` · DC ${cell.dc}` : ''}`;
+  if (cell.dc !== undefined) { const { roll, rest } = saveParts(valueText(cell.value), cell.dc); return rest ? `${roll} · ${rest}` : roll; }
+  return `${valueText(cell.value)}${cell.column.kind === 'number' && cell.column.unit ? ` ${cell.column.unit}` : ''}`;
 };
 
 /** What the server answers FIRE or RELOAD (sockets countAction): done, the carried lines to ask between, or why not. */
@@ -282,6 +337,9 @@ export const withLineValue = (line: InventoryItem, column: ColumnShown, typed: s
   if (!Object.keys(values).length) delete next.values;
   return next;
 };
+
+/** A line with a TAKES of its own, or none of its own again (undefined, left out as it is written). */
+export const withLineTakes = (line: InventoryItem, takes: Takes | undefined): InventoryItem => ({ ...line, takes });
 
 /** A new line of a type, made by hand: one of it, stowed, its type said. */
 export const newLineOf = (type: TypeShown): InventoryItem => ({ name: '', qty: 1, enc: '', bundled: false, carry: 'stowed', location: '', type: type.id });

@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab } from './helpers';
+import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, equipAndAct } from './helpers';
 
 // A hit reaching its target (8b5c; approved mockup docs/mockups/damage-pipeline.html, section 5). A player attacks an NPC
-// that RESISTS FIRE with MELEE from its window, rolls a d20 to hit (its AC 0, so a HIT), then rolls a Flame Tongue's
+// that RESISTS FIRE with ATTACK from its window, rolls a d20 to hit (its AC 0, so a HIT), then rolls a Flame Tongue's
 // "4 SLASHING + 6 FIRE DMG" from their GEAR: with APPLY DAMAGE AUTO it takes 4 + 3 off the NPC, and the player's log says
 // only that it reached it (HIT TOTALS ON NPCS: GM ONLY, on to start), while the GM's says all of it. The d20 says HIT
 // after its target, the GM's also what it was against (VS AC 0). With the table's
@@ -10,15 +10,15 @@ import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asG
 
 const SETTINGS = ['apply_damage', 'work_out_resistances', 'hit_totals_gm_only'];
 
-/** MELEE on a token's window, from QUICK_ACCESS, then a d20 from the DICE_ROLLER: a HIT on AC 0. */
+/** ATTACK on a token's window, from QUICK_ACCESS, then a d20 from the DICE_ROLLER: a HIT on AC 0. */
 const hitWithMelee = async (page: Page, name: string) => {
   await page.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
   const list = page.locator('.quick-access-panel');
   if (!(await list.getByText(name, { exact: true }).isVisible())) await list.getByText(/DEFINED_STRUCTURES/).click();
   await list.getByText(name, { exact: true }).click();
-  await page.getByRole('button', { name: /MELEE/ }).first().click();
+  await page.getByRole('button', { name: '⚔ ATTACK', exact: true }).click();
   await expect(page.getByText(/AWAITING_ROLL/).first()).toBeVisible({ timeout: 15_000 });
-  // MELEE opens the DICE_ROLLER itself; opened here only where it didn't.
+  // ATTACK opens the DICE_ROLLER itself; opened here only where it didn't.
   const d20 = page.getByRole('button', { name: 'One more d20', exact: true });
   if (!(await d20.isVisible())) await page.getByRole('button', { name: 'DICE_ROLLER', exact: true }).click();
   await d20.click();
@@ -77,11 +77,11 @@ test('a HIT\'s Flame Tongue reaches the NPC: FIRE halved and taken off under AUT
   await expect(weapons.getByLabel('Item 1 DAMAGE', { exact: true })).toHaveAttribute('placeholder', '4 SLASHING + 6 FIRE DMG');
   await expect.poll(async () => JSON.parse(String((await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data.inventory ?? '[]'))[0]?.name, { timeout: 15_000 }).toBe('Flame Tongue');
   await weapons.getByRole('button', { name: 'DONE', exact: true }).click();
+  await equipAndAct(mine, 'Flame Tongue');
 
   // AUTO: the hit, then its DAMAGE: 4 + 3 off the NPC; the player's log says it reached it, no more.
   await hitWithMelee(mine, ghoul);
-  await weapons.getByRole('button', { name: 'Roll Item 1 DAMAGE' }).click();
-  await weapons.getByRole('button', { name: 'EQUIP AND ROLL' }).click();
+  await mine.getByRole('button', { name: 'Roll Flame Tongue DAMAGE' }).click();
   await mine.getByTitle('TOGGLE_HISTORY').click();
   const history = mine.getByTestId('dice-history').locator('> div');
   const line = history.filter({ hasText: /rolled Flame Tongue DAMAGE/ }).last();
@@ -123,7 +123,7 @@ test('a HIT\'s Flame Tongue reaches the NPC: FIRE halved and taken off under AUT
   // The table's APPLY DAMAGE OFF: the next hit only said.
   await asGm(request, gm, 'post', '/api/settings', { key: 'apply_damage', value: 'off' });
   await hitWithMelee(mine, ghoul);
-  await weapons.getByRole('button', { name: 'Roll Item 1 DAMAGE' }).click();
+  await mine.getByRole('button', { name: 'Roll Flame Tongue DAMAGE' }).click();
   await mine.getByTitle('TOGGLE_HISTORY').click();
   await expect(history.filter({ hasText: /NOT APPLIED: APPLY DAMAGE IS OFF/ }).last()).toContainText(`→ ${ghoul.toUpperCase()} · NOT APPLIED`, { timeout: 15_000 });
   expect(await hp()).toBe(13);

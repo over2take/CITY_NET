@@ -23,6 +23,8 @@ export interface GameCondition {
   rounds?: number;
   /** Its NUMBER (8d1a), where it ends when that reaches 0: THE MOST, and words AT EACH NUMBER. */
   number?: { most: number; start?: number; steps?: string[] };
+  /** The kinds of action it stops while on (2026-12-17): every one, or some by id. */
+  stops?: 'all' | string[];
   modifiers: TokenModifier[];
   standard: boolean;
 }

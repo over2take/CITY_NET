@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { actionChecks, actionFeatures, actionGear, hasActions, takesOfLine, takesTag, withActionsTab } from '../actionsTab';
+import { actionChecks, actionFeatures, actionGear, actionSpells, gearColumns, kindsOn, onlyKind, spellLevels, hasActions, takesOfLine, takesTag, withActionsTab } from '../actionsTab';
+import { cellWords, saveParts } from '../gearTypes';
 import { workedOn } from '../choicesShown';
 import { equippedLine, type ItemsShown } from '../gearItems';
 import type { InventoryItem } from '../inventory';
@@ -21,12 +22,12 @@ describe('which sheets have the tab', () => {
     expect(hasActions(game({ ...MOVES, actions: undefined }))).toBe(false);
     const feature = (f: object) => [{ id: 'l', one: 'L', many: 'L', options: [{ id: 'o', label: 'O', features: [{ id: 'f', label: 'F', ...f }] }] }];
     expect(hasActions(game({ choices: feature({}) }))).toBe(false);
-    for (const f of [{ uses: { refill: null } }, { healing: { how: 'one' } }, { takes: { kind: 'a', count: 1 } }]) {
+    for (const f of [{ uses: { refill: null } }, { healing: { how: 'one' } }, { takes: { kind: 'a', count: 1 } }, { pool: true }]) {
       expect(hasActions(game({ choices: feature(f) }))).toBe(true);
       expect(hasActions(game({ items: shown([], [{ id: 'i', label: 'I', features: [{ id: 'f', label: 'F', ...f }] }]) }))).toBe(true);
     }
     for (const [kind, has] of [['damage', true], ['dice', true], ['heal', true], ['count', true], ['number', false], ['text', false]] as const) expect(hasActions(game({ items: shown([type('t', kind)]) })), kind).toBe(has);
-    expect(hasActions(game({ items: shown([type('t', 'damage', { cast: 'pools' })]) }))).toBe(false);
+    expect(hasActions(game({ items: shown([type('t', 'text', { cast: 'pools' })]) }))).toBe(true);
     expect(hasActions(game({ sections: [{ id: 'a', label: 'A', layout: 'grid', fields: [{ id: 'm', label: 'M', type: 'number', roll: { formula: '', label: 'R' } }] }] }))).toBe(true);
   });
 
@@ -58,6 +59,82 @@ describe('what is on it', () => {
     expect(attacks[0].type.columns.map((c) => c.id)).toEqual(['c', 'n']);
     expect(items.map((g) => g.rows.map((r) => r.line.name))).toEqual([['Kit']]);
     expect(actionGear(undefined, [line('X', 'guns')], () => true)).toEqual({ attacks: [], items: [] });
+  });
+
+  it('what a thing costs and weighs is GEAR\'s to say', () => {
+    const cols = [{ id: 'c', label: 'C', kind: 'damage' }, { id: 'price', label: 'COST', kind: 'number' }, { id: 'w', label: 'Weight', kind: 'number' }, { id: 'range', label: 'RANGE', kind: 'number' }];
+    const { attacks } = actionGear(shown([{ ...type('guns', 'damage', { on_sheet: 'equipped' }), columns: cols }]), [line('G', 'guns', { values: { c: '1d6', price: 5, w: 2, range: 30 } })], () => true);
+    expect(attacks[0].type.columns.map((c) => c.id)).toEqual(['c', 'range']);
+  });
+
+  it('spells ready to cast, by level: carried, always ready or prepared; the rest counted; each column where it is drawn', () => {
+    const cols = [['level', 'LEVEL', 'number'], ['hit', 'HIT', 'dice'], ['save', 'SAVE', 'text'], ['damage', 'DAMAGE', 'damage'], ['heal', 'HEALING', 'heal'], ['charges', 'CHARGES', 'count'], ['range', 'RANGE', 'text'], ['price', 'PRICE', 'number']].map(([id, label, kind]) => ({ id, label, kind }));
+    const item = (id: string, values: object) => ({ id, label: id, type: 'spells', features: [], values });
+    const s = shown([{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: cols }, type('guns', 'damage')], [item('Bolt', { level: 2, hit: '1d20', save: 'GRACE', damage: '1d6', heal: '1d4', charges: 2, range: '30 m', price: 5 }), item('Glow', { level: 0 }), item('Wait', { level: 1 }), item('High', { level: 1 }), item('Stashed', { level: 0 })]);
+    const states = [{ attuned: true }, { ready: true }, {}, { attuned: true, high: true }, { ready: true }, undefined, undefined];
+    const { spells, waiting } = actionSpells(s, [...['Bolt', 'Glow', 'Wait', 'High'].map((n) => line(n, 'spells', { carry: 'stowed' })), line('Stashed', 'spells', { carry: 'stash' }), line('By hand', 'spells', { values: { level: 3 } }), line('Gun', 'guns', { values: { c: '1d6' } })],
+      (i) => states[i] && ({ id: 'x', needs: 'carried', spell: true, ...states[i] } as never));
+    expect(spells.map((x) => [x.row.line.name, x.level, !!x.item, x.high])).toEqual([['Glow', 0, true, false], ['High', 1, true, true], ['Bolt', 2, true, false], ['By hand', 3, false, false]]);
+    expect(waiting).toBe(1);
+    // Not worked out yet: shown, with nothing to cast.
+    expect(actionSpells(s, [line('Glow', 'spells')], () => undefined).spells.map((x) => [x.level, x.item])).toEqual([[0, undefined]]);
+    const bolt = spells[2];
+    expect([bolt.hit?.column.id, bolt.save?.column.id, bolt.rolls.map((c) => c.column.id), bolt.words.map((c) => c.column.id)]).toEqual(['hit', 'save', ['damage', 'heal', 'charges'], ['range']]);
+  });
+
+  it('a COST of 0 is left off a spell, any other said', () => {
+    const s = shown([{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'cost', label: 'COST', kind: 'number' }] }],
+      [['Free', 0], ['Dear', 2]].map(([id, cost]) => ({ id: id as string, label: id as string, type: 'spells', features: [], values: { level: 0, cost } })));
+    const { spells } = actionSpells(s, ['Free', 'Dear'].map((n) => line(n, 'spells')), () => undefined);
+    expect(spells.map((x) => x.words.map((c) => c.value))).toEqual([[], [2]]);
+  });
+
+  it('a SAVE\'s parts: what to roll with its DC, then the rest', () => {
+    expect(saveParts('WITS · HALF', 31)).toEqual({ roll: 'WITS · DC 31', rest: 'HALF' });
+    expect(saveParts(' DEX ')).toEqual({ roll: 'DEX', rest: '' });
+    expect(saveParts('WITS · DC 19 · HALF')).toEqual({ roll: 'WITS · DC 19', rest: 'HALF' });
+    const says = (value: string, dc?: number) => cellWords({ column: { id: 'save', label: 'SAVE', kind: 'text' }, value, dc } as never);
+    expect([says('WITS · HALF', 31), says('WITS', 31), says('WITS · HALF')]).toEqual(['WITS · DC 31 · HALF', 'WITS · DC 31', 'WITS · HALF']);
+  });
+
+  it('a spell written by hand (2026-12-17): its own item, cast at its LEVEL once ready; not prepared, waiting in the book', () => {
+    const s = shown([{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }] }]);
+    const mine = [line('Moth Light', 'spells', { values: { level: 2 } })];
+    const at = (state: object) => actionSpells(s, mine, () => ({ id: 'own:moth light', needs: 'prepared', spell: true, ...state }) as never);
+    expect(at({})).toEqual({ spells: [], waiting: 1 });
+    expect(at({ attuned: true }).spells.map((x) => [x.item?.id, x.level])).toEqual([['own:moth light', 2]]);
+  });
+
+  it('only what takes a kind: a gun under its own and its RELOAD\'s, a spell, a feature, a move; a type with none left gone', () => {
+    const guns = { ...type('guns', 'damage', { on_sheet: 'equipped', takes: { kind: 'a', count: 1 } }), columns: [{ id: 'c', label: 'C', kind: 'damage' }, { id: 'ammo', label: 'AMMO', kind: 'count', reload: ['Rounds'], reload_takes: { kind: 'b', count: 1 } }] };
+    const { attacks, items } = actionGear(shown([guns, type('potions', 'heal', { takes: { kind: 'b', count: 2 } }), type('traps', 'damage', { on_sheet: 'equipped' })]),
+      [line('Gun', 'guns', { values: { c: '1d6', ammo: 6 } }), line('Club', 'guns', { values: { c: '1d4' } }), line('Draught', 'potions', { values: { c: '1d4' } }), line('Trap', 'traps', { values: { c: '1d8' } })], () => true);
+    const on = { attacks, items, spells: [{ row: { line: {}, columns: { cells: [] } }, type: { id: 's', takes: { kind: 'a', count: 1 } } }], features: [{ feature: { id: 'wind', takes: { kind: 'b', count: 1 } } }, { feature: { id: 'calm' } }], moves: [{ id: 'dash', label: 'Dash', takes: { kind: 'a', count: 1 } }, { id: 'shout', label: 'Shout' }] } as never;
+    const said = (kind: string | null) => { const o = onlyKind(on, kind); return [[...o.attacks, ...o.items].flatMap((g) => g.rows.map((r) => r.line.name)), o.spells.length, o.features.map((f) => f.feature.id), o.moves.map((m) => m.id)]; };
+    expect(said('a')).toEqual([['Gun', 'Club'], 1, [], ['dash']]);
+    expect(said('b')).toEqual([['Gun', 'Draught'], 0, ['wind'], []]);
+    expect(onlyKind(on, 'b').attacks).toHaveLength(1);
+    expect(said(null)).toEqual([['Gun', 'Club', 'Trap', 'Draught'], 1, ['wind', 'calm'], ['dash', 'shout']]);
+    expect([...kindsOn(on)].sort()).toEqual(['a', 'b']);
+    // Each alone gives its kind a button to press.
+    const none = { attacks: [], items: [], spells: [], features: [], moves: [] };
+    for (const part of ['attacks', 'items', 'spells', 'features', 'moves'] as const) expect(kindsOn({ ...none, [part]: (on as Record<string, never>)[part] }).size, part).toBeGreaterThan(0);
+    expect(kindsOn(none).size).toBe(0);
+  });
+
+  it('the spells by level, cantrips first, each level with the slots left at it; only levels with something to cast', () => {
+    const at = (...levels: number[]) => levels.map((level) => ({ level }) as never);
+    const pools = [{ feature: 'a', name: 'Spell Slots', shape: 'level', levels: [{ level: 1, max: 3, spent: 1 }, { level: 2, max: 1, spent: 0 }, { level: 3, max: 1, spent: 1 }] }, { feature: 'b', name: 'Pact', shape: 'one', at: 2, max: 2, spent: 2 }, { feature: 'c', name: 'Mana', shape: 'points', max: 9, spent: 0 }] as never;
+    expect(spellLevels(at(2, 0, 1, 1, 5), pools).map((l) => [l.label, l.spells.length, l.slots])).toEqual([['CANTRIPS', 1, ''], ['1ST LEVEL', 2, '2 OF 3 SPELL SLOTS'], ['2ND LEVEL', 1, '1 OF 1 SPELL SLOTS · 0 OF 2 PACT'], ['5TH LEVEL', 1, '']]);
+    expect(spellLevels([], pools)).toEqual([]);
+  });
+
+  it('a type as GEAR lists it: no dice, counts or the SAVE with them; one with nothing to press, as it is', () => {
+    const cols = [['hit', 'HIT', 'dice'], ['damage', 'DAMAGE', 'damage'], ['heal', 'HEALING', 'heal'], ['ammo', 'AMMO', 'count'], ['save', 'SAVE', 'text'], ['range', 'RANGE', 'text'], ['weight', 'WEIGHT', 'number']].map(([id, label, kind]) => ({ id, label, kind }));
+    const listed = (over: object) => gearColumns({ id: 't', label: 'T', one: 'T', columns: cols, ...over } as never).columns.map((c) => c.id);
+    expect(listed({})).toEqual(['range', 'weight']);
+    // A trap with a SAVE and no dice is never on ACTIONS, so GEAR still says it.
+    expect(listed({ columns: cols.slice(4) })).toEqual(['save', 'range', 'weight']);
   });
 
   it('a line takes what its item says, or its type where it is made by hand or made another type', () => {

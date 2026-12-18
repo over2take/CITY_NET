@@ -50,12 +50,10 @@ test('THE WHOLE LIST and ALWAYS PREPARED: a Priest\'s book fills itself, its dom
   await expect(devotion.getByRole('button')).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'War Prayers: learn spells' }).getByRole('status')).toHaveText('KNOWS THE WHOLE LIST · 1 SPELL IN THE BOOK · ALWAYS PREPARED', { timeout: 15_000 });
 
-  // GEAR: the domain's spell ready, the Priest's two for the book.
-  await sheetTab(page, 'GEAR');
+  // ACTIONS: the domain's spell ready, the Priest's two for the book.
+  await sheetTab(page, 'ACTIONS');
   const spells = page.getByRole('region', { name: 'SPELLS band' });
-  const favor = spells.getByTestId('gear-item-favor');
-  await expect(favor.getByText('ALWAYS PREPARED · WAR PRAYERS')).toBeVisible({ timeout: 15_000 });
-  await expect(favor.getByRole('button', { name: 'CAST Battle Favor' })).toBeVisible();
+  await expect(spells.getByRole('button', { name: 'CAST Battle Favor' })).toBeVisible({ timeout: 15_000 });
   await expect(spells.getByRole('note', { name: 'In the book' })).toHaveText('2 MORE IN THE BOOK');
 
   // SPELLBOOK.EXE: the one slot free still, taken by Bless.
@@ -70,14 +68,14 @@ test('THE WHOLE LIST and ALWAYS PREPARED: a Priest\'s book fills itself, its dom
 
   // Bless removed from the sheet: the Priest still knows it, so it comes back, at the end.
   expect(await book()).toEqual(['Bless', 'Mend Flesh', 'Battle Favor']);
-  await spells.getByRole('button', { name: /^Bless, item/ }).click();
+  await spells.getByRole('button', { name: 'Edit Bless' }).click();
   await spells.getByRole('button', { name: /^Remove item/ }).click();
   await expect.poll(book, { timeout: 15_000 }).toEqual(['Mend Flesh', 'Battle Favor', 'Bless']);
-  await expect(spells.getByTestId('gear-item-bless')).toBeVisible({ timeout: 15_000 });
+  await expect(spells.getByRole('button', { name: 'CAST Bless' })).toBeVisible({ timeout: 15_000 });
 
   // Level 3, set by the GM: the next level's arrive, the domain's ready.
   await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { _choices: { ...(await stored())._choices, classes: [{ option: 'priest', level: 3 }] } } });
-  await expect(spells.getByTestId('gear-item-hammer').getByText('ALWAYS PREPARED · WAR PRAYERS')).toBeVisible({ timeout: 15_000 });
+  await expect(spells.getByRole('button', { name: 'CAST Spirit Hammer' })).toBeVisible({ timeout: 15_000 });
   expect(await book()).toEqual(['Mend Flesh', 'Battle Favor', 'Bless', 'Silence', 'Spirit Hammer']);
   await context.close();
 });

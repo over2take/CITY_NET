@@ -13,6 +13,8 @@
 // carrying rule for a game that does not have one would be worse than not counting.
 
 /** The sheet field holding the array. Same on every system. */
+import type { Takes } from './actionKinds';
+
 export const INVENTORY_FIELD = 'inventory';
 
 /** Where a thing is. The same three states weapons use. */
@@ -46,6 +48,16 @@ export interface InventoryItem {
   type?: string;
   /** Its own column values (8a1), over its item's: { damage: '1d4' }. */
   values?: Record<string, string | number>;
+  /** What using it TAKES of a turn (2026-12-17), over its item's or its type's: 'bonus', { kind: 'action', count: 2 } or 'none'. */
+  takes?: Takes;
+  /**
+   * Which of the game's items it is, by id (2026-12-17, the user: a Cutlass renamed "should still be a cutlass just unique with a new
+   * name"): set once one is renamed, so its name is its own (backend itemTypes.js itemOfLine). Without it, the item named like it.
+   */
+  item?: string;
+  /** Its WORDS and who its HEALING heals (2026-12-17), over its item's. */
+  description?: string;
+  heals?: 'one' | 'each' | 'split';
   /** How many each COUNT column has left (8a1): { ammo: 4 }. Full where it says nothing. */
   counts?: Record<string, number>;
   /**
@@ -96,6 +108,11 @@ export const normaliseItem = (raw: unknown): InventoryItem => {
     ...(typeof r.type === 'string' && r.type ? { type: r.type } : {}),
     ...(isObject(r.values) ? { values: { ...r.values } as Record<string, string | number> } : {}),
     ...(isObject(r.counts) ? { counts: { ...r.counts } as Record<string, number> } : {}),
+    ...(typeof r.takes === 'string' && r.takes ? { takes: r.takes }
+      : isObject(r.takes) && typeof r.takes.kind === 'string' && typeof r.takes.count === 'number' ? { takes: { kind: r.takes.kind, count: r.takes.count } } : {}),
+    ...(typeof r.item === 'string' && r.item ? { item: r.item } : {}),
+    ...(typeof r.description === 'string' ? { description: r.description } : {}),
+    ...(r.heals === 'one' || r.heals === 'each' || r.heals === 'split' ? { heals: r.heals } : {}),
     ...changedOf(r.changed),
   };
 };

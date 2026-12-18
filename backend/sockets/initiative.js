@@ -8,6 +8,7 @@ const { tickCombat, combatTokens } = require('../tokens/conditions');
 const { syncConditionsOnSheet } = require('../sheets/conditionsOnSheet');
 const { momentsOfNext, momentsOfBegin, fireTurnMoments, dropAsks } = require('../tokens/turnEffects');
 const { dyingTurns } = require('../tokens/dyingTable');
+const { turnMoments, turnsEnd } = require('../tokens/thisTurn');
 
 /** A custom system's own word for initiative in the dice log; today's text for the rest. */
 const initiativeWord = (system) => customSystems.wordIn(system, 'initiative', 'singular', 'INITIATIVE').toUpperCase();
@@ -105,9 +106,23 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
         .catch((e) => console.error('[initiative] Condition turn effects:', e.message));
       // Then a token down has its turn go by (8c1b2): a death save due, or a turn fewer left.
       go(before).then(() => (round ? new Promise((done) => newRound(round, done)) : null)).then(() => go(after))
-        .then(() => dyingTurns(db, { runtime: customSystems, moments: after }));
+        .then(() => dyingTurns(db, { runtime: customSystems, moments: after }))
+        // THIS TURN (2026-12-17): each turn or round starting puts its combatants in the fight and gives back what comes back.
+        .then(() => turnMoments(db, { io, runtime: customSystems, system, moments: after }))
+        .catch((e) => console.error('[initiative] THIS TURN:', e.message));
     });
   };
+
+  /** `ids` joining a fight in `system` (2026-12-17): their THIS TURN shown, nothing given back. */
+  const joinTurns = (ids, system) => turnMoments(db, { io, runtime: customSystems, system, moments: [{ when: 'join', ids }] })
+    .catch((e) => console.error('[initiative] THIS TURN:', e.message));
+  /** A fight over for `ids` (2026-12-17): their THIS TURN taken off. */
+  const endTurns = (ids) => db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (gErr, gRow) => {
+    if (gErr || !gRow || !ids.length) return;
+    turnsEnd(db, { io, runtime: customSystems, system: gRow.value, ids }).catch((e) => console.error('[initiative] THIS TURN:', e.message));
+  });
+  /** The tracker ids of each combatant in `rows` (initiative_scene rows). */
+  const idsIn = (rows) => rows.flatMap((r) => { try { return JSON.parse(r.combatants || '[]'); } catch { return []; } }).map((c) => c && c.id).filter((id) => typeof id === 'string');
 
   io.on('connection', (socket) => {
 
@@ -302,6 +317,8 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
                 if (err) return;
                 broadcastScene(io, db, sceneKey);
                 logRoll(io, db, combatant, system);
+                // In the fight from the moment they join it: THIS TURN shows, nothing given back (2026-12-17).
+                joinTurns([combatant.id], system);
               }
             );
           } else {
@@ -331,6 +348,8 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
                 if (err) return;
                 broadcastScene(io, db, sceneKey);
                 logRoll(io, db, combatant, system);
+                // In the fight from the moment they join it: THIS TURN shows, nothing given back (2026-12-17).
+                joinTurns([combatant.id], system);
               }
             );
           }
@@ -538,6 +557,7 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
             (err) => {
               done();
               if (err) return;
+              if (removedIdx >= 0) endTurns([combatantId]);
               broadcastScene(io, db, sceneKey);
             }
           );
@@ -613,7 +633,7 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
       if (!combatId) return;
 
       db.all(
-        `SELECT scene_key FROM initiative_scene WHERE combat_id = ?`,
+        `SELECT scene_key, combatants FROM initiative_scene WHERE combat_id = ?`,
         [combatId],
         (err, rows) => {
           if (err || !rows) return;
@@ -621,6 +641,7 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
           db.run(`DELETE FROM initiative_scene WHERE combat_id = ?`, [combatId], (delErr) => {
             if (delErr) return;
             rows.forEach((r) => io.emit('initiative:ended', { sceneKey: r.scene_key }));
+            endTurns(idsIn(rows));
             // Its rolls asked and not yet rolled go with it (8a9a2).
             dropAsks(db, rows.map((r) => r.scene_key)).then(() => io.emit('turnAsksChanged'), () => {});
             db.run(`DELETE FROM initiative_combat WHERE id = ?`, [combatId]);
@@ -634,7 +655,7 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
       if (!sceneKey) return;
 
       db.get(
-        `SELECT combat_id FROM initiative_scene WHERE scene_key = ?`,
+        `SELECT combat_id, combatants FROM initiative_scene WHERE scene_key = ?`,
         [sceneKey],
         (err, row) => {
           if (err || !row) return;
@@ -642,6 +663,7 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
 
           db.run(`DELETE FROM initiative_scene WHERE scene_key = ?`, [sceneKey], () => {
             io.emit('initiative:ended', { sceneKey });
+            endTurns(idsIn([row]));
             dropAsks(db, [sceneKey]).then(() => io.emit('turnAsksChanged'), () => {});
 
             db.get(

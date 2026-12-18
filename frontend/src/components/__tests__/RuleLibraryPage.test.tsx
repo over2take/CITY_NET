@@ -340,6 +340,53 @@ describe('KINDS OF ACTION (approved mockup actions-tab, section 2)', () => {
   });
 });
 
+describe('A TURN\'s examples (the user, 2026-12-17: "show how complex it can be")', () => {
+  const kinds = () => within(screen.getByRole('region', { name: 'Kinds of action' }));
+  const examples = () => kinds().getByRole('group', { name: 'A TURN examples' }).querySelectorAll('code');
+  const CLASSED: Definition = { ...H, stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'body', label: 'Body' }, { id: 'extra_bonus', label: 'Extra bonus' }] }],
+    choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'rogue', label: 'Rogue', features: [] }] }],
+    action_kinds: { list: [{ id: 'action', label: 'ACTION' }] } } as unknown as Definition;
+
+  it('in the game\'s own names: its first class, its levels; none of a level or class it hasn\'t', () => {
+    open(CLASSED);
+    expect([...examples()].map((c) => c.textContent)).toEqual(['2', 'if(@level >= 5, 2, 1)', 'if(@rogue_level >= 2, 2, 1)', '1 + @extra_bonus', '0']);
+    expect(kinds().getByText(/A second for a ROGUE from their level 2/)).toBeTruthy();
+    cleanup();
+    open({ ...H, action_kinds: { list: [{ id: 'action', label: 'ACTION' }] } } as unknown as Definition);
+    expect([...examples()].map((c) => c.textContent)).toEqual(['2', '1 + @extra_bonus', '0']);
+  });
+
+  it('each one a count the server takes, typed into A TURN', () => {
+    open(CLASSED);
+    for (const formula of [...examples()].map((c) => c.textContent!)) {
+      const def = { ...CLASSED, action_kinds: { list: [{ id: 'action', label: 'ACTION', count: formula }] } };
+      expect(checkDefinition(def).problems, formula).toEqual([]);
+    }
+  });
+
+  it('none with no kinds yet', async () => {
+    open({ ...H, action_kinds: { list: [] } } as unknown as Definition);
+    expect(kinds().queryByRole('group', { name: 'A TURN examples' })).toBeNull();
+  });
+});
+
+describe('PLAYERS SEE EACH OTHER\'S PIPS (the user, 2026-12-17)', () => {
+  const kinds = () => within(screen.getByRole('region', { name: 'Kinds of action' }));
+  const others = () => kinds().getByRole('switch', { name: 'Players see each other\'s pips' });
+
+  it('off to start, each player their own; on, every character\'s; off again, unsaid; a hint beside it', async () => {
+    const { last } = open({ ...H, action_kinds: { list: [{ id: 'action', label: 'ACTION' }] } } as unknown as Definition);
+    expect([others().getAttribute('aria-checked'), kinds().getByText(/each player sees only what their own character has left/)]).toEqual(['false', expect.anything()]);
+    await userEvent.click(others());
+    expect(last().action_kinds).toEqual({ list: [{ id: 'action', label: 'ACTION' }], others: true });
+    expect(kinds().getByText(/every player sees what each character has left/)).toBeTruthy();
+    expect(checkDefinition(last()).problems).toEqual([]);
+    await userEvent.click(others());
+    expect(last().action_kinds).toEqual({ list: [{ id: 'action', label: 'ACTION' }] });
+    expect(kinds().getByRole('note', { name: HINTS['library.kindOthers'] })).toBeTruthy();
+  });
+});
+
 describe('MOVES (approved mockup actions-tab, section 3)', () => {
   const moves = () => within(screen.getByRole('region', { name: 'Moves' }));
   const said = (def: Definition) => (def.moves as { list: Record<string, unknown>[] }).list;

@@ -11,7 +11,7 @@ const input: React.CSSProperties = {
 };
 const why: React.CSSProperties = { fontSize: 11, lineHeight: 1.45, opacity: 0.85 };
 
-export function TakesPicker({ definition, takes, type, id, name, label, onChange }: {
+export function TakesPicker({ definition, takes, type, id, name, label, as = 'ITS TYPE', disabled = false, style, onChange }: {
   definition: Definition;
   takes: Takes | undefined;
   /** An item's type: what it takes unless it says its own. */
@@ -20,21 +20,27 @@ export function TakesPicker({ definition, takes, type, id, name, label, onChange
   id?: string;
   name: string;
   label?: string;
+  /** What `type` is, on a line's card (GearCard): THE ITEM. */
+  as?: string;
+  disabled?: boolean;
+  /** Its boxes', to match the others beside it. */
+  style?: React.CSSProperties;
   onChange: (takes: Takes | undefined) => void;
 }) {
   const { kind, count } = takesParts(takes);
+  const box = { ...input, ...style };
   const types = type ? takesWords(definition, type.takes) : '';
   return (
     <span style={{ display: 'flex', gap: 8, flexWrap: label ? 'nowrap' : 'wrap', alignItems: 'center' }}>
-      <select id={id} aria-label={label} value={kind} style={input} onChange={(e) => onChange(takesFrom(e.target.value, count))}>
-        <option value="">{types ? `AS ITS TYPE: ${types.toUpperCase()}` : 'NONE'}</option>
+      <select id={id} aria-label={label} value={kind} disabled={disabled} style={box} onChange={(e) => onChange(takesFrom(e.target.value, count))}>
+        <option value="">{types ? `AS ${as}: ${types.toUpperCase()}` : 'NONE'}</option>
         {/* Its own NONE: only where the type takes something, or it says so already. */}
-        {(types || kind === NONE) && <option value={NONE}>{types ? 'NONE' : 'NONE, WHATEVER ITS TYPE SAYS'}</option>}
+        {(types || kind === NONE) && <option value={NONE}>{types ? 'NONE' : `NONE, WHATEVER ${as} SAYS`}</option>}
         {kindsOffered(definition).map((k) => <option key={k.id} value={k.id}>{kindName(k)}</option>)}
       </select>
       {kind && kind !== NONE && <>
         <span aria-hidden="true">×</span>
-        <select aria-label={`${name}: how many it takes`} value={count} style={input} onChange={(e) => onChange(takesFrom(kind, Number(e.target.value)))}>
+        <select aria-label={`${name}: how many it takes`} value={count} disabled={disabled} style={box} onChange={(e) => onChange(takesFrom(kind, Number(e.target.value)))}>
           {Array.from({ length: LIMITS.takes }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
         </select>
       </>}

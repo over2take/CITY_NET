@@ -126,7 +126,7 @@ const { restIdsOf } = require('./rests');
 const { healthLayout } = require('./core');
 const { partOn } = require('./parts');
 const { currenciesOf } = require('./currencies');
-const { checkItems, itemsOf, slotsOf, installsOf, workingFeatures, itemsOwned, itemsShown } = require('./items');
+const { checkItems, itemsOf, hasItems, itemsHeld, slotsOf, installsOf, workingFeatures, itemsOwned, itemsShown } = require('./items');
 const { stepFieldsOf, stepFieldOf, rankedStatsOf } = require('./ranks');
 const { ownTypes, typeNamed, itemValues, typesShown, classesOf, typesOf, CASTS } = require('./itemTypes');
 const { canHeal, healsOf, howOf, checkFeatureHealing } = require('./healing');
@@ -1144,7 +1144,7 @@ const worksOutPicks = (definition) => choicesOf(definition).length > 0 || kitsNe
 const withSpellsSaid = (definition, data, pools, shown) => {
   if (!shown.items.some((i) => i.spell)) return shown;
   const says = require('./gearRolls').spellSaysOf(definition, data, pools);
-  const byId = new Map(itemsOf(definition).map((i) => [i.id, i]));
+  const byId = new Map(itemsHeld(definition, data).map((i) => [i.id, i]));
   return { ...shown, items: shown.items.map((i) => (i.spell ? { ...i, ...says(byId.get(i.id)) } : i)) };
 };
 
@@ -1179,6 +1179,8 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     // A formula's bonuses as derived.js counted them (7e1), when it has: what each really gave.
     from: { ...overlay.from, ...Object.fromEntries(Object.entries(overlay.applied || {}).map(([id, lines]) => [id, lines.map(lineShown)])) },
     uses: Object.fromEntries(usesOf(definition, data).map((u) => [u.feature.id, { max: u.max, spent: u.spent }])),
+    // THIS TURN (2026-12-17): how many of each kind of action they have a turn, those they have any of (thisTurn.js; loaded here, as it loads this).
+    ...(() => { const turn = require('./thisTurn').turnMaxes(definition, data); return Object.keys(turn).length ? { turn } : {}; })(),
     // What each feature that heals would roll (2026-12-15; loaded here, as it loads this).
     ...(() => { const heals = require('./featureHealing').healsWorked(definition, data); return heals ? { heals } : {}; })(),
     // Each feature they have that TAKES a kind of action, with uses or not, for the ACTIONS tab.
@@ -1203,7 +1205,7 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     })(),
     unmet: choicesOf(definition).flatMap((c) => optionsOf(c).filter((o) => !taken.has(o.id) && !meets(definition, data, o)).map((o) => o.id)),
     // 7e3: each carried item's state and each slot's count, for the sheet's gear.
-    ...(itemsOf(definition).length ? withSpellsSaid(definition, data, pools, itemsShown(definition, data, (text) => valueOn(definition, data, text), pools)) : {}),
+    ...(hasItems(definition) ? withSpellsSaid(definition, data, pools, itemsShown(definition, data, (text) => valueOn(definition, data, text), pools)) : {}),
   };
 };
 
@@ -1266,6 +1268,8 @@ const featuresShownBy = (definition) => {
     ...(list(f.modifiers).length ? { modifies: [...new Set(list(f.modifiers).map((m) => String(names.get(m.target) || m.target)))] } : {}),
     ...(isPlainObject(f.uses) ? { uses: { refill: typeof f.uses.refill === 'string' ? (restName.get(f.uses.refill) || STANDARD_REST[f.uses.refill] || f.uses.refill) : null } } : {}),
     ...(isPlainObject(f.healing) ? { healing: { how: howOf(f.healing) } } : {}),
+    // A casting pool (2026-12-17): CASTING is on ACTIONS, so a game with one has the tab.
+    ...(isPlainObject(f.pool) ? { pool: true } : {}),
     ...takesShown(definition, f.takes),
     ...(Array.isArray(f.rolls) && f.rolls.length ? { rolls: f.rolls.map((id) => (rolls.get(id) ? rolls.get(id).label || id : id)) } : {}),
     ...(list(f.changes).length ? { changes: list(f.changes).map((ch) => {

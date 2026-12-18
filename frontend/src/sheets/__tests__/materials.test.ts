@@ -56,7 +56,7 @@ describe('a line\'s materials', () => {
 
   it('said as the line says it: ✓ with enough, ✗ without, USED where a use takes them', () => {
     expect(materialWords({ item: 'sulfur', label: 'Sulfur Pinch', count: 1, used: true, has: 2 })).toBe('Sulfur Pinch ×1 ✓ (HAS 2) · USED');
-    expect(materialWords({ item: 'chalk', label: 'Chalk', count: 2, used: false, has: 1 })).toBe('Chalk ×2 ✗ (HAS 1)');
+    expect(materialWords({ item: 'chalk', label: 'Chalk', count: 2, used: false, has: 1 })).toBe('Chalk ×2 ✗ (HAS 1) · KEPT');
   });
 });
 

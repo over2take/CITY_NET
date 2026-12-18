@@ -16,6 +16,7 @@ import type { FeatureShown } from './choicesShown';
 import { WORKED_KEY } from './choicesShown';
 import type { InventoryItem } from './inventory';
 import { levelWord, spellOfItem } from './casting';
+import { lineIsItem } from './gearTypes';
 
 /** A slot as the render copy says it: its name, and how many each character has. */
 export interface SlotShown { id: string; label: string; count: number }
@@ -36,7 +37,7 @@ export interface InstallShown { id: string; label: string; against: string; way:
 /** A system's items, slots and installs (backend choices.js itemsRenderedOf). */
 /** One of the game's damage types that is on, as the sheet is told it (8b2c): its id, the name a hit says, and its picture. */
 export interface DamageTypeShown { id: string; name: string; icon?: string; drawn?: string[] }
-export interface ItemsShown { slots: SlotShown[]; installs?: InstallShown[]; list: ItemShown[]; types?: import('./gearTypes').TypeShown[]; damage_types?: DamageTypeShown[] }
+export interface ItemsShown { /** The game's kinds of action (2026-12-17, withKinds), for a line's own TAKES. */ kinds?: import('./actionsTab').KindShown[]; slots: SlotShown[]; installs?: InstallShown[]; list: ItemShown[]; types?: import('./gearTypes').TypeShown[]; damage_types?: DamageTypeShown[]; /** The SAVE DC of each spell they wrote, by its id (withSpellsSaid). */ own_dc?: Record<string, number> }
 
 /** What the server worked out of one carried item (backend items.js itemsShown). */
 /**
@@ -50,6 +51,9 @@ export interface InstallWorked { id: string; used: number; value: number | null;
 /** What the server worked out of one slot: this character's count, what the system gives them (9d2b: a formula read), and how many are used. */
 export interface SlotWorked { id: string; count: number; standard?: number; used: number }
 
+/** The game's items with its kinds of action, so a line's card can ask what it TAKES (2026-12-17); as they were where the game has none. */
+export const withKinds = <T extends ItemsShown | undefined>(shown: T, kinds: import('./actionsTab').KindShown[] | undefined): T => (shown && kinds?.length ? { ...shown, kinds } : shown);
+
 /**
  * The game's items as this character's sheet shows them (9d6e3a): each spell with the HIT its class gives it and its DC, as the
  * last save worked them out. Every line of it, in GEAR, FIND and the book, then reads them as it does any value (gearTypes.ts).
@@ -57,7 +61,8 @@ export interface SlotWorked { id: string; count: number; standard?: number; used
 export const withSpellsSaid = <T extends ItemsShown | undefined>(shown: T, worked: { items: ItemWorked[] }): T => {
   const says = new Map(worked.items.filter((w) => w.spell && (isHitSaid(w.hit) || typeof w.dc === 'number')).map((w) => [w.id, w]));
   if (!shown || !says.size) return shown;
-  return { ...shown, list: shown.list.map((i) => {
+  const own = [...says].filter(([id, w]) => id.startsWith('own:') && typeof w.dc === 'number').map(([id, w]) => [id, w.dc!] as const);
+  return { ...shown, ...(own.length ? { own_dc: Object.fromEntries(own) } : {}), list: shown.list.map((i) => {
     const w = says.get(i.id);
     return w ? { ...i, ...(isHitSaid(w.hit) ? { hit: w.hit } : {}), ...(typeof w.dc === 'number' ? { dc: w.dc } : {}) } : i;
   }) };
@@ -100,15 +105,35 @@ const key = (name: string) => name.trim().toLowerCase();
 const carried = (line: InventoryItem) => line.carry === 'readied' || line.carry === 'stowed';
 
 /**
+ * A spell written by hand as an item of the character's own (2026-12-17; backend items.js ownSpells, mirrored): what its line says, by the
+ * id the server prepares and casts it under. Null for a line of no type of spells, or with no name yet.
+ */
+const ownSpell = (items: ItemsShown, line: InventoryItem): ItemShown | null => {
+  // One of the game's, renamed, is still the game's (2026-12-17).
+  const type = line.item ? undefined : (items.types ?? []).find((t) => t.id === line.type && t.cast === 'pools');
+  return type && key(line.name) ? { id: `own:${key(line.name)}`, label: line.name.trim(), needs: 'worn', type: type.id, features: [], values: { ...line.values } } : null;
+};
+
+/**
  * Which gear line draws each item, by line: the first carried line of its name, or, with none carried, the first of
- * its name, so a stashed one still says why it does nothing. Lines that are no item, or a second of one, get none.
+ * its name, so a stashed one still says why it does nothing. Lines that are no item, or a second of one, get none; a spell written by hand is one of their own.
  */
 export const itemLines = (items: ItemsShown | undefined, lines: InventoryItem[]): Map<number, ItemShown> => {
   const out = new Map<number, ItemShown>();
   for (const item of items?.list ?? []) {
-    const named = lines.map((l, i) => [l, i] as const).filter(([l]) => key(l.name) !== '' && key(l.name) === key(item.label));
+    const named = lines.map((l, i) => [l, i] as const).filter(([l]) => lineIsItem(l, item));
     const line = named.find(([l]) => carried(l)) ?? named[0];
     if (line) out.set(line[1], item);
+  }
+  // The spells they wrote, once by name: named like nothing of the game's.
+  const taken = new Set((items?.list ?? []).map((i) => key(i.label)));
+  for (const line of items ? lines : []) {
+    const own = ownSpell(items!, line);
+    if (!own || taken.has(key(own.label))) continue;
+    taken.add(key(own.label));
+    const named = lines.map((l, i) => [l, i] as const).filter(([l]) => !l.item && key(l.name) === key(own.label) && l.type === own.type);
+    const [first, at] = named.find(([l]) => carried(l)) ?? named[0];
+    out.set(at, ownSpell(items!, first)!);
   }
   return out;
 };
@@ -283,6 +308,12 @@ export const installedNames = (items: ItemsShown | undefined, worked: { items: I
 /** A slot's counter over the gear: ATTUNED 2 OF 3, full when every one is used; `own` when the GM set this character's. */
 export interface SlotCounter { id: string; label: string; used: number; count: number; full: boolean; own: boolean; standard: number }
 
+/** The slots only spells are prepared in (2026-12-17): counted with them on ACTIONS, not over the gear; one a thing needs too, on both. */
+export const spellSlots = (items: ItemsShown | undefined): Set<string> => {
+  const things = new Set((items?.list ?? []).map((i) => i.needs));
+  return new Set((items?.types ?? []).filter((t) => t.cast === 'pools').map((t) => t.prepared).filter((id): id is string => !!id && !things.has(id)));
+};
+
 /** The counters, one for each slot the system has, as the last save worked them out. */
 export const slotCounters = (items: ItemsShown | undefined, worked: { slots: SlotWorked[] }): SlotCounter[] => (items?.slots ?? []).map((s) => {
   const w = worked.slots.find((x) => x.id === s.id);
@@ -304,8 +335,3 @@ export const slotCountAsked = (counter: SlotCounter, typed: string): ItemAction 
   if (!Number.isInteger(n) || n < 0 || n > 20 || n === counter.count) return null;
   return { kind: 'slots', slot: counter.id, count: n };
 };
-
-/** An item's features with uses, for their pips on its line, and how many are left by the last save. */
-export const itemUses = (item: ItemShown, uses: Record<string, { max: number; spent: number }>) => item.features
-  .filter((f) => f.uses && uses[f.id])
-  .map((f) => ({ feature: f, max: uses[f.id].max, spent: Math.min(uses[f.id].max, uses[f.id].spent) }));

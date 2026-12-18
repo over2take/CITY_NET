@@ -382,6 +382,28 @@ const buysBack = (definition, type, item = null) => {
 };
 
 /**
+ * Which of the game's items a line is (2026-12-17, the user: a Cutlass renamed "should still be a cutlass just unique with a new name"):
+ * the one its `item` names, kept on it once one of the game's is renamed, and nothing else; without one, the one named like it, as
+ * before. `items` the game's; undefined for none.
+ */
+const itemOfLine = (items, line) => {
+  if (!isPlainObject(line)) return undefined;
+  if (typeof line.item === 'string' && line.item) return items.find((i) => isPlainObject(i) && i.id === line.item);
+  const name = typeof line.name === 'string' ? line.name.trim().toLowerCase() : '';
+  return name ? items.find((i) => isPlainObject(i) && typeof i.label === 'string' && i.label.trim().toLowerCase() === name) : undefined;
+};
+/** Whether a line is an item, by the same rule, the item at hand: its link, else its name. */
+const lineIsItem = (line, item) => isPlainObject(line) && isPlainObject(item) && (typeof line.item === 'string' && line.item
+  ? line.item === item.id
+  : typeof line.name === 'string' && typeof item.label === 'string' && !!line.name.trim() && line.name.trim().toLowerCase() === item.label.trim().toLowerCase());
+
+/**
+ * Whether a line's own value says it has none of what its item has (2026-12-17, its card): a MARK switched off, ITEMS NEEDED emptied. A
+ * definition never holds either (valueProblem), so only a line is asked.
+ */
+const clears = (column, value) => (column.kind === 'mark' && value === false) || (column.kind === 'items' && Array.isArray(value) && !value.length);
+
+/**
  * A line of gear's columns (8a1): its type (its own, an item's of its name, or the first), each column's value (the
  * line's own where it fills one, else the item's), and each COUNT as { now, most }, `now` the line's own, held to 0 to
  * most, as many as it holds where unsaid. `items` are the system's, matched to the line by name. `names` tells the sheet's
@@ -389,8 +411,7 @@ const buysBack = (definition, type, item = null) => {
  */
 const lineColumns = (definition, line, items, names) => {
   const l = isPlainObject(line) ? line : {};
-  const name = typeof l.name === 'string' ? l.name.trim().toLowerCase() : '';
-  const item = name ? items.find((i) => typeof i.label === 'string' && i.label.trim().toLowerCase() === name) : undefined;
+  const item = itemOfLine(items, l);
   const types = typesOf(definition);
   const type = types.find((t) => t.id === l.type) || (item ? typeNamed(definition, item.type) : defaultType(types));
   const own = isPlainObject(l.values) ? l.values : {};
@@ -398,7 +419,7 @@ const lineColumns = (definition, line, items, names) => {
   const values = {};
   const counts = {};
   for (const c of type.columns) {
-    const pick = [own[c.id], given[c.id]].find((v) => v !== undefined && !valueProblem(c, v, names));
+    const pick = clears(c, own[c.id]) ? undefined : [own[c.id], given[c.id]].find((v) => v !== undefined && !valueProblem(c, v, names));
     if (c.kind === 'count') {
       const most = pick === undefined ? 0 : pick;
       const left = isPlainObject(l.counts) ? l.counts[c.id] : undefined;
@@ -408,4 +429,4 @@ const lineColumns = (definition, line, items, names) => {
   return { type: type.id, ...(item ? { item: item.id } : {}), values, counts };
 };
 
-module.exports = { buysBack, isSave, CASTS, classesOf, itemsKnown, BANDS, DEFAULT_BAND, bandOf, PRICE_COLUMN, MOST_PRICE, isPrice, itemPrice, inShops, KINDS, LIMITS, GEAR, NAME, SHOP_TYPES, DEFAULT_SOLD_AT, soldAt, typeShelvesAt, boughtAt, linesOf, typesOf, ownTypes, typeNamed, defaultType, valueProblem, checkTypes, checkItemType, typesShown, itemValues, lineColumns };
+module.exports = { buysBack, isSave, CASTS, classesOf, itemsKnown, BANDS, DEFAULT_BAND, bandOf, PRICE_COLUMN, MOST_PRICE, isPrice, itemPrice, inShops, KINDS, LIMITS, GEAR, NAME, SHOP_TYPES, DEFAULT_SOLD_AT, soldAt, typeShelvesAt, boughtAt, linesOf, typesOf, ownTypes, typeNamed, defaultType, valueProblem, checkTypes, checkItemType, typesShown, itemValues, clears, lineColumns, itemOfLine, lineIsItem };

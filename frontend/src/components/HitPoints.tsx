@@ -7,6 +7,7 @@ import { useWords, asLabel } from '../sheets/words';
 import { ModelHealthEditor, ModelHealthDescription, NoHealthNotice, type SendHealth } from './HealthModelPanels';
 import { monitorBandFor } from './healthBands';
 import { INJURY_ZONES } from './injuryZones';
+import { amountOf } from '../sheets/vitals';
 
 /** The game's connection, as the HEALTH window's parts hear it; methods, so socket.io's own fits. */
 type PanelSocket = { emit(event: string, ...args: unknown[]): unknown; on(event: string, fn: (...args: unknown[]) => void): unknown; off(event: string, fn: (...args: unknown[]) => void): unknown } | null;
@@ -240,7 +241,7 @@ export function HitPointsPanel({ target, token, refreshLocations, gameSystem, on
         <input
           type="number" placeholder="0" max="100" aria-label={`Temp ${hp}`}
           value={tempAmount || ''}
-          onChange={e => { let val = parseInt(e.target.value) || 0; if (val > 100) val = 100; setTempAmount(val); }}
+          onChange={e => setTempAmount(Math.min(100, amountOf(e.target.value)))} min={0}
           style={{ flex: 1, minWidth: 0 }}
         />
         <button className="upload-btn" style={{ width: 'auto', flexShrink: 0, margin: 0, padding: '0 15px' }} onClick={() => updateHealth('set_temp', tempAmount)}>SET</button>
@@ -327,7 +328,7 @@ export function HitPointsPanel({ target, token, refreshLocations, gameSystem, on
           <div>
             <label style={{ fontSize: '0.7rem', display: 'block', marginBottom: '5px' }}>MAX_{asLabel(hp)}</label>
             <div style={{ display: 'flex', gap: '10px' }}>
-              <input type="number" placeholder="0" aria-label={`Max ${hp}`} value={maxAmount || ''} onChange={e => setMaxAmount(parseInt(e.target.value) || 0)} style={{ flex: 1, minWidth: 0 }} />
+              <input type="number" placeholder="0" aria-label={`Max ${hp}`} min={0} value={maxAmount || ''} onChange={e => setMaxAmount(amountOf(e.target.value))} style={{ flex: 1, minWidth: 0 }} />
               <button className="upload-btn" style={{ width: 'auto', flexShrink: 0, margin: 0, padding: '0 15px' }} onClick={() => updateHealth('set_max', maxAmount)}>SET</button>
             </div>
           </div>

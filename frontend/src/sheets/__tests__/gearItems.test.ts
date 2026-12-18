@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { itemsWorkedOn, itemLines, slotVerb, gearRow, slotCounters, slotCountAsked, itemUses, fits, installCounters, installedNames, countersInUse, amount, type ItemsShown, type ItemWorked } from '../gearItems';
+import { itemsWorkedOn, itemLines, slotVerb, gearRow, slotCounters, slotCountAsked, spellSlots, fits, installCounters, installedNames, countersInUse, amount, type ItemsShown, type ItemWorked } from '../gearItems';
 import { blankItem, type InventoryItem } from '../inventory';
 
 /**
@@ -144,11 +144,13 @@ describe('the slot counters', () => {
   });
 });
 
-describe('an item\'s uses', () => {
-  it('each feature with uses the last save counted, never more spent than there are', () => {
-    const boots = ITEMS.list[1];
-    expect(itemUses(boots, { quiet: { max: 2, spent: 5 }, soft: { max: 1, spent: 0 } })).toEqual([{ feature: boots.features[0], max: 2, spent: 2 }]);
-    expect(itemUses(boots, {})).toEqual([]);
+describe('the slots spells are prepared in (2026-12-17)', () => {
+  it('counted with the spells; one a thing needs too stays over the gear as well; none in a game with no spells', () => {
+    const types = [{ id: 'spells', label: 'S', one: 'S', cast: 'pools', prepared: 'prepared', columns: [], marks: [] }, { id: 'gear', label: 'G', one: 'G', prepared: 'attuned', columns: [], marks: [] }] as never;
+    const ring = { id: 'ring', label: 'Ring', needs: 'prepared', features: [] };
+    expect([...spellSlots({ slots: [], list: [], types })]).toEqual(['prepared']);
+    expect([...spellSlots({ slots: [], list: [ring], types })]).toEqual([]);
+    expect([...spellSlots(undefined)]).toEqual([]);
   });
 });
 

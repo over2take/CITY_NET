@@ -71,6 +71,11 @@ describe('a player looking at a token', () => {
     expect(keys({})).toEqual(['melee', 'ranged', 'ping']);
   });
 
+  it('gets one ATTACK in a game made in the builder (the user, 2026-12-12: "a single attack button"); MELEE and RANGED in the plain one', () => {
+    expect(keys({ oneAttack: true })).toEqual(['attack', 'ping']);
+    expect(keys({ oneAttack: false })).toEqual(['melee', 'ranged', 'ping']);
+  });
+
   it('gets one ATTACK where the sheet picks the weapon', () => {
     expect(keys({ sheetCombat: true })).toEqual(['attack', 'ping']);
   });

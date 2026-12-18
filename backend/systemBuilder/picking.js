@@ -34,6 +34,7 @@
 // not. The socket (sockets/choices.js) stores it through the sheet queue and works the numbers out
 // again. Picks and spent uses are kept where choices.js says (PICKS_KEY, USES_KEY).
 
+const { turnSet, turnUse } = require('./thisTurn');
 const { featureHeal } = require('./featureHealing');
 const {
   choicesOf, heldOf, pickedOf, openingsOf, capOf, meets, needsText, usesOf, tableOf, playersOf, rolledOn, rolledKey, rolledOf,
@@ -123,7 +124,7 @@ const notEarned = (definition, sheet, held, c) => {
  * error } in words for the person who asked; a roll also { rolled: { list, dice, rolls, total, option } }. `levelUp` (8p): asked by
  * LEVEL UP's FINISH, its new class and the picks its level opens earned by the level itself.
  */
-const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, levelUp = false } = {}) => {
+const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, levelUp = false, stopped = new Map() } = {}) => {
   const sheet = isPlainObject(data) ? data : {};
   if (!isPlainObject(action)) return fail('Nothing to do');
 
@@ -136,6 +137,11 @@ const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, lev
   }
 
   if (action.kind === 'heal') return featureHeal(definition, sheet, action, rng);
+
+  // THIS TURN (2026-12-17): a pip ticked or taken back, by whoever plays the sheet.
+  if (action.kind === 'turn') return turnSet(definition, sheet, action);
+  // And a thing used in a fight ticks its kind, once a turn (2026-12-17).
+  if (action.kind === 'turnUse') return turnUse(definition, sheet, action, { stopped });
 
   if (action.kind === 'pool') {
     const done = spentWith(castingPoolsOf(definition, sheet), storedOf(sheet), action);

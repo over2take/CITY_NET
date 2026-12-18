@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect } from 'react';
+import { useWindowZoom } from '../hooks/useTextSize';
+import { drawnAt, keptOnScreen } from '../sheets/textSize';
 import notifyOnIcon from '../assets/Notification-on.svg';
 import notifyOffIcon from '../assets/Notification-off.svg';
 import { setStacked, unstack, useIsFocused, focusedZ, windowKey, rememberedPos, rememberPos, useBuilderOpen, isBuilderOpen, InBuilderContext } from './windowFocus';
@@ -25,6 +27,12 @@ export function NotifyBell({ enabled, onToggle }: { enabled: boolean; onToggle: 
   );
 }
 
+/**
+ * A window grown by the TEXT SIZE (2026-12-18): never past the screen, which a height or width given as a share of it would be once grown,
+ * its contents scrolling inside it instead.
+ */
+const grown = (zoom: number): React.CSSProperties => ({ zoom, maxHeight: `calc(100vh / ${zoom})`, maxWidth: `calc(100vw / ${zoom})`, display: 'flex', flexDirection: 'column', boxSizing: 'border-box' });
+
 interface DraggableWindowProps {
   title: string;
   centerTitle?: React.ReactNode;
@@ -49,6 +57,7 @@ export function DraggableWindow({
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [zIndex, setZIndex] = useState(() => ++zCounter);
+  const zoom = useWindowZoom();
   const windowRef = React.useRef<HTMLDivElement>(null);
 
   // One window is focused, as on a desktop: the one in front. It keeps the solid title bar
@@ -95,14 +104,10 @@ export function DraggableWindow({
   // Keep the window fully inside the viewport. When the window is taller
   // than the viewport, pin its top edge (y=0) so the title bar - and with
   // it dragging and the close button - always stays reachable.
+  // Grown by the person's TEXT SIZE (2026-12-18, sheets/textSize.ts): its size as laid out, times how much it grows.
   const clamp = (p: { x: number; y: number }) => {
     const el = windowRef.current;
-    const w = el?.offsetWidth || 300;
-    const h = el?.offsetHeight || 200;
-    return {
-      x: Math.max(0, Math.min(p.x, window.innerWidth - w)),
-      y: Math.max(0, Math.min(p.y, window.innerHeight - h)),
-    };
+    return keptOnScreen(p, { w: el?.offsetWidth || 300, h: el?.offsetHeight || 200 }, zoom, { w: window.innerWidth, h: window.innerHeight });
   };
   const setClampedPos = (p: { x: number; y: number }) => {
     // A hidden window has no size to keep on screen: it is kept where it was.
@@ -118,7 +123,8 @@ export function DraggableWindow({
     const handleResize = () => setClampedPos(pos);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, [pos]); // eslint-disable-line react-hooks/exhaustive-deps
+    // And when the TEXT SIZE grows or shrinks it (2026-12-18).
+  }, [pos, zoom]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleMouseDown = (e: React.MouseEvent) => {
     setIsDragging(true);
@@ -145,7 +151,7 @@ export function DraggableWindow({
       ref={windowRef}
       className={focused ? 'win95-window' : 'win95-window inactive'}
       onMouseDownCapture={bringToFront}
-      style={{ left: `${pos.x}px`, top: `${pos.y}px`, zIndex, ...windowStyle, ...(hidden ? { display: 'none' } : {}) }}
+      style={{ left: `${drawnAt(pos, zoom).left}px`, top: `${drawnAt(pos, zoom).top}px`, zIndex, ...windowStyle, ...(zoom !== 1 ? grown(zoom) : {}), ...(hidden ? { display: 'none' } : {}) }}
     >
       <div className="win95-title-bar" onMouseDown={(e) => { bringToFront(); handleMouseDown(e); }} style={{ position: 'relative' }}>
         <div className="win95-title-text" style={{ fontWeight: 'bold' }}>{title}</div>
@@ -160,7 +166,7 @@ export function DraggableWindow({
           <button className="win95-close-btn" onClick={onClose} style={{ width: '22px', height: '22px' }}>×</button>
         </div>
       </div>
-      <div className="win95-content" style={contentStyle}>
+      <div className="win95-content" style={zoom !== 1 ? { flex: '1 1 auto', minHeight: 0, ...contentStyle } : contentStyle}>
         {children}
       </div>
     </div>

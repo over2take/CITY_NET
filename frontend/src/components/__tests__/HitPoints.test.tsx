@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HitPointsPanel, HealthReviewPanel } from '../HitPoints';
 import type { Location } from '../../types';
@@ -43,6 +43,18 @@ describe('HitPointsPanel: changing health', () => {
   it('does not show temp HP badge when hp_temp is 0', () => {
     render(<HitPointsPanel target={makeRhombus({ hp_temp: 0 })} token="" refreshLocations={vi.fn()} />);
     expect(screen.queryByText(/\+ \d+ TEMP/)).not.toBeInTheDocument();
+  });
+
+  it('TEMP and MAX: a minus typed is 0 (2026-12-17)', async () => {
+    render(<HitPointsPanel target={makeRhombus()} token="tok" refreshLocations={vi.fn()} />);
+    for (const [box, action] of [['Temp HP', 'set_temp'], ['Max HP', 'set_max']] as const) {
+      fireEvent.change(screen.getByLabelText(box), { target: { value: '-5' } });
+      expect((screen.getByLabelText(box) as HTMLInputElement).value).toBe('');
+      fireEvent.change(screen.getByLabelText(box), { target: { value: '7' } });
+      const set = screen.getByLabelText(box).parentElement!.querySelector('button')!;
+      await userEvent.click(set);
+      await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/locations/1/health', expect.objectContaining({ body: expect.stringContaining(`"action":"${action}","amount":7`) })));
+    }
   });
 
   it('calls PUT /health with heal action on HEAL click', async () => {

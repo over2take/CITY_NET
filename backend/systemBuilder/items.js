@@ -45,7 +45,7 @@
 //
 // Pure: checks, reads and the changes asked for.
 
-const { checkTypes, checkItemType, isPrice, itemPrice, MOST_PRICE, typeNamed, CASTS, typesOf, valueProblem } = require('./itemTypes');
+const { lineIsItem, clears, checkTypes, checkItemType, isPrice, itemPrice, MOST_PRICE, typeNamed, CASTS, typesOf, valueProblem, linesOf } = require('./itemTypes');
 const { checkSpellCasting } = require('./spellHit');
 const { checkHeals } = require('./healing');
 const { takesProblem } = require('./actionKinds');
@@ -185,21 +185,22 @@ const checkItems = (definition, problems, { id, text, keys, named, checkFeature,
   });
 };
 
-/** The names of the gear a sheet carries: its lines READIED or STOWED, not stashed, lowercased. */
-const carriedNames = (data) => {
+/**
+ * What a line is, as a word for a set: `#<id>` for one of the game's renamed (itemTypes.js itemOfLine, 2026-12-17), else its name,
+ * lowercased.
+ */
+const lineWord = (r) => (typeof r.item === 'string' && r.item ? `#${r.item}` : typeof r.name === 'string' ? r.name.trim().toLowerCase() : '');
+const rowsOf = (data) => {
   let rows = isPlainObject(data) ? data.inventory : undefined;
   if (typeof rows === 'string') { try { rows = JSON.parse(rows); } catch { rows = []; } }
-  return new Set(list(rows).filter((r) => isPlainObject(r) && (r.carry === 'readied' || r.carry === 'stowed') && typeof r.name === 'string')
-    .map((r) => r.name.trim().toLowerCase()).filter(Boolean));
+  return list(rows).filter(isPlainObject);
 };
-/** The names of every line of a sheet's gear, wherever it is, lowercased: an installed item's line works anywhere (7e4). */
-const gearNames = (data) => {
-  let rows = isPlainObject(data) ? data.inventory : undefined;
-  if (typeof rows === 'string') { try { rows = JSON.parse(rows); } catch { rows = []; } }
-  return new Set(list(rows).filter((r) => isPlainObject(r) && typeof r.name === 'string').map((r) => r.name.trim().toLowerCase()).filter(Boolean));
-};
-/** Whether an item is carried: a carried line has its name. */
-const carriedIn = (names, item) => typeof item.label === 'string' && names.has(item.label.trim().toLowerCase());
+/** The gear a sheet carries: its lines READIED or STOWED, not stashed, each as what it is (lineWord). */
+const carriedNames = (data) => new Set(rowsOf(data).filter((r) => r.carry === 'readied' || r.carry === 'stowed').map(lineWord).filter(Boolean));
+/** Every line of a sheet's gear, wherever it is, as what it is: an installed item's line works anywhere (7e4). */
+const gearNames = (data) => new Set(rowsOf(data).map(lineWord).filter(Boolean));
+/** Whether an item is carried: a carried line is it, renamed or by its name. */
+const carriedIn = (names, item) => names.has(`#${item.id}`) || (typeof item.label === 'string' && names.has(item.label.trim().toLowerCase()));
 
 /** What is worn and attuned, by item: { worn, attuned, anyway }. */
 const stateOf = (data, id) => {
@@ -239,6 +240,29 @@ const spellOf = (definition, item) => {
   return { id: item.id, type, level, classes, slot: level > 0 && typeof type.prepared === 'string' ? type.prepared : null };
 };
 
+/** The line of a sheet's gear an item is (itemTypes.js lineIsItem: renamed, or by its name): the first carried, else the first. */
+const heldLine = (data, item) => {
+  const named = linesOf(data).filter((l) => lineIsItem(l, item));
+  return named.find((l) => l.carry === 'readied' || l.carry === 'stowed') || named[0];
+};
+/**
+ * An item as this character has it (2026-12-17; the user: a spell edited in the book is UNIQUE, "same way we treat other items"): its
+ * values with those their line made its own, where the line is of its type and a value fits. What a cast, PREPARE and the pools read, so
+ * a spell made 2nd level is cast, and paid for, as one.
+ */
+const heldItem = (definition, data, item) => {
+  const line = heldLine(data, item);
+  if (!line || !isPlainObject(line.values)) return item;
+  const type = typeNamed(definition, item.type);
+  if ((typesOf(definition).find((t) => t.id === line.type) || type).id !== type.id) return item;
+  const own = type.columns.filter((c) => line.values[c.id] !== undefined && String(line.values[c.id]).trim() !== '' && !valueProblem(c, line.values[c.id], { known: () => true, refused: (n) => `@${n}` }));
+  const cleared = type.columns.filter((c) => clears(c, line.values[c.id]));
+  if (!own.length && !cleared.length) return item;
+  const values = { ...(isPlainObject(item.values) ? item.values : {}), ...Object.fromEntries(own.map((c) => [c.id, line.values[c.id]])) };
+  for (const c of cleared) delete values[c.id];
+  return { ...item, values };
+};
+
 /** The spells ALWAYS PREPARED on a sheet, by id (9d4b3, learning.js; loaded here, as it loads this). */
 const grantedOf = (definition, data) => require('./learning').grantedOf(definition, data);
 
@@ -264,15 +288,48 @@ const alwaysReady = (definition, data, spell) => {
   return spell.classes.some((id) => held.has(id) && !classPrepares(definition, id));
 };
 
+/** A class option that casts: one of its features has a casting pool. */
+const classCasts = (definition, optionId) => list(definition && definition.choices).filter((c) => isPlainObject(c) && c.levelled === true)
+  .flatMap((c) => list(c.options)).some((o) => isPlainObject(o) && o.id === optionId && list(o.features).some((f) => isPlainObject(f) && isPlainObject(f.pool)));
+/**
+ * The spells a character wrote by hand (2026-12-17, the user: "missing the prepare/unprepare button is a major gap"): each line of a type of
+ * spells named like nothing of the game, once by name, as an item of their own, `own:<name>`, so it is prepared, counted, cast and paid for
+ * as any other. Of every class of theirs that casts, so one that knows its spells has it ready, and its SAVE's DC is their class's
+ * (the user: "use the class SAVE DC for handwritten spells, unless the user types something special in"; gearRolls.js dcOf). Named like a
+ * spell of the game, it is that.
+ */
+const ownSpells = (definition, data) => {
+  const types = typesOf(definition).filter((t) => CASTS.includes(t.cast));
+  if (!types.length) return [];
+  const key = (s) => (typeof s === 'string' ? s.trim().toLowerCase() : '');
+  const taken = new Set(itemsOf(definition).map((i) => key(i.label)));
+  const held = [...classesHeld(definition, data)].filter((id) => classCasts(definition, id));
+  const own = [];
+  for (const l of linesOf(data)) {
+    // One of the game's renamed is still the game's (2026-12-17).
+    const type = isPlainObject(l) && !(typeof l.item === 'string' && l.item) ? types.find((t) => t.id === l.type) : undefined;
+    const name = type ? key(l.name) : '';
+    if (!name || taken.has(name)) continue;
+    taken.add(name);
+    const classes = type.columns.find((c) => c.kind === 'classes');
+    own.push({ id: `own:${name}`, label: l.name.trim(), type: type.id, values: classes ? { [classes.id]: held } : {}, own: true, spell_dc: { from: 'class' } });
+  }
+  return own;
+};
+/** Whether a game has anything the sheet works out of its gear: an item, or a type of spells one may be written in. */
+const hasItems = (definition) => itemsOf(definition).length > 0 || typesOf(definition).some((t) => CASTS.includes(t.cast));
+/** Every item this character could have: the game's, and the spells they wrote. */
+const itemsHeld = (definition, data) => [...itemsOf(definition), ...ownSpells(definition, data)];
+
 /** How many of a slot are used: each carried item attuned to it, and (9d3a2) each spell prepared in it, not one ALWAYS PREPARED (9d4b3). */
 const slotUsed = (definition, data, slotId, names = carriedNames(data)) => {
   const granted = grantedOf(definition, data);
-  return itemsOf(definition).filter((i) => (i.needs === slotId || (spellOf(definition, i) || {}).slot === slotId) && carriedIn(names, i) && stateOf(data, i.id).attuned && !granted.has(i.id)).length;
+  return itemsHeld(definition, data).filter((i) => (i.needs === slotId || (spellOf(definition, heldItem(definition, data, i)) || {}).slot === slotId) && carriedIn(names, i) && stateOf(data, i.id).attuned && !granted.has(i.id)).length;
 };
 
 /** Whether an item works: carried, and as it needs, worn or worn and attuned; a spell (9d3a2), ready or prepared. */
 const works = (item, names, data, gear = null, installed = false, definition = null) => {
-  const spell = definition ? spellOf(definition, item) : null;
+  const spell = definition ? spellOf(definition, heldItem(definition, data, item)) : null;
   if (spell) return carriedIn(names, item) && (alwaysReady(definition, data, spell) || stateOf(data, item.id).attuned);
   // Installed (7e4): while it is, and a line of its name is in the gear, wherever.
   if (installed) return stateOf(data, item.id).installed && carriedIn(gear || gearNames(data), item);
@@ -318,16 +375,17 @@ const itemsShown = (definition, data, readValue = () => null, pools = null) => {
   const installs = installsOf(definition);
   return {
     // A carried item, or one installed with its line anywhere in the gear.
-    items: itemsOf(definition).filter((i) => carriedIn(names, i) || (installOf(definition, i) && carriedIn(gear, i))).map((i) => {
+    items: itemsHeld(definition, data).filter((i) => carriedIn(names, i) || (installOf(definition, i) && carriedIn(gear, i))).map((i) => {
       const s = stateOf(data, i.id);
       const installed = !!installOf(definition, i);
       // A spell (9d3a2): needs the slot it is prepared in, or nothing (carried), and says so where it is always ready.
-      const spell = spellOf(definition, i);
+      const held = heldItem(definition, data, i);
+      const spell = spellOf(definition, held);
       if (spell) {
         const ready = alwaysReady(definition, data, spell);
         const granted = grantedOf(definition, data).get(i.id);
         // Too high for any pool the character has (9d3d): shown, marked, only the GM prepares it.
-        const high = !!pools && !inReach(pools, spell.level, costOf(i));
+        const high = !!pools && !inReach(pools, spell.level, costOf(held));
         return { id: i.id, needs: ready ? 'carried' : spell.slot, spell: true, ...(ready ? { ready: true } : {}), ...(granted ? { granted } : {}), ...(s.attuned && !ready ? { attuned: true } : {}), ...(high ? { high: true } : {}),
           ...(works(i, names, data, gear, false, definition) ? { working: true } : {}) };
       }
@@ -395,9 +453,10 @@ const itemAction = (definition, data, action, { gm = false, readValue = () => nu
   }
   // USE on a CAST line (9d6d3a): ticked or not, kept for the next cast; for an item whose ITEMS NEEDED a use takes.
   if (kind === 'useMaterials') {
-    const item = itemsOf(definition).find((i) => i.id === action.item);
+    const item = itemsHeld(definition, sheet).find((i) => i.id === action.item);
     if (!item) return fail('No such item');
-    if (!usesMaterials(definition, item)) return fail(`${item.label || item.id} uses nothing up`);
+    // As they have it (2026-12-17): a spell written by hand, or one whose materials they changed.
+    if (!usesMaterials(definition, heldItem(definition, sheet, item))) return fail(`${item.label || item.id} uses nothing up`);
     if (typeof action.on !== 'boolean') return fail('USE is on or off');
     const all = { ...(isPlainObject(sheet[MATERIALS_KEY]) ? sheet[MATERIALS_KEY] : {}) };
     if (action.on) all[item.id] = true; else delete all[item.id];
@@ -405,7 +464,7 @@ const itemAction = (definition, data, action, { gm = false, readValue = () => nu
     return { ok: true, data: Object.keys(all).length ? { ...rest, [MATERIALS_KEY]: all } : rest };
   }
   if (!['wear', 'takeOff', 'attune', 'end', 'install', 'uninstall'].includes(kind)) return fail('Nothing to do');
-  const item = itemsOf(definition).find((i) => i.id === action.item);
+  const item = itemsHeld(definition, sheet).find((i) => i.id === action.item);
   if (!item) return fail('No such item');
   const name = item.label || item.id;
   const state = stateOf(sheet, item.id);
@@ -431,7 +490,8 @@ const itemAction = (definition, data, action, { gm = false, readValue = () => nu
   }
   if (install) return fail(`${name} is installed, not worn`);
   // A spell (9d3a2): PREPARE (attune) and UNPREPARE (end), never worn.
-  const spell = spellOf(definition, item);
+  const held = heldItem(definition, sheet, item);
+  const spell = spellOf(definition, held);
   if (spell) {
     if (kind === 'wear' || kind === 'takeOff') return fail(`${name} is a spell: it is prepared, never worn`);
     if (kind === 'end') {
@@ -447,7 +507,7 @@ const itemAction = (definition, data, action, { gm = false, readValue = () => nu
     const full = slotUsed(definition, sheet, slot.id, names) >= slotCount(definition, sheet, slot, readValue);
     if (full && !gm) return fail(`No ${word.toUpperCase()} free: unprepare one first, or ask your GM`);
     // Too high for any pool the character has (9d3d): only the GM prepares it.
-    const high = !!pools && !inReach(pools, spell.level, costOf(item));
+    const high = !!pools && !inReach(pools, spell.level, costOf(held));
     if (high && !gm) return fail(`${name} is a level ${spell.level} spell: no slot that high yet. Ask your GM`);
     return { ok: true, data: withState(sheet, item.id, { ...state, attuned: true, anyway: full || high }) };
   }
@@ -487,4 +547,4 @@ const itemWords = (definition, item) => {
 const itemsGivable = (definition) => itemsOf(definition).filter((i) => typeof i.label === 'string' && i.label.trim())
   .map((i) => ({ id: i.id, name: i.label.trim(), price: 0, holds: itemWords(definition, i) }));
 
-module.exports = { spellOf, alwaysReady, classesHeld, classPrepares, LIMITS, NEEDS, WAYS, WORN_KEY, SLOTS_KEY, MATERIALS_KEY, usesMaterials, usingMaterials, slotsOf, installsOf, installOf, itemsOf, checkItems, carriedNames, carriedIn, gearNames, stateOf, slotCount, slotStandard, slotUsed, workingItems, workingFeatures, itemsOwned, itemsShown, installedCost, installedNames, itemAction, itemWords, itemsGivable };
+module.exports = { spellOf, heldItem, heldLine, itemsHeld, hasItems, alwaysReady, classesHeld, classPrepares, ITEM_KEYS, LIMITS, NEEDS, WAYS, WORN_KEY, SLOTS_KEY, MATERIALS_KEY, usesMaterials, usingMaterials, slotsOf, installsOf, installOf, itemsOf, checkItems, carriedNames, carriedIn, gearNames, stateOf, slotCount, slotStandard, slotUsed, workingItems, workingFeatures, itemsOwned, itemsShown, installedCost, installedNames, itemAction, itemWords, itemsGivable };
