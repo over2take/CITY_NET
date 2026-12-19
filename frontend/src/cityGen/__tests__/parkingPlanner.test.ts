@@ -23,7 +23,7 @@ describe('parking presets', () => {
       bays: false, designs: [], courts: ['market', 'garden'] });
     const enabled = resolveDetails({ ...settings, alleyParking: false, parkingEnabled: true });
     expect(enabled).toMatchObject({ parking: true, garages: true, streetDensity: 80, garageDensity: 25,
-      bays: true, designs: ['West Deck'], courts: ['market', 'garden', 'garage'] });
+      bays: true, designs: all, courts: ['market', 'garden', 'garage'] });
     expect(resolveDetails(settings, { ...alternate, features: { bays: false, street: false, garages: false } }))
       .toMatchObject({ parking: true, street: false, streetDensity: 0, bays: false, garages: false,
         designs: [], courts: ['market', 'garden'] });
@@ -32,13 +32,13 @@ describe('parking presets', () => {
     expect(resolveDetails({ ...settings, layout: 'GRID', parkingEnabled: true }).parking).toBe(false);
   });
 
-  it('gives the new switch identical seeded output and enables West Deck', () => {
+  it('gives the new switch identical seeded output and enables the catalog', () => {
     const run = (flags: { parkingEnabled?: boolean; alleyParking?: boolean }) => generateCity(
       { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
       { ...settings, ...flags }, { locations: [], roads: [] }, seededRng(2026));
     expect(run({ parkingEnabled: true })).toEqual(run({ alleyParking: true }));
     expect(run({ parkingEnabled: false, alleyParking: true }).parkingAreas).toBeUndefined();
-    expect(planParking(parcel(120, 100), resolveDetails({ ...settings, parkingEnabled: true, garageDensity: 100 })).garages[0].design).toBe('West Deck');
+    expect(all).toContain(planParking(parcel(120, 100), resolveDetails({ ...settings, parkingEnabled: true, garageDensity: 100 })).garages[0].design);
   });
 });
 

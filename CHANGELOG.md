@@ -173,6 +173,7 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- METROPOLIS can now place 14 more parking garage designs, from compact lift towers to large terminals with spiral ramps. Each garage faces a street and moves as one group.
 - METROPOLIS can place standalone West Deck garages with Open Courts off. Garage Density controls how often suitable sites are checked. Results count standalone garages separately from Garage Court and let you locate each one.
 - CITY_GENERATOR now remembers a separate Garage Density preference under Parking Options. It starts at 25% and is reserved for future standalone garages. Garage Court and street lots are unchanged.
 - METROPOLIS now shows where details landed after generation. Select a count to cycle through sites overhead. Empty results include tips about density, available space and custom models.
