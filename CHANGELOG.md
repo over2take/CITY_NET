@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Token placement and removal** grow and shrink smoothly without flashing at either end. Friendly and enemy NPCs keep their own shapes and colors as they fade.
 - **Occupied buildings** regain their translucent theme-colored fill while a token is inside, without selecting the building.
 - **Token dragging** no longer selects a building when the token is released over it. Buildings return to their normal appearance when the last token leaves unless deliberately selected.
 - **City map** keeps neighboring buildings visible as a dragged token enters and leaves a transparent building.

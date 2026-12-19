@@ -2,6 +2,8 @@ import React, { useRef, useState, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { Html } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
+import { useTokenAnimation } from '../hooks/useTokenAnimation';
+import { tokenFrame } from '../utils/tokenMotion';
 import { HealthBar } from '../HealthBar';
 import { useStreamerVisibility } from '../context/StreamerVisibilityContext';
 import { IS_SPECTATOR } from '../streamerMode';
@@ -132,6 +134,16 @@ const useStreamerHover = (socket: any, locationId: number, isAdmin: boolean, isH
   return streamerHovered;
 };
 
+// Hide the whole model, including opaque cores and lights, between animations.
+function showToken(group: THREE.Group | null, id: number, position: THREE.Vector3, scale: number) {
+  const registry = window as Window & { activeRhombuses?: Record<number, THREE.Vector3> };
+  const active = registry.activeRhombuses ??= {};
+  if (group) group.visible = scale > 0;
+  if (scale > 0) active[id] = position;
+  else delete active[id];
+  return scale > 0;
+}
+
 export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit }: any) => {
   // No health bar where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
@@ -168,27 +180,13 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
   // Smooth movement interpolation
   const visualPos = useRef(new THREE.Vector3(location.x, location.y + (location.height / 4), location.z));
 
-  const [animState, setAnimState] = useState<'none' | 'appearing' | 'fading'>('none');
-  const animStartTime = useRef<number | null>(null);
-  const hasAppeared = useRef(false);
   const waypointTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const isAnimatingPath = useRef(false);
-
-  const isOnline = true; // Enemies are system-owned and always 'online'
-
-  // Trigger appearing animation on first session mount
-  useEffect(() => {
-    if (!hasAppeared.current) {
-        setAnimState('appearing');
-        animStartTime.current = Date.now();
-        hasAppeared.current = true;
-    }
-  }, []);
+  const motion = useTokenAnimation(location.id, socket, true, !!location.departing);
+  const interactive = motion.phase === 'appearing' && !location.departing;
 
   useEffect(() => {
     if (!socket) return;
-    const handleFade = (data: any) => { if (data.id === location.id) { setAnimState('fading'); animStartTime.current = Date.now(); } };
-    const handleAppear = (data: any) => { if (data.id === location.id) { setAnimState('appearing'); animStartTime.current = Date.now(); } };
     const handlePath = (data: any) => {
       if (data.id !== location.id || !Array.isArray(data.waypoints)) return;
       waypointTimers.current.forEach(clearTimeout);
@@ -203,12 +201,8 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
         waypointTimers.current.push(t);
       });
     };
-    socket.on('rhombusFading', handleFade);
-    socket.on('rhombusAppearing', handleAppear);
     socket.on('rhombusPath', handlePath);
     return () => {
-      socket.off('rhombusFading', handleFade);
-      socket.off('rhombusAppearing', handleAppear);
       socket.off('rhombusPath', handlePath);
       waypointTimers.current.forEach(clearTimeout);
       isAnimatingPath.current = false;
@@ -248,42 +242,16 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
     const d = state.camera.position.distanceTo(visualPos.current);
     const zoomComp = Math.max(1, d / 120);
     
-    let baseOpacity = 0.9;
-    let scaleMult = 1.0;
-    let rotationSpeed = 1.0;
-    let flicker = 1.0;
+    const { baseOpacity, scaleMult, rotationSpeed } = tokenFrame(motion, Date.now(), 0.9);
+    if (!showToken(groupRef.current, location.id, visualPos.current, scaleMult)) return;
 
-    if (animState !== 'none' && animStartTime.current) {
-        const elapsed = (Date.now() - animStartTime.current) / 1000;
-        const progress = Math.min(1, elapsed / 3); 
-        if (animState === 'fading') {
-          baseOpacity = Math.max(0, 0.9 * (1 - Math.pow(progress, 2)));
-          if (progress > 0.5) flicker = Math.random() > 0.5 ? 1.2 : 0.2;
-          rotationSpeed = 1.0 + progress * 20;
-          scaleMult = (progress < 0.2 ? 1.0 + progress * 2 : (1.4 * (1 - (progress - 0.2) / 0.8)));
-          if (progress >= 1) { setAnimState('none'); baseOpacity = 0; scaleMult = 0.001; }
-        } else if (animState === 'appearing') {
-          baseOpacity = 0.9 * Math.pow(progress, 2);
-          if (progress < 0.5) flicker = Math.random() > 0.5 ? 1.2 : 0.2;
-          rotationSpeed = 20 * (1 - progress) + 1.0;
-          scaleMult = (progress > 0.8 ? 1.0 + (1 - progress) * 2 : (1.4 * progress / 0.8));
-          if (progress >= 1) { setAnimState('none'); baseOpacity = 0.9; scaleMult = 1.0; }
-        }
-    } else {
-        baseOpacity = 0.9;
-        scaleMult = 1.0;
-    }
-
-    const finalScaleMult = scaleMult * zoomComp;
-      const battleMapScale = isBattleMap ? 4 : 1;
-      const scale = 1.875 * finalScaleMult * battleMapScale;
-      
-      meshRef.current.scale.set(scale, scale, scale);
+    const battleMapScale = isBattleMap ? 4 : 1;
+    meshRef.current.scale.setScalar(1.875 * scaleMult * zoomComp * battleMapScale);
     meshRef.current.rotation.y += 0.04 * rotationSpeed;
     meshRef.current.rotation.z += 0.02 * rotationSpeed;
 
     // Red Pulsing Effect (Dramatic Red to Dark Red)
-    const pulse = (0.5 + Math.sin(state.clock.elapsedTime * 6) * 0.5) * flicker;
+    const pulse = (0.5 + Math.sin(state.clock.elapsedTime * 6) * 0.5);
     if (meshRef.current.material) {
         (meshRef.current.material as THREE.MeshBasicMaterial).color.setRGB(0.2 + pulse * 0.8, 0, 0);
         (meshRef.current.material as any).opacity = baseOpacity;
@@ -292,11 +260,9 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
     
     if (coreRef.current) {
         coreRef.current.rotation.y -= 0.06 * rotationSpeed;
-        coreRef.current.scale.set((0.4 + pulse * 0.1) * scaleMult * battleMapScale, (0.4 + pulse * 0.1) * scaleMult * battleMapScale, (0.4 + pulse * 0.1) * scaleMult * battleMapScale);
+        coreRef.current.scale.setScalar((0.4 + pulse * 0.1) * scaleMult * battleMapScale);
     }
 
-    if (!(window as any).activeRhombuses) (window as any).activeRhombuses = {};
-    (window as any).activeRhombuses[location.id] = visualPos.current;
   });
 
   useEffect(() => {
@@ -365,7 +331,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
   };
 
   return (
-    <group
+    <group visible={false}
         ref={(group) => {
             groupRef.current = group as any;
             if (group) {
@@ -376,11 +342,11 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
     >
       <mesh 
           ref={meshRef as any}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerOver={(e) => { e.stopPropagation(); setIsHovered(true); }}
-          onPointerOut={(e) => { e.stopPropagation(); setIsHovered(false); }}
+          onPointerDown={interactive ? handlePointerDown : undefined}
+          onPointerMove={interactive ? handlePointerMove : undefined}
+          onPointerUp={interactive ? handlePointerUp : undefined}
+          onPointerOver={interactive ? (e) => { e.stopPropagation(); setIsHovered(true); } : undefined}
+          onPointerOut={interactive ? (e) => { e.stopPropagation(); setIsHovered(false); } : undefined}
       >
         <octahedronGeometry args={[0.5]} />
         <meshBasicMaterial color="var(--danger)" transparent opacity={0.9} />
@@ -394,21 +360,22 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
         <meshBasicMaterial color="#220000" />
       </mesh>
       
-      {isAdmin && healthOn && (
-          <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
-      )}
+      {interactive && <>
+        {isAdmin && healthOn && (
+            <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
+        )}
 
-      <VehicleTag raw={location.vehicle_state} height={location.height} isBattleMap={isBattleMap} />
-      <ConditionIcons raw={location.conditions} gameSystem={gameSystem} height={location.height} isBattleMap={isBattleMap} waiting={!!waitingHit} onWaiting={onWaitingHit} />
+        <VehicleTag raw={location.vehicle_state} height={location.height} isBattleMap={isBattleMap} />
+        <ConditionIcons raw={location.conditions} gameSystem={gameSystem} height={location.height} isBattleMap={isBattleMap} waiting={!!waitingHit} onWaiting={onWaitingHit} />
 
-      {location.name && (isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered)) && (
-          <Html position={[0, isBattleMap ? 0.1 : ((location.height * 0.8) + 3), 0]} center zIndexRange={[100, 0]} occlude={!isBattleMap} style={{ pointerEvents: 'none', userSelect: 'none' }}>
-            <div style={{ background: 'rgba(0,0,0,0.7)', border: `1px solid var(--danger)`, padding: '2px 6px', fontSize: '10px', color: '#fff', whiteSpace: 'nowrap', textTransform: 'uppercase', fontFamily: 'monospace', letterSpacing: '1px', transform: isBattleMap ? 'translateY(-40px)' : undefined }}>
-                {location.name}
-            </div>
-          </Html>
-      )}
-
+        {location.name && (isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered)) && (
+            <Html position={[0, isBattleMap ? 0.1 : ((location.height * 0.8) + 3), 0]} center zIndexRange={[100, 0]} occlude={!isBattleMap} style={{ pointerEvents: 'none', userSelect: 'none' }}>
+              <div style={{ background: 'rgba(0,0,0,0.7)', border: `1px solid var(--danger)`, padding: '2px 6px', fontSize: '10px', color: '#fff', whiteSpace: 'nowrap', textTransform: 'uppercase', fontFamily: 'monospace', letterSpacing: '1px', transform: isBattleMap ? 'translateY(-40px)' : undefined }}>
+                  {location.name}
+              </div>
+            </Html>
+        )}
+      </>}
       {/* Red Alert Light */}
       <pointLight ref={lightRef as any} color="var(--danger)" intensity={3} distance={15} decay={2} />
     </group>
@@ -453,23 +420,12 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
 
   const visualPos = useRef(new THREE.Vector3(location.x, location.y + (location.height / 4), location.z));
 
-  const [animState, setAnimState] = useState<'none' | 'appearing' | 'fading'>('none');
-  const animStartTime = useRef<number | null>(null);
-  const hasAppeared = useRef(false);
   const isAnimatingPath = useRef(false);
-
-  useEffect(() => {
-    if (!hasAppeared.current) {
-        setAnimState('appearing');
-        animStartTime.current = Date.now();
-        hasAppeared.current = true;
-    }
-  }, []);
+  const motion = useTokenAnimation(location.id, socket, true, !!location.departing);
+  const interactive = motion.phase === 'appearing' && !location.departing;
 
   useEffect(() => {
     if (!socket) return;
-    const handleFade = (data: any) => { if (data.id === location.id) { setAnimState('fading'); animStartTime.current = Date.now(); } };
-    const handleAppear = (data: any) => { if (data.id === location.id) { setAnimState('appearing'); animStartTime.current = Date.now(); } };
     const handlePath = (data: any) => {
       if (data.id !== location.id || !Array.isArray(data.waypoints)) return;
       waypointTimers.current.forEach(clearTimeout);
@@ -484,12 +440,8 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
         waypointTimers.current.push(t);
       });
     };
-    socket.on('rhombusFading', handleFade);
-    socket.on('rhombusAppearing', handleAppear);
     socket.on('rhombusPath', handlePath);
     return () => {
-      socket.off('rhombusFading', handleFade);
-      socket.off('rhombusAppearing', handleAppear);
       socket.off('rhombusPath', handlePath);
       waypointTimers.current.forEach(clearTimeout);
       isAnimatingPath.current = false;
@@ -528,31 +480,8 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
     const d = state.camera.position.distanceTo(visualPos.current);
     const zoomComp = Math.max(1, d / 120);
     
-    let baseOpacity = 0.9;
-    let scaleMult = 1.0;
-    let rotationSpeed = 1.0;
-    let flicker = 1.0;
-
-    if (animState !== 'none' && animStartTime.current) {
-        const elapsed = (Date.now() - animStartTime.current) / 1000;
-        const progress = Math.min(1, elapsed / 3); 
-        if (animState === 'fading') {
-          baseOpacity = Math.max(0, 0.9 * (1 - Math.pow(progress, 2)));
-          if (progress > 0.5) flicker = Math.random() > 0.5 ? 1.2 : 0.2;
-          rotationSpeed = 1.0 + progress * 20;
-          scaleMult = (progress < 0.2 ? 1.0 + progress * 2 : (1.4 * (1 - (progress - 0.2) / 0.8)));
-          if (progress >= 1) { setAnimState('none'); baseOpacity = 0; scaleMult = 0.001; }
-        } else if (animState === 'appearing') {
-          baseOpacity = 0.9 * Math.pow(progress, 2);
-          if (progress < 0.5) flicker = Math.random() > 0.5 ? 1.2 : 0.2;
-          rotationSpeed = 20 * (1 - progress) + 1.0;
-          scaleMult = (progress > 0.8 ? 1.0 + (1 - progress) * 2 : (1.4 * progress / 0.8));
-          if (progress >= 1) { setAnimState('none'); baseOpacity = 0.9; scaleMult = 1.0; }
-        }
-    } else {
-        baseOpacity = 0.9;
-        scaleMult = 1.0;
-    }
+    const { baseOpacity, scaleMult, rotationSpeed } = tokenFrame(motion, Date.now(), 0.9);
+    if (!showToken(groupRef.current, location.id, visualPos.current, scaleMult)) return;
 
     const finalScaleMult = scaleMult * zoomComp;
     const battleMapScale = isBattleMap ? 4 : 1;
@@ -565,7 +494,7 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
     meshGroupRef.current.rotation.z += 0.02 * rotationSpeed;
     meshGroupRef.current.position.y = Math.sin(time * 3) * 0.2;
 
-    const pulse = (0.5 + Math.sin(state.clock.elapsedTime * 6) * 0.5) * flicker;
+    const pulse = (0.5 + Math.sin(state.clock.elapsedTime * 6) * 0.5);
     
     meshGroupRef.current.children.forEach(child => {
         if ((child as any).isMesh && (child as any).material) {
@@ -576,8 +505,6 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
 
     if (lightRef.current) lightRef.current.intensity = (1.0 + pulse * 4.0) * (baseOpacity / 0.9);
 
-    if (!(window as any).activeRhombuses) (window as any).activeRhombuses = {};
-    (window as any).activeRhombuses[location.id] = visualPos.current;
   });
 
   useEffect(() => {
@@ -642,7 +569,7 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
   };
 
   return (
-    <group 
+    <group visible={false}
         ref={(group) => { 
             groupRef.current = group as any;
             if (group) if (group.position) group.position.copy(visualPos.current);
@@ -651,11 +578,11 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
     >
       <group
         ref={meshGroupRef as any}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerOver={(e) => { e.stopPropagation(); setIsHovered(true); }}
-        onPointerOut={(e) => { e.stopPropagation(); setIsHovered(false); }}
+        onPointerDown={interactive ? handlePointerDown : undefined}
+        onPointerMove={interactive ? handlePointerMove : undefined}
+        onPointerUp={interactive ? handlePointerUp : undefined}
+        onPointerOver={interactive ? (e) => { e.stopPropagation(); setIsHovered(true); } : undefined}
+        onPointerOut={interactive ? (e) => { e.stopPropagation(); setIsHovered(false); } : undefined}
       >
         <mesh>
           <coneGeometry args={[0.5, 0.8, 4]} />
@@ -663,21 +590,22 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
         </mesh>
       </group>
       
-      {isAdmin && healthOn && (
-          <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
-      )}
+      {interactive && <>
+        {isAdmin && healthOn && (
+            <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
+        )}
 
-      <VehicleTag raw={location.vehicle_state} height={location.height} isBattleMap={isBattleMap} />
-      <ConditionIcons raw={location.conditions} gameSystem={gameSystem} height={location.height} isBattleMap={isBattleMap} waiting={!!waitingHit} onWaiting={onWaitingHit} />
+        <VehicleTag raw={location.vehicle_state} height={location.height} isBattleMap={isBattleMap} />
+        <ConditionIcons raw={location.conditions} gameSystem={gameSystem} height={location.height} isBattleMap={isBattleMap} waiting={!!waitingHit} onWaiting={onWaitingHit} />
 
-      {location.name && (isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered)) && (
-          <Html position={[0, isBattleMap ? 0.1 : ((location.height * 0.8) + 3), 0]} center zIndexRange={[100, 0]} occlude={!isBattleMap} style={{ pointerEvents: 'none', userSelect: 'none' }}>
-            <div style={{ background: 'rgba(0,0,0,0.7)', border: `1px solid #00ccff`, padding: '2px 6px', fontSize: '10px', color: '#fff', whiteSpace: 'nowrap', textTransform: 'uppercase', fontFamily: 'monospace', letterSpacing: '1px', transform: isBattleMap ? 'translateY(-40px)' : undefined }}>
-                {location.name}
-            </div>
-          </Html>
-      )}
-      
+        {location.name && (isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered)) && (
+            <Html position={[0, isBattleMap ? 0.1 : ((location.height * 0.8) + 3), 0]} center zIndexRange={[100, 0]} occlude={!isBattleMap} style={{ pointerEvents: 'none', userSelect: 'none' }}>
+              <div style={{ background: 'rgba(0,0,0,0.7)', border: `1px solid #00ccff`, padding: '2px 6px', fontSize: '10px', color: '#fff', whiteSpace: 'nowrap', textTransform: 'uppercase', fontFamily: 'monospace', letterSpacing: '1px', transform: isBattleMap ? 'translateY(-40px)' : undefined }}>
+                  {location.name}
+              </div>
+            </Html>
+        )}
+      </>}
       <pointLight ref={lightRef as any} color="#00ccff" intensity={3} distance={15} decay={2} />
     </group>
   );
@@ -736,31 +664,12 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
     localPos.current = { x: location.x, z: location.z };
   }, [location.x, location.z]);
 
-  const animStateRef = useRef<'none' | 'appearing' | 'fading'>('none');
-  const animStartTime = useRef<number | null>(null);
-  const hasAppeared = useRef(false);
-  const isOnlineRef = useRef(false);
 
-  // Trigger appearing animation on first session mount ONLY if online
-  useEffect(() => {
-    if (!hasAppeared.current && isOnline) {
-        animStateRef.current = 'appearing';
-        animStartTime.current = Date.now();
-        hasAppeared.current = true;
-    }
-  }, [isOnline]);
+  const motion = useTokenAnimation(location.id, socket, isOnline, !!location.departing);
+  const interactive = motion.phase === 'appearing' && !location.departing;
 
   useEffect(() => {
     if (!socket) return;
-    const handleFade = (data: any) => {
-      if (data.id === location.id && animStateRef.current !== 'fading') {
-        // Only animate if rhombus is currently visible (online or mid-appear)
-        if (!isOnlineRef.current && animStateRef.current !== 'appearing') return;
-        animStateRef.current = 'fading';
-        animStartTime.current = Date.now();
-      }
-    };
-    const handleAppear = (data: any) => { if (data.id === location.id) { animStateRef.current = 'appearing'; animStartTime.current = Date.now(); } };
     const handlePath = (data: any) => {
       if (data.id !== location.id || !Array.isArray(data.waypoints)) return;
       waypointTimers.current.forEach(clearTimeout);
@@ -775,12 +684,8 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
         waypointTimers.current.push(t);
       });
     };
-    socket.on('rhombusFading', handleFade);
-    socket.on('rhombusAppearing', handleAppear);
     socket.on('rhombusPath', handlePath);
     return () => {
-      socket.off('rhombusFading', handleFade);
-      socket.off('rhombusAppearing', handleAppear);
       socket.off('rhombusPath', handlePath);
       waypointTimers.current.forEach(clearTimeout);
       isAnimatingPath.current = false;
@@ -821,42 +726,15 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
     if (haloRef.current) haloRef.current.visible = isClose;
     if (lightRef.current) lightRef.current.visible = isClose;
     
-    const isOnline = activeUsers.some((u: any) => u.userName === location.owner);
-    isOnlineRef.current = isOnline;
-    const animState = animStateRef.current;
-    let baseOpacity = isOnline ? 0.8 : 0;
-    let scaleMult = 1.0;
-    let rotationSpeed = 1.0;
-    let flicker = 1.0;
-
-    if (animState !== 'none' && animStartTime.current) {
-        const elapsed = (Date.now() - animStartTime.current) / 1000;
-        const progress = Math.min(1, elapsed / 3);
-        if (animState === 'fading') {
-          baseOpacity = Math.max(0, 0.8 * (1 - Math.pow(progress, 2)));
-          if (progress > 0.5) flicker = Math.random() > 0.5 ? 1.2 : 0.2;
-          rotationSpeed = 1.0 + progress * 20;
-          scaleMult = (progress < 0.2 ? 1.0 + progress * 2 : (1.4 * (1 - (progress - 0.2) / 0.8)));
-          if (progress >= 1) { animStateRef.current = 'none'; baseOpacity = 0; scaleMult = 0.001; }
-        } else if (animState === 'appearing') {
-          baseOpacity = 0.8 * Math.pow(progress, 2);
-          if (progress < 0.5) flicker = Math.random() > 0.5 ? 1.2 : 0.2;
-          rotationSpeed = 20 * (1 - progress) + 1.0;
-          scaleMult = (progress > 0.8 ? 1.0 + (1 - progress) * 2 : (1.4 * progress / 0.8));
-          if (progress >= 1) { animStateRef.current = 'none'; baseOpacity = 0.8; scaleMult = 1.0; }
-        }
-    } else {
-        // Standard online state (if not animating)
-        baseOpacity = isOnline ? 0.8 : 0;
-        scaleMult = isOnline ? 1.0 : 0.001;
-    }
+    const { baseOpacity, scaleMult, rotationSpeed } = tokenFrame(motion, Date.now(), 0.8);
+    if (!showToken(groupRef.current, location.id, visualPos.current, scaleMult)) return;
 
     const zoomComp = Math.max(1, d / 100); 
     const battleMapScale = isBattleMap ? 2.8 : 1;
     const finalScaleMult = scaleMult * zoomComp * battleMapScale;
 
     // Player Pulse Effect (Sync with their own color)
-    const pulse = (0.7 + Math.sin(state.clock.elapsedTime * 4) * 0.3) * flicker;
+    const pulse = (0.7 + Math.sin(state.clock.elapsedTime * 4) * 0.3);
     const rotStepY = 0.02 * rotationSpeed;
     const rotStepZ = 0.01 * rotationSpeed;
     
@@ -866,8 +744,6 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
       glowRef.current.rotation.copy(meshRef.current.rotation);
       glowRef.current.scale.set(location.width * 1.2 * finalScaleMult, location.height * 1.2 * finalScaleMult, location.depth * 1.2 * finalScaleMult);
       if (glowRef.current.material) (glowRef.current.material as any).opacity = (baseOpacity * 0.4) * pulse;
-      if (!(window as any).activeRhombuses) (window as any).activeRhombuses = {};
-      (window as any).activeRhombuses[location.id] = visualPos.current;
     }
 
     if (haloRef.current) {
@@ -952,7 +828,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
   if (location.district_color) baseColor = location.district_color;
 
   return (
-    <group 
+    <group visible={false}
         ref={(group) => { 
             groupRef.current = group as any;
             if (group) {
@@ -963,11 +839,11 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
     >
       <mesh 
           ref={meshRef as any}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerOver={(e) => { e.stopPropagation(); setIsHovered(true); }}
-          onPointerOut={(e) => { e.stopPropagation(); setIsHovered(false); }}
+          onPointerDown={interactive ? handlePointerDown : undefined}
+          onPointerMove={interactive ? handlePointerMove : undefined}
+          onPointerUp={interactive ? handlePointerUp : undefined}
+          onPointerOver={interactive ? (e) => { e.stopPropagation(); setIsHovered(true); } : undefined}
+          onPointerOut={interactive ? (e) => { e.stopPropagation(); setIsHovered(false); } : undefined}
       >
         <octahedronGeometry args={[0.5]} />
         <meshBasicMaterial transparent opacity={0.8} color={isSelected ? "#00ffff" : baseColor} />
@@ -978,22 +854,23 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
         </mesh>
       </mesh>
 
-      {/* What hangs above the token only while it is drawn: its owner offline, it has shrunk to nothing, so its health bar,
-          vehicle and conditions go with it rather than float over an empty spot (the user, 2026-11-25). */}
-      {isOnline && streamerVis.showHealthBars && healthOn && (
-          <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
-      )}
-      {isOnline && <VehicleTag raw={location.vehicle_state} height={location.height} isBattleMap={isBattleMap} />}
-      {isOnline && <ConditionIcons raw={location.conditions} gameSystem={gameSystem} height={location.height} isBattleMap={isBattleMap} waiting={!!waitingHit} onWaiting={onWaitingHit} />}
+      {interactive && <>
+        {/* What hangs above the token only while it is drawn: its owner offline, it has shrunk to nothing, so its health bar,
+            vehicle and conditions go with it rather than float over an empty spot (the user, 2026-11-25). */}
+        {isOnline && streamerVis.showHealthBars && healthOn && (
+            <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
+        )}
+        {isOnline && <VehicleTag raw={location.vehicle_state} height={location.height} isBattleMap={isBattleMap} />}
+        {isOnline && <ConditionIcons raw={location.conditions} gameSystem={gameSystem} height={location.height} isBattleMap={isBattleMap} waiting={!!waitingHit} onWaiting={onWaitingHit} />}
 
-      {location.name && (isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered)) && (
-          <Html position={[0, isBattleMap ? 0.1 : ((location.height * 0.8) + 3), 0]} center zIndexRange={[100, 0]} occlude={!isBattleMap} style={{ pointerEvents: 'none', userSelect: 'none' }}>
-            <div style={{ background: 'rgba(0,0,0,0.7)', border: `1px solid ${baseColor}`, padding: '2px 6px', fontSize: '10px', color: '#fff', whiteSpace: 'nowrap', textTransform: 'uppercase', fontFamily: 'monospace', letterSpacing: '1px', transform: isBattleMap ? 'translateY(-40px)' : undefined }}>
-                {location.name}
-            </div>
-          </Html>
-      )}
-
+        {location.name && (isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered)) && (
+            <Html position={[0, isBattleMap ? 0.1 : ((location.height * 0.8) + 3), 0]} center zIndexRange={[100, 0]} occlude={!isBattleMap} style={{ pointerEvents: 'none', userSelect: 'none' }}>
+              <div style={{ background: 'rgba(0,0,0,0.7)', border: `1px solid ${baseColor}`, padding: '2px 6px', fontSize: '10px', color: '#fff', whiteSpace: 'nowrap', textTransform: 'uppercase', fontFamily: 'monospace', letterSpacing: '1px', transform: isBattleMap ? 'translateY(-40px)' : undefined }}>
+                  {location.name}
+              </div>
+            </Html>
+        )}
+      </>}
       <>
           <mesh ref={glowRef as any} scale={[1.2, 1.2, 1.2]} raycast={() => null}>
               <octahedronGeometry args={[0.5]} />

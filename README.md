@@ -863,7 +863,7 @@ CITY_NET/
 │
 ├── frontend/
 │   ├── src/
-│   │   ├── App.tsx             # Root component — state, routing, socket wiring; TERMINATE_SESSION closes every window it opens (closeAllWindows, 7e3b)
+│   │   ├── App.tsx             # Root component — state, routing, token exit rendering, socket wiring; TERMINATE_SESSION closes every window it opens (closeAllWindows, 7e3b)
 │   │   ├── App.css / index.css # Global styles, and the seven themes. Each is a block of CSS variables on `.crt-container` — primary, ground, grid, glow, plus `--danger` and `--warning`, which are per-theme rather than shared because two themes' own text colours were the reds and ambers the code had hardcoded. The base text colour lives on the container rather than `body`: `body` is outside the element the theme class sits on, so a var() resolved there reads the defaults and every inheriting element stays green whatever theme is chosen
 │   │   ├── cityGen/            # Pure city generator — bounds + options + world state in, blocks/roads/buildings/overpasses out. No React, no network; AdminPanel persists the result
 │   │   │   ├── index.ts        # generateCity orchestrator; selects a layout, caps buildings under decks; injected rng and fillPlot make it testable
@@ -938,7 +938,7 @@ CITY_NET/
 │   │   │   ├── Buildings.tsx           # 3D building meshes with translucent occupied structures, positioned before paint when token overlap changes
 │   │   │   ├── Sidewalks.tsx           # Road-flanking pavement strips (mitered quad ribbons, no geometry under roads) + neon curb line overlays
 │   │   │   ├── MapExportController.tsx # R3F bridge — renders null, lifts the export API out of the Canvas so AdminPanel buttons can drive it
-│   │   │   ├── Rhombuses.tsx           # Player token meshes; carries the vehicle badge, drawn always rather than on hover — cover you have to hover to discover is cover nobody accounts for; and the token's conditions as up to four icons above it, then +N, for everyone; a player's token's health bar, vehicle and conditions only while its owner is online, as the token itself; a blinking ! first in a token's condition icons while a hit waits that the viewer may apply, clicked to open its HEALTH (8w2)
+│   │   │   ├── Rhombuses.tsx           # Player, enemy and friendly token meshes with smooth placement and removal, carries the vehicle badge, drawn always rather than on hover — cover you have to hover to discover is cover nobody accounts for; and the token's conditions as up to four icons above it, then +N, for everyone; a player's token's health bar, vehicle and conditions only while its owner is online, as the token itself; a blinking ! first in a token's condition icons while a hit waits that the viewer may apply, clicked to open its HEALTH (8w2)
 │   │   │   ├── Overpasses.tsx          # Elevated road meshes (deck tiles, ramps, pillars) + ghost OverpassPreview
 │   │   │   ├── MapElements.tsx         # Roads, water, overlays; RoadEraser (segment/path delete with hover highlight)
 │   │   │   ├── AttackAsPicker.tsx      # ATTACK AS (8b6a): YOU, then the NPCs this viewer may attack with in the target's scene; IN THE FIGHT and ALSO ON THIS MAP where a fight runs there with some outside it; shown only with a choice
@@ -1353,6 +1353,8 @@ CITY_NET/
 │   │   │   ├── useHealthView.ts    # A token's health under a custom model, as the server lets this viewer see it: asked over the socket (requestHealthView), again on every sheet or map change
 │   │   │   ├── useTokenResistances.ts # What a token's character resists (8b3c2b): GET /api/locations/:id/resistances, asked again on a sheet or map change, its conditions changing, or reload
 │   │   │   ├── useBuildingClick.ts # Require a matching press before a building can consume a pointer release
+│   │   │   ├── useTokenAnimation.ts # Start and reverse token transitions on placement, removal and reconnect
+│   │   │   ├── useTokenRows.ts # Retain deleted token drawings until their exit animation finishes
 │   │   │   ├── useMapData.ts       # Location/district/road/overpass/water body/sign data fetching. Sends the GM's sign-in with the location list, held in a ref so signing in does not give fetchLocations a new identity
 │   │   │   ├── useCustomDice.ts    # Custom dice state — fetches GM dice and the active system's built-ins, merges them (built-ins first, flagged `locked`), and applies `customDiceUpdated` broadcasts; the running system's dice fetched again when its published copy loads again (6c4a)
 │   │   │   ├── useRadioVolume.ts      # The radio's volume: its own slider times the master's, nothing muted, set again once its audio element is drawn after sign-in (it played at full volume until a slider was touched)
@@ -1397,6 +1399,7 @@ CITY_NET/
 │   │   │       ├── useAttackShowsActions.test.tsx        # Nothing until an attack; then ACTIONS, asked again each attack; let go when the sheet is
 │   │   │       ├── useWaitingTokens.test.ts  # The map's ! (8w2): asked once and again as hits and the map change; none when off, at once when switched off; unmounted, nothing heard
 │   │   │       ├── useBuildingClick.test.ts # Building clicks, token drops, movement and shared hit targets
+│   │   │       ├── tokenAnimation.test.ts # Drop, removal, interrupted placement, delayed refresh and undo
 │   │   │       ├── useMapData.test.ts                    # The location list asks anonymously until the GM signs in, then with their token, and again without after sign-out
 │   │   │       ├── useMapExport.test.ts                  # Recorder codec fallback (vp9 → vp8 → webm → default), export camera framing, grid fade restore, countdown drift under starved timers
 │   │   │       ├── useCustomDice.test.ts                 # Loading, system/GM merge order, locked flag, broadcast handling, mutation auth and errors; the game's dice fetched again when its system is published, not another's
@@ -1754,6 +1757,7 @@ CITY_NET/
 │   │       ├── locationHelpers.ts  # Location geometry utilities; exports ZONE_TYPE_NAMES and isUserDefinedName
 │   │       ├── tokenControl.ts     # The client's copy of the movement rule, so the map does not offer a drag the server would refuse. Mirrored from backend/sockets/tokenControl.js — which is authoritative — and cross-checked against it by a test that walks the same rows through both
 │   │       ├── rotation.ts         # The one place that says what the three stored rotation numbers MEAN. Euler angles only exist alongside the order they are applied in, and the readers all build 'YXZ' while the editor's group carried the default 'XYZ' - so a save read one and wrote the other, and a structure came back at an angle nobody chose. Goes through the quaternion, which is the orientation itself with no order to disagree about; reads the source's own order rather than assuming one, since the object is a real Group while editing and a plain stand-in while placing
+│   │       ├── tokenMotion.ts # Shared scale, opacity and spin over the token transition
 │   │       ├── rhombusHelpers.ts   # Player token position math
 │   │       ├── dieLabels.ts        # What the tray prints on a face (6c4b2b): its words, or on a system's own die its number and each symbol by its look, painted on a canvas outlined to read on any die (a drawing as its squares, a drawn icon from its paths, an uploaded one through an image)
 │   │       ├── diceShapes.ts       # The tray's dice (6c4b2), math only: a solid for any number of faces (a coin for 2; the usual solids for 4, 6, 8, 12, 20; flat kites for any other even size; a long prism for an odd one), each face's middle and way out, what is printed on each with what came up on whichever face lands on top (a d4 face down), and the stand-in of 24 faces a bigger die is thrown as
