@@ -1,4 +1,4 @@
-import { planGarageSites, type GarageDesign } from './garageSites';
+import { planGarageSites, type GarageDesign, type GaragePlan } from './garageSites';
 import { laneBounds } from './streetRows';
 import { alleyParking } from './parking';
 import { surfaceParking, type ParkingInput } from './surfaceParking';
@@ -17,13 +17,13 @@ function siteKey(site: Block) {
   return [site.x, site.z, site.w, site.d].join(':');
 }
 
-function garageRandom(site: Block) {
+export function garageRandom(site: Block) {
   return stageRng(seedFrom(siteKey(site)), 'standalone-garage');
 }
 
 /** Keep bay children before street roots and preserve street IDs across skipped sites.
  * A caller opts into standalone reservations by supplying its available models. */
-export function planParking(input: Omit<ParkingInput, 'density'> & { alleys: ServiceAlley[] },
+export function planParking(input: Omit<ParkingInput, 'density'> & { alleys: ServiceAlley[]; preplanned?: GaragePlan[] },
   options: ParkingOptions, garageRng = garageRandom) {
   const strips = options.bays && input.alleys.length ? alleyParking(input.alleys, input.buildings) : [];
   const buildings = strips.length ? input.buildings.concat(strips) : input.buildings;
@@ -31,9 +31,13 @@ export function planParking(input: Omit<ParkingInput, 'density'> & { alleys: Ser
   const space = { ...input, buildings, reserved };
   // Multiple plot records can describe the same parcel. Keep the original
   // street indices but claim every copy when the garage takes that parcel.
-  const sites = [...new Map(input.sites.map(site => [siteKey(site), site])).values()];
-  const garages = options.garages ? planGarageSites({ ...space, sites, density: options.garageDensity },
-    options.designs, garageRng) : [];
+  let garages: GaragePlan[] = [];
+  if (options.garages && options.garageDensity > 0) {
+    garages = input.preplanned ?? planGarageSites({
+      ...space, density: options.garageDensity,
+      sites: [...new Map(input.sites.map(site => [siteKey(site), site])).values()],
+    }, options.designs, garageRng);
+  }
   const keys = new Set(garages.map(plan => siteKey(plan.site)));
   const claimed = new Set(input.sites.filter(site => keys.has(siteKey(site))));
   for (const plan of garages) reserved.push(plan.reservation);

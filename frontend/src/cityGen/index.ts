@@ -1,3 +1,4 @@
+import { overlapsReservation, reserveGarages } from './garageReservations';
 import { resolveDetails } from './detailSettings';
 import { placementReport } from './placementReport';
 import { planAlleyDetails } from './alleyDetails';
@@ -185,6 +186,12 @@ export function generateCity(
   });
 
   const streets = excludeRoads ? [] : roadsToCheck;
+  const garagePlans = districts && active.garages ? reserveGarages({
+    area: width * depth, groups, districts, streets, decks, water, boundary,
+    existing: context.locations, reserved: campuses.map(c => c.group.site),
+  }, active) : [];
+  const garageSpace = garagePlans.map(p => p.reservation);
+  const protectedSites = [...plazas, ...garageSpace];
   const selectCivic = mixedCity ? civicPool() : undefined;
   const selectIndustry = mixedCity ? industrialPool(streets, water) : undefined;
   const selectUrban = mixedCity ? commercialPool(streets, residentialPool(streets)) : undefined;
@@ -222,13 +229,19 @@ export function generateCity(
      * than buildings — a park pond — can discard that too when the plot is rolled back.
      */
     const tagPlot = (fallbackName: string): boolean => {
+      // Draw each proposal in its usual seed order, even on reserved lots.
+      // Reject it here before committing the group or any park pond.
+      if (overlapsReservation(original, garageSpace)) {
+        buildings.length = startIndex;
+        return false;
+      }
       for (let i = startIndex; i < buildings.length; i++) {
         const b = buildings[i];
         const wet = water.length > 0 && footprintInWater(water, b.x, b.z, b.width, b.depth);
         const paved = !excludeRoads && footprintOnRoad(roadsToCheck, b.x, b.z, b.width, b.depth);
         const inPlaza = plazas.some(p => Math.abs(p.x - b.x) * 2 < p.w + b.width &&
           Math.abs(p.z - b.z) * 2 < p.d + b.depth);
-        if (wet || paved || inPlaza) {
+        if (wet || paved || inPlaza || overlapsReservation(b, garageSpace)) {
           buildings.length = startIndex;
           return false;
         }
@@ -340,12 +353,12 @@ export function generateCity(
 
   if (architectureSites.size) buildings = placeArchitecture({
     sites: architectureSites, buildings, existing: context.locations, streets, decks,
-    plazas, water: [...water, ...pondPolys], boundary,
+    plazas: protectedSites, water: [...water, ...pondPolys], boundary,
   });
 
   if (groups.length) alignFrontages({
     groups, blocks, buildings, towers, streets: roadsWithRoundabouts.filter(r => r.width === BOULEVARD_WIDTH),
-    roads: roadsToCheck, decks, plazas, existing: context.locations, water: [...water, ...pondPolys], boundary,
+    roads: roadsToCheck, decks, plazas: protectedSites, existing: context.locations, water: [...water, ...pondPolys], boundary,
   });
 
   const customModels = groups.length || options.includeReport ? libraryModels(context.library ?? [], options.modelRoles ?? {}) : [];
@@ -357,7 +370,7 @@ export function generateCity(
     courts: choices.length ? { choices, placed: openCourts, models: courtModels(customModels) } : undefined,
     urbanPlots: new Set([...architectureSites].filter(([, site]) => site.zone === ZONE.URBAN && !site.campus).map(([id]) => id)),
     groups, blocks, buildings, values: districts.map(d => d.value), roads: roadsToCheck, decks,
-    existing: context.locations, water: [...water, ...pondPolys], boundary, plazas,
+    existing: context.locations, water: [...water, ...pondPolys], boundary, plazas: protectedSites,
   }) : [];
 
   const reservedSites = openCourts.flatMap(court => [court.site, court.passage]);
@@ -389,7 +402,7 @@ export function generateCity(
   if (active.parking) {
     const parks = new Set(placed.filter(p => p.name === 'PARK').map(p => p.temp_block_id));
     const plan = planParking({
-      alleys,
+      alleys, preplanned: garagePlans,
       sites: groups.map(g => g.site), streets, decks, existing: context.locations, buildings: placed,
       reserved: [...plazas, ...reservedSites, ...blocks.filter((_, i) => parks.has('gen_' + i))],
       water: [...water, ...pondPolys], boundary,

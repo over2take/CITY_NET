@@ -995,6 +995,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- METROPOLIS reserves street frontage for standalone garages before ordinary buildings claim it. Garage Density scales the target with map area, favoring busy urban and corporate districts while spacing garages across neighborhoods. Existing maps change only when generated again.
 - CITY_GENERATOR now retains rectangle and drawn selections separately. Edit Width and Depth after dragging to resize around the center. METROPOLIS shares settings rules with the generator, explains inactive choices and separates street parking, alley bays and Garage Court. Garage placement currently requires Open Courts.
 - **Using something you haven't equipped asks first.** Rolled, fired or used from GEAR while it is stowed or in the stash, a thing says it isn't equipped and offers EQUIP AND ROLL (or FIRE, or USE), which puts it in hand, or CANCEL. Spells, RELOAD and an NPC you were only given to play don't ask. In games made in the builder. TRY IT's ADD EVERY ITEM now gives things already in hand.
 - **Text size reaches more of the app.** The GM's admin panel, confirm boxes in the middle of the screen, and the pop-up on a resistance chip now grow with TEXT SIZE too. READABLE and DYSLEXIA FRIENDLY keep their own letter spacing instead of the terminal's wide one, so they read better and fit. The health box on the sheet makes room for wider fonts: HEAL and DAMAGE no longer run into the numbers, and HP DETAILS sits under them.

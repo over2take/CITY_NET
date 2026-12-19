@@ -124,7 +124,7 @@ export function CityDetailControls({ details, active, updateDetails, genExcludeR
                   onChange={e => updateDetails({ garageDensity: Number(e.target.value) })} />
               </label>
               <p className="city-hint" id="garage-density-help">
-                Standalone garages work with Open Courts off. 0% skips them. 100% checks every site for space.
+                Standalone garages work with Open Courts off. 0% skips them. Higher density reserves more sites before buildings fill the block.
                 Garage Court ignores this slider.
               </p>
             </>}

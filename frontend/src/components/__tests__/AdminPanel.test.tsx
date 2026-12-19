@@ -1202,14 +1202,14 @@ describe('AdminPanel stays on the generator after generating', () => {
     try {
       await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
       const alert = await screen.findByText(/CITY GENERATED:/);
-      expect(alert).toHaveTextContent('STANDALONE GARAGES · 2');
+      expect(alert).toHaveTextContent('STANDALONE GARAGES · 9');
       expect(alert).not.toHaveTextContent('NO ACTIVE PARKING TYPES');
       const children = saved[1].filter(p => p.temp_block_id?.startsWith('gen_garage_'));
-      expect(children).toHaveLength(104);
-      expect(children.filter(p => p.rotation_z)).toHaveLength(6);
+      expect(children).toHaveLength(9 * 52);
+      expect(children.filter(p => p.rotation_z)).toHaveLength(9 * 3);
       for (const part of children) expect(saved[0][part.parent_id! - 1].temp_block_id).toBe(part.temp_block_id);
       fireEvent.click(screen.getByText('ACKNOWLEDGE'));
-      const locate = screen.getByRole('button', { name: '2 Standalone garages LOCATE' });
+      const locate = screen.getByRole('button', { name: '9 Standalone garages LOCATE' });
       fireEvent.click(locate);
       fireEvent.click(locate);
       expect(onLocateCity.mock.calls[0][0].pos).not.toEqual(onLocateCity.mock.calls[1][0].pos);
