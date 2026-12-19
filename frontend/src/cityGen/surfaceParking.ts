@@ -17,7 +17,7 @@ export interface ParkingInput {
   density: number;
 }
 
-export function parkingSpace({ existing, buildings, reserved, decks, water, boundary }: ParkingInput) {
+export function parkingSpace({ existing, buildings, reserved, decks, water, boundary }: Omit<ParkingInput, 'sites' | 'density' | 'streets'>) {
   const grid = new SpatialGrid(existing.map(envelope));
   for (const part of buildings) grid.add(envelope(part));
   for (const b of reserved) grid.add({ x: b.x, z: b.z, width: b.w, depth: b.d });

@@ -1,3 +1,4 @@
+import { garageNeighbors } from './garageNeighbors';
 import { overlapsReservation, reserveGarages } from './garageReservations';
 import { resolveDetails } from './detailSettings';
 import { placementReport } from './placementReport';
@@ -401,10 +402,20 @@ export function generateCity(
   let parkingAreas: GenerateCityResult['parkingAreas'];
   if (active.parking) {
     const parks = new Set(placed.filter(p => p.name === 'PARK').map(p => p.temp_block_id));
+    const parkSites = blocks.filter((_, i) => parks.has('gen_' + i));
+    if (garagePlans.length) {
+      const neighbors = garageNeighbors(garagePlans, streetModels(customModels), {
+        streets, decks, existing: context.locations, buildings: placed,
+        reserved: [...plazas, ...reservedSites, ...parkSites, ...alleys.map(laneBounds)],
+        water: [...water, ...pondPolys], boundary,
+      });
+      placed.push(...neighbors.parts);
+      reservedSites.push(...neighbors.approaches);
+    }
     const plan = planParking({
       alleys, preplanned: garagePlans,
       sites: groups.map(g => g.site), streets, decks, existing: context.locations, buildings: placed,
-      reserved: [...plazas, ...reservedSites, ...blocks.filter((_, i) => parks.has('gen_' + i))],
+      reserved: [...plazas, ...reservedSites, ...parkSites],
       water: [...water, ...pondPolys], boundary,
     }, active);
     strips = plan.strips;

@@ -878,6 +878,7 @@ CITY_NET/
 │   │   │   ├── detailSettings.ts # Preset capabilities, available standalone models, parking defaults and active generator and panel settings
 │   │   │   ├── alleys.ts       # Split deep through lots into two staggered street-facing rows with clear service lanes
 │   │   │   ├── parkingPlanner.ts # Coordinates early garage reservations, alley bays and street lots
+│   │   │   ├── garageNeighbors.ts # Fit neighborhood buildings along remaining garage block frontage
 │   │   │   ├── garageReservations.ts # Early garage allocation by area, density, district demand and neighborhood spacing
 │   │   │   ├── garageSites.ts  # Search curb spans for 15 approved garage envelopes against street access and protected space
 │   │   │   ├── parking.ts      # Optional parallel and perpendicular parking beside service alleys
@@ -928,6 +929,7 @@ CITY_NET/
 │   │   │       ├── streetRows.test.ts # Street row spacing, boulevard alignment and high-density garage clearance
 │   │   │       ├── alleys.test.ts # Service lanes, sidewalk clearance, obstacle checks and lot grouping
 │   │   │       ├── placementReport.test.ts # Seed stability, planner counts, disabled options and zero placements
+│   │   │       ├── garageNeighbors.test.ts # Shared garage blocks, driveway clearance and independent groups
 │   │   │       ├── garageReservations.test.ts # Density targets, neighborhood spread, district preference and water and path clearance
 │   │   │       ├── uploadCityLocations.test.ts # Upload sizes, root IDs, child ordering and errors
 │   │   │       ├── standaloneGarages.test.ts # Garage site replacement, model signatures, rotated volumes, grouping and reports
