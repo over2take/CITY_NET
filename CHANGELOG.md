@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Token dragging** no longer selects a building when the token is released over it. Buildings return to their normal appearance when the last token leaves unless deliberately selected.
 - **City map** keeps neighboring buildings visible as a dragged token enters and leaves a transparent building.
 - **INSERT keeps its place in a formula.** On a slow computer, a second name or function put in with INSERT could land at the end of the formula instead of right after the first. The cursor is now placed after each one as soon as it appears.
 - **ID.EXE shows a new character picture.** A picture uploaded on the sheet now reaches ID.EXE straight away, for players and for NPCs. A player with characters in several games also no longer sometimes gets another game's picture on their token.

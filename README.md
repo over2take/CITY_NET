@@ -1352,6 +1352,7 @@ CITY_NET/
 │   │   │   ├── useConditionList.ts # The running game's conditions (GET /api/systems/conditions/:system, modifiers only with the GM's login), one request shared by every window and token, asked again when a published system or a built-in game's own change, or a request failed; and a token's rounds left and modifiers for whoever may see them (requestTokenConditions)
 │   │   │   ├── useHealthView.ts    # A token's health under a custom model, as the server lets this viewer see it: asked over the socket (requestHealthView), again on every sheet or map change
 │   │   │   ├── useTokenResistances.ts # What a token's character resists (8b3c2b): GET /api/locations/:id/resistances, asked again on a sheet or map change, its conditions changing, or reload
+│   │   │   ├── useBuildingClick.ts # Require a matching press before a building can consume a pointer release
 │   │   │   ├── useMapData.ts       # Location/district/road/overpass/water body/sign data fetching. Sends the GM's sign-in with the location list, held in a ref so signing in does not give fetchLocations a new identity
 │   │   │   ├── useCustomDice.ts    # Custom dice state — fetches GM dice and the active system's built-ins, merges them (built-ins first, flagged `locked`), and applies `customDiceUpdated` broadcasts; the running system's dice fetched again when its published copy loads again (6c4a)
 │   │   │   ├── useRadioVolume.ts      # The radio's volume: its own slider times the master's, nothing muted, set again once its audio element is drawn after sign-in (it played at full volume until a slider was touched)
@@ -1395,6 +1396,7 @@ CITY_NET/
 │   │   │       ├── useApi.test.ts                        # Fetch helper unit tests
 │   │   │       ├── useAttackShowsActions.test.tsx        # Nothing until an attack; then ACTIONS, asked again each attack; let go when the sheet is
 │   │   │       ├── useWaitingTokens.test.ts  # The map's ! (8w2): asked once and again as hits and the map change; none when off, at once when switched off; unmounted, nothing heard
+│   │   │       ├── useBuildingClick.test.ts # Building clicks, token drops, movement and shared hit targets
 │   │   │       ├── useMapData.test.ts                    # The location list asks anonymously until the GM signs in, then with their token, and again without after sign-out
 │   │   │       ├── useMapExport.test.ts                  # Recorder codec fallback (vp9 → vp8 → webm → default), export camera framing, grid fade restore, countdown drift under starved timers
 │   │   │       ├── useCustomDice.test.ts                 # Loading, system/GM merge order, locked flag, broadcast handling, mutation auth and errors; the game's dice fetched again when its system is published, not another's

@@ -1,4 +1,5 @@
 import React, { useRef, useMemo, useLayoutEffect, useContext } from 'react';
+import { useBuildingClick } from '../hooks/useBuildingClick';
 import * as THREE from 'three';
 import { Html, Bvh } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
@@ -40,7 +41,7 @@ export const Building = React.memo(({ location, children, onClick, isSelected, i
 
   const isBattleActive = activeUsers && activeUsers.some((user: any) => user.currentBattleMapId && Number(user.currentBattleMapId) === Number(location.id));
 
-  const dragDist = useRef(0);
+  const click = useBuildingClick(isDragging, () => location, () => onClick());
 
   return (
     <group 
@@ -87,14 +88,7 @@ export const Building = React.memo(({ location, children, onClick, isSelected, i
                   ref={isRoot ? meshRef as any : null}
                   userData={{ id: p.id }}
                   
-                  onPointerDown={() => { dragDist.current = 0; }}
-                  onPointerMove={(e) => { dragDist.current += Math.abs(e.movementX) + Math.abs(e.movementY); }}
-                  onPointerUp={(e) => {
-                      if (dragDist.current < 10) {
-                          e.stopPropagation();
-                          onClick();
-                      }
-                  }}
+                  {...click}
               >
                 {renderBaseGeometry(p.shape, p.polyCount || 5)}
                 <meshBasicMaterial transparent opacity={0.01} depthWrite={false} />
@@ -188,7 +182,8 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
         hitMeshRef.current!.computeBoundingSphere();
     }, [elements, theme]);
 
-    const dragDist = useRef(0);
+    const click = useBuildingClick(isDragging,
+        index => index === undefined ? undefined : elements[index]?.rootLoc, onSelect);
 
     const hitGeometry = useMemo(() => {
         const segs = Math.max(3, polyCount);
@@ -226,16 +221,7 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
                     frustumCulled={false}
                     
                     args={hitMeshArgs as any}
-                    onPointerDown={() => { dragDist.current = 0; }}
-                    onPointerMove={(e) => { dragDist.current += Math.abs(e.movementX) + Math.abs(e.movementY); }}
-                    onPointerUp={(e) => {
-                        if (dragDist.current < 10) {
-                            e.stopPropagation();
-                            if (e.instanceId !== undefined && elements[e.instanceId]) {
-                                onSelect(elements[e.instanceId].rootLoc);
-                            }
-                        }
-                    }}
+                    {...click}
                 >
                     <meshBasicMaterial transparent opacity={0.01} depthWrite={false} />
                 </instancedMesh>
