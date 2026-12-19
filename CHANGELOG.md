@@ -173,6 +173,7 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- CITY_GENERATOR now remembers a separate Garage Density preference under Parking Options. It starts at 25% and is reserved for future standalone garages. Garage Court and street lots are unchanged.
 - METROPOLIS now shows where details landed after generation. Select a count to cycle through sites overhead. Empty results include tips about density, available space and custom models.
 - **Settings in the CHARACTER_SHEET tab.** The sheet opened in its own tab has a ⚙ at its top left with THEME, FONT and TEXT SIZE, the same three as SYSTEM_INFO. A change in either place shows in the other straight away, and both are kept on your account.
 - **Your own text size.** SYSTEM_INFO has a TEXT SIZE setting under FONT: 90%, 100%, 110%, 125% or 150%. Every window and the sidebar's panels grow together, text, boxes and buttons alike, and the "?" tips with them; the map and the icons down the side stay as they are. A window that would grow past the screen stays on it and scrolls inside instead. It is kept like the theme, in your browser and on your account, and an open CHARACTER_SHEET tab follows it.

@@ -12,7 +12,9 @@ const alleyKeys = Object.keys(alleyLabels) as AlleyKind[];
 
 function parkingSummary(active: Active) {
   if (!active.parking) return 'OFF';
+  const standalone = active.designs.length > 0;
   const modes = [
+    standalone && active.garages && active.garageDensity > 0 && 'GARAGES ' + active.garageDensity + '%',
     active.streetDensity > 0 && 'STREET ' + active.streetDensity + '%',
     active.bays && 'ALLEYS',
     active.courts.includes('garage') && 'GARAGE COURT',
@@ -88,7 +90,9 @@ export function CityDetailControls({ details, active, updateDetails, genExcludeR
           onClick={() => updateDetails({ parkingEnabled: !parking })}
         >PARKING: {parking ? 'ON' : 'OFF'}</button>
         {parking && <details className="court-presets" open>
-          <summary>PARKING OPTIONS <span className="detail-status">{parkingStatus}</span></summary>
+          <summary>PARKING OPTIONS <span className="detail-status">{parkingStatus}
+            {active.garages && !active.designs.length && ' · GARAGE PRESET ' + active.garageDensity + '%'}
+          </span></summary>
           <div>
             <label>
               <input type="checkbox" checked={active.street}
@@ -114,8 +118,22 @@ export function CityDetailControls({ details, active, updateDetails, genExcludeR
                 onChange={e => updateDetails({ parkingGarages: e.target.checked })} />
               PARKING GARAGES
             </label>
-            {active.garages && !active.courts.includes('garage') &&
-              <p className="city-hint">Enable Garage Court under Open Courts to place garages.</p>}
+            {active.garages && <>
+              <label className="city-density">
+                GARAGE DENSITY · {active.garageDensity}%
+                <input type="range" min="0" max="100" step="5" value={active.garageDensity}
+                  aria-describedby="garage-density-help"
+                  onChange={e => updateDetails({ garageDensity: Number(e.target.value) })} />
+              </label>
+              <p className="city-hint" id="garage-density-help">
+                {active.designs.length
+                  ? '0% skips standalone garages. 100% checks every eligible site.'
+                  : 'Preset only. Standalone garages are not available yet.'}
+                {' '}Garage Court ignores this slider.
+              </p>
+              {!active.designs.length && !active.courts.includes('garage') &&
+                <p className="city-hint">Enable Garage Court under Open Courts to place garages.</p>}
+            </>}
           </div>
           {parkingStatus === 'NO ACTIVE TYPES' && <p className="city-status">No parking will generate with these settings.</p>}
         </details>}
