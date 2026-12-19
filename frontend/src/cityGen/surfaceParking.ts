@@ -5,7 +5,7 @@ import { seedFrom, stageRng } from './rng';
 import type { Block, Obstacle, RawBuilding, Rng, RoadSegment } from './types';
 import type { Polygon } from './water';
 
-interface ParkingInput {
+export interface ParkingInput {
   sites: Block[];
   streets: RoadSegment[];
   decks: RoadSegment[];
@@ -17,24 +17,30 @@ interface ParkingInput {
   density: number;
 }
 
+export function parkingSpace({ existing, buildings, reserved, decks, water, boundary }: ParkingInput) {
+  const grid = new SpatialGrid(existing.map(envelope));
+  for (const part of buildings) grid.add(envelope(part));
+  for (const b of reserved) grid.add({ x: b.x, z: b.z, width: b.w, depth: b.d });
+  const blocked = createIsBlocked(grid, [...decks, ...polygonEdges(water, boundary)], true, water, boundary);
+  return { grid, blocked };
+}
+
 const PITCH = 2.3;
 const SINGLE = 13;
 const DOUBLE = 28;
 
 /** Find one continuous street approach per block. Prefer a longer pair of rows
  * over several disconnected pockets. The six-unit central aisle stays clear. */
-export function surfaceParking(input: ParkingInput): RawBuilding[] {
-  const { sites, streets, decks, existing, buildings, reserved, water, boundary, density } = input;
+export function surfaceParking(input: ParkingInput, claimed?: ReadonlySet<Block>): RawBuilding[] {
+  const { sites, streets, buildings, density } = input;
   if (density <= 0) return [];
-  const grid = new SpatialGrid(existing.map(envelope));
-  for (const part of buildings) grid.add(envelope(part));
-  for (const b of reserved) grid.add({ x: b.x, z: b.z, width: b.w, depth: b.d });
-  const blocked = createIsBlocked(grid, [...decks, ...polygonEdges(water, boundary)], true, water, boundary);
+  const { grid, blocked } = parkingSpace(input);
   // Proximity only counts buildings, never trees, lane reservations or water.
   const structures = new SpatialGrid(buildings.filter(p => !p.parent_name && p.name !== 'PARK').map(envelope));
   const ignore = new Set<Obstacle>();
   const out: RawBuilding[] = [];
   for (const [index, site] of sites.entries()) {
+    if (claimed?.has(site)) continue;
     const rng = stageRng(seedFrom([site.x, site.z, site.w, site.d].join(':')), 'surface-parking');
     if (rng() * 100 >= density) continue;
     const edges = streetEdges(site, streets, SINGLE);

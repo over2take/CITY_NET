@@ -20,14 +20,10 @@ type Plan = NonNullable<ReturnType<typeof planAlley>>;
 
 export const OPEN_COURT_KINDS = ['market', 'garden', 'garage'] as const;
 
-export function garageEnabled(options: CityDetails) {
-  return !!options.alleyParking && options.parkingGarages !== false;
-}
-
-export function courtChoices(options: CityDetails): OpenCourtKind[] {
+export function courtChoices(options: CityDetails, garages: boolean): OpenCourtKind[] {
   if (!options.openCourts) return [];
   return OPEN_COURT_KINDS.filter(kind =>
-    options.courtKinds?.[kind] !== false && (kind !== 'garage' || garageEnabled(options)));
+    options.courtKinds?.[kind] !== false && (kind !== 'garage' || garages));
 }
 
 /** Local X runs along the shopfronts, positive Z faces the boulevard.

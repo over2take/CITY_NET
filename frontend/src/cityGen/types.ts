@@ -114,7 +114,10 @@ export interface GenerateCityOptions {
   alleysEnabled?: boolean;
   alleyDetails?: AlleyOptions;
   /** Enable street lots, alley bays and any selected garage courts. */
+  parkingEnabled?: boolean;
+  /** Legacy master switch, used only when parkingEnabled is absent. */
   alleyParking?: boolean;
+  garageDensity?: number;
   /** Subtypes default on so existing Parking preferences keep their meaning. */
   streetLots?: boolean;
   alleyBays?: boolean;
@@ -167,7 +170,7 @@ export interface ServiceAlley extends Block {
 export type OpenCourtKind = 'market' | 'garden' | 'garage';
 export interface OpenCourt { kind: OpenCourtKind; site: Block; passage: Block; plotPrefix: string }
 
-export type CityDetails = Pick<GenerateCityOptions, 'campusLayouts' | 'campusKinds' | 'openCourts' | 'courtKinds' | 'alleyDetails' | 'alleysEnabled' | 'alleyParking' | 'streetLots' | 'alleyBays' | 'parkingGarages' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
+export type CityDetails = Pick<GenerateCityOptions, 'campusLayouts' | 'campusKinds' | 'openCourts' | 'courtKinds' | 'alleyDetails' | 'alleysEnabled' | 'parkingEnabled' | 'garageDensity' | 'alleyParking' | 'streetLots' | 'alleyBays' | 'parkingGarages' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
 
 export interface GenerateCityResult {
   report?: import('./placementReport').PlacementRow[];
