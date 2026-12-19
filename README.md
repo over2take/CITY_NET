@@ -878,6 +878,7 @@ CITY_NET/
 │   │   │   ├── detailSettings.ts # Preset capabilities, available standalone models, parking defaults and active generator and panel settings
 │   │   │   ├── alleys.ts       # Split deep through lots into two staggered street-facing rows with clear service lanes
 │   │   │   ├── parkingPlanner.ts # Coordinates early garage reservations, alley bays and street lots
+│   │   │   ├── garageNeighbors.ts # Fit neighborhood buildings along remaining garage block frontage
 │   │   │   ├── garageReservations.ts # Early garage allocation by area, density, district demand and neighborhood spacing
 │   │   │   ├── garageSites.ts  # Search curb spans for 15 approved garage envelopes against street access and protected space
 │   │   │   ├── parking.ts      # Optional parallel and perpendicular parking beside service alleys
@@ -899,7 +900,9 @@ CITY_NET/
 │   │   │   ├── buildingSelection.ts # Role-based models, prefab geometry and seeded selection without local repeats
 │   │   │   ├── campusLayouts.ts # Corporate site templates, street-facing shops and reserved pedestrian walks
 │   │   │   ├── campusInfill.ts # Street-facing satellite offices, service bays and studios on reserved campuses
-│   │   │   ├── garageCatalog.ts # Shared West Deck geometry and grouped standalone placement facing the curb
+│   │   │   ├── garageCatalog.ts # Shared West Deck and grouped curb placement for all 15 garage designs
+│   │   │   ├── uploadCityLocations.ts # Byte-limited root and child uploads for generated cities
+│   │   │   ├── garageModels.ts # Fourteen standalone garage models with decks, ramps, lifts and bridges
 │   │   │   ├── openCourts.ts   # Market, Garden and Garage Court plans, pedestrian access and deck placement with resolved garage eligibility
 │   │   │   ├── courts.ts       # Optional entrance terraces, light posts, trees, gatehouses and shelters
 │   │   │   ├── lots.ts         # Cuts a block into building lots: a ring around the rim facing the street, ringing inward again while there is room and leaving the rest as back lot, with a block too thin for a rim and a middle becoming a terrace rather than one monolith. Rim depth and frontages vary per block. Each lot is flagged Block.lot so the generator takes the footprint as given instead of padding, squaring and setting it back
@@ -926,8 +929,10 @@ CITY_NET/
 │   │   │       ├── streetRows.test.ts # Street row spacing, boulevard alignment and high-density garage clearance
 │   │   │       ├── alleys.test.ts # Service lanes, sidewalk clearance, obstacle checks and lot grouping
 │   │   │       ├── placementReport.test.ts # Seed stability, planner counts, disabled options and zero placements
+│   │   │       ├── garageNeighbors.test.ts # Shared garage blocks, driveway clearance and independent groups
 │   │   │       ├── garageReservations.test.ts # Density targets, neighborhood spread, district preference and water and path clearance
-│   │   │       ├── standaloneGarages.test.ts # Standalone garage site replacement, rotation, group IDs, counts and guidance
+│   │   │       ├── uploadCityLocations.test.ts # Upload sizes, root IDs, child ordering and errors
+│   │   │       ├── standaloneGarages.test.ts # Garage site replacement, model signatures, rotated volumes, grouping and reports
 │   │   │       ├── parkingPlanner.test.ts # Parking presets, curb offsets, duplicate claims, all 15 garage fits and access
 │   │   │       ├── parking.test.ts # Street and alley parking fit, grouping and deterministic placement with garage density zero
 │   │   │       ├── architecturePlacement.test.ts # Zoning, lot fit, clearance and grouping

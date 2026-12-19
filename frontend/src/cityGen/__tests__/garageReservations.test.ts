@@ -1,3 +1,5 @@
+import { garageDesigns, type GarageDesign } from '../garageSites';
+import { standaloneGarage } from '../garageCatalog';
 import { expect, it } from 'vitest';
 import { reserveGarages } from '../garageReservations';
 import { generateCity, seededRng } from '../index';
@@ -72,20 +74,23 @@ it.each(['NONE', 'RIVER'] as const)('keeps garage footprints clear of other uses
   const obstacles = city.buildings.filter(p => !p.temp_block_id?.startsWith('gen_garage_')).map(envelope);
   const paths = [...(city.alleys ?? []).map(laneBounds), ...(city.openCourts ?? []).map(c => c.passage),
     ...(city.campusLayouts ?? []).map(c => c.passage), ...(city.plazas ?? [])];
-  for (const [i, root] of roots.entries()) {
-    // The root slab is four units forward of the center in West Deck's local frame.
-    const c = Math.round(Math.cos(root.rotation!)), s = Math.round(Math.sin(root.rotation!));
-    const x = root.x - 4 * s, z = root.z - 4 * c;
-    const w = c ? 40 : 29, d = c ? 29 : 40;
+  const footprints = roots.map(root => {
+    const design = root.design as GarageDesign;
+    const { w, d } = garageDesigns[design];
+    const origin = { x: 0, z: 0, w, d };
+    const yaw = root.rotation!;
+    const [offset] = standaloneGarage({ design, footprint: origin, reservation: origin, site: origin, yaw }, 0);
+    const swap = Math.abs(Math.sin(yaw)) > .5;
+    return { x: root.x - offset.x, z: root.z - offset.z, w: swap ? d : w, d: swap ? w : d };
+  });
+  for (const [i, { x, z, w, d }] of footprints.entries()) {
     expect(footprintOnRoad(city.roads, x, z, w, d)).toBe(false);
     expect(footprintInWater(city.waterBodies, x, z, w, d)).toBe(false);
     expect(paths.some(p => Math.abs(p.x - x) * 2 < p.w + w && Math.abs(p.z - z) * 2 < p.d + d)).toBe(false);
     expect(obstacles.some(p => Math.abs(p.x - x) * 2 < p.width + w - 1e-6 &&
       Math.abs(p.z - z) * 2 < p.depth + d - 1e-6)).toBe(false);
-    for (const other of roots.slice(i + 1)) {
-      const dx = other.x - 4 * Math.sin(other.rotation!) - x;
-      const dz = other.z - 4 * Math.cos(other.rotation!) - z;
-      expect(Math.hypot(dx, dz)).toBeGreaterThanOrEqual(100);
+    for (const other of footprints.slice(i + 1)) {
+      expect(Math.hypot(other.x - x, other.z - z)).toBeGreaterThanOrEqual(100);
     }
   }
 });

@@ -1,3 +1,5 @@
+import { standaloneGarage } from '../../cityGen/garageCatalog';
+import type { GarageDesign } from '../../cityGen/garageSites';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
@@ -1193,7 +1195,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     await userEvent.click(screen.getByLabelText('STREET PARKING LOTS'));
     await userEvent.click(screen.getByLabelText('ALLEY PARKING'));
     fireEvent.change(screen.getByRole('slider', { name: /GARAGE DENSITY/ }), { target: { value: '100' } });
-    const saved: { temp_block_id?: string; rotation_z?: number; parent_id?: number }[][] = [];
+    const saved: { design: GarageDesign; temp_block_id?: string; rotation_z?: number; parent_id?: number }[][] = [];
     vi.stubGlobal('fetch', vi.fn(async (url, init) => {
       const rows = url === '/api/locations' ? JSON.parse(init.body) : [];
       if (rows.length) saved.push(rows);
@@ -1204,9 +1206,15 @@ describe('AdminPanel stays on the generator after generating', () => {
       const alert = await screen.findByText(/CITY GENERATED:/);
       expect(alert).toHaveTextContent('STANDALONE GARAGES · 9');
       expect(alert).not.toHaveTextContent('NO ACTIVE PARKING TYPES');
-      const children = saved[1].filter(p => p.temp_block_id?.startsWith('gen_garage_'));
-      expect(children).toHaveLength(9 * 52);
-      expect(children.filter(p => p.rotation_z)).toHaveLength(9 * 3);
+      const children = saved.slice(1).flat().filter(p => p.temp_block_id?.startsWith('gen_garage_'));
+      const roots = saved[0].filter(p => p.temp_block_id?.startsWith('gen_garage_'));
+      expect(roots).toHaveLength(9);
+      const site = { x: 0, z: 0, w: 100, d: 100 };
+      for (const root of roots) {
+        const expected = standaloneGarage({ design: root.design, site, footprint: site, reservation: site, yaw: 0 }, 0);
+        const group = children.filter(p => p.temp_block_id === root.temp_block_id);
+        expect(group.map(p => p.rotation_z)).toEqual(expected.slice(1).map(p => p.rotation_z));
+      }
       for (const part of children) expect(saved[0][part.parent_id! - 1].temp_block_id).toBe(part.temp_block_id);
       fireEvent.click(screen.getByText('ACKNOWLEDGE'));
       const locate = screen.getByRole('button', { name: '9 Standalone garages LOCATE' });
@@ -1250,12 +1258,12 @@ describe('AdminPanel stays on the generator after generating', () => {
     }));
     try {
       await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
-      await waitFor(() => expect(saved).toHaveLength(2));
+      await screen.findByText(/CITY GENERATED:/);
       const walks = saved[0].filter(p => p.shape === 'court_walk');
       expect(walks.length).toBeGreaterThan(0);
       expect(screen.getByText(/CITY GENERATED:/).textContent).toContain('OPEN COURTS · ' + walks.length);
       expect(screen.getByText(/CITY GENERATED:/).textContent).toMatch(/GARAGE COURTS · [1-9]/);
-      const ramps = saved[1].filter(p => p.temp_block_id?.endsWith('_deck') && p.rotation_z);
+      const ramps = saved.slice(1).flat().filter(p => p.temp_block_id?.endsWith('_deck') && p.rotation_z);
       expect(screen.getByText(/CITY GENERATED:/).textContent).not.toContain('NO PARKING FIT');
       expect(ramps.length).toBeGreaterThanOrEqual(3);
       for (const ramp of ramps) expect(saved[0][ramp.parent_id! - 1].temp_block_id).toBe(ramp.temp_block_id);
@@ -1345,11 +1353,11 @@ describe('AdminPanel stays on the generator after generating', () => {
     }));
     try {
       await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
-      await waitFor(() => expect(saved).toHaveLength(2));
+      await screen.findByText(/CITY GENERATED:/);
       expect(await screen.findByText(/PARKING AREAS · [1-9]\d* STREET \+ [1-9]\d* ALLEY/)).toBeInTheDocument();
       const lanes = saved[0].filter(p => p.shape === 'alley' || p.shape === 'alley_marked');
       expect(lanes.some(p => p.shape === 'alley_marked')).toBe(true);
-      const propsSaved = saved[1].filter(p => p.temp_block_id?.startsWith('gen_service_'));
+      const propsSaved = saved.slice(1).flat().filter(p => p.temp_block_id?.startsWith('gen_service_'));
       expect(propsSaved.length).toBeGreaterThan(0);
       for (const p of propsSaved) expect(saved[0][p.parent_id! - 1].temp_block_id).toBe(p.temp_block_id);
       expect(lanes.length).toBeGreaterThan(0);
@@ -1360,13 +1368,13 @@ describe('AdminPanel stays on the generator after generating', () => {
       fireEvent.click(locate);
       expect(onLocateCity.mock.calls[0][0]).toMatchObject({ overhead: true, pos: expect.any(Array) });
       expect(onLocateCity.mock.calls[1][0].pos).not.toEqual(onLocateCity.mock.calls[0][0].pos);
-      const annexes = saved[1].filter(p => p.temp_block_id?.startsWith('gen_annex_'));
+      const annexes = saved.slice(1).flat().filter(p => p.temp_block_id?.startsWith('gen_annex_'));
       expect(annexes.length).toBeGreaterThan(0);
       for (const p of annexes) expect(saved[0][p.parent_id! - 1].temp_block_id).toBe(p.temp_block_id);
-      const details = saved[1].filter(p => p.temp_block_id?.startsWith('gen_court_'));
+      const details = saved.slice(1).flat().filter(p => p.temp_block_id?.startsWith('gen_court_'));
       expect(details.length).toBeGreaterThan(0);
       for (const p of details) expect(saved[0][p.parent_id! - 1].temp_block_id).toBe(p.temp_block_id);
-      const lines = saved[1].filter(p => p.height === .04 && p.y === .03);
+      const lines = saved.slice(1).flat().filter(p => p.height === .04 && p.y === .03);
       expect(lines.length).toBeGreaterThan(10);
       expect(lines.some(p => p.temp_block_id.startsWith('gen_parking_'))).toBe(true);
       for (const p of lines) expect(saved[0][p.parent_id! - 1].temp_block_id).toBe(p.temp_block_id);

@@ -1,3 +1,4 @@
+import { garageModel } from './garageModels';
 import { garageDesigns, type GarageDesign, type GaragePlan } from './garageSites';
 import type { RawBuilding } from './types';
 
@@ -31,19 +32,16 @@ function westDeck({ left: l, right: r, back: b, front: f }: GarageSite) {
   return parts;
 }
 
-const models: Partial<Record<GarageDesign, typeof westDeck>> = { 'West Deck': garageCatalog.westDeck };
-export const standaloneDesigns = Object.keys(models) as GarageDesign[];
+export const standaloneDesigns = Object.keys(garageDesigns) as GarageDesign[];
 
 /** Turn the local entrance toward the approved curb. Keep one editable root per garage. */
 export function standaloneGarage(plan: GaragePlan, index: number): RawBuilding[] {
   const { design, footprint, yaw } = plan;
   const { w, d } = garageDesigns[design];
-  const build = models[design];
-  if (!build) throw new Error('Missing garage model: ' + design);
-  const parts = build({ left: -w / 2, right: w / 2, back: -d / 2, front: d / 2 });
+  const parts = design === 'West Deck' ? westDeck({ left: -w / 2, right: w / 2, back: -d / 2, front: d / 2 }) : garageModel(design);
   const c = Math.round(Math.cos(yaw)), s = Math.round(Math.sin(yaw));
   return parts.map(p => ({
-    ...p, name: 'URBAN', temp_block_id: 'gen_garage_' + index, rotation: yaw,
+    ...p, name: 'URBAN', temp_block_id: 'gen_garage_' + index, rotation: yaw + (p.rotation ?? 0),
     x: footprint.x + c * p.x + s * p.z, z: footprint.z - s * p.x + c * p.z,
   }));
 }
