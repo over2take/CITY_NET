@@ -866,7 +866,7 @@ CITY_NET/
 │   │   ├── App.tsx             # Root component — state, routing, city site camera targets, socket wiring; TERMINATE_SESSION closes every window it opens (closeAllWindows, 7e3b)
 │   │   ├── App.css / index.css # Global styles, city result controls and the seven themes. Each is a block of CSS variables on `.crt-container` — primary, ground, grid, glow, plus `--danger` and `--warning`, which are per-theme rather than shared because two themes' own text colours were the reds and ambers the code had hardcoded. The base text colour lives on the container rather than `body`: `body` is outside the element the theme class sits on, so a var() resolved there reads the defaults and every inheriting element stays green whatever theme is chosen
 │   │   ├── cityGen/            # Pure city generator — bounds + options + world state in, blocks/roads/buildings/overpasses out. No React, no network; AdminPanel persists the result
-│   │   │   ├── index.ts        # generateCity orchestrator; delegates roads to streetPlan, plans METROPOLIS mixed districts and mixes residential, commercial, industrial, civic and corporate styles, reserves corporate sites, aligns boulevard frontage and reserves standalone garages before committing normal plots, fills sites, caps buildings under decks and optionally reports placements; injected rng and fillPlot make it testable
+│   │   │   ├── index.ts        # generateCity orchestrator; delegates roads to streetPlan, plans METROPOLIS mixed districts and mixes residential, commercial, industrial, civic and corporate styles, reserves corporate sites, aligns boulevard frontage and reserves standalone garages before committing normal plots, fills sites, caps buildings under decks and optionally reports placements; accepts injected randomness, plot filling and parking presets
 │   │   │   ├── types.ts        # Bounds, Block, RawBuilding, Obstacle, options/context/result shapes and optional placement reports, plazas, garage counts and parking preferences with legacy fallback and lot footprints
 │   │   │   ├── bsp.ts          # Recursive split into blocks + road seams; seams clipped to land and to any drawn boundary as they are laid; optional minimum block size
 │   │   │   ├── layouts.ts      # LayoutFn registry — BSP (default), GRID (avenues every 4th line), SUPERBLOCK (large floor), RING (beltways with elevated spokes filling a disc), VORONOI (organic cells, streets on the cell boundaries), PERIMETER (elongated blocks cut into street-facing lots), METROPOLIS (straight or diagonal boulevard and mixed blocks)
@@ -875,7 +875,7 @@ CITY_NET/
 │   │   │   ├── streetRows.ts   # Density-based urban frontages and rear housing along service lanes
 │   │   │   ├── alleyDetails.ts # Seeded service markings and grouped props and their positions on clear rear parcels
 │   │   │   ├── placementReport.ts # Per-run site coordinates and zero-placement guidance including standalone garages
-│   │   │   ├── detailSettings.ts # Preset capabilities, available standalone models, parking defaults and active generator and panel settings
+│   │   │   ├── detailSettings.ts # ParkingPreset defaults, layout capabilities, available standalone models and active generator and panel settings
 │   │   │   ├── alleys.ts       # Split deep through lots into two staggered street-facing rows with clear service lanes
 │   │   │   ├── parkingPlanner.ts # Coordinates early garage reservations, alley bays and street lots
 │   │   │   ├── garageNeighbors.ts # Fit neighborhood buildings along remaining garage block frontage
@@ -933,6 +933,7 @@ CITY_NET/
 │   │   │       ├── garageReservations.test.ts # Density targets, neighborhood spread, district preference and water and path clearance
 │   │   │       ├── uploadCityLocations.test.ts # Upload sizes, root IDs, child ordering and errors
 │   │   │       ├── standaloneGarages.test.ts # Garage site replacement, model signatures, rotated volumes, grouping and reports
+│   │   │       ├── parkingReuse.test.ts # Second parking preset through generation, garage courts, reports and legacy layouts
 │   │   │       ├── parkingPlanner.test.ts # Parking presets, curb offsets, duplicate claims, all 15 garage fits and access
 │   │   │       ├── parking.test.ts # Street and alley parking fit, grouping and deterministic placement with garage density zero
 │   │   │       ├── architecturePlacement.test.ts # Zoning, lot fit, clearance and grouping

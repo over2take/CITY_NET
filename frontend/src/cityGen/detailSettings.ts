@@ -5,8 +5,7 @@ import { courtChoices, usesCourtRole } from './openCourts';
 import type { CityDetails, GenerateCityOptions } from './types';
 import type { GarageDesign } from './garageSites';
 
-interface DetailPreset {
-  supported: boolean;
+export interface ParkingPreset {
   streetDensity: number;
   garageDensity?: number;
   designs?: readonly GarageDesign[];
@@ -14,15 +13,18 @@ interface DetailPreset {
   features?: Partial<Record<'street' | 'bays' | 'garages', boolean>>;
 }
 
+type DetailPreset = ParkingPreset & { supported?: boolean };
+
 type Settings = Pick<GenerateCityOptions, 'layout' | 'sectionType' | 'excludeRoads'> & CityDetails;
 export const campusKeys = Object.keys(campusLabels) as CampusKind[];
 
 /** A preset opts into the shared planners explicitly. Keep stored choices intact
  * when the active layout, zoning or a parent switch pauses a feature. */
 export function resolveDetails(settings: Settings, preset: DetailPreset = {
-  supported: settings.layout === 'METROPOLIS', streetDensity: 80, garageDensity: 25, designs: standaloneDesigns,
+  streetDensity: 80, garageDensity: 25, designs: standaloneDesigns,
 }) {
-  const enabled = preset.supported && settings.sectionType === 'MIXED' && !settings.excludeRoads;
+  const supported = preset.supported ?? settings.layout === 'METROPOLIS';
+  const enabled = supported && settings.sectionType === 'MIXED' && !settings.excludeRoads;
   const alleys = enabled && settings.alleysEnabled !== false;
   const parking = enabled && (settings.parkingEnabled ?? settings.alleyParking ?? preset.parking ?? false);
   const street = parking && preset.features?.street !== false && settings.streetLots !== false;

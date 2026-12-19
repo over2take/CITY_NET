@@ -1,6 +1,6 @@
 import { garageNeighbors } from './garageNeighbors';
 import { overlapsReservation, reserveGarages } from './garageReservations';
-import { resolveDetails } from './detailSettings';
+import { resolveDetails, type ParkingPreset } from './detailSettings';
 import { placementReport } from './placementReport';
 import { planAlleyDetails } from './alleyDetails';
 import { buildingModels, libraryModels } from './buildingSelection';
@@ -95,6 +95,7 @@ const ISLAND_MONUMENT_CHANCE = 0.45;
 
 /** Injectable collaborators, overridden in tests. */
 export interface GenerateCityDeps {
+  parkingPreset?: ParkingPreset;
   fillPlot: typeof generateThemedBuildingsForPlot;
 }
 
@@ -138,7 +139,7 @@ export function generateCity(
   const sectors = createSectorLayout(rng);
 
   const mixedCity = layout === 'METROPOLIS' && sectionType === 'MIXED';
-  const active = resolveDetails(options);
+  const active = resolveDetails(options, deps.parkingPreset);
   const groups: SiteGroup[] = [];
   const streetLayout = active.enabled ? metropolisWithSites(groups) : LAYOUTS[layout];
   const { blocks, roads: roadsWithRoundabouts, overpasses, roundabouts } = planStreets({
