@@ -8,6 +8,19 @@ journeys check the pieces work together on screen.
 proves it at the table, and lists the gaps still to close. A piece that adds or changes an option
 updates its row there.
 
+## City generation benchmark
+
+From `e2e/`, run `npx playwright test --config city-benchmark.config.ts --workers=1 --retries=0` with the usual journey dependencies and Chrome installed. Leave `E2E_BUILT` unset. This opt-in run uses the Vite development modules and the journey servers on 5174 and 5055. It can take several minutes. Keep the machine otherwise idle.
+
+The harness mounts AdminPanel with a centered square, MIXED METROPOLIS, parking on, garage density 100%, open courts off and the panel defaults for other details. It warms up once, then measures seeds 42, 33 and 54 on dry 300, 600 and 900 squares and a 900 square with a river. Only the throwaway test database is cleared between trials. Each trial checks that the map starts empty.
+
+The console shows medians and the path to `city-timings.json` under `test-results/`. The file includes all measured runs and individual request durations. Times are milliseconds. Compare the same machine, browser, seeds and options. No timing threshold gates CI.
+
+- `generation` spans water planning through the placement report. Marks in the intercepted Vite module split that synchronous work into stages. Update the benchmark anchors if the generator changes.
+- `save` runs from the end of generation through the final successful save, including client grouping and serialization. `locationPosts` sums the browser's location request durations within that interval. It includes transport and server time. `total` measures the Generate click through the refresh callback. Cleanup and readback are outside it.
+- `gap` is the longest observed interval between animation callbacks during generation and saving, starting at the click. `read` covers fetching and decoding saved locations.
+- `mount` covers preparing building rows, mounting InstancedBuildings and completing one overhead draw in a warm 640 × 480 WebGL canvas. `redraw` averages three further draws with pixel readback to synchronize the GPU. This excludes roads, water, map controls, other connected clients and the full game's visibility filtering. It cannot predict in-game FPS.
+
 ## What a run does
 
 - Starts its **own backend** on port **5055** and its **own frontend** on port **5174**. A dev setup
