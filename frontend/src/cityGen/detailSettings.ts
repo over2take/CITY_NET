@@ -1,3 +1,4 @@
+import { standaloneDesigns } from './garageCatalog';
 import { campusLabels, type CampusKind } from './campusLayouts';
 import { campusRoles, rowRoles, type BuildingRole } from './buildingSelection';
 import { courtChoices, usesCourtRole } from './openCourts';
@@ -19,7 +20,7 @@ export const campusKeys = Object.keys(campusLabels) as CampusKind[];
 /** A preset opts into the shared planners explicitly. Keep stored choices intact
  * when the active layout, zoning or a parent switch pauses a feature. */
 export function resolveDetails(settings: Settings, preset: DetailPreset = {
-  supported: settings.layout === 'METROPOLIS', streetDensity: 80, garageDensity: 25,
+  supported: settings.layout === 'METROPOLIS', streetDensity: 80, garageDensity: 25, designs: standaloneDesigns,
 }) {
   const enabled = preset.supported && settings.sectionType === 'MIXED' && !settings.excludeRoads;
   const alleys = enabled && settings.alleysEnabled !== false;

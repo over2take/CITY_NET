@@ -37,6 +37,8 @@ export function placementReport(
   }
   if (active.street) add('Street lots', plots('gen_parking_'), active.streetDensity
     ? 'Try more clear street frontage or a higher density.' : 'Street lot density is 0%.');
+  if (active.designs.length) add('Standalone garages', plots('gen_garage_'), active.garageDensity
+    ? 'Try more clear street frontage or a higher garage density.' : 'Garage density is 0%.');
   if (active.bays) add('Alley parking', [...new Map(bays.map(p => [p.temp_block_id, p])).values()],
     alleys.length ? 'Bays need a clear strip behind a building.' : noLane);
   for (const kind of active.courts) add(courtNames[kind], openCourts.filter(c => c.kind === kind).map(c => c.site),

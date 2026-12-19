@@ -784,10 +784,11 @@ function CityAdminPanel({
                 const alleyNote = !detailsEnabled ? '' : alleysEnabled ? ' / PAVED ALLEYS · ' + alleys.length : ' / ALLEYS OFF';
                 const serviceNote = alleyCounts ? ' / MARKED · ' + alleyCounts.markings + ' / SERVICE PROPS · ' +
                   (alleyCounts.utility + alleyCounts.bins + alleyCounts.loading + alleyCounts.vehicles) : '';
-                const garageNote = active.courts.includes('garage')
-                  ? ' / GARAGE COURTS · ' + courts.filter(c => c.kind === 'garage').length : '';
+                const garageNote = (active.designs.length ? ' / STANDALONE GARAGES · ' + (parkingAreas?.garages ?? 0) : '') +
+                  (active.courts.includes('garage')
+                    ? ' / GARAGE COURTS · ' + courts.filter(c => c.kind === 'garage').length : '');
                 const parkingNote = !detailsEnabled ? '' : !parking ? ' / PARKING OFF'
-                  : !active.streetDensity && !active.bays ? (garageNote ? '' : ' / NO ACTIVE PARKING TYPES')
+                  : !active.streetDensity && !active.bays ? (active.garageDensity || active.courts.includes('garage') ? '' : ' / NO ACTIVE PARKING TYPES')
                   : parkingAreas && (parkingAreas.street || parkingAreas.alley)
                     ? ` / PARKING AREAS · ${parkingAreas.street} STREET + ${parkingAreas.alley} ALLEY-SIDE`
                     : ' / NO STREET OR ALLEY PARKING FIT · CHECK DENSITY AND CLEAR SPACE';

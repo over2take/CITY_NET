@@ -1,3 +1,4 @@
+import { garageDesigns, type GarageDesign, type GaragePlan } from './garageSites';
 import type { RawBuilding } from './types';
 
 /** Local parcel edges. The caller handles site eligibility, yaw and block IDs. */
@@ -28,4 +29,21 @@ function westDeck({ left: l, right: r, back: b, front: f }: GarageSite) {
   for (let u = 3; u <= 36; u += 3) box(u, 24, .12, 5, 11.06, .06);
   for (const u of [4.5, 10.5, 13.5, 28.5, 31.5]) box(u, 24, 1.8, 4, 11.1, 1);
   return parts;
+}
+
+const models: Partial<Record<GarageDesign, typeof westDeck>> = { 'West Deck': garageCatalog.westDeck };
+export const standaloneDesigns = Object.keys(models) as GarageDesign[];
+
+/** Turn the local entrance toward the approved curb. Keep one editable root per garage. */
+export function standaloneGarage(plan: GaragePlan, index: number): RawBuilding[] {
+  const { design, footprint, yaw } = plan;
+  const { w, d } = garageDesigns[design];
+  const build = models[design];
+  if (!build) throw new Error('Missing garage model: ' + design);
+  const parts = build({ left: -w / 2, right: w / 2, back: -d / 2, front: d / 2 });
+  const c = Math.round(Math.cos(yaw)), s = Math.round(Math.sin(yaw));
+  return parts.map(p => ({
+    ...p, name: 'URBAN', temp_block_id: 'gen_garage_' + index, rotation: yaw,
+    x: footprint.x + c * p.x + s * p.z, z: footprint.z - s * p.x + c * p.z,
+  }));
 }
