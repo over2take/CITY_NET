@@ -118,8 +118,53 @@ export function generateCity(
   options: GenerateCityOptions,
   context: GenerateCityContext,
   rng: Rng = Math.random,
-  deps: GenerateCityDeps = DEFAULT_DEPS
+  deps: GenerateCityDeps = DEFAULT_DEPS,
 ): GenerateCityResult {
+  const step = citySteps(bounds, options, context, rng, deps, Infinity).next();
+  if (!step.done) throw new Error('Unexpected pause in synchronous city generation');
+  return step.value;
+}
+
+function yieldToBrowser(): Promise<void> {
+  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  return scheduler?.yield?.() ?? new Promise(resolve => setTimeout(resolve, 0));
+}
+
+/** Pause only between complete plots. One iterator owns the grid, pools and RNG throughout. */
+export async function generateCityChunked(
+  bounds: Bounds,
+  options: GenerateCityOptions,
+  context: GenerateCityContext,
+  rng: Rng,
+  { chunkSize = 256, budgetMs = 12, pause = yieldToBrowser, minBlocks }: {
+    chunkSize?: number;
+    budgetMs?: number;
+    pause?: () => Promise<void>;
+    minBlocks?: number;
+  } = {},
+): Promise<GenerateCityResult> {
+  const steps = citySteps(bounds, options, context, rng, DEFAULT_DEPS, minBlocks);
+  let deadline = performance.now() + budgetMs;
+  let count = 0;
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    if (++count >= chunkSize || performance.now() >= deadline) {
+      await pause();
+      count = 0;
+      deadline = performance.now() + budgetMs;
+    }
+  }
+}
+
+function* citySteps(
+  bounds: Bounds,
+  options: GenerateCityOptions,
+  context: GenerateCityContext,
+  rng: Rng,
+  deps: GenerateCityDeps,
+  minBlocks: number | undefined,
+): Generator<void, GenerateCityResult> {
   const { sectionType, excludeRoads, layout = 'BSP', water: waterType = 'NONE', parkPonds = false } = options;
   // Fewer than three points cannot enclose an area. Treating a degenerate boundary as
   // absent falls back to the plain bounds, rather than generating nothing at all and
@@ -198,7 +243,7 @@ export function generateCity(
   const selectIndustry = mixedCity ? industrialPool(streets, water) : undefined;
   const selectUrban = mixedCity ? commercialPool(streets, residentialPool(streets)) : undefined;
   const selectTower = mixedCity ? corporatePool() : undefined;
-  blocks.forEach((original, index) => {
+  const fillPlot = (original: Block, index: number) => {
     if (reserved.has(index)) return;
     const tower = towers.get(index);
     const block = tower ?? original;
@@ -317,7 +362,17 @@ export function generateCity(
         campus: !!tower, value: district.value, heightScale,
       });
     }
-  });
+  };
+  // Water collision checks made yielding worthwhile sooner in the seeded benchmarks.
+  // Small plans use the original loop, without per-plot timers or iterator steps.
+  if (blocks.length < (minBlocks ?? (water.length ? 1536 : 2048))) {
+    blocks.forEach(fillPlot);
+  } else {
+    for (let index = 0; index < blocks.length; index++) {
+      fillPlot(blocks[index], index);
+      yield;
+    }
+  }
 
   // Dress each island. An empty disc reads as a hole in the road network rather than a
   // roundabout, so every one gets something: a monument where there is room for one,

@@ -25,7 +25,7 @@ import { isUserDefinedName, getStructLabel } from '../utils/locationHelpers';
 import { storedRotationOf } from '../utils/rotation';
 import { consolidateRoads } from '../utils/roadHelpers';
 import { generateThemedBuildingsForPlot } from './Buildings';
-import { generateCity, SpatialGrid, seededRng, seedFrom, countGeneratedInRegion, type CityDetails, type SectionType, type OverpassDensity, type LayoutType, type WaterType, type RoundaboutDensity } from '../cityGen';
+import { generateCityChunked, SpatialGrid, seededRng, seedFrom, countGeneratedInRegion, type CityDetails, type SectionType, type OverpassDensity, type LayoutType, type WaterType, type RoundaboutDensity } from '../cityGen';
 
 /** Street layouts offered in the generator, with what each one reads as. */
 const LAYOUT_GROUPS: { label: string; options: { value: LayoutType; label: string }[] }[] = [
@@ -265,6 +265,7 @@ function CityAdminPanel({
   const word = useWords(gameSystem);
   const bankOn = useParts(gameSystem)('bank');
 
+  const [cityBusy, setCityBusy] = useState(false);
   const localDetails = useState<CityDetails>({});
   const [details, setDetails]: typeof localDetails = cityDetailState ?? localDetails;
   const roleKey = 'cityNet.campusRoles.' + userName;
@@ -629,6 +630,7 @@ function CityAdminPanel({
    * already standing — useful in its own right, but not a fresh city.
    */
   const runGeneration = async (purgeFirst: boolean) => {
+              setCityBusy(true);
               try {
                 const drawing = cityGenDrawMode === 'draw';
                 const tracedPoints = (genBoundaryTrail ?? []).map((p: any) => ({ x: p.x, z: p.z }));
@@ -697,7 +699,7 @@ function CityAdminPanel({
                 setLastCitySeed?.(String(seed));
 
                 if (!purgeFirst) setReport(undefined);
-                const { report: rows, blocks, campusLayouts: layouts = [], openCourts: courts = [], alleys = [], alleyCounts, parkingAreas, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = generateCity(
+                const { report: rows, blocks, campusLayouts: layouts = [], openCourts: courts = [], alleys = [], alleyCounts, parkingAreas, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = await generateCityChunked(
                   genBounds,
                   {
                     ...generation, overpassDensity, modelRoles, includeReport: true,
@@ -802,6 +804,8 @@ function CityAdminPanel({
               setReport(undefined);
               console.error(err);
               setAdminAlert(`SYSTEM_ERROR: ${err.message}. Area might be too large or complex.`);
+            } finally {
+              setCityBusy(false);
             }
   };
 
@@ -1801,10 +1805,10 @@ function CityAdminPanel({
               <p className="city-hint">Generate fills open space. Regenerate replaces generated structures in the area.</p>
               <div style={{display: 'flex', gap: '8px', marginTop: '6px'}}>
                 <button className="upload-btn" style={{flex: 1, marginTop: 0}}
-                  onClick={() => runGeneration(false)}>GENERATE_CITY_GRID</button>
+                  disabled={cityBusy} onClick={() => runGeneration(false)}>GENERATE_CITY_GRID</button>
                 <button className="upload-btn city-replace" style={{flex: 1, marginTop: 0}}
                   title="CLEAR THE PREVIOUS GENERATION HERE, THEN BUILD AFRESH"
-                  onClick={() => runGeneration(true)}>REGENERATE</button>
+                  disabled={cityBusy} onClick={() => runGeneration(true)}>REGENERATE</button>
               </div>
             </div>
           </div>
