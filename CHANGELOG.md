@@ -999,6 +999,8 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **Mesh Lines** defaults to off. The server remembers the GM's choice alongside Sidewalks and Signage and shares it with players, including those who join later.
+- **City Generator** groups location refreshes during large uploads. Players receive the latest saved locations after a pause, including when generation stops partway through.
 - Small city plans fill plots in one pass. Larger plans pause between groups of plots so the browser can respond, with an earlier switch for maps with water. Generate and Regenerate stay disabled until the current run finishes.
 - City generation saves each location batch in one SQLite transaction. A failed batch leaves no partial rows or undo entry.
 - METROPOLIS reserves street frontage for standalone garages before ordinary buildings claim it. Garage Density scales the target with map area, favoring busy urban and corporate districts while spacing garages across neighborhoods. Existing maps change only when generated again.

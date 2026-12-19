@@ -19,7 +19,7 @@ interface UseSocketOptions {
   isChatOpen: boolean;
   onFetchAll: () => void;
   onFetchGlobalSettings?: () => void;
-  onFetchLocations: () => void;
+  onFetchLocations: (source?: 'city') => void;
   onFetchRoads: () => void;
   onFetchDistricts: () => void;
   onFetchWaterBodies: () => void;
@@ -149,7 +149,12 @@ export function useSocket({
       window.dispatchEvent(new Event(CONDITIONS_CHANGED_EVENT));
     });
 
-    newSocket.on('dataUpdated', (payload: { isRhombusOnly?: boolean }) => {
+    newSocket.on('dataUpdated', (payload: { isRhombusOnly?: boolean; cityBatch?: boolean }) => {
+      if (!payload?.isRhombusOnly) (window as any).hasUnsavedChanges = true;
+      if (payload?.cityBatch) {
+        onFetchLocations('city');
+        return;
+      }
       onFetchLocations();
       onFetchRoads();
       onFetchDistricts();
@@ -157,7 +162,6 @@ export function useSocket({
       onFetchOverpasses?.();
       onFetchSigns?.();
       if (!payload?.isRhombusOnly) {
-        (window as any).hasUnsavedChanges = true;
         onFetchBattleMaps?.();
       }
     });

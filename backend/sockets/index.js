@@ -642,11 +642,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
 
     socket.on('updateViewSettings', (data) => {
       if (!isAdminSocket(socket) || !data) return;
-      // SIGNAGE, SIGN_DENSITY and SIDEWALKS kept (viewSettings.js); MESH LINES passed on as the city generation's own, not kept.
-      io.emit('viewSettingsUpdated', {
-        ...viewSettings.save(db, data),
-        ...(typeof data.renderMeshLines === 'boolean' ? { renderMeshLines: data.renderMeshLines } : {}),
-      });
+      io.emit('viewSettingsUpdated', viewSettings.save(db, data));
     });
 
     socket.on('requestEditing', askToEdit);

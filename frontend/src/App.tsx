@@ -484,7 +484,7 @@ function App() {
     const [snapRotation, setSnapRotation] = useState(false);
   const [drawingRoadWidth, setDrawingRoadWidth] = useState(2.4);
   const [roadLayerMode, setRoadLayerMode] = useState<'road' | 'overpass'>('road');
-  const [renderMeshLines, setRenderMeshLines] = useState(true);
+  const [renderMeshLines, setRenderMeshLines] = useState(false);
   const [renderSidewalks, setRenderSidewalks] = useState(true);
   const [renderSignage, setRenderSignage] = useState(false); // the server says, at every sign-in
   const [signageDensity, setSignageDensity] = useState(1);

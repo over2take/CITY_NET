@@ -8,6 +8,7 @@ it('keeps Unicode batches bounded and returns IDs from every root request in ord
   const sent: typeof rows = [];
   const api = vi.fn(async (url, init) => {
     expect(url).toBe('/api/locations');
+    expect(init.headers['X-City-Batch']).toBe('1');
     expect(init.headers.Authorization).toBe('Bearer gm');
     expect(new TextEncoder().encode(init.body).length).toBeLessThanOrEqual(1024 * 1024);
     const data = JSON.parse(init.body).map((row: typeof rows[number]) => ({ ...row, id: sent.push(row) }));

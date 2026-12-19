@@ -461,7 +461,10 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         }
       }
       const isRhombusOnly = results.length > 0 && results.every(r => r.shape === 'rhombus');
-      emitUpdate({ isRhombusOnly });
+      // A generation batch changes only locations. Keep token and ordinary edits immediate.
+      const cityBatch = req.user && req.get('X-City-Batch') === '1' && Array.isArray(req.body)
+        && results.length > 0 && results.every(row => row.shape !== 'rhombus');
+      emitUpdate(cityBatch ? { isRhombusOnly, cityBatch: true } : { isRhombusOnly });
       res.json({ message: `Processed ${results.length} locations`, data: results });
     });
   });

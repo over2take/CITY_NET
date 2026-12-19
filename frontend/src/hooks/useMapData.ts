@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import type { Location, District, Road, WaterBody } from '../types';
 import type { SignData } from '../modules/signs';
 
@@ -14,15 +14,36 @@ export function useMapData() {
   // silhouetted faces only come back to someone who may open those sheets. A ref, so signing
   // in does not give fetchLocations a new identity for everything that depends on it.
   const authToken = useRef('');
-  const setMapAuthToken = useCallback((token: string) => { authToken.current = token; }, []);
+  const revision = useRef(0);
+  const timer = useRef<number | undefined>(undefined);
+  const setMapAuthToken = useCallback((token: string) => {
+    if (authToken.current !== token) revision.current++;
+    authToken.current = token;
+  }, []);
 
-  const fetchLocations = useCallback(() => {
+  useEffect(() => () => {
+    window.clearTimeout(timer.current);
+    revision.current++;
+  }, []);
+
+  const readLocations = useCallback(() => {
+    const request = ++revision.current;
     const headers: Record<string, string> = authToken.current ? { Authorization: `Bearer ${authToken.current}` } : {};
     fetch(`/api/locations?_t=${Date.now()}`, { headers })
       .then(res => res.json())
-      .then(data => setLocations(data))
+      .then(data => {
+        if (request === revision.current && Array.isArray(data)) setLocations(data);
+      })
       .catch(err => console.error('Error fetching locations:', err));
   }, []);
+
+  // Every saved batch schedules a trailing read, even if generation stops halfway.
+  // An explicit refresh (including the GM's final one) already covers pending batches.
+  const fetchLocations = useCallback((source?: 'city') => {
+    window.clearTimeout(timer.current);
+    if (source === 'city') timer.current = window.setTimeout(readLocations, 500);
+    else readLocations();
+  }, [readLocations]);
 
   const fetchDistricts = useCallback(() => {
     fetch(`/api/districts?_t=${Date.now()}`)

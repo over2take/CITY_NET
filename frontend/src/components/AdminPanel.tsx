@@ -1068,7 +1068,7 @@ function CityAdminPanel({
             </label>
             <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.7rem'}}
               title="Show triangle lines on buildings. Turn off to keep only structural edges.">
-              <input type="checkbox" checked={renderMeshLines ?? true} onChange={e => setRenderMeshLines(e.target.checked)} />
+              <input type="checkbox" checked={renderMeshLines ?? false} onChange={e => setRenderMeshLines(e.target.checked)} />
               MESH LINES
             </label>
           </div>
