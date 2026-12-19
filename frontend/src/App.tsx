@@ -24,6 +24,7 @@ import type {
   CustomDie,
 } from './types';
 import rhombusIcon from './assets/rhombus.svg';
+import { useTokenRows } from './hooks/useTokenRows';
 import { useMapData } from './hooks/useMapData';
 import { useCustomTemplates } from './hooks/useCustomTemplates';
 import { wordFor } from './sheets/words';
@@ -141,6 +142,7 @@ import { answerMainWindowAsks, askOfLink, type MainWindowAsk } from './utils/mai
 function App() {
   const controlsRef = useRef<any>(null);
   const { locations, setLocations, districts, setDistricts, roads, setRoads, waterBodies, setWaterBodies, overpasses, signs, fetchLocations, fetchDistricts, fetchRoads, fetchWaterBodies, fetchOverpasses, fetchSigns, fetchAll, setMapAuthToken } = useMapData();
+  const tokenRows = useTokenRows(locations);
   const [editingDistrict, setEditingDistrict] = useState<District | null>(null);
   // Picking buildings is its own mode now, not a side effect of having a district open.
   // The old flow put you into selection the moment you hit EDIT, so it was never clear
@@ -3119,21 +3121,21 @@ function App() {
                 instead of carrying a coloured hotspot wherever a token stood. */}
             <group name="city-tokens">
             {/* Dedicated Player Rhombus Rendering */}
-            {locations.filter(l => l.shape === 'rhombus' && (
+            {tokenRows.filter(l => l.shape === 'rhombus' && (
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (
               <PlayerRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} activeUsers={activeUsers} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
             ))}
             {/* Dedicated Enemy Rhombus Rendering */}
-            {locations.filter(l => l.shape === 'enemy_rhombus' && (
+            {tokenRows.filter(l => l.shape === 'enemy_rhombus' && (
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (
               <EnemyRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
             ))}
             {/* Dedicated Friendly NPC Rendering */}
-            {locations.filter(l => l.shape === 'friendly_rhombus' && (
+            {tokenRows.filter(l => l.shape === 'friendly_rhombus' && (
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (
