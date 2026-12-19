@@ -113,13 +113,47 @@ const DEFAULT_DEPS: GenerateCityDeps = {
  * Pure — the caller is responsible for persisting the result and for grouping
  * children (`parent_name` set) under their roots once ids exist.
  */
-export function generateCity(
+export function generateCity(...args: Parameters<typeof citySteps>): GenerateCityResult {
+  const steps = citySteps(...args);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+function yieldToBrowser(): Promise<void> {
+  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  return scheduler?.yield?.() ?? new Promise(resolve => setTimeout(resolve, 0));
+}
+
+/** Pause only between complete plots. One iterator owns the grid, pools and RNG throughout. */
+export async function generateCityChunked(
+  bounds: Bounds,
+  options: GenerateCityOptions,
+  context: GenerateCityContext,
+  rng: Rng,
+  { chunkSize = 256, budgetMs = 12, pause = yieldToBrowser } = {},
+): Promise<GenerateCityResult> {
+  const steps = citySteps(bounds, options, context, rng);
+  let deadline = performance.now() + budgetMs;
+  let count = 0;
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    if (++count >= chunkSize || performance.now() >= deadline) {
+      await pause();
+      count = 0;
+      deadline = performance.now() + budgetMs;
+    }
+  }
+}
+
+function* citySteps(
   bounds: Bounds,
   options: GenerateCityOptions,
   context: GenerateCityContext,
   rng: Rng = Math.random,
   deps: GenerateCityDeps = DEFAULT_DEPS
-): GenerateCityResult {
+): Generator<void, GenerateCityResult> {
   const { sectionType, excludeRoads, layout = 'BSP', water: waterType = 'NONE', parkPonds = false } = options;
   // Fewer than three points cannot enclose an area. Treating a degenerate boundary as
   // absent falls back to the plain bounds, rather than generating nothing at all and
@@ -198,7 +232,7 @@ export function generateCity(
   const selectIndustry = mixedCity ? industrialPool(streets, water) : undefined;
   const selectUrban = mixedCity ? commercialPool(streets, residentialPool(streets)) : undefined;
   const selectTower = mixedCity ? corporatePool() : undefined;
-  blocks.forEach((original, index) => {
+  const fillPlot = (original: Block, index: number) => {
     if (reserved.has(index)) return;
     const tower = towers.get(index);
     const block = tower ?? original;
@@ -317,7 +351,11 @@ export function generateCity(
         campus: !!tower, value: district.value, heightScale,
       });
     }
-  });
+  };
+  for (let index = 0; index < blocks.length; index++) {
+    fillPlot(blocks[index], index);
+    yield;
+  }
 
   // Dress each island. An empty disc reads as a hole in the road network rather than a
   // roundabout, so every one gets something: a monument where there is room for one,

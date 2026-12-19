@@ -998,6 +998,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- City generation pauses between groups of plots so the browser can respond while buildings are placed. Generate and Regenerate stay disabled until the current run finishes.
 - City generation saves each location batch in one SQLite transaction. A failed batch leaves no partial rows or undo entry.
 - METROPOLIS reserves street frontage for standalone garages before ordinary buildings claim it. Garage Density scales the target with map area, favoring busy urban and corporate districts while spacing garages across neighborhoods. Existing maps change only when generated again.
 - CITY_GENERATOR now retains rectangle and drawn selections separately. Edit Width and Depth after dragging to resize around the center. METROPOLIS shares settings rules with the generator, explains inactive choices and separates street parking, alley bays and Garage Court. Garage placement currently requires Open Courts.

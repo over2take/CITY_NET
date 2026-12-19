@@ -849,6 +849,12 @@ describe('AdminPanel layout selector', () => {
   });
 });
 
+async function runCityAction(label: 'GENERATE_CITY_GRID' | 'REGENERATE') {
+  const button = screen.getByText(label);
+  await userEvent.click(button);
+  await waitFor(() => expect(button).toBeEnabled());
+}
+
 describe('AdminPanel stays on the generator after generating', () => {
   const genProps = (over: any = {}): any => ({
     ...baseProps(),
@@ -898,23 +904,41 @@ describe('AdminPanel stays on the generator after generating', () => {
     await userEvent.click(screen.getByText('DRAW_AREA'));
     expect(screen.queryByLabelText('WIDTH')).toBeNull();
     expect(screen.getByText(/BOUNDARY_TRACED: 3/)).toBeInTheDocument();
-    await userEvent.click(screen.getByText('REGENERATE'));
+    await runCityAction('REGENERATE');
     const purges = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('purge-region'))
       .map(([, init]) => JSON.parse(String(init?.body)));
     expect(purges()).toEqual([{ polygon: trail }]);
     await userEvent.click(screen.getByText('DRAG_RECT'));
     expect(screen.getByLabelText('WIDTH')).toHaveValue(260);
     expect(screen.getByLabelText('DEPTH')).toHaveValue(150);
-    await userEvent.click(screen.getByText('REGENERATE'));
+    await runCityAction('REGENERATE');
     expect(purges()[1]).toEqual({ bounds: { min: { x: -90, y: 0, z: 125 }, max: { x: 170, y: 0, z: 275 } } });
     vi.unstubAllGlobals();
+  });
+
+  it('prevents overlapping generation and regeneration until the save finishes', async () => {
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      await pending;
+      return { ok: true, json: async () => [] };
+    }));
+    render(<AdminPanel {...genProps()} />);
+    const generate = screen.getByText('GENERATE_CITY_GRID');
+    const replace = screen.getByText('REGENERATE');
+    await userEvent.click(generate);
+    expect(generate).toBeDisabled();
+    expect(replace).toBeDisabled();
+    release();
+    await waitFor(() => expect(generate).toBeEnabled());
+    expect(replace).toBeEnabled();
   });
 
   it('retains paused parking choices, reports pending changes and restores garage eligibility', async () => {
     render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS' })} />);
     await userEvent.click(screen.getByText('PARKING: OFF'));
     await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
-    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    await runCityAction('GENERATE_CITY_GRID');
     expect(await screen.findByText(/CITY GENERATED:/)).toBeInTheDocument();
     const garage = screen.getByLabelText('GARAGE COURT');
     const bays = screen.getByLabelText('ALLEY PARKING');
@@ -945,7 +969,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS' })} />);
     await userEvent.click(screen.getByText('PARKING: OFF'));
     await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
-    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    await runCityAction('GENERATE_CITY_GRID');
     expect(await screen.findByText(/CITY GENERATED:/)).toBeInTheDocument();
     const slider = () => screen.getByRole('slider', { name: /GARAGE DENSITY/ });
     expect(slider()).toHaveValue('25');
@@ -1031,7 +1055,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '42' });
     const view = (theme: string) => <div className={`crt-container theme-${theme}`}><AdminPanel {...props} /></div>;
     const { rerender } = render(view('vaporwave'));
-    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    await runCityAction('GENERATE_CITY_GRID');
     const result = await screen.findByText(/CITY GENERATED:.*PARKING OFF/);
     expect(result.closest('.theme-vaporwave')).toBeTruthy();
     for (const theme of ['classic', 'cyberpunk', 'crimson', 'ocean', 'solar', 'monochrome']) {
@@ -1119,7 +1143,7 @@ describe('AdminPanel stays on the generator after generating', () => {
         await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
         await userEvent.click(screen.getByText('PARKING: OFF'));
       }
-      await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+      await runCityAction('GENERATE_CITY_GRID');
       expect(await screen.findByText(/CITY GENERATED:/)).toBeInTheDocument();
       const saved = api.mock.calls.find(([url]) => url === '/api/locations')!;
       expect(JSON.parse(saved[1].body)).toContainEqual(expect.objectContaining({
@@ -1158,7 +1182,7 @@ describe('AdminPanel stays on the generator after generating', () => {
       await userEvent.click(screen.getByText('CORPORATE CAMPUSES: ON'));
       await userEvent.click(screen.getByText('CORPORATE CAMPUSES: OFF'));
       expect(screen.getByLabelText('TWIN RIVERS')).not.toBeChecked();
-      await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+      await runCityAction('GENERATE_CITY_GRID');
       expect(await screen.findByText(/CITY GENERATED:.*CAMPUSES · [1-9]/)).toBeInTheDocument();
       expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('custom-library'))).toHaveLength(2);
     } finally {
@@ -1202,7 +1226,7 @@ describe('AdminPanel stays on the generator after generating', () => {
       return { ok: true, json: async () => ({ data: rows.map((row: object, id: number) => ({ ...row, id: id + 1 })) }) };
     }));
     try {
-      await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+      await runCityAction('GENERATE_CITY_GRID');
       const alert = await screen.findByText(/CITY GENERATED:/);
       expect(alert).toHaveTextContent('STANDALONE GARAGES · 9');
       expect(alert).not.toHaveTextContent('NO ACTIVE PARKING TYPES');
@@ -1257,7 +1281,7 @@ describe('AdminPanel stays on the generator after generating', () => {
       return { ok: true, json: async () => ({ data: rows.map((row: object, id: number) => ({ ...row, id: id + 1 })) }) };
     }));
     try {
-      await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+      await runCityAction('GENERATE_CITY_GRID');
       await screen.findByText(/CITY GENERATED:/);
       const walks = saved[0].filter(p => p.shape === 'court_walk');
       expect(walks.length).toBeGreaterThan(0);
@@ -1296,7 +1320,7 @@ describe('AdminPanel stays on the generator after generating', () => {
       expect(screen.getByText('PARKING: OFF')).toBeInTheDocument();
       await userEvent.click(screen.getByText('CORPORATE CAMPUSES: OFF'));
       await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
-      await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+      await runCityAction('GENERATE_CITY_GRID');
       expect(await screen.findByText(/MARKED · [1-9].*SERVICE PROPS · [1-9]/)).toBeInTheDocument();
       const walks = saved[0].filter(p => p.shape === 'court_walk');
       const summary = screen.getByText(/CITY GENERATED:/).textContent!;
@@ -1320,7 +1344,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     expect(toggle).toHaveTextContent('ALLEYS: OFF');
     expect(screen.getByText('ALLEYS OFF · PARKING ON · COURTS OFF')).toBeInTheDocument();
     expect(screen.getByText('PARKING: ON')).toBeInTheDocument();
-    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    await runCityAction('GENERATE_CITY_GRID');
     expect(await screen.findByText(/CITY GENERATED:.*ALLEYS OFF.*[1-9]\d* STREET \+ 0 ALLEY-SIDE/)).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
@@ -1352,7 +1376,7 @@ describe('AdminPanel stays on the generator after generating', () => {
       return { ok: true, json: async () => ({ data: rows.map((row: object, id: number) => ({ ...row, id: id + 1 })) }) };
     }));
     try {
-      await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+      await runCityAction('GENERATE_CITY_GRID');
       await screen.findByText(/CITY GENERATED:/);
       expect(await screen.findByText(/PARKING AREAS · [1-9]\d* STREET \+ [1-9]\d* ALLEY/)).toBeInTheDocument();
       const lanes = saved[0].filter(p => p.shape === 'alley' || p.shape === 'alley_marked');
@@ -1388,7 +1412,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     // back to the list every time made that tedious.
     const props = genProps();
     render(<AdminPanel {...props} />);
-    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    await runCityAction('GENERATE_CITY_GRID');
     expect(props.setView).not.toHaveBeenCalledWith('list');
     vi.unstubAllGlobals();
   });
@@ -1396,7 +1420,7 @@ describe('AdminPanel stays on the generator after generating', () => {
   it('keeps the selected area, so it can be regenerated without re-selecting', async () => {
     const props = genProps();
     render(<AdminPanel {...props} />);
-    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    await runCityAction('GENERATE_CITY_GRID');
     expect(props.setRoadSelectionBounds).not.toHaveBeenCalledWith(null);
     vi.unstubAllGlobals();
   });
@@ -1463,7 +1487,7 @@ describe('AdminPanel city seed', () => {
     ));
     const props = genProps({ citySeed: '' });
     render(<AdminPanel {...props} />);
-    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    await runCityAction('GENERATE_CITY_GRID');
 
     const reported = props.setLastCitySeed.mock.calls.map((c: unknown[]) => c[0]);
     expect(reported.some((v: string) => v !== '' && Number.isFinite(Number(v)))).toBe(true);
@@ -1477,8 +1501,8 @@ describe('AdminPanel city seed', () => {
     ));
     const props = genProps({ citySeed: '' });
     render(<AdminPanel {...props} />);
-    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
-    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    await runCityAction('GENERATE_CITY_GRID');
+    await runCityAction('GENERATE_CITY_GRID');
 
     const reported = props.setLastCitySeed.mock.calls.map((c: unknown[]) => c[0]);
     expect(new Set(reported).size).toBeGreaterThan(1);
@@ -1504,7 +1528,7 @@ describe('AdminPanel city seed', () => {
     ));
     const props = genProps({ citySeed: '464654654' });
     render(<AdminPanel {...props} />);
-    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    await runCityAction('GENERATE_CITY_GRID');
     expect(props.setCitySeed).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
@@ -1515,7 +1539,7 @@ describe('AdminPanel city seed', () => {
     ));
     const props = genProps({ citySeed: 'NIGHTCITY' });
     render(<AdminPanel {...props} />);
-    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    await runCityAction('GENERATE_CITY_GRID');
     expect(props.setCitySeed).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
@@ -1588,7 +1612,7 @@ describe('AdminPanel regenerate', () => {
     // Infilling is a legitimate use; only REGENERATE clears.
     const mock = stubFetch();
     render(<AdminPanel {...genProps({ locations: [generated(0, 0)] })} />);
-    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    await runCityAction('GENERATE_CITY_GRID');
     const purges = mock.mock.calls.filter(([u]) => String(u).includes('purge-region'));
     expect(purges).toHaveLength(0);
     vi.unstubAllGlobals();
@@ -1598,7 +1622,7 @@ describe('AdminPanel regenerate', () => {
     const mock = stubFetch();
     vi.stubGlobal('confirm', vi.fn(() => true));
     render(<AdminPanel {...genProps({ locations: [generated(0, 0)] })} />);
-    await userEvent.click(screen.getByText('REGENERATE'));
+    await runCityAction('REGENERATE');
 
     const purges = mock.mock.calls.filter(([u]) => String(u).includes('purge-region'));
     expect(purges).toHaveLength(1);
@@ -1614,7 +1638,7 @@ describe('AdminPanel regenerate', () => {
     render(<AdminPanel {...genProps({
       locations: [generated(0, 0), generated(5, 5), named(6, 6)],
     })} />);
-    await userEvent.click(screen.getByText('REGENERATE'));
+    await runCityAction('REGENERATE');
 
     expect(confirmSpy).toHaveBeenCalled();
     const message = String(confirmSpy.mock.calls[0][0]);
@@ -1628,7 +1652,7 @@ describe('AdminPanel regenerate', () => {
     const mock = stubFetch();
     vi.stubGlobal('confirm', vi.fn(() => false));
     render(<AdminPanel {...genProps({ locations: [generated(0, 0)] })} />);
-    await userEvent.click(screen.getByText('REGENERATE'));
+    await runCityAction('REGENERATE');
     expect(mock.mock.calls.filter(([u]) => String(u).includes('purge-region'))).toHaveLength(0);
     vi.unstubAllGlobals();
   });
@@ -1639,7 +1663,7 @@ describe('AdminPanel regenerate', () => {
     const confirmSpy = vi.fn(() => true);
     vi.stubGlobal('confirm', confirmSpy);
     render(<AdminPanel {...genProps({ locations: [] })} />);
-    await userEvent.click(screen.getByText('REGENERATE'));
+    await runCityAction('REGENERATE');
     expect(confirmSpy).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
@@ -1649,7 +1673,7 @@ describe('AdminPanel regenerate', () => {
     const confirmSpy = vi.fn(() => true);
     vi.stubGlobal('confirm', confirmSpy);
     render(<AdminPanel {...genProps({ locations: [generated(9999, 9999)] })} />);
-    await userEvent.click(screen.getByText('REGENERATE'));
+    await runCityAction('REGENERATE');
     expect(confirmSpy).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
@@ -1660,7 +1684,7 @@ describe('AdminPanel regenerate', () => {
     const mock = stubFetch();
     vi.stubGlobal('confirm', vi.fn(() => true));
     render(<AdminPanel {...genProps({ locations: [generated(0, 0)] })} />);
-    await userEvent.click(screen.getByText('REGENERATE'));
+    await runCityAction('REGENERATE');
 
     const urls = mock.mock.calls.map(([u]) => String(u));
     const purgeAt = urls.findIndex((u) => u.includes('purge-region'));
@@ -1677,7 +1701,7 @@ describe('AdminPanel regenerate', () => {
     const mock = stubFetch();
     vi.stubGlobal('confirm', vi.fn(() => true));
     render(<AdminPanel {...genProps({ locations: [generated(0, 0)] })} />);
-    await userEvent.click(screen.getByText('REGENERATE'));
+    await runCityAction('REGENERATE');
 
     const urls = mock.mock.calls.map(([u]) => String(u));
     const purgeAt = urls.findIndex((u) => u.includes('purge-region'));
@@ -1747,7 +1771,7 @@ describe('AdminPanel water selector', () => {
   it('persists no water when set to none', async () => {
     const mock = stubFetch();
     render(<AdminPanel {...genProps({ cityWater: 'NONE' })} />);
-    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    await runCityAction('GENERATE_CITY_GRID');
     expect(mock.mock.calls.filter(([u]) => String(u) === '/api/water')).toHaveLength(0);
     vi.unstubAllGlobals();
   });
@@ -1755,7 +1779,7 @@ describe('AdminPanel water selector', () => {
   it('persists a generated river, marked so a regenerate can clear it', async () => {
     const mock = stubFetch();
     render(<AdminPanel {...genProps({ cityWater: 'RIVER' })} />);
-    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    await runCityAction('GENERATE_CITY_GRID');
 
     const posts = mock.mock.calls.filter(([u]) => String(u) === '/api/water');
     expect(posts).toHaveLength(1);
@@ -1768,7 +1792,7 @@ describe('AdminPanel water selector', () => {
   it('saves the water before the roads it shaped', async () => {
     const mock = stubFetch();
     render(<AdminPanel {...genProps({ cityWater: 'RIVER' })} />);
-    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    await runCityAction('GENERATE_CITY_GRID');
 
     const urls = mock.mock.calls.map(([u]) => String(u));
     const waterAt = urls.indexOf('/api/water');
