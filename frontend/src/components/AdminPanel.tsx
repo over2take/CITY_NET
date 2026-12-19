@@ -284,7 +284,9 @@ function CityAdminPanel({
   const [report, setReport] = useState<{ rows: PlacementRow[]; seed: number }>();
   const [lastPlan, setLastPlan] = useState<string>();
   const planKey = view === 'city_gen' ? JSON.stringify([
-    generation, overpassDensity, modelRoles, citySeed, cityGenDrawMode,
+    // An inactive standalone preference cannot change the generated map.
+    { ...generation, garageDensity: active.designs.length ? active.garageDensity : undefined },
+    overpassDensity, modelRoles, citySeed, cityGenDrawMode,
     cityGenDrawMode === 'draw' ? genBoundaryTrail : roadSelectionBounds,
   ]) : undefined;
   const [allowedShapes, setAllowedShapes] = useState<string[]>(['box', 'cylinder', 'sphere']);

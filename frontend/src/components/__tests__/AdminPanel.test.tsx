@@ -939,6 +939,34 @@ describe('AdminPanel stays on the generator after generating', () => {
     vi.unstubAllGlobals();
   });
 
+  it('keeps garage density independent of street lots and Garage Court while standalone placement is paused', async () => {
+    render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS' })} />);
+    await userEvent.click(screen.getByText('PARKING: OFF'));
+    await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
+    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    expect(await screen.findByText(/CITY GENERATED:/)).toBeInTheDocument();
+    const slider = () => screen.getByRole('slider', { name: /GARAGE DENSITY/ });
+    expect(slider()).toHaveValue('25');
+    expect(slider()).toHaveAccessibleDescription(/Preset only.*Garage Court ignores/);
+    fireEvent.change(slider(), { target: { value: '0' } });
+    expect(screen.getByText('GARAGE DENSITY · 0%')).toBeInTheDocument();
+    expect(screen.queryByText(/CHANGES PENDING/)).toBeNull();
+    expect(screen.getByLabelText('GARAGE COURT')).toBeChecked();
+    expect(screen.getByRole('slider', { name: /STREET LOT/ })).toHaveValue('80');
+    const toggle = screen.getByLabelText('PARKING GARAGES');
+    await userEvent.click(toggle);
+    expect(screen.queryByRole('slider', { name: /GARAGE DENSITY/ })).toBeNull();
+    await userEvent.click(toggle);
+    expect(slider()).toHaveValue('0');
+    fireEvent.change(slider(), { target: { value: '100' } });
+    await userEvent.click(screen.getByText('PARKING: ON'));
+    await userEvent.click(screen.getByText('PARKING: OFF'));
+    expect(slider()).toHaveValue('100');
+    await userEvent.click(screen.getByText('PARKING OPTIONS'));
+    expect(screen.getByText(/GARAGE COURT · GARAGE PRESET 100%/)).toBeVisible();
+    vi.unstubAllGlobals();
+  });
+
   it('groups roads above water and leaves both actions outside the collapsible options', async () => {
     const { container } = render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS' })} />);
     const sections = container.querySelectorAll('.city-options > details');
@@ -985,10 +1013,12 @@ describe('AdminPanel stays on the generator after generating', () => {
     const { rerender } = render(<Dashboard visible />);
     await userEvent.click(screen.getByText('PARKING: OFF'));
     fireEvent.change(screen.getByRole('slider', { name: /STREET LOT/ }), { target: { value: '65' } });
+    fireEvent.change(screen.getByRole('slider', { name: /GARAGE DENSITY/ }), { target: { value: '40' } });
     await userEvent.click(screen.getByRole('radio', { name: 'LIGHTS + TREES' }));
     fireEvent.change(screen.getByRole('slider', { name: /CAMPUS INFILL/ }), { target: { value: '1' } });
     rerender(<Dashboard visible={false} />);
     rerender(<Dashboard visible />);
+    expect(screen.getByRole('slider', { name: /GARAGE DENSITY/ })).toHaveValue('40');
     expect(screen.getByText('PARKING ON · STREET 65% + ALLEYS')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'LIGHTS + TREES' })).toBeChecked();
     expect(screen.getByText(/CAMPUS INFILL · UP TO 1/)).toBeInTheDocument();
