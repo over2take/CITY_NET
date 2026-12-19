@@ -39,7 +39,7 @@ it('rejects an obstructing wing, missing or distant root, rotation and narrow lo
 it('only appends repeatable details inside the correct parcels and keeps every alley open', () => {
   const run = (alleyParking?: boolean, layout: 'METROPOLIS' | 'GRID' = 'METROPOLIS') => generateCity(
     { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
-    { layout, sectionType: 'MIXED', excludeRoads: false, alleyParking },
+    { layout, sectionType: 'MIXED', excludeRoads: false, alleyParking, garageDensity: 0 },
     { locations: [], roads: [] }, seededRng(43));
   const base = run();
   const city = run(true);
@@ -70,7 +70,7 @@ it('only appends repeatable details inside the correct parcels and keeps every a
 it('preserves building order when bridge clearance groups the parts of each lot', () => {
   const run = (alleyParking: boolean) => generateCity(
     { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
-    { layout: 'METROPOLIS', sectionType: 'MIXED', water: 'LAKE', excludeRoads: false, alleyParking },
+    { layout: 'METROPOLIS', sectionType: 'MIXED', water: 'LAKE', excludeRoads: false, alleyParking, garageDensity: 0 },
     { locations: [], roads: [] }, seededRng(43));
   const a = run(false);
   const b = run(true);
@@ -106,7 +106,7 @@ it('adds street lots without alleys and keeps existing lots identical as density
   const run = (surfaceParkingDensity: number) => generateCity(
     { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
     { layout: 'METROPOLIS', sectionType: 'MIXED', water: 'RIVER', excludeRoads: false,
-      alleyParking: true, surfaceParkingDensity },
+      alleyParking: true, garageDensity: 0, surfaceParkingDensity },
     { locations: [], roads: [] }, seededRng(43));
   const base = run(0);
   const mid = run(50);

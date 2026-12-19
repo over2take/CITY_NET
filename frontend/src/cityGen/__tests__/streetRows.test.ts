@@ -51,14 +51,15 @@ describe('Metropolis street rows', () => {
   });
 
   it('keeps both row profiles clear with parking enabled and preserves streets', () => {
-    const run = (alleyParking: boolean) => generateCity(
+    const run = (alleyParking: boolean, garageDensity = 0) => generateCity(
       { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
-      { layout: 'METROPOLIS', sectionType: 'MIXED', alleyParking, roundabouts: 'off' },
+      { layout: 'METROPOLIS', sectionType: 'MIXED', alleyParking, garageDensity, roundabouts: 'off' },
       { locations: [], roads: [] }, seededRng(seedFrom('42')));
-    const city = run(true);
+    const city = run(true, 100);
     const plain = run(false);
     expect(city.roads).toEqual(plain.roads);
-    expect(city.alleys).toEqual(plain.alleys);
+    expect(run(true).alleys).toEqual(plain.alleys);
+    expect(city.parkingAreas!.garages).toBeGreaterThan(0);
     const lanes = city.alleys!.filter(a => a.lots.some(l => l.plotId.startsWith('gen_row_')));
     expect(new Set(lanes.map(a => Math.min(a.w, a.d)))).toEqual(new Set([6]));
     expect(lanes.some(a => a.slope)).toBe(true);

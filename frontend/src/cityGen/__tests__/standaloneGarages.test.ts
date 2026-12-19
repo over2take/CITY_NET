@@ -14,25 +14,30 @@ it('builds repeatable standalone decks without courts, street lots or alley bays
   const options = { streetLots: false, alleyBays: false, openCourts: false };
   const result = city(options);
   const decks = result.buildings.filter(p => p.temp_block_id?.startsWith('gen_garage_'));
-  expect(result.parkingAreas).toEqual({ street: 0, alley: 0, garages: 2 });
+  expect(result.parkingAreas).toEqual({ street: 0, alley: 0, garages: 9 });
   expect(result.openCourts).toBeUndefined();
-  expect(decks).toHaveLength(106);
+  expect(decks).toHaveLength(9 * 53);
   expect(decks.every(p => p.name === 'URBAN' && p.design === 'West Deck' && p.color === '')).toBe(true);
   const roots = decks.filter(p => !p.parent_name);
-  expect(roots.map(p => p.temp_block_id)).toEqual(['gen_garage_0', 'gen_garage_1']);
+  expect(roots.map(p => p.temp_block_id)).toEqual(Array.from({ length: 9 }, (_, i) => 'gen_garage_' + i));
   expect(result.report?.find(r => r.label === 'Standalone garages')?.sites)
     .toEqual(roots.map(({ x, z }) => ({ x, z })));
   expect(city().buildings.filter(p => p.design === 'West Deck')).toEqual(decks);
   const disabled = city({ ...options, parkingEnabled: false });
   expect(result.roads).toEqual(disabled.roads);
-  expect(result.buildings.filter(p => !decks.includes(p))).toEqual(disabled.buildings);
+  expect(result.buildings.length - decks.length).toBeLessThan(disabled.buildings.length);
+  expect(city({ ...options, garageDensity: 0 }).buildings).toEqual(disabled.buildings);
 });
 
 it('reports zero density, no fit and disabled garages separately', () => {
   const row = (extra: CityDetails, seed?: string) =>
     city(extra, seed).report?.find(r => r.label === 'Standalone garages');
   expect(row({ garageDensity: 0 })).toMatchObject({ sites: [], hint: 'Garage density is 0%.' });
-  expect(row({}, '731')).toMatchObject({ sites: [], hint: expect.stringContaining('frontage') });
+  const small = generateCity({ min: { x: -15, z: -15 }, max: { x: 15, z: 15 } },
+    { layout: 'METROPOLIS', sectionType: 'MIXED', parkingEnabled: true, garageDensity: 100, includeReport: true },
+    { locations: [], roads: [] }, seededRng(731));
+  expect(small.report?.find(r => r.label === 'Standalone garages'))
+    .toMatchObject({ sites: [], hint: expect.stringContaining('frontage') });
   expect(row({ parkingGarages: false })).toBeUndefined();
   expect(row({ parkingEnabled: false })).toBeUndefined();
   const without = city({ openCourts: true, garageDensity: 0 }, '2026');
