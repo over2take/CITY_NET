@@ -14,7 +14,7 @@ const socketsFactory = createRequire(import.meta.url)('../sockets/index.js');
 const GM = jwt.sign({ id: 1, username: 'gm', role: 'admin', isTemporary: false }, 'test-secret');
 // Made anew each time: signing in takes the token out of what it is given.
 const asGm = () => ({ userName: 'gm', isAdmin: true, token: GM });
-const DEFAULTS = { renderSignage: false, signageDensity: 1, renderSidewalks: true };
+const DEFAULTS = { renderSignage: false, signageDensity: 1, renderSidewalks: true, renderMeshLines: false };
 
 let db;
 beforeEach(async () => { db = await makeTestDb(); vi.spyOn(console, 'log').mockImplementation(() => {}); });
@@ -37,7 +37,20 @@ const server = () => {
   return { connect, all: () => views(all) };
 };
 
-describe('SIDEWALKS and SIGNAGE', () => {
+describe('shared city view settings', () => {
+  it('defaults legacy maps to outlines and preserves mesh lines across older GM updates', async () => {
+    const legacy = { renderSignage: true, signageDensity: 2, renderSidewalks: false };
+    await run(db, "INSERT INTO global_settings (key, value) VALUES ('map_view', ?)", [JSON.stringify(legacy)]);
+    const s = server();
+    const gm = await s.connect(asGm());
+    expect(gm.views()).toEqual([{ ...legacy, renderMeshLines: false }]);
+    gm.handlers.updateViewSettings({ ...legacy, renderMeshLines: true });
+    await drain(db);
+    gm.handlers.updateViewSettings({ ...legacy, signageDensity: 3 });
+    await drain(db);
+    expect((await server().connect(asGm())).views()).toEqual([{ ...legacy, signageDensity: 3, renderMeshLines: true }]);
+  });
+
   it('never set: signs off, sidewalks on, told to whoever signs in', async () => {
     expect((await server().connect('wren')).views()).toEqual([DEFAULTS]);
   });
@@ -45,7 +58,7 @@ describe('SIDEWALKS and SIGNAGE', () => {
   it('set by the GM: told to everyone there, to a player and a broadcast signing in later, and after a restart', async () => {
     const s = server();
     const gm = await s.connect(asGm());
-    const set = { renderSignage: true, signageDensity: 2.5, renderSidewalks: false };
+    const set = { renderSignage: true, signageDensity: 2.5, renderSidewalks: false, renderMeshLines: true };
     gm.handlers.updateViewSettings(set);
     await drain(db);
     expect(s.all()).toEqual([set]);
@@ -53,15 +66,15 @@ describe('SIDEWALKS and SIGNAGE', () => {
     expect((await s.connect({ spectator: true })).views()).toEqual([set]);
     expect((await server().connect('wren')).views()).toEqual([set]);
     // Off again, off for the next to sign in.
-    gm.handlers.updateViewSettings({ ...set, renderSignage: false });
+    gm.handlers.updateViewSettings({ ...set, renderSignage: false, renderMeshLines: false });
     await drain(db);
-    expect((await s.connect('rook')).views()).toEqual([{ ...set, renderSignage: false }]);
+    expect((await s.connect('rook')).views()).toEqual([{ ...set, renderSignage: false, renderMeshLines: false }]);
   });
 
   it('the GM\'s alone to set, the density held to 0.5 to 5', async () => {
     const s = server();
     const wren = await s.connect('wren');
-    wren.handlers.updateViewSettings({ renderSignage: true });
+    wren.handlers.updateViewSettings({ renderSignage: true, renderMeshLines: true });
     await drain(db);
     expect(s.all()).toEqual([]);
     expect((await s.connect('rook')).views()).toEqual([DEFAULTS]);

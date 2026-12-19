@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import { signInAsGm, signInAsPlayer, gmToken, approvedPlayer } from './helpers';
 
-// The city map's SIDEWALKS and SIGNAGE are the GM's, for everyone (2026-12-17, the user: "if its off, it off for everyone no matter when
+// The city map's SIDEWALKS, SIGNAGE and MESH LINES are the GM's, for everyone (2026-12-17, the user: "if its off, it off for everyone no matter when
 // they log in"): set before a player signs in, the player's map is told the same; after a reload the GM finds them as they were left.
-test('SIDEWALKS and SIGNAGE hold for a player who signs in later, and through a reload (2026-12-17)', async ({ browser, request }, info) => {
+test('SIDEWALKS, SIGNAGE and MESH LINES hold for a player who signs in later, and through a reload (2026-12-17)', async ({ browser, request }, info) => {
   test.setTimeout(120_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
@@ -21,7 +21,10 @@ test('SIDEWALKS and SIGNAGE hold for a player who signs in later, and through a 
   };
   const sidewalks = page.getByRole('checkbox', { name: 'SIDEWALKS' });
   const signage = page.getByRole('checkbox', { name: 'SIGNAGE' });
+  const mesh = page.getByRole('checkbox', { name: 'MESH LINES' });
   await dashboard();
+  await expect(mesh).not.toBeChecked();
+  await mesh.check();
   await signage.check();
   await sidewalks.uncheck();
   await signage.uncheck();
@@ -36,12 +39,16 @@ test('SIDEWALKS and SIGNAGE hold for a player who signs in later, and through a 
   const mine = await theirs.newPage();
   listen(mine);
   await signInAsPlayer(mine, player);
-  await expect.poll(() => told.join('\n'), { timeout: 15_000 }).toContain('["viewSettingsUpdated",{"renderSignage":false,"signageDensity":1,"renderSidewalks":false}]');
+  await expect.poll(() => told.join('\n'), { timeout: 15_000 }).toContain('["viewSettingsUpdated",{"renderSignage":false,"signageDensity":1,"renderSidewalks":false,"renderMeshLines":true}]');
 
   await page.reload();
   await dashboard();
   await expect(sidewalks).not.toBeChecked({ timeout: 15_000 });
   await expect(signage).not.toBeChecked();
+  await expect(mesh).toBeChecked();
+  told.length = 0;
+  await mesh.uncheck();
+  await expect.poll(() => told.join('\n'), { timeout: 15_000 }).toContain('"renderMeshLines":false');
   // As it was, for whatever runs after.
   await sidewalks.check();
   await theirs.close();
