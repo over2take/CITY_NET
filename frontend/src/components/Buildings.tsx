@@ -1,4 +1,4 @@
-import React, { useRef, useMemo, useEffect, useContext } from 'react';
+import React, { useRef, useMemo, useLayoutEffect, useContext } from 'react';
 import * as THREE from 'three';
 import { Html, Bvh } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
@@ -141,7 +141,9 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
     const hitMeshRef = useRef<THREE.InstancedMesh>(null);
     const tempObj = new THREE.Object3D();
 
-    useEffect(() => {
+    // Token overlap moves a building out of this batch. Resizing creates fresh
+    // meshes at the origin, so populate them before the next frame can draw.
+    useLayoutEffect(() => {
         if (!wireframeMeshRef.current || !hitMeshRef.current || !fillMeshRef.current) return;
         elements.forEach((el, i) => {
             tempObj.position.set(el.x, el.y + el.height / 2, el.z);
