@@ -186,7 +186,10 @@ function* citySteps(
   const mixedCity = layout === 'METROPOLIS' && sectionType === 'MIXED';
   const active = resolveDetails(options, deps.parkingPreset);
   const groups: SiteGroup[] = [];
-  const streetLayout = active.enabled ? metropolisWithSites(groups) : LAYOUTS[layout];
+  const reserveApproaches = layout === 'METROPOLIS' && options.overpassDensity === 'heavy';
+  const streetLayout = active.enabled || reserveApproaches
+    ? metropolisWithSites(active.enabled ? groups : undefined, reserveApproaches)
+    : LAYOUTS[layout];
   const { blocks, roads: roadsWithRoundabouts, overpasses, roundabouts } = planStreets({
     bounds, layout: streetLayout ?? LAYOUTS.BSP, existingRoads: context.roads,
     water, boundary, excludeRoads, overpassDensity: options.overpassDensity, roundabouts: options.roundabouts,
