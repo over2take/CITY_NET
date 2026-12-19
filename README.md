@@ -900,6 +900,7 @@ CITY_NET/
 │   │   │   ├── campusLayouts.ts # Corporate site templates, street-facing shops and reserved pedestrian walks
 │   │   │   ├── campusInfill.ts # Street-facing satellite offices, service bays and studios on reserved campuses
 │   │   │   ├── garageCatalog.ts # Shared West Deck and grouped curb placement for all 15 garage designs
+│   │   │   ├── uploadCityLocations.ts # Byte-limited root and child uploads for generated cities
 │   │   │   ├── garageModels.ts # Fourteen standalone garage models with decks, ramps, lifts and bridges
 │   │   │   ├── openCourts.ts   # Market, Garden and Garage Court plans, pedestrian access and deck placement with resolved garage eligibility
 │   │   │   ├── courts.ts       # Optional entrance terraces, light posts, trees, gatehouses and shelters
@@ -928,6 +929,7 @@ CITY_NET/
 │   │   │       ├── alleys.test.ts # Service lanes, sidewalk clearance, obstacle checks and lot grouping
 │   │   │       ├── placementReport.test.ts # Seed stability, planner counts, disabled options and zero placements
 │   │   │       ├── garageReservations.test.ts # Density targets, neighborhood spread, district preference and water and path clearance
+│   │   │       ├── uploadCityLocations.test.ts # Upload sizes, root IDs, child ordering and errors
 │   │   │       ├── standaloneGarages.test.ts # Garage site replacement, model signatures, rotated volumes, grouping and reports
 │   │   │       ├── parkingPlanner.test.ts # Parking presets, curb offsets, duplicate claims, all 15 garage fits and access
 │   │   │       ├── parking.test.ts # Street and alley parking fit, grouping and deterministic placement with garage density zero

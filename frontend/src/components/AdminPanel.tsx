@@ -1,3 +1,4 @@
+import { uploadCityLocations } from '../cityGen/uploadCityLocations';
 import { alleyDefaults } from '../cityGen/alleyDetails';
 import { resolveDetails } from '../cityGen/detailSettings';
 import { CityResults } from './CityResults';
@@ -732,11 +733,10 @@ function CityAdminPanel({
                 // Pedestrian passages share pavement geometry but remain independent of service lanes.
                 const walks = [...courts, ...layouts].map(({ passage }, i) => pavedPassage(passage, i, 'court_walk'));
                 // Grouping logic for parent_id using SPATIAL GRID for O(N) speed
-                const res = await fetch('/api/locations', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify([...rawBuildings.filter(b => !b.parent_name), ...alleys.map(alleyPavement), ...walks]) });
-                if (!res.ok) throw new Error(`Building creation failed: ${res.status}`);
-                
-                const rootData = await res.json();
-                if (rootData.data) {
+                const roots = await uploadCityLocations([
+                  ...rawBuildings.filter(b => !b.parent_name), ...alleys.map(alleyPavement), ...walks,
+                ], token, 'Building');
+                if (roots.length) {
                   const children: any[] = [];
                   // Reuse the generator's spatial hash to match each child to a
                   // nearby persisted root in O(1) instead of scanning all roots.
@@ -744,7 +744,7 @@ function CityAdminPanel({
                   // A wide courtyard can put a wing beyond the root's neighboring cells.
                   // Keep proximity matching for plots with several independent roots.
                   const byPlot = new Map<string, number | null>();
-                  for (const r of rootData.data) {
+                  for (const r of roots) {
                     rootGrid.add(r);
                     if (r.temp_block_id) byPlot.set(r.temp_block_id, byPlot.has(r.temp_block_id) ? null : r.id);
                   }
@@ -772,10 +772,7 @@ function CityAdminPanel({
                     }
                   });
 
-                  if (children.length > 0) {
-                    const cRes = await fetch('/api/locations', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(children) });
-                    if (!cRes.ok) throw new Error(`Child building creation failed: ${cRes.status}`);
-                  }
+                  await uploadCityLocations(children, token, 'Child building');
                 }
 
                 const bridgeNote = newOverpasses.length > 0 ? ` / ${newOverpasses.length} BRIDGE${newOverpasses.length > 1 ? 'S' : ''}` : '';
