@@ -649,6 +649,7 @@ CITY_NET/
 │       ├── npc_attacks.test.js         # Attacking as an NPC in CWN, Shadowrun and Cyberpunk RED: its own sheet, wounds and position, the GM for any NPC and a controller for theirs, the log naming both
 │       ├── e2e_names.test.js        # Each browser journey's system and player names its own: on CI, tests sharing a database and a name clash
 │       ├── e2e_contexts.test.js       # Every browser journey closes the windows it opens: one left open stays signed in, and the next test in its CI part finds that player's sheet in its own game (sheet-new-character-gm's two made sheet-rest-on-sheet's long rest count three)
+│       ├── city_timings.test.js     # Benchmark warmup, grouping, numeric medians and invalid samples
 │       ├── e2e_timings.test.js      # The journeys' times on CI (8n4, e2e/timings.js): every test, in describe blocks too, slowest first with its tries added; the summary table with failures and retries said, only the slowest ten; run as CI runs it, and a part with no report not failing the step
 │       ├── e2e_parts.test.js       # The journeys shared between CI's parts by time (e2e/parts.js): longest first to the part with the least, the slowest first wherever its file falls, one line's journeys together, the same plan however listed, times learned from CI's files
 │       ├── uploads_root.test.js    # Where uploads are kept (backend/uploads or UPLOADS_DIR), addresses never leading outside, and a building deleted taking its battle map images
@@ -1878,6 +1879,9 @@ CITY_NET/
 │   ├── COVERAGE.md             # Every option a GM can set in the builder, its server tests, and the browser test proving it at the table (AT THE TABLE / BUILDER ONLY / GAP), with the gaps in the order Phase 7 closes them; updated by every piece that adds or changes an option
 │   ├── README.md               # How to install and run the journeys, read a failure, and write a new one
 │   ├── package.json            # Playwright's test runner, and nothing else
+│   ├── city-benchmark.config.ts # Opt-in Chrome performance run with the isolated journey servers
+│   ├── city-benchmark.spec.ts # Seeded city planning, placement, saves, frame gaps and building rendering
+│   ├── cityTimings.js          # Median measurements by map size and water mode
 │   ├── playwright.config.ts    # Starts both servers (Secure Mode on, a temp database, the test GM), one worker, the installed Chrome locally or Playwright's Chromium in CI; with E2E_BUILT=1 (CI) the frontend built once into e2e/.built and served by vite preview rather than file by file; on CI a whole part stops at 16 minutes, and a JSON report is written for timings.js (8n4); UPLOADS_DIR, a folder of the run's own, so the journeys never write into backend/uploads (2026-12-07)
 │   ├── fixtures/
 │   │   └── emberline.citysys   # A random system from the test generator, exported as the builder does: the file INSTALL A FILE is given in builder-clicks

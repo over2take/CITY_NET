@@ -1174,6 +1174,7 @@ New METROPOLIS cities with MIXED zoning group industry near a freight hub and fa
 
 ### Under the hood
 
+- Added an opt-in city generation benchmark for planning, placement, uploading, browser responsiveness and building rendering on isolated maps.
 - Verified shared parking generation with a second preset that favors compact garages. Existing layout defaults and saved parking choices stay unchanged.
 - Shared parking planning now coordinates street lots, alley bays and optional garage reservations. The planner checks all 15 approved garage footprints and their entrances. Existing cities and Garage Court keep their current behavior.
 - Moved West Deck into a reusable garage catalog. Garage Court keeps its existing footprint, ramps and rooftop parking.
