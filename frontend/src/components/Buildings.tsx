@@ -109,8 +109,9 @@ export const Building = React.memo(({ location, children, onClick, isSelected, i
                 <meshBasicMaterial
                   color={isHidden ? '#333333' : location.isDanger ? theme.danger : location.isFavorite ? theme.friendly : hasData ? "#8800ff" : ((p.color && p.color !== "#00ff00") ? p.color : location.district_color ? location.district_color : theme.primary)}
                   transparent={true}
-                  opacity={isHidden ? 0.18 : (isSelected || isBatchSelected) ? 0.3 : (isOverlapped ? 0.0 : 0.05)}
+                  opacity={isHidden ? 0.18 : (isOverlapped || isSelected || isBatchSelected) ? 0.3 : 0.05}
                   depthTest={!isOverlapped}
+                  depthWrite={!isOverlapped}
                   />
                 </mesh>
 
