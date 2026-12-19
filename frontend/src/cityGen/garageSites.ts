@@ -1,5 +1,5 @@
 import { streetEdges } from './streetBuilding';
-import { parkingSpace, type ParkingInput } from './surfaceParking';
+import { frontageOffsets, parkingSpace, type ParkingInput } from './surfaceParking';
 import { footprintOnRoad } from './collision';
 import type { Block, Obstacle, Rng } from './types';
 
@@ -29,7 +29,7 @@ export const garageDesigns = {
 };
 export type GarageDesign = keyof typeof garageDesigns;
 
-interface GaragePlan {
+export interface GaragePlan {
   site: Block;
   design: GarageDesign;
   footprint: Block;
@@ -53,28 +53,30 @@ export function planGarageSites(input: ParkingInput, designs: readonly GarageDes
       const { w, d, entry } = garageDesigns[key];
       const span = entry === 'front' ? w : d;
       const depth = entry === 'front' ? d : w;
-      for (const { horizontal, start, end, curb, sign, inset, depth: siteDepth } of edges) {
+      frontage: for (const { horizontal, start, end, curb, sign, inset, depth: siteDepth } of edges) {
         if (end - start < span) continue;
-        const center = (start + end) / 2;
         const centerDepth = sign * ((horizontal ? site.z : site.x) - curb);
         const setback = Math.max(inset, centerDepth - siteDepth / 2);
         if (setback + depth > centerDepth + siteDepth / 2) continue;
-        function rect(offset: number, length: number): Block {
-          const cross = curb + sign * offset;
-          return horizontal ? { x: center, z: cross, w: span, d: length }
-            : { x: cross, z: center, w: length, d: span };
+        for (const offset of frontageOffsets(end - start - span)) {
+          const center = (start + end) / 2 + offset;
+          function rect(offset: number, length: number): Block {
+            const cross = curb + sign * offset;
+            return horizontal ? { x: center, z: cross, w: span, d: length }
+              : { x: cross, z: center, w: length, d: span };
+          }
+          const reservation = rect((setback + depth) / 2, setback + depth);
+          const footprint = rect(setback + depth / 2, depth);
+          // Mega decks extend beyond the center cell and its eight neighbors.
+          const padded = { ...reservation, w: reservation.w + 1, d: reservation.d + 1 };
+          if (grid.overlapsBlock(padded, ignore) ||
+            blocked(reservation.x, reservation.z, reservation.w, reservation.d, .5) ||
+            footprintOnRoad(input.streets, footprint.x, footprint.z, footprint.w, footprint.d)) continue;
+          const facing = horizontal ? (sign > 0 ? Math.PI : 0) : -sign * Math.PI / 2;
+          const yaw = facing + (entry === 'front' ? 0 : entry === 'left' ? Math.PI / 2 : -Math.PI / 2);
+          fits.push({ site, design: key, footprint, reservation, yaw });
+          break frontage;
         }
-        const reservation = rect((setback + depth) / 2, setback + depth);
-        const footprint = rect(setback + depth / 2, depth);
-        // Mega decks extend beyond the center cell and its eight neighbors.
-        const padded = { ...reservation, w: reservation.w + 1, d: reservation.d + 1 };
-        if (grid.overlapsBlock(padded, ignore) ||
-          blocked(reservation.x, reservation.z, reservation.w, reservation.d, .5) ||
-          footprintOnRoad(input.streets, footprint.x, footprint.z, footprint.w, footprint.d)) continue;
-        const facing = horizontal ? (sign > 0 ? Math.PI : 0) : -sign * Math.PI / 2;
-        const yaw = facing + (entry === 'front' ? 0 : entry === 'left' ? Math.PI / 2 : -Math.PI / 2);
-        fits.push({ site, design: key, footprint, reservation, yaw });
-        break;
       }
     }
     if (!fits.length) continue;

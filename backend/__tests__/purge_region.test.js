@@ -75,6 +75,24 @@ describe('POST /api/locations/purge-region', () => {
     expect((await read()).body).toHaveLength(0);
   });
 
+  it('reloads a rotated standalone garage with linked ramps and purges the entire group', async () => {
+    const save = rows => request(app).post('/api/locations').set('Authorization', 'Bearer ' + ADMIN_TOKEN).send(rows);
+    const read = () => request(app).get('/api/locations').set('Authorization', 'Bearer ' + ADMIN_TOKEN);
+    const deck = { name: 'URBAN', shape: 'box', x: 4, z: 0, y: 0, width: 40, depth: 21, height: .55,
+      rotation: Math.PI / 2, temp_block_id: 'gen_garage_0' };
+    const root = (await save([deck])).body.data[0];
+    expect(root.temp_block_id).toBe(deck.temp_block_id);
+    const ramps = [1, -1, 1].map((sign, i) => ({ ...deck, parent_id: root.id, x: -10.5, y: 1.75 + i * 3.5,
+      width: Math.hypot(20, 3.5), depth: 6.8, rotation_z: sign * Math.atan2(3.5, 20) }));
+    expect((await save(ramps)).ok).toBe(true);
+    const rows = (await read()).body;
+    for (const { y, rotation, rotation_z } of ramps) {
+      expect(rows).toContainEqual(expect.objectContaining({ parent_id: root.id, y, rotation, rotation_z }));
+    }
+    expect((await purge(app)).ok).toBe(true);
+    expect((await read()).body).toEqual([]);
+  });
+
   it('requires authentication', async () => {
     const res = await request(app).post('/api/locations/purge-region').send(REGION);
     expect(res.status).toBe(401);

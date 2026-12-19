@@ -23,7 +23,7 @@ describe('parking presets', () => {
       bays: false, designs: [], courts: ['market', 'garden'] });
     const enabled = resolveDetails({ ...settings, alleyParking: false, parkingEnabled: true });
     expect(enabled).toMatchObject({ parking: true, garages: true, streetDensity: 80, garageDensity: 25,
-      bays: true, designs: [], courts: ['market', 'garden', 'garage'] });
+      bays: true, designs: ['West Deck'], courts: ['market', 'garden', 'garage'] });
     expect(resolveDetails(settings, { ...alternate, features: { bays: false, street: false, garages: false } }))
       .toMatchObject({ parking: true, street: false, streetDensity: 0, bays: false, garages: false,
         designs: [], courts: ['market', 'garden'] });
@@ -32,13 +32,13 @@ describe('parking presets', () => {
     expect(resolveDetails({ ...settings, layout: 'GRID', parkingEnabled: true }).parking).toBe(false);
   });
 
-  it('gives the new switch identical seeded output and leaves standalone sites unclaimed by default', () => {
+  it('gives the new switch identical seeded output and enables West Deck', () => {
     const run = (flags: { parkingEnabled?: boolean; alleyParking?: boolean }) => generateCity(
       { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
       { ...settings, ...flags }, { locations: [], roads: [] }, seededRng(2026));
     expect(run({ parkingEnabled: true })).toEqual(run({ alleyParking: true }));
     expect(run({ parkingEnabled: false, alleyParking: true }).parkingAreas).toBeUndefined();
-    expect(planParking(parcel(120, 100), resolveDetails({ ...settings, parkingEnabled: true })).garages).toEqual([]);
+    expect(planParking(parcel(120, 100), resolveDetails({ ...settings, parkingEnabled: true, garageDensity: 100 })).garages[0].design).toBe('West Deck');
   });
 });
 
@@ -74,7 +74,8 @@ describe('approved standalone parking envelopes', () => {
   });
 
   it('keeps approaches and footprints clear of obstacles, decks, boundaries, water and through roads', () => {
-    const input = parcel(110, 90);
+    // Keep frontage tight so the planner cannot shift around the obstacle.
+    const input = parcel(24, 90);
     const pond = { points: [{ x: -1, z: 40 }, { x: 1, z: 40 }, { x: 0, z: 41 }] };
     const crossing = { ...input.streets[0], z1: 35, z2: 35 };
     for (const change of [
@@ -82,6 +83,16 @@ describe('approved standalone parking envelopes', () => {
       { water: [pond] }, { boundary: pond }, { reserved: [{ x: 0, z: 40, w: 6, d: 6 }] },
       { streets: [...input.streets, crossing] },
     ]) expect(planParking({ ...input, ...change }, options).garages, JSON.stringify(change)).toEqual([]);
+  });
+
+  it('uses clear frontage to either side of an occupied center without crossing the curb ends', () => {
+    const input = parcel(100, 40);
+    const reserved = [{ x: 0, z: 0, w: 20, d: 40 }];
+    const result = planParking({ ...input, reserved }, { ...options, designs: ['West Deck'] });
+    expect(result.garages).toHaveLength(1);
+    const { footprint } = result.garages[0];
+    expect(Math.abs(footprint.x)).toBeGreaterThanOrEqual(25);
+    expect(Math.abs(footprint.x) + footprint.w / 2).toBeLessThanOrEqual(49);
   });
 
   it('protects alley access even when the preset disables bays', () => {
@@ -113,6 +124,8 @@ describe('approved standalone parking envelopes', () => {
     const only = planParking(input, { ...options, streetDensity: 0 });
     expect(only.garages).toHaveLength(1);
     expect(planParking(input, options).garages).toEqual(only.garages);
-    expect(planParking({ ...input, sites: [input.sites[0], { ...input.sites[0] }] }, options).garages).toHaveLength(1);
+    const duplicate = planParking({ ...input, sites: [input.sites[0], { ...input.sites[0] }] }, options);
+    expect(duplicate.garages).toHaveLength(1);
+    expect(duplicate.lots).toEqual([]);
   });
 });

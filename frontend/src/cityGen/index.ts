@@ -8,6 +8,7 @@ import type { OpenCourt } from './types';
 import { placeArchitecture, type ArchitectureSite } from './architecturePlacement';
 import { campusInfill } from './campusInfill';
 import { courtDetails } from './courts';
+import { standaloneGarage } from './garageCatalog';
 import { planParking } from './parkingPlanner';
 import { laneBounds, streetModels } from './streetRows';
 import { addAlleys } from './alleys';
@@ -359,7 +360,7 @@ export function generateCity(
     existing: context.locations, water: [...water, ...pondPolys], boundary, plazas,
   }) : [];
 
-  const reservedCourts = openCourts.flatMap(court => [court.site, court.passage]);
+  const reservedSites = openCourts.flatMap(court => [court.site, court.passage]);
   const campusLayouts: CampusLayout[] = [];
   const classic = [...campuses];
   if (active.campuses.length && campuses.length) {
@@ -374,7 +375,7 @@ export function generateCity(
       classic.splice(i, 1);
       plazas.splice(i, 1);
       campusLayouts.push(layout);
-      reservedCourts.push(layout.site, layout.passage);
+      reservedSites.push(layout.site, layout.passage);
     }
   }
   // Placement ignores overpasses so the ground beneath stays buildable; nothing there
@@ -390,11 +391,15 @@ export function generateCity(
     const plan = planParking({
       alleys,
       sites: groups.map(g => g.site), streets, decks, existing: context.locations, buildings: placed,
-      reserved: [...plazas, ...reservedCourts, ...blocks.filter((_, i) => parks.has('gen_' + i))],
+      reserved: [...plazas, ...reservedSites, ...blocks.filter((_, i) => parks.has('gen_' + i))],
       water: [...water, ...pondPolys], boundary,
     }, active);
     strips = plan.strips;
     parkingAreas = plan.counts;
+    plan.garages.forEach((garage, i) => {
+      reservedSites.push(garage.reservation);
+      placed.push(...standaloneGarage(garage, i));
+    });
     for (const detail of strips) placed.push(detail);
     for (const detail of plan.lots) placed.push(detail);
   }
@@ -418,7 +423,7 @@ export function generateCity(
     }
     if (limit > 0) {
       const reserve = (b: Block) => occupied.add({ x: b.x, z: b.z, width: b.w, depth: b.d });
-      for (const b of [...plazas, ...reservedCourts, ...alleys.map(laneBounds)]) reserve(b);
+      for (const b of [...plazas, ...reservedSites, ...alleys.map(laneBounds)]) reserve(b);
       const clearOfStructures = createIsBlocked(occupied, obstacles, true, wet, boundary);
       for (const { group, anchor } of classic) {
         if (!ids.has('gen_' + anchor)) continue;
@@ -430,7 +435,7 @@ export function generateCity(
   }
   const service = alleys.length && active.alleyDetails ? planAlleyDetails({
     lanes: alleys, buildings: placed, existing: context.locations,
-    reserved: [...plazas, ...reservedCourts], streets: [...streets, ...decks],
+    reserved: [...plazas, ...reservedSites], streets: [...streets, ...decks],
     water: [...water, ...pondPolys], boundary,
   }, active.alleyDetails) : undefined;
   if (service) for (const part of service.parts) placed.push(part);

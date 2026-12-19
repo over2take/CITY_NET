@@ -25,6 +25,14 @@ export function parkingSpace({ existing, buildings, reserved, decks, water, boun
   return { grid, blocked };
 }
 
+/** Test the center first, then alternate toward both ends of the usable curb. */
+export function* frontageOffsets(run: number) {
+  const steps = 2 * Math.ceil(run / 8);
+  for (let j = 0; j <= steps; j++) {
+    yield (j % 2 ? -1 : 1) * Math.ceil(j / 2) * run / (steps || 1);
+  }
+}
+
 const PITCH = 2.3;
 const SINGLE = 13;
 const DOUBLE = 28;
@@ -56,10 +64,7 @@ export function surfaceParking(input: ParkingInput, claimed?: ReadonlySet<Block>
         if (depth < length + inset) continue;
         const run = end - start - width;
         if (run < 0) continue;
-        // Test the center first, then alternate toward the two ends.
-        const steps = 2 * Math.ceil(run / 8);
-        for (let j = 0; j <= steps; j++) {
-          const offset = (j % 2 ? -1 : 1) * Math.ceil(j / 2) * run / (steps || 1);
+        for (const offset of frontageOffsets(run)) {
           const u = (start + end) / 2 + offset;
           function rect(v: number, w: number, d: number) {
             const cross = curb + sign * v;

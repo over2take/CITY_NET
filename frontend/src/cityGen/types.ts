@@ -175,7 +175,7 @@ export type CityDetails = Pick<GenerateCityOptions, 'campusLayouts' | 'campusKin
 export interface GenerateCityResult {
   report?: import('./placementReport').PlacementRow[];
   /** Optional count of distinct parking areas, independent of stripe and car counts. */
-  parkingAreas?: { street: number; alley: number };
+  parkingAreas?: { street: number; alley: number; garages: number };
   /** Unbuilt service lanes. Planning geometry only, never saved as roads. */
   alleys?: ServiceAlley[];
   alleyCounts?: Record<AlleyKind, number>;

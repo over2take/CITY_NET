@@ -90,9 +90,7 @@ export function CityDetailControls({ details, active, updateDetails, genExcludeR
           onClick={() => updateDetails({ parkingEnabled: !parking })}
         >PARKING: {parking ? 'ON' : 'OFF'}</button>
         {parking && <details className="court-presets" open>
-          <summary>PARKING OPTIONS <span className="detail-status">{parkingStatus}
-            {active.garages && !active.designs.length && ' · GARAGE PRESET ' + active.garageDensity + '%'}
-          </span></summary>
+          <summary>PARKING OPTIONS <span className="detail-status">{parkingStatus}</span></summary>
           <div>
             <label>
               <input type="checkbox" checked={active.street}
@@ -126,13 +124,9 @@ export function CityDetailControls({ details, active, updateDetails, genExcludeR
                   onChange={e => updateDetails({ garageDensity: Number(e.target.value) })} />
               </label>
               <p className="city-hint" id="garage-density-help">
-                {active.designs.length
-                  ? '0% skips standalone garages. 100% checks every eligible site.'
-                  : 'Preset only. Standalone garages are not available yet.'}
-                {' '}Garage Court ignores this slider.
+                Standalone garages work with Open Courts off. 0% skips them. 100% checks every site for space.
+                Garage Court ignores this slider.
               </p>
-              {!active.designs.length && !active.courts.includes('garage') &&
-                <p className="city-hint">Enable Garage Court under Open Courts to place garages.</p>}
             </>}
           </div>
           {parkingStatus === 'NO ACTIVE TYPES' && <p className="city-status">No parking will generate with these settings.</p>}

@@ -47,6 +47,7 @@ it('only appends repeatable details inside the correct parcels and keeps every a
   const added = city.buildings.slice(n);
   expect(added.some(p => p.height > .1)).toBe(true);
   expect(city.parkingAreas).toEqual({
+    garages: 0,
     street: added.filter(p => !p.parent_name).length,
     alley: new Set(added.filter(p => !p.temp_block_id?.startsWith('gen_parking_')).map(p => p.temp_block_id)).size,
   });
@@ -116,7 +117,7 @@ it('adds street lots without alleys and keeps existing lots identical as density
   expect(ids.size).toBeGreaterThan(5);
   expect(full.buildings.length).toBeGreaterThan(mid.buildings.length);
   expect(full.buildings.filter(p => ids.has(p.temp_block_id))).toEqual(mid.buildings.slice(base.buildings.length));
-  expect(base.parkingAreas).toEqual({ street: 0, alley: 0 });
+  expect(base.parkingAreas).toEqual({ street: 0, alley: 0, garages: 0 });
   expect(full.parkingAreas!.street).toBeGreaterThan(ids.size);
   expect({ ...full, parkingAreas: base.parkingAreas, buildings: full.buildings.slice(0, base.buildings.length) }).toEqual(base);
 });

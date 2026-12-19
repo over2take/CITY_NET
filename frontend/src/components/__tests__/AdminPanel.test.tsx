@@ -939,7 +939,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps garage density independent of street lots and Garage Court while standalone placement is paused', async () => {
+  it('keeps garage density independent of street lots and Garage Court', async () => {
     render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS' })} />);
     await userEvent.click(screen.getByText('PARKING: OFF'));
     await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
@@ -947,10 +947,10 @@ describe('AdminPanel stays on the generator after generating', () => {
     expect(await screen.findByText(/CITY GENERATED:/)).toBeInTheDocument();
     const slider = () => screen.getByRole('slider', { name: /GARAGE DENSITY/ });
     expect(slider()).toHaveValue('25');
-    expect(slider()).toHaveAccessibleDescription(/Preset only.*Garage Court ignores/);
+    expect(slider()).toHaveAccessibleDescription(/Standalone garages.*Garage Court ignores/);
     fireEvent.change(slider(), { target: { value: '0' } });
     expect(screen.getByText('GARAGE DENSITY · 0%')).toBeInTheDocument();
-    expect(screen.queryByText(/CHANGES PENDING/)).toBeNull();
+    expect(screen.getByText(/CHANGES PENDING/)).toBeInTheDocument();
     expect(screen.getByLabelText('GARAGE COURT')).toBeChecked();
     expect(screen.getByRole('slider', { name: /STREET LOT/ })).toHaveValue('80');
     const toggle = screen.getByLabelText('PARKING GARAGES');
@@ -963,7 +963,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     await userEvent.click(screen.getByText('PARKING: OFF'));
     expect(slider()).toHaveValue('100');
     await userEvent.click(screen.getByText('PARKING OPTIONS'));
-    expect(screen.getByText(/GARAGE COURT · GARAGE PRESET 100%/)).toBeVisible();
+    expect(screen.getByText(/GARAGES 100%.*GARAGE COURT/, { selector: 'summary span' })).toBeVisible();
     vi.unstubAllGlobals();
   });
 
@@ -1019,7 +1019,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     rerender(<Dashboard visible={false} />);
     rerender(<Dashboard visible />);
     expect(screen.getByRole('slider', { name: /GARAGE DENSITY/ })).toHaveValue('40');
-    expect(screen.getByText('PARKING ON · STREET 65% + ALLEYS')).toBeInTheDocument();
+    expect(screen.getByText('PARKING ON · GARAGES 40% + STREET 65% + ALLEYS')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'LIGHTS + TREES' })).toBeChecked();
     expect(screen.getByText(/CAMPUS INFILL · UP TO 1/)).toBeInTheDocument();
     vi.unstubAllGlobals();
@@ -1182,6 +1182,40 @@ describe('AdminPanel stays on the generator after generating', () => {
     await userEvent.click(summary);
     expect(screen.getByLabelText('MARKET COURT')).not.toBeChecked();
     expect(screen.getByLabelText('GARDEN COURT')).toBeChecked();
+  });
+
+  it('saves standalone garages with their own ramps and cycles Locate with Open Courts off', async () => {
+    const onLocateCity = vi.fn();
+    const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '42', onLocateCity,
+      roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
+    render(<AdminPanel {...props} />);
+    await userEvent.click(screen.getByText('PARKING: OFF'));
+    await userEvent.click(screen.getByLabelText('STREET PARKING LOTS'));
+    await userEvent.click(screen.getByLabelText('ALLEY PARKING'));
+    fireEvent.change(screen.getByRole('slider', { name: /GARAGE DENSITY/ }), { target: { value: '100' } });
+    const saved: { temp_block_id?: string; rotation_z?: number; parent_id?: number }[][] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      const rows = url === '/api/locations' ? JSON.parse(init.body) : [];
+      if (rows.length) saved.push(rows);
+      return { ok: true, json: async () => ({ data: rows.map((row: object, id: number) => ({ ...row, id: id + 1 })) }) };
+    }));
+    try {
+      await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+      const alert = await screen.findByText(/CITY GENERATED:/);
+      expect(alert).toHaveTextContent('STANDALONE GARAGES · 2');
+      expect(alert).not.toHaveTextContent('NO ACTIVE PARKING TYPES');
+      const children = saved[1].filter(p => p.temp_block_id?.startsWith('gen_garage_'));
+      expect(children).toHaveLength(104);
+      expect(children.filter(p => p.rotation_z)).toHaveLength(6);
+      for (const part of children) expect(saved[0][part.parent_id! - 1].temp_block_id).toBe(part.temp_block_id);
+      fireEvent.click(screen.getByText('ACKNOWLEDGE'));
+      const locate = screen.getByRole('button', { name: '2 Standalone garages LOCATE' });
+      fireEvent.click(locate);
+      fireEvent.click(locate);
+      expect(onLocateCity.mock.calls[0][0].pos).not.toEqual(onLocateCity.mock.calls[1][0].pos);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('keeps open court choices when hidden and saves walks and garage ramps with parking', async () => {
