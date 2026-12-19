@@ -265,6 +265,13 @@ function CityAdminPanel({
   const word = useWords(gameSystem);
   const bankOn = useParts(gameSystem)('bank');
 
+  const [steps, setSteps] = useState<string[]>([]);
+  const [failure, setFailure] = useState<string>();
+  const checklist = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const list = checklist.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [steps, failure]);
   const [cityBusy, setCityBusy] = useState(false);
   const localDetails = useState<CityDetails>({});
   const [details, setDetails]: typeof localDetails = cityDetailState ?? localDetails;
@@ -631,6 +638,9 @@ function CityAdminPanel({
    */
   const runGeneration = async (purgeFirst: boolean) => {
               setCityBusy(true);
+              setFailure(undefined);
+              setSteps([]);
+              const start = (label: string) => setSteps(previous => [...previous, label]);
               try {
                 const drawing = cityGenDrawMode === 'draw';
                 const tracedPoints = (genBoundaryTrail ?? []).map((p: any) => ({ x: p.x, z: p.z }));
@@ -648,7 +658,9 @@ function CityAdminPanel({
                   : roadSelectionBounds;
 
                 // Read opted-in prefabs before a regenerate can remove map content.
-                const library = Object.values(modelRoles).some(active.usesRole)
+                const needsModels = Object.values(modelRoles).some(active.usesRole);
+                if (needsModels) start('Load custom models');
+                const library = needsModels
                   ? await loadCampusModels(token) : [];
                 // Clear the previous generation before building, and use the world as
                 // it is *after* that — placement tests against existing locations, so
@@ -663,10 +675,14 @@ function CityAdminPanel({
                       ? ` ${doomed.kept} named structure${doomed.kept > 1 ? 's' : ''} will be kept.`
                       : '';
                     // Leads with the count: "regenerate?" invites a reflexive yes.
-                    if (!confirm(`This removes ${doomed.removed} generated structures.${kept}`)) return;
+                    if (!confirm(`This removes ${doomed.removed} generated structures.${kept}`)) {
+                      setSteps([]);
+                      return;
+                    }
                   }
 
                   setReport(undefined);
+                  start('Clear generated area');
                   const purgeRes = await fetch('/api/locations/purge-region', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
@@ -699,6 +715,7 @@ function CityAdminPanel({
                 setLastCitySeed?.(String(seed));
 
                 if (!purgeFirst) setReport(undefined);
+                start('Generate city');
                 const { report: rows, blocks, campusLayouts: layouts = [], openCourts: courts = [], alleys = [], alleyCounts, parkingAreas, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = await generateCityChunked(
                   genBounds,
                   {
@@ -712,6 +729,7 @@ function CityAdminPanel({
                 // Water first: it shapes where the roads went, so it should exist
                 // before they are persisted. Marked generated so a later regenerate
                 // clears it without touching anything the GM drew.
+                if (newWater.length) start('Save water');
                 for (const w of newWater) {
                   const wRes = await fetch('/api/water', {
                     method: 'POST',
@@ -723,10 +741,12 @@ function CityAdminPanel({
                 if (newWater.length > 0) fetchWaterBodies?.();
 
                 if (finalRoads.length > 0) {
+                  start('Save roads');
                   const rRes = await fetch('/api/roads', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(finalRoads) });
                   if (!rRes.ok) throw new Error(`Road creation failed: ${rRes.status}`);
                 }
 
+                if (newOverpasses.length) start('Save bridges');
                 for (const o of newOverpasses) {
                   const oRes = await fetch('/api/overpasses', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(o) });
                   if (!oRes.ok) throw new Error(`Overpass creation failed: ${oRes.status}`);
@@ -735,9 +755,11 @@ function CityAdminPanel({
                 // Pedestrian passages share pavement geometry but remain independent of service lanes.
                 const walks = [...courts, ...layouts].map(({ passage }, i) => pavedPassage(passage, i, 'court_walk'));
                 // Grouping logic for parent_id using SPATIAL GRID for O(N) speed
-                const roots = await uploadCityLocations([
+                const parts = [
                   ...rawBuildings.filter(b => !b.parent_name), ...alleys.map(alleyPavement), ...walks,
-                ], token, 'Building');
+                ];
+                if (parts.length) start('Save buildings and pavement');
+                const roots = await uploadCityLocations(parts, token, 'Building');
                 if (roots.length) {
                   const children: any[] = [];
                   // Reuse the generator's spatial hash to match each child to a
@@ -774,6 +796,7 @@ function CityAdminPanel({
                     }
                   });
 
+                  if (children.length) start('Save building details');
                   await uploadCityLocations(children, token, 'Child building');
                 }
 
@@ -801,6 +824,7 @@ function CityAdminPanel({
                 // Generating again infills rather than overlapping: placement tests
                 // against existing locations, and roads consolidate onto existing ones.
             } catch (err: any) {
+              setFailure(err.message || 'Generation failed');
               setReport(undefined);
               console.error(err);
               setAdminAlert(`SYSTEM_ERROR: ${err.message}. Area might be too large or complex.`);
@@ -1801,6 +1825,16 @@ function CityAdminPanel({
               <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>
             </div>
             <div className="city-actions">
+              {steps.length > 0 && (
+                <div ref={checklist} role={failure ? 'alert' : 'status'} aria-label="City generation"
+                  style={{ fontSize: '.75rem', lineHeight: 1.5, maxHeight: '24vh', overflow: 'auto', overflowWrap: 'anywhere' }}>
+                  {steps.map((label, index) => {
+                    const last = index === steps.length - 1;
+                    if (last && failure) return <div key={label} style={{ color: 'var(--danger)' }}>FAILED · {label} — {failure}</div>;
+                    return <div key={label}>{last && cityBusy ? '…' : '✓'} {label}</div>;
+                  })}
+                </div>
+              )}
               {lastPlan && lastPlan !== planKey && <p className="city-status" role="status">CHANGES PENDING · Regenerate to update existing blocks.</p>}
               <p className="city-hint">Generate fills open space. Regenerate replaces generated structures in the area.</p>
               <div style={{display: 'flex', gap: '8px', marginTop: '6px'}}>

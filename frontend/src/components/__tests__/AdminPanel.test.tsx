@@ -929,9 +929,25 @@ describe('AdminPanel stays on the generator after generating', () => {
     await userEvent.click(generate);
     expect(generate).toBeDisabled();
     expect(replace).toBeDisabled();
+    expect(await screen.findByText('✓ Generate city')).toBeVisible();
+    expect(screen.getByText(/^… Save/)).toBeVisible();
+    expect(screen.queryByText(/Save water|Clear generated area/)).toBeNull();
     release();
     await waitFor(() => expect(generate).toBeEnabled());
     expect(replace).toBeEnabled();
+    expect(screen.getByText('✓ Save buildings and pavement')).toBeVisible();
+    expect(screen.queryByText(/^… Save/)).toBeNull();
+  });
+
+  it('keeps a failed purge visible until a new run', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 503 } as Response);
+    render(<AdminPanel {...genProps()} />);
+    await runCityAction('REGENERATE');
+    expect(screen.getByText('FAILED · Clear generated area — Purge failed: 503')).toBeVisible();
+    expect(screen.queryByText(/✓ Generate city/)).toBeNull();
+    await runCityAction('GENERATE_CITY_GRID');
+    expect(screen.queryByText(/Clear generated area/)).toBeNull();
+    expect(screen.getByText('✓ Generate city')).toBeVisible();
   });
 
   it('retains paused parking choices, reports pending changes and restores garage eligibility', async () => {
@@ -1228,6 +1244,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     try {
       await runCityAction('GENERATE_CITY_GRID');
       const alert = await screen.findByText(/CITY GENERATED:/);
+      expect(screen.getByText('✓ Save building details')).toBeVisible();
       expect(alert).toHaveTextContent('STANDALONE GARAGES · 9');
       expect(alert).not.toHaveTextContent('NO ACTIVE PARKING TYPES');
       const children = saved.slice(1).flat().filter(p => p.temp_block_id?.startsWith('gen_garage_'));
