@@ -31,7 +31,7 @@ export async function uploadCityLocations(rows: readonly object[], token: string
   const roots: SavedRoot[] = [];
   for (const body of batches(rows)) {
     const response = await fetch('/api/locations', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body,
+      method: 'POST', headers: { 'X-City-Batch': '1', 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body,
     });
     if (!response.ok) throw new Error(stage + ' creation failed: ' + response.status);
     const result = await response.json();

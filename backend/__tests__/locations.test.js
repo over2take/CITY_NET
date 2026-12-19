@@ -64,6 +64,17 @@ describe('GET /api/locations', () => {
 describe('POST /api/locations', () => {
   const post = rows => request(app).post('/api/locations').set('Authorization', 'Bearer ' + ADMIN_TOKEN).send(rows);
 
+  it('marks only generated batches without tokens for a deferred location refresh', async () => {
+    await post([loc()]).set('X-City-Batch', '1').expect(200);
+    await post([loc()]).expect(200);
+    await post([loc(), loc({ shape: 'rhombus' })]).set('X-City-Batch', '1').expect(200);
+    expect(updates).toEqual([
+      { isRhombusOnly: false, cityBatch: true },
+      { isRhombusOnly: false },
+      { isRhombusOnly: false },
+    ]);
+  });
+
   it('uses assigned IDs in input order for the response, undo and appearance', async () => {
     const original = db.all.bind(db);
     db.all = (sql, params, callback) => original(sql, params, (err, rows) => {
