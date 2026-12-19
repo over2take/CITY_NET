@@ -12,16 +12,19 @@ const ADMIN_TOKEN = jwt.sign(
   'test-secret'
 );
 
+let actions, updates;
 let emitted;
 
 const makeApp = (db) => {
   const app = express();
   app.use(express.json());
+  actions = [];
+  updates = [];
   emitted = [];
   const io = { emit: (event, payload) => emitted.push({ event, payload }) };
   app.use('/api/locations', locationsRouteFactory(db, io, {
-    emitUpdate: () => {},
-    recordAction: () => {},
+    emitUpdate: update => updates.push(update),
+    recordAction: (type, data) => actions.push({ type, data }),
   }));
   return app;
 };
@@ -59,6 +62,51 @@ describe('GET /api/locations', () => {
 // ─── POST /api/locations ──────────────────────────────────────────────────────
 
 describe('POST /api/locations', () => {
+  const post = rows => request(app).post('/api/locations').set('Authorization', 'Bearer ' + ADMIN_TOKEN).send(rows);
+
+  it('uses assigned IDs in input order for the response, undo and appearance', async () => {
+    const original = db.all.bind(db);
+    db.all = (sql, params, callback) => original(sql, params, (err, rows) => {
+      if (sql.includes('RETURNING')) {
+        expect([actions, updates, emitted]).toEqual([[], [], []]);
+        rows.reverse();
+      }
+      callback(err, rows);
+    });
+    const { body } = await post([loc({ id: 99, name: 'A' }), loc({ shape: 'rhombus', name: 'B' })]).expect(200);
+    expect(body.data.map(row => row.id)).toEqual([1, 2]);
+    expect(actions).toEqual([{ type: 'location_create', data: { ids: [1, 2] } }]);
+    expect(emitted).toEqual([{ event: 'rhombusAppearing', payload: { id: 2 } }]);
+    expect(updates).toEqual([{ isRhombusOnly: false }]);
+    expect(await all(db, 'SELECT name FROM locations ORDER BY id')).toEqual([{ name: 'A' }, { name: 'B' }]);
+  });
+
+  it('rejects a mixed batch before saving any valid rows', async () => {
+    const res = await post([loc(), loc({ x: undefined })]).expect(500);
+    expect(res.body.details).toEqual(['Location at index 1 missing coordinates']);
+    expect(await all(db, 'SELECT id FROM locations')).toEqual([]);
+    expect([actions, updates, emitted]).toEqual([[], [], []]);
+  });
+
+  it('rolls back a constraint failure without losing an earlier root or an unrelated queued write', async () => {
+    await post([loc({ name: 'Root' })]).expect(200);
+    const original = db.all.bind(db);
+    let other;
+    db.all = (...args) => {
+      const result = original(...args);
+      if (args[0].includes('RETURNING')) {
+        other = run(db, "INSERT INTO locations(name,x,y,z) VALUES ('Other',0,0,0)");
+      }
+      return result;
+    };
+    const failed = await post([loc({ shape: 'rhombus', parent_id: 1 }), loc({ name: null })]).expect(500);
+    expect(failed.body.error).toBe('All insertions failed');
+    await other;
+    expect(await all(db, 'SELECT name FROM locations ORDER BY id')).toEqual([{ name: 'Root' }, { name: 'Other' }]);
+    expect(actions).toHaveLength(1);
+    expect(updates).toHaveLength(1);
+    expect(emitted).toEqual([]);
+  });
   it('creates a single location and returns it', async () => {
     const res = await request(app)
       .post('/api/locations')

@@ -410,66 +410,59 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       }
     }
 
-    const sql = `INSERT INTO locations (name, description, npcs, x, y, z, width, height, depth, shape, color, district_name, district_color, parent_id, isFavorite, isDanger, owner, rotation, rotation_x, rotation_z, classification, polyCount, battle_map_id, floor_index, hp_current, hp_max, hp_temp, map_scale_multiplier, has_signage)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+    const errors = [];
+    locations.forEach((loc, index) => {
+      if (loc.x === undefined || loc.y === undefined || loc.z === undefined) {
+        errors.push(`Location at index ${index} missing coordinates`);
+      }
+    });
+    if (errors.length) return res.status(500).json({ error: 'All insertions failed', details: errors });
+    if (!locations.length) return res.json({ message: 'Processed 0 locations', data: [] });
 
-    db.serialize(() => {
-      const results = [];
-      const errors = [];
-      const stmt = db.prepare(sql);
-
-      locations.forEach((loc, index) => {
-        if (loc.x === undefined || loc.y === undefined || loc.z === undefined) {
-          errors.push(`Location at index ${index} missing coordinates`);
-          return;
-        }
-        stmt.run([
-          loc.name, loc.description || null, loc.npcs || null, loc.x, loc.y, loc.z,
-          loc.width || 1, loc.height || 1, loc.depth || 1, loc.shape || 'box',
-          loc.color || '#00ff00', loc.district_name || null, loc.district_color || null,
-          loc.parent_id || null, loc.isFavorite ? 1 : 0, loc.isDanger ? 1 : 0, loc.owner || null,
-          loc.rotation || 0, loc.rotation_x || 0, loc.rotation_z || 0, loc.classification || null, loc.polyCount || 5,
-          loc.battle_map_id || null, loc.floor_index !== undefined ? loc.floor_index : null,
-          loc.hp_current !== undefined ? loc.hp_current : null,
-          loc.hp_max !== undefined ? loc.hp_max : null,
-          loc.hp_temp !== undefined ? loc.hp_temp : null,
-          loc.map_scale_multiplier !== undefined ? loc.map_scale_multiplier : 5,
-          loc.has_signage !== undefined ? loc.has_signage : 1
-        ], function(err) {
-          if (err) {
-            console.error(`Database error during insert at index ${index}:`, err.message);
-            errors.push(`Index ${index}: ${err.message}`);
-          } else {
-            results.push({ id: this.lastID, ...loc });
-          }
+    // One statement gives the batch one implicit transaction without leaving
+    // BEGIN open across callbacks on the shared connection. One JSON parameter
+    // also avoids SQLite's bind limit for large uploads.
+    const rows = locations.map(loc => [
+      loc.name, loc.description || null, loc.npcs || null, loc.x, loc.y, loc.z,
+      loc.width || 1, loc.height || 1, loc.depth || 1, loc.shape || 'box',
+      loc.color || '#00ff00', loc.district_name || null, loc.district_color || null,
+      loc.parent_id || null, loc.isFavorite ? 1 : 0, loc.isDanger ? 1 : 0, loc.owner || null,
+      loc.rotation || 0, loc.rotation_x || 0, loc.rotation_z || 0, loc.classification || null, loc.polyCount || 5,
+      loc.battle_map_id || null, loc.floor_index !== undefined ? loc.floor_index : null,
+      loc.hp_current !== undefined ? loc.hp_current : null,
+      loc.hp_max !== undefined ? loc.hp_max : null,
+      loc.hp_temp !== undefined ? loc.hp_temp : null,
+      loc.map_scale_multiplier !== undefined ? loc.map_scale_multiplier : 5,
+      loc.has_signage !== undefined ? loc.has_signage : 1
+    ]);
+    const fields = rows[0].map((_, i) => `json_extract(value, '$[${i}]')`);
+    const sql = `INSERT OR ABORT INTO locations (name, description, npcs, x, y, z, width, height, depth, shape, color, district_name, district_color, parent_id, isFavorite, isDanger, owner, rotation, rotation_x, rotation_z, classification, polyCount, battle_map_id, floor_index, hp_current, hp_max, hp_temp, map_scale_multiplier, has_signage)
+                 SELECT ${fields.join(', ')} FROM json_each(?) ORDER BY key RETURNING id`;
+    db.all(sql, [JSON.stringify(rows)], (err, inserted) => {
+      if (err) return res.status(500).json({ error: 'All insertions failed', details: [err.message] });
+      // RETURNING order is unspecified. Auto-increment IDs follow the ordered input.
+      inserted.sort((a, b) => a.id - b.id);
+      const results = locations.map((loc, i) => ({ ...loc, id: inserted[i].id }));
+      if (results.length > 0) {
+        recordAction('location_create', { ids: results.map(r => r.id) });
+        results.forEach(loc => {
+          if (loc.shape === 'rhombus') io.emit('rhombusAppearing', { id: loc.id, owner: loc.owner });
         });
-      });
-
-      stmt.finalize(() => {
-        if (errors.length > 0 && results.length === 0) {
-          return res.status(500).json({ error: 'All insertions failed', details: errors });
-        }
-        if (results.length > 0) {
-          recordAction('location_create', { ids: results.map(r => r.id) });
-          results.forEach(loc => {
-            if (loc.shape === 'rhombus') io.emit('rhombusAppearing', { id: loc.id, owner: loc.owner });
+        // Player tokens take their name/description from the owner's
+        // character sheet (single source of truth)
+        const owners = [...new Set(results.filter(r => r.shape === 'rhombus' && r.owner).map(r => r.owner))];
+        if (owners.length > 0) {
+          db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (eGs, rowGs) => {
+            const system = rowGs ? rowGs.value : DEFAULT_SYSTEM;
+            owners.forEach(o => identity.syncToken(db, system, o, (changed) => {
+              if (changed) emitUpdate({ isRhombusOnly: true });
+            }));
           });
-          // Player tokens take their name/description from the owner's
-          // character sheet (single source of truth)
-          const owners = [...new Set(results.filter(r => r.shape === 'rhombus' && r.owner).map(r => r.owner))];
-          if (owners.length > 0) {
-            db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (eGs, rowGs) => {
-              const system = rowGs ? rowGs.value : DEFAULT_SYSTEM;
-              owners.forEach(o => identity.syncToken(db, system, o, (changed) => {
-                if (changed) emitUpdate({ isRhombusOnly: true });
-              }));
-            });
-          }
         }
-        const isRhombusOnly = results.length > 0 && results.every(r => r.shape === 'rhombus');
-        emitUpdate({ isRhombusOnly });
-        res.json({ message: `Processed ${results.length} locations`, data: results, errors: errors.length > 0 ? errors : undefined });
-      });
+      }
+      const isRhombusOnly = results.length > 0 && results.every(r => r.shape === 'rhombus');
+      emitUpdate({ isRhombusOnly });
+      res.json({ message: `Processed ${results.length} locations`, data: results });
     });
   });
 
