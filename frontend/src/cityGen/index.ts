@@ -113,10 +113,15 @@ const DEFAULT_DEPS: GenerateCityDeps = {
  * Pure — the caller is responsible for persisting the result and for grouping
  * children (`parent_name` set) under their roots once ids exist.
  */
-export function generateCity(...args: Parameters<typeof citySteps>): GenerateCityResult {
-  const steps = citySteps(...args);
-  let step = steps.next();
-  while (!step.done) step = steps.next();
+export function generateCity(
+  bounds: Bounds,
+  options: GenerateCityOptions,
+  context: GenerateCityContext,
+  rng: Rng = Math.random,
+  deps: GenerateCityDeps = DEFAULT_DEPS,
+): GenerateCityResult {
+  const step = citySteps(bounds, options, context, rng, deps, Infinity).next();
+  if (!step.done) throw new Error('Unexpected pause in synchronous city generation');
   return step.value;
 }
 
@@ -131,9 +136,14 @@ export async function generateCityChunked(
   options: GenerateCityOptions,
   context: GenerateCityContext,
   rng: Rng,
-  { chunkSize = 256, budgetMs = 12, pause = yieldToBrowser } = {},
+  { chunkSize = 256, budgetMs = 12, pause = yieldToBrowser, minBlocks }: {
+    chunkSize?: number;
+    budgetMs?: number;
+    pause?: () => Promise<void>;
+    minBlocks?: number;
+  } = {},
 ): Promise<GenerateCityResult> {
-  const steps = citySteps(bounds, options, context, rng);
+  const steps = citySteps(bounds, options, context, rng, DEFAULT_DEPS, minBlocks);
   let deadline = performance.now() + budgetMs;
   let count = 0;
   for (;;) {
@@ -151,8 +161,9 @@ function* citySteps(
   bounds: Bounds,
   options: GenerateCityOptions,
   context: GenerateCityContext,
-  rng: Rng = Math.random,
-  deps: GenerateCityDeps = DEFAULT_DEPS
+  rng: Rng,
+  deps: GenerateCityDeps,
+  minBlocks: number | undefined,
 ): Generator<void, GenerateCityResult> {
   const { sectionType, excludeRoads, layout = 'BSP', water: waterType = 'NONE', parkPonds = false } = options;
   // Fewer than three points cannot enclose an area. Treating a degenerate boundary as
@@ -352,9 +363,15 @@ function* citySteps(
       });
     }
   };
-  for (let index = 0; index < blocks.length; index++) {
-    fillPlot(blocks[index], index);
-    yield;
+  // Water collision checks made yielding worthwhile sooner in the seeded benchmarks.
+  // Small plans use the original loop, without per-plot timers or iterator steps.
+  if (blocks.length < (minBlocks ?? (water.length ? 1536 : 2048))) {
+    blocks.forEach(fillPlot);
+  } else {
+    for (let index = 0; index < blocks.length; index++) {
+      fillPlot(blocks[index], index);
+      yield;
+    }
   }
 
   // Dress each island. An empty disc reads as a hole in the road network rather than a

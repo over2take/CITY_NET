@@ -18,7 +18,7 @@ it.each([
     const pause = vi.fn(async () => {});
     const rng = seededRng(seed);
     const actual = await generateCityChunked(bounds, settings, context, rng,
-      { chunkSize, budgetMs: Infinity, pause });
+      { minBlocks: 0, chunkSize, budgetMs: Infinity, pause });
     expect(pause).toHaveBeenCalledTimes(Math.floor(city.blocks.length / chunkSize));
     expect(JSON.stringify(actual)).toBe(JSON.stringify(city));
     expect(rng()).toBe(next);
@@ -28,7 +28,7 @@ it.each([
 it('waits for the browser when the time budget runs out before the plot limit', async () => {
   const pause = vi.fn(async () => {});
   const city = await generateCityChunked(bounds, options, context, seededRng(42),
-    { chunkSize: Infinity, budgetMs: 0, pause });
+    { minBlocks: 0, chunkSize: Infinity, budgetMs: 0, pause });
   expect(city.blocks.length).toBeGreaterThan(0);
   expect(pause).toHaveBeenCalledTimes(city.blocks.length);
 });
@@ -36,7 +36,7 @@ it('waits for the browser when the time budget runs out before the plot limit', 
 it('propagates an interrupted pause instead of continuing to a saveable result', async () => {
   const pause = vi.fn(async () => { throw new Error('interrupted'); });
   await expect(generateCityChunked(bounds, options, context, seededRng(42),
-    { chunkSize: 1, pause })).rejects.toThrow('interrupted');
+    { minBlocks: 0, chunkSize: 1, pause })).rejects.toThrow('interrupted');
   expect(pause).toHaveBeenCalledTimes(1);
 });
 
@@ -45,7 +45,7 @@ it('resets the time budget after the browser resumes', async () => {
   const resume = vi.fn(async () => {});
   vi.stubGlobal('scheduler', { yield: resume });
   try {
-    const city = await generateCityChunked(bounds, options, context, seededRng(42), { chunkSize: Infinity });
+    const city = await generateCityChunked(bounds, options, context, seededRng(42), { minBlocks: 0, chunkSize: Infinity });
     expect(city.blocks.length).toBeGreaterThan(1);
     expect(resume).toHaveBeenCalledTimes(1);
   } finally {
@@ -58,7 +58,7 @@ it('uses a timer when the browser has no scheduler', async () => {
   vi.stubGlobal('scheduler', undefined);
   const timer = vi.spyOn(globalThis, 'setTimeout');
   try {
-    const city = await generateCityChunked(bounds, options, context, seededRng(42), { chunkSize: 7, budgetMs: Infinity });
+    const city = await generateCityChunked(bounds, options, context, seededRng(42), { minBlocks: 0, chunkSize: 7, budgetMs: Infinity });
     expect(timer).toHaveBeenCalledWith(expect.any(Function), 0);
     expect(city.blocks.length).toBeGreaterThan(7);
   } finally {
@@ -66,3 +66,16 @@ it('uses a timer when the browser has no scheduler', async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it.each([
+  [900, 'RIVER', false], [1200, 'NONE', false], [1200, 'RIVER', true], [1800, 'NONE', true],
+] as const)('selects the plot loop for %i %s without changing the city', async (size, water, shouldPause) => {
+  const r = size / 2;
+  const area = { min: { x: -r, z: -r }, max: { x: r, z: r } };
+  const settings = { ...options, layout: 'METROPOLIS', water } as const;
+  const pause = vi.fn(async () => {});
+  const actual = await generateCityChunked(area, settings, context, seededRng(42), { pause, budgetMs: 0 });
+  expect(pause.mock.calls.length).toBe(shouldPause ? actual.blocks.length : 0);
+  const expected = generateCity(area, settings, context, seededRng(42));
+  expect(JSON.stringify(actual)).toBe(JSON.stringify(expected));
+}, 30000);
