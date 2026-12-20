@@ -131,3 +131,14 @@ it.each([42, 731, 2026])('fits generated junctions without moving roads for seed
     }
   }
 });
+
+it('rounds the curb up to a bridge mouth without changing unmarked short stubs', () => {
+  const mouth = { x: 0, z: 4.5 };
+  const roads = [{ x1: -6, x2: 12, z1: 0, z2: 0, width: 6 },
+    { x1: 0, x2: 0, z1: -50, z2: 0, width: 6 },
+    { x1: 0, x2: 0, z1: 0, z2: 4.5, width: 6 }];
+  expect(streetSurfaces(roads).patches).toHaveLength(0);
+  const { patches } = streetSurfaces(roads, [mouth]);
+  expect(patches).toHaveLength(1);
+  for (const x of [-3, 3]) expect(patches[0].points).toContainEqual({ x, z: mouth.z });
+});

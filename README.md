@@ -879,6 +879,7 @@ CITY_NET/
 │   │   │   │   ├── roads/
 │   │   │   │   │   └── corridor.ts    # Tapered setbacks and full-width local street clearance
 │   │   │   │   ├── crossings/
+│   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing
 │   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers
 │   │   │   │   │   └── flyover.ts     # Ramp footprints, local obstacles and deck planning
 │   │   │   │   ├── blocks/

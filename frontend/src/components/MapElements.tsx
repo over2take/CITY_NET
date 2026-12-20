@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
-import { parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
+import { approachTraffic, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
 import type { streetSurfaces } from '../utils/junctions';
 import { alleyRibbons, type PavedLane, chainRoadPolylines, buildRoadRibbonGeometry } from '../utils/roadHelpers';
 import { ThemeContext } from '../theme/themes';
@@ -495,14 +495,7 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
   // Flat roads + elevated overpass decks unified into arclength-parameterised routes
   const { routes, weights, totalLength } = useMemo(() => {
     const routes: TrafficRoute[] = [];
-    // Chain contiguous segments into whole streets so cars don't fade at every segment
-    chainRoadPolylines(roads).forEach(chain => {
-      routes.push({
-        // y=0.18 — road surface is at 0.05, car half-height is 0.11, sit above it
-        pts: chain.points.map(p => new THREE.Vector3(p.x, 0.18, p.z)),
-        cum: [], length: 0, width: chain.width,
-      });
-    });
+    const remaining = new Set(roads);
     const allOverpassPaths = overpasses.map(o => parseOverpassPoints(o.points));
     overpasses.forEach((o, idx) => {
       const pts = allOverpassPaths[idx];
@@ -510,12 +503,28 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
       const otherOverpassPaths = allOverpassPaths.filter((_, i) => i !== idx);
       const sampled = sampleOverpassPath(pts, { height: o.height, rampLength: o.ramp_length, rampLengthStart: o.ramp_length_start ?? undefined, rampLengthEnd: o.ramp_length_end ?? undefined }, roads, 4, otherOverpassPaths);
       if (sampled.length < 2) return;
-      // 0.25 = half deck thickness, +0.08 to float just above the surface
+      const { start, end, used } = approachTraffic(pts, roads);
+      used.forEach(r => remaining.delete(r));
+      // Match the road car center (0.18) at a buried deck center of -0.2.
+      const lift = pts[0].eased ? 0.38 : 0.33;
+      const path = sampled.map(s => new THREE.Vector3(s.x, s.y + lift, s.z));
+      path.unshift(...start.map(p => new THREE.Vector3(p.x, p.y, p.z)));
+      path.push(...end.map(p => new THREE.Vector3(p.x, p.y, p.z)));
       routes.push({
-        pts: sampled.map(s => new THREE.Vector3(s.x, s.y + 0.33, s.z)),
+        pts: path,
         cum: [], length: 0, width: o.width || 4,
       });
     });
+    const surface: TrafficRoute[] = [];
+    // Chain contiguous segments into whole streets so cars don't fade at every segment
+    chainRoadPolylines(roads.filter(r => remaining.has(r))).forEach(chain => {
+      surface.push({
+        // y=0.18 — road surface is at 0.05, car half-height is 0.11, sit above it
+        pts: chain.points.map(p => new THREE.Vector3(p.x, 0.18, p.z)),
+        cum: [], length: 0, width: chain.width,
+      });
+    });
+    routes.unshift(...surface);
     const weights: number[] = [];
     let totalLength = 0;
     routes.forEach(rt => {

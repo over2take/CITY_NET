@@ -111,6 +111,7 @@ import { mergeRhombusHealthFromLocation, resolveDeployHealth } from './utils/rho
 import { Building, InstancedBuildings, generateThemedBuildingsForPlot } from './components/Buildings';
 import { DistrictInteractions, WaterBody, WaterBodies, Roads, GhostTraffic, RoadEraser } from './components/MapElements';
 import { Overpasses, OverpassPreview } from './components/Overpasses';
+import { parseOverpassPoints } from './utils/overpassHelpers';
 import { streetSurfaces } from './utils/junctions';
 import { Sidewalks } from './components/Sidewalks';
 import { Signs, AutoSignage, useSignEditing, type SignData } from './modules/signs';
@@ -142,7 +143,10 @@ import { answerMainWindowAsks, askOfLink, type MainWindowAsk } from './utils/mai
 function App() {
   const controlsRef = useRef<any>(null);
   const { locations, setLocations, districts, setDistricts, roads, setRoads, waterBodies, setWaterBodies, overpasses, signs, fetchLocations, fetchDistricts, fetchRoads, fetchWaterBodies, fetchOverpasses, fetchSigns, fetchAll, setMapAuthToken } = useMapData();
-  const streets = useMemo(() => streetSurfaces(roads), [roads]);
+  const streets = useMemo(() => streetSurfaces(roads, overpasses.flatMap(o => {
+    const points = parseOverpassPoints(o.points);
+    return points[0]?.eased ? points : [];
+  })), [roads, overpasses]);
   const [editingDistrict, setEditingDistrict] = useState<District | null>(null);
   // Picking buildings is its own mode now, not a side effect of having a district open.
   // The old flow put you into selection the moment you hit EDIT, so it was never clear

@@ -242,7 +242,7 @@ export const DECK_CLEARANCE = 3;
 export const MIN_UNDER_DECK_HEIGHT = 2.5;
 
 interface DeckLike {
-  points: { x: number; z: number }[];
+  points: import('../utils/overpassHelpers').OverpassPoint[];
   width: number;
   height: number;
   ramp_length: number;
@@ -321,7 +321,7 @@ export function clampBuildingsUnderDecks<T extends { x: number; z: number; y: nu
       const deckY = elevationAt(
         s, total, deck.height, deck.ramp_length,
         false, false,
-        deck.ramp_length_start, deck.ramp_length_end
+        deck.ramp_length_start, deck.ramp_length_end, deck.points[0]?.eased
       );
       cap = Math.min(cap, deckY - DECK_CLEARANCE);
     }

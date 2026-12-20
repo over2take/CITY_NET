@@ -13,6 +13,8 @@ export interface StreetPlanInput extends Pick<GenerateCityOptions,
   'boundary' | 'excludeRoads' | 'overpassDensity' | 'roundabouts'> {
   bounds: Bounds;
   layout: LayoutFn;
+  /** A preset can plan its own crossings once junctions are final. */
+  deferBridges?: boolean;
   existingRoads: RoadSegment[];
   water: Polygon[];
 }
@@ -27,7 +29,7 @@ export interface StreetPlan extends Pick<GenerateCityResult, 'blocks' | 'roads' 
  * so the next plot receives exactly the same draw as before.
  */
 export function planStreets({
-  bounds, layout, existingRoads, water, boundary, excludeRoads,
+  bounds, layout, deferBridges, existingRoads, water, boundary, excludeRoads,
   overpassDensity = 'normal', roundabouts: roundaboutDensity = 'off',
 }: StreetPlanInput, random: number | Rng): StreetPlan {
   const stream = (name: string) => typeof random === 'number' ? stageRng(random, name) : random;
@@ -59,7 +61,7 @@ export function planStreets({
   // sterilise the ground beneath. Those join whatever bridges the water needs.
   const overpasses = excludeRoads
     ? []
-    : [...layoutOverpasses, ...findBridges(finalRoads, water, overpassDensity, stream('bridges'))];
+    : [...layoutOverpasses, ...(deferBridges ? [] : findBridges(finalRoads, water, overpassDensity, stream('bridges')))];
 
   // Roundabouts come after consolidation, which snaps nearby endpoints together — a
   // ring is many short segments with close endpoints, and running it first would snap

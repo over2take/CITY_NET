@@ -13,7 +13,7 @@ interface FlyoverProfile {
 
 // The closest pair on two disjoint segments includes at least one endpoint.
 // Round end caps also protect the pavement where a ramp touches down.
-function overlaps(a: RoadSegment, b: RoadSegment) {
+export function overlaps(a: RoadSegment, b: RoadSegment) {
   if (!a.width || !b.width || segmentCrossing(a, b)) return true;
   const distance = (x: number, z: number, r: RoadSegment) =>
     pointToSegmentDist(x, z, r.x1, r.z1, r.x2, r.z2);
