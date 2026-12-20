@@ -23,7 +23,7 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, metropolisFlyover, metropolisWithSites } from './metropolis';
+import { BOULEVARD_WIDTH, metropolisBridges, metropolisFlyover, metropolisWithSites } from './metropolis';
 import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { planDistricts } from './v2/blocks/districts';
 import { planStreets } from './streetPlan';
@@ -201,10 +201,12 @@ function* citySteps(
   const streetLayout = active.enabled || reserveApproaches
     ? metropolisWithSites(active.enabled ? groups : undefined, reserveApproaches)
     : LAYOUTS[layout];
-  const { blocks, roads: roadsWithRoundabouts, overpasses: spans, roundabouts } = planStreets({
+  const { blocks, roads: roadsWithRoundabouts, overpasses: plannedSpans, roundabouts } = planStreets({
     bounds, layout: streetLayout ?? LAYOUTS.BSP, existingRoads: context.roads,
     water, boundary, excludeRoads, overpassDensity: options.overpassDensity, roundabouts: options.roundabouts,
   }, rng);
+
+  const spans = layout === 'METROPOLIS' ? metropolisBridges(plannedSpans, roadsWithRoundabouts) : plannedSpans;
 
   // Retain the continuous road footprint for district access and placement.
   // Only the emitted pavement is split at the two ramp feet.
