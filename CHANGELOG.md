@@ -999,6 +999,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- On dry rectangular METROPOLIS maps with HEAVY overpasses, local streets now meet cross streets before the reserved approaches. The boulevard and main avenue remain at ground level.
 - **Mesh Lines** defaults to off. The server remembers the GM's choice alongside Sidewalks and Signage and shares it with players, including those who join later.
 - **City Generator** groups location refreshes during large uploads. Players receive the latest saved locations after a pause, including when generation stops partway through.
 - Small city plans fill plots in one pass. Larger plans pause between groups of plots so the browser can respond, with an earlier switch for maps with water. Generate and Regenerate stay disabled until the current run finishes.
