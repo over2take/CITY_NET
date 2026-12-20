@@ -9,6 +9,12 @@ export interface RoadSegment {
   [key: string]: any;
 }
 
+export interface StreetChain {
+  points: { x: number; z: number }[];
+  width: number;
+  widths?: number[];
+}
+
 /**
  * Chain individual road segments into continuous polylines by walking shared
  * endpoints. Cars can then travel whole streets instead of fading at every
@@ -16,8 +22,9 @@ export interface RoadSegment {
  */
 export const chainRoadPolylines = (
   segments: RoadSegment[],
-  tol = 0.5
-): Array<{ points: { x: number; z: number }[]; width: number }> => {
+  tol = 0.5,
+  fitWidths?: (r: RoadSegment) => boolean,
+): StreetChain[] => {
   const key = (x: number, z: number) => `${Math.round(x / tol)},${Math.round(z / tol)}`;
   const nodeMap = new Map<string, Array<{ seg: number; end: 0 | 1 }>>();
   segments.forEach((s, i) => {
@@ -29,10 +36,10 @@ export const chainRoadPolylines = (
   });
 
   const visited = new Set<number>();
-  const routes: Array<{ points: { x: number; z: number }[]; width: number }> = [];
+  const routes: StreetChain[] = [];
 
   // Follow the chain from segment `segIdx` leaving through endpoint `exitEnd`.
-  const walk = (segIdx: number, exitEnd: 0 | 1): { x: number; z: number }[] => {
+  const walk = (segIdx: number, exitEnd: 0 | 1, parts: RoadSegment[]) => {
     const pts: { x: number; z: number }[] = [];
     let cur = segIdx, exit = exitEnd;
     for (;;) {
@@ -45,6 +52,7 @@ export const chainRoadPolylines = (
       if (degree !== 2 || conns.length !== 1) break; // junction, dead end, or already consumed
       cur = conns[0].seg;
       visited.add(cur);
+      parts.push(segments[cur]);
       exit = conns[0].end === 0 ? 1 : 0; // entered via one end, leave via the other
     }
     return pts;
@@ -53,9 +61,18 @@ export const chainRoadPolylines = (
   segments.forEach((s, i) => {
     if (visited.has(i)) return;
     visited.add(i);
-    const backward = walk(i, 0).reverse();
-    const forward = walk(i, 1);
-    routes.push({ points: [...backward, ...forward], width: s.width ?? 4 });
+    const parts: RoadSegment[] = [];
+    const backward = walk(i, 0, parts).reverse();
+    parts.reverse().push(s);
+    const forward = walk(i, 1, parts);
+    const route: StreetChain = { points: [...backward, ...forward], width: s.width ?? 4 };
+    if (fitWidths && parts.some(p => (p.width ?? 4) !== route.width) && parts.some(fitWidths)) {
+      // Taper the wider side into the bend without widening the narrow leg.
+      const widths = parts.map(p => p.width ?? 4);
+      route.widths = route.points.map((_, k) =>
+        Math.min(widths[k - 1] ?? Infinity, widths[k] ?? Infinity));
+    }
+    routes.push(route);
   });
 
   return routes.filter(r => r.points.length >= 2);
@@ -67,7 +84,7 @@ export const chainRoadPolylines = (
  * instead of overlapping per-segment quads.
  */
 export const buildRoadRibbonGeometry = (
-  chains: Array<{ points: { x: number; z: number }[]; width: number }>,
+  chains: StreetChain[],
   widthScale = 1,
   miterLimit = 3,
   patches: { center: { x: number; z: number }; points: { x: number; z: number }[] }[] = []
@@ -78,7 +95,7 @@ export const buildRoadRibbonGeometry = (
   chains.forEach(chain => {
     const pts = chain.points;
     if (pts.length < 2) return;
-    const halfW = (chain.width * widthScale) / 2;
+
     const base = positions.length / 3;
 
     // Direction of each segment
@@ -102,7 +119,7 @@ export const buildRoadRibbonGeometry = (
       // Widen the joint so the ribbon keeps constant width through the bend
       const cosHalf = mx * dNext.x + mz * dNext.z;
       const miter = Math.min(miterLimit, 1 / Math.max(0.2, Math.abs(cosHalf)));
-      const w = halfW * miter;
+      const w = (chain.widths?.[i] ?? chain.width) * widthScale / 2 * miter;
       positions.push(pts[i].x + nx * w, 0, pts[i].z + nz * w);
       positions.push(pts[i].x - nx * w, 0, pts[i].z - nz * w);
     }

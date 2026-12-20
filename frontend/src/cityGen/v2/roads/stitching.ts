@@ -136,14 +136,30 @@ export function stitchStreets(roads: RoadSegment[], profile: Profile, water: Pol
       const { tip, far, start } = arm;
       if (fixed(tip) || distance(tip, far) < 3 * minSpacing) continue;
       const incident = network.filter(r => r !== road && gap(tip, r) < epsilon);
+      // A short approach to a bend can run out of room even if the T
+      // lands just before the vertex. Include the nearer bank arm only
+      // when no other street or landing depends on that bend.
+      if (incident.length === 1 && incident[0].width === bankWidth) {
+        const host = incident[0];
+        const [near] = ends(host).sort((p, q) => distance(p, tip) - distance(q, tip));
+        if (distance(near, tip) >= minSpacing || fixed(near)) continue;
+        const adjacent = network.filter(r => r !== host && r !== road && gap(near, r) < epsilon);
+        if (adjacent.length !== 1 || adjacent[0].width !== bankWidth ||
+          !ends(adjacent[0]).some(p => distance(p, near) < epsilon)) continue;
+        incident.push(adjacent[0]);
+      }
       if (incident.length !== 2 || incident.some(r => r.width !== bankWidth)) continue;
-      const [a, b] = incident.map(r => ends(r).find(p => distance(p, tip) > epsilon));
-      if (!a || !b || Math.min(distance(a, tip), distance(b, tip)) < minSpacing) continue;
+      const vertex = ends(incident[0]).find(p => ends(incident[1]).some(q => distance(p, q) < epsilon));
+      if (!vertex || fixed(vertex)) continue;
+      const [a, b] = incident.map(r => ends(r).find(p => distance(p, vertex) > epsilon));
+      if (!a || !b || Math.min(distance(a, tip), distance(b, tip)) < bankWidth) continue;
       const bank = segment(a, b, bankWidth);
-      if (distance(a, b) < minSpacing * 2 || gap(tip, bank) > sidewalk || !clear(bank)) continue;
+      if (distance(a, b) < minSpacing * 2 || gap(tip, bank) > sidewalk ||
+        gap(vertex, bank) > sidewalk || !clear(bank)) continue;
       const axis = direction(a, b);
       const offset = dot(axis, { x: tip.x - a.x, z: tip.z - a.z });
-      const center = at(a, axis, offset);
+      const center = at(a, axis, Math.max(minSpacing, Math.min(distance(a, b) - minSpacing, offset)));
+      if (distance(center, tip) > bankWidth) continue;
       const inward = direction(tip, far);
       const side = Math.sign(axis.x * inward.z - axis.z * inward.x);
       const along = Math.max(-.30, Math.min(.30, dot(axis, inward)));
@@ -153,16 +169,17 @@ export function stitchStreets(roads: RoadSegment[], profile: Profile, water: Pol
       const others = network.filter(r => r !== road && !incident.includes(r));
       if ([bank, ...incident].some(r => others.some(other => {
         const hit = segmentCrossing(r, other);
-        return hit && distance(hit, a) > epsilon && distance(hit, b) > epsilon;
+        return (hit && distance(hit, a) > epsilon && distance(hit, b) > epsilon) ||
+          ends(other).some(p => gap(p, r) < epsilon && distance(p, a) > epsilon && distance(p, b) > epsilon);
       }))) continue;
       const knee = at(center, turn, minSpacing * 1.25);
       const anchor = at(tip, inward, minSpacing * 2);
       const path = start ? [node, knee, anchor, far] : [far, anchor, knee, node];
       const parts = path.slice(1).map((p, i) => segment(path[i], p, road.width!));
       const moved = start ? parts.slice(0, 2) : parts.slice(1);
-      if (dot(turn, direction(knee, anchor)) < .25 ||
+      if (dot(turn, direction(knee, anchor)) < .25 || gap(anchor, bank) < minSpacing ||
         profile.inside?.(knee, 0) === false || moved.some(r => !clear(r)) ||
-        others.some(r => segmentCrossing(segment(tip, anchor, road.width!), r) ||
+        others.some(r => gap(anchor, r) < minSpacing || segmentCrossing(segment(tip, anchor, road.width!), r) ||
           moved.some(part => overlaps(part, r, sidewalk)))) continue;
       network = network.flatMap(r => r === road ? parts : r === incident[0] ? bank : r === incident[1] ? [] : r);
       break;

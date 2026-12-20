@@ -1,7 +1,7 @@
 import { stitchStreets } from '../roads/stitching';
 import { footprintOnRoad } from '../../collision';
 import { overlaps, finishLocalEnds, fitLandingSpurs, fitLandingStreets, fitBankJunctions, fitSurfaceTurns } from '../roads/junctions';
-import { bridgeAccess, planBridges } from '../crossings/bridge';
+import { bridgeAccess, fitBridges, planBridges } from '../crossings/bridge';
 import type { OverpassDensity } from '../../types';
 import type { Polygon } from '../../water';
 import { clearCrossings } from '../crossings/clearance';
@@ -63,11 +63,18 @@ export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: P
   return { districtRoads: landed, streets: stitchStreets(landed, profile, water, mouths) };
 }
 
+const bridgeDimensions = { maxGrade: 0.18, rise: 3, pillarSpacing: 16 };
+
+export function metropolisLandings(routes: ReturnType<typeof planBridges>, roads: RoadSegment[],
+  water: Polygon[], sidewalk: number) {
+  return fitBridges(routes, roads, water, { ...bridgeDimensions, sidewalk });
+}
+
 export function metropolisWaterBridges(roads: RoadSegment[], water: Polygon[],
   sidewalk: number, existing: GenerateCityContext, density: OverpassDensity = 'normal', boundary?: Polygon) {
   const spacing = { off: 0, sparse: 150, normal: 85, heavy: 38 }[density];
   return spacing ? planBridges(roads, water, {
-    sidewalk, maxSpan: 160, bankReach: 18, spacing, maxGrade: 0.18, rise: 3, pillarSpacing: 16,
+    ...bridgeDimensions, sidewalk, maxSpan: 160, bankReach: 18, spacing,
   }, boundary, existing) : [];
 }
 

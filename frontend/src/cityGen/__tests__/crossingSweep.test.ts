@@ -6,9 +6,9 @@ import { approachTraffic, buildOverpassGeometry, pointToSegmentDist, sampleOverp
 import { streetSurfaces } from '../../utils/junctions';
 import { generateCity } from '../index';
 import * as legacy from '../bridges';
-import { planBridges } from '../v2/crossings/bridge';
+import { fitBridges, planBridges } from '../v2/crossings/bridge';
 import * as preset from '../metropolis';
-import { seededRng } from '../rng';
+import { seededRng, seedFrom } from '../rng';
 import type { GenerateCityResult } from '../types';
 
 // Check the rendered boxes independently of the planner's projected bounds.
@@ -21,6 +21,22 @@ function inspect({ overpasses, roads, waterBodies }: GenerateCityResult) {
     }, roads, { otherOverpasses: overpasses.filter((_, i) => i !== index) });
     const route = approachTraffic(span.points, roads);
     expect(route.used).toHaveLength(waterBodies.length ? 4 : 2);
+    if (waterBodies.length) {
+      // Independently project the entire deck and all final street strips
+      // into plan view, excluding only the two flush approach links.
+      const strip = (x: number, z: number, u: number, v: number, width: number) => new OBB(
+        new Vector3((x + u) / 2, 0, (z + v) / 2),
+        new Vector3(Math.hypot(u - x, v - z) / 2, 1, width / 2),
+        new Matrix3().setFromMatrix4(new Matrix4().makeRotationY(Math.atan2(z - v, u - x))),
+      );
+      const [a, b] = span.points;
+      const deck = strip(a.x, a.z, b.x, b.z, span.width);
+      deck.halfSize.x -= 1e-5; // permit contact at the curb
+      for (const r of roads) {
+        if (r === route.used[0] || r === route.used[2]) continue;
+        expect(deck.intersectsOBB(strip(r.x1, r.z1, r.x2, r.z2, (r.width ?? 4) + 3))).toBe(false);
+      }
+    }
     const path = sampleOverpassPath(span.points, { height: span.height, rampLength: span.ramp_length });
     expect(path).toHaveLength(tiles.length + 1);
     expect(path[0].y + 0.25).toBeCloseTo(0.05);
@@ -110,13 +126,46 @@ it('bypasses legacy siting and fits the seed 731 landings on dry banks', () => {
     const city = generateCity(bounds, { ...options, layout: 'METROPOLIS' }, empty, seededRng(731));
     expect(spy).not.toHaveBeenCalled();
     expect(city.overpasses.map(s => s.width)).toEqual([7, 4, 4, 4, 4, 4, 4]);
-    // The avenue now ends at the waterfront sidewalk rather than the road center.
+    // The second sidewalk rotates during street fitting. Measure the final curb.
     const avenue = city.overpasses[0];
     expect(avenue.points[0].z).toBeCloseTo(47.893, 2);
-    expect(avenue.points[1].z).toBeCloseTo(98.336, 2);
+    expect(avenue.points[1].z).toBeCloseTo(98.619, 2);
     const { patches } = streetSurfaces(city.roads, avenue.points);
     expect(patches.some(({ center }) => Math.hypot(center.x - 25.094, center.z - 43.1) < 0.01)).toBe(true);
     generateCity(bounds, { ...options, layout: 'GRID' }, empty, seededRng(731));
     expect(spy).toHaveBeenCalledOnce();
   } finally { spy.mockRestore(); }
+});
+
+it.each([1, 1.5])('refits a rotated bank before raising the deck with a %i sidewalk', sidewalk => {
+  const dimensions = { ...profile, sidewalk };
+  const routes = planBridges(banks, river, dimensions);
+  const roads = [{ ...banks[0], x1: -16, x2: 16 }, ...banks.slice(1)];
+  const [{ deck, links }] = fitBridges(routes, roads, river, dimensions);
+  expect(deck.points[0].x).toBeCloseTo((3 + sidewalk) * Math.hypot(1, .2) + .2 * 3.5);
+  expect(links[0].x2).toBe(deck.points[0].x);
+  expect(deck.ramp_length).toBeCloseTo(.4 * (deck.points[1].x - deck.points[0].x));
+  expect(routes[0].deck.points[0].x).toBe(3 + sidewalk);
+  const offset = [{ ...banks[0], x1: .006, x2: .006 }, ...banks.slice(1)];
+  expect(fitBridges(routes, offset, river, dimensions)[0].deck.points[0].x).toBeCloseTo(3 + sidewalk + .006, 5);
+  const grazing = { x1: 6, z1: 3.4, x2: 6, z2: 20, width: 3 };
+  expect(fitBridges(routes, [...roads, grazing], river, dimensions)).toEqual([]);
+  expect(fitBridges(routes, roads.slice(1), river, dimensions)).toEqual([]);
+});
+
+it('runs a blank seed through the same crossing rules and replays its displayed value', () => {
+  const random = vi.spyOn(Math, 'random').mockReturnValueOnce(10 / 2 ** 32);
+  let seed;
+  try { seed = seedFrom('  '); } finally { random.mockRestore(); }
+  expect(seed).toBe(10);
+  const run = (value: number) => generateCity({ min: { x: -280, z: -230 }, max: { x: 280, z: 230 } },
+    { sectionType: 'MIXED', layout: 'METROPOLIS', water: 'RIVER', overpassDensity: 'heavy' },
+    { roads: [], locations: [] }, seededRng(value));
+  const city = run(seed);
+  expect(JSON.stringify(city) === JSON.stringify(run(seedFrom(String(seed))))).toBe(true);
+  inspect(city);
+  const { patches } = streetSurfaces(city.roads, city.overpasses.flatMap(o => o.points));
+  for (const [x, z] of [[19, 24], [11, 91]]) {
+    expect(patches.some(p => p.sidewalks.length === 4 && Math.hypot(p.center.x - x, p.center.z - z) < 1)).toBe(true);
+  }
 });

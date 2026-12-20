@@ -213,7 +213,7 @@ export function fitLandingStreets(roads: RoadSegment[], links: RoadSegment[], ba
     const dx = (foot.x - mouth.x) / run, dz = (foot.z - mouth.z) / run;
     const tangent = { x: (b.x - a.x) / length, z: (b.z - a.z) / length };
     const skew = dx * tangent.x + dz * tangent.z;
-    const reach = bankWidth + profile.sidewalk / 2;
+    const reach = bankWidth + profile.sidewalk / 2 + Math.max(0, (link.width ?? 4) - bankWidth) / 2;
     if (Math.abs(skew) > .8 || (Math.abs(skew) < .35 &&
       Math.min(distance(a, mouth), distance(b, mouth)) >= reach)) continue;
 

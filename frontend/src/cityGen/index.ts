@@ -24,7 +24,7 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, metropolisBridges, metropolisFlyover, metropolisJunctions, metropolisTurns, metropolisWaterBridges, metropolisWithSites } from './metropolis';
+import { BOULEVARD_WIDTH, metropolisBridges, metropolisFlyover, metropolisJunctions, metropolisLandings, metropolisTurns, metropolisWaterBridges, metropolisWithSites } from './metropolis';
 import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { planDistricts } from './v2/blocks/districts';
 import { planStreets } from './streetPlan';
@@ -214,12 +214,13 @@ function* citySteps(
   const flyover = reserveApproaches && !boundary && !water.length
     && !roundabouts.length
     ? metropolisFlyover(originalStreets, context) : undefined;
-  const bridges = layout === 'METROPOLIS' && !excludeRoads
+  const routes = layout === 'METROPOLIS' && !excludeRoads
     ? metropolisWaterBridges(originalStreets, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary)
     : [];
   const connections = layout === 'METROPOLIS' && !boundary && !roundabouts.length
-    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, water, context, bridges, bounds, flyover?.route) : undefined;
+    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, water, context, routes, bounds, flyover?.route) : undefined;
   const roadsWithRoundabouts = connections?.streets ?? originalStreets;
+  const bridges = routes.length ? metropolisLandings(routes, roadsWithRoundabouts, water, SIDEWALK_WIDTH) : [];
   const reservedSpans = flyover ? [flyover.deck] : [...plannedSpans, ...bridges.map(b => b.deck)];
   const grid = new SpatialGrid(context.locations);
   // Test against the roads that will actually exist. Consolidation snaps

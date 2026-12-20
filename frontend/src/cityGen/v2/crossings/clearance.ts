@@ -18,7 +18,8 @@ type Box = ReturnType<typeof envelope>;
 
 // Separating axes of both projected rectangles. Bound elevation over the
 // whole tile so even a corner crossing on a ramp has to clear traffic.
-function separated(a: Box, b: Box) {
+type Footprint = Pick<Box, 'x' | 'z' | 'axes'>;
+function separated(a: Footprint, b: Footprint) {
   return a.axes.some(({ x, z, radius }) => {
     const distance = Math.abs((a.x - b.x) * x + (a.z - b.z) * z);
     const extent = b.axes.reduce((sum, axis) =>
@@ -41,6 +42,25 @@ function geometry(span: OverpassSpec, roads: RoadSegment[], other: OverpassSpec[
     pillarSpacing: span.pillar_spacing,
   }, roads, { otherOverpasses: other });
   return { boxes: tiles.map(t => envelope(t, span.width)), pillars };
+}
+
+// Compare the full, square-ended ramp footprint with each street and its
+// sidewalks. Sharing a curb edge is legal, crossing it by any width is not.
+export function clipsStreet(deck: RoadSegment, roads: RoadSegment[], sidewalk: number) {
+  function footprint({ x1, z1, x2, z2, width }: RoadSegment, margin: number) {
+    const length = Math.hypot(x2 - x1, z2 - z1);
+    const x = (x2 - x1) / length, z = (z2 - z1) / length;
+    return { x: (x1 + x2) / 2, z: (z1 + z2) / 2,
+      axes: [{ x, z, radius: length / 2 }, { x: -z, z: x, radius: (width ?? 4) / 2 + margin }] };
+  }
+  const span = footprint(deck, 0);
+  // Ignore roundoff on the common edge at a fitted landing.
+  span.axes[0].radius -= 1e-6;
+  return roads.some(r => {
+    if (r.x1 === r.x2 && r.z1 === r.z2) return false;
+    const street = footprint(r, sidewalk);
+    return !separated(span, street) && !separated(street, span);
+  });
 }
 
 // Generated bridges have explicit end runs. Other spans can only suppress

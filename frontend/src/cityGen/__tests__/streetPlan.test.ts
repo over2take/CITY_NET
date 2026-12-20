@@ -251,6 +251,17 @@ describe('V2 surface stitching', () => {
     expect(stitchStreets(busy, profile, [], [])).toContainEqual(bank);
   });
 
+  it('fits a T near a shallow bank bend only when the bend is free', () => {
+    const bank = [{ x1: -24, z1: 0, x2: 0, z2: 0, width: 6 },
+      { x1: 0, z1: 0, x2: 24, z2: 1, width: 6 }];
+    const local = { x1: -3, z1: 0, x2: -3, z2: 85, width: 4 };
+    const input = [local, ...bank];
+    const roads = stitchStreets(input, profile, [], []);
+    expect(streetSurfaces(roads).patches).toHaveLength(1);
+    expect(stitchStreets(input, profile, [], [{ x: 0, z: 0 }])).toEqual(input);
+    expect(stitchStreets(input, { ...profile, blocked: () => true }, [], [])).toEqual(input);
+  });
+
   it('keeps narrower streets separate when a shared chain would change their width', () => {
     const roads = stitchStreets([main, west, { ...east, width: 3 }], profile, [], []);
     const { patches } = streetSurfaces(roads);
