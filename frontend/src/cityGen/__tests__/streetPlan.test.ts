@@ -1,7 +1,8 @@
+import { streetSurfaces } from '../../utils/junctions';
 import { describe, expect, it } from 'vitest';
 import { pointToSegmentDist } from '../../utils/overpassHelpers';
 import { generateCity } from '../index';
-import { fitBankJunctions } from '../v2/roads/junctions';
+import { finishLocalEnds, fitBankJunctions, fitSurfaceTurns } from '../v2/roads/junctions';
 import { LAYOUTS, type LayoutFn } from '../layouts';
 import { seededRng, stageRng } from '../rng';
 import { planStreets, type StreetPlanInput } from '../streetPlan';
@@ -94,4 +95,72 @@ it.each([
   expect(city.roads.some(r => r !== local &&
     pointToSegmentDist(x, z, r.x1, r.z1, r.x2, r.z2) < 0.001)).toBe(true);
   expect(city.overpasses).toHaveLength(bridges);
+});
+
+describe('local surface turns', () => {
+  const host = { x1: -40, z1: 0, x2: 40, z2: 0, width: 6 };
+  const local = { x1: 0, z1: 0, x2: 80, z2: 80, width: 4 };
+  const profile = { sidewalk: 1.5, minSpacing: 16, maxLocalWidth: 5 };
+  const reverse = (r: typeof host) => ({ x1: r.x2, z1: r.z2, x2: r.x1, z2: r.z1, width: r.width });
+
+  it.each([14, 16])('keeps a connected, reversible inland T at spacing %s', minSpacing => {
+    const fit = (r: typeof host) => fitSurfaceTurns([host, r], [], { ...profile, minSpacing }, [], []);
+    const roads = fit(local);
+    expect(roads).toHaveLength(4);
+    expect(roads[0]).toEqual(host);
+    expect(roads[1].x2).toBeCloseTo(0);
+    expect(roads[2].x1).toBe(roads[1].x2);
+    expect(roads[2].z1).toBe(roads[1].z2);
+    expect(roads[3]).toMatchObject({ x1: roads[2].x2, z1: roads[2].z2, x2: 80, z2: 80 });
+    expect(fit(reverse(local)).slice(1)).toEqual(roads.slice(1).reverse().map(reverse));
+    expect(streetSurfaces(roads).patches[0].sidewalks).toHaveLength(3);
+  });
+
+  it('protects landings, water, side streets and short bends', () => {
+    const fit = (bank = [host], water: { points: { x: number; z: number }[] }[] = [], protectedEnds: { x: number; z: number }[] = []) =>
+      fitSurfaceTurns([local], bank, profile, water, protectedEnds);
+    expect(fit([host], [], [{ x: 0, z: 0 }])).toEqual([local]);
+    expect(fit([host], [{ points: [{ x: -2, z: 6 }, { x: 2, z: 6 }, { x: 0, z: 10 }] }])).toEqual([local]);
+    expect(fit([host, { ...host, z1: 8, z2: 8 }])).toEqual([local]);
+    expect(fit([{ ...host, x1: -8, x2: 8 }])).toEqual([local]);
+  });
+});
+
+it.each([['COAST', 140, -50.65], ['RIVER', 226.44, -66.48]] as const)(
+  'opens the diagonal %s mouth for pavement and sidewalks', (water, x, z) => {
+    const city = generateCity({ min: { x: -280, z: -230 }, max: { x: 280, z: 230 } },
+      { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy', water },
+      { roads: [], locations: [] }, seededRng(731));
+    const patch = streetSurfaces(city.roads).patches.find(({ center }) => Math.hypot(center.x - x, center.z - z) < .02);
+    expect(patch?.sidewalks).toHaveLength(3);
+  });
+
+describe('free local street ends', () => {
+  const stem = { x1: 0, z1: -60, x2: 0, z2: 0, width: 4 };
+  const profile = { sidewalk: 1.5, minSpacing: 16, maxLocalWidth: 5 };
+  const fixed = [{ x: 0, z: -60 }];
+
+  it('prefers a direct connection to the first street in either direction', () => {
+    const host = { x1: -40, z1: 12, x2: 40, z2: 12, width: 6 };
+    for (const road of [stem, { ...stem, z1: 0, z2: -60 }]) {
+      const roads = finishLocalEnds([road, host], profile, [], fixed);
+      expect(roads).toHaveLength(2);
+      expect(roads[1]).toBe(host);
+      expect(streetSurfaces(roads).patches[0].center.z).toBeCloseTo(12);
+    }
+  });
+
+  it('closes a return loop only on clear land inside the map', () => {
+    const roads = finishLocalEnds([stem], profile, [], fixed);
+    expect(roads).toHaveLength(8);
+    expect(streetSurfaces(roads).patches[0].sidewalks).toHaveLength(3);
+    roads.slice(1).forEach((r, i) => {
+      const next = roads[1 + (i + 1) % 7];
+      expect([r.x2, r.z2]).toEqual([next.x1, next.z1]);
+    });
+    const water = [{ points: [{ x: -8, z: 28 }, { x: 8, z: 28 }, { x: 0, z: 40 }] }];
+    expect(finishLocalEnds([stem], profile, water, fixed)).toEqual([stem]);
+    expect(finishLocalEnds([stem], { ...profile, inside: () => false }, [], fixed)).toEqual([stem]);
+    expect(finishLocalEnds([stem], { ...profile, reserved: [stem] }, [], fixed)).toEqual([stem]);
+  });
 });

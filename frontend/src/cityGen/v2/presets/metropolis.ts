@@ -1,4 +1,4 @@
-import { fitBankJunctions } from '../roads/junctions';
+import { finishLocalEnds, fitBankJunctions, fitSurfaceTurns } from '../roads/junctions';
 import { planBridges } from '../crossings/bridge';
 import type { OverpassDensity } from '../../types';
 import type { Polygon } from '../../water';
@@ -9,7 +9,7 @@ import { normalizeBounds } from '../../bsp';
 import type { LayoutFn } from '../../layouts';
 import type { SiteGroup } from '../blocks/plazas';
 import { perimeterLots } from '../../lots';
-import { LOCAL_STREET_WIDTH, type Block, type GenerateCityContext, type OverpassSpec, type Rng, type RoadSegment } from '../../types';
+import { LOCAL_STREET_WIDTH, type Bounds, type Block, type GenerateCityContext, type OverpassSpec, type Rng, type RoadSegment } from '../../types';
 import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon } from '../../water';
 
 export const BOULEVARD_WIDTH = 9;
@@ -29,6 +29,21 @@ export function metropolisJunctions(sidewalk: number, water: Polygon[], existing
     const mouths = bridges.flatMap(({ links: [a, b] }) => [{ x: a.x1, z: a.z1 }, { x: b.x2, z: b.z2 }]);
     return fitBankJunctions(roads, bank, { sidewalk, maxLocalWidth: 5, minSpacing: 16 }, mouths);
   };
+}
+
+export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: Polygon[],
+  existing: GenerateCityContext, bridges: ReturnType<typeof metropolisWaterBridges>, bounds: Bounds) {
+  if (existing.locations.length || existing.roads.length) return roads;
+  const mouths = bridges.flatMap(({ links: [a, b] }) => [{ x: a.x1, z: a.z1 }, { x: b.x2, z: b.z2 }]);
+  const { minX, maxX, minZ, maxZ } = normalizeBounds(bounds);
+  const reserved = bridges.flatMap(({ links, deck }) => [...links, ...deck.points.slice(1).map((p, i) => ({
+    x1: deck.points[i].x, z1: deck.points[i].z, x2: p.x, z2: p.z, width: deck.width,
+  }))]);
+  const inside = ({ x, z }: { x: number; z: number }, margin: number) =>
+    x >= minX + margin && x <= maxX - margin && z >= minZ + margin && z <= maxZ - margin;
+  const profile = { sidewalk, maxLocalWidth: 5, minSpacing: 16, inside, reserved };
+  const connected = finishLocalEnds(roads, profile, water, mouths);
+  return fitSurfaceTurns(connected, [], profile, water, mouths);
 }
 
 export function metropolisWaterBridges(roads: RoadSegment[], water: Polygon[],
