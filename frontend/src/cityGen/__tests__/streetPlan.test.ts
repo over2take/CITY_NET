@@ -1,6 +1,6 @@
 import { streetSurfaces } from '../../utils/junctions';
 import { describe, expect, it } from 'vitest';
-import { pointToSegmentDist } from '../../utils/overpassHelpers';
+import { approachTraffic, pointToSegmentDist } from '../../utils/overpassHelpers';
 import { generateCity } from '../index';
 import { finishLocalEnds, fitBankJunctions, fitSurfaceTurns } from '../v2/roads/junctions';
 import { LAYOUTS, type LayoutFn } from '../layouts';
@@ -162,5 +162,35 @@ describe('free local street ends', () => {
     expect(finishLocalEnds([stem], profile, water, fixed)).toEqual([stem]);
     expect(finishLocalEnds([stem], { ...profile, inside: () => false }, [], fixed)).toEqual([stem]);
     expect(finishLocalEnds([stem], { ...profile, reserved: [stem] }, [], fixed)).toEqual([stem]);
+  });
+});
+
+describe('METROPOLIS street connections after consolidation', () => {
+  it.each([false, true])('opens a straight T despite a short overshoot, reversed %s', reverse => {
+    const avenue = { x1: 0, z1: -60, x2: 1, z2: 60, width: 7 };
+    const row = { x1: reverse ? 1 : -60, z1: 0, x2: reverse ? -60 : 1, z2: 0, width: 5 };
+    const profile = { sidewalk: 1.5, minSpacing: 16, maxLocalWidth: 5 };
+    const roads = finishLocalEnds([avenue, row], profile, [], [{ x: -60, z: 0 }]);
+    expect(roads[0]).toBe(avenue);
+    expect(streetSurfaces(roads).patches[0].sidewalks).toHaveLength(3);
+  });
+
+  it('opens the straight streets, both bridge approaches and the eastern bank exit on RIVER 731', () => {
+    const city = generateCity({ min: { x: -280, z: -230 }, max: { x: 280, z: 230 } },
+      { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy', water: 'RIVER', excludeRoads: false },
+      { roads: [], locations: [{ x: 800, z: 800, width: 10, depth: 10 }] }, seededRng(731));
+    const { patches } = streetSurfaces(city.roads, city.overpasses.flatMap(o => o.points));
+    const mouths = patches.map(({ center, sidewalks }) =>
+      [Math.round(center.x), Math.round(center.z), sidewalks.length]);
+    expect(mouths).toEqual(expect.arrayContaining([
+      [26, -173, 3], [26, -155, 3], [280, -26, 3],
+      [180, -37, 4], [187, 22, 4], [187, 51, 3], [-153, 79, 4], [-153, 99, 3],
+    ]));
+    expect(city.overpasses).toHaveLength(7);
+    for (const span of city.overpasses) {
+      const route = approachTraffic(span.points, city.roads);
+      expect(route.start).toHaveLength(2);
+      expect(route.end).toHaveLength(2);
+    }
   });
 });

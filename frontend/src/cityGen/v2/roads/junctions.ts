@@ -18,6 +18,7 @@ function overlaps(a: RoadSegment, b: RoadSegment, sidewalk: number) {
 interface JunctionProfile {
   inside?: (p: Point, margin: number) => boolean;
   reserved?: RoadSegment[];
+  bankWidth?: number;
   maxLocalWidth: number;
   minSpacing: number;
   sidewalk: number;
@@ -144,7 +145,7 @@ export function finishLocalEnds(roads: RoadSegment[], profile: JunctionProfile, 
   const network = roads.slice();
   for (const [i, road] of roads.entries()) {
     const width = road.width ?? 0;
-    if (!width || width > profile.maxLocalWidth) continue;
+    if (!width || (width > profile.maxLocalWidth && width !== profile.bankWidth)) continue;
     for (const start of [true, false]) {
       const current = network[i];
       const [p, q] = start ? ends(current) : ends(current).reverse();
@@ -155,15 +156,17 @@ export function finishLocalEnds(roads: RoadSegment[], profile: JunctionProfile, 
       if (others.some(r => gap(p, r) < .001)) continue;
       const x = (p.x - q.x) / length, z = (p.z - q.z) / length;
       const at = (run: number, side = 0) => ({ x: p.x + x * run - z * side, z: p.z + z * run + x * side });
-      const ray = segment(p, at(profile.minSpacing * 1.5), width);
+      // A tilted avenue can leave a stub shorter than its own half-width.
+      // Look back through that stub as well as forward across a gap.
+      const ray = segment(at(-Math.min(profile.sidewalk, length / 2)), at(profile.minSpacing * 1.5), width);
       const first = others.flatMap(r => {
         const hit = segmentCrossing(ray, r);
-        return hit ? [{ r, run: distance(hit, p) }] : [];
+        return hit ? [{ r, hit, run: (hit.x - p.x) * x + (hit.z - p.z) * z }] : [];
       }).sort((a, b) => a.run - b.run)[0];
       if (first) {
         const [a, b] = ends(first.r);
         const across = Math.abs(x * (b.z - a.z) - z * (b.x - a.x)) / distance(a, b);
-        const tip = at(first.run + 1e-8);
+        const tip = inside(at(first.run + 1e-8), 0) ? at(first.run + 1e-8) : first.hit;
         const extension = segment(p, tip, width);
         if (across < Math.sin(Math.PI / 3) || !inside(tip, 0) ||
           submergedSpans(water, extension).length) continue;
@@ -174,13 +177,129 @@ export function finishLocalEnds(roads: RoadSegment[], profile: JunctionProfile, 
         continue;
       }
       const radius = profile.minSpacing;
-      if (length < radius || others.some(r => gap(p, r) < radius)) continue;
+      if (width > profile.maxLocalWidth || length < radius || others.some(r => gap(p, r) < radius)) continue;
       const points = [at(0, -radius), at(0, radius), at(radius, radius), at(1.7 * radius, .7 * radius),
         at(2 * radius), at(1.7 * radius, -.7 * radius), at(radius, -radius)];
       const loop = points.map((a, j) => segment(a, points[(j + 1) % points.length], width));
       if (points.some(a => !inside(a, margin)) || loop.some(part => submergedSpans(water, part).length ||
         [...others, ...profile.reserved ?? []].some(other => overlaps(part, other, profile.sidewalk)))) continue;
       network.push(...loop);
+    }
+  }
+  return network;
+}
+
+/** Give a fixed bridge link a straight waterfront crossing. Move only the
+ * nearest bank bend, leaving deck, flat link and inland street untouched. */
+export function fitLandingStreets(roads: RoadSegment[], links: RoadSegment[], bankWidth: number,
+  profile: JunctionProfile, water: Polygon[]) {
+  let network = roads;
+  const edges = water.flatMap(({ points }) => points.map((p, i) =>
+    segment(p, points[(i + 1) % points.length], 0)));
+  for (const link of links) {
+    const [mouth, foot] = ends(link);
+    const host = network.find(r => r.width === bankWidth && gap(mouth, r) < .001);
+    if (!host) continue;
+    const [a, b] = ends(host);
+    const length = distance(a, b), run = distance(mouth, foot);
+    if (!length || !run) continue;
+    const dx = (foot.x - mouth.x) / run, dz = (foot.z - mouth.z) / run;
+    const tangent = { x: (b.x - a.x) / length, z: (b.z - a.z) / length };
+    const skew = dx * tangent.x + dz * tangent.z;
+    const reach = bankWidth + profile.sidewalk / 2;
+    if (Math.abs(skew) > .8 || (Math.abs(skew) < .35 &&
+      Math.min(distance(a, mouth), distance(b, mouth)) >= reach)) continue;
+
+    // Keep some of the bank's direction while opening the acute corners.
+    const along = Math.max(-.23, Math.min(.23, skew));
+    const across = Math.sign(dx * tangent.z - dz * tangent.x) * Math.sqrt(1 - along * along);
+    const x = dx * along - dz * across, z = dz * along + dx * across;
+    const replaced = new Set([host]);
+    const pieces: RoadSegment[] = [];
+    const arm = (end: Point, sign: number) => {
+      const elbow = { x: mouth.x + sign * reach * x, z: mouth.z + sign * reach * z };
+      if (profile.inside && !profile.inside(elbow, bankWidth / 2 + profile.sidewalk)) return;
+      let outer = end;
+      if (distance(end, mouth) < reach + bankWidth) {
+        const neighbors = network.filter(r => r !== host && gap(end, r) < .001);
+        if (neighbors.length !== 1 || neighbors[0].width !== bankWidth) return;
+        const next = neighbors[0];
+        const far = ends(next).find(p => distance(p, end) > .001);
+        if (!far || !ends(next).some(p => distance(p, end) < .001)) return;
+        replaced.add(next);
+        outer = far;
+      }
+      if (distance(outer, elbow) < bankWidth || (outer.x - elbow.x) * sign * x +
+        (outer.z - elbow.z) * sign * z < .5 * distance(outer, elbow)) return;
+      pieces.push(sign < 0 ? segment(outer, elbow, bankWidth) : segment(elbow, outer, bankWidth));
+      return elbow;
+    };
+    const left = arm(a, -1), right = arm(b, 1);
+    if (!left || !right) continue;
+    pieces.splice(1, 0, segment(left, right, bankWidth));
+    const outside = network.filter(r => !replaced.has(r));
+    const fixed = [mouth, ends(pieces[0])[0], ends(pieces[2])[1]];
+    const shared = (p: Point) => fixed.some(q => distance(p, q) < .001);
+    const cutsAccess = (r: RoadSegment) => outside.some(other => {
+      const hit = segmentCrossing(r, other);
+      return (hit && !shared(hit)) || ends(other).some(p => !shared(p) && gap(p, r) < .001);
+    });
+    if ([...replaced, ...pieces].some(cutsAccess) || pieces.some(r =>
+      submergedSpans(water, r).length || edges.some(edge => overlaps(r, edge, profile.sidewalk / 2)))) continue;
+    network = network.flatMap(r => r === host ? pieces : replaced.has(r) ? [] : [r]);
+  }
+  return network;
+}
+
+/** A short spur between a bridge approach and its own bank creates two
+ * competing junctions. Join the approach inland instead, keeping the
+ * path to the waterfront via the landing. */
+export function fitLandingSpurs(roads: RoadSegment[], mouths: Point[], profile: JunctionProfile, water: Polygon[]) {
+  let network = roads;
+  for (const mouth of mouths) {
+    const approach = network.find(r => r.width !== profile.bankWidth && ends(r).some(p => distance(p, mouth) < .001));
+    if (!approach) continue;
+    const inland = ends(approach).find(p => distance(p, mouth) > .001);
+    if (!inland) continue;
+    const length = distance(mouth, inland);
+    for (const road of network) {
+      if (road === approach || road.width === profile.bankWidth || !road.width) continue;
+      const hit = segmentCrossing(road, approach);
+      if (!hit || distance(hit, mouth) > 2 * profile.minSpacing) continue;
+      const [p, q] = ends(road);
+      const reverse = distance(hit, p) > distance(hit, q);
+      const [tip, far] = reverse ? [q, p] : [p, q];
+      if (distance(hit, tip) < .001 || distance(hit, tip) > 2.5 * profile.minSpacing ||
+        mouths.some(m => distance(m, tip) < .001) ||
+        !network.some(r => r.width === profile.bankWidth && gap(tip, r) < .001)) continue;
+      const others = network.filter(r => r !== road && r !== approach);
+      if (others.some(r => r.width !== profile.bankWidth && gap(tip, r) < .001)) continue;
+      const run = Math.max(distance(hit, mouth), profile.minSpacing * 1.25);
+      if (length < run + profile.minSpacing) continue;
+      const join = { x: mouth.x + (inland.x - mouth.x) * run / length,
+        z: mouth.z + (inland.z - mouth.z) * run / length };
+      const reach = profile.minSpacing * 2;
+      const remaining = distance(hit, far);
+      if (remaining < reach + profile.minSpacing) continue;
+      const anchor = { x: hit.x + (far.x - hit.x) * reach / remaining,
+        z: hit.z + (far.z - hit.z) * reach / remaining };
+      const removed = segment(tip, anchor, road.width);
+      if (others.some(r => {
+        const cross = segmentCrossing(removed, r);
+        return (cross && distance(cross, tip) > .001) || ends(r).some(p =>
+          gap(p, removed) < .001 && distance(p, tip) > .001);
+      })) continue;
+      const end = { x: join.x + (join.x - anchor.x) * 1e-9, z: join.z + (join.z - anchor.z) * 1e-9 };
+      const turn = segment(end, anchor, road.width);
+      const alignment = Math.abs((anchor.x - end.x) * (inland.x - mouth.x) +
+        (anchor.z - end.z) * (inland.z - mouth.z));
+      if (alignment > .5 * length * distance(anchor, end)) continue;
+      if (submergedSpans(water, turn).length ||
+        [...others, ...profile.reserved ?? []].some(r => overlaps(turn, r, profile.sidewalk))) continue;
+      const parts = reverse ? [segment(far, anchor, road.width), segment(anchor, end, road.width)] :
+        [turn, segment(anchor, far, road.width)];
+      network = network.flatMap(r => r === road ? parts : [r]);
+      break;
     }
   }
   return network;

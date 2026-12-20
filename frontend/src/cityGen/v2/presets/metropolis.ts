@@ -1,4 +1,4 @@
-import { finishLocalEnds, fitBankJunctions, fitSurfaceTurns } from '../roads/junctions';
+import { finishLocalEnds, fitLandingSpurs, fitLandingStreets, fitBankJunctions, fitSurfaceTurns } from '../roads/junctions';
 import { planBridges } from '../crossings/bridge';
 import type { OverpassDensity } from '../../types';
 import type { Polygon } from '../../water';
@@ -33,17 +33,24 @@ export function metropolisJunctions(sidewalk: number, water: Polygon[], existing
 
 export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: Polygon[],
   existing: GenerateCityContext, bridges: ReturnType<typeof metropolisWaterBridges>, bounds: Bounds) {
-  if (existing.locations.length || existing.roads.length) return roads;
   const mouths = bridges.flatMap(({ links: [a, b] }) => [{ x: a.x1, z: a.z1 }, { x: b.x2, z: b.z2 }]);
   const { minX, maxX, minZ, maxZ } = normalizeBounds(bounds);
+  const nearby = (lo: number, hi: number, min: number, max: number) => lo <= max + 10 && hi >= min - 10;
+  if (existing.locations.some(p => nearby(p.x - p.width / 2, p.x + p.width / 2, minX, maxX) &&
+    nearby(p.z - p.depth / 2, p.z + p.depth / 2, minZ, maxZ)) ||
+    existing.roads.some(r => nearby(Math.min(r.x1, r.x2), Math.max(r.x1, r.x2), minX, maxX) &&
+      nearby(Math.min(r.z1, r.z2), Math.max(r.z1, r.z2), minZ, maxZ))) return roads;
   const reserved = bridges.flatMap(({ links, deck }) => [...links, ...deck.points.slice(1).map((p, i) => ({
     x1: deck.points[i].x, z1: deck.points[i].z, x2: p.x, z2: p.z, width: deck.width,
   }))]);
   const inside = ({ x, z }: { x: number; z: number }, margin: number) =>
     x >= minX + margin && x <= maxX - margin && z >= minZ + margin && z <= maxZ - margin;
-  const profile = { sidewalk, maxLocalWidth: 5, minSpacing: 16, inside, reserved };
+  const profile = { sidewalk, bankWidth: 6, maxLocalWidth: 5, minSpacing: 16, inside, reserved };
   const connected = finishLocalEnds(roads, profile, water, mouths);
-  return fitSurfaceTurns(connected, [], profile, water, mouths);
+  const spurs = fitLandingSpurs(connected, mouths, profile, water);
+  const fitted = fitSurfaceTurns(spurs, [], profile, water, mouths);
+  const links = bridges.flatMap(({ links: [a, b] }) => [a, { ...b, x1: b.x2, z1: b.z2, x2: b.x1, z2: b.z1 }]);
+  return fitLandingStreets(fitted, links, profile.bankWidth, profile, water);
 }
 
 export function metropolisWaterBridges(roads: RoadSegment[], water: Polygon[],
