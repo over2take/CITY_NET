@@ -68,13 +68,15 @@ it('only appends repeatable details inside the correct parcels and keeps every a
 });
 
 it('preserves building order when bridge clearance groups the parts of each lot', () => {
+  // Seed 45 has two lake crossings within the V2 span limit.
   const run = (alleyParking: boolean) => generateCity(
     { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
     { layout: 'METROPOLIS', sectionType: 'MIXED', water: 'LAKE', excludeRoads: false, alleyParking, garageDensity: 0 },
-    { locations: [], roads: [] }, seededRng(43));
+    { locations: [], roads: [] }, seededRng(45));
   const a = run(false);
   const b = run(true);
   expect(a.overpasses.length).toBeGreaterThan(0);
+  expect(b.overpasses).toEqual(a.overpasses);
   expect(b.buildings.length).toBeGreaterThan(a.buildings.length);
   expect(b.buildings.slice(0, a.buildings.length)).toEqual(a.buildings);
 });
