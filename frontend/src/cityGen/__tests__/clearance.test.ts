@@ -51,3 +51,21 @@ it('drops only the conflicting boulevard on the seed 731 river', () => {
   expect(clearCrossings([overpasses[0], boulevard], [], 0)).toEqual([overpasses[0]]);
   expect(metropolisBridges([boulevard, overpasses[3], overpasses[4]], [])).toHaveLength(3);
 });
+
+it('checks near-parallel shoulders even when the centerlines diverge', () => {
+  const a = deck(6);
+  const angled = { ...deck(6), points: [{ x: -50, z: 3.5 }, { x: 50, z: 5.5 }] };
+  expect(metropolisBridges([a, angled], [])).toEqual([a]);
+  const clear = { ...angled, points: angled.points.map(p => ({ ...p, z: p.z + 1 })) };
+  expect(metropolisBridges([a, clear], [])).toEqual([a, clear]);
+});
+
+it('rejects a diagonal approach through a deck but keeps a clear flyover', () => {
+  const a = deck(6);
+  const diagonal = {
+    ...deck(12), points: [{ x: -30, z: -40 }, { x: 30, z: 40 }], ramp_length_start: 100,
+  };
+  expect(metropolisBridges([a, diagonal], [])).toEqual([a]);
+  const high = { ...diagonal, ramp_length_start: 25 };
+  expect(metropolisBridges([a, high], [])).toEqual([a, high]);
+});

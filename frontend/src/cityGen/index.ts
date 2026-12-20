@@ -206,14 +206,12 @@ function* citySteps(
     water, boundary, excludeRoads, overpassDensity: options.overpassDensity, roundabouts: options.roundabouts,
   }, rng);
 
-  const spans = layout === 'METROPOLIS' ? metropolisBridges(plannedSpans, roadsWithRoundabouts) : plannedSpans;
-
   // Retain the continuous road footprint for district access and placement.
   // Only the emitted pavement is split at the two ramp feet.
   const flyover = reserveApproaches && !boundary && !water.length
     && !roundabouts.length
     ? metropolisFlyover(roadsWithRoundabouts, context) : undefined;
-  const overpasses = flyover ? [...spans, flyover.deck] : spans;
+  const reservedSpans = flyover ? [...plannedSpans, flyover.deck] : plannedSpans;
   const grid = new SpatialGrid(context.locations);
   // Test against the roads that will actually exist. Consolidation snaps
   // endpoints onto existing roads and onto each other, so the pre-consolidation
@@ -235,7 +233,7 @@ function* citySteps(
 
   // A low bridge ramp can remove a tower in the final clearance pass.
   // Test against the same longest dimension used by the deck clearance pass.
-  const decks = groups.length ? overpasses.flatMap(({ points, width }) =>
+  const decks = groups.length ? reservedSpans.flatMap(({ points, width }) =>
     points.slice(1).map((p, i) => ({
       x1: points[i].x, z1: points[i].z, x2: p.x, z2: p.z, width,
     }))) : [];
@@ -470,6 +468,10 @@ function* citySteps(
       reservedSites.push(layout.site, layout.passage);
     }
   }
+  // Keep approach reservations stable during seeded placement. Only surviving
+  // crossings can lower buildings or be emitted to the map.
+  const overpasses = layout === 'METROPOLIS'
+    ? metropolisBridges(reservedSpans, roadsWithRoundabouts) : reservedSpans;
   // Placement ignores overpasses so the ground beneath stays buildable; nothing there
   // stops a tower rising through a deck, so anything under one is capped just below it.
   // Applies to water bridges too, which pierce buildings for the same reason.
