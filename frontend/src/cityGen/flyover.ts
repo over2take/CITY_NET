@@ -1,5 +1,6 @@
+import { footprintOnRoad } from './collision';
 import { pointToSegmentDist } from '../utils/overpassHelpers';
-import type { OverpassSpec, RoadSegment } from './types';
+import type { Obstacle, OverpassSpec, RoadSegment } from './types';
 import { segmentCrossing } from './water';
 
 interface FlyoverProfile {
@@ -25,6 +26,7 @@ function overlaps(a: RoadSegment, b: RoadSegment) {
 export function planFlyover(
   roads: readonly RoadSegment[], route: RoadSegment, crossing: RoadSegment,
   { halfSpan, ramp, height, minimumHeight, pillarSpacing }: FlyoverProfile,
+  existing?: { roads: RoadSegment[]; locations: Obstacle[] },
 ): { roads: RoadSegment[]; deck: OverpassSpec } | undefined {
   const center = segmentCrossing(route, crossing);
   const { width, x1, z1, x2, z2 } = route;
@@ -38,6 +40,11 @@ export function planFlyover(
     z: center.z + (z2 - z1) * s / length,
   });
   const start = at(-halfSpan), end = at(halfSpan);
+  // Existing map objects must stay clear of the complete deck, including supports.
+  const span = { x1: start.x, z1: start.z, x2: end.x, z2: end.z, width };
+  if (existing?.roads.some(r => overlaps(span, { ...r, width: r.width ?? width }))) return;
+  if (existing?.locations.some(o => footprintOnRoad([span], o.x, o.z,
+    Number(o.width) || 0, Number(o.depth) || 0))) return;
   for (const sign of [-1, 1]) {
     const foot = at(sign * halfSpan), crest = at(sign * (halfSpan - ramp));
     const slope = { x1: foot.x, z1: foot.z, x2: crest.x, z2: crest.z, width };

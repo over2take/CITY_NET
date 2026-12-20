@@ -4,14 +4,14 @@ import { normalizeBounds } from './bsp';
 import type { LayoutFn } from './layouts';
 import type { SiteGroup } from './plazas';
 import { perimeterLots } from './lots';
-import { LOCAL_STREET_WIDTH, type Block, type Rng, type RoadSegment } from './types';
+import { LOCAL_STREET_WIDTH, type Block, type GenerateCityContext, type Rng, type RoadSegment } from './types';
 import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon } from './water';
 
 export const BOULEVARD_WIDTH = 9;
 const AVENUE_WIDTH = 7;
 const APPROACH_RUN = 120;
 
-export function metropolisFlyover(roads: RoadSegment[]) {
+export function metropolisFlyover(roads: RoadSegment[], existing: GenerateCityContext) {
   const route = roads.find(r => r.width === BOULEVARD_WIDTH);
   const avenue = roads.find(r => r.width === AVENUE_WIDTH);
   if (!route || !avenue || avenue.z2 - avenue.z1 < 240) return;
@@ -19,7 +19,7 @@ export function metropolisFlyover(roads: RoadSegment[]) {
   if (Math.min(crossing - route.x1, route.x2 - crossing) < APPROACH_RUN) return;
   return planFlyover(roads, route, avenue, {
     halfSpan: 100, ramp: 80, height: 9, minimumHeight: 6, pillarSpacing: 16,
-  });
+  }, existing);
 }
 
 // Keep the outer streets fixed. Jitter interior streets by less than a fifth

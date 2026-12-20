@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { buildOverpassGeometry } from '../../utils/overpassHelpers';
 import { planFlyover } from '../flyover';
-import { generateCity } from '../index';
+import { generateCity, generateCityChunked } from '../index';
 import { seededRng } from '../rng';
 
 it.each([[50, 30, 6], [100, 80, 9]])('guards both ramps for half span %i', (halfSpan, ramp, height) => {
@@ -57,4 +57,25 @@ it('keeps short and occupied routes at ground level and respects density', () =>
   for (const overpassDensity of ['off', 'normal'] as const) {
     expect(generateCity(bounds, { ...options, overpassDensity }, empty, seededRng(42)).overpasses).toEqual([]);
   }
+});
+
+it('uses local clearance with the full world lists supplied by the admin panel', async () => {
+  const far = { x1: 900, x2: 900, z1: -500, z2: 500, width: 6 };
+  const context = {
+    roads: [far],
+    locations: [{ x: 220, z: 200, width: 25, depth: 30 }],
+    waterBodies: [{ points: [{ x: 800, z: 0 }, { x: 850, z: 0 }, { x: 850, z: 60 }] }],
+  };
+  const run = (world: typeof context) => generateCityChunked(bounds, options, world, seededRng(731),
+    { pause: async () => {} });
+  const baseline = generateCity(bounds, options, empty, seededRng(731));
+  const city = await run(context);
+  expect(city.overpasses).toEqual(baseline.overpasses);
+  expect(city.roads).toEqual(baseline.roads);
+  const [a, b] = baseline.overpasses[0].points;
+  const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
+  const road = { ...far, x1: x + 55, x2: x + 55 };
+  expect((await run({ ...context, roads: [road] })).overpasses).toEqual([]);
+  const building = { x: x + 50, z: z + 25, width: 50, depth: 80 };
+  expect((await run({ ...context, locations: [building] })).overpasses).toEqual([]);
 });

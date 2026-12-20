@@ -177,7 +177,15 @@ function* citySteps(
   // the grid then stops at the banks of its own accord and bridges get sited. Doing it
   // afterwards would mean cutting finished roads.
   const generatedWater = generateWater(waterType, bounds, rng);
-  const water = [...parseWaterBodies(context.waterBodies ?? []), ...generatedWater];
+  const worldWater = parseWaterBodies(context.waterBodies ?? []);
+  // The admin panel supplies the whole world. Only discard polygons proven
+  // outside the rectangle, including when a long bank crosses the area.
+  const localWater = layout === 'METROPOLIS' && options.overpassDensity === 'heavy'
+    ? worldWater.filter(({ points }) => !(
+      points.every(p => p.x < centerX - width / 2) || points.every(p => p.x > centerX + width / 2)
+      || points.every(p => p.z < centerZ - depth / 2) || points.every(p => p.z > centerZ + depth / 2)
+    )) : worldWater;
+  const water = [...localWater, ...generatedWater];
 
   // Sector angles are drawn before anything else so the district layout is
   // stable regardless of how many blocks the split produces.
@@ -197,9 +205,9 @@ function* citySteps(
 
   // Retain the continuous road footprint for district access and placement.
   // Only the emitted pavement is split at the two ramp feet.
-  const flyover = reserveApproaches && !boundary && !water.length && !context.roads.length
-    && !context.locations.length && !roundabouts.length
-    ? metropolisFlyover(roadsWithRoundabouts) : undefined;
+  const flyover = reserveApproaches && !boundary && !water.length
+    && !roundabouts.length
+    ? metropolisFlyover(roadsWithRoundabouts, context) : undefined;
   const overpasses = flyover ? [...spans, flyover.deck] : spans;
   const grid = new SpatialGrid(context.locations);
   // Test against the roads that will actually exist. Consolidation snaps
