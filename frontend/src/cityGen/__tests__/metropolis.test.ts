@@ -87,3 +87,20 @@ it.each([42, 731, 2026])('reserves approaches only for heavy overpasses with see
   expect(plots('normal')).toEqual(surface);
   expect(plots('heavy')).not.toEqual(surface);
 });
+
+it.each([42, 731, 2026])('ends local streets at connected junctions before both approaches for %i', seed => {
+  const { roads } = generateCity(bounds, { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy' },
+    { roads: [], locations: [] }, seededRng(seed));
+  const b = roads.find(r => r.width === 9)!;
+  const avenue = roads.find(r => r.width === 7)!;
+  const locals = roads.filter(r => r.width === 4 && Math.abs(r.x1 - avenue.x1) <= 122);
+  expect(locals.length).toBeGreaterThanOrEqual(4);
+  for (const r of locals) {
+    const end = r.z1 === -300 ? r.z2 : r.z1;
+    expect(roads.some(row => row.z1 === end && row.z2 === end && row.x1 <= r.x1 && row.x2 >= r.x1)).toBe(true);
+    for (const x of [r.x1 - 2, r.x1 + 2]) {
+      const z = b.z1 + (x - b.x1) * (b.z2 - b.z1) / (b.x2 - b.x1);
+      expect(Math.max(r.z1 - z, z - r.z2)).toBeGreaterThan(18 - Math.abs(x - avenue.x1) / 10);
+    }
+  }
+});

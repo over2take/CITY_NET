@@ -1,4 +1,4 @@
-import { planCorridor } from './corridor';
+import { planCorridor, planLocalStreets } from './corridor';
 import { normalizeBounds } from './bsp';
 import type { LayoutFn } from './layouts';
 import type { SiteGroup } from './plazas';
@@ -47,10 +47,11 @@ export const metropolisWithSites = (groups?: SiteGroup[], reserveApproaches = fa
   // side of the avenue only where both fit on uninterrupted land. Keep the
   // surface network connected until a grade-separated deck can replace it.
   const reserve = reserveApproaches && !excludeRoads && !boundary && !water.length && depth >= 240;
-  const setback = planCorridor({
+  const corridor = {
     start: minX, end: maxX, crossing: avenue, setback: 6,
     approach: reserve ? { run: 120, extraWidth: 12 } : undefined,
-  });
+  };
+  const setback = planCorridor(corridor);
 
   for (const east of [false, true]) {
     const left = east ? avenue : minX;
@@ -99,7 +100,9 @@ export const metropolisWithSites = (groups?: SiteGroup[], reserveApproaches = fa
       }
     }
   }
-  return { roads, blocks };
+  const isLocal = (r: RoadSegment) => r.x1 === r.x2 && r.width === LOCAL_STREET_WIDTH
+    && r.x1 > minX && r.x1 < maxX;
+  return { roads: reserve ? planLocalStreets(roads, corridor, boulevard, isLocal) : roads, blocks };
 };
 
 export const metropolisLayout = metropolisWithSites();
