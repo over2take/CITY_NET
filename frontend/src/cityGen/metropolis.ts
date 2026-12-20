@@ -1,3 +1,4 @@
+import { planCorridor } from './corridor';
 import { normalizeBounds } from './bsp';
 import type { LayoutFn } from './layouts';
 import type { SiteGroup } from './plazas';
@@ -45,14 +46,11 @@ export const metropolisWithSites = (groups?: SiteGroup[], reserveApproaches = fa
   // The seeded boulevard is the through route. Protect one approach on each
   // side of the avenue only where both fit on uninterrupted land. Keep the
   // surface network connected until a grade-separated deck can replace it.
-  const approachRun = 120;
-  const reserve = reserveApproaches && !excludeRoads && !boundary && !water.length
-    && Math.min(avenue - minX, maxX - avenue) >= approachRun
-    && depth >= 240;
-  function setback(x: number) {
-    const taper = reserve ? Math.max(0, 1 - Math.abs(x - avenue) / approachRun) : 0;
-    return 6 + 12 * taper;
-  }
+  const reserve = reserveApproaches && !excludeRoads && !boundary && !water.length && depth >= 240;
+  const setback = planCorridor({
+    start: minX, end: maxX, crossing: avenue, setback: 6,
+    approach: reserve ? { run: 120, extraWidth: 12 } : undefined,
+  });
 
   for (const east of [false, true]) {
     const left = east ? avenue : minX;
