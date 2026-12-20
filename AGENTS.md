@@ -18,7 +18,9 @@ from the code, `CHANGELOG.md` and the README.
 
 ## City generation
 
-**City Gen 2.0 containment (standing owner rule).** Put new generation logic in `frontend/src/cityGen/v2/`. Start with `roads/corridor.ts`, `crossings/flyover.ts` and `presets/metropolis.ts`. Add capability folders only when needed. Keep shared stages pure and typed. Presets select stages, dimensions and defaults. Reuse existing pure geometry and seed helpers. Keep UI, rendering, network calls, persistence and manual tool behavior outside the planners.
+**City Gen 2.0 containment (standing owner rule).** Put new V2 generation logic in `frontend/src/cityGen/v2/`. Start with `roads/corridor.ts`, `crossings/flyover.ts` and `presets/metropolis.ts`. Add capability folders only when needed. Keep shared stages pure and typed. Presets select stages, dimensions and defaults. Reuse existing pure geometry and seed helpers. Keep UI, rendering, network calls, persistence and manual tool behavior outside the planners.
+
+**V2-only scope.** Classify code by actual callers before moving it. Keep shared behavior and data in place, including PERIMETER lot subdivision, zoning, roads, water, bridge geometry, collision, RNG, tower fitting, manual architecture catalogs and library models. Split mixed files at the V2-only decision or placement rule. V2 may use shared helpers. Keep legacy generation independent of V2. Only the public pipeline and METROPOLIS registration connect those paths. Preserve existing saved formats and keep the boundary tests in both directions.
 
 Keep `cityGen/index.ts` as the public entry point. Limit changes outside V2 to integration, compatibility, tests and focused legacy fixes. Migrate existing stages incrementally. Preserve legacy layouts, saved maps, crossing appearances and random draw order. Give new optional stages independent seed streams. Compare full seeded outputs and the next RNG draw before and after moves. Test two configurations and production wiring. Run `v2Boundary.test.ts` and shrink its legacy list as files move. Never expand the list to bypass containment.
 

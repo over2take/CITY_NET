@@ -1,9 +1,9 @@
-import { streetEdges } from './streetBuilding';
-import { createIsBlocked, footprintOnRoad, SpatialGrid } from './collision';
-import { envelope, polygonEdges } from './frontage';
-import { seedFrom, stageRng } from './rng';
-import type { Block, Obstacle, RawBuilding, Rng, RoadSegment } from './types';
-import type { Polygon } from './water';
+import { streetEdges } from '../../streetBuilding';
+import { createIsBlocked, footprintOnRoad, SpatialGrid } from '../../collision';
+import { envelope, polygonEdges } from '../../frontage';
+import { seedFrom, stageRng } from '../../rng';
+import type { Block, Obstacle, RawBuilding, Rng, RoadSegment } from '../../types';
+import type { Polygon } from '../../water';
 
 export interface ParkingInput {
   sites: Block[];

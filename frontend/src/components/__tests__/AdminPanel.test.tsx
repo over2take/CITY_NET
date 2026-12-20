@@ -1,5 +1,5 @@
-import { standaloneGarage } from '../../cityGen/garageCatalog';
-import type { GarageDesign } from '../../cityGen/garageSites';
+import { standaloneGarage } from '../../cityGen/v2/parking/garageCatalog';
+import type { GarageDesign } from '../../cityGen/v2/parking/garageSites';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';

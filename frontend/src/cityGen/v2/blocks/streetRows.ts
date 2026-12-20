@@ -1,7 +1,9 @@
-import { neighborhoodModels, orient, rowRoles, selectBuilding, type BuildingModel, type BuildingRole } from './buildingSelection';
-import { envelope, faceStreet } from './frontage';
-import { seedFrom, stageRng } from './rng';
-import type { Block, RawBuilding, RoadSegment, ServiceAlley } from './types';
+import { neighborhoodModels, orient, rowRoles, selectBuilding } from '../buildings/modelSelection';
+import { type BuildingModel, type BuildingRole } from '../../buildingSelection';
+import { faceStreet } from './alignFrontages';
+import { envelope } from '../../frontage';
+import { seedFrom, stageRng } from '../../rng';
+import type { Block, RawBuilding, RoadSegment, ServiceAlley } from '../../types';
 import type { planAlley } from './alleys';
 
 type Plan = NonNullable<ReturnType<typeof planAlley>>;

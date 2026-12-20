@@ -1,13 +1,13 @@
-import { garageDesigns, type GarageDesign } from '../garageSites';
-import { standaloneGarage } from '../garageCatalog';
+import { garageDesigns, type GarageDesign } from '../v2/parking/garageSites';
+import { standaloneGarage } from '../v2/parking/garageCatalog';
 import { expect, it } from 'vitest';
-import { reserveGarages } from '../garageReservations';
+import { reserveGarages } from '../v2/parking/garageReservations';
 import { generateCity, seededRng } from '../index';
 import { ZONE } from '../zoning';
 import { envelope } from '../frontage';
 import { footprintOnRoad } from '../collision';
 import { footprintInWater } from '../water';
-import { laneBounds } from '../streetRows';
+import { laneBounds } from '../v2/blocks/streetRows';
 
 const groups = Array.from({ length: 15 }, (_, first) => ({
   first, end: first + 1, site: { x: first * 65, z: 0, w: 55, d: 50 },

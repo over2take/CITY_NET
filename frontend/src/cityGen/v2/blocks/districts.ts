@@ -1,8 +1,8 @@
-import { pointToSegmentDist } from '../utils/overpassHelpers';
-import { normalizeBounds } from './bsp';
-import type { Block, Bounds, RoadSegment } from './types';
-import { pointInWater, type Polygon } from './water';
-import { normalizedDistance, ZONE, type SectorLayout } from './zoning';
+import { pointToSegmentDist } from '../../../utils/overpassHelpers';
+import { normalizeBounds } from '../../bsp';
+import type { Block, Bounds, RoadSegment } from '../../types';
+import { pointInWater, type Polygon } from '../../water';
+import { normalizedDistance, ZONE, type SectorLayout } from '../../zoning';
 
 interface DistrictInput {
   bounds: Bounds;

@@ -1,15 +1,15 @@
-import { SpatialGrid, createIsBlocked } from './collision';
-import { envelope, polygonEdges } from './frontage';
-import { seedFrom, stageRng } from './rng';
-import type { Block, Obstacle, RawBuilding, RoadSegment, ServiceAlley } from './types';
-import type { Polygon } from './water';
+import { SpatialGrid, createIsBlocked } from '../../collision';
+import { envelope, polygonEdges } from '../../frontage';
+import { seedFrom, stageRng } from '../../rng';
+import type { AlleyKind, AlleyOptions, Block, Obstacle, RawBuilding, RoadSegment, ServiceAlley } from '../../types';
+import type { Polygon } from '../../water';
+export type { AlleyKind, AlleyOptions } from '../../types';
 
 export const alleyLabels = {
   markings: 'Service markings', utility: 'Utility equipment', bins: 'Dumpsters & crates',
   loading: 'Loading areas', vehicles: 'Delivery vehicles',
-};
-export type AlleyKind = keyof typeof alleyLabels;
-export type AlleyOptions = { density: number } & Record<AlleyKind, boolean>;
+} satisfies Record<AlleyKind, string>;
+
 export const alleyDefaults: AlleyOptions = {
   density: 65, markings: true, utility: true, bins: true, loading: true, vehicles: false,
 };

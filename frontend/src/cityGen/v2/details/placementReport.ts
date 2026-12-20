@@ -1,10 +1,10 @@
-import { alleyLabels, type AlleyKind } from './alleyDetails';
-import { campusLabels } from './campusLayouts';
+import { alleyLabels, type AlleyKind } from '../blocks/alleyDetails';
+import { campusLabels } from '../sites/campusLayouts';
 import type { resolveDetails } from './detailSettings';
-import type { GenerateCityResult, RawBuilding } from './types';
+import type { GenerateCityResult, PlacementRow, RawBuilding } from '../../types';
 
 type Point = { x: number; z: number };
-export type PlacementRow = { label: string; sites: Point[]; hint?: string };
+export type { PlacementRow } from '../../types';
 
 const courtNames = { market: 'Market Court', garden: 'Garden Court', garage: 'Garage Court' };
 

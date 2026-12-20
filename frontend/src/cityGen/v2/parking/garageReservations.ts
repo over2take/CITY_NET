@@ -1,11 +1,11 @@
-import type { DistrictSite } from './districts';
+import type { DistrictSite } from '../blocks/districts';
 import { planGarageSites, type GaragePlan } from './garageSites';
 import { garageRandom, type ParkingOptions } from './parkingPlanner';
-import type { SiteGroup } from './plazas';
+import type { SiteGroup } from '../blocks/plazas';
 import type { ParkingInput } from './surfaceParking';
-import { envelope } from './frontage';
-import type { Block, RawBuilding } from './types';
-import { ZONE } from './zoning';
+import { envelope } from '../../frontage';
+import type { Block, RawBuilding } from '../../types';
+import { ZONE } from '../../zoning';
 
 type ReservationInput = Omit<ParkingInput, 'sites' | 'buildings' | 'density'> & {
   groups: SiteGroup[];

@@ -1,9 +1,10 @@
-import { standaloneDesigns } from './garageCatalog';
-import { campusLabels, type CampusKind } from './campusLayouts';
-import { campusRoles, rowRoles, type BuildingRole } from './buildingSelection';
-import { courtChoices, usesCourtRole } from './openCourts';
-import type { CityDetails, GenerateCityOptions } from './types';
-import type { GarageDesign } from './garageSites';
+import { standaloneDesigns } from '../parking/garageCatalog';
+import { campusLabels, type CampusKind } from '../sites/campusLayouts';
+import { campusRoles, rowRoles } from '../buildings/modelSelection';
+import { type BuildingRole } from '../../buildingSelection';
+import { courtChoices, usesCourtRole } from '../sites/openCourts';
+import type { CityDetails, GenerateCityOptions } from '../../types';
+import type { GarageDesign } from '../parking/garageSites';
 
 export interface ParkingPreset {
   streetDensity: number;

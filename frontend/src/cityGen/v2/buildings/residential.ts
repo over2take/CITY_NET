@@ -1,6 +1,6 @@
-import { localLot, streetBuilding, streetFront, type Face, type UrbanSelector } from './streetBuilding';
-import { stylePool } from './stylePool';
-import type { Block, RawBuilding, RoadSegment } from './types';
+import { localLot, streetBuilding, streetFront, type Face, type UrbanSelector } from '../../streetBuilding';
+import { stylePool } from '../../stylePool';
+import type { Block, RawBuilding, RoadSegment } from '../../types';
 
 export const residentialStyles = ['stoops', 'terraces', 'balconies', 'garden', 'split', 'lofts'] as const;
 type Home = typeof residentialStyles[number];

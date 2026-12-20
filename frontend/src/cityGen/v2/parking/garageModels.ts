@@ -1,5 +1,5 @@
 import { garageDesigns, type GarageDesign } from './garageSites';
-import type { RawBuilding } from './types';
+import type { RawBuilding } from '../../types';
 
 type Model = Exclude<GarageDesign, 'West Deck'>;
 

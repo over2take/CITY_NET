@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { garageDesigns, type GarageDesign } from '../garageSites';
-import { planParking } from '../parkingPlanner';
-import { resolveDetails } from '../detailSettings';
+import { garageDesigns, type GarageDesign } from '../v2/parking/garageSites';
+import { planParking } from '../v2/parking/parkingPlanner';
+import { resolveDetails } from '../v2/details/detailSettings';
 import { generateCity, seededRng } from '../index';
 
 const settings = { layout: 'METROPOLIS', sectionType: 'MIXED', openCourts: true } as const;

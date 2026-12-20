@@ -1,5 +1,5 @@
-import { seedFrom, stageRng } from './rng';
-import type { RawBuilding, ServiceAlley } from './types';
+import { seedFrom, stageRng } from '../../rng';
+import type { RawBuilding, ServiceAlley } from '../../types';
 
 /** The alley planner already checked the whole site for streets, decks,
  * water and other structures. Stay inside the rear setback of each parcel. */

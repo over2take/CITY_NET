@@ -1,23 +1,18 @@
-import { planAlley } from './alleys';
-import { selectBuilding, type BuildingModel, type BuildingRole } from './buildingSelection';
-import { createIsBlocked, footprintOnRoad, SpatialGrid } from './collision';
+import { planAlley } from '../blocks/alleys';
+import { selectBuilding } from '../buildings/modelSelection';
+import { type BuildingModel, type BuildingRole } from '../../buildingSelection';
+import { createIsBlocked, footprintOnRoad, SpatialGrid } from '../../collision';
 import { courtDetails } from './courts';
-import { envelope, faceStreet, polygonEdges } from './frontage';
-import type { Campus } from './plazas';
-import { seedFrom, stageRng } from './rng';
-import { boulevardEdge } from './streetRows';
-import type { Block, Obstacle, RawBuilding, RoadSegment } from './types';
-import type { Polygon } from './water';
+import { faceStreet } from '../blocks/alignFrontages';
+import { envelope, polygonEdges } from '../../frontage';
+import type { Campus } from '../blocks/plazas';
+import { seedFrom, stageRng } from '../../rng';
+import { boulevardEdge } from '../blocks/streetRows';
+import type { CampusKind, CampusLayout, Block, Obstacle, RawBuilding, RoadSegment } from '../../types';
+import type { Polygon } from '../../water';
+export type { CampusKind, CampusLayout } from '../../types';
 
-export const campusLabels = { twin: 'Twin Rivers', union: 'Union Square', cascade: 'Cascade Works' };
-export type CampusKind = keyof typeof campusLabels;
-export interface CampusLayout {
-  kind: CampusKind;
-  anchor: number;
-  site: Block;
-  passage: Block;
-  designs: string[];
-}
+export const campusLabels = { twin: 'Twin Rivers', union: 'Union Square', cascade: 'Cascade Works' } satisfies Record<CampusKind, string>;
 
 type Input = {
   campuses: Campus[];

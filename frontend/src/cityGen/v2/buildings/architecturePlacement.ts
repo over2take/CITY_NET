@@ -1,12 +1,12 @@
-import { architectureParts, type Architecture } from './architecture';
-import { architectureCatalog } from './architectureCatalog';
-import { createIsBlocked, SpatialGrid } from './collision';
-import { envelope } from './frontage';
-import { seedFrom, stageRng } from './rng';
-import { localLot, streetFront } from './streetBuilding';
-import type { Block, Obstacle, RawBuilding, RoadSegment } from './types';
-import type { Polygon } from './water';
-import { ZONE, zonePrefixFor } from './zoning';
+import { architectureParts, type Architecture } from '../../architecture';
+import { architectureCatalog } from '../../architectureCatalog';
+import { createIsBlocked, SpatialGrid } from '../../collision';
+import { envelope } from '../../frontage';
+import { seedFrom, stageRng } from '../../rng';
+import { localLot, streetFront } from '../../streetBuilding';
+import type { Block, Obstacle, RawBuilding, RoadSegment } from '../../types';
+import type { Polygon } from '../../water';
+import { ZONE, zonePrefixFor } from '../../zoning';
 
 export interface ArchitectureSite extends Block {
   zone: number;

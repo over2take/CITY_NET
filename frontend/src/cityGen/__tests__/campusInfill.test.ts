@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { campusBuilding, campusInfill } from '../campusInfill';
+import { campusBuilding, campusInfill } from '../v2/sites/campusInfill';
 import { createIsBlocked, footprintOnRoad, SpatialGrid } from '../collision';
 import { generateCity, seededRng } from '../index';
 import { footprintInWater } from '../water';

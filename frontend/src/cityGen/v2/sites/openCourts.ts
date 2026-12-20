@@ -1,9 +1,11 @@
-import { garageCatalog } from './garageCatalog';
-import { neighborhoodModels, orient, selectBuilding, type BuildingModel, type BuildingRole } from './buildingSelection';
-import { envelope, faceStreet } from './frontage';
-import { seedFrom, stageRng } from './rng';
-import type { planAlley } from './alleys';
-import type { Block, CityDetails, OpenCourt, OpenCourtKind, RawBuilding, RoadSegment } from './types';
+import { garageCatalog } from '../parking/garageCatalog';
+import { neighborhoodModels, orient, selectBuilding } from '../buildings/modelSelection';
+import { type BuildingModel, type BuildingRole } from '../../buildingSelection';
+import { faceStreet } from '../blocks/alignFrontages';
+import { envelope } from '../../frontage';
+import { seedFrom, stageRng } from '../../rng';
+import type { planAlley } from '../blocks/alleys';
+import type { Block, CityDetails, OpenCourt, OpenCourtKind, RawBuilding, RoadSegment } from '../../types';
 
 const courtRoles = new Set<BuildingRole>(['residential', 'storefront', 'civic']);
 const defaults = neighborhoodModels(courtRoles);

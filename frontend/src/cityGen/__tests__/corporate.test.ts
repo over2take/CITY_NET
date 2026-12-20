@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { corporatePool, fitTower } from '../corporatePool';
+import { corporatePool } from '../v2/buildings/towerSelection';
+import { fitTower } from '../corporatePool';
 import { headquarters, headquartersStyles } from '../headquarters';
 import { corporateTower } from '../corporate';
 import { generateCity, seededRng } from '../index';

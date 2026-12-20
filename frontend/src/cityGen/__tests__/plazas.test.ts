@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSectorLayout, generateCity, seededRng } from '../index';
 import { metropolisWithSites } from '../metropolis';
-import { planCampuses, type SiteGroup } from '../plazas';
+import { planCampuses, type SiteGroup } from '../v2/blocks/plazas';
 import { ZONE } from '../zoning';
 import { footprintInWater } from '../water';
 

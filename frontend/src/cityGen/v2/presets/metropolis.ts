@@ -2,7 +2,7 @@ import { planFlyover } from '../crossings/flyover';
 import { planCorridor, planLocalStreets } from '../roads/corridor';
 import { normalizeBounds } from '../../bsp';
 import type { LayoutFn } from '../../layouts';
-import type { SiteGroup } from '../../plazas';
+import type { SiteGroup } from '../blocks/plazas';
 import { perimeterLots } from '../../lots';
 import { LOCAL_STREET_WIDTH, type Block, type GenerateCityContext, type Rng, type RoadSegment } from '../../types';
 import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon } from '../../water';

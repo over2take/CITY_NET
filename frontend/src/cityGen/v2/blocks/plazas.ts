@@ -1,7 +1,7 @@
-import type { IsBlocked } from './collision';
+import type { IsBlocked } from '../../collision';
 import type { DistrictSite } from './districts';
-import type { Block, RoadSegment } from './types';
-import { ZONE } from './zoning';
+import type { Block, RoadSegment } from '../../types';
+import { ZONE } from '../../zoning';
 
 /** Range of lots cut from one intact block, end exclusive. */
 export interface SiteGroup {

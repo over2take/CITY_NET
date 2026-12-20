@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { libraryModels } from '../buildingSelection';
-import { planAlley } from '../alleys';
+import { planAlley } from '../v2/blocks/alleys';
 import { envelope } from '../frontage';
 import { generateCity, seededRng, seedFrom } from '../index';
-import { boulevardEdge, laneBounds, streetModels, streetRow } from '../streetRows';
+import { boulevardEdge, laneBounds, streetModels, streetRow } from '../v2/blocks/streetRows';
 
 const site = { x: 0, z: 0, w: 108, d: 78 };
 const roads = [-1, 1].flatMap(s => [

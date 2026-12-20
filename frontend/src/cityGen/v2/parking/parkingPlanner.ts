@@ -1,9 +1,9 @@
 import { planGarageSites, type GarageDesign, type GaragePlan } from './garageSites';
-import { laneBounds } from './streetRows';
+import { laneBounds } from '../blocks/streetRows';
 import { alleyParking } from './parking';
 import { surfaceParking, type ParkingInput } from './surfaceParking';
-import { seedFrom, stageRng } from './rng';
-import type { Block, ServiceAlley } from './types';
+import { seedFrom, stageRng } from '../../rng';
+import type { Block, ServiceAlley } from '../../types';
 
 export interface ParkingOptions {
   bays: boolean;

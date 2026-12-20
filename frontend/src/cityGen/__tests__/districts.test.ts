@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSectorLayout, generateCity, heightScaleFor, seededRng } from '../index';
-import { landValue, planDistricts } from '../districts';
+import { landValue, planDistricts } from '../v2/blocks/districts';
 import { ZONE } from '../zoning';
 
 const bounds = { min: { x: -300, z: -300 }, max: { x: 300, z: 300 } };

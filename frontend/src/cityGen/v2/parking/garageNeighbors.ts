@@ -1,10 +1,11 @@
-import { orient, selectBuilding, type BuildingModel, type BuildingRole } from './buildingSelection';
-import { footprintOnRoad } from './collision';
+import { orient, selectBuilding } from '../buildings/modelSelection';
+import { type BuildingModel, type BuildingRole } from '../../buildingSelection';
+import { footprintOnRoad } from '../../collision';
 import type { GaragePlan } from './garageSites';
-import { seedFrom, stageRng } from './rng';
-import { streetEdges } from './streetBuilding';
+import { seedFrom, stageRng } from '../../rng';
+import { streetEdges } from '../../streetBuilding';
 import { frontageOffsets, parkingSpace, type ParkingInput } from './surfaceParking';
-import type { Block, Obstacle, RawBuilding } from './types';
+import type { Block, Obstacle, RawBuilding } from '../../types';
 
 /** Reclaim unused frontage after ordinary plots settle. Reserve the entire
  * curb approach for each neighbor, including the gap in front of its doors. */

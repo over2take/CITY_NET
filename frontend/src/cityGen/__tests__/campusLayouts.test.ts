@@ -1,8 +1,9 @@
-import { pavedPassage } from '../alleys';
+import { pavedPassage } from '../v2/blocks/alleys';
 import { describe, expect, it } from 'vitest';
 import { generateThemedBuildingsForPlot } from '../../components/Buildings';
-import { buildingModels, libraryModels, selectBuilding, type LibraryModel } from '../buildingSelection';
-import { designCampus, placeCampusLayouts } from '../campusLayouts';
+import { buildingModels, selectBuilding } from '../v2/buildings/modelSelection';
+import { libraryModels, type LibraryModel } from '../buildingSelection';
+import { designCampus, placeCampusLayouts } from '../v2/sites/campusLayouts';
 import { ORIGINAL_CORPORATE_COUNT } from '../corporatePool';
 import { envelope } from '../frontage';
 import { generateCity, seededRng, type CityDetails } from '../index';

@@ -1,7 +1,7 @@
-import { streetEdges } from './streetBuilding';
+import { streetEdges } from '../../streetBuilding';
 import { frontageOffsets, parkingSpace, type ParkingInput } from './surfaceParking';
-import { footprintOnRoad } from './collision';
-import type { Block, Obstacle, Rng } from './types';
+import { footprintOnRoad } from '../../collision';
+import type { Block, Obstacle, Rng } from '../../types';
 
 type Family = 'downtown' | 'corporate' | 'industrial' | 'automated' | 'mega';
 function design(family: Family, w: number, d: number, height: number, entry: 'front' | 'left' | 'right' = 'front') {

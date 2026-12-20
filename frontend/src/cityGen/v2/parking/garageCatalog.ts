@@ -1,6 +1,6 @@
 import { garageModel } from './garageModels';
 import { garageDesigns, type GarageDesign, type GaragePlan } from './garageSites';
-import type { RawBuilding } from './types';
+import type { RawBuilding } from '../../types';
 
 /** Local parcel edges. The caller handles site eligibility, yaw and block IDs. */
 type GarageSite = { left: number; right: number; back: number; front: number };

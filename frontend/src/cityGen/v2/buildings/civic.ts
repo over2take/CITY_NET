@@ -1,12 +1,12 @@
-import { MONUMENT_COLOR, POLY_COUNT } from './monuments';
-import { seededRng } from './rng';
-import { streetBuilding } from './streetBuilding';
-import type { Block, RawBuilding } from './types';
+import { MONUMENT_COLOR, POLY_COUNT } from '../../monuments';
+import { seededRng } from '../../rng';
+import { streetBuilding } from '../../streetBuilding';
+import type { Block, CivicSelector } from '../../types';
 
 export const civicStyles = ['helix', 'court', 'relay'] as const;
 type CivicStyle = typeof civicStyles[number];
 type Setting = 'plot' | 'island';
-export type CivicSelector = (site: Block, roll: number, setting: Setting) => RawBuilding[] | undefined;
+export type { CivicSelector } from '../../types';
 
 /** A single catalog for both settings. Preserve the 64 by 48 reference
  * proportions, including the circular section of the mast on narrow sites. */

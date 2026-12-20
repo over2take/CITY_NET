@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateThemedBuildingsForPlot } from '../../components/Buildings';
-import { industrialParts, industrialPool, industrialStyles, type IndustrialSelector } from '../industrial';
+import { industrialParts, industrialPool, industrialStyles, type IndustrialSelector } from '../v2/buildings/industrial';
 import { footprintInWater, generateCity, seededRng, type RawBuilding } from '../index';
 
 const site = { x: 0, z: 0, w: 30, d: 20 };

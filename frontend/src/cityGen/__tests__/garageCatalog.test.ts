@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { garageCatalog } from '../garageCatalog';
+import { garageCatalog } from '../v2/parking/garageCatalog';
 
 describe('West Deck', () => {
   const site = { left: -13, right: 47, back: 5, front: 63 };

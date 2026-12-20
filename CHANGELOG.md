@@ -1181,6 +1181,7 @@ New METROPOLIS cities with MIXED zoning group industry near a freight hub and fa
 
 ### Under the hood
 
+- Grouped V2 district, block, building, campus, alley, parking and reporting logic under cityGen/v2. Shared geometry, architecture models and legacy lot subdivision remain available to existing callers.
 - City Gen 2.0 keeps the METROPOLIS preset, corridor and flyover planners together under v2. Existing layout imports continue to work.
 - Added an opt-in city generation benchmark for planning, placement, uploading, browser responsiveness and building rendering on isolated maps.
 - Verified shared parking generation with a second preset that favors compact garages. Existing layout defaults and saved parking choices stay unchanged.

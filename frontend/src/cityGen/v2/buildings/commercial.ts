@@ -1,7 +1,7 @@
-import { seededRng } from './rng';
-import { localLot, streetBuilding, streetFront, type Face, type UrbanSelector } from './streetBuilding';
-import { stylePool } from './stylePool';
-import type { Block, RoadSegment } from './types';
+import { seededRng } from '../../rng';
+import { localLot, streetBuilding, streetFront, type Face, type UrbanSelector } from '../../streetBuilding';
+import { stylePool } from '../../stylePool';
+import type { Block, RoadSegment } from '../../types';
 
 export const commercialStyles = ['shops', 'cinema', 'arcade', 'diner', 'hall', 'hotel'] as const;
 type Shop = typeof commercialStyles[number];

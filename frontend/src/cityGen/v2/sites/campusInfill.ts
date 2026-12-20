@@ -1,7 +1,7 @@
-import { footprintOnRoad, type IsBlocked } from './collision';
-import { seedFrom, stageRng } from './rng';
-import { streetBuilding, streetEdges, type Face } from './streetBuilding';
-import type { Block, RawBuilding, RoadSegment } from './types';
+import { footprintOnRoad, type IsBlocked } from '../../collision';
+import { seedFrom, stageRng } from '../../rng';
+import { streetBuilding, streetEdges, type Face } from '../../streetBuilding';
+import type { Block, RawBuilding, RoadSegment } from '../../types';
 
 export type Annex = 'office' | 'service' | 'studio';
 

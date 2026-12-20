@@ -1,12 +1,12 @@
-import { seededRng } from './rng';
-import { localLot, streetBuilding, streetFront, type Face } from './streetBuilding';
-import { stylePool } from './stylePool';
-import type { Block, RawBuilding, RoadSegment } from './types';
-import type { WaterPolygon } from './water';
+import { seededRng } from '../../rng';
+import { localLot, streetBuilding, streetFront, type Face } from '../../streetBuilding';
+import { stylePool } from '../../stylePool';
+import type { Block, IndustrialSelector, RoadSegment } from '../../types';
+import type { WaterPolygon } from '../../water';
 
 export const industrialStyles = ['freight', 'mill', 'foundry', 'substation', 'gantry', 'silos'] as const;
 type Yard = typeof industrialStyles[number];
-export type IndustrialSelector = (site: Block, roll: number, padHeight: number) => RawBuilding[] | undefined;
+export type { IndustrialSelector } from '../../types';
 
 // Exclude small ponds even when they came from a previously saved map.
 function shoreline(water: WaterPolygon[]): RoadSegment[] {

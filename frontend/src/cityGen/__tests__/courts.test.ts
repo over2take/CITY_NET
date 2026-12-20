@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { courtDetails } from '../courts';
+import { courtDetails } from '../v2/sites/courts';
 import { generateCity, seededRng } from '../index';
 import { footprintOnRoad } from '../collision';
 import { footprintInWater } from '../water';

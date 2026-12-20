@@ -1,6 +1,6 @@
-import type { IsBlocked } from './collision';
-import { seedFrom, stageRng } from './rng';
-import type { Block, RawBuilding } from './types';
+import type { IsBlocked } from '../../collision';
+import { seedFrom, stageRng } from '../../rng';
+import type { Block, RawBuilding } from '../../types';
 
 /** Positive u runs from the tower toward the street. Both side terraces
  * stay outside the ten-unit clear approach, including roof overhangs. */

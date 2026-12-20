@@ -7,16 +7,11 @@ const { preProcessFile } = createRequire(import.meta.url)('typescript') as typeo
 
 // Shrink this baseline as modules migrate. Add new production stages under v2.
 const existing = new Set(`
-alleyDetails.ts alleys.ts architecture.ts architectureCatalog.ts architecturePlacement.ts
-bridges.ts bsp.ts buildingSelection.ts campusInfill.ts campusLayouts.ts civic.ts
-collision.ts commercial.ts corporate.ts corporatePool.ts courts.ts detailSettings.ts
-districts.ts frontage.ts garageCatalog.ts garageModels.ts garageNeighbors.ts
-garageReservations.ts garageSites.ts headquarters.ts index.ts industrial.ts landmarks.ts
-layouts.ts lots.ts metropolis.ts monuments.ts openCourts.ts parking.ts parkingPlanner.ts
-parks.ts placementReport.ts plazas.ts region.ts residential.ts rng.ts roundabouts.ts
-shoreline.ts streetBuilding.ts streetPlan.ts streetRows.ts stylePool.ts surfaceParking.ts
-types.ts uploadCityLocations.ts voronoi.ts water.ts waterGen.ts
-zoning.ts
+architecture.ts architectureCatalog.ts bridges.ts bsp.ts buildingSelection.ts collision.ts
+corporate.ts corporatePool.ts frontage.ts headquarters.ts index.ts landmarks.ts layouts.ts
+lots.ts metropolis.ts monuments.ts parks.ts region.ts rng.ts roundabouts.ts shoreline.ts
+streetBuilding.ts streetPlan.ts stylePool.ts types.ts uploadCityLocations.ts voronoi.ts
+water.ts waterGen.ts zoning.ts
 `.trim().split(/\s+/));
 
 const files = import.meta.glob<string>(['../**/*.{ts,tsx,js,jsx}', '!../**/__tests__/**'], {
@@ -29,16 +24,35 @@ it('contains new city generation modules under v2', () => {
 });
 
 it('keeps shared stages independent of presets and limits outward imports to reviewed helpers', () => {
-  const helpers = new Set(['collision', 'water', 'types', 'layouts', 'lots', 'plazas', 'bsp', '../utils/overpassHelpers']);
+  const helpers = new Set([
+    'architecture', 'architectureCatalog', 'bsp', 'buildingSelection', 'collision', 'corporatePool',
+    'frontage', 'lots', 'monuments', 'rng', 'streetBuilding', 'stylePool', 'types', 'water', 'zoning',
+    '../utils/overpassHelpers',
+  ]);
   const violations: string[] = [];
   for (const [path, source] of Object.entries(files)) {
     if (!path.startsWith('../v2/')) continue;
     const preset = path.startsWith('../v2/presets/');
-    for (const { fileName } of preProcessFile(source, true, true).importedFiles) {
+    // These contracts are erased before execution. Never import the pipeline at runtime.
+    const checked = source.replace(/^import type \{ (GenerateCityDeps|LayoutFn) \} from '\.\.\/\.\.\/(index|layouts)';$/gm, '');
+    for (const { fileName } of preProcessFile(checked, true, true).importedFiles) {
       const target = posix.join(posix.dirname(path.slice(3)), fileName);
       if (fileName.startsWith('.') && (helpers.has(target)
         || (target.startsWith('v2/') && (preset || !target.startsWith('v2/presets/'))))) continue;
       violations.push(path + ' imports ' + fileName);
+    }
+  }
+  expect(violations).toEqual([]);
+});
+
+it('keeps V2 imports out of shared helpers and legacy generators', () => {
+  const violations: string[] = [];
+  for (const [path, source] of Object.entries(files)) {
+    if (path.startsWith('../v2/') || path === '../index.ts' || path === '../metropolis.ts') continue;
+    for (const { fileName } of preProcessFile(source, true, true).importedFiles) {
+      if (fileName.includes('/v2/') || (fileName === './metropolis' && path !== '../layouts.ts')) {
+        violations.push(path + ' imports ' + fileName);
+      }
     }
   }
   expect(violations).toEqual([]);

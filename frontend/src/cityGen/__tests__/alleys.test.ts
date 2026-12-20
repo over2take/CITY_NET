@@ -1,6 +1,6 @@
-import { alleyDefaults, planAlleyDetails } from '../alleyDetails';
+import { alleyDefaults, planAlleyDetails } from '../v2/blocks/alleyDetails';
 import { describe, expect, it } from 'vitest';
-import { addAlleys, planAlley } from '../alleys';
+import { addAlleys, planAlley } from '../v2/blocks/alleys';
 import { envelope } from '../frontage';
 import { generateCity, seededRng, type Block, type RawBuilding } from '../index';
 

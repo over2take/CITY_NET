@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Vector3 } from 'three';
-import { alleyDefaults, alleyLabels, type AlleyKind } from '../cityGen/alleyDetails';
-import { campusLabels } from '../cityGen/campusLayouts';
-import { campusKeys, type resolveDetails } from '../cityGen/detailSettings';
-import { OPEN_COURT_KINDS } from '../cityGen/openCourts';
+import { alleyDefaults, alleyLabels, type AlleyKind } from '../cityGen/v2/blocks/alleyDetails';
+import { campusLabels } from '../cityGen/v2/sites/campusLayouts';
+import { campusKeys, type resolveDetails } from '../cityGen/v2/details/detailSettings';
+import { OPEN_COURT_KINDS } from '../cityGen/v2/sites/openCourts';
 import type { Bounds, CityDetails } from '../cityGen/types';
 
 type Active = ReturnType<typeof resolveDetails>;

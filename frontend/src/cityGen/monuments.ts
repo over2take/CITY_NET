@@ -1,5 +1,4 @@
-import type { CivicSelector } from './civic';
-import type { Block, RawBuilding, Rng } from './types';
+import type { CivicSelector, Block, RawBuilding, Rng } from './types';
 
 /**
  * Monuments — small civic ornaments for a traffic island.

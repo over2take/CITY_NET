@@ -880,50 +880,58 @@ CITY_NET/
 │   │   │   │   │   └── corridor.ts    # Tapered setbacks and full-width local street clearance
 │   │   │   │   ├── crossings/
 │   │   │   │   │   └── flyover.ts     # Ramp footprints, local obstacles and deck planning
+│   │   │   │   ├── blocks/
+│   │   │   │   │   ├── alignFrontages.ts # Rotate and validate grouped frontage buildings along the boulevard
+│   │   │   │   │   ├── alleyDetails.ts # Seeded service markings and grouped props and their positions on clear rear parcels
+│   │   │   │   │   ├── alleys.ts # Split deep through lots into two staggered street-facing rows with clear service lanes
+│   │   │   │   │   ├── districts.ts # Scores sites by centrality, main road access, waterfront and proximity to a freight hub before assigning zones
+│   │   │   │   │   ├── plazas.ts # Tracks frontage sides for lot groups, ranks corporate blocks and fits towers beside street-facing open courts
+│   │   │   │   │   └── streetRows.ts # Density-based urban frontages and rear housing along service lanes
+│   │   │   │   ├── buildings/
+│   │   │   │   │   ├── architecturePlacement.ts # District, frontage, fit and clearance checks for Phase 2
+│   │   │   │   │   ├── civic.ts # Helix Bank, Sky Court and Relay 09 scaled for civic sites and traffic islands
+│   │   │   │   │   ├── commercial.ts # Street-weighted shops, arcade, cinema, diner, market hall and hotel
+│   │   │   │   │   ├── industrial.ts # Four road-facing yards and two shoreline terminal assemblies
+│   │   │   │   │   ├── modelSelection.ts # V2 catalog roles, lot fitting and seeded building selection
+│   │   │   │   │   ├── residential.ts # Street-facing residential models and site preferences
+│   │   │   │   │   └── towerSelection.ts # V2 corporate style weights and local repeat avoidance
+│   │   │   │   ├── sites/
+│   │   │   │   │   ├── campusInfill.ts # Street-facing satellite offices, service bays and studios on reserved campuses
+│   │   │   │   │   ├── campusLayouts.ts # Corporate site templates, street-facing shops and reserved pedestrian walks
+│   │   │   │   │   ├── courts.ts # Optional entrance terraces, light posts, trees, gatehouses and shelters
+│   │   │   │   │   └── openCourts.ts # Market, Garden and Garage Court plans, pedestrian access and deck placement with resolved garage eligibility
+│   │   │   │   ├── parking/
+│   │   │   │   │   ├── garageCatalog.ts # Shared West Deck and grouped curb placement for all 15 garage designs
+│   │   │   │   │   ├── garageModels.ts # Fourteen standalone garage models with decks, ramps, lifts and bridges
+│   │   │   │   │   ├── garageNeighbors.ts # Fit neighborhood buildings along remaining garage block frontage
+│   │   │   │   │   ├── garageReservations.ts # Early garage allocation by area, density, district demand and neighborhood spacing
+│   │   │   │   │   ├── garageSites.ts # Search curb spans for 15 approved garage envelopes against street access and protected space
+│   │   │   │   │   ├── parking.ts # Optional parallel and perpendicular parking beside service alleys
+│   │   │   │   │   ├── parkingPlanner.ts # Coordinates early garage reservations, alley bays and street lots
+│   │   │   │   │   └── surfaceParking.ts # Shared parking constraints, frontage offsets, street rows and per-block density
+│   │   │   │   ├── details/
+│   │   │   │   │   ├── detailSettings.ts # ParkingPreset defaults, layout capabilities, available standalone models and active generator and panel settings
+│   │   │   │   │   └── placementReport.ts # Per-run site coordinates and zero-placement guidance including standalone garages
 │   │   │   │   └── presets/
 │   │   │   │       └── metropolis.ts  # Seeded street layout, site groups and boulevard crossing dimensions
 │   │   │   ├── metropolis.ts   # Compatibility exports for existing layout callers
-│   │   │   ├── frontage.ts     # Turns complete assemblies toward a diagonal street with perpendicular setbacks and shared polygon edge checks
-│   │   │   ├── streetRows.ts   # Density-based urban frontages and rear housing along service lanes
-│   │   │   ├── alleyDetails.ts # Seeded service markings and grouped props and their positions on clear rear parcels
-│   │   │   ├── placementReport.ts # Per-run site coordinates and zero-placement guidance including standalone garages
-│   │   │   ├── detailSettings.ts # ParkingPreset defaults, layout capabilities, available standalone models and active generator and panel settings
-│   │   │   ├── alleys.ts       # Split deep through lots into two staggered street-facing rows with clear service lanes
-│   │   │   ├── parkingPlanner.ts # Coordinates early garage reservations, alley bays and street lots
-│   │   │   ├── garageNeighbors.ts # Fit neighborhood buildings along remaining garage block frontage
-│   │   │   ├── garageReservations.ts # Early garage allocation by area, density, district demand and neighborhood spacing
-│   │   │   ├── garageSites.ts  # Search curb spans for 15 approved garage envelopes against street access and protected space
-│   │   │   ├── parking.ts      # Optional parallel and perpendicular parking beside service alleys
-│   │   │   ├── surfaceParking.ts # Shared parking constraints, frontage offsets, street rows and per-block density
+│   │   │   ├── frontage.ts # Shared rotated footprints and polygon edge geometry
 │   │   │   ├── corporate.ts    # Podium, stepped and linked corporate tower assemblies
-│   │   │   ├── corporatePool.ts # Weighted original and new corporate styles, spacing and seeded variations
+│   │   │   ├── corporatePool.ts # Shared tower catalog, original style count and seeded tower fitting
 │   │   │   ├── stylePool.ts    # Shared weighted choice with local repeat avoidance and original editor IDs
-│   │   │   ├── residential.ts  # Street-facing residential models and site preferences
 │   │   │   ├── architecture.ts # Street-facing plans and seeded roof details for city generation and the editor
-│   │   │   ├── architecturePlacement.ts # District, frontage, fit and clearance checks for Phase 2
 │   │   │   ├── architectureCatalog.ts # 42 approved Phase 2 building plans
 │   │   │   ├── streetBuilding.ts # Shared street selection, clipped curb spans and lot-relative building parts
-│   │   │   ├── commercial.ts   # Street-weighted shops, arcade, cinema, diner, market hall and hotel
-│   │   │   ├── industrial.ts   # Four road-facing yards and two shoreline terminal assemblies
 │   │   │   ├── headquarters.ts  # Nine modular headquarters scaled to the lot and district height
 │   │   │   ├── streetPlan.ts   # Shared layout, shoreline, bridge and roundabout planning with optional per-stage random streams
-│   │   │   ├── districts.ts    # Scores sites by centrality, main road access, waterfront and proximity to a freight hub before assigning zones
-│   │   │   ├── plazas.ts       # Tracks frontage sides for lot groups, ranks corporate blocks and fits towers beside street-facing open courts
-│   │   │   ├── buildingSelection.ts # Role-based models, prefab geometry and seeded selection without local repeats
-│   │   │   ├── campusLayouts.ts # Corporate site templates, street-facing shops and reserved pedestrian walks
-│   │   │   ├── campusInfill.ts # Street-facing satellite offices, service bays and studios on reserved campuses
-│   │   │   ├── garageCatalog.ts # Shared West Deck and grouped curb placement for all 15 garage designs
+│   │   │   ├── buildingSelection.ts # Shared building roles, library validation and model fitting
 │   │   │   ├── uploadCityLocations.ts # Marked, byte-limited root and child uploads for generated cities
-│   │   │   ├── garageModels.ts # Fourteen standalone garage models with decks, ramps, lifts and bridges
-│   │   │   ├── openCourts.ts   # Market, Garden and Garage Court plans, pedestrian access and deck placement with resolved garage eligibility
-│   │   │   ├── courts.ts       # Optional entrance terraces, light posts, trees, gatehouses and shelters
 │   │   │   ├── lots.ts         # Cuts a block into building lots: a ring around the rim facing the street, ringing inward again while there is room and leaving the rest as back lot, with a block too thin for a rim and a middle becoming a terrace rather than one monolith. Rim depth and frontages vary per block. Each lot is flagged Block.lot so the generator takes the footprint as given instead of padding, squaring and setting it back
 │   │   │   ├── voronoi.ts      # Voronoi cells by half-plane clipping, shared-edge dedup, and the inscribed rectangle that lets an irregular cell feed a rectangle-only plot filler
 │   │   │   ├── collision.ts    # SpatialGrid (footprint indexing and whole-block obstacle checks), exact segment-vs-box road test, boundary rejection, and clampBuildingsUnderDecks so overpasses do not pierce towers
 │   │   │   ├── zoning.ts       # Sector layout, concentric-ring zone assignment, park probability, plot aspect clamp
 │   │   │   ├── parks.ts        # Holotree park plots and their optional ponds; a pond is elliptical so it fills a long thin plot, and is returned rather than pushed as a building
 │   │   │   ├── landmarks.ts    # Four skyline styles, siting rules and optional civic selection
-│   │   │   ├── civic.ts        # Helix Bank, Sky Court and Relay 09 scaled for civic sites and traffic islands
 │   │   │   ├── monuments.ts    # Optional civic designs plus six original roundabout ornaments — column, statue, fountain, clock tower, arch, obelisk — sized against the island rather than the skyline. Shapes come from a SHAPES allow-list that deliberately excludes `rhombus`: a rhombus is a player/NPC token here, so using one as a finial made a monument publish a fake token inside itself, which turned it transparent and made it survive a purge as player content
 │   │   │   ├── water.ts        # Water polygon parsing, point/footprint tests, submerged spans, and one clipper shared by water and drawn bounds (keepInside flips which side survives)
 │   │   │   ├── waterGen.ts     # Generated rivers, coastlines and lakes; runs before the split so the grid stops at the banks and bridges get sited. NONE is both the default and the off switch
