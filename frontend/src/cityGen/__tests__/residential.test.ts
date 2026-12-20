@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateThemedBuildingsForPlot } from '../../components/Buildings';
 import { generateCity, seededRng, type RawBuilding } from '../index';
-import { residence, residentialPool, residentialStyles } from '../residential';
+import { residence, residentialPool, residentialStyles } from '../v2/buildings/residential';
 import { streetFront } from '../streetBuilding';
 import { stylePool } from '../stylePool';
 

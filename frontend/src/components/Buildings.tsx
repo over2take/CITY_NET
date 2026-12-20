@@ -1,4 +1,4 @@
-import type { IndustrialSelector } from '../cityGen/industrial';
+import type { IndustrialSelector } from '../cityGen/types';
 import type { UrbanSelector } from '../cityGen/streetBuilding';
 import { ORIGINAL_CORPORATE_COUNT, fitTower, type TowerSelector } from '../cityGen/corporatePool';
 import React, { useRef, useMemo, useEffect, useContext } from 'react';

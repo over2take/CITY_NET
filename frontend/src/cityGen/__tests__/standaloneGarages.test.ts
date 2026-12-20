@@ -1,7 +1,7 @@
-import { garageDesigns } from '../garageSites';
+import { garageDesigns } from '../v2/parking/garageSites';
 import { expect, it } from 'vitest';
 import { generateCity, seededRng, seedFrom } from '../index';
-import { standaloneGarage, standaloneDesigns } from '../garageCatalog';
+import { standaloneGarage, standaloneDesigns } from '../v2/parking/garageCatalog';
 import { envelope } from '../frontage';
 import type { CityDetails } from '../types';
 

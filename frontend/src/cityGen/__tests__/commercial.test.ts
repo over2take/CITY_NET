@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commercialPool, commercialStyles, storefront } from '../commercial';
+import { commercialPool, commercialStyles, storefront } from '../v2/buildings/commercial';
 import { generateCity, seededRng, type RoadSegment } from '../index';
 import { generateThemedBuildingsForPlot } from '../../components/Buildings';
 import { ZONE_TYPE_NAMES } from '../../utils/locationHelpers';

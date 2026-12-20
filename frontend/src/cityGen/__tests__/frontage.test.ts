@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alignFrontages, faceStreet } from '../frontage';
+import { alignFrontages, faceStreet } from '../v2/blocks/alignFrontages';
 import { generateCity, seededRng, type RawBuilding } from '../index';
 
 const street = { x1: -100, z1: -20, x2: 100, z2: 20, width: 9 };

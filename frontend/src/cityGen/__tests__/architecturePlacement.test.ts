@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { placeArchitecture, type ArchitectureSite } from '../architecturePlacement';
+import { placeArchitecture, type ArchitectureSite } from '../v2/buildings/architecturePlacement';
 import { generateCity, seededRng } from '../index';
 import { ZONE } from '../zoning';
 

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { garageNeighbors } from '../garageNeighbors';
-import { overlapsReservation } from '../garageReservations';
-import { streetModels } from '../streetRows';
+import { garageNeighbors } from '../v2/parking/garageNeighbors';
+import { overlapsReservation } from '../v2/parking/garageReservations';
+import { streetModels } from '../v2/blocks/streetRows';
 import { envelope } from '../frontage';
 import { generateCity, seededRng } from '../index';
 

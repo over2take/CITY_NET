@@ -1,28 +1,31 @@
-import { garageNeighbors } from './garageNeighbors';
-import { overlapsReservation, reserveGarages } from './garageReservations';
-import { resolveDetails, type ParkingPreset } from './detailSettings';
-import { placementReport } from './placementReport';
-import { planAlleyDetails } from './alleyDetails';
-import { buildingModels, libraryModels } from './buildingSelection';
-import { placeCampusLayouts, type CampusLayout } from './campusLayouts';
-import { courtModels } from './openCourts';
+import { garageNeighbors } from './v2/parking/garageNeighbors';
+import { overlapsReservation, reserveGarages } from './v2/parking/garageReservations';
+import { resolveDetails, type ParkingPreset } from './v2/details/detailSettings';
+import { placementReport } from './v2/details/placementReport';
+import { planAlleyDetails } from './v2/blocks/alleyDetails';
+import { buildingModels } from './v2/buildings/modelSelection';
+import { libraryModels } from './buildingSelection';
+import { placeCampusLayouts, type CampusLayout } from './v2/sites/campusLayouts';
+import { courtModels } from './v2/sites/openCourts';
 import type { OpenCourt } from './types';
-import { placeArchitecture, type ArchitectureSite } from './architecturePlacement';
-import { campusInfill } from './campusInfill';
-import { courtDetails } from './courts';
-import { standaloneGarage } from './garageCatalog';
-import { planParking } from './parkingPlanner';
-import { laneBounds, streetModels } from './streetRows';
-import { addAlleys } from './alleys';
-import { civicPool } from './civic';
-import { industrialPool } from './industrial';
-import { commercialPool } from './commercial';
-import { residentialPool } from './residential';
-import { corporatePool, ORIGINAL_CORPORATE_COUNT } from './corporatePool';
-import { alignFrontages, envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, metropolisWithSites } from './metropolis';
-import { planCampuses, type SiteGroup } from './plazas';
-import { planDistricts } from './districts';
+import { placeArchitecture, type ArchitectureSite } from './v2/buildings/architecturePlacement';
+import { campusInfill } from './v2/sites/campusInfill';
+import { courtDetails } from './v2/sites/courts';
+import { standaloneGarage } from './v2/parking/garageCatalog';
+import { planParking } from './v2/parking/parkingPlanner';
+import { laneBounds, streetModels } from './v2/blocks/streetRows';
+import { addAlleys } from './v2/blocks/alleys';
+import { civicPool } from './v2/buildings/civic';
+import { industrialPool } from './v2/buildings/industrial';
+import { commercialPool } from './v2/buildings/commercial';
+import { residentialPool } from './v2/buildings/residential';
+import { corporatePool } from './v2/buildings/towerSelection';
+import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
+import { alignFrontages } from './v2/blocks/alignFrontages';
+import { envelope, polygonEdges } from './frontage';
+import { BOULEVARD_WIDTH, metropolisFlyover, metropolisWithSites } from './metropolis';
+import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
+import { planDistricts } from './v2/blocks/districts';
 import { planStreets } from './streetPlan';
 import { generateThemedBuildingsForPlot } from '../components/Buildings';
 import { LAYOUTS } from './layouts';
@@ -177,7 +180,15 @@ function* citySteps(
   // the grid then stops at the banks of its own accord and bridges get sited. Doing it
   // afterwards would mean cutting finished roads.
   const generatedWater = generateWater(waterType, bounds, rng);
-  const water = [...parseWaterBodies(context.waterBodies ?? []), ...generatedWater];
+  const worldWater = parseWaterBodies(context.waterBodies ?? []);
+  // The admin panel supplies the whole world. Only discard polygons proven
+  // outside the rectangle, including when a long bank crosses the area.
+  const localWater = layout === 'METROPOLIS' && options.overpassDensity === 'heavy'
+    ? worldWater.filter(({ points }) => !(
+      points.every(p => p.x < centerX - width / 2) || points.every(p => p.x > centerX + width / 2)
+      || points.every(p => p.z < centerZ - depth / 2) || points.every(p => p.z > centerZ + depth / 2)
+    )) : worldWater;
+  const water = [...localWater, ...generatedWater];
 
   // Sector angles are drawn before anything else so the district layout is
   // stable regardless of how many blocks the split produces.
@@ -190,11 +201,17 @@ function* citySteps(
   const streetLayout = active.enabled || reserveApproaches
     ? metropolisWithSites(active.enabled ? groups : undefined, reserveApproaches)
     : LAYOUTS[layout];
-  const { blocks, roads: roadsWithRoundabouts, overpasses, roundabouts } = planStreets({
+  const { blocks, roads: roadsWithRoundabouts, overpasses: spans, roundabouts } = planStreets({
     bounds, layout: streetLayout ?? LAYOUTS.BSP, existingRoads: context.roads,
     water, boundary, excludeRoads, overpassDensity: options.overpassDensity, roundabouts: options.roundabouts,
   }, rng);
 
+  // Retain the continuous road footprint for district access and placement.
+  // Only the emitted pavement is split at the two ramp feet.
+  const flyover = reserveApproaches && !boundary && !water.length
+    && !roundabouts.length
+    ? metropolisFlyover(roadsWithRoundabouts, context) : undefined;
+  const overpasses = flyover ? [...spans, flyover.deck] : spans;
   const grid = new SpatialGrid(context.locations);
   // Test against the roads that will actually exist. Consolidation snaps
   // endpoints onto existing roads and onto each other, so the pre-consolidation
@@ -530,7 +547,7 @@ function* citySteps(
     ...(parkingAreas ? { parkingAreas } : {}),
     ...(alleys.length ? { alleys: service?.lanes ?? alleys } : {}),
     ...(plazas.length ? { plazas } : {}),
-    roads: roadsWithRoundabouts,
+    roads: flyover?.roads ?? roadsWithRoundabouts,
     buildings: placed,
     overpasses,
     waterBodies: [...generatedWater, ...pondPolys],

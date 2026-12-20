@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { generateCity, seededRng } from '../index';
-import { alleyDefaults, alleyLabels } from '../alleyDetails';
+import { alleyDefaults, alleyLabels } from '../v2/blocks/alleyDetails';
 import type { GenerateCityOptions } from '../types';
 
 function run(extra: Partial<GenerateCityOptions> = {}, radius = 350) {

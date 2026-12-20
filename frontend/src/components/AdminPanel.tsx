@@ -1,12 +1,12 @@
 import { uploadCityLocations } from '../cityGen/uploadCityLocations';
-import { alleyDefaults } from '../cityGen/alleyDetails';
-import { resolveDetails } from '../cityGen/detailSettings';
+import { alleyDefaults } from '../cityGen/v2/blocks/alleyDetails';
+import { resolveDetails } from '../cityGen/v2/details/detailSettings';
 import { CityResults } from './CityResults';
-import type { PlacementRow } from '../cityGen/placementReport';
+import type { PlacementRow } from '../cityGen/v2/details/placementReport';
 import { CityDetailControls, CityDetailReview, RectangleSize } from './CityDetailControls';
 import { loadCampusModels, savedRoles } from '../utils/campusLibrary';
 import { CampusModels, StructureRegistration } from './CampusModels';
-import { alleyPavement, pavedPassage } from '../cityGen/alleys';
+import { alleyPavement, pavedPassage } from '../cityGen/v2/blocks/alleys';
 import { architectureCatalog } from '../cityGen/architectureCatalog';
 import { architectureParts } from '../cityGen/architecture';
 import React, { useState, useEffect } from 'react';

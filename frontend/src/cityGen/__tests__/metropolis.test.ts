@@ -1,6 +1,6 @@
 import { generateCity } from '../index';
 import { expect, it } from 'vitest';
-import type { SiteGroup } from '../plazas';
+import type { SiteGroup } from '../v2/blocks/plazas';
 import { metropolisLayout, metropolisWithSites } from '../metropolis';
 import { seededRng } from '../rng';
 

@@ -1,5 +1,3 @@
-import type { AlleyKind, AlleyOptions } from './alleyDetails';
-import type { CampusKind, CampusLayout } from './campusLayouts';
 import type { LibraryModel, ModelRoles } from './buildingSelection';
 // Shared types for the city generator.
 //
@@ -173,7 +171,7 @@ export interface OpenCourt { kind: OpenCourtKind; site: Block; passage: Block; p
 export type CityDetails = Pick<GenerateCityOptions, 'campusLayouts' | 'campusKinds' | 'openCourts' | 'courtKinds' | 'alleyDetails' | 'alleysEnabled' | 'parkingEnabled' | 'garageDensity' | 'alleyParking' | 'streetLots' | 'alleyBays' | 'parkingGarages' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
 
 export interface GenerateCityResult {
-  report?: import('./placementReport').PlacementRow[];
+  report?: PlacementRow[];
   /** Optional count of distinct parking areas, independent of stripe and car counts. */
   parkingAreas?: { street: number; alley: number; garages: number };
   /** Unbuilt service lanes. Planning geometry only, never saved as roads. */
@@ -192,3 +190,21 @@ export interface GenerateCityResult {
   /** Water the run generated, for the caller to persist. Empty unless asked for. */
   waterBodies: Polygon[];
 }
+
+export type CivicSelector = (site: Block, roll: number, setting: 'plot' | 'island') => RawBuilding[] | undefined;
+
+export type IndustrialSelector = (site: Block, roll: number, padHeight: number) => RawBuilding[] | undefined;
+
+export type CampusKind = 'twin' | 'union' | 'cascade';
+export interface CampusLayout {
+  kind: CampusKind;
+  anchor: number;
+  site: Block;
+  passage: Block;
+  designs: string[];
+}
+
+export type AlleyKind = 'markings' | 'utility' | 'bins' | 'loading' | 'vehicles';
+export type AlleyOptions = { density: number } & Record<AlleyKind, boolean>;
+
+export type PlacementRow = { label: string; sites: { x: number; z: number }[]; hint?: string };

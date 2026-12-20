@@ -1,5 +1,5 @@
 import { sidewalkEdges } from '../../utils/streetSidewalks';
-import { alleyPavement, pavedPassage } from '../../cityGen/alleys';
+import { alleyPavement, pavedPassage } from '../../cityGen/v2/blocks/alleys';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { PlacementRow } from '../cityGen/placementReport';
+import type { PlacementRow } from '../cityGen/v2/details/placementReport';
 import type { CameraTarget } from '../types';
 
 function ResultLine({ row, onLocate }: { row: PlacementRow; onLocate: (target: CameraTarget) => void }) {

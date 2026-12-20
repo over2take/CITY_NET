@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { civicMonument, civicPool, civicStyles, type CivicSelector } from '../civic';
+import { civicMonument, civicPool, civicStyles, type CivicSelector } from '../v2/buildings/civic';
 import {
   generateCity, generateLandmark, generateMonument, MONUMENT_COLOR, MONUMENT_STYLE_COUNT,
   POLY_COUNT, seededRng, SHAPES, SpatialGrid, type RawBuilding,

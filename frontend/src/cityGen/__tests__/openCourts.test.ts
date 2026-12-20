@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { pavedPassage, planAlley } from '../alleys';
+import { pavedPassage, planAlley } from '../v2/blocks/alleys';
 import { libraryModels } from '../buildingSelection';
 import { envelope } from '../frontage';
 import { generateCity, seededRng, seedFrom } from '../index';
-import { courtChoices, courtModels, planOpenCourt, usesCourtRole } from '../openCourts';
-import { boulevardEdge } from '../streetRows';
+import { courtChoices, courtModels, planOpenCourt, usesCourtRole } from '../v2/sites/openCourts';
+import { boulevardEdge } from '../v2/blocks/streetRows';
 import type { CityDetails } from '../types';
 
 const site = { x: 0, z: 0, w: 108, d: 78 };

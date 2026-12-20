@@ -1,8 +1,8 @@
-import { resolveDetails } from '../detailSettings';
-import { surfaceParking } from '../surfaceParking';
+import { resolveDetails } from '../v2/details/detailSettings';
+import { surfaceParking } from '../v2/parking/surfaceParking';
 import { describe, expect, it } from 'vitest';
 import { generateCity, seededRng } from '../index';
-import { alleyParking } from '../parking';
+import { alleyParking } from '../v2/parking/parking';
 import type { CityDetails, RawBuilding, ServiceAlley } from '../types';
 
 const lane: ServiceAlley = {

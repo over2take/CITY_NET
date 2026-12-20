@@ -175,6 +175,7 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- On dry rectangular METROPOLIS maps with HEAVY overpasses, the boulevard can now rise over the main avenue. Both ramps must fit clear of cross streets. Existing structures and roads away from the span no longer block it. Maps with roundabouts keep the surface crossing.
 - **City Generator** shows the current step and completed work during Generate and Regenerate. If a step fails, its error stays visible until the next run.
 - METROPOLIS can now place 14 more parking garage designs, from compact lift towers to large terminals with spiral ramps. Each garage faces a street and moves as one group.
 - METROPOLIS can place standalone West Deck garages with Open Courts off. Garage Density controls how often suitable sites are checked. Results count standalone garages separately from Garage Court and let you locate each one.
@@ -1180,6 +1181,8 @@ New METROPOLIS cities with MIXED zoning group industry near a freight hub and fa
 
 ### Under the hood
 
+- Grouped V2 district, block, building, campus, alley, parking and reporting logic under cityGen/v2. Shared geometry, architecture models and legacy lot subdivision remain available to existing callers.
+- City Gen 2.0 keeps the METROPOLIS preset, corridor and flyover planners together under v2. Existing layout imports continue to work.
 - Added an opt-in city generation benchmark for planning, placement, uploading, browser responsiveness and building rendering on isolated maps.
 - Verified shared parking generation with a second preset that favors compact garages. Existing layout defaults and saved parking choices stay unchanged.
 - Shared parking planning now coordinates street lots, alley bays and optional garage reservations. The planner checks all 15 approved garage footprints and their entrances. Existing cities and Garage Court keep their current behavior.
