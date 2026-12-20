@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { planCorridor, planLocalStreets } from '../corridor';
+import { planCorridor, planLocalStreets } from '../v2/roads/corridor';
 
 it.each([{ run: 120, extraWidth: 12 }, { run: 60, extraWidth: 8 }])(
   'fits a symmetric approach of length $run at an offset crossing', approach => {

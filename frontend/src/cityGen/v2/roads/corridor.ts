@@ -1,4 +1,4 @@
-import type { RoadSegment } from './types';
+import type { RoadSegment } from '../../types';
 
 export interface ApproachProfile {
   run: number;

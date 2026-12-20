@@ -875,9 +875,14 @@ CITY_NET/
 │   │   │   ├── types.ts        # Bounds, Block, RawBuilding, Obstacle, options/context/result shapes and optional placement reports, plazas, garage counts and parking preferences with legacy fallback and lot footprints
 │   │   │   ├── bsp.ts          # Recursive split into blocks + road seams; seams clipped to land and to any drawn boundary as they are laid; optional minimum block size
 │   │   │   ├── layouts.ts      # LayoutFn registry — BSP (default), GRID (avenues every 4th line), SUPERBLOCK (large floor), RING (beltways with elevated spokes filling a disc), VORONOI (organic cells, streets on the cell boundaries), PERIMETER (elongated blocks cut into street-facing lots), METROPOLIS (straight or diagonal boulevard and mixed blocks)
-│   │   │   ├── flyover.ts      # Replace a straight surface span with a deck after checking both ramp footprints and local obstacles
-│   │   │   ├── corridor.ts     # Tapered setbacks and full-width local street clearance
-│   │   │   ├── metropolis.ts   # Seeded streets, boulevard flyover settings and approach junctions, intact sites, lot ranges and boulevard-facing edges
+│   │   │   ├── v2/             # City Gen 2.0. New generation logic lives here. Presets compose pure stages.
+│   │   │   │   ├── roads/
+│   │   │   │   │   └── corridor.ts    # Tapered setbacks and full-width local street clearance
+│   │   │   │   ├── crossings/
+│   │   │   │   │   └── flyover.ts     # Ramp footprints, local obstacles and deck planning
+│   │   │   │   └── presets/
+│   │   │   │       └── metropolis.ts  # Seeded street layout, site groups and boulevard crossing dimensions
+│   │   │   ├── metropolis.ts   # Compatibility exports for existing layout callers
 │   │   │   ├── frontage.ts     # Turns complete assemblies toward a diagonal street with perpendicular setbacks and shared polygon edge checks
 │   │   │   ├── streetRows.ts   # Density-based urban frontages and rear housing along service lanes
 │   │   │   ├── alleyDetails.ts # Seeded service markings and grouped props and their positions on clear rear parcels
@@ -931,6 +936,7 @@ CITY_NET/
 │   │   │       ├── cityGen.test.ts     # Split determinism, collision and buffer behaviour, zoning, landmarks, parks, end-to-end generation
 │   │   │       ├── boundary.test.ts    # Drawn bounds — inside/outside/straddling, concave notch, clip inverse of water, unchanged output without a boundary
 │   │   │       ├── layouts.test.ts     # Layout registry including METROPOLIS, per-layout contracts, grid regularity vs BSP, ring density and deck ramps, height capping under decks
+│   │   │       ├── v2Boundary.test.ts # V2 module placement and import boundaries
 │   │   │       ├── flyover.test.ts # World context, ramp clearance, surface joins and pier placement across seeded crossings
 │   │   │       ├── corridor.test.ts # Approach fit, pavement edges and junction selection
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes

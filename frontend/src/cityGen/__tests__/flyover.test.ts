@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { buildOverpassGeometry } from '../../utils/overpassHelpers';
-import { planFlyover } from '../flyover';
+import { planFlyover } from '../v2/crossings/flyover';
 import { generateCity, generateCityChunked } from '../index';
 import { seededRng } from '../rng';
 

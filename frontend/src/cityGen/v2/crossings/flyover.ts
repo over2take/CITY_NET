@@ -1,7 +1,7 @@
-import { footprintOnRoad } from './collision';
-import { pointToSegmentDist } from '../utils/overpassHelpers';
-import type { Obstacle, OverpassSpec, RoadSegment } from './types';
-import { segmentCrossing } from './water';
+import { footprintOnRoad } from '../../collision';
+import { pointToSegmentDist } from '../../../utils/overpassHelpers';
+import type { Obstacle, OverpassSpec, RoadSegment } from '../../types';
+import { segmentCrossing } from '../../water';
 
 interface FlyoverProfile {
   halfSpan: number;

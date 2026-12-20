@@ -16,6 +16,14 @@ from the code, `CHANGELOG.md` and the README.
   components only draw it.
 - `e2e/`: Playwright browser journeys against the real backend and frontend (`e2e/README.md`).
 
+## City generation
+
+**City Gen 2.0 containment (standing owner rule).** Put new generation logic in `frontend/src/cityGen/v2/`. Start with `roads/corridor.ts`, `crossings/flyover.ts` and `presets/metropolis.ts`. Add capability folders only when needed. Keep shared stages pure and typed. Presets select stages, dimensions and defaults. Reuse existing pure geometry and seed helpers. Keep UI, rendering, network calls, persistence and manual tool behavior outside the planners.
+
+Keep `cityGen/index.ts` as the public entry point. Limit changes outside V2 to integration, compatibility, tests and focused legacy fixes. Migrate existing stages incrementally. Preserve legacy layouts, saved maps, crossing appearances and random draw order. Give new optional stages independent seed streams. Compare full seeded outputs and the next RNG draw before and after moves. Test two configurations and production wiring. Run `v2Boundary.test.ts` and shrink its legacy list as files move. Never expand the list to bypass containment.
+
+City branches target feature/city-generation. Read docs/handoff-map.md and docs/city-generation-framework.md when present. Preserve this rule in future handoffs.
+
 ## Commands
 
 | What | Where | Command |
