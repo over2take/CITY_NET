@@ -878,7 +878,8 @@ CITY_NET/
 │   │   │   ├── v2/             # City Gen 2.0. New generation logic lives here. Presets compose pure stages.
 │   │   │   │   ├── roads/
 │   │   │   │   │   ├── corridor.ts    # Tapered setbacks and full-width local street clearance
-│   │   │   │   │   └── junctions.ts   # Fit local approaches to waterfront bends
+│   │   │   │   │   ├── junctions.ts   # Fit local approaches to waterfront bends
+│   │   │   │   │   └── stitching.ts   # Join offset streets and close short surface gaps
 │   │   │   │   ├── crossings/
 │   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing
 │   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers

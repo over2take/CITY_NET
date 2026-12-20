@@ -1,6 +1,8 @@
 import { streetSurfaces } from '../../utils/junctions';
 import { describe, expect, it } from 'vitest';
 import { approachTraffic, pointToSegmentDist } from '../../utils/overpassHelpers';
+import { metropolisTurns } from '../metropolis';
+import { stitchStreets } from '../v2/roads/stitching';
 import { generateCity } from '../index';
 import { finishLocalEnds, fitBankJunctions, fitSurfaceTurns } from '../v2/roads/junctions';
 import { LAYOUTS, type LayoutFn } from '../layouts';
@@ -82,7 +84,7 @@ describe('waterfront junctions', () => {
 });
 
 it.each([
-  ['RIVER', 731, 28.384, 104.063, 5, 7],
+  ['RIVER', 731, 28.010, 124.059, 5, 7],
   ['LAKE', 42, -39.574, -81.033, 5, 1],
   ['COAST', 731, 178.809, -108.592, 4, 0],
 ] as const)('joins the local approach at the retained street on %s', (water, seed, x, z, width, bridges) => {
@@ -184,6 +186,8 @@ describe('METROPOLIS street connections after consolidation', () => {
       [Math.round(center.x), Math.round(center.z), sidewalks.length]);
     expect(mouths).toEqual(expect.arrayContaining([
       [26, -173, 3], [26, -155, 3], [280, -26, 3],
+      [-221, -43, 3], [-221, -21, 4], [77, 20, 3], [25, 10, 4], [28, 104, 4], [28, 124, 3],
+      [118, -1, 4], [125, 63, 4], [280, -94, 3], [-280, 11, 3],
       [180, -37, 4], [187, 22, 4], [187, 51, 3], [-153, 79, 4], [-153, 99, 3],
     ]));
     expect(city.overpasses).toHaveLength(7);
@@ -192,5 +196,90 @@ describe('METROPOLIS street connections after consolidation', () => {
       expect(route.start).toHaveLength(2);
       expect(route.end).toHaveLength(2);
     }
+  });
+});
+
+describe('V2 surface stitching', () => {
+  const profile = { sidewalk: 1.5, minSpacing: 16, maxLocalWidth: 5, bankWidth: 6, maxGap: 26 };
+  const main = { x1: 0, z1: -65, x2: 0, z2: 65, width: 7 };
+  const west = { x1: -65, z1: -4, x2: 0, z2: -4, width: 5 };
+  const east = { x1: 0, z1: 4, x2: 65, z2: 4, width: 5 };
+
+  it.each([12, 16])('shares a junction for opposite streets at spacing %s', minSpacing => {
+    const input = [west, main, east];
+    const config = { ...profile, minSpacing };
+    const roads = stitchStreets(input, config, [], []);
+    expect(roads).toContain(main);
+    const { patches } = streetSurfaces(roads);
+    expect(patches).toHaveLength(1);
+    expect(patches[0].center.x).toBeCloseTo(0);
+    expect(patches[0].center.z).toBeCloseTo(0);
+    expect(patches[0].sidewalks).toHaveLength(4);
+    expect(stitchStreets([east, main, west], config, [], [])).toEqual(expect.arrayContaining(roads));
+    expect(stitchStreets(input, { ...config, reserved: [main] }, [], [])).toEqual(input);
+    expect(stitchStreets(input, config, [], [{ x: 0, z: 4 }])).toEqual(input);
+    const access = { ...main, x1: -18, x2: -18 };
+    expect(stitchStreets([...input, access], config, [], [])).toEqual([...input, access]);
+  });
+
+  it('limits a sideways connection by distance, water, occupied lots and elevated routes', () => {
+    const bank = { x1: -44, z1: -16, x2: -20, z2: 0, width: 6 };
+    const input = [bank, main];
+    const roads = stitchStreets(input, profile, [], []);
+    expect(roads).toHaveLength(3);
+    expect(streetSurfaces(roads).patches[0].sidewalks).toHaveLength(3);
+    expect(stitchStreets(input, { ...profile, maxGap: 19 }, [], [])).toEqual(input);
+    const water = [{ points: [{ x: -16, z: -25 }, { x: -5, z: 0 }, { x: -16, z: 25 }] }];
+    expect(stitchStreets(input, profile, water, [])).toEqual(input);
+    const reserved = [{ ...main, x1: -9, x2: -9 }];
+    expect(stitchStreets(input, { ...profile, reserved }, [], [])).toEqual(input);
+    const bounds = { min: { x: -90, z: -90 }, max: { x: 90, z: 90 } };
+    const occupied = { roads: [], locations: [{ x: -10, z: 0, width: 5, depth: 24 }] };
+    const withLot = metropolisTurns([...input, { ...west, z1: 41, z2: 41 }, { ...east, z1: 49, z2: 49 }],
+      1.5, [], occupied, [], bounds).streets;
+    expect(withLot.some(r => r.x1 === -20 && r.x2 === 0)).toBe(false);
+    expect(streetSurfaces(withLot).patches.some(p => p.sidewalks.length === 4)).toBe(true);
+  });
+
+  it('ends a parallel bank at a continuing street without stranding a side road', () => {
+    const bank = { x1: -40, z1: 0, x2: 18, z2: 0, width: 6 };
+    const branch = { x1: 0, z1: 0, x2: 55, z2: 12, width: 5 };
+    const inlet = { ...main, x1: 9, x2: 9 };
+    const fitted = stitchStreets([bank, branch], profile, [], []);
+    expect(fitted).toEqual([{ ...bank, x2: 0 }, branch]);
+    const busy = [bank, branch, inlet];
+    expect(stitchStreets(busy, profile, [], [])).toContainEqual(bank);
+  });
+
+  it('keeps narrower streets separate when a shared chain would change their width', () => {
+    const roads = stitchStreets([main, west, { ...east, width: 3 }], profile, [], []);
+    const { patches } = streetSurfaces(roads);
+    expect(patches.map(p => p.sidewalks.length)).toEqual([3, 3]);
+    expect(roads.filter(r => r.width === 3)).toHaveLength(2);
+    expect(roads.filter(r => r.width === 5)).toHaveLength(2);
+  });
+
+  it('keeps flyover traffic paths independent while joining surface streets away from the ramps', () => {
+    const city = generateCity({ min: { x: -280, z: -230 }, max: { x: 280, z: 230 } },
+      { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy', water: 'NONE', excludeRoads: false },
+      { roads: [], locations: [] }, seededRng(731));
+    expect(city.overpasses).toHaveLength(1);
+    const { points } = city.overpasses[0];
+    expect(approachTraffic(points, city.roads).used).toHaveLength(2);
+    const { patches } = streetSurfaces(city.roads, points);
+    expect(patches.filter(p => Math.abs(p.center.x - 9) < 1 && p.center.z > 80 && p.center.z < 170)
+      .map(p => p.sidewalks.length).sort()).toEqual([3, 3, 4]);
+  });
+
+  it.each([[0, 0], [158.75, -452.25]])('connects interior ends in the river review at offset %s, %s', (x, z) => {
+    const city = generateCity({ min: { x: x - 280, z: z - 230 }, max: { x: x + 280, z: z + 230 } },
+      { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy', water: 'RIVER', excludeRoads: false },
+      { roads: [], locations: [] }, seededRng(731));
+    const links = city.overpasses.flatMap(span => span.points);
+    const loose = city.roads.flatMap(r => [[r.x1, r.z1], [r.x2, r.z2]].filter(([u, v]) =>
+      Math.abs(u - x) < 279.99 && Math.abs(v - z) < 229.99 &&
+      !links.some(p => Math.hypot(u - p.x, v - p.z) < .001) &&
+      !city.roads.some(s => r !== s && pointToSegmentDist(u, v, s.x1, s.z1, s.x2, s.z2) < .001)));
+    expect(loose).toEqual([]);
   });
 });

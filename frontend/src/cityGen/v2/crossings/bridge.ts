@@ -14,6 +14,18 @@ interface Candidate {
 
 type Bridge = { deck: OverpassSpec; links: RoadSegment[] };
 
+/** Both links point from the surface junction toward the deck. Only the
+ * surface mouths participate in street fitting. The ramps are reserved. */
+export function bridgeAccess(bridges: Bridge[]) {
+  const links = bridges.flatMap(({ links: [a, b] }) => [a,
+    { ...b, x1: b.x2, z1: b.z2, x2: b.x1, z2: b.z1 }]);
+  const mouths = links.map(({ x1: x, z1: z }) => ({ x, z }));
+  const reserved = [...links, ...bridges.flatMap(({ deck }) => deck.points.slice(1).map((p, i) => ({
+    x1: deck.points[i].x, z1: deck.points[i].z, x2: p.x, z2: p.z, width: deck.width,
+  })))];
+  return { links, mouths, reserved };
+}
+
 interface BridgeProfile {
   sidewalk: number;
   maxSpan: number;

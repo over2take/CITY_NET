@@ -217,8 +217,9 @@ function* citySteps(
   const bridges = layout === 'METROPOLIS' && !excludeRoads
     ? metropolisWaterBridges(originalStreets, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary)
     : [];
-  const roadsWithRoundabouts = layout === 'METROPOLIS' && !boundary && !roundabouts.length && !flyover
-    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, water, context, bridges, bounds) : originalStreets;
+  const connections = layout === 'METROPOLIS' && !boundary && !roundabouts.length
+    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, water, context, bridges, bounds, flyover?.route) : undefined;
+  const roadsWithRoundabouts = connections?.streets ?? originalStreets;
   const reservedSpans = flyover ? [flyover.deck] : [...plannedSpans, ...bridges.map(b => b.deck)];
   const grid = new SpatialGrid(context.locations);
   // Test against the roads that will actually exist. Consolidation snaps
@@ -226,8 +227,10 @@ function* citySteps(
   // seams are not where the pavement ends up — checking those instead lets
   // buildings land on roads that moved underneath them.
   const roadsToCheck = [...context.roads, ...roadsWithRoundabouts];
+  // Value lots against the original frontages. Local cuts must not reroll the district.
+  const districtRoads = connections ? [...context.roads, ...connections.districtRoads] : roadsToCheck;
   const districts = mixedCity
-    ? planDistricts({ bounds, blocks, roads: excludeRoads ? [] : roadsToCheck, water, sectors })
+    ? planDistricts({ bounds, blocks, roads: excludeRoads ? [] : districtRoads, water, sectors })
     : undefined;
   // Keep plot proposals in the original seed order. tagPlot validates each
   // complete proposal against the actual turns before accepting it.
@@ -562,7 +565,7 @@ function* citySteps(
     ...(parkingAreas ? { parkingAreas } : {}),
     ...(alleys.length ? { alleys: service?.lanes ?? alleys } : {}),
     ...(plazas.length ? { plazas } : {}),
-    roads: flyover?.roads ?? (bridges.length ? [...roadsWithRoundabouts,
+    roads: flyover?.pave(roadsWithRoundabouts) ?? (bridges.length ? [...roadsWithRoundabouts,
       ...bridges.filter(b => overpasses.includes(b.deck)).flatMap(b => b.links)] : roadsWithRoundabouts),
     buildings: placed,
     overpasses,
