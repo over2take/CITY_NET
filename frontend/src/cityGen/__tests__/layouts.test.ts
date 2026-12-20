@@ -1,4 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { seededRng as cityRng } from '../rng';
+import { pointInWater } from '../water';
+import { SPOKE_DECK_HEIGHT } from '../layouts';
 import {
   LAYOUTS,
   gridLayout,
@@ -197,6 +200,24 @@ describe('superblockLayout', () => {
 describe('ringLayout', () => {
   const R = 300;
   const radiusOf = (p: { x: number; z: number }) => Math.hypot(p.x, p.z);
+
+  it.each([
+    ['COAST', 5],
+    ['RIVER', 3],
+    ['LAKE', 0],
+    ['NONE', SPOKE_COUNT],
+  ] as const)('keeps only spokes with two dry landings on %s', (water, count) => {
+    const city = generateCity(
+      { min: { x: -280, z: -230 }, max: { x: 280, z: 230 } },
+      { layout: 'RING', water, sectionType: 'MIXED', overpassDensity: 'heavy' },
+      freshContext(), cityRng(731),
+    );
+    const spokes = city.overpasses.filter(deck => deck.height === SPOKE_DECK_HEIGHT);
+    expect(spokes).toHaveLength(count);
+    for (const { points } of spokes) {
+      for (const { x, z } of points) expect(pointInWater(city.waterBodies, x, z)).toBe(false);
+    }
+  });
 
   it('keeps the city round, leaving the corners of a square selection empty', () => {
     // A beltway city is circular; filling the corners would defeat the shape.

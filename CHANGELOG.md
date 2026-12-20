@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- RING cities now skip elevated spokes that would land in water at either end.
 - Standalone garages now share spare street frontage with shops, homes and workshops where there is room for separate entrances.
 - Large generated cities now save buildings in smaller requests to avoid HTTP 413 errors when uploading detailed garages and other building parts.
 - **ID.EXE shows a new character picture.** A picture uploaded on the sheet now reaches ID.EXE straight away, for players and for NPCs. A player with characters in several games also no longer sometimes gets another game's picture on their token.
