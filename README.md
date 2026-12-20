@@ -871,12 +871,13 @@ CITY_NET/
 │   │   ├── App.tsx             # Root component — state, routing, city site camera targets, mesh lines off by default, socket wiring; TERMINATE_SESSION closes every window it opens (closeAllWindows, 7e3b)
 │   │   ├── App.css / index.css # Global styles, city result controls and the seven themes. Each is a block of CSS variables on `.crt-container` — primary, ground, grid, glow, plus `--danger` and `--warning`, which are per-theme rather than shared because two themes' own text colours were the reds and ambers the code had hardcoded. The base text colour lives on the container rather than `body`: `body` is outside the element the theme class sits on, so a var() resolved there reads the defaults and every inheriting element stays green whatever theme is chosen
 │   │   ├── cityGen/            # Pure city generator — bounds + options + world state in, blocks/roads/buildings/overpasses out. No React, no network; AdminPanel persists the result
-│   │   │   ├── index.ts        # City generation chooses synchronous or chunked plot filling by planned block count and water presence, sharing ordered plots and seeded state; delegates roads to streetPlan, plans METROPOLIS mixed districts and mixes residential, commercial, industrial, civic and corporate styles, reserves corporate sites, aligns boulevard frontage and reserves standalone garages before committing normal plots, fills sites, caps buildings under decks and optionally reports placements; accepts injected randomness, plot filling and parking presets
+│   │   │   ├── index.ts        # City generation chooses synchronous or chunked plot filling by planned block count and water presence, sharing ordered plots and seeded state; delegates roads to streetPlan, checks flyover eligibility, plans METROPOLIS mixed districts and mixes residential, commercial, industrial, civic and corporate styles, reserves corporate sites, aligns boulevard frontage and reserves standalone garages before committing normal plots, fills sites, caps buildings under decks and optionally reports placements; accepts injected randomness, plot filling and parking presets
 │   │   │   ├── types.ts        # Bounds, Block, RawBuilding, Obstacle, options/context/result shapes and optional placement reports, plazas, garage counts and parking preferences with legacy fallback and lot footprints
 │   │   │   ├── bsp.ts          # Recursive split into blocks + road seams; seams clipped to land and to any drawn boundary as they are laid; optional minimum block size
 │   │   │   ├── layouts.ts      # LayoutFn registry — BSP (default), GRID (avenues every 4th line), SUPERBLOCK (large floor), RING (beltways with elevated spokes filling a disc), VORONOI (organic cells, streets on the cell boundaries), PERIMETER (elongated blocks cut into street-facing lots), METROPOLIS (straight or diagonal boulevard and mixed blocks)
+│   │   │   ├── flyover.ts      # Replace a straight surface span with a deck after checking both ramp footprints
 │   │   │   ├── corridor.ts     # Tapered setbacks and full-width local street clearance
-│   │   │   ├── metropolis.ts   # Seeded streets and approach junctions, intact sites, lot ranges and boulevard-facing edges
+│   │   │   ├── metropolis.ts   # Seeded streets, boulevard flyover settings and approach junctions, intact sites, lot ranges and boulevard-facing edges
 │   │   │   ├── frontage.ts     # Turns complete assemblies toward a diagonal street with perpendicular setbacks and shared polygon edge checks
 │   │   │   ├── streetRows.ts   # Density-based urban frontages and rear housing along service lanes
 │   │   │   ├── alleyDetails.ts # Seeded service markings and grouped props and their positions on clear rear parcels
@@ -930,6 +931,7 @@ CITY_NET/
 │   │   │       ├── cityGen.test.ts     # Split determinism, collision and buffer behaviour, zoning, landmarks, parks, end-to-end generation
 │   │   │       ├── boundary.test.ts    # Drawn bounds — inside/outside/straddling, concave notch, clip inverse of water, unchanged output without a boundary
 │   │   │       ├── layouts.test.ts     # Layout registry including METROPOLIS, per-layout contracts, grid regularity vs BSP, ring density and deck ramps, height capping under decks
+│   │   │       ├── flyover.test.ts # Ramp clearance, surface joins and pier placement across seeded crossings
 │   │   │       ├── corridor.test.ts # Approach fit, pavement edges and junction selection
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
 │   │   │       ├── frontage.test.ts # Diagonal alignment, assembly transforms, setbacks, clearance and repeatability

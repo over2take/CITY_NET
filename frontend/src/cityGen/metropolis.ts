@@ -1,3 +1,4 @@
+import { planFlyover } from './flyover';
 import { planCorridor, planLocalStreets } from './corridor';
 import { normalizeBounds } from './bsp';
 import type { LayoutFn } from './layouts';
@@ -7,6 +8,19 @@ import { LOCAL_STREET_WIDTH, type Block, type Rng, type RoadSegment } from './ty
 import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon } from './water';
 
 export const BOULEVARD_WIDTH = 9;
+const AVENUE_WIDTH = 7;
+const APPROACH_RUN = 120;
+
+export function metropolisFlyover(roads: RoadSegment[]) {
+  const route = roads.find(r => r.width === BOULEVARD_WIDTH);
+  const avenue = roads.find(r => r.width === AVENUE_WIDTH);
+  if (!route || !avenue || avenue.z2 - avenue.z1 < 240) return;
+  const crossing = avenue.x1;
+  if (Math.min(crossing - route.x1, route.x2 - crossing) < APPROACH_RUN) return;
+  return planFlyover(roads, route, avenue, {
+    halfSpan: 100, ramp: 80, height: 9, minimumHeight: 6, pillarSpacing: 16,
+  });
+}
 
 // Keep the outer streets fixed. Jitter interior streets by less than a fifth
 // of the spacing so adjacent streets never trade places.
@@ -41,7 +55,7 @@ export const metropolisWithSites = (groups?: SiteGroup[], reserveApproaches = fa
   const boulevard = (x: number) => mid + rise * ((x - centerX) / width);
   road(minX, boulevard(minX), maxX, boulevard(maxX), BOULEVARD_WIDTH);
   const avenue = minX + width * (.43 + rng() * .14);
-  road(avenue, minZ, avenue, maxZ, 7);
+  road(avenue, minZ, avenue, maxZ, AVENUE_WIDTH);
 
   // The seeded boulevard is the through route. Protect one approach on each
   // side of the avenue only where both fit on uninterrupted land. Keep the
@@ -49,7 +63,7 @@ export const metropolisWithSites = (groups?: SiteGroup[], reserveApproaches = fa
   const reserve = reserveApproaches && !excludeRoads && !boundary && !water.length && depth >= 240;
   const corridor = {
     start: minX, end: maxX, crossing: avenue, setback: 6,
-    approach: reserve ? { run: 120, extraWidth: 12 } : undefined,
+    approach: reserve ? { run: APPROACH_RUN, extraWidth: 12 } : undefined,
   };
   const setback = planCorridor(corridor);
 

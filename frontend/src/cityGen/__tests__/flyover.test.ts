@@ -1,0 +1,60 @@
+import { expect, it } from 'vitest';
+import { buildOverpassGeometry } from '../../utils/overpassHelpers';
+import { planFlyover } from '../flyover';
+import { generateCity } from '../index';
+import { seededRng } from '../rng';
+
+it.each([[50, 30, 6], [100, 80, 9]])('guards both ramps for half span %i', (halfSpan, ramp, height) => {
+  const profile = { halfSpan, ramp, height, minimumHeight: 6, pillarSpacing: 12 };
+  const route = { x1: -130, z1: 10, x2: 160, z2: 10, width: 8 };
+  const avenue = { x1: 10, z1: -50, x2: 10, z2: 60, width: 6 };
+  const roads = [route, avenue];
+  const result = planFlyover(roads, route, avenue, profile)!;
+  expect(result.deck).toEqual({
+    points: [{ x: 10 - halfSpan, z: 10 }, { x: 10 + halfSpan, z: 10 }],
+    width: 8, height, pillar_spacing: 12, ramp_length: ramp, ramp_length_start: ramp, ramp_length_end: ramp,
+  });
+  expect(planFlyover(roads, route, avenue, { ...profile, height: 5 })).toBeUndefined();
+  expect(planFlyover(roads, route, avenue, { ...profile, ramp: halfSpan })).toBeUndefined();
+  for (const sign of [-1, 1]) {
+    const x = 10 + sign * 14;
+    const edge = { ...avenue, x1: x, x2: x };
+    expect(planFlyover([...roads, edge], route, avenue, profile)).toBeUndefined();
+    const cut = { ...avenue, x1: 10 + sign * 35, x2: 10 + sign * 35 };
+    expect(planFlyover([...roads, cut], route, avenue, profile)).toBeUndefined();
+    const short = sign < 0 ? { ...route, x1: 10 - halfSpan } : { ...route, x2: 10 + halfSpan };
+    expect(planFlyover([short, avenue], short, avenue, profile)).toBeUndefined();
+  }
+});
+
+const bounds = { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } };
+const options = { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy' } as const;
+const empty = { roads: [], locations: [] };
+
+it.each([42, 731, 2026])('connects both boulevard ends and keeps pillars off the avenue for %i', seed => {
+  const { roads, overpasses } = generateCity(bounds, options, empty, seededRng(seed));
+  expect(overpasses).toHaveLength(1);
+  const [deck] = overpasses;
+  const tails = roads.filter(r => r.width === 9);
+  expect(tails).toHaveLength(2);
+  expect(deck.points).toEqual([{ x: tails[0].x2, z: tails[0].z2 }, { x: tails[1].x1, z: tails[1].z1 }]);
+  const avenue = roads.find(r => r.width === 7)!;
+  const geometry = buildOverpassGeometry(deck.points, {
+    height: deck.height, width: deck.width, rampLength: deck.ramp_length, pillarSpacing: deck.pillar_spacing,
+  }, roads);
+  expect(geometry.pillars.length).toBeGreaterThan(0);
+  expect(geometry.pillars.every(p => Math.abs(p.x - avenue.x1) > 4)).toBe(true);
+  const above = geometry.tiles.filter(t => Math.abs(t.x - avenue.x1) < 8);
+  expect(above.length).toBeGreaterThan(0);
+  expect(above.every(t => t.y >= 8.9)).toBe(true);
+});
+
+it('keeps short and occupied routes at ground level and respects density', () => {
+  const short = { ...bounds, max: { x: -150, z: 300 } };
+  expect(generateCity(short, options, empty, seededRng(42)).overpasses).toEqual([]);
+  const occupied = { ...empty, locations: [{ x: 0, z: 30, width: 100, depth: 100 }] };
+  expect(generateCity(bounds, options, occupied, seededRng(42)).overpasses).toEqual([]);
+  for (const overpassDensity of ['off', 'normal'] as const) {
+    expect(generateCity(bounds, { ...options, overpassDensity }, empty, seededRng(42)).overpasses).toEqual([]);
+  }
+});

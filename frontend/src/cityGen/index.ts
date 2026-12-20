@@ -20,7 +20,7 @@ import { commercialPool } from './commercial';
 import { residentialPool } from './residential';
 import { corporatePool, ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages, envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, metropolisWithSites } from './metropolis';
+import { BOULEVARD_WIDTH, metropolisFlyover, metropolisWithSites } from './metropolis';
 import { planCampuses, type SiteGroup } from './plazas';
 import { planDistricts } from './districts';
 import { planStreets } from './streetPlan';
@@ -190,11 +190,17 @@ function* citySteps(
   const streetLayout = active.enabled || reserveApproaches
     ? metropolisWithSites(active.enabled ? groups : undefined, reserveApproaches)
     : LAYOUTS[layout];
-  const { blocks, roads: roadsWithRoundabouts, overpasses, roundabouts } = planStreets({
+  const { blocks, roads: roadsWithRoundabouts, overpasses: spans, roundabouts } = planStreets({
     bounds, layout: streetLayout ?? LAYOUTS.BSP, existingRoads: context.roads,
     water, boundary, excludeRoads, overpassDensity: options.overpassDensity, roundabouts: options.roundabouts,
   }, rng);
 
+  // Retain the continuous road footprint for district access and placement.
+  // Only the emitted pavement is split at the two ramp feet.
+  const flyover = reserveApproaches && !boundary && !water.length && !context.roads.length
+    && !context.locations.length && !roundabouts.length
+    ? metropolisFlyover(roadsWithRoundabouts) : undefined;
+  const overpasses = flyover ? [...spans, flyover.deck] : spans;
   const grid = new SpatialGrid(context.locations);
   // Test against the roads that will actually exist. Consolidation snaps
   // endpoints onto existing roads and onto each other, so the pre-consolidation
@@ -530,7 +536,7 @@ function* citySteps(
     ...(parkingAreas ? { parkingAreas } : {}),
     ...(alleys.length ? { alleys: service?.lanes ?? alleys } : {}),
     ...(plazas.length ? { plazas } : {}),
-    roads: roadsWithRoundabouts,
+    roads: flyover?.roads ?? roadsWithRoundabouts,
     buildings: placed,
     overpasses,
     waterBodies: [...generatedWater, ...pondPolys],
