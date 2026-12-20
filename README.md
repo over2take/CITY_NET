@@ -879,6 +879,7 @@ CITY_NET/
 │   │   │   │   ├── roads/
 │   │   │   │   │   └── corridor.ts    # Tapered setbacks and full-width local street clearance
 │   │   │   │   ├── crossings/
+│   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers
 │   │   │   │   │   └── flyover.ts     # Ramp footprints, local obstacles and deck planning
 │   │   │   │   ├── blocks/
 │   │   │   │   │   ├── alignFrontages.ts # Rotate and validate grouped frontage buildings along the boulevard
@@ -945,6 +946,8 @@ CITY_NET/
 │   │   │       ├── boundary.test.ts    # Drawn bounds — inside/outside/straddling, concave notch, clip inverse of water, unchanged output without a boundary
 │   │   │       ├── layouts.test.ts     # Layout registry including METROPOLIS, per-layout contracts, grid regularity vs BSP, ring density and deck ramps, height capping under decks
 │   │   │       ├── v2Boundary.test.ts # V2 module placement and import boundaries
+│   │   │       ├── clearance.test.ts # Deck edges, diagonal ramps, pier conflicts and the seed 731 river regression
+│   │   │       ├── crossingSweep.test.ts # Check rendered geometry and seeded generation across water types and bridge densities
 │   │   │       ├── flyover.test.ts # World context, ramp clearance, surface joins and pier placement across seeded crossings
 │   │   │       ├── corridor.test.ts # Approach fit, pavement edges and junction selection
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes

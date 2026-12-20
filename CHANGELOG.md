@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- METROPOLIS now skips a lower-ranked bridge when its sloped deck, traffic space or supports would interfere with another crossing. Existing maps are unchanged.
 - RING cities now skip elevated spokes that would land in water at either end.
 - Standalone garages now share spare street frontage with shops, homes and workshops where there is room for separate entrances.
 - Large generated cities now save buildings in smaller requests to avoid HTTP 413 errors when uploading detailed garages and other building parts.

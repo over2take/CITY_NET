@@ -23,7 +23,7 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, metropolisFlyover, metropolisWithSites } from './metropolis';
+import { BOULEVARD_WIDTH, metropolisBridges, metropolisFlyover, metropolisWithSites } from './metropolis';
 import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { planDistricts } from './v2/blocks/districts';
 import { planStreets } from './streetPlan';
@@ -201,7 +201,7 @@ function* citySteps(
   const streetLayout = active.enabled || reserveApproaches
     ? metropolisWithSites(active.enabled ? groups : undefined, reserveApproaches)
     : LAYOUTS[layout];
-  const { blocks, roads: roadsWithRoundabouts, overpasses: spans, roundabouts } = planStreets({
+  const { blocks, roads: roadsWithRoundabouts, overpasses: plannedSpans, roundabouts } = planStreets({
     bounds, layout: streetLayout ?? LAYOUTS.BSP, existingRoads: context.roads,
     water, boundary, excludeRoads, overpassDensity: options.overpassDensity, roundabouts: options.roundabouts,
   }, rng);
@@ -211,7 +211,7 @@ function* citySteps(
   const flyover = reserveApproaches && !boundary && !water.length
     && !roundabouts.length
     ? metropolisFlyover(roadsWithRoundabouts, context) : undefined;
-  const overpasses = flyover ? [...spans, flyover.deck] : spans;
+  const reservedSpans = flyover ? [...plannedSpans, flyover.deck] : plannedSpans;
   const grid = new SpatialGrid(context.locations);
   // Test against the roads that will actually exist. Consolidation snaps
   // endpoints onto existing roads and onto each other, so the pre-consolidation
@@ -233,7 +233,7 @@ function* citySteps(
 
   // A low bridge ramp can remove a tower in the final clearance pass.
   // Test against the same longest dimension used by the deck clearance pass.
-  const decks = groups.length ? overpasses.flatMap(({ points, width }) =>
+  const decks = groups.length ? reservedSpans.flatMap(({ points, width }) =>
     points.slice(1).map((p, i) => ({
       x1: points[i].x, z1: points[i].z, x2: p.x, z2: p.z, width,
     }))) : [];
@@ -468,6 +468,10 @@ function* citySteps(
       reservedSites.push(layout.site, layout.passage);
     }
   }
+  // Keep approach reservations stable during seeded placement. Only surviving
+  // crossings can lower buildings or be emitted to the map.
+  const overpasses = layout === 'METROPOLIS'
+    ? metropolisBridges(reservedSpans, roadsWithRoundabouts) : reservedSpans;
   // Placement ignores overpasses so the ground beneath stays buildable; nothing there
   // stops a tower rising through a deck, so anything under one is capped just below it.
   // Applies to water bridges too, which pierce buildings for the same reason.

@@ -68,6 +68,9 @@ for tests. The journeys start their own servers on ports 5055 and 5174.
   back. On Windows, don't pass quoted code to `node -e` from PowerShell: write a script file.
 - **Lint:** react-refresh allows no hooks or other exports beside an exported component, so hooks go
   in `frontend/src/hooks/`.
+- **README Project Structure:** When adding, renaming, moving or removing source or test files,
+  update the Project Structure tree in `README.md` in the same change. Before pushing, run
+  `npx vitest run __tests__/readme_structure.test.js --maxWorkers=2` from `backend/` and verify exit code 0.
 - **New libraries:** ask first, and add each to the README's Tech stack table in the same PR.
 - **Frontend tests and backend code:** a frontend test may load a backend module only if that
   module needs no third-party package (CI's frontend job has none).

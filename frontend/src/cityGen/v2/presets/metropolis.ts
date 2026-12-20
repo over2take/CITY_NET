@@ -1,15 +1,22 @@
+import { clearCrossings } from '../crossings/clearance';
 import { planFlyover } from '../crossings/flyover';
 import { planCorridor, planLocalStreets } from '../roads/corridor';
 import { normalizeBounds } from '../../bsp';
 import type { LayoutFn } from '../../layouts';
 import type { SiteGroup } from '../blocks/plazas';
 import { perimeterLots } from '../../lots';
-import { LOCAL_STREET_WIDTH, type Block, type GenerateCityContext, type Rng, type RoadSegment } from '../../types';
+import { LOCAL_STREET_WIDTH, type Block, type GenerateCityContext, type OverpassSpec, type Rng, type RoadSegment } from '../../types';
 import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon } from '../../water';
 
 export const BOULEVARD_WIDTH = 9;
 const AVENUE_WIDTH = 7;
 const APPROACH_RUN = 120;
+
+// Traffic sits 0.08 above the surface with a 0.11 half-height.
+// Reserve half a unit for the vehicle and its tilt on approaches.
+export function metropolisBridges(spans: OverpassSpec[], roads: RoadSegment[]) {
+  return spans.length < 2 ? spans : clearCrossings(spans, roads, 0.5);
+}
 
 export function metropolisFlyover(roads: RoadSegment[], existing: GenerateCityContext) {
   const route = roads.find(r => r.width === BOULEVARD_WIDTH);
