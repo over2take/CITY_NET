@@ -1,3 +1,4 @@
+import { pointToSegmentDist } from './overpassHelpers';
 import { segmentCrossing } from '../cityGen/water';
 import { chainRoadPolylines, type RoadSegment } from './roadHelpers';
 
@@ -5,7 +6,7 @@ type Point = { x: number; z: number };
 export const SIDEWALK_WIDTH = 1.5;
 export type CurbPair = { inner: Point; outer: Point };
 type Patch = { center: Point; points: Point[]; sidewalks: CurbPair[][] };
-type Cut = { distance: number; trim: number };
+type Cut = { distance: number; trim: number; available: number; landing?: number };
 type Arm = Point & { angle: number; half: number; cut: Cut };
 type Node = Point & { arms: Arm[] };
 
@@ -52,14 +53,18 @@ function outline(node: Node): Patch | undefined {
   trim = Math.max(trim + Math.min(...arms.map(a => a.half)), outsideTrim + .15);
   // Every approach owns less than half the distance to the next crossing.
   // Keep the existing ribbons on short roundabout segments and clipped stubs.
-  if (arms.some(a => trim > a.cut.trim)) return;
+  const bridge = arms.some(a => a.cut.landing);
+  if (arms.some(a => !a.cut.landing && (bridge ? outsideTrim > a.cut.available : trim > a.cut.trim))) return;
+  // A flat link ends at the bridge mouth. Let its curved curb meet the
+  // full end of that link while keeping the other arms within their cuts.
+  const reach = (arm: Arm) => arm.cut.landing ?? (bridge ? Math.min(trim, arm.cut.available) : trim);
 
   const edge = (arm: Arm, sign: number): CurbPair => ({
-    inner: side(node, arm, sign, trim),
-    outer: side(node, { ...arm, half: arm.half + SIDEWALK_WIDTH }, sign, trim),
+    inner: side(node, arm, sign, reach(arm)),
+    outer: side(node, { ...arm, half: arm.half + SIDEWALK_WIDTH }, sign, reach(arm)),
   });
   const sidewalks = arms.map((a, i) => {
-    a.cut.trim = trim;
+    a.cut.trim = reach(a);
     const start = edge(a, 1);
     const end = edge(arms[(i + 1) % arms.length], -1);
     const corner = corners[i];
@@ -82,7 +87,7 @@ function outline(node: Node): Patch | undefined {
 
 /** Render-only. Split long streets at interior crossings as well as shared
  * endpoints. Sweep by X to avoid testing every pair on large local grids. */
-export function planJunctions(roads: RoadSegment[]) {
+export function planJunctions(roads: RoadSegment[], landings: Point[] = []) {
   const spans = roads.map(road => ({
     road, left: Math.min(road.x1, road.x2), right: Math.max(road.x1, road.x2),
     bottom: Math.min(road.z1, road.z2), top: Math.max(road.z1, road.z2),
@@ -103,6 +108,23 @@ export function planJunctions(roads: RoadSegment[]) {
     }
   }
 
+  // A snapped waterfront end can miss the transverse segment by a few
+  // floating-point units. Rejoin all arms at this explicit bridge node.
+  for (const { road } of spans) {
+    const { x1, z1, x2, z2 } = road;
+    if (!landings.length || Math.hypot(x2 - x1, z2 - z1) >= 18) continue;
+    const atStart = landings.some(p => Math.hypot(p.x - x1, p.z - z1) < EPS);
+    if (!atStart && !landings.some(p => Math.hypot(p.x - x2, p.z - z2) < EPS)) continue;
+    const x = atStart ? x2 : x1, z = atStart ? z2 : z1;
+    const key = Math.round(x / EPS) + ',' + Math.round(z / EPS);
+    const node = nodes.get(key) ?? { x, z, arms: [] };
+    nodes.set(key, node);
+    for (const span of spans) {
+      const r = span.road;
+      if (pointToSegmentDist(node.x, node.z, r.x1, r.z1, r.x2, r.z2) < EPS) span.hits.add(node);
+    }
+  }
+  const limits: { cut: Cut; room: number; neighbor?: Node }[] = [];
   const cuts = new Map<RoadSegment, Cut[]>();
   for (const { road, hits } of spans) {
     if (!hits.size) continue;
@@ -111,11 +133,15 @@ export function planJunctions(roads: RoadSegment[]) {
     const ordered = Array.from(hits, node => ({ node, distance: Math.hypot(node.x - x1, node.z - z1) }))
       .sort((a, b) => a.distance - b.distance);
     cuts.set(road, ordered.map(({ node, distance }, i) => {
-      const cut = { distance, trim: Infinity };
+      const cut: Cut = { distance, trim: Infinity, available: Infinity };
       const add = (sign: number, room: number) => {
         if (room <= EPS) return;
         const x = sign * (x2 - x1) / length, z = sign * (z2 - z1) / length;
         cut.trim = Math.min(cut.trim, room * .45);
+        const neighbor = ordered[i + sign];
+        if (landings.length) limits.push({ cut, room, neighbor: neighbor?.node });
+        if (!neighbor && room < 18 && landings.some(p => Math.hypot(
+          p.x - node.x - room * x, p.z - node.z - room * z) < EPS)) cut.landing = room;
         node.arms.push({ x, z, angle: Math.atan2(z, x), half: (road.width ?? 4) / 2, cut });
       };
       add(-1, distance - (ordered[i - 1]?.distance ?? 0));
@@ -124,6 +150,9 @@ export function planJunctions(roads: RoadSegment[]) {
     }));
   }
 
+  for (const { cut, room, neighbor } of limits) {
+    cut.available = Math.min(cut.available, neighbor && neighbor.arms.length > 2 ? room * .45 : room);
+  }
   const patches: Patch[] = [];
   for (const node of nodes.values()) {
     const patch = outline(node);
@@ -152,11 +181,11 @@ export function planJunctions(roads: RoadSegment[]) {
 }
 
 /** Preserve the ribbon width through existing mitered bends before trimming. */
-export function streetSurfaces(roads: RoadSegment[]) {
+export function streetSurfaces(roads: RoadSegment[], landings: Point[] = []) {
   const chains = chainRoadPolylines(roads);
   const spans = chains.flatMap(({ points, width }) => points.slice(1).map((p, i) => ({
     x1: points[i].x, z1: points[i].z, x2: p.x, z2: p.z, width,
   })));
-  const { segments, patches } = planJunctions(spans);
+  const { segments, patches } = planJunctions(spans, landings);
   return { chains: patches.length ? chainRoadPolylines(segments, EPS) : chains, patches };
 }

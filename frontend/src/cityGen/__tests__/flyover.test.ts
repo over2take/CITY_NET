@@ -37,7 +37,7 @@ it.each([42, 731, 2026])('connects both boulevard ends and keeps pillars off the
   const [deck] = overpasses;
   const tails = roads.filter(r => r.width === 9);
   expect(tails).toHaveLength(2);
-  expect(deck.points).toEqual([{ x: tails[0].x2, z: tails[0].z2 }, { x: tails[1].x1, z: tails[1].z1 }]);
+  expect(deck.points).toEqual([{ eased: true, x: tails[0].x2, z: tails[0].z2 }, { x: tails[1].x1, z: tails[1].z1 }]);
   const avenue = roads.find(r => r.width === 7)!;
   const geometry = buildOverpassGeometry(deck.points, {
     height: deck.height, width: deck.width, rampLength: deck.ramp_length, pillarSpacing: deck.pillar_spacing,
@@ -78,4 +78,14 @@ it('uses local clearance with the full world lists supplied by the admin panel',
   expect((await run({ ...context, roads: [road] })).overpasses).toEqual([]);
   const building = { x: x + 50, z: z + 25, width: 50, depth: 80 };
   expect((await run({ ...context, locations: [building] })).overpasses).toEqual([]);
+});
+
+it('fits a shorter urban flyover without steepening the grade', () => {
+  const compact = { min: { x: -118, z: -175 }, max: { x: 118, z: 175 } };
+  const { overpasses } = generateCity(compact, options, empty, seededRng(731));
+  expect(overpasses).toHaveLength(1);
+  const [span] = overpasses;
+  expect(span.ramp_length).toBeLessThan(80);
+  expect(span.height).toBeGreaterThanOrEqual(6);
+  expect((span.height + 0.2) * 1.5 / span.ramp_length).toBeLessThanOrEqual(0.180001);
 });

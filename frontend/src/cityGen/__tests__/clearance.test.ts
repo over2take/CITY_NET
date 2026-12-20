@@ -1,7 +1,5 @@
 import { expect, it } from 'vitest';
-import { generateCity } from '../index';
 import { metropolisBridges } from '../metropolis';
-import { seededRng } from '../rng';
 import type { OverpassSpec } from '../types';
 import { clearCrossings } from '../v2/crossings/clearance';
 
@@ -33,13 +31,12 @@ it('checks supports against a lower ramp even when its peak is higher', () => {
   expect(metropolisBridges([upper, ramp], [])).toEqual([upper]);
 });
 
-it('drops only the conflicting boulevard on the seed 731 river', () => {
-  const rng = seededRng(731);
-  const { overpasses } = generateCity(
-    { min: { x: -280, z: -230 }, max: { x: 280, z: 230 } },
-    { sectionType: 'MIXED', layout: 'METROPOLIS', water: 'RIVER', overpassDensity: 'heavy' },
-    { locations: [], roads: [], waterBodies: [] }, rng);
-  expect(overpasses.map(o => o.width)).toEqual([7, 4, 4, 4, 4, 4, 4]);
+it('still rejects the original seed 731 inland ramp conflict', () => {
+  const avenue = { ...deck(6, 0, 7), ramp_length: 120, ramp_length_start: 120, ramp_length_end: 120,
+    pillar_spacing: 12, points: [
+      { x: 25.505, z: -76.899 }, { x: 25.094, z: 43.100 },
+      { x: 28.384, z: 104.063 }, { x: 26.142, z: 224.042 },
+    ] };
   // Original second span. Its rising approach intersects the first near (22.1, 14).
   const boulevard = {
     ...deck(9, 0, 9), ramp_length: 120, ramp_length_start: 120, ramp_length_end: 120,
@@ -48,8 +45,8 @@ it('drops only the conflicting boulevard on the seed 731 river', () => {
       { x: 154.414, z: 45.954 }, { x: 273.007, z: 64.276 },
     ],
   };
-  expect(clearCrossings([overpasses[0], boulevard], [], 0)).toEqual([overpasses[0]]);
-  expect(metropolisBridges([boulevard, overpasses[3], overpasses[4]], [])).toHaveLength(3);
+  expect(clearCrossings([avenue, boulevard], [], 0)).toEqual([avenue]);
+  expect(metropolisBridges([boulevard, avenue], [])).toEqual([boulevard]);
 });
 
 it('checks near-parallel shoulders even when the centerlines diverge', () => {

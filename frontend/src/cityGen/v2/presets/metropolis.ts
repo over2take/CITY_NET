@@ -1,3 +1,6 @@
+import { planBridges } from '../crossings/bridge';
+import type { OverpassDensity } from '../../types';
+import type { Polygon } from '../../water';
 import { clearCrossings } from '../crossings/clearance';
 import { planFlyover } from '../crossings/flyover';
 import { planCorridor, planLocalStreets } from '../roads/corridor';
@@ -10,7 +13,20 @@ import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon } from '../../
 
 export const BOULEVARD_WIDTH = 9;
 const AVENUE_WIDTH = 7;
-const APPROACH_RUN = 120;
+// Keep 20 units of surface road on either side. Compact corridors
+// lower the deck instead of steepening the peak grade past 18%.
+function approachRun(start: number, end: number, crossing: number) {
+  const available = Math.min(crossing - start, end - crossing);
+  return available >= 101 ? Math.min(120, available) : 0;
+}
+
+export function metropolisWaterBridges(roads: RoadSegment[], water: Polygon[],
+  sidewalk: number, existing: GenerateCityContext, density: OverpassDensity = 'normal', boundary?: Polygon) {
+  const spacing = { off: 0, sparse: 150, normal: 85, heavy: 38 }[density];
+  return spacing ? planBridges(roads, water, {
+    sidewalk, maxSpan: 160, bankReach: 18, spacing, maxGrade: 0.18, rise: 3, pillarSpacing: 16,
+  }, boundary, existing) : [];
+}
 
 // Traffic sits 0.08 above the surface with a 0.11 half-height.
 // Reserve half a unit for the vehicle and its tilt on approaches.
@@ -23,10 +39,17 @@ export function metropolisFlyover(roads: RoadSegment[], existing: GenerateCityCo
   const avenue = roads.find(r => r.width === AVENUE_WIDTH);
   if (!route || !avenue || avenue.z2 - avenue.z1 < 240) return;
   const crossing = avenue.x1;
-  if (Math.min(crossing - route.x1, route.x2 - crossing) < APPROACH_RUN) return;
-  return planFlyover(roads, route, avenue, {
-    halfSpan: 100, ramp: 80, height: 9, minimumHeight: 6, pillarSpacing: 16,
+  const run = approachRun(route.x1, route.x2, crossing);
+  if (!run) return;
+  const ramp = run - 40;
+  const result = planFlyover(roads, route, avenue, {
+    halfSpan: run - 20, ramp, height: Math.min(9, ramp * 0.12 - 0.2), minimumHeight: 6, pillarSpacing: 16,
   }, existing);
+  if (result) {
+    const start = { ...result.deck.points[0], eased: true };
+    result.deck.points[0] = start;
+  }
+  return result;
 }
 
 // Keep the outer streets fixed. Jitter interior streets by less than a fifth
@@ -70,7 +93,7 @@ export const metropolisWithSites = (groups?: SiteGroup[], reserveApproaches = fa
   const reserve = reserveApproaches && !excludeRoads && !boundary && !water.length && depth >= 240;
   const corridor = {
     start: minX, end: maxX, crossing: avenue, setback: 6,
-    approach: reserve ? { run: APPROACH_RUN, extraWidth: 12 } : undefined,
+    approach: reserve ? { run: approachRun(minX, maxX, avenue), extraWidth: 12 } : undefined,
   };
   const setback = planCorridor(corridor);
 

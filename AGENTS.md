@@ -24,6 +24,12 @@ from the code, `CHANGELOG.md` and the README.
 
 Keep `cityGen/index.ts` as the public entry point. Limit changes outside V2 to integration, compatibility, tests and focused legacy fixes. Migrate existing stages incrementally. Preserve legacy layouts, saved maps, crossing appearances and random draw order. Give new optional stages independent seed streams. Compare full seeded outputs and the next RNG draw before and after moves. Test two configurations and production wiring. Run `v2Boundary.test.ts` and shrink its legacy list as files move. Never expand the list to bypass containment.
 
+**City Gen 2.0 crossings (standing owner direction).** Use `CG/<name>` for new city branches targeting `feature/city-generation`. Leave legacy generators, manual tools and existing saved crossings unchanged. Keep the familiar generator UI, terminology and presets as the starting point. Extend controls only for new V2 capabilities.
+
+Plan crossings with streets before placing buildings. V2 owns candidate selection, dimensions, connections and clearance. Reuse shared geometry and seed helpers. Never route V2 through legacy bridge siting or repair its output after placement. Ordinary water bridges end at the first river-facing sidewalk on each bank. Keep the connection through each waterfront intersection at street level. A crossing that skips the first road must clear the full road and its traffic underneath. Only deliberate urban overpasses carry a road above other streets and land farther inland. Preserve surface connections and verify traffic, grades and supports at both ends.
+
+Use docs/city-generation-reference/Crossing-Study.html as the functional and visual guide when present. Deliver reviewable generation capabilities in order, starting with river crossings and urban overpasses, then continuous elevated routes, regional networks and interchanges. Check clearance throughout. Keep cosmetic detailing separate. Show the owner a reproducible seed and the visible result at review.
+
 City branches target feature/city-generation. Read docs/handoff-map.md and docs/city-generation-framework.md when present. Preserve this rule in future handoffs.
 
 ## Commands

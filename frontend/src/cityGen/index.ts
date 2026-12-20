@@ -1,3 +1,4 @@
+import { SIDEWALK_WIDTH } from '../utils/junctions';
 import { garageNeighbors } from './v2/parking/garageNeighbors';
 import { overlapsReservation, reserveGarages } from './v2/parking/garageReservations';
 import { resolveDetails, type ParkingPreset } from './v2/details/detailSettings';
@@ -23,7 +24,7 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, metropolisBridges, metropolisFlyover, metropolisWithSites } from './metropolis';
+import { BOULEVARD_WIDTH, metropolisBridges, metropolisFlyover, metropolisWaterBridges, metropolisWithSites } from './metropolis';
 import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { planDistricts } from './v2/blocks/districts';
 import { planStreets } from './streetPlan';
@@ -202,7 +203,7 @@ function* citySteps(
     ? metropolisWithSites(active.enabled ? groups : undefined, reserveApproaches)
     : LAYOUTS[layout];
   const { blocks, roads: roadsWithRoundabouts, overpasses: plannedSpans, roundabouts } = planStreets({
-    bounds, layout: streetLayout ?? LAYOUTS.BSP, existingRoads: context.roads,
+    bounds, deferBridges: layout === 'METROPOLIS', layout: streetLayout ?? LAYOUTS.BSP, existingRoads: context.roads,
     water, boundary, excludeRoads, overpassDensity: options.overpassDensity, roundabouts: options.roundabouts,
   }, rng);
 
@@ -211,7 +212,10 @@ function* citySteps(
   const flyover = reserveApproaches && !boundary && !water.length
     && !roundabouts.length
     ? metropolisFlyover(roadsWithRoundabouts, context) : undefined;
-  const reservedSpans = flyover ? [...plannedSpans, flyover.deck] : plannedSpans;
+  const bridges = layout === 'METROPOLIS' && !excludeRoads
+    ? metropolisWaterBridges(roadsWithRoundabouts, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary)
+    : [];
+  const reservedSpans = flyover ? [flyover.deck] : [...plannedSpans, ...bridges.map(b => b.deck)];
   const grid = new SpatialGrid(context.locations);
   // Test against the roads that will actually exist. Consolidation snaps
   // endpoints onto existing roads and onto each other, so the pre-consolidation
@@ -551,7 +555,8 @@ function* citySteps(
     ...(parkingAreas ? { parkingAreas } : {}),
     ...(alleys.length ? { alleys: service?.lanes ?? alleys } : {}),
     ...(plazas.length ? { plazas } : {}),
-    roads: flyover?.roads ?? roadsWithRoundabouts,
+    roads: flyover?.roads ?? (bridges.length ? [...roadsWithRoundabouts,
+      ...bridges.filter(b => overpasses.includes(b.deck)).flatMap(b => b.links)] : roadsWithRoundabouts),
     buildings: placed,
     overpasses,
     waterBodies: [...generatedWater, ...pondPolys],

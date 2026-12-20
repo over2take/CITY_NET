@@ -177,6 +177,7 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- METROPOLIS plans river bridges between waterfront sidewalks with flat connections through intersections. Urban flyovers adjust their ramp lengths and heights to fit shorter boulevards. Existing maps and legacy layouts keep their original crossings.
 - On dry rectangular METROPOLIS maps with HEAVY overpasses, the boulevard can now rise over the main avenue. Both ramps must fit clear of cross streets. Existing structures and roads away from the span no longer block it. Maps with roundabouts keep the surface crossing.
 - **City Generator** shows the current step and completed work during Generate and Regenerate. If a step fails, its error stays visible until the next run.
 - METROPOLIS can now place 14 more parking garage designs, from compact lift towers to large terminals with spiral ramps. Each garage faces a street and moves as one group.
