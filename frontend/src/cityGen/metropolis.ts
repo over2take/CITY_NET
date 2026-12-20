@@ -1,3 +1,4 @@
+import { planCorridor } from './corridor';
 import { normalizeBounds } from './bsp';
 import type { LayoutFn } from './layouts';
 import type { SiteGroup } from './plazas';
@@ -19,7 +20,7 @@ function streets(start: number, end: number, spacing: number, rng: Rng) {
 
 /** Two street grids meet at a straight or diagonal boulevard. The east side reserves
  * longer blocks for large sites while smaller blocks use street-facing lots. */
-export const metropolisWithSites = (groups?: SiteGroup[]): LayoutFn => (bounds, excludeRoads, rng, water = [], boundary) => {
+export const metropolisWithSites = (groups?: SiteGroup[], reserveApproaches = false): LayoutFn => (bounds, excludeRoads, rng, water = [], boundary) => {
   const { minX, maxX, minZ, maxZ, width, depth, centerX } = normalizeBounds(bounds);
   const roads: RoadSegment[] = [];
   const blocks: Block[] = [];
@@ -41,6 +42,15 @@ export const metropolisWithSites = (groups?: SiteGroup[]): LayoutFn => (bounds, 
   road(minX, boulevard(minX), maxX, boulevard(maxX), BOULEVARD_WIDTH);
   const avenue = minX + width * (.43 + rng() * .14);
   road(avenue, minZ, avenue, maxZ, 7);
+
+  // The seeded boulevard is the through route. Protect one approach on each
+  // side of the avenue only where both fit on uninterrupted land. Keep the
+  // surface network connected until a grade-separated deck can replace it.
+  const reserve = reserveApproaches && !excludeRoads && !boundary && !water.length && depth >= 240;
+  const setback = planCorridor({
+    start: minX, end: maxX, crossing: avenue, setback: 6,
+    approach: reserve ? { run: 120, extraWidth: 12 } : undefined,
+  });
 
   for (const east of [false, true]) {
     const left = east ? avenue : minX;
@@ -66,10 +76,14 @@ export const metropolisWithSites = (groups?: SiteGroup[]): LayoutFn => (bounds, 
           cuts.push(extra);
           road(x0, edge + sign * extra, x1, edge + sign * extra, 3);
         }
+        // Across each half of the route, the setback is the larger of
+        // two linear distances. Checking both ends protects the whole site.
+        const clearance = (x: number) => Math.abs(boulevard(x) - edge) - setback(x);
+        const frontageLimit = Math.min(clearance(x0), clearance(x1));
         cuts.push(limit);
         for (let j = 1; j < cuts.length; j++) {
           const start = cuts[j - 1] + 4;
-          const end = cuts[j] - (j === cuts.length - 1 ? 6 : 4);
+          const end = Math.min(frontageLimit, cuts[j] - 4);
           const w = x1 - x0 - 10;
           if (w < 10 || end - start < 10) continue;
           const site = { x: (x0 + x1) / 2, z: edge + sign * (start + end) / 2, w, d: end - start };

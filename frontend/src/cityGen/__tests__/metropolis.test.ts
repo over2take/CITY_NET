@@ -1,3 +1,4 @@
+import { generateCity } from '../index';
 import { expect, it } from 'vitest';
 import type { SiteGroup } from '../plazas';
 import { metropolisLayout, metropolisWithSites } from '../metropolis';
@@ -51,4 +52,38 @@ it.each([42, 731])('cuts the boulevard at both river banks for seed %i', seed =>
   expect(spans).toHaveLength(2);
   expect(spans[0].x2).toBeCloseTo(-10);
   expect(spans[1].x1).toBeCloseTo(10);
+});
+
+it('tapers the reserved strip away from the avenue on both banks of the boulevard', () => {
+  const groups: SiteGroup[] = [];
+  metropolisWithSites(groups, true)(bounds, false, () => .5);
+  const gap = (x: number, north: boolean) => Math.min(...groups.map(({ site: s }) =>
+    Math.abs(s.x - x) <= s.w / 2 && (s.z < 42) === north ? Math.abs(s.z - 42) - s.d / 2 : Infinity));
+  for (const north of [true, false]) {
+    for (const x of [-30, 30]) expect(gap(x, north)).toBeCloseTo(18);
+    expect(gap(-90, north)).toBeCloseTo(18 - 350 / 60);
+    expect(gap(200, north)).toBeCloseTo(6);
+  }
+});
+
+it('keeps surface lots when roads are excluded, clipped, wet or too short', () => {
+  const surface = metropolisWithSites(undefined, false);
+  const river = [{ points: [{ x: 0, z: -400 }, { x: 10, z: -400 }, { x: 10, z: 400 }, { x: 0, z: 400 }] }];
+  const small = { min: bounds.min, max: { x: -150, z: 300 } };
+  for (const args of [[bounds, true], [bounds, false, river], [bounds, false, [], river[0]],
+    [small, false]] as const) {
+    const [area, excluded, water, boundary] = args;
+    const run = (layout: typeof surface) => layout(area, excluded, seededRng(42), water && [...water], boundary);
+    expect(run(metropolisWithSites(undefined, true))).toEqual(run(surface));
+  }
+});
+
+it.each([42, 731, 2026])('reserves approaches only for heavy overpasses with seed %i', seed => {
+  const plots = (overpassDensity?: 'off' | 'normal' | 'heavy') => generateCity(bounds,
+    { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity },
+    { roads: [], locations: [] }, seededRng(seed)).blocks;
+  const surface = plots();
+  expect(plots('off')).toEqual(surface);
+  expect(plots('normal')).toEqual(surface);
+  expect(plots('heavy')).not.toEqual(surface);
 });
