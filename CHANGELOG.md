@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- METROPOLIS now ends narrow local streets at nearby junctions when carrying both approaches to a river, lake or coast would crowd the sidewalks. Bridge approaches keep priority.
 - METROPOLIS now skips a lower-ranked bridge when its sloped deck, traffic space or supports would interfere with another crossing. Existing maps are unchanged.
 - RING cities now skip elevated spokes that would land in water at either end.
 - Standalone garages now share spare street frontage with shops, homes and workshops where there is room for separate entrances.

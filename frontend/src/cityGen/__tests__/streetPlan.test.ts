@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { pointToSegmentDist } from '../../utils/overpassHelpers';
+import { generateCity } from '../index';
+import { fitBankJunctions } from '../v2/roads/junctions';
 import { LAYOUTS, type LayoutFn } from '../layouts';
 import { seededRng, stageRng } from '../rng';
 import { planStreets, type StreetPlanInput } from '../streetPlan';
@@ -47,4 +50,48 @@ describe('street planning', () => {
     expect(stageRng(0, 'bridges')()).not.toBe(stageRng(0, 'layout')());
     expect(stageRng(0, 'layout')()).not.toBe(stageRng(1, 'layout')());
   });
+});
+
+describe('waterfront junctions', () => {
+  const bank = [{ x1: -32, z1: 40, x2: 40, z2: -32, width: 6 }];
+  const row = { x1: -60, z1: 0, x2: 8, z2: 0, width: 4 };
+  const avenue = { x1: 0, z1: -60, x2: 0, z2: 8, width: 7 };
+  const profile = { sidewalk: 1.5, maxLocalWidth: 5, minSpacing: 16 };
+
+  it('ends the narrower street at the avenue on either side of a bend', () => {
+    const bend = [{ x1: 4, z1: 5, x2: 12, z2: -5, width: 6 }, { x1: -4, z1: 11, x2: 4, z2: 5, width: 6 }];
+    for (const shore of [bank, bend]) {
+      expect(fitBankJunctions([row, avenue], shore, profile)).toEqual([{ ...row, x2: 0 }, avenue]);
+      const reverse = { ...row, x1: 8, x2: -60 };
+      expect(fitBankJunctions([avenue, reverse], shore, profile)).toEqual([avenue, { ...reverse, x1: 0 }]);
+    }
+  });
+
+  it('protects bridge mouths, short links and intervening side streets', () => {
+    const roads = [row, avenue];
+    expect(fitBankJunctions(roads, bank, profile, [{ x: 8, z: 0 }])).toEqual(roads);
+    expect(fitBankJunctions([avenue, row], bank, profile, [{ x: 8, z: 0 }, { x: 0, z: 8 }])).toEqual([avenue, row]);
+    expect(fitBankJunctions(roads, bank, { ...profile, maxLocalWidth: 3 })).toEqual(roads);
+    expect(fitBankJunctions(roads, bank, { ...profile, minSpacing: 3 })).toEqual(roads);
+    const short = [{ ...row, x1: -8 }, avenue];
+    expect(fitBankJunctions(short, bank, profile)).toEqual(short);
+    const side = [...roads, { x1: 4, x2: 4, z1: -50, z2: 0, width: 3 }];
+    expect(fitBankJunctions(side, bank, profile)).toEqual(side);
+  });
+});
+
+it.each([
+  ['RIVER', 731, 28.384, 104.063, 5, 7],
+  ['LAKE', 42, -39.574, -81.033, 5, 1],
+  ['COAST', 731, 178.809, -108.592, 4, 0],
+] as const)('joins the local approach at the retained street on %s', (water, seed, x, z, width, bridges) => {
+  const city = generateCity({ min: { x: -280, z: -230 }, max: { x: 280, z: 230 } },
+    { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy', water },
+    { roads: [], locations: [] }, seededRng(seed));
+  const local = city.roads.find(r => r.width === width &&
+    Math.min(Math.hypot(x - r.x1, z - r.z1), Math.hypot(x - r.x2, z - r.z2)) < 0.001);
+  expect(local).toBeDefined();
+  expect(city.roads.some(r => r !== local &&
+    pointToSegmentDist(x, z, r.x1, r.z1, r.x2, r.z2) < 0.001)).toBe(true);
+  expect(city.overpasses).toHaveLength(bridges);
 });

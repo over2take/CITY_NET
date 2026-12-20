@@ -1,3 +1,4 @@
+import { fitBankJunctions } from '../roads/junctions';
 import { planBridges } from '../crossings/bridge';
 import type { OverpassDensity } from '../../types';
 import type { Polygon } from '../../water';
@@ -18,6 +19,16 @@ const AVENUE_WIDTH = 7;
 function approachRun(start: number, end: number, crossing: number) {
   const available = Math.min(crossing - start, end - crossing);
   return available >= 101 ? Math.min(120, available) : 0;
+}
+
+export function metropolisJunctions(sidewalk: number, water: Polygon[], existing: GenerateCityContext,
+  density?: OverpassDensity, boundary?: Polygon) {
+  return (roads: RoadSegment[], bank: RoadSegment[]) => {
+    if (!bank.length) return roads;
+    const bridges = metropolisWaterBridges([...roads, ...bank], water, sidewalk, existing, density, boundary);
+    const mouths = bridges.flatMap(({ links: [a, b] }) => [{ x: a.x1, z: a.z1 }, { x: b.x2, z: b.z2 }]);
+    return fitBankJunctions(roads, bank, { sidewalk, maxLocalWidth: 5, minSpacing: 16 }, mouths);
+  };
 }
 
 export function metropolisWaterBridges(roads: RoadSegment[], water: Polygon[],

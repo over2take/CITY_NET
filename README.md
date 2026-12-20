@@ -877,7 +877,8 @@ CITY_NET/
 │   │   │   ├── layouts.ts      # LayoutFn registry — BSP (default), GRID (avenues every 4th line), SUPERBLOCK (large floor), RING (beltways with elevated spokes filling a disc), VORONOI (organic cells, streets on the cell boundaries), PERIMETER (elongated blocks cut into street-facing lots), METROPOLIS (straight or diagonal boulevard and mixed blocks)
 │   │   │   ├── v2/             # City Gen 2.0. New generation logic lives here. Presets compose pure stages.
 │   │   │   │   ├── roads/
-│   │   │   │   │   └── corridor.ts    # Tapered setbacks and full-width local street clearance
+│   │   │   │   │   ├── corridor.ts    # Tapered setbacks and full-width local street clearance
+│   │   │   │   │   └── junctions.ts   # Fit local approaches to waterfront bends
 │   │   │   │   ├── crossings/
 │   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing
 │   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers

@@ -15,6 +15,7 @@ export interface StreetPlanInput extends Pick<GenerateCityOptions,
   layout: LayoutFn;
   /** A preset can plan its own crossings once junctions are final. */
   deferBridges?: boolean;
+  fitJunctions?: (roads: RoadSegment[], bank: RoadSegment[]) => RoadSegment[];
   existingRoads: RoadSegment[];
   water: Polygon[];
 }
@@ -29,7 +30,7 @@ export interface StreetPlan extends Pick<GenerateCityResult, 'blocks' | 'roads' 
  * so the next plot receives exactly the same draw as before.
  */
 export function planStreets({
-  bounds, layout, deferBridges, existingRoads, water, boundary, excludeRoads,
+  bounds, layout, deferBridges, fitJunctions, existingRoads, water, boundary, excludeRoads,
   overpassDensity = 'normal', roundabouts: roundaboutDensity = 'off',
 }: StreetPlanInput, random: number | Rng): StreetPlan {
   const stream = (name: string) => typeof random === 'number' ? stageRng(random, name) : random;
@@ -51,9 +52,10 @@ export function planStreets({
   // overshoot and gives the two roads a shared point to be joined at.
   const snappedRoads = snapRoadEndsToShoreline(newRoads, shoreRoads);
 
+  const approaches = fitJunctions?.(snappedRoads, shoreRoads) ?? snappedRoads;
   const finalRoads = excludeRoads
     ? []
-    : consolidateRoads([...snappedRoads, ...shoreRoads], existingRoads, ROAD_CONSOLIDATION_RADIUS);
+    : consolidateRoads([...approaches, ...shoreRoads], existingRoads, ROAD_CONSOLIDATION_RADIUS);
 
   // Pick crossings worth bridging from the road ends left at the water's edge.
   // Draws no randomness on a dry map, so those generate exactly as before.
