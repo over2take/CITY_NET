@@ -1,3 +1,4 @@
+import { streetGraph } from './network';
 import type { RoadSegment } from '../../types';
 import { segmentCrossing, submergedSpans, type Polygon } from '../../water';
 import { distance, ends, gap, overlaps, segment, type JunctionProfile, type Point } from './junctions';
@@ -202,6 +203,7 @@ export function stitchStreets(roads: RoadSegment[], profile: StitchProfile, wate
       const others = network.filter(r => r !== road);
       if (fixed(tip) || others.some(r => gap(tip, r) < epsilon)) continue;
       const forward = direction(far, tip);
+      const recent = profile.history && streetGraph(network, profile.reserved).recent(road, tip, profile.history);
       const options = others.flatMap(host => {
         if (host.width === bankWidth || gap(tip, host) > maxGap) return [];
         const [a, b] = ends(host);
@@ -215,7 +217,7 @@ export function stitchStreets(roads: RoadSegment[], profile: StitchProfile, wate
           if (offset < minSpacing || length - offset < minSpacing) return [];
           const node = at(a, axis, offset);
           const run = distance(node, tip);
-          if (run < bankWidth || run > maxGap || profile.inside?.(node, 0) === false) return [];
+          if ((recent && recent(host, node)) || run < bankWidth || run > maxGap || profile.inside?.(node, 0) === false) return [];
           const u = direction(tip, node);
           const cosine = dot(u, forward);
           if (cosine < .5 || Math.abs(dot(u, axis)) > .4) return [];
@@ -235,7 +237,7 @@ export function stitchStreets(roads: RoadSegment[], profile: StitchProfile, wate
             !edges.some(r => gap(edge.tip, r) < epsilon)) continue;
           const axis = direction(edge.tip, edge.far);
           const node = at(edge.tip, axis, bankWidth / 2 + sidewalk + .8);
-          if (distance(tip, node) > maxGap || distance(tip, node) < bankWidth ||
+          if ((recent && recent(edge.road, node)) || distance(tip, node) > maxGap || distance(tip, node) < bankWidth ||
             dot(forward, direction(tip, node)) < .65 || dot(axis, direction(tip, node)) < .1) continue;
           const link = segment(tip, node, bankWidth);
           const trim = segment(edge.tip, node, edge.road.width);

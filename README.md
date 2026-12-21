@@ -879,6 +879,7 @@ CITY_NET/
 │   │   │   │   ├── roads/
 │   │   │   │   │   ├── corridor.ts    # Tapered setbacks and full-width local street clearance
 │   │   │   │   │   ├── junctions.ts   # Fit local approaches to waterfront bends
+│   │   │   │   │   ├── network.ts     # Surface segment adjacency, recent approaches and width through bends
 │   │   │   │   │   ├── overlap.ts     # Merge duplicate waterfront streets between connected junctions
 │   │   │   │   │   ├── retry.ts       # Retry failed curb fits without moving open junctions
 │   │   │   │   │   └── stitching.ts   # Join offset streets and close short surface gaps

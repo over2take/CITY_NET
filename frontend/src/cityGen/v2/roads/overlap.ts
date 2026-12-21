@@ -141,7 +141,8 @@ export function mergeParallelRun(road: RoadSegment, roads: RoadSegment[], profil
 // to turn at the tip. Retreat along its previous leg until the complete
 // T fits, keeping the last occupied junction and the avenue fixed.
 export function turnBankTail(road: RoadSegment, tip: Point, far: Point, others: RoadSegment[],
-  profile: StitchProfile, clear: (r: RoadSegment) => boolean) {
+  profile: StitchProfile, clear: (r: RoadSegment) => boolean,
+  recent?: (host: RoadSegment, point: Point) => boolean) {
   const { bankWidth, maxGap, sidewalk, minSpacing } = profile;
   if (road.width !== bankWidth || distance(tip, far) > 2 * minSpacing) return;
   const incident = others.filter(r => gap(far, r) < eps);
@@ -173,7 +174,7 @@ export function turnBankTail(road: RoadSegment, tip: Point, far: Point, others: 
     const node = { x: u.x + x * along + z * epsilon, z: u.z + z * along - x * epsilon };
     const turn = start ? segment(node, knee, bankWidth) : segment(knee, node, bankWidth);
     const cut = segment(knee, far, bankWidth);
-    if (profile.inside?.(node, 0) === false || !clear(turn) || !clear(cut) || !clear(road) ||
+    if (recent?.(host, node) || profile.inside?.(node, 0) === false || !clear(turn) || !clear(cut) || !clear(road) ||
       others.some(r => r !== prev && r !== host && (contact(cut, r) || contact(road, r) || overlaps(turn, r, sidewalk)))) continue;
     const kept = start ? segment(knee, back, bankWidth) : segment(back, knee, bankWidth);
     return { candidate: others.map(r => r === prev ? kept : r).concat(turn), node };

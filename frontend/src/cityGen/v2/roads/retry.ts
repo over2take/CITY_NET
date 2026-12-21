@@ -1,3 +1,4 @@
+import { pivotEnds, streetGraph } from './network';
 import { mergeParallelRun, turnBankTail } from './overlap';
 import type { RoadSegment } from '../../types';
 import { segmentCrossing, type Polygon } from '../../water';
@@ -174,7 +175,7 @@ function straightBack(roads: RoadSegment[], arms: RoadSegment[], tip: Point, pro
  * try the shortest correction first, and commit a change only if the new
  * curb fits and all previously open junctions are still open. */
 export function retryJunctions(roads: RoadSegment[], profile: Profile, water: Polygon[],
-  links: RoadSegment[], fit: JunctionFit) {
+  links: RoadSegment[], fit: JunctionFit, lotClear: (part: RoadSegment) => boolean = () => true) {
   const { sidewalk, minSpacing, maxGap } = profile;
   const { edges, clear } = streetClearance(profile, water);
   const feet = links.map(r => ends(r)[1]);
@@ -182,11 +183,13 @@ export function retryJunctions(roads: RoadSegment[], profile: Profile, water: Po
   const inspect = (streets: RoadSegment[]) => fit([...streets, ...links], feet).patches.map(p => p.center);
   let network = roads;
   let centers = inspect(roads);
+  let graph: ReturnType<typeof streetGraph> | undefined;
   const commit = (candidate: RoadSegment[], targets: Point[], bend?: Point) => {
     const next = inspect(candidate);
     if (targets.some(p => !open(p, next)) || centers.some(p => !(bend && same(p, bend)) && !open(p, next))) return false;
     centers = next;
     network = candidate;
+    graph = undefined;
     return true;
   };
 
@@ -303,6 +306,8 @@ export function retryJunctions(roads: RoadSegment[], profile: Profile, water: Po
       // gap to its pavement, with an absolute cap of two street spacings.
       const reachFor = (r: RoadSegment) => width === profile.bankWidth && (r.width ?? 0) > width
         ? Math.min(2 * minSpacing, maxGap + r.width! / 2) : maxGap;
+      const recent = !touching.length && profile.history
+        ? (graph ??= streetGraph(network, profile.reserved)).recent(road, tip, profile.history) : undefined;
       const hosts = touching.length ? touching : others.filter(r => gap(tip, r) <= reachFor(r))
         .sort((a, b) => gap(tip, a) - gap(tip, b));
       for (const host of hosts) {
@@ -379,7 +384,7 @@ export function retryJunctions(roads: RoadSegment[], profile: Profile, water: Po
           if (pos < room || pos > run - room) continue;
           const center = at(a, b, pos);
           const node = outward(center, -1e-8);
-          if (distance(tip, center) > (touching.length && !landing ? minSpacing : reachFor(host)) + eps ||
+          if (recent?.(host, center) || distance(tip, center) > (touching.length && !landing ? minSpacing : reachFor(host)) + eps ||
             profile.inside?.(center, 0) === false || blockers.some(r => gap(center, r) < room)) continue;
 
           // Extend a free end directly when it already faces the street.
@@ -416,10 +421,10 @@ export function retryJunctions(roads: RoadSegment[], profile: Profile, water: Po
         }
       }
       if (touching.length || landing) continue;
-      const turn = turnBankTail(road, tip, far, others, profile, clear);
+      const turn = turnBankTail(road, tip, far, others, profile, clear, recent);
       if (turn && commit(turn.candidate, [turn.node])) break;
       const bend = dryBend(road, tip, far, others, profile, edges, mouths, clear);
-      if (bend) {
+      if (bend && !recent?.(bend.host, ends(bend.link)[1])) {
         const candidate = [...network.map(r => r === bend.host ? bend.tail : r), bend.link];
         if (commit(candidate, [])) continue;
       }
@@ -451,6 +456,101 @@ export function retryJunctions(roads: RoadSegment[], profile: Profile, water: Po
     for (const start of [true, false]) {
       const candidate = bankCorner(network, road, start, profile, centers, clear);
       if (candidate && commit(candidate, [])) break;
+    }
+  }
+  if (profile.history && profile.inside) {
+    const rules = { ...profile, history: profile.history, inside: profile.inside, reserved: profile.reserved ?? [] };
+    pivotEnds(network, mouths, rules, part => clear(part) && lotClear(part),
+      (candidate, center) => commit(candidate, [center]));
+  }
+  return network;
+}
+
+// A parallel shoreline can run through the pavement without a single
+// centerline crossing. Cut back to adjacent contacts when possible.
+export function trimWaterTails(roads: RoadSegment[], profile: Profile, water: Polygon[], mouths: Point[],
+  fits: (candidate: RoadSegment[], bends: Point[]) => boolean) {
+  if (!water.length) return roads;
+  const { edges } = streetClearance(profile, water);
+  let network = roads;
+  const graph = streetGraph(roads, profile.reserved);
+  for (const road of roads) {
+    const run = graph.runs.get(road);
+    if (!run || !road.width || !network.includes(road)) continue;
+    for (const { a, b } of run) {
+      const span = distance(a, b);
+      const x = (b.x - a.x) / span, z = (b.z - a.z) / span;
+      const along = (p: Point) => (p.x - a.x) * x + (p.z - a.z) * z;
+      const side = (p: Point) => Math.abs((p.z - a.z) * x - (p.x - a.x) * z);
+      const margin = road.width / 2 + profile.sidewalk;
+      const wet = edges.flatMap(e => {
+        const [p, q] = ends(e);
+        if (Math.abs((q.x - p.x) * z - (q.z - p.z) * x) > eps || side(p) >= margin - eps) return [];
+        const lo = Math.max(0, Math.min(along(p), along(q)));
+        const hi = Math.min(span, Math.max(along(p), along(q)));
+        return hi - lo > eps ? [{ lo, hi }] : [];
+      });
+      if (!wet.length) continue;
+      const cut = segment(a, b, road.width);
+      if (mouths.some(p => gap(p, cut) < eps) || profile.reserved?.some(r => overlaps(cut, r, profile.sidewalk))) continue;
+      const [first, last] = ends(road);
+      const width = road.width;
+      const trim = (left: Point, right: Point) => {
+        const keep: RoadSegment[] = [];
+        if (!same(first, left)) keep.push(segment(first, left, width));
+        if (!same(last, right)) keep.push(segment(right, last, width));
+        const candidate = network.flatMap(r => r === road ? keep : r);
+        const bends = [a, b].filter(p => p.arms.length === 3 && (same(p, left) || same(p, right)));
+        if (fits(candidate, bends)) return candidate;
+        // Break a through record at the next real junction so width
+        // fitting around this new bend cannot move the far curb.
+        const split = streetGraph(candidate, profile.reserved);
+        const local = candidate.flatMap(r => {
+          const run = split.runs.get(r);
+          if (!run || run.length < 2 || !r.width) return r;
+          const [u, v] = ends(r);
+          for (const p of bends) {
+            const node = same(u, p) ? run[0].b : same(v, p) ? run[run.length - 1].a : undefined;
+            if (node) return [segment(u, node, r.width), segment(node, v, r.width)];
+          }
+          return r;
+        });
+        if (fits(local, bends)) return local;
+        // A short spur ending at the water can be the only remaining
+        // arm on that side. Do not carry it into a hairpin.
+        const stubs = candidate.filter(r => {
+          const run = graph.runs.get(r);
+          if (run?.length !== 1 || profile.reserved?.some(s => overlaps(r, s, profile.sidewalk))) return false;
+          const { a, b } = run[0];
+          const [tip, joint] = a.arms.length === 1 ? [a, b] : [b, a];
+          return tip.arms.length === 1 && distance(tip, joint) < profile.minSpacing &&
+            bends.some(p => same(joint, p)) && edges.some(e => gap(tip, e) < eps);
+        });
+        if (!stubs.length) return;
+        const clipped = candidate.filter(r => !stubs.includes(r));
+        if (fits(clipped, bends)) return clipped;
+      };
+      const lo = Math.min(...wet.map(w => w.lo)), hi = Math.max(...wet.map(w => w.hi));
+      // Keep long dry approaches or an existing corner that would
+      // otherwise become a disconnected stub. Leave the entire cap dry.
+      const cap = (p: typeof a, q: Point, room: number, fallback = false) => {
+        if (!fallback && (room <= profile.maxGap || p.arms.length === 3)) return p;
+        for (let d = room - margin; d > profile.minSpacing; d -= margin) {
+          const stop = at(p, q, d);
+          if (edges.every(e => gap(stop, e) >= margin)) return stop;
+        }
+        return p;
+      };
+      const left = cap(a, b, lo), right = cap(b, a, span - hi);
+      const preferred = trim(left, right);
+      if (preferred) { network = preferred; break; }
+      // Joining two long chains at the bend can invalidate a distant
+      // curb. Retain the dry part only if it has room for the original T.
+      const u = cap(a, b, lo, true), v = cap(b, a, span - hi, true);
+      if (u !== left || v !== right) {
+        const fallback = trim(u, v);
+        if (fallback) { network = fallback; break; }
+      }
     }
   }
   return network;
