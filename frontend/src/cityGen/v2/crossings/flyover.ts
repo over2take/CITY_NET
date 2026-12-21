@@ -21,6 +21,15 @@ export function overlaps(a: RoadSegment, b: RoadSegment) {
     distance(b.x1, b.z1, a), distance(b.x2, b.z2, a)) <= (a.width + b.width) / 2;
 }
 
+/** Keep the through street in the placement footprint until the surface
+ * network is final. Only the selected route loses its elevated section. */
+export function surfaceTails(roads: readonly RoadSegment[], route: RoadSegment, [start, end]: OverpassSpec['points']) {
+  return roads.flatMap(r => r === route ? [
+    { ...route, x2: start.x, z2: start.z },
+    { ...route, x1: end.x, z1: end.z },
+  ] : [r]);
+}
+
 /** Replace the middle of a straight road only when all crossing pavement
  * fits under the level deck. Keep surface tails for both connections. */
 export function planFlyover(
@@ -51,10 +60,7 @@ export function planFlyover(
     if (roads.some(r => r !== route && overlaps(slope, r))) return;
   }
   return {
-    roads: roads.flatMap(r => r === route ? [
-      { ...route, x2: start.x, z2: start.z },
-      { ...route, x1: end.x, z1: end.z },
-    ] : [r]),
+    roads: surfaceTails(roads, route, [start, end]),
     deck: {
       points: [start, end], width, height, pillar_spacing: pillarSpacing,
       ramp_length: ramp, ramp_length_start: ramp, ramp_length_end: ramp,

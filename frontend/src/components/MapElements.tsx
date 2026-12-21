@@ -1,3 +1,4 @@
+import { parseWaterBodies, submergedSpans } from '../cityGen/water';
 import { sidewalkEdges } from '../utils/streetSidewalks';
 import React, { useRef, useState, useEffect, useMemo, useContext } from 'react';
 import * as THREE from 'three';
@@ -5,7 +6,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
 import { approachTraffic, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
-import type { streetSurfaces } from '../utils/junctions';
+import { landingStreets, type streetSurfaces } from '../utils/junctions';
 import { alleyRibbons, type PavedLane, chainRoadPolylines, buildRoadRibbonGeometry } from '../utils/roadHelpers';
 import { ThemeContext } from '../theme/themes';
 
@@ -317,7 +318,7 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
   );
 });
 
-export const WaterBody = ({ body }: { body: any }) => {
+export const WaterBody = ({ body, crossed = false }: { body: any; crossed?: boolean }) => {
   const meshRef = useRef<THREE.Mesh>(null);
   const materialRef = useRef<THREE.ShaderMaterial>(null);
   const shape = useMemo(() => {
@@ -365,8 +366,8 @@ export const WaterBody = ({ body }: { body: any }) => {
         side={THREE.DoubleSide}
         depthWrite={true}
         polygonOffset={true}
-        polygonOffsetFactor={-4}
-        polygonOffsetUnits={-4}
+        polygonOffsetFactor={crossed ? 0 : -4}
+        polygonOffsetUnits={crossed ? 0 : -4}
         uniforms={uniforms}
         vertexShader={`
           varying vec2 vUv;
@@ -411,10 +412,25 @@ export const WaterBody = ({ body }: { body: any }) => {
   );
 };
 
-export const WaterBodies = React.memo(({ waterBodies }: { waterBodies: any[] }) => {
+export const WaterBodies = React.memo(({ waterBodies, overpasses }: {
+  waterBodies: any[];
+  overpasses?: { points: string }[];
+}) => {
+  // A slope-dependent depth bias can pull the water in front of a low
+  // ramp in an oblique view. Keep the old bias on unrelated water bodies.
+  const crossed = useMemo(() => {
+    const spans = (overpasses ?? []).flatMap(row => {
+      const [a, b] = parseOverpassPoints(row.points);
+      return a?.eased && b ? [{ x1: a.x, z1: a.z, x2: b.x, z2: b.z }] : [];
+    });
+    return waterBodies.map(body => {
+      const polygons = parseWaterBodies([body]);
+      return spans.some(span => submergedSpans(polygons, span).length > 0);
+    });
+  }, [waterBodies, overpasses]);
   return (
     <group>
-      {waterBodies.map(body => <WaterBody key={body.id} body={body} />)}
+      {waterBodies.map((body, i) => <WaterBody key={body.id} body={body} crossed={crossed[i]} />)}
     </group>
   );
 });
@@ -485,6 +501,7 @@ interface TrafficRoute {
   cum: number[];          // cumulative arclength at each point
   length: number;
   width: number;
+  widths?: number[];
 }
 
 const TRAFFIC_COLORS = [new THREE.Color('#00ffaa'), new THREE.Color('#ff7744'), new THREE.Color('#ffe566')];
@@ -517,11 +534,12 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
     });
     const surface: TrafficRoute[] = [];
     // Chain contiguous segments into whole streets so cars don't fade at every segment
-    chainRoadPolylines(roads.filter(r => remaining.has(r))).forEach(chain => {
+    const fitWidths = landingStreets(roads, allOverpassPaths.flatMap(path => path[0]?.eased ? path : []));
+    chainRoadPolylines(roads.filter(r => remaining.has(r)), .5, fitWidths).forEach(chain => {
       surface.push({
         // y=0.18 — road surface is at 0.05, car half-height is 0.11, sit above it
         pts: chain.points.map(p => new THREE.Vector3(p.x, 0.18, p.z)),
-        cum: [], length: 0, width: chain.width,
+        cum: [], length: 0, width: chain.width, widths: chain.widths,
       });
     });
     routes.unshift(...surface);
@@ -592,7 +610,8 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
       const roadNormal = new THREE.Vector3(-flatDir.z, 0, flatDir.x);
 
       // Map 0,1,2 slots to offsets within the side: width * 0.15, 0.27, 0.39
-      const laneOffset = (0.15 + (p.laneSlot * 0.12)) * rt.width;
+      const width = rt.widths ? THREE.MathUtils.lerp(rt.widths[seg - 1], rt.widths[seg], local) : rt.width;
+      const laneOffset = (0.15 + (p.laneSlot * 0.12)) * width;
       pos.add(roadNormal.multiplyScalar(laneOffset * p.side));
 
       tempObj.position.copy(pos);

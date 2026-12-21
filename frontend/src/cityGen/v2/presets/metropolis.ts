@@ -1,15 +1,18 @@
-import { fitBankJunctions } from '../roads/junctions';
-import { planBridges } from '../crossings/bridge';
+import { retryJunctions, type JunctionFit } from '../roads/retry';
+import { stitchStreets } from '../roads/stitching';
+import { footprintOnRoad } from '../../collision';
+import { overlaps, finishLocalEnds, fitLandingSpurs, fitLandingStreets, fitBankJunctions, fitSurfaceTurns } from '../roads/junctions';
+import { bridgeAccess, fitBridges, planBridges } from '../crossings/bridge';
 import type { OverpassDensity } from '../../types';
 import type { Polygon } from '../../water';
 import { clearCrossings } from '../crossings/clearance';
-import { planFlyover } from '../crossings/flyover';
+import { planFlyover, surfaceTails } from '../crossings/flyover';
 import { planCorridor, planLocalStreets } from '../roads/corridor';
 import { normalizeBounds } from '../../bsp';
 import type { LayoutFn } from '../../layouts';
 import type { SiteGroup } from '../blocks/plazas';
 import { perimeterLots } from '../../lots';
-import { LOCAL_STREET_WIDTH, type Block, type GenerateCityContext, type OverpassSpec, type Rng, type RoadSegment } from '../../types';
+import { LOCAL_STREET_WIDTH, type Bounds, type Block, type GenerateCityContext, type OverpassSpec, type Rng, type RoadSegment } from '../../types';
 import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon } from '../../water';
 
 export const BOULEVARD_WIDTH = 9;
@@ -31,11 +34,54 @@ export function metropolisJunctions(sidewalk: number, water: Polygon[], existing
   };
 }
 
+export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: Polygon[],
+  existing: GenerateCityContext, bridges: ReturnType<typeof metropolisWaterBridges>, bounds: Bounds,
+  elevated?: RoadSegment, fit?: JunctionFit) {
+  const { mouths, links, reserved } = bridgeAccess(bridges);
+  const { minX, maxX, minZ, maxZ } = normalizeBounds(bounds);
+  const nearby = (lo: number, hi: number, min: number, max: number) => lo <= max + 10 && hi >= min - 10;
+  const obstacles = existing.locations.filter(p =>
+    nearby(p.x - p.width / 2, p.x + p.width / 2, minX, maxX) &&
+    nearby(p.z - p.depth / 2, p.z + p.depth / 2, minZ, maxZ));
+  const fixed = existing.roads.filter(r =>
+    nearby(Math.min(r.x1, r.x2), Math.max(r.x1, r.x2), minX, maxX) &&
+    nearby(Math.min(r.z1, r.z2), Math.max(r.z1, r.z2), minZ, maxZ));
+  const blocked = (part: RoadSegment) => obstacles.some(p =>
+    footprintOnRoad([part], p.x, p.z, p.width + 2 * sidewalk, p.depth + 2 * sidewalk)) ||
+    fixed.some(r => overlaps(part, r, sidewalk));
+  const inside = ({ x, z }: { x: number; z: number }, margin: number) =>
+    x >= minX + margin && x <= maxX - margin && z >= minZ + margin && z <= maxZ - margin;
+  const profile = { sidewalk, bankWidth: 6, maxLocalWidth: 5, minSpacing: 16, maxGap: 26, inside, reserved, blocked };
+  // An elevated route reserves its whole corridor, including both ramps.
+  // Only independent surface junctions are eligible for stitching.
+  const finish = (input: RoadSegment[]) => {
+    const rules = elevated ? { ...profile, reserved: [elevated] } : profile;
+    const streets = stitchStreets(input, rules, water, mouths);
+    return fit ? retryJunctions(streets, rules, water, links, fit) : streets;
+  };
+  if (elevated) {
+    const streets = finish(roads);
+    return { districtRoads: roads, streets };
+  }
+  const connected = finishLocalEnds(roads, profile, water, mouths);
+  const spurs = fitLandingSpurs(connected, links, profile, water);
+  const fitted = fitSurfaceTurns(spurs, [], profile, water, mouths);
+  const landed = fitLandingStreets(fitted, links, profile.bankWidth, profile, water);
+  return { districtRoads: landed, streets: finish(landed) };
+}
+
+const bridgeDimensions = { maxGrade: 0.18, rise: 3, pillarSpacing: 16 };
+
+export function metropolisLandings(routes: ReturnType<typeof planBridges>, roads: RoadSegment[],
+  water: Polygon[], sidewalk: number) {
+  return fitBridges(routes, roads, water, { ...bridgeDimensions, sidewalk });
+}
+
 export function metropolisWaterBridges(roads: RoadSegment[], water: Polygon[],
   sidewalk: number, existing: GenerateCityContext, density: OverpassDensity = 'normal', boundary?: Polygon) {
   const spacing = { off: 0, sparse: 150, normal: 85, heavy: 38 }[density];
   return spacing ? planBridges(roads, water, {
-    sidewalk, maxSpan: 160, bankReach: 18, spacing, maxGrade: 0.18, rise: 3, pillarSpacing: 16,
+    ...bridgeDimensions, sidewalk, maxSpan: 160, bankReach: 18, spacing,
   }, boundary, existing) : [];
 }
 
@@ -59,8 +105,8 @@ export function metropolisFlyover(roads: RoadSegment[], existing: GenerateCityCo
   if (result) {
     const start = { ...result.deck.points[0], eased: true };
     result.deck.points[0] = start;
+    return { deck: result.deck, route, pave: (streets: RoadSegment[]) => surfaceTails(streets, route, result.deck.points) };
   }
-  return result;
 }
 
 // Keep the outer streets fixed. Jitter interior streets by less than a fifth

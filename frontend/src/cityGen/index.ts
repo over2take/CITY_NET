@@ -1,4 +1,4 @@
-import { SIDEWALK_WIDTH } from '../utils/junctions';
+import { SIDEWALK_WIDTH, streetSurfaces } from '../utils/junctions';
 import { garageNeighbors } from './v2/parking/garageNeighbors';
 import { overlapsReservation, reserveGarages } from './v2/parking/garageReservations';
 import { resolveDetails, type ParkingPreset } from './v2/details/detailSettings';
@@ -24,7 +24,7 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, metropolisBridges, metropolisFlyover, metropolisJunctions, metropolisWaterBridges, metropolisWithSites } from './metropolis';
+import { BOULEVARD_WIDTH, metropolisBridges, metropolisFlyover, metropolisJunctions, metropolisLandings, metropolisTurns, metropolisWaterBridges, metropolisWithSites } from './metropolis';
 import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { planDistricts } from './v2/blocks/districts';
 import { planStreets } from './streetPlan';
@@ -202,7 +202,7 @@ function* citySteps(
   const streetLayout = active.enabled || reserveApproaches
     ? metropolisWithSites(active.enabled ? groups : undefined, reserveApproaches)
     : LAYOUTS[layout];
-  const { blocks, roads: roadsWithRoundabouts, overpasses: plannedSpans, roundabouts } = planStreets({
+  const { blocks, roads: originalStreets, overpasses: plannedSpans, roundabouts } = planStreets({
     fitJunctions: layout === 'METROPOLIS'
       ? metropolisJunctions(SIDEWALK_WIDTH, water, context, options.overpassDensity, boundary) : undefined,
     bounds, deferBridges: layout === 'METROPOLIS', layout: streetLayout ?? LAYOUTS.BSP, existingRoads: context.roads,
@@ -213,10 +213,14 @@ function* citySteps(
   // Only the emitted pavement is split at the two ramp feet.
   const flyover = reserveApproaches && !boundary && !water.length
     && !roundabouts.length
-    ? metropolisFlyover(roadsWithRoundabouts, context) : undefined;
-  const bridges = layout === 'METROPOLIS' && !excludeRoads
-    ? metropolisWaterBridges(roadsWithRoundabouts, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary)
+    ? metropolisFlyover(originalStreets, context) : undefined;
+  const routes = layout === 'METROPOLIS' && !excludeRoads
+    ? metropolisWaterBridges(originalStreets, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary)
     : [];
+  const connections = layout === 'METROPOLIS' && !boundary && !roundabouts.length
+    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, water, context, routes, bounds, flyover?.route, streetSurfaces) : undefined;
+  const roadsWithRoundabouts = connections?.streets ?? originalStreets;
+  const bridges = routes.length ? metropolisLandings(routes, roadsWithRoundabouts, water, SIDEWALK_WIDTH) : [];
   const reservedSpans = flyover ? [flyover.deck] : [...plannedSpans, ...bridges.map(b => b.deck)];
   const grid = new SpatialGrid(context.locations);
   // Test against the roads that will actually exist. Consolidation snaps
@@ -224,10 +228,15 @@ function* citySteps(
   // seams are not where the pavement ends up — checking those instead lets
   // buildings land on roads that moved underneath them.
   const roadsToCheck = [...context.roads, ...roadsWithRoundabouts];
+  // Value lots against the original frontages. Local cuts must not reroll the district.
+  const districtRoads = connections ? [...context.roads, ...connections.districtRoads] : roadsToCheck;
   const districts = mixedCity
-    ? planDistricts({ bounds, blocks, roads: excludeRoads ? [] : roadsToCheck, water, sectors })
+    ? planDistricts({ bounds, blocks, roads: excludeRoads ? [] : districtRoads, water, sectors })
     : undefined;
-  const isBlocked = createIsBlocked(grid, roadsToCheck, !excludeRoads, water, boundary);
+  // Keep plot proposals in the original seed order. tagPlot validates each
+  // complete proposal against the actual turns before accepting it.
+  const proposalRoads = roadsWithRoundabouts === originalStreets ? roadsToCheck : [...context.roads, ...originalStreets];
+  const isBlocked = createIsBlocked(grid, proposalRoads, !excludeRoads, water, boundary);
 
   let buildings: RawBuilding[] = [];
   const architectureSites = new Map<string, ArchitectureSite>();
@@ -557,7 +566,7 @@ function* citySteps(
     ...(parkingAreas ? { parkingAreas } : {}),
     ...(alleys.length ? { alleys: service?.lanes ?? alleys } : {}),
     ...(plazas.length ? { plazas } : {}),
-    roads: flyover?.roads ?? (bridges.length ? [...roadsWithRoundabouts,
+    roads: flyover?.pave(roadsWithRoundabouts) ?? (bridges.length ? [...roadsWithRoundabouts,
       ...bridges.filter(b => overpasses.includes(b.deck)).flatMap(b => b.links)] : roadsWithRoundabouts),
     buildings: placed,
     overpasses,

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { generateThemedBuildingsForPlot } from '../../components/Buildings';
-import { generateCity, seededRng, seedFrom, type GenerateCityOptions } from '../index';
+import { footprintOnRoad, generateCity, seededRng, seedFrom, type GenerateCityOptions } from '../index';
 
 // Same street layout, different parking policy. No extra layout in the GM panel.
 const compact = {
@@ -18,7 +18,10 @@ function run(overrides: Partial<GenerateCityOptions> = {}, preset = true) {
 
 it('uses the compact catalog for reservations, placement and reports without changing normal defaults', () => {
   const city = run();
-  expect(city.parkingAreas).toEqual({ garages: 5, street: 37, alley: 0 });
+  expect(city.parkingAreas).toEqual({ garages: 5, street: 39, alley: 0 });
+  const lots = city.buildings.filter(b => b.temp_block_id?.startsWith('gen_parking_'));
+  expect(lots.filter(b => !b.parent_name)).toHaveLength(39);
+  expect(lots.some(b => footprintOnRoad(city.roads, b.x, b.z, b.width, b.depth))).toBe(false);
   const parts = city.buildings.filter(b => b.temp_block_id?.startsWith('gen_garage_'));
   const roots = parts.filter(b => !b.parent_name);
   expect(roots).toHaveLength(5);

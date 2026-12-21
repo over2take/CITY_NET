@@ -2,23 +2,38 @@ import { footprintOnRoad } from '../../collision';
 import { pointToSegmentDist, type OverpassPoint } from '../../../utils/overpassHelpers';
 import type { GenerateCityContext, OverpassSpec, RoadSegment } from '../../types';
 import { clipSegmentToBoundary, pointInWater, segmentCrossing, submergedSpans, type Polygon } from '../../water';
+import { clipsStreet } from './clearance';
 import { overlaps } from './flyover';
 
 interface Candidate {
   axis: RoadSegment & { width: number };
   length: number;
-  alignment: number;
   start: OverpassPoint;
   end: OverpassPoint;
 }
 
 type Bridge = { deck: OverpassSpec; links: RoadSegment[] };
 
-interface BridgeProfile {
-  sidewalk: number;
+/** Both links point from the surface junction toward the deck. Only the
+ * surface mouths participate in street fitting. The ramps are reserved. */
+export function bridgeAccess(bridges: Bridge[]) {
+  const links = bridges.flatMap(({ links: [a, b] }) => [a,
+    { ...b, x1: b.x2, z1: b.z2, x2: b.x1, z2: b.z1 }]);
+  const mouths = links.map(({ x1: x, z1: z }) => ({ x, z }));
+  const reserved = [...links, ...bridges.flatMap(({ deck }) => deck.points.slice(1).map((p, i) => ({
+    x1: deck.points[i].x, z1: deck.points[i].z, x2: p.x, z2: p.z, width: deck.width,
+  })))];
+  return { links, mouths, reserved };
+}
+
+interface BridgeProfile extends Dimensions {
   maxSpan: number;
   bankReach: number;
   spacing: number;
+}
+
+interface Dimensions {
+  sidewalk: number;
   maxGrade: number;
   rise: number;
   pillarSpacing: number;
@@ -45,13 +60,73 @@ function junctions(roads: RoadSegment[], water: Polygon[]) {
   });
 }
 
+type Anchor = ReturnType<typeof junctions>[number];
+
+function setbacks(a: Anchor, b: Anchor, width: number, profile: Dimensions) {
+  const x = b.x - a.x, z = b.z - a.z;
+  const length = Math.hypot(x, z);
+  // A skew deck must clear the river-facing sidewalk across its whole
+  // width. Project the near corner and the curb onto the street normal.
+  const setback = (p: Anchor, sign: number) => Math.max(...p.streets.map(r => {
+    const u = r.x2 - r.x1, v = r.z2 - r.z1, scale = length * Math.hypot(u, v);
+    const sin = Math.abs(x * v - z * u) / scale;
+    const cos = Math.abs(x * u + z * v) / scale;
+    // Snapped endpoints can be a fraction of a unit off the street axis.
+    // Measure from the real centerline so that small errors do not cost
+    // a valid crossing or put its near corner inside the sidewalk.
+    const shift = sign * length * ((r.x1 - p.x) * v - (r.z1 - p.z) * u) / (x * v - z * u);
+    return ((r.width ?? 4) / 2 + profile.sidewalk + width / 2 * cos) / sin +
+      (Math.abs(shift) > 1e-6 ? shift : 0);
+  }));
+  return [setback(a, 1), setback(b, -1)];
+}
+
+function buildBridge({ axis, start, end, length }: Candidate, profile: Dimensions): Bridge | undefined {
+  const { x1, z1, x2, z2, width } = axis;
+  const ramp = length * 0.4;
+  if (ramp * profile.maxGrade <= 0.3) return;
+  const links = [
+    { x1, z1, x2: start.x, z2: start.z, width },
+    { x1: end.x, z1: end.z, x2, z2, width },
+  ];
+  const deck = { points: [start, end], width,
+    height: Math.min(profile.rise, ramp * profile.maxGrade / 1.5 - 0.2), pillar_spacing: profile.pillarSpacing,
+    ramp_length: ramp, ramp_length_start: ramp, ramp_length_end: ramp };
+  return { deck, links };
+}
+
+/** Bank fitting can change a sidewalk's angle. Hold both junctions and the
+ * selected route fixed, then size the flat links and ramps on the final streets.
+ * Never emit an orphan approach when a crossing no longer fits. */
+export function fitBridges(bridges: Bridge[], roads: RoadSegment[], water: Polygon[], profile: Dimensions) {
+  if (!bridges.length) return bridges;
+  const anchors = junctions(roads, water);
+  return bridges.flatMap(({ deck, links: [first, last] }) => {
+    const { x1, z1 } = first, { x2, z2 } = last;
+    const { width } = deck;
+    const axis = { x1, z1, x2, z2, width };
+    const length = Math.hypot(x2 - x1, z2 - z1);
+    const dx = (x2 - x1) / length, dz = (z2 - z1) / length;
+    const a = anchors.find(p => Math.hypot(p.x - x1, p.z - z1) < .001 && p.dx * dx + p.dz * dz >= .94);
+    const b = anchors.find(p => Math.hypot(p.x - x2, p.z - z2) < .001 && p.dx * dx + p.dz * dz <= -.94);
+    if (!a || !b) return [];
+    const [near, far] = setbacks(a, b, width, profile);
+    const [wet] = submergedSpans(water, axis);
+    if (!wet || near > wet.t0 * length || far > (1 - wet.t1) * length) return [];
+    const start = { x: x1 + (x2 - x1) * near / length, z: z1 + (z2 - z1) * near / length, eased: true };
+    const end = { x: x2 - (x2 - x1) * far / length, z: z2 - (z2 - z1) * far / length };
+    if (clipsStreet({ x1: start.x, z1: start.z, x2: end.x, z2: end.z, width }, roads, profile.sidewalk)) return [];
+    return buildBridge({ axis, start, end, length: length - near - far }, profile) ?? [];
+  });
+}
+
 /** Rank direct bank connections. The grade fits inside the span, never on
  * the inland streets. No random draws or legacy bridge candidates. */
 export function planBridges(roads: RoadSegment[], water: Polygon[], profile: BridgeProfile,
   boundary?: Polygon, existing?: GenerateCityContext): Bridge[] {
   if (!water.length || profile.maxSpan <= 0) return [];
   const ends = junctions(roads, water);
-  const candidates: Candidate[] = [];
+  const candidates: (Candidate & { alignment: number })[] = [];
   for (const [i, a] of ends.entries()) for (let j = i + 1; j < ends.length; j++) {
     const b = ends[j], x = b.x - a.x, z = b.z - a.z;
     const length = Math.hypot(x, z), width = Math.min(a.width, b.width);
@@ -66,15 +141,7 @@ export function planBridges(roads: RoadSegment[], water: Polygon[], profile: Bri
       if (parts.length !== 1 || Math.hypot(parts[0].x2 - parts[0].x1,
         parts[0].z2 - parts[0].z1) < length - 0.001) continue;
     }
-    // A skew deck must clear the river-facing sidewalk across its whole
-    // width. Project the near corner and the curb onto the street normal.
-    const setback = (streets: RoadSegment[]) => Math.max(...streets.map(r => {
-      const u = r.x2 - r.x1, v = r.z2 - r.z1, scale = length * Math.hypot(u, v);
-      const sin = Math.abs(x * v - z * u) / scale;
-      const cos = Math.abs(x * u + z * v) / scale;
-      return ((r.width ?? 4) / 2 + profile.sidewalk + width / 2 * cos) / sin;
-    }));
-    const near = setback(a.streets), far = setback(b.streets);
+    const [near, far] = setbacks(a, b, width, profile);
     if (near > wet.t0 * length || far > (1 - wet.t1) * length) continue;
     // A low bridge may never skip a nearer road. That requires a flyover.
     if (roads.some(r => {
@@ -91,21 +158,13 @@ export function planBridges(roads: RoadSegment[], water: Polygon[], profile: Bri
   candidates.sort((a, b) => b.axis.width - a.axis.width || b.alignment - a.alignment || a.length - b.length);
   const selected: RoadSegment[] = [];
   const spans: Bridge[] = [];
-  for (const { axis, length, start, end } of candidates) {
+  for (const candidate of candidates) {
+    const { axis } = candidate;
     if (selected.some(s => overlaps({ ...s, width: profile.spacing }, { ...axis, width: profile.spacing }))) continue;
-
-    const { x1, z1, x2, z2, width } = axis;
-    const ramp = length * 0.4;
-    if (ramp * profile.maxGrade <= 0.3) continue;
+    const bridge = buildBridge(candidate, profile);
+    if (!bridge) continue;
     selected.push(axis);
-    const links = [
-      { x1, z1, x2: start.x, z2: start.z, width },
-      { x1: end.x, z1: end.z, x2, z2, width },
-    ];
-    const deck = { points: [start, end], width,
-      height: Math.min(profile.rise, ramp * profile.maxGrade / 1.5 - 0.2), pillar_spacing: profile.pillarSpacing,
-      ramp_length: ramp, ramp_length_start: ramp, ramp_length_end: ramp };
-    spans.push({ deck, links });
+    spans.push(bridge);
   }
   return spans;
 }

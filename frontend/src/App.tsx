@@ -3093,7 +3093,7 @@ function App() {
                 roads={roads}
               />
             )}
-            <WaterBodies waterBodies={waterBodies} />
+            <WaterBodies waterBodies={waterBodies} overpasses={overpasses} />
             {isAdmin && (
               <MapExportController
                 locations={locations as any}

@@ -142,3 +142,47 @@ it('rounds the curb up to a bridge mouth without changing unmarked short stubs',
   expect(patches).toHaveLength(1);
   for (const x of [-3, 3]) expect(patches[0].points).toContainEqual({ x, z: mouth.z });
 });
+
+it('tapers a wide approach into the actual bank width at a bridge', () => {
+  const roads = [
+    { x1: -70, z1: 10, x2: -22, z2: 0, width: 9 },
+    { x1: -22, z1: 0, x2: 22, z2: 0, width: 6 },
+    { x1: 0, z1: -60, x2: 0, z2: 0, width: 4 },
+    { x1: 0, z1: 0, x2: 0, z2: 4.5, width: 4 },
+  ];
+  expect(streetSurfaces(roads).chains.every(c => !c.widths)).toBe(true);
+  const fitted = streetSurfaces(roads, [{ x: 0, z: 4.5 }]);
+  const bend = fitted.chains.find(c => c.widths)!;
+  expect(bend.widths).toEqual([9, 6, 6]);
+  const road = buildRoadRibbonGeometry([bend]).attributes.position;
+  const walk = streetSidewalks({ chains: [bend], patches: [] }).fill.attributes.position;
+  expect(road.getZ(4)).toBeCloseTo(3);
+  expect(walk.getZ(4)).toBeCloseTo(3);
+  expect(walk.getZ(5)).toBeCloseTo(4.5);
+});
+
+it('ends a bridge patch on the exact edges of the outgoing bend', () => {
+  const streets = streetSurfaces([
+    { x1: -25, z1: 0, x2: 5, z2: 0, width: 6 },
+    { x1: 5, z1: 0, x2: 25, z2: 10, width: 6 },
+    { x1: 0, z1: -60, x2: 0, z2: 0, width: 6 },
+    { x1: 0, z1: 0, x2: 0, z2: 4.5, width: 6 },
+  ], [{ x: 0, z: 4.5 }]);
+  const next = streets.chains.find(c => c.points[0].x === 5)!;
+  const vertices = buildRoadRibbonGeometry([next]).attributes.position;
+  for (const i of [0, 1]) {
+    expect(streets.patches[0].points.some(p =>
+      Math.hypot(p.x - vertices.getX(i), p.z - vertices.getZ(i)) < 1e-5)).toBe(true);
+  }
+});
+
+it('opens a diagonal bank only when the bridge foot has room for both curbs', () => {
+  const roads = (run: number) => [{ x1: -40, x2: 40, z1: -27, z2: 27, width: 6 },
+    { x1: 0, x2: 0, z1: -50, z2: 0, width: 4 },
+    { x1: 0, x2: 0, z1: 0, z2: run, width: 4 }];
+  expect(streetSurfaces(roads(7.5)).patches).toHaveLength(0);
+  expect(streetSurfaces(roads(4), [{ x: 0, z: 4 }]).patches).toHaveLength(0);
+  const { patches } = streetSurfaces(roads(7.5), [{ x: 0, z: 7.5 }]);
+  expect(patches).toHaveLength(1);
+  for (const x of [-2, 2]) expect(patches[0].points).toContainEqual({ x, z: 7.5 });
+});

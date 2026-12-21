@@ -18,11 +18,12 @@ const campus = { group: { site, first: 0, end: 4 }, anchor: 1, tower: site, plaz
 const root = { name: 'Studio', x: 80, z: 20, y: 3, width: 30, depth: 24, height: 50,
   color: '#123456', shape: 'box', rotation: .1, description: 'private', npcs: 'private' };
 const prefab: LibraryModel = { ...root, id: 7, parts: [{ ...root, x: 76, width: 12, y: 53 }] };
+// This seed fits all three campus kinds after the opposite streets share a junction.
 const run = (options: CityDetails = {}) => generateCity(
   { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
   { layout: 'METROPOLIS', sectionType: 'MIXED', roundabouts: 'off', alleyParking: true,
     openCourts: true, campusLayouts: true, courtDetail: 3, campusInfill: 3, ...options },
-  { locations: [], roads: [] }, seededRng(2026));
+  { locations: [], roads: [] }, seededRng(2055));
 
 describe('role-based building selection', () => {
   it('draws all original, named and catalog headquarters and avoids repeats', () => {

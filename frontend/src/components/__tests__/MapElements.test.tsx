@@ -157,6 +157,19 @@ describe('WaterBody', () => {
 // ─── WaterBodies ──────────────────────────────────────────────────────────────
 
 describe('WaterBodies', () => {
+  it('keeps water behind low eased ramps without changing other bodies or manual decks', () => {
+    const bodies = [0, 30].map(x => ({ id: x, points_json: JSON.stringify([
+      { x, z: -10 }, { x: x + 15, z: -10 }, { x: x + 15, z: 10 }, { x, z: 10 },
+    ]) }));
+    const overpasses = [0, 30].map(x => ({ points: JSON.stringify([
+      { x: x - 5, z: 0, eased: x === 0 }, { x: x + 20, z: 0 },
+    ]) }));
+    const { container } = render(<WaterBodies waterBodies={bodies} overpasses={overpasses} />);
+    const materials = Array.from(container.querySelectorAll('shaderMaterial'));
+    expect(materials.map(m => m.getAttribute('polygonOffsetFactor'))).toEqual(['0', '-4']);
+    expect(materials.map(m => m.getAttribute('polygonOffsetUnits'))).toEqual(['0', '-4']);
+  });
+
   it('renders without crashing with empty array', () => {
     expect(() => render(<WaterBodies waterBodies={[]} />)).not.toThrow();
   });

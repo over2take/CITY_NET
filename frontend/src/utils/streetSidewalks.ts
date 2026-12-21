@@ -11,7 +11,6 @@ function walkSidewalks({ chains, patches }: Streets,
   for (const chain of chains) {
     const cps = chain.points;
     if (cps.length < 2) continue;
-    const halfRoad = chain.width / 2;
     const dirs: { x: number; z: number }[] = [];
     for (let i = 0; i < cps.length - 1; i++) {
       const dx = cps[i + 1].x - cps[i].x;
@@ -34,6 +33,7 @@ function walkSidewalks({ chains, patches }: Streets,
         const offset = (distance: number) => ({
           x: cps[i].x + nx * distance * miter, z: cps[i].z + nz * distance * miter,
         });
+        const halfRoad = (chain.widths?.[i] ?? chain.width) / 2;
         strip.push({ inner: offset(halfRoad), outer: offset(halfRoad + SIDEWALK_WIDTH) });
       }
       append(strip, cps);
