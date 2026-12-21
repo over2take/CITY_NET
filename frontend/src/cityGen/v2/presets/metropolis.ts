@@ -1,3 +1,4 @@
+import { retryJunctions, type JunctionFit } from '../roads/retry';
 import { stitchStreets } from '../roads/stitching';
 import { footprintOnRoad } from '../../collision';
 import { overlaps, finishLocalEnds, fitLandingSpurs, fitLandingStreets, fitBankJunctions, fitSurfaceTurns } from '../roads/junctions';
@@ -34,7 +35,8 @@ export function metropolisJunctions(sidewalk: number, water: Polygon[], existing
 }
 
 export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: Polygon[],
-  existing: GenerateCityContext, bridges: ReturnType<typeof metropolisWaterBridges>, bounds: Bounds, elevated?: RoadSegment) {
+  existing: GenerateCityContext, bridges: ReturnType<typeof metropolisWaterBridges>, bounds: Bounds,
+  elevated?: RoadSegment, fit?: JunctionFit) {
   const { mouths, links, reserved } = bridgeAccess(bridges);
   const { minX, maxX, minZ, maxZ } = normalizeBounds(bounds);
   const nearby = (lo: number, hi: number, min: number, max: number) => lo <= max + 10 && hi >= min - 10;
@@ -52,15 +54,20 @@ export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: P
   const profile = { sidewalk, bankWidth: 6, maxLocalWidth: 5, minSpacing: 16, maxGap: 26, inside, reserved, blocked };
   // An elevated route reserves its whole corridor, including both ramps.
   // Only independent surface junctions are eligible for stitching.
+  const finish = (input: RoadSegment[]) => {
+    const rules = elevated ? { ...profile, reserved: [elevated] } : profile;
+    const streets = stitchStreets(input, rules, water, mouths);
+    return fit ? retryJunctions(streets, rules, water, links, fit) : streets;
+  };
   if (elevated) {
-    const streets = stitchStreets(roads, { ...profile, reserved: [elevated] }, water, []);
+    const streets = finish(roads);
     return { districtRoads: roads, streets };
   }
   const connected = finishLocalEnds(roads, profile, water, mouths);
   const spurs = fitLandingSpurs(connected, links, profile, water);
   const fitted = fitSurfaceTurns(spurs, [], profile, water, mouths);
   const landed = fitLandingStreets(fitted, links, profile.bankWidth, profile, water);
-  return { districtRoads: landed, streets: stitchStreets(landed, profile, water, mouths) };
+  return { districtRoads: landed, streets: finish(landed) };
 }
 
 const bridgeDimensions = { maxGrade: 0.18, rise: 3, pillarSpacing: 16 };

@@ -2,7 +2,7 @@ import type { RoadSegment } from '../../types';
 import { segmentCrossing, submergedSpans, type Polygon } from '../../water';
 import { distance, ends, gap, overlaps, segment, type JunctionProfile, type Point } from './junctions';
 
-type Profile = JunctionProfile & { maxGap: number; bankWidth: number };
+export type StitchProfile = JunctionProfile & { maxGap: number; bankWidth: number };
 type Arm = { road: RoadSegment; tip: Point; far: Point; start: boolean };
 
 const epsilon = .001;
@@ -27,7 +27,7 @@ function redirect({ road, far, start }: Arm, anchor: Point, node: Point) {
 // A short terminal bank can double back beside a street that already
 // takes traffic to the edge. Stop at that street's mouth if it is the
 // first contact on the way back and the two form a continuous bend.
-function foldBankTails(roads: RoadSegment[], profile: Profile, fixed: (p: Point) => boolean) {
+function foldBankTails(roads: RoadSegment[], profile: StitchProfile, fixed: (p: Point) => boolean) {
   const { bankWidth, minSpacing } = profile;
   let network = roads;
   for (const road of roads) {
@@ -64,13 +64,20 @@ function foldBankTails(roads: RoadSegment[], profile: Profile, fixed: (p: Point)
   return network;
 }
 
-/** Surface streets only. Decks, flat bridge links and existing map objects are
- * obstacles, never candidates. Recheck against accepted changes as we go. */
-export function stitchStreets(roads: RoadSegment[], profile: Profile, water: Polygon[], landings: Point[]) {
-  const { minSpacing, sidewalk, maxGap, bankWidth } = profile;
+// Use the same road and sidewalk footprint throughout both searches.
+export function streetClearance(profile: StitchProfile, water: Polygon[]) {
+  const { sidewalk } = profile;
   const edges = water.flatMap(({ points }) => points.map((p, i) => segment(p, points[(i + 1) % points.length], 0)));
   const clear = (r: RoadSegment) => !profile.blocked?.(r) && !profile.reserved?.some(s => overlaps(r, s, sidewalk)) &&
     !submergedSpans(water, r).length && !edges.some(s => overlaps(r, s, sidewalk / 2));
+  return { edges, clear };
+}
+
+/** Surface streets only. Decks, flat bridge links and existing map objects are
+ * obstacles, never candidates. Recheck against accepted changes as we go. */
+export function stitchStreets(roads: RoadSegment[], profile: StitchProfile, water: Polygon[], landings: Point[]) {
+  const { minSpacing, sidewalk, maxGap, bankWidth } = profile;
+  const { edges, clear } = streetClearance(profile, water);
   const fixed = (p: Point) => landings.some(q => distance(p, q) < epsilon);
   let network = foldBankTails(roads, profile, fixed).slice();
 

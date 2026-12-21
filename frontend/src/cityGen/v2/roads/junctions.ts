@@ -138,6 +138,13 @@ export function fitSurfaceTurns(roads: RoadSegment[], bank: RoadSegment[], profi
   return result;
 }
 
+export function returnLoop(at: (run: number, side?: number) => Point, radius: number, width: number) {
+  const points = [at(0, -radius), at(0, radius), at(radius, radius), at(1.7 * radius, .7 * radius),
+    at(2 * radius), at(1.7 * radius, -.7 * radius), at(radius, -radius)];
+  const loop = points.map((a, j) => segment(a, points[(j + 1) % points.length], width));
+  return { points, loop };
+}
+
 /** Continue a free end to the first transverse street, or reserve a return
  * loop. The flat side of the loop gives the stem a full three-arm junction. */
 export function finishLocalEnds(roads: RoadSegment[], profile: JunctionProfile, water: Polygon[],
@@ -185,9 +192,7 @@ export function finishLocalEnds(roads: RoadSegment[], profile: JunctionProfile, 
       }
       const radius = profile.minSpacing;
       if (width > profile.maxLocalWidth || length < radius || others.some(r => gap(p, r) < radius)) continue;
-      const points = [at(0, -radius), at(0, radius), at(radius, radius), at(1.7 * radius, .7 * radius),
-        at(2 * radius), at(1.7 * radius, -.7 * radius), at(radius, -radius)];
-      const loop = points.map((a, j) => segment(a, points[(j + 1) % points.length], width));
+      const { points, loop } = returnLoop(at, radius, width);
       if (points.some(a => !inside(a, margin)) || loop.some(part => profile.blocked?.(part) || submergedSpans(water, part).length ||
         [...others, ...profile.reserved ?? []].some(other => overlaps(part, other, profile.sidewalk)))) continue;
       network.push(...loop);

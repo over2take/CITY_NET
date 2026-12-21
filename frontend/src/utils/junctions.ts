@@ -25,8 +25,10 @@ function side(node: Point, arm: Arm, sign: number, distance: number): Point {
 function outline(node: Node): Patch | undefined {
   const arms = node.arms.sort((a, b) => a.angle - b.angle);
   if (arms.length < 3 || arms.length > 4) return;
+  const bridge = arms.some(a => a.cut.landing);
   const corners: (CurbPair | null)[] = [];
   const needed = new Map<Cut, number>();
+  let skewed = false;
   let outsideTrim = 0;
   let trim = 0;
   for (const [i, a] of arms.entries()) {
@@ -36,11 +38,16 @@ function outline(node: Node): Patch | undefined {
       corners.push(null); // straight back of a T
       continue;
     }
-    if (gap < Math.PI / 3 || gap > 2 * Math.PI / 3) return;
+    // A fixed deck can approach a diagonal quay at less than 60 degrees.
+    // Allow the skew only if the actual curb projections fit every arm.
+    const minimum = bridge ? Math.PI / 4 : Math.PI / 3;
+    if (gap < minimum || gap > Math.PI - minimum) return;
+    if (gap < Math.PI / 3 || gap > 2 * Math.PI / 3) skewed = true;
     const cosine = a.x * b.x + a.z * b.z;
     const alongA = (b.half + a.half * cosine) / cross(a, b);
     const alongB = (a.half + b.half * cosine) / cross(a, b);
-    if (Math.min(alongA, alongB) < 0) return;
+    if (!bridge && Math.min(alongA, alongB) < 0) return;
+    if (Math.min(alongA, alongB) < 0) skewed = true;
     trim = Math.max(trim, alongA, alongB);
     // The parallel outer curbs intersect farther along both approaches.
     // Reserve enough run for their curve even at a narrow, skewed corner.
@@ -56,7 +63,6 @@ function outline(node: Node): Patch | undefined {
   trim = Math.max(trim + Math.min(...arms.map(a => a.half)), outsideTrim + .15);
   // Every approach owns less than half the distance to the next crossing.
   // Keep the existing ribbons on short roundabout segments and clipped stubs.
-  const bridge = arms.some(a => a.cut.landing);
   const constrained = bridge || arms.some(a => a.cut.besideLanding);
   // A skew corner can require more room along one street than the other.
   // Each cut must clear both of its own outside corners.
@@ -96,6 +102,10 @@ function outline(node: Node): Patch | undefined {
     return strip;
   });
   const points = sidewalks.flatMap(strip => strip.map(pair => pair.inner));
+  if (skewed && points.some((p, i) => {
+    const q = points[(i + 1) % points.length];
+    return (p.x - node.x) * (q.z - node.z) - (p.z - node.z) * (q.x - node.x) <= 0;
+  })) return;
   return { center: { x: node.x, z: node.z }, points, sidewalks };
 }
 

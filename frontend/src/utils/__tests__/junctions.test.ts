@@ -175,3 +175,14 @@ it('ends a bridge patch on the exact edges of the outgoing bend', () => {
       Math.hypot(p.x - vertices.getX(i), p.z - vertices.getZ(i)) < 1e-5)).toBe(true);
   }
 });
+
+it('opens a diagonal bank only when the bridge foot has room for both curbs', () => {
+  const roads = (run: number) => [{ x1: -40, x2: 40, z1: -27, z2: 27, width: 6 },
+    { x1: 0, x2: 0, z1: -50, z2: 0, width: 4 },
+    { x1: 0, x2: 0, z1: 0, z2: run, width: 4 }];
+  expect(streetSurfaces(roads(7.5)).patches).toHaveLength(0);
+  expect(streetSurfaces(roads(4), [{ x: 0, z: 4 }]).patches).toHaveLength(0);
+  const { patches } = streetSurfaces(roads(7.5), [{ x: 0, z: 7.5 }]);
+  expect(patches).toHaveLength(1);
+  for (const x of [-2, 2]) expect(patches[0].points).toContainEqual({ x, z: 7.5 });
+});

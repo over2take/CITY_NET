@@ -1,4 +1,4 @@
-import { SIDEWALK_WIDTH } from '../utils/junctions';
+import { SIDEWALK_WIDTH, streetSurfaces } from '../utils/junctions';
 import { garageNeighbors } from './v2/parking/garageNeighbors';
 import { overlapsReservation, reserveGarages } from './v2/parking/garageReservations';
 import { resolveDetails, type ParkingPreset } from './v2/details/detailSettings';
@@ -218,7 +218,7 @@ function* citySteps(
     ? metropolisWaterBridges(originalStreets, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary)
     : [];
   const connections = layout === 'METROPOLIS' && !boundary && !roundabouts.length
-    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, water, context, routes, bounds, flyover?.route) : undefined;
+    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, water, context, routes, bounds, flyover?.route, streetSurfaces) : undefined;
   const roadsWithRoundabouts = connections?.streets ?? originalStreets;
   const bridges = routes.length ? metropolisLandings(routes, roadsWithRoundabouts, water, SIDEWALK_WIDTH) : [];
   const reservedSpans = flyover ? [flyover.deck] : [...plannedSpans, ...bridges.map(b => b.deck)];
