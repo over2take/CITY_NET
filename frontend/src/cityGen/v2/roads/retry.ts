@@ -1,3 +1,4 @@
+import { mergeParallelRun, turnBankTail } from './overlap';
 import type { RoadSegment } from '../../types';
 import { segmentCrossing, type Polygon } from '../../water';
 import { distance, ends, gap, overlaps, returnLoop, segment, type Point } from './junctions';
@@ -156,6 +157,19 @@ function trimStub(roads: RoadSegment[], road: RoadSegment, start: boolean, profi
   return { node, candidate, bend: arms.length === 2 };
 }
 
+// At an exact three-way endpoint a floating-point crossing calculation
+// can miss one pair of arms. Give a straight, equal-width back of a T
+// one continuous centerline. Only accept if that opens the missing curb.
+function straightBack(roads: RoadSegment[], arms: RoadSegment[], tip: Point, profile: Profile) {
+  if (!arms[0].width || arms[0].width !== arms[1].width ||
+    arms.some(r => profile.reserved?.includes(r) || !ends(r).some(p => same(p, tip)))) return;
+  const [a, b] = arms.map(r => ends(r).find(p => !same(p, tip)));
+  if (!a || !b) return;
+  const back = segment(a, b, arms[0].width);
+  if (gap(tip, back) > 1e-8 || profile.blocked?.(back)) return;
+  return roads.flatMap(r => r === arms[0] ? back : r === arms[1] ? [] : r);
+}
+
 /** Only retry missing mouths. Lock the first intersection behind each tip,
  * try the shortest correction first, and commit a change only if the new
  * curb fits and all previously open junctions are still open. */
@@ -176,10 +190,12 @@ export function retryJunctions(roads: RoadSegment[], profile: Profile, water: Po
     return true;
   };
 
+  for (const road of roads) mergeParallelRun(road, network, profile, mouths, clear, commit);
+
   // A short local chord can duplicate a bank around a single bend.
   // Only omit it when both ends already have a continuous way around,
   // the whole detour lies inside its footprint, and nobody joins mid-block.
-  for (const road of roads) {
+  for (const road of network.slice()) {
     if (!road.width || road.width > profile.maxLocalWidth) continue;
     const [a, b] = ends(road);
     if (distance(a, b) > maxGap * 2 || [a, b].some(p => open(p, centers) || open(p, mouths))) continue;
@@ -276,6 +292,11 @@ export function retryJunctions(roads: RoadSegment[], profile: Profile, water: Po
       }
       // A two-arm elbow is intentional. Do not detach a shared endpoint,
       // including another street which happens to end on the same bank.
+      if (!landing && touching.length === 2) {
+        const candidate = straightBack(network, touching, tip, profile);
+        if (candidate) commit(candidate, [tip]);
+        continue;
+      }
       if (!landing && (touching.length > 1 || touching.some(r => ends(r).some(p => same(p, tip))))) continue;
       if (!touching.length && profile.inside?.(tip, eps) === false) continue;
       // A bank may end just short of a wide avenue. Measure the exposed
@@ -297,6 +318,28 @@ export function retryJunctions(roads: RoadSegment[], profile: Profile, water: Po
         if (!side) continue;
         const outward = (p: Point, n: number) => ({ x: p.x - side * z * n, z: p.z + side * x * n });
         const blockers = others.filter(r => r !== host);
+        // A short last leg may not have room for another bend. Square
+        // it to the cross street, keeping its one existing elbow fixed.
+        if (!landing && touching.length && length <= 2 * room && !open(far, mouths)) {
+          const incident = blockers.filter(r => gap(far, r) < eps);
+          const elbow = incident[0];
+          const alongHost = (far.x - a.x) * x + (far.z - a.z) * z;
+          const center = at(a, b, alongHost);
+          const next = elbow && ends(elbow).find(p => !same(p, far));
+          if (incident.length === 1 && next && ends(elbow).some(p => same(p, far)) &&
+            alongHost >= room && alongHost <= run - room && distance(center, far) >= room &&
+            distance(center, tip) <= minSpacing && profile.inside?.(center, 0) !== false &&
+            (far.x - next.x) * (center.x - far.x) + (far.z - next.z) * (center.z - far.z) >=
+              .5 * distance(far, next) * distance(center, far)) {
+            const part = start ? segment(center, far, width) : segment(far, center, width);
+            if (clear(part) && !blockers.some(r => r !== elbow &&
+              (segmentCrossing(road, r) || ends(r).some(p => gap(p, road) < eps) || overlaps(r, part, sidewalk))) &&
+              commit(network.map(r => r === road ? part : r), [center])) {
+              road = part;
+              continue end;
+            }
+          }
+        }
         const safe = (r: RoadSegment) => clear(r) &&
           !blockers.some(s => overlaps(r, s, sidewalk));
         const accept = (path: Point[], node: Point) => {
@@ -373,6 +416,8 @@ export function retryJunctions(roads: RoadSegment[], profile: Profile, water: Po
         }
       }
       if (touching.length || landing) continue;
+      const turn = turnBankTail(road, tip, far, others, profile, clear);
+      if (turn && commit(turn.candidate, [turn.node])) break;
       const bend = dryBend(road, tip, far, others, profile, edges, mouths, clear);
       if (bend) {
         const candidate = [...network.map(r => r === bend.host ? bend.tail : r), bend.link];

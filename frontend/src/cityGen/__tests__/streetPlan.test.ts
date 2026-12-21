@@ -444,3 +444,88 @@ describe('local junction retries', () => {
     expect(city.roads.some(r => r.width === bend!.width && r.x1 === bend!.x2 && r.z1 === bend!.z2)).toBe(true);
   });
 });
+
+describe('overlapping surface roads', () => {
+  const rules = { sidewalk: 1.5, minSpacing: 16, maxLocalWidth: 5, bankWidth: 6, maxGap: 26,
+    inside: () => false };
+  const row = { x1: -115, z1: 0, x2: 115, z2: 0, width: 5 };
+  const cross = (x: number, z2 = 80) => ({ x1: x, z1: -80, x2: x, z2, width: 4 });
+  const bank = [[-110, 20], [-60, 20], [-35, 2], [-15, 2], [15, 2], [35, 2], [60, 20], [110, 20]];
+  const shore = bank.slice(1).map(([x2, z2], i) => ({
+    x1: bank[i][0], z1: bank[i][1], x2, z2, width: 6,
+  }));
+  const input = [row, cross(-80), cross(80), cross(0, 2), ...shore];
+
+  it.each([0, .45, 1.57, 2.8])('merges a long parallel run without stranding its middle branch at %s radians', angle => {
+    const rotate = (x: number, z: number) => ({
+      x: 733.25 + Math.cos(angle) * x - Math.sin(angle) * z,
+      z: -510.125 + Math.sin(angle) * x + Math.cos(angle) * z,
+    });
+    const roads = input.map(({ x1, z1, x2, z2, width }) => {
+      const a = rotate(x1, z1), b = rotate(x2, z2);
+      return { x1: b.x, z1: b.z, x2: a.x, z2: a.z, width };
+    }).reverse();
+    const result = retryJunctions(roads, rules, [], [], streetSurfaces);
+    const remaining = result.filter(r => r.width === row.width);
+    expect(remaining).toHaveLength(2);
+    for (const r of remaining) expect(Math.hypot(r.x1 - r.x2, r.z1 - r.z2)).toBeCloseTo(35);
+    const { patches } = streetSurfaces(result);
+    for (const p of [rotate(-80, 0), rotate(80, 0), rotate(0, 2)]) {
+      expect(patches.some(q => q.sidewalks.length === 3 &&
+        Math.hypot(p.x - q.center.x, p.z - q.center.z) < .001)).toBe(true);
+    }
+  });
+
+  it('retains a route if the bank is broken, a side street depends on it, or the crossing is reserved', () => {
+    const reserved = [cross(-25)];
+    const blocked = () => true;
+    expect(retryJunctions(input, { ...rules, reserved }, [], [], streetSurfaces)).toContain(row);
+    expect(retryJunctions(input, { ...rules, blocked }, [], [], streetSurfaces)).toContain(row);
+    expect(retryJunctions(input.filter(r => r !== shore[3]), rules, [], [], streetSurfaces)).toContain(row);
+    expect(retryJunctions([...input, cross(23, 0)], rules, [], [], streetSurfaces)).toContain(row);
+  });
+
+  it('keeps a terminal bank connected when its last point rests on the duplicate', () => {
+    const end = { x1: 0, z1: 2, x2: 20, z2: 0, width: 6 };
+    const duplicate = { ...row, x1: -20, z1: 2, x2: 20 };
+    const lead = { ...end, x1: -40, z1: 2, x2: 0, z2: 2 };
+    expect(retryJunctions([lead, end, duplicate], rules, [], [], streetSurfaces)).toContain(duplicate);
+  });
+
+  it('opens an oblique short end by moving its tip while keeping the elbow', () => {
+    const main = cross(0);
+    const bank = { x1: -42, z1: 29, x2: -12, z2: 5, width: 6 };
+    const last = { x1: -12, z1: 5, x2: 0, z2: 0, width: 6 };
+    const roads = [bank, last, main];
+    const settings = { ...rules, inside: ({ x, z }: { x: number; z: number }) => x >= -15 && Math.abs(z) < 12 };
+    expect(streetSurfaces(roads).patches).toHaveLength(0);
+    const result = retryJunctions(roads, settings, [], [], streetSurfaces);
+    expect(result).toContain(bank);
+    expect(result).toContain(main);
+    expect(result).toContainEqual({ ...last, z2: 5 });
+    expect(streetSurfaces(result).patches.map(p => p.center)).toEqual([{ x: 0, z: 5 }]);
+    const blocked = { ...settings, blocked: () => true };
+    expect(retryJunctions(roads, blocked, [], [], streetSurfaces)).toEqual(roads);
+  });
+
+  it('drops an inland duplicate on a surface avenue but never on a flyover', () => {
+    const avenue = { ...row, width: 9 };
+    const redundant = { ...row, x1: -73, x2: 73 };
+    const roads = [avenue, redundant];
+    expect(retryJunctions(roads, rules, [], [], streetSurfaces)).toEqual([avenue]);
+    expect(retryJunctions(roads, { ...rules, reserved: [avenue] }, [], [], streetSurfaces)).toEqual(roads);
+  });
+
+  it('backs a shallow bank approach up to a dry perpendicular T without crossing a lot', () => {
+    const avenue = { ...row, width: 9 };
+    const bend = { x1: -25, z1: 30, x2: 0, z2: 11, width: 6 };
+    const tip = { ...bend, x1: 0, z1: 11, x2: 25, z2: 5 };
+    const roads = [avenue, bend, tip];
+    const profile = { ...rules, inside: (p: { x: number; z: number }) => p.x > -25 && p.x < 80 };
+    const result = retryJunctions(roads, profile, [], [], streetSurfaces);
+    expect(result).toContain(avenue);
+    expect(result.some(r => r.width === 6 && Math.abs(r.x1 - r.x2) < .001 && Math.abs(r.z2) < .001)).toBe(true);
+    expect(streetSurfaces(result).patches).toHaveLength(1);
+    expect(retryJunctions(roads, { ...profile, blocked: () => true }, [], [], streetSurfaces)).toEqual(roads);
+  });
+});
