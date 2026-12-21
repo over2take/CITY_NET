@@ -204,3 +204,70 @@ export function pivotEnds(roads: RoadSegment[], mouths: Point[],
   }
   return network;
 }
+
+/** Drop an extra local arm only when it is a short unused tip or the
+ * bank already carries the same traffic between the two junctions. */
+export function pruneExtraArms(roads: RoadSegment[], links: RoadSegment[],
+  profile: { reserved: RoadSegment[]; bankWidth: number; maxLocalWidth: number; minSpacing: number; sidewalk: number },
+  fits: (candidate: RoadSegment[], bends: Point[]) => boolean) {
+  const { bankWidth, maxLocalWidth, minSpacing, sidewalk } = profile;
+  const reserved = profile.reserved.filter(r => !links.includes(r));
+  let network = roads;
+  // Each accepted cut removes an edge. Rebuild before considering the
+  // next one so two shortcuts can never serve as each other's detour.
+  for (;;) {
+    const { edges } = streetGraph([...network, ...links], reserved);
+    const other = (p: Node, id: number) => edges[id].a === p ? edges[id].b : edges[id].a;
+    const removed = edges.some(({ a, b, id, road }) => {
+      if (!road.width || road.width > maxLocalWidth || links.includes(road)) return false;
+      const [joint, tip] = a.arms.length >= b.arms.length ? [a, b] : [b, a];
+      const length = distance(a, b);
+      if (length > (joint.arms.length >= 5 ? 8 : 4) * minSpacing || tip.arms.length === 2) return false;
+      const cut = segment(a, b, road.width);
+      if (reserved.some(r => segmentCrossing(cut, r))) return false;
+      // A bridge's opposing lead is required even when very short.
+      if ([joint, tip].some(p => p.arms.some(i => {
+        if (!links.includes(edges[i].road)) return false;
+        const foot = other(p, i), end = other(p, id);
+        return (foot.x - p.x) * (end.x - p.x) + (foot.z - p.z) * (end.z - p.z) <
+          -.9 * distance(foot, p) * length;
+      }))) return false;
+      if (tip.arms.length === 1) {
+        if (length >= minSpacing || (joint.arms.length !== 1 && joint.arms.length < 4)) return false;
+      } else {
+        if (joint.arms.length < 3) return false;
+        // Follow the bank within one street footprint, allowing one
+        // existing transverse connection at the far end of the wedge.
+        const reach = joint.arms.length >= 5 ? minSpacing : (bankWidth + road.width) / 2 + 2 * sidewalk;
+        const connected = (from: Node, to: Node) => {
+          const seen = new Set([from]);
+          for (const p of seen) for (const i of p.arms) {
+            if (i === id || links.includes(edges[i].road)) continue;
+            const q = other(p, i);
+            if (seen.has(q) || gap(q, cut) > reach) continue;
+            const bank = edges[i].road.width === bankWidth;
+            if (q === to && (bank || (p !== from && distance(p, q) <= reach))) return true;
+            if (bank) seen.add(q);
+          }
+          return false;
+        };
+        if (!connected(a, b) && !connected(b, a)) return false;
+      }
+      const bends = [a, b].filter(p => p.arms.length === 3);
+      for (const p of bends) {
+        const [u, v] = p.arms.filter(i => i !== id).map(i => other(p, i));
+        if ((u.x - p.x) * (v.x - p.x) + (u.z - p.z) * (v.z - p.z) >
+          .5 * distance(p, u) * distance(p, v)) return false;
+      }
+      const [first, last] = ends(road);
+      const keep: RoadSegment[] = [];
+      if (distance(first, a) > epsilon) keep.push(segment(first, a, road.width));
+      if (distance(last, b) > epsilon) keep.push(segment(b, last, road.width));
+      const candidate = network.flatMap(r => r === road ? keep : r);
+      if (!fits(candidate, bends)) return false;
+      network = candidate;
+      return true;
+    });
+    if (!removed) return network;
+  }
+}

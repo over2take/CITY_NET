@@ -1,4 +1,4 @@
-import { continuousWidths, distance } from '../roads/network';
+import { continuousWidths, distance, pruneExtraArms } from '../roads/network';
 import { retryJunctions, trimWaterTails, type JunctionFit } from '../roads/retry';
 import { stitchStreets, streetClearance } from '../roads/stitching';
 import { footprintOnRoad } from '../../collision';
@@ -73,7 +73,8 @@ export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: P
       return true;
     };
     const dry = trimWaterTails(streets, rules, water, mouths, fits);
-    const pavement = continuousWidths(dry, rules.reserved, mouths, rules.maxLocalWidth, fits);
+    const clean = pruneExtraArms(dry, links, rules, fits);
+    const pavement = continuousWidths(clean, rules.reserved, mouths, rules.maxLocalWidth, fits);
     return { districtRoads, streets, pavement };
   }
   if (elevated) return plan(roads);

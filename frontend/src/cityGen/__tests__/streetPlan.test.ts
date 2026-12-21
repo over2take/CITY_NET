@@ -1,4 +1,4 @@
-import { continuousWidths, pivotEnds, streetGraph } from '../v2/roads/network';
+import { continuousWidths, pivotEnds, pruneExtraArms, streetGraph } from '../v2/roads/network';
 import { streetSurfaces } from '../../utils/junctions';
 import { describe, expect, it } from 'vitest';
 import { approachTraffic, pointToSegmentDist } from '../../utils/overpassHelpers';
@@ -615,6 +615,34 @@ describe('surface segment network', () => {
       const x = (bank[0].x + bank[1].x) / 2, z = (bank[0].z + bank[1].z) / 2;
       expect(city.roads.some(r => pointToSegmentDist(x, z, r.x1, r.z1, r.x2, r.z2) < .001)).toBe(false);
     });
+
+  it('removes the duplicate fifth arm at a bridge but keeps the lead and every unique feeder', () => {
+    const link = road(0, 0, 0, -6);
+    const deck = road(0, -6, 0, -35);
+    const lead = road(0, 0, 0, 60);
+    const bank = [road(-40, 0, 0, 0, 6), road(0, 0, 20, 4, 6), road(20, 4, 40, 0, 6), road(40, 0, 70, 0, 6)];
+    const extra = road(40, 0, 0, 0, 5);
+    const rules = { ...profile, reserved: [link, deck] };
+    const clean = (parts: typeof bank, accept = true) =>
+      pruneExtraArms(parts, [link], rules, () => accept);
+    expect(clean([...bank, lead, extra])).toEqual([...bank, lead]);
+    const feeder = road(20, 0, 20, -30);
+    const withFeeder = [...bank, lead, extra, feeder];
+    expect(clean(withFeeder)).toEqual(withFeeder);
+    const unchanged = [...bank, lead, extra];
+    expect(clean(unchanged, false)).toBe(unchanged);
+  });
+
+  it('cuts a false fourth arm at the T and leaves real through streets alone', () => {
+    const main = road(-40, 0, 40, 0);
+    const rules = { ...profile, reserved: [] };
+    const overshoot = road(0, -50, 0, 5);
+    const cross = road(0, -50, 0, 50);
+    const stray = road(90, 0, 95, 0);
+    expect(pruneExtraArms([main, overshoot, stray], [], rules, () => true))
+      .toEqual([main, road(0, -50, 0, 0)]);
+    expect(pruneExtraArms([main, cross], [], rules, () => true)).toEqual([main, cross]);
+  });
 
   it('isolates a rejected corner without dropping other valid repairs', () => {
     const first = [road(0, 0, 20, 0), road(20, 0, 20, 20, 5)];
