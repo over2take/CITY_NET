@@ -1,8 +1,9 @@
+import { continuousWidths, pivotEnds, pruneExtraArms, streetGraph } from '../v2/roads/network';
 import { streetSurfaces } from '../../utils/junctions';
 import { describe, expect, it } from 'vitest';
 import { approachTraffic, pointToSegmentDist } from '../../utils/overpassHelpers';
 import { metropolisTurns } from '../metropolis';
-import { retryJunctions } from '../v2/roads/retry';
+import { retryJunctions, trimWaterTails } from '../v2/roads/retry';
 import { stitchStreets } from '../v2/roads/stitching';
 import { generateCity } from '../index';
 import { finishLocalEnds, fitBankJunctions, fitSurfaceTurns } from '../v2/roads/junctions';
@@ -189,11 +190,19 @@ describe('METROPOLIS street connections after consolidation', () => {
     const mouths = patches.map(({ center, sidewalks }) =>
       [Math.round(center.x), Math.round(center.z), sidewalks.length]);
     expect(mouths).toEqual(expect.arrayContaining([
-      [26, -173, 3], [26, -155, 3], [280, -26, 3],
+      [26, -173, 3], [26, -155, 3],
       [-221, -43, 3], [-221, -21, 4], [77, 20, 3], [25, 10, 4], [28, 104, 4], [28, 124, 3],
-      [118, -1, 4], [125, 63, 4], [280, -94, 3],
+      [118, -1, 4], [125, 63, 4],
       [180, -37, 4], [187, 22, 4], [187, 51, 3], [-153, 79, 4], [-153, 99, 3],
     ]));
+    // Both former right-edge Ts now turn inland without carrying a
+    // surface road across the river mouth.
+    const east = city.roads.filter(r => r.x1 === 280 && r.x2 === 280);
+    expect(east.some(r => r.z1 < -60 && r.z2 > -60)).toBe(false);
+    for (const z of [-94, -26]) {
+      const corner = chains.find(c => c.points.some(p => Math.round(p.x) === 280 && Math.round(p.z) === z));
+      expect(corner?.points.some(p => p.x < 279)).toBe(true);
+    }
     // The west exit was a three-way with one arm ending in the river.
     // It should now be a single right-angle bend at the same junction.
     const bank = city.roads.find(r => r.x2 === -280 && Math.round(r.z2) === 11 && r.width === 6);
@@ -205,6 +214,7 @@ describe('METROPOLIS street connections after consolidation', () => {
     expect(city.roads.find(r => r.x1 === -280 && r.x2 === -280 && r.z2 === 230)).toMatchObject({
       z1: turn.z2, width: 4,
     });
+    expect(city.roads.find(r => r.z1 === 230 && r.z2 === 230 && r.x1 === -280)?.width).toBe(4);
     const ribbon = chains.find(c => c.points.some(p => Math.hypot(p.x - turn.x1, p.z - turn.z1) < .001))!;
     const corner = ribbon.points.findIndex(p => Math.hypot(p.x - turn.x1, p.z - turn.z1) < .001);
     expect(corner).toBeGreaterThan(0);
@@ -527,5 +537,125 @@ describe('overlapping surface roads', () => {
     expect(result.some(r => r.width === 6 && Math.abs(r.x1 - r.x2) < .001 && Math.abs(r.z2) < .001)).toBe(true);
     expect(streetSurfaces(result).patches).toHaveLength(1);
     expect(retryJunctions(roads, { ...profile, blocked: () => true }, [], [], streetSurfaces)).toEqual(roads);
+  });
+});
+
+describe('surface segment network', () => {
+  const profile = { sidewalk: 1.5, history: 25, maxLocalWidth: 5, bankWidth: 6, minSpacing: 16, maxGap: 26 };
+  const road = (x1: number, z1: number, x2: number, z2: number, width = 4) => ({ x1, z1, x2, z2, width });
+
+  it('orders transverse cuts, T ends and collinear contacts without cutting a reserved crossing', () => {
+    const main = road(0, 0, 100, 0);
+    const deck = road(50, -30, 50, 30);
+    const graph = streetGraph([road(80, -20, 80, 0), main, deck, road(15, -5, 25, 5), road(100, 0, 111, 0)], [deck]);
+    expect(graph.runs.get(main)?.map(e => [e.b.x, e.b.arms.length])).toEqual([[20, 4], [80, 3], [100, 2]]);
+    expect(graph.runs.has(deck)).toBe(false);
+    expect(main).toEqual(road(0, 0, 100, 0));
+  });
+
+  it('counts 25 actual segments back from the tip in mixed direction, ignoring unrelated IDs', () => {
+    const chain = Array.from({ length: 26 }, (_, i) => i % 2 ? road(i + 1, 0, i, 0) : road(i, 0, i + 1, 0));
+    const nearby = road(1, 2, 25, 2);
+    const graph = streetGraph([chain[0], nearby, ...chain.slice(1).reverse()]);
+    const recent = graph.recent(chain[0], { x: 0, z: 0 }, 25);
+    expect(recent(chain[24], { x: 24.5, z: 0 })).toBe(true);
+    expect(recent(chain[25], { x: 25.5, z: 0 })).toBe(false);
+    expect(recent(nearby, { x: 2, z: 2 })).toBe(false);
+    expect(graph.recent(chain[25], { x: 26, z: 0 }, 25)(chain[1], { x: 1.5, z: 0 })).toBe(true);
+  });
+
+  it('stops at the first host, including when a pond only touches the edge of the approach', () => {
+    const streets = [road(0, -60, 0, 0), road(-50, 24, 50, 24, 7), road(-50, 7, 50, 7, 7)];
+    const fixed = [{ x: 0, z: -60 }];
+    expect(finishLocalEnds(streets, profile, [], fixed)[0].z2).toBeCloseTo(7);
+    const pond = [{ points: [{ x: 1, z: 4 }, { x: 4, z: 4 }, { x: 2, z: 9 }] }];
+    expect(finishLocalEnds(streets, profile, pond, fixed)).toEqual(streets);
+    expect(finishLocalEnds(streets, { ...profile, blocked: () => true }, [], fixed)).toEqual(streets);
+  });
+
+  it('pivots only a loose terminal and requires both space and an open T', () => {
+    const streets = [road(0, -70, 0, -22), road(0, -22, 5, -9), road(-60, 0, 60, 0)];
+    const tryJoin = (space: boolean, opens: boolean) => pivotEnds(streets, [],
+      { ...profile, reserved: [], inside: () => true }, () => space, () => opens);
+    expect(tryJoin(true, true)).toEqual([streets[0], road(0, -22, 0, 0), streets[2]]);
+    expect(tryJoin(false, true)).toBe(streets);
+    expect(tryJoin(true, false)).toBe(streets);
+  });
+
+  it('cuts a long perimeter tail lying on the water boundary back to its first dry turn', () => {
+    const coast = [{ points: [{ x: -100, z: 0 }, { x: -10, z: 0 }, { x: -10, z: -40 }, { x: -100, z: -40 }] }];
+    const streets = [road(-70, 0, 60, 0, 5), road(0, -60, 0, 0, 6)];
+    const rules = { ...profile, inside: () => false };
+    for (const reverse of [true, false]) {
+      const main = reverse ? road(60, 0, -70, 0, 5) : streets[0];
+      const parts = trimWaterTails([main, streets[1]], rules, coast, [], () => true);
+      expect(parts[0]).toEqual(reverse ? road(60, 0, 0, 0, 5) : road(0, 0, 60, 0, 5));
+      expect(parts[1]).toEqual(streets[1]);
+    }
+  });
+
+  it('sees partial pavement over water between two dry banks and protects a separated crossing', () => {
+    const water = [{ points: [{ x: -10, z: 1 }, { x: 10, z: 1 }, { x: 10, z: 24 }, { x: -10, z: 24 }] }];
+    const main = road(-90, 0, 90, 0);
+    const streets = [main, road(-20, -50, -20, 0), road(20, -50, 20, 0)];
+    expect(trimWaterTails(streets, profile, water, [], () => true))
+      .toEqual([road(-90, 0, -20, 0), road(20, 0, 90, 0), ...streets.slice(1)]);
+    expect(trimWaterTails(streets, { ...profile, reserved: [main] }, water, [], () => true)).toBe(streets);
+    expect(trimWaterTails(streets, profile, water, [{ x: 0, z: 0 }], () => true)).toBe(streets);
+  });
+
+  it.each([[340, 280, 9], [320, 720, 1], [320, 720, 2026]])(
+    'keeps the river mouth open across a %i by %i boundary (seed %i)', (w, h, seed) => {
+      const city = generateCity({ min: { x: -w / 2, z: -h / 2 }, max: { x: w / 2, z: h / 2 } },
+        { layout: 'METROPOLIS', sectionType: 'MIXED', water: 'RIVER', overpassDensity: 'heavy', excludeRoads: false },
+        { locations: [], roads: [] }, seededRng(seed));
+      const points = city.waterBodies[0].points;
+      const bank = points.filter(p => w > h ? p.x === w / 2 : p.z === h / 2);
+      expect(bank).toHaveLength(2);
+      const x = (bank[0].x + bank[1].x) / 2, z = (bank[0].z + bank[1].z) / 2;
+      expect(city.roads.some(r => pointToSegmentDist(x, z, r.x1, r.z1, r.x2, r.z2) < .001)).toBe(false);
+    });
+
+  it('removes the duplicate fifth arm at a bridge but keeps the lead and every unique feeder', () => {
+    const link = road(0, 0, 0, -6);
+    const deck = road(0, -6, 0, -35);
+    const lead = road(0, 0, 0, 60);
+    const bank = [road(-40, 0, 0, 0, 6), road(0, 0, 20, 4, 6), road(20, 4, 40, 0, 6), road(40, 0, 70, 0, 6)];
+    const extra = road(40, 0, 0, 0, 5);
+    const rules = { ...profile, reserved: [link, deck] };
+    const clean = (parts: typeof bank, accept = true) =>
+      pruneExtraArms(parts, [link], rules, () => accept);
+    expect(clean([...bank, lead, extra])).toEqual([...bank, lead]);
+    const feeder = road(20, 0, 20, -30);
+    const withFeeder = [...bank, lead, extra, feeder];
+    expect(clean(withFeeder)).toEqual(withFeeder);
+    const unchanged = [...bank, lead, extra];
+    expect(clean(unchanged, false)).toBe(unchanged);
+  });
+
+  it('cuts a false fourth arm at the T and leaves real through streets alone', () => {
+    const main = road(-40, 0, 40, 0);
+    const rules = { ...profile, reserved: [] };
+    const overshoot = road(0, -50, 0, 5);
+    const cross = road(0, -50, 0, 50);
+    const stray = road(90, 0, 95, 0);
+    expect(pruneExtraArms([main, overshoot, stray], [], rules, () => true))
+      .toEqual([main, road(0, -50, 0, 0)]);
+    expect(pruneExtraArms([main, cross], [], rules, () => true)).toEqual([main, cross]);
+  });
+
+  it('isolates a rejected corner without dropping other valid repairs', () => {
+    const first = [road(0, 0, 20, 0), road(20, 0, 20, 20, 5)];
+    const second = [road(50, 0, 70, 0), road(70, 0, 70, 20, 5)];
+    const result = continuousWidths([...first, ...second], [], [], 5, parts => parts[1].width === 5);
+    expect(result.map(r => r.width)).toEqual([4, 5, 4, 4]);
+  });
+
+  it('keeps one section through a bend up to the first T and respects lot and landing reservations', () => {
+    const side = road(0, 0, 0, 90, 5), cross = road(0, 40, 60, 40), main = road(-60, 0, 0, 0);
+    const streets = [main, side, cross];
+    expect(continuousWidths(streets, [], [], 5)).toEqual([main, road(0, 0, 0, 40), road(0, 40, 0, 90, 5), cross]);
+    expect(continuousWidths(streets, [], [{ x: 0, z: 0 }], 5)).toBe(streets);
+    expect(continuousWidths(streets, [side], [], 5)).toBe(streets);
   });
 });

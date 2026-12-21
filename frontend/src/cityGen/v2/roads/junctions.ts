@@ -1,21 +1,12 @@
-import { pointToSegmentDist } from '../../../utils/overpassHelpers';
+import { distance, ends, gap, overlaps, segment, streetGraph, type Point } from './network';
 import type { RoadSegment } from '../../types';
 import { submergedSpans, segmentCrossing, type Polygon } from '../../water';
 
-export type Point = { x: number; z: number };
-export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
-export const ends = (r: RoadSegment) => [{ x: r.x1, z: r.z1 }, { x: r.x2, z: r.z2 }];
-export const gap = (p: Point, r: RoadSegment) => pointToSegmentDist(p.x, p.z, r.x1, r.z1, r.x2, r.z2);
-
-export const segment = (a: Point, b: Point, width: number) => ({ x1: a.x, z1: a.z, x2: b.x, z2: b.z, width });
-
-export function overlaps(a: RoadSegment, b: RoadSegment, sidewalk: number) {
-  const clearance = ((a.width ?? 4) + (b.width ?? 4)) / 2 + 2 * sidewalk;
-  return !!segmentCrossing(a, b) || ends(a).some(p => gap(p, b) < clearance) ||
-    ends(b).some(p => gap(p, a) < clearance);
-}
+export { distance, ends, gap, overlaps, segment, type Point } from './network';
 
 export interface JunctionProfile {
+  history?: number;
+  maxGap?: number;
   blocked?: (part: RoadSegment) => boolean;
   inside?: (p: Point, margin: number) => boolean;
   reserved?: RoadSegment[];
@@ -148,7 +139,7 @@ export function returnLoop(at: (run: number, side?: number) => Point, radius: nu
 /** Continue a free end to the first transverse street, or reserve a return
  * loop. The flat side of the loop gives the stem a full three-arm junction. */
 export function finishLocalEnds(roads: RoadSegment[], profile: JunctionProfile, water: Polygon[],
-  protectedEnds: Point[]) {
+  protectedEnds: Point[], clear?: (part: RoadSegment) => boolean) {
   const inside = profile.inside ?? (() => true);
   const network = roads.slice();
   for (const [i, road] of roads.entries()) {
@@ -179,6 +170,13 @@ export function finishLocalEnds(roads: RoadSegment[], profile: JunctionProfile, 
         const beyond = at(first.run + 1e-8);
         const tip = inside(beyond, 0) ? beyond : first.hit;
         const extension = segment(p, tip, width);
+        if (first.run > 0) {
+          if (profile.history && streetGraph(network, profile.reserved).recent(current, p, profile.history)(first.r, tip)) continue;
+          // Check both edges of the driving surface as well as the center.
+          // A bank sidewalk can follow the shore right up to the boundary.
+          if ([-width / 2, width / 2].some(side =>
+            submergedSpans(water, segment(at(0, side), at(first.run, side), width)).length)) continue;
+        }
         if (across < Math.sin(Math.PI / 3) || !inside(tip, 0) ||
           submergedSpans(water, extension).length) continue;
         if (profile.blocked?.(extension) || profile.reserved?.some(r => overlaps(extension, r, profile.sidewalk))) continue;
@@ -191,9 +189,12 @@ export function finishLocalEnds(roads: RoadSegment[], profile: JunctionProfile, 
         continue;
       }
       const radius = profile.minSpacing;
+      // Give the nearest-frontage search a chance before using a loop.
+      const reach = profile.maxGap;
+      if (reach && others.some(r => gap(p, r) <= reach)) continue;
       if (width > profile.maxLocalWidth || length < radius || others.some(r => gap(p, r) < radius)) continue;
       const { points, loop } = returnLoop(at, radius, width);
-      if (points.some(a => !inside(a, margin)) || loop.some(part => profile.blocked?.(part) || submergedSpans(water, part).length ||
+      if (points.some(a => !inside(a, margin)) || loop.some(part => clear?.(part) === false || profile.blocked?.(part) || submergedSpans(water, part).length ||
         [...others, ...profile.reserved ?? []].some(other => overlaps(part, other, profile.sidewalk)))) continue;
       network.push(...loop);
     }

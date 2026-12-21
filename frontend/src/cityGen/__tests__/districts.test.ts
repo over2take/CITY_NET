@@ -1,3 +1,5 @@
+import { planStreets } from '../streetPlan';
+import { LAYOUTS } from '../layouts';
 import { describe, expect, it } from 'vitest';
 import { createSectorLayout, generateCity, heightScaleFor, seededRng } from '../index';
 import { landValue, planDistricts } from '../v2/blocks/districts';
@@ -57,8 +59,13 @@ describe('district planning', () => {
             out.push({ name: 'probe', x, z, y: 2, width: 1, depth: 1, height: 10, color: '', shape: 'box', zone });
           },
         });
-      const plan = planDistricts({ bounds, blocks: city.blocks, roads: city.roads,
-        water: [], sectors: createSectorLayout(seededRng(42)) });
+      // District access uses the reserved frontage before final corner widths.
+      const rng = seededRng(42);
+      const sectors = createSectorLayout(rng);
+      const frontage = planStreets({ bounds, layout: LAYOUTS.METROPOLIS, existingRoads: [],
+        water: [], excludeRoads: false, deferBridges: true }, rng);
+      expect(frontage.blocks).toEqual(city.blocks);
+      const plan = planDistricts({ bounds, blocks: city.blocks, roads: frontage.roads, water: [], sectors });
       const probes = city.buildings.filter(b => b.name === 'probe');
       expect(probes.length).toBeGreaterThan(20);
       for (const probe of probes) {

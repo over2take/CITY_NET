@@ -218,7 +218,7 @@ function* citySteps(
     ? metropolisWaterBridges(originalStreets, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary)
     : [];
   const connections = layout === 'METROPOLIS' && !boundary && !roundabouts.length
-    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, water, context, routes, bounds, flyover?.route, streetSurfaces) : undefined;
+    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, water, context, routes, bounds, flyover?.route, streetSurfaces, blocks) : undefined;
   const roadsWithRoundabouts = connections?.streets ?? originalStreets;
   const bridges = routes.length ? metropolisLandings(routes, roadsWithRoundabouts, water, SIDEWALK_WIDTH) : [];
   const reservedSpans = flyover ? [flyover.deck] : [...plannedSpans, ...bridges.map(b => b.deck)];
@@ -558,6 +558,7 @@ function* citySteps(
     water: [...water, ...pondPolys], boundary,
   }, active.alleyDetails) : undefined;
   if (service) for (const part of service.parts) placed.push(part);
+  const pavement = connections?.pavement ?? roadsWithRoundabouts;
   const result: GenerateCityResult = {
     blocks,
     ...(service ? { alleyCounts: service.counts } : {}),
@@ -566,8 +567,8 @@ function* citySteps(
     ...(parkingAreas ? { parkingAreas } : {}),
     ...(alleys.length ? { alleys: service?.lanes ?? alleys } : {}),
     ...(plazas.length ? { plazas } : {}),
-    roads: flyover?.pave(roadsWithRoundabouts) ?? (bridges.length ? [...roadsWithRoundabouts,
-      ...bridges.filter(b => overpasses.includes(b.deck)).flatMap(b => b.links)] : roadsWithRoundabouts),
+    roads: flyover?.pave(pavement) ?? (bridges.length ? [...pavement,
+      ...bridges.filter(b => overpasses.includes(b.deck)).flatMap(b => b.links)] : pavement),
     buildings: placed,
     overpasses,
     waterBodies: [...generatedWater, ...pondPolys],

@@ -1,5 +1,6 @@
-import { retryJunctions, type JunctionFit } from '../roads/retry';
-import { stitchStreets } from '../roads/stitching';
+import { continuousWidths, distance, pruneExtraArms } from '../roads/network';
+import { retryJunctions, trimWaterTails, type JunctionFit } from '../roads/retry';
+import { stitchStreets, streetClearance } from '../roads/stitching';
 import { footprintOnRoad } from '../../collision';
 import { overlaps, finishLocalEnds, fitLandingSpurs, fitLandingStreets, fitBankJunctions, fitSurfaceTurns } from '../roads/junctions';
 import { bridgeAccess, fitBridges, planBridges } from '../crossings/bridge';
@@ -36,7 +37,7 @@ export function metropolisJunctions(sidewalk: number, water: Polygon[], existing
 
 export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: Polygon[],
   existing: GenerateCityContext, bridges: ReturnType<typeof metropolisWaterBridges>, bounds: Bounds,
-  elevated?: RoadSegment, fit?: JunctionFit) {
+  elevated?: RoadSegment, fit?: JunctionFit, lots: Block[] = []) {
   const { mouths, links, reserved } = bridgeAccess(bridges);
   const { minX, maxX, minZ, maxZ } = normalizeBounds(bounds);
   const nearby = (lo: number, hi: number, min: number, max: number) => lo <= max + 10 && hi >= min - 10;
@@ -51,23 +52,37 @@ export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: P
     fixed.some(r => overlaps(part, r, sidewalk));
   const inside = ({ x, z }: { x: number; z: number }, margin: number) =>
     x >= minX + margin && x <= maxX - margin && z >= minZ + margin && z <= maxZ - margin;
-  const profile = { sidewalk, bankWidth: 6, maxLocalWidth: 5, minSpacing: 16, maxGap: 26, inside, reserved, blocked };
+  const profile = { history: 25, sidewalk, bankWidth: 6, maxLocalWidth: 5, minSpacing: 16, maxGap: 26, inside, reserved, blocked };
   // An elevated route reserves its whole corridor, including both ramps.
   // Only independent surface junctions are eligible for stitching.
-  const finish = (input: RoadSegment[]) => {
-    const rules = elevated ? { ...profile, reserved: [elevated] } : profile;
-    const streets = stitchStreets(input, rules, water, mouths);
-    return fit ? retryJunctions(streets, rules, water, links, fit) : streets;
-  };
-  if (elevated) {
-    const streets = finish(roads);
-    return { districtRoads: roads, streets };
+  const rules = elevated ? { ...profile, reserved: [elevated] } : profile;
+  // Value districts against the original frontage. Reserve the joined roads
+  // for buildings before trimming local pavement within that space.
+  function plan(districtRoads: RoadSegment[]) {
+    const stitched = stitchStreets(districtRoads, rules, water, mouths);
+    if (!fit) return { districtRoads, streets: stitched, pavement: stitched };
+    const streets = retryJunctions(stitched, rules, water, links, fit,
+      part => !lots.some(p => footprintOnRoad([part], p.x, p.z, 0, 0)));
+    const feet = links.map(r => ({ x: r.x2, z: r.z2 }));
+    const centers = (parts: RoadSegment[]) => fit([...parts, ...links], feet).patches.map(p => p.center);
+    let required = centers(streets);
+    const fits = (parts: RoadSegment[], bends: { x: number; z: number }[] = []) => {
+      const next = centers(parts);
+      if (!required.every(p => bends.some(bend => distance(p, bend) < .001) || next.some(q => distance(p, q) < .001))) return false;
+      required = next;
+      return true;
+    };
+    const dry = trimWaterTails(streets, rules, water, mouths, fits);
+    const clean = pruneExtraArms(dry, links, rules, fits);
+    const pavement = continuousWidths(clean, rules.reserved, mouths, rules.maxLocalWidth, fits);
+    return { districtRoads, streets, pavement };
   }
-  const connected = finishLocalEnds(roads, profile, water, mouths);
+  if (elevated) return plan(roads);
+  const connected = finishLocalEnds(roads, profile, water, mouths, streetClearance(profile, water).clear);
   const spurs = fitLandingSpurs(connected, links, profile, water);
   const fitted = fitSurfaceTurns(spurs, [], profile, water, mouths);
   const landed = fitLandingStreets(fitted, links, profile.bankWidth, profile, water);
-  return { districtRoads: landed, streets: finish(landed) };
+  return plan(landed);
 }
 
 const bridgeDimensions = { maxGrade: 0.18, rise: 3, pillarSpacing: 16 };
