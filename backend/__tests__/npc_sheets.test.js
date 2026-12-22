@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
@@ -309,5 +309,75 @@ describe('GET /api/sheets/npcs/:id token HP overlay', () => {
     expect(data.hp).toBeUndefined();
     expect(data.hp_max).toBeUndefined();
     expect(data.sp_body).toBe(4);
+  });
+});
+
+// ─── One sheet on several tokens ─────────────────────────────────────────────
+
+/** Two goblins sharing one sheet (the user, 2026-12-22): each token's health, armor and name its own, by the one the sheet was opened from. */
+describe('an NPC sheet on two tokens', () => {
+  let sheet;
+  let first;
+  let second;
+  let other;
+  const auth = (r) => r.set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+  const token = async (name, hp, ac) => (await run(db, `INSERT INTO locations (name, x, y, z, shape, owner, hp_current, hp_max, melee_ac, ranged_ac)
+    VALUES (?, 0, 0, 0, 'enemy_rhombus', 'SYSTEM', ?, 20, ?, ?)`, [name, hp, ac, ac])).lastID;
+  const from = (id) => (id === undefined ? '' : `?location_id=${id}`);
+  const read = async (id) => (await auth(request(app).get(`/api/sheets/npcs/${sheet}${from(id)}`))).body.data;
+  const put = (fields, id) => auth(request(app).put(`/api/sheets/npcs/${sheet}${from(id)}`)).send({ fields });
+  const tokens = () => all(db, 'SELECT id, name, melee_ac, ranged_ac FROM locations ORDER BY id');
+  const inGame = async (system) => {
+    await run(db, "UPDATE global_settings SET value = ? WHERE key = 'game_system'", [system]);
+    first = await token('Snik', 3, 11);
+    second = await token('Snak', 17, 12);
+    other = await token('Ogre', 40, 15);
+    sheet = (await run(db, "INSERT INTO character_sheets (username, system, data, is_npc, npc_label) VALUES ('admin', ?, '{}', 1, 'Goblin')", [system])).lastID;
+    // The second linked first: its first is by the map, not by which was attached first.
+    await run(db, 'INSERT INTO npc_sheet_links (location_id, sheet_id) VALUES (?, ?), (?, ?)', [second, sheet, first, sheet]);
+    emitted.length = 0;
+  };
+
+  it('shows the health and armor of the one it was opened from; from the library, or by a token it isn\'t on, its first', async () => {
+    await inGame('cities_without_number');
+    expect(await read(second)).toMatchObject({ hp: 17, ac: 12 });
+    expect(await read(first)).toMatchObject({ hp: 3, ac: 11 });
+    expect(await read(undefined)).toMatchObject({ hp: 3, ac: 11 });
+    expect(await read(other)).toMatchObject({ hp: 3, ac: 11 });
+  });
+
+  it('an armor class typed goes to that one alone; from the library, to its first', async () => {
+    await inGame('cities_without_number');
+    expect((await put({ ac: 16 }, second)).status).toBe(200);
+    expect((await tokens()).map((t) => t.melee_ac)).toEqual([11, 16, 15]);
+    await put({ ac: 13 });
+    expect((await tokens()).map((t) => t.melee_ac)).toEqual([13, 16, 15]);
+    // Never a token the sheet isn't on.
+    await put({ ac: 18 }, other);
+    expect((await tokens()).map((t) => t.melee_ac)).toEqual([18, 16, 15]);
+  });
+
+  it('armor worn on the sheet counts for them both, and for no other token', async () => {
+    await inGame('cities_without_number');
+    await put({ armor_ac: 14 }, second);
+    expect((await tokens()).map((t) => [t.melee_ac, t.ranged_ac])).toEqual([[14, 14], [14, 14], [15, 15]]);
+  });
+
+  it('a name and a description go to that one on the map; the windows of both are told', async () => {
+    await inGame('cyberpunk_red');
+    await put({ name: 'Snak the Bold', description: 'Scarred' }, second);
+    await vi.waitFor(async () => expect((await tokens()).map((t) => t.name)).toEqual(['Snik', 'Snak the Bold', 'Ogre']));
+    expect((await get(db, 'SELECT description FROM locations WHERE id = ?', [second])).description).toBe('Scarred');
+    await vi.waitFor(() => expect(emitted.filter((e) => e.event === 'npcLinkChanged').map((e) => e.payload).sort((a, b) => a.location_id - b.location_id))
+      .toEqual([{ location_id: first, sheet_id: sheet }, { location_id: second, sheet_id: sheet }]));
+  });
+
+  it('on no token: saved, nothing else written', async () => {
+    await inGame('cities_without_number');
+    await run(db, 'DELETE FROM npc_sheet_links');
+    const before = await tokens();
+    expect((await put({ ac: 19, name: 'Nobody' }, second)).status).toBe(200);
+    expect(await tokens()).toEqual(before);
+    expect((await read(second)).name).toBe('Nobody');
   });
 });

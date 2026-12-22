@@ -26,16 +26,16 @@ beforeEach(() => {
   registerCustomTemplate({
     id: GAME, name: 'Stunland', parts: {}, derived: [], words: {},
     actions: { kinds: [{ id: 'action', label: 'Action', color: '#ffcc00' }], moves: [{ id: 'dodge', label: 'Dodge', text: 'Duck.', takes: { kind: 'action', count: 1 } }] },
-    sheet: { sections: [{ id: 'gear', label: 'GEAR', layout: 'inventory', fields: [] }] },
+    sheet: { sections: [{ id: 'abilities', label: 'ABILITIES', layout: 'grid', fields: [{ id: 'might', label: 'Might', type: 'number' }] }, { id: 'gear', label: 'GEAR', layout: 'inventory', fields: [] }] },
     items: { slots: [], installs: [], list: [{ id: 'axe', label: 'Axe', needs: 'carried', features: [], type: 'weapons', takes: { kind: 'action', count: 1 }, values: { hit: '1d20' } }],
       types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'hit', label: 'HIT', kind: 'dice' }] }] },
   } as never);
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    asked.push(String(url));
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string }) => {
+    asked.push(`${init?.method ? `${init.method} ` : ''}${String(url)}`);
     const body = String(url).includes('/api/settings') ? []
       : String(url).includes('/api/systems/conditions/') ? [{ id: 'stunned', name: 'Stunned', stops: 'all' }]
         : { id: 7, username: 'gm', system: GAME, portrait_url: null, is_npc: 1, conditions: on,
-          data: { name: 'Orc', _turn: { fight: true, spent: {} }, _worked: { turn: { action: 1 } }, inventory: JSON.stringify([{ name: 'Axe', qty: 1, enc: '', bundled: false, carry: 'readied', location: '', type: 'weapons' }]) } };
+          data: { name: 'Orc', might: 17, _turn: { fight: true, spent: {} }, _worked: { turn: { action: 1 } }, inventory: JSON.stringify([{ name: 'Axe', qty: 1, enc: '', bundled: false, carry: 'readied', location: '', type: 'weapons' }]) } };
     return { ok: true, json: async () => body };
   }));
 });
@@ -68,6 +68,12 @@ describe.each(Object.entries(WINDOWS))('%s window', (_, windowOf) => {
 });
 
 describe('the GM\'s window asks for the token it was opened from', () => {
+  it('and saves to it, so an armor class or a name goes to that one', async () => {
+    render(WINDOWS['the GM\'s'](socket(), 9));
+    fireEvent.change(await screen.findByDisplayValue('17'), { target: { value: '18' } });
+    await waitFor(() => expect(asked).toContain('PUT /api/sheets/npcs/7?location_id=9'), { timeout: 2000 });
+  });
+
   it('and for none from the library, nor on a press', async () => {
     const { unmount } = render(WINDOWS['the GM\'s'](socket(), 9));
     await screen.findByRole('button', { name: 'ACTIONS' });

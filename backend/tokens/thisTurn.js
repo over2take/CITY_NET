@@ -52,10 +52,10 @@ const idsOn = (row) => {
   try { const list = JSON.parse(row && row.conditions ? row.conditions : '[]'); return Array.isArray(list) ? list.filter((c) => c && typeof c.id === 'string').map((c) => c.id) : []; } catch { return []; }
 };
 /**
- * The token of an NPC's sheet its conditions are read off (2026-12-22): the one it was opened from (`locationId`) while the sheet is on it,
+ * The token of an NPC's sheet its health, armor and conditions are read off (2026-12-22): the one it was opened from (`locationId`) while the sheet is on it,
  * as a sheet can be on several; else its first. Null for a sheet on none.
  */
-const npcTokenOf = (db, sheetId, locationId = null) => get(db, `SELECT loc.id, loc.conditions FROM npc_sheet_links l JOIN locations loc ON loc.id = l.location_id
+const npcTokenOf = (db, sheetId, locationId = null) => get(db, `SELECT loc.id, loc.conditions, loc.hp_current, loc.hp_max, loc.hp_temp, loc.melee_ac, loc.ranged_ac FROM npc_sheet_links l JOIN locations loc ON loc.id = l.location_id
   WHERE l.sheet_id = ? ORDER BY (loc.id = ?) DESC, loc.id LIMIT 1`, [sheetId, locationId]).then((row) => row || null, () => null);
 /** What is on a character (2026-12-17): a player's by their token, an NPC's by its sheet's (`npcSheetId`, npcTokenOf); [] for none. */
 const conditionsOnCharacter = async (db, { username = null, npcSheetId = null, locationId = null }) => idsOn(npcSheetId !== null
