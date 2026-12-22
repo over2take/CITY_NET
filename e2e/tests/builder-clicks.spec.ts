@@ -207,6 +207,12 @@ test('every control in the builder takes a click, on every page', async ({ page 
       // PRICE and IN SHOPS under TYPE (8a7a3b1), a new item asking for its price, each name in line.
       await expect(item.getByRole('spinbutton', { name: 'PRICE' })).toBeVisible();
       await expect(item.getByRole('switch', { name: 'NEW GEAR in shops' })).toBeVisible();
+      // The WORDS button's help open (2026-12-22), a formula in and read under the box.
+      await item.getByRole('button', { name: 'Help writing NEW GEAR words' }).click();
+      await item.getByRole('textbox', { name: 'WORDS' }).fill('Hums {1 + 1} times.');
+      await expect(item.getByTestId('words-read')).toHaveText('reads: Hums 2 times.');
+      missed['ITEMS · an item\'s words helped'] = await faults(page);
+      await item.getByRole('button', { name: 'Help writing NEW GEAR words' }).click();
       // IMPORT (8aL3b) open beside the list, swept as it is, then closed again.
       await page.getByRole('group', { name: 'Items from a file' }).getByRole('button', { name: 'IMPORT' }).click();
       await expect(page.getByRole('region', { name: 'Import items' })).toBeVisible();

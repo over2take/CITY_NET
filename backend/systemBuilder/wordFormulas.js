@@ -10,7 +10,7 @@
 // A formula that can't be worked out (a slip, a name since deleted) is left out, and the words show as typed: words never stop a
 // game being published or a sheet being saved.
 
-const { parse, evaluate } = require('./expression');
+const { parse, evaluate, references } = require('./expression');
 const { ruleValue } = require('./rules');
 const { tablesOf, lookupIn } = require('./derived');
 
@@ -43,12 +43,19 @@ const textsOf = (definition, data) => {
 
 /** Reads formulas on one character: the sheet with its modifiers and levels worked out once, however many are read. */
 const readerOn = (definition, data) => {
-  const sheet = require('./choices').effectiveData(definition, data);
+  const { effectiveData, namesOf, ownableOf } = require('./choices');
+  const sheet = effectiveData(definition, data);
+  const names = namesOf(definition);
+  const ownable = ownableOf(definition);
   const tables = tablesOf(isPlainObject(definition.lookups) ? definition.lookups : undefined);
   const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
   return (text) => {
     try {
-      const n = evaluate(parse(text, (name) => own(tables, name)), {
+      const tree = parse(text, (name) => own(tables, name));
+      // A name the game hasn't got would quietly count as 0, and "You fire 0 beams" is worse than the formula as typed.
+      const { fields, has } = references(tree);
+      if ([...fields].some((f) => !names.has(f)) || [...has].some((h) => !ownable.has(h))) return null;
+      const n = evaluate(tree, {
         field: (name) => num(sheet[name]),
         rule: (name) => ruleValue(name, sheet),
         table: (name, x) => lookupIn(own(tables, name) ? tables[name] : [], x),
