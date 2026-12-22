@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A click on a name in QUICK_ACCESS always counts.** While the app was busy redrawing, one could be lost and nothing opened.
 - **A ranged hit's shot is amber again.** Its color was one the map couldn't read, so it was drawn white. From across the city it now takes longer to land and stays big enough to
   see however far out you are zoomed, as the melee slash does.
 - **CHARACTER SHEET preview shows the whole sheet.** In the System Builder, the preview on the CHARACTER SHEET page was

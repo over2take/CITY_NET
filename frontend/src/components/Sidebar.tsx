@@ -1128,8 +1128,10 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
   const starred = definedLocations.filter((l: any) => l.isFavorite);
   const others = definedLocations.filter((l: any) => !l.isDanger && !l.isFavorite && !l.district_name);
 
-  const ListItem = ({ loc }: any) => (
-    <div className={`list-item ${selectedLocation?.id === loc.id ? 'selected' : ''}`} onClick={() => onSelect(loc)} style={{ cursor: 'pointer', paddingLeft: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+  // Rows drawn by a function, not a component made here: that was a new one at each render, so its rows were replaced, and a click with
+  // a render between press and release was lost (2026-12-22, seen on CI).
+  const listItem = (loc: any) => (
+    <div key={loc.id} className={`list-item ${selectedLocation?.id === loc.id ? 'selected' : ''}`} onClick={() => onSelect(loc)} style={{ cursor: 'pointer', paddingLeft: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
       <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {!!loc.isDanger && <span style={{ color: 'var(--danger)', marginRight: '5px' }}>!</span>}
         {!!loc.isFavorite && <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="#ff7b00" style={{marginRight:'5px',verticalAlign:'middle',flexShrink:0}}><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg>}
@@ -1158,7 +1160,7 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
             <h4 className="category-header danger-text" onClick={() => setShowDanger(!showDanger)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
               <span style={{ width: '20px', display: 'inline-block' }}>{showDanger ? '▼' : '▶'}</span>!! CRITICAL_SITES ({danger.length})
             </h4>
-            {showDanger && danger.map((loc: any) => <ListItem key={loc.id} loc={loc} />)}
+            {showDanger && danger.map((loc: any) => listItem(loc))}
           </>
         )}
         {starred.length > 0 && (
@@ -1166,7 +1168,7 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
             <h4 className="category-header starred-text" onClick={() => setShowStarred(!showStarred)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
               <span style={{ width: '20px', display: 'inline-block' }}>{showStarred ? '▼' : '▶'}</span><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" style={{marginRight:'5px',verticalAlign:'middle'}}><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg> PRIORITY_NODES ({starred.length})
             </h4>
-            {showStarred && starred.map((loc: any) => <ListItem key={loc.id} loc={loc} />)}
+            {showStarred && starred.map((loc: any) => listItem(loc))}
           </>
         )}
         {Object.keys(districts).length > 0 && (
@@ -1182,7 +1184,7 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
                     <button className="utility-btn" onClick={(e) => { e.stopPropagation(); onZoom({ pos: data.center, size: data.size }); }} style={{ padding: '4px 10px', fontSize: '0.7rem', cursor: 'pointer', color: data.color, borderColor: data.color }}>◎</button>
                   )}
                 </div>
-                {data.locations.length > 0 ? data.locations.map((loc: any) => <ListItem key={loc.id} loc={loc} />) : <div style={{ fontSize: '0.6rem', opacity: 0.5, paddingLeft: '35px' }}>NO_DEFINED_DATA</div>}
+                {data.locations.length > 0 ? data.locations.map((loc: any) => listItem(loc)) : <div style={{ fontSize: '0.6rem', opacity: 0.5, paddingLeft: '35px' }}>NO_DEFINED_DATA</div>}
               </div>
             ))}
           </>
@@ -1192,7 +1194,7 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
             <h4 className="category-header" onClick={() => setShowOthers(!showOthers)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
               <span style={{ width: '20px', display: 'inline-block' }}>{showOthers ? '▼' : '▶'}</span>DEFINED_STRUCTURES ({others.length})
             </h4>
-            {showOthers && others.map((loc: any) => <ListItem key={loc.id} loc={loc} />)}
+            {showOthers && others.map((loc: any) => listItem(loc))}
           </>
         )}
         {definedLocations.length === 0 && Object.keys(districts).length === 0 && (
