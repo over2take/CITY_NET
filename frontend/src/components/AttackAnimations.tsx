@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { DASH, startDash } from '../utils/tokenDash';
+import { flightMs, flown, scaleToSee } from '../utils/attackSight';
 
 // ─── Attack animations ────────────────────────────────────────────────────────
 // Rendered inside the Canvas. App.tsx pushes entries into the queue from
@@ -48,13 +49,17 @@ const triggerWiggle = (targetId: number) => {
 // The attacker's token, where it is on this screen, runs up first; then a flat red arc sweeps ~200° across the target over 350ms while
 // fading. With no token to run, the arc comes at once.
 
+/** The least of the way to the eye the arc and the shot are drawn, so both show zoomed out (utils/attackSight.ts). */
+const ARC_SEEN = 0.025;
+const SHOT_SEEN = 0.008;
+
 function MeleeSwipe({ entry, onDone }: { entry: AttackAnimationEntry; onDone: () => void }) {
   const groupRef = useRef<THREE.Group>(null);
   const matRef = useRef<THREE.MeshBasicMaterial>(null);
   const start = useRef<number | null>(null);
   const done = useRef(false);
 
-  useFrame(() => {
+  useFrame(({ camera }) => {
     if (done.current) return;
     const pos = liveTargetPos(entry.targetId, entry.targetPos);
     if (start.current === null) {
@@ -70,6 +75,7 @@ function MeleeSwipe({ entry, onDone }: { entry: AttackAnimationEntry; onDone: ()
 
     if (groupRef.current) {
       groupRef.current.position.set(pos.x, 4, pos.z);
+      groupRef.current.scale.setScalar(scaleToSee(5.5, camera.position.distanceTo(groupRef.current.position), ARC_SEEN));
       // Sweep: fast-out easing across the target
       const ease = 1 - Math.pow(1 - Math.min(1, t), 3);
       groupRef.current.rotation.y = -1.2 + ease * 3.5;
@@ -95,7 +101,7 @@ function MeleeSwipe({ entry, onDone }: { entry: AttackAnimationEntry; onDone: ()
 }
 
 // ─── Ranged projectile ────────────────────────────────────────────────────────
-// Amber sphere flies attacker → target over 500ms with a slight arc, then wiggle.
+// Amber sphere flies attacker → target with a slight arc, longer over a long way (utils/attackSight.ts), then wiggle.
 
 /** The shot's color. A mesh can't read a theme's variable, as the swipe's red: it was drawn white. */
 const AMBER = '#ffaa00';
@@ -110,17 +116,20 @@ function RangedProjectile({ entry, onDone }: { entry: AttackAnimationEntry; onDo
     return isDrawn(entry.attackerToken) ? liveTargetPos(entry.attackerToken, at) : at;
   });
 
-  useFrame(() => {
+  const radius = entry.isBattleMap ? 1.2 : 0.6;
+
+  useFrame(({ camera }) => {
     if (done.current) return;
     if (start.current === null) start.current = performance.now();
-    const t = Math.min(1, (performance.now() - start.current) / 500);
-
     const to = liveTargetPos(entry.targetId, entry.targetPos);
+    const t = Math.min(1, (performance.now() - start.current) / flightMs(Math.hypot(to.x - from.x, to.z - from.z)));
+    const way = flown(t);
     if (meshRef.current) {
-      meshRef.current.position.x = THREE.MathUtils.lerp(from.x, to.x, t);
-      meshRef.current.position.z = THREE.MathUtils.lerp(from.z, to.z, t);
+      meshRef.current.position.x = THREE.MathUtils.lerp(from.x, to.x, way);
+      meshRef.current.position.z = THREE.MathUtils.lerp(from.z, to.z, way);
       // Parabolic arc: up to ~8 units at midpoint, launch/land at rhombus height
-      meshRef.current.position.y = 3 + Math.sin(t * Math.PI) * 8;
+      meshRef.current.position.y = 3 + Math.sin(way * Math.PI) * 8;
+      meshRef.current.scale.setScalar(scaleToSee(radius, camera.position.distanceTo(meshRef.current.position), SHOT_SEEN));
     }
     if (t >= 1) {
       done.current = true;
@@ -128,8 +137,6 @@ function RangedProjectile({ entry, onDone }: { entry: AttackAnimationEntry; onDo
       onDone();
     }
   });
-
-  const radius = entry.isBattleMap ? 1.2 : 0.6;
 
   return (
     <mesh ref={meshRef} position={[from.x, 3, from.z]}>

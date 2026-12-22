@@ -9,7 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
-- **A ranged hit's shot is amber again.** Its color was one the map couldn't read, so it was drawn white.
+- **A ranged hit's shot is amber again.** Its color was one the map couldn't read, so it was drawn white. From across the city it now takes longer to land and stays big enough to
+  see however far out you are zoomed, as the melee slash does.
 - **CHARACTER SHEET preview shows the whole sheet.** In the System Builder, the preview on the CHARACTER SHEET page was
   missing the ACTIONS tab and the health box a player has, and drew lists, items and rests empty. It now draws them from
   the draft, as the game does. HEAL, DAMAGE, TEMP and conditions can be tried on the made-up character; a roll, pick or
