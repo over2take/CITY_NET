@@ -17,7 +17,9 @@ vi.mock('three', async () => {
   return { ...actual };
 });
 
+import { useFrame } from '@react-three/fiber';
 import { AttackAnimations, AttackAnimationEntry } from '../AttackAnimations';
+import { DASH, dashOffset } from '../../utils/tokenDash';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -95,6 +97,34 @@ describe('AttackAnimations', () => {
     );
     // Only the miss entry produces Html
     expect(getAllByTestId('html-content')).toHaveLength(1);
+  });
+});
+
+describe('the hit drawn (2026-12-22)', () => {
+  /** One frame of what was rendered; an element here has no 3D position, so a frame that draws the arc stops there. */
+  const frame = () => { for (const [cb] of vi.mocked(useFrame).mock.calls) { try { (cb as unknown as () => void)(); } catch { /* no 3D here */ } } };
+  const melee = (more: object) => { render(<AttackAnimations animations={[makeEntry(more)]} onComplete={vi.fn()} />); frame(); };
+
+  it('a melee attacker on this screen dashes toward the target; one that isn\'t, or a ranged one, stays put', () => {
+    const from = { x: 0, z: 0 };
+    const off = (id: number) => dashOffset(id, from, Date.now() + DASH.out);
+    (window as unknown as { activeRhombuses: object }).activeRhombuses = { 71: from, 42: { x: 30, z: 0 } };
+    melee({ attackerToken: 72 });
+    expect(off(72)).toBeNull();
+    melee({ attackerToken: null });
+    melee({ attackerToken: 71, attackType: 'ranged' });
+    expect(off(71)).toBeNull();
+    // Toward where the target is drawn now, not where it was.
+    melee({ attackerToken: 71 });
+    expect(off(71)).toEqual({ x: 25, z: 0 });
+  });
+
+  it('a shot starts where the attacker is drawn, in a color a mesh can read', () => {
+    (window as unknown as { activeRhombuses: object }).activeRhombuses = { 71: { x: 9, z: 8 } };
+    const shot = (more: object) => render(<AttackAnimations animations={[makeEntry({ attackType: 'ranged', attackerPos: { x: 1, z: 2 }, ...more })]} onComplete={vi.fn()} />).container;
+    expect(shot({ attackerToken: 71 }).querySelector('mesh')!.getAttribute('position')).toBe('9,3,8');
+    expect(shot({ attackerToken: 5 }).querySelector('mesh')!.getAttribute('position')).toBe('1,3,2');
+    expect(shot({}).querySelector('meshbasicmaterial')!.getAttribute('color')).toBe('#ffaa00');
   });
 });
 

@@ -182,6 +182,13 @@ describe('DiceMenu', () => {
     expect(screen.getByText(/Roll 16\+ to hit/)).toBeInTheDocument();
   });
 
+  it('in a game made in the builder says only ATTACK: its weapon says melee or ranged (2026-12-22)', () => {
+    const pending = { targetId: 2, targetName: 'BRUTE', attackType: 'melee' as const, ac: 16 };
+    render(<DiceMenu userName="GHOST" token="admin-token" gameSystem="sys_0123456789abcdef" socketRef={makeSocketRef()} rhombusState={{ color: '#0f0' }} setIsDiceTrayOpen={vi.fn()} setNotification={vi.fn()} attackPending={pending} />);
+    expect(screen.getByText(/^ATTACK · AC 16 · Roll 16\+ to hit$/)).toBeInTheDocument();
+    expect(screen.queryByText(/MELEE/)).toBeNull();
+  });
+
   it('hides AC and roll threshold from non-admin players', () => {
     const pending = { targetId: 2, targetName: 'BRUTE', attackType: 'ranged' as const, ac: 16 };
     render(<DiceMenu userName="GHOST" socketRef={makeSocketRef()} rhombusState={{ color: '#0f0' }} setIsDiceTrayOpen={vi.fn()} setNotification={vi.fn()} attackPending={pending} />);

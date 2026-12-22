@@ -2,12 +2,13 @@ import { useRef, useState, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
+import { DASH, startDash } from '../utils/tokenDash';
 
 // ─── Attack animations ────────────────────────────────────────────────────────
 // Rendered inside the Canvas. App.tsx pushes entries into the queue from
 // attackResult socket events; each entry plays once and removes itself.
 //
-// Hit (melee):  red arc sweeps across the target, then the rhombus wiggles.
+// Hit (melee):  the attacker's token dashes in (utils/tokenDash.ts), a red arc sweeps across the target, which wiggles, and it goes back.
 // Hit (ranged): amber projectile flies attacker → target, then wiggle.
 // Miss:         taunt text floats up from the target and fades.
 
@@ -16,6 +17,8 @@ export interface AttackAnimationEntry {
   hit: boolean;
   attackType: 'melee' | 'ranged';
   attackerPos: { x: number; z: number } | null;
+  /** The attacker's token, where they have one on the target's map. */
+  attackerToken?: number | null;
   targetPos: { x: number; z: number };
   targetId: number;
   isBattleMap: boolean;
@@ -33,13 +36,17 @@ const liveTargetPos = (targetId: number, fallback: { x: number; z: number }) => 
   return live ? { x: live.x, z: live.z } : fallback;
 };
 
+/** Whether a token is on this screen now. */
+const isDrawn = (id: number | null | undefined): id is number => typeof id === 'number' && !!(window as unknown as { activeRhombuses?: Record<number, { x: number; z: number }> }).activeRhombuses?.[id];
+
 const triggerWiggle = (targetId: number) => {
   if (!(window as any).rhombusWiggles) (window as any).rhombusWiggles = {};
   (window as any).rhombusWiggles[targetId] = Date.now();
 };
 
 // ─── Melee swipe ──────────────────────────────────────────────────────────────
-// A flat red arc that sweeps ~200° across the target over 350ms while fading.
+// The attacker's token, where it is on this screen, runs up first; then a flat red arc sweeps ~200° across the target over 350ms while
+// fading. With no token to run, the arc comes at once.
 
 function MeleeSwipe({ entry, onDone }: { entry: AttackAnimationEntry; onDone: () => void }) {
   const groupRef = useRef<THREE.Group>(null);
@@ -49,10 +56,18 @@ function MeleeSwipe({ entry, onDone }: { entry: AttackAnimationEntry; onDone: ()
 
   useFrame(() => {
     if (done.current) return;
-    if (start.current === null) start.current = performance.now();
-    const t = (performance.now() - start.current) / 350;
-
     const pos = liveTargetPos(entry.targetId, entry.targetPos);
+    if (start.current === null) {
+      start.current = performance.now();
+      if (isDrawn(entry.attackerToken)) {
+        startDash(entry.attackerToken, pos, entry.isBattleMap, Date.now());
+        start.current += DASH.out;
+      }
+    }
+    const t = (performance.now() - start.current) / DASH.strike;
+    if (groupRef.current) groupRef.current.visible = t >= 0;
+    if (t < 0) return;
+
     if (groupRef.current) {
       groupRef.current.position.set(pos.x, 4, pos.z);
       // Sweep: fast-out easing across the target
@@ -82,12 +97,18 @@ function MeleeSwipe({ entry, onDone }: { entry: AttackAnimationEntry; onDone: ()
 // ─── Ranged projectile ────────────────────────────────────────────────────────
 // Amber sphere flies attacker → target over 500ms with a slight arc, then wiggle.
 
+/** The shot's color. A mesh can't read a theme's variable, as the swipe's red: it was drawn white. */
+const AMBER = '#ffaa00';
+
 function RangedProjectile({ entry, onDone }: { entry: AttackAnimationEntry; onDone: () => void }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const start = useRef<number | null>(null);
   const done = useRef(false);
   // Missing attacker rhombus (no beacon placed): fall back to a short drop from above.
-  const from = entry.attackerPos ?? { x: entry.targetPos.x, z: entry.targetPos.z - 30 };
+  const [from] = useState(() => {
+    const at = entry.attackerPos ?? { x: entry.targetPos.x, z: entry.targetPos.z - 30 };
+    return isDrawn(entry.attackerToken) ? liveTargetPos(entry.attackerToken, at) : at;
+  });
 
   useFrame(() => {
     if (done.current) return;
@@ -113,7 +134,7 @@ function RangedProjectile({ entry, onDone }: { entry: AttackAnimationEntry; onDo
   return (
     <mesh ref={meshRef} position={[from.x, 3, from.z]}>
       <sphereGeometry args={[radius, 12, 12]} />
-      <meshBasicMaterial color="var(--warning)" />
+      <meshBasicMaterial color={AMBER} />
     </mesh>
   );
 }

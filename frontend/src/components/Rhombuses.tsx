@@ -4,6 +4,7 @@ import { Html } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useTokenAnimation } from '../hooks/useTokenAnimation';
 import { tokenFrame } from '../utils/tokenMotion';
+import { dashOffset } from '../utils/tokenDash';
 import { HealthBar } from '../HealthBar';
 import { useStreamerVisibility } from '../context/StreamerVisibilityContext';
 import { IS_SPECTATOR } from '../streamerMode';
@@ -134,6 +135,12 @@ const useStreamerHover = (socket: any, locationId: number, isAdmin: boolean, isH
   return streamerHovered;
 };
 
+/** A melee attacker's dash in and back (utils/tokenDash.ts), on what is drawn alone. */
+function addDash(group: THREE.Group, id: number, at: THREE.Vector3) {
+  const dash = dashOffset(id, at, Date.now());
+  if (dash) { group.position.x += dash.x; group.position.z += dash.z; }
+}
+
 // Hide the whole model, including opaque cores and lights, between animations.
 function showToken(group: THREE.Group | null, id: number, position: THREE.Vector3, scale: number) {
   const registry = window as Window & { activeRhombuses?: Record<number, THREE.Vector3> };
@@ -225,6 +232,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
 
     if (groupRef.current) {
         groupRef.current.position.copy(visualPos.current);
+        addDash(groupRef.current, location.id, visualPos.current);
         // Attack hit wiggle: decaying positional shake triggered via window.rhombusWiggles
         const wigStart = (window as any).rhombusWiggles?.[location.id];
         if (wigStart) {
@@ -463,6 +471,7 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
 
     if (groupRef.current) {
         groupRef.current.position.copy(visualPos.current);
+        addDash(groupRef.current, location.id, visualPos.current);
         // Attack hit wiggle: decaying positional shake triggered via window.rhombusWiggles
         const wigStart = (window as any).rhombusWiggles?.[location.id];
         if (wigStart) {
@@ -703,6 +712,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
 
     if (groupRef.current) {
         groupRef.current.position.copy(visualPos.current);
+        addDash(groupRef.current, location.id, visualPos.current);
         // Attack hit wiggle: decaying positional shake triggered via window.rhombusWiggles
         const wigStart = (window as any).rhombusWiggles?.[location.id];
         if (wigStart) {

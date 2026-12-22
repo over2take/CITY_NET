@@ -34,6 +34,8 @@ export interface Item {
   buy_back?: boolean;
   /** What using it TAKES of a turn (sheets/actionKinds.ts); unsaid, as its type. */
   takes?: Takes;
+  /** MELEE or RANGED (sheets/attackWays.ts); unsaid, as its type. */
+  attacks?: import('./attackWays').Way;
 }
 /** An install (7e4): what each costs against, ADDING TO it (`adds`, as when it says nothing) or TAKING FROM it, and its limit, a formula. */
 export interface ItemInstall { id: string; label: string; against: string; way?: 'adds' | 'takes'; limit: string; weighs?: boolean }

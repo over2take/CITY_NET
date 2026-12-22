@@ -863,6 +863,8 @@ export function DiceMenu({ userName, token, writeToken, locations = [], socketRe
     socketRef.current?.emit('attackAs', { locationId: id });
   };
   const defenseLabel = getTokenDefense(gameSystem).label;
+  // A built game's weapon says whether it is melee or ranged (2026-12-22): till one is picked it is only an ATTACK, as the token's menu has it.
+  const attackWord = isCustomSystem(gameSystem) ? 'ATTACK' : attackPending?.attackType.toUpperCase();
   const diceTypes = [2, 4, 6, 8, 10, 12, 20, 100];
   const [diceCounts, setDiceCounts] = useState<Record<number, number>>({});
   const [customCounts, setCustomCounts] = useState<Record<string, number>>({});
@@ -956,8 +958,8 @@ export function DiceMenu({ userName, token, writeToken, locations = [], socketRe
             {hasSheetCombat(gameSystem)
               ? 'PICK A WEAPON — TO-HIT, DAMAGE & ARMOR RESOLVE AUTOMATICALLY'
               : isAdmin
-                ? `${attackPending.attackType.toUpperCase()} · ${defenseLabel} ${attackPending.ac} · Roll ${attackPending.ac}+ to hit`
-                : attackPending.attackType.toUpperCase()}
+                ? `${attackWord} · ${defenseLabel} ${attackPending.ac} · Roll ${attackPending.ac}+ to hit`
+                : attackWord}
           </div>
           {/* A game made in the builder (8b6a): the d20's HIT is the picked character's, and only its sheet's DAMAGE reaches it. */}
           {!hasSheetCombat(gameSystem) && isCustomSystem(gameSystem) && (

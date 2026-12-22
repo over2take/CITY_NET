@@ -49,7 +49,7 @@ interface UseSocketOptions {
   onNpcLinkChanged?: (data: { location_id: number; sheet_id: number | null }) => void;
   /** Fires whenever diceRollBroadcast is received for the local user — used to pop the dice tray from the standalone sheet tab. */
   onDiceRollBroadcast?: (data: { userName: string; account?: string; quiet?: boolean }) => void;
-  onAttackResult?: (data: { hit: boolean; attackerId: string; attackerName: string; targetId: number; targetName: string; attackType: 'melee' | 'ranged'; roll: number; ac: number; attackerPos: { x: number; z: number } | null; targetPos: { x: number; z: number } }) => void;
+  onAttackResult?: (data: { hit: boolean; attackerId: string; attackerName: string; targetId: number; targetName: string; attackType: 'melee' | 'ranged'; roll: number; ac: number; attackerPos: { x: number; z: number } | null; attackerToken?: number | null; targetPos: { x: number; z: number } }) => void;
   onMusicState?: (state: any) => void;
   onMusicLoad?: (data: { trackId: number; src: string; name: string }) => void;
   onMusicPlay?: (data: { position: number; timestamp: number }) => void;

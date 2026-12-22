@@ -22,6 +22,7 @@ const { damageParts, rollDamage, typed } = require('./damageText');
 const { healsOfLine } = require('./healing');
 const { heldLine, itemsHeld } = require('./items');
 const { castersOf } = require('./sharedSlots');
+const { itemAttacks } = require('./attackWays');
 
 /** A MODIFIER added to dice, as words: "+ 8", "- 2"; none, nothing. */
 const withMod = (text, mod) => (Number.isInteger(mod) && mod ? `${text} ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : text);
@@ -324,4 +325,14 @@ const readGearLines = (definition, data, texts) => {
   return { ok: true, reads: texts.map((t) => (typeof t === 'string' ? readGearDice(definition, data, t.slice(0, 200), reading) : { ok: false, error: 'Not dice' })) };
 };
 
-module.exports = { rollGear, readGearDice, readGearLines, workedOf, READ_LINES_LIMIT, classHitOf, dcOf, poolFor, spellSaysOf, saveSays, poolsShown };
+/** How a line of a sheet's gear attacks, MELEE or RANGED: its item's own while it is of that item's type, else its type's. */
+const lineAttacks = (definition, data, index) => {
+  const line = linesOf(data)[index];
+  const items = list(isPlainObject(definition.items) ? definition.items.list : undefined).filter(isPlainObject);
+  const cols = lineColumns(definition, line, items, { known: () => true, refused: (n) => n });
+  const type = typesOf(definition).find((t) => t.id === cols.type);
+  const item = items.find((i) => i.id === cols.item);
+  return itemAttacks(type, item && typeNamed(definition, item.type).id === type.id ? item : null);
+};
+
+module.exports = { lineAttacks, rollGear, readGearDice, readGearLines, workedOf, READ_LINES_LIMIT, classHitOf, dcOf, poolFor, spellSaysOf, saveSays, poolsShown };

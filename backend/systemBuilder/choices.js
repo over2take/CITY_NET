@@ -122,6 +122,7 @@ const { LEAST, STOP_LIMIT, applyBonuses, stopOf } = require('./bonuses');
 const { POOLS_KEY, SHAPES, checkPool, poolWorked } = require('./castingPools');
 const { sharedRuleOf, joinPools } = require('./sharedSlots');
 const { takesProblem, takesShown } = require('./actionKinds');
+const { WAYS } = require('./attackWays');
 const { restIdsOf } = require('./rests');
 const { healthLayout } = require('./core');
 const { partOn } = require('./parts');
@@ -1344,6 +1345,8 @@ const itemsRenderedOf = (definition) => {
       ...(canHeal(definition, i) ? { heals: healsOf(i) } : {}),
       // What using it TAKES of a turn: its own, else its type's.
       ...takesShown(definition, i.takes, typeNamed(definition, i.type).takes),
+      // MELEE or RANGED, only its own (attackWays.js).
+      ...(WAYS.includes(i.attacks) ? { attacks: i.attacks } : {}),
     })),
     // The item types and their columns (8a1).
     // The types only where the system makes its own (8a3a): a sheet then draws a table per type; else the one list, as before.
