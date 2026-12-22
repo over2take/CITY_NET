@@ -154,6 +154,8 @@ export interface SheetRendererProps {
    * the HEALTH panel here. From usePlayerSheet, so SHEET.EXE and the standalone tab have it alike; none elsewhere.
    */
   vitals?: SheetVitals;
+  /** An NPC's conditions, off the token its sheet was opened from (2026-12-22): ACTIONS says what they stop. A player's come with `vitals`. */
+  conditionsOn?: string | null;
   /** A tab to turn to, each `at` once (2026-12-17): an attack the player starts turns their sheet to ACTIONS (hooks/useAttackShowsActions.ts). */
   showTab?: { tab: string; at: number };
   /** The tab it opens on, where it has it (2026-12-18): ACTIONS when an attack opened SHEET.EXE. */
@@ -1919,7 +1921,7 @@ function dropEmptyRetired(section: SheetSection, data: SheetData): SheetSection 
   return fields.length === 0 ? null : { ...section, fields };
 }
 
-export function SheetRenderer({ opensOn, showTab, onLevelUp, template, data, readOnly = false, useOnly = false, onFieldChange, portraitUrl, onPortraitUpload, portraitShadow, onTogglePortraitShadow, onOpenLink, onRoll, onDeathSave, onStabilize, allowFumbleShield = false, xpRate, encumbranceEnforced = false, hiddenTabs, onCastSpell, onRollAbility, onResistDrain, onFieldsChange, onSectionAction, gm = false, onChoices, choicesRefused, onLevel, onRecoverySpend, recoveryOpen, onRestTake, onItem, onCast, onGearRoll, onReadGearDice, onReadGearLines, onGearCount, onSpend, onImprove, vitals, carryingShown = true, playersChangeGear = true }: SheetRendererProps) {
+export function SheetRenderer({ conditionsOn, opensOn, showTab, onLevelUp, template, data, readOnly = false, useOnly = false, onFieldChange, portraitUrl, onPortraitUpload, portraitShadow, onTogglePortraitShadow, onOpenLink, onRoll, onDeathSave, onStabilize, allowFumbleShield = false, xpRate, encumbranceEnforced = false, hiddenTabs, onCastSpell, onRollAbility, onResistDrain, onFieldsChange, onSectionAction, gm = false, onChoices, choicesRefused, onLevel, onRecoverySpend, recoveryOpen, onRestTake, onItem, onCast, onGearRoll, onReadGearDice, onReadGearLines, onGearCount, onSpend, onImprove, vitals, carryingShown = true, playersChangeGear = true }: SheetRendererProps) {
   // The vitals strip's REST ▾ (8s3c): the sheet's own RESTS, where this character has a rest to take from here or the GM
   // has called one; on the player's own sheet, beside the strip.
   const restView = vitals && !readOnly && onRestTake && template.resting ? restSection(template.resting, data as Record<string, unknown>, gm) : null;
@@ -2133,7 +2135,7 @@ export function SheetRenderer({ opensOn, showTab, onLevelUp, template, data, rea
           </div>
         )}
         {shownTab === ACTIONS_TAB && hasActions(template) && (
-          <ActionsTab conditionsOn={vitals?.token?.conditions} template={template} data={data} readOnly={readOnly} useOnly={useOnly} effects={effects} onFieldChange={onFieldChange} onChoices={onChoices}
+          <ActionsTab conditionsOn={vitals?.token?.conditions ?? conditionsOn} template={template} data={data} readOnly={readOnly} useOnly={useOnly} effects={effects} onFieldChange={onFieldChange} onChoices={onChoices}
             onGearRoll={onGearRoll} onReadGearLines={onReadGearLines} onGearCount={onGearCount} onRoll={handleRoll} refused={choicesRefused} shut={closedSections} toggle={toggle}
             gm={gm} columnsLocked={playersChangeGear === false && !gm} onReadGearDice={onReadGearDice} onItem={onItem} onCast={onCast} rests={template.resting?.rests} />
         )}

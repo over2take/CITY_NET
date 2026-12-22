@@ -101,7 +101,8 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      const res = await fetch(apiPath, {
+      // An NPC's asks for the conditions on the token it was opened from (2026-12-22).
+      const res = await fetch(!playerUsername && locationId !== undefined ? `${apiPath}?location_id=${locationId}` : apiPath, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (cancelled) return;
@@ -133,7 +134,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
       };
     }
     return () => { cancelled = true; };
-  }, [npcId, playerUsername, token, socket, reloadKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [npcId, playerUsername, token, socket, reloadKey, locationId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cancel outstanding debounce timers on unmount
   useEffect(() => () => {
@@ -346,10 +347,11 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
             ? { token: sheet.token, owner: playerUsername, system: sheet.system, authToken: token, socket, reload: () => setReloadKey((k) => k + 1) }
             : undefined}
           onTogglePortraitShadow={handleTogglePortraitShadow}
+          conditionsOn={sheet.conditions}
           hiddenTabs={hiddenTabsFor(sheet.system, ruleSettings)}
           // What a player's sheet and an NPC's do alike (2026-12-15, the user: an NPC's "shouldn't be much different from a player's"):
           // picks and their levels, dropped and changed, WEAR and ATTUNE with the GM's ANYWAY and own count, FIRE, RELOAD and CAST.
-          {...(socket ? { ...actsOn(socket, whose), onGearCount: countSaved, choicesRefused } : {})}
+          {...(socket ? { ...actsOn(socket, whose, playerUsername ? undefined : locationId), onGearCount: countSaved, choicesRefused } : {})}
           // The level record, purchases and marks; rests and recovery dice, an NPC's asking which token where its sheet is on several.
           {...(socket ? { ...gmActsOn(socket, whose), recoveryOpen: playerUsername ? recoveryOpen : true,
             ...restsOn<TokenAsked>(socket, whose, playerUsername ? undefined : locationId, setWhich) } : {})}

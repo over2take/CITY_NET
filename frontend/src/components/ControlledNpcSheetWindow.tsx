@@ -68,7 +68,7 @@ export function ControlledNpcSheetWindow({ token, locationId, name, socket, pos,
 
   const refused = useChoicesRefused(socket);
   const npcId = sheet?.id;
-  const plays = useMemo(() => (socket ? { ...rollsOn(socket, { location_id: locationId }), ...(npcId !== undefined ? actsOn(socket, { npc_id: npcId }) : {}) } : {}), [socket, locationId, npcId]);
+  const plays = useMemo(() => (socket ? { ...rollsOn(socket, { location_id: locationId }), ...(npcId !== undefined ? actsOn(socket, { npc_id: npcId }, locationId) : {}) } : {}), [socket, locationId, npcId]);
   const rollAbility = useCallback((formula: string, label: string) => {
     socket?.emit('rollAbility', { formula, label, location_id: locationId });
   }, [socket, locationId]);
@@ -100,6 +100,7 @@ export function ControlledNpcSheetWindow({ token, locationId, name, socket, pos,
           onFieldChange={() => undefined}
           {...plays}
           choicesRefused={refused}
+          conditionsOn={sheet.conditions}
           onRollAbility={rollAbility}
           hiddenTabs={hiddenTabsFor(sheet.system, ruleSettings)}
         />
