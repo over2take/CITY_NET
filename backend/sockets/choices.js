@@ -237,7 +237,7 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
         });
       };
       if (payload.kind === 'turnUse') {
-        return conditionsOnCharacter(db, npc ? { npcSheetId: npc.id } : { username }).then((on) => act(stoppedBy(definition, on)), () => act());
+        return conditionsOnCharacter(db, npc ? { npcSheetId: npc.id, locationId: payload.location_id } : { username }).then((on) => act(stoppedBy(definition, on)), () => act());
       }
       return payload.kind === 'recovery' ? whileSpending(definition, gm, refuse, act) : act();
     }, undefined, { npcs: true, used: (p) => USED_CHOICES.has(p.kind) });

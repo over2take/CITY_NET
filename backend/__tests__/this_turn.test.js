@@ -12,6 +12,7 @@ import { until, drain } from './helpers/until.js';
 
 const require_ = createRequire(import.meta.url);
 const { turnMaxes, turnOf, turnSet, turnUse, turnStarts, turnEnds, pipsOf, stoppedBy, thingOf, TURN_KEY } = require_('../systemBuilder/thisTurn');
+const { conditionsOnCharacter } = require_('../tokens/thisTurn');
 const { checkDefinition } = require_('../systemBuilder/definition');
 const { conditionsOf } = require_('../systemBuilder/conditions');
 const socketsFactory = (await import('../sockets/index.js')).default;
@@ -171,6 +172,43 @@ describe('stopped by a condition (2026-12-17; approved mockup actions-tab, secti
     on.choicesAction({ kind: 'turnUse', key: 'line:0', of: 'action', count: 1 });
     await drain(db);
     expect(await log()).toHaveLength(1);
+  });
+
+  it('an NPC\'s sheet on two tokens: the conditions of the one it was opened from (2026-12-22)', async () => {
+    const db = await makeTestDb();
+    const token = async (list) => (await run(db, "INSERT INTO locations (name, x, y, z, shape, owner, conditions) VALUES ('Orc', 0, 0, 0, 'enemy_rhombus', 'gm', ?)", [JSON.stringify(list)])).lastID;
+    const [first, second, other] = [await token([]), await token([{ id: 'stunned' }]), await token([{ id: 'prone' }])];
+    for (const id of [first, second]) await run(db, 'INSERT INTO npc_sheet_links (location_id, sheet_id) VALUES (?, 5)', [id]);
+    const on = (locationId) => conditionsOnCharacter(db, { npcSheetId: 5, locationId });
+    expect([await on(second), await on(first), await on(undefined), await on(other), await on({ bad: 1 })]).toEqual([['stunned'], [], [], [], []]);
+    expect(await conditionsOnCharacter(db, { npcSheetId: 6, locationId: second })).toEqual([]);
+  });
+
+  it('at the table: the GM presses an NPC\'s Cutlass on the STUNNED one of its two tokens', async () => {
+    const ID = 'sys_stoppednpcstunned';
+    const db = await makeTestDb();
+    const def = JSON.stringify(STOPPING);
+    await run(db, 'CREATE TABLE IF NOT EXISTS dice_rolls (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, total INTEGER, results TEXT, color TEXT, historyString TEXT, players_history TEXT, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP)').catch(() => {});
+    await run(db, 'INSERT INTO custom_systems (id, name, draft, published, version) VALUES (?, ?, ?, ?, 1)', [ID, 'Stopnpc', def, def]);
+    await new Promise((resolve) => runtime.load(db, resolve));
+    await run(db, "INSERT INTO global_settings (key, value) VALUES ('game_system', ?)", [ID]);
+    const sheet = (await run(db, "INSERT INTO character_sheets (username, system, data, is_npc, npc_label) VALUES ('gm', ?, ?, 1, 'Orc')", [ID, JSON.stringify({ name: 'Orc', ...fighting() })])).lastID;
+    const tokens = [];
+    for (const list of [[], [{ id: 'stunned' }]]) {
+      const id = (await run(db, "INSERT INTO locations (name, x, y, z, shape, owner, controllers, conditions) VALUES ('Orc', 0, 0, 0, 'friendly_rhombus', 'gm', ?, ?)", [JSON.stringify({ all: true, users: [] }), JSON.stringify(list)])).lastID;
+      await run(db, 'INSERT INTO npc_sheet_links (location_id, sheet_id) VALUES (?, ?)', [id, sheet]);
+      tokens.push(id);
+    }
+    let connect;
+    socketsFactory({ on: (e, cb) => { if (e === 'connection') connect = cb; }, emit: () => {}, to: () => ({ emit: () => {} }) }, db, { elevatedUsers: new Set(), emitUpdate: vi.fn(), recordAction: vi.fn() });
+    const on = {};
+    connect({ id: 'kes', on: (e, fn) => { on[e] = fn; }, emit: () => {}, broadcast: { emit: () => {} }, use: () => {}, join: () => {}, disconnect: () => {} });
+    on.identify({ userName: 'kes' });
+    await drain(db);
+    const log = async () => (await all(db, 'SELECT historyString FROM dice_rolls ORDER BY id').catch(() => [])).map((r) => r.historyString);
+    on.choicesAction({ kind: 'turnUse', key: 'line:0', of: 'action', count: 1, npc_id: sheet, location_id: tokens[1] });
+    await until(async () => (await log()).length === 1, { label: 'said in the log' });
+    expect(await log()).toEqual(['Orc used Cutlass · while STUNNED']);
   });
 });
 

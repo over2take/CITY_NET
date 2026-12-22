@@ -9,6 +9,8 @@ const { authenticate, authenticatePlayer, optionalAuthenticate } = require('../m
 const { canReadNpcSheets, redactTokenCard } = require('../sheets/npcPrivacy');
 const bankAccounts = require('../bank/accounts');
 const { ownToken } = require('../sheets/ownToken');
+const { npcTokenOf } = require('../tokens/thisTurn');
+const { publicTokenConditions } = require('../tokens/conditions');
 const tokenVitals = require('../tokens/vitals');
 const customSystems = require('../systemBuilder/runtime');
 const { HAND_KEY, handProblem, handAfter } = require('../systemBuilder/resistances');
@@ -470,12 +472,17 @@ module.exports = (db, io) => {
   // Get full NPC sheet data (for editing). Like player sheets, HP is a
   // linked field: when the sheet is attached to a token, the token's HP is
   // overlaid at read time (first link wins if the sheet is on several tokens).
-  /** An NPC sheet row as sent: its data, with the values that live on its token filled in. */
-  const sendNpcSheet = (res, row) => {
+  /**
+   * An NPC sheet row as sent: its data, with the values that live on its token filled in, and the conditions on the token it was opened
+   * from (`locationId`), which ACTIONS says the stops of (2026-12-22), as everyone sees them on the map.
+   */
+  const sendNpcSheet = async (res, row, locationId) => {
+    const token = await npcTokenOf(db, row.id, locationId);
+    const conditions = token ? publicTokenConditions(token.conditions) : null;
     const data = JSON.parse(row.data || '{}');
     const linked = getLinkedFields(row.system);
     const wantsHp = Object.values(linked).some(s => TOKEN_SOURCES.has(s));
-    if (!wantsHp) return res.json({ ...row, data });
+    if (!wantsHp) return res.json({ ...row, data, conditions });
     db.get(
       `SELECT loc.hp_current, loc.hp_max, loc.hp_temp, loc.melee_ac, loc.ranged_ac FROM npc_sheet_links l
        JOIN locations loc ON loc.id = l.location_id
@@ -483,7 +490,7 @@ module.exports = (db, io) => {
       [row.id],
       (err2, hpRow) => {
         if (!err2 && hpRow) fillTokenFields(linked, hpRow, data);
-        res.json({ ...row, data });
+        res.json({ ...row, data, conditions });
       }
     );
   };
@@ -495,7 +502,7 @@ module.exports = (db, io) => {
       (err, row) => {
         if (err) return res.status(500).json({ error: err.message });
         if (!row) return res.status(404).json({ error: 'NPC not found' });
-        sendNpcSheet(res, row);
+        sendNpcSheet(res, row, req.query.location_id);
       }
     );
   });
@@ -521,7 +528,7 @@ module.exports = (db, io) => {
           (e3, row) => {
             if (e3) return res.status(500).json({ error: e3.message });
             if (!row) return res.status(404).json({ error: 'This NPC has no sheet yet' });
-            sendNpcSheet(res, row);
+            sendNpcSheet(res, row, loc.id);
           }
         );
       });

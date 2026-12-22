@@ -369,6 +369,8 @@ export interface CharacterSheet {
    * on the map; absent on a sheet that isn't the player's own.
    */
   token?: SheetToken | null;
+  /** An NPC's (2026-12-22): the conditions on the token it was opened from, raw as the map keeps them; null on no token. */
+  conditions?: string | null;
 }
 
 export interface SheetToken {
