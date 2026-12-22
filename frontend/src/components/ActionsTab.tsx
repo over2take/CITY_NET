@@ -27,6 +27,7 @@ import { parseOnToken } from '../sheets/tokenConditions';
 import { DamageTypeIcons } from './DamageTypeIcons';
 import { useConditionList } from '../hooks/useConditionList';
 import { WhatItDoes } from './WhatItDoes';
+import { ReadWords } from './ReadWords';
 import { FeatureHeal } from './FeatureHeal';
 
 // The sheet's ACTIONS tab (approved mockup docs/mockups/actions-tab.html, 2026-12-16): ATTACKS, SPELLS, ITEMS, USES, MOVES and CHECKS, bands
@@ -323,14 +324,14 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
                 )}
             </span>
           </div>
-          {f.text && <span style={{ ...small, letterSpacing: 0, fontSize: '0.62rem', whiteSpace: 'pre-wrap' }}>{f.text}</span>}
+          {f.text && <span style={{ ...small, letterSpacing: 0, fontSize: '0.62rem', whiteSpace: 'pre-wrap' }}><ReadWords text={f.text} /></span>}
         </div>
       );
     }) }] : []),
     ...(on.moves.length ? [{ id: 'moves', label: 'MOVES', body: on.moves.map((m) => (
       <div key={m.id} role="group" aria-label={m.label} style={{ ...rule, ...(isStopped(m.takes) ? dimmed : {}), padding: '4px 0', fontSize: '0.7rem' }}>
         <span style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>{m.label.toUpperCase()}<Takes kinds={kinds} takes={m.takes} of={m.label} stopped={isStopped(m.takes)} /></span>
-        {m.text && <div style={{ ...small, letterSpacing: 0, fontSize: '0.62rem', whiteSpace: 'pre-wrap' }}>{m.text}</div>}
+        {m.text && <div style={{ ...small, letterSpacing: 0, fontSize: '0.62rem', whiteSpace: 'pre-wrap' }}><ReadWords text={m.text} /></div>}
       </div>
     )) }] : []),
     ...(checks.length && only === null ? [{ id: 'checks', label: 'CHECKS', body: checks.map((s) => (

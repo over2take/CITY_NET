@@ -24,6 +24,7 @@ const customSystems = require('../systemBuilder/runtime');
 const { kitToGive, kitWords } = require('../systemBuilder/creation');
 const { kitPatch } = require('./kitGiving');
 const { itemsGivable, itemsOf, spellOf, gearNames } = require('../systemBuilder/items');
+const { readWords } = require('../systemBuilder/wordFormulas');
 
 const LIMITS = { qty: 99, note: 200, players: 100, npcs: 100 };
 /** The catalogue GIVE.EXE lists a system's kits under: no shelf is called this. */
@@ -147,7 +148,9 @@ const giveItem = async (db, io, { system, catalogue, id, qty = 1, players = [], 
     recipients.push({ ...who(c), given: !preview, lands: gift.lands(result.before || c.data, result.patch) });
     if (preview || c.kind !== 'player') continue;
     io.emit('sheetUpdated', { username: c.username, system });
-    notify(c.username, { item: item.name, catalogue, qty, note: note.trim(), holds: gift.holds });
+    // Its words as they read them (2026-12-22): a {formula} worked out on their own sheet, the gift on it.
+    const holds = readWords(customSystems.definitionOf(system) ?? {}, { ...(result.before || c.data), ...result.patch }, gift.holds);
+    notify(c.username, { item: item.name, catalogue, qty, note: note.trim(), holds });
   }
   return { item, qty, note: note.trim(), preview, recipients };
 };

@@ -1,6 +1,7 @@
 import { CyberwareSection } from './CyberwareSection';
 import { useSectionFolds } from '../hooks/useSectionFolds';
 import { InventorySection, type RowAction } from './InventorySection';
+import { WordNumbersContext } from '../hooks/useReadWords';
 import { ActionsTab } from './ActionsTab';
 import { ACTIONS_TAB, hasActions, withActionsTab } from '../sheets/actionsTab';
 import { CarryingBlock } from './CarryingBlock';
@@ -41,7 +42,7 @@ import { VitalsStrip } from './VitalsStrip';
 import { LuckPoints } from './LuckPoints';
 import { luckNowOf, spendsOn } from '../sheets/luckPoints';
 import { defenseOf, marksFor, MOST_BAR_SEGMENTS, type SheetVitals } from '../sheets/vitals';
-import { choiceEffects, effectsWorked, restSection, WORKED_KEY, type ChoicesAction } from '../sheets/choicesShown';
+import { choiceEffects, effectsWorked, restSection, workedOn, WORKED_KEY, type ChoicesAction } from '../sheets/choicesShown';
 
 function DiceIcon({ size = 14 }: { size?: number }) {
   return (
@@ -2092,6 +2093,8 @@ export function SheetRenderer({ opensOn, showTab, onLevelUp, template, data, rea
     () => template.sections.flatMap(s => s.fields ?? []), [template]);
 
   return (
+    // Every {formula} in words read on this character (2026-12-22).
+    <WordNumbersContext.Provider value={workedOn(data as Record<string, unknown>).words}>
     <GmContext.Provider value={gm}>
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       <style>{`
@@ -2217,5 +2220,6 @@ export function SheetRenderer({ opensOn, showTab, onLevelUp, template, data, rea
       )}
     </div>
     </GmContext.Provider>
+    </WordNumbersContext.Provider>
   );
 }
