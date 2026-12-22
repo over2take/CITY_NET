@@ -36,6 +36,8 @@ export interface Item {
   takes?: Takes;
   /** MELEE or RANGED (sheets/attackWays.ts); unsaid, as its type. */
   attacks?: import('./attackWays').Way;
+  /** What a hit with it plays, over its type's. */
+  animation?: import('./attackPlays').AnimationId;
 }
 /** An install (7e4): what each costs against, ADDING TO it (`adds`, as when it says nothing) or TAKING FROM it, and its limit, a formula. */
 export interface ItemInstall { id: string; label: string; against: string; way?: 'adds' | 'takes'; limit: string; weighs?: boolean }

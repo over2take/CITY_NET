@@ -30,6 +30,12 @@ describe('a dash', () => {
     expect(dashOffset(3, from, 1000)).toBeNull();
   });
 
+  it('stays for as long as its animation lasts', () => {
+    expect([dashShare(DASH.out + 800, 900), dashShare(DASH.out + 900 + DASH.back, 900)]).toEqual([1, null]);
+    startDash(6, { x: 50, z: 0 }, false, 0, 900);
+    expect(dashOffset(6, { x: 0, z: 0 }, DASH.out + 800)).toEqual({ x: 45, z: 0 });
+  });
+
   it('beside the target already, it stays put', () => {
     startDash(4, { x: 3, z: 0 }, false, 0);
     expect(dashOffset(4, { x: 0, z: 0 }, DASH.out)).toEqual({ x: 0, z: 0 });

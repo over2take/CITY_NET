@@ -226,7 +226,7 @@ describe('what the map plays (2026-12-22): as the weapon attacks, whatever the a
   const HIT = { id: 'hit', label: 'HIT', kind: 'dice' };
   const ARMED = SYSTEM({ items: {
     types: [{ id: 'blades', label: 'BLADES', columns: [HIT] }, { id: 'guns', label: 'GUNS', columns: [HIT, { id: 'ammo', label: 'AMMO', kind: 'count' }] }],
-    list: [{ id: 'tongue', label: 'Flame Tongue', type: 'blades', values: { hit: '1d20' } }, { id: 'club', label: 'Club', type: 'blades', attacks: 'ranged', values: { hit: '1d20' } }],
+    list: [{ id: 'tongue', label: 'Flame Tongue', type: 'blades', values: { hit: '1d20' } }, { id: 'club', label: 'Club', type: 'blades', attacks: 'ranged', animation: 'burst', values: { hit: '1d20' } }],
   } });
   const played = async (t, line) => {
     const count = (e) => t.shared.filter((x) => x.event === e).length;
@@ -241,9 +241,9 @@ describe('what the map plays (2026-12-22): as the weapon attacks, whatever the a
 
   it('a blade MELEE, one of its type RANGED by itself; the attacker\'s token named, or none', async () => {
     const t = await setUp({ system: ARMED });
-    expect(await played(t, 0)).toMatchObject({ attackType: 'melee', hit: true, attackerToken: null, attackerPos: null });
+    expect(await played(t, 0)).toMatchObject({ attackType: 'melee', animation: 'slash', damageType: null, hit: true, attackerToken: null, attackerPos: null });
     const token = await run(db, 'INSERT INTO locations (name, shape, owner, x, z) VALUES (\'Kes\', \'rhombus\', \'kes\', 4, 5)');
-    expect(await played(t, 1)).toMatchObject({ attackType: 'ranged', attackerToken: token.lastID, attackerPos: { x: 4, z: 5 } });
+    expect(await played(t, 1)).toMatchObject({ attackType: 'ranged', animation: 'burst', attackerToken: token.lastID, attackerPos: { x: 4, z: 5 } });
   });
 
   it('the defense is the one it was started against', async () => {

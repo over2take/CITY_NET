@@ -20,7 +20,7 @@ const COLUMNS = ['values'];
 const BUILDER_ONLY: Record<string, string> = {
   id: 'never shown', type: 'the table or + button it was added by', needs: 'WEAR and ATTUNE are the game\'s own items\'', cost: 'an install\'s, against the game\'s limit', features: 'what wearing it does, the game\'s to give',
   price: 'the shops\'', in_shops: 'the shops\'', buy_back: 'the shops\'', spell_hit: 'its HIT box, or the class\'s', spell_dc: 'typed in its SAVE, or the class\'s',
-  attacks: 'MELEE or RANGED, the GM\'s to say (the user, 2026-12-22)',
+  attacks: 'MELEE or RANGED, the GM\'s to say (the user, 2026-12-22)', animation: 'only the GM picks it, and the sheet never names it (the user, 2026-12-22)',
 };
 const BUILDER_ONLY_KINDS: Record<string, string> = { classes: 'a spell written by hand is already theirs' };
 

@@ -16,7 +16,7 @@ const { bandConditionHook } = require('../sheets/bandConditions');
 const cyberware = require('../sheets/cyberware');
 const { ownToken } = require('../sheets/ownToken');
 const sheetRolls = require('../sheets/rolls');
-const { lineAttacks, rollGear, readGearDice, readGearLines } = require('../systemBuilder/gearRolls');
+const { linePlays, rollGear, readGearDice, readGearLines } = require('../systemBuilder/gearRolls');
 const { withChanges, keepColumns, PLAYERS_GEAR_SETTING } = require('../systemBuilder/uniqueLines');
 const rollEngine = require('../sheets/rollEngine');
 const sheetAttack = require('../sheets/attack');
@@ -905,6 +905,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           targetId: attack.targetId,
           targetName: attack.targetName,
           attackType: attack.attackType,
+          // Which animation, and its color's damage type (systemBuilder/attackWays.js); none for a plain d20.
+          animation: attack.animation ?? null,
+          damageType: attack.damageType ?? null,
           roll: total,
           ac: attack.ac,
           attackerPos: attackerRow ? { x: attackerRow.x, z: attackerRow.z } : null,
@@ -1895,14 +1898,14 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             // the character attacking (their own sheet, or the NPC's they attack AS).
             const waitingAttack = pendingAttacks.get(socket.id);
             // What it plays on the map: MELEE or RANGED, as the weapon or spell attacks (2026-12-22), whatever ⚔ ATTACK was sent as.
-            const way = lineAttacks(custom0, data, gear.line);
+            const plays = linePlays(custom0, data, gear.line);
             // A spell cast with no HIT (9d6c3a; approved mockup save-spell-target): its DAMAGE, sent aimed, uses the attack as a HIT
             // would, with nothing rolled to hit, so it reaches the target; the attack ends there, the animation drawn.
             const castAt = gear.aim === true && made.kind === 'damage' && waitingAttack && characterKey(waitingAttack.as) === characterKey(tokenId) ? waitingAttack : null;
             if (castAt) {
               pendingAttacks.delete(socket.id);
               hitsWaiting.set(socket.id, characterKey(castAt.as), { targetId: castAt.targetId, until: Date.now() + HIT_WAITS_MS });
-              announceAttack({ ...castAt, attackType: way }, true, made.value);
+              announceAttack({ ...castAt, ...plays }, true, made.value);
             }
             const aimed = waitingAttack && isToHit(made) && characterKey(waitingAttack.as) === characterKey(tokenId) ? waitingAttack : null;
             if (aimed) pendingAttacks.delete(socket.id);
@@ -1934,7 +1937,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 [info.userName, made.value, JSON.stringify(results), color, history, players ? players.historyText : null],
                 function saved(err3) {
                   if (err3) console.error('Error saving gear roll:', err3);
-                  if (aimed) announceAttack({ ...aimed, attackType: way }, settled.hit, made.value);
+                  if (aimed) announceAttack({ ...aimed, ...plays }, settled.hit, made.value);
                   answer({ ok: true, hit: settled ? settled.hit : null });
                   // A hit waiting under it (8w1): the line says which roll it is, tied to the hit first so the tray's ask finds it.
                   const rollId = !err3 && hit && hit.waiting ? this.lastID : null;

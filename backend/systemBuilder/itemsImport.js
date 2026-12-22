@@ -43,7 +43,7 @@ const { typesOf, ownTypes, typeNamed, valueProblem, MOST_PRICE, CASTS } = requir
 const { checkSpellCasting } = require('./spellHit');
 const { HOWS, canHeal } = require('./healing');
 const { TAKES, takesHeads, takesFrom, writeTakes } = require('./actionKinds');
-const { ATTACKS, attacksHeads, attacksFrom, writeAttacks } = require('./attackWays');
+const { attacksHeads, playsFrom, writePlays } = require('./attackWays');
 const { idFrom, same, sameWords, refillsOf, formulaProblem, CLEAR, MAX_BYTES } = require('./choicesImport');
 const { tablesOf } = require('./derived');
 const { splitRow, delimiterOf, stripBom } = require('../shops/catalogueParse');
@@ -356,8 +356,8 @@ const readItemsFile = (definition, input) => {
       // What using it TAKES.
       const taking = takesFrom(definition, takesColumnsOf(definition, type).length ? row.get(TAKES) : '', matches[0] && matches[0].takes, { none: true });
       if (taking.problem) { skip(row.line, `${name}: ${taking.problem}`); continue; }
-      // MELEE or RANGED.
-      const attacking = attacksFrom(attacksHeads(type).length ? row.get(ATTACKS) : '', matches[0] && matches[0].attacks);
+      // MELEE or RANGED, and its ANIMATION.
+      const attacking = playsFrom(type, row, matches[0]);
       if (attacking.problem) { skip(row.line, `${name}: ${attacking.problem}`); continue; }
 
       let item = matches[0];
@@ -381,7 +381,7 @@ const readItemsFile = (definition, input) => {
         if (spell && spell.dc) item.spell_dc = spell.dc;
         if (heals && heals !== 'one') item.heals = heals;
         writeTakes(definition, item, taking.takes);
-        writeAttacks(item, attacking.attacks);
+        writePlays(item, attacking);
         part.list.push(item);
         added.items.push({ line: row.line, item: name, type: (type.one || type.label || type.id) });
         continue;
@@ -455,8 +455,7 @@ const readItemsFile = (definition, input) => {
       }
       const took = writeTakes(definition, item, taking.takes);
       if (took) parts.push(took);
-      const attacks = writeAttacks(item, attacking.attacks);
-      if (attacks) parts.push(attacks);
+      parts.push(...writePlays(item, attacking));
       if (parts.length) changed.items.push({ line: row.line, item: item.label, parts });
       else unchanged += 1;
     }

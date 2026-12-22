@@ -357,7 +357,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
           onPointerOut={interactive ? (e) => { e.stopPropagation(); setIsHovered(false); } : undefined}
       >
         <octahedronGeometry args={[0.5]} />
-        <meshBasicMaterial color="var(--danger)" transparent opacity={0.9} />
+        <meshBasicMaterial color="#ff0000" transparent opacity={0.9} />
       </mesh>
       
       
@@ -385,7 +385,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
         )}
       </>}
       {/* Red Alert Light */}
-      <pointLight ref={lightRef as any} color="var(--danger)" intensity={3} distance={15} decay={2} />
+      <pointLight ref={lightRef as any} color="#ff0000" intensity={3} distance={15} decay={2} />
     </group>
   );
 });

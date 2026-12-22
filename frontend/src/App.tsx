@@ -325,7 +325,7 @@ function App() {
     setEditingCustomDie(null);
   }, [setCustomDiceError]);
 
-  const [attackAnimations, setAttackAnimations] = useState<{ id: string; hit: boolean; attackType: 'melee' | 'ranged'; attackerPos: { x: number; z: number } | null; attackerToken?: number | null; targetPos: { x: number; z: number }; targetId: number; isBattleMap: boolean }[]>([]);
+  const [attackAnimations, setAttackAnimations] = useState<{ id: string; hit: boolean; attackType: 'melee' | 'ranged'; animation?: string | null; damageType?: string | null; attackerPos: { x: number; z: number } | null; attackerToken?: number | null; targetPos: { x: number; z: number }; targetId: number; isBattleMap: boolean }[]>([]);
 
   // Radio Feed
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -1023,6 +1023,8 @@ function App() {
           id: Math.random().toString(36).slice(2, 9),
           hit: data.hit,
           attackType: data.attackType,
+          animation: data.animation,
+          damageType: data.damageType,
           attackerPos: data.attackerPos,
           attackerToken: data.attackerToken,
           targetPos: data.targetPos,
@@ -3166,7 +3168,7 @@ function App() {
                 ) : editData.shape === 'enemy_rhombus' ? (
                   <mesh position={[0, editData.height / 4, 0]} scale={[editData.width, editData.height, editData.depth]}>
                     <octahedronGeometry args={[0.5]} />
-                    <meshBasicMaterial color="var(--danger)" wireframe />
+                    <meshBasicMaterial color="#ff0000" wireframe />
                   </mesh>
                 ) : editData.shape === 'friendly_rhombus' ? (
                   <mesh position={[0, editData.height / 4, 0]} scale={[editData.width, editData.height, editData.depth]}>

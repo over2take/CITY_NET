@@ -169,8 +169,8 @@ describe('TAKES in the files', () => {
   it('the items\' list reads back unchanged, and says each', () => {
     const text = itemsListFile(withItemTakes(TAKING, 'draught', 'reaction'));
     expect(text).toContain('# takes is what using it takes of a turn: ACTION, BONUS ACTION, REACTION, several like ACTION x2, or NONE.');
-    expect(text).toContain('name, damage, price, in shops, buy back, takes, attacks, needs, words\n');
-    expect(text).toMatch(/^Sword, .*ACTION x2, , worn/m);
+    expect(text).toContain('name, damage, price, in shops, buy back, takes, attacks, animation, needs, words\n');
+    expect(text).toMatch(/^Sword, .*ACTION x2, , , worn/m);
     expect(text).toMatch(/^Sword, Flare, , , , REACTION$/m);
     // Its type has a TAKES column of its own, so the item's isn't said.
     expect(text).toContain('[potions]\nname, takes, price, in shops, buy back, needs, words\n');
