@@ -35,13 +35,13 @@ function blocksPier(box: Box, pier: OverpassPillar, headroom: number) {
   return Math.hypot(u, v) <= pierRadius;
 }
 
-function geometry(span: OverpassSpec, roads: RoadSegment[], other: OverpassSpec[]) {
+function geometry(span: OverpassSpec, roads: RoadSegment[], other: OverpassSpec[], sidewalk: number) {
   const { tiles, pillars } = buildOverpassGeometry(span.points, {
     width: span.width, height: span.height, rampLength: span.ramp_length,
     rampLengthStart: span.ramp_length_start, rampLengthEnd: span.ramp_length_end,
     pillarSpacing: span.pillar_spacing,
   }, roads, { otherOverpasses: other });
-  return { boxes: tiles.map(t => envelope(t, span.width)), pillars };
+  return { boxes: tiles.map(t => envelope(t, span.width + 2 * sidewalk)), pillars };
 }
 
 // Compare the full, square-ended ramp footprint with each street and its
@@ -65,12 +65,12 @@ export function clipsStreet(deck: RoadSegment, roads: RoadSegment[], sidewalk: n
 
 // Generated bridges have explicit end runs. Other spans can only suppress
 // supports, so testing pairs independently is conservative. Preserve rank.
-export function clearCrossings(spans: OverpassSpec[], roads: RoadSegment[], headroom: number) {
+export function clearCrossings(spans: OverpassSpec[], roads: RoadSegment[], headroom: number, sidewalk = 0) {
   const kept: OverpassSpec[] = [];
   for (const span of spans) {
     const conflict = kept.some(previous => {
-      const a = geometry(span, roads, [previous]);
-      const b = geometry(previous, roads, [span]);
+      const a = geometry(span, roads, [previous], sidewalk);
+      const b = geometry(previous, roads, [span], sidewalk);
       return a.boxes.some(t => b.boxes.some(u =>
         t.low <= u.high + headroom && u.low <= t.high + headroom &&
         !separated(t, u) && !separated(u, t))) ||

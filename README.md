@@ -1038,6 +1038,7 @@ CITY_NET/
 │   │   │   ├── Sidewalks.tsx           # Street sidewalks and neon curbs following the shared junction plan
 │   │   │   ├── MapExportController.tsx # R3F bridge — renders null, lifts the export API out of the Canvas so AdminPanel buttons can drive it
 │   │   │   ├── Rhombuses.tsx           # Player token meshes; carries the vehicle badge, drawn always rather than on hover — cover you have to hover to discover is cover nobody accounts for; and the token's conditions as up to four icons above it, then +N, for everyone; a player's token's health bar, vehicle and conditions only while its owner is online, as the token itself; a blinking ! first in a token's condition icons while a hit waits that the viewer may apply, clicked to open its HEALTH (8w2)
+│   │   │   ├── continuousDeck.ts      # Indexed pavement, walks, rails and structure for generated spans
 │   │   │   ├── Overpasses.tsx          # Elevated road meshes (deck tiles, ramps, pillars) + ghost OverpassPreview
 │   │   │   ├── MapElements.tsx         # Roads, water, overlays; RoadEraser (segment/path delete with hover highlight)
 │   │   │   ├── AttackAsPicker.tsx      # ATTACK AS (8b6a): YOU, then the NPCs this viewer may attack with in the target's scene; IN THE FIGHT and ALSO ON THIS MAP where a fight runs there with some outside it; shown only with a choice

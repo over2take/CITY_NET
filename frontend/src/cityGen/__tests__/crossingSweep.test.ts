@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { continuousDeck } from '../../components/continuousDeck';
+import { THEMES } from '../../theme/themes';
 import { Euler, Matrix3, Matrix4, Vector3 } from 'three';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
 import { expect, it, vi } from 'vitest';
@@ -19,6 +21,7 @@ function inspect({ overpasses, roads, waterBodies }: GenerateCityResult) {
       rampLengthStart: span.ramp_length_start, rampLengthEnd: span.ramp_length_end,
       pillarSpacing: span.pillar_spacing,
     }, roads, { otherOverpasses: overpasses.filter((_, i) => i !== index) });
+    expect(span.points[0]).toMatchObject({ eased: true, continuous: true });
     const route = approachTraffic(span.points, roads);
     expect(route.used).toHaveLength(waterBodies.length ? 4 : 2);
     if (waterBodies.length) {
@@ -48,7 +51,7 @@ function inspect({ overpasses, roads, waterBodies }: GenerateCityResult) {
         < (r.width ?? 4) / 2 + 1.8)).toBe(false);
     }
     const boxes = tiles.map(t => new OBB(
-      new Vector3(t.x, t.y, t.z), new Vector3(t.length, 0.5, span.width).multiplyScalar(0.5),
+      new Vector3(t.x, t.y, t.z), new Vector3(t.length, 0.5, span.width + 3).multiplyScalar(0.5),
       new Matrix3().setFromMatrix4(new Matrix4().makeRotationFromEuler(new Euler(0, t.yaw, t.pitch, 'YZX'))),
     ));
     return { boxes, pillars };
@@ -167,5 +170,39 @@ it('runs a blank seed through the same crossing rules and replays its displayed 
   const { patches } = streetSurfaces(city.roads, city.overpasses.flatMap(o => o.points));
   for (const [x, z] of [[19, 24], [11, 91]]) {
     expect(patches.some(p => p.sidewalks.length === 4 && Math.hypot(p.center.x - x, p.center.z - z) < 1)).toBe(true);
+  }
+});
+
+it.each(['NONE', 'RIVER'] as const)('joins the generated %s pavement to traffic at every station', water => {
+  const city = generateCity({ min: { x: -280, z: -230 }, max: { x: 280, z: 230 } },
+    { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy', water },
+    { roads: [], locations: [] }, seededRng(731));
+  const span = city.overpasses[0];
+  const path = sampleOverpassPath(span.points, { height: span.height, rampLength: span.ramp_length });
+  for (const theme of Object.values(THEMES)) {
+    for (const walks of [true, false]) {
+      const mesh = continuousDeck(path, span.width, [], walks, theme);
+      const xyz = mesh.getAttribute('position');
+      const indices = mesh.getIndex()!;
+      expect(Array.from(xyz.array).every(Number.isFinite)).toBe(true);
+      const a = path[0], b = path[path.length - 1];
+      const length = Math.hypot(b.x - a.x, b.z - a.z);
+      let reach = 0;
+      for (let i = 0; i < xyz.count; i++) {
+        const cross = (xyz.getZ(i) - a.z) * (b.x - a.x) - (xyz.getX(i) - a.x) * (b.z - a.z);
+        reach = Math.max(reach, Math.abs(cross) / length);
+      }
+      expect(reach).toBeCloseTo(span.width / 2 + (walks ? 1.5 : 0), 2);
+      path.forEach((p, i) => {
+        const k = i * 2;
+        expect((xyz.getX(k) + xyz.getX(k + 1)) / 2).toBeCloseTo(p.x, 4);
+        expect((xyz.getZ(k) + xyz.getZ(k + 1)) / 2).toBeCloseTo(p.z, 4);
+        expect(xyz.getY(k)).toBeCloseTo(p.y + .25, 5);
+        if (i) expect(indices.getX((i - 1) * 6)).toBe(k - 2);
+      });
+      expect(xyz.getY(0)).toBeCloseTo(.05);
+      expect(xyz.getY(2 * path.length - 1)).toBeCloseTo(.05);
+      mesh.dispose();
+    }
   }
 });

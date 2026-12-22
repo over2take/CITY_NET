@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useContext } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { buildOverpassGeometry, parseOverpassPoints } from '../utils/overpassHelpers';
+import { continuousDeck } from './continuousDeck';
+import { sampleOverpassPath, buildOverpassGeometry, parseOverpassPoints } from '../utils/overpassHelpers';
 import type { DeckTile, OverpassPillar, OverpassPoint } from '../utils/overpassHelpers';
 import { ThemeContext } from '../theme/themes';
 
@@ -36,13 +37,14 @@ const applyPillarMatrix = (obj: THREE.Object3D, p: OverpassPillar) => {
 };
 
 /** Saved overpasses from the DB, rendered as instanced decks + pillars. */
-export const Overpasses = React.memo(({ overpasses, roads }: { overpasses: OverpassRow[]; roads: any[] }) => {
+export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true }: { sidewalks?: boolean; overpasses: OverpassRow[]; roads: any[] }) => {
   const theme = useContext(ThemeContext);
   const deckRef = useRef<THREE.InstancedMesh>(null);
   const edgeRef = useRef<THREE.InstancedMesh>(null);
   const pillarRef = useRef<THREE.InstancedMesh>(null);
 
   const geometry = useMemo(() => {
+    const spans: THREE.BufferGeometry[] = [];
     const tiles: Array<DeckTile & { width: number }> = [];
     const pillars: OverpassPillar[] = [];
     // Height travels with each parsed path so pillar placement can tell a deck
@@ -52,18 +54,27 @@ export const Overpasses = React.memo(({ overpasses, roads }: { overpasses: Overp
       const pts = allParsed[idx].points;
       if (pts.length < 2) return;
       const otherOverpasses = allParsed.filter((_, i) => i !== idx);
-      const g = buildOverpassGeometry(pts, {
+      const params = {
         height: o.height, width: o.width,
         rampLength: o.ramp_length,
         rampLengthStart: o.ramp_length_start ?? undefined,
         rampLengthEnd: o.ramp_length_end ?? undefined,
         pillarSpacing: o.pillar_spacing,
-      }, roads || [], { otherOverpasses });
+      };
+      const g = buildOverpassGeometry(pts, params, roads || [], { otherOverpasses });
+      if (pts.length === 2 && pts[0].continuous && pts[0].eased && g.totalLength > 0) {
+        const path = sampleOverpassPath(pts, params, roads, 4);
+        spans.push(continuousDeck(path, o.width, g.pillars, sidewalks, theme));
+        pillars.push(...g.pillars.map(p => ({ ...p, height: p.height - 0.2 })));
+        return;
+      }
       g.tiles.forEach(t => tiles.push({ ...t, width: o.width }));
       pillars.push(...g.pillars);
     });
-    return { tiles, pillars };
-  }, [overpasses, roads]);
+    return { tiles, pillars, spans };
+  }, [overpasses, roads, sidewalks, theme]);
+
+  useEffect(() => () => geometry.spans.forEach(span => span.dispose()), [geometry]);
 
   useFrame((state) => {
     if (edgeRef.current?.material) {
@@ -103,10 +114,15 @@ export const Overpasses = React.memo(({ overpasses, roads }: { overpasses: Overp
   const MAX_TILES = 2000;
   const MAX_PILLARS = 500;
 
-  if (geometry.tiles.length === 0) return null;
+  if (!geometry.tiles.length && !geometry.spans.length) return null;
 
   return (
     <group>
+      {geometry.spans.map((span, i) => (
+        <mesh key={i} geometry={span}>
+          <meshBasicMaterial vertexColors side={THREE.DoubleSide} />
+        </mesh>
+      ))}
       <instancedMesh ref={deckRef} args={[null as any, null as any, MAX_TILES]} frustumCulled={false}>
         <boxGeometry args={[1, 1, 1]} />
         <meshBasicMaterial color={theme.border} transparent opacity={0.7} />

@@ -3070,7 +3070,7 @@ function App() {
                   : <Roads streets={streets} alleys={groupedLocations.alleys} />
                 }
                 <GhostTraffic roads={roads} overpasses={overpasses} />
-                <Overpasses overpasses={overpasses} roads={roads} />
+                <Overpasses sidewalks={renderSidewalks} overpasses={overpasses} roads={roads} />
                 {renderSidewalks && <Sidewalks streets={streets} />}
                 {renderSignage && <AutoSignage locations={locations} density={signageDensity} />}
               </>

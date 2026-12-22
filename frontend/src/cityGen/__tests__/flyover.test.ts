@@ -37,7 +37,7 @@ it.each([42, 731, 2026])('connects both boulevard ends and keeps pillars off the
   const [deck] = overpasses;
   const tails = roads.filter(r => r.width === 9);
   expect(tails).toHaveLength(2);
-  expect(deck.points).toEqual([{ eased: true, x: tails[0].x2, z: tails[0].z2 }, { x: tails[1].x1, z: tails[1].z1 }]);
+  expect(deck.points).toEqual([{ eased: true, continuous: true, x: tails[0].x2, z: tails[0].z2 }, { x: tails[1].x1, z: tails[1].z1 }]);
   const avenue = roads.find(r => r.width === 7)!;
   const geometry = buildOverpassGeometry(deck.points, {
     height: deck.height, width: deck.width, rampLength: deck.ramp_length, pillarSpacing: deck.pillar_spacing,

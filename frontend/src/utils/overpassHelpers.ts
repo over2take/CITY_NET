@@ -1,4 +1,4 @@
-export interface OverpassPoint { x: number; z: number; eased?: boolean; }
+export interface OverpassPoint { x: number; z: number; eased?: boolean; continuous?: boolean; }
 
 export interface OverpassParams {
   height: number;        // target deck elevation

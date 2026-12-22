@@ -213,7 +213,7 @@ function* citySteps(
   // Only the emitted pavement is split at the two ramp feet.
   const flyover = reserveApproaches && !boundary && !water.length
     && !roundabouts.length
-    ? metropolisFlyover(originalStreets, context) : undefined;
+    ? metropolisFlyover(originalStreets, context, SIDEWALK_WIDTH) : undefined;
   const routes = layout === 'METROPOLIS' && !excludeRoads
     ? metropolisWaterBridges(originalStreets, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary)
     : [];
@@ -486,7 +486,7 @@ function* citySteps(
   // Keep approach reservations stable during seeded placement. Only surviving
   // crossings can lower buildings or be emitted to the map.
   const overpasses = layout === 'METROPOLIS'
-    ? metropolisBridges(reservedSpans, roadsWithRoundabouts) : reservedSpans;
+    ? metropolisBridges(reservedSpans, roadsWithRoundabouts, SIDEWALK_WIDTH) : reservedSpans;
   // Placement ignores overpasses so the ground beneath stays buildable; nothing there
   // stops a tower rising through a deck, so anything under one is capped just below it.
   // Applies to water bridges too, which pierce buildings for the same reason.

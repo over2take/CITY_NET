@@ -102,11 +102,11 @@ export function metropolisWaterBridges(roads: RoadSegment[], water: Polygon[],
 
 // Traffic sits 0.08 above the surface with a 0.11 half-height.
 // Reserve half a unit for the vehicle and its tilt on approaches.
-export function metropolisBridges(spans: OverpassSpec[], roads: RoadSegment[]) {
-  return spans.length < 2 ? spans : clearCrossings(spans, roads, 0.5);
+export function metropolisBridges(spans: OverpassSpec[], roads: RoadSegment[], sidewalk = 0) {
+  return spans.length < 2 ? spans : clearCrossings(spans, roads, 0.5, sidewalk);
 }
 
-export function metropolisFlyover(roads: RoadSegment[], existing: GenerateCityContext) {
+export function metropolisFlyover(roads: RoadSegment[], existing: GenerateCityContext, sidewalk = 0) {
   const route = roads.find(r => r.width === BOULEVARD_WIDTH);
   const avenue = roads.find(r => r.width === AVENUE_WIDTH);
   if (!route || !avenue || avenue.z2 - avenue.z1 < 240) return;
@@ -115,10 +115,10 @@ export function metropolisFlyover(roads: RoadSegment[], existing: GenerateCityCo
   if (!run) return;
   const ramp = run - 40;
   const result = planFlyover(roads, route, avenue, {
-    halfSpan: run - 20, ramp, height: Math.min(9, ramp * 0.12 - 0.2), minimumHeight: 6, pillarSpacing: 16,
+    sidewalk, halfSpan: run - 20, ramp, height: Math.min(9, ramp * 0.12 - 0.2), minimumHeight: 6, pillarSpacing: 16,
   }, existing);
   if (result) {
-    const start = { ...result.deck.points[0], eased: true };
+    const start = { ...result.deck.points[0], eased: true, continuous: true };
     result.deck.points[0] = start;
     return { deck: result.deck, route, pave: (streets: RoadSegment[]) => surfaceTails(streets, route, result.deck.points) };
   }
