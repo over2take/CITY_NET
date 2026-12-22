@@ -35,6 +35,14 @@ describe('the formulas in words', () => {
     expect([formulasIn('No braces.'), formulasIn('{} { }'), formulasIn(undefined), formulasIn(5)]).toEqual([[], [], [], []]);
   });
 
+  it('a name the game hasn\'t got, or a has() of nothing in it, is left as typed, never read as 0', () => {
+    const text = '{@lvl} {@wits_mdo + 2} {has(nothing)} {has(ward)} {@level}';
+    expect(readWords(GAME, mage(3), text)).toBe('{@lvl} {@wits_mdo + 2} {has(nothing)} 1 3');
+    const slips = { ...GAME, moves: { list: [{ id: 'dash', label: 'DASH', text }] } };
+    expect(Object.keys(wordsWorked(slips, mage(3)))).not.toEqual(expect.arrayContaining(['@lvl']));
+    expect(wordsWorked(slips, mage(3))).toMatchObject({ '@level': 3, 'has(ward)': 1 });
+  });
+
   it('never a problem for publishing, a slip too', () => {
     expect(checkDefinition(GAME).problems).toEqual([]);
   });

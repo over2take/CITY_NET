@@ -10,6 +10,7 @@ import * as S from '../sheets/sharedSlots';
 import * as A from '../sheets/actionKinds';
 import * as M from '../sheets/moves';
 import { TakesPicker } from './TakesPicker';
+import { WordsBox } from './WordsBox';
 import { levelWord } from '../sheets/casting';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { HINTS } from '../sheets/builderHelp';
@@ -512,7 +513,7 @@ function ActionKindsCard({ definition, edit, api }: Props) {
  * MOVES (approved mockup docs/mockups/actions-tab.html, section 3): what anyone can do without a weapon or a spell, words to read on the
  * sheet, each with the kind of action it TAKES where the game has kinds on.
  */
-function MovesCard({ definition, edit }: Props) {
+function MovesCard({ definition, edit, api }: Props) {
   const on = M.movesOn(definition);
   const moves = M.moveList(definition);
   const kinds = A.kindsOffered(definition).length > 0;
@@ -548,8 +549,8 @@ function MovesCard({ definition, edit }: Props) {
                   <tr key={m.id}>
                     <td style={kindCell}><input type="text" aria-label={`${name} name`} maxLength={M.LIMITS.label} value={m.label} style={{ ...input, width: 150 }}
                       aria-invalid={!m.label.trim() ? true : undefined} onChange={(e) => edit(M.withMove(definition, m.id, { label: e.target.value }))} /></td>
-                    <td style={{ ...kindCell, width: '100%' }}><textarea aria-label={`${name} words`} rows={2} maxLength={M.LIMITS.text} value={m.text ?? ''} style={{ ...input, width: '100%', minWidth: 180, resize: 'vertical', display: 'block' }}
-                      onChange={(e) => edit(M.withMove(definition, m.id, { text: e.target.value }))} /></td>
+                    <td style={{ ...kindCell, width: '100%' }}><div style={{ minWidth: 214 }}><WordsBox definition={definition} api={api} label={`${name} words`} maxLength={M.LIMITS.text} value={m.text ?? ''} inputStyle={input}
+                      onChange={(text) => edit(M.withMove(definition, m.id, { text }))} /></div></td>
                     {kinds && <td style={{ ...kindCell, whiteSpace: 'nowrap' }}><TakesPicker definition={definition} takes={m.takes} name={name} label={`${name} takes`} onChange={(takes) => edit(M.withMove(definition, m.id, { takes }))} /></td>}
                     <td style={kindCell}><button type="button" className="utility-btn" style={{ ...btn, padding: '2px 7px' }} aria-label={`Delete ${name}`} onClick={() => edit(M.withoutMove(definition, m.id))}>×</button></td>
                   </tr>
@@ -575,7 +576,7 @@ export function RuleLibraryPage({ definition, edit, api }: Props) {
       <LuckCard definition={definition} edit={edit} api={api} />
       <SharedSlotsCard definition={definition} edit={edit} />
       <ActionKindsCard definition={definition} edit={edit} api={api} />
-      <MovesCard definition={definition} edit={edit} />
+      <MovesCard definition={definition} edit={edit} api={api} />
     </div>
   );
 }

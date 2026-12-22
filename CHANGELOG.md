@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A misspelled name in a description's formula** shows as you typed it, instead of reading as 0.
 - **Token placement and removal** grow and shrink smoothly without flashing at either end. Friendly and enemy NPCs keep their own shapes and colors as they fade.
 - **Occupied buildings** regain their translucent theme-colored fill while a token is inside, without selecting the building.
 - **Token dragging** no longer selects a building when the token is released over it. Buildings return to their normal appearance when the last token leaves unless deliberately selected.
@@ -176,6 +177,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Help writing numbers into a description.** The words of items, spells, features, improvements and moves now have the formula button beside them. It puts in a ready-made formula or a name at your cursor, braces included, and under the box you see what a sample character reads. A misspelled name is pointed out, with a button to fix it.
 - **Numbers that work themselves out in a description.** Put a formula between braces in the words of an item, spell, feature, improvement or move, and each character reads its number: "You fire {if(@level >= 5, 2, 1)} beams" says 1 at level 4 and 2 from level 5. It reads right on ACTIONS, the spellbook, the CHARACTER tab, the shop, gift notices, and in LEVEL_UP.EXE at the level you are about to reach. A formula with a mistake in it simply shows as you typed it.
 - **Settings in the CHARACTER_SHEET tab.** The sheet opened in its own tab has a ⚙ at its top left with THEME, FONT and TEXT SIZE, the same three as SYSTEM_INFO. A change in either place shows in the other straight away, and both are kept on your account.
 - **Your own text size.** SYSTEM_INFO has a TEXT SIZE setting under FONT: 90%, 100%, 110%, 125% or 150%. Every window and the sidebar's panels grow together, text, boxes and buttons alike, and the "?" tips with them; the map and the icons down the side stay as they are. A window that would grow past the screen stays on it and scrolls inside instead. It is kept like the theme, in your browser and on your account, and an open CHARACTER_SHEET tab follows it.
@@ -1137,6 +1139,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Under the hood
 
+- The test that checks what frontend tests may load from the server reads each file once: 0.4 s instead of nearly 5, which was its limit.
 - A test compares what the builder lets an item say with the card a line opens by its ✎, so a setting added to one can't be forgotten on the other.
 - **A spell rolls with its caster's class, on the server (9d6e1b2):** a spell set to roll to hit with its class rolls the SPELL HIT of the caster's class whose list has it (the higher where two do; any class of theirs where none does; plain 1d20 marked NO CASTING CLASS with none), adding its modifier, and the roll history names the class: "HIT (MAGE)". A spell whose DC comes from its class or its own formula says the number on its SAVE line: "SAVE: MIGHT · DC 13".
 - **Where a spell's hit and DC come from, on the server (9d6e1b1):** a spell can roll to hit with its caster's class's SPELL HIT (plus a modifier the GM adds), with its own HIT, or not at all; and its save's DC can be the class's SAVE DC (plus a modifier) or its own formula. A spell said nothing is as before. Checked, read from and written to ITEMS files (rolls to hit, hit modifier, dc, dc modifier, own dc), and carried in the system file.
