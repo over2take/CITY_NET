@@ -9,6 +9,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **CHARACTER SHEET preview shows the whole sheet.** In the System Builder, the preview on the CHARACTER SHEET page was
+  missing the ACTIONS tab and the health box a player has, and drew lists, items and rests empty. It now draws them from
+  the draft, as the game does. HEAL, DAMAGE, TEMP and conditions can be tried on the made-up character; a roll, pick or
+  rest pressed there points to TRY IT. Nothing is saved.
 - **A misspelled name in a description's formula** shows as you typed it, instead of reading as 0.
 - **Token placement and removal** grow and shrink smoothly without flashing at either end. Friendly and enemy NPCs keep their own shapes and colors as they fade.
 - **Occupied buildings** regain their translucent theme-colored fill while a token is inside, without selecting the building.

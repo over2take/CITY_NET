@@ -448,6 +448,12 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await page.keyboard.press('Escape');
       await view.getByRole('button', { name: 'FORMS' }).click();
     }
+    if (p === 'CHARACTER SHEET') {
+      // The preview's ACTIONS tab (2026-12-22), as the game's sheet has it.
+      await page.getByTestId('sheet-preview').getByRole('button', { name: 'ACTIONS', exact: true }).click();
+      await expect(page.getByTestId('sheet-preview').getByTestId('actions-tab')).toBeVisible();
+      missed[`${p} · ACTIONS`] = await faults(page);
+    }
     if (p === 'NPCS') {
       // Its second tab, the tiers.
       await page.getByRole('tab', { name: 'TIERS', exact: true }).click();

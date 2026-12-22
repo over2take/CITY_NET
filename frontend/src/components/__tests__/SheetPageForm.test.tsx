@@ -20,6 +20,8 @@ const { starterSheet, effectiveSheet } = req('../../../../backend/systemBuilder/
 const HEARTH: Definition = { format: 1, name: 'Hearth Fire', stats: [{ id: 'a', label: 'A', stats: [{ id: 'str', label: 'Strength' }] }] };
 
 const api = (formPdf: (def: Definition) => Promise<unknown>) => ({
+  previewRender: vi.fn(async () => ({ ok: false as const, error: 'none', status: 500 })),
+  tryHealth: vi.fn(async () => ({ ok: false as const, error: 'none', status: 500 })),
   previewSheet: vi.fn(async (def: Definition) => ({ ok: true as const, value: { sheet: effectiveSheet(def), starter: starterSheet(def) } })),
   previewValues: vi.fn(async () => ({ ok: true as const, value: { values: {}, problems: [] } })),
   formPdf: vi.fn(formPdf),
