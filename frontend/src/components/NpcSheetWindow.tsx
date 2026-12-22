@@ -54,7 +54,8 @@ interface NpcSheetWindowProps {
 export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headshots = ALL_HEADSHOTS, pos, setPos, onClose, socket, onRollInitiative, locationId, onOpenLink }: NpcSheetWindowProps) {
   const apiPath = playerUsername
     ? `/api/sheets/user/${encodeURIComponent(playerUsername)}`
-    : `/api/sheets/npcs/${npcId}`;
+    // The token it was opened from (2026-12-22): one sheet can be on several, and its health, armor and conditions are that one's.
+    : `/api/sheets/npcs/${npcId}${locationId !== undefined ? `?location_id=${locationId}` : ''}`;
   // A player's sheet in their system's character layout; an NPC in the system's NPC layout,
   // when it has one of its own (a custom system's stat block).
   const layoutFor = useCallback((system: string): SheetTemplate => {
@@ -101,8 +102,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      // An NPC's asks for the conditions on the token it was opened from (2026-12-22).
-      const res = await fetch(!playerUsername && locationId !== undefined ? `${apiPath}?location_id=${locationId}` : apiPath, {
+      const res = await fetch(apiPath, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (cancelled) return;

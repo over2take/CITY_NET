@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **One NPC sheet on several tokens keeps them apart.** Opened from the second of two goblins, the sheet showed the first one's health and armor, and an armor class, name or description changed there went to the first. Each now goes by the token you opened the sheet from (its first, from the NPC library). In Cities Without Number, armor worn on the sheet now counts for every token it is on, and a new picture or name reaches all their open windows.
 - **A click on a name in QUICK_ACCESS always counts.** While the app was busy redrawing, one could be lost and nothing opened.
 - **A ranged hit's shot is amber again.** Its color was one the map couldn't read, so it was drawn white. From across the city it now takes longer to land and stays big enough to
   see however far out you are zoomed, as the melee slash does.

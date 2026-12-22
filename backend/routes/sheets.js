@@ -471,28 +471,22 @@ module.exports = (db, io) => {
 
   // Get full NPC sheet data (for editing). Like player sheets, HP is a
   // linked field: when the sheet is attached to a token, the token's HP is
-  // overlaid at read time (first link wins if the sheet is on several tokens).
+  // overlaid at read time (the token it was opened from if the sheet is on several, else its first).
+  /** An NPC's sheet changed: the open window of every token it is on told. */
+  const tellItsTokens = (npcId) => db.all('SELECT location_id FROM npc_sheet_links WHERE sheet_id = ?', [npcId], (e, links) => {
+    for (const link of e ? [] : links) io.emit('npcLinkChanged', { location_id: link.location_id, sheet_id: Number(npcId) });
+  });
   /**
-   * An NPC sheet row as sent: its data, with the values that live on its token filled in, and the conditions on the token it was opened
-   * from (`locationId`), which ACTIONS says the stops of (2026-12-22), as everyone sees them on the map.
+   * An NPC sheet row as sent: its data, with the values that live on the token it was opened from (`locationId`) filled in, and that
+   * token's conditions, which ACTIONS says the stops of (2026-12-22), as everyone sees them on the map.
    */
   const sendNpcSheet = async (res, row, locationId) => {
     const token = await npcTokenOf(db, row.id, locationId);
     const conditions = token ? publicTokenConditions(token.conditions) : null;
     const data = JSON.parse(row.data || '{}');
     const linked = getLinkedFields(row.system);
-    const wantsHp = Object.values(linked).some(s => TOKEN_SOURCES.has(s));
-    if (!wantsHp) return res.json({ ...row, data, conditions });
-    db.get(
-      `SELECT loc.hp_current, loc.hp_max, loc.hp_temp, loc.melee_ac, loc.ranged_ac FROM npc_sheet_links l
-       JOIN locations loc ON loc.id = l.location_id
-       WHERE l.sheet_id = ? LIMIT 1`,
-      [row.id],
-      (err2, hpRow) => {
-        if (!err2 && hpRow) fillTokenFields(linked, hpRow, data);
-        res.json({ ...row, data, conditions });
-      }
-    );
+    if (token && Object.values(linked).some(s => TOKEN_SOURCES.has(s))) fillTokenFields(linked, token, data);
+    res.json({ ...row, data, conditions });
   };
 
   router.get('/npcs/:id', authenticate, requireAdmin, (req, res) => {
@@ -553,7 +547,8 @@ module.exports = (db, io) => {
     });
   });
 
-  // Patch NPC sheet data / metadata
+  // Patch NPC sheet data / metadata. A sheet on several tokens (2026-12-22): an AC typed, its name and its description go to the token it was
+  // opened from (`?location_id`), else its first; the AC of armor worn on it to them all, as they share it.
   router.put('/npcs/:id', authenticate, requireAdmin, (req, res) => {
     db.get(`SELECT id, data, system FROM character_sheets WHERE id = ? AND is_npc = 1`, [req.params.id], (err, row) => {
       if (err) return res.status(500).json({ error: err.message });
@@ -564,6 +559,7 @@ module.exports = (db, io) => {
       // it routes to the linked token when the sheet is attached to one.
       let cleanFields = fields;
       let acCols;
+      let acOfAll = false;
       if (fields) {
         const linked = getLinkedFields(row.system);
         cleanFields = Object.fromEntries(Object.entries(fields).filter(([k]) => !linked[k]));
@@ -574,12 +570,10 @@ module.exports = (db, io) => {
       }
       const routeAc = (done) => {
         if (!acCols) return done();
-        db.run(
-          `UPDATE locations SET ${acCols.sets}
-           WHERE id = (SELECT location_id FROM npc_sheet_links WHERE sheet_id = ? LIMIT 1)`,
-          [...acCols.values, req.params.id],
-          function () { if (this && this.changes > 0) io.emit('dataUpdated', { isRhombusOnly: true }); done(); }
-        );
+        const write = (where, id) => db.run(`UPDATE locations SET ${acCols.sets} WHERE ${where}`, [...acCols.values, id],
+          function () { if (this && this.changes > 0) io.emit('dataUpdated', { isRhombusOnly: true }); done(); });
+        if (acOfAll) return write('id IN (SELECT location_id FROM npc_sheet_links WHERE sheet_id = ?)', row.id);
+        npcTokenOf(db, row.id, req.query.location_id).then((token) => (token ? write('id = ?', token.id) : done()));
       };
       // Through the sheet's write queue (2026-12-15), as everything done on an NPC's sheet now is: a box typed as the GM casts or
       // wears on it loses neither. What it changes of max health moves its tokens' (sheets/npcHealth.js).
@@ -602,6 +596,7 @@ module.exports = (db, io) => {
           const effAc = cwnEffectiveAc(mergedData);
           if (effAc !== null) {
             acCols = { sets: 'melee_ac = ?, ranged_ac = ?', values: [effAc.melee, effAc.ranged] };
+            acOfAll = true;
           }
         }
         const sets = ['updated_at = CURRENT_TIMESTAMP'];
@@ -613,9 +608,9 @@ module.exports = (db, io) => {
           if (err2) return res.status(500).json({ error: err2.message });
           // Open token info windows refetch link data (name, description,
           // portrait shadow) when the sheet behind a linked token changes
-          db.get(`SELECT location_id FROM npc_sheet_links WHERE sheet_id = ? LIMIT 1`, [req.params.id], (e3, link) => {
-            if (!e3 && link) {
-              io.emit('npcLinkChanged', { location_id: link.location_id, sheet_id: Number(req.params.id) });
+          tellItsTokens(row.id);
+          npcTokenOf(db, row.id, req.query.location_id).then((token) => {
+            if (token) {
               // Mirror name/description back to the linked token so the map
               // label and info panel stay in sync with the sheet.
               if (cleanFields) {
@@ -624,7 +619,7 @@ module.exports = (db, io) => {
                 if ('name' in cleanFields) { locCols.push('name = ?'); locVals.push(cleanFields.name); }
                 if ('description' in cleanFields) { locCols.push('description = ?'); locVals.push(cleanFields.description); }
                 if (locCols.length > 0) {
-                  locVals.push(link.location_id);
+                  locVals.push(token.id);
                   db.run(`UPDATE locations SET ${locCols.join(', ')} WHERE id = ?`, locVals,
                     () => io.emit('dataUpdated', { isRhombusOnly: true }));
                 }
@@ -767,9 +762,7 @@ module.exports = (db, io) => {
 
   /** An NPC's picture changed (2026-12-18, an upload too, not only a stock headshot): its open token window and the token list told. */
   const npcPictureChanged = (npcId) => {
-    db.get(`SELECT location_id FROM npc_sheet_links WHERE sheet_id = ? LIMIT 1`, [npcId], (e2, link) => {
-      if (!e2 && link) io.emit('npcLinkChanged', { location_id: link.location_id, sheet_id: Number(npcId) });
-    });
+    tellItsTokens(npcId);
     io.emit('dataUpdated', {});
   };
 

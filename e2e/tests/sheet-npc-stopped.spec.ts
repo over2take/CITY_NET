@@ -4,6 +4,7 @@ import { signInAsGm, signInAsPlayer, gmToken, runningSystem, approvedPlayer, asG
 // What a condition stops, on an NPC's own sheet (2026-12-22), as on a player's (sheet-stopped.spec.ts): two tokens share one sheet and only
 // the second is STUNNED. The GM's window opened from it says so, and the player the GM gave it to sees the same; its Cutlass still rolls,
 // and the log says it was used while STUNNED. Opened from the first token, nothing is stopped. STUNNED off, it is gone from both.
+// Each window shows the health of the token it was opened from (the user, 2026-12-22: the second goblin's showed the first's).
 test('an NPC\'s sheet says what its token\'s condition stops, for the GM and the player given it (2026-12-22)', async ({ page, browser, request }, info) => {
   test.setTimeout(150_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
@@ -19,12 +20,12 @@ test('an NPC\'s sheet says what its token\'s condition stops, for the GM and the
   const player = { username: `e2e_npcstun${again}`, password: 'e2e-player-password' };
   await approvedPlayer(request, gm, player);
   const [standing, reeling] = [`Standing Stunbrute${again}`, `Reeling Stunbrute${again}`];
-  const token = async (name: string, x: number) => {
+  const token = async (name: string, x: number, hp: number) => {
     const shape = { name, description: 'An NPC', shape: 'friendly_rhombus', x, y: 0, z: 0, width: 1, height: 1, depth: 1 };
-    return (await asGm(request, gm, 'post', '/api/locations', { ...shape, hp_current: 20, hp_max: 20, hp_temp: 0 })).data[0].id as number;
+    return (await asGm(request, gm, 'post', '/api/locations', { ...shape, hp_current: hp, hp_max: 20, hp_temp: 0 })).data[0].id as number;
   };
-  const first = await token(standing, 0);
-  const second = await token(reeling, 30);
+  const first = await token(standing, 0, 20);
+  const second = await token(reeling, 30, 7);
   const npc = await asGm(request, gm, 'post', '/api/sheets/npcs', { npc_label: 'Stunbrute', data: { name: 'Stunbrute' } });
   // In a fight, as the tracker would have it.
   await asGm(request, gm, 'put', `/api/sheets/npcs/${npc.id}`, { fields: { _turn: { fight: true, spent: {} },
@@ -44,6 +45,7 @@ test('an NPC\'s sheet says what its token\'s condition stops, for the GM and the
     await p.getByRole('button', { name: 'OPEN_SHEET', exact: true }).click();
     await sheetTab(p, 'ACTIONS');
   };
+  const health = (p: Page) => p.locator('.win95-window').filter({ hasText: 'NPC_SHEET.EXE' }).getByTitle(/^Synced with your token/);
   const says = (p: Page) => p.getByRole('note', { name: 'Stopped', exact: true });
   const WORDS = 'STUNNED: NO ACTION OR BONUS ACTION UNTIL IT ENDS';
 
@@ -60,6 +62,7 @@ test('an NPC\'s sheet says what its token\'s condition stops, for the GM and the
   await openSheet(page, reeling);
   await expect(says(page)).toHaveText(WORDS, { timeout: 15_000 });
   await expect(page.getByRole('note', { name: 'Cutlass is stopped' })).toBeVisible();
+  await expect(health(page)).toContainText(/HP\s*7\s*\/\s*20/);
 
   // The player given it, from the same token.
   const context = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 1280, height: 900 } });
@@ -67,6 +70,7 @@ test('an NPC\'s sheet says what its token\'s condition stops, for the GM and the
   await signInAsPlayer(mine, player);
   await openSheet(mine, reeling);
   await expect(says(mine)).toHaveText(WORDS, { timeout: 15_000 });
+  await expect(health(mine)).toContainText(/HP\s*7\s*\/\s*20/);
   await mine.getByRole('button', { name: 'Roll Cutlass DAMAGE' }).click();
   const log = mine.getByTestId('dice-history');
   await expect(mine.getByText('DICE_TRAY.EXE', { exact: true })).toBeVisible({ timeout: 15_000 });
@@ -87,4 +91,5 @@ test('an NPC\'s sheet says what its token\'s condition stops, for the GM and the
   await openSheet(page, standing);
   await expect(page.getByRole('button', { name: 'Roll Cutlass DAMAGE' })).toBeVisible({ timeout: 15_000 });
   await expect(says(page)).toHaveCount(0);
+  await expect(health(page)).toContainText(/HP\s*20\s*\/\s*20/);
 });
