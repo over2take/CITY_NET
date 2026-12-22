@@ -2,7 +2,7 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NavControlsMenu, SystemInfoMenu, DiceMenu, QuickAccessMenu, CharacterControlsMenu } from '../Sidebar';
 
@@ -182,6 +182,13 @@ describe('DiceMenu', () => {
     expect(screen.getByText(/Roll 16\+ to hit/)).toBeInTheDocument();
   });
 
+  it('in a game made in the builder says only ATTACK: its weapon says melee or ranged (2026-12-22)', () => {
+    const pending = { targetId: 2, targetName: 'BRUTE', attackType: 'melee' as const, ac: 16 };
+    render(<DiceMenu userName="GHOST" token="admin-token" gameSystem="sys_0123456789abcdef" socketRef={makeSocketRef()} rhombusState={{ color: '#0f0' }} setIsDiceTrayOpen={vi.fn()} setNotification={vi.fn()} attackPending={pending} />);
+    expect(screen.getByText(/^ATTACK · AC 16 · Roll 16\+ to hit$/)).toBeInTheDocument();
+    expect(screen.queryByText(/MELEE/)).toBeNull();
+  });
+
   it('hides AC and roll threshold from non-admin players', () => {
     const pending = { targetId: 2, targetName: 'BRUTE', attackType: 'ranged' as const, ac: 16 };
     render(<DiceMenu userName="GHOST" socketRef={makeSocketRef()} rhombusState={{ color: '#0f0' }} setIsDiceTrayOpen={vi.fn()} setNotification={vi.fn()} attackPending={pending} />);
@@ -247,6 +254,19 @@ const makeLocation = (overrides = {}): any => ({
 });
 
 describe('QuickAccessMenu', () => {
+  it('a row pressed is still there when the app redraws before the release, so the click counts (2026-12-22)', () => {
+    const onSelect = vi.fn();
+    const loc = (id: number, name: string, more: object = {}) => ({ id, name, description: 'x', shape: 'box', x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1, ...more });
+    const menu = () => <QuickAccessMenu locations={[loc(1, 'Ogre'), loc(2, 'Vault', { isDanger: true }), loc(3, 'Bar', { isFavorite: true })]} onSelect={onSelect} onZoom={vi.fn()} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[]} />;
+    const { rerender } = render(menu());
+    for (const closed of screen.queryAllByText(/DEFINED_STRUCTURES|CRITICAL_SITES|PRIORITY_NODES/)) if (closed.textContent!.includes('▶')) fireEvent.click(closed);
+    const rows = ['Ogre', 'Vault', 'Bar'].map((n) => screen.getByText(n));
+    rerender(menu());
+    expect(rows.map((r) => r.isConnected)).toEqual([true, true, true]);
+    fireEvent.click(rows[0]);
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+  });
+
   it('renders QUICK_ACCESS header', () => {
     render(<QuickAccessMenu locations={[]} onSelect={vi.fn()} onZoom={vi.fn()} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[]} />);
     expect(screen.getByText('QUICK_ACCESS')).toBeInTheDocument();

@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 
 // ─── Three / R3F mocks ────────────────────────────────────────────────────────
 
@@ -17,7 +17,9 @@ vi.mock('three', async () => {
   return { ...actual };
 });
 
+import { useFrame } from '@react-three/fiber';
 import { AttackAnimations, AttackAnimationEntry } from '../AttackAnimations';
+import { DASH, dashOffset } from '../../utils/tokenDash';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -95,6 +97,63 @@ describe('AttackAnimations', () => {
     );
     // Only the miss entry produces Html
     expect(getAllByTestId('html-content')).toHaveLength(1);
+  });
+});
+
+describe('the hit drawn (2026-12-22)', () => {
+  /** One frame of what was rendered; an element here has no 3D position, so a frame that draws the arc stops there. */
+  const frame = () => { for (const [cb] of vi.mocked(useFrame).mock.calls) { try { (cb as unknown as (state: object) => void)({ camera: { position: { distanceTo: () => 100 } } }); } catch { /* no 3D here */ } } };
+  const melee = (more: object) => { render(<AttackAnimations animations={[makeEntry(more)]} onComplete={vi.fn()} />); frame(); };
+
+  it('a melee attacker on this screen dashes toward the target; one that isn\'t, or a ranged one, stays put', () => {
+    const from = { x: 0, z: 0 };
+    const off = (id: number) => dashOffset(id, from, Date.now() + DASH.out);
+    (window as unknown as { activeRhombuses: object }).activeRhombuses = { 71: from, 42: { x: 30, z: 0 } };
+    melee({ attackerToken: 72 });
+    expect(off(72)).toBeNull();
+    melee({ attackerToken: null });
+    melee({ attackerToken: 71, attackType: 'ranged' });
+    expect(off(71)).toBeNull();
+    // Toward where the target is drawn now, not where it was.
+    melee({ attackerToken: 71 });
+    expect(off(71)).toEqual({ x: 25, z: 0 });
+  });
+
+  it('seen from far off, both are drawn bigger, and a long shot is still on its way when a short one has landed (2026-12-22)', () => {
+    const drawn: { scale: number }[] = [];
+    const eye = (far: number) => ({ camera: { position: { distanceTo: () => far } } });
+    /** The last thing put on the map, run by hand: a mesh of ours stands in for the one jsdom hasn't got. */
+    const run = (more: object, far: number, ms: number) => {
+      vi.mocked(useFrame).mockClear();
+      const onComplete = vi.fn();
+      const { container } = render(<AttackAnimations animations={[makeEntry(more)]} onComplete={onComplete} />);
+      const el = container.querySelector(more && 'attackerPos' in more ? 'mesh' : 'group') as unknown as Record<string, unknown>;
+      const seen = { scale: 0 };
+      Object.assign(el, { position: { x: 0, y: 0, z: 0, set: () => {} }, rotation: { y: 0 }, scale: { setScalar: (s: number) => { seen.scale = s; } } });
+      const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+      const step = vi.mocked(useFrame).mock.calls[0][0] as unknown as (state: object) => void;
+      step(eye(far));
+      now.mockReturnValue(1000 + ms);
+      step(eye(far));
+      now.mockRestore();
+      cleanup();
+      drawn.push(seen);
+      return onComplete.mock.calls.length;
+    };
+    (window as unknown as { activeRhombuses: object }).activeRhombuses = {};
+    const shot = (x: number) => ({ attackType: 'ranged', attackerPos: { x, z: 0 }, targetPos: { x: 0, z: 0 } });
+    expect([run(shot(40), 50, 600), run(shot(700), 750, 600), run(shot(700), 750, 1300)]).toEqual([1, 0, 1]);
+    run({ attackType: 'melee' }, 50, 100);
+    run({ attackType: 'melee' }, 750, 100);
+    expect(drawn.map((d) => d.scale > 1)).toEqual([false, true, true, false, true]);
+  });
+
+  it('a shot starts where the attacker is drawn, in a color a mesh can read', () => {
+    (window as unknown as { activeRhombuses: object }).activeRhombuses = { 71: { x: 9, z: 8 } };
+    const shot = (more: object) => render(<AttackAnimations animations={[makeEntry({ attackType: 'ranged', attackerPos: { x: 1, z: 2 }, ...more })]} onComplete={vi.fn()} />).container;
+    expect(shot({ attackerToken: 71 }).querySelector('mesh')!.getAttribute('position')).toBe('9,3,8');
+    expect(shot({ attackerToken: 5 }).querySelector('mesh')!.getAttribute('position')).toBe('1,3,2');
+    expect(shot({}).querySelector('meshbasicmaterial')!.getAttribute('color')).toBe('#ffaa00');
   });
 });
 

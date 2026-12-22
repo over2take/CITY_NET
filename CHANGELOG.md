@@ -9,6 +9,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A click on a name in QUICK_ACCESS always counts.** While the app was busy redrawing, one could be lost and nothing opened.
+- **A ranged hit's shot is amber again.** Its color was one the map couldn't read, so it was drawn white. From across the city it now takes longer to land and stays big enough to
+  see however far out you are zoomed, as the melee slash does.
 - **CHARACTER SHEET preview shows the whole sheet.** In the System Builder, the preview on the CHARACTER SHEET page was
   missing the ACTIONS tab and the health box a player has, and drew lists, items and rests empty. It now draws them from
   the draft, as the game does. HEAL, DAMAGE, TEMP and conditions can be tried on the made-up character; a roll, pick or
@@ -181,6 +184,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **MELEE or RANGED, on the weapon.** On the builder's ITEMS page a type of item that has a HIT or a DAMAGE says how it attacks, MELEE or RANGED, and one item can say otherwise: a throwing knife among swords. Each attack on the ACTIONS tab says which. When it hits, the map plays by it: a melee attacker's token dashes to the target, strikes and goes back to where it stood; a ranged one shoots from where it stands. The token's place never really changes, and there is still one ATTACK button. Games already made need nothing done: spells and weapons with ammunition start RANGED, the rest MELEE. An ITEMS file has an `attacks` column.
 - **Help writing numbers into a description.** The words of items, spells, features, improvements and moves now have the formula button beside them. It puts in a ready-made formula or a name at your cursor, braces included, and under the box you see what a sample character reads. A misspelled name is pointed out, with a button to fix it.
 - **Numbers that work themselves out in a description.** Put a formula between braces in the words of an item, spell, feature, improvement or move, and each character reads its number: "You fire {if(@level >= 5, 2, 1)} beams" says 1 at level 4 and 2 from level 5. It reads right on ACTIONS, the spellbook, the CHARACTER tab, the shop, gift notices, and in LEVEL_UP.EXE at the level you are about to reach. A formula with a mistake in it simply shows as you typed it.
 - **Settings in the CHARACTER_SHEET tab.** The sheet opened in its own tab has a ⚙ at its top left with THEME, FONT and TEXT SIZE, the same three as SYSTEM_INFO. A change in either place shows in the other straight away, and both are kept on your account.

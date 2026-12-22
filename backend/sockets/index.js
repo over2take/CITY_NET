@@ -16,7 +16,7 @@ const { bandConditionHook } = require('../sheets/bandConditions');
 const cyberware = require('../sheets/cyberware');
 const { ownToken } = require('../sheets/ownToken');
 const sheetRolls = require('../sheets/rolls');
-const { rollGear, readGearDice, readGearLines } = require('../systemBuilder/gearRolls');
+const { lineAttacks, rollGear, readGearDice, readGearLines } = require('../systemBuilder/gearRolls');
 const { withChanges, keepColumns, PLAYERS_GEAR_SETTING } = require('../systemBuilder/uniqueLines');
 const rollEngine = require('../sheets/rollEngine');
 const sheetAttack = require('../sheets/attack');
@@ -891,9 +891,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       const info = userSockets.get(socket.id);
       // The attacker's rhombus on the same map as the target (players get one rhombus per battle map + world).
       const onBattleMap = attack.targetBattleMapId !== null && attack.targetBattleMapId !== undefined;
-      const attackerSql = attack.as != null ? 'SELECT x, z FROM locations WHERE id = ?' : onBattleMap
-        ? 'SELECT x, z FROM locations WHERE shape = "rhombus" AND owner = ? AND battle_map_id = ? AND floor_index = ?'
-        : 'SELECT x, z FROM locations WHERE shape = "rhombus" AND owner = ? AND battle_map_id IS NULL';
+      const attackerSql = attack.as != null ? 'SELECT id, x, z FROM locations WHERE id = ?' : onBattleMap
+        ? 'SELECT id, x, z FROM locations WHERE shape = "rhombus" AND owner = ? AND battle_map_id = ? AND floor_index = ?'
+        : 'SELECT id, x, z FROM locations WHERE shape = "rhombus" AND owner = ? AND battle_map_id IS NULL';
       const attackerParams = attack.as != null ? [attack.as] : onBattleMap
         ? [info ? info.userName : null, attack.targetBattleMapId, attack.targetFloorIndex]
         : [info ? info.userName : null];
@@ -908,6 +908,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           roll: total,
           ac: attack.ac,
           attackerPos: attackerRow ? { x: attackerRow.x, z: attackerRow.z } : null,
+          // Their token, so a melee one is drawn dashing in and back.
+          attackerToken: attackerRow ? attackerRow.id : null,
           targetPos: { x: attack.targetX, z: attack.targetZ },
           isBattleMap: onBattleMap,
         });
@@ -1892,13 +1894,15 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             // A waiting attack's to-hit from the sheet (the user, 2026-12-01): a line's HIT, one d20 and what is added, rolled for
             // the character attacking (their own sheet, or the NPC's they attack AS).
             const waitingAttack = pendingAttacks.get(socket.id);
+            // What it plays on the map: MELEE or RANGED, as the weapon or spell attacks (2026-12-22), whatever ⚔ ATTACK was sent as.
+            const way = lineAttacks(custom0, data, gear.line);
             // A spell cast with no HIT (9d6c3a; approved mockup save-spell-target): its DAMAGE, sent aimed, uses the attack as a HIT
             // would, with nothing rolled to hit, so it reaches the target; the attack ends there, the animation drawn.
             const castAt = gear.aim === true && made.kind === 'damage' && waitingAttack && characterKey(waitingAttack.as) === characterKey(tokenId) ? waitingAttack : null;
             if (castAt) {
               pendingAttacks.delete(socket.id);
               hitsWaiting.set(socket.id, characterKey(castAt.as), { targetId: castAt.targetId, until: Date.now() + HIT_WAITS_MS });
-              announceAttack(castAt, true, made.value);
+              announceAttack({ ...castAt, attackType: way }, true, made.value);
             }
             const aimed = waitingAttack && isToHit(made) && characterKey(waitingAttack.as) === characterKey(tokenId) ? waitingAttack : null;
             if (aimed) pendingAttacks.delete(socket.id);
@@ -1930,7 +1934,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 [info.userName, made.value, JSON.stringify(results), color, history, players ? players.historyText : null],
                 function saved(err3) {
                   if (err3) console.error('Error saving gear roll:', err3);
-                  if (aimed) announceAttack(aimed, settled.hit, made.value);
+                  if (aimed) announceAttack({ ...aimed, attackType: way }, settled.hit, made.value);
                   answer({ ok: true, hit: settled ? settled.hit : null });
                   // A hit waiting under it (8w1): the line says which roll it is, tied to the hit first so the tray's ask finds it.
                   const rollId = !err3 && hit && hit.waiting ? this.lastID : null;

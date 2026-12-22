@@ -168,6 +168,21 @@ describe('its buttons', () => {
   });
 });
 
+describe('MELEE or RANGED on a line (the user, 2026-12-22)', () => {
+  it('said on what attacks, its item\'s own over its type\'s; not on a potion', () => {
+    const items = TEMPLATE.items!;
+    const guns = { ...items.types![0], attacks: 'ranged' as const };
+    const said = (own: object) => {
+      open({}, DATA, { ...TEMPLATE, items: { ...items, types: [guns, ...items.types!.slice(1)], list: [{ ...items.list[0], ...own }, ...items.list.slice(1)] } } as unknown as SheetTemplate);
+      const notes = screen.queryAllByRole('note', { name: / is (melee|ranged)$/ }).map((n) => [n.getAttribute('aria-label'), n.textContent]);
+      cleanup();
+      return notes;
+    };
+    expect(said({})).toEqual([['Pistol is ranged', 'RANGED']]);
+    expect(said({ attacks: 'melee' })).toEqual([['Pistol is melee', 'MELEE']]);
+  });
+});
+
 describe('shown by kind of action (the user, 2026-12-17)', () => {
   const bands = () => screen.queryAllByRole('region', { name: / band$/ }).map((r) => r.getAttribute('aria-label')!.replace(' band', ''));
   const pick = (name: string) => userEvent.click(screen.getByRole('button', { name }));

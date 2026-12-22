@@ -27,6 +27,8 @@ export interface TypeShown {
   prepared?: string;
   /** What using one made by hand TAKES of a turn (2026-12-16); an item of the game's says its own. */
   takes?: import('./actionsTab').TakesShown;
+  /** MELEE or RANGED (2026-12-22), where its things can attack; one of its items may say its own. */
+  attacks?: import('./attackWays').Way;
   /** Its MARK columns (9d6c1; approved mockup spell-details), kept apart from the cells: each a tag beside a line's name. */
   marks: ColumnShown[];
   /** Its ITEMS NEEDED columns (9d6d), apart from the cells too: what its card asks of them is sheets/lineMore.ts. */

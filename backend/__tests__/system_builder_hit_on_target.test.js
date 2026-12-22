@@ -222,6 +222,37 @@ describe('OFF and CONFIRM: said, not taken', () => {
   });
 });
 
+describe('what the map plays (2026-12-22): as the weapon attacks, whatever the attack was started as', () => {
+  const HIT = { id: 'hit', label: 'HIT', kind: 'dice' };
+  const ARMED = SYSTEM({ items: {
+    types: [{ id: 'blades', label: 'BLADES', columns: [HIT] }, { id: 'guns', label: 'GUNS', columns: [HIT, { id: 'ammo', label: 'AMMO', kind: 'count' }] }],
+    list: [{ id: 'tongue', label: 'Flame Tongue', type: 'blades', values: { hit: '1d20' } }, { id: 'club', label: 'Club', type: 'blades', attacks: 'ranged', values: { hit: '1d20' } }],
+  } });
+  const played = async (t, line) => {
+    const count = (e) => t.shared.filter((x) => x.event === e).length;
+    const waits = () => t.kes.heard.filter((e) => e.event === 'attackPending').length;
+    const [was, before] = [count('attackResult'), waits()];
+    t.kes.handlers.initiateAttack({ targetId: t.ghoul, attackType: 'melee' });
+    await until(() => waits() > before, { label: 'the attack waiting' });
+    t.kes.handlers.requestSheetRoll({ gear: { line, column: 'hit' } });
+    await until(() => count('attackResult') > was, { label: 'the attack resolved' });
+    return t.shared.filter((e) => e.event === 'attackResult').at(-1).data;
+  };
+
+  it('a blade MELEE, one of its type RANGED by itself; the attacker\'s token named, or none', async () => {
+    const t = await setUp({ system: ARMED });
+    expect(await played(t, 0)).toMatchObject({ attackType: 'melee', hit: true, attackerToken: null, attackerPos: null });
+    const token = await run(db, 'INSERT INTO locations (name, shape, owner, x, z) VALUES (\'Kes\', \'rhombus\', \'kes\', 4, 5)');
+    expect(await played(t, 1)).toMatchObject({ attackType: 'ranged', attackerToken: token.lastID, attackerPos: { x: 4, z: 5 } });
+  });
+
+  it('the defense is the one it was started against', async () => {
+    const t = await setUp({ system: ARMED });
+    await run(db, 'UPDATE locations SET melee_ac = 0, ranged_ac = 99 WHERE id = ?', [t.ghoul]);
+    expect(await played(t, 1)).toMatchObject({ attackType: 'ranged', hit: true, ac: 0 });
+  });
+});
+
 describe('the to-hit, said (8b5c; the user, 2026-11-25: players see HIT or MISS, never the AC)', () => {
   /** Kes's d20 against the Ghoul, the GM's line and Kes's. */
   const toHit = async (t) => {
