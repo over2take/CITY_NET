@@ -1,12 +1,15 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 
 // ─── Three / R3F mocks ────────────────────────────────────────────────────────
 
+const map = vi.hoisted(() => ({ gl: null as unknown }));
 vi.mock('@react-three/fiber', () => ({
   useFrame: vi.fn(),
+  useThree: (pick: (s: unknown) => unknown) => pick({ gl: map.gl }),
 }));
+vi.mock('../../utils/attackDraw', () => ({ drawAttack: vi.fn() }));
 
 vi.mock('@react-three/drei', () => ({
   Html: ({ children }: any) => <div data-testid="html-content">{children}</div>,
@@ -17,7 +20,9 @@ vi.mock('three', async () => {
   return { ...actual };
 });
 
+import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { drawAttack } from '../../utils/attackDraw';
 import { AttackAnimations, AttackAnimationEntry } from '../AttackAnimations';
 import { DASH, dashOffset } from '../../utils/tokenDash';
 
@@ -37,6 +42,7 @@ const makeEntry = (overrides: Partial<AttackAnimationEntry> = {}): AttackAnimati
 
 beforeEach(() => {
   vi.clearAllMocks();
+  map.gl = { domElement: document.createElement('canvas') };
   // Clean up window globals between tests
   delete (window as any).activeRhombuses;
   delete (window as any).rhombusWiggles;
@@ -100,60 +106,114 @@ describe('AttackAnimations', () => {
   });
 });
 
-describe('the hit drawn (2026-12-22)', () => {
-  /** One frame of what was rendered; an element here has no 3D position, so a frame that draws the arc stops there. */
-  const frame = () => { for (const [cb] of vi.mocked(useFrame).mock.calls) { try { (cb as unknown as (state: object) => void)({ camera: { position: { distanceTo: () => 100 } } }); } catch { /* no 3D here */ } } };
-  const melee = (more: object) => { render(<AttackAnimations animations={[makeEntry(more)]} onComplete={vi.fn()} />); frame(); };
+describe('a hit, drawn over the map (2026-12-22)', () => {
+  /** A map 1000 by 500 looked straight down on from `up`, and time run by hand. */
+  const stage = (up = 100) => {
+    const camera = new THREE.PerspectiveCamera(50, 2, 0.1, 5000);
+    camera.position.set(0, up, 0);
+    camera.up.set(0, 0, -1);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    const c = { setTransform: vi.fn(), clearRect: vi.fn() };
+    HTMLCanvasElement.prototype.getContext = (() => c) as never;
+    const host = document.createElement('div');
+    const domElement = host.appendChild(document.createElement('canvas'));
+    map.gl = { domElement };
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const done = vi.fn();
+    const play = (...entries: Partial<AttackAnimationEntry>[]) => render(<AttackAnimations animations={entries.map((e) => makeEntry(e))} onComplete={done} />);
+    const frame = (ms = 0) => { now += ms; const step = vi.mocked(useFrame).mock.calls.at(-1)![0] as unknown as (s: object) => void; step({ camera, size: { width: 1000, height: 500 }, viewport: { dpr: 2 } }); };
+    const last = () => { const [, id, t, a, b, u, color] = vi.mocked(drawAttack).mock.calls.at(-1)!; return { id, t, a, b, u, color }; };
+    return { host, play, frame, last, done, c };
+  };
+  const put = (at: object) => { (window as unknown as { activeRhombuses: object }).activeRhombuses = at; };
+  afterEach(() => { vi.restoreAllMocks(); });
 
-  it('a melee attacker on this screen dashes toward the target; one that isn\'t, or a ranged one, stays put', () => {
-    const from = { x: 0, z: 0 };
-    const off = (id: number) => dashOffset(id, from, Date.now() + DASH.out);
-    (window as unknown as { activeRhombuses: object }).activeRhombuses = { 71: from, 42: { x: 30, z: 0 } };
-    melee({ attackerToken: 72 });
-    expect(off(72)).toBeNull();
-    melee({ attackerToken: null });
-    melee({ attackerToken: 71, attackType: 'ranged' });
-    expect(off(71)).toBeNull();
-    // Toward where the target is drawn now, not where it was.
-    melee({ attackerToken: 71 });
-    expect(off(71)).toEqual({ x: 25, z: 0 });
+  it('its animation and color, from the attacker to the target where they are drawn now, then the target shakes and it is over', () => {
+    const s = stage();
+    put({ 71: { x: -20, y: 0, z: 0 }, 42: { x: 20, y: 0, z: 0 } });
+    s.play({ attackType: 'ranged', animation: 'arrow', damageType: 'cold', attackerToken: 71, attackerPos: { x: 9, z: 9 }, targetPos: { x: 8, z: 8 } });
+    s.frame();
+    expect(s.last()).toMatchObject({ id: 'arrow', t: 0, color: '#7fd8ff' });
+    expect([s.last().a.y, s.last().b.y]).toEqual([expect.closeTo(250), expect.closeTo(250)]);
+    expect(500 - s.last().a.x).toBeCloseTo(s.last().b.x - 500);
+    expect(s.last().b.x).toBeGreaterThan(550);
+    // The target slides on: followed.
+    put({ 71: { x: -20, y: 0, z: 0 }, 42: { x: 30, y: 0, z: 0 } });
+    const was = s.last().b.x;
+    s.frame(210);
+    expect(s.last().t).toBeCloseTo(0.5);
+    expect(s.last().b.x).toBeGreaterThan(was);
+    expect(s.done).not.toHaveBeenCalled();
+    s.frame(210);
+    expect(s.done).toHaveBeenCalledTimes(1);
+    expect((window as unknown as { rhombusWiggles: Record<number, number> }).rhombusWiggles[42]).toBe(1420);
   });
 
-  it('seen from far off, both are drawn bigger, and a long shot is still on its way when a short one has landed (2026-12-22)', () => {
-    const drawn: { scale: number }[] = [];
-    const eye = (far: number) => ({ camera: { position: { distanceTo: () => far } } });
-    /** The last thing put on the map, run by hand: a mesh of ours stands in for the one jsdom hasn't got. */
-    const run = (more: object, far: number, ms: number) => {
-      vi.mocked(useFrame).mockClear();
-      const onComplete = vi.fn();
-      const { container } = render(<AttackAnimations animations={[makeEntry(more)]} onComplete={onComplete} />);
-      const el = container.querySelector(more && 'attackerPos' in more ? 'mesh' : 'group') as unknown as Record<string, unknown>;
-      const seen = { scale: 0 };
-      Object.assign(el, { position: { x: 0, y: 0, z: 0, set: () => {} }, rotation: { y: 0 }, scale: { setScalar: (s: number) => { seen.scale = s; } } });
-      const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
-      const step = vi.mocked(useFrame).mock.calls[0][0] as unknown as (state: object) => void;
-      step(eye(far));
-      now.mockReturnValue(1000 + ms);
-      step(eye(far));
-      now.mockRestore();
-      cleanup();
-      drawn.push(seen);
-      return onComplete.mock.calls.length;
-    };
-    (window as unknown as { activeRhombuses: object }).activeRhombuses = {};
-    const shot = (x: number) => ({ attackType: 'ranged', attackerPos: { x, z: 0 }, targetPos: { x: 0, z: 0 } });
-    expect([run(shot(40), 50, 600), run(shot(700), 750, 600), run(shot(700), 750, 1300)]).toEqual([1, 0, 1]);
-    run({ attackType: 'melee' }, 50, 100);
-    run({ attackType: 'melee' }, 750, 100);
-    expect(drawn.map((d) => d.scale > 1)).toEqual([false, true, true, false, true]);
+  it('a built-in game\'s, which says no animation: SLASH in red, SHOT in amber', () => {
+    const s = stage();
+    s.play({ attackType: 'melee' });
+    s.frame();
+    expect(s.last()).toMatchObject({ id: 'slash', color: '#ff4444' });
+    cleanup();
+    s.play({ attackType: 'ranged' });
+    s.frame();
+    expect(s.last()).toMatchObject({ id: 'shot', color: '#ffaa00' });
   });
 
-  it('a shot starts where the attacker is drawn, in a color a mesh can read', () => {
-    (window as unknown as { activeRhombuses: object }).activeRhombuses = { 71: { x: 9, z: 8 } };
-    const shot = (more: object) => render(<AttackAnimations animations={[makeEntry({ attackType: 'ranged', attackerPos: { x: 1, z: 2 }, ...more })]} onComplete={vi.fn()} />).container;
-    expect(shot({ attackerToken: 71 }).querySelector('mesh')!.getAttribute('position')).toBe('9,3,8');
-    expect(shot({ attackerToken: 5 }).querySelector('mesh')!.getAttribute('position')).toBe('1,3,2');
-    expect(shot({}).querySelector('meshbasicmaterial')!.getAttribute('color')).toBe('#ffaa00');
+  it('a melee attacker dashes in first, stays for as long as its animation, and is struck from there; a ranged one stays put', () => {
+    const s = stage();
+    put({ 71: { x: -20, y: 0, z: 0 }, 42: { x: 20, y: 0, z: 0 } });
+    s.play({ attackType: 'melee', animation: 'fire', attackerToken: 71 });
+    s.frame();
+    expect(drawAttack).not.toHaveBeenCalled();
+    s.frame(DASH.out);
+    expect(s.last().t).toBe(0);
+    expect(s.last().a.x).toBeGreaterThan(500);
+    s.frame(890);
+    expect(dashOffset(71, { x: -20, z: 0 }, Date.now())!.x).toBeCloseTo(35);
+    cleanup();
+    s.play({ attackType: 'ranged', attackerToken: 72 });
+    put({ 72: { x: -20, y: 0, z: 0 } });
+    s.frame();
+    expect(dashOffset(72, { x: -20, z: 0 }, Date.now())).toBeNull();
+  });
+
+  it('never too small to see from far off, nor huge close to; a long shot takes longer', () => {
+    const far = stage(3000);
+    far.play({ attackType: 'ranged', attackerPos: { x: -400, z: 0 }, targetPos: { x: 400, z: 0 } });
+    far.frame();
+    expect(far.last().u).toBe(14);
+    far.frame(600);
+    expect(far.last().t).toBeCloseTo(0.5);
+    cleanup();
+    vi.restoreAllMocks();
+    const close = stage(12);
+    close.play({ attackType: 'ranged', isBattleMap: true });
+    close.frame();
+    expect(close.last().u).toBe(70);
+  });
+
+  it('no token and nowhere known: from a short way off, not on top of the target', () => {
+    const s = stage();
+    s.play({ attackType: 'ranged', attackerPos: null, attackerToken: null, targetPos: { x: 0, z: 0 } });
+    s.frame();
+    expect(s.last().b.y - s.last().a.y).toBeGreaterThan(50);
+  });
+
+  it('its layer takes no clicks, is there only while something plays, and is wiped each frame', () => {
+    const s = stage();
+    s.play({});
+    const layer = s.host.querySelector<HTMLElement>('[data-testid="attack-layer"]')!;
+    expect(layer.style.pointerEvents).toBe('none');
+    s.frame();
+    expect(s.c.clearRect).toHaveBeenCalledWith(0, 0, 1000, 500);
+    cleanup();
+    expect(s.host.querySelector('[data-testid="attack-layer"]')).toBeNull();
+    s.play({ hit: false });
+    expect(s.host.querySelector('[data-testid="attack-layer"]')).toBeNull();
   });
 });
 
@@ -235,52 +295,12 @@ describe('triggerWiggle (window.rhombusWiggles)', () => {
 
 // ─── RangedProjectile fallback attackerPos ────────────────────────────────────
 
-describe('RangedProjectile with null attackerPos', () => {
-  it('renders without crashing when attackerPos is null', () => {
-    const entry = makeEntry({ hit: true, attackType: 'ranged', attackerPos: null });
-    expect(() =>
-      render(<AttackAnimations animations={[entry]} onComplete={vi.fn()} />)
-    ).not.toThrow();
-  });
-});
-
-// ─── isBattleMap flag ─────────────────────────────────────────────────────────
-
 describe('isBattleMap flag', () => {
-  it('world projectile renders without crashing (isBattleMap=false)', () => {
-    const entry = makeEntry({ hit: true, attackType: 'ranged', isBattleMap: false });
-    expect(() =>
-      render(<AttackAnimations animations={[entry]} onComplete={vi.fn()} />)
-    ).not.toThrow();
-  });
-
-  it('battle map projectile renders without crashing (isBattleMap=true)', () => {
-    const entry = makeEntry({ hit: true, attackType: 'ranged', isBattleMap: true });
-    expect(() =>
-      render(<AttackAnimations animations={[entry]} onComplete={vi.fn()} />)
-    ).not.toThrow();
-  });
-
-  it('battle map melee renders without crashing (isBattleMap=true)', () => {
-    const entry = makeEntry({ hit: true, attackType: 'melee', isBattleMap: true });
-    expect(() =>
-      render(<AttackAnimations animations={[entry]} onComplete={vi.fn()} />)
-    ).not.toThrow();
-  });
-
   it('battle map miss renders Html text (isBattleMap=true)', () => {
     const entry = makeEntry({ hit: false, isBattleMap: true });
     const { getByTestId } = render(
       <AttackAnimations animations={[entry]} onComplete={vi.fn()} />
     );
     expect(getByTestId('html-content')).toBeInTheDocument();
-  });
-
-  it('radius is doubled for battle map projectile (1.2 vs 0.6)', () => {
-    // The isBattleMap flag selects radius 1.2 vs 0.6 — verify the math directly
-    const worldRadius = 0.6;
-    const battleRadius = 0.6 * 2;
-    expect(battleRadius).toBe(1.2);
-    expect(battleRadius / worldRadius).toBe(2);
   });
 });

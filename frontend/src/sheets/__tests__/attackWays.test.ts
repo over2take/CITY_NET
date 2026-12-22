@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
-import { canAttack, typeAttacks, attacksHeads, wayOfLine } from '../attackWays';
+import { canAttack, typeAttacks, typeAnimation, startAnimation, attacksHeads, wayOfLine } from '../attackWays';
+import { ANIMATIONS, STARTS } from '../attackPlays';
 import { exampleItemsFile, itemsListFile } from '../itemsImport';
-import { withItemAttacks, withType } from '../itemTypes';
+import { withItemAnimation, withItemAttacks, withType } from '../itemTypes';
 import type { LineColumns } from '../gearTypes';
 import type { Definition } from '../systemsApi';
 
@@ -26,11 +27,28 @@ describe('as the server has it', () => {
     for (const t of types) expect([canAttack(t as never), typeAttacks(t as never), attacksHeads(t as never)], JSON.stringify(t)).toEqual([server.canAttack(t), server.typeAttacks(t), server.attacksHeads(t)]);
   });
 
+  it('ANIMATION: the same twelve, starting the same, on a type and an item', () => {
+    expect(Object.fromEntries(ANIMATIONS.map((a) => [a.id, a.name]))).toEqual(server.ANIMATIONS);
+    expect(STARTS).toEqual(server.STARTS);
+    for (const type of [{ attacks: 'melee' }, { attacks: 'ranged' }, { attacks: 'melee', animation: 'stab' }, { attacks: 'ranged', animation: 'beam' }].map((t) => ({ columns: [col('hit', 'dice')], ...t }))) {
+      expect(typeAnimation(type as never)).toBe(server.typeAnimation(type));
+      for (const attacks of [undefined, 'melee', 'ranged'] as const) expect(startAnimation(type as never, attacks), JSON.stringify([type, attacks])).toBe(server.itemAnimation(type, { attacks }));
+    }
+    const kept = withItemAnimation(GAME, 'cutlass', 'ice');
+    expect((kept.items as { list: { animation?: string }[] }).list[0].animation).toBe('ice');
+    expect((withItemAnimation(kept, 'cutlass', undefined).items as { list: object[] }).list[0]).not.toHaveProperty('animation');
+    const picked = withType(GAME, 'blades', { animation: 'smash' });
+    expect((withType(picked, 'blades', { animation: undefined }).items as { types: object[] }).types[0]).not.toHaveProperty('animation');
+    const list = itemsListFile(withItemAnimation(GAME, 'cutlass', 'lightning'));
+    expect(list).toMatch(/^Cutlass, .*, , lightning strike, worn/m);
+    expect(readItemsFile(withItemAnimation(GAME, 'cutlass', 'lightning'), list).changes).toBe(0);
+  });
+
   it('the items\' files read back: the list unchanged, the example without a mistake and with one RANGED', () => {
     const list = itemsListFile(GAME);
-    expect(list).toMatch(/^Knife, .*ranged, worn/m);
+    expect(list).toMatch(/^Knife, .*ranged, , worn/m);
     expect(list).toContain('# attacks is melee or ranged');
-    expect(list).toMatch(/\[blades\]\nname, hit, damage, price, in shops, buy back, attacks, needs, words/);
+    expect(list).toMatch(/\[blades\]\nname, hit, damage, price, in shops, buy back, attacks, animation, needs, words/);
     const read = readItemsFile(GAME, list);
     expect([read.changes, read.skipped, read.notes]).toEqual([0, [], []]);
     const example = readItemsFile(GAME, exampleItemsFile(GAME));

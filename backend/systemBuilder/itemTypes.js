@@ -38,7 +38,7 @@ const { boxProblem } = require('./tierRolls');
 const { damageProblem } = require('./damageText');
 const { damageTypesOf } = require('./damageTypes');
 const { takesProblem, takesShown } = require('./actionKinds');
-const { attacksProblem, canAttack, typeAttacks } = require('./attackWays');
+const { attacksProblem, animationProblem, canAttack, typeAttacks } = require('./attackWays');
 
 /** A DAMAGE column's MOST LINES ARE (8b2b) as a hit says it, or null: its type's name in capitals, where that type is on. */
 const usualOf = (definition, column) => {
@@ -74,7 +74,7 @@ const KIND_WORDS = 'NUMBER, TEXT, DAMAGE, HEALING, DICE, COUNT, PICK ONE, CLASSE
 const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, count: 1000, reload: 10, number: 1000000000, unit: 12, needs: 10, needed: 99 };
 /** The keys of one item an ITEMS NEEDED value needs (9d6d). */
 const NEED_KEYS = new Set(['item', 'count', 'used']);
-const TYPE_KEYS = new Set(['id', 'label', 'one', 'columns', 'sold_at', 'on_sheet', 'cast', 'prepared', 'buy_back', 'takes', 'attacks']);
+const TYPE_KEYS = new Set(['id', 'label', 'one', 'columns', 'sold_at', 'on_sheet', 'cast', 'prepared', 'buy_back', 'takes', 'attacks', 'animation']);
 /** What a type of spells is cast from (9d3a): the casting pools. */
 const CASTS = ['pools'];
 /**
@@ -240,6 +240,8 @@ const checkTypes = (definition, problems, { text, keys, labelMost, itemIds = new
     // MELEE or RANGED (attackWays.js).
     const attacking = attacksProblem(t.attacks);
     if (attacking) problems.push({ where: `${where}, attacks`, message: attacking });
+    const playing = animationProblem(t.animation);
+    if (playing) problems.push({ where: `${where}, animation`, message: playing });
     // A type of spells (9d3a): cast from the pools, and prepared in one of the system's slots.
     if (t.cast !== undefined && !CASTS.includes(t.cast)) problems.push({ where: `${where}, cast`, message: 'pools (the casting pools), or nothing' });
     if (t.prepared !== undefined) {

@@ -49,7 +49,7 @@ const { lineIsItem, clears, checkTypes, checkItemType, isPrice, itemPrice, MOST_
 const { checkSpellCasting } = require('./spellHit');
 const { checkHeals } = require('./healing');
 const { takesProblem } = require('./actionKinds');
-const { attacksProblem } = require('./attackWays');
+const { attacksProblem, animationProblem } = require('./attackWays');
 const { inReach, costOf } = require('./castingPools');
 /** Where a sheet keeps its picks (choices.js PICKS_KEY; not loaded here, as choices.js loads this). */
 const PICKS_KEY = '_choices';
@@ -63,7 +63,7 @@ const SLOT_KEYS = new Set(['id', 'label', 'count']);
 const INSTALL_KEYS = new Set(['id', 'label', 'against', 'way', 'limit', 'weighs']);
 // And (9d6e1b) a spell's hit and DC: from its caster's class, its own, or none (spellHit.js). And (2026-12-15) who a healing one heals
 // (healing.js).
-const ITEM_KEYS = new Set(['id', 'label', 'description', 'needs', 'cost', 'features', 'type', 'values', 'price', 'in_shops', 'spell_hit', 'spell_dc', 'heals', 'buy_back', 'takes', 'attacks']);
+const ITEM_KEYS = new Set(['id', 'label', 'description', 'needs', 'cost', 'features', 'type', 'values', 'price', 'in_shops', 'spell_hit', 'spell_dc', 'heals', 'buy_back', 'takes', 'attacks', 'animation']);
 /** How an install's cost counts against what it costs (7e4): adding to it up to its limit, or taking from it down to it. */
 const WAYS = ['adds', 'takes'];
 /** What an item's features need, other than a slot. */
@@ -176,6 +176,8 @@ const checkItems = (definition, problems, { id, text, keys, named, checkFeature,
     // MELEE or RANGED, whatever its type's (attackWays.js).
     const attacking = attacksProblem(item.attacks);
     if (attacking) problems.push({ where: `${where}, attacks`, message: attacking });
+    const playing = animationProblem(item.animation);
+    if (playing) problems.push({ where: `${where}, animation`, message: playing });
     if (item.in_shops !== undefined && typeof item.in_shops !== 'boolean') problems.push({ where: `${where}, in_shops`, message: 'On or off' });
     else if (item.in_shops === true && itemPrice(definition, item) === undefined) problems.push({ where: `${where}, price`, message: 'A price, to be sold in the shops; or turn IN SHOPS off' });
     if (item.features === undefined) return;

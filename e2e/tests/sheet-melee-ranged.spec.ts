@@ -4,7 +4,7 @@ import { signInAsGm, gmToken, runningSystem, asGm, sheetTab, openBuilder, builde
 // MELEE or RANGED at the table (approved mockup docs/mockups/weapon-animations.html, 2026-12-22). In the builder a knife is set RANGED
 // among melee BLADES, and saved. On the map the GM's Raider, whose lines on ACTIONS say MELEE and RANGED, attacks the Post with each:
 // everyone's map is told melee for the Saber and ranged for the Knife, with the Raider's token to dash or shoot from, though the
-// one ⚔ ATTACK button starts both.
+// one ⚔ ATTACK button starts both. The Knife's ANIMATION too: picked in the builder with its preview beside it, and what the map plays.
 const openToken = async (page: Page, name: string) => {
   await page.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
   const list = page.locator('.quick-access-panel');
@@ -27,7 +27,7 @@ test('a weapon says MELEE or RANGED: set in the builder, on its line, and in wha
   const drafted = `Flingdraft${again}`;
   const { id } = await asGm(request, gm, 'post', '/api/systems', { definition: game(drafted) });
   // What the map is told, off the wire: this page's own socket.
-  const played: { attackType: string; hit: boolean; attackerToken: number | null }[] = [];
+  const played: { attackType: string; animation: string; hit: boolean; attackerToken: number | null }[] = [];
   page.on('websocket', (ws) => ws.on('framereceived', ({ payload }) => {
     const at = String(payload).match(/^42(\["attackResult",.*)$/);
     if (at) played.push(JSON.parse(at[1])[1]);
@@ -45,9 +45,19 @@ test('a weapon says MELEE or RANGED: set in the builder, on its line, and in wha
   const attacks = page.getByRole('region', { name: 'Flung Knife item' }).getByRole('combobox', { name: 'ATTACKS' });
   await expect(attacks.locator('option').first()).toHaveText('AS ITS TYPE: MELEE');
   await attacks.selectOption({ label: 'RANGED' });
+  const own = page.getByRole('region', { name: 'Flung Knife item' });
+  const animation = own.getByRole('combobox', { name: 'ANIMATION' });
+  await expect(animation.locator('option').first()).toHaveText('AS RANGED STARTS: SHOT');
+  await animation.selectOption({ label: 'ARROW' });
+  // The preview keeps to its own box: App.css stretches every canvas over what holds it.
+  const preview = own.getByRole('button', { name: 'Play ARROW for Flung Knife' });
+  const [box, drawn] = [(await preview.boundingBox())!, (await preview.locator('canvas').boundingBox())!];
+  expect(box.width).toBeGreaterThan(150);
+  expect(drawn.width).toBeLessThanOrEqual(box.width);
+  expect(drawn.height).toBeLessThanOrEqual(box.height);
   await expect(page.getByTestId('save-status')).toContainText('· SAVED', { timeout: 15_000 });
   const saved = (await asGm(request, gm, 'get', `/api/systems/${id}`)).draft;
-  expect(saved.items.list.map((i: { attacks?: string }) => i.attacks)).toEqual([undefined, 'ranged']);
+  expect(saved.items.list.map((i: { attacks?: string; animation?: string }) => [i.attacks, i.animation])).toEqual([[undefined, undefined], ['ranged', 'arrow']]);
 
   // At the table, a game as it was saved.
   await runningSystem(request, gm, { ...saved, name: `Flingrun${again}` });
@@ -69,7 +79,7 @@ test('a weapon says MELEE or RANGED: set in the builder, on its line, and in wha
   await page.goto('/');
   await signInAsGm(page);
 
-  for (const [weapon, way] of [['Saber', 'melee'], ['Flung Knife', 'ranged']] as const) {
+  for (const [weapon, way, animation] of [['Saber', 'melee', 'slash'], ['Flung Knife', 'ranged', 'arrow']] as const) {
     await openToken(page, post);
     await page.getByRole('button', { name: '⚔ ATTACK', exact: true }).click();
     await expect(page.getByText(/AWAITING_ROLL — ATTACK/).first()).toBeVisible({ timeout: 15_000 });
@@ -85,12 +95,15 @@ test('a weapon says MELEE or RANGED: set in the builder, on its line, and in wha
     const before = played.length;
     await tab.getByRole('button', { name: `Roll ${weapon} HIT` }).click();
     await expect.poll(() => played.length, { timeout: 15_000 }).toBe(before + 1);
-    expect(played.at(-1)).toMatchObject({ attackType: way, hit: true, attackerToken: raiderId });
+    expect(played.at(-1)).toMatchObject({ attackType: way, animation, hit: true, attackerToken: raiderId });
+    // Drawn over the map while it plays, 5 s after the roll.
+    const layer = page.getByTestId('attack-layer').waitFor({ state: 'attached', timeout: 20_000 });
     const tray = page.getByText('DICE_TRAY.EXE', { exact: true });
     await expect(tray).toBeVisible({ timeout: 15_000 });
     await page.keyboard.press('Escape');
     await expect(tray).toBeHidden();
     await page.locator('.win95-window').filter({ has: tab }).first().locator('.win95-close-btn', { hasText: '×' }).first().click();
     await closeToken(page, raider);
+    await layer;
   }
 });
