@@ -21,6 +21,8 @@ The person who owns the repo merges; never push to `main` or `dev`.
   draw them.
 - Use theme variables only, and portal floating UI into `themeRoot()` (see CLAUDE.md).
 - A new or changed hint goes in `frontend/src/sheets/builderHelp.ts`.
+- Anything new on the character sheet also goes on TRY IT (`TryItPage`) and the CHARACTER SHEET page's preview
+  (`SheetPreview`), and is checked on both (see AGENTS.md, "A change to the character sheet").
 
 ## 3. Test
 

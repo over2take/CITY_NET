@@ -1,15 +1,24 @@
 import React, { useMemo, useState } from 'react';
 import { SheetRenderer } from './SheetRenderer';
 import { templateFromRender, type CustomRender, type CustomRenderSheet } from '../sheets/customTemplates';
-import type { Definition } from '../sheets/systemsApi';
+import type { Definition, systemsApi } from '../sheets/systemsApi';
 import { formulaList, sampleOf, allStats } from '../sheets/statsRules';
 import { othersSee } from '../sheets/publicLines';
+import { asLocation } from '../sheets/tryIt';
+import { gameConditionsOf, pretendToken, shownData } from '../sheets/trySheet';
+import type { SheetVitals } from '../sheets/vitals';
+import type { HealthView } from '../hooks/useHealthView';
+import { usePreviewVitals } from '../hooks/usePreviewVitals';
+import { ModelHealthEditor, type SendHealth } from './HealthModelPanels';
 
 // The CHARACTER SHEET page's preview (4b3d2): the sheet as the game draws it, by the game's own
 // SheetRenderer, seen as its owner or as the GM, and what everyone else gets: the lines of the
 // character's ID.EXE INFO (decided with the user 2026-10-07: a custom system shows its name and
 // every EVERYONE field there, 4b3e). Values are a made-up character: the SAMPLE values from STATS &
 // RULES and the formulas worked out from them. Typing in it tries the sheet out; nothing is saved.
+// Drawn from the draft's whole render copy (2026-12-22, the user: it was "not reflecting the real character sheet"), so it has what
+// the game's sheet has: the ACTIONS tab, lists, items and rests, and on a character's the health box under the portrait's bars
+// (hooks/usePreviewVitals.ts). A roll, a pick or a rest is TRY IT's to play: pressed here, it says so.
 
 type View = 'owner' | 'gm' | 'others';
 
@@ -26,26 +35,46 @@ interface Props {
   definition: Definition;
   /** The sheet as the server draws it (its own or the starter, without parts that are off). */
   sheet: CustomRenderSheet;
+  /** The rest of what a sheet is drawn from (POST /api/systems/preview-render): items, lists, moves, rests. Null till it comes. */
+  render?: Record<string, unknown> | null;
+  api?: ReturnType<typeof systemsApi>;
   /** Formulas worked out from the sample character. */
   values: Record<string, number>;
   /** An NPC's stat block: only the GM ever sees it, so there is no one else to show it as. */
   gmOnly?: boolean;
 }
 
-export function SheetPreview({ definition, sheet, values, gmOnly = false }: Props) {
+export function SheetPreview({ definition, sheet, render = null, api, values, gmOnly = false }: Props) {
   const [chosen, setView] = useState<View>('owner');
   const view: View = gmOnly ? 'gm' : chosen;
   const [tried, setTried] = useState<Record<string, unknown>>({});
 
+  const [elsewhere, setElsewhere] = useState(false);
+  const health = usePreviewVitals(definition, api, !gmOnly);
+
   const template = useMemo(() => templateFromRender({
+    ...render,
     id: 'sys_0000000000000000',
     name: definition.name,
     derived: formulaList(definition).map((f) => f.id),
     sheet,
-  } as unknown as CustomRender), [definition, sheet]);
+  } as unknown as CustomRender), [definition, sheet, render]);
 
   const samples = Object.fromEntries(allStats(definition).map((s) => [s.id, sampleOf(definition, s.id)]).filter(([, v]) => v !== null));
-  const data: Record<string, unknown> = { name: SAMPLE_NAME, ...samples, ...values, ...tried };
+  const typed: Record<string, unknown> = { name: SAMPLE_NAME, ...samples, ...values, ...tried };
+  // An NPC's window has no health box, and its HP stays as it was here.
+  const data = gmOnly ? typed : shownData(typed, health.token, health.sheet);
+  const healthView = health.health ? ({ location_id: -1, ...health.health.full } as unknown as HealthView) : null;
+  const vitals: SheetVitals | undefined = gmOnly || !render ? undefined : {
+    token: pretendToken(health.token, health.conditions, template, data), owner: '', system: template.id, authToken: '', socket: null, reload: () => {},
+    pretend: {
+      view: healthView, send: health.send, conditions: gameConditionsOf(definition), setConditions: health.putOn,
+      details: healthView && healthView.model !== 'pool' && healthView.model !== 'none'
+        ? <ModelHealthEditor view={healthView} target={asLocation(health.token) as never} send={health.change as SendHealth} gm />
+        : <span style={{ ...why, fontSize: 11 }}>At the table, the HEALTH window&apos;s details open here.</span>,
+    },
+  };
+  const playIt = () => setElsewhere(true);
 
   return (
     <div data-testid="sheet-preview" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -77,8 +106,9 @@ export function SheetPreview({ definition, sheet, values, gmOnly = false }: Prop
           <p style={{ ...why, margin: 0, fontSize: 11 }}>
             {view === 'gm' ? 'The GM changes everything but worked-out values.' : 'Fields only the GM changes are locked for the owner.'} A made-up character: type to try it out, nothing is saved.
           </p>
+          {elsewhere && <p role="status" aria-label="Played on TRY IT" style={{ ...why, margin: 0, fontSize: 11, color: 'var(--cyan)' }}>This page shows the layout. Rolls, picks and rests are played on TRY IT.</p>}
           <div style={{ border: '1px solid var(--dark-green)', maxWidth: 620 }}>
-            <SheetRenderer key={view} template={template} data={data as never} gm={view === 'gm'}
+            <SheetRenderer key={view} template={template} data={data as never} gm={view === 'gm'} vitals={vitals} onRoll={playIt} onChoices={playIt} onRestTake={playIt}
               onFieldChange={(id, value) => setTried((t) => ({ ...t, [id]: value }))} />
           </div>
         </>
