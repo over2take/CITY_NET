@@ -3,6 +3,7 @@ import type { ItemShown } from '../sheets/gearItems';
 import { levelWord } from '../sheets/casting';
 import { learnRows, learnLevels, learnShown, learnedLine, notYetWords, type LearnWorked } from '../sheets/learning';
 import type { ChoicesAction } from '../sheets/choicesShown';
+import { ReadWords } from './ReadWords';
 
 // The spell picker under a feature that teaches spells (9d4b1; approved mockup docs/mockups/learning-spells.html, all A): on
 // the sheet's CHOICES and in the creator's class step. Only draws: what each row is and says is sheets/learning.ts's, and the
@@ -52,7 +53,7 @@ export function LearnSpells({ label, learn, items, can, takeBack, ask }: {
       )}
       {picking && (shown.length ? shown.map((r) => (
         <div key={r.id} data-testid={`learn-${learn.feature}-${r.id}`} style={{ display: 'flex', justifyContent: 'space-between', gap: '6px', alignItems: 'center', flexWrap: 'wrap', padding: '2px 0', borderBottom: '1px solid var(--dark-green)', ...(r.state === 'later' ? { opacity: 0.5 } : {}) }}>
-          <span style={{ fontSize: '0.62rem' }}>{r.label.toUpperCase()} <span style={{ ...small, opacity: 0.7 }}>{r.words}</span></span>
+          <span style={{ fontSize: '0.62rem' }}>{r.label.toUpperCase()} <span style={{ ...small, opacity: 0.7 }}><ReadWords text={r.words} /></span></span>
           {r.state === 'learned' && (
             <button type="button" className="utility-btn" aria-label={`Take back ${r.label}`} disabled={!takeBack} title={takeBack ? 'Take it back: out of the book' : 'Only your GM takes a spell back once your character is made'}
               onClick={() => ask({ kind: 'unlearn', feature: learn.feature, item: r.id })} style={btn(true)}>LEARNED{takeBack ? ' ×' : ''}</button>

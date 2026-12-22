@@ -115,6 +115,13 @@ describe('DOWNLOAD THIS LIST: the items as they are, back unchanged', () => {
     expect(read.items).toEqual(odd.items);
   });
 
+  it('a {formula} in the words (2026-12-22), commas and all: back unchanged', () => {
+    const words = 'You fire {if(@might >= 17, 4, if(@might >= 11, 3, 1))} beams, "each" its own.';
+    const def = { ...PLAIN, items: { ...(PLAIN.items as object), list: [{ id: 'ray', label: 'Ray', description: words }] } } as unknown as Definition;
+    const read = readItemsFile(def, itemsListFile(def));
+    expect([read.changes, read.skipped, (read.items.list as { description: string }[])[0].description]).toEqual([0, [], words]);
+  });
+
   it('a system making no types: one [gear] section, back unchanged', () => {
     const file = itemsListFile(PLAIN);
     expect(file).toContain('[gear]\nname, weight, price, needs, words\nRope, 10, , worn, \n');

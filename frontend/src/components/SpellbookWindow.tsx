@@ -7,6 +7,7 @@ import { lineColumns, newLineOf, typesOf } from '../sheets/gearTypes';
 import type { GearDiceRead } from '../sheets/gearDice';
 import type { InventoryItem } from '../sheets/inventory';
 import { GearCard } from './GearCard';
+import { ReadWords } from './ReadWords';
 
 // SPELLBOOK.EXE (9d3d; approved mockup docs/mockups/spells-at-the-table.html, 2026-12-09): a character's book of spells, a
 // folder per spell level, FIND across them all, and PREPARE / UNPREPARE, changed at any time (the user: the GM judges whether
@@ -88,7 +89,7 @@ export function SpellbookWindow({ who, spells, shown, worked, gm, onItem, edit, 
               {s.unique && <span role="note" aria-label={`${s.name} is unique`} title={s.unique} style={{ ...small, border: '1px solid var(--warning)', color: 'var(--warning)', padding: '0 4px', marginRight: 4, cursor: 'help' }}>UNIQUE</span>}
               {/* Its MARKs (9d6c1): RITUAL, CONCENTRATION. */}
               {s.marks.map((m) => <span key={m} role="note" aria-label={`${s.name} is ${m}`} style={{ ...small, border: '1px solid var(--warning)', color: 'var(--warning)', padding: '0 4px', marginRight: 4 }}>{m}</span>)}
-              <span style={{ ...small, opacity: 0.75 }}>{finding ? `${levelWord(s.level)}${s.words ? ' · ' : ''}` : ''}{s.words}</span>
+              <span style={{ ...small, opacity: 0.75 }}>{finding ? `${levelWord(s.level)}${s.words ? ' · ' : ''}` : ''}<ReadWords text={s.words} /></span>
             </span>
             <span style={{ display: 'flex', gap: 4 }}>
               {s.row.tag && <span style={{ ...small, border: '1px solid var(--cyan)', color: 'var(--cyan)', padding: '0 4px' }}>{s.row.tag}</span>}

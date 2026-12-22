@@ -19,6 +19,8 @@ import {
   ranksToSet, rankOpen, pickWords, type CreationShown,
 } from '../sheets/newCharacterFlow';
 import { themeRoot } from '../utils/themeRoot';
+import { workedOn } from '../sheets/choicesShown';
+import { WordNumbersContext } from '../hooks/useReadWords';
 
 // NEW_CHARACTER.EXE (7c2; approved mockup docs/mockups/new-character.html, 2026-11-03; a terminal
 // window, as ID.EXE is, the user's call of 2026-11-04). It starts with the ways in as its folders, each
@@ -353,7 +355,7 @@ export function FlowWindow({ pos, setPos, sheet, template, onField, act, choose,
   };
 
   return (
-    <>
+    <WordNumbersContext.Provider value={workedOn(data).words}>
       <TerminalWindow raiseOn={raiseOn}
         title={title}
         pos={pos}
@@ -383,6 +385,6 @@ export function FlowWindow({ pos, setPos, sheet, template, onField, act, choose,
         />,
         themeRoot(),
       )}
-    </>
+    </WordNumbersContext.Provider>
   );
 }

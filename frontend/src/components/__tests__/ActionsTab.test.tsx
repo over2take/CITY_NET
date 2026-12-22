@@ -282,6 +282,21 @@ describe('an attack turns the sheet to ACTIONS (2026-12-17)', () => {
   });
 });
 
+describe('numbers in words (2026-12-22; approved mockup actions-tab, section 5)', () => {
+  it('a weapon\'s words, a feature\'s and a move\'s read on the character; one with no number as typed; the name\'s tip on GEAR too', async () => {
+    const template = { ...TEMPLATE, actions: { ...TEMPLATE.actions!, moves: [{ id: 'dash', label: 'Dash', text: 'Move {6 + @mod} squares.' }] },
+      choices: [{ ...TEMPLATE.choices![0], options: [{ id: 'fighter', label: 'Fighter', features: [{ id: 'wind', label: 'Second Wind', text: 'Heal {@level * 2}, {@odd} more.', uses: { refill: null } }] }] }],
+      items: { ...TEMPLATE.items!, list: TEMPLATE.items!.list.map((i) => (i.id === 'pistol' ? { ...i, description: 'You fire {if(@level >= 5, 2, 1)} shots.' } : i)) } } as unknown as SheetTemplate;
+    const data = { ...DATA, _worked: { ...(DATA as unknown as { _worked: object })._worked, words: { '6 + @mod': 8, '@level * 2': 12, 'if(@level >= 5, 2, 1)': 2 } } } as unknown as SheetData;
+    open({}, data, template);
+    expect(screen.getByRole('button', { name: 'What Pistol does' }).textContent).toBe('You fire 2 shots.');
+    expect(screen.getByRole('group', { name: 'Second Wind' }).textContent).toContain('Heal 12, {@odd} more.');
+    expect(screen.getByRole('group', { name: 'Dash' }).textContent).toContain('Move 8 squares.');
+    await userEvent.click(screen.getByRole('button', { name: 'GEAR' }));
+    expect(screen.getByRole('button', { name: /^Pistol, item/ }).title).toContain('You fire 2 shots.');
+  });
+});
+
 describe('stopped by a condition (2026-12-17; approved mockup actions-tab, section 6, all A)', () => {
   const GAME_CONDITIONS = [{ id: 'stunned', name: 'Stunned', short: 'STUN', icon: 'star', description: '', ends: 'removed', modifiers: [], standard: true, stops: 'all' },
     { id: 'dazed', name: 'Dazed', short: 'DAZE', icon: 'star', description: '', ends: 'removed', modifiers: [], standard: false, stops: ['bonus'] }];

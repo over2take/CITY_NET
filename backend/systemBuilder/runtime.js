@@ -17,6 +17,7 @@ const { compileSystem } = require('./derived');
 const { derivedOf, carryingOf, encumbranceOf, namesCondition, BAND_KEY } = require('./encumbrance');
 const { parse: parseFormula } = require('./expression');
 const { rankedOf, withRankFields } = require('./ranks');
+const { wordsWorked } = require('./wordFormulas');
 const { overlayOf, choicesOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, WORKED_KEY, CONDITIONS_KEY } = require('./choices');
 const { withWholeLists, oneOfEachSpell } = require('./learning');
 const { poolsOf, recoveryShown, restingShown } = require('./recovery');
@@ -125,6 +126,14 @@ const metaOf = (definition) => {
         // LUCK (8c6): what is left of the most, for the strip's points; THE MOST is a formula only the server reads.
         const luckRule = luckRuleOf(definition);
         if (luckRule) data[WORKED_KEY] = { ...(data[WORKED_KEY] || {}), luck: luckOf(definition, luckRule, data) };
+        // Numbers in words (2026-12-22): what each {formula} in the words they may read comes to on them.
+        const words = wordsWorked(definition, data);
+        if (words) {
+          // While LEVEL_UP.EXE is open, at the new level too, its formulas worked out again: what a feature it brings will say.
+          const raised = require('./levelUp').raisedSheet(definition, data);
+          const next = raised && wordsWorked(definition, { ...raised.data, ...compiled.system.evaluate(raised.data, overlayOf(definition, raised.data)) });
+          data[WORKED_KEY] = { ...(data[WORKED_KEY] || {}), words, ...(next ? { levelWords: next } : {}) };
+        }
         // MAX HEALTH: PER LEVEL (7d5a): what it comes to, each level, for the sheet and LEVEL_UP.EXE. Loaded here, as it
         // reads the levels this module's own load leads to.
         const byLevel = require('./healthLevels').healthByLevel(definition, data);
