@@ -40,6 +40,15 @@ const TESTFALL = {
 const PLAIN = { format: 1, name: 'Marshford', stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'str', label: 'Str' }] }], items: { list: [{ id: 'rope', label: 'Rope', values: { weight: 10 } }] } } as unknown as Definition;
 
 describe('DOWNLOAD EXAMPLE: made from the system it comes from', () => {
+  it('a text column\'s sample goes by what it is called: a RANGE a distance, a SAVE one of the game\'s stats, else words (2026-12-23)', () => {
+    const def = { ...TESTFALL, items: { types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', columns: [
+      { id: 'range', label: 'RANGE', kind: 'text' }, { id: 'save', label: 'SAVE', kind: 'text' }, { id: 'look', label: 'LOOK', kind: 'text' }] }], list: [] } } as unknown as Definition;
+    const file = exampleItemsFile(def);
+    expect(file).toMatch(/^Sample Spell, 30 m, Might half, A few words,/m);
+    expect(file).toMatch(/^Sample Spell 2, melee, , ,/m);
+    expect(readItemsFile(def, file).ok).toBe(true);
+  });
+
   it('a section per type with its own columns; needs in its words; cost because it has an install; read back without a mistake', () => {
     const file = exampleItemsFile(TESTFALL);
     // In shops (8a7a3b2): the first sold, the second kept out; a type without a PRICE column has its own price column.

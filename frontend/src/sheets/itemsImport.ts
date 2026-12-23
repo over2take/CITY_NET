@@ -156,7 +156,12 @@ const sampleOf = (def: Definition, c: ItemColumn, second: boolean): string | num
     case 'damage': { const usual = usualName(def, c); return `${second ? '1d6' : `1d8${name ? ` + @${name}` : ''}`}${usual ? ` ${usual} DMG` : ''}`; }
     case 'heal': return second ? '1d8' : '2d4 + 2';
     case 'dice': return second ? '1d4' : '2d4 + 2';
-    case 'text': return second ? 'melee' : '30 m';
+    // By what it is called: a RANGE a distance, a spell's SAVE one of the game's stats, anything else plain words.
+    case 'text': {
+      if (/range|reach|distance/i.test(c.label)) return second ? 'melee' : '30 m';
+      if (/\bsave\b/i.test(c.label)) return second ? '' : `${allStats(def)[0]?.label ?? 'Reflex'} half`;
+      return second ? '' : 'A few words';
+    }
     case 'count': return second ? 1 : 6;
     case 'pick': { const w = c.options ?? []; return w.length ? w[second && w.length > 1 ? 1 : 0] : ''; }
     // CLASSES (9d3b1): the game's first, then its first two, by name with ; between.
