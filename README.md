@@ -1969,6 +1969,7 @@ CITY_NET/
 │   │       ├── junctions.ts        # Street approach cuts and curved junction surfaces
 │   │       ├── campusLibrary.ts # Read saved custom models and browser-local role assignments
 │   │       ├── roadHelpers.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry, getClosestPointOnRoads
+│   │       ├── trafficLanes.ts     # The streets cars follow, and how far each lane keeps from the center line
 │   │       ├── overpassHelpers.ts  # Elevation profile, deck tile subdivision, pillar placement avoiding roads and lower decks
 │   │       ├── fontLoader.ts       # FontFace loader for remote fonts (cached by URL); BUILTIN_FONTS list
 │   │       ├── mapExportBounds.ts  # City framing math — rotation-safe circumradius, road width, water, overpasses; tokens excluded; resolution presets and GPU-aware size resolution
@@ -2000,6 +2001,7 @@ CITY_NET/
 │   │           ├── joinedStreets.test.ts    # The 2.0 streets: older roads untouched, no gap or overlap in whole cities, slab seams, open bridge ends, where center lines stop, and which drawn roads join
 │   │           ├── junctions.test.ts        # Junction seams, setbacks and clipped roads
 │   │           ├── roadHelpers.test.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry
+│   │           ├── trafficLanes.test.ts     # Cars stay on the pavement where a street changes width, and anywhere in whole cities
 │   │           ├── npcLibrary.test.ts        # FIND, folders and headers, sorting, picking, what deleting asks, the token PLACE makes and where, and PLACE made, linked and said where it goes wrong
 │   │           ├── npcMenu.test.ts           # What each right-click menu offers, and what is left out when it can't be done
 │   │           ├── aboveToken.test.ts      # A token's labels right above its edge from the side, from above and from far out; hidden by a building, never by a token
