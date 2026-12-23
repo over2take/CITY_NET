@@ -1077,6 +1077,8 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **METROPOLIS lays one road where two did the same job.** Beside water, a street and the waterfront road could run around the same scrap of land, too small for any building, or lie half on top of each other. Now only the
+  shorter, straighter one is laid, as wide as the wider of the two. A street that stopped just short of the next one now reaches it. Existing maps are unchanged: generate again to get it.
 - **Streets in a new METROPOLIS city join cleanly.** However many meet, and at any angle, they are one piece of road: rounded corners, one curb and one sidewalk around it, and center lines that stop at the junction. Forks and streets
   beside a river or a bridge were drawn over each other before. A road you draw onto one of these streets joins it the same way. Cities you already have, and every other layout, look as they did.
 - **ATTACH asks first** when the token already uses another NPC's sheet.
