@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Html } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useTokenAnimation } from '../hooks/useTokenAnimation';
-import { tokenFrame } from '../utils/tokenMotion';
+import { glide, tokenFrame } from '../utils/tokenMotion';
 import { dashOffset } from '../utils/tokenDash';
 import { HealthBar } from '../HealthBar';
 import { useStreamerVisibility } from '../context/StreamerVisibilityContext';
@@ -245,9 +245,9 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
 
     // Interpolate towards localPos (35% slower + frame-rate independent)
     const targetY = location.y + (location.height / 4);
-    visualPos.current.x = THREE.MathUtils.lerp(visualPos.current.x, localPos.current.x, 2.6 * delta);
-    visualPos.current.z = THREE.MathUtils.lerp(visualPos.current.z, localPos.current.z, 2.6 * delta);
-    visualPos.current.y = THREE.MathUtils.lerp(visualPos.current.y, targetY, 2.6 * delta);
+    visualPos.current.x = glide(visualPos.current.x, localPos.current.x, delta);
+    visualPos.current.z = glide(visualPos.current.z, localPos.current.z, delta);
+    visualPos.current.y = glide(visualPos.current.y, targetY, delta);
 
     if (groupRef.current) {
         groupRef.current.position.copy(visualPos.current);
@@ -479,9 +479,9 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
     if (!meshGroupRef.current) return;
     
     const targetY = location.y + (location.height / 4);
-    visualPos.current.x = THREE.MathUtils.lerp(visualPos.current.x, localPos.current.x, 2.6 * delta);
-    visualPos.current.z = THREE.MathUtils.lerp(visualPos.current.z, localPos.current.z, 2.6 * delta);
-    visualPos.current.y = THREE.MathUtils.lerp(visualPos.current.y, targetY, 2.6 * delta);
+    visualPos.current.x = glide(visualPos.current.x, localPos.current.x, delta);
+    visualPos.current.z = glide(visualPos.current.z, localPos.current.z, delta);
+    visualPos.current.y = glide(visualPos.current.y, targetY, delta);
 
     if (groupRef.current) {
         groupRef.current.position.copy(visualPos.current);
@@ -715,9 +715,9 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
     
     // Interpolate towards localPos (35% slower + frame-rate independent)
     const targetY = location.y + (location.height / 2);
-    visualPos.current.x = THREE.MathUtils.lerp(visualPos.current.x, localPos.current.x, 2.6 * delta);
-    visualPos.current.z = THREE.MathUtils.lerp(visualPos.current.z, localPos.current.z, 2.6 * delta);
-    visualPos.current.y = THREE.MathUtils.lerp(visualPos.current.y, targetY, 2.6 * delta);
+    visualPos.current.x = glide(visualPos.current.x, localPos.current.x, delta);
+    visualPos.current.z = glide(visualPos.current.z, localPos.current.z, delta);
+    visualPos.current.y = glide(visualPos.current.y, targetY, delta);
 
     if (groupRef.current) {
         groupRef.current.position.copy(visualPos.current);
