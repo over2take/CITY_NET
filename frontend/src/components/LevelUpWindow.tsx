@@ -12,6 +12,8 @@ import {
   LEVEL_UP_STEP_NAMES, canRaise, chosenTarget, fromWords, healthGain, healthRolledFor, increaseTakes, increaseWaits, increaseWay, increaseWays, insteadAsked, levelUpSteps, afterEarlier, nowhereWords, onTop, levelUpTitle, newClasses, picksAsked, picksMade, picksWanted,
   pointsLeft, raisedTo, unlockedBy, withPickToggled, withRaised, withWay, type IncreaseWay, type SetAside, type Unlocked,
 } from '../sheets/levelUpFlow';
+import { ReadWords } from './ReadWords';
+import { WordNumbersContext } from '../hooks/useReadWords';
 
 // LEVEL_UP.EXE (7d3a; approved mockup docs/mockups/level-up.html, 2026-11-07): the same kind of window as
 // NEW_CHARACTER.EXE. WHICH CLASS when there's a choice, a class not held yet among them (7d3b), then WHAT IT
@@ -251,6 +253,8 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
   };
 
   return (
+    // Words read at the level coming (2026-12-22): what a feature it brings will say.
+    <WordNumbersContext.Provider value={{ ...workedOn(data).words, ...workedOn(data).levelWords }}>
     <TerminalWindow raiseOn={raiseOn} title={title} pos={pos} setPos={setPos} onClose={onLeave} panelMode="controls"
       folders={folders} open={open} onOpen={(id) => setStep(steps.indexOf(id as typeof open))} actions={actions} label="Leveling up">
       <div style={page}>
@@ -338,7 +342,7 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
               return (
                 <div key={`${u.from}-${u.id}`} style={card}>
                   <span style={{ fontSize: '0.75rem' }}>{u.label.toUpperCase()} <span style={{ ...why, display: 'inline' }}>· {fromWords(u)}</span></span>
-                  {u.text && <span style={why}>{u.text}</span>}
+                  {u.text && <span style={why}><ReadWords text={u.text} /></span>}
                   {a && a.rolled && <span style={{ ...why, color: 'var(--cyan)', opacity: 1 }}>The {a.list.many} are rolled for: ROLL FOR IT on your sheet once you finish.</span>}
                   {a && !a.rolled && wanted === 0 && <span style={why}>Nothing left to pick from the {a.list.many}.</span>}
                   {a && !a.rolled && wanted > 0 && (
@@ -385,5 +389,6 @@ export function LevelUpFlow({ sheet, template, refused, name: fallbackName, emit
         {refused && <p role="alert" style={{ ...why, color: 'var(--danger)', opacity: 1 }}>{refused}</p>}
       </div>
     </TerminalWindow>
+    </WordNumbersContext.Provider>
   );
 }

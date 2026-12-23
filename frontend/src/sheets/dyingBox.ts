@@ -2,7 +2,12 @@
 // down under its game's dying rule shows under the vitals box, on SHEET.EXE and the sheet's own tab alike. The rule comes as
 // the server shows it (backend systemBuilder/dying.js dyingShown, in the sheet's template); the state is the token's own
 // (`dying`, tokens/dyingTable.js), its count sent only to its player and the GM. Pure, so the box (components/DyingBox.tsx)
-// only draws.
+// only draws. That one is dead is theirs to know too: anyone else is sent them as still dying.
+
+/** What the box says once they are STABLE where the GM writes nothing. */
+export const STABLE_SAID = 'No more saves. Healing above 0 clears it.';
+/** And once they are DEAD. A healing spell or potion sent to them does nothing (backend/tokens/healing.js). */
+export const DEAD_SAID = 'HEAL on their HEALTH, or a rest, brings them back. Nothing on the sheet is lost.';
 
 export type DyingWay = 'count' | 'once' | 'turns' | 'none';
 /** The rule as the server shows a sheet it. */
@@ -18,6 +23,8 @@ export interface DyingShown {
   stabilize?: { field: string; label: string; roll: string | null; vs: string; then: 'stable' | 'back_up'; gets: string | null } | null;
   /** STABLE MEANS (8t4b): the GM's words for what stable means, said once they are; absent, the box says its own. */
   stable_means?: string;
+  /** DEAD MEANS, the same once they are dead. */
+  dead_means?: string;
 }
 export type DownState = 'dying' | 'stable' | 'dead';
 /** A token's state, as kept: the word alone for anyone but its player and the GM. */
@@ -79,8 +86,8 @@ export interface Box {
 
 export const boxOf = (rule: DyingShown, down: Down, { gm }: { gm: boolean }): Box => {
   const word = downWord(rule, down);
-  if (down.state === 'stable') return { word, state: 'stable', turnButton: false, note: rule.stable_means?.trim() || 'No more saves. Healing above 0 clears it.' };
-  if (down.state === 'dead') return { word, state: 'dead', turnButton: false, note: 'Any heal above 0 brings them back: a potion, a spell, a rest. Nothing on the sheet is lost.' };
+  if (down.state === 'stable') return { word, state: 'stable', turnButton: false, note: rule.stable_means?.trim() || STABLE_SAID };
+  if (down.state === 'dead') return { word, state: 'dead', turnButton: false, note: rule.dead_means?.trim() || DEAD_SAID };
   const base = { word, state: 'dying' as const, turnButton: false };
   const save = { words: saveWords(rule, down), lit: down.due === true };
   switch (rule.way) {

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { Definition } from '../sheets/systemsApi';
+import type { Definition, systemsApi } from '../sheets/systemsApi';
 import type { BuilderPage } from '../sheets/builderSession';
 import { HINTS } from '../sheets/builderHelp';
 import { increaseGroups, NEW_INCREASE } from '../sheets/choices';
@@ -12,6 +12,7 @@ import { FieldName } from './HelpHint';
 import { IncreaseRows } from './IncreaseRows';
 import { LevelsAtField } from './LevelsAtField';
 import { ToggleSwitch } from './ToggleSwitch';
+import { WordsBox } from './WordsBox';
 import { LearnsSpellsEditor } from './LearnsSpellsEditor';
 import { hasSpells, newLearns } from '../sheets/learnsSpells';
 
@@ -37,7 +38,9 @@ const note: React.CSSProperties = { ...why, fontSize: 11, color: 'var(--warning)
 
 const GIVES: [Gives, string][] = [['points', 'POINTS'], ['pick', 'A PICK'], ['either', 'POINTS OR A PICK']];
 
-function ImprovementForm({ definition, edit, imp, onGoTo }: { definition: Definition; edit: (next: Definition) => void; imp: Improvement; onGoTo?: (page: BuilderPage) => void }) {
+type Api = Pick<ReturnType<typeof systemsApi>, 'previewFormulas'>;
+
+function ImprovementForm({ definition, edit, imp, onGoTo, api }: { definition: Definition; edit: (next: Definition) => void; imp: Improvement; api?: Api; onGoTo?: (page: BuilderPage) => void }) {
   const [asking, setAsking] = useState(false);
   const set = (patch: Partial<Omit<Improvement, 'id'>>) => edit(withImprovement(definition, imp.id, patch));
   const id = (part: string) => `improvement-${imp.id}-${part}`;
@@ -55,8 +58,8 @@ function ImprovementForm({ definition, edit, imp, onGoTo }: { definition: Defini
         <input id={id('name')} type="text" maxLength={LIMITS.label} value={imp.label} style={input}
           aria-invalid={!imp.label.trim() ? true : undefined} onChange={(e) => set({ label: e.target.value })} />
         <FieldName beside htmlFor={id('text')} hint={HINTS['choices.text']} style={small}>WORDS</FieldName>
-        <textarea id={id('text')} rows={2} maxLength={1000} value={imp.text ?? ''} style={{ ...input, resize: 'vertical', fontFamily: 'inherit' }}
-          onChange={(e) => set({ text: e.target.value })} />
+        <WordsBox definition={definition} api={api} id={id('text')} label={`${imp.label.trim() || imp.id} words`} maxLength={1000} value={imp.text ?? ''} inputStyle={input}
+          onChange={(text) => set({ text })} />
         <FieldName beside hint={HINTS['levels.impGives']} style={small}>GIVES</FieldName>
         <span role="group" aria-label={`${name}: gives`} style={segGroup}>
           {GIVES.map(([g, words]) => <button key={g} type="button" aria-pressed={gives === g} style={seg(gives === g)} onClick={() => edit(withGives(definition, imp.id, g))}>{words}</button>)}
@@ -115,7 +118,7 @@ function ImprovementForm({ definition, edit, imp, onGoTo }: { definition: Defini
   );
 }
 
-export function ImprovementsSection({ definition, edit, onGoTo }: { definition: Definition; edit: (next: Definition) => void; onGoTo?: (page: BuilderPage) => void }) {
+export function ImprovementsSection({ definition, edit, onGoTo, api }: { definition: Definition; edit: (next: Definition) => void; api?: Api; onGoTo?: (page: BuilderPage) => void }) {
   const imps = improvementsOf(definition);
   const [open, setOpen] = useState<string | null>(null);
   const add = () => {
@@ -140,7 +143,7 @@ export function ImprovementsSection({ definition, edit, onGoTo }: { definition: 
             <button type="button" className="utility-btn" style={{ ...btn, padding: '2px 8px' }} aria-expanded={open === imp.id}
               aria-label={`Edit ${imp.label || imp.id}`} onClick={() => setOpen(open === imp.id ? null : imp.id)}>✎</button>
           </div>
-          {open === imp.id && <ImprovementForm key={`form:${imp.id}`} definition={definition} edit={edit} imp={imp} onGoTo={onGoTo} />}
+          {open === imp.id && <ImprovementForm key={`form:${imp.id}`} definition={definition} edit={edit} imp={imp} onGoTo={onGoTo} api={api} />}
         </React.Fragment>
       ))}
     </section>

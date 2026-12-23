@@ -1,6 +1,7 @@
 import { CyberwareSection } from './CyberwareSection';
 import { useSectionFolds } from '../hooks/useSectionFolds';
 import { InventorySection, type RowAction } from './InventorySection';
+import { WordNumbersContext } from '../hooks/useReadWords';
 import { ActionsTab } from './ActionsTab';
 import { ACTIONS_TAB, hasActions, withActionsTab } from '../sheets/actionsTab';
 import { CarryingBlock } from './CarryingBlock';
@@ -40,8 +41,10 @@ import { withTempHp } from '../sheets/tempHp';
 import { VitalsStrip } from './VitalsStrip';
 import { LuckPoints } from './LuckPoints';
 import { luckNowOf, spendsOn } from '../sheets/luckPoints';
+import { GaugeBox } from './GaugeBox';
+import { gaugesNowOf, type GaugeNow } from '../sheets/gaugeBox';
 import { defenseOf, marksFor, MOST_BAR_SEGMENTS, type SheetVitals } from '../sheets/vitals';
-import { choiceEffects, effectsWorked, restSection, WORKED_KEY, type ChoicesAction } from '../sheets/choicesShown';
+import { choiceEffects, effectsWorked, restSection, workedOn, WORKED_KEY, type ChoicesAction } from '../sheets/choicesShown';
 
 function DiceIcon({ size = 14 }: { size?: number }) {
   return (
@@ -136,7 +139,9 @@ export interface SheetRendererProps {
   /** The viewer is the GM, who may change the fields a system keeps for the GM
    *  (SheetField.gmOnly). Everyone else sees those read-only. */
   gm?: boolean;
-  /** A custom system's CHOICES block asks the server to pick, set a level or tick a use (7a3b1). */
+  /** An NPC's sheet: it shows only the stress, sanity and the like NPCs have too (2026-12-23). */
+  npc?: boolean;
+  /** A custom system's CHOICES block asks the server to pick, set a level or tick a use (7a3b1); − and + on stress and the like go by it too. */
   onChoices?: (action: ChoicesAction) => void;
   /** Why the server last refused one of those, shown under the block. */
   choicesRefused?: string | null;
@@ -153,6 +158,8 @@ export interface SheetRendererProps {
    * the HEALTH panel here. From usePlayerSheet, so SHEET.EXE and the standalone tab have it alike; none elsewhere.
    */
   vitals?: SheetVitals;
+  /** An NPC's conditions, off the token its sheet was opened from (2026-12-22): ACTIONS says what they stop. A player's come with `vitals`. */
+  conditionsOn?: string | null;
   /** A tab to turn to, each `at` once (2026-12-17): an attack the player starts turns their sheet to ACTIONS (hooks/useAttackShowsActions.ts). */
   showTab?: { tab: string; at: number };
   /** The tab it opens on, where it has it (2026-12-18): ACTIONS when an attack opened SHEET.EXE. */
@@ -501,7 +508,10 @@ function FieldInput({ field, data, readOnly: sheetReadOnly, onFieldChange, onFie
   );
 }
 
-function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, onPortraitUpload, portraitShadow, onTogglePortraitShadow, onOpenLink, onFieldChange, onFieldsChange, onPharmaChange, pharmaUndo, onUndoPharma, readOnly, onDeathSave, onStabilize, armedLuck, setArmedLuck, armedNegate, setArmedNegate, allowFumbleShield, xpRate, canRoll, vitals, rests, restCalled, maxNote }: {
+function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, onPortraitUpload, portraitShadow, onTogglePortraitShadow, onOpenLink, onFieldChange, onFieldsChange, onPharmaChange, pharmaUndo, onUndoPharma, readOnly, onDeathSave, onStabilize, armedLuck, setArmedLuck, armedNegate, setArmedNegate, allowFumbleShield, xpRate, canRoll, vitals, rests, restCalled, maxNote, gauges, onGauge }: {
+  /** Stress, sanity and the like on this character (2026-12-23), and − or + on one; none where the sheet can't be played. */
+  gauges?: GaugeNow[];
+  onGauge?: (gauge: string, way: 'more' | 'less', amount: string) => void;
   /** The sheet's RESTS, for the strip's REST ▾ (8s3c), and whether the GM has called one. */
   rests?: React.ReactNode;
   restCalled?: boolean;
@@ -601,7 +611,7 @@ function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, onPortraitUp
           );
         })()}
         {vitals && <VitalsStrip vitals={vitals} open={healthOpen} onToggle={() => setHealthOpen((o) => !o)} rests={rests} restCalled={restCalled} maxNote={maxNote}
-          // The token's armor class, read only, as this game has it: one, two or none (sheets/vitals.ts defenseOf).
+          // The token's armor class as this game has it: one, two or none (sheets/vitals.ts defenseOf).
           defense={defenseOf(template) ?? undefined}
           // Down under the game's dying rule (8c3): the DYING box; the GM's A TURN GOES BY.
           dying={template.dying} gm={!!gm} />}
@@ -943,6 +953,12 @@ function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, onPortraitUp
           const now = luckNowOf((data as Record<string, unknown>)[WORKED_KEY]);
           return now && <LuckPoints rule={template.luck} now={now} armed={armedLuck ?? 0} onArm={canRoll && setArmedLuck ? setArmedLuck : undefined} />;
         })()}
+        {/* Stress, sanity and the like (2026-12-23): where each is, changed by − and +. */}
+        {gauges && gauges.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 8px' }}>
+            {gauges.map((g) => <GaugeBox key={g.id} now={g} onChange={onGauge ? (way, amount) => onGauge(g.id, way, amount) : undefined} />)}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1918,7 +1934,7 @@ function dropEmptyRetired(section: SheetSection, data: SheetData): SheetSection 
   return fields.length === 0 ? null : { ...section, fields };
 }
 
-export function SheetRenderer({ opensOn, showTab, onLevelUp, template, data, readOnly = false, useOnly = false, onFieldChange, portraitUrl, onPortraitUpload, portraitShadow, onTogglePortraitShadow, onOpenLink, onRoll, onDeathSave, onStabilize, allowFumbleShield = false, xpRate, encumbranceEnforced = false, hiddenTabs, onCastSpell, onRollAbility, onResistDrain, onFieldsChange, onSectionAction, gm = false, onChoices, choicesRefused, onLevel, onRecoverySpend, recoveryOpen, onRestTake, onItem, onCast, onGearRoll, onReadGearDice, onReadGearLines, onGearCount, onSpend, onImprove, vitals, carryingShown = true, playersChangeGear = true }: SheetRendererProps) {
+export function SheetRenderer({ conditionsOn, opensOn, showTab, onLevelUp, template, data, readOnly = false, useOnly = false, onFieldChange, portraitUrl, onPortraitUpload, portraitShadow, onTogglePortraitShadow, onOpenLink, onRoll, onDeathSave, onStabilize, allowFumbleShield = false, xpRate, encumbranceEnforced = false, hiddenTabs, onCastSpell, onRollAbility, onResistDrain, onFieldsChange, onSectionAction, gm = false, npc = false, onChoices, choicesRefused, onLevel, onRecoverySpend, recoveryOpen, onRestTake, onItem, onCast, onGearRoll, onReadGearDice, onReadGearLines, onGearCount, onSpend, onImprove, vitals, carryingShown = true, playersChangeGear = true }: SheetRendererProps) {
   // The vitals strip's REST ▾ (8s3c): the sheet's own RESTS, where this character has a rest to take from here or the GM
   // has called one; on the player's own sheet, beside the strip.
   const restView = vitals && !readOnly && onRestTake && template.resting ? restSection(template.resting, data as Record<string, unknown>, gm) : null;
@@ -2092,6 +2108,8 @@ export function SheetRenderer({ opensOn, showTab, onLevelUp, template, data, rea
     () => template.sections.flatMap(s => s.fields ?? []), [template]);
 
   return (
+    // Every {formula} in words read on this character (2026-12-22).
+    <WordNumbersContext.Provider value={workedOn(data as Record<string, unknown>).words}>
     <GmContext.Provider value={gm}>
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       <style>{`
@@ -2108,7 +2126,9 @@ export function SheetRenderer({ opensOn, showTab, onLevelUp, template, data, rea
         .sheet-input::placeholder { color: var(--green); opacity: 0.3; font-style: italic; }
       `}</style>
 
-      <SheetHeaderBlock onLevelUp={readOnly ? undefined : onLevelUp} template={template} data={data} portraitUrl={portraitUrl} onPortraitUpload={onPortraitUpload} portraitShadow={portraitShadow} onTogglePortraitShadow={onTogglePortraitShadow} onOpenLink={onOpenLink} onFieldChange={onFieldChange} onFieldsChange={onFieldsChange} onPharmaChange={applyPharma} pharmaUndo={pharmaUndo} onUndoPharma={undoPharma} readOnly={readOnly} onDeathSave={onDeathSave} onStabilize={onStabilize} armedLuck={armedLuck} setArmedLuck={setArmedLuck} armedNegate={armedNegate} setArmedNegate={setArmedNegate} allowFumbleShield={effectiveAllowFumbleShield} xpRate={xpRate} canRoll={!!onRoll} vitals={readOnly ? undefined : vitals} rests={stripRests} restCalled={restCalled} maxNote={maxNote} />
+      <SheetHeaderBlock onLevelUp={readOnly ? undefined : onLevelUp} template={template} data={data} portraitUrl={portraitUrl} onPortraitUpload={onPortraitUpload} portraitShadow={portraitShadow} onTogglePortraitShadow={onTogglePortraitShadow} onOpenLink={onOpenLink} onFieldChange={onFieldChange} onFieldsChange={onFieldsChange} onPharmaChange={applyPharma} pharmaUndo={pharmaUndo} onUndoPharma={undoPharma} readOnly={readOnly} onDeathSave={onDeathSave} onStabilize={onStabilize} armedLuck={armedLuck} setArmedLuck={setArmedLuck} armedNegate={armedNegate} setArmedNegate={setArmedNegate} allowFumbleShield={effectiveAllowFumbleShield} xpRate={xpRate} canRoll={!!onRoll} vitals={readOnly ? undefined : vitals} rests={stripRests} restCalled={restCalled} maxNote={maxNote}
+        gauges={gaugesNowOf(template.gauges, (data as Record<string, unknown>)[WORKED_KEY], npc)}
+        onGauge={onChoices && (!readOnly || useOnly) ? (gauge, way, amount) => onChoices({ kind: 'gauge', gauge, way, amount }) : undefined} />
 
       {/* The sheet body, and the thing that actually scrolls — not the window's own
           content box, which sits outside it. The right padding is what keeps the
@@ -2130,7 +2150,7 @@ export function SheetRenderer({ opensOn, showTab, onLevelUp, template, data, rea
           </div>
         )}
         {shownTab === ACTIONS_TAB && hasActions(template) && (
-          <ActionsTab conditionsOn={vitals?.token?.conditions} template={template} data={data} readOnly={readOnly} useOnly={useOnly} effects={effects} onFieldChange={onFieldChange} onChoices={onChoices}
+          <ActionsTab conditionsOn={vitals?.token?.conditions ?? conditionsOn} template={template} data={data} readOnly={readOnly} useOnly={useOnly} effects={effects} onFieldChange={onFieldChange} onChoices={onChoices}
             onGearRoll={onGearRoll} onReadGearLines={onReadGearLines} onGearCount={onGearCount} onRoll={handleRoll} refused={choicesRefused} shut={closedSections} toggle={toggle}
             gm={gm} columnsLocked={playersChangeGear === false && !gm} onReadGearDice={onReadGearDice} onItem={onItem} onCast={onCast} rests={template.resting?.rests} />
         )}
@@ -2217,5 +2237,6 @@ export function SheetRenderer({ opensOn, showTab, onLevelUp, template, data, rea
       )}
     </div>
     </GmContext.Provider>
+    </WordNumbersContext.Provider>
   );
 }

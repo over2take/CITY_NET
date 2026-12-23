@@ -21,16 +21,20 @@
 // transaction with `BEGIN IMMEDIATE`, and the comment would need to move rather than the
 // guarantee quietly weakening.
 
+/** The tables a sheet can be in: a player's played or an NPC's, and a player's put away (characterTables.js), its id the same in both. */
+const PLAYED = 'character_sheets';
+const PUT_AWAY = 'put_away_characters';
+
 /** sheet id -> promise for the last queued write, so the next one can chain onto it. */
 const chains = new Map();
 
 /**
  * What runs after each sheet is written (8a5d1): a band's condition put on or taken off (sheets/bandConditions.js), whatever
- * wrote it. One at a time, set by the sockets; it is handed the database, the sheet's id and what was written, and a
- * throw from it reaches no writer.
+ * wrote it, and the points of its stress or sanity (sheets/gaugePoints.js). Set by the sockets, all at once; each is handed the
+ * database, the sheet's id, what was written and the text that was there before, and a throw from one reaches no writer.
  */
-let afterWrite = null;
-const setAfterWrite = (fn) => { afterWrite = typeof fn === 'function' ? fn : null; };
+let afterWrite = [];
+const setAfterWrite = (...fns) => { afterWrite = fns.filter((fn) => typeof fn === 'function'); };
 
 /**
  * Read a sheet, change it, write it back, with nothing else touching it in between.
@@ -41,13 +45,16 @@ const setAfterWrite = (fn) => { afterWrite = typeof fn === 'function' ? fn : nul
  *
  * `cb(err, data)` is called with what was stored, or with an error. A mutator that throws
  * is reported to its own caller and does not strand the writes queued behind it.
+ *
+ * A player's character put away has no sheet to anyone here, so what was meant for it as it was put away is refused, not done
+ * to the next one. `anywhere` reaches it too, for what is every sheet's: the rules changing under them (reworkSheets.js). `settled`
+ * says the writer sees to its points itself: a rest (rests.js), which writes the token's conditions after.
  */
-function mutateSheet(db, sheetId, mutate, cb = () => {}) {
-  const key = String(sheetId);
-
-  const run = () => new Promise((settle) => {
-    db.get('SELECT id, data FROM character_sheets WHERE id = ?', [sheetId], (err, row) => {
+function mutateSheet(db, sheetId, mutate, cb = () => {}, { anywhere = false, settled = false } = {}) {
+  const write = (table, missing) => new Promise((settle) => {
+    db.get(`SELECT id, data FROM ${table} WHERE id = ?`, [sheetId], (err, row) => {
       if (err) { cb(err); return settle(); }
+      if (!row && missing) return settle(missing());
       if (!row) { cb(new Error(`No character sheet with id ${sheetId}`)); return settle(); }
 
       let next;
@@ -62,33 +69,39 @@ function mutateSheet(db, sheetId, mutate, cb = () => {}) {
       if (next === undefined || next === null) { cb(null, null); return settle(); }
 
       db.run(
-        'UPDATE character_sheets SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+        `UPDATE ${table} SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
         [JSON.stringify(next), row.id],
         (err2) => {
           cb(err2 || null, err2 ? undefined : next);
           settle();
-          if (!err2 && afterWrite) {
-            try { Promise.resolve(afterWrite(db, row.id, next)).catch((e) => console.error('[sheets] after a write:', e.message)); } catch (e) { console.error('[sheets] after a write:', e.message); }
+          if (err2) return;
+          for (const after of afterWrite) {
+            try { Promise.resolve(after(db, row.id, next, row.data, { settled })).catch((e) => console.error('[sheets] after a write:', e.message)); } catch (e) { console.error('[sheets] after a write:', e.message); }
           }
         }
       );
     });
   });
 
-  // Chain onto whatever is already queued for this sheet. The `catch` is what stops one
-  // rejected link breaking every write behind it — `run` never rejects, but a future
-  // change to it should not be able to deadlock a sheet.
-  const previous = chains.get(key) || Promise.resolve();
-  const mine = previous.then(run, run).catch(() => {});
-  chains.set(key, mine);
+  return holdSheets([sheetId], () => write(PLAYED, anywhere ? () => write(PUT_AWAY) : null)).catch(() => {});
+}
+
+/**
+ * Do `job` with nothing else writing to these sheets: after what is already queued for each, and before anything asked
+ * since. Resolves or rejects as it does. Empty ids are left out.
+ */
+function holdSheets(ids, job) {
+  const keys = ids.filter(Boolean).map(String);
+  // Chain onto whatever is already queued for each. The `catch` is what stops one rejected
+  // link breaking every write behind it.
+  const result = Promise.all(keys.map((k) => chains.get(k))).then(job);
+  const mine = result.catch(() => {});
+  keys.forEach((k) => chains.set(k, mine));
 
   // Forget the sheet once its queue is empty, or this map grows one entry per sheet ever
   // written and never gives one back.
-  mine.then(() => {
-    if (chains.get(key) === mine) chains.delete(key);
-  });
-
-  return mine;
+  mine.then(() => keys.forEach((k) => { if (chains.get(k) === mine) chains.delete(k); }));
+  return result;
 }
 
 /**
@@ -136,4 +149,4 @@ const mutateSheetAsync = (db, sheetId, mutate) => new Promise((resolve, reject) 
 /** Tests only: how many sheets currently have a write queued. */
 const pendingSheets = () => chains.size;
 
-module.exports = { mutateSheet, mutateSheetForUser, patchSheet, mutateSheetAsync, pendingSheets, setAfterWrite };
+module.exports = { holdSheets, mutateSheet, mutateSheetForUser, patchSheet, mutateSheetAsync, pendingSheets, setAfterWrite };

@@ -15,6 +15,9 @@ import { signInAsGm, signInAsPlayer, openBuilder, openGameSystem, builderPage, c
 // given a number on CONDITIONS, APPLY DAMAGE AUTO on DAMAGE TYPES, WHEN HEALTH RUNS OUT on in the RULE LIBRARY, a BRUTE tier
 // on NPCS; then TRY IT: the character's roll hits the Brute, the Hatchet's DAMAGE comes off its HP, and it hits back until
 // the character is down, the DYING box on its sheet.
+// Phase 9 adds magic, turns and stress (its end, 2026-12-23): KINDS OF ACTION and STRESS on in the RULE LIBRARY, the Hatchet
+// TAKES an ACTION and SMASHes, a Spark on a SPELLS type from its preset, SOLDIER a FULL CASTER who knows the whole list. At the
+// end the player, now Soldier 2, casts Spark from ACTIONS, a slot spent, adds a STRESS, and is on their card in MY_CHARACTERS.EXE.
 
 /** What the server tells this page about each roll. */
 const rollsSeenBy = (page: Page) => {
@@ -180,6 +183,43 @@ test('the GM builds a system, fights with it on TRY IT, publishes it twice, swit
   await expect(trySheet.getByRole('region', { name: 'DYING' })).toBeVisible();
   await expect(tryLog).toContainText('SAMPLE CHARACTER · DYING');
 
+  // RULE LIBRARY (Phase 9): KINDS OF ACTION, and STRESS up to 9.
+  await builderPage(page, 'RULE LIBRARY');
+  const kinds = page.getByRole('region', { name: 'Kinds of action' });
+  await kinds.getByRole('switch', { name: 'Kinds of action' }).click();
+  await expect(kinds.getByRole('textbox', { name: 'BONUS ACTION name' })).toBeVisible();
+  const gauges = page.getByRole('region', { name: 'Stress, sanity and the like' });
+  await gauges.getByRole('switch', { name: 'Stress, sanity and the like' }).click();
+  await expect(gauges.getByRole('group', { name: 'STRESS presets' }).getByRole('button', { name: 'STRESS' })).toHaveAttribute('aria-pressed', 'true');
+
+  // ITEMS: the Hatchet takes an ACTION and SMASHes; SPELLS from the preset, and a Spark for Soldiers.
+  await builderPage(page, 'ITEMS');
+  const itemsTab = (tab: string) => page.getByRole('tablist', { name: 'Items' }).getByRole('tab', { name: tab, exact: true }).click();
+  await itemsTab('TYPES');
+  await page.getByRole('region', { name: 'Item types' }).getByRole('group', { name: 'Add an item type' }).getByRole('button', { name: 'SPELL', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'SPELLS type' })).toBeVisible();
+  await itemsTab('ITEMS');
+  const allItems = page.getByRole('region', { name: 'Items', exact: true });
+  if (!(await hatchet.isVisible())) await allItems.getByRole('button', { name: /^HATCHET/i }).click();
+  await hatchet.getByRole('combobox', { name: 'TAKES', exact: true }).selectOption({ label: 'ACTION' });
+  await hatchet.getByRole('combobox', { name: 'ANIMATION' }).selectOption({ label: 'SMASH' });
+  await allItems.getByRole('group', { name: 'SPELLS items' }).getByRole('button', { name: 'Add a Spell' }).click();
+  await page.keyboard.type('Spark');
+  const spark = page.getByRole('region', { name: 'Spark item' });
+  await spark.getByRole('spinbutton', { name: 'LEVEL', exact: true }).fill('1');
+  await spark.getByRole('spinbutton', { name: 'PRICE' }).fill('5');
+  await spark.getByRole('checkbox', { name: 'SOLDIER' }).check();
+  await spark.getByRole('group', { name: 'Spark DAMAGE parts' }).getByRole('textbox', { name: 'Spark DAMAGE', exact: true }).fill('1d4');
+
+  // CHOICES: Tough makes the Soldier a FULL CASTER, who knows the whole list.
+  await builderPage(page, 'CHOICES');
+  if (!(await soldier.isVisible())) await page.getByRole('button', { name: /^SOLDIER/ }).first().click();
+  if (!(await tough.isVisible())) await soldier.getByRole('button', { name: /TOUGH/ }).click();
+  await tough.getByRole('switch', { name: 'HAS A CASTING POOL' }).click();
+  await tough.getByRole('group', { name: 'Casting pool' }).getByRole('button', { name: 'FULL CASTER' }).click();
+  await tough.getByRole('switch', { name: 'TEACHES SPELLS' }).click();
+  await tough.getByRole('group', { name: 'Learns spells' }).getByRole('button', { name: 'THE WHOLE LIST' }).click();
+
   // PUBLISH: the first version goes straight through.
   await clickRail(page, 'PUBLISH');
   await expect(page.getByRole('status').filter({ hasText: 'Published v1.' })).toBeVisible();
@@ -258,5 +298,27 @@ test('the GM builds a system, fights with it on TRY IT, publishes it twice, swit
   while (await playerPage.getByRole('button', { name: 'NEXT', exact: true }).isVisible()) await playerPage.getByRole('button', { name: 'NEXT', exact: true }).click();
   await playerPage.getByRole('button', { name: 'FINISH', exact: true }).click();
   await expect.poll(async () => (await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data._choices.new_list[0].level, { timeout: 15_000 }).toBe(2);
+
+  // Spark cast from ACTIONS (Phase 9): in the book by itself, one of Soldier 2's three slots spent, the Hatchet's kind of action known.
+  await sheetTab(playerPage, 'ACTIONS');
+  await expect(playerPage.getByRole('group', { name: /1ST: 3 of 3 left$/ })).toBeVisible({ timeout: 15_000 });
+  await playerPage.getByRole('button', { name: 'CAST Spark' }).click();
+  await playerPage.getByRole('group', { name: 'Pay for Spark' }).getByRole('button', { name: /1ST \(3 LEFT\)$/ }).click();
+  await expect(playerPage.getByRole('group', { name: /1ST: 2 of 3 left$/ })).toBeVisible({ timeout: 15_000 });
+  await expect(tray).toBeVisible({ timeout: 15_000 });
+  await playerPage.keyboard.press('Escape');
+  await expect(tray).toBeHidden();
+  // A STRESS, told to the player and the GM.
+  const stress = playerPage.getByRole('group', { name: 'STRESS', exact: true });
+  await stress.getByRole('button', { name: 'STRESS up' }).click();
+  await expect(stress).toContainText('1 / 9', { timeout: 15_000 });
+  await expect.poll(() => gmSees.map((r) => r.historyString), { timeout: 15_000 }).toContain('Wren: STRESS 0 → 1');
+  // Their card says who they are now.
+  // The throw brought DICE_ROLLER up in the sidebar.
+  await playerPage.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
+  await playerPage.getByRole('button', { name: 'MY_CHARACTERS', exact: true }).click();
+  const wren = playerPage.locator('.win95-window').filter({ hasText: 'MY_CHARACTERS.EXE' }).getByRole('article', { name: 'Wren', exact: true });
+  await expect(wren).toContainText('LEVEL 2 | SOLDIER', { timeout: 15_000 });
+  await expect(wren).toContainText('PLAYING NOW');
   await context.close();
 });

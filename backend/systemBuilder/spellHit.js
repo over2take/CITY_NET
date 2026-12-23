@@ -12,6 +12,7 @@
 // SAVE's words alone, no DC worked out. Only on a spell (an item of a type cast from the casting pools). Pure: checks and reads.
 
 const { typeNamed, typesOf, valueProblem, CASTS } = require('./itemTypes');
+const { isHit } = require('./attackWays');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -24,9 +25,6 @@ const LIMITS = { mod: 100, formula: 200 };
 const HIT_KEYS = new Set(['from', 'mod']);
 const DC_KEYS = new Set(['from', 'mod', 'formula']);
 const ANY_NAME = { known: () => true, refused: (n) => `@${n}` };
-
-/** A type's HIT column (9d6e1b): a DICE column whose id is `hit` or whose name is HIT, as CAST rolls first. */
-const isHit = (c) => !!c && c.kind === 'dice' && (c.id === 'hit' || String(c.label || '').trim().toUpperCase() === 'HIT');
 
 /** Whether an item is a spell: of a type cast from the casting pools. */
 const isSpell = (definition, item) => CASTS.includes(typeNamed(definition, item.type).cast);

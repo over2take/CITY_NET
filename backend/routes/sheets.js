@@ -5,17 +5,22 @@ const path = require('path');
 const { uploadsPath } = require('../uploadsRoot');
 const crypto = require('crypto');
 const multer = require('multer');
-const { authenticate, authenticatePlayer, optionalAuthenticate } = require('../middleware/auth');
+const { authenticate, authenticatePlayer, optionalAuthenticate, requireMainAdmin } = require('../middleware/auth');
 const { canReadNpcSheets, redactTokenCard } = require('../sheets/npcPrivacy');
 const bankAccounts = require('../bank/accounts');
 const { ownToken } = require('../sheets/ownToken');
+const { npcTokenOf } = require('../tokens/thisTurn');
+const { publicTokenConditions } = require('../tokens/conditions');
 const tokenVitals = require('../tokens/vitals');
 const customSystems = require('../systemBuilder/runtime');
 const { HAND_KEY, handProblem, handAfter } = require('../systemBuilder/resistances');
 const { syncTokenMax } = require('../systemBuilder/tokenMax');
 const { maxMove, moveNpcMax } = require('../sheets/npcHealth');
+const npcFolders = require('../sheets/npcFolders');
+const { listNpcs, copyNpcs } = require('../sheets/npcLibrary');
+const playerCharacters = require('../sheets/playerCharacters');
 const {
-  TEMPLATES, DEFAULT_SYSTEM, isValidSystem, getLinkedFields, applyDerived, cwnEffectiveAc,
+  TEMPLATES, DEFAULT_SYSTEM, isValidSystem, isBuiltIn, getLinkedFields, applyDerived, cwnEffectiveAc,
   TOKEN_SOURCES, acColumns, fillTokenFields,
 } = require('../sheets/templates');
 const sheetImporters = require('../sheets/importers');
@@ -63,21 +68,6 @@ const withHandRows = (before, data) => {
   return next;
 };
 
-/** The label GENERATE_SHEET gives a sheet made from a token with no name. */
-const AUTO_LABEL = /^Token #\d+$/;
-/**
- * An NPC as the library lists it (2026-11-24): its sheet's Name where its label is still the automatic one, and `hp_max`,
- * what a token placed for it starts with (a token using it already, else the sheet's own), or null.
- */
-const npcListed = ({ data, token_hp_max, ...row }) => {
-  let sheet = {};
-  try { sheet = JSON.parse(data || '{}') || {}; } catch { sheet = {}; }
-  const name = typeof sheet.name === 'string' ? sheet.name.trim() : '';
-  const own = Number(sheet.hp_max);
-  const hp = Number.isFinite(token_hp_max) && token_hp_max > 0 ? token_hp_max : Number.isFinite(own) && own > 0 ? own : null;
-  return { ...row, npc_label: name && AUTO_LABEL.test(row.npc_label || '') ? name : row.npc_label, hp_max: hp };
-};
-
 const requireAdmin = (req, res, next) => {
   const u = req.user;
   const isAdmin = u && (u.role === 'admin' || u.isTemporary);
@@ -105,6 +95,16 @@ module.exports = (db, io) => {
   const portraitsDir = uploadsPath('portraits');
   if (!fs.existsSync(portraitsDir)) fs.mkdirSync(portraitsDir, { recursive: true });
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
+
+  /** An uploaded picture kept with the portraits, named by what is in it, so one uploaded twice is there once: its url, or null for another kind of file. */
+  const keepPicture = (file) => {
+    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+    if (!['.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(ext)) return null;
+    const filename = crypto.createHash('sha256').update(file.buffer).digest('hex') + ext;
+    const filepath = path.join(portraitsDir, filename);
+    if (!fs.existsSync(filepath)) fs.writeFileSync(filepath, file.buffer);
+    return '/uploads/portraits/' + filename;
+  };
 
   const getGameSystem = (cb) => {
     db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (err, row) => {
@@ -219,7 +219,7 @@ module.exports = (db, io) => {
 
   // Admin per-field patch of any player's active-system sheet
   router.put('/user/:username', authenticate, requireAdmin, (req, res) => {
-    const { fields, picks, upload } = req.body; // { fieldId: value, ... }, and whether it is an upload, with its picks (7c6)
+    const { fields, picks, upload, sheet } = req.body; // { fieldId: value, ... }, and whether it is an upload, with its picks (7c6)
     if (!fields || typeof fields !== 'object') return res.status(400).json({ error: 'fields object required' });
     getGameSystem((err, system) => {
       if (err) return res.status(500).json({ error: err.message });
@@ -229,6 +229,8 @@ module.exports = (db, io) => {
         (err2, row) => {
           if (err2) return res.status(500).json({ error: err2.message });
           if (!row) return res.status(404).json({ error: 'No sheet for this player on the active system' });
+          // Typed on a character the player isn't playing any more (sheets/characterLibrary.js).
+          if (sheet !== undefined && sheet !== row.id) return res.status(409).json({ error: 'Another character is being played now' });
           // Linked fields (token HP, cash) live in other systems and are
           // edited through their own windows - never stored in sheet JSON.
           // token_ac is writable: it routes to the player's token.
@@ -445,47 +447,63 @@ module.exports = (db, io) => {
 
   // --- NPC library (admin-only) ---
 
+  /** A route answered by `work(req, system)`, a promise, for the game running; what it throws said, with its `status`. */
+  const inGame = (work) => (req, res) => getGameSystem((err, system) => {
+    if (err) return res.status(500).json({ error: err.message });
+    return work(req, system).then((done) => res.json(done), (e) => res.status(e.status || 500).json({ error: e.message }));
+  });
+
   // List all NPC sheets for the current game system, grouped by folder
   // The library's list. Its label is the sheet's own Name where the label is still the one GENERATE_SHEET gave an unnamed
   // token ("Token #13698": the user, 2026-11-24, "why is the token still Token #"); and the HP a token PLACEd for it
-  // starts with: a token already using it, else what the sheet holds.
-  router.get('/npcs', authenticate, requireAdmin, (req, res) => {
-    getGameSystem((err, system) => {
-      if (err) return res.status(500).json({ error: err.message });
-      db.all(
-        `SELECT cs.id, cs.npc_label, cs.folder, cs.portrait_url, cs.updated_at, cs.data,
-           (SELECT l.hp_max FROM npc_sheet_links k JOIN locations l ON l.id = k.location_id
-             WHERE k.sheet_id = cs.id AND l.hp_max IS NOT NULL ORDER BY k.location_id LIMIT 1) AS token_hp_max
-         FROM character_sheets cs WHERE cs.is_npc = 1 AND cs.system = ?
-         ORDER BY cs.folder, cs.npc_label`,
-        [system],
-        (err2, rows) => {
-          if (err2) return res.status(500).json({ error: err2.message });
-          res.json(rows.map(npcListed));
-        }
-      );
-    });
-  });
+  // starts with: a token already using it, else what the sheet holds. And how many tokens on the map use it (2026-12-22).
+  router.get('/npcs', authenticate, requireAdmin, inGame((req, system) => listNpcs(db, system)));
+
+  // The library's folders (2026-12-22, sheets/npcFolders.js), of the game running: listed, made, renamed, ordered, deleted, and NPCs
+  // moved into them. Each answers with what puts it back, for UNDO.
+  router.get('/npc-folders', authenticate, requireAdmin, inGame((req, system) => npcFolders.listFolders(db, system)));
+  router.post('/npc-folders', authenticate, requireAdmin, inGame((req, system) => npcFolders.makeFolder(db, system, req.body || {})));
+  // Before /:id, which would take "order" for one.
+  router.put('/npc-folders/order', authenticate, requireAdmin, inGame((req, system) => npcFolders.orderFolders(db, system, req.body?.ids)));
+  router.put('/npc-folders/:id', authenticate, requireAdmin, inGame((req, system) => npcFolders.renameFolder(db, system, req.params.id, req.body?.name)));
+  router.delete('/npc-folders/:id', authenticate, requireAdmin, inGame((req, system) => npcFolders.deleteFolder(db, system, req.params.id)));
+  router.post('/npcs/move', authenticate, requireAdmin, inGame((req, system) => npcFolders.moveNpcs(db, system, req.body?.moves)));
+  // The headers inside a folder.
+  router.post('/npc-folders/:id/headers', authenticate, requireAdmin, inGame((req, system) => npcFolders.makeHeader(db, system, req.params.id, req.body || {})));
+  router.put('/npc-folders/:id/headers', authenticate, requireAdmin, inGame((req, system) => npcFolders.orderHeaders(db, system, req.params.id, req.body?.ids)));
+  router.put('/npc-headers/:id', authenticate, requireAdmin, inGame((req, system) => npcFolders.renameHeader(db, system, req.params.id, req.body?.name)));
+  router.delete('/npc-headers/:id', authenticate, requireAdmin, inGame((req, system) => npcFolders.deleteHeader(db, system, req.params.id)));
+  // COPY, beside each or into a folder.
+  const placeIn = (body) => ({ folder: body?.folder || null, header_id: Number.isInteger(body?.header_id) ? body.header_id : null });
+  router.post('/npcs/copy', authenticate, requireAdmin, inGame((req, system) => copyNpcs(db, system, req.body?.ids,
+    req.body?.folder === undefined ? null : placeIn(req.body), req.user.username)));
+
+  // The library's PLAYER CHARACTERS (2026-12-22, sheets/playerCharacters.js): every player's, played or put away. PLAY is the
+  // socket's (sockets/characterLibrary.js).
+  router.get('/characters', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.listPlayerCharacters(db, system)));
+  router.get('/characters/:id', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.readPutAway(db, system, req.params.id)));
+  router.post('/characters/to-npc', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.turnIntoNpcs(db, system, req.body?.ids, placeIn(req.body), req.user.username)));
+  router.post('/characters/:id/back', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.bringBack(db, io, system, req.params.id)));
+  router.delete('/characters/:id', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.removeCharacter(db, io, system, req.params.id)));
 
   // Get full NPC sheet data (for editing). Like player sheets, HP is a
   // linked field: when the sheet is attached to a token, the token's HP is
-  // overlaid at read time (first link wins if the sheet is on several tokens).
-  /** An NPC sheet row as sent: its data, with the values that live on its token filled in. */
-  const sendNpcSheet = (res, row) => {
+  // overlaid at read time (the token it was opened from if the sheet is on several, else its first).
+  /** An NPC's sheet changed: the open window of every token it is on told. */
+  const tellItsTokens = (npcId) => db.all('SELECT location_id FROM npc_sheet_links WHERE sheet_id = ?', [npcId], (e, links) => {
+    for (const link of e ? [] : links) io.emit('npcLinkChanged', { location_id: link.location_id, sheet_id: Number(npcId) });
+  });
+  /**
+   * An NPC sheet row as sent: its data, with the values that live on the token it was opened from (`locationId`) filled in, and that
+   * token's conditions, which ACTIONS says the stops of (2026-12-22), as everyone sees them on the map.
+   */
+  const sendNpcSheet = async (res, row, locationId) => {
+    const token = await npcTokenOf(db, row.id, locationId);
+    const conditions = token ? publicTokenConditions(token.conditions) : null;
     const data = JSON.parse(row.data || '{}');
     const linked = getLinkedFields(row.system);
-    const wantsHp = Object.values(linked).some(s => TOKEN_SOURCES.has(s));
-    if (!wantsHp) return res.json({ ...row, data });
-    db.get(
-      `SELECT loc.hp_current, loc.hp_max, loc.hp_temp, loc.melee_ac, loc.ranged_ac FROM npc_sheet_links l
-       JOIN locations loc ON loc.id = l.location_id
-       WHERE l.sheet_id = ? LIMIT 1`,
-      [row.id],
-      (err2, hpRow) => {
-        if (!err2 && hpRow) fillTokenFields(linked, hpRow, data);
-        res.json({ ...row, data });
-      }
-    );
+    if (token && Object.values(linked).some(s => TOKEN_SOURCES.has(s))) fillTokenFields(linked, token, data);
+    res.json({ ...row, data, conditions });
   };
 
   router.get('/npcs/:id', authenticate, requireAdmin, (req, res) => {
@@ -495,7 +513,7 @@ module.exports = (db, io) => {
       (err, row) => {
         if (err) return res.status(500).json({ error: err.message });
         if (!row) return res.status(404).json({ error: 'NPC not found' });
-        sendNpcSheet(res, row);
+        sendNpcSheet(res, row, req.query.location_id);
       }
     );
   });
@@ -521,7 +539,7 @@ module.exports = (db, io) => {
           (e3, row) => {
             if (e3) return res.status(500).json({ error: e3.message });
             if (!row) return res.status(404).json({ error: 'This NPC has no sheet yet' });
-            sendNpcSheet(res, row);
+            sendNpcSheet(res, row, loc.id);
           }
         );
       });
@@ -530,14 +548,17 @@ module.exports = (db, io) => {
 
   // Create a new NPC sheet
   router.post('/npcs', authenticate, requireAdmin, (req, res) => {
-    const { npc_label, folder, data } = req.body;
+    const { npc_label, folder, data, header_id: header } = req.body;
     if (!npc_label) return res.status(400).json({ error: 'npc_label required' });
     getGameSystem((err, system) => {
       if (err) return res.status(500).json({ error: err.message });
+      // A custom system's formulas, and where its stress or sanity starts, worked out at once and not only at the first change.
+      const made = { ...(data || {}) };
+      if (!isBuiltIn(system)) applyDerived(system, made, null);
       db.run(
-        `INSERT INTO character_sheets (username, system, data, is_npc, npc_label, folder)
-         VALUES (?, ?, ?, 1, ?, ?)`,
-        [req.user.username, system, JSON.stringify(data || {}), npc_label, folder || null],
+        `INSERT INTO character_sheets (username, system, data, is_npc, npc_label, folder, header_id)
+         VALUES (?, ?, ?, 1, ?, ?, ?)`,
+        [req.user.username, system, JSON.stringify(made), npc_label, folder || null, Number.isInteger(header) ? header : null],
         function (err2) {
           if (err2) return res.status(500).json({ error: err2.message });
           res.json({ id: this.lastID, npc_label, folder: folder || null, system });
@@ -546,7 +567,8 @@ module.exports = (db, io) => {
     });
   });
 
-  // Patch NPC sheet data / metadata
+  // Patch NPC sheet data / metadata. A sheet on several tokens (2026-12-22): an AC typed, its name and its description go to the token it was
+  // opened from (`?location_id`), else its first; the AC of armor worn on it to them all, as they share it.
   router.put('/npcs/:id', authenticate, requireAdmin, (req, res) => {
     db.get(`SELECT id, data, system FROM character_sheets WHERE id = ? AND is_npc = 1`, [req.params.id], (err, row) => {
       if (err) return res.status(500).json({ error: err.message });
@@ -557,6 +579,7 @@ module.exports = (db, io) => {
       // it routes to the linked token when the sheet is attached to one.
       let cleanFields = fields;
       let acCols;
+      let acOfAll = false;
       if (fields) {
         const linked = getLinkedFields(row.system);
         cleanFields = Object.fromEntries(Object.entries(fields).filter(([k]) => !linked[k]));
@@ -567,12 +590,10 @@ module.exports = (db, io) => {
       }
       const routeAc = (done) => {
         if (!acCols) return done();
-        db.run(
-          `UPDATE locations SET ${acCols.sets}
-           WHERE id = (SELECT location_id FROM npc_sheet_links WHERE sheet_id = ? LIMIT 1)`,
-          [...acCols.values, req.params.id],
-          function () { if (this && this.changes > 0) io.emit('dataUpdated', { isRhombusOnly: true }); done(); }
-        );
+        const write = (where, id) => db.run(`UPDATE locations SET ${acCols.sets} WHERE ${where}`, [...acCols.values, id],
+          function () { if (this && this.changes > 0) io.emit('dataUpdated', { isRhombusOnly: true }); done(); });
+        if (acOfAll) return write('id IN (SELECT location_id FROM npc_sheet_links WHERE sheet_id = ?)', row.id);
+        npcTokenOf(db, row.id, req.query.location_id).then((token) => (token ? write('id = ?', token.id) : done()));
       };
       // Through the sheet's write queue (2026-12-15), as everything done on an NPC's sheet now is: a box typed as the GM casts or
       // wears on it loses neither. What it changes of max health moves its tokens' (sheets/npcHealth.js).
@@ -595,6 +616,7 @@ module.exports = (db, io) => {
           const effAc = cwnEffectiveAc(mergedData);
           if (effAc !== null) {
             acCols = { sets: 'melee_ac = ?, ranged_ac = ?', values: [effAc.melee, effAc.ranged] };
+            acOfAll = true;
           }
         }
         const sets = ['updated_at = CURRENT_TIMESTAMP'];
@@ -606,9 +628,9 @@ module.exports = (db, io) => {
           if (err2) return res.status(500).json({ error: err2.message });
           // Open token info windows refetch link data (name, description,
           // portrait shadow) when the sheet behind a linked token changes
-          db.get(`SELECT location_id FROM npc_sheet_links WHERE sheet_id = ? LIMIT 1`, [req.params.id], (e3, link) => {
-            if (!e3 && link) {
-              io.emit('npcLinkChanged', { location_id: link.location_id, sheet_id: Number(req.params.id) });
+          tellItsTokens(row.id);
+          npcTokenOf(db, row.id, req.query.location_id).then((token) => {
+            if (token) {
               // Mirror name/description back to the linked token so the map
               // label and info panel stay in sync with the sheet.
               if (cleanFields) {
@@ -617,7 +639,7 @@ module.exports = (db, io) => {
                 if ('name' in cleanFields) { locCols.push('name = ?'); locVals.push(cleanFields.name); }
                 if ('description' in cleanFields) { locCols.push('description = ?'); locVals.push(cleanFields.description); }
                 if (locCols.length > 0) {
-                  locVals.push(link.location_id);
+                  locVals.push(token.id);
                   db.run(`UPDATE locations SET ${locCols.join(', ')} WHERE id = ?`, locVals,
                     () => io.emit('dataUpdated', { isRhombusOnly: true }));
                 }
@@ -760,25 +782,37 @@ module.exports = (db, io) => {
 
   /** An NPC's picture changed (2026-12-18, an upload too, not only a stock headshot): its open token window and the token list told. */
   const npcPictureChanged = (npcId) => {
-    db.get(`SELECT location_id FROM npc_sheet_links WHERE sheet_id = ? LIMIT 1`, [npcId], (e2, link) => {
-      if (!e2 && link) io.emit('npcLinkChanged', { location_id: link.location_id, sheet_id: Number(npcId) });
-    });
+    tellItsTokens(npcId);
     io.emit('dataUpdated', {});
   };
+
+  // The picture behind a character's card in MY_CHARACTERS.EXE (Phase 9, 2026-12-22), one being played or put away: its own player's to
+  // set and take off, or for the GM anyone's. `?character=` its id.
+  const backdropOn = (req, res, url) => {
+    const id = Number(req.query.character);
+    const any = req.user.role === 'admin' || req.user.isTemporary ? 1 : 0;
+    const set = (table, cb) => db.run(`UPDATE ${table} SET backdrop_url = ? WHERE id = ? AND (username = ? OR ?)${table === 'character_sheets' ? ' AND is_npc = 0' : ''}`,
+      [url, id, req.user.username, any], function (e) { cb(e, this && this.changes); });
+    set('character_sheets', (e, played) => (e || played ? done(e, played) : set('put_away_characters', done)));
+    function done(e, changed) {
+      if (e) return res.status(500).json({ error: e.message });
+      if (!changed) return res.status(404).json({ error: 'No such character' });
+      return res.json({ backdrop_url: url });
+    }
+  };
+  router.post('/backdrop', authenticatePlayer, upload.single('backdrop'), (req, res) => {
+    if (!req.file) return res.status(400).json({ error: 'A picture is needed' });
+    const url = keepPicture(req.file);
+    return url ? backdropOn(req, res, url) : res.status(400).json({ error: 'Unsupported image format' });
+  });
+  router.delete('/backdrop', authenticatePlayer, (req, res) => backdropOn(req, res, null));
 
   // Portrait upload — player uploads their own portrait; admin can upload
   // for any username via ?username= query param.
   router.post('/portrait', authenticatePlayer, upload.single('portrait'), (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'portrait file required' });
-    const ext = path.extname(req.file.originalname).toLowerCase() || '.jpg';
-    const allowed = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
-    if (!allowed.includes(ext)) return res.status(400).json({ error: 'Unsupported image format' });
-
-    const hash = crypto.createHash('sha256').update(req.file.buffer).digest('hex');
-    const filename = hash + ext;
-    const filepath = path.join(portraitsDir, filename);
-    if (!fs.existsSync(filepath)) fs.writeFileSync(filepath, req.file.buffer);
-    const portrait_url = '/uploads/portraits/' + filename;
+    const portrait_url = keepPicture(req.file);
+    if (!portrait_url) return res.status(400).json({ error: 'Unsupported image format' });
 
     // Determine whose sheet to update
     const u = req.user;

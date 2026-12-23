@@ -19,6 +19,7 @@ import { hasSpells, newLearns } from '../sheets/learnsSpells';
 import { newPool } from '../sheets/castingPools';
 import { kindsOffered } from '../sheets/actionKinds';
 import { TakesPicker } from './TakesPicker';
+import { WordsBox } from './WordsBox';
 
 // An option's features on the CHOICES page (7a2b2; approved mockup docs/mockups/builder-choices.html,
 // 2026-10-27): what a pick gives, grouped by the level each unlocks at in a levelled list. Each row
@@ -178,8 +179,8 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
             onChange={(e) => setLevelText(e.target.value)} onBlur={commitLevel} onKeyDown={(e) => { if (e.key === 'Enter') commitLevel(); }} />
         </>}
         <FieldName beside htmlFor={id('text')} hint={HINTS['choices.text']} style={small}>WORDS</FieldName>
-        <textarea id={id('text')} rows={2} maxLength={LIMITS.description} value={feature.text ?? ''} style={{ ...input, resize: 'vertical', fontFamily: 'inherit' }}
-          onChange={(e) => set({ text: e.target.value })} />
+        <WordsBox definition={definition} api={api} id={id('text')} label={`${feature.label.trim() || feature.id} words`} maxLength={LIMITS.description} value={feature.text ?? ''} inputStyle={input}
+          onChange={(text) => set({ text })} />
 
         <FieldName beside hint={HINTS['choices.modifiers']} style={small}>MODIFIERS</FieldName>
         <div role="group" aria-label="Modifiers" style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>

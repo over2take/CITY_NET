@@ -11,6 +11,7 @@ import { useElementWidth } from '../hooks/useElementWidth';
 import { tablePlan, gridTemplate, type TablePlan } from '../sheets/gearTable';
 import { materialsOfLine, materialWords } from '../sheets/materials';
 import { gearColumns, pressed } from '../sheets/actionsTab';
+import { useReadWords } from '../hooks/useReadWords';
 
 // A custom system's gear by item type (8a3a; approved mockup docs/mockups/item-types.html, 2026-11-14), each thing one
 // compact line (8a3c1; approved mockup docs/mockups/gear-compact.html, 2026-11-15, after the user saw SHEET.EXE's table
@@ -70,6 +71,7 @@ const smallButton: React.CSSProperties = { fontSize: '0.5rem', padding: '0 5px',
 const NO_READS = new Map<string, GearDiceRead>();
 
 export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = false, write, locked, equipped, on, under, onReadDice }: Props) {
+  const read = useReadWords();
   // The one line open under ✎, by its place in the inventory.
   const [open, setOpen] = useState<number | null>(null);
   // The box the open card starts at: a column's id from FILL IN, 'name' for a line made by hand, else none.
@@ -121,8 +123,8 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
       <GearCell key={cell.column.id} cell={cell} line={line} index={i} items={items} label={`Item ${i + 1} ${cell.column.label}`} withWord={withWord} reads={NO_READS} />
     );
     const nameView = readOnly
-      ? <span title={lc.more?.words.value.trim() || undefined} style={{ color: 'var(--green)', overflowWrap: 'anywhere' }}>{name}</span>
-      : <button type="button" aria-label={`${name}, item ${i + 1}`} aria-expanded={editing} title={[lc.more?.words.value.trim(), editing ? 'Close its card' : 'Open its card: every column, to change'].filter(Boolean).join('\n\n')}
+      ? <span title={read(lc.more?.words.value)?.trim() || undefined} style={{ color: 'var(--green)', overflowWrap: 'anywhere' }}>{name}</span>
+      : <button type="button" aria-label={`${name}, item ${i + 1}`} aria-expanded={editing} title={[read(lc.more?.words.value)?.trim(), editing ? 'Close its card' : 'Open its card: every column, to change'].filter(Boolean).join('\n\n')}
           onClick={() => openAt(null)}
           style={{ background: 'none', border: 0, padding: 0, color: 'var(--green)', fontFamily: 'inherit', fontSize: '0.75rem', textAlign: 'left', cursor: 'pointer', overflowWrap: 'anywhere', textDecoration: editing ? 'underline' : 'none', opacity: line.name.trim() ? 1 : 0.6 }}>{name}</button>;
     const qtyView = line.qty > 1 && <span title="How many">×{line.qty}</span>;

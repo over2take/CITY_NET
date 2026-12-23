@@ -186,7 +186,7 @@ export function LevelsPage({ definition, edit, onGoTo, api }: Props) {
             : 'The number on each token, as the GM or the player sets it.'}</p>
         {health.how !== 'as_is' && !tokenHealth && <p role="note" style={note}>TOKEN HEALTH is off on SETUP, so there is no token health to set. It waits until that is on.</p>}
       </section>
-      <ImprovementsSection definition={definition} edit={edit} onGoTo={onGoTo} />
+      <ImprovementsSection definition={definition} edit={edit} onGoTo={onGoTo} api={api} />
       {xp && (
         <section aria-label="The XP table" style={panel}>
           <div style={grid}>

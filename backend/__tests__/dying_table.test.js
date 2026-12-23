@@ -17,6 +17,7 @@ process.env.DICE_ANIM_MS = '0';
 const require_ = createRequire(import.meta.url);
 const runtime = require_('../systemBuilder/runtime');
 const { outNow } = require_('../systemBuilder/health');
+const { elevatedUsers } = require_('../middleware/auth');
 const { noticeHealth, setAnnouncer, publicDying, rollDeathSave, turnGoesBy, dyingTurns, inFight, stabilizeToken, byHandToken } = require_('../tokens/dyingTable');
 const { takeOff, targetOf } = require_('../tokens/hitOnTarget');
 const { fireTurnMoments } = require_('../tokens/turnEffects');
@@ -280,6 +281,7 @@ describe('who reads it', () => {
   it('the word everyone\'s; the count its player\'s and the GM\'s', async () => {
     await setUp(SYSTEM({ ...DND, npcs: { enemy: true } }));
     expect(publicDying(JSON.stringify({ ...DOWN, fails: 2 }))).toBe('{"state":"dying"}');
+    expect([publicDying('{"state":"stable","turns":2}'), publicDying('{"state":"dead","fails":3}')]).toEqual(['{"state":"stable"}', '{"state":"dying"}']);
     expect(publicDying(null)).toBeNull();
     expect(publicDying('nonsense')).toBeNull();
     await hp(kes, 0); await hp(ghoul, 0);
@@ -297,6 +299,14 @@ describe('who reads it', () => {
     expect(await seen(KES)).toEqual({ Kes: DOWN, 'Kes 2': DOWN, Ghoul: { state: 'dying' } });
     expect(await seen(ASH)).toEqual({ Kes: { state: 'dying' }, 'Kes 2': { state: 'dying' }, Ghoul: { state: 'dying' } });
     expect(await seen(null)).toEqual({ Kes: { state: 'dying' }, 'Kes 2': { state: 'dying' }, Ghoul: { state: 'dying' } });
+    // Dead: their player and the GM alone, not a player the GM let edit; anyone else sees them down.
+    await byHandToken(db, { locationId: kes, to: 'dead' });
+    elevatedUsers.add('ash');
+    const editor = jwt.sign({ username: 'ash', role: 'player', isTemporary: true }, process.env.JWT_SECRET);
+    const states_ = async (token) => { const s = await seen(token); return [s.Kes.state, s['Kes 2'].state]; };
+    expect([await states_(GM), await states_(KES), await states_(ASH), await states_(editor), await states_(null)])
+      .toEqual([['dead', 'dead'], ['dead', 'dead'], ['dying', 'dying'], ['dying', 'dying'], ['dying', 'dying']]);
+    elevatedUsers.clear();
   });
 
   it('each line live and in the history: the player\'s own and the GM\'s; an NPC\'s the GM\'s alone', async () => {
@@ -619,6 +629,8 @@ describe('STABILIZE and by hand (8c4a)', () => {
     expect(await byHandToken(db, { locationId: kes, to: 'stable' })).toEqual({ ok: true, st: { ...DOWN, state: 'stable' } });
     expect(lines()).toEqual([{ line: 'GM: KES IS STABLE', seenBy: null, account: null }]);
     expect((await byHandToken(db, { locationId: kes, to: 'dead' })).st.state).toBe('dead');
+    // DEAD is told their player, and the GM, alone.
+    expect(lines()[1]).toEqual({ line: 'GM: KES IS DEAD', seenBy: 'kes', account: null });
     expect(await byHandToken(db, { locationId: kes, to: 'up' })).toEqual({ ok: false, error: 'Stable or dead' });
     expect(await byHandToken(db, { locationId: ash, to: 'dead' })).toEqual({ ok: false, error: 'Not down' });
     // The same again changes nothing and says nothing.
@@ -655,5 +667,8 @@ describe('STABILIZE and by hand (8c4a)', () => {
     expect(await gm('dyingByHand', { locationId: kes, to: 'sideways' })).toEqual({ ok: false, error: 'Stable or dead' });
     expect(await gm('dyingByHand', { locationId: kes, to: 'dead' })).toEqual({ ok: true });
     expect((await states('kes'))[0].state).toBe('dead');
+    // Whoever tries to help isn't told why it does nothing; the GM is.
+    expect(await a('stabilize', { locationId: kes })).toEqual({ ok: false, error: 'Nothing you do helps them' });
+    expect(await gm('stabilize', { locationId: kes, as: ash })).toEqual({ ok: false, error: 'Already dead' });
   });
 });

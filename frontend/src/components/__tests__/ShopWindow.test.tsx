@@ -2343,6 +2343,14 @@ describe('a shelf of an item type (8a7a2)', () => {
     expect(screen.queryByText('Pistol')).toBeNull();
   });
 
+  it('a {formula} in its words as the shopper reads it (2026-12-22)', async () => {
+    loadUploaded({ 'type:guns': [{ ...PISTOL, fields: { ...PISTOL.fields, description: 'Fires {@level + 1} at once.' } }] } as never);
+    sheetState.sheet = { system: TYPED, data: { inventory: '[]', _worked: { words: { '@level + 1': 4 } } } };
+    show('general_store', 'Goods', TYPED);
+    await userEvent.click(screen.getByRole('tab', { name: 'GUNS' }));
+    expect(within(screen.getByText('Pistol').closest('tr')!).getByText('Fires 4 at once.')).toBeInTheDocument();
+  });
+
   it('bought: asked of the server by its shelf; on the gear as a Gun, its columns its values', async () => {
     show('general_store', 'Goods', TYPED);
     await userEvent.click(screen.getByRole('tab', { name: 'GUNS' }));

@@ -54,6 +54,12 @@ describe('SPELLBOOK.EXE', () => {
     expect(book.queryByTestId('book-spell-spark')).toBeNull();
   });
 
+  it('a spell\'s {formula} read on the character (2026-12-22)', () => {
+    const items = { ...ITEMS, list: ITEMS.list.map((i) => (i.id === 'spark' ? { ...i, description: 'You throw {1 + 1} sparks.' } : i)) };
+    render(<OnActions data={{ name: 'Wren', inventory: JSON.stringify([line('Spark')]), _worked: { ...worked(1), words: { '1 + 1': 2 } } } as never} onFieldChange={() => {}} itemsShown={items} onItem={() => {}} />);
+    expect(openBook().getByTestId('book-spell-spark').textContent).toContain('You throw 2 sparks.');
+  });
+
   it('the meter and PREPARE, UNPREPARE asking the server', () => {
     const { onItem } = show();
     const book = openBook();

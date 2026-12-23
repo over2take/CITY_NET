@@ -11,13 +11,13 @@ vi.mock('../../HealthBar', () => ({ HealthBar: () => <div data-testid="health-ba
 
 import { EnemyRhombus, FriendlyRhombus, PlayerRhombus } from '../Rhombuses';
 import { TokenWindow } from '../TokenWindow';
-import { Sidebar, CharacterControlsMenu } from '../Sidebar';
+import { Sidebar } from '../Sidebar';
 import { StreamerOverlay } from '../StreamerOverlay';
 import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/customTemplates';
 
 /**
  * A custom system with token health turned off, in the windows (3b6d2): no health bar on the
- * map or on stream, no HIT_POINTS button, no MAX HEALTH to set, and no health panel in the
+ * map or on stream, no HIT_POINTS button, and no health panel in the
  * token window, whose HEALTH folder stays only for what the GM keeps there. All as today under
  * every built-in system and a custom one that kept token health. The server refuses health
  * actions there anyway (system_builder_parts_health.test.js).
@@ -106,25 +106,9 @@ describe('the sidebar', () => {
     cleanup();
     return there;
   };
-  const controls = (system: string) => {
-    render(<CharacterControlsMenu {...props(system)} rhombusState={{ color: '#00ff00', hp_max: 10 }} locations={[]} />);
-    const out = {
-      maxHealth: screen.queryByText('MAX HEALTH') !== null,
-      save: screen.queryByText('SAVE_STATS') !== null,
-    };
-    cleanup();
-    return out;
-  };
-
   it('has HIT_POINTS as today wherever the game has token health, and not where it does not', () => {
     for (const system of WITH_HEALTH) expect(hitPoints(system), system).toBe(true);
     expect(hitPoints(NOHEALTH)).toBe(false);
-  });
-
-  it('lets a player set MAX HEALTH only where the game has token health, and SAVE only with something to save', () => {
-    for (const system of WITH_HEALTH) expect(controls(system), system).toEqual({ maxHealth: true, save: true });
-    expect(controls(NOHEALTH)).toEqual({ maxHealth: false, save: true });
-    expect(controls(BARE)).toEqual({ maxHealth: false, save: false });
   });
 });
 

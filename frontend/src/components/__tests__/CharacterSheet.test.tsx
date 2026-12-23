@@ -237,7 +237,7 @@ describe('CharacterSheetWindow', () => {
 
     expect(socket.emit).not.toHaveBeenCalledWith('updateSheetField', expect.anything());
     act(() => { vi.advanceTimersByTime(500); });
-    expect(socket.emit).toHaveBeenCalledWith('updateSheetField', { fieldId: 'name', value: 'GH' });
+    expect(socket.emit).toHaveBeenCalledWith('updateSheetField', { fieldId: 'name', value: 'GH', sheet: 1 });
     vi.useRealTimers();
   });
 
@@ -275,7 +275,7 @@ describe('CharacterSheetWindow', () => {
 
     expect(screen.getByLabelText('Name')).toHaveValue('NEW'); // local edit preserved
     act(() => { vi.advanceTimersByTime(500); });
-    expect(socket.emit).toHaveBeenCalledWith('updateSheetField', { fieldId: 'name', value: 'NEW' });
+    expect(socket.emit).toHaveBeenCalledWith('updateSheetField', { fieldId: 'name', value: 'NEW', sheet: 1 });
     vi.useRealTimers();
   });
 

@@ -21,6 +21,8 @@ const { npcSheetOf } = req('../../../../backend/systemBuilder/npc.js');
 const { rollTier } = req('../../../../backend/systemBuilder/tierRolls.js');
 const { checkDefinition } = req('../../../../backend/systemBuilder/definition.js');
 const { previewDerived } = req('../../../../backend/systemBuilder/derived.js');
+const { renderOf } = req('../../../../backend/systemBuilder/runtime.js');
+const { tryHealth } = req('../../../../backend/systemBuilder/tryHealth.js');
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -38,6 +40,8 @@ const WITH_TIERS: Definition = { ...H, npc: { tiers: [
 type Api = ReturnType<typeof systemsApi>;
 /** The server's answers, by its own code; the dice are real, so only their shape is checked. */
 const serverApi = () => ({
+  previewRender: vi.fn(async (def: Definition) => ({ ok: true as const, value: { render: renderOf('sys_0000000000000000', def) } })),
+  tryHealth: vi.fn(async (def: Definition, state: object) => ({ ok: true as const, value: tryHealth(def, state) })),
   previewSheet: vi.fn(async (def: Definition) => ({ ok: true as const, value: { sheet: effectiveSheet(def), starter: starterSheet(def) } })),
   previewValues: vi.fn(async (def: Definition) => ({ ok: true as const, value: previewDerived({ lookups: def.lookups, derived: def.derived }, (def.samples ?? {}) as object) })),
   tryTier: vi.fn(async (def: Definition, tier: string, level: number) => {
@@ -421,6 +425,8 @@ describe('STAT BLOCK (4b4d)', () => {
     open({ ...WITH_TIERS, samples: { str: 10 }, npc: { ...(WITH_TIERS.npc as object), sheet: locked } });
     await userEvent.click(screen.getByRole('tab', { name: 'STAT BLOCK' }));
     const preview = within(await screen.findByTestId('sheet-preview'));
+    // An NPC's window has no health box (2026-12-22).
+    expect(preview.queryByRole('group', { name: 'Vitals' })).toBeNull();
     await waitFor(() => expect((preview.getByDisplayValue('10') as HTMLInputElement).readOnly).toBe(false));
   });
 });

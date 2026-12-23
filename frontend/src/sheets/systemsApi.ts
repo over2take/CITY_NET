@@ -98,9 +98,11 @@ export interface DownKept { state: 'dying' | 'stable' | 'dead'; saves: number; f
 export interface TriedDown { dying: DownKept | null; line: string | null; heal: number }
 /** A roll from TRY IT's sheet as the dice tray hears one (a diceRollBroadcast). */
 export type TryRoll = { historyString: string; total: number } & Record<string, unknown>;
+/** What a point of stress, sanity or the like did on TRY IT's character. */
+export interface TriedPoints { lines: string[]; conditions?: { id: string; value?: number; left?: number }[] }
 /** TRY IT's sheet after an action: the sheet worked out and its rolls, a count's left and most; or a RELOAD asking which. */
 export type TriedSheet =
-  | { ok: true; sheet: Record<string, unknown>; rolls: TryRoll[]; now?: number; most?: number; /** How many levels above its own a spell was cast. */ above?: number; hit?: TriedHit; turn?: TriedTurn; down?: TriedDown; made?: TriedMade; struck?: TriedStruck; back?: TriedBack }
+  | { ok: true; sheet: Record<string, unknown>; rolls: TryRoll[]; /** A point of stress or the like crossed (2026-12-23): what the player and the GM are told, and the conditions as it left them. */ points?: TriedPoints; now?: number; most?: number; /** How many levels above its own a spell was cast. */ above?: number; hit?: TriedHit; turn?: TriedTurn; down?: TriedDown; made?: TriedMade; struck?: TriedStruck; back?: TriedBack }
   | { ok: false; ask: { line: number; name: string; qty: number }[] };
 
 export interface TriedTier { level: number; hp: TriedBox; defense: TriedBox; values: Record<string, TriedBox> }
@@ -118,6 +120,8 @@ export interface TriedRest {
   rolls: { amount: string; value: number; dice: { count: number; sides: number; rolls: number[] }[] }[];
   /** The dice-log line the game would write. */
   line: string;
+  /** What the player and the GM alone would be told: stress eased, and what a point it reached does (2026-12-23). */
+  own?: string[];
 }
 
 /** Health tried on a pretend token (backend/systemBuilder/tryHealth.js). */
@@ -196,7 +200,7 @@ export const systemsApi = (token: string, fetcher: typeof fetch = fetch) => {
      * the values that can be worked out yet, and the formulas' problems.
      */
     previewValues: (definition: Definition) =>
-      call<{ values: Record<string, number>; problems: Problem[] }>(fetcher, token, '/api/systems/preview-values', 'POST', { definition }),
+      call<{ values: Record<string, number>; problems: Problem[]; /** Stress, sanity and the like, where each starts for the sample. */ gauges?: Record<string, { current: number; most: number }> }>(fetcher, token, '/api/systems/preview-values', 'POST', { definition }),
     /** The formula box (formula box 1): each formula read as the game reads it, for the sample character. */
     previewFormulas: (definition: Definition, formulas: { text: string; kind: FormulaKind; roll?: string; number?: boolean }[]) =>
       call<{ results: FormulaRead[]; sampleLevel: number }>(fetcher, token, '/api/systems/preview-formulas', 'POST', { definition, formulas }),

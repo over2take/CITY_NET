@@ -12,7 +12,7 @@ import {
   shownData, givableItems, withLogged, withTryPutOn, withTryValue, withTryTakenOff, conditionsShown, notOnYet, goesUpBy,
   gameConditionsOf, fromStrip, conditionChanges, pretendToken, handRows, withHandRow, damageTypeChoices, handWords,
   tryConditionsOf, turnsAfter, turnsWords, MOMENT_WORDS, type TryTurns, type TurnMoment,
-  tableSwitchesOf, TABLE_START, guardOf, type TryTable,
+  tableSwitchesOf, TABLE_START, guardOf, armorFieldOf, type TryTable,
   type Logged, type TryCondition,
 } from '../sheets/trySheet';
 import { pretendTraySocket, rollFor, type PretendTraySocket } from '../sheets/tryTray';
@@ -27,10 +27,11 @@ import { SheetRenderer } from './SheetRenderer';
 import { HeartMonitor } from './HitPoints';
 import { ModelHealthEditor, ModelHealthDescription, NoHealthNotice, type SendHealth } from './HealthModelPanels';
 import { monitorBandFor } from './healthBands';
-import { healthBody, type SheetVitals } from '../sheets/vitals';
+import { healthBody, type Armor, type SheetVitals } from '../sheets/vitals';
 import { typeChoices, KIND_WORDS, type Resistance } from '../sheets/resistances';
 import type { HealthView } from '../hooks/useHealthView';
 import { HINTS } from '../sheets/builderHelp';
+import { problemWhere } from '../sheets/problemNames';
 import { FieldName } from './HelpHint';
 import { ToggleSwitch } from './ToggleSwitch';
 
@@ -187,6 +188,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     conditions,
     conditionModifiers: table.modifiers,
     onMade: (made) => attackTook(made),
+    // Stress, sanity and the like (2026-12-23): what a point did said in the log, its condition on or off the character.
+    onPoints: (points) => { for (const line of points.lines) logged('SHEET', line); if (points.conditions) setConditions(tryConditionsOf(points.conditions)); },
     // Heard by the tray and thrown, in the words the one trying it would be sent.
     onRolled: (rolled) => { for (const r of rolled) traySocket.hear(rollFor(r, asGm)); },
   });
@@ -196,6 +199,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const [levelUpAt, setLevelUpAt] = useState<{ x: number; y: number } | null>(null);
   const [token, setToken] = useState<PretendToken>(() => startingToken(definition));
   const [healthSheet, setHealthSheet] = useState<Record<string, unknown>>({});
+  /** Its armor class typed in the box (2026-12-22); a sheet field linked to it holds the melee one. */
+  const [armor, setArmor] = useState<Armor | null>(null);
   const [health, setHealth] = useState<TriedHealth | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [tier, setTier] = useState('');
@@ -303,6 +308,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     const fresh = startingToken(definition);
     setToken(fresh);
     setHealthSheet({});
+    setArmor(null);
     setLog([]);
     setConditions([]);
     setTurns(null);
@@ -321,6 +327,14 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const template = useMemo(() => (render ? templateFromRender({ ...render, id: 'sys_0000000000000000' } as unknown as CustomRender) : null), [render]);
   const data = shownData(played.sheet, token, healthSheet);
   const fields = sheet ? fieldsOn(sheet) : [];
+  const armorField = template ? armorFieldOf(template) : undefined;
+  const typeField = (id: string, value: unknown) => {
+    const field = fields.find((f) => f.id === id);
+    if (!field) return;
+    // Typed on its own field, one armor class again, as at the table.
+    if (id === armorField) setArmor(null);
+    played.type(withTyped(character, field, value));
+  };
   const tableSwitches = tableSwitchesOf(template?.switches);
   // APPLY DAMAGE (8t5b): where the draft has NPCs to fight; THE TABLE's pick, or the draft's own.
   const applyOffered = !!template?.switches?.damage && tierList(definition).length > 0;
@@ -342,7 +356,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     </div>
   );
   const vitals: SheetVitals | undefined = template ? {
-    token: pretendToken(token, conditions, template, data, down), owner: '', system: 'sys_0000000000000000', authToken: '', socket: null, reload: () => {},
+    token: pretendToken(token, conditions, template, data, down, armor), owner: '', system: 'sys_0000000000000000', authToken: '', socket: null, reload: () => {},
     pretend: {
       view: fullView,
       send: async (action, amount, track) => {
@@ -355,6 +369,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
       },
       conditions: gameConditionsOf(definition),
       setConditions: (list) => changeConditions(fromStrip(definition, conditions, list), 'THE SHEET'),
+      setArmor: (next) => { if (armorField) typeField(armorField, next.melee); setArmor(next); },
       // The DYING box (8t4b): asked as the table's socket is, answered by TRY IT.
       dying: { emit: (event: string, ...args: unknown[]) => { void dyingAsked(event, args[1] as (a: { ok: boolean; error?: string }) => void); } },
       // HP DETAILS ▾: what the table's HEALTH panel there holds for this model, and what others see of it.
@@ -391,7 +406,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     const who = String(played.sheet.name ?? '').trim() || 'SAMPLE';
     const { back, error } = await played.hitBack({
       name: aimer.name, toHit: backToHit.trim(), damage: backDamage, ...(backType ? { type: backType } : {}),
-      ...(template ? guardOf(template, data) : { guard: 10, guardWord: 'AC' }), ...(applyDamage ? { apply: applyDamage } : {}),
+      ...(template ? guardOf(template, data, armor) : { guard: 10, guardWord: 'AC' }), ...(applyDamage ? { apply: applyDamage } : {}),
     });
     if (!back) { setBackError(error); return; }
     setBackError(null);
@@ -540,6 +555,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     setHealthSheet(after.healthSheet);
     setToken(nextToken);
     logged('REST', r.value.line);
+    // What the player and the GM alone would be told: stress eased, and what a point did.
+    for (const line of r.value.own ?? []) logged('REST', line);
     const h = await api.tryHealth(definition, { token: nextToken, sheet: after.healthSheet });
     if (h.ok) setHealth(h.value);
     // Back up at a rest that heals them (8t4b), as the table's rests notice it.
@@ -633,10 +650,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
           {template ? (
             <div style={{ border: '1px solid var(--dark-green)' }}>
               <SheetRenderer template={template} data={data as never}
-                onFieldChange={(id, value) => {
-                  const field = fields.find((f) => f.id === id);
-                  if (field) played.type(withTyped(character, field, value));
-                }}
+                onFieldChange={typeField}
                 onFieldsChange={(changed) => played.type({ ...played.sheet, ...changed })}
                 gm={asGm}
                 vitals={vitals}
@@ -650,7 +664,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
           ) : <p style={why}>{api ? 'LOADING…' : 'No sheet without the server.'}</p>}
           {problems.length > 0 && (
             <ul role="alert" style={{ margin: 0, paddingLeft: '1.2em', color: 'var(--warning)', fontSize: 12 }}>
-              {problems.slice(0, 5).map((p, i) => <li key={i}><b>{p.where}</b>: {p.message}</li>)}
+              {problems.slice(0, 5).map((p, i) => <li key={i}><b>{problemWhere(definition, p.where)}</b>: {p.message}</li>)}
             </ul>
           )}
           <p style={{ ...why, margin: 0, fontSize: 11 }}>Type to try it: formulas from STATS &amp; RULES work themselves out a moment later, by the game&apos;s own engine. Every button on the sheet works as at the table, and nothing is saved.</p>

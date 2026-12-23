@@ -1,21 +1,31 @@
-import { useRef, useState, useMemo } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
+import { DASH, dashOffset, startDash } from '../utils/tokenDash';
+import { stretchOver } from '../utils/attackSight';
+import { drawAttack, type Spot } from '../utils/attackDraw';
+import { animationOf, colorOf } from '../sheets/attackPlays';
 
 // ─── Attack animations ────────────────────────────────────────────────────────
 // Rendered inside the Canvas. App.tsx pushes entries into the queue from
 // attackResult socket events; each entry plays once and removes itself.
 //
-// Hit (melee):  red arc sweeps across the target, then the rhombus wiggles.
-// Hit (ranged): amber projectile flies attacker → target, then wiggle.
-// Miss:         taunt text floats up from the target and fades.
+// Hit:  the weapon's animation (sheets/attackPlays.ts), from the attacker to the target, which wiggles. A melee attacker's token dashes in
+//       first and goes back after (utils/tokenDash.ts). Drawn flat over the map by what draws the builder's PREVIEW (utils/attackDraw.ts),
+//       following both tokens, and never too small to see however far out the map is.
+// Miss: taunt text floats up from the target and fades.
 
 export interface AttackAnimationEntry {
   id: string;
   hit: boolean;
   attackType: 'melee' | 'ranged';
+  /** Which animation, and the weapon's first damage type for its color; unsaid (a built-in game, a plain d20), as its way starts. */
+  animation?: string | null;
+  damageType?: string | null;
   attackerPos: { x: number; z: number } | null;
+  /** The attacker's token, where they have one on the target's map. */
+  attackerToken?: number | null;
   targetPos: { x: number; z: number };
   targetId: number;
   isBattleMap: boolean;
@@ -26,96 +36,94 @@ const MISS_STRINGS = [
   'RESISTED!', 'ABSORBED!', 'GLANCING BLOW!', 'TOO SLOW!', 'NOT A SCRATCH!', 'CLOSE ONE!',
 ];
 
-// Prefer the live on-screen position (rhombuses lerp toward their server
-// position, so the registry is where the mesh actually is right now).
-const liveTargetPos = (targetId: number, fallback: { x: number; z: number }) => {
-  const live = (window as any).activeRhombuses?.[targetId];
-  return live ? { x: live.x, z: live.z } : fallback;
-};
+interface Place { x: number; y?: number; z: number }
+const registry = window as unknown as { activeRhombuses?: Record<number, Place>; rhombusWiggles?: Record<number, number> };
 
-const triggerWiggle = (targetId: number) => {
-  if (!(window as any).rhombusWiggles) (window as any).rhombusWiggles = {};
-  (window as any).rhombusWiggles[targetId] = Date.now();
-};
+/** Where a token is on this screen now, or undefined (tokens slide toward their server position, so this is where the mesh is). */
+const drawnAt = (id: number | null | undefined): Place | undefined => (typeof id === 'number' ? registry.activeRhombuses?.[id] : undefined);
+// Prefer the live on-screen position.
+const liveTargetPos = (targetId: number, fallback: { x: number; z: number }): Place => drawnAt(targetId) ?? fallback;
 
-// ─── Melee swipe ──────────────────────────────────────────────────────────────
-// A flat red arc that sweeps ~200° across the target over 350ms while fading.
+const triggerWiggle = (targetId: number) => { (registry.rhombusWiggles ??= {})[targetId] = Date.now(); };
 
-function MeleeSwipe({ entry, onDone }: { entry: AttackAnimationEntry; onDone: () => void }) {
-  const groupRef = useRef<THREE.Group>(null);
-  const matRef = useRef<THREE.MeshBasicMaterial>(null);
-  const start = useRef<number | null>(null);
-  const done = useRef(false);
+// ─── Hits ─────────────────────────────────────────────────────────────────────
 
-  useFrame(() => {
-    if (done.current) return;
-    if (start.current === null) start.current = performance.now();
-    const t = (performance.now() - start.current) / 350;
+/** A token's height off the map where it isn't drawn, and about its size, on the city map and on a battle map. */
+const UP = 3;
+const SIZE = { map: 5, battle: 8 };
+/** The least and most a token's size counts as on screen, in pixels. */
+const SEEN = { least: 14, most: 70 };
 
-    const pos = liveTargetPos(entry.targetId, entry.targetPos);
-    if (groupRef.current) {
-      groupRef.current.position.set(pos.x, 4, pos.z);
-      // Sweep: fast-out easing across the target
-      const ease = 1 - Math.pow(1 - Math.min(1, t), 3);
-      groupRef.current.rotation.y = -1.2 + ease * 3.5;
+function HitLayer({ entries, onDone }: { entries: AttackAnimationEntry[]; onDone: (id: string) => void }) {
+  const gl = useThree((s) => s.gl);
+  const started = useRef(new Map<string, number>());
+  const paper = useRef<HTMLCanvasElement | null>(null);
+  const spot = useMemo(() => new THREE.Vector3(), []);
+
+  // A clear sheet over the map, under every window; it takes no clicks.
+  useEffect(() => {
+    const over = document.createElement('canvas');
+    over.dataset.testid = 'attack-layer';
+    Object.assign(over.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', pointerEvents: 'none' });
+    gl.domElement.parentElement?.appendChild(over);
+    paper.current = over;
+    return () => { over.remove(); paper.current = null; };
+  }, [gl]);
+
+  useFrame(({ camera, size, viewport }) => {
+    const now = performance.now();
+    const over = paper.current;
+    const c = over?.getContext('2d') ?? null;
+    if (over && c) {
+      const [w, h] = [Math.round(size.width * viewport.dpr), Math.round(size.height * viewport.dpr)];
+      if (over.width !== w || over.height !== h) { over.width = w; over.height = h; }
+      c.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
+      c.clearRect(0, 0, size.width, size.height);
     }
-    if (matRef.current) {
-      matRef.current.opacity = t < 0.6 ? 0.9 : 0.9 * Math.max(0, 1 - (t - 0.6) / 0.4);
-    }
-    if (t >= 1) {
-      done.current = true;
-      triggerWiggle(entry.targetId);
-      onDone();
+    /** Where a place on the map is on the screen; null behind the viewer. */
+    const onScreen = (p: Place, aside = 0): Spot | null => {
+      spot.set(p.x, p.y ?? UP, p.z);
+      if (aside) spot.addScaledVector(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), aside);
+      spot.project(camera);
+      return spot.z > 1 ? null : { x: ((spot.x + 1) / 2) * size.width, y: ((1 - spot.y) / 2) * size.height };
+    };
+
+    for (const entry of entries) {
+      const plays = animationOf(entry.animation, entry.attackType);
+      const target = liveTargetPos(entry.targetId, entry.targetPos);
+      const token = drawnAt(entry.attackerToken);
+      // Missing attacker rhombus (no beacon placed): from a short way off.
+      const home: Place = token ?? entry.attackerPos ?? { x: entry.targetPos.x, z: entry.targetPos.z - 30 };
+      let start = started.current.get(entry.id);
+      if (start === undefined) {
+        start = now;
+        if (entry.attackType === 'melee' && token) {
+          startDash(entry.attackerToken!, target, entry.isBattleMap, Date.now(), plays.ms);
+          start += DASH.out;
+        }
+        started.current.set(entry.id, start);
+      }
+      const dash = token ? dashOffset(entry.attackerToken!, home, Date.now()) : null;
+      const from: Place = dash ? { ...home, x: home.x + dash.x, y: home.y, z: home.z + dash.z } : home;
+      const ms = plays.ms * (plays.crosses && entry.attackType === 'ranged' ? stretchOver(Math.hypot(target.x - from.x, target.z - from.z)) : 1);
+      const t = (now - start) / ms;
+      if (t < 0) continue;
+      if (t >= 1) {
+        started.current.delete(entry.id);
+        triggerWiggle(entry.targetId);
+        onDone(entry.id);
+        continue;
+      }
+      const a = onScreen(from);
+      const b = onScreen(target);
+      const edge = onScreen(target, entry.isBattleMap ? SIZE.battle : SIZE.map);
+      if (!c || !a || !b || !edge) continue;
+      const u = Math.min(SEEN.most, Math.max(SEEN.least, Math.hypot(edge.x - b.x, edge.y - b.y)));
+      drawAttack(c, plays.id, t, a, b, u, colorOf(plays, entry.attackType, entry.damageType));
     }
   });
 
-  return (
-    <group ref={groupRef}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[3.5, 5.5, 24, 1, 0, Math.PI * 0.65]} />
-        <meshBasicMaterial ref={matRef} color="#ff4444" transparent opacity={0.9} side={THREE.DoubleSide} depthWrite={false} />
-      </mesh>
-    </group>
-  );
-}
-
-// ─── Ranged projectile ────────────────────────────────────────────────────────
-// Amber sphere flies attacker → target over 500ms with a slight arc, then wiggle.
-
-function RangedProjectile({ entry, onDone }: { entry: AttackAnimationEntry; onDone: () => void }) {
-  const meshRef = useRef<THREE.Mesh>(null);
-  const start = useRef<number | null>(null);
-  const done = useRef(false);
-  // Missing attacker rhombus (no beacon placed): fall back to a short drop from above.
-  const from = entry.attackerPos ?? { x: entry.targetPos.x, z: entry.targetPos.z - 30 };
-
-  useFrame(() => {
-    if (done.current) return;
-    if (start.current === null) start.current = performance.now();
-    const t = Math.min(1, (performance.now() - start.current) / 500);
-
-    const to = liveTargetPos(entry.targetId, entry.targetPos);
-    if (meshRef.current) {
-      meshRef.current.position.x = THREE.MathUtils.lerp(from.x, to.x, t);
-      meshRef.current.position.z = THREE.MathUtils.lerp(from.z, to.z, t);
-      // Parabolic arc: up to ~8 units at midpoint, launch/land at rhombus height
-      meshRef.current.position.y = 3 + Math.sin(t * Math.PI) * 8;
-    }
-    if (t >= 1) {
-      done.current = true;
-      triggerWiggle(entry.targetId);
-      onDone();
-    }
-  });
-
-  const radius = entry.isBattleMap ? 1.2 : 0.6;
-
-  return (
-    <mesh ref={meshRef} position={[from.x, 3, from.z]}>
-      <sphereGeometry args={[radius, 12, 12]} />
-      <meshBasicMaterial color="var(--warning)" />
-    </mesh>
-  );
+  return null;
 }
 
 // ─── Miss text ────────────────────────────────────────────────────────────────
@@ -165,13 +173,11 @@ export function AttackAnimations({ animations, onComplete }: {
   animations: AttackAnimationEntry[];
   onComplete: (id: string) => void;
 }) {
+  const hits = animations.filter((entry) => entry.hit);
   return (
     <>
-      {animations.map(entry => {
-        if (!entry.hit) return <MissText key={entry.id} entry={entry} onDone={() => onComplete(entry.id)} />;
-        if (entry.attackType === 'ranged') return <RangedProjectile key={entry.id} entry={entry} onDone={() => onComplete(entry.id)} />;
-        return <MeleeSwipe key={entry.id} entry={entry} onDone={() => onComplete(entry.id)} />;
-      })}
+      {hits.length > 0 && <HitLayer entries={hits} onDone={onComplete} />}
+      {animations.filter((entry) => !entry.hit).map((entry) => <MissText key={entry.id} entry={entry} onDone={() => onComplete(entry.id)} />)}
     </>
   );
 }

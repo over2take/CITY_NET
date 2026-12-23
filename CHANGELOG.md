@@ -9,6 +9,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Tokens stay on the map while you're away.** Come back to a hidden tab or a minimized window, and any token that had moved meanwhile was thrown far off the map, then took seconds to glide back. It is now on its spot at once.
+- **PROBLEMS says things by their names.** It called an item "new_item_2" when you had named it Spark. Items, types, lists, options, features, conditions and NPC tiers are now said as you named them, on PROBLEMS, TRY IT and the map.
+- **The shop catalogue's DOWNLOAD EXAMPLE fits your game.** In a game made in the builder it still held a gas mask and a climbing kit from Cities Without Number, which went on sale if you uploaded it as it was. Its lines are now blanks to copy, and nothing is sold until you write one.
+- **A new NPC sheet has its worked-out numbers at once** in games made in the builder. Made in the NPC library or from a token with no tier, its formulas read 0 until something on the sheet was changed.
+- **A token's condition icons, vehicle and name are right above it**, near and far, on the city and on battle maps. They hung well clear of it, so in a crowd it was hard to tell whose they were. Another token standing in front no longer hides them, nor the ! for a waiting hit; a building still does.
+- **The DYING box says what really brings the dead back:** HEAL on their HEALTH, or a rest. It named potions and spells, which do nothing for them.
+- **A token placed again keeps its character's health.** Taken off the map and put back, a player's token took its HP from that
+  player's browser, which could be out of date, and lost its armor, injuries and conditions. The server now keeps them all.
+- **A token no longer covers its own health bar and icons.** From far out the token grew over its health bar and hid its name, conditions, vehicle and the ! of a waiting hit. They now
+  grow and move with it at any zoom and from any angle, and the bar is always drawn over the token. A building in front still hides them.
+- **A ranged AC the GM set apart shows on the sheet** in games made in the builder that have an armor field. The sheet showed only the melee number while ranged attacks used the other.
+- **One NPC sheet on several tokens keeps them apart.** Opened from the second of two goblins, the sheet showed the first one's health and armor, and an armor class, name or description changed there went to the first. Each now goes by the token you opened the sheet from (its first, from the NPC library). In Cities Without Number, armor worn on the sheet now counts for every token it is on, and a new picture or name reaches all their open windows.
+- **A click on a name in QUICK_ACCESS always counts.** While the app was busy redrawing, one could be lost and nothing opened.
+- **A ranged hit's shot is amber again.** Its color was one the map couldn't read, so it was drawn white. From across the city it now takes longer to land and stays big enough to
+  see however far out you are zoomed, as the melee slash does.
+- **CHARACTER SHEET preview shows the whole sheet.** In the System Builder, the preview on the CHARACTER SHEET page was
+  missing the ACTIONS tab and the health box a player has, and drew lists, items and rests empty. It now draws them from
+  the draft, as the game does. HEAL, DAMAGE, TEMP and conditions can be tried on the made-up character; a roll, pick or
+  rest pressed there points to TRY IT. Nothing is saved.
+- **A misspelled name in a description's formula** shows as you typed it, instead of reading as 0.
+- **Token placement and removal** grow and shrink smoothly without flashing at either end. Friendly and enemy NPCs keep their own shapes and colors as they fade.
+- **Occupied buildings** regain their translucent theme-colored fill while a token is inside, without selecting the building.
+- **Token dragging** no longer selects a building when the token is released over it. Buildings return to their normal appearance when the last token leaves unless deliberately selected.
+- **City map** keeps neighboring buildings visible as a dragged token enters and leaves a transparent building.
+- **INSERT keeps its place in a formula.** On a slow computer, a second name or function put in with INSERT could land at the end of the formula instead of right after the first. The cursor is now placed after each one as soon as it appears.
 - METROPOLIS now ends narrow local streets at nearby junctions when carrying both approaches to a river, lake or coast would crowd the sidewalks. Bridge approaches keep priority.
 - METROPOLIS now skips a lower-ranked bridge when its sloped deck, traffic space or supports would interfere with another crossing. Existing maps are unchanged.
 - RING cities now skip elevated spokes that would land in water at either end.
@@ -178,6 +203,49 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **HELP for everything new in the System Builder.** Two new topics: MAGIC, START TO FINISH, five steps from a class's casting pool to a spell cast at the table, and CHARACTERS AND NPCS, who plays whom. The page topics, the tour and A HIT, START TO FINISH now cover kinds of action, animations, healing, shared spell slots, conditions that stop actions, and numbers in descriptions.
+- **Stress, sanity, humanity, corruption.** The System Builder's RULE LIBRARY has a card for numbers that build up or wear down, up to three in a game. Start from a preset and change anything: which way it goes, its most (a number or a formula), what happens at each point, and what a rest gives back. At a point it reaches, or when it moves far enough at once, a condition goes on the character's token, your own words are said, or both.
+  Each shows at the top of the character sheet with its points marked on the bar, and − and + by a number or dice such as 1d6. Only the player and the GM read how it changed; a condition it puts on shows to everyone. Formulas and rolls read it by name, and NPCs can have it too.
+- **TOKEN_CONDITIONS, on the dashboard's GAME tab.** A box to show or hide the condition icons above the tokens, on the city map and on battle maps, for the whole table at once. On to start. Off, the conditions stay on the tokens, and the ! for a waiting hit still shows.
+- **Drag NPCs from the library onto the map.** Let go on the ground, everyone picked is placed there; let go on an enemy or friendly token, that token uses the NPC's sheet. What letting go does is said beside the pointer.
+- **Several tokens of one NPC at once.** HOW MANY beside PLACE AS in NPC_LIBRARY.EXE, up to ten: they share the NPC's one sheet, and each has its own health.
+- **MY_CHARACTERS.EXE.** A MY_CHARACTERS button under CHARACTER_SHEET opens your characters in the game being played, up to 20, as cards with
+  their portrait, level, species, class and health. **PLAY** puts the one you are playing away, with their health, gear and money, and your token
+  becomes the other. **VIEW** opens one that is put away, to look at. **NEW CHARACTER** begins another, and **+ BACKDROP** puts a picture of
+  your own behind a card. **DELETE** removes one that is put away for good, once you type their name exactly. A dead character says so on their card, to you and your GM only, and can still be played. In any game, not during a fight.
+- **Bring a saved character in as a new one.** IMPORT now asks: AS A NEW CHARACTER, which puts the one you are playing away, or over them as before.
+- **PLAYERS_SWITCH_CHARACTERS, on the dashboard's GAME tab.** When players may make and play another character: ANY TIME (to start), ONCE DEAD, or
+  ONLY THE GM. The GM always can, from PLAYER CHARACTERS in the NPC library.
+- **DEAD MEANS.** WHEN HEALTH RUNS OUT on the RULE LIBRARY takes your own words for what dead means in your game, beside STABLE
+  MEANS: "Only a priest brings them back." They show in the DYING box of a dead character, to their player and the GM.
+- **PLAYER CHARACTERS in the NPC library.** A new folder at the top of NPC_LIBRARY.EXE lists every player's characters under
+  their name, with health and whether each is playing, put away, down or dead. **PLAY** puts a character on their player's
+  token and puts the other one away, health, gear and money with it; **+** beside a player begins them a new one. **BRING
+  BACK** returns a dead one at 1 HP. **TURN INTO AN NPC**, or dragging one onto a folder, makes an NPC like them while the
+  player keeps theirs. **REMOVE** is for good, and asks first. A put-away character opens to look at and EXPORT. Only the main GM sees the
+  folder, not a player given editing.
+- **Save a character to a file, and bring them back in.** In a game made in the builder, EXPORT beside IMPORT on a character
+  sheet saves the character at the level they are now, with full health and fully rested. EXPORT.EXE shows what the file has
+  that differs from right now, and nothing changes at the table. IMPORT reads the file back over the character you are playing:
+  their picks, spells, gear, health and armor as they were saved. Conditions are off, money is only written down, and your
+  portrait stays. Not in a fight, unless the GM does it. The dice log says when a character was imported.
+- **TOKEN_HEALTH_BARS, on the dashboard's GAME tab.** A box to show or hide the health bars beside the tokens, on the city map and on battle maps, for the whole table at once. On to start. Off,
+  nobody sees a bar; clicking a token still opens its HEALTH as before.
+- **Headers inside the NPC library's folders**, such as a building's floors. + HEADER makes one; click it to close or open it, drag it into order, rename it with ✎, or tick its box to pick
+  everyone under it. Its + makes a new NPC right there: type a name, press Enter, and the box stays for the next. Drag NPCs under a header in the list or, on the left, under its folder: hold
+  them over the folder a moment and its headers open. Deleting a header leaves its NPCs in the folder. Which headers you closed is remembered in your browser.
+- **Right-click menus and keys in NPC_LIBRARY.EXE.** Right-click an NPC, a folder, a header or the empty space for what can be done there. F2 renames an NPC or the open folder, Del deletes
+  (it asks first), Ctrl+A picks all, Ctrl+C, X and V copy or move NPCs between folders, and Ctrl+Z takes back the last change. Renaming an NPC here changes its name in the library only;
+  the name on its sheet and on its tokens stays.
+- **COPY in NPC_LIBRARY.EXE** makes another NPC like the one picked, or like each of several, with a sheet of its own and the next free number: Goblin, Goblin 2, Goblin 3.
+- **Folders in NPC_LIBRARY.EXE are yours to arrange.** + NEW FOLDER makes one, even empty, and a folder stays when its last NPC leaves. Drag NPCs onto a folder to move them, all
+  you have picked at once, and drag the folders themselves into the order you want. With a folder open, ✎ renames it, ▲ and ▼ move it, and DELETE FOLDER sends its NPCs to UNFILED: none
+  is deleted. UNDO takes back the last of these. The folders you already have are all there, and each game keeps its own.
+- **An NPC's sheet says what a condition stops,** as a player's does: STUNNED on its token, and ACTIONS on its sheet says NO ACTION, BONUS ACTION OR REACTION UNTIL IT ENDS, with its pips crossed out and what takes them tagged STOPPED. In the GM's window and in the window of a player the GM gave the NPC to. Nothing is held back; a thing used anyway is said in the log. When one sheet is on several tokens, it goes by the token you opened it from.
+- **ANIMATION, on the weapon.** Beside MELEE or RANGED on the builder's ITEMS page, pick what a hit plays on the map: SLASH, STAB, SMASH, SHOT, ARROW, BURST, BEAM, BLAST, or a LIGHTNING, FIRE, ICE or WATER STRIKE. Pick one for a whole type, and another for one item, like a BLAST for one spell among many. A small preview beside it plays it as everyone will see it. Unpicked, MELEE is a SLASH and RANGED a SHOT. Every one goes from the attacker to the target, in the color of the weapon's first damage type (fire orange, cold pale blue), and is never too small to see however far out the map is; the four strikes keep their own color. The sheet still says only MELEE or RANGED. ITEMS files have an animation column.
+- **MELEE or RANGED, on the weapon.** On the builder's ITEMS page a type of item that has a HIT or a DAMAGE says how it attacks, MELEE or RANGED, and one item can say otherwise: a throwing knife among swords. Each attack on the ACTIONS tab says which. When it hits, the map plays by it: a melee attacker's token dashes to the target, strikes and goes back to where it stood; a ranged one shoots from where it stands. The token's place never really changes, and there is still one ATTACK button. Games already made need nothing done: spells and weapons with ammunition start RANGED, the rest MELEE. An ITEMS file has an `attacks` column.
+- **Help writing numbers into a description.** The words of items, spells, features, improvements and moves now have the formula button beside them. It puts in a ready-made formula or a name at your cursor, braces included, and under the box you see what a sample character reads. A misspelled name is pointed out, with a button to fix it.
+- **Numbers that work themselves out in a description.** Put a formula between braces in the words of an item, spell, feature, improvement or move, and each character reads its number: "You fire {if(@level >= 5, 2, 1)} beams" says 1 at level 4 and 2 from level 5. It reads right on ACTIONS, the spellbook, the CHARACTER tab, the shop, gift notices, and in LEVEL_UP.EXE at the level you are about to reach. A formula with a mistake in it simply shows as you typed it.
 - METROPOLIS plans river bridges between waterfront sidewalks with flat connections through intersections. Urban flyovers adjust their ramp lengths and heights to fit shorter boulevards. Existing maps and legacy layouts keep their original crossings.
 - On dry rectangular METROPOLIS maps with HEAVY overpasses, the boulevard can now rise over the main avenue. Both ramps must fit clear of cross streets. Existing structures and roads away from the span no longer block it. Maps with roundabouts keep the surface crossing.
 - **City Generator** shows the current step and completed work during Generate and Regenerate. If a step fails, its error stays visible until the next run.
@@ -1004,6 +1072,15 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **ATTACH asks first** when the token already uses another NPC's sheet.
+- **Who is dead is told their player and the GM alone.** Everyone else sees them down, as before they died: on the map, in the
+  HEALTH window, in the heal picker and in the log, where the GM's DEAD by hand was said to everyone. A STABILIZE or a healing
+  sent to them says only that it does nothing. A player given editing no longer reads anyone else's death or their count of saves.
+- **NPC_LIBRARY.EXE is a proper window now.** Your folders are down the left, with ALL and UNFILED on top, and the open one's NPCs are on the right as a list or as pictures (ICONS).
+  Press NAME, HP, FOLDER or ON THE MAP to sort. Pick one NPC with a click, or several with Ctrl, Shift or their boxes, then OPEN, PLACE, MOVE TO or DELETE them with the buttons at the
+  bottom; a double-click opens a sheet. PLACE puts up to ten down at once, side by side. DELETE asks first and says how many tokens on the map would be left with no sheet. A new
+  folder's name is typed in the window instead of a browser pop-up, and everything follows your theme.
+- **Max health and armor class are set on the character sheet.** AC is now clicked and typed on the sheet, as MAX health is: melee and, in games that have one, ranged. Leave ranged blank for the same as melee. MAX HEALTH, ARMOR_CLASS and SAVE_STATS are gone from the token panel, which keeps the token itself and its color.
 - On dry rectangular METROPOLIS maps with HEAVY overpasses, local streets now meet cross streets before the reserved approaches. The boulevard and main avenue remain at ground level.
 - **Mesh Lines** defaults to off. The server remembers the GM's choice alongside Sidewalks and Signage and shares it with players, including those who join later.
 - **City Generator** groups location refreshes during large uploads. Players receive the latest saved locations after a pause, including when generation stops partway through.
@@ -1011,7 +1088,6 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 - City generation saves each location batch in one SQLite transaction. A failed batch leaves no partial rows or undo entry.
 - METROPOLIS reserves street frontage for standalone garages before ordinary buildings claim it. Garage Density scales the target with map area, favoring busy urban and corporate districts while spacing garages across neighborhoods. Existing maps change only when generated again.
 - CITY_GENERATOR now retains rectangle and drawn selections separately. Edit Width and Depth after dragging to resize around the center. METROPOLIS shares settings rules with the generator, explains inactive choices and separates street parking, alley bays and Garage Court. Garage placement currently requires Open Courts.
-- **Using something you haven't equipped asks first.** Rolled, fired or used from GEAR while it is stowed or in the stash, a thing says it isn't equipped and offers EQUIP AND ROLL (or FIRE, or USE), which puts it in hand, or CANCEL. Spells, RELOAD and an NPC you were only given to play don't ask. In games made in the builder. TRY IT's ADD EVERY ITEM now gives things already in hand.
 - **Text size reaches more of the app.** The GM's admin panel, confirm boxes in the middle of the screen, and the pop-up on a resistance chip now grow with TEXT SIZE too. READABLE and DYSLEXIA FRIENDLY keep their own letter spacing instead of the terminal's wide one, so they read better and fit. The health box on the sheet makes room for wider fonts: HEAL and DAMAGE no longer run into the numbers, and HP DETAILS sits under them.
 - **One ⚔ ATTACK in games made in the builder:** a token's window offers a single ATTACK, as the built-in games do, in place of MELEE and RANGED (which stay in the plain generic game). Starting an attack also turns the player's sheet to ACTIONS by itself, in SHEET.EXE and the CHARACTER_SHEET tab alike, so their weapon's HIT is right there.
 - **A spell's MATERIALS say which are KEPT.** One a cast takes says USED, as before; one it only needs, like a focus, now says KEPT, on the sheet, in SPELLBOOK.EXE and in the builder's preview, so it's plain why casting doesn't offer to use it.
@@ -1185,6 +1261,13 @@ New METROPOLIS cities with MIXED zoning group industry near a freight hub and fa
 
 ### Under the hood
 
+- The full builder journey now takes in Phase 9: magic, kinds of action and stress built from scratch, then a player casting and adding a stress. Every example file was made from each built-in game, starter and the test system, and read back without a mistake.
+- The browser journeys run on CI in twelve parts instead of eight, about 6.5 minutes each: with more journeys, the slowest part had passed 10 minutes in eight runs running. A new push to a pull request now stops the run before it.
+- **Up to 20 characters per player in each game, underneath.** The one being played stays where it always was; the rest are put
+  away with their health, armor, conditions and money, and come back exactly as they were. A switch happens whole or not at all,
+  and anything meant for a character put away never reaches the next one. New versions and WHAT CHANGES cover those put away
+  too. The windows to use it come next.
+- The test that checks what frontend tests may load from the server reads each file once: 0.4 s instead of nearly 5, which was its limit.
 - Grouped V2 district, block, building, campus, alley, parking and reporting logic under cityGen/v2. Shared geometry, architecture models and legacy lot subdivision remain available to existing callers.
 - City Gen 2.0 keeps the METROPOLIS preset, corridor and flyover planners together under v2. Existing layout imports continue to work.
 - Added an opt-in city generation benchmark for planning, placement, uploading, browser responsiveness and building rendering on isolated maps.

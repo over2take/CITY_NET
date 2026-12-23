@@ -193,6 +193,17 @@ describe('AdminPanel list view', () => {
     expect(screen.getByText('PAY_PLAYERS')).toBeInTheDocument();
   });
 
+  it('has TOKEN_HEALTH_BARS and TOKEN_CONDITIONS on the GAME tab, the city\'s and a battle map\'s, and not on the others (2026-12-22)', async () => {
+    for (const view of ['list', 'battle_map']) {
+      const { unmount } = render(<AdminPanel {...baseProps()} view={view} />);
+      expect(screen.queryByLabelText('TOKEN_HEALTH_BARS'), view).toBeNull();
+      await userEvent.click(screen.getByText('GAME'));
+      expect(screen.getByLabelText('TOKEN_HEALTH_BARS'), view).toBeChecked();
+      expect(screen.getByLabelText('TOKEN_CONDITIONS'), view).toBeChecked();
+      unmount();
+    }
+  });
+
   it('names the catalogues button in a custom system\'s own word for shops, and as today otherwise', async () => {
     const catalogues = async (gameSystem?: string) => {
       // The shop settings show only where shops are on, which today means a built-in system;

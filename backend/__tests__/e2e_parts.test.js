@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import { createRequire } from 'module';
 
 /**
@@ -69,6 +71,13 @@ describe('the journeys and their times', () => {
     const learned = learnedFrom([{ part: 1, tests: [{ file: 'b.spec.ts', line: 4, title: 'y', seconds: 12.5 }, { file: 'a.spec.ts', line: 1, title: 'x', seconds: 0 }] }, { part: 2, tests: [{ file: 'a.spec.ts', line: 2, title: 'z', seconds: 3 }] }]);
     expect(learned).toEqual({ 'a.spec.ts › z': 3, 'b.spec.ts › y': 12.5 });
     expect(Object.keys(learned)).toEqual(['a.spec.ts › z', 'b.spec.ts › y']);
+  });
+
+  it('CI runs every part of the plan: its list is 1 to the last with none left out, and the rest counts that list', () => {
+    const ci = readFileSync(resolve(__dirname, '../../.github/workflows/ci.yml'), 'utf8');
+    const parts = ci.match(/^ +part: \[([\d, ]+)\]/m)[1].split(',').map(Number);
+    expect(parts).toEqual(parts.map((_, i) => i + 1));
+    expect(ci).toContain('run: node parts.js ${{ matrix.part }} ${{ strategy.job-total }}');
   });
 
   it('durations.json holds a time for each journey CI has run, every one a positive number', () => {

@@ -33,6 +33,8 @@
 // In a game with KINDS OF ACTION (actionKinds.js), each item and feature also reads TAKES: a kind by its name; NONE, whatever the item's
 // type takes; - for its type's.
 //
+// An item of a type that can attack also reads ATTACKS (attackWays.js): melee or ranged; - for its type's.
+//
 // The rows are read with the catalogue import's own splitter (quotes, tabs, Excel's semicolons), as CHOICES' are.
 
 const { LIMITS: CHOICE_LIMITS, choicesOf, namesOf } = require('./choices');
@@ -41,6 +43,7 @@ const { typesOf, ownTypes, typeNamed, valueProblem, MOST_PRICE, CASTS } = requir
 const { checkSpellCasting } = require('./spellHit');
 const { HOWS, canHeal } = require('./healing');
 const { TAKES, takesHeads, takesFrom, writeTakes } = require('./actionKinds');
+const { attacksHeads, playsFrom, writePlays } = require('./attackWays');
 const { idFrom, same, sameWords, refillsOf, formulaProblem, CLEAR, MAX_BYTES } = require('./choicesImport');
 const { tablesOf } = require('./derived');
 const { splitRow, delimiterOf, stripBom } = require('../shops/catalogueParse');
@@ -68,7 +71,7 @@ const spellColumnsOf = (type) => (CASTS.includes(type.cast) ? SPELL_HEADS : []);
 const HEALS = 'heals';
 const healHeads = (type) => (type.columns.some((c) => c.kind === 'heal') && !type.columns.some((c) => same(c.label || c.id, HEALS)) ? [HEALS] : []);
 const takesColumnsOf = (definition, type) => takesHeads(definition, type.columns.map((c) => c.label || c.id));
-const itemColumnsOf = (definition, type, installs, own) => [...type.columns.map((c) => (c.label || c.id).toLowerCase()), ...shopColumnsOf(type, own), ...spellColumnsOf(type), ...healHeads(type), ...takesColumnsOf(definition, type), 'needs', ...(installs ? installHeads(type) : []), 'words'];
+const itemColumnsOf = (definition, type, installs, own) => [...type.columns.map((c) => (c.label || c.id).toLowerCase()), ...shopColumnsOf(type, own), ...spellColumnsOf(type), ...healHeads(type), ...takesColumnsOf(definition, type), ...attacksHeads(type), 'needs', ...(installs ? installHeads(type) : []), 'words'];
 
 /** A spell's hit and DC as a file says them (9d6e1b): "class +8", "own", "no"; "class", "own"; blank for unsaid. */
 const sign = (n) => (n >= 0 ? `+${n}` : String(n));
@@ -353,6 +356,9 @@ const readItemsFile = (definition, input) => {
       // What using it TAKES.
       const taking = takesFrom(definition, takesColumnsOf(definition, type).length ? row.get(TAKES) : '', matches[0] && matches[0].takes, { none: true });
       if (taking.problem) { skip(row.line, `${name}: ${taking.problem}`); continue; }
+      // MELEE or RANGED, and its ANIMATION.
+      const attacking = playsFrom(type, row, matches[0]);
+      if (attacking.problem) { skip(row.line, `${name}: ${attacking.problem}`); continue; }
 
       let item = matches[0];
       const typeWas = item ? typeNamed(definition, item.type).id : null;
@@ -375,6 +381,7 @@ const readItemsFile = (definition, input) => {
         if (spell && spell.dc) item.spell_dc = spell.dc;
         if (heals && heals !== 'one') item.heals = heals;
         writeTakes(definition, item, taking.takes);
+        writePlays(item, attacking);
         part.list.push(item);
         added.items.push({ line: row.line, item: name, type: (type.one || type.label || type.id) });
         continue;
@@ -448,6 +455,7 @@ const readItemsFile = (definition, input) => {
       }
       const took = writeTakes(definition, item, taking.takes);
       if (took) parts.push(took);
+      parts.push(...writePlays(item, attacking));
       if (parts.length) changed.items.push({ line: row.line, item: item.label, parts });
       else unchanged += 1;
     }

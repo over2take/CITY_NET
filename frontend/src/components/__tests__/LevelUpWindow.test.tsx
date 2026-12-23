@@ -80,6 +80,13 @@ describe('LEVEL_UP.EXE', () => {
     expect(button('BACK').disabled).toBe(true);
   });
 
+  it('a {formula} in what the level brings read at the new level, not the one they are (2026-12-22)', async () => {
+    const data = holding([['soldier', 2]], 9000);
+    const classes = { ...ONE, options: [{ id: 'soldier', label: 'Soldier', features: [{ id: 'extra', label: 'Extra Attack', at: 3, text: 'Attack {@level - 1} times, {@wits} more.' }] }] };
+    await open({ ...data, _worked: { ...data._worked, words: { '@level - 1': 1, '@wits': 4 }, levelWords: { '@level - 1': 2 } } }, [classes]);
+    expect(await screen.findByText('Attack 2 times, 4 more.')).toBeTruthy();
+  });
+
   it('another class chosen is kept, and the title follows at once', async () => {
     const { socket } = await open(holding([['soldier', 2], ['mage', 1]]));
     await userEvent.click(within(screen.getByRole('group', { name: 'Which class goes up' })).getByRole('button', { name: 'MAGE 1 → 2' }));

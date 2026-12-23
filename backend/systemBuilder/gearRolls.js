@@ -22,6 +22,7 @@ const { damageParts, rollDamage, typed } = require('./damageText');
 const { healsOfLine } = require('./healing');
 const { heldLine, itemsHeld } = require('./items');
 const { castersOf } = require('./sharedSlots');
+const { itemAttacks, itemAnimation } = require('./attackWays');
 
 /** A MODIFIER added to dice, as words: "+ 8", "- 2"; none, nothing. */
 const withMod = (text, mod) => (Number.isInteger(mod) && mod ? `${text} ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : text);
@@ -324,4 +325,22 @@ const readGearLines = (definition, data, texts) => {
   return { ok: true, reads: texts.map((t) => (typeof t === 'string' ? readGearDice(definition, data, t.slice(0, 200), reading) : { ok: false, error: 'Not dice' })) };
 };
 
-module.exports = { rollGear, readGearDice, readGearLines, workedOf, READ_LINES_LIMIT, classHitOf, dcOf, poolFor, spellSaysOf, saveSays, poolsShown };
+/**
+ * What a hit with a line of a sheet's gear plays on the map (2026-12-22): MELEE or RANGED and its animation, its item's own while it is of
+ * that item's type, else its type's; and the first damage type its DAMAGE says, by id, for the color.
+ */
+const linePlays = (definition, data, index) => {
+  const line = linesOf(data)[index];
+  const items = list(isPlainObject(definition.items) ? definition.items.list : undefined).filter(isPlainObject);
+  const cols = lineColumns(definition, line, items, { known: () => true, refused: (n) => n });
+  const type = typesOf(definition).find((t) => t.id === cols.type);
+  const item = items.find((i) => i.id === cols.item);
+  const own = item && typeNamed(definition, item.type).id === type.id ? item : null;
+  const types = damageTypesOf(definition);
+  const said = (label) => String(label).trim().toUpperCase().replace(/\s+/g, ' ');
+  const words = type.columns.filter((c) => c.kind === 'damage' && typeof cols.values[c.id] === 'string').flatMap((c) => damageParts(cols.values[c.id])).find((p) => p.label);
+  const damage = words && types.find((t) => said(t.name) === said(words.label));
+  return { attackType: itemAttacks(type, own), animation: itemAnimation(type, own), damageType: damage ? damage.id : null };
+};
+
+module.exports = { linePlays, rollGear, readGearDice, readGearLines, workedOf, READ_LINES_LIMIT, classHitOf, dcOf, poolFor, spellSaysOf, saveSays, poolsShown };
