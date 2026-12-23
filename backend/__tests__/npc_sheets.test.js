@@ -70,6 +70,10 @@ describe('GET /api/sheets/npcs', () => {
     const res = await request(app).get('/api/sheets/npcs').set('Authorization', `Bearer ${ADMIN_TOKEN}`);
     const hp = Object.fromEntries(res.body.map((n) => [n.npc_label, n.hp_max]));
     expect(hp).toEqual({ 'On Token': 22, Own: 12, None: null, Below: null });
+    // How many tokens use each (2026-12-22); a link to a token no longer there isn't one.
+    await run(db, 'INSERT INTO npc_sheet_links (location_id, sheet_id) VALUES (?, ?)', [98765, onToken]).catch(() => {});
+    const again = await request(app).get('/api/sheets/npcs').set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+    expect(Object.fromEntries(again.body.map((n) => [n.npc_label, n.on_map]))).toEqual({ 'On Token': 2, Own: 0, None: 0, Below: 0 });
   });
 
   it('rejects player tokens', async () => {

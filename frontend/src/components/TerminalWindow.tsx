@@ -74,6 +74,8 @@ interface Props<Id extends string> {
   width?: number;
   /** A list window's own steady height for the panel (8a7c2, SHOP.EXE), in place of as tall as what it holds. */
   panelHeight?: string;
+  /** The folder column's most, scrolling past it (2026-12-22, NPC_LIBRARY.EXE): for folders someone makes, however many. The open one is marked down its edge, as a scrolled column would cut off the line to the box. */
+  foldersHeight?: string;
   /** For screen readers and the arrow keys' focus target. */
   label?: string;
   /** Changes when this window should come to the front of its own accord (DraggableWindow). */
@@ -95,7 +97,7 @@ const toneStyle = (tone: TerminalAction['tone']): React.CSSProperties => {
 
 export function TerminalWindow<Id extends string>({
   title, pos, setPos, onClose, titleControls, preview, folders, open, onOpen, header, children,
-  panelMode = 'text', actions = [], footer, width = TERMINAL_WIDTH, label, raiseOn, panelHeight,
+  panelMode = 'text', actions = [], footer, width = TERMINAL_WIDTH, label, raiseOn, panelHeight, foldersHeight,
 }: Props<Id>) {
   /** Up and down walk the folders, the way the terminal in the reference does. */
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -159,7 +161,8 @@ export function TerminalWindow<Id extends string>({
           {/* Left: the picture, then the folders. */}
           <div style={{ width: FOLDER_W, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
             {preview}
-            <div ref={tabsRef} role="tablist" aria-orientation="vertical" aria-label="Folders" style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: drop }}>
+            <div ref={tabsRef} role="tablist" aria-orientation="vertical" aria-label="Folders" className={foldersHeight ? 'cyber-scroll' : undefined}
+              style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: drop, ...(foldersHeight ? { maxHeight: foldersHeight, overflowY: 'auto' } : {}) }}>
               {folders.map((f) => {
                 const active = f.id === open;
                 return (
@@ -177,11 +180,12 @@ export function TerminalWindow<Id extends string>({
                       padding: '6px 8px', minHeight: 30, cursor: f.disabled ? 'not-allowed' : 'pointer', opacity: f.disabled ? 0.4 : 1,
                       background: active ? 'color-mix(in srgb, var(--green) 14%, var(--black))' : 'var(--black)',
                       color: 'var(--green)', border: '1px solid var(--green)',
+                      ...(foldersHeight ? { flexShrink: 0, overflowWrap: 'anywhere', boxShadow: active ? 'inset 4px 0 0 var(--green)' : 'none', paddingLeft: 12 } : {}),
                     }}
                   >
                     {f.label}
                     {/* The lead-in from the open folder to what it holds, as in the reference. */}
-                    {active && (
+                    {active && !foldersHeight && (
                       <span
                         aria-hidden
                         style={{ position: 'absolute', left: '100%', top: '50%', width: 14, borderTop: '1px solid var(--green)' }}
