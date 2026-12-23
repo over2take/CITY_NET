@@ -3,7 +3,7 @@ import { SHOW_HEALTH_BARS, healthBarsShown } from '../sheets/tableSwitches';
 import type { GlobalSettings } from '../types';
 
 /**
- * HEALTH_BARS on the GAME tab (the user, 2026-12-22: "a GM setting to show them in the dashboard, like sidewalks and signage"):
+ * TOKEN_HEALTH_BARS on the GAME tab (the user, 2026-12-22: "a GM setting to show them in the dashboard, like sidewalks and signage"):
  * whether tokens have their health bars on the map, for the whole table. None in a game whose tokens have no health.
  */
 export function HealthBarsSwitch({ token, globalSettings, fetchGlobalSettings }: {
@@ -26,7 +26,7 @@ export function HealthBarsSwitch({ token, globalSettings, fetchGlobalSettings }:
         style={{ display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.7rem' }}
       >
         <input type="checkbox" checked={healthBarsShown(globalSettings)} onChange={(e) => set(e.target.checked)} />
-        HEALTH_BARS
+        TOKEN_HEALTH_BARS
       </label>
     </div>
   );

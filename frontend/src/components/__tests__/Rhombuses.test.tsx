@@ -250,7 +250,7 @@ describe('what is around a token grows with it as the camera goes further out (2
   });
 });
 
-describe('HEALTH_BARS off (2026-12-22)', () => {
+describe('TOKEN_HEALTH_BARS off (2026-12-22)', () => {
   const kinds: [string, (props: any) => React.ReactElement][] = [
     ['an enemy', (p) => <EnemyRhombus {...p} />], ['a friendly', (p) => <FriendlyRhombus {...p} />],
     ['a player', (p) => <PlayerRhombus {...p} userName="GHOST" activeUsers={[{ userName: 'GHOST' }]} battleMapPos={null} />],

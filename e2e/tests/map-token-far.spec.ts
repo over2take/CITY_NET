@@ -56,7 +56,7 @@ test('from far out a token\'s health bar and condition icons are still beside an
   }
 });
 
-test('HEALTH_BARS on the GAME tab: off, the bar goes from the GM\'s map and a player\'s at once; on, it is back (2026-12-22)', async ({ page, browser, request }, info) => {
+test('TOKEN_HEALTH_BARS on the GAME tab: off, the bar goes from the GM\'s map and a player\'s at once; on, it is back (2026-12-22)', async ({ page, browser, request }, info) => {
   test.setTimeout(120_000);
   const { gm } = await oneToken(request);
   const player = { username: `e2e_healthbars${info.retry ? `_${info.retry + 1}` : ''}`, password: 'e2e-player-password' };
@@ -69,7 +69,7 @@ test('HEALTH_BARS on the GAME tab: off, the bar goes from the GM\'s map and a pl
   await expect.poll(() => limeDots(theirs), { timeout: 30_000 }).toBeGreaterThan(BAR);
 
   await page.getByRole('button', { name: 'GAME', exact: true }).click();
-  const box = page.getByRole('checkbox', { name: 'HEALTH_BARS' });
+  const box = page.getByRole('checkbox', { name: 'TOKEN_HEALTH_BARS' });
   await expect(box).toBeChecked();
   await box.click();
   await expect(box).not.toBeChecked({ timeout: 15_000 });

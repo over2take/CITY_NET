@@ -188,7 +188,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
-- **HEALTH_BARS, on the dashboard's GAME tab.** A box to show or hide the health bars beside the tokens, on the city map and on battle maps, for the whole table at once. On to start. Off,
+- **TOKEN_HEALTH_BARS, on the dashboard's GAME tab.** A box to show or hide the health bars beside the tokens, on the city map and on battle maps, for the whole table at once. On to start. Off,
   nobody sees a bar; clicking a token still opens its HEALTH as before.
 - **Headers inside the NPC library's folders**, such as a building's floors. + HEADER makes one; click it to close or open it, drag it into order, rename it with ✎, or tick its box to pick
   everyone under it. Its + makes a new NPC right there: type a name, press Enter, and the box stays for the next. Drag NPCs under a header in the list or, on the left, under its folder: hold

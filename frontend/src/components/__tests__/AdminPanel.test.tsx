@@ -141,12 +141,12 @@ describe('AdminPanel list view', () => {
     expect(screen.getByText('PAY_PLAYERS')).toBeInTheDocument();
   });
 
-  it('has HEALTH_BARS on the GAME tab, the city\'s and a battle map\'s, and not on the others (2026-12-22)', async () => {
+  it('has TOKEN_HEALTH_BARS on the GAME tab, the city\'s and a battle map\'s, and not on the others (2026-12-22)', async () => {
     for (const view of ['list', 'battle_map']) {
       const { unmount } = render(<AdminPanel {...baseProps()} view={view} />);
-      expect(screen.queryByLabelText('HEALTH_BARS'), view).toBeNull();
+      expect(screen.queryByLabelText('TOKEN_HEALTH_BARS'), view).toBeNull();
       await userEvent.click(screen.getByText('GAME'));
-      expect(screen.getByLabelText('HEALTH_BARS'), view).toBeChecked();
+      expect(screen.getByLabelText('TOKEN_HEALTH_BARS'), view).toBeChecked();
       unmount();
     }
   });
