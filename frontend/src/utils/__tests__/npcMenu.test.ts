@@ -1,0 +1,41 @@
+import { describe, it, expect } from 'vitest';
+import { menuFor, type MenuOn } from '../npcMenu';
+
+/** What each right-click menu of NPC_LIBRARY.EXE offers (2026-12-22; approved mockup docs/mockups/npc-library.html). */
+
+const said = (m: MenuOn, pasting = false) => menuFor(m, pasting).map((i) => (i === 'line' ? '-' : `${i.label}${i.keys ? ` [${i.keys}]` : ''}`));
+
+describe('the menus', () => {
+  it('on one NPC, all there is; what can\'t be done now is left out', () => {
+    const npc = { on: 'npc' as const, picked: 1, open: true, place: 'enemy' as const, token: true };
+    expect(said(npc, true)).toEqual(['OPEN SHEET [ENTER]', 'PLACE AS ENEMY', 'ATTACH TO THE SELECTED TOKEN', '-', 'CUT [CTRL+X]', 'COPY [CTRL+C]', 'MOVE TO', 'RENAME [F2]', '-', 'DELETE [DEL]']);
+    expect(said({ ...npc, open: false, place: 'friendly', token: false })[0]).toBe('PLACE AS FRIENDLY');
+    // Nothing in the first part: no line first.
+    expect(said({ ...npc, open: false, place: null, token: false })[0]).toBe('CUT [CTRL+X]');
+  });
+
+  it('on several: nothing that is for one; PLACE for as many as it places', () => {
+    const many = { on: 'npc' as const, picked: 10, open: true, place: 'enemy' as const, token: true };
+    expect(said(many)).toEqual(['PLACE AS ENEMY', '-', 'CUT [CTRL+X]', 'COPY [CTRL+C]', 'MOVE TO', '-', 'DELETE [DEL]']);
+    expect(said({ ...many, picked: 11 })[0]).toBe('CUT [CTRL+X]');
+  });
+
+  it('on a folder and a header: up and down as far as there is; PASTE with something to paste', () => {
+    expect(said({ on: 'folder', at: 0, of: 2 }, true)).toEqual(['+ NEW NPC HERE', '+ NEW HEADER', 'PASTE [CTRL+V]', '-', 'RENAME [F2]', 'MOVE DOWN', '-', 'DELETE FOLDER']);
+    expect(said({ on: 'folder', at: 1, of: 2 })).toEqual(['+ NEW NPC HERE', '+ NEW HEADER', '-', 'RENAME [F2]', 'MOVE UP', '-', 'DELETE FOLDER']);
+    expect(said({ on: 'header', at: 1, of: 3, count: 2 }, true)).toEqual(['+ NEW NPC HERE', 'PICK EVERYONE HERE', 'PASTE HERE', '-', 'RENAME', 'MOVE UP', 'MOVE DOWN', '-', 'DELETE HEADER']);
+    expect(said({ on: 'header', at: 0, of: 1, count: 0 })).toEqual(['+ NEW NPC HERE', '-', 'RENAME', '-', 'DELETE HEADER']);
+  });
+
+  it('on the empty space', () => {
+    expect(said({ on: 'space', folder: true, headers: 2, rows: 3 }, true)).toEqual(['+ NEW NPC', '+ NEW HEADER', '+ NEW FOLDER', '-', 'CLOSE ALL HEADERS', 'OPEN ALL HEADERS', 'PASTE [CTRL+V]', 'PICK ALL [CTRL+A]']);
+    expect(said({ on: 'space', folder: false, headers: 0, rows: 0 })).toEqual(['+ NEW NPC', '+ NEW FOLDER']);
+  });
+
+  it('what deletes is marked', () => {
+    const red = (m: MenuOn) => menuFor(m, true).filter((i) => i !== 'line' && i.danger).map((i) => (i as { key: string }).key);
+    expect(red({ on: 'npc', picked: 1, open: true, place: 'enemy', token: true })).toEqual(['delete']);
+    expect(red({ on: 'folder', at: 0, of: 1 })).toEqual(['delete']);
+    expect(red({ on: 'header', at: 0, of: 1, count: 1 })).toEqual(['delete']);
+  });
+});

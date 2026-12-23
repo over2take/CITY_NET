@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A token no longer covers its own health bar and icons.** From far out the token grew over its health bar and hid its name, conditions, vehicle and the ! of a waiting hit. They now
+  grow and move with it at any zoom and from any angle, and the bar is always drawn over the token. A building in front still hides them.
 - **A ranged AC the GM set apart shows on the sheet** in games made in the builder that have an armor field. The sheet showed only the melee number while ranged attacks used the other.
 - **One NPC sheet on several tokens keeps them apart.** Opened from the second of two goblins, the sheet showed the first one's health and armor, and an armor class, name or description changed there went to the first. Each now goes by the token you opened the sheet from (its first, from the NPC library). In Cities Without Number, armor worn on the sheet now counts for every token it is on, and a new picture or name reaches all their open windows.
 - **A click on a name in QUICK_ACCESS always counts.** While the app was busy redrawing, one could be lost and nothing opened.
@@ -186,6 +188,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **TOKEN_HEALTH_BARS, on the dashboard's GAME tab.** A box to show or hide the health bars beside the tokens, on the city map and on battle maps, for the whole table at once. On to start. Off,
+  nobody sees a bar; clicking a token still opens its HEALTH as before.
+- **Headers inside the NPC library's folders**, such as a building's floors. + HEADER makes one; click it to close or open it, drag it into order, rename it with ✎, or tick its box to pick
+  everyone under it. Its + makes a new NPC right there: type a name, press Enter, and the box stays for the next. Drag NPCs under a header in the list or, on the left, under its folder: hold
+  them over the folder a moment and its headers open. Deleting a header leaves its NPCs in the folder. Which headers you closed is remembered in your browser.
+- **Right-click menus and keys in NPC_LIBRARY.EXE.** Right-click an NPC, a folder, a header or the empty space for what can be done there. F2 renames an NPC or the open folder, Del deletes
+  (it asks first), Ctrl+A picks all, Ctrl+C, X and V copy or move NPCs between folders, and Ctrl+Z takes back the last change. Renaming an NPC here changes its name in the library only;
+  the name on its sheet and on its tokens stays.
+- **COPY in NPC_LIBRARY.EXE** makes another NPC like the one picked, or like each of several, with a sheet of its own and the next free number: Goblin, Goblin 2, Goblin 3.
 - **Folders in NPC_LIBRARY.EXE are yours to arrange.** + NEW FOLDER makes one, even empty, and a folder stays when its last NPC leaves. Drag NPCs onto a folder to move them, all
   you have picked at once, and drag the folders themselves into the order you want. With a folder open, ✎ renames it, ▲ and ▼ move it, and DELETE FOLDER sends its NPCs to UNFILED: none
   is deleted. UNDO takes back the last of these. The folders you already have are all there, and each game keeps its own.

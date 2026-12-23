@@ -186,6 +186,23 @@ describe('folders someone makes, however many (2026-12-22)', () => {
     spy.mockRestore();
   });
 
+  it('a folder\'s own parts beside and under its tab, which the arrows pass over; the window\'s own keys come first', () => {
+    const onOpen = vi.fn();
+    const onKeys = vi.fn((e: React.KeyboardEvent) => { if (e.key === 'Delete') e.preventDefault(); if (e.key === 'ArrowUp') e.preventDefault(); });
+    const contentRef = React.createRef<HTMLDivElement>();
+    render(<TerminalWindow title="LIB" pos={{ x: 0, y: 0 }} setPos={vi.fn()} onClose={vi.fn()} open="a" onOpen={onOpen} onKeys={onKeys} keysHint="F2: rename" contentRef={contentRef}
+      folders={[{ ...TWO[0], beside: <button>▶</button>, under: <button>CELLAR</button> }, TWO[1]]}><span>rows</span></TerminalWindow>);
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'CELLAR' })).toBeInTheDocument();
+    expect(screen.getByText('UP, DOWN: select folder · F2: rename')).toBeInTheDocument();
+    expect(contentRef.current!.contains(screen.getByRole('button', { name: '▶' }))).toBe(true);
+    fireEvent.keyDown(contentRef.current!, { key: 'ArrowUp' });
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.keyDown(contentRef.current!, { key: 'ArrowDown' });
+    expect(onOpen).toHaveBeenCalledWith('b');
+    expect(onKeys).toHaveBeenCalledTimes(2);
+  });
+
   it('every other window as it was', () => {
     show({});
     expect(screen.getByRole('tablist', { name: 'Folders' }).style.maxHeight).toBe('');

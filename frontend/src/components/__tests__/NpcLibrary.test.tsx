@@ -14,7 +14,8 @@ vi.mock('../DraggableWindow', () => ({
   DraggableWindow: ({ children, title }: { children: React.ReactNode; title: string }) => (<div><div data-testid="window-title">{title}</div>{children}</div>),
 }));
 
-interface Npc { id: number; npc_label: string; folder: string | null; portrait_url: string | null; updated_at: string; hp_max?: number | null; on_map?: number }
+interface Npc { id: number; npc_label: string; folder: string | null; portrait_url: string | null; updated_at: string; hp_max?: number | null; on_map?: number; header_id?: number | null }
+interface Shelf { id: number; name: string; headers: { id: number; name: string }[] }
 const npc = (id: number, npc_label: string, folder: string | null = null, more: Partial<Npc> = {}): Npc => ({ id, npc_label, folder, portrait_url: null, updated_at: '', ...more });
 
 /**
@@ -22,7 +23,7 @@ const npc = (id: number, npc_label: string, folder: string | null = null, more: 
  * them (that has its own tests). `refuse` answers no to a call.
  */
 const server = (start: Npc[], refuse: (method: string, url: string) => boolean = () => false, folders: string[] = []) => {
-  const s = { npcs: [...start], folders: folders.map((name, i) => ({ id: i + 1, name })), next: 50, calls: [] as { method: string; url: string; body: unknown }[] };
+  const s = { npcs: [...start], folders: folders.map((name, i): Shelf => ({ id: i + 1, name, headers: [] })), next: 50, calls: [] as { method: string; url: string; body: unknown }[] };
   global.fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET';
     const body = init.body ? JSON.parse(String(init.body)) : null;
@@ -32,19 +33,42 @@ const server = (start: Npc[], refuse: (method: string, url: string) => boolean =
     const yes = (answer: unknown) => ({ ok: true, json: async () => answer });
     const same = (a: string | null, b: string | null) => (a ?? '').toUpperCase() === (b ?? '').toUpperCase();
     if (url === '/api/sheets/npcs/move') {
-      const was = body.moves.map((m: { id: number }) => ({ id: m.id, folder: s.npcs.find((n) => n.id === m.id)?.folder ?? null }));
-      for (const m of body.moves) s.npcs = s.npcs.map((n) => (n.id === m.id ? { ...n, folder: m.folder } : n));
+      const was = body.moves.map((m: { id: number }) => ({ id: m.id, folder: s.npcs.find((n) => n.id === m.id)?.folder ?? null, header_id: s.npcs.find((n) => n.id === m.id)?.header_id ?? null }));
+      for (const m of body.moves) s.npcs = s.npcs.map((n) => (n.id === m.id ? { ...n, folder: m.folder, header_id: m.header_id ?? null } : n));
       return yes({ was });
+    }
+    if (url === '/api/sheets/npcs/copy') {
+      const made = body.ids.map((x: number) => { const from = s.npcs.find((n) => n.id === x)!; return { ...from, id: s.next++, npc_label: `${from.npc_label} 2`, on_map: 0, ...(body.folder === undefined ? {} : { folder: body.folder, header_id: body.header_id }) }; });
+      s.npcs.push(...made);
+      return yes({ made: made.map((n: Npc) => ({ id: n.id, npc_label: n.npc_label })) });
+    }
+    if (url.startsWith('/api/sheets/npc-headers')) {
+      const shelf = s.folders.find((f) => f.headers.some((h) => h.id === id))!;
+      const at = shelf.headers.findIndex((h) => h.id === id);
+      const was = shelf.headers[at].name;
+      if (method === 'PUT') { shelf.headers[at] = { id, name: body.name }; return yes({ id, name: body.name, was }); }
+      shelf.headers.splice(at, 1);
+      const its = s.npcs.filter((n) => n.header_id === id).map((n) => n.id);
+      s.npcs = s.npcs.map((n) => (its.includes(n.id) ? { ...n, header_id: null } : n));
+      return yes({ folder_id: shelf.id, name: was, at, npcs: its });
+    }
+    if (url.endsWith('/headers')) {
+      const shelf = s.folders.find((f) => f.id === id)!;
+      if (method === 'PUT') { const was = shelf.headers.map((h) => h.id); shelf.headers = body.ids.map((x: number) => shelf.headers.find((h) => h.id === x)!); return yes({ was }); }
+      const made = { id: s.next++, name: body.name.trim() };
+      shelf.headers.splice(body.at ?? shelf.headers.length, 0, made);
+      s.npcs = s.npcs.map((n) => (body.npcs?.includes(n.id) ? { ...n, header_id: made.id } : n));
+      return yes(made);
     }
     if (url.startsWith('/api/sheets/npc-folders')) {
       if (method === 'GET') {
-        for (const f of [...new Set(s.npcs.map((n) => n.folder).filter((f): f is string => !!f))].sort()) if (!s.folders.some((x) => same(x.name, f))) s.folders.push({ id: s.next++, name: f });
-        return yes([...s.folders]);
+        for (const f of [...new Set(s.npcs.map((n) => n.folder).filter((f): f is string => !!f))].sort()) if (!s.folders.some((x) => same(x.name, f))) s.folders.push({ id: s.next++, name: f, headers: [] });
+        return yes(s.folders.map((f) => ({ ...f, headers: [...f.headers] })));
       }
       if (url.endsWith('/order')) { const was = s.folders.map((f) => f.id); s.folders = body.ids.map((i: number) => s.folders.find((f) => f.id === i)!); return yes({ was }); }
       const at = s.folders.findIndex((f) => f.id === id);
       if (method === 'POST') {
-        const made = { id: s.next++, name: body.name.trim() };
+        const made = { id: s.next++, name: body.name.trim(), headers: [] };
         s.folders.splice(body.at ?? s.folders.length, 0, made);
         s.npcs = s.npcs.map((n) => (body.npcs?.includes(n.id) ? { ...n, folder: made.name } : n));
         return yes(made);
@@ -52,11 +76,12 @@ const server = (start: Npc[], refuse: (method: string, url: string) => boolean =
       const was = s.folders[at].name;
       const its = s.npcs.filter((n) => same(n.folder, was)).map((n) => n.id);
       s.npcs = s.npcs.map((n) => (its.includes(n.id) ? { ...n, folder: method === 'PUT' ? body.name : null } : n));
-      if (method === 'PUT') { s.folders[at] = { id, name: body.name }; return yes({ id, name: body.name, was }); }
+      if (method === 'PUT') { s.folders[at] = { ...s.folders[at], name: body.name }; return yes({ id, name: body.name, was }); }
       s.folders.splice(at, 1);
       return yes({ name: was, at, npcs: its });
     }
-    if (method === 'POST' && url === '/api/sheets/npcs') { const made = npc(99, body.npc_label, body.folder); s.npcs.push(made); return { ok: true, json: async () => made }; }
+    if (method === 'POST' && url === '/api/sheets/npcs') { const made = npc(s.next++ + 49, body.npc_label, body.folder, { header_id: body.header_id }); s.npcs.push(made); return { ok: true, json: async () => made }; }
+    if (method === 'PUT') s.npcs = s.npcs.map((n) => (n.id === id ? { ...n, npc_label: body.npc_label } : n));
     if (method === 'DELETE') s.npcs = s.npcs.filter((n) => n.id !== id);
     return { ok: true, json: async () => (method === 'GET' ? [...s.npcs] : {}) };
   }) as unknown as typeof fetch;
@@ -299,7 +324,7 @@ describe('MOVE TO', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'TYGERS' }));
     await waitFor(() => expect(said()).toBe('FIXER MOVED TO TYGERS'));
     // One call, whoever is moved.
-    expect(s.calls).toEqual([{ method: 'POST', url: '/api/sheets/npcs/move', body: { moves: [{ id: 3, folder: 'Tygers' }] } }]);
+    expect(s.calls).toEqual([{ method: 'POST', url: '/api/sheets/npcs/move', body: { moves: [{ id: 3, folder: 'Tygers', header_id: null }] } }]);
     expect(tab(/^TYGERS/).getAttribute('aria-label')).toBe('TYGERS, 3');
     fireEvent.click(button('MOVE TO'));
     fireEvent.click(within(screen.getByRole('form', { name: 'Move to folder' })).getByRole('button', { name: 'TYGERS' }));
@@ -307,7 +332,7 @@ describe('MOVE TO', () => {
     fireEvent.click(button('MOVE TO'));
     fireEvent.click(within(screen.getByRole('form', { name: 'Move to folder' })).getByRole('button', { name: 'UNFILED' }));
     await waitFor(() => expect(said()).toBe('2 NPCS MOVED TO UNFILED'));
-    expect(s.calls.slice(1).map((c) => c.body)).toEqual([{ moves: [{ id: 3, folder: null }, { id: 2, folder: null }] }]);
+    expect(s.calls.slice(1).map((c) => c.body)).toEqual([{ moves: [{ id: 3, folder: null, header_id: null }, { id: 2, folder: null, header_id: null }] }]);
   });
 
   it('to a new folder typed in the window; refused, why is said and what was typed kept', async () => {
@@ -415,7 +440,7 @@ describe('OPEN, PLACE and ATTACH', () => {
     const s = server(LIB);
     const { again } = await open();
     expect(screen.queryByRole('button', { name: 'ATTACH' })).toBeNull();
-    expect(screen.getByRole('note').textContent).toMatch(/select the token: ATTACH shows here/);
+    expect(screen.getByRole('note').textContent).toMatch(/Select a token first to ATTACH an NPC to it/);
     again({ attachLocationId: 42 });
     expect(screen.getByRole('note').textContent).toMatch(/^A TOKEN IS SELECTED/);
     fireEvent.click(row('Gang Boss'));
@@ -568,7 +593,7 @@ describe('the GM\'s folders (2026-12-22)', () => {
     over(tab(/^UNFILED/));
     drop(tab(/^UNFILED/));
     await waitFor(() => expect(said()).toBe('GANG BOSS MOVED TO UNFILED'));
-    expect(s.calls.at(-1)!.body).toEqual({ moves: [{ id: 2, folder: null }] });
+    expect(s.calls.at(-1)!.body).toEqual({ moves: [{ id: 2, folder: null, header_id: null }] });
   });
 
   it('a folder dragged above or below another, marked where it would go; not onto itself, ALL or UNFILED', async () => {
@@ -599,9 +624,401 @@ describe('the GM\'s folders (2026-12-22)', () => {
   });
 });
 
+describe('headers inside a folder (2026-12-22)', () => {
+  const inn = () => {
+    const s = server([
+      npc(1, 'Rat', 'Inn', { header_id: 11 }), npc(2, 'Cook', 'Inn', { header_id: 11, on_map: 1 }), npc(3, 'Bard', 'Inn', { header_id: 12 }), npc(4, 'Stray', 'Inn'), npc(5, 'Smith', 'Shop'),
+    ], undefined, ['Inn', 'Shop']);
+    s.folders[0].headers = [{ id: 11, name: 'Cellar' }, { id: 12, name: 'Attic' }, { id: 13, name: 'Roof' }];
+    return s;
+  };
+  const bars = () => [...document.querySelectorAll('[data-header]')].map((b) => b.querySelector('[aria-expanded]')?.textContent);
+  const bar = (name: string) => [...document.querySelectorAll<HTMLElement>('[data-header]')].find((b) => b.textContent!.includes(name))!;
+  const group = (name: string) => screen.getByRole('group', { name });
+  const within_ = (name: string) => within(group(name)).queryAllByRole('option').map((r) => r.children[2].textContent);
+  const data = () => ({ dataTransfer: { effectAllowed: '', setData: vi.fn() } });
+  const over = (el: HTMLElement, y = 105) => { const e = createEvent.dragOver(el, data()); Object.defineProperty(e, 'clientY', { value: y }); fireEvent(el, e); return e.defaultPrevented; };
+  const drop = (el: HTMLElement, y = 105) => { const e = createEvent.drop(el, data()); Object.defineProperty(e, 'clientY', { value: y }); fireEvent(el, e); };
+  const boxed = (el: HTMLElement) => { el.getBoundingClientRect = () => ({ top: 100, height: 30, bottom: 130, left: 0, right: 100, width: 100, x: 0, y: 100, toJSON: () => ({}) }) as DOMRect; return el; };
+  const openInn = async () => { const s = inn(); const w = await open(); fireEvent.click(tab(/^INN/)); return { s, ...w }; };
+  const menuItem = (name: string) => screen.getByRole('menuitem', { name });
+
+  it('drawn under their bars, those under none first; closed and opened, kept closed in this browser, and none hidden is picked', async () => {
+    const { unmount } = await openInn();
+    expect(names()).toEqual(['STRAY', 'COOK', 'RAT', 'BARD']);
+    expect(bars()).toEqual(['▼ CELLAR · 2', '▼ ATTIC · 1', '▼ ROOF · 0']);
+    expect(within_('Under no header')).toEqual(['STRAY']);
+    expect(within_('CELLAR')).toEqual(['COOK', 'RAT']);
+    expect(group('ROOF').textContent).toContain('EMPTY. DRAG NPCS HERE, OR PRESS +.');
+    fireEvent.click(row('Rat'));
+    fireEvent.click(row('Bard'), { ctrlKey: true });
+    expect(screen.getByTestId('npc-picked').textContent).toBe('2PICKED');
+    fireEvent.click(within(group('CELLAR')).getByRole('button', { expanded: true }));
+    expect(names()).toEqual(['STRAY', 'BARD']);
+    expect(screen.getByTestId('npc-picked').textContent).toContain('BARD');
+    expect(bars()[0]).toBe('▶ CELLAR · 2');
+    unmount();
+    await open();
+    fireEvent.click(tab(/^INN/));
+    expect(names()).toEqual(['STRAY', 'BARD']);
+    fireEvent.click(within(group('CELLAR')).getByRole('button', { expanded: false }));
+    expect(names()).toEqual(['STRAY', 'COOK', 'RAT', 'BARD']);
+    // In ALL there are none; the FOLDER column says each one's.
+    fireEvent.click(tab(/^ALL/));
+    expect(bars()).toEqual([]);
+    expect(row('Rat').textContent).toContain('INN · CELLAR');
+  });
+
+  it('its box picks everyone under it, opening it, and lets them go', async () => {
+    await openInn();
+    const tick = () => screen.getByRole('checkbox', { name: 'Pick everyone in CELLAR' });
+    fireEvent.click(row('Stray'));
+    fireEvent.click(within(group('CELLAR')).getByRole('button', { expanded: true }));
+    fireEvent.click(tick());
+    expect(tick().getAttribute('aria-checked')).toBe('true');
+    expect(screen.getAllByRole('option', { selected: true })).toHaveLength(3);
+    fireEvent.click(row('Rat'), { ctrlKey: true });
+    expect(tick().getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(tick());
+    fireEvent.click(tick());
+    expect(screen.getAllByRole('option', { selected: true })).toHaveLength(1);
+    expect(screen.getByRole('checkbox', { name: 'Pick everyone in ROOF' })).toBeDisabled();
+  });
+
+  it('+ HEADER makes one; + on it makes NPCs there one after another, as fast as they are typed', async () => {
+    const { s } = await openInn();
+    fireEvent.click(button('+ HEADER'));
+    expect(button('MAKE HEADER')).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('New header\'s name'), { target: { value: 'Yard' } });
+    fireEvent.click(button('MAKE HEADER'));
+    await waitFor(() => expect(said()).toBe('HEADER YARD MADE'));
+    expect(s.calls).toEqual([{ method: 'POST', url: '/api/sheets/npc-folders/1/headers', body: { name: 'Yard' } }]);
+    expect(bars().at(-1)).toBe('▼ YARD · 0');
+    fireEvent.click(button('New NPC in YARD'));
+    const box = screen.getByLabelText('New NPC\'s name');
+    for (const name of ['Dog', 'Hen']) {
+      fireEvent.change(box, { target: { value: name } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+    }
+    await waitFor(() => expect(within_('YARD')).toEqual(['DOG', 'HEN']));
+    await waitFor(() => expect(said()).toBe('HEN CREATED IN YARD'));
+    expect(s.calls.slice(1).map((c) => c.body)).toEqual([{ npc_label: 'Dog', folder: 'Inn', header_id: 50 }, { npc_label: 'Hen', folder: 'Inn', header_id: 50 }]);
+    expect(screen.getByLabelText('New NPC\'s name')).toBe(box);
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(screen.queryByLabelText('New NPC\'s name')).toBeNull();
+    // On a closed one, it opens.
+    fireEvent.click(within(group('ATTIC')).getByRole('button', { expanded: true }));
+    fireEvent.click(button('New NPC in ATTIC'));
+    expect(names()).toContain('BARD');
+  });
+
+  it('the next typed waits for the one before, however slow the server is', async () => {
+    const { s } = await openInn();
+    const real = global.fetch;
+    let answer = () => {};
+    global.fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
+      const res = await (real as unknown as (u: string, i: RequestInit) => Promise<Response>)(url, init);
+      if (init.method === 'POST' && String(init.body).includes('Dog')) await new Promise<void>((ok) => { answer = ok; });
+      return res;
+    }) as unknown as typeof fetch;
+    fireEvent.click(button('New NPC in ROOF'));
+    const box = screen.getByLabelText('New NPC\'s name');
+    for (const name of ['Dog', 'Hen']) {
+      fireEvent.change(box, { target: { value: name } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+    }
+    await act(async () => { await new Promise((ok) => { setTimeout(ok, 20); }); });
+    expect(s.calls.map((c) => (c.body as { npc_label: string }).npc_label)).toEqual(['Dog']);
+    await act(async () => { answer(); });
+    await waitFor(() => expect(said()).toBe('HEN CREATED IN ROOF'));
+    expect(within_('ROOF')).toEqual(['DOG', 'HEN']);
+  });
+
+  it('renamed in place, moved by its menu, and deleted with its NPCs kept; each with UNDO', async () => {
+    const { s } = await openInn();
+    fireEvent.click(button('Rename CELLAR'));
+    const box = screen.getByLabelText('Header\'s name');
+    // Its name is being picked at with the pointer, not the bar dragged.
+    expect(bar('ATTIC').getAttribute('draggable')).toBe('true');
+    expect(document.querySelector('[data-header="11"]')!.getAttribute('draggable')).toBe('false');
+    expect(box).toHaveValue('Cellar');
+    fireEvent.change(box, { target: { value: 'Vault' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(said()).toBe('HEADER IS NOW VAULT'));
+    fireEvent.click(button('UNDO'));
+    await waitFor(() => expect(said()).toBe('PUT BACK'));
+    expect(bars()[0]).toBe('▼ CELLAR · 2');
+
+    fireEvent.click(button('More for CELLAR'));
+    expect(screen.queryByRole('menuitem', { name: 'MOVE UP' })).toBeNull();
+    fireEvent.click(menuItem('MOVE DOWN'));
+    await waitFor(() => expect(said()).toBe('CELLAR PUT BELOW ATTIC'));
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(button('UNDO'));
+    await waitFor(() => expect(said()).toBe('PUT BACK'));
+    fireEvent.contextMenu(bar('ATTIC'));
+    fireEvent.click(menuItem('MOVE UP'));
+    await waitFor(() => expect(said()).toBe('ATTIC PUT ABOVE CELLAR'));
+
+    fireEvent.contextMenu(bar('CELLAR'));
+    fireEvent.click(menuItem('DELETE HEADER'));
+    await waitFor(() => expect(said()).toBe('HEADER CELLAR DELETED. ITS NPCS ARE STILL IN INN'));
+    expect(within_('Under no header')).toEqual(['COOK', 'RAT', 'STRAY']);
+    fireEvent.click(button('UNDO'));
+    await waitFor(() => expect(said()).toBe('PUT BACK'));
+    expect(within_('CELLAR')).toEqual(['COOK', 'RAT']);
+    expect(bars()).toEqual(['▼ ATTIC · 1', '▼ CELLAR · 2', '▼ ROOF · 0']);
+    expect(s.calls.map((c) => [c.method, c.url])).toEqual([
+      ['PUT', '/api/sheets/npc-headers/11'], ['PUT', '/api/sheets/npc-headers/11'], ['PUT', '/api/sheets/npc-folders/1/headers'], ['PUT', '/api/sheets/npc-folders/1/headers'],
+      ['PUT', '/api/sheets/npc-folders/1/headers'], ['DELETE', '/api/sheets/npc-headers/11'], ['POST', '/api/sheets/npc-folders/1/headers'],
+    ]);
+  });
+
+  it('NPCs dragged under one, and back out onto the folder; not where they are; UNDO', async () => {
+    const { s } = await openInn();
+    // One in no header is in the folder already.
+    fireEvent.dragStart(row('Stray'), data());
+    expect(over(tab(/^INN/))).toBe(false);
+    fireEvent.dragEnd(row('Stray'));
+    fireEvent.dragStart(row('Rat'), data());
+    expect(over(group('CELLAR'))).toBe(false);
+    // Over its bar is over the header.
+    expect(over(bar('ATTIC'))).toBe(true);
+    expect(group('ATTIC').style.outline).toContain('dashed');
+    drop(bar('ATTIC'));
+    await waitFor(() => expect(said()).toBe('RAT MOVED TO INN · ATTIC'));
+    expect(within_('ATTIC')).toEqual(['BARD', 'RAT']);
+    fireEvent.click(button('UNDO'));
+    await waitFor(() => expect(said()).toBe('PUT BACK'));
+    expect(within_('CELLAR')).toEqual(['COOK', 'RAT']);
+    fireEvent.dragStart(row('Rat'), data());
+    expect(over(tab(/^INN/))).toBe(true);
+    drop(tab(/^INN/));
+    await waitFor(() => expect(said()).toBe('RAT MOVED TO INN'));
+    expect(within_('Under no header')).toEqual(['RAT', 'STRAY']);
+    expect(s.calls.map((c) => c.body)).toEqual([
+      { moves: [{ id: 1, folder: 'Inn', header_id: 12 }] }, { moves: [{ id: 1, folder: 'Inn', header_id: 11 }] }, { moves: [{ id: 1, folder: 'Inn', header_id: null }] },
+    ]);
+  });
+
+  it('a header dragged above or below another, marked where; folders and NPCs don\'t take it', async () => {
+    const { s } = await openInn();
+    fireEvent.dragStart(bar('ROOF'), data());
+    expect(over(tab(/^SHOP/))).toBe(false);
+    expect(over(row('Stray'))).toBe(false);
+    expect(over(boxed(bar('ROOF')))).toBe(false);
+    over(boxed(bar('CELLAR')), 125);
+    expect(bar('CELLAR').style.boxShadow).toBe('inset 0 -4px 0 0 var(--warning)');
+    over(bar('CELLAR'), 105);
+    expect(bar('CELLAR').style.boxShadow).toBe('inset 0 4px 0 0 var(--warning)');
+    drop(bar('CELLAR'), 105);
+    await waitFor(() => expect(said()).toBe('ROOF PUT ABOVE CELLAR'));
+    expect(s.calls[0].body).toEqual({ ids: [13, 11, 12] });
+  });
+
+  it('on the left: shown by the folder\'s ▶, or by holding NPCs over it; opened at one, and dropped on', async () => {
+    const { s } = await openInn();
+    fireEvent.click(tab(/^SHOP/));
+    expect(screen.queryByRole('button', { name: 'ATTIC, 1, in INN' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Headers in SHOP' })).toBeNull();
+    fireEvent.click(button('Headers in INN'));
+    fireEvent.click(button('ATTIC, 1, in INN'));
+    expect(tab(/^INN/).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(button('Headers in INN'));
+    expect(screen.queryByRole('button', { name: 'ATTIC, 1, in INN' })).toBeNull();
+    fireEvent.click(tab(/^SHOP/));
+    vi.useFakeTimers();
+    try {
+      fireEvent.dragStart(row('Smith'), data());
+      over(tab(/^INN/));
+      act(() => { vi.advanceTimersByTime(450); });
+      fireEvent.dragLeave(tab(/^INN/));
+      act(() => { vi.advanceTimersByTime(600); });
+      expect(screen.queryByRole('button', { name: 'ATTIC, 1, in INN' })).toBeNull();
+      over(tab(/^INN/));
+      act(() => { vi.advanceTimersByTime(510); });
+    } finally { vi.useRealTimers(); }
+    expect(over(button('ATTIC, 1, in INN'))).toBe(true);
+    expect(button('ATTIC, 1, in INN').style.background).toBe('var(--green)');
+    drop(button('ATTIC, 1, in INN'));
+    await waitFor(() => expect(said()).toBe('SMITH MOVED TO INN · ATTIC'));
+    expect(s.calls).toEqual([{ method: 'POST', url: '/api/sheets/npcs/move', body: { moves: [{ id: 5, folder: 'Inn', header_id: 12 }] } }]);
+  });
+
+  it('MOVE TO offers each; CLOSE ALL and OPEN ALL are in the empty space\'s menu', async () => {
+    const { s } = await openInn();
+    fireEvent.contextMenu(screen.getByRole('listbox'));
+    fireEvent.click(menuItem('CLOSE ALL HEADERS'));
+    expect(names()).toEqual(['STRAY']);
+    fireEvent.contextMenu(screen.getByRole('listbox'));
+    fireEvent.click(menuItem('OPEN ALL HEADERS'));
+    expect(names()).toHaveLength(4);
+    fireEvent.click(row('Stray'));
+    fireEvent.click(button('MOVE TO'));
+    fireEvent.click(button('INN · ROOF'));
+    await waitFor(() => expect(said()).toBe('STRAY MOVED TO INN · ROOF'));
+    expect(s.calls[0].body).toEqual({ moves: [{ id: 4, folder: 'Inn', header_id: 13 }] });
+  });
+});
+
+describe('right-clicks, names, copies and the keys (2026-12-22)', () => {
+  const menuItem = (name: string) => screen.getByRole('menuitem', { name });
+  const content = () => screen.getByLabelText('NPC_LIBRARY.EXE information');
+  const key = (el: HTMLElement, k: string, more = {}) => fireEvent.keyDown(el, { key: k, ...more });
+  const ctrl = { ctrlKey: true };
+
+  it('a right-click picks the one under it, or keeps all picked with it; its menu does as the buttons do', async () => {
+    server(LIB);
+    const { onOpenNpc, onPlace } = await open({ attachLocationId: 9 });
+    fireEvent.click(row('Fixer'));
+    // The browser's own menu stays away.
+    expect(fireEvent.contextMenu(row('Gang Boss'), { clientX: 40, clientY: 50 })).toBe(false);
+    expect(screen.getByRole('menu', { name: 'GANG BOSS' })).toBeInTheDocument();
+    // Let go, the keyboard is back on the row.
+    key(menuItem('OPEN SHEET'), 'Escape');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(row('Gang Boss'));
+    fireEvent.contextMenu(row('Gang Boss'));
+    expect(row('Fixer').getAttribute('aria-selected')).toBe('false');
+    fireEvent.click(menuItem('OPEN SHEET'));
+    expect(onOpenNpc).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }));
+    fireEvent.click(row('Fixer'), ctrl);
+    fireEvent.contextMenu(row('Fixer'));
+    expect(screen.queryByRole('menuitem', { name: 'RENAME' })).toBeNull();
+    fireEvent.click(menuItem('PLACE AS ENEMY'));
+    await waitFor(() => expect(onPlace).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(said()).toMatch(/^2 NPCS PLACED/));
+    fireEvent.contextMenu(row('Fixer'));
+    fireEvent.click(menuItem('DELETE'));
+    expect(screen.getByRole('alertdialog', { name: 'Delete' }).textContent).toContain('DELETE 2 NPCS?');
+    fireEvent.contextMenu(row('Street Doc'));
+    fireEvent.click(menuItem('MOVE TO'));
+    expect(screen.getByRole('form', { name: 'Move to folder' }).textContent).toContain('MOVE STREET DOC TO');
+    fireEvent.contextMenu(row('Street Doc'));
+    fireEvent.click(menuItem('ATTACH TO THE SELECTED TOKEN'));
+    await waitFor(() => expect(said()).toMatch(/STREET DOC'S SHEET/));
+  });
+
+  it('on a folder: opened first, then its own menu; on UNFILED, the empty space\'s', async () => {
+    const s = server(LIB, undefined, ['Tygers', 'Clinic']);
+    await open();
+    fireEvent.contextMenu(tab(/^CLINIC/));
+    expect(tab(/^CLINIC/).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(menuItem('MOVE UP'));
+    await waitFor(() => expect(said()).toBe('CLINIC PUT ABOVE TYGERS'));
+    fireEvent.contextMenu(tab(/^CLINIC/));
+    fireEvent.click(menuItem('MOVE DOWN'));
+    await waitFor(() => expect(said()).toBe('CLINIC PUT BELOW TYGERS'));
+    expect(s.calls.map((c) => c.body)).toEqual([{ ids: [2, 1] }, { ids: [1, 2] }]);
+    fireEvent.contextMenu(tab(/^CLINIC/));
+    fireEvent.click(menuItem('+ NEW HEADER'));
+    expect(screen.getByLabelText('New header\'s name')).toBeInTheDocument();
+    fireEvent.contextMenu(tab(/^CLINIC/));
+    fireEvent.click(menuItem('RENAME'));
+    expect(screen.getByLabelText('Folder name')).toHaveValue('Clinic');
+    fireEvent.contextMenu(tab(/^CLINIC/));
+    fireEvent.click(menuItem('DELETE FOLDER'));
+    expect(screen.getByRole('alertdialog', { name: 'Delete folder' })).toBeInTheDocument();
+    fireEvent.contextMenu(tab(/^CLINIC/));
+    fireEvent.click(menuItem('+ NEW NPC HERE'));
+    expect(screen.getByLabelText('In folder')).toHaveValue('Clinic');
+    fireEvent.contextMenu(tab(/^UNFILED/));
+    expect(screen.queryByRole('menuitem', { name: '+ NEW HEADER' })).toBeNull();
+    fireEvent.click(menuItem('PICK ALL'));
+    expect(row('Fixer').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('F2 renames an NPC on its row, or the folder with none picked; UNDO by Ctrl+Z, the keyboard still in the window', async () => {
+    const s = server(LIB);
+    await open();
+    row('Fixer').focus();
+    fireEvent.click(row('Fixer'));
+    key(row('Fixer'), 'F2');
+    const box = screen.getByLabelText('NPC\'s name');
+    expect(box).toHaveValue('Fixer');
+    fireEvent.change(box, { target: { value: 'Broker' } });
+    key(box, 'Enter');
+    await waitFor(() => expect(said()).toBe('NPC IS NOW BROKER'));
+    expect(document.activeElement).toBe(row('Broker'));
+    key(row('Broker'), 'z', ctrl);
+    await waitFor(() => expect(said()).toBe('PUT BACK'));
+    expect(names()).toContain('FIXER');
+    expect(s.calls.map((c) => [c.url, c.body])).toEqual([['/api/sheets/npcs/3', { npc_label: 'Broker' }], ['/api/sheets/npcs/3', { npc_label: 'Fixer' }]]);
+    fireEvent.click(tab(/^TYGERS/));
+    key(tab(/^TYGERS/), 'F2');
+    expect(screen.getByLabelText('Folder name')).toHaveValue('Tygers');
+  });
+
+  it('Del asks, Esc lets it go and keeps the window; Ctrl+A picks all; keys typed in a box are the box\'s', async () => {
+    server(LIB);
+    await open();
+    expect(key(content(), 'Delete')).toBe(true);
+    key(content(), 'a', ctrl);
+    expect(screen.getAllByRole('option', { selected: true })).toHaveLength(4);
+    key(content(), 'Delete');
+    expect(screen.getByRole('alertdialog', { name: 'Delete' }).textContent).toContain('DELETE 4 NPCS?');
+    // Stopped here: DraggableWindow would close the window.
+    expect(key(content(), 'Escape')).toBe(false);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(key(content(), 'Escape')).toBe(true);
+    const find = screen.getByLabelText('Find an NPC');
+    expect(key(find, 'a', ctrl)).toBe(true);
+    key(find, 'Delete');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('COPY makes another beside it, picked, with no UNDO to lose it to', async () => {
+    const s = server(LIB);
+    await open();
+    expect(button('COPY')).toBeDisabled();
+    fireEvent.click(row('Fixer'));
+    fireEvent.click(button('COPY'));
+    await waitFor(() => expect(said()).toBe('FIXER 2 MADE, WITH ITS OWN SHEET'));
+    expect(row('Fixer 2').getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'UNDO' })).toBeNull();
+    expect(s.calls).toEqual([{ method: 'POST', url: '/api/sheets/npcs/copy', body: { ids: [3] } }]);
+  });
+
+  it('Ctrl+C and Ctrl+V: into the folder open, beside it where it is there already; Ctrl+X moves, faint until then', async () => {
+    const s = server(LIB);
+    await open();
+    expect(key(content(), 'v', ctrl)).toBe(true);
+    fireEvent.click(row('Gang Boss'));
+    fireEvent.click(row('Fixer'), ctrl);
+    key(row('Fixer'), 'c', ctrl);
+    expect(said()).toBe('2 NPCS COPIED. OPEN A FOLDER AND PASTE');
+    fireEvent.click(tab(/^CLINIC/));
+    key(tab(/^CLINIC/), 'v', ctrl);
+    await waitFor(() => expect(said()).toBe('2 COPIES MADE, EACH WITH ITS OWN SHEET'));
+    fireEvent.click(tab(/^TYGERS/));
+    fireEvent.click(row('Gang Boss'));
+    key(row('Gang Boss'), 'c', ctrl);
+    key(row('Gang Boss'), 'v', ctrl);
+    await waitFor(() => expect(said()).toBe('GANG BOSS 2 MADE, WITH ITS OWN SHEET'));
+    expect(s.calls.map((c) => c.body)).toEqual([{ ids: [2, 3], folder: 'Clinic', header_id: null }, { ids: [2] }]);
+
+    // Its copy, FIXER 2, is in ALL too.
+    const fixer = () => screen.getAllByRole('option').find((r) => r.children[2].textContent === 'FIXER')!;
+    fireEvent.click(tab(/^ALL/));
+    fireEvent.click(fixer());
+    key(fixer(), 'x', ctrl);
+    expect(fixer().style.opacity).toBe('0.4');
+    key(fixer(), 'v', ctrl);
+    expect(said()).toBe('OPEN A FOLDER TO PASTE INTO');
+    fireEvent.click(tab(/^TYGERS/));
+    fireEvent.contextMenu(screen.getByRole('listbox'));
+    fireEvent.click(menuItem('PASTE'));
+    await waitFor(() => expect(said()).toBe('FIXER MOVED TO TYGERS'));
+    expect(fixer().style.opacity).toBe('1');
+    // Pasted once: nothing left to paste.
+    fireEvent.contextMenu(screen.getByRole('listbox'));
+    expect(screen.queryByRole('menuitem', { name: 'PASTE' })).toBeNull();
+  });
+});
+
 describe('every theme', () => {
   it('its colors are the theme\'s: none written in', () => {
-    for (const f of ['NpcLibrary.tsx', 'NpcList.tsx']) {
+    for (const f of ['NpcLibrary.tsx', 'NpcList.tsx', '../utils/npcMenu.ts']) {
       const text = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
       expect(text.match(/#[0-9a-f]{3,8}\b|rgba?\(/gi), f).toBeNull();
     }

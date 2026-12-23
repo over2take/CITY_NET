@@ -17,6 +17,7 @@ const { HAND_KEY, handProblem, handAfter } = require('../systemBuilder/resistanc
 const { syncTokenMax } = require('../systemBuilder/tokenMax');
 const { maxMove, moveNpcMax } = require('../sheets/npcHealth');
 const npcFolders = require('../sheets/npcFolders');
+const { listNpcs, copyNpcs } = require('../sheets/npcLibrary');
 const {
   TEMPLATES, DEFAULT_SYSTEM, isValidSystem, getLinkedFields, applyDerived, cwnEffectiveAc,
   TOKEN_SOURCES, acColumns, fillTokenFields,
@@ -64,21 +65,6 @@ const withHandRows = (before, data) => {
   const next = { ...data };
   if (rows.length) next[HAND_KEY] = rows; else delete next[HAND_KEY];
   return next;
-};
-
-/** The label GENERATE_SHEET gives a sheet made from a token with no name. */
-const AUTO_LABEL = /^Token #\d+$/;
-/**
- * An NPC as the library lists it (2026-11-24): its sheet's Name where its label is still the automatic one, and `hp_max`,
- * what a token placed for it starts with (a token using it already, else the sheet's own), or null.
- */
-const npcListed = ({ data, token_hp_max, ...row }) => {
-  let sheet = {};
-  try { sheet = JSON.parse(data || '{}') || {}; } catch { sheet = {}; }
-  const name = typeof sheet.name === 'string' ? sheet.name.trim() : '';
-  const own = Number(sheet.hp_max);
-  const hp = Number.isFinite(token_hp_max) && token_hp_max > 0 ? token_hp_max : Number.isFinite(own) && own > 0 ? own : null;
-  return { ...row, npc_label: name && AUTO_LABEL.test(row.npc_label || '') ? name : row.npc_label, hp_max: hp };
 };
 
 const requireAdmin = (req, res, next) => {
@@ -448,42 +434,35 @@ module.exports = (db, io) => {
 
   // --- NPC library (admin-only) ---
 
+  /** A route answered by `work(req, system)`, a promise, for the game running; what it throws said, with its `status`. */
+  const inGame = (work) => (req, res) => getGameSystem((err, system) => {
+    if (err) return res.status(500).json({ error: err.message });
+    return work(req, system).then((done) => res.json(done), (e) => res.status(e.status || 500).json({ error: e.message }));
+  });
+
   // List all NPC sheets for the current game system, grouped by folder
   // The library's list. Its label is the sheet's own Name where the label is still the one GENERATE_SHEET gave an unnamed
   // token ("Token #13698": the user, 2026-11-24, "why is the token still Token #"); and the HP a token PLACEd for it
   // starts with: a token already using it, else what the sheet holds. And how many tokens on the map use it (2026-12-22).
-  router.get('/npcs', authenticate, requireAdmin, (req, res) => {
-    getGameSystem((err, system) => {
-      if (err) return res.status(500).json({ error: err.message });
-      db.all(
-        `SELECT cs.id, cs.npc_label, cs.folder, cs.portrait_url, cs.updated_at, cs.data,
-           (SELECT l.hp_max FROM npc_sheet_links k JOIN locations l ON l.id = k.location_id
-             WHERE k.sheet_id = cs.id AND l.hp_max IS NOT NULL ORDER BY k.location_id LIMIT 1) AS token_hp_max,
-           (SELECT COUNT(*) FROM npc_sheet_links k JOIN locations l ON l.id = k.location_id WHERE k.sheet_id = cs.id) AS on_map
-         FROM character_sheets cs WHERE cs.is_npc = 1 AND cs.system = ?
-         ORDER BY cs.folder, cs.npc_label`,
-        [system],
-        (err2, rows) => {
-          if (err2) return res.status(500).json({ error: err2.message });
-          res.json(rows.map(npcListed));
-        }
-      );
-    });
-  });
+  router.get('/npcs', authenticate, requireAdmin, inGame((req, system) => listNpcs(db, system)));
 
   // The library's folders (2026-12-22, sheets/npcFolders.js), of the game running: listed, made, renamed, ordered, deleted, and NPCs
   // moved into them. Each answers with what puts it back, for UNDO.
-  const folderRoute = (work) => (req, res) => getGameSystem((err, system) => {
-    if (err) return res.status(500).json({ error: err.message });
-    return work(req, system).then((done) => res.json(done), (e) => res.status(e.status || 500).json({ error: e.message }));
-  });
-  router.get('/npc-folders', authenticate, requireAdmin, folderRoute((req, system) => npcFolders.listFolders(db, system)));
-  router.post('/npc-folders', authenticate, requireAdmin, folderRoute((req, system) => npcFolders.makeFolder(db, system, req.body || {})));
+  router.get('/npc-folders', authenticate, requireAdmin, inGame((req, system) => npcFolders.listFolders(db, system)));
+  router.post('/npc-folders', authenticate, requireAdmin, inGame((req, system) => npcFolders.makeFolder(db, system, req.body || {})));
   // Before /:id, which would take "order" for one.
-  router.put('/npc-folders/order', authenticate, requireAdmin, folderRoute((req, system) => npcFolders.orderFolders(db, system, req.body?.ids)));
-  router.put('/npc-folders/:id', authenticate, requireAdmin, folderRoute((req, system) => npcFolders.renameFolder(db, system, req.params.id, req.body?.name)));
-  router.delete('/npc-folders/:id', authenticate, requireAdmin, folderRoute((req, system) => npcFolders.deleteFolder(db, system, req.params.id)));
-  router.post('/npcs/move', authenticate, requireAdmin, folderRoute((req, system) => npcFolders.moveNpcs(db, system, req.body?.moves)));
+  router.put('/npc-folders/order', authenticate, requireAdmin, inGame((req, system) => npcFolders.orderFolders(db, system, req.body?.ids)));
+  router.put('/npc-folders/:id', authenticate, requireAdmin, inGame((req, system) => npcFolders.renameFolder(db, system, req.params.id, req.body?.name)));
+  router.delete('/npc-folders/:id', authenticate, requireAdmin, inGame((req, system) => npcFolders.deleteFolder(db, system, req.params.id)));
+  router.post('/npcs/move', authenticate, requireAdmin, inGame((req, system) => npcFolders.moveNpcs(db, system, req.body?.moves)));
+  // The headers inside a folder.
+  router.post('/npc-folders/:id/headers', authenticate, requireAdmin, inGame((req, system) => npcFolders.makeHeader(db, system, req.params.id, req.body || {})));
+  router.put('/npc-folders/:id/headers', authenticate, requireAdmin, inGame((req, system) => npcFolders.orderHeaders(db, system, req.params.id, req.body?.ids)));
+  router.put('/npc-headers/:id', authenticate, requireAdmin, inGame((req, system) => npcFolders.renameHeader(db, system, req.params.id, req.body?.name)));
+  router.delete('/npc-headers/:id', authenticate, requireAdmin, inGame((req, system) => npcFolders.deleteHeader(db, system, req.params.id)));
+  // COPY, beside each or into a folder.
+  router.post('/npcs/copy', authenticate, requireAdmin, inGame((req, system) => copyNpcs(db, system, req.body?.ids,
+    req.body?.folder === undefined ? null : { folder: req.body.folder || null, header_id: Number.isInteger(req.body.header_id) ? req.body.header_id : null }, req.user.username)));
 
   // Get full NPC sheet data (for editing). Like player sheets, HP is a
   // linked field: when the sheet is attached to a token, the token's HP is
@@ -547,14 +526,14 @@ module.exports = (db, io) => {
 
   // Create a new NPC sheet
   router.post('/npcs', authenticate, requireAdmin, (req, res) => {
-    const { npc_label, folder, data } = req.body;
+    const { npc_label, folder, data, header_id: header } = req.body;
     if (!npc_label) return res.status(400).json({ error: 'npc_label required' });
     getGameSystem((err, system) => {
       if (err) return res.status(500).json({ error: err.message });
       db.run(
-        `INSERT INTO character_sheets (username, system, data, is_npc, npc_label, folder)
-         VALUES (?, ?, ?, 1, ?, ?)`,
-        [req.user.username, system, JSON.stringify(data || {}), npc_label, folder || null],
+        `INSERT INTO character_sheets (username, system, data, is_npc, npc_label, folder, header_id)
+         VALUES (?, ?, ?, 1, ?, ?, ?)`,
+        [req.user.username, system, JSON.stringify(data || {}), npc_label, folder || null, Number.isInteger(header) ? header : null],
         function (err2) {
           if (err2) return res.status(500).json({ error: err2.message });
           res.json({ id: this.lastID, npc_label, folder: folder || null, system });

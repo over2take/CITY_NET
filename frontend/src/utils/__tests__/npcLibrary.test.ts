@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
-  ALL, UNFILED, deleteFolderWords, deleteWords, folderIdOf, folderNamed, foldersOf, listed, named, npcsFound, orderWith, pickedAfter, placedToken, placeSpot, sorted, type NpcRow,
+  ALL, UNFILED, deleteFolderWords, deleteWords, folderIdOf, folderNamed, foldersOf, listed, named, groupsOf, npcsFound, orderWith, placeWords, samePlace, underHeaders, pickedAfter, placedToken, placeSpot, sorted, type NpcRow,
 } from '../npcLibrary';
 import { placeNpc } from '../placeNpc';
 
@@ -81,10 +81,10 @@ describe('the window (2026-12-22)', () => {
 
   it('its folders by name, two spellings of one as one; an NPC with none, or a blank one, UNFILED', () => {
     const rows = [row(1, 'A', 'Gangs'), row(2, 'B', ' GANGS '), row(3, 'C', 'Clinic'), row(4, 'D'), row(5, 'E', '  ')];
-    expect(foldersOf(rows)).toEqual([{ id: 'f:CLINIC', name: 'Clinic', count: 1 }, { id: 'f:GANGS', name: 'Gangs', count: 2 }]);
+    expect(foldersOf(rows)).toEqual([{ id: 'f:CLINIC', name: 'Clinic', count: 1, headers: [] }, { id: 'f:GANGS', name: 'Gangs', count: 2, headers: [] }]);
     // The GM's own, in their order and empty ones too, before any only an NPC names.
-    expect(foldersOf(rows, [{ id: 7, name: 'Zoo' }, { id: 3, name: 'GANGS' }])).toEqual([
-      { id: 'f:ZOO', name: 'Zoo', count: 0, row: 7 }, { id: 'f:GANGS', name: 'GANGS', count: 2, row: 3 }, { id: 'f:CLINIC', name: 'Clinic', count: 1 },
+    expect(foldersOf(rows, [{ id: 7, name: 'Zoo', headers: [{ id: 1, name: 'Cages' }] }, { id: 3, name: 'GANGS' }])).toEqual([
+      { id: 'f:ZOO', name: 'Zoo', count: 0, row: 7, headers: [{ id: 1, name: 'Cages' }] }, { id: 'f:GANGS', name: 'GANGS', count: 2, row: 3, headers: [] }, { id: 'f:CLINIC', name: 'Clinic', count: 1, headers: [] },
     ]);
     expect(rows.map(folderIdOf)).toEqual(['f:GANGS', 'f:GANGS', 'f:CLINIC', UNFILED, UNFILED]);
     expect(folderNamed(foldersOf(rows), ' gangs')).toBe('Gangs');
@@ -132,10 +132,30 @@ describe('the window (2026-12-22)', () => {
   });
 
   it('deleting a folder says where its NPCs go', () => {
-    const f = { id: 'f:GANGS', name: 'Gangs' };
+    const f = { id: 'f:GANGS', name: 'Gangs', headers: [] as { id: number; name: string }[] };
     expect(deleteFolderWords({ ...f, count: 3 })).toBe('DELETE THE FOLDER GANGS? Its 3 NPCs go to UNFILED: none is deleted.');
     expect(deleteFolderWords({ ...f, count: 1 })).toBe('DELETE THE FOLDER GANGS? Its NPC goes to UNFILED: none is deleted.');
     expect(deleteFolderWords({ ...f, count: 0 })).toBe('DELETE THE FOLDER GANGS? It is empty.');
+    const two = [{ id: 1, name: 'A' }, { id: 2, name: 'B' }];
+    expect(deleteFolderWords({ ...f, count: 0, headers: two.slice(1) })).toBe('DELETE THE FOLDER GANGS? It is empty. Its header goes with it.');
+    expect(deleteFolderWords({ ...f, count: 3, headers: two })).toBe('DELETE THE FOLDER GANGS? Its 3 NPCs go to UNFILED: none is deleted. Its 2 headers go with it.');
+  });
+
+  it('headers: each NPC\'s, none where it isn\'t its folder\'s; found, sorted and said by them', () => {
+    const kept = [{ id: 1, name: 'Inn', headers: [{ id: 5, name: 'Cellar' }, { id: 6, name: 'Attic' }] }, { id: 2, name: 'Shop', headers: [{ id: 7, name: 'Counter' }] }];
+    const rows = underHeaders([{ ...row(1, 'Rat', 'INN'), header_id: 5 }, { ...row(2, 'Bat', 'Inn'), header_id: 6 }, { ...row(3, 'Moved', 'Inn'), header_id: 7 }, { ...row(4, 'Loose'), header_id: 5 }, row(5, 'Plain', 'Inn')], kept);
+    expect(rows.map((n) => [n.header_id, n.header])).toEqual([[5, 'Cellar'], [6, 'Attic'], [null, null], [null, null], [null, null]]);
+    expect(rows.map(placeWords)).toEqual(['INN · CELLAR', 'INN · ATTIC', 'INN', 'UNFILED', 'INN']);
+    expect(ids(npcsFound(rows, 'inn cell'))).toEqual([1]);
+    expect(ids(sorted(rows, 'folder'))).toEqual([4, 3, 5, 2, 1]);
+    // Those under none first, then the headers in their order, empty ones too; no first part where all are under one.
+    const inn = rows.filter((n) => n.folder);
+    expect(groupsOf(inn, kept[0].headers).map((g) => [g.header?.name, ids(g.rows)])).toEqual([[undefined, [3, 5]], ['Cellar', [1]], ['Attic', [2]]]);
+    expect(groupsOf(inn.slice(0, 1), kept[0].headers).map((g) => [g.header?.name, ids(g.rows)])).toEqual([['Cellar', [1]], ['Attic', []]]);
+    expect(samePlace(rows[0], { folder: 'inn', header_id: 5 })).toBe(true);
+    expect(samePlace(rows[0], { folder: 'Inn', header_id: null })).toBe(false);
+    expect(samePlace(rows[0], { folder: 'Shop', header_id: 5 })).toBe(false);
+    expect(samePlace(row(9, 'X'), { folder: null, header_id: null })).toBe(true);
   });
 
   it('deleting asked by name or how many, and what stays on the map', () => {

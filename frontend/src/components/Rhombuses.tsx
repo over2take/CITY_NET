@@ -151,13 +151,15 @@ function showToken(group: THREE.Group | null, id: number, position: THREE.Vector
   return scale > 0;
 }
 
-export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit }: any) => {
+export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true }: any) => {
   // No health bar where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
   const meshRef = useRef<THREE.Mesh>(null);
   const coreRef = useRef<THREE.Mesh>(null);
   const lightRef = useRef<THREE.PointLight>(null);
   const groupRef = useRef<THREE.Group>(null);
+  /** What is around the token, its health bar, names and icons: it grows with it as the camera goes further out, or the token swallows it (2026-12-22). */
+  const aroundRef = useRef<THREE.Group>(null);
   const { controls, raycaster } = useThree();
   const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), []);
   const intersection = useMemo(() => new THREE.Vector3(), []);
@@ -249,6 +251,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
 
     const d = state.camera.position.distanceTo(visualPos.current);
     const zoomComp = Math.max(1, d / 120);
+    aroundRef.current?.scale.setScalar(zoomComp);
     
     const { baseOpacity, scaleMult, rotationSpeed } = tokenFrame(motion, Date.now(), 0.9);
     if (!showToken(groupRef.current, location.id, visualPos.current, scaleMult)) return;
@@ -368,8 +371,8 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
         <meshBasicMaterial color="#220000" />
       </mesh>
       
-      {interactive && <>
-        {isAdmin && healthOn && (
+      {interactive && <group ref={aroundRef}>
+        {isAdmin && healthOn && healthBars && (
             <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
         )}
 
@@ -383,17 +386,19 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
               </div>
             </Html>
         )}
-      </>}
+      </group>}
       {/* Red Alert Light */}
       <pointLight ref={lightRef as any} color="#ff0000" intensity={3} distance={15} decay={2} />
     </group>
   );
 });
 
-export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit }: any) => {
+export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true }: any) => {
   // No health bar where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
   const groupRef = useRef<THREE.Group>(null);
+  /** What is around the token, its health bar, names and icons: it grows with it as the camera goes further out, or the token swallows it (2026-12-22). */
+  const aroundRef = useRef<THREE.Group>(null);
   const meshGroupRef = useRef<THREE.Group>(null);
   const lightRef = useRef<THREE.PointLight>(null);
   const { controls, raycaster } = useThree();
@@ -488,6 +493,7 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
 
     const d = state.camera.position.distanceTo(visualPos.current);
     const zoomComp = Math.max(1, d / 120);
+    aroundRef.current?.scale.setScalar(zoomComp);
     
     const { baseOpacity, scaleMult, rotationSpeed } = tokenFrame(motion, Date.now(), 0.9);
     if (!showToken(groupRef.current, location.id, visualPos.current, scaleMult)) return;
@@ -599,8 +605,8 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
         </mesh>
       </group>
       
-      {interactive && <>
-        {isAdmin && healthOn && (
+      {interactive && <group ref={aroundRef}>
+        {isAdmin && healthOn && healthBars && (
             <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
         )}
 
@@ -614,13 +620,13 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
               </div>
             </Html>
         )}
-      </>}
+      </group>}
       <pointLight ref={lightRef as any} color="#00ccff" intensity={3} distance={15} decay={2} />
     </group>
   );
 });
 
-export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, activeUsers, roads, isBattleMap, battleMapPos, measureMode, waitingHit, onWaitingHit }: any) => {
+export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, activeUsers, roads, isBattleMap, battleMapPos, measureMode, waitingHit, onWaitingHit, healthBars = true }: any) => {
   // No health bar where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
   const meshRef = useRef<THREE.Mesh>(null);
@@ -628,6 +634,8 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
   const haloRef = useRef<THREE.Mesh>(null);
   const lightRef = useRef<THREE.PointLight>(null);
   const groupRef = useRef<THREE.Group>(null);
+  /** What is around the token, its health bar, names and icons: it grows with it as the camera goes further out, or the token swallows it (2026-12-22). */
+  const aroundRef = useRef<THREE.Group>(null);
   const { controls, raycaster } = useThree();
   const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), []);
   const intersection = useMemo(() => new THREE.Vector3(), []);
@@ -740,6 +748,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
     if (!showToken(groupRef.current, location.id, visualPos.current, scaleMult)) return;
 
     const zoomComp = Math.max(1, d / 100); 
+    aroundRef.current?.scale.setScalar(zoomComp);
     const battleMapScale = isBattleMap ? 2.8 : 1;
     const finalScaleMult = scaleMult * zoomComp * battleMapScale;
 
@@ -864,11 +873,11 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
         </mesh>
       </mesh>
 
-      {interactive && <>
+      {interactive && <group ref={aroundRef}>
         {/* What hangs above the token only while it is drawn: its owner offline, it has shrunk to nothing, so its health bar,
             vehicle and conditions go with it rather than float over an empty spot (the user, 2026-11-25). */}
-        {isOnline && streamerVis.showHealthBars && healthOn && (
-            <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
+        {isOnline && streamerVis.showHealthBars && healthOn && healthBars && (
+            <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} reach={Math.max(location.width, location.height, location.depth) / 2} />
         )}
         {isOnline && <VehicleTag raw={location.vehicle_state} height={location.height} isBattleMap={isBattleMap} />}
         {isOnline && <ConditionIcons raw={location.conditions} gameSystem={gameSystem} height={location.height} isBattleMap={isBattleMap} waiting={!!waitingHit} onWaiting={onWaitingHit} />}
@@ -880,7 +889,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
               </div>
             </Html>
         )}
-      </>}
+      </group>}
       <>
           <mesh ref={glowRef as any} scale={[1.2, 1.2, 1.2]} raycast={() => null}>
               <octahedronGeometry args={[0.5]} />
