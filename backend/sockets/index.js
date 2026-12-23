@@ -3318,7 +3318,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         : [`SELECT ${cols} FROM locations WHERE shape = 'rhombus' AND owner = ? ORDER BY id LIMIT 1`, [info.userName]];
       db.get(sql, args, (err, helper) => {
         if (err || !helper) return reply({ ok: false, error: gm ? 'No such token to help' : 'Your character has no token on the map' });
-        stabilizeToken(db, { runtime: customSystems, hits: { targetOf, takeOff }, io, locationId: Number(payload.locationId), helper: { row: helper }, rng: cryptoRng })
+        stabilizeToken(db, { runtime: customSystems, hits: { targetOf, takeOff }, io, locationId: Number(payload.locationId), helper: { row: helper }, byGm: gm, rng: cryptoRng })
           .then((done) => reply(done.ok ? { ok: true, made: done.made } : { ok: false, error: done.error }))
           .catch(() => reply({ ok: false, error: 'Could not be rolled' }));
       });

@@ -62,7 +62,11 @@ describe('what the box shows', () => {
     expect(none).toMatchObject({ word: 'TAKEN OUT', turnButton: false, note: 'The table decides what happens. Healing above 0 clears it.' });
     expect(none.save).toBeUndefined();
     expect(boxOf(DND, downOf(FULL({ state: 'stable' }))!, { gm: true })).toEqual({ word: 'STABLE', state: 'stable', turnButton: false, note: 'No more saves. Healing above 0 clears it.' });
-    expect(boxOf(CWN, downOf(FULL({ state: 'dead' }))!, { gm: true })).toEqual({ word: 'DEAD', state: 'dead', turnButton: false, note: 'Any heal above 0 brings them back: a potion, a spell, a rest. Nothing on the sheet is lost.' });
+    expect(boxOf(CWN, downOf(FULL({ state: 'dead' }))!, { gm: true })).toEqual({ word: 'DEAD', state: 'dead', turnButton: false, note: 'HEAL on their HEALTH, or a rest, brings them back. Nothing on the sheet is lost.' });
+    // DEAD MEANS: the GM's words in its place, and only then.
+    const own = rule({ dead_means: 'Only a priest brings them back.' });
+    expect(boxOf(own, downOf(FULL({ state: 'dead' }))!, { gm: false }).note).toBe('Only a priest brings them back.');
+    expect(boxOf(own, downOf(FULL({ state: 'stable' }))!, { gm: false }).note).toBe('No more saves. Healing above 0 clears it.');
   });
 });
 

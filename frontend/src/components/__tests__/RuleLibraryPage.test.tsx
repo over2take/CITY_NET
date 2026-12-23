@@ -125,6 +125,17 @@ describe('the card', () => {
     expect(checkDefinition(last()).problems).toEqual([]);
   });
 
+  it('DEAD MEANS (2026-12-22): the GM\'s words for DEAD, beside STABLE\'s', async () => {
+    const { last } = open();
+    await turnOn();
+    const box = card().getByLabelText('DEAD MEANS');
+    expect(box.getAttribute('placeholder')).toBe('HEAL on their HEALTH, or a rest, brings them back. Nothing on the sheet is lost.');
+    fireEvent.change(box, { target: { value: 'Only a priest brings them back.' } });
+    expect(dying(last()).dead_means).toBe('Only a priest brings them back.');
+    expect(dying(last())).not.toHaveProperty('stable_means');
+    expect((card().getByLabelText('STABLE MEANS') as HTMLInputElement).value).toBe('');
+  });
+
   it('STABLE MEANS (8t4b): the GM\'s words for STABLE, typed; the box\'s own as the placeholder; emptied, gone', async () => {
     const { last } = open();
     await turnOn();

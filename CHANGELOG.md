@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **The DYING box says what really brings the dead back:** HEAL on their HEALTH, or a rest. It named potions and spells, which do nothing for them.
 - **A token placed again keeps its character's health.** Taken off the map and put back, a player's token took its HP from that
   player's browser, which could be out of date, and lost its armor, injuries and conditions. The server now keeps them all.
 - **A token no longer covers its own health bar and icons.** From far out the token grew over its health bar and hid its name, conditions, vehicle and the ! of a waiting hit. They now
@@ -190,6 +191,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **DEAD MEANS.** WHEN HEALTH RUNS OUT on the RULE LIBRARY takes your own words for what dead means in your game, beside STABLE
+  MEANS: "Only a priest brings them back." They show in the DYING box of a dead character, to their player and the GM.
 - **PLAYER CHARACTERS in the NPC library.** A new folder at the top of NPC_LIBRARY.EXE lists every player's characters under
   their name, with health and whether each is playing, put away, down or dead. **PLAY** puts a character on their player's
   token and puts the other one away, health, gear and money with it; **+** beside a player begins them a new one. **BRING
@@ -1019,6 +1022,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **Who is dead is told their player and the GM alone.** Everyone else sees them down, as before they died: on the map, in the
+  HEALTH window, in the heal picker and in the log, where the GM's DEAD by hand was said to everyone. A STABILIZE or a healing
+  sent to them says only that it does nothing. A player given editing no longer reads anyone else's death or their count of saves.
 - **NPC_LIBRARY.EXE is a proper window now.** Your folders are down the left, with ALL and UNFILED on top, and the open one's NPCs are on the right as a list or as pictures (ICONS).
   Press NAME, HP, FOLDER or ON THE MAP to sort. Pick one NPC with a click, or several with Ctrl, Shift or their boxes, then OPEN, PLACE, MOVE TO or DELETE them with the buttons at the
   bottom; a double-click opens a sheet. PLACE puts up to ten down at once, side by side. DELETE asks first and says how many tokens on the map would be left with no sheet. A new
