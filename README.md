@@ -1519,7 +1519,7 @@ CITY_NET/
 │   │   │   ├── useBuildingClick.ts # Require a matching press before a building can consume a pointer release
 │   │   │   ├── useTokenAnimation.ts # Start and reverse token transitions on placement, removal and reconnect
 │   │   │   ├── useTokenRows.ts # Retain deleted token drawings until their exit animation finishes
-│   │   │   ├── useMapData.ts       # Location/district/road/overpass/water body/sign data fetching with trailing city reads and stale response protection. Sends the GM's sign-in with the location list, held in a ref so signing in does not give fetchLocations a new identity
+│   │   │   ├── useMapData.ts       # Location/district/road/overpass/water body/sign data fetching with trailing city reads and stale response protection. Roads and overpasses that come back unchanged keep their list, so the streets are not drawn again. Sends the GM's sign-in with the location list, held in a ref so signing in does not give fetchLocations a new identity
 │   │   │   ├── useCustomDice.ts    # Custom dice state — fetches GM dice and the active system's built-ins, merges them (built-ins first, flagged `locked`), and applies `customDiceUpdated` broadcasts; the running system's dice fetched again when its published copy loads again (6c4a)
 │   │   │   ├── useRadioVolume.ts      # The radio's volume: its own slider times the master's, nothing muted, set again once its audio element is drawn after sign-in (it played at full volume until a slider was touched)
 │   │   │   ├── useAccountSetting.ts  # One of a person's own settings (6c4b3a, /api/me/settings): read from the signed-in account and kept in the browser too (what someone not signed in keeps, and what shows while the account answers); a choice made before the account answers stands; choices it doesn't have ignored
@@ -1571,7 +1571,7 @@ CITY_NET/
 │   │   │       ├── useWaitingTokens.test.ts  # The map's ! (8w2): asked once and again as hits and the map change; none when off, at once when switched off; unmounted, nothing heard
 │   │   │       ├── useBuildingClick.test.ts # Building clicks, token drops, movement and shared hit targets
 │   │   │       ├── tokenAnimation.test.ts # Drop, removal, interrupted placement, delayed refresh and undo
-│   │   │       ├── useMapData.test.ts                    # City refresh timing, stale responses and sign-in changes. The location list asks anonymously until the GM signs in, then with their token, and again without after sign-out
+│   │   │       ├── useMapData.test.ts                    # City refresh timing, stale responses and sign-in changes. Unchanged roads and overpasses keep their list. The location list asks anonymously until the GM signs in, then with their token, and again without after sign-out
 │   │   │       ├── useMapExport.test.ts                  # Recorder codec fallback (vp9 → vp8 → webm → default), export camera framing, grid fade restore, countdown drift under starved timers
 │   │   │       ├── useCustomDice.test.ts                 # Loading, system/GM merge order, locked flag, broadcast handling, mutation auth and errors; the game's dice fetched again when its system is published, not another's
 │   │   │       ├── useRadioVolume.test.ts # The radio's slider times the master's, kept 0 to 1, set once the element is there, following master and mute
@@ -1962,7 +1962,8 @@ CITY_NET/
 │   │       ├── buildingEdges.ts   # Batched structural outlines for the CITY mesh lines toggle
 │   │       ├── threeHelpers.tsx    # Three.js scene utilities
 │   │       ├── buildingParts.ts    # A building's root and child parts in the root's own frame, centered and measured, so a preview can draw the building alone and fit it to a box - the same arithmetic Buildings.tsx places them with
-│   │       ├── streetSidewalks.ts # Shared pavement, curved curb and slab seam geometry
+│   │       ├── joinedStreets.ts   # Draws City Gen 2.0's streets (roads marked `joined`) from one outline: pavement, sidewalks, curbs, and center lines that stop at each junction. Other roads go to junctions.ts as before. A road drawn onto a 2.0 street gets the mark
+│   │       ├── streetSidewalks.ts # Shared pavement, curved curb and slab seam geometry, the 2.0 streets' too
 │   │       ├── junctions.ts        # Street approach cuts and curved junction surfaces
 │   │       ├── campusLibrary.ts # Read saved custom models and browser-local role assignments
 │   │       ├── roadHelpers.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry, getClosestPointOnRoads
@@ -1994,6 +1995,7 @@ CITY_NET/
 │   │           ├── trayWaiting.test.ts      # One picture a wait in order, READY_ first and round again, never changing within a wait; every picture in the field and drawing something for minutes; half an hour of SNAKE and PIPES drawn promptly (the board once froze); a frame ten hours on drawn at once; the snake growing and never crossing itself; PONG scoring every few seconds to a minute and starting over after a 9, its paddles playing apart, the net and the score, and playing the same however often it is drawn; BREAKOUT breaking bricks, missing now and then and building its wall again; BLOCKS' own shapes (three or five dots, none a Tetris piece, each in one piece), playing across the whole width, a full five-dot strip of a character cell flashing then going with the dots above it coming down a row, emptying a full board, its score top right; the BREAKOUT bat keeping under a rising ball; STARFIELD moving; TUMBLING DICE tumbling in on faces and edges to rest on a face each, rolls differing
 │   │           ├── rotation.test.ts         # A rotation survives a save, swept across the whole angle range rather than sampled. Keeps the old behaviour beside the fix so the bug stays legible: 22 degrees out on two axes, and exactly right on a plain Y spin, which is why it went unnoticed for so long
 │   │           ├── locationHelpers.test.ts  # Unit tests for isUserDefinedName and getStructLabel
+│   │           ├── joinedStreets.test.ts    # The 2.0 streets: older roads untouched, no gap or overlap in whole cities, slab seams, open bridge ends, where center lines stop, and which drawn roads join
 │   │           ├── junctions.test.ts        # Junction seams, setbacks and clipped roads
 │   │           ├── roadHelpers.test.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry
 │   │           ├── npcLibrary.test.ts        # FIND, folders and headers, sorting, picking, what deleting asks, the token PLACE makes and where, and PLACE made, linked and said where it goes wrong

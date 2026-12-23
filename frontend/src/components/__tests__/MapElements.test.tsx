@@ -30,7 +30,9 @@ vi.mock('three', async () => {
 });
 
 import { Roads, WaterBody, WaterBodies, GhostTraffic, DistrictInteractions } from '../MapElements';
+import { Sidewalks } from '../Sidewalks';
 import { streetSurfaces } from '../../utils/junctions';
+import { mapStreets } from '../../utils/joinedStreets';
 import { alleyRibbons, getClosestPointOnRoads } from '../../utils/roadHelpers';
 
 const makeRoad = (overrides = {}): any => ({
@@ -134,6 +136,20 @@ describe('Roads', () => {
     for (const { points } of [...surfaces, ...edges]) {
       for (const p of points) expect(Math.abs(p.z)).toBeCloseTo(25.5);
     }
+  });
+
+  it('draws the 2.0 streets as one more surface, with sidewalks even where they are the only ones', () => {
+    const plain = makeRoad({ x2: 60 }), joined = makeRoad({ z1: 40, z2: 40, x2: 60, joined: 1 });
+    const meshes = (roads: any[]) => render(<Roads streets={mapStreets(roads)} />).container.querySelectorAll('mesh').length;
+    expect(meshes([plain, joined])).toBe(meshes([plain]) + 1);
+    const walks = (roads: any[]) => render(<Sidewalks streets={mapStreets(roads)} />).container.querySelectorAll('mesh').length;
+    expect([[plain], [joined], []].map(walks)).toEqual([1, 1, 0]);
+  });
+
+  it('draws the center lines after the pavement from every side', () => {
+    const { container } = render(<Roads streets={mapStreets([makeRoad(), makeRoad({ z1: 40, z2: 40, joined: 1 })])} />);
+    const order = [...container.querySelectorAll('mesh')].map(m => Number(m.getAttribute('renderorder') ?? 0));
+    expect(order).toEqual([0, 0, 1]);
   });
 
   it('renders the instanced mesh container', () => {

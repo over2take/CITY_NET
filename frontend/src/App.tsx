@@ -119,7 +119,7 @@ import { Building, InstancedBuildings, generateThemedBuildingsForPlot } from './
 import { DistrictInteractions, WaterBody, WaterBodies, Roads, GhostTraffic, RoadEraser } from './components/MapElements';
 import { Overpasses, OverpassPreview } from './components/Overpasses';
 import { parseOverpassPoints } from './utils/overpassHelpers';
-import { streetSurfaces } from './utils/junctions';
+import { mapStreets } from './utils/joinedStreets';
 import { GroundGrid } from './components/GroundGrid';
 import { Sidewalks } from './components/Sidewalks';
 import { healthBarsShown, tokenConditionsShown } from './sheets/tableSwitches';
@@ -154,7 +154,7 @@ function App() {
   // NPCs dragged from the library onto the map (Phase 9).
   const npcMapDrop = useNpcMapDrop();
   const { locations, setLocations, districts, setDistricts, roads, setRoads, waterBodies, setWaterBodies, overpasses, signs, fetchLocations, fetchDistricts, fetchRoads, fetchWaterBodies, fetchOverpasses, fetchSigns, fetchAll, setMapAuthToken } = useMapData();
-  const streets = useMemo(() => streetSurfaces(roads, overpasses.flatMap(o => {
+  const streets = useMemo(() => mapStreets(roads, overpasses.flatMap(o => {
     const points = parseOverpassPoints(o.points);
     return points[0]?.eased ? points : [];
   })), [roads, overpasses]);
