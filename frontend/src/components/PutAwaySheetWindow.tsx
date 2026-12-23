@@ -3,13 +3,16 @@ import { DraggableWindow } from './DraggableWindow';
 import { SheetExportButton } from './SheetExportButton';
 import { SheetRenderer } from './SheetRenderer';
 import { getTemplate, hiddenTabsFor, type CharacterSheet } from '../sheets';
+import { askCharacter } from '../sheets/characterFile';
 import type { PlayerCharacter } from '../utils/playerCharacters';
 
-// A player's character that is put away, opened by the GM from PLAYER CHARACTERS in NPC_LIBRARY.EXE (Phase 9, 2026-12-22): the
+// A player's character that is put away, opened by the GM from PLAYER CHARACTERS in NPC_LIBRARY.EXE, or by their own player from
+// MY_CHARACTERS.EXE (Phase 9, 2026-12-22), asked over the socket, as a player may have no sign-in: the
 // whole sheet as it was left, to look at and EXPORT. Nothing on it changes until they are played again, so it rolls nothing either.
 
 interface Props {
-  token: string;
+  /** The GM's sign-in; null for one's own character. */
+  token: string | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the app's socket is untyped throughout
   socket: any;
   character: Pick<PlayerCharacter, 'id' | 'username' | 'name'>;
@@ -29,6 +32,13 @@ export function PutAwaySheetWindow({ token, socket, character: { id, username, n
   useEffect(() => {
     let gone = false;
     const load = async () => {
+      if (!token) {
+        const told = await askCharacter<{ ok: true; sheet: CharacterSheet }>(socket, 'readCharacter', { id });
+        if (gone) return;
+        setSheet(told.ok ? told.sheet : null);
+        setError(told.ok ? null : told.error);
+        return;
+      }
       try {
         const res = await fetch(`/api/sheets/characters/${id}`, { headers: { Authorization: `Bearer ${token}` } });
         const told = await res.json();
@@ -46,14 +56,14 @@ export function PutAwaySheetWindow({ token, socket, character: { id, username, n
   const template = sheet ? getTemplate(sheet.system) : null;
   return (
     <DraggableWindow title={`SHEET.EXE · ${(name || username).toUpperCase()} · PUT AWAY`} pos={pos} setPos={setPos} onClose={onClose}
-      titleControls={<SheetExportButton key={id} socket={socket} system={sheet?.system} username={username} id={id} at={{ x: pos.x + 90, y: pos.y + 90 }} />}
+      titleControls={<SheetExportButton key={id} socket={socket} system={sheet?.system} username={token ? username : undefined} id={id} at={{ x: pos.x + 90, y: pos.y + 90 }} />}
       windowStyle={{
         width: '520px', height: '74vh', minWidth: '360px', maxWidth: '520px', minHeight: '320px', maxHeight: '92vh',
         resize: 'both', overflow: 'hidden', display: 'flex', flexDirection: 'column',
       }}
       contentStyle={{ flex: 1, minHeight: 0, maxHeight: 'none', display: 'flex', flexDirection: 'column', padding: '4px 10px 0' }}>
       <div role="note" style={{ fontSize: '0.6rem', opacity: 0.7, letterSpacing: '1px', padding: '2px 0 6px' }}>
-        {username.toUpperCase()}&apos;S · PLAY THEM TO CHANGE ANYTHING
+        {token ? `${username.toUpperCase()}'S · ` : ''}PLAY THEM TO CHANGE ANYTHING
       </div>
       {sheet && template ? (
         <SheetRenderer template={template} data={sheet.data} portraitUrl={sheet.portrait_url} readOnly onFieldChange={() => undefined}

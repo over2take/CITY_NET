@@ -484,7 +484,9 @@ db.serialize(() => {
           ON character_sheets(username, system) WHERE is_npc = 0`);
 
   // A player's other characters, put away, and the health of one with no token to hold it (2026-12-22).
-  require('./sheets/characterTables').TABLES.forEach((sql) => db.run(sql));
+  const characterTables = require('./sheets/characterTables');
+  characterTables.TABLES.forEach((sql) => db.run(sql));
+  characterTables.COLUMNS.forEach((sql) => db.run(sql, () => {}));
 
   // NPC sheets attach to rhombus tokens via links so one sheet can back many tokens
   db.run(`CREATE TABLE IF NOT EXISTS npc_sheet_links (

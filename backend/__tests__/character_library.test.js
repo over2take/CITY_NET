@@ -112,8 +112,8 @@ describe('a new character, and back', () => {
   it('lists them, the one played first', async () => {
     const { id } = await start();
     expect(await charactersOf(db, who)).toEqual([
-      { id, name: '', portrait: null, playing: true },
-      { id: wren, name: 'Wren', portrait: '/uploads/kes.png', playing: false },
+      { id, name: '', portrait: null, backdrop: null, playing: true, words: [], making: true, hp_current: null, hp_max: null, state: null },
+      { id: wren, name: 'Wren', portrait: '/uploads/kes.png', backdrop: null, playing: false, words: ['LEVEL 4', 'TOUGH', 'SOLDIER'], making: false, hp_current: 9, hp_max: 38, state: 'dying' },
     ]);
     expect(await charactersOf(db, { ...who, username: 'sam' })).toEqual([]);
   });

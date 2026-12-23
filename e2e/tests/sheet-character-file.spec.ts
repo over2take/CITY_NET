@@ -60,7 +60,7 @@ test('a hurt character is exported rested, and another player brings them in ove
   const box = tab.getByRole('group', { name: 'Bring them in' });
   await expect(box).toContainText('WREN · SOLDIER 4 · 20 HP · 1 ITEM', { timeout: 15_000 });
   // In sight at once, as the window scrolls.
-  await expect(box.getByRole('button')).toBeInViewport({ ratio: 1 });
+  await expect(box.getByRole('button', { name: 'BRING THEM IN OVER SAM' })).toBeInViewport({ ratio: 1 });
   await box.getByRole('button', { name: 'BRING THEM IN OVER SAM' }).click();
   await expect(box.getByRole('status')).toHaveText('Wren is in play, rested.', { timeout: 15_000 });
   await expect(tab.getByLabel('Might', { exact: true })).toHaveValue('14', { timeout: 15_000 });

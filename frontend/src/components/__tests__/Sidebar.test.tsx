@@ -359,6 +359,19 @@ describe('CharacterControlsMenu', () => {
     expect(socketRef.current.emit).toHaveBeenCalledWith('requestRhombusPurge', expect.objectContaining({ id: 10 }));
   });
 
+  it('MY_CHARACTERS opens and closes their characters, under CHARACTER_SHEET', async () => {
+    const set = vi.fn();
+    const menu = (open: boolean) => <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} isSheetOpen={false} setIsSheetOpen={vi.fn()} isMyCharactersOpen={open} setIsMyCharactersOpen={set} />;
+    const { rerender } = render(menu(false));
+    const button = screen.getByRole('button', { name: 'MY_CHARACTERS' });
+    expect(button.previousElementSibling?.textContent).toBe('CHARACTER_SHEET');
+    await userEvent.click(button);
+    rerender(menu(true));
+    await userEvent.click(button);
+    expect(set.mock.calls).toEqual([[true], [false]]);
+    expect(button.className).toContain('active');
+  });
+
   it('sets nothing the sheet does: no name, notes, max health or armor class, in any game (2026-12-22)', () => {
     for (const gameSystem of ['generic', 'cities_without_number', 'cyberpunk_red', 'shadowrun_6e']) {
       const { unmount, container } = render(

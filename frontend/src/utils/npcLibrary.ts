@@ -51,7 +51,17 @@ export const placedToken = (npc: Pick<NpcRow, 'npc_label' | 'hp_max'>, as: Place
 /** As many tokens as PLACE makes at once. */
 export const PLACE_MOST = 10;
 
-/** Where the nth token PLACEd at once goes: the first where the view is, the rest beside it in rows of five, none on another. */
+/** HOW MANY of each NPC PLACE makes, from what is typed: 1 to PLACE_MOST. */
+export const manyOf = (typed: string) => Math.min(PLACE_MOST, Math.max(1, Math.floor(Number(typed)) || 1));
+
+/** "3 TOKENS PLACED AS ENEMIES", or of one each, "GOBLIN PLACED AS AN ENEMY". */
+export const placedWords = (npcs: Pick<NpcRow, 'npc_label'>[], many: number, as: PlaceAs) => {
+  const n = npcs.length * many;
+  const what = as === 'enemy' ? (n === 1 ? 'AN ENEMY' : 'ENEMIES') : n === 1 ? 'A FRIENDLY' : 'FRIENDLIES';
+  return `${many > 1 ? `${n} TOKENS` : named(npcs)} PLACED AS ${what}`;
+};
+
+/** Where the nth token PLACEd at once goes: the first where the view is or it was dropped, the rest beside it in rows of five, none on another. */
 export const placeSpot = (at: { tx: number; tz: number }, n: number) => ({ tx: at.tx + (n % 5) * 2.5, tz: at.tz + Math.floor(n / 5) * 2.5 });
 
 // ---- the window's folders

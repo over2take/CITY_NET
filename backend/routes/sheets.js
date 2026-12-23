@@ -96,6 +96,16 @@ module.exports = (db, io) => {
   if (!fs.existsSync(portraitsDir)) fs.mkdirSync(portraitsDir, { recursive: true });
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
 
+  /** An uploaded picture kept with the portraits, named by what is in it, so one uploaded twice is there once: its url, or null for another kind of file. */
+  const keepPicture = (file) => {
+    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+    if (!['.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(ext)) return null;
+    const filename = crypto.createHash('sha256').update(file.buffer).digest('hex') + ext;
+    const filepath = path.join(portraitsDir, filename);
+    if (!fs.existsSync(filepath)) fs.writeFileSync(filepath, file.buffer);
+    return '/uploads/portraits/' + filename;
+  };
+
   const getGameSystem = (cb) => {
     db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (err, row) => {
       cb(err, row ? row.value : DEFAULT_SYSTEM);
@@ -773,19 +783,33 @@ module.exports = (db, io) => {
     io.emit('dataUpdated', {});
   };
 
+  // The picture behind a character's card in MY_CHARACTERS.EXE (Phase 9, 2026-12-22), one being played or put away: its own player's to
+  // set and take off, or for the GM anyone's. `?character=` its id.
+  const backdropOn = (req, res, url) => {
+    const id = Number(req.query.character);
+    const any = req.user.role === 'admin' || req.user.isTemporary ? 1 : 0;
+    const set = (table, cb) => db.run(`UPDATE ${table} SET backdrop_url = ? WHERE id = ? AND (username = ? OR ?)${table === 'character_sheets' ? ' AND is_npc = 0' : ''}`,
+      [url, id, req.user.username, any], function (e) { cb(e, this && this.changes); });
+    set('character_sheets', (e, played) => (e || played ? done(e, played) : set('put_away_characters', done)));
+    function done(e, changed) {
+      if (e) return res.status(500).json({ error: e.message });
+      if (!changed) return res.status(404).json({ error: 'No such character' });
+      return res.json({ backdrop_url: url });
+    }
+  };
+  router.post('/backdrop', authenticatePlayer, upload.single('backdrop'), (req, res) => {
+    if (!req.file) return res.status(400).json({ error: 'A picture is needed' });
+    const url = keepPicture(req.file);
+    return url ? backdropOn(req, res, url) : res.status(400).json({ error: 'Unsupported image format' });
+  });
+  router.delete('/backdrop', authenticatePlayer, (req, res) => backdropOn(req, res, null));
+
   // Portrait upload — player uploads their own portrait; admin can upload
   // for any username via ?username= query param.
   router.post('/portrait', authenticatePlayer, upload.single('portrait'), (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'portrait file required' });
-    const ext = path.extname(req.file.originalname).toLowerCase() || '.jpg';
-    const allowed = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
-    if (!allowed.includes(ext)) return res.status(400).json({ error: 'Unsupported image format' });
-
-    const hash = crypto.createHash('sha256').update(req.file.buffer).digest('hex');
-    const filename = hash + ext;
-    const filepath = path.join(portraitsDir, filename);
-    if (!fs.existsSync(filepath)) fs.writeFileSync(filepath, req.file.buffer);
-    const portrait_url = '/uploads/portraits/' + filename;
+    const portrait_url = keepPicture(req.file);
+    if (!portrait_url) return res.status(400).json({ error: 'Unsupported image format' });
 
     // Determine whose sheet to update
     const u = req.user;

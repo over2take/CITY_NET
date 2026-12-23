@@ -7,7 +7,7 @@ const said = (m: MenuOn, pasting = false) => menuFor(m, pasting).map((i) => (i =
 
 describe('the menus', () => {
   it('on one NPC, all there is; what can\'t be done now is left out', () => {
-    const npc = { on: 'npc' as const, picked: 1, open: true, place: 'enemy' as const, token: true };
+    const npc = { on: 'npc' as const, many: 1, picked: 1, open: true, place: 'enemy' as const, token: true };
     expect(said(npc, true)).toEqual(['OPEN SHEET [ENTER]', 'PLACE AS ENEMY', 'ATTACH TO THE SELECTED TOKEN', '-', 'CUT [CTRL+X]', 'COPY [CTRL+C]', 'MOVE TO', 'RENAME [F2]', '-', 'DELETE [DEL]']);
     expect(said({ ...npc, open: false, place: 'friendly', token: false })[0]).toBe('PLACE AS FRIENDLY');
     // Nothing in the first part: no line first.
@@ -15,7 +15,10 @@ describe('the menus', () => {
   });
 
   it('on several: nothing that is for one; PLACE for as many as it places', () => {
-    const many = { on: 'npc' as const, picked: 10, open: true, place: 'enemy' as const, token: true };
+    const many = { on: 'npc' as const, many: 1, picked: 10, open: true, place: 'enemy' as const, token: true };
+    // HOW MANY of each counts too.
+    const labels = (picked: number, each: number) => menuFor({ ...many, picked, many: each }, false).flatMap((i) => (i !== 'line' && i.key === 'place' ? [i.label] : []));
+    expect([labels(1, 1), labels(1, 3), labels(2, 5), labels(2, 6)]).toEqual([['PLACE AS ENEMY'], ['PLACE 3 AS ENEMY'], ['PLACE 10 AS ENEMY'], []]);
     expect(said(many)).toEqual(['PLACE AS ENEMY', '-', 'CUT [CTRL+X]', 'COPY [CTRL+C]', 'MOVE TO', '-', 'DELETE [DEL]']);
     expect(said({ ...many, picked: 11 })[0]).toBe('CUT [CTRL+X]');
   });
@@ -42,7 +45,7 @@ describe('the menus', () => {
 
   it('what deletes is marked', () => {
     const red = (m: MenuOn) => menuFor(m, true).filter((i) => i !== 'line' && i.danger).map((i) => (i as { key: string }).key);
-    expect(red({ on: 'npc', picked: 1, open: true, place: 'enemy', token: true })).toEqual(['delete']);
+    expect(red({ on: 'npc', many: 1, picked: 1, open: true, place: 'enemy', token: true })).toEqual(['delete']);
     expect(red({ on: 'character', picked: 1, open: true, away: true, dead: true })).toEqual(['delete']);
     expect(red({ on: 'folder', at: 0, of: 1 })).toEqual(['delete']);
     expect(red({ on: 'header', at: 0, of: 1, count: 1 })).toEqual(['delete']);

@@ -4,13 +4,14 @@ import { HeaderBar, NpcFace, NpcList } from './NpcList';
 import { NameBox } from './NameBox';
 import { WindowMenu } from './WindowMenu';
 import { menuFor, type MenuOn } from '../utils/npcMenu';
+import type { NpcMapDrag } from '../hooks/useNpcMapDrop';
 import { useKeepFocus } from '../hooks/useKeepFocus';
 import { useNpcs } from '../hooks/useNpcs';
 import { usePlayerCharacters } from '../hooks/usePlayerCharacters';
 import { askCharacter, canExport } from '../sheets/characterFile';
 import { PLAYERS, byPlayer, characterName, removeWords, type PlayerCharacter } from '../utils/playerCharacters';
 import {
-  ALL, UNFILED, PLACE_MOST, deleteFolderWords, deleteWords, folderIdOf, folderNamed, foldersOf, groupsOf, listed, named, orderWith, pickedAfter, placeWords, samePlace, sorted, underHeaders,
+  ALL, UNFILED, PLACE_MOST, manyOf, placedWords, deleteFolderWords, deleteWords, folderIdOf, folderNamed, foldersOf, groupsOf, listed, named, orderWith, pickedAfter, placeWords, samePlace, sorted, underHeaders,
   type KeptFolder, type LibraryFolder, type LibraryGroup, type LibraryHeader, type LibrarySort, type NpcRow, type Place, type PlaceAs,
 } from '../utils/npcLibrary';
 
@@ -33,8 +34,13 @@ interface NpcLibraryProps {
   attachLocationId?: number | null;
   /** Open the full NPC sheet for viewing/editing. */
   onOpenNpc?: (npc: { id: number; npc_label: string }) => void;
-  /** A new token for this NPC, the `n`th placed at once, linked to its sheet; resolves once placed, with what went wrong if not. */
-  onPlace?: (npc: NpcRow, as: PlaceAs, n: number) => Promise<string | null>;
+  /**
+   * A new token for this NPC, the `n`th placed at once, linked to its sheet; resolves once placed, with what went wrong if not. In the
+   * middle of the view, or `at` where it was dropped.
+   */
+  onPlace?: (npc: NpcRow, as: PlaceAs, n: number, at?: { tx: number; tz: number }) => Promise<string | null>;
+  /** NPCs being dragged, which the map takes too (hooks/useNpcMapDrop.ts); null once they aren't. */
+  onMapDrag?: (what: NpcMapDrag | null) => void;
   /** The main GM: PLAYER CHARACTERS is theirs, not a player's given editing. */
   mainAdmin?: boolean;
   /** The app's socket, for PLAY and to hear of characters changing; and a player's character's sheet opened. */
@@ -47,7 +53,7 @@ interface NpcLibraryProps {
   tokensOnMap?: number;
 }
 
-type Strip = 'new' | 'move' | 'delete' | 'folder' | 'header' | 'rename' | 'deleteFolder' | null;
+type Strip = 'new' | 'move' | 'delete' | 'folder' | 'header' | 'rename' | 'deleteFolder' | 'swap' | null;
 /** A name being typed in place: an NPC's, a header's, or a new NPC's under a header. */
 type Naming = { what: 'npc' | 'header' | 'add'; id: number } | null;
 type Mark = 'over' | 'before' | 'after';
@@ -82,7 +88,7 @@ const SHUT_KEY = 'npc_library_shut';
 const keptShut = (): number[] => { try { const ids = JSON.parse(localStorage.getItem(SHUT_KEY) ?? '[]'); return Array.isArray(ids) ? ids : []; } catch { return []; } };
 const keptView = (): 'list' | 'icons' => { try { return localStorage.getItem(VIEW_KEY) === 'icons' ? 'icons' : 'list'; } catch { return 'list'; } };
 
-export function NpcLibrary({ token, pos, setPos, onClose, attachLocationId, onOpenNpc, onPlace, tokensOnMap, mainAdmin, socket, onOpenCharacter, system }: NpcLibraryProps) {
+export function NpcLibrary({ token, pos, setPos, onClose, attachLocationId, onOpenNpc, onPlace, tokensOnMap, mainAdmin, socket, onOpenCharacter, system, onMapDrag }: NpcLibraryProps) {
   const { npcs, kept, failed, load, send } = useNpcs(token, tokensOnMap);
   const { characters, load: loadCharacters } = usePlayerCharacters(token, socket, !!mainAdmin);
   const [find, setFind] = useState('');
@@ -91,7 +97,10 @@ export function NpcLibrary({ token, pos, setPos, onClose, attachLocationId, onOp
   const [view, setView] = useState(keptView);
   const [sort, setSort] = useState<{ by: LibrarySort; down: boolean }>({ by: 'name', down: false });
   const [placeAs, setPlaceAs] = useState<PlaceAs>('enemy');
+  const [many, setMany] = useState('1');
   const [strip, setStrip] = useState<Strip>(null);
+  /** A token about to change sheets, asked first: whose it uses now, and whose it would. */
+  const [swapping, setSwapping] = useState<{ token: number; from: string; to: NpcRow } | null>(null);
   const [name, setName] = useState('');
   const [folder, setFolder] = useState('');
   const [said, setSaid] = useState('');
@@ -147,7 +156,7 @@ export function NpcLibrary({ token, pos, setPos, onClose, attachLocationId, onOp
   /** Dropped on a folder, UNFILED or a header. */
   const takesNpcs = (id: string, to: Place) => target(id, (what) => lands(what, to), (what) => land(what, to));
   const held = (e: React.DragEvent, words: string, what: Drag) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', words); setDrag(what); };
-  const letGo = () => { setDrag(null); setLanding(null); setOver(null); };
+  const letGo = () => { setDrag(null); setLanding(null); setOver(null); onMapDrag?.(null); };
   const tabDrag = (id: string): React.ButtonHTMLAttributes<HTMLButtonElement> => {
     if (id === ALL || id === PLAYERS) return {};
     const own = folders.find((f) => f.id === id);
@@ -426,18 +435,46 @@ export function NpcLibrary({ token, pos, setPos, onClose, attachLocationId, onOp
     close();
     how(going, await each(going, (n) => ok(send(`/api/sheets/npcs/${n.id}`, 'DELETE'), 'NOT DELETED: TRY AGAIN')), `${named(going)} DELETED`);
   };
-  const place = async () => {
+  /** HOW MANY of each, all on that NPC's one sheet, each token with its own health. Where the view is, or `at` where they were dropped. */
+  const ofEach = manyOf(many);
+  const place = async (who = chosen, at?: { tx: number; tz: number }) => {
     if (!onPlace) return;
-    const going = chosen;
+    const going = who.flatMap((n) => Array<NpcRow>(ofEach).fill(n));
+    close();
+    if (going.length > PLACE_MOST) { say(`${PLACE_MOST} AT A TIME`); return; }
+    say('');
+    how(going, await each(going, (n, i) => (at ? onPlace(n, placeAs, i, at) : onPlace(n, placeAs, i))), `${placedWords(who, ofEach, placeAs)}${at ? '' : ' IN THE MIDDLE OF YOUR VIEW'}`);
+  };
+  const link = async (onto: number, npc: NpcRow) => {
+    close();
+    how([npc], await each([npc], (n) => ok(send(`/api/sheets/npcs/${n.id}/link`, 'POST', { location_id: onto }), 'NOT ATTACHED: TRY AGAIN')), `THE TOKEN NOW USES ${named([npc])}'S SHEET`);
+  };
+  /** A token given an NPC's sheet: asked first where it uses another's. */
+  const attach = async (onto: number | null | undefined = attachLocationId, npc = one) => {
+    if (!npc || !onto || busy) return;
     close();
     say('');
-    const what = placeAs === 'enemy' ? (going.length === 1 ? 'AN ENEMY' : 'ENEMIES') : going.length === 1 ? 'A FRIENDLY' : 'FRIENDLIES';
-    how(going, await each(going, (n, i) => onPlace(n, placeAs, i)), `${named(going)} PLACED AS ${what} IN THE MIDDLE OF YOUR VIEW`);
+    setBusy(true);
+    let now: { sheet_id: number | null; npc_label?: string | null } | null = null;
+    try {
+      const res = await send(`/api/sheets/npcs/link/${onto}`, 'GET');
+      if (res.ok) now = await res.json();
+    } catch { /* No connection: said below. */ }
+    setBusy(false);
+    if (!now) { say('NOT ATTACHED: TRY AGAIN'); return; }
+    if (now.sheet_id === npc.id) { say(`THE TOKEN USES ${named([npc])}'S SHEET ALREADY`); return; }
+    if (!now.sheet_id) { await link(onto, npc); return; }
+    const from = all.find((n) => n.id === now.sheet_id)?.npc_label || now.npc_label || 'another NPC';
+    setSwapping({ token: onto, from: from.toUpperCase(), to: npc });
+    setStrip('swap');
   };
-  const attach = async () => {
-    if (!one || !attachLocationId) return;
-    close();
-    how([one], await each([one], (n) => ok(send(`/api/sheets/npcs/${n.id}/link`, 'POST', { location_id: attachLocationId }), 'NOT ATTACHED: TRY AGAIN')), `THE TOKEN NOW USES ${named([one])}'S SHEET`);
+  /** What the map does with NPCs let go on it: one on a token gives it the sheet; the rest are placed there. */
+  const onMap = (going: NpcRow[]): NpcMapDrag => {
+    const gives = (onToken: boolean) => onToken && going.length === 1;
+    return {
+      words: (onToken) => (gives(onToken) ? `GIVE THIS TOKEN ${named(going)}'S SHEET` : going.length * ofEach > PLACE_MOST ? `${PLACE_MOST} AT A TIME` : `PLACE ${ofEach > 1 ? `${going.length * ofEach} TOKENS` : named(going)} AS ${placeAs.toUpperCase()}`),
+      drop: ({ at, token: on }) => { letGo(); if (busy) return; if (gives(on !== null)) void attach(on, going[0]); else void place(going, at); },
+    };
   };
 
   /** All MOVE TO offers: each folder, and each header of it. */
@@ -451,7 +488,7 @@ export function NpcLibrary({ token, pos, setPos, onClose, attachLocationId, onOp
     { key: 'delete', label: 'REMOVE', onClick: () => ask('delete'), disabled: busy || !away, tone: 'danger', title: 'For good. One being played can\'t be' },
   ] : [
     ...(onOpenNpc ? [{ key: 'open', label: 'OPEN', onClick: () => one && onOpenNpc(one), disabled: busy || !one, title: "Open this NPC's full character sheet" }] : []),
-    ...(onPlace ? [{ key: 'place', label: 'PLACE', onClick: () => { void place(); }, disabled: none || chosen.length > PLACE_MOST, tone: 'primary' as const, title: chosen.length > PLACE_MOST ? `${PLACE_MOST} at a time` : 'A new token for each one picked in the middle of your view, using its sheet' }] : []),
+    ...(onPlace ? [{ key: 'place', label: 'PLACE', onClick: () => { void place(); }, disabled: none || chosen.length * ofEach > PLACE_MOST, tone: 'primary' as const, title: chosen.length * ofEach > PLACE_MOST ? `${PLACE_MOST} at a time` : 'A new token for each one picked in the middle of your view, using its sheet' }] : []),
     ...(attachLocationId ? [{ key: 'attach', label: 'ATTACH', onClick: () => { void attach(); }, disabled: busy || !one, tone: 'accent' as const, title: 'Give this NPC\'s sheet to the token selected on the map' }] : []),
     { key: 'copy', label: 'COPY', onClick: () => { void copy(chosen.map((n) => n.id), null); }, disabled: none, title: 'Another like each one picked, with its own sheet' },
     { key: 'move', label: 'MOVE TO', onClick: () => ask('move'), disabled: none, title: 'Move to another folder or header' },
@@ -463,7 +500,7 @@ export function NpcLibrary({ token, pos, setPos, onClose, attachLocationId, onOp
   const fold = (ids: number[], closed: boolean) => setShut(closed ? [...new Set([...shut, ...ids])] : shut.filter((x) => !ids.includes(x)));
   const its = here?.headers ?? [];
   const menuOn = (on: Menu['on']): MenuOn => {
-    if (on === 'npc') return { on, picked: chosen.length, open: !!onOpenNpc, place: onPlace ? placeAs : null, token: !!attachLocationId };
+    if (on === 'npc') return { on, picked: chosen.length, many: ofEach, open: !!onOpenNpc, place: onPlace ? placeAs : null, token: !!attachLocationId };
     if (on === 'character') return { on, picked: chosen.length, open: !!onOpenCharacter, away: !!away, dead: character?.state === 'dead' };
     if (on === 'folder') return { on, at, of: folders.length };
     if (on === 'space') return { on, folder: !!here, headers: its.length, rows: rows.length };
@@ -574,7 +611,7 @@ export function NpcLibrary({ token, pos, setPos, onClose, attachLocationId, onOp
   const empty = inPlayers ? (characters ? 'NO PLAYER HAS A CHARACTER IN THIS GAME YET.' : 'LOADING…') : failed ? 'THE LIBRARY COULDN\'T BE READ' : !npcs ? 'LOADING…' : finding ? `NO NPC MATCHES “${find.trim()}”` : here ? 'EMPTY. DRAG NPCS HERE, OR PRESS + NEW NPC.' : !all.length ? 'NO NPC SHEETS YET. PRESS + NEW NPC.' : 'EMPTY.';
   const hint = inPlayers ? 'Drag one onto a folder to make an NPC like them. Their player keeps theirs.'
     : attachLocationId ? 'A TOKEN IS SELECTED: PICK AN NPC AND PRESS ATTACH TO GIVE IT THAT SHEET.'
-    : 'Drag NPCs onto a folder or a header, or into order. Select a token first to ATTACH an NPC to it.';
+    : 'Drag NPCs onto a folder or a header, onto the map to place them, or onto a token to attach one.';
 
   return (
     <>
@@ -604,6 +641,10 @@ export function NpcLibrary({ token, pos, setPos, onClose, attachLocationId, onOp
               {(['enemy', 'friendly'] as const).map((as) => (
                 <button key={as} type="button" aria-pressed={placeAs === as} onClick={() => setPlaceAs(as)} style={pressed(placeAs === as)}>{as.toUpperCase()}</button>
               ))}
+              <label style={{ ...line, gap: 6, flexWrap: 'nowrap', ...mono, fontSize: 11, color: 'var(--green)', marginLeft: 8 }} title={`Tokens made of each NPC, up to ${PLACE_MOST} at once. They share its one sheet, and each has its own health`}>
+                HOW MANY
+                <input type="number" min={1} max={PLACE_MOST} value={many} onChange={(e) => setMany(e.target.value)} onBlur={() => setMany(String(ofEach))} style={{ ...field, width: 56, padding: '3px 6px' }} />
+              </label>
             </div>
           )}
           {/* One line, whichever it says, so the window keeps its height: the hint short enough for a wide font (Linux's wrapped it, 2026-12-22). */}
@@ -648,6 +689,7 @@ export function NpcLibrary({ token, pos, setPos, onClose, attachLocationId, onOp
           const going = chosen.includes(npc) ? chosen : [npc];
           if (going.length === 1) { setPicked([npc.id]); setLast(npc.id); }
           setDrag(inPlayers ? { characters: going } : { npcs: going });
+          if (!inPlayers && onPlace) onMapDrag?.(onMap(going));
         }} />
       </div>
       {/* What a button asks for, in the list's box: the window keeps its height, its buttons on the screen. */}
@@ -694,6 +736,13 @@ export function NpcLibrary({ token, pos, setPos, onClose, attachLocationId, onOp
           <button type="submit" disabled={!folder.trim()} style={small}>MOVE THERE</button>
           <button type="button" onClick={close} style={small}>CANCEL</button>
         </form>
+      )}
+      {strip === 'swap' && swapping && (
+        <div role="alertdialog" aria-label="Change sheet" style={{ ...line, border: '1px solid var(--warning)', color: 'var(--warning)', padding: 8, marginTop: 8 }}>
+          <span style={{ ...mono, fontSize: 11, flex: '1 1 260px' }}>THIS TOKEN ALREADY USES {swapping.from}. GIVE IT {named([swapping.to])} INSTEAD?</span>
+          <button type="button" disabled={busy} onClick={() => { void link(swapping.token, swapping.to); }} style={pressed(true)}>YES, CHANGE IT</button>
+          <button type="button" autoFocus onClick={close} style={small}>CANCEL</button>
+        </div>
       )}
       {strip === 'delete' && away && (
         <div role="alertdialog" aria-label="Remove" style={{ ...line, border: '1px solid var(--danger)', color: 'var(--danger)', padding: 8, marginTop: 8 }}>

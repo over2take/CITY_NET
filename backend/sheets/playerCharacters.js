@@ -10,10 +10,10 @@
 
 const { holdSheets } = require('./mutate');
 const identity = require('./identity');
-const { inTurn, tokenOf, nameOf, parse } = require('./characterLibrary');
+const library = require('./characterLibrary');
 const { q, fail } = require('./npcFolders');
 const { listNpcs, nextName } = require('./npcLibrary');
-const { getLinkedFields, applyDerived, fillTokenFields } = require('./templates');
+const { applyDerived } = require('./templates');
 const runtime = require('../systemBuilder/runtime');
 const { applyHealthAction, outNow } = require('../systemBuilder/health');
 const { stateOf } = require('../systemBuilder/dying');
@@ -21,10 +21,10 @@ const { TABLE_KEYS, SEAT_KEYS } = require('../systemBuilder/characterFile');
 const { TOKEN_MAX_KEY } = require('../systemBuilder/tokenMax');
 const { maxOf } = require('./characterFile');
 const { noticeHealth } = require('../tokens/dyingTable');
-const { publicTokenConditions } = require('../tokens/conditions');
+
+const { inTurn, healthRow, nameOf, parse } = library;
 
 const MINE = `shape = 'rhombus' AND owner = ?`;
-const HEALTH = 'hp_current, hp_max, hp_temp, dying';
 
 /** Everyone's sheet in a game, played or put away; one opened and still blank is nobody yet, unless others are put away for them. */
 const everyone = async (db, system) => {
@@ -32,14 +32,6 @@ const everyone = async (db, system) => {
     UNION ALL SELECT id, username, data, portrait_url, 0 FROM put_away_characters WHERE system = ? ORDER BY username COLLATE NOCASE, playing DESC, id`, [system, system]);
   return rows.map((r) => ({ ...r, data: parse(r.data) }))
     .filter((r, i, all) => Object.keys(r.data).length > 0 || all.some((o) => o.username === r.username && o.id !== r.id));
-};
-
-/** The health of one of them: their token's while they are played on the map, else what is kept (characterTables.js); null for none. */
-const healthRow = async (db, { id, username, playing }, columns = HEALTH) => {
-  const token = playing ? await tokenOf(db, username) : null;
-  const row = token ? await q(db, 'get', `SELECT ${columns} FROM locations WHERE id = ?`, [token.id])
-    : await q(db, 'get', `SELECT ${columns} FROM character_health WHERE sheet_id = ?`, [id]);
-  return { token: token ? token.id : null, row: row || null };
 };
 
 /** [{ id, username, name, portrait_url, playing, hp_current, hp_max, state }]: a name '' till it has one, `state` dying, stable or dead. */
@@ -62,15 +54,11 @@ const one = async (db, system, id) => {
   return found;
 };
 
-/** A put-away character's sheet to look at: their own health, armor and money in the fields that show them. */
+/** One put away, for the GM to look at (characterLibrary.js). */
 const readPutAway = async (db, system, id) => {
-  const row = await q(db, 'get', 'SELECT * FROM put_away_characters WHERE id = ? AND system = ?', [Number(id), system]);
-  if (!row) throw fail(404, 'They are not put away any more');
-  const { row: health } = await healthRow(db, row, `${HEALTH}, melee_ac, ranged_ac, conditions`);
-  const [data, linked, bank] = [parse(row.data), getLinkedFields(system), parse(row.bank)];
-  fillTokenFields(linked, health, data);
-  for (const [field, source] of Object.entries(linked)) if (source === 'bank_balance') data[field] = bank.account ? bank.account.balance : 0;
-  return { id: row.id, username: row.username, system, data, portrait_url: row.portrait_url, conditions: health ? publicTokenConditions(health.conditions) : null };
+  const sheet = await library.readPutAway(db, { system, id });
+  if (!sheet) throw fail(404, 'They are not put away any more');
+  return sheet;
 };
 
 /** Health up by just enough to be down no longer, by the game's own HEAL: { token, sheetPatch }, or null where it can't. */

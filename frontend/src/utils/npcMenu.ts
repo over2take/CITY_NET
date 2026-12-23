@@ -13,8 +13,8 @@ export interface MenuItem {
 
 /** What was right-clicked, with what matters of it. */
 export type MenuOn =
-  /** `picked`: how many, it among them. */
-  | { on: 'npc'; picked: number; open: boolean; place: PlaceAs | null; token: boolean }
+  /** `picked`: how many, it among them; `many`, how many tokens PLACE makes of each. */
+  | { on: 'npc'; picked: number; many: number; open: boolean; place: PlaceAs | null; token: boolean }
   /** A player's character: `away`, one alone and put away; `dead`, one alone and dead. */
   | { on: 'character'; picked: number; open: boolean; away: boolean; dead: boolean }
   /** A folder of the GM's, or a header in one: `at` in the order, of `of`. */
@@ -32,7 +32,7 @@ export const menuFor = (m: MenuOn, pasting: boolean): (MenuItem | 'line')[] => {
       if (m.on !== 'npc') return [];
       const one = m.picked === 1;
       return [
-        [one && m.open && { key: 'open', label: 'OPEN SHEET', keys: 'ENTER' }, !!m.place && m.picked <= PLACE_MOST && { key: 'place', label: `PLACE AS ${m.place.toUpperCase()}` },
+        [one && m.open && { key: 'open', label: 'OPEN SHEET', keys: 'ENTER' }, !!m.place && m.picked * m.many <= PLACE_MOST && { key: 'place', label: `PLACE ${m.many > 1 ? `${m.picked * m.many} ` : ''}AS ${m.place.toUpperCase()}` },
           one && m.token && { key: 'attach', label: 'ATTACH TO THE SELECTED TOKEN' }],
         [{ key: 'cut', label: 'CUT', keys: 'CTRL+X' }, { key: 'copy', label: 'COPY', keys: 'CTRL+C' }, { key: 'move', label: 'MOVE TO' }, one && { key: 'rename', label: 'RENAME', keys: 'F2' }],
         [{ key: 'delete', label: 'DELETE', keys: 'DEL', danger: true }],

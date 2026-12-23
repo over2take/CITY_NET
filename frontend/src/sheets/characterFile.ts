@@ -20,8 +20,9 @@ export interface CharacterPreview {
   version: number | null; here: number | null;
   /** They have no token on the map, so the file's maximum would be lost. */
   noToken?: boolean;
-  /** Why it can't be brought in just now. */
+  /** Why it can't be brought in over them just now, and why not as a new one. */
   refused?: string;
+  noNew?: string;
 }
 export type PreviewAnswer = CharacterPreview | { ok: false; error: string };
 export type BringAnswer = { ok: true; name: string } | { ok: false; error: string };
@@ -38,9 +39,9 @@ export const whoLine = (p: CharacterPreview): string => [
   p.name.toUpperCase(), p.is, p.max ? `${p.max} ${p.hp}` : '', `${p.items} ${p.items === 1 ? 'ITEM' : 'ITEMS'}`,
 ].filter(Boolean).join(' · ');
 
-/** What else to know before bringing them in: the one replaced, money that isn't paid in, another version. */
+/** What else to know before bringing them in: money that isn't paid in, another version, and of OVER, that the one played is replaced. */
 export const beforeBringing = (p: CharacterPreview): string[] => [
-  ...(p.over ? [`${p.over} is replaced. To keep them, EXPORT them first.`] : []),
+  ...(p.over ? [p.noNew ? `${p.over} is replaced. To keep them, EXPORT them first.` : `As a new character, ${p.over} is put away as they are. Over ${p.over}, they are replaced.`] : []),
   ...(p.noToken ? [`There is no token on the map to give their ${p.max} ${p.hp} to. Place one first to keep it.`] : []),
   ...(p.money.length ? [`Money in the file: ${p.money.join(', ')}. It isn't paid in.`] : []),
   ...(p.version !== null && p.here !== null && p.version !== p.here ? [`Saved on version ${p.version} of this system. This table plays version ${p.here}.`] : []),
@@ -50,7 +51,7 @@ export const beforeBringing = (p: CharacterPreview): string[] => [
 export interface AsksSocket { emit: (event: string, payload: unknown, ack: (answer: unknown) => void) => unknown }
 
 /** Ask the server and wait for its answer, saying so where none comes. `username` for the GM on a player's character. */
-export const askCharacter = <T,>(socket: AsksSocket | null | undefined, event: 'exportCharacter' | 'previewCharacter' | 'importCharacter' | 'playCharacter' | 'newCharacter', payload: { username?: string; file?: unknown; id?: number }, wait = 15_000): Promise<T | { ok: false; error: string }> =>
+export const askCharacter = <T,>(socket: AsksSocket | null | undefined, event: 'exportCharacter' | 'previewCharacter' | 'importCharacter' | 'playCharacter' | 'newCharacter' | 'listCharacters' | 'readCharacter', payload: { username?: string; file?: unknown; id?: number; asNew?: boolean }, wait = 15_000): Promise<T | { ok: false; error: string }> =>
   new Promise((resolve) => {
     if (!socket) { resolve({ ok: false, error: 'Not connected' }); return; }
     const timer = setTimeout(() => resolve({ ok: false, error: 'The server did not answer. If it was just updated, it needs restarting.' }), wait);

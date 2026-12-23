@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import ReactDOM from 'react-dom';
 import { ImportSheetDialog } from './ImportSheetDialog';
 import { canImport } from '../sheets/importable';
+import { canExport } from '../sheets/characterFile';
 import { themeRoot } from '../utils/themeRoot';
 
 // IMPORT on a character's own sheet (4h2c), and IMPORT.EXE it opens, one component for SHEET.EXE and the standalone
@@ -13,19 +14,21 @@ interface Props {
   socket: any;
   system: string | null | undefined;
   data: Record<string, unknown> | undefined;
+  /** From MY_CHARACTERS.EXE: a character saved with EXPORT and nothing else, where a game has those. */
+  whole?: boolean;
   /** Where IMPORT.EXE first opens. */
   at: { x: number; y: number };
   className?: string;
   style?: React.CSSProperties;
 }
 
-export function SheetImportButton({ socket, system, data, at, className = 'win95-close-btn', style }: Props) {
+export function SheetImportButton({ socket, system, data, whole = false, at, className = 'win95-close-btn', style }: Props) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState(at);
-  if (!canImport(system)) return null;
+  if (!canImport(system) || (whole && !canExport(system))) return null;
   return (
     <>
-      <button type="button" title="Import from PDF / JSON / text" className={className}
+      <button type="button" title={whole ? 'Bring in a character saved with EXPORT' : 'Import from PDF / JSON / text'} className={className}
         style={style ?? { fontSize: '9px', width: 'auto', padding: '0 5px' }} onClick={() => setOpen(true)}>
         IMPORT
       </button>
@@ -37,6 +40,7 @@ export function SheetImportButton({ socket, system, data, at, className = 'win95
           setPos={setPos}
           onClose={() => setOpen(false)}
           character={{ socket }}
+          whole={whole}
           onApply={(fields, opts) => {
             socket?.emit('importSheetFields', { fields, replace: opts?.replace, cyberware: opts?.cyberware, picks: opts?.picks });
           }}

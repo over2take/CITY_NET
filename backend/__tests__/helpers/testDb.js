@@ -1,5 +1,5 @@
 const sqlite3 = require('sqlite3').verbose();
-const { TABLES: characterTables } = require('../../sheets/characterTables');
+const { TABLES: characterTables, COLUMNS: characterColumns } = require('../../sheets/characterTables');
 
 /**
  * Creates an in-memory SQLite DB with the schema needed for custom-structure tests.
@@ -224,6 +224,7 @@ function makeTestDb() {
       db.run(`CREATE UNIQUE INDEX idx_player_sheet ON character_sheets(username, system) WHERE is_npc = 0`);
       // Their characters put away, as db.js makes them.
       characterTables.forEach((sql) => db.run(sql));
+      characterColumns.forEach((sql) => db.run(sql, () => {}));
 
       db.run(`CREATE TABLE npc_sheet_links (
         location_id INTEGER NOT NULL UNIQUE,

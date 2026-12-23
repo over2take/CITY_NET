@@ -8,8 +8,10 @@
 // On the caller's own character, or for the GM any player's, with `username`.
 
 const { exportCharacter, previewCharacter, importCharacter } = require('../sheets/characterFile');
+const { newCharacter, noNew } = require('../sheets/characterLibrary');
 
-const registerCharacterFileHandlers = (socket, { io, db, userSockets, isAdminSocket, getGameSystem }) => {
+/** `switched(username)` once another character is played, as sockets/characterLibrary.js's. */
+const registerCharacterFileHandlers = (socket, { io, db, userSockets, isAdminSocket, getGameSystem, switched = () => {} }) => {
   const on = (event, job) => socket.on(event, (payload, ack) => {
     if (typeof ack !== 'function') return;
     const info = userSockets.get(socket.id);
@@ -19,15 +21,29 @@ const registerCharacterFileHandlers = (socket, { io, db, userSockets, isAdminSoc
     if (theirs !== info.userName && !gm) return ack({ ok: false, error: 'Only the GM can do that for another player' });
     getGameSystem((err, system) => {
       if (err) return ack({ ok: false, error: 'Could not read the game' });
-      job({ system, username: theirs, gm, by: theirs === info.userName ? null : info.userName, file: payload?.file, id: payload?.id ?? undefined }).then(ack, (e) => {
+      job({ system, username: theirs, gm, by: theirs === info.userName ? null : info.userName, file: payload?.file, id: payload?.id ?? undefined, asNew: payload?.asNew === true }).then(ack, (e) => {
         console.error(`[${event}]`, e.message);
         ack({ ok: false, error: 'That did not work. Try again' });
       });
     });
   });
   on('exportCharacter', (who) => exportCharacter(db, who));
-  on('previewCharacter', (who) => previewCharacter(db, who));
-  on('importCharacter', (who) => importCharacter(db, io, who));
+  // Both ways in: over the one being played, or as a new one, each with why not just now.
+  on('previewCharacter', async (who) => {
+    const shown = await previewCharacter(db, who);
+    const no = shown.ok ? await noNew(db, who) : null;
+    return no ? { ...shown, noNew: no } : shown;
+  });
+  on('importCharacter', async (who) => {
+    if (!who.asNew) return importCharacter(db, io, who);
+    // Read first, so a file that can't be brought in puts nobody away.
+    const read = await previewCharacter(db, who);
+    if (!read.ok) return read;
+    const begun = await newCharacter(db, io, who);
+    if (!begun.ok) return begun;
+    switched(who.username);
+    return importCharacter(db, io, who);
+  });
 };
 
 module.exports = { registerCharacterFileHandlers };
