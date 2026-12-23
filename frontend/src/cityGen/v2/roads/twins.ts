@@ -31,6 +31,8 @@ function foot(p: Point, { a, b }: Edge) {
   return { at, away: distance(p, at) };
 }
 
+// Cities settle in six rounds or less. Never keep a page waiting for one that doesn't.
+const ROUNDS = 30;
 // A gap this thin between two sidewalks is no use to anybody.
 const crack = 1;
 
@@ -150,11 +152,13 @@ export function dropTwins(roads: RoadSegment[], links: RoadSegment[], rules: Twi
   const { sidewalk, bankWidth, scrap, inside } = rules;
   const reserved = rules.reserved.filter(r => !links.includes(r));
   const gone: RoadSegment[] = [], added: RoadSegment[] = [];
+  const laid = new Set<RoadSegment>();
   let network = roads;
-  for (;;) {
+  for (let round = 1; ; round++) {
     const joints = touches(streetGraph([...network, ...links], reserved), links, rules);
     const graph = streetGraph([...network, ...links, ...joints], reserved);
     const joint = (e: Edge) => joints.includes(e.road);
+    const planned = (e: Edge) => !joint(e) && !laid.has(e.road);
     // A landing keeps the street that leads onto the bridge and one across it.
     const holds = (p: Node, e: Edge) => p.arms.some(id => {
       if (!links.includes(graph.edges[id].road)) return false;
@@ -167,7 +171,8 @@ export function dropTwins(roads: RoadSegment[], links: RoadSegment[], rules: Twi
     const small = loops(graph).map(l => ({ ...l,
       land: l.area - l.along.reduce((sum, e) => sum + length(e) * (width(e) / 2 + sidewalk), 0),
       // Anything smaller is one junction already, unless a street added here closed it.
-    })).filter(l => l.area > 0 && l.land < scrap && (total(l.along) > 3 * (bankWidth + 2 * sidewalk) ||
+      // Streets that close nothing in come out at zero, give or take the rounding.
+    })).filter(l => l.area > 1 && l.land < scrap && (total(l.along) > 3 * (bankWidth + 2 * sidewalk) ||
       l.along.some(e => added.includes(e.road))));
     const touched = new Set<Node>();
     const cut = new Set<Edge>(), wide = new Map<Edge, number>(), keep = new Set<RoadSegment>();
@@ -182,8 +187,9 @@ export function dropTwins(roads: RoadSegment[], links: RoadSegment[], rules: Twi
         sides[sides.length - 1].push(along[k]);
       });
       if (sides.length < 2) continue;
-      // A short street alone is no side to take: it was never laid.
-      const [drop] = sides.filter(side => side.every(free) && !side.every(joint)).sort((p, q) =>
+      // Take a side with a street of the plan in it. Short streets alone could stand in
+      // for each other forever. This way there is less of the plan every time around.
+      const [drop] = sides.filter(side => side.every(free) && side.some(planned)).sort((p, q) =>
         edge(p) - edge(q) || (sides.length > 2 ? widest(p) - widest(q) : 0) || total(q) - total(p));
       if (!drop) continue;
       for (const p of at) touched.add(p);
@@ -194,7 +200,7 @@ export function dropTwins(roads: RoadSegment[], links: RoadSegment[], rules: Twi
       for (const e of stay) if (width(e) < widest(drop) &&
         !rules.blocked(segment(e.a, e.b, widest(drop)))) wide.set(e, widest(drop));
     }
-    if (!cut.size) return { roads: network, gone, added };
+    if (!cut.size || round === ROUNDS) return { roads: network, gone, added };
     network = network.flatMap(road => {
       const run = graph.runs.get(road);
       if (!run?.some(e => cut.has(e) || wide.has(e))) return road;
@@ -205,11 +211,13 @@ export function dropTwins(roads: RoadSegment[], links: RoadSegment[], rules: Twi
         else {
           if (wide.has(e)) added.push(part);
           parts.push(part);
+          if (laid.has(road)) laid.add(part);
         }
       }
       return parts;
     });
     network.push(...keep);
+    for (const road of keep) laid.add(road);
     added.push(...keep);
   }
 }
