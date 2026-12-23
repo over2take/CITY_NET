@@ -5,8 +5,8 @@ import type { Definition, systemsApi } from '../sheets/systemsApi';
 import { formulaList, sampleOf, allStats } from '../sheets/statsRules';
 import { othersSee } from '../sheets/publicLines';
 import { asLocation } from '../sheets/tryIt';
-import { gameConditionsOf, pretendToken, shownData } from '../sheets/trySheet';
-import type { SheetVitals } from '../sheets/vitals';
+import { armorFieldOf, gameConditionsOf, pretendToken, shownData } from '../sheets/trySheet';
+import type { Armor, SheetVitals } from '../sheets/vitals';
 import type { HealthView } from '../hooks/useHealthView';
 import { usePreviewVitals } from '../hooks/usePreviewVitals';
 import { ModelHealthEditor, type SendHealth } from './HealthModelPanels';
@@ -49,6 +49,9 @@ export function SheetPreview({ definition, sheet, render = null, api, values, gm
   const view: View = gmOnly ? 'gm' : chosen;
   const [tried, setTried] = useState<Record<string, unknown>>({});
 
+  /** Its armor class typed in the box; a sheet field linked to it holds the melee one. */
+  const [armor, setArmor] = useState<Armor | null>(null);
+
   const [elsewhere, setElsewhere] = useState(false);
   const health = usePreviewVitals(definition, api, !gmOnly);
 
@@ -64,17 +67,21 @@ export function SheetPreview({ definition, sheet, render = null, api, values, gm
   const typed: Record<string, unknown> = { name: SAMPLE_NAME, ...samples, ...values, ...tried };
   // An NPC's window has no health box, and its HP stays as it was here.
   const data = gmOnly ? typed : shownData(typed, health.token, health.sheet);
+  const armorField = armorFieldOf(template);
   const healthView = health.health ? ({ location_id: -1, ...health.health.full } as unknown as HealthView) : null;
   const vitals: SheetVitals | undefined = gmOnly || !render ? undefined : {
-    token: pretendToken(health.token, health.conditions, template, data), owner: '', system: template.id, authToken: '', socket: null, reload: () => {},
+    token: pretendToken(health.token, health.conditions, template, data, null, armor), owner: '', system: template.id, authToken: '', socket: null, reload: () => {},
     pretend: {
       view: healthView, send: health.send, conditions: gameConditionsOf(definition), setConditions: health.putOn,
+      setArmor: (next) => { setArmor(next); if (armorField) setTried((t) => ({ ...t, [armorField]: next.melee })); },
       details: healthView && healthView.model !== 'pool' && healthView.model !== 'none'
         ? <ModelHealthEditor view={healthView} target={asLocation(health.token) as never} send={health.change as SendHealth} gm />
         : <span style={{ ...why, fontSize: 11 }}>At the table, the HEALTH window&apos;s details open here.</span>,
     },
   };
   const playIt = () => setElsewhere(true);
+  // Typed on its own field, one armor class again, as at the table.
+  const typeField = (id: string, value: unknown) => { if (id === armorField) setArmor(null); setTried((t) => ({ ...t, [id]: value })); };
 
   return (
     <div data-testid="sheet-preview" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -109,7 +116,7 @@ export function SheetPreview({ definition, sheet, render = null, api, values, gm
           {elsewhere && <p role="status" aria-label="Played on TRY IT" style={{ ...why, margin: 0, fontSize: 11, color: 'var(--cyan)' }}>This page shows the layout. Rolls, picks and rests are played on TRY IT.</p>}
           <div style={{ border: '1px solid var(--dark-green)', maxWidth: 620 }}>
             <SheetRenderer key={view} template={template} data={data as never} gm={view === 'gm'} vitals={vitals} onRoll={playIt} onChoices={playIt} onRestTake={playIt}
-              onFieldChange={(id, value) => setTried((t) => ({ ...t, [id]: value }))} />
+              onFieldChange={typeField} />
           </div>
         </>
       )}

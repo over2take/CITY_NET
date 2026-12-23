@@ -609,6 +609,18 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     const log = () => screen.getByTestId('try-log').textContent;
     const strip = await character().findByRole('group', { name: 'Vitals' });
     const hp = () => within(strip).getByLabelText('Current HP').textContent;
+    // Its AC typed in the box (2026-12-22) is what it aims at; RESET puts the token's own 10 back.
+    fireEvent.click(character().getByRole('button', { name: 'AC 10' }));
+    fireEvent.change(character().getByRole('spinbutton', { name: 'AC' }), { target: { value: '26' } });
+    fireEvent.keyDown(character().getByRole('spinbutton', { name: 'AC' }), { key: 'Enter' });
+    await character().findByRole('button', { name: 'AC 26' });
+    fireEvent.click(back.getByRole('button', { name: 'IT HITS BACK' }));
+    await waitFor(() => expect(log()).toContain('BRUTE → SAMPLE CHARACTER · MISS'));
+    expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { attack: { guard: 26 } } });
+    fireEvent.click(character().getByRole('button', { name: 'AC 26' }));
+    fireEvent.change(character().getByRole('spinbutton', { name: 'AC' }), { target: { value: '10' } });
+    fireEvent.keyDown(character().getByRole('spinbutton', { name: 'AC' }), { key: 'Enter' });
+    await character().findByRole('button', { name: 'AC 10' });
     // Every die its highest: 20 + 5 against AC 10, a HIT; 1d6, 6. The draft says nothing: CONFIRM keeps it on the character.
     fireEvent.click(back.getByRole('button', { name: 'IT HITS BACK' }));
     const kept = within(await npc.findByRole('group', { name: 'Waiting on the character 1' }));
@@ -734,6 +746,33 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     expect(conds.getByRole('group', { name: 'Exhausted on the character' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'RESET TO THE SAMPLE' }));
     expect(conds.queryByRole('group', { name: 'Exhausted on the character' })).toBeNull();
+  });
+
+  it('an armor class typed in the box where a sheet field holds it (2026-12-22): the field follows, and the ranged one goes when the field is typed', async () => {
+    open({ ...PLAYED, sheet: { tabs: ['STATS'], header: { nameField: 'name' }, sections: [{ id: 's', label: 'S', layout: 'list', tab: 'STATS',
+      fields: [{ id: 'name', label: 'Name', type: 'text' }, { id: 'guard', label: 'Guard', type: 'number', source: 'token_ac' }] }] } } as unknown as Definition);
+    fireEvent.click(await character().findByRole('button', { name: /^GUARD \d+$/ }));
+    fireEvent.change(character().getByRole('spinbutton', { name: 'RANGED GUARD' }), { target: { value: '9' } });
+    const guard = within(character().getByRole('group', { name: 'Set GUARD' })).getByRole('spinbutton', { name: 'GUARD' });
+    fireEvent.change(guard, { target: { value: '17' } });
+    fireEvent.keyDown(guard, { key: 'Enter' });
+    expect(await character().findByRole('button', { name: 'GUARD 17, RANGED GUARD 9' })).toBeTruthy();
+    const field = character().getByLabelText('Guard') as HTMLInputElement;
+    expect(field.value).toBe('17');
+    fireEvent.change(field, { target: { value: '12' } });
+    fireEvent.blur(field);
+    expect(await character().findByRole('button', { name: 'GUARD 12' })).toBeTruthy();
+  });
+
+  it('an armor class typed in the box (2026-12-22): the token\'s own 10 again after RESET', async () => {
+    open(PLAYED);
+    fireEvent.click(await character().findByRole('button', { name: /^(AC|GUARD|ARMOR|DEFENSE) \d+$/ }));
+    const melee = character().getByRole('group', { name: /^Set / }).querySelectorAll('input')[0];
+    fireEvent.change(melee, { target: { value: '17' } });
+    fireEvent.keyDown(melee, { key: 'Enter' });
+    expect(await character().findByRole('button', { name: / 17$/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'RESET TO THE SAMPLE' }));
+    await waitFor(() => expect(character().queryByRole('button', { name: / 17$/ })).toBeNull());
   });
 
   it('the players\' vitals strip on the sheet (8t3c): DAMAGE there moves HEALTH\'s numbers too, said in the log; + CONDITION there is THE GM\'S HAND\'s', async () => {

@@ -182,12 +182,6 @@ interface CharacterControlsMenuProps {
   setSelectedLocation: (loc: any) => void;
   refreshLocations: () => void;
   token: string;
-  /**
-   * Who changes the player's own token: the GM's token, or a player's own login. The server lets a
-   * player change only their own token, so it must know who they are (4b5a). `token` stays the
-   * GM's alone: a non-empty one is what makes this menu the GM's.
-   */
-  writeToken?: string | null;
   userName: string;
   locations: any[];
   socketRef: React.MutableRefObject<any>;
@@ -207,7 +201,7 @@ interface CharacterControlsMenuProps {
   gameSystem?: string;
 }
 
-export function CharacterControlsMenu({ rhombusState, setRhombusState, selectedLocation, setSelectedLocation, refreshLocations, token, writeToken, userName, locations, socketRef, syncRhombusToDB, view, activeBattleMapData, measureMode, setMeasureMode, isSheetOpen, setIsSheetOpen, newCharacterWaiting, isVehiclesOpen, setIsVehiclesOpen, isEnemyVehiclesOpen, setIsEnemyVehiclesOpen, gameSystem }: CharacterControlsMenuProps) {
+export function CharacterControlsMenu({ rhombusState, setRhombusState, selectedLocation, setSelectedLocation, refreshLocations, token, userName, locations, socketRef, syncRhombusToDB, view, activeBattleMapData, measureMode, setMeasureMode, isSheetOpen, setIsSheetOpen, newCharacterWaiting, isVehiclesOpen, setIsVehiclesOpen, isEnemyVehiclesOpen, setIsEnemyVehiclesOpen, gameSystem }: CharacterControlsMenuProps) {
   const userRhombus = locations.find((l: any) => l.shape === 'rhombus' && l.owner === userName && (
     view === 'battle_map' && activeBattleMapData
       ? (l.battle_map_id == activeBattleMapData.locationId && l.floor_index == activeBattleMapData.currentFloorIndex)
@@ -218,25 +212,10 @@ export function CharacterControlsMenu({ rhombusState, setRhombusState, selectedL
   const isOwner = selectedLocation?.owner === userName;
   const canRemoveSelected = isSelectedRhombus && (isAdmin || isOwner);
 
-  const [acMelee, setAcMelee] = useState('');
-  const [acRanged, setAcRanged] = useState('');
-  const tokenDefense = getTokenDefense(gameSystem);
   const word = useWords(gameSystem);
-  // A custom system with token health or combat off has no MAX HEALTH or defense to set (3b6d).
-  const controlParts = useParts(gameSystem);
-  const healthOn = controlParts('token_health');
-  const combatOn = controlParts('combat');
 
-  // Any rhombus the player owns on any map — used for AC/settings regardless of current view
+  // Any rhombus the player owns on any map — used for its color regardless of current view
   const anyUserRhombus = locations.find((l: any) => l.shape === 'rhombus' && l.owner === userName);
-
-  // Pre-populate AC fields from the player's rhombus (any map)
-  React.useEffect(() => {
-    if (anyUserRhombus) {
-      setAcMelee(anyUserRhombus.melee_ac != null ? String(anyUserRhombus.melee_ac) : '');
-      setAcRanged(anyUserRhombus.ranged_ac != null ? String(anyUserRhombus.ranged_ac) : '');
-    }
-  }, [anyUserRhombus?.id, anyUserRhombus?.melee_ac, anyUserRhombus?.ranged_ac]);
 
   // Color autosaves (debounced) — name/description come from the character sheet
   const colorSyncTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -246,31 +225,6 @@ export function CharacterControlsMenu({ rhombusState, setRhombusState, selectedL
     colorSyncTimer.current = setTimeout(() => syncRhombusToDB(rhombusState), 400);
     return () => { if (colorSyncTimer.current) clearTimeout(colorSyncTimer.current); };
   }, [rhombusState.color]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const handleSet = async () => {
-    const target = anyUserRhombus;
-    if (target) {
-      // HP max
-      if (healthOn && rhombusState.hp_max > 0) {
-        await fetch(`/api/locations/${target.id}/health`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${writeToken || token}` },
-          body: JSON.stringify({ action: 'set_max', hp_max: rhombusState.hp_max }),
-        });
-      }
-      // AC - only when the active system edits defense on the token
-      if (combatOn && tokenDefense.editOnToken) {
-        const meleeVal = acMelee === '' ? null : parseInt(acMelee, 10);
-        const rangedVal = acRanged === '' ? null : parseInt(acRanged, 10);
-        await fetch(`/api/locations/${target.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${writeToken || token}` },
-          body: JSON.stringify({ ...target, melee_ac: meleeVal, ranged_ac: rangedVal }),
-        });
-      }
-      refreshLocations();
-    }
-  };
 
   const removeRhombus = async (id: number) => {
     if (socketRef.current) {
@@ -341,7 +295,8 @@ export function CharacterControlsMenu({ rhombusState, setRhombusState, selectedL
           <button className="upload-btn danger-btn" onClick={() => removeRhombus(selectedLocation.id)} style={{ width: '100%', fontSize: '0.65rem' }}>REMOVE_SELECTED_TOKEN</button>
         )}
 
-        {/* 4 — Character sheet: source of truth for name and description */}
+        {/* 4 — Character sheet: source of truth for name and description, and since 2026-12-22 where max health and armor class are set
+            (its vitals box), rather than here */}
         <button
           className={`upload-btn ${isSheetOpen ? 'active' : ''} ${newCharacterWaiting ? 'unread-flash' : ''}`}
           onClick={() => setIsSheetOpen(!isSheetOpen)}
@@ -371,69 +326,6 @@ export function CharacterControlsMenu({ rhombusState, setRhombusState, selectedL
             ENEMY VEHICLES
           </button>
         )}
-
-        <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-
-          {/* 5 — Max health */}
-          {healthOn && <div>
-            <label style={{ fontSize: '0.7rem', display: 'block', marginBottom: '5px' }}>MAX HEALTH</label>
-            <input
-              type="number"
-              placeholder="100"
-              value={rhombusState.hp_max || ''}
-              onChange={(e) => setRhombusState({ ...rhombusState, hp_max: parseInt(e.target.value) || 0 })}
-              style={{ width: '100%', boxSizing: 'border-box', marginBottom: 0 }}
-            />
-          </div>}
-
-          {/* 6 — Defense fields. What shows depends on the active game
-              system's tokenDefense: D&D-likes edit AC here; systems whose
-              armor lives on the sheet (CP:R SP) get a pointer instead. */}
-          {!combatOn ? null : tokenDefense.editOnToken ? (
-            <div>
-              <label style={{ fontSize: '0.7rem', display: 'block', marginBottom: '5px' }}>ARMOR_CLASS</label>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.65rem', opacity: 0.8, whiteSpace: 'nowrap' }}>MELEE</span>
-                <input
-                  type="number"
-                  min="0"
-                  placeholder="10"
-                  value={acMelee}
-                  onChange={e => setAcMelee(e.target.value)}
-                  style={{ width: '48px', marginBottom: 0, textAlign: 'center' }}
-                />
-                <span style={{ fontSize: '0.65rem', opacity: 0.8, whiteSpace: 'nowrap' }}>RANGED</span>
-                <input
-                  type="number"
-                  min="0"
-                  placeholder={acMelee !== '' ? acMelee : '10'}
-                  value={acRanged}
-                  onChange={e => setAcRanged(e.target.value)}
-                  style={{ width: '48px', marginBottom: 0, textAlign: 'center' }}
-                />
-                <span title="Leave blank to use Melee AC" style={{ cursor: 'help', color: 'var(--green)', fontSize: '12px' }}>?</span>
-              </div>
-            </div>
-          ) : (
-            <div>
-              <label style={{ fontSize: '0.7rem', display: 'block', marginBottom: '5px' }}>ARMOR</label>
-              <button
-                className="upload-btn"
-                style={{ width: '100%', fontSize: '0.65rem', padding: '5px' }}
-                onClick={() => setIsSheetOpen(true)}
-              >
-                {tokenDefense.note ?? 'MANAGED ON YOUR CHARACTER_SHEET'}
-              </button>
-            </div>
-          )}
-
-          {/* 7 — SET button (health/armor only — color autosaves, identity
-              comes from the character sheet) */}
-          {(healthOn || combatOn) && <button className="upload-btn" style={{ width: '100%', marginTop: '4px' }} onClick={handleSet}>
-            SAVE_STATS
-          </button>}
-
-        </div>
 
         <div className="info-box" style={{ fontSize: '0.65rem', opacity: 0.8, lineHeight: '1.6', borderTop: '1px solid var(--dark-green)', paddingTop: '15px', width: '100%' }}>
           <p style={{ color: 'var(--green)', fontWeight: 'bold', marginBottom: '5px' }}>INTERFACE_GUIDE:</p>
@@ -1216,7 +1108,10 @@ interface SidebarProps {
   selectedLocation: any;
   userName: string;
   token: string;
-  /** For changes to the player's own token (CharacterControlsMenu writeToken). */
+  /**
+   * Who changes the player's own token (DiceMenu): the GM's token, or a player's own login. The server lets a player
+   * change only their own token, so it must know who they are (4b5a). `token` stays the GM's alone.
+   */
   writeToken?: string | null;
   onLogout: () => void;
   audioEnabled: boolean;
@@ -1543,7 +1438,7 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
           {activeMenu === 'system_info' && <SystemInfoMenu userName={userName} token={token} currentTheme={currentTheme} onThemeChange={onThemeChange} font={font} onFontChange={onFontChange} textSize={textSize} onTextSizeChange={onTextSizeChange} />}
           {activeMenu === 'quick_access' && <QuickAccessMenu locations={locations} onSelect={onSelect} onZoom={onZoom} selectedLocation={selectedLocation} isOpen={true} setIsOpen={() => setActiveMenu('none')} view={view} activeUsers={activeUsers} />}
           {activeMenu === 'nav_controls' && <NavControlsMenu onToggleHelp={() => setActiveMenu('none')} />}
-          {activeMenu === 'character_controls' && <CharacterControlsMenu rhombusState={rhombusState} setRhombusState={setRhombusState} selectedLocation={selectedLocation} setSelectedLocation={onSelect} writeToken={writeToken} refreshLocations={refreshLocations} token={token} userName={userName} locations={locations} socketRef={socketRef} syncRhombusToDB={syncRhombusToDB} view={view} activeBattleMapData={activeBattleMapData} measureMode={measureMode} setMeasureMode={setMeasureMode} isSheetOpen={isSheetOpen} setIsSheetOpen={setIsSheetOpen} newCharacterWaiting={newCharacterWaiting} isVehiclesOpen={isVehiclesOpen} setIsVehiclesOpen={setIsVehiclesOpen} gameSystem={gameSystem} />}
+          {activeMenu === 'character_controls' && <CharacterControlsMenu rhombusState={rhombusState} setRhombusState={setRhombusState} selectedLocation={selectedLocation} setSelectedLocation={onSelect} refreshLocations={refreshLocations} token={token} userName={userName} locations={locations} socketRef={socketRef} syncRhombusToDB={syncRhombusToDB} view={view} activeBattleMapData={activeBattleMapData} measureMode={measureMode} setMeasureMode={setMeasureMode} isSheetOpen={isSheetOpen} setIsSheetOpen={setIsSheetOpen} newCharacterWaiting={newCharacterWaiting} isVehiclesOpen={isVehiclesOpen} setIsVehiclesOpen={setIsVehiclesOpen} gameSystem={gameSystem} />}
           {activeMenu === 'city_data_base' && <CityDataBaseMenu token={token} emitUpdate={() => {}} />}
           {activeMenu === 'dice_menu' && <DiceMenu userName={userName} token={token} writeToken={writeToken} locations={locations} socketRef={socketRef} rhombusState={rhombusState} setIsDiceTrayOpen={setIsDiceTrayOpen} setNotification={setNotification} attackPending={attackPending} onCancelAttack={onCancelAttack} gameSystem={gameSystem} customDice={customDice} onOpenCustomDieBuilder={onOpenCustomDieBuilder} onDeleteCustomDie={onDeleteCustomDie} hasUnseenRoll={hasUnseenRoll} fight={attackFight} />}
           {activeMenu === 'initiative_tracker' && initiativeOn && (

@@ -319,30 +319,6 @@ describe('QuickAccessMenu', () => {
 const baseRhombus = { active: false, color: '#00ff00', name: '', description: '', hp_max: 0 };
 
 describe('CharacterControlsMenu', () => {
-  it('saves a player\'s own max health with their own login, so the server knows whose it is (4b5a)', async () => {
-    const calls: { url: string; auth: string | undefined }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      calls.push({ url, auth: (init?.headers as Record<string, string> | undefined)?.Authorization });
-      return { ok: true, json: async () => ({}) } as Response;
-    }));
-    try {
-      const mine = [{ id: 10, shape: 'rhombus', owner: 'GHOST', battle_map_id: null, x: 0, y: 0, z: 0 }];
-      const { unmount } = render(
-        <CharacterControlsMenu rhombusState={{ ...baseRhombus, hp_max: 12 }} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" writeToken="player-login" userName="GHOST" locations={mine} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} />
-      );
-      await userEvent.click(screen.getByText('SAVE_STATS'));
-      await waitFor(() => expect(calls.find((c) => c.url === '/api/locations/10/health')?.auth).toBe('Bearer player-login'));
-      unmount();
-      // Without a write token (the GM, or an open table), the GM's token as before.
-      calls.length = 0;
-      render(
-        <CharacterControlsMenu rhombusState={{ ...baseRhombus, hp_max: 12 }} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="gm-token" userName="GHOST" locations={mine} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} />
-      );
-      await userEvent.click(screen.getByText('SAVE_STATS'));
-      await waitFor(() => expect(calls.find((c) => c.url === '/api/locations/10/health')?.auth).toBe('Bearer gm-token'));
-    } finally { vi.unstubAllGlobals(); }
-  });
-
   it('renders CHARACTER_CONTROLS header', () => {
     render(
       <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} />
@@ -383,62 +359,17 @@ describe('CharacterControlsMenu', () => {
     expect(socketRef.current.emit).toHaveBeenCalledWith('requestRhombusPurge', expect.objectContaining({ id: 10 }));
   });
 
-  it('shows SAVE_STATS and no identity fields (name/notes live on the sheet)', () => {
-    render(
-      <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} />
-    );
-    expect(screen.getByText('SAVE_STATS')).toBeInTheDocument();
-    expect(screen.queryByText('TOKEN_NAME')).not.toBeInTheDocument();
-    expect(screen.queryByText('TOKEN_NOTES')).not.toBeInTheDocument();
-  });
-
-  it('shows ARMOR_CLASS label', () => {
-    render(
-      <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} />
-    );
-    expect(screen.getByText('ARMOR_CLASS')).toBeInTheDocument();
-  });
-
-  it('shows MELEE and RANGED AC inputs', () => {
-    render(
-      <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} />
-    );
-    expect(screen.getByText('MELEE')).toBeInTheDocument();
-    expect(screen.getByText('RANGED')).toBeInTheDocument();
-  });
-
-  it('AC fields are visible even with no deployed rhombus', () => {
-    render(
-      <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} />
-    );
-    expect(screen.getByText('ARMOR_CLASS')).toBeInTheDocument();
-    expect(screen.getByText('MELEE')).toBeInTheDocument();
-  });
-
-  it('CP:R mode replaces the AC editor with a sheet pointer', () => {
-    const setIsSheetOpen = vi.fn();
-    render(
-      <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} isSheetOpen={false} setIsSheetOpen={setIsSheetOpen} gameSystem="cyberpunk_red" />
-    );
-    expect(screen.queryByText('ARMOR_CLASS')).not.toBeInTheDocument();
-    expect(screen.queryByText('MELEE')).not.toBeInTheDocument();
-    expect(screen.getByText(/ARMOR \(SP\) IS MANAGED/)).toBeInTheDocument();
-  });
-
-  it('CP:R mode armor button opens the character sheet', async () => {
-    const setIsSheetOpen = vi.fn();
-    render(
-      <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} isSheetOpen={false} setIsSheetOpen={setIsSheetOpen} gameSystem="cyberpunk_red" />
-    );
-    await userEvent.click(screen.getByText(/ARMOR \(SP\) IS MANAGED/));
-    expect(setIsSheetOpen).toHaveBeenCalledWith(true);
-  });
-
-  it('generic system keeps the AC editor', () => {
-    render(
-      <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} isSheetOpen={false} setIsSheetOpen={vi.fn()} gameSystem="generic" />
-    );
-    expect(screen.getByText('ARMOR_CLASS')).toBeInTheDocument();
+  it('sets nothing the sheet does: no name, notes, max health or armor class, in any game (2026-12-22)', () => {
+    for (const gameSystem of ['generic', 'cities_without_number', 'cyberpunk_red', 'shadowrun_6e']) {
+      const { unmount, container } = render(
+        <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} isSheetOpen={false} setIsSheetOpen={vi.fn()} gameSystem={gameSystem} />
+      );
+      expect(screen.getByText('CHARACTER_SHEET')).toBeInTheDocument();
+      expect(screen.queryByText(/TOKEN_NAME|TOKEN_NOTES|MAX HEALTH|ARMOR|MELEE|RANGED|SAVE_STATS/)).not.toBeInTheDocument();
+      // The token's color alone.
+      expect([...container.querySelectorAll('input')].map((i) => i.type)).toEqual(['color']);
+      unmount();
+    }
   });
 
   it('shows CLICK MAP TO PLACE label when rhombus is in active/scanning state', () => {

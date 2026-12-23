@@ -7,9 +7,10 @@ import type { SheetToken, SheetTemplate } from './types';
 import type { GameCondition, OnToken } from './tokenConditions';
 import type { HealthView } from '../hooks/useHealthView';
 import { partOn } from './parts';
+import { isCustomSystem } from './customTemplates';
 
 /** The armor class the box shows: its name; a ranged one's, shown always or (`rangedWhenSet`) only when it differs. */
-export interface Defense { label: string; ranged?: string; rangedWhenSet?: boolean }
+export interface Defense { label: string; ranged?: string; rangedWhenSet?: boolean; /** Only the GM sets it: its field says so. */ gmOnly?: true }
 
 /**
  * The token's armor class as this game has it, for the vitals box (8s3c; the user, 2026-11-17: "dynamic to the system",
@@ -24,10 +25,43 @@ export const defenseOf = (template: SheetTemplate): Defense | null => {
   const fields = template.sections.flatMap((s) => s.fields ?? []);
   const melee = fields.find((f) => f.source === 'token_ac');
   const ranged = fields.find((f) => f.source === 'token_ac_ranged');
-  if (melee) return { label: melee.label.toUpperCase(), ...(ranged ? { ranged: ranged.label.toUpperCase() } : {}) };
+  if (melee) {
+    const label = melee.label.toUpperCase();
+    return {
+      label,
+      // A built system's one field is its token's melee AC: a ranged one set apart is what a ranged attack meets, so it shows (2026-12-22).
+      ...(ranged ? { ranged: ranged.label.toUpperCase() } : isCustomSystem(template.id) ? { ranged: `RANGED ${label}`, rangedWhenSet: true } : {}),
+      ...(melee.gmOnly || ranged?.gmOnly ? { gmOnly: true as const } : {}),
+    };
+  }
   if (template.tokenDefense?.editOnToken === false || !partOn(template.id, 'combat')) return null;
   const label = (template.tokenDefense?.label ?? 'AC').toUpperCase();
   return { label, ranged: `RANGED ${label}`, rangedWhenSet: true };
+};
+
+/** An armor class set: the melee one, and a ranged one apart from it or null. */
+export interface Armor { melee: number; ranged: number | null }
+
+/**
+ * The token's armor class as the box shows it: none set is 10 where the token's own stands (its attacks' own default), and nothing where a
+ * sheet field names it. `ranged` is what a ranged attack meets; `apart`, whether the box says it.
+ */
+export const armorShown = (defense: Defense, token: Pick<SheetToken, 'melee_ac' | 'ranged_ac'>): { melee: number; ranged: number; apart: boolean } | null => {
+  const melee = token.melee_ac ?? (defense.rangedWhenSet ? 10 : null);
+  if (melee === null) return null;
+  const ranged = token.ranged_ac ?? melee;
+  return { melee, ranged, apart: !!defense.ranged && (!defense.rangedWhenSet || ranged !== melee) };
+};
+
+/**
+ * What typing in the box comes to (2026-12-22), or null for nothing to send: a blank melee keeps the one it had; a blank ranged, or the
+ * same number, is the melee one. From 0 to 99, whole.
+ */
+export const armorTyped = (was: { melee: number; ranged: number }, melee: string, ranged: string): Armor | null => {
+  const n = (text: string) => Math.min(99, amountOf(text));
+  const next = melee.trim() ? n(melee) : was.melee;
+  const apart = ranged.trim() ? n(ranged) : next;
+  return next === was.melee && apart === was.ranged ? null : { melee: next, ranged: apart === next ? null : apart };
 };
 
 /** What a sheet surface hands the strip, from usePlayerSheet's sheetProps: the same in SHEET.EXE and the tab. */
@@ -51,7 +85,7 @@ export interface SheetVitals {
  * The strip on TRY IT's made-up character (8t3c; the user, 2026-12-02: the sheet "still missing a bit from the player's
  * sheet"): every change goes to TRY IT's own pretend token and conditions instead of the table's routes. `view` is the
  * HEALTH folder's for a custom model, as the try route works it out; `send` a health change, answering what HEALTH's
- * route would; `conditions` the draft's own to put on, `setConditions` the character's after a change; `details` what
+ * route would; `conditions` the draft's own to put on, `setConditions` the character's after a change; `setArmor` its armor class; `details` what
  * HP DETAILS ▾ opens in place of the table's HEALTH panel; `dying` what the DYING box asks instead of the table's socket (8t4b),
  * answering as the socket would.
  */
@@ -60,6 +94,8 @@ export interface PretendVitals {
   send: (action: VitalsAction, amount: number, track?: string) => Promise<{ error?: string; overflow?: number }>;
   conditions: GameCondition[];
   setConditions: (on: OnToken[]) => void;
+  /** The armor class typed in the box (2026-12-22). */
+  setArmor: (armor: Armor) => void;
   details?: ReactNode;
   dying?: { emit: (event: string, ...args: unknown[]) => unknown };
 }
