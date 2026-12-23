@@ -9,6 +9,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Undo works after erasing a road or clearing an area.** UNDO answered "Unknown action type" and stuck there, so nothing before it could be undone either. An erased road now comes back, and
+  so does everything a cleared area held: its buildings, roads, bridges and water.
+- **Regenerating a city from a saved map clears its old river.** A loaded map forgot that the generator had made the river, so it stayed and the new city was built around it.
 - **Water and streets no longer flicker on the map.** The lines of the ground grid were breaking through them, most of all from a high camera or by a bridge: dark streaks in the water, speckled sidewalks.
 - **Tokens stay on the map while you're away.** Come back to a hidden tab or a minimized window, and any token that had moved meanwhile was thrown far off the map, then took seconds to glide back. It is now on its spot at once.
 - **PROBLEMS says things by their names.** It called an item "new_item_2" when you had named it Spark. Items, types, lists, options, features, conditions and NPC tiers are now said as you named them, on PROBLEMS, TRY IT and the map.
@@ -1262,6 +1265,8 @@ New METROPOLIS cities with MIXED zoning group industry near a freight hub and fa
 
 ### Under the hood
 
+- **City Gen 2.0: new streets are saved with a mark.** It tells the map which roads are 2.0's, so a later piece can draw their junctions in one outline while every older city and hand-drawn road keeps
+  its look. It is kept through saving and loading a map and through undo. Saved roads and water now come back with every column, as buildings do.
 - **City Gen 2.0: one outline for every road junction.** New pure code works out the curbs and sidewalks of a whole street
   plan at once, with any number of roads meeting at any angle. Nothing draws with it yet: the map uses it from a later piece.
 - The full builder journey now takes in Phase 9: magic, kinds of action and stress built from scratch, then a player casting and adding a stress. Every example file was made from each built-in game, starter and the test system, and read back without a mistake.

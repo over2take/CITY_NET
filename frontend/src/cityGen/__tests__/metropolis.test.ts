@@ -1,4 +1,6 @@
 import { generateCity } from '../index';
+import { LAYOUTS, type LayoutType } from '../layouts';
+import type { WaterType } from '../waterGen';
 import { expect, it } from 'vitest';
 import type { SiteGroup } from '../v2/blocks/plazas';
 import { metropolisLayout, metropolisWithSites } from '../metropolis';
@@ -102,5 +104,25 @@ it.each([42, 731, 2026])('ends local streets at connected junctions before both 
       const z = b.z1 + (x - b.x1) * (b.z2 - b.z1) / (b.x2 - b.x1);
       expect(Math.max(r.z1 - z, z - r.z2)).toBeGreaterThan(18 - Math.abs(x - avenue.x1) / 10);
     }
+  }
+});
+
+it('marks every street of a 2.0 city and none of a legacy one, even beside 2.0 streets', () => {
+  const area = { min: { x: -280, z: -230 }, max: { x: 280, z: 230 } };
+  const beside = [{ x1: -600, z1: 0, x2: -280, z2: 0, width: 5, joined: 1 }];
+  const run = (layout: LayoutType, water: WaterType, overpassDensity: 'off' | 'heavy') => generateCity(area, {
+    sectionType: 'MIXED', excludeRoads: false, layout, water, overpassDensity,
+  }, { locations: [], roads: beside }, seededRng(731)).roads;
+  // Bridge landings on the river, a flyover's cut street on dry land, neither when they are off.
+  for (const [water, density] of [['RIVER', 'heavy'], ['NONE', 'heavy'], ['COAST', 'off']] as const) {
+    const roads = run('METROPOLIS', water, density);
+    expect(roads.length).toBeGreaterThan(20);
+    expect(roads.filter(r => r.joined !== 1)).toEqual([]);
+  }
+  for (const layout of Object.keys(LAYOUTS) as LayoutType[]) {
+    if (layout === 'METROPOLIS') continue;
+    const roads = run(layout, 'RIVER', 'heavy');
+    expect(roads.length, layout).toBeGreaterThan(5);
+    expect(roads.filter(r => 'joined' in r), layout).toEqual([]);
   }
 });

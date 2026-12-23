@@ -294,6 +294,9 @@ db.serialize(() => {
   db.run(`ALTER TABLE saved_maps ADD COLUMN gm_notes_data TEXT`, () => {});
   // And which of a game's own shops each building is, per game (8a7b3c1), for the same reason.
   db.run(`ALTER TABLE saved_maps ADD COLUMN shops_data TEXT`, () => {});
+  // Which roads join their neighbors in one outline: City Gen 2.0's. Every road already on a map
+  // defaults to 0 and keeps the look it has.
+  db.run(`ALTER TABLE roads ADD COLUMN joined INTEGER DEFAULT 0`, () => {});
   db.run(`ALTER TABLE overpasses ADD COLUMN ramp_length_start REAL`, () => {});
   db.run(`ALTER TABLE overpasses ADD COLUMN ramp_length_end REAL`, () => {});
 

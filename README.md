@@ -348,7 +348,7 @@ CITY_NET/
 │   │   └── moneyRules.js       # What the bank allows in one currency (withdraw, borrow, pay debt, the GM's edit), worked out before anything is written: built-ins keep today's bank, a custom currency borrows only with debt on and overdraws only with negative on
 │   ├── buildings/
 │   │   ├── gmNotes.js          # The GM's notes, in their own table rather than a column every player downloads. Kept through a single delete so undo brings them back; pruned on a map clear and replaced on a map load, the two places location ids are reused
-│   │   ├── locationRows.js     # Putting whole location rows back - a saved map loading, a delete being undone - with every column the table has, read from the table. The hand-kept lists it replaced had fallen behind and dropped building types, buy-back rates, AC and more
+│   │   ├── locationRows.js     # Putting whole rows back (buildings, roads, overpasses, water) - a saved map loading, a delete or a cleared area being undone - with every column the table has, read from the table. The hand-kept lists it replaced had fallen behind and dropped building types, buy-back rates, AC and more
 │   │   └── photoTypes.js       # What a building photo may be. Requires nothing, so the frontend test holds the file picker's accept list to it
 │   ├── net/
 │   │   └── outbound.js         # Every request to a host we do not own goes through here. A named destination (exact hostname, never a suffix test), HTTPS, a deadline covering the body as well as the connection, a byte cap, and no redirect following — none of which a caller can opt out of. Two callers, one auditable surface
@@ -607,7 +607,7 @@ CITY_NET/
 │       ├── fonts.test.js               # The signs' fonts (8z4a): listed for anyone, kept as sent, a name made safe, the same name replacing, a format or a size refused in the shared words and nothing kept, a delete only in its own folder; in a folder of its own
 │       ├── overpasses.test.js          # Overpass API (GET / POST / DELETE :id, 400 validation)
 │       ├── player.test.js              # Player auth (register, login, forgot/reset, registration flow); a temporary password readable aloud, different each time, stored only as its hash, and from crypto, never Math.random
-│       ├── roads.test.js               # Road API (GET / POST / DELETE / DELETE :id)
+│       ├── roads.test.js               # Road API (GET / POST / DELETE / DELETE :id), the mark on City Gen 2.0 roads, and an older database getting its column
 │       ├── custom_dice.test.js         # Custom dice API (public read, admin-only writes, validation, duplicate-name 409)
 │       ├── system_dice.test.js         # Built-in dice manifest integrity; asserts no write route exists
 │       ├── sockets.customdice.test.js  # Roll handler: DB vs builtin resolution, numeric summing, count clamp, forged-payload rejection; word faces told to the tray's board in capitals, numbers left to their total
