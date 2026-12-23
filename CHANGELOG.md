@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **PROBLEMS says things by their names.** It called an item "new_item_2" when you had named it Spark. Items, types, lists, options, features, conditions and NPC tiers are now said as you named them, on PROBLEMS, TRY IT and the map.
+- **The shop catalogue's DOWNLOAD EXAMPLE fits your game.** In a game made in the builder it still held a gas mask and a climbing kit from Cities Without Number, which went on sale if you uploaded it as it was. Its lines are now blanks to copy, and nothing is sold until you write one.
 - **A new NPC sheet has its worked-out numbers at once** in games made in the builder. Made in the NPC library or from a token with no tier, its formulas read 0 until something on the sheet was changed.
 - **A token's condition icons, vehicle and name are right above it**, near and far, on the city and on battle maps. They hung well clear of it, so in a crowd it was hard to tell whose they were. Another token standing in front no longer hides them, nor the ! for a waiting hit; a building still does.
 - **The DYING box says what really brings the dead back:** HEAL on their HEALTH, or a rest. It named potions and spells, which do nothing for them.
@@ -193,6 +195,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **HELP for everything new in the System Builder.** Two new topics: MAGIC, START TO FINISH, five steps from a class's casting pool to a spell cast at the table, and CHARACTERS AND NPCS, who plays whom. The page topics, the tour and A HIT, START TO FINISH now cover kinds of action, animations, healing, shared spell slots, conditions that stop actions, and numbers in descriptions.
 - **Stress, sanity, humanity, corruption.** The System Builder's RULE LIBRARY has a card for numbers that build up or wear down, up to three in a game. Start from a preset and change anything: which way it goes, its most (a number or a formula), what happens at each point, and what a rest gives back. At a point it reaches, or when it moves far enough at once, a condition goes on the character's token, your own words are said, or both.
   Each shows at the top of the character sheet with its points marked on the bar, and − and + by a number or dice such as 1d6. Only the player and the GM read how it changed; a condition it puts on shows to everyone. Formulas and rolls read it by name, and NPCs can have it too.
 - **TOKEN_CONDITIONS, on the dashboard's GAME tab.** A box to show or hide the condition icons above the tokens, on the city map and on battle maps, for the whole table at once. On to start. Off, the conditions stay on the tokens, and the ! for a waiting hit still shows.
@@ -1204,6 +1207,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Under the hood
 
+- The full builder journey now takes in Phase 9: magic, kinds of action and stress built from scratch, then a player casting and adding a stress. Every example file was made from each built-in game, starter and the test system, and read back without a mistake.
 - The browser journeys run on CI in twelve parts instead of eight, about 6.5 minutes each: with more journeys, the slowest part had passed 10 minutes in eight runs running. A new push to a pull request now stops the run before it.
 - **Up to 20 characters per player in each game, underneath.** The one being played stays where it always was; the rest are put
   away with their health, armor, conditions and money, and come back exactly as they were. A switch happens whole or not at all,

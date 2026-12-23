@@ -31,6 +31,7 @@ import { healthBody, type Armor, type SheetVitals } from '../sheets/vitals';
 import { typeChoices, KIND_WORDS, type Resistance } from '../sheets/resistances';
 import type { HealthView } from '../hooks/useHealthView';
 import { HINTS } from '../sheets/builderHelp';
+import { problemWhere } from '../sheets/problemNames';
 import { FieldName } from './HelpHint';
 import { ToggleSwitch } from './ToggleSwitch';
 
@@ -663,7 +664,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
           ) : <p style={why}>{api ? 'LOADING…' : 'No sheet without the server.'}</p>}
           {problems.length > 0 && (
             <ul role="alert" style={{ margin: 0, paddingLeft: '1.2em', color: 'var(--warning)', fontSize: 12 }}>
-              {problems.slice(0, 5).map((p, i) => <li key={i}><b>{p.where}</b>: {p.message}</li>)}
+              {problems.slice(0, 5).map((p, i) => <li key={i}><b>{problemWhere(definition, p.where)}</b>: {p.message}</li>)}
             </ul>
           )}
           <p style={{ ...why, margin: 0, fontSize: 11 }}>Type to try it: formulas from STATS &amp; RULES work themselves out a moment later, by the game&apos;s own engine. Every button on the sheet works as at the table, and nothing is saved.</p>

@@ -18,8 +18,8 @@ export const TOUR: TourStep[] = [
   { at: 'features', title: 'PARTS', text: 'Which parts of CITY_NET this game uses: the bank, shops, vehicles, GIVE ITEM, SHEET IMPORT... Off only hides; turn one back on and everything it held comes back.' },
   { at: 'rules', title: 'STATS & RULES', text: 'The numbers players fill in, the formulas worked out from them (Defense = 10 + @agility), lookup tables, and the game\'s own dice and rolls. Each formula shows its value on a sample character as you type; GRAPH at the top shows it all as a map of wires instead. Optional rules for the table, like MAGIC, are made on HOUSE RULES, further down.' },
   { at: 'rule_library', title: 'RULE LIBRARY', text: 'Rules the app already knows, to switch on and fill in from a game\'s preset: WHEN HEALTH RUNS OUT (death saves, and stabilizing someone), LUCK, STRESS, SANITY AND THE LIKE, SHARED SPELL SLOTS, and KINDS OF ACTION, what doing things takes of a turn.' },
-  { at: 'choices', title: 'CHOICES', text: 'What characters pick from, in your game\'s words: classes, backgrounds, feats. Each option gives features, like a bonus, uses that a rest refills, or a roll, unlocked by level. Taking a class more than once is multiclassing.' },
-  { at: 'items', title: 'ITEMS', text: 'Things a character carries, wears, attunes to or has installed, each with the features it gives. A slot like ATTUNED limits how many work at once; an INSTALL like CYBERWARE costs against a stat, up to a limit. A shop sells an item by its name.' },
+  { at: 'choices', title: 'CHOICES', text: 'What characters pick from, in your game\'s words: classes, backgrounds, feats. Each option gives features, like a bonus, uses that a rest refills, a roll, or the magic it casts, unlocked by level. Taking a class more than once is multiclassing.' },
+  { at: 'items', title: 'ITEMS', text: 'Things a character carries, wears, attunes to or has installed, and the spells they cast, each with the features it gives. A slot like ATTUNED limits how many work at once; an INSTALL like CYBERWARE costs against a stat, up to a limit. A shop sells an item by its name.' },
   { at: 'sheet', title: 'CHARACTER SHEET', text: 'How a sheet is laid out. It arranges itself from your stats at first; CUSTOMIZE to move tabs, sections and fields, and to say who sees and changes each one.' },
   { at: 'new_character', title: 'NEW CHARACTER', text: 'Turn it on and a player with a blank sheet is walked through making a character: who they are, the stats (typed, a fixed array, rolled, or bought with points), each list, a kit and starting money. You order the steps and switch any off.' },
   { at: 'levels', title: 'LEVELS', text: 'How characters go up: XP LEVELS from a table you set, MILESTONE when you say, SPEND XP from a price list, IMPROVE BY USE where a stat used rolls to grow, or a mix. Max health per level is set here too.' },
@@ -57,9 +57,10 @@ const PAGE_TOPICS: { page: BuilderPage; title: string; body: string[] }[] = [
   ] },
   { page: 'rule_library', title: 'RULE LIBRARY', body: [
     'Rules the app already knows, a card each, to switch on and fill in rather than build: start from a preset named after a game, then change anything.',
-    'KINDS OF ACTION names what a turn is made of: ACTION, BONUS ACTION and REACTION to start, each with a color. Each item type, item, spell and feature then says which it TAKES, and a gun what its RELOAD does; everything starts at NONE.',
+    'KINDS OF ACTION names what a turn is made of: ACTION, BONUS ACTION and REACTION to start, each with a color. Each item type, item, spell and feature then says which it TAKES, and a gun what its RELOAD does; everything starts at NONE. In a fight, THIS TURN on the sheet\'s ACTIONS and small pips in the initiative tracker show what each character has left. It only counts: nothing is ever refused.',
     'MOVES are what anyone can do without a weapon or a spell, DASH, DODGE or HELP, in your own words, each with what it TAKES.',
     'LUCK is the same switch as LUCK on PARTS: points spent on a roll before it is thrown, +1 or a die each, on every roll or some, refilled by the rests ticked.',
+    'SHARED SPELL SLOTS is for a game where one character can have two casting classes: their casting levels add up, and they draw on one set of slots from the table here. Each class says how much it counts on its CASTING POOL. Off, each class keeps slots of its own. See MAGIC, START TO FINISH.',
     'STRESS, SANITY AND THE LIKE gives each character up to three numbers that build up or wear down, shown at the top of the sheet with − and +. At a number it reaches, or when it moves far enough at once, a condition goes on, your words are said to the player and you, or both. PRESETS write STRESS, SANITY, HUMANITY or CORRUPTION; formulas and rolls read each by name.',
     'WHEN HEALTH RUNS OUT (death saves) is the same switch as DEATH SAVES on PARTS. It starts when the game\'s health runs out, in one of four ways: SAVES COUNTED (D&D 5e), ONE FAIL IS DEATH (Cyberpunk RED), TURNS LEFT (Cities Without Number) or NO ROLL. Players\' characters always go down; friendly and enemy NPCs as WHO GOES DOWN says.',
     'At the table, a DYING box shows under the sheet\'s vitals, and the character\'s turn in initiative brings their save due. STABILIZE says how someone else brings them back: the field they roll from their own sheet and what it must reach. STABLE MEANS and DEAD MEANS are your own words for what each means in your game, shown once they are. Only a character\'s player and you are told they are dead; everyone else sees them down. Any heal above 0 brings one dying or stable back up.',
@@ -74,6 +75,8 @@ const PAGE_TOPICS: { page: BuilderPage; title: string; body: string[] }[] = [
     'A list can be picked ON ITS OWN, only THROUGH FEATURES that open it (a specialty at level 3: OPENS A LIST on the feature, with HOW MANY), BOTH (feats at the start and from levels), or EVERYONE HAS IT (what every character has, unlocking by their level). A pick under a feature counts while the feature is unlocked; lower the level and it waits, kept, until it unlocks again.',
     'A long list is quicker from a file: IMPORT on a list reads a table of options and features (from a spreadsheet, or typed), shows what it would add and change and any line with a mistake, and puts it into the draft. DOWNLOAD EXAMPLE gives a file in the right shape for your system; DOWNLOAD THIS LIST gives the list as it is, to keep or to edit and import back.',
     'A feature can give RESISTANCES: RESIST, IMMUNE or VULNERABLE to one of your damage types, or ALL, while it is unlocked. See DAMAGE TYPES.',
+    'A feature can HEAL: its uses roll healing the player sends to someone, or are the healing themselves, given out a few points at a time, as Lay on Hands is.',
+    'Magic starts here too. A feature that HAS A CASTING POOL gives its class slots or points to cast from, and says what its spells roll to hit; one that LEARNS SPELLS says which spells the class knows. See MAGIC, START TO FINISH.',
     'Once a character is made, in a game with its own way up on LEVELS, a player picks on their sheet only what they have earned: a new class with LEVEL UP, and what a feature opens once it unlocks. The GM can still pick anything for them.',
   ] },
   { page: 'items', title: 'ITEMS', body: [
@@ -84,8 +87,10 @@ const PAGE_TOPICS: { page: BuilderPage; title: string; body: string[] }[] = [
     'A shop sells an item by its name, as it sells anything: a catalogue line with the item\'s name is that item. Once the system is running, CATALOGUES.EXE\'s DOWNLOAD ITEMS starts a catalogue of them, prices to fill in; the GM can also hand one out from GIVE.EXE\'s ITEMS.',
     'A long list is quicker from a file: IMPORT under the items reads a table, a section per type headed by its own columns, then what each needs, its cost and words, and the features below. It shows what it would add and change and any line with a mistake, and puts it into the draft. DOWNLOAD EXAMPLE gives a file made from this system; DOWNLOAD THIS LIST gives the items as they are, to keep or to edit and import back.',
     'An INSTALL, like CYBERWARE, is something a character has put in: each item needing it costs against a stat (STRAIN), added to it or taken from it, up to a limit that can be a formula. Past the limit only the GM can install it. An installed item can\'t be sold, and REMOVE gives its cost back.',
-    'A DAMAGE column is written a part at a time: the dice, and the TYPE from DAMAGE TYPES, with + PART for another kind of hurt (1d8 SLASHING + 2d6 FIRE). A hit from that line is worked out part by part against what its target resists.',
-    'SOLD AT on each type ticks the kinds of shop that sell its lines, by what your game calls them; none ticked, it is only given. + NEW SHOP makes a kind of shop of your game\'s own, an Apothecary, that a building on the map can then be.',
+    'A DAMAGE column is written a part at a time: the dice, and the TYPE from DAMAGE TYPES, with + PART for another kind of hurt (1d8 SLASHING + 2d6 FIRE). A hit from that line is worked out part by part against what its target resists. A HEALING column is dice that give health back, to ONE person, EACH in full or SPLIT between them, as each item says.',
+    'A type that attacks says how: MELEE, where the attacker\'s token goes to the target and back, or RANGED, from where it stands; and the ANIMATION the map plays on a hit, a SLASH, an ARROW, a BLAST. One item can say otherwise.',
+    'The SPELL preset makes a type for spells, CAST FROM THE CASTING POOLS: each says its LEVEL, which CLASSES can cast it, what it rolls to hit or the SAVE it asks for, and the MATERIALS it needs. See MAGIC, START TO FINISH.',
+    'SOLD AT on each type ticks the kinds of shop that sell its lines, by what your game calls them; none ticked, it is only given. + NEW SHOP makes a kind of shop of your game\'s own, an Apothecary, that a building on the map can then be. BUY BACK says whether shops take one back; spells start off.',
     'ENCUMBRANCE counts what each character carries against what they can, in bands you name, shown at the top of the sheet\'s GEAR as CARRYING 38 / 50 LB. A band can put a condition on, and a table can hide it all on the GAME tab.',
   ] },
   { page: 'sheet', title: 'CHARACTER SHEET', body: [
@@ -106,12 +111,13 @@ const PAGE_TOPICS: { page: BuilderPage; title: string; body: string[] }[] = [
     'MAX HEALTH is set here: the token\'s own number, a formula, or per level from each class\'s HIT DIE (or one for all), gained as you pick: the average, rolled, the player\'s choice, rerolled keeping the higher, or rolled to beat the maximum.',
     'SPEND XP is a price list: RAISE A STAT at a cost reading @old and @new, up to a most (a rank a step at a time); AN OPTION from a list at a cost. Each purchase is kept on the sheet, the GM can UNDO any, and PURCHASES WAIT FOR THE GM holds a player\'s for approval. Spending never lowers the XP levels count.',
     'IMPROVE BY USE marks a stat when it is rolled (with a success, any roll, or by hand); at the rest you pick, each marked stat rolls to improve and the marks clear. To start it is Call of Cthulhu\'s: d100 over the stat, then +1d10.',
-    'IMPROVEMENTS are what a character gets again and again as they go up, made once: an Ability Score Improvement, boosts, a talent. Each gives points, a pick from one of your lists, or points with a pick instead, at the levels each class says on CHOICES or by character level for all. LEVEL UP asks for each, and the sheet keeps each time. TURN INTO AN IMPROVEMENT gathers one typed into every class.',
+    'IMPROVEMENTS are what a character gets again and again as they go up, made once: an Ability Score Improvement, boosts, a talent. Each gives points, a pick from one of your lists, or points with a pick instead, at the levels each class says on CHOICES or by character level for all. One can also teach spells. LEVEL UP asks for each, and the sheet keeps each time. TURN INTO AN IMPROVEMENT gathers one typed into every class.',
   ] },
   { page: 'npcs', title: 'NPCS', body: [
     'NPC tiers are difficulties GENERATE_SHEET rolls an NPC from, at a level: HP, defense and any number, each a number, a formula or dice.',
     'An NPC can have a stat block of its own, shorter than the character sheet; only the GM ever sees it.',
     'A tier\'s number called Attack is what TRY IT\'s IT HITS BACK starts its TO HIT from.',
+    'An NPC\'s sheet plays as a player\'s does: it picks from your lists, levels up, carries gear, casts and rests. See CHARACTERS AND NPCS.',
   ] },
   { page: 'conditions', title: 'CONDITIONS', body: [
     'What can happen to a character besides losing health: the ten standard conditions, renamed or switched off, and your own, up to sixty.',
@@ -119,6 +125,7 @@ const PAGE_TOPICS: { page: BuilderPage; title: string; body: string[] }[] = [
     'A modifier on every roll changes each of the system\'s own rolls made by a character with the condition on their token, named in the log: 4 5 = 9 + 3 - 1 (HURT). TEST ROLL on the ROLLS tab has a switch for each, to see a roll under it.',
     'A condition can have A NUMBER, like Exhaustion 1 to 6 or Frightened 2: what it goes on at, its most and what reaching it does, how it is lowered (at a rest, or at the end of their turn), and modifiers reading it as @value. It comes off at 0. Presets put in D&D\'s Exhaustion and Pathfinder 2e\'s Frightened, Clumsy and Drained, fitted to your system. At the table its chip shows the number, with − and +.',
     'EACH TURN: up to three things it does on initiative turns, DAMAGE, HEAL, a ROLL TO END save or JUST ROLL, at the start or end of a turn or a round. A condition can also give RESISTANCES while it is on (see DAMAGE TYPES), and end AT THE END OF ITS NEXT TURN.',
+    'STOPS, in a game with KINDS OF ACTION, says which kinds it stops while it is on, as STUNNED stops every kind. On ACTIONS what takes one is dimmed and tagged STOPPED. It can still be pressed, and the log says it was done while stopped, for you to rule on.',
   ] },
   { page: 'damage', title: 'DAMAGE TYPES', body: [
     'What kind of hurt a hit is: FIRE, COLD, SLASHING and the rest of the starter set, renamed or switched off, and your own, up to forty. PHYSICAL, ENERGY, KINETIC and EMP start off, for tables that use them.',
@@ -168,6 +175,7 @@ const REFERENCE: HelpTopic[] = [
   { id: 'formulas', group: 'REFERENCE', title: 'FORMULAS', body: [
     'A formula works a value out from the sheet. @agility reads a stat or another formula; $cwn_soak reads one of the app\'s built-in rules; a table is used like a function, mod(@str).',
     'Numbers, + - * / and brackets; comparisons < <= > >= == != ; and, or, not. A test is true when it isn\'t 0.',
+    'A formula can go in words too. Between braces in the description of an item, a spell, a feature, an improvement or a move, each character reads its number: "You fire {if(@level >= 5, 2, 1)} beams" says 1 at level 4 and 2 from level 5. The formula button beside the box puts one in for you. One with a mistake shows as you typed it.',
   ] },
   { id: 'map', group: 'REFERENCE', title: 'THE MAP', body: [
     'GRAPH, at the top of STATS & RULES, draws the system as nodes and wires, read left to right: stats on the left, formulas worked out from them, rolls at the end. Every value is the sample character\'s, as the server works it out. Hover a node to light everything it reads and everything that reads it.',
@@ -182,11 +190,25 @@ const REFERENCE: HelpTopic[] = [
     'A game can have dice of its own, made on STATS & RULES\' DICE tab: any number of faces, each with a number, symbols, or both. Its rolls can use them, and while the game runs they are in the dice menu under THIS GAME\'S DICE.',
   ] },
   { id: 'fights', group: 'REFERENCE', title: 'A HIT, START TO FINISH', body: [
-    'In a game made here, an attack on the map is MELEE or RANGED on a token, then a roll: a d20 in DICE_ROLLER, or a weapon\'s HIT from the sheet\'s ACTIONS. Against the target\'s DEFENSE, it says HIT or MISS. ATTACK AS lets the GM, or a player given an NPC, attack as one.',
+    'In a game made here, an attack on the map is MELEE or RANGED on a token, then a roll: a d20 in DICE_ROLLER, or a weapon\'s HIT from the sheet\'s ACTIONS. Against the target\'s DEFENSE, it says HIT or MISS. ATTACK AS lets the GM, or a player given an NPC, attack as one. A HIT plays the weapon\'s own ANIMATION, from the attacker to the target.',
     'On a HIT, the attacker\'s next DAMAGE roll from a line of gear goes to that target, each part (1d8 SLASHING + 2d6 FIRE) worked out against what it resists, as DAMAGE TYPES says. The GM can also SEND TO a roll from a sheet to the tokens they pick, FULL or HALF each, for a blast.',
     'A HEALING roll has HEAL ▾ under its line in the dice tray, for whoever rolled it and the GM: pick who it heals, and it applies at once. The spell or item says whether it heals ONE, EACH in full, or is SPLIT between them; what is left of a split stays on the line.',
     'APPLY DAMAGE then says what happens. AUTO: it comes off HP at once. CONFIRM: it waits, a blinking ! over the token, with APPLY and DISMISS in its HEALTH and on the roll in the dice tray, for the GM or the character\'s player. OFF: it is only said. The GM sees every number; players see the hit, and an NPC\'s resistances only once REVEALed, and HIT TOTALS ON NPCS on the GAME tab keeps what an NPC took the GM\'s.',
     'At 0, WHEN HEALTH RUNS OUT on the RULE LIBRARY takes over: the DYING box, death saves on their turns, STABILIZE from anyone at the table. TRY IT plays all of it, its character against an NPC that hits back.',
+  ] },
+  { id: 'magic', group: 'REFERENCE', title: 'MAGIC, START TO FINISH', body: [
+    '1. On ITEMS\' TYPES, add the SPELL preset: a type CAST FROM THE CASTING POOLS. If casters choose what is ready each day, make a slot on SLOTS & INSTALLS counted by a formula (PREPARED, @int_mod + @wizard_level) and pick it as PREPARED IN; otherwise every spell known is ready.',
+    '2. On CHOICES, on a class\'s first feature, turn on HAS A CASTING POOL and pick a preset: FULL CASTER, HALF CASTER, PACT MAGIC, or MANA for points instead of slots. Its rests refill it. SPELL HIT and SAVE DC say what this class\'s spells roll and what they are saved against, so a Mage casts with Wits and a Bard with Charm.',
+    '3. On a feature of the same class, LEARNS SPELLS, switched on by TEACHES SPELLS, says what it knows: PICK A NUMBER, chosen by the player as they start and level up, or THE WHOLE LIST. ALWAYS PREPARED spells don\'t count against the slot. A list like domains can have spells of its own: ITS OPTIONS HAVE SPELL LISTS.',
+    '4. On ITEMS, make the spells: LEVEL (0 is a cantrip, free to cast), CLASSES, DAMAGE or HEALING, and AT HIGHER LEVELS for a stronger slot. CLASS HIT uses the caster\'s SPELL HIT, OWN HIT a formula of its own; a SAVE uses CLASS DC or OWN DC. MATERIALS are items of yours it needs, used up where you say.',
+    '5. TRY IT casts them before anyone plays: pick the class, learn and prepare, then CAST. REFILL POOLS gives every slot back.',
+    'At the table spells sit on the sheet\'s ACTIONS and in SPELLBOOK.EXE. CAST asks which slot, rolls to hit, then the damage or healing; with a SAVE, the GM gets ALL, HALF and NONE to press once the table has rolled. A shop named under SOLD AT sells spells to those whose class can use them.',
+  ] },
+  { id: 'people', group: 'REFERENCE', title: 'CHARACTERS AND NPCS', body: [
+    'A player opens MY_CHARACTERS for their characters in this game, up to 20: PLAY one, look at the others, begin a new one, never during a fight. PLAYERS_SWITCH_CHARACTERS on the GAME tab says when: ANY TIME, ONCE DEAD or ONLY THE GM. Health, gear and money stay with each.',
+    'NPC_LIBRARY holds your NPCs in folders you arrange. PLAYER CHARACTERS, at its top, has everyone\'s characters: PLAY puts one on their token, BRING BACK returns a dead one at 1 HP, and TURN INTO AN NPC makes an NPC like them. Drag an NPC onto the map to place it, or PLACE up to ten at once with HOW MANY.',
+    'An NPC\'s sheet works as a player\'s does, casting and rests included, and gets STRESS and the like only where the RULE LIBRARY says NPCS HAVE IT TOO. PLAYER_CONTROL on a friendly NPC lets the players you pick play it; what it is stays yours to change.',
+    'EXPORT on a sheet saves a character to a file, whole and rested, at the level they are. IMPORT reads it back over the one being played, or as a new one from MY_CHARACTERS.',
   ] },
   { id: 'health', group: 'REFERENCE', title: 'HEALTH MODELS', body: HEALTH_MODELS.map((m) => `${m.label}: ${m.worksLike}. Like ${m.examples}.`) },
   { id: 'sharing', group: 'REFERENCE', title: 'SHARING AND VERSIONS', body: [
@@ -207,6 +229,7 @@ const REFERENCE: HelpTopic[] = [
 export const TOPICS: HelpTopic[] = [
   { id: 'start', group: 'START', title: 'GETTING STARTED', tour: true, body: [
     'Build a system down the rail: SETUP, then WORDS, PARTS, STATS & RULES, the RULE LIBRARY, CHOICES, ITEMS, LEVELS, and the CHARACTER SHEET once you want your own layout. For fights, CONDITIONS and DAMAGE TYPES. TRY IT to check it works, fix anything in PROBLEMS, then PUBLISH.',
+    'A game with spells: MAGIC, START TO FINISH walks through it. How a fight goes: A HIT, START TO FINISH.',
     'Or start from one of the EXAMPLES and change it.',
   ] },
   ...PAGE_TOPICS.map(({ page, title, body }) => ({ id: page, group: 'PAGES' as const, title, body, page })),
