@@ -1507,15 +1507,16 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     });
 
     // Picking on a custom system's sheet (7a3a): who may do what is systemBuilder/picking.js's.
-    registerCharacterFileHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem });
-    // Their other characters: listed, played and begun. The last one's attack and HIT waiting for a roll go with them.
-    registerCharacterLibraryHandlers(socket, {
+    // Their other characters, listed, played, begun or looked at. The last one's attack and HIT waiting for a roll go with them.
+    const characters = {
       io, db, userSockets, isAdminSocket, getGameSystem,
       switched: (username) => {
         for (const [id, who] of userSockets) if (who.userName === username) { pendingAttacks.delete(id); hitsWaiting.letGo(id, characterKey(null)); }
         sendBankUpdate(username);
       },
-    });
+    };
+    registerCharacterFileHandlers(socket, characters);
+    registerCharacterLibraryHandlers(socket, characters);
     registerChoicesHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, getShopSystem, withMoney, sendBankUpdate, connections, isGmSocket });
     // A condition's EACH TURN rolled by the player, or the GM for an NPC (8a9a2).
     registerTurnAskHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, emitUpdate });
@@ -3318,7 +3319,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         : [`SELECT ${cols} FROM locations WHERE shape = 'rhombus' AND owner = ? ORDER BY id LIMIT 1`, [info.userName]];
       db.get(sql, args, (err, helper) => {
         if (err || !helper) return reply({ ok: false, error: gm ? 'No such token to help' : 'Your character has no token on the map' });
-        stabilizeToken(db, { runtime: customSystems, hits: { targetOf, takeOff }, io, locationId: Number(payload.locationId), helper: { row: helper }, rng: cryptoRng })
+        stabilizeToken(db, { runtime: customSystems, hits: { targetOf, takeOff }, io, locationId: Number(payload.locationId), helper: { row: helper }, byGm: gm, rng: cryptoRng })
           .then((done) => reply(done.ok ? { ok: true, made: done.made } : { ok: false, error: done.error }))
           .catch(() => reply({ ok: false, error: 'Could not be rolled' }));
       });

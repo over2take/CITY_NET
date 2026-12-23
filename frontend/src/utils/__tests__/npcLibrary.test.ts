@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
-  ALL, UNFILED, deleteFolderWords, deleteWords, folderIdOf, folderNamed, foldersOf, listed, named, groupsOf, npcsFound, orderWith, placeWords, samePlace, underHeaders, pickedAfter, placedToken, placeSpot, sorted, type NpcRow,
+  ALL, UNFILED, manyOf, placedWords, deleteFolderWords, deleteWords, folderIdOf, folderNamed, foldersOf, listed, named, groupsOf, npcsFound, orderWith, placeWords, samePlace, underHeaders, pickedAfter, placedToken, placeSpot, sorted, type NpcRow,
 } from '../npcLibrary';
 import { placeNpc } from '../placeNpc';
 
@@ -77,6 +77,16 @@ describe('the window (2026-12-22)', () => {
     const spots = Array.from({ length: 10 }, (_, n) => placeSpot({ tx: 0, tz: 0 }, n));
     for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) expect(Math.max(Math.abs(a.tx - b.tx), Math.abs(a.tz - b.tz))).toBeGreaterThan(1.875);
     expect(spots[5]).toEqual({ tx: 0, tz: 2.5 });
+  });
+
+  it('HOW MANY of each: 1 to 10, whatever is typed; what was placed, in words', () => {
+    expect(['3', '1', '10', '11', '0', '-4', '', 'lots', '2.9'].map(manyOf)).toEqual([3, 1, 10, 10, 1, 1, 1, 1, 2]);
+    const [a, b] = [row(1, 'Goblin'), row(2, 'Rat')];
+    expect(placedWords([a], 1, 'enemy')).toBe('GOBLIN PLACED AS AN ENEMY');
+    expect(placedWords([a], 1, 'friendly')).toBe('GOBLIN PLACED AS A FRIENDLY');
+    expect(placedWords([a, b], 1, 'friendly')).toBe('2 NPCS PLACED AS FRIENDLIES');
+    expect(placedWords([a], 3, 'enemy')).toBe('3 TOKENS PLACED AS ENEMIES');
+    expect(placedWords([a, b], 4, 'enemy')).toBe('8 TOKENS PLACED AS ENEMIES');
   });
 
   it('its folders by name, two spellings of one as one; an NPC with none, or a blank one, UNFILED', () => {

@@ -104,6 +104,20 @@ export const SHOW_HEALTH_BARS = 'show_health_bars';
 /** Whether tokens have their health bars on the map at this table: on unless switched off. */
 export const healthBarsShown = (settings: Record<string, string> | null | undefined): boolean => settings?.[SHOW_HEALTH_BARS] !== '0';
 
+/** TOKEN_CONDITIONS under it (the user, the same day): '0' takes the condition icons above the tokens off everyone's map; they stay on the tokens. */
+export const SHOW_TOKEN_CONDITIONS = 'show_token_conditions';
+export const tokenConditionsShown = (settings: Record<string, string> | null | undefined): boolean => settings?.[SHOW_TOKEN_CONDITIONS] !== '0';
+
+/** Who makes and switches players' characters (the user, 2026-12-22; backend/sheets/characterLibrary.js SWITCHING_SETTING), on the GAME tab. */
+export const CHARACTER_SWITCHING = 'character_switching';
+export const SWITCHING_CHOICES = [
+  { value: 'any', label: 'ANY TIME', means: 'Players make, play and delete characters whenever they like.' },
+  { value: 'dead', label: 'ONCE DEAD', means: 'Players make or play another once the one they play is dead. They can delete one put away at any time.' },
+  { value: 'gm', label: 'ONLY THE GM', means: 'Only you make, switch and delete them, from PLAYER CHARACTERS in the NPC library.' },
+] as const;
+export const switchingOf = (settings: Record<string, string> | null | undefined) =>
+  SWITCHING_CHOICES.find((c) => c.value === settings?.[CHARACTER_SWITCHING]) ?? SWITCHING_CHOICES[0];
+
 /** Whether CARRYING shows at this table, from its settings: on unless switched off. */
 export const carryingShown = (settings: { key: string; value: string }[]): boolean =>
   settings.find((s) => s.key === SHOW_ENCUMBRANCE)?.value !== '0';

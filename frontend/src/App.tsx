@@ -78,15 +78,20 @@ import { useVehicleRoster } from './hooks/useVehicleRoster';
 import { useEnemyVehicles } from './hooks/useEnemyVehicles';
 import { hasVehicles } from './sheets/vehicleSystems';
 import { viewCenterOf } from './utils/viewCenter';
+import { useNpcMapDrop } from './hooks/useNpcMapDrop';
+import { MapDrawnRef, NpcDropWords } from './components/NpcMapDrop';
 import { placeNpc } from './utils/placeNpc';
 import { placeSpot } from './utils/npcLibrary';
 import { NpcLibrary } from './components/NpcLibrary';
 import { BuilderScreen } from './components/BuilderScreen';
 import { AccelerationNotice } from './components/AccelerationNotice';
-import { isCustomSystem } from './sheets/customTemplates';
+import { customTemplate, isCustomSystem } from './sheets/customTemplates';
 import { useWaitingTokens } from './hooks/useWaitingTokens';
 import type { BuilderPage } from './sheets/builderSession';
 import { NpcSheetWindow } from './components/NpcSheetWindow';
+import { PutAwaySheetWindow } from './components/PutAwaySheetWindow';
+import { MyCharactersWindow } from './components/MyCharactersWindow';
+import type { PlayerCharacter } from './utils/playerCharacters';
 import { ControlledNpcSheetWindow } from './components/ControlledNpcSheetWindow';
 import { controlsToken } from './utils/tokenControl';
 import { TvPortrait } from './components/TvPortrait';
@@ -114,7 +119,7 @@ import { Building, InstancedBuildings, generateThemedBuildingsForPlot } from './
 import { DistrictInteractions, WaterBody, WaterBodies, Roads, GhostTraffic, RoadEraser } from './components/MapElements';
 import { Overpasses, OverpassPreview } from './components/Overpasses';
 import { Sidewalks } from './components/Sidewalks';
-import { healthBarsShown } from './sheets/tableSwitches';
+import { healthBarsShown, tokenConditionsShown } from './sheets/tableSwitches';
 import { Signs, AutoSignage, useSignEditing, type SignData } from './modules/signs';
 import { type RemoteFont } from './utils/fontLoader';
 import type { LayoutType, WaterType, RoundaboutDensity } from './cityGen';
@@ -143,6 +148,8 @@ import { answerMainWindowAsks, askOfLink, type MainWindowAsk } from './utils/mai
 
 function App() {
   const controlsRef = useRef<any>(null);
+  // NPCs dragged from the library onto the map (Phase 9).
+  const npcMapDrop = useNpcMapDrop();
   const { locations, setLocations, districts, setDistricts, roads, setRoads, waterBodies, setWaterBodies, overpasses, signs, fetchLocations, fetchDistricts, fetchRoads, fetchWaterBodies, fetchOverpasses, fetchSigns, fetchAll, setMapAuthToken } = useMapData();
   const tokenRows = useTokenRows(locations);
   const [editingDistrict, setEditingDistrict] = useState<District | null>(null);
@@ -365,6 +372,8 @@ function App() {
   const [tokenSheetLink, setTokenSheetLink] = useState<{ location_id: number; sheet_id: number; system?: string; npc_label: string; portrait_url?: string | null; sheet_name?: string | null; sheet_description?: string | null; portrait_shadow_filter?: number | null } | null>(null);
   // Admin view of another player's sheet (opened from their token)
   const [openPlayerSheetUser, setOpenPlayerSheetUser] = useState<string | null>(null);
+  /** A player's character that is put away, opened by the GM from the NPC library. */
+  const [openPutAway, setOpenPutAway] = useState<PlayerCharacter | null>(null);
   // Bumped when npc_sheet_links change so the link lookup effect re-runs
   const [linkRefresh, setLinkRefresh] = useState(0);
   // Power tier for GENERATE_SHEET (per-system; CP:R: mook..elite)
@@ -436,6 +445,11 @@ function App() {
   const [isBankOpen, setIsBankOpen] = useState(false);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [isVehiclesOpen, setIsVehiclesOpen] = useState(false);
+  // MY_CHARACTERS.EXE, and one of theirs put away that VIEW opened (Phase 9).
+  const [isMyCharactersOpen, setIsMyCharactersOpen] = useState(false);
+  const [myCharactersPos, setMyCharactersPos] = useState(() => ({ x: Math.max(10, window.innerWidth / 2 - 420), y: 70 }));
+  const [viewedCharacter, setViewedCharacter] = useState<{ id: number; name: string } | null>(null);
+  const [viewedPos, setViewedPos] = useState(() => ({ x: Math.max(10, window.innerWidth / 2 - 180), y: 90 }));
   const [isEnemyVehiclesOpen, setIsEnemyVehiclesOpen] = useState(false);
   const [sheetPos, setSheetPos] = useState(() => ({ x: window.innerWidth / 2 - 220, y: 60 }));
   const [isNewCharacterOpen, setIsNewCharacterOpen] = useState(false);
@@ -1699,6 +1713,9 @@ function App() {
     setIsCatalogueOpen(false);
     setIsSheetOpen(false);
     setOpenNpcSheet(null);
+    setOpenPutAway(null);
+    setIsMyCharactersOpen(false);
+    setViewedCharacter(null);
     setOpenPlayerSheetUser(null);
     setIsNewCharacterOpen(false);
     setIsLevelUpOpen(false);
@@ -1874,6 +1891,8 @@ function App() {
               isSheetOpen={isSheetOpen}
               setIsSheetOpen={openSheet}
               newCharacterWaiting={newCharacter === 'new' || (levelReady && !isSheetOpen)}
+              isMyCharactersOpen={isMyCharactersOpen}
+              setIsMyCharactersOpen={setIsMyCharactersOpen}
               isVehiclesOpen={isVehiclesOpen}
               isEnemyVehiclesOpen={isEnemyVehiclesOpen}
               setIsEnemyVehiclesOpen={setIsEnemyVehiclesOpen}
@@ -2317,6 +2336,30 @@ function App() {
                 onOpenLevelUp={() => setIsLevelUpOpen(true)}
               />
             )}
+            {isMyCharactersOpen && (
+              <MyCharactersWindow
+                key={gameSystem}
+                socket={socketRef.current}
+                system={gameSystem}
+                authToken={token || playerToken}
+                pos={myCharactersPos}
+                setPos={setMyCharactersPos}
+                onClose={() => setIsMyCharactersOpen(false)}
+                onOpenSheet={() => openSheet(true)}
+                onView={(c) => setViewedCharacter({ id: c.id, name: c.name })}
+                onBegun={() => { if (customTemplate(gameSystem)?.creation) openNewCharacter(); else setIsSheetOpen(true); }}
+              />
+            )}
+            {viewedCharacter && userName && (
+              <PutAwaySheetWindow
+                token={null}
+                socket={socketRef.current}
+                character={{ ...viewedCharacter, username: userName }}
+                pos={viewedPos}
+                setPos={setViewedPos}
+                onClose={() => setViewedCharacter(null)}
+              />
+            )}
             {isLevelUpOpen && (
               <LevelUpWindow
                 raiseOn={raiseLevelUp}
@@ -2541,10 +2584,15 @@ function App() {
                 setPos={setNpcLibraryPos}
                 onClose={() => setIsNpcLibraryOpen(false)}
                 onOpenNpc={(npc) => setOpenNpcSheet(npc)}
+                mainAdmin={isPrimaryAdmin}
+                socket={socketRef.current}
+                system={gameSystem}
+                onOpenCharacter={(c) => { if (c.playing) setOpenPlayerSheetUser(c.username); else setOpenPutAway(c); }}
                 attachLocationId={selectedLocation && ['enemy_rhombus', 'friendly_rhombus'].includes(selectedLocation.shape) ? selectedLocation.id : null}
                 tokensOnMap={locations.filter((l) => ['enemy_rhombus', 'friendly_rhombus'].includes(l.shape)).length}
-                onPlace={(npc, as, n) => placeNpc({ fetch: (url, init) => fetch(url, init), authToken: token, refresh: fetchLocations },
-                  npc, as, placeSpot(viewCenterOf(controlsRef.current), n), activeBattleMapData)}
+                onMapDrag={npcMapDrop.setDrag}
+                onPlace={(npc, as, n, at) => placeNpc({ fetch: (url, init) => fetch(url, init), authToken: token, refresh: fetchLocations },
+                  npc, as, placeSpot(at ?? viewCenterOf(controlsRef.current), n), activeBattleMapData)}
               />
             )}
             {builder && token && isPrimaryAdmin && (
@@ -2575,6 +2623,16 @@ function App() {
                   if (source === 'bank_balance') setAdminBankPlayer(openPlayerSheetUser);
                   else openHealthOf({ username: openPlayerSheetUser });
                 }}
+              />
+            )}
+            {openPutAway && token && (
+              <PutAwaySheetWindow
+                token={token}
+                socket={socketRef.current}
+                character={openPutAway}
+                pos={npcSheetPos}
+                setPos={setNpcSheetPos}
+                onClose={() => setOpenPutAway(null)}
               />
             )}
             {controlledNpc && (playerToken || token) && (
@@ -2898,7 +2956,8 @@ function App() {
             })()}
             <div className="bottom-bar"><p>{token ? 'EDITOR_ACTIVE // USE GIZMO TO MANIPULATE DATA_POINT' : <StatusBarText />}</p></div>
           </div>}
-            <Canvas shadows frameloop="always" onPointerDown={() => { if (!rhombusState.active) setActiveSidebarMenu('none'); }} onPointerMissed={() => {}}>
+            <NpcDropWords into={npcMapDrop.words} />
+            <Canvas shadows frameloop="always" {...npcMapDrop.zone} onPointerDown={() => { if (!rhombusState.active) setActiveSidebarMenu('none'); }} onPointerMissed={() => {}}>
               <StreamerVisibilityContext.Provider value={IS_SPECTATOR ? directorState.visibility : ALL_VISIBLE}>
             <CursorPingListener socket={socketRef.current} view={view} activeBattleMapData={activeBattleMapData} pingColor={rhombusState.color || '#00ccff'} />
             <MeasurementTool measureMode={measureMode} socket={socketRef.current} view={view} activeBattleMapData={activeBattleMapData} mapScaleMultiplier={view === 'battle_map' ? (() => {
@@ -3017,6 +3076,7 @@ function App() {
             ) : (
               <>
                 <PerspectiveCamera makeDefault position={[0, 200, 250]} />
+            <MapDrawnRef into={npcMapDrop.drawn} />
             <CameraControls ref={controlsRef} makeDefault enabled={!isDragging && !measureMode && !IS_SPECTATOR} dollyToCursor={true} mouseButtons={{ left: 2, right: 1, middle: 16, wheel: 16 }} />
             {IS_SPECTATOR && <SpectatorCameraRig socket={socketRef.current} controlsRef={controlsRef} directorState={directorState} />}
             {!IS_SPECTATOR && token !== '' && <AdminCameraBroadcaster socket={socketRef.current} controlsRef={controlsRef} enabled={directorState.cameraMode === 'mirror' && spectatorCount > 0} />}
@@ -3131,21 +3191,21 @@ function App() {
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (
-              <PlayerRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} activeUsers={activeUsers} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
+              <PlayerRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} activeUsers={activeUsers} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} conditionsOn={tokenConditionsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
             ))}
             {/* Dedicated Enemy Rhombus Rendering */}
             {tokenRows.filter(l => l.shape === 'enemy_rhombus' && (
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (
-              <EnemyRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
+              <EnemyRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} conditionsOn={tokenConditionsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
             ))}
             {/* Dedicated Friendly NPC Rendering */}
             {tokenRows.filter(l => l.shape === 'friendly_rhombus' && (
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (
-              <FriendlyRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
+              <FriendlyRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} conditionsOn={tokenConditionsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
             ))}
             </group>
             {token && view === 'editor' && !editId && (

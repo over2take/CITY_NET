@@ -12,6 +12,7 @@ import { drain, until } from './helpers/until.js';
 const require_ = createRequire(import.meta.url);
 const { WRENKEEP, WREN } = require_('./fixtures/wrenKeep');
 const { exportCharacter, previewCharacter, importCharacter } = require_('../sheets/characterFile');
+const { newCharacter } = require_('../sheets/characterLibrary');
 const runtime = require_('../systemBuilder/runtime');
 const accounts = require_('../bank/accounts');
 const currencies = require_('../bank/currencies');
@@ -70,6 +71,25 @@ describe('saved', () => {
     expect(made.file.money[0]).toMatch(/120/);
     expect(made.file.money[1]).toMatch(/^OWES .*5/);
     expect(made.rows[0]).toEqual({ label: 'HP', now: '12', file: '38' });
+  });
+
+  it('put away, the same file as when they were played; and only as their own player\'s', async () => {
+    await wren();
+    await later((ok) => accounts.put(db, 'kes', ID, 120, 5, ok));
+    await later((ok) => currencies.put(db, 'kes', ID, 'honor', 2, 0, ok));
+    const made = await save('kes');
+    const { id } = await get(db, "SELECT id FROM character_sheets WHERE username = 'kes'");
+    expect((await exportCharacter(db, { system: ID, username: 'kes', id })).error).toBe('They are not put away any more');
+    expect((await newCharacter(db, quiet, { system: ID, username: 'kes', gm: true })).ok).toBe(true);
+    const away = await exportCharacter(db, { system: ID, username: 'kes', id });
+    // When it was saved aside.
+    const { saved: _a, ...file } = away.file;
+    const { saved: _b, ...was } = made.file;
+    expect(file).toEqual(was);
+    expect(away.rows).toEqual(made.rows);
+    expect((await exportCharacter(db, { system: ID, username: 'sam', id })).ok).toBe(false);
+    await run(db, 'DELETE FROM character_health');
+    expect((await exportCharacter(db, { system: ID, username: 'kes', id })).file.money).toEqual(made.file.money);
   });
 
   it('with the maximum they have without a condition on them, where it is worked out', async () => {
@@ -199,6 +219,12 @@ describe('over the socket', () => {
       expect(await connect(null)(event, { file }), event).toEqual({ ok: false, error: 'Sign in first' });
     }
     const boss = connect('boss', true);
+    // One put away is the one asked for, not the one being played.
+    const { id } = await get(db, "SELECT id FROM character_sheets WHERE username = 'kes'");
+    await newCharacter(db, quiet, { system: ID, username: 'kes', gm: true });
+    expect((await boss('exportCharacter', { username: 'kes', id })).name).toBe('Wren');
+    expect((await kes('exportCharacter', { id })).name).toBe('Wren');
+    expect((await connect('sam')('exportCharacter', { id })).error).toBe('They are not put away any more');
     expect((await boss('exportCharacter', { username: 'sam' })).name).toBe('Sam');
     expect((await boss('previewCharacter', { username: 'sam', file })).over).toBe('Sam');
     expect(await boss('importCharacter', { username: 'sam', file })).toEqual({ ok: true, name: 'Wren' });

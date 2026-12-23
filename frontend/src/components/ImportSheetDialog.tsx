@@ -39,6 +39,8 @@ interface ImportSheetDialogProps {
   ) => Promise<void> | void;
   /** Whose character a file made by EXPORT goes over: the caller's own, or for the GM the player named. */
   character?: { socket: AsksSocket | null | undefined; username?: string; onDone?: () => void };
+  /** Only a character saved with EXPORT, from MY_CHARACTERS.EXE: the other ways fill in the sheet being played. */
+  whole?: boolean;
 }
 
 const label9: React.CSSProperties = { fontFamily: 'monospace', fontSize: 9, letterSpacing: 0.5 };
@@ -57,7 +59,7 @@ export const keptFields = (system: string | null | undefined): string[] => (syst
   ? [...getTemplate(system).sections.flatMap((s) => s.fields).filter((f) => f.derived || f.gmOnly).map((f) => f.id), ...(isCustomSystem(system) ? ['inventory'] : [])]
   : []);
 
-export function ImportSheetDialog({ pos, setPos, onClose, onApply, gameSystem, currentData, character }: ImportSheetDialogProps) {
+export function ImportSheetDialog({ pos, setPos, onClose, onApply, gameSystem, currentData, character, whole = false }: ImportSheetDialogProps) {
   const [pasted, setPasted] = useState('');
   const [code, setCode] = useState('');
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -81,6 +83,7 @@ export function ImportSheetDialog({ pos, setPos, onClose, onApply, gameSystem, c
   };
 
   const runPreview = async (body: FormData | string, isForm: boolean) => {
+    if (whole) { setInFile(null); setError('That is not a character saved with EXPORT. IMPORT on a character sheet reads other files.'); return; }
     setBusy(true);
     setError(null);
     setPreview(null);
@@ -202,7 +205,7 @@ export function ImportSheetDialog({ pos, setPos, onClose, onApply, gameSystem, c
         {inFile && character && (
           <BringCharacterIn key={JSON.stringify(inFile.preview)} socket={character.socket} username={character.username} preview={inFile.preview} file={inFile.file} onDone={character.onDone} />
         )}
-        <label style={{ ...label9, color: 'var(--green)', border: '1px solid var(--green)', padding: '6px 8px', textAlign: 'center', cursor: 'pointer' }}>
+        {!whole && <label style={{ ...label9, color: 'var(--green)', border: '1px solid var(--green)', padding: '6px 8px', textAlign: 'center', cursor: 'pointer' }}>
           <input
             type="file"
             accept="application/pdf"
@@ -210,12 +213,12 @@ export function ImportSheetDialog({ pos, setPos, onClose, onApply, gameSystem, c
             onChange={(e) => { const f = e.target.files?.[0]; if (f) handlePdf(f); e.target.value = ''; }}
           />
           UPLOAD FILLABLE PDF
-        </label>
+        </label>}
         {/* The blank form the upload above expects. Without it, "upload a fillable PDF"
             assumed you already had one whose field names matched — which players did not.
             Generated per system, so it always asks for what the importer reads. A custom system
             hands out its JSON template beside it (4h2c), both made from its own sheet. */}
-        {hasJsonTemplate(gameSystem) ? (
+        {whole ? null : hasJsonTemplate(gameSystem) ? (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
             <a href="/api/sheets/import/template.pdf" download style={download}>↓ BLANK FORM (PDF)</a>
             <a href="/api/sheets/import/template.json" download style={download}>↓ JSON TEMPLATE</a>
@@ -236,7 +239,7 @@ export function ImportSheetDialog({ pos, setPos, onClose, onApply, gameSystem, c
           </label>
         )}
         {hasJsonTemplate(gameSystem) && character && (
-          <div style={{ ...label9, opacity: 0.6, textAlign: 'center', lineHeight: 1.4 }}>The template filled in, or a character saved with EXPORT.</div>
+          <div style={{ ...label9, opacity: 0.6, textAlign: 'center', lineHeight: 1.4 }}>{whole ? 'A character saved with EXPORT.' : 'The template filled in, or a character saved with EXPORT.'}</div>
         )}
         {/* CWN only: Characters Without Number builds Cities Without Number characters, so
             offering it under another system would be a button that could only ever fail -
@@ -302,12 +305,12 @@ export function ImportSheetDialog({ pos, setPos, onClose, onApply, gameSystem, c
             </div>
           </>
         )}
-        <div style={{ ...label9, opacity: 0.5, textAlign: 'center' }}>— OR PASTE JSON / STAT BLOCK —</div>
+        <div style={{ ...label9, opacity: 0.5, textAlign: 'center' }}>{whole ? '— OR PASTE IT —' : '— OR PASTE JSON / STAT BLOCK —'}</div>
         <textarea
           value={pasted}
           onChange={(e) => setPasted(e.target.value)}
-          placeholder={'{ "ref": 7, "handgun": 5 }  or  REF 7  Handgun 5 ...'}
-          aria-label="Paste JSON or a stat block"
+          placeholder={whole ? '' : '{ "ref": 7, "handgun": 5 }  or  REF 7  Handgun 5 ...'}
+          aria-label={whole ? 'Paste a character' : 'Paste JSON or a stat block'}
           style={{ ...boxColors, fontFamily: 'monospace', fontSize: 9, minHeight: 70, padding: 6, resize: 'vertical' }}
         />
         <button className="upload-btn" disabled={busy || !pasted.trim()} onClick={handlePaste} style={{ padding: '5px' }}>

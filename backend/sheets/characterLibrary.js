@@ -7,6 +7,9 @@
 // and anyone riding in theirs, a rest called for them, this turn's pips.
 //
 // Not in a fight, unless the GM does it; not with a hit waiting on them, or a roll asked of them, which are that character's.
+// When a player may at all is the table's to say, WHO MAKES AND SWITCHES CHARACTERS on the GAME tab: any time (to start), once the
+// one they play is dead, or only the GM.
+//
 // One switch at a time, each in one transaction and holding both sheets' writes, so it happens whole or not at all.
 
 const { mutateSheet, holdSheets } = require('./mutate');
@@ -16,6 +19,10 @@ const { heldUp } = require('./characterFile');
 const { OCCUPANCY_FIELDS } = require('./vehicleState');
 const { hasVehicles } = require('./vehicleSystems');
 const { syncConditionsOnSheet } = require('./conditionsOnSheet');
+const { cardWords, beingMade } = require('./characterCard');
+const { fillTokenFields, getLinkedFields } = require('./templates');
+const { stateOf } = require('../systemBuilder/dying');
+const { publicTokenConditions } = require('../tokens/conditions');
 const { TOKEN_MAX_KEY, syncTokenMax } = require('../systemBuilder/tokenMax');
 const { REST_CALL_KEY } = require('../systemBuilder/recovery');
 const { TURN_KEY } = require('../systemBuilder/thisTurn');
@@ -25,6 +32,8 @@ const accounts = require('../bank/accounts');
 
 /** The most characters a player keeps in one game, the one being played among them. */
 const MOST = 20;
+/** WHO MAKES AND SWITCHES CHARACTERS, for the table rather than the game (the user, 2026-12-22): 'dead', 'gm', or any time. */
+const SWITCHING_SETTING = 'character_switching';
 
 const get = (db, sql, args = []) => new Promise((ok, no) => db.get(sql, args, (e, row) => (e ? no(e) : ok(row))));
 const all = (db, sql, args = []) => new Promise((ok, no) => db.all(sql, args, (e, rows) => (e ? no(e) : ok(rows || []))));
@@ -34,16 +43,38 @@ const parse = (text) => { try { const d = JSON.parse(text || '{}'); return d && 
 const MINE = `shape = 'rhombus' AND owner = ?`;
 const COLUMNS = FIELDS.join(', ');
 const nameOf = (system, data) => String(data[identity.nameField(system)] ?? '').trim();
-const playedBy = (db, username, system) => get(db, 'SELECT id, data, portrait_url FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [username, system]);
+const playedBy = (db, username, system) => get(db, 'SELECT id, data, portrait_url, backdrop_url FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [username, system]);
 /** Their token, the city's first, as their sheet reads its health. */
 const tokenOf = (db, username) => get(db, `SELECT id FROM locations WHERE ${MINE} ORDER BY (battle_map_id IS NULL) DESC, id LIMIT 1`, [username]);
 
-/** A player's characters in a game, the one being played first: [{ id, name, portrait, playing }], a name '' till it has one. */
-const charactersOf = async (db, { system, username }) => {
+/** The health of one of them: their token's while they are played on the map, else what is kept (characterTables.js); null for none. */
+const healthRow = async (db, { id, username, playing }, columns = 'hp_current, hp_max, hp_temp, dying') => {
+  const token = playing ? await tokenOf(db, username) : null;
+  const row = token ? await get(db, `SELECT ${columns} FROM locations WHERE id = ?`, [token.id])
+    : await get(db, `SELECT ${columns} FROM character_health WHERE sheet_id = ?`, [id]);
+  return { token: token ? token.id : null, row: row || null };
+};
+
+/**
+ * A player's characters in a game, the one being played first, the dead last: [{ id, name, portrait, backdrop, playing, words, making,
+ * hp_current, hp_max, state }], a name '' till it has one, `state` dying, stable or dead. That one is dead is their player's and the
+ * main GM's to know (`knows`); anyone else is told dying.
+ */
+const charactersOf = async (db, { system, username, knows = true }) => {
   const played = await playedBy(db, username, system);
-  const away = await all(db, 'SELECT id, data, portrait_url FROM put_away_characters WHERE username = ? AND system = ? ORDER BY id', [username, system]);
-  return [...(played ? [{ ...played, playing: true }] : []), ...away]
-    .map((c) => ({ id: c.id, name: nameOf(system, parse(c.data)), portrait: c.portrait_url || null, playing: !!c.playing }));
+  const away = await all(db, 'SELECT id, data, portrait_url, backdrop_url FROM put_away_characters WHERE username = ? AND system = ? ORDER BY id', [username, system]);
+  const out = [];
+  for (const c of [...(played ? [{ ...played, playing: true }] : []), ...away]) {
+    const data = parse(c.data);
+    const { row } = await healthRow(db, { ...c, username });
+    const down = row && stateOf(row.dying);
+    out.push({
+      id: c.id, name: nameOf(system, data), portrait: c.portrait_url || null, backdrop: c.backdrop_url || null, playing: !!c.playing,
+      words: cardWords(system, data), making: beingMade(system, data), hp_current: row ? row.hp_current : null, hp_max: row ? row.hp_max : null,
+      state: !down ? null : down.state === 'dead' && !knows ? 'dying' : down.state,
+    });
+  }
+  return out.sort((a, b) => (b.playing - a.playing) || ((a.state === 'dead') - (b.state === 'dead')));
 };
 
 /** One switch at a time, whoever's: the database has one connection, and so one transaction. */
@@ -95,15 +126,15 @@ const swap = async (db, { system, username, now, to }) => {
     const token = await tokenOf(db, username);
     if (now) {
       if (token) await run(db, `INSERT OR REPLACE INTO character_health (sheet_id, ${COLUMNS}) SELECT ?, ${COLUMNS} FROM locations WHERE id = ?`, [now, token.id]);
-      const was = await get(db, 'SELECT data, portrait_url, updated_at FROM character_sheets WHERE id = ?', [now]);
-      await run(db, 'INSERT INTO put_away_characters (id, username, system, data, portrait_url, bank, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [now, username, system, JSON.stringify(putAwayData(parse(was.data))), was.portrait_url, JSON.stringify(await takeMoney(db, username, system)), was.updated_at]);
+      const was = await get(db, 'SELECT data, portrait_url, backdrop_url, updated_at FROM character_sheets WHERE id = ?', [now]);
+      await run(db, 'INSERT INTO put_away_characters (id, username, system, data, portrait_url, backdrop_url, bank, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [now, username, system, JSON.stringify(putAwayData(parse(was.data))), was.portrait_url, was.backdrop_url, JSON.stringify(await takeMoney(db, username, system)), was.updated_at]);
       await run(db, 'DELETE FROM character_sheets WHERE id = ?', [now]);
     }
-    const next = to ? await get(db, 'SELECT * FROM put_away_characters WHERE id = ?', [to]) : { id: null, data: '{}', portrait_url: null, bank: '{}' };
+    const next = to ? await get(db, 'SELECT * FROM put_away_characters WHERE id = ?', [to]) : { id: null, data: '{}', portrait_url: null, backdrop_url: null, bank: '{}' };
     const health = to ? await get(db, 'SELECT hp_max FROM character_health WHERE sheet_id = ?', [to]) : null;
     const data = token ? onToken(parse(next.data), token.id, health ? health.hp_max : null) : parse(next.data);
-    const { lastID: id } = await run(db, 'INSERT INTO character_sheets (id, username, system, data, portrait_url) VALUES (?, ?, ?, ?, ?)', [next.id, username, system, JSON.stringify(data), next.portrait_url]);
+    const { lastID: id } = await run(db, 'INSERT INTO character_sheets (id, username, system, data, portrait_url, backdrop_url) VALUES (?, ?, ?, ?, ?, ?)', [next.id, username, system, JSON.stringify(data), next.portrait_url, next.backdrop_url]);
     await run(db, 'DELETE FROM put_away_characters WHERE id = ?', [id]);
     await giveMoney(db, username, system, parse(next.bank));
     // A new one has none yet: blanks, as a token has in a game it was never in, and never the last character's.
@@ -138,17 +169,47 @@ const settle = async (db, io, { system, username }) => {
   await new Promise((ok) => identity.syncToken(db, system, username, ok));
 };
 
+/** Why `username` can't play another just now, in words, or null: the table's rule, a fight, or something waiting on the one they play. */
+const heldBack = async (db, { system, username, gm = false }) => {
+  if (!gm) {
+    const rule = await get(db, 'SELECT value FROM global_settings WHERE key = ?', [SWITCHING_SETTING]);
+    if (rule && rule.value === 'gm') return 'At this table your GM makes and switches characters';
+    const now = rule && rule.value === 'dead' ? await playedBy(db, username, system) : null;
+    if (now && stateOf(((await healthRow(db, { id: now.id, username, playing: true })).row || {}).dying)?.state !== 'dead') return 'At this table, once the one you play is dead';
+  }
+  const refused = await heldUp(db, { system, username, gm });
+  return refused || ((await asksFor(db, { runtime, system, username })).length ? 'A roll is waiting on them. Make it first' : null);
+};
+/** Why `username` can't DELETE one put away, or null: only where the GM alone makes and switches characters. */
+const noDelete = async (db, { gm = false }) => {
+  const rule = gm ? null : await get(db, 'SELECT value FROM global_settings WHERE key = ?', [SWITCHING_SETTING]);
+  return rule && rule.value === 'gm' ? 'At this table only your GM deletes characters' : null;
+};
+/** Why they can't begin a new one: heldBack, one new already, or no room; null where they can. */
+const noNew = async (db, who) => {
+  const now = await playedBy(db, who.username, who.system);
+  if (now && !Object.keys(parse(now.data)).length) return 'The one being played is new already. Open the sheet to make them';
+  if ((await charactersOf(db, who)).length >= MOST) return `That is ${MOST} characters, the most a player keeps in one game`;
+  return heldBack(db, who);
+};
+
+/** A put-away character's sheet to look at: their own health, armor and money in the fields that show them; null for none such. */
+const readPutAway = async (db, { system, id, username = null }) => {
+  const row = await get(db, `SELECT * FROM put_away_characters WHERE id = ? AND system = ?${username === null ? '' : ' AND username = ?'}`, [Number(id), system, ...(username === null ? [] : [username])]);
+  if (!row) return null;
+  const { row: health } = await healthRow(db, row, 'hp_current, hp_max, hp_temp, dying, melee_ac, ranged_ac, conditions');
+  const [data, linked, bank] = [parse(row.data), getLinkedFields(system), parse(row.bank)];
+  fillTokenFields(linked, health, data);
+  for (const [field, source] of Object.entries(linked)) if (source === 'bank_balance') data[field] = bank.account ? bank.account.balance : 0;
+  return { id: row.id, username: row.username, system, data, portrait_url: row.portrait_url, conditions: health ? publicTokenConditions(health.conditions) : null };
+};
+
 const switchTo = (db, io, { system, username, id = null, gm = false }) => inTurn(async () => {
   const now = await playedBy(db, username, system);
   if (id !== null && now && now.id === id) return { ok: false, error: 'They are being played already' };
   if (id !== null && !await get(db, 'SELECT id FROM put_away_characters WHERE id = ? AND username = ? AND system = ?', [id, username, system])) return { ok: false, error: 'No such character' };
-  if (id === null) {
-    if (now && !Object.keys(parse(now.data)).length) return { ok: false, error: 'The one being played is new already. Open the sheet to make them' };
-    if ((await charactersOf(db, { system, username })).length >= MOST) return { ok: false, error: `That is ${MOST} characters, the most a player keeps in one game` };
-  }
-  const refused = await heldUp(db, { system, username, gm });
+  const refused = await (id === null ? noNew : heldBack)(db, { system, username, gm });
   if (refused) return { ok: false, error: refused };
-  if ((await asksFor(db, { runtime, system, username })).length) return { ok: false, error: 'A roll is waiting on them. Make it first' };
 
   // The banks opened (bank/accounts.js), before any money moves.
   await new Promise((ok, no) => accounts.get(db, username, system, (e) => (e ? no(e) : ok())));
@@ -189,4 +250,4 @@ const stillPlayed = (db, { system, username, sheet }, cb) => {
   return db.get('SELECT id FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [username, system], (e, row) => cb(!e && !!row && row.id === sheet));
 };
 
-module.exports = { MOST, charactersOf, playCharacter, newCharacter, claimHealth, stillPlayed };
+module.exports = { MOST, SWITCHING_SETTING, charactersOf, healthRow, heldBack, noNew, noDelete, readPutAway, playCharacter, newCharacter, claimHealth, stillPlayed, inTurn, tokenOf, nameOf, parse };

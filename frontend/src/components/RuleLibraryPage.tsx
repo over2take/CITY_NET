@@ -3,7 +3,7 @@ import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   dyingOn, dyingOf, withDyingOn, withPreset, presetNow, withDying, withSave, withNpcs, wholeTyped, withNaturalAdded, withNatural, withoutNatural,
   asks, startsWhen, LIMITS, WAYS, HURTS, NATURAL_THENS, PRESETS, type NaturalThen,
-  helperFields, stabilizeConditions, stabilizeOf, withStabilizePart, STABILIZE_THENS, stableMeansOf, withStableMeans, STABLE_SAID,
+  helperFields, stabilizeConditions, stabilizeOf, withStabilizePart, STABILIZE_THENS, meansOf, withMeans, STABLE_SAID, DEAD_SAID,
 } from '../sheets/dying';
 import * as L from '../sheets/luck';
 import * as S from '../sheets/sharedSlots';
@@ -188,8 +188,12 @@ function DyingCard({ definition, edit, api }: Props) {
           <Segs name="Hurt while down" of={HURTS} value={d.hurt} onPick={(h) => edit(withDying(definition, { hurt: h }))} />
 
           <FieldName beside htmlFor="dying-stable" hint={HINTS['library.stable']} style={small}>STABLE MEANS</FieldName>
-          <input id="dying-stable" type="text" maxLength={LIMITS.text} value={stableMeansOf(definition)} placeholder={STABLE_SAID}
-            style={{ ...input, width: '100%', boxSizing: 'border-box' }} onChange={(e) => edit(withStableMeans(definition, e.target.value))} />
+          <input id="dying-stable" type="text" maxLength={LIMITS.text} value={meansOf(definition, 'stable_means')} placeholder={STABLE_SAID}
+            style={{ ...input, width: '100%', boxSizing: 'border-box' }} onChange={(e) => edit(withMeans(definition, 'stable_means', e.target.value))} />
+
+          <FieldName beside htmlFor="dying-dead" hint={HINTS['library.dead']} style={small}>DEAD MEANS</FieldName>
+          <input id="dying-dead" type="text" maxLength={LIMITS.text} value={meansOf(definition, 'dead_means')} placeholder={DEAD_SAID}
+            style={{ ...input, width: '100%', boxSizing: 'border-box' }} onChange={(e) => edit(withMeans(definition, 'dead_means', e.target.value))} />
 
           <FieldName beside hint={HINTS['library.who']} style={small}>WHO GOES DOWN</FieldName>
           <span style={row}>

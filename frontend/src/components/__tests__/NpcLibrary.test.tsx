@@ -4,6 +4,7 @@ import path from 'path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act, createEvent, fireEvent, waitFor, within } from '@testing-library/react';
 import { NpcLibrary } from '../NpcLibrary';
+import type { NpcMapDrag } from '../../hooks/useNpcMapDrop';
 
 /**
  * NPC_LIBRARY.EXE in the shared window (2026-12-22; approved mockup docs/mockups/npc-library.html), doing all it did as a list
@@ -23,7 +24,7 @@ const npc = (id: number, npc_label: string, folder: string | null = null, more: 
  * them (that has its own tests). `refuse` answers no to a call.
  */
 const server = (start: Npc[], refuse: (method: string, url: string) => boolean = () => false, folders: string[] = []) => {
-  const s = { npcs: [...start], folders: folders.map((name, i): Shelf => ({ id: i + 1, name, headers: [] })), next: 50, calls: [] as { method: string; url: string; body: unknown }[] };
+  const s = { links: {} as Record<number, number>, npcs: [...start], folders: folders.map((name, i): Shelf => ({ id: i + 1, name, headers: [] })), next: 50, calls: [] as { method: string; url: string; body: unknown }[] };
   global.fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET';
     const body = init.body ? JSON.parse(String(init.body)) : null;
@@ -32,6 +33,7 @@ const server = (start: Npc[], refuse: (method: string, url: string) => boolean =
     const id = Number(url.split('/')[4]);
     const yes = (answer: unknown) => ({ ok: true, json: async () => answer });
     const same = (a: string | null, b: string | null) => (a ?? '').toUpperCase() === (b ?? '').toUpperCase();
+    if (url.startsWith('/api/sheets/npcs/link/')) { const sheet = s.links[Number(url.split('/')[5])]; return yes(sheet ? { sheet_id: sheet, npc_label: 'Gone Away' } : { sheet_id: null }); }
     if (url === '/api/sheets/npcs/move') {
       const was = body.moves.map((m: { id: number }) => ({ id: m.id, folder: s.npcs.find((n) => n.id === m.id)?.folder ?? null, header_id: s.npcs.find((n) => n.id === m.id)?.header_id ?? null }));
       for (const m of body.moves) s.npcs = s.npcs.map((n) => (n.id === m.id ? { ...n, folder: m.folder, header_id: m.header_id ?? null } : n));
@@ -440,13 +442,120 @@ describe('OPEN, PLACE and ATTACH', () => {
     const s = server(LIB);
     const { again } = await open();
     expect(screen.queryByRole('button', { name: 'ATTACH' })).toBeNull();
-    expect(screen.getByRole('note').textContent).toMatch(/Select a token first to ATTACH an NPC to it/);
+    expect(screen.getByRole('note').textContent).toMatch(/onto the map to place them, or onto a token to attach one/);
     again({ attachLocationId: 42 });
     expect(screen.getByRole('note').textContent).toMatch(/^A TOKEN IS SELECTED/);
     fireEvent.click(row('Gang Boss'));
     fireEvent.click(button('ATTACH'));
     await waitFor(() => expect(said()).toBe('THE TOKEN NOW USES GANG BOSS\'S SHEET'));
     expect(s.calls).toEqual([{ method: 'POST', url: '/api/sheets/npcs/2/link', body: { location_id: 42 } }]);
+  });
+
+  it('ATTACH to a token using another\'s sheet asks first; the same one\'s needs nothing; one that can\'t be read is left', async () => {
+    const s = server(LIB);
+    s.links[42] = 3;
+    const { again } = await open({ attachLocationId: 42 });
+    const ask = () => screen.queryByRole('alertdialog', { name: 'Change sheet' });
+    fireEvent.click(row('Gang Boss'));
+    fireEvent.click(button('ATTACH'));
+    await waitFor(() => expect(ask()!.textContent).toContain('THIS TOKEN ALREADY USES FIXER. GIVE IT GANG BOSS INSTEAD?'));
+    fireEvent.click(button('CANCEL'));
+    expect(ask()).toBeNull();
+    expect(s.calls).toEqual([]);
+    // Another picked, the question about the last one goes.
+    fireEvent.click(button('ATTACH'));
+    await waitFor(() => expect(ask()).not.toBeNull());
+    fireEvent.click(row('Fixer'));
+    expect(ask()).toBeNull();
+    fireEvent.click(button('ATTACH'));
+    await waitFor(() => expect(said()).toBe('THE TOKEN USES FIXER\'S SHEET ALREADY'));
+    expect(s.calls).toEqual([]);
+    // One the library doesn't list, by its own name.
+    s.links[43] = 900;
+    again({ attachLocationId: 43 });
+    fireEvent.click(button('ATTACH'));
+    await waitFor(() => expect(ask()!.textContent).toContain('ALREADY USES GONE AWAY.'));
+    fireEvent.click(button('YES, CHANGE IT'));
+    await waitFor(() => expect(said()).toBe('THE TOKEN NOW USES FIXER\'S SHEET'));
+    expect(ask()).toBeNull();
+    expect(s.calls).toEqual([{ method: 'POST', url: '/api/sheets/npcs/3/link', body: { location_id: 43 } }]);
+    server(LIB, (method, url) => method === 'GET' && url.includes('/link/'));
+    fireEvent.click(button('ATTACH'));
+    await waitFor(() => expect(said()).toBe('NOT ATTACHED: TRY AGAIN'));
+  });
+
+  it('HOW MANY of each: that many tokens, each in its own spot, no more than ten at once', async () => {
+    const onPlace = vi.fn().mockResolvedValue(null);
+    await open({ onPlace });
+    const many = screen.getByRole('spinbutton', { name: 'HOW MANY' }) as HTMLInputElement;
+    expect(many.value).toBe('1');
+    fireEvent.change(many, { target: { value: '3' } });
+    fireEvent.click(row('Fixer'));
+    fireEvent.click(button('PLACE'));
+    await waitFor(() => expect(said()).toBe('3 TOKENS PLACED AS ENEMIES IN THE MIDDLE OF YOUR VIEW'));
+    expect(onPlace.mock.calls.map(([n, as, i, at]) => [n.id, as, i, at])).toEqual([[3, 'enemy', 0, undefined], [3, 'enemy', 1, undefined], [3, 'enemy', 2, undefined]]);
+    // Two picked, five of each is ten; six is too many.
+    fireEvent.click(row('Gang Boss'), { ctrlKey: true });
+    fireEvent.change(many, { target: { value: '5' } });
+    expect(button('PLACE')).toBeEnabled();
+    fireEvent.change(many, { target: { value: '6' } });
+    expect(button('PLACE')).toBeDisabled();
+    expect(button('PLACE').title).toBe('10 at a time');
+    // Typed over ten, or emptied, it is put right once left.
+    fireEvent.change(many, { target: { value: '99' } });
+    fireEvent.blur(many);
+    expect(many.value).toBe('10');
+    fireEvent.change(many, { target: { value: '' } });
+    fireEvent.blur(many);
+    expect(many.value).toBe('1');
+    // How far it got, where one goes wrong.
+    fireEvent.click(row('Fixer'));
+    fireEvent.change(many, { target: { value: '4' } });
+    onPlace.mockResolvedValueOnce(null).mockResolvedValueOnce('NOT PLACED: NO CONNECTION');
+    fireEvent.click(button('PLACE'));
+    await waitFor(() => expect(said()).toBe('1 OF 4 DONE. NOT PLACED: NO CONNECTION'));
+  });
+
+  it('dragged onto the map: placed there, all that are picked; one on a token gives it the sheet', async () => {
+    const s = server(LIB);
+    s.links[42] = 3;
+    const onMapDrag = vi.fn();
+    const { onPlace } = await open({ onMapDrag });
+    const at = { tx: 5, tz: 6 };
+    const drag = (name: string): NpcMapDrag => { fireEvent.dragStart(row(name), { dataTransfer: { setData: vi.fn(), effectAllowed: '' } }); return onMapDrag.mock.calls.at(-1)![0]; };
+    const let_ = (what: NpcMapDrag, token: number | null) => act(() => { what.drop({ at, token }); });
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'HOW MANY' }), { target: { value: '2' } });
+    let what = drag('Fixer');
+    expect([what.words(false), what.words(true)]).toEqual(['PLACE 2 TOKENS AS ENEMY', 'GIVE THIS TOKEN FIXER\'S SHEET']);
+    let_(what, null);
+    await waitFor(() => expect(said()).toBe('2 TOKENS PLACED AS ENEMIES'));
+    expect(vi.mocked(onPlace!).mock.calls.map(([n, as, i, spot]) => [n.id, as, i, spot])).toEqual([[3, 'enemy', 0, at], [3, 'enemy', 1, at]]);
+    expect(onMapDrag).toHaveBeenLastCalledWith(null);
+    // On a token: HOW MANY says nothing there.
+    let_(drag('Gang Boss'), 42);
+    await waitFor(() => expect(screen.getByRole('alertdialog', { name: 'Change sheet' }).textContent).toContain('ALREADY USES FIXER. GIVE IT GANG BOSS INSTEAD?'));
+    fireEvent.click(button('YES, CHANGE IT'));
+    await waitFor(() => expect(said()).toBe('THE TOKEN NOW USES GANG BOSS\'S SHEET'));
+    expect(s.calls).toEqual([{ method: 'POST', url: '/api/sheets/npcs/2/link', body: { location_id: 42 } }]);
+    // Several on a token are placed there; more than ten aren't.
+    vi.mocked(onPlace!).mockClear();
+    fireEvent.click(row('Fixer'), { ctrlKey: true });
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'HOW MANY' }), { target: { value: '1' } });
+    what = drag('Fixer');
+    expect([what.words(false), what.words(true)]).toEqual(['PLACE 2 NPCS AS ENEMY', 'PLACE 2 NPCS AS ENEMY']);
+    let_(what, 42);
+    await waitFor(() => expect(said()).toBe('2 NPCS PLACED AS ENEMIES'));
+    vi.mocked(onPlace!).mockClear();
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'HOW MANY' }), { target: { value: '6' } });
+    what = drag('Fixer');
+    expect(what.words(false)).toBe('10 AT A TIME');
+    let_(what, null);
+    await waitFor(() => expect(said()).toBe('10 AT A TIME'));
+    expect(onPlace).not.toHaveBeenCalled();
+    // Let go elsewhere, the map is told there is nothing dragged.
+    drag('Fixer');
+    fireEvent.dragEnd(row('Fixer'));
+    expect(onMapDrag).toHaveBeenLastCalledWith(null);
   });
 
   it('no OPEN without a way to open, no PLACE without a way to place', async () => {
@@ -1018,7 +1127,7 @@ describe('right-clicks, names, copies and the keys (2026-12-22)', () => {
 
 describe('every theme', () => {
   it('its colors are the theme\'s: none written in', () => {
-    for (const f of ['NpcLibrary.tsx', 'NpcList.tsx', '../utils/npcMenu.ts']) {
+    for (const f of ['NpcLibrary.tsx', 'NpcList.tsx', 'PutAwaySheetWindow.tsx', '../utils/npcMenu.ts', '../utils/playerCharacters.ts']) {
       const text = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
       expect(text.match(/#[0-9a-f]{3,8}\b|rgba?\(/gi), f).toBeNull();
     }

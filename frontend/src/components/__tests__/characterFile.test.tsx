@@ -37,6 +37,13 @@ describe('EXPORT.EXE', () => {
     await userEvent.click(screen.getByRole('button', { name: 'EXPORT' }));
   };
 
+  it('for one put away, asks for that one', async () => {
+    const socket = answering({ exportCharacter: MADE });
+    render(<SheetExportButton socket={socket} system={HEARTH} username="kes" id={4} at={{ x: 0, y: 0 }} />);
+    await userEvent.click(screen.getByRole('button', { name: 'EXPORT' }));
+    expect(socket.sent).toEqual([['exportCharacter', { username: 'kes', id: 4 }]]);
+  });
+
   it('says what differs from right now, and saves the file under their name', async () => {
     const socket = answering({ exportCharacter: MADE });
     await open(socket);
@@ -86,7 +93,7 @@ describe('a character\'s file in IMPORT.EXE', () => {
     await upload(FILE);
     const box = await screen.findByRole('group', { name: 'Bring them in' });
     expect(within(box).getByText('WREN · SOLDIER 4 · 38 HP · 3 ITEMS')).toBeTruthy();
-    expect(within(box).getByText('Sam is replaced. To keep them, EXPORT them first.')).toBeTruthy();
+    expect(within(box).getByText('As a new character, Sam is put away as they are. Over Sam, they are replaced.')).toBeTruthy();
     expect(within(box).getByText('Money in the file: 120 gp. It isn\'t paid in.')).toBeTruthy();
     expect(within(box).getByText('Saved on version 2 of this system. This table plays version 3.')).toBeTruthy();
     await userEvent.click(within(box).getByRole('button', { name: 'BRING THEM IN OVER SAM' }));
@@ -94,6 +101,51 @@ describe('a character\'s file in IMPORT.EXE', () => {
     expect(within(box).queryByRole('button')).toBeNull();
     expect(socket.sent).toEqual([['previewCharacter', { username: undefined, file: FILE }], ['importCharacter', { username: undefined, file: FILE }]]);
     expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it('or as a new character, the one being played put away', async () => {
+    const socket = answering({ previewCharacter: WREN, importCharacter: { ok: true, name: 'Wren' } });
+    await openImport(socket);
+    await upload(FILE);
+    await userEvent.click(await screen.findByRole('button', { name: 'BRING THEM IN AS A NEW CHARACTER' }));
+    expect(await screen.findByText('Wren is in play, rested.')).toBeTruthy();
+    expect(socket.sent.at(-1)).toEqual(['importCharacter', { username: undefined, file: FILE, asNew: true }]);
+  });
+
+  it('not as a new one where the table says so, said why; over the one played even so', async () => {
+    const no = 'At this table your GM makes and switches characters';
+    await openImport(answering({ previewCharacter: { ...WREN, noNew: no } }));
+    await upload(FILE);
+    expect((await screen.findByRole('alert')).textContent).toBe(no);
+    expect(screen.getByRole('button', { name: 'BRING THEM IN AS A NEW CHARACTER' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'BRING THEM IN OVER SAM' })).toBeEnabled();
+    expect(screen.getByText('Sam is replaced. To keep them, EXPORT them first.')).toBeTruthy();
+    cleanup();
+    // Held for both by one thing, said once; and one played with no name yet is still somebody.
+    await openImport(answering({ previewCharacter: { ...WREN, noNew: 'Not during a fight', refused: 'Not during a fight' } }));
+    await upload(FILE);
+    expect((await screen.findByRole('alert')).textContent).toBe('Not during a fight');
+    cleanup();
+    await openImport(answering({ previewCharacter: { ...WREN, over: null } }));
+    await upload(FILE);
+    expect(await screen.findByRole('button', { name: 'BRING THEM IN OVER THE ONE PLAYED' })).toBeEnabled();
+  });
+
+  it('from MY_CHARACTERS.EXE, takes a saved character and nothing else', async () => {
+    const fetched = vi.fn();
+    vi.stubGlobal('fetch', fetched);
+    render(<SheetImportButton whole socket={answering({ previewCharacter: WREN })} system={HEARTH} data={undefined} at={{ x: 0, y: 0 }} />);
+    await userEvent.click(screen.getByRole('button', { name: 'IMPORT' }));
+    expect(screen.queryByText('UPLOAD FILLABLE PDF')).toBeNull();
+    expect(screen.queryByText(/BLANK FORM/)).toBeNull();
+    await upload({ name: 'Rook' });
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^That is not a character saved with EXPORT/);
+    expect(fetched).not.toHaveBeenCalled();
+    await upload(FILE);
+    expect(await screen.findByRole('group', { name: 'Bring them in' })).toBeTruthy();
+    cleanup();
+    render(<SheetImportButton whole socket={null} system="cyberpunk_red" data={undefined} at={{ x: 0, y: 0 }} />);
+    expect(screen.queryByRole('button', { name: 'IMPORT' })).toBeNull();
   });
 
   it('pasted is the same; another file after it clears it', async () => {
@@ -110,7 +162,7 @@ describe('a character\'s file in IMPORT.EXE', () => {
   });
 
   it('that can\'t come in just now says why, its button off; one refused as it comes in can be tried again', async () => {
-    await openImport(answering({ previewCharacter: { ...WREN, over: null, refused: 'Not during a fight. Your GM can' } }));
+    await openImport(answering({ previewCharacter: { ...WREN, over: null, noNew: 'New already', refused: 'Not during a fight. Your GM can' } }));
     await upload(FILE);
     expect((await screen.findByRole('alert')).textContent).toBe('Not during a fight. Your GM can');
     expect((screen.getByRole('button', { name: 'BRING THEM IN' }) as HTMLButtonElement).disabled).toBe(true);

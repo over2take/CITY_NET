@@ -5,7 +5,7 @@ const path = require('path');
 const { uploadsPath } = require('../uploadsRoot');
 const crypto = require('crypto');
 const multer = require('multer');
-const { authenticate, authenticatePlayer, optionalAuthenticate } = require('../middleware/auth');
+const { authenticate, authenticatePlayer, optionalAuthenticate, requireMainAdmin } = require('../middleware/auth');
 const { canReadNpcSheets, redactTokenCard } = require('../sheets/npcPrivacy');
 const bankAccounts = require('../bank/accounts');
 const { ownToken } = require('../sheets/ownToken');
@@ -18,6 +18,7 @@ const { syncTokenMax } = require('../systemBuilder/tokenMax');
 const { maxMove, moveNpcMax } = require('../sheets/npcHealth');
 const npcFolders = require('../sheets/npcFolders');
 const { listNpcs, copyNpcs } = require('../sheets/npcLibrary');
+const playerCharacters = require('../sheets/playerCharacters');
 const {
   TEMPLATES, DEFAULT_SYSTEM, isValidSystem, getLinkedFields, applyDerived, cwnEffectiveAc,
   TOKEN_SOURCES, acColumns, fillTokenFields,
@@ -94,6 +95,16 @@ module.exports = (db, io) => {
   const portraitsDir = uploadsPath('portraits');
   if (!fs.existsSync(portraitsDir)) fs.mkdirSync(portraitsDir, { recursive: true });
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
+
+  /** An uploaded picture kept with the portraits, named by what is in it, so one uploaded twice is there once: its url, or null for another kind of file. */
+  const keepPicture = (file) => {
+    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+    if (!['.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(ext)) return null;
+    const filename = crypto.createHash('sha256').update(file.buffer).digest('hex') + ext;
+    const filepath = path.join(portraitsDir, filename);
+    if (!fs.existsSync(filepath)) fs.writeFileSync(filepath, file.buffer);
+    return '/uploads/portraits/' + filename;
+  };
 
   const getGameSystem = (cb) => {
     db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (err, row) => {
@@ -463,8 +474,17 @@ module.exports = (db, io) => {
   router.put('/npc-headers/:id', authenticate, requireAdmin, inGame((req, system) => npcFolders.renameHeader(db, system, req.params.id, req.body?.name)));
   router.delete('/npc-headers/:id', authenticate, requireAdmin, inGame((req, system) => npcFolders.deleteHeader(db, system, req.params.id)));
   // COPY, beside each or into a folder.
+  const placeIn = (body) => ({ folder: body?.folder || null, header_id: Number.isInteger(body?.header_id) ? body.header_id : null });
   router.post('/npcs/copy', authenticate, requireAdmin, inGame((req, system) => copyNpcs(db, system, req.body?.ids,
-    req.body?.folder === undefined ? null : { folder: req.body.folder || null, header_id: Number.isInteger(req.body.header_id) ? req.body.header_id : null }, req.user.username)));
+    req.body?.folder === undefined ? null : placeIn(req.body), req.user.username)));
+
+  // The library's PLAYER CHARACTERS (2026-12-22, sheets/playerCharacters.js): every player's, played or put away. PLAY is the
+  // socket's (sockets/characterLibrary.js).
+  router.get('/characters', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.listPlayerCharacters(db, system)));
+  router.get('/characters/:id', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.readPutAway(db, system, req.params.id)));
+  router.post('/characters/to-npc', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.turnIntoNpcs(db, system, req.body?.ids, placeIn(req.body), req.user.username)));
+  router.post('/characters/:id/back', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.bringBack(db, io, system, req.params.id)));
+  router.delete('/characters/:id', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.removeCharacter(db, io, system, req.params.id)));
 
   // Get full NPC sheet data (for editing). Like player sheets, HP is a
   // linked field: when the sheet is attached to a token, the token's HP is
@@ -763,19 +783,33 @@ module.exports = (db, io) => {
     io.emit('dataUpdated', {});
   };
 
+  // The picture behind a character's card in MY_CHARACTERS.EXE (Phase 9, 2026-12-22), one being played or put away: its own player's to
+  // set and take off, or for the GM anyone's. `?character=` its id.
+  const backdropOn = (req, res, url) => {
+    const id = Number(req.query.character);
+    const any = req.user.role === 'admin' || req.user.isTemporary ? 1 : 0;
+    const set = (table, cb) => db.run(`UPDATE ${table} SET backdrop_url = ? WHERE id = ? AND (username = ? OR ?)${table === 'character_sheets' ? ' AND is_npc = 0' : ''}`,
+      [url, id, req.user.username, any], function (e) { cb(e, this && this.changes); });
+    set('character_sheets', (e, played) => (e || played ? done(e, played) : set('put_away_characters', done)));
+    function done(e, changed) {
+      if (e) return res.status(500).json({ error: e.message });
+      if (!changed) return res.status(404).json({ error: 'No such character' });
+      return res.json({ backdrop_url: url });
+    }
+  };
+  router.post('/backdrop', authenticatePlayer, upload.single('backdrop'), (req, res) => {
+    if (!req.file) return res.status(400).json({ error: 'A picture is needed' });
+    const url = keepPicture(req.file);
+    return url ? backdropOn(req, res, url) : res.status(400).json({ error: 'Unsupported image format' });
+  });
+  router.delete('/backdrop', authenticatePlayer, (req, res) => backdropOn(req, res, null));
+
   // Portrait upload — player uploads their own portrait; admin can upload
   // for any username via ?username= query param.
   router.post('/portrait', authenticatePlayer, upload.single('portrait'), (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'portrait file required' });
-    const ext = path.extname(req.file.originalname).toLowerCase() || '.jpg';
-    const allowed = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
-    if (!allowed.includes(ext)) return res.status(400).json({ error: 'Unsupported image format' });
-
-    const hash = crypto.createHash('sha256').update(req.file.buffer).digest('hex');
-    const filename = hash + ext;
-    const filepath = path.join(portraitsDir, filename);
-    if (!fs.existsSync(filepath)) fs.writeFileSync(filepath, req.file.buffer);
-    const portrait_url = '/uploads/portraits/' + filename;
+    const portrait_url = keepPicture(req.file);
+    if (!portrait_url) return res.status(400).json({ error: 'Unsupported image format' });
 
     // Determine whose sheet to update
     const u = req.user;

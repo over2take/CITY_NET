@@ -161,22 +161,23 @@ const presetStabilize = (def: Definition, id: PresetId): Stabilize | null => {
   return { field, vs: p.vs, then: p.then, ...(gets ? { gets, ...(p.again ? { again: true } : {}) } : {}) };
 };
 
-/** What the DYING box says once they are STABLE where the GM writes nothing: as sheets/dyingBox.ts says it. */
-export const STABLE_SAID = 'No more saves. Healing above 0 clears it.';
+/** What the DYING box says where the GM writes nothing. */
+export { STABLE_SAID, DEAD_SAID } from './dyingBox';
 
 /**
  * STABLE MEANS (8t4b; the user, 2026-12-03): the GM's own words for what stable means in their game ("back with 1 HP after 1d4
  * hours"), shown in the DYING box once they are stable; the table does it by hand. Kept beside the preset's numbers, so a preset
- * picked keeps it and never counts it.
+ * picked keeps it and never counts it. DEAD MEANS (2026-12-22) is the same for the dead: "only a priest brings them back".
  */
-export const stableMeansOf = (def: Definition): string => {
-  const d = isObject(def.dying) ? def.dying : {};
-  return typeof d.stable_means === 'string' ? d.stable_means : '';
+export type Means = 'stable_means' | 'dead_means';
+export const meansOf = (def: Definition, key: Means): string => {
+  const words = isObject(def.dying) ? def.dying[key] : undefined;
+  return typeof words === 'string' ? words : '';
 };
-export const withStableMeans = (def: Definition, text: string): Definition => {
+export const withMeans = (def: Definition, key: Means, text: string): Definition => {
   const d: Obj = { ...(isObject(def.dying) ? def.dying : {}) };
-  if (text.trim()) d.stable_means = text.slice(0, LIMITS.text);
-  else delete d.stable_means;
+  if (text.trim()) d[key] = text.slice(0, LIMITS.text);
+  else delete d[key];
   return { ...def, dying: d };
 };
 

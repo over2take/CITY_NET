@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { askCharacter, beforeBringing, whoLine, type AsksSocket, type BringAnswer, type CharacterPreview } from '../sheets/characterFile';
 
 // Who is in a character's file, in IMPORT.EXE, and BRING THEM IN (Phase 9; approved mockup docs/mockups/dead-characters.html,
-// section 4): over the character being played. Coming in as a new one waits for players having more than one.
+// section 4): as a new character, the one being played put away, or over that one.
 
 interface Props {
   socket: AsksSocket | null | undefined;
@@ -21,10 +21,13 @@ export function BringCharacterIn({ socket, username, preview, file, onDone }: Pr
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<BringAnswer | null>(null);
   const done = !!answer && answer.ok;
+  /** Nobody to put away or replace: the one being played is blank. Or no new one just now, said why. */
+  const blank = !preview.over && !!preview.noNew;
+  const why = answer && !answer.ok ? [answer.error] : [...new Set([preview.refused, blank ? undefined : preview.noNew].filter(Boolean))];
 
-  const bring = async () => {
+  const bring = async (asNew: boolean) => {
     setBusy(true);
-    const said = await askCharacter<BringAnswer>(socket, 'importCharacter', { username, file });
+    const said = await askCharacter<BringAnswer>(socket, 'importCharacter', { username, file, ...(asNew ? { asNew } : {}) });
     setBusy(false);
     setAnswer(said);
     if (said.ok) onDone?.();
@@ -36,12 +39,15 @@ export function BringCharacterIn({ socket, username, preview, file, onDone }: Pr
       {done ? <div role="status">{preview.name} is in play, rested.</div> : (
         <>
           {beforeBringing(preview).map((line) => <div key={line} style={{ overflowWrap: 'anywhere' }}>{line}</div>)}
-          <button type="button" className="upload-btn" style={{ padding: 5, marginTop: 0 }} disabled={busy || !!preview.refused} onClick={bring}>
-            {busy ? 'BRINGING THEM IN…' : preview.over ? `BRING THEM IN OVER ${preview.over.toUpperCase()}` : 'BRING THEM IN'}
-          </button>
-          {(preview.refused || (answer && !answer.ok)) && (
-            <div role="alert" style={{ color: 'var(--danger)' }}>{answer && !answer.ok ? answer.error : preview.refused}</div>
+          {!blank && (
+            <button type="button" className="upload-btn" style={{ padding: 5, marginTop: 0 }} disabled={busy || !!preview.noNew} onClick={() => bring(true)}>
+              {busy ? 'BRINGING THEM IN…' : 'BRING THEM IN AS A NEW CHARACTER'}
+            </button>
           )}
+          <button type="button" className="upload-btn" style={{ padding: 5, marginTop: 0 }} disabled={busy || !!preview.refused} onClick={() => bring(false)}>
+            {busy ? 'BRINGING THEM IN…' : blank ? 'BRING THEM IN' : `BRING THEM IN OVER ${(preview.over ?? 'the one played').toUpperCase()}`}
+          </button>
+          {why.length > 0 && <div role="alert" style={{ color: 'var(--danger)' }}>{why.map((w) => <div key={w}>{w}</div>)}</div>}
         </>
       )}
     </div>

@@ -2,7 +2,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const { uploadedFile } = require('../uploadsRoot');
-const { authenticate, optionalAuthenticate, verifyHeader } = require('../middleware/auth');
+const { authenticate, optionalAuthenticate, verifyHeader, isMainAdmin } = require('../middleware/auth');
 const identity = require('../sheets/identity');
 const { mutateSheet, patchSheet } = require('../sheets/mutate');
 const { DEFAULT_SYSTEM, applyDerived } = require('../sheets/templates');
@@ -140,9 +140,9 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         res.json(rows.map((raw) => {
           const row = shops.has(raw.id) ? { ...raw, building_type: locationShops.typeIn(definition, raw.building_type, shops.get(raw.id)) } : raw;
           const shown = canRead || row.conditions === undefined ? row : { ...row, conditions: publicTokenConditions(row.conditions) };
-          // Down (8c1b1): the word everyone's, the count its player's and the GM's.
+          // Down (8c1b1): the word everyone's; the count, and that one is dead, its player's and the main GM's, not an editor's.
           const own = !!viewer && row.shape === 'rhombus' && row.owner === viewer.username;
-          const dying = canRead || own || shown.dying === undefined || shown.dying === null ? shown : { ...shown, dying: publicDying(shown.dying) };
+          const dying = isMainAdmin(viewer) || own || shown.dying === undefined || shown.dying === null ? shown : { ...shown, dying: publicDying(shown.dying) };
           return redactLocation(dying, canRead);
         }));
       }

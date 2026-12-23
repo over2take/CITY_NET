@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A token's condition icons, vehicle and name are right above it**, near and far, on the city and on battle maps. They hung well clear of it, so in a crowd it was hard to tell whose they were. Another token standing in front no longer hides them, nor the ! for a waiting hit; a building still does.
+- **The DYING box says what really brings the dead back:** HEAL on their HEALTH, or a rest. It named potions and spells, which do nothing for them.
 - **A token placed again keeps its character's health.** Taken off the map and put back, a player's token took its HP from that
   player's browser, which could be out of date, and lost its armor, injuries and conditions. The server now keeps them all.
 - **A token no longer covers its own health bar and icons.** From far out the token grew over its health bar and hid its name, conditions, vehicle and the ! of a waiting hit. They now
@@ -190,6 +192,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **TOKEN_CONDITIONS, on the dashboard's GAME tab.** A box to show or hide the condition icons above the tokens, on the city map and on battle maps, for the whole table at once. On to start. Off, the conditions stay on the tokens, and the ! for a waiting hit still shows.
+- **Drag NPCs from the library onto the map.** Let go on the ground, everyone picked is placed there; let go on an enemy or friendly token, that token uses the NPC's sheet. What letting go does is said beside the pointer.
+- **Several tokens of one NPC at once.** HOW MANY beside PLACE AS in NPC_LIBRARY.EXE, up to ten: they share the NPC's one sheet, and each has its own health.
+- **MY_CHARACTERS.EXE.** A MY_CHARACTERS button under CHARACTER_SHEET opens your characters in the game being played, up to 20, as cards with
+  their portrait, level, species, class and health. **PLAY** puts the one you are playing away, with their health, gear and money, and your token
+  becomes the other. **VIEW** opens one that is put away, to look at. **NEW CHARACTER** begins another, and **+ BACKDROP** puts a picture of
+  your own behind a card. **DELETE** removes one that is put away for good, once you type their name exactly. A dead character says so on their card, to you and your GM only, and can still be played. In any game, not during a fight.
+- **Bring a saved character in as a new one.** IMPORT now asks: AS A NEW CHARACTER, which puts the one you are playing away, or over them as before.
+- **PLAYERS_SWITCH_CHARACTERS, on the dashboard's GAME tab.** When players may make and play another character: ANY TIME (to start), ONCE DEAD, or
+  ONLY THE GM. The GM always can, from PLAYER CHARACTERS in the NPC library.
+- **DEAD MEANS.** WHEN HEALTH RUNS OUT on the RULE LIBRARY takes your own words for what dead means in your game, beside STABLE
+  MEANS: "Only a priest brings them back." They show in the DYING box of a dead character, to their player and the GM.
+- **PLAYER CHARACTERS in the NPC library.** A new folder at the top of NPC_LIBRARY.EXE lists every player's characters under
+  their name, with health and whether each is playing, put away, down or dead. **PLAY** puts a character on their player's
+  token and puts the other one away, health, gear and money with it; **+** beside a player begins them a new one. **BRING
+  BACK** returns a dead one at 1 HP. **TURN INTO AN NPC**, or dragging one onto a folder, makes an NPC like them while the
+  player keeps theirs. **REMOVE** is for good, and asks first. A put-away character opens to look at and EXPORT. Only the main GM sees the
+  folder, not a player given editing.
 - **Save a character to a file, and bring them back in.** In a game made in the builder, EXPORT beside IMPORT on a character
   sheet saves the character at the level they are now, with full health and fully rested. EXPORT.EXE shows what the file has
   that differs from right now, and nothing changes at the table. IMPORT reads the file back over the character you are playing:
@@ -1013,6 +1033,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **ATTACH asks first** when the token already uses another NPC's sheet.
+- **Who is dead is told their player and the GM alone.** Everyone else sees them down, as before they died: on the map, in the
+  HEALTH window, in the heal picker and in the log, where the GM's DEAD by hand was said to everyone. A STABILIZE or a healing
+  sent to them says only that it does nothing. A player given editing no longer reads anyone else's death or their count of saves.
 - **NPC_LIBRARY.EXE is a proper window now.** Your folders are down the left, with ALL and UNFILED on top, and the open one's NPCs are on the right as a list or as pictures (ICONS).
   Press NAME, HP, FOLDER or ON THE MAP to sort. Pick one NPC with a click, or several with Ctrl, Shift or their boxes, then OPEN, PLACE, MOVE TO or DELETE them with the buttons at the
   bottom; a double-click opens a sheet. PLACE puts up to ten down at once, side by side. DELETE asks first and says how many tokens on the map would be left with no sheet. A new

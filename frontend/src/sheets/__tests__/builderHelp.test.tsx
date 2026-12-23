@@ -70,7 +70,7 @@ describe('the HELP page\'s topics', () => {
     expect(says('npcs')).toContain('IT HITS BACK');
     for (const w of ['A NUMBER', '@value', 'EACH TURN', 'AT THE END OF ITS NEXT TURN']) expect(says('conditions')).toContain(w);
     for (const w of ['WORKS OUT AS', 'WORK IT OUT', 'APPLY DAMAGE', 'REVEAL']) expect(says('damage')).toContain(w);
-    for (const w of ['STABILIZE', 'STABLE MEANS', 'DYING']) expect(says('rule_library')).toContain(w);
+    for (const w of ['STABILIZE', 'STABLE MEANS', 'DEAD MEANS', 'DYING']) expect(says('rule_library')).toContain(w);
     expect(says('rests')).toContain('LUCK');
     for (const w of ['AS THE PLAYER', 'THE GM\'S HAND', 'TURNS', 'THE TABLE', 'ATTACK IT', 'IT HITS BACK', 'dice tray']) expect(says('try')).toContain(w);
     for (const w of ['ATTACK AS', 'SEND TO', 'CONFIRM', 'HIT TOTALS ON NPCS', 'STABILIZE']) expect(says('fights')).toContain(w);

@@ -22,6 +22,7 @@ const TABLES = [
     system TEXT NOT NULL,
     data TEXT NOT NULL DEFAULT '{}',
     portrait_url TEXT,
+    backdrop_url TEXT,
     bank TEXT NOT NULL DEFAULT '{}',
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`,
@@ -48,4 +49,7 @@ const TABLES = [
     END`,
 ];
 
-module.exports = { TABLES };
+/** The picture behind a character's card, for a database from before there was one: run with its error let go. */
+const COLUMNS = ['character_sheets', 'put_away_characters'].map((t) => `ALTER TABLE ${t} ADD COLUMN backdrop_url TEXT`);
+
+module.exports = { TABLES, COLUMNS };

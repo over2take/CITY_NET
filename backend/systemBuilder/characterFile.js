@@ -219,4 +219,4 @@ const readFile = (definition, raw, system) => {
   };
 };
 
-module.exports = { FORMAT, VERSION, MOST, TABLE_KEYS, SEAT_KEYS, STAYS, OWN_KEYS, ownOnly, rested, buildFile, isFile, readFile, fileName, isWords };
+module.exports = { FORMAT, VERSION, MOST, TABLE_KEYS, SEAT_KEYS, STAYS, OWN_KEYS, ownOnly, rested, buildFile, isFile, readFile, fileName, isWords, healthWord };
