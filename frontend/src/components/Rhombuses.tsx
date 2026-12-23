@@ -15,7 +15,7 @@ import { useConditionList } from '../hooks/useConditionList';
 import { parseOnToken, shownConditions, mapIcons } from '../sheets/tokenConditions';
 import { ConditionIcon } from './ConditionIcon';
 import { NPC_TOKEN } from '../utils/mapDrop';
-import { aboveToken, reachOf } from '../utils/aboveToken';
+import { aboveToken, allButTokens, reachOf, TOKEN } from '../utils/aboveToken';
 
 /**
  * Marks a token as being inside a vehicle.
@@ -105,17 +105,19 @@ function TokenTags({ location, gameSystem, isBattleMap, reach, conditionsOn, wai
 }) {
   const game = useConditionList(gameSystem);
   const place = useMemo(() => aboveToken(reach), [reach]);
+  const scene = useThree((s) => s.scene);
+  const front = useMemo(() => [{ current: allButTokens(scene) }], [scene]);
   const shown = mapIcons(shownConditions(parseOnToken(conditionsOn ? location.conditions : null), game));
   const vehicle = parseVehicleState(location.vehicle_state);
   const icons = shown.icons.length > 0 || waiting;
   if (!icons && !vehicle && !name) return null;
   return (
     <Html
-      // Just clear of the token, or the token itself would hide it; a building in front still does.
+      // A building in front hides it, a token never does.
       position={[0, isBattleMap ? 0.1 : reach + 0.4, 0]}
       calculatePosition={place}
       zIndexRange={[100, 0]}
-      occlude={!isBattleMap}
+      occlude={isBattleMap ? false : front}
       // Above the map's canvas from the start (App.css .map-clickable-layer): drei sets the layer's z-index only as the
       // camera moves, and a second mount (React's StrictMode, the dev server) wipes it, leaving the ! under the canvas.
       wrapperClass="map-clickable-layer"
@@ -357,7 +359,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
   };
 
   return (
-    <group visible={false} userData={{ [NPC_TOKEN]: location.id }}
+    <group visible={false} userData={{ [TOKEN]: true, [NPC_TOKEN]: location.id }}
         ref={(group) => {
             groupRef.current = group as any;
             if (group) {
@@ -591,7 +593,7 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
   };
 
   return (
-    <group visible={false} userData={{ [NPC_TOKEN]: location.id }}
+    <group visible={false} userData={{ [TOKEN]: true, [NPC_TOKEN]: location.id }}
         ref={(group) => { 
             groupRef.current = group as any;
             if (group) if (group.position) group.position.copy(visualPos.current);
@@ -846,7 +848,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
   if (location.district_color) baseColor = location.district_color;
 
   return (
-    <group visible={false}
+    <group visible={false} userData={{ [TOKEN]: true }}
         ref={(group) => { 
             groupRef.current = group as any;
             if (group) {

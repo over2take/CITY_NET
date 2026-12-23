@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { aboveToken, reachOf } from '../aboveToken';
+import { aboveToken, allButTokens, reachOf, TOKEN } from '../aboveToken';
 
 /** A token's icons, vehicle and name right above its edge on the screen, at any distance and angle (the user, 2026-12-22). */
 
@@ -52,5 +52,32 @@ describe('reachOf', () => {
     expect([reachOf('enemy', sides, false, true), reachOf('friendly', sides, false, false)]).toEqual([0.94, 1.2]);
     expect([reachOf('enemy', sides, true, false), reachOf('friendly', sides, true, false)]).toEqual([3.76, 4.8]);
     expect((['enemy', 'friendly', 'player'] as const).map((k) => reachOf(k, sides, true, true))).toEqual([10, 10, 10]);
+  });
+});
+
+describe('allButTokens: what can hide a token\'s labels', () => {
+  const box = (z: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 4)); m.position.z = z; return m; };
+  /** What is in front of 0, 0, seen from the side, nearest first, as drei asks. */
+  const inFront = (scene: THREE.Object3D) => {
+    scene.updateMatrixWorld(true);
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(new THREE.Vector2(0, 0), from(0, 0, 60));
+    return rc.intersectObjects([allButTokens(scene)], true).map((h) => h.object);
+  };
+
+  it('a building does, however deep in the map it is; a token, and anything drawn in one, never', () => {
+    const scene = new THREE.Scene();
+    const token = new THREE.Group();
+    token.userData[TOKEN] = true;
+    const inner = new THREE.Group();
+    inner.add(box(20));
+    token.add(box(30), inner);
+    scene.add(token);
+    expect(inFront(scene)).toEqual([]);
+    const city = new THREE.Group();
+    const building = box(10);
+    city.add(building);
+    scene.add(city);
+    expect(new Set(inFront(scene))).toEqual(new Set([building]));
   });
 });

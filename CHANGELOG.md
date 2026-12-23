@@ -9,7 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
-- **A token's condition icons, vehicle and name are right above it**, near and far, on the city and on battle maps. They hung well clear of it, so in a crowd it was hard to tell whose they were.
+- **A token's condition icons, vehicle and name are right above it**, near and far, on the city and on battle maps. They hung well clear of it, so in a crowd it was hard to tell whose they were. Another token standing in front no longer hides them, nor the ! for a waiting hit; a building still does.
 - **The DYING box says what really brings the dead back:** HEAL on their HEALTH, or a rest. It named potions and spells, which do nothing for them.
 - **A token placed again keeps its character's health.** Taken off the map and put back, a player's token took its HP from that
   player's browser, which could be out of date, and lost its armor, injuries and conditions. The server now keeps them all.

@@ -16,6 +16,26 @@ export const aboveToken = (reach: number) => (el: THREE.Object3D, camera: THREE.
   return [((at.x + 1) / 2) * size.width, ((1 - at.y) / 2) * size.height];
 };
 
+/** The key in every token's group's userData. */
+export const TOKEN = 'token';
+
+/**
+ * What can be in front of a token's labels, for drei's Html: everything in `scene` but the tokens. A building hides them; another token
+ * doesn't, or a large one on the same spot hid the GM's ! and the icons of the small one under it.
+ */
+export const allButTokens = (scene: THREE.Object3D) => {
+  const front = new THREE.Object3D();
+  front.raycast = (raycaster, hits) => {
+    const look = (o: THREE.Object3D) => {
+      if (o.userData[TOKEN]) return;
+      raycaster.intersectObject(o, false, hits);
+      o.children.forEach(look);
+    };
+    look(scene);
+  };
+  return front;
+};
+
 /** How far a token is drawn from its middle, before it grows with the distance. On a battle map with its health around it, the ring's edge. */
 export const reachOf = (kind: 'enemy' | 'friendly' | 'player', sides: { width: number; height: number; depth: number }, isBattleMap: boolean, ring: boolean) => {
   if (isBattleMap && ring) return 10;
