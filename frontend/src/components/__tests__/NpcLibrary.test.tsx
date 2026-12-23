@@ -440,7 +440,7 @@ describe('OPEN, PLACE and ATTACH', () => {
     const s = server(LIB);
     const { again } = await open();
     expect(screen.queryByRole('button', { name: 'ATTACH' })).toBeNull();
-    expect(screen.getByRole('note').textContent).toMatch(/select it: ATTACH shows here/);
+    expect(screen.getByRole('note').textContent).toMatch(/Select a token first to ATTACH an NPC to it/);
     again({ attachLocationId: 42 });
     expect(screen.getByRole('note').textContent).toMatch(/^A TOKEN IS SELECTED/);
     fireEvent.click(row('Gang Boss'));

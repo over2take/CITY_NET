@@ -17,7 +17,7 @@ test('headers in a folder of the NPC library, right-clicks and the keys (2026-12
   const where = async () => {
     const shelves = (await asGm(request, gm, 'get', '/api/sheets/npc-folders')) as { headers: { id: number; name: string }[] }[];
     const npcs = (await asGm(request, gm, 'get', '/api/sheets/npcs')) as { npc_label: string; folder: string | null; header_id: number | null }[];
-    return Object.fromEntries(npcs.filter((n) => n.npc_label.startsWith('Floors'))
+    return Object.fromEntries(npcs.filter((n) => [asp, bee, cat].includes(n.npc_label))
       .map((n) => [n.npc_label, [n.folder, shelves.flatMap((f) => f.headers).find((h) => h.id === n.header_id)?.name ?? null]]));
   };
 

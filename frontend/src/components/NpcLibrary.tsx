@@ -517,7 +517,7 @@ export function NpcLibrary({ token, pos, setPos, onClose, attachLocationId, onOp
   );
   const empty = failed ? 'THE LIBRARY COULDN\'T BE READ' : !npcs ? 'LOADING…' : finding ? `NO NPC MATCHES “${find.trim()}”` : here ? 'EMPTY. DRAG NPCS HERE, OR PRESS + NEW NPC.' : !all.length ? 'NO NPC SHEETS YET. PRESS + NEW NPC.' : 'EMPTY.';
   const hint = attachLocationId ? 'A TOKEN IS SELECTED: PICK AN NPC AND PRESS ATTACH TO GIVE IT THAT SHEET.'
-    : 'Drag NPCs onto a folder or a header, or either into order. To give an NPC to a token, select it: ATTACH shows here.';
+    : 'Drag NPCs onto a folder or a header, or into order. Select a token first to ATTACH an NPC to it.';
 
   return (
     <>
@@ -548,7 +548,7 @@ export function NpcLibrary({ token, pos, setPos, onClose, attachLocationId, onOp
               ))}
             </div>
           )}
-          {/* One line, whichever it says, so the window keeps its height. */}
+          {/* One line, whichever it says, so the window keeps its height: the hint short enough for a wide font (Linux's wrapped it, 2026-12-22). */}
           {said ? (
             <div style={{ ...line, minHeight: 24 }}>
               <span role="status" aria-label="Library" style={{ ...mono, fontSize: 11, color: 'var(--green)' }}>{said}</span>
