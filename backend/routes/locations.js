@@ -23,6 +23,7 @@ const { withThrow } = require('../utils/diceThrow');
 /** A number's change in the log (8d3b), green as the game's other quiet lines (bandConditions.js, rests.js). */
 const NUMBER_LOG_COLOR = '#00ff00';
 const { syncConditionsOnSheet } = require('../sheets/conditionsOnSheet');
+const { claimHealth } = require('../sheets/characterLibrary');
 const { poolAfter } = require('../tokens/poolHealth');
 const { withMaxSet } = require('../systemBuilder/tokenMax');
 const { HAND_KEY, REVEALED_KEY, handProblem, handAfter, revealedProblem } = require('../systemBuilder/resistances');
@@ -450,6 +451,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         if (errors.length > 0 && results.length === 0) {
           return res.status(500).json({ error: 'All insertions failed', details: errors });
         }
+        const placed = () => {
         if (results.length > 0) {
           recordAction('location_create', { ids: results.map(r => r.id) });
           results.forEach(loc => {
@@ -470,6 +472,15 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         const isRhombusOnly = results.length > 0 && results.every(r => r.shape === 'rhombus');
         emitUpdate({ isRhombusOnly });
         res.json({ message: `Processed ${results.length} locations`, data: results, errors: errors.length > 0 ? errors : undefined });
+        };
+        // A player's token has the health kept with their character, whatever their browser last knew (sheets/characterLibrary.js).
+        const theirs = results.filter((r) => r.shape === 'rhombus' && r.owner);
+        if (!theirs.length) return placed();
+        db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, async (eGs, row) => {
+          const system = row ? row.value : DEFAULT_SYSTEM;
+          for (const r of theirs) await claimHealth(db, io, { system, username: r.owner, tokenId: r.id });
+          placed();
+        });
       });
     });
   });

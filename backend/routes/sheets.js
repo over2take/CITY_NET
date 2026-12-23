@@ -208,7 +208,7 @@ module.exports = (db, io) => {
 
   // Admin per-field patch of any player's active-system sheet
   router.put('/user/:username', authenticate, requireAdmin, (req, res) => {
-    const { fields, picks, upload } = req.body; // { fieldId: value, ... }, and whether it is an upload, with its picks (7c6)
+    const { fields, picks, upload, sheet } = req.body; // { fieldId: value, ... }, and whether it is an upload, with its picks (7c6)
     if (!fields || typeof fields !== 'object') return res.status(400).json({ error: 'fields object required' });
     getGameSystem((err, system) => {
       if (err) return res.status(500).json({ error: err.message });
@@ -218,6 +218,8 @@ module.exports = (db, io) => {
         (err2, row) => {
           if (err2) return res.status(500).json({ error: err2.message });
           if (!row) return res.status(404).json({ error: 'No sheet for this player on the active system' });
+          // Typed on a character the player isn't playing any more (sheets/characterLibrary.js).
+          if (sheet !== undefined && sheet !== row.id) return res.status(409).json({ error: 'Another character is being played now' });
           // Linked fields (token HP, cash) live in other systems and are
           // edited through their own windows - never stored in sheet JSON.
           // token_ac is writable: it routes to the player's token.

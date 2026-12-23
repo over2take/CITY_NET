@@ -47,12 +47,13 @@ const textOf = (definition, key) => (definition && typeof definition[key] === 's
  * Every system, newest change first, without their definitions. Each says how many problems its
  * draft has, so the builder's MY SYSTEMS can badge them without fetching every system, and what
  * its line shows (approved mockup builder-my-systems, 2026-10-06): the draft's description and
- * author, and how many players' characters are played in it (NPC sheets are not counted).
+ * author, and how many players' characters are played in it (those put away among them; NPC sheets are not counted).
  */
 const listSystems = (db, cb) => {
   db.all(
     `SELECT s.id, s.name, s.version, s.draft, s.published, s.source_hash, s.updated_at, s.published_at,
-       (SELECT COUNT(*) FROM character_sheets c WHERE c.system = s.id AND COALESCE(c.is_npc, 0) = 0) AS character_count
+       (SELECT COUNT(*) FROM character_sheets c WHERE c.system = s.id AND COALESCE(c.is_npc, 0) = 0)
+         + (SELECT COUNT(*) FROM put_away_characters p WHERE p.system = s.id) AS character_count
      FROM custom_systems s WHERE s.deleted_at IS NULL ORDER BY s.updated_at DESC, s.name`,
     [],
     (err, rows) => {

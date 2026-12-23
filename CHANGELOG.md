@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A token placed again keeps its character's health.** Taken off the map and put back, a player's token took its HP from that
+  player's browser, which could be out of date, and lost its armor, injuries and conditions. The server now keeps them all.
 - **A token no longer covers its own health bar and icons.** From far out the token grew over its health bar and hid its name, conditions, vehicle and the ! of a waiting hit. They now
   grow and move with it at any zoom and from any angle, and the bar is always drawn over the token. A building in front still hides them.
 - **A ranged AC the GM set apart shows on the sheet** in games made in the builder that have an armor field. The sheet showed only the melee number while ranged attacks used the other.
@@ -1175,6 +1177,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Under the hood
 
+- **Up to 20 characters per player in each game, underneath.** The one being played stays where it always was; the rest are put
+  away with their health, armor, conditions and money, and come back exactly as they were. A switch happens whole or not at all,
+  and anything meant for a character put away never reaches the next one. New versions and WHAT CHANGES cover those put away
+  too. The windows to use it come next.
 - The test that checks what frontend tests may load from the server reads each file once: 0.4 s instead of nearly 5, which was its limit.
 - A test compares what the builder lets an item say with the card a line opens by its ✎, so a setting added to one can't be forgotten on the other.
 - **A spell rolls with its caster's class, on the server (9d6e1b2):** a spell set to roll to hit with its class rolls the SPELL HIT of the caster's class whose list has it (the higher where two do; any class of theirs where none does; plain 1d20 marked NO CASTING CLASS with none), adding its modifier, and the roll history names the class: "HIT (MAGE)". A spell whose DC comes from its class or its own formula says the number on its SAVE line: "SAVE: MIGHT · DC 13".

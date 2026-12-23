@@ -9,6 +9,8 @@ const { withThrow, boardOf } = require('../utils/diceThrow');
 const { registerInitiativeHandlers } = require('./initiative');
 const { registerChoicesHandlers } = require('./choices');
 const { registerCharacterFileHandlers } = require('./characterFile');
+const { registerCharacterLibraryHandlers } = require('./characterLibrary');
+const { stillPlayed, claimHealth } = require('../sheets/characterLibrary');
 const { registerTurnAskHandlers } = require('./turnAsks');
 const { registerTurnPipHandlers } = require('./turnPips');
 const sheetTemplates = require('../sheets/templates');
@@ -824,6 +826,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           const playerIdOf = new Map((players || []).map((p) => [p.owner, p.id]));
           const made = new Set();
           const updates = [];
+          const placed = [];
           db.serialize(() => {
             rows.forEach(row => {
               if (row.is_enemy === 1 || row.is_enemy === 2) {
@@ -838,14 +841,17 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 // A player with no token yet: one made where they start, once.
                 made.add(row.rhombus_owner);
                 db.run('INSERT INTO locations (name, x, y, z, shape, owner, color, width, height, depth) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                  [row.rhombus_owner, row.x, 0.1, row.z, 'rhombus', row.rhombus_owner, '#00ff00', 3.75, 3.75, 3.75]);
+                  [row.rhombus_owner, row.x, 0.1, row.z, 'rhombus', row.rhombus_owner, '#00ff00', 3.75, 3.75, 3.75],
+                  function (e) { if (!e) placed.push({ username: row.rhombus_owner, tokenId: this.lastID }); });
               }
               updates.push({ userName: row.rhombus_owner, x: row.x, z: row.z, isEnemy: false, isFriendly: false });
             });
-            db.run('SELECT 1', () => {
+            // Each new one with the health kept with their character (sheets/characterLibrary.js), then everyone told.
+            db.run('SELECT 1', () => getGameSystem(async (sErr, system) => {
+              if (!sErr) for (const p of placed) await claimHealth(db, io, { system, ...p });
               io.emit('default_loaded', { locationId: data.locationId, floorIndex: data.floorIndex, updates });
               emitUpdate({ isRhombusOnly: true });
-            });
+            }));
           });
         });
       });
@@ -1502,6 +1508,14 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
 
     // Picking on a custom system's sheet (7a3a): who may do what is systemBuilder/picking.js's.
     registerCharacterFileHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem });
+    // Their other characters: listed, played and begun. The last one's attack and HIT waiting for a roll go with them.
+    registerCharacterLibraryHandlers(socket, {
+      io, db, userSockets, isAdminSocket, getGameSystem,
+      switched: (username) => {
+        for (const [id, who] of userSockets) if (who.userName === username) { pendingAttacks.delete(id); hitsWaiting.letGo(id, characterKey(null)); }
+        sendBankUpdate(username);
+      },
+    });
     registerChoicesHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, getShopSystem, withMoney, sendBankUpdate, connections, isGmSocket });
     // A condition's EACH TURN rolled by the player, or the GM for an NPC (8a9a2).
     registerTurnAskHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, emitUpdate });
@@ -1514,6 +1528,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       if (!payload || typeof payload.fieldId !== 'string') return;
       getGameSystem((err, system) => {
         if (err) return;
+        stillPlayed(db, { system, username: info.userName, sheet: payload.sheet }, (still) => {
+        if (!still) return;
         // A value the system gives the GM to set (a custom system's XP, say): the owner
         // sees it but cannot change it. The GM editing their own sheet still can.
         if (!sheetTemplates.playerMayEdit(system, payload.fieldId) && !isAdminSocket(socket)) return;
@@ -1633,6 +1649,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 }
           }
         );
+        });
         });
       });
     });
