@@ -909,7 +909,9 @@ CITY_NET/
 │   │   │   │   │   ├── corridor.ts    # Tapered setbacks and full-width local street clearance
 │   │   │   │   │   ├── junctions.ts   # Fit local approaches to waterfront bends
 │   │   │   │   │   ├── network.ts     # Surface segment adjacency, recent approaches and width through bends
+│   │   │   │   │   ├── outline.ts     # One curb and sidewalk outline around all streets, for any number of roads at any angle
 │   │   │   │   │   ├── overlap.ts     # Merge duplicate waterfront streets between connected junctions
+│   │   │   │   │   ├── regions.ts     # Joins and cuts flat shapes on a whole-number grid, so every outline closes
 │   │   │   │   │   ├── retry.ts       # Retry failed curb fits without moving open junctions
 │   │   │   │   │   └── stitching.ts   # Join offset streets and close short surface gaps
 │   │   │   │   ├── crossings/
@@ -1016,6 +1018,8 @@ CITY_NET/
 │   │   │       ├── voronoi.test.ts     # Cells closer to their own seed than any other, tiling without gaps, convexity, edge dedup, inscribed rectangle, and a road network that is not axis-aligned
 │   │   │       ├── monuments.test.ts  # Scale against the island and against a landmark, nothing floating, one root per monument, and the three app-wide conventions a generator must not override — the `#00ff00` theme sentinel, `polyCount` 5, and never the token-reserved `rhombus`
 │   │   │       ├── civic.test.ts # Civic geometry, grouping, unique selection and random stream preservation
+│   │   │       ├── roadOutline.test.ts # 3 to 12 streets at any angle, dead ends, bridge mouths, blocks, parallel streets and random cities
+│   │   │       ├── roadRegions.test.ts # Joined, cut, touching and repeated shapes, holes, near misses at every angle
 │   │   │       ├── roundabouts.test.ts # Crossings with no shared endpoint, arterial-only siting, spacing, water and boundary exclusion, approaches cut back to the ring but still reaching it, closed ring, and every layout
 │   │   │       ├── water.test.ts       # Polygon parsing, concave outlines, span detection, shoreline roads, bridge siting and levels
 │   │   │       ├── waterGen.test.ts    # River/coast/lake shape and seeding; water reaching the city before the split rather than after
