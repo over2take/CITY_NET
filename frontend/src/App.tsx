@@ -87,6 +87,8 @@ import { isCustomSystem } from './sheets/customTemplates';
 import { useWaitingTokens } from './hooks/useWaitingTokens';
 import type { BuilderPage } from './sheets/builderSession';
 import { NpcSheetWindow } from './components/NpcSheetWindow';
+import { PutAwaySheetWindow } from './components/PutAwaySheetWindow';
+import type { PlayerCharacter } from './utils/playerCharacters';
 import { ControlledNpcSheetWindow } from './components/ControlledNpcSheetWindow';
 import { controlsToken } from './utils/tokenControl';
 import { TvPortrait } from './components/TvPortrait';
@@ -365,6 +367,8 @@ function App() {
   const [tokenSheetLink, setTokenSheetLink] = useState<{ location_id: number; sheet_id: number; system?: string; npc_label: string; portrait_url?: string | null; sheet_name?: string | null; sheet_description?: string | null; portrait_shadow_filter?: number | null } | null>(null);
   // Admin view of another player's sheet (opened from their token)
   const [openPlayerSheetUser, setOpenPlayerSheetUser] = useState<string | null>(null);
+  /** A player's character that is put away, opened by the GM from the NPC library. */
+  const [openPutAway, setOpenPutAway] = useState<PlayerCharacter | null>(null);
   // Bumped when npc_sheet_links change so the link lookup effect re-runs
   const [linkRefresh, setLinkRefresh] = useState(0);
   // Power tier for GENERATE_SHEET (per-system; CP:R: mook..elite)
@@ -1699,6 +1703,7 @@ function App() {
     setIsCatalogueOpen(false);
     setIsSheetOpen(false);
     setOpenNpcSheet(null);
+    setOpenPutAway(null);
     setOpenPlayerSheetUser(null);
     setIsNewCharacterOpen(false);
     setIsLevelUpOpen(false);
@@ -2541,6 +2546,10 @@ function App() {
                 setPos={setNpcLibraryPos}
                 onClose={() => setIsNpcLibraryOpen(false)}
                 onOpenNpc={(npc) => setOpenNpcSheet(npc)}
+                mainAdmin={isPrimaryAdmin}
+                socket={socketRef.current}
+                system={gameSystem}
+                onOpenCharacter={(c) => { if (c.playing) setOpenPlayerSheetUser(c.username); else setOpenPutAway(c); }}
                 attachLocationId={selectedLocation && ['enemy_rhombus', 'friendly_rhombus'].includes(selectedLocation.shape) ? selectedLocation.id : null}
                 tokensOnMap={locations.filter((l) => ['enemy_rhombus', 'friendly_rhombus'].includes(l.shape)).length}
                 onPlace={(npc, as, n) => placeNpc({ fetch: (url, init) => fetch(url, init), authToken: token, refresh: fetchLocations },
@@ -2575,6 +2584,16 @@ function App() {
                   if (source === 'bank_balance') setAdminBankPlayer(openPlayerSheetUser);
                   else openHealthOf({ username: openPlayerSheetUser });
                 }}
+              />
+            )}
+            {openPutAway && token && (
+              <PutAwaySheetWindow
+                token={token}
+                socket={socketRef.current}
+                character={openPutAway}
+                pos={npcSheetPos}
+                setPos={setNpcSheetPos}
+                onClose={() => setOpenPutAway(null)}
               />
             )}
             {controlledNpc && (playerToken || token) && (

@@ -63,4 +63,4 @@ const copyNpcs = async (db, system, ids, to, by) => {
   return { made };
 };
 
-module.exports = { listNpcs, copyNpcs };
+module.exports = { listNpcs, copyNpcs, nextName };

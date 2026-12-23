@@ -1018,7 +1018,7 @@ describe('right-clicks, names, copies and the keys (2026-12-22)', () => {
 
 describe('every theme', () => {
   it('its colors are the theme\'s: none written in', () => {
-    for (const f of ['NpcLibrary.tsx', 'NpcList.tsx', '../utils/npcMenu.ts']) {
+    for (const f of ['NpcLibrary.tsx', 'NpcList.tsx', 'PutAwaySheetWindow.tsx', '../utils/npcMenu.ts', '../utils/playerCharacters.ts']) {
       const text = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
       expect(text.match(/#[0-9a-f]{3,8}\b|rgba?\(/gi), f).toBeNull();
     }

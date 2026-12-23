@@ -1,7 +1,7 @@
 // EXPORT and IMPORT of a whole character over the socket (Phase 9, 2026-12-22), as players with no sign-in token have only that.
 // Each answers by ack, { ok, ... } or { ok: false, error } in words (sheets/characterFile.js):
 //
-//   exportCharacter   {}         { file, filename, name, is, rows }, what EXPORT.EXE compares and saves
+//   exportCharacter   { id? }    { file, filename, name, is, rows }, what EXPORT.EXE compares and saves; `id`, one put away
 //   previewCharacter  { file }   who is in the file and who they'd replace, nothing done yet
 //   importCharacter   { file }   brought in over the character being played
 //
@@ -19,7 +19,7 @@ const registerCharacterFileHandlers = (socket, { io, db, userSockets, isAdminSoc
     if (theirs !== info.userName && !gm) return ack({ ok: false, error: 'Only the GM can do that for another player' });
     getGameSystem((err, system) => {
       if (err) return ack({ ok: false, error: 'Could not read the game' });
-      job({ system, username: theirs, gm, by: theirs === info.userName ? null : info.userName, file: payload ? payload.file : undefined }).then(ack, (e) => {
+      job({ system, username: theirs, gm, by: theirs === info.userName ? null : info.userName, file: payload?.file, id: payload?.id ?? undefined }).then(ack, (e) => {
         console.error(`[${event}]`, e.message);
         ack({ ok: false, error: 'That did not work. Try again' });
       });

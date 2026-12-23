@@ -45,9 +45,10 @@ export interface TerminalAction {
  * Which folder is open, falling back to the first when the open one stops existing - a
  * GM-only folder after signing out - and starting over when `resetKey` changes, so opening
  * another building or token starts at its first folder rather than wherever the last was left.
+ * `start`, the one to begin with where that isn't the first.
  */
-export function useFolder<Id extends string>(folders: TerminalFolder<Id>[], resetKey: unknown): [Id, (id: Id) => void] {
-  const first = folders[0]?.id;
+export function useFolder<Id extends string>(folders: TerminalFolder<Id>[], resetKey: unknown, start?: Id): [Id, (id: Id) => void] {
+  const first = start ?? folders[0]?.id;
   const [picked, setPicked] = useState<Id | undefined>(first);
   useEffect(() => { setPicked(first); }, [resetKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const open = folders.some((f) => f.id === picked) ? (picked as Id) : (first as Id);

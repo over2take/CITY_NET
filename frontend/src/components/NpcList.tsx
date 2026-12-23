@@ -40,8 +40,11 @@ interface BarProps {
   onFold: () => void;
   onPickAll: () => void;
   onAdd: () => void;
-  onRename: () => void;
-  onMenu: (at: { x: number; y: number }) => void;
+  /** What + does, where it isn't an NPC. */
+  adds?: { name: string; title: string };
+  /** Neither on a player's, over their characters: it is there while they have any. */
+  onRename?: () => void;
+  onMenu?: (at: { x: number; y: number }) => void;
   /** Its name being typed, in place of it. */
   naming?: React.ReactNode;
   /** Being dragged, and what is dragged over it. */
@@ -49,13 +52,13 @@ interface BarProps {
 }
 
 /** A header's bar: pick all under it, open or close it, + a new NPC in it, ✎ its name, ⋯ the menu a right-click opens. */
-export function HeaderBar({ header, count, shut, all, mark, onFold, onPickAll, onAdd, onRename, onMenu, naming, drag }: BarProps) {
+export function HeaderBar({ header, count, shut, all, mark, onFold, onPickAll, onAdd, adds, onRename, onMenu, naming, drag }: BarProps) {
   const name = header.name.toUpperCase();
   return (
-    <div {...drag} data-header={header.id} draggable={!naming}
-      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onMenu({ x: e.clientX, y: e.clientY }); }}
+    <div {...drag} data-header={header.id} draggable={!!drag && !naming}
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onMenu?.({ x: e.clientX, y: e.clientY }); }}
       style={{
-        ...mono, display: 'flex', alignItems: 'center', gap: 8, padding: '4px', fontSize: 12, borderBottom: '1px solid var(--green)', cursor: 'grab',
+        ...mono, display: 'flex', alignItems: 'center', gap: 8, padding: '4px', fontSize: 12, borderBottom: '1px solid var(--green)', cursor: drag ? 'grab' : 'default',
         background: 'color-mix(in srgb, var(--green) 8%, var(--black))',
         ...(mark ? { boxShadow: `inset 0 ${mark === 'before' ? 4 : -4}px 0 0 var(--warning)` } : {}),
       }}>
@@ -67,9 +70,9 @@ export function HeaderBar({ header, count, shut, all, mark, onFold, onPickAll, o
           <span aria-hidden>{shut ? '▶' : '▼'} </span>{name} · {count}
         </button>
       )}
-      {!naming && (
+      {!naming && <button type="button" aria-label={adds?.name ?? `New NPC in ${name}`} title={adds?.title ?? 'New NPC here'} onClick={onAdd} style={tiny}>+</button>}
+      {!naming && onMenu && (
         <>
-          <button type="button" aria-label={`New NPC in ${name}`} title="New NPC here" onClick={onAdd} style={tiny}>+</button>
           <button type="button" aria-label={`Rename ${name}`} title="Rename this header" onClick={onRename} style={tiny}>✎</button>
           <button type="button" aria-label={`More for ${name}`} title="More" aria-haspopup="menu" style={tiny}
             onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); onMenu({ x: box.left, y: box.bottom }); }}>⋯</button>
@@ -96,6 +99,8 @@ interface Props {
   onSort: (by: LibrarySort) => void;
   /** The FOLDER column: only where the rows are from more than one. */
   withFolder: boolean;
+  /** Players' characters: the folder is their player, the last column their state, and they keep the server's order. */
+  characters?: boolean;
   onPick: (id: number, how: { add?: boolean; range?: boolean }) => void;
   onOpen?: (npc: NpcRow) => void;
   /** A row taken hold of, to drag it and all picked with it; and let go, wherever that was. */
@@ -111,12 +116,13 @@ interface Props {
   empty: React.ReactNode;
 }
 
-export function NpcList({ rows, groups, bar, groupProps, jump, onMenu, naming, picked, view, sort, down, onSort, withFolder, onPick, onOpen, onDrag, onDragEnd, dragged = [], empty }: Props) {
+export function NpcList({ rows, groups, bar, groupProps, jump, onMenu, naming, picked, view, sort, down, onSort, withFolder, characters = false, onPick, onOpen, onDrag, onDragEnd, dragged = [], empty }: Props) {
   const grid: React.CSSProperties = {
     display: 'grid', gap: 8, alignItems: 'center',
-    gridTemplateColumns: `16px 28px minmax(0, 1fr) 44px ${withFolder ? '112px ' : ''}88px`,
+    gridTemplateColumns: characters ? '16px 28px minmax(0, 1fr) 64px 96px 128px' : `16px 28px minmax(0, 1fr) 44px ${withFolder ? '112px ' : ''}88px`,
   };
   const columns: [LibrarySort, string][] = [['name', 'NAME'], ['hp', 'HP'], ...(withFolder ? [['folder', 'FOLDER'] as [LibrarySort, string]] : []), ['map', 'ON THE MAP']];
+  const heads = characters ? ['NAME', 'HP', 'PLAYER', ''] : [];
   // One row takes the Tab key, the first picked or the first there; the arrows go on from it.
   const tabStop = rows.find((n) => picked.includes(n.id))?.id ?? rows[0]?.id;
 
@@ -126,7 +132,7 @@ export function NpcList({ rows, groups, bar, groupProps, jump, onMenu, naming, p
     const to = jump && box?.querySelector(`[data-header="${jump.id}"]`);
     if (!box || !to) return;
     // Under the column heads, which stay at the top.
-    const heads = box.querySelector('[aria-label="Sort by"]')?.getBoundingClientRect().height ?? 0;
+    const heads = box.querySelector('[data-heads]')?.getBoundingClientRect().height ?? 0;
     box.scrollTop += to.getBoundingClientRect().top - box.getBoundingClientRect().top - heads;
   }, [jump]);
 
@@ -171,7 +177,7 @@ export function NpcList({ rows, groups, bar, groupProps, jump, onMenu, naming, p
     };
     const name = naming?.id === npc.id
       ? <NameBox label="NPC's name" value={npc.npc_label} most={60} onSave={naming.onSave} onDone={naming.onDone} />
-      : <span style={{ overflowWrap: 'anywhere' }}>{npc.npc_label.toUpperCase()}</span>;
+      : <span style={{ overflowWrap: 'anywhere' }}>{npc.npc_label.toUpperCase()}{view === 'icons' && npc.shown && <span style={{ display: 'block', fontSize: 10, ...(npc.shown.dead ? { color: 'var(--danger)' } : { opacity: 0.8 }) }}>{npc.shown.state}</span>}</span>;
     const faint = dragged.includes(npc.id) ? 0.4 : 1;
     const lit = on ? 'color-mix(in srgb, var(--green) 14%, var(--black))' : 'none';
     if (view === 'icons') {
@@ -188,9 +194,9 @@ export function NpcList({ rows, groups, bar, groupProps, jump, onMenu, naming, p
         {box}
         <NpcFace npc={npc} size={28} />
         {name}
-        <span style={{ fontSize: 11, opacity: 0.8 }}>{npc.hp_max ?? '—'}</span>
+        <span style={{ fontSize: 11, opacity: 0.8 }}>{npc.shown?.hp ?? npc.hp_max ?? '—'}</span>
         {withFolder && <span style={{ fontSize: 11, opacity: 0.8, overflowWrap: 'anywhere' }}>{placeWords(npc)}</span>}
-        <span style={{ fontSize: 11, opacity: 0.8 }}>{uses ? `${uses} TOKEN${uses === 1 ? '' : 'S'}` : ''}</span>
+        <span style={{ fontSize: 11, ...(npc.shown?.dead ? { color: 'var(--danger)' } : { opacity: 0.8 }) }}>{npc.shown?.state ?? (uses ? `${uses} TOKEN${uses === 1 ? '' : 'S'}` : '')}</span>
       </div>
     );
   };
@@ -199,9 +205,9 @@ export function NpcList({ rows, groups, bar, groupProps, jump, onMenu, naming, p
   return (
     <div ref={scroller} className="cyber-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
       {view === 'list' && (rows.length > 0 || !!groups) && (
-        <div role="group" aria-label="Sort by" style={{ ...grid, padding: '0 4px 4px', borderBottom: '1px solid var(--green)', position: 'sticky', top: 0, zIndex: 1, background: 'var(--black)' }}>
+        <div role="group" aria-label={characters ? 'Columns' : 'Sort by'} data-heads style={{ ...grid, padding: '0 4px 4px', borderBottom: '1px solid var(--green)', position: 'sticky', top: 0, zIndex: 1, background: 'var(--black)' }}>
           <span /><span />
-          {columns.map(([by, words]) => (
+          {characters ? heads.map((words) => <span key={words} style={{ ...mono, fontSize: 10, padding: '2px 0', opacity: 0.7 }}>{words}</span>) : columns.map(([by, words]) => (
             <button key={by} type="button" aria-pressed={sort === by} onClick={() => onSort(by)}
               style={{ ...mono, fontSize: 10, background: 'none', border: 'none', padding: '2px 0', textAlign: 'left', whiteSpace: 'nowrap', cursor: 'pointer', color: 'var(--green)', opacity: sort === by ? 1 : 0.7 }}>
               {words}{sort === by && <span aria-hidden>{down ? ' ▲' : ' ▼'}</span>}
@@ -209,7 +215,7 @@ export function NpcList({ rows, groups, bar, groupProps, jump, onMenu, naming, p
           ))}
         </div>
       )}
-      <div role="listbox" aria-multiselectable aria-label="NPCs" style={{ userSelect: 'none', ...(!groups && rows.length ? icons : {}) }}>
+      <div role="listbox" aria-multiselectable aria-label={characters ? 'Player characters' : 'NPCs'} style={{ userSelect: 'none', ...(!groups && rows.length ? icons : {}) }}>
         {groups ? groups.map((g) => (
           <div key={g.header?.id ?? 'none'} role="group" aria-label={g.header?.name.toUpperCase() ?? 'Under no header'} {...groupProps?.(g)}>
             {bar?.(g)}

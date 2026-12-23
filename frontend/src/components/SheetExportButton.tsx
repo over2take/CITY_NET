@@ -16,6 +16,8 @@ interface Props {
   system: string | null | undefined;
   /** The GM on this player's character; none for one's own. */
   username?: string;
+  /** One of theirs put away, rather than the one being played. */
+  id?: number;
   /** Where EXPORT.EXE first opens. */
   at: { x: number; y: number };
   className?: string;
@@ -25,16 +27,16 @@ interface Props {
 const cell: React.CSSProperties = { padding: '2px 10px 2px 0', textAlign: 'left', verticalAlign: 'top', overflowWrap: 'anywhere' };
 const head: React.CSSProperties = { ...cell, opacity: 0.7, fontWeight: 'normal' };
 
-function ExportWindow({ socket, username, at, onClose }: Pick<Props, 'socket' | 'username' | 'at'> & { onClose: () => void }) {
+function ExportWindow({ socket, username, id, at, onClose }: Pick<Props, 'socket' | 'username' | 'id' | 'at'> & { onClose: () => void }) {
   const [pos, setPos] = useState(at);
   const [made, setMade] = useState<ExportAnswer | null>(null);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     let gone = false;
-    askCharacter<ExportAnswer>(socket, 'exportCharacter', { username }).then((answer) => { if (!gone) setMade(answer); });
+    askCharacter<ExportAnswer>(socket, 'exportCharacter', { username, id }).then((answer) => { if (!gone) setMade(answer); });
     return () => { gone = true; };
-  }, [socket, username]);
+  }, [socket, username, id]);
 
   return (
     <DraggableWindow title={`EXPORT.EXE${made?.ok ? ` · ${made.name.toUpperCase()}` : ''}`} pos={pos} setPos={setPos} onClose={onClose}
@@ -67,7 +69,7 @@ function ExportWindow({ socket, username, at, onClose }: Pick<Props, 'socket' | 
   );
 }
 
-export function SheetExportButton({ socket, system, username, at, className = 'win95-close-btn', style }: Props) {
+export function SheetExportButton({ socket, system, username, id, at, className = 'win95-close-btn', style }: Props) {
   const [open, setOpen] = useState(false);
   if (!canExport(system)) return null;
   return (
@@ -77,7 +79,7 @@ export function SheetExportButton({ socket, system, username, at, className = 'w
         EXPORT
       </button>
       {/* Inside the theme, so EXPORT.EXE takes the theme's colors rather than Classic's. */}
-      {open && ReactDOM.createPortal(<ExportWindow socket={socket} username={username} at={at} onClose={() => setOpen(false)} />, themeRoot())}
+      {open && ReactDOM.createPortal(<ExportWindow socket={socket} username={username} id={id} at={at} onClose={() => setOpen(false)} />, themeRoot())}
     </>
   );
 }

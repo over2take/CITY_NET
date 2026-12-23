@@ -190,6 +190,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **PLAYER CHARACTERS in the NPC library.** A new folder at the top of NPC_LIBRARY.EXE lists every player's characters under
+  their name, with health and whether each is playing, put away, down or dead. **PLAY** puts a character on their player's
+  token and puts the other one away, health, gear and money with it; **+** beside a player begins them a new one. **BRING
+  BACK** returns a dead one at 1 HP. **TURN INTO AN NPC**, or dragging one onto a folder, makes an NPC like them while the
+  player keeps theirs. **REMOVE** is for good, and asks first. A put-away character opens to look at and EXPORT. Only the main GM sees the
+  folder, not a player given editing.
 - **Save a character to a file, and bring them back in.** In a game made in the builder, EXPORT beside IMPORT on a character
   sheet saves the character at the level they are now, with full health and fully rested. EXPORT.EXE shows what the file has
   that differs from right now, and nothing changes at the table. IMPORT reads the file back over the character you are playing:

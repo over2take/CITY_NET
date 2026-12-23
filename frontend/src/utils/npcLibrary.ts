@@ -17,6 +17,8 @@ export interface NpcRow {
   /** The header it is under inside its folder, as the server has it; and that header's name, once underHeaders has read it. */
   header_id?: number | null;
   header?: string | null;
+  /** A player's character listed as one (playerCharacters.ts): its health and its state, in words. */
+  shown?: { hp: string; state: string; dead: boolean };
 }
 
 /** The NPCs whose name, folder or header holds every word typed, in the order they were; all of them with nothing typed. */

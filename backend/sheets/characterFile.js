@@ -43,12 +43,13 @@ const systemRow = async (db, id) => {
 };
 const sheetOf = (db, username, system) => get(db, 'SELECT id, data FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [username, system]);
 
-/** Their money in words, a balance or debt of none left out: ["120 gp", "OWES 5 gp"]. */
-const moneyWords = async (db, username, system, definition) => {
+/** Their money in words, a balance or debt of none left out: ["120 gp", "OWES 5 gp"]. `kept`, the money put away with them, or the bank's. */
+const moneyWords = async (db, username, system, definition, kept) => {
   if (!partOn(definition, 'bank')) return [];
   const list = runtime.currenciesIn(system);
   const said = (n, currency) => (currency ? formatAmount(currency, n) : `${n}`);
-  const held = list.length ? await asked((cb) => currencies.all(db, username, system, cb)) : [await asked((cb) => accounts.get(db, username, system, cb))];
+  const held = kept ? (list.length ? list.map((c, i) => (i ? (kept.balances || []).find((b) => b.currency === c.id) : kept.account)) : [kept.account])
+    : list.length ? await asked((cb) => currencies.all(db, username, system, cb)) : [await asked((cb) => accounts.get(db, username, system, cb))];
   return held.flatMap((h, i) => [...(h && h.balance ? [said(h.balance, list[i])] : []), ...(h && h.debt ? [`OWES ${said(h.debt, list[i])}`] : [])]);
 };
 
@@ -71,14 +72,26 @@ const maxOf = (definition, data, token) => {
   return (token.hp_max || 0) + (move ? move.by : 0);
 };
 
-/** A character's file, for whoever plays them or the GM: buildFile's answer and `filename`, or { ok: false, error }. */
-const exportCharacter = async (db, { system, username }) => {
+/** One of theirs put away (characterTables.js), as the file reads one: { data, token, kept }, the token as it was, or null. */
+const putAwayOf = async (db, username, system, id) => {
+  const row = await get(db, 'SELECT data, bank FROM put_away_characters WHERE id = ? AND username = ? AND system = ?', [id, username, system]);
+  if (!row) return null;
+  const data = parse(row.data);
+  const health = await get(db, 'SELECT * FROM character_health WHERE sheet_id = ?', [id]);
+  // What their features added to the maximum is said of the token they were last on.
+  return { data, token: health ? { ...health, id: data[TOKEN_MAX_KEY]?.token } : null, kept: parse(row.bank) };
+};
+
+/** A character's file, for whoever plays them or the GM: buildFile's answer and `filename`, or { ok: false, error }. `id` for one put away. */
+const exportCharacter = async (db, { system, username, id }) => {
   const game = await gameOf(db, system);
   if (game.error) return { ok: false, error: game.error };
-  const sheet = await sheetOf(db, username, system);
+  const away = id === undefined ? null : await putAwayOf(db, username, system, id);
+  if (id !== undefined && !away) return { ok: false, error: 'They are not put away any more' };
+  const sheet = away || await sheetOf(db, username, system);
   if (!sheet) return { ok: false, error: 'They have no character yet' };
-  const data = parse(sheet.data);
-  const t = await tokenOf(db, username);
+  const data = away ? away.data : parse(sheet.data);
+  const t = away ? away.token : await tokenOf(db, username);
   const healthOn = partOn(game.definition, 'token_health');
   const made = buildFile(game.definition, {
     system: game.row,
@@ -87,7 +100,7 @@ const exportCharacter = async (db, { system, username }) => {
       current: t.hp_current, max: healthOn ? maxOf(game.definition, data, t) : 0, temp: t.hp_temp, conditions: parseTokenConditions(t.conditions), down: !!t.dying && t.dying !== 'null',
       ...(partOn(game.definition, 'combat') ? { melee: t.melee_ac, ranged: t.ranged_ac } : {}),
     } : null,
-    money: await moneyWords(db, username, system, game.definition),
+    money: await moneyWords(db, username, system, game.definition, away && away.kept),
     who: username,
     work: (d) => { applyDerived(system, d); return d; },
   });
@@ -167,4 +180,4 @@ const importCharacter = async (db, io, { system, username, file, gm = false, by 
   return { ok: true, name: read.name };
 };
 
-module.exports = { heldUp, exportCharacter, previewCharacter, importCharacter };
+module.exports = { heldUp, maxOf, exportCharacter, previewCharacter, importCharacter };

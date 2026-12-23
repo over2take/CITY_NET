@@ -189,4 +189,4 @@ const stillPlayed = (db, { system, username, sheet }, cb) => {
   return db.get('SELECT id FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [username, system], (e, row) => cb(!e && !!row && row.id === sheet));
 };
 
-module.exports = { MOST, charactersOf, playCharacter, newCharacter, claimHealth, stillPlayed };
+module.exports = { MOST, charactersOf, playCharacter, newCharacter, claimHealth, stillPlayed, inTurn, tokenOf, nameOf, parse };

@@ -32,9 +32,18 @@ describe('the menus', () => {
     expect(said({ on: 'space', folder: false, headers: 0, rows: 0 })).toEqual(['+ NEW NPC', '+ NEW FOLDER']);
   });
 
+  it('on a player\'s character: PLAY and REMOVE for one put away, BRING BACK for the dead; several only become NPCs', () => {
+    const c = { on: 'character' as const, picked: 1, open: true, away: true, dead: true };
+    expect(said(c, true)).toEqual(['OPEN SHEET [ENTER]', 'PLAY', 'BRING BACK', 'TURN INTO AN NPC', '-', 'REMOVE [DEL]']);
+    expect(said({ ...c, away: false, dead: false })).toEqual(['OPEN SHEET [ENTER]', 'TURN INTO AN NPC']);
+    expect(said({ ...c, picked: 2, away: false, dead: false })).toEqual(['TURN INTO AN NPC']);
+    expect(said({ ...c, open: false })[0]).toBe('PLAY');
+  });
+
   it('what deletes is marked', () => {
     const red = (m: MenuOn) => menuFor(m, true).filter((i) => i !== 'line' && i.danger).map((i) => (i as { key: string }).key);
     expect(red({ on: 'npc', picked: 1, open: true, place: 'enemy', token: true })).toEqual(['delete']);
+    expect(red({ on: 'character', picked: 1, open: true, away: true, dead: true })).toEqual(['delete']);
     expect(red({ on: 'folder', at: 0, of: 1 })).toEqual(['delete']);
     expect(red({ on: 'header', at: 0, of: 1, count: 1 })).toEqual(['delete']);
   });

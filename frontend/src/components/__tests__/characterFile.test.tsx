@@ -37,6 +37,13 @@ describe('EXPORT.EXE', () => {
     await userEvent.click(screen.getByRole('button', { name: 'EXPORT' }));
   };
 
+  it('for one put away, asks for that one', async () => {
+    const socket = answering({ exportCharacter: MADE });
+    render(<SheetExportButton socket={socket} system={HEARTH} username="kes" id={4} at={{ x: 0, y: 0 }} />);
+    await userEvent.click(screen.getByRole('button', { name: 'EXPORT' }));
+    expect(socket.sent).toEqual([['exportCharacter', { username: 'kes', id: 4 }]]);
+  });
+
   it('says what differs from right now, and saves the file under their name', async () => {
     const socket = answering({ exportCharacter: MADE });
     await open(socket);

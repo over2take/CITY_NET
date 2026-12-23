@@ -5,7 +5,7 @@ const path = require('path');
 const { uploadsPath } = require('../uploadsRoot');
 const crypto = require('crypto');
 const multer = require('multer');
-const { authenticate, authenticatePlayer, optionalAuthenticate } = require('../middleware/auth');
+const { authenticate, authenticatePlayer, optionalAuthenticate, requireMainAdmin } = require('../middleware/auth');
 const { canReadNpcSheets, redactTokenCard } = require('../sheets/npcPrivacy');
 const bankAccounts = require('../bank/accounts');
 const { ownToken } = require('../sheets/ownToken');
@@ -18,6 +18,7 @@ const { syncTokenMax } = require('../systemBuilder/tokenMax');
 const { maxMove, moveNpcMax } = require('../sheets/npcHealth');
 const npcFolders = require('../sheets/npcFolders');
 const { listNpcs, copyNpcs } = require('../sheets/npcLibrary');
+const playerCharacters = require('../sheets/playerCharacters');
 const {
   TEMPLATES, DEFAULT_SYSTEM, isValidSystem, getLinkedFields, applyDerived, cwnEffectiveAc,
   TOKEN_SOURCES, acColumns, fillTokenFields,
@@ -463,8 +464,17 @@ module.exports = (db, io) => {
   router.put('/npc-headers/:id', authenticate, requireAdmin, inGame((req, system) => npcFolders.renameHeader(db, system, req.params.id, req.body?.name)));
   router.delete('/npc-headers/:id', authenticate, requireAdmin, inGame((req, system) => npcFolders.deleteHeader(db, system, req.params.id)));
   // COPY, beside each or into a folder.
+  const placeIn = (body) => ({ folder: body?.folder || null, header_id: Number.isInteger(body?.header_id) ? body.header_id : null });
   router.post('/npcs/copy', authenticate, requireAdmin, inGame((req, system) => copyNpcs(db, system, req.body?.ids,
-    req.body?.folder === undefined ? null : { folder: req.body.folder || null, header_id: Number.isInteger(req.body.header_id) ? req.body.header_id : null }, req.user.username)));
+    req.body?.folder === undefined ? null : placeIn(req.body), req.user.username)));
+
+  // The library's PLAYER CHARACTERS (2026-12-22, sheets/playerCharacters.js): every player's, played or put away. PLAY is the
+  // socket's (sockets/characterLibrary.js).
+  router.get('/characters', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.listPlayerCharacters(db, system)));
+  router.get('/characters/:id', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.readPutAway(db, system, req.params.id)));
+  router.post('/characters/to-npc', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.turnIntoNpcs(db, system, req.body?.ids, placeIn(req.body), req.user.username)));
+  router.post('/characters/:id/back', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.bringBack(db, io, system, req.params.id)));
+  router.delete('/characters/:id', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.removeCharacter(db, io, system, req.params.id)));
 
   // Get full NPC sheet data (for editing). Like player sheets, HP is a
   // linked field: when the sheet is attached to a token, the token's HP is
