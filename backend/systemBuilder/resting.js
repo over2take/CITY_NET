@@ -25,6 +25,7 @@ const { givenBack, restingOf, RECOVERY_KEY, ALL_POOL } = require('./recovery');
 const { improveAt, MARKS_KEY } = require('./improveByUse');
 const { refillCounts } = require('./gearCounts');
 const { luckRuleOf, luckOf, refilledAt, LUCK_KEY } = require('./luck');
+const { CHANGE, GAUGES_KEY, givenAt, gaugeNow, startOf, withGauge, changeLine, namesFor } = require('./gauges');
 
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -125,9 +126,9 @@ const restOn = ({ definition, restId, sheet = {}, token = null, conditions = [],
   };
   const setField = (id, value) => { data[id] = value; patch[id] = value; };
   /** An amount worked out, or null in a preview when dice decide it. */
-  const amountOf = (text) => {
+  const amountOf = (text, may = names) => {
     let rolled = false;
-    const r = rollAmount(text, values(), names, rng || (() => { rolled = true; return 0; }));
+    const r = rollAmount(text, values(), may, rng || (() => { rolled = true; return 0; }));
     if (!rng && rolled) return null;
     if ('error' in r || 'blank' in r) return 0;
     rolls.push({ amount: String(text), value: r.value, dice: r.dice });
@@ -202,6 +203,7 @@ const restOn = ({ definition, restId, sheet = {}, token = null, conditions = [],
   }
 
   const ends = new Set(order);
+  const ups = new Set(givenAt(definition, ends).filter(({ gauge }) => gauge.up).map(({ gauge }) => `${CHANGE}${gauge.id}`));
   // A feature's uses refilled by this rest, or one it counts as (7a3a): none spent again.
   const refilled = usesOf(definition, data).filter((u) => u.refill && ends.has(u.refill) && u.spent > 0);
   if (refilled.length) {
@@ -250,6 +252,25 @@ const restOn = ({ definition, restId, sheet = {}, token = null, conditions = [],
     const now = luckOf(definition, luckRule, data);
     if (now.current < now.most) { note('luck', luckRule.name, now.current, now.most); setField(LUCK_KEY, null); }
   }
+  // Stress, sanity and the like (2026-12-23): given back by the rest and any it counts as, each once; their player's and the GM's to
+  // know, so left out of the line everyone reads (restLine) and said by gaugeLines.
+  for (const { gauge, by } of givenAt(definition, ends)) {
+    const key = `${CHANGE}${gauge.id}`;
+    const { current: from, most } = gaugeNow(definition, gauge, data);
+    const start = startOf(gauge, most);
+    if (from === start) continue;
+    if (by !== undefined && waitsOn(key, by, gauge.name, from)) continue;
+    const at = rolls.length;
+    const value = by === undefined ? most : amountOf(by, namesFor(definition));
+    for (const r of rolls.slice(at)) r.gauge = gauge.id;
+    if (value === null) { pending.set(key, [String(by)]); note(key, gauge.name, from, null); continue; }
+    pending.delete(key);
+    const back = Math.max(0, value);
+    const to = gauge.up ? Math.max(0, from - back) : Math.min(most, from + back);
+    setField(GAUGES_KEY, withGauge(data, gauge, to, most)[GAUGES_KEY] || {});
+    setField(gauge.id, to);
+    note(key, gauge.name, from, to);
+  }
   const offered = conditionsOf(definition);
   const wearsOff = new Set(offered.filter((c) => c.ends === 'rest' && c.at.some((a) => ends.has(a))).map((c) => c.id));
   // A number LOWERED BY this rest, or one it counts as (8d1b2), once: "Exhaustion 3 → 2", and off at 0 as one that wore off.
@@ -266,10 +287,14 @@ const restOn = ({ definition, restId, sheet = {}, token = null, conditions = [],
     gone,
     changes: [...changes.values()]
       .filter((c) => c.to === null || c.to !== c.from)
-      .map((c) => (c.to === null ? { ...c, pending: pending.get(c.what) || [] } : c)),
+      // One that builds up goes down by what a rest gives back: "6 − 1d6".
+      .map((c) => (c.to === null ? { ...c, pending: pending.get(c.what) || [], ...(ups.has(c.what) ? { less: true } : {}) } : c)),
     rolls,
   };
 };
+
+/** Whether a rest's change is only its player's and the GM's to know: stress, sanity and the like. */
+const ownChange = (c) => typeof c.what === 'string' && c.what.startsWith(CHANGE);
 
 /**
  * A rest as one line of the dice log, for everyone: "LONG REST · Vex: HP 9 → 16, Fatigue 3 → 2;
@@ -278,23 +303,30 @@ const restOn = ({ definition, restId, sheet = {}, token = null, conditions = [],
 const restLine = (definition, restName, who, result) => {
   const names = new Map(conditionsOf(definition).map((c) => [c.id, c.name]));
   const parts = [];
-  const moved = result.changes.map((c) => `${c.label} ${c.from} → ${c.to === null ? `${c.from} + ${(c.pending || []).join(' + ')}` : c.to}`);
+  const everyones = result.changes.filter((c) => !ownChange(c));
+  const moved = everyones.map((c) => `${c.label} ${c.from} → ${c.to === null ? `${c.from} + ${(c.pending || []).join(' + ')}` : c.to}`);
   if (moved.length) parts.push(moved.join(', '));
   if (result.gone.length) parts.push(`${result.gone.map((id) => names.get(id) || id).join(', ')} wore off`);
-  const rolled = result.rolls.filter((r) => r.dice.length)
+  const rolled = result.rolls.filter((r) => r.dice.length && !r.gauge)
     .map((r) => `${r.amount} = ${r.value} (${r.dice.map((d) => `${d.count}d${d.sides}: ${d.rolls.join('+') || '-'}`).join(', ')})`);
   if (rolled.length) parts.push(`rolled ${rolled.join(', ')}`);
-  return `${String(restName).toUpperCase()} · ${who}: ${parts.join('; ') || 'nothing changed'}`;
+  return `${String(restName).toUpperCase()} · ${who}: ${parts.join('; ') || (everyones.length < result.changes.length ? 'rested' : 'nothing changed')}`;
 };
+
+/** What a rest gave back of stress, sanity and the like, a line each for their player and the GM: "Vesna: STRESS 5 → 1 (LONG REST, 1d6 = 4)". */
+const gaugeLines = (restName, who, result) => result.changes.filter(ownChange).map((c) => {
+  const dice = result.rolls.filter((r) => r.gauge === c.what.slice(CHANGE.length) && r.dice.length).map((r) => `${r.amount} = ${r.value}`);
+  return changeLine(who, { name: c.label, from: c.from, to: c.to, how: [String(restName).toUpperCase(), ...dice].join(', ') });
+});
 
 /**
  * Every die a rest rolled, by its sides, as the dice tray keeps a roll ({ 8: [5], 4: [3, 1] }),
- * and their total: what the log's roll shows.
+ * and their total: what the log's roll shows. Not those of what is only their player's and the GM's to know.
  */
 const restDice = (result) => {
   const results = {};
   let total = 0;
-  for (const r of result.rolls) {
+  for (const r of result.rolls.filter((x) => !x.gauge)) {
     for (const d of r.dice) {
       results[d.sides] = [...(results[d.sides] || []), ...d.rolls];
       total += d.rolls.reduce((a, b) => a + b, 0);
@@ -303,4 +335,4 @@ const restDice = (result) => {
   return { results, total };
 };
 
-module.exports = { fullHealth, restOn, restOrder, restLine, restDice };
+module.exports = { fullHealth, restOn, restOrder, restLine, gaugeLines, restDice };

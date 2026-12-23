@@ -20,7 +20,7 @@ const npcFolders = require('../sheets/npcFolders');
 const { listNpcs, copyNpcs } = require('../sheets/npcLibrary');
 const playerCharacters = require('../sheets/playerCharacters');
 const {
-  TEMPLATES, DEFAULT_SYSTEM, isValidSystem, getLinkedFields, applyDerived, cwnEffectiveAc,
+  TEMPLATES, DEFAULT_SYSTEM, isValidSystem, isBuiltIn, getLinkedFields, applyDerived, cwnEffectiveAc,
   TOKEN_SOURCES, acColumns, fillTokenFields,
 } = require('../sheets/templates');
 const sheetImporters = require('../sheets/importers');
@@ -552,10 +552,13 @@ module.exports = (db, io) => {
     if (!npc_label) return res.status(400).json({ error: 'npc_label required' });
     getGameSystem((err, system) => {
       if (err) return res.status(500).json({ error: err.message });
+      // A custom system's formulas, and where its stress or sanity starts, worked out at once and not only at the first change.
+      const made = { ...(data || {}) };
+      if (!isBuiltIn(system)) applyDerived(system, made, null);
       db.run(
         `INSERT INTO character_sheets (username, system, data, is_npc, npc_label, folder, header_id)
          VALUES (?, ?, ?, 1, ?, ?, ?)`,
-        [req.user.username, system, JSON.stringify(data || {}), npc_label, folder || null, Number.isInteger(header) ? header : null],
+        [req.user.username, system, JSON.stringify(made), npc_label, folder || null, Number.isInteger(header) ? header : null],
         function (err2) {
           if (err2) return res.status(500).json({ error: err2.message });
           res.json({ id: this.lastID, npc_label, folder: folder || null, system });
