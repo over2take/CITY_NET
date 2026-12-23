@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Water and streets no longer flicker on the map.** The lines of the ground grid were breaking through them, most of all from a high camera or by a bridge: dark streaks in the water, speckled sidewalks.
 - **Tokens stay on the map while you're away.** Come back to a hidden tab or a minimized window, and any token that had moved meanwhile was thrown far off the map, then took seconds to glide back. It is now on its spot at once.
 - **PROBLEMS says things by their names.** It called an item "new_item_2" when you had named it Spark. Items, types, lists, options, features, conditions and NPC tiers are now said as you named them, on PROBLEMS, TRY IT and the map.
 - **The shop catalogue's DOWNLOAD EXAMPLE fits your game.** In a game made in the builder it still held a gas mask and a climbing kit from Cities Without Number, which went on sale if you uploaded it as it was. Its lines are now blanks to copy, and nothing is sold until you write one.

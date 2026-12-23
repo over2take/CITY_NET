@@ -1070,6 +1070,7 @@ CITY_NET/
 │   │   │   ├── MapExportController.tsx # R3F bridge — renders null, lifts the export API out of the Canvas so AdminPanel buttons can drive it
 │   │   │   ├── Rhombuses.tsx           # Player, enemy and friendly token meshes with smooth placement and removal, carries the vehicle badge, drawn always rather than on hover — cover you have to hover to discover is cover nobody accounts for; and the token's conditions as up to four icons above it, then +N, for everyone; a player's token's health bar, vehicle and conditions only while its owner is online, as the token itself; a blinking ! first in a token's condition icons while a hit waits that the viewer may apply, clicked to open its HEALTH (8w2)
 │   │   │   ├── Overpasses.tsx          # Elevated road meshes (deck tiles, ramps, pillars) + ghost OverpassPreview
+│   │   │   ├── GroundGrid.tsx          # The grid lines on the city ground, drawn first so they never break through water or streets
 │   │   │   ├── MapElements.tsx         # Roads, water, overlays; RoadEraser (segment/path delete with hover highlight)
 │   │   │   ├── ArmorClassBox.tsx       # The token's armor class on the vitals strip, typed in place (2026-12-22): a click opens melee and, where the game has one, ranged; Enter or leaving it sets them, Escape doesn't; read only for a player where the field is the GM's
 │   │   │   ├── AttackAsPicker.tsx      # ATTACK AS (8b6a): YOU, then the NPCs this viewer may attack with in the target's scene; IN THE FIGHT and ALSO ON THIS MAP where a fight runs there with some outside it; shown only with a choice
@@ -1295,6 +1296,7 @@ CITY_NET/
 │   │   │       ├── wordsInWindows.test.tsx          # The glossary in the sidebar, sheet header, HEALTH folder and token window: exactly today's text under every built-in system and under a custom system that renamed nothing; a custom system's own words, in the label style, where it did
 │   │   │       ├── HealthModelPanels.test.tsx       # Each model's editor sending what the server expects and reporting it (spills, boxes turning heavier, harm moving up, out, refusals), the GM-only SET rows, other players seeing no numbers or notes, and the built-in systems' folder untouched and never asking; the DYING box in HEALTH, none under the strip, the word in anyone else's look (8c3); wound dots past 20 as one bar (8t3c)
 │   │   │       ├── healthBands.test.tsx             # The bands' thresholds and colors, each rhythm's beats (the steady one unchanged, beats inside their stretch, weak ones drawn smaller), reduced motion, and the same band in the editing panel, the review panel and the stream
+│   │   │       ├── GroundGrid.test.tsx    # The ground grid is drawn first, hides nothing, keeps the theme colors and the name the map export looks for
 │   │   │       ├── MapElements.test.tsx
 │   │   │       ├── MeasurementTool.test.tsx
 │   │   │       ├── RadioFeed.test.tsx # What the server refused, said in the window: an upload, a folder, a delete, the server out of reach (8z4b)
