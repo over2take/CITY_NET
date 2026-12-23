@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Generating a METROPOLIS lake city can no longer freeze the page.** With a few rare seeds, two short connecting streets could each take the other's place, over and over, and the city never finished.
 - **Cars keep to the road where a street gets narrower.** In a METROPOLIS city, a wide street can run on into a narrow one. Cars went by the wide part all the way along, so they drove on the sidewalk of the narrow part. They now go by the width of the road under them. This works on every City Gen 2.0 map as soon as you update, with no need to generate it again.
 - **A street's center line keeps its brightness as you turn the camera.** On every map it could sink under the pavement from one side and go dim, or shimmer from far out.
 - **Undo works after erasing a road or clearing an area.** UNDO answered "Unknown action type" and stuck there, so nothing before it could be undone either. An erased road now comes back, and

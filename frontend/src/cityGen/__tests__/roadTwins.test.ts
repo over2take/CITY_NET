@@ -104,6 +104,14 @@ describe('one street where two do the same job', () => {
     expect(deadEnds(dropTwins(roads, [], rules).roads)).toHaveLength(2);
   });
 
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])('leaves streets that close in no land at all (turned %s)', k => {
+    // Their area comes out a hair above or below zero, depending on the angle.
+    const c = Math.cos(k * .7), s = Math.sin(k * .7), turn = (x: number, z: number) => [x * c - z * s, x * s + z * c] as const;
+    const tree = ([[0, 0, 61.3, 2.7], [0, 0, -40.1, 33.3], [0, 0, -12.7, -58.9], [61.3, 2.7, 90.9, 31.1], [61.3, 2.7, 88.7, -20.3]])
+      .map(([x1, z1, x2, z2]) => road(...turn(x1, z1), ...turn(x2, z2)));
+    expect(dropTwins(tree, [], rules)).toEqual({ roads: tree, gone: [], added: [] });
+  });
+
   it('settles a row of scraps one after the other', () => {
     const roads = [straight, ...path(6, [-60, 0], [-40, 12], [-20, 0], [0, 12], [20, 0], [40, 12], [60, 0])];
     const { roads: kept } = dropTwins(roads, [], rules);
@@ -213,6 +221,17 @@ describe('streets that touch without meeting', () => {
     const { gone } = dropTwins([...narrow, ...shore], [], rules);
     expect(gone.length).toBeGreaterThan(0);
     expect(gone).not.toContainEqual(road(-7, 0, 0, 0, 4));
+  });
+
+  it('never trades one short street it laid for another', () => {
+    // From a real city. Two short streets could each stand in for the other, and took turns forever.
+    const roads = [road(-1.5, -55.3, 3.1, 117.1, 4), road(-306, 1.5, 26.9, 7.7), ...path(6, [31.7, 9.8], [8.3, -.3], [6.5, -27.3], [6.7, -47.8])];
+    const { roads: kept, gone, added } = dropTwins(roads, [], { ...rules, inside: () => true });
+    expect(gone).toHaveLength(5);
+    expect(added).toHaveLength(4);
+    // The two long streets are still there.
+    expect(at(kept, 2, 75.9)).toBe(4);
+    expect(at(kept, -153.1, 4.35)).toBe(5);
   });
 
   it('adds nothing where no twin goes', () => {
@@ -337,6 +356,7 @@ describe('whole cities', () => {
   });
 
   it.each([
+    ['LAKE', 'normal', 895.9519650321454, 397.5922779645771, 4213639801], // Never finished before.
     ['LAKE', 'sparse', 309.21, 655.75, 3270685280], ['LAKE', 'normal', 692.3, 582.52, 1760069496],
     ['COAST', 'sparse', 387.21, 343.23, 3058693638], ['COAST', 'heavy', 380.45, 769.46, 2323385629],
     ['RIVER', 'normal', 848.65, 479.81, 4018309170], ['RIVER', 'heavy', 833.2, 598.89, 1447664478],
@@ -354,6 +374,11 @@ describe('whole cities', () => {
       const mouth = feet.some(p => distance(p, a) < .01) ? b : a;
       expect(mouth.arms.length).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it('keeps a short street it laid, also once another street has split it', () => {
+    const { roads } = city('LAKE', 'normal', 1534238804, 221.2590173119679, 388.6519081424922);
+    expect(at(roads, -50.45, 81.35)).toBe(4);
   });
 
   it('changes nothing where there is no water', () => {
