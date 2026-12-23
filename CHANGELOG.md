@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A ranged AC the GM set apart shows on the sheet** in games made in the builder that have an armor field. The sheet showed only the melee number while ranged attacks used the other.
 - **One NPC sheet on several tokens keeps them apart.** Opened from the second of two goblins, the sheet showed the first one's health and armor, and an armor class, name or description changed there went to the first. Each now goes by the token you opened the sheet from (its first, from the NPC library). In Cities Without Number, armor worn on the sheet now counts for every token it is on, and a new picture or name reaches all their open windows.
 - **A click on a name in QUICK_ACCESS always counts.** While the app was busy redrawing, one could be lost and nothing opened.
 - **A ranged hit's shot is amber again.** Its color was one the map couldn't read, so it was drawn white. From across the city it now takes longer to land and stays big enough to
@@ -991,6 +992,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **Max health and armor class are set on the character sheet.** AC is now clicked and typed on the sheet, as MAX health is: melee and, in games that have one, ranged. Leave ranged blank for the same as melee. MAX HEALTH, ARMOR_CLASS and SAVE_STATS are gone from the token panel, which keeps the token itself and its color.
 - **Text size reaches more of the app.** The GM's admin panel, confirm boxes in the middle of the screen, and the pop-up on a resistance chip now grow with TEXT SIZE too. READABLE and DYSLEXIA FRIENDLY keep their own letter spacing instead of the terminal's wide one, so they read better and fit. The health box on the sheet makes room for wider fonts: HEAL and DAMAGE no longer run into the numbers, and HP DETAILS sits under them.
 - **One ⚔ ATTACK in games made in the builder:** a token's window offers a single ATTACK, as the built-in games do, in place of MELEE and RANGED (which stay in the plain generic game). Starting an attack also turns the player's sheet to ACTIONS by itself, in SHEET.EXE and the CHARACTER_SHEET tab alike, so their weapon's HIT is right there.
 - **A spell's MATERIALS say which are KEPT.** One a cast takes says USED, as before; one it only needs, like a focus, now says KEPT, on the sheet, in SPELLBOOK.EXE and in the builder's preview, so it's plain why casting doesn't offer to use it.

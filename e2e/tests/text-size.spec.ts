@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, gmToken, approvedPlayer, sheetTab } from './helpers';
+import { signInAsPlayer, gmToken, approvedPlayer, asGm, sheetTab } from './helpers';
 
 // Each person's TEXT SIZE (2026-12-18; approved mockup docs/mockups/user-fonts.html): picked in SYSTEM_INFO under FONT, SHEET.EXE grown
 // by it and the sidebar's panel too, never past the screen, its tabs still in reach and its title bar still dragging it; kept after a
@@ -10,6 +10,8 @@ test('TEXT SIZE 150%: SHEET.EXE grown and kept on the screen, its tabs reached, 
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
   const player = { username: `e2e_textsizer${again}`, password: 'e2e-player-password' };
+  // Its own game: whichever ran before may open NEW_CHARACTER.EXE instead of the sheet.
+  await asGm(request, gm, 'put', '/api/sheets/system', { system: 'generic' });
   await approvedPlayer(request, gm, player);
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInAsPlayer(page, player);

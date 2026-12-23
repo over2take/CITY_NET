@@ -240,16 +240,13 @@ export interface SheetHeader {
   xpBar?: { xpField: string; levelField: string };
 }
 
-/** How this system's defense value appears on tokens. When absent, the
- *  default D&D-style AC editor is shown on the token menu. */
+/** How this system's defense value appears on tokens. When absent, a D&D-style AC. */
 export interface TokenDefense {
-  /** Show the melee/ranged editor on the token menu. False = defense lives
-   *  on the character sheet (e.g. CP:R armor SP) and the menu links there. */
+  /** Whether the token has an armor class of its own, typed on the sheet's vitals box. False = defense lives in the
+   *  sheet's own fields (e.g. CP:R armor SP). */
   editOnToken: boolean;
   /** What attack banners call the to-hit target ('AC', 'DV'...). */
   label: string;
-  /** Shown on the token menu when editOnToken is false. */
-  note?: string;
 }
 
 /** A custom system's bank settings (backend/systemBuilder/bank.js bankOf): whether the bank window

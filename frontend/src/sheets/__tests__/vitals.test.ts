@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { amountOf, healthBody, takesAnAmount, hasHealth, defenseOf, marksFor, filledPercent, MOST_BAR_SEGMENTS, MOST_WOUND_DOTS } from '../vitals';
+import { amountOf, healthBody, takesAnAmount, hasHealth, defenseOf, armorShown, armorTyped, marksFor, filledPercent, MOST_BAR_SEGMENTS, MOST_WOUND_DOTS } from '../vitals';
 import { getTemplate, type SheetTemplate } from '..';
 import { registerCustomTemplate, clearCustomTemplates } from '../customTemplates';
 
@@ -49,12 +49,36 @@ describe('the armor class the box shows, as each game has it (8s3c)', () => {
   it('a built system: its field\'s own name; without one, the token\'s as its menu has it; none with combat off', () => {
     const ID = 'sys_0a1b2c3d4e5f6a7b';
     const sheet = (fields: object[]) => ({ id: ID, name: 'X', sections: [{ id: 's', label: 'S', layout: 'list', fields }] }) as unknown as SheetTemplate;
-    expect(defenseOf(sheet([{ id: 'guard', label: 'Guard', type: 'number', source: 'token_ac' }]))).toEqual({ label: 'GUARD' });
+    expect(defenseOf(sheet([{ id: 'guard', label: 'Guard', type: 'number', source: 'token_ac' }]))).toEqual({ label: 'GUARD', ranged: 'RANGED GUARD', rangedWhenSet: true });
+    // The GM's alone to set, where its field says so (2026-12-22).
+    expect(defenseOf(sheet([{ id: 'guard', label: 'Guard', type: 'number', source: 'token_ac', gmOnly: true }]))?.gmOnly).toBe(true);
     expect(defenseOf(sheet([]))).toEqual({ label: 'AC', ranged: 'RANGED AC', rangedWhenSet: true });
     registerCustomTemplate({ id: ID, name: 'X', parts: { combat: { on: false } }, derived: [], sheet: { sections: [] }, words: {} } as never);
     try {
       expect(defenseOf(sheet([]))).toBeNull();
     } finally { clearCustomTemplates(); }
+  });
+
+  it('the numbers shown: none set is 10 where the token\'s own stands; the ranged one said where apart, or always (CWN)', () => {
+    const own = { label: 'AC', ranged: 'RANGED AC', rangedWhenSet: true };
+    const both = { label: 'MELEE AC', ranged: 'RANGED AC' };
+    expect(armorShown(own, {})).toEqual({ melee: 10, ranged: 10, apart: false });
+    expect(armorShown(own, { melee_ac: 14, ranged_ac: 14 })?.apart).toBe(false);
+    expect(armorShown(own, { melee_ac: 14, ranged_ac: 0 })).toEqual({ melee: 14, ranged: 0, apart: true });
+    expect(armorShown(both, { melee_ac: 14 })).toEqual({ melee: 14, ranged: 14, apart: true });
+    expect(armorShown({ label: 'ARMOR' }, { melee_ac: 4, ranged_ac: 9 })?.apart).toBe(false);
+    expect(armorShown(both, { melee_ac: null })).toBeNull();
+  });
+
+  it('what typing comes to (2026-12-22): blank melee keeps it, blank or equal ranged is the melee one, 99 the most, no change nothing', () => {
+    const was = { melee: 12, ranged: 14 };
+    expect(armorTyped(was, '15', '16')).toEqual({ melee: 15, ranged: 16 });
+    expect(armorTyped(was, '', '9')).toEqual({ melee: 12, ranged: 9 });
+    expect(armorTyped(was, '12', '')).toEqual({ melee: 12, ranged: null });
+    expect(armorTyped(was, '14', '14')).toEqual({ melee: 14, ranged: null });
+    expect(armorTyped(was, '500', '-3')).toEqual({ melee: 99, ranged: 0 });
+    expect(armorTyped(was, '12', '14')).toBeNull();
+    expect(armorTyped({ melee: 12, ranged: 12 }, ' ', '')).toBeNull();
   });
 });
 

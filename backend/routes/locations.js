@@ -17,6 +17,7 @@ const { shopsOpen } = require('../shops/availability');
 const { selectByIds, deleteByIds } = require('../bulk');
 const { canReadNpcSheets, redactLocation } = require('../sheets/npcPrivacy');
 const tokenAccess = require('../tokens/tokenAccess');
+const { readDefense, defenseProblem } = require('../tokens/defense');
 const { checkTokenConditions, publicTokenConditions, parseTokenConditions, atMost, numberWords } = require('../tokens/conditions');
 const { withThrow } = require('../utils/diceThrow');
 /** A number's change in the log (8d3b), green as the game's other quiet lines (bandConditions.js, rests.js). */
@@ -644,6 +645,31 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
             });
           });
         }
+      });
+    });
+  });
+
+  // A token's armor class, typed on its sheet's vitals box (tokens/defense.js); a player's on every map they have a token on, as their health is.
+  router.put('/:id/defense', optionalAuthenticate, (req, res) => {
+    db.get('SELECT id, shape, owner FROM locations WHERE id = ?', [req.params.id], (err, row) => {
+      if (err) return res.status(500).json({ error: err.message });
+      if (!row) return res.status(404).json({ error: 'Location not found' });
+      const caller = tokenAccess.callerOf(req);
+      if (!tokenAccess.mayChangeToken(row, caller)) return refuse(res, caller);
+      if (!TOKEN_SHAPES.has(row.shape)) return res.status(400).json({ error: 'Only a token has an armor class' });
+      const typed = readDefense(req.body);
+      if (typed.error) return res.status(400).json({ error: typed.error });
+      db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (gErr, gRow) => {
+        if (gErr) return res.status(500).json({ error: gErr.message });
+        const problem = defenseProblem(gRow ? gRow.value : DEFAULT_SYSTEM, caller.editor);
+        if (problem) return res.status(problem.status).json({ error: problem.error });
+        const mine = row.shape === 'rhombus' && row.owner;
+        db.run(`UPDATE locations SET melee_ac = ?, ranged_ac = ? WHERE ${mine ? `shape = 'rhombus' AND owner = ?` : 'id = ?'}`, [typed.melee, typed.ranged, mine ? row.owner : row.id], (uErr) => {
+          if (uErr) return res.status(500).json({ error: uErr.message });
+          emitUpdate({ isRhombusOnly: true });
+          if (mine) io.emit('sheetUpdated', { username: row.owner });
+          res.json({ melee: typed.melee, ranged: typed.ranged });
+        });
       });
     });
   });

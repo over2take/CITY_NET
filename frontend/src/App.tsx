@@ -535,8 +535,8 @@ function App() {
   });
 
   // Load player configuration from the database when locations are fetched, and again when the
-  // token's maximum changes from elsewhere (the GM, a feature's bonus, 7a5a3): MAX HEALTH must never
-  // hold an old number for SAVE_STATS to write back.
+  // token's maximum changes from elsewhere (the GM, a feature's bonus, 7a5a3): a token
+  // placed again must never start from an old number.
   const myTokenMax = locations.find((l: any) => l.shape === 'rhombus' && l.owner === userName)?.hp_max;
   useEffect(() => {
     if (!userName || !locations.length) return;

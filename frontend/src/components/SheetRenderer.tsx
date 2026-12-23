@@ -604,7 +604,7 @@ function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, onPortraitUp
           );
         })()}
         {vitals && <VitalsStrip vitals={vitals} open={healthOpen} onToggle={() => setHealthOpen((o) => !o)} rests={rests} restCalled={restCalled} maxNote={maxNote}
-          // The token's armor class, read only, as this game has it: one, two or none (sheets/vitals.ts defenseOf).
+          // The token's armor class as this game has it: one, two or none (sheets/vitals.ts defenseOf).
           defense={defenseOf(template) ?? undefined}
           // Down under the game's dying rule (8c3): the DYING box; the GM's A TURN GOES BY.
           dying={template.dying} gm={!!gm} />}
