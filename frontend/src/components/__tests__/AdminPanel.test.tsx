@@ -141,6 +141,16 @@ describe('AdminPanel list view', () => {
     expect(screen.getByText('PAY_PLAYERS')).toBeInTheDocument();
   });
 
+  it('has HEALTH_BARS on the GAME tab, the city\'s and a battle map\'s, and not on the others (2026-12-22)', async () => {
+    for (const view of ['list', 'battle_map']) {
+      const { unmount } = render(<AdminPanel {...baseProps()} view={view} />);
+      expect(screen.queryByLabelText('HEALTH_BARS'), view).toBeNull();
+      await userEvent.click(screen.getByText('GAME'));
+      expect(screen.getByLabelText('HEALTH_BARS'), view).toBeChecked();
+      unmount();
+    }
+  });
+
   it('names the catalogues button in a custom system\'s own word for shops, and as today otherwise', async () => {
     const catalogues = async (gameSystem?: string) => {
       // The shop settings show only where shops are on, which today means a built-in system;

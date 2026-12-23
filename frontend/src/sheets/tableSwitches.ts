@@ -99,6 +99,11 @@ export const switchRules = (has: TableSwitches | null | undefined): SwitchRule[]
 export const gearByPlayers = (settings: { key: string; value: string }[]): boolean =>
   settings.find((s) => s.key === PLAYERS_CHANGE_GEAR)?.value !== '0';
 
+/** HEALTH_BARS on the GAME tab (the user, 2026-12-22): '0' takes the bars beside the tokens off everyone's map; HEALTH says the rest as before. */
+export const SHOW_HEALTH_BARS = 'show_health_bars';
+/** Whether tokens have their health bars on the map at this table: on unless switched off. */
+export const healthBarsShown = (settings: Record<string, string> | null | undefined): boolean => settings?.[SHOW_HEALTH_BARS] !== '0';
+
 /** Whether CARRYING shows at this table, from its settings: on unless switched off. */
 export const carryingShown = (settings: { key: string; value: string }[]): boolean =>
   settings.find((s) => s.key === SHOW_ENCUMBRANCE)?.value !== '0';
