@@ -490,6 +490,15 @@ db.serialize(() => {
     FOREIGN KEY(sheet_id) REFERENCES character_sheets(id) ON DELETE CASCADE
   )`);
 
+  // The NPC library's folders (2026-12-22), each game's own: which there are, empty ones too, and their order. An NPC is in one by its
+  // name (character_sheets.folder); those named before this table was are put in it as the library is first listed (sheets/npcFolders.js).
+  db.run(`CREATE TABLE IF NOT EXISTS npc_folders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    system TEXT NOT NULL,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0
+  )`);
+
   // Hits waiting on a token under APPLY DAMAGE CONFIRM (8b6b1; mockup waiting-hits, answered 2026-11-25), until someone
   // APPLYs or DISMISSes them: what it would take, worked out when hit (resistances then), and the words to say it. A token
   // deleted, however, takes its waiting hits with it.

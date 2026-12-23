@@ -21,6 +21,10 @@ export interface TerminalFolder<Id extends string = string> {
   attention?: boolean;
   /** Not open to go to yet: shown faint, and passed over by the arrow keys. */
   disabled?: boolean;
+  /** More of its tab's own, such as being dragged and dropped on (2026-12-22, NPC_LIBRARY.EXE). */
+  tab?: React.ButtonHTMLAttributes<HTMLButtonElement>;
+  /** What is dragged would land in it, or above or below it. */
+  mark?: 'over' | 'before' | 'after';
 }
 
 /** A button along the bottom. The caller decides which apply; the window only lays them out. */
@@ -76,6 +80,8 @@ interface Props<Id extends string> {
   panelHeight?: string;
   /** The folder column's most, scrolling past it (2026-12-22, NPC_LIBRARY.EXE): for folders someone makes, however many. The open one is marked down its edge, as a scrolled column would cut off the line to the box. */
   foldersHeight?: string;
+  /** Something under the folders, in their column: a button that makes one. */
+  underFolders?: React.ReactNode;
   /** For screen readers and the arrow keys' focus target. */
   label?: string;
   /** Changes when this window should come to the front of its own accord (DraggableWindow). */
@@ -97,7 +103,7 @@ const toneStyle = (tone: TerminalAction['tone']): React.CSSProperties => {
 
 export function TerminalWindow<Id extends string>({
   title, pos, setPos, onClose, titleControls, preview, folders, open, onOpen, header, children,
-  panelMode = 'text', actions = [], footer, width = TERMINAL_WIDTH, label, raiseOn, panelHeight, foldersHeight,
+  panelMode = 'text', actions = [], footer, width = TERMINAL_WIDTH, label, raiseOn, panelHeight, foldersHeight, underFolders,
 }: Props<Id>) {
   /** Up and down walk the folders, the way the terminal in the reference does. */
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -138,6 +144,15 @@ export function TerminalWindow<Id extends string>({
     return () => ro.disconnect();
   }, []);
 
+  // In a column that scrolls, the folder opened is brought into it: one just made is last, below what shows. The column only, never the page.
+  useLayoutEffect(() => {
+    const column = tabsRef.current;
+    const tab = column?.querySelector('[role="tab"][aria-selected="true"]');
+    if (!foldersHeight || !column || !tab) return;
+    const [t, c] = [tab.getBoundingClientRect(), column.getBoundingClientRect()];
+    column.scrollTop += Math.min(0, t.top - c.top) + Math.max(0, t.bottom - c.bottom);
+  }, [open, foldersHeight]);
+
   return (
     <DraggableWindow
       title={title}
@@ -167,6 +182,7 @@ export function TerminalWindow<Id extends string>({
                 const active = f.id === open;
                 return (
                   <button
+                    {...f.tab}
                     key={f.id}
                     type="button"
                     role="tab"
@@ -181,6 +197,9 @@ export function TerminalWindow<Id extends string>({
                       background: active ? 'color-mix(in srgb, var(--green) 14%, var(--black))' : 'var(--black)',
                       color: 'var(--green)', border: '1px solid var(--green)',
                       ...(foldersHeight ? { flexShrink: 0, overflowWrap: 'anywhere', boxShadow: active ? 'inset 4px 0 0 var(--green)' : 'none', paddingLeft: 12 } : {}),
+                      ...(f.mark === 'over' ? { background: 'var(--green)', color: 'var(--black)' } : {}),
+                      ...(f.mark === 'before' ? { boxShadow: 'inset 0 4px 0 0 var(--warning)' } : {}),
+                      ...(f.mark === 'after' ? { boxShadow: 'inset 0 -4px 0 0 var(--warning)' } : {}),
                     }}
                   >
                     {f.label}
@@ -195,6 +214,7 @@ export function TerminalWindow<Id extends string>({
                 );
               })}
             </div>
+            {underFolders}
           </div>
 
           {/* Right: what the open folder holds. */}

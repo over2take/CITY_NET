@@ -55,23 +55,40 @@ export const placeSpot = (at: { tx: number; tz: number }, n: number) => ({ tx: a
 export const ALL = '@all';
 export const UNFILED = '@none';
 
-export interface LibraryFolder { id: string; name: string; count: number }
+/** A folder as the server keeps it (backend/sheets/npcFolders.js), in the GM's order. */
+export interface KeptFolder { id: number; name: string }
+/** `row`: its id on the server; none for one only an NPC names yet. */
+export interface LibraryFolder { id: string; name: string; count: number; row?: number }
 
 const folderText = (n: Pick<NpcRow, 'folder'>) => (n.folder ?? '').trim();
 /** The folder an NPC is in. Two spellings of one name ("Gangs", "GANGS") are one folder, as they read the same. */
 export const folderIdOf = (n: Pick<NpcRow, 'folder'>) => (folderText(n) ? `f:${folderText(n).toUpperCase()}` : UNFILED);
 
-/** The GM's folders, by name; each is called what its first NPC says. */
-export const foldersOf = (npcs: NpcRow[]): LibraryFolder[] => {
-  const found = new Map<string, LibraryFolder>();
+/** The GM's folders in their order, empty ones too; then any only an NPC names yet, by name. */
+export const foldersOf = (npcs: NpcRow[], kept: KeptFolder[] = []): LibraryFolder[] => {
+  const known = new Map<string, LibraryFolder>(kept.map((k) => { const id = folderIdOf({ folder: k.name }); return [id, { id, name: k.name, count: 0, row: k.id }]; }));
+  const more = new Map<string, LibraryFolder>();
   for (const n of npcs) {
     const id = folderIdOf(n);
     if (id === UNFILED) continue;
-    const f = found.get(id);
-    if (f) f.count += 1; else found.set(id, { id, name: folderText(n), count: 1 });
+    const f = known.get(id) ?? more.get(id);
+    if (f) f.count += 1; else more.set(id, { id, name: folderText(n), count: 1 });
   }
-  return [...found.values()].sort((a, b) => a.id.localeCompare(b.id));
+  return [...known.values(), ...[...more.values()].sort((a, b) => a.id.localeCompare(b.id))];
 };
+
+/** The folders' order with `moving` put just above or below `by`; null where that changes nothing. */
+export const orderWith = (order: number[], moving: number, by: number, where: 'before' | 'after'): number[] | null => {
+  const rest = order.filter((id) => id !== moving);
+  const at = rest.indexOf(by);
+  if (at < 0 || rest.length === order.length) return null;
+  rest.splice(where === 'before' ? at : at + 1, 0, moving);
+  return rest.every((id, i) => id === order[i]) ? null : rest;
+};
+
+/** What deleting a folder asks. */
+export const deleteFolderWords = (f: LibraryFolder) =>
+  `DELETE THE FOLDER ${f.name.toUpperCase()}? ${f.count ? `${f.count === 1 ? 'Its NPC goes' : `Its ${f.count} NPCs go`} to UNFILED: none is deleted.` : 'It is empty.'}`;
 
 /** The folder a typed name means: one there already however it is spelled, else a new one; null for none. */
 export const folderNamed = (folders: LibraryFolder[], typed: string): string | null => {

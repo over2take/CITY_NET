@@ -227,6 +227,14 @@ function makeTestDb() {
         FOREIGN KEY(sheet_id) REFERENCES character_sheets(id) ON DELETE CASCADE
       )`);
 
+      // The NPC library's folders (2026-12-22), as db.js makes them.
+      db.run(`CREATE TABLE npc_folders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        system TEXT NOT NULL,
+        name TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0
+      )`);
+
       // Hits waiting under APPLY DAMAGE CONFIRM (8b6b1), as db.js makes them, gone with their token.
       db.run(`CREATE TABLE waiting_hits (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

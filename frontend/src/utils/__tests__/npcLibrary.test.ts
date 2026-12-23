@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
-  ALL, UNFILED, deleteWords, folderIdOf, folderNamed, foldersOf, listed, named, npcsFound, pickedAfter, placedToken, placeSpot, sorted, type NpcRow,
+  ALL, UNFILED, deleteFolderWords, deleteWords, folderIdOf, folderNamed, foldersOf, listed, named, npcsFound, orderWith, pickedAfter, placedToken, placeSpot, sorted, type NpcRow,
 } from '../npcLibrary';
 import { placeNpc } from '../placeNpc';
 
@@ -82,6 +82,10 @@ describe('the window (2026-12-22)', () => {
   it('its folders by name, two spellings of one as one; an NPC with none, or a blank one, UNFILED', () => {
     const rows = [row(1, 'A', 'Gangs'), row(2, 'B', ' GANGS '), row(3, 'C', 'Clinic'), row(4, 'D'), row(5, 'E', '  ')];
     expect(foldersOf(rows)).toEqual([{ id: 'f:CLINIC', name: 'Clinic', count: 1 }, { id: 'f:GANGS', name: 'Gangs', count: 2 }]);
+    // The GM's own, in their order and empty ones too, before any only an NPC names.
+    expect(foldersOf(rows, [{ id: 7, name: 'Zoo' }, { id: 3, name: 'GANGS' }])).toEqual([
+      { id: 'f:ZOO', name: 'Zoo', count: 0, row: 7 }, { id: 'f:GANGS', name: 'GANGS', count: 2, row: 3 }, { id: 'f:CLINIC', name: 'Clinic', count: 1 },
+    ]);
     expect(rows.map(folderIdOf)).toEqual(['f:GANGS', 'f:GANGS', 'f:CLINIC', UNFILED, UNFILED]);
     expect(folderNamed(foldersOf(rows), ' gangs')).toBe('Gangs');
     expect(folderNamed(foldersOf(rows), ' Docks ')).toBe('Docks');
@@ -116,6 +120,22 @@ describe('the window (2026-12-22)', () => {
     expect(pickedAfter([], rows, null, 3, { range: true })).toEqual([3]);
     // The last clicked in a folder since closed.
     expect(pickedAfter([], rows, 9, 3, { range: true })).toEqual([3]);
+  });
+
+  it('a folder put above or below another; null where nothing changes', () => {
+    expect(orderWith([1, 2, 3], 3, 1, 'before')).toEqual([3, 1, 2]);
+    expect(orderWith([1, 2, 3], 1, 3, 'after')).toEqual([2, 3, 1]);
+    expect(orderWith([1, 2, 3], 1, 2, 'before')).toBeNull();
+    expect(orderWith([1, 2, 3], 1, 1, 'after')).toBeNull();
+    expect(orderWith([1, 2, 3], 9, 1, 'after')).toBeNull();
+    expect(orderWith([1, 2, 3], 2, 9, 'after')).toBeNull();
+  });
+
+  it('deleting a folder says where its NPCs go', () => {
+    const f = { id: 'f:GANGS', name: 'Gangs' };
+    expect(deleteFolderWords({ ...f, count: 3 })).toBe('DELETE THE FOLDER GANGS? Its 3 NPCs go to UNFILED: none is deleted.');
+    expect(deleteFolderWords({ ...f, count: 1 })).toBe('DELETE THE FOLDER GANGS? Its NPC goes to UNFILED: none is deleted.');
+    expect(deleteFolderWords({ ...f, count: 0 })).toBe('DELETE THE FOLDER GANGS? It is empty.');
   });
 
   it('deleting asked by name or how many, and what stays on the map', () => {
