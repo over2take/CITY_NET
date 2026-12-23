@@ -6,9 +6,9 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
 import { approachTraffic, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
-import { landingStreets } from '../utils/junctions';
 import { fillLoops, type Streets } from '../utils/joinedStreets';
-import { alleyRibbons, type PavedLane, chainRoadPolylines, buildRoadRibbonGeometry } from '../utils/roadHelpers';
+import { alleyRibbons, type PavedLane, buildRoadRibbonGeometry } from '../utils/roadHelpers';
+import { laneOffset, trafficStreets } from '../utils/trafficLanes';
 import { ThemeContext } from '../theme/themes';
 
 export const DistrictInteractions = React.memo(({ view, locations, onSelectionChange, roadTrail, setRoadTrail, waterTrail, setWaterTrail, onWaterDrawEnd, roadDrawMode, snapToGrid, drawingRoadWidth, isBatchSelecting, setSelectedIds, rhombusState, setRhombusState, userName, refreshLocations, token, roadLayerMode, cityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, onBoundaryDrawEnd }: any) => {
@@ -542,8 +542,8 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
     });
     const surface: TrafficRoute[] = [];
     // Chain contiguous segments into whole streets so cars don't fade at every segment
-    const fitWidths = landingStreets(roads, allOverpassPaths.flatMap(path => path[0]?.eased ? path : []));
-    chainRoadPolylines(roads.filter(r => remaining.has(r)), .5, fitWidths).forEach(chain => {
+    const landings = allOverpassPaths.flatMap(path => path[0]?.eased ? path : []);
+    trafficStreets(roads.filter(r => remaining.has(r)), roads, landings).forEach(chain => {
       surface.push({
         // y=0.18 — road surface is at 0.05, car half-height is 0.11, sit above it
         pts: chain.points.map(p => new THREE.Vector3(p.x, 0.18, p.z)),
@@ -617,10 +617,7 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
       const flatDir = new THREE.Vector3(segDir.x, 0, segDir.z).normalize();
       const roadNormal = new THREE.Vector3(-flatDir.z, 0, flatDir.x);
 
-      // Map 0,1,2 slots to offsets within the side: width * 0.15, 0.27, 0.39
-      const width = rt.widths ? THREE.MathUtils.lerp(rt.widths[seg - 1], rt.widths[seg], local) : rt.width;
-      const laneOffset = (0.15 + (p.laneSlot * 0.12)) * width;
-      pos.add(roadNormal.multiplyScalar(laneOffset * p.side));
+      pos.add(roadNormal.multiplyScalar(laneOffset(rt, seg - 1, local, p.laneSlot) * p.side));
 
       tempObj.position.copy(pos);
       tempObj.scale.set(p.carLength, 0.22, 0.3);

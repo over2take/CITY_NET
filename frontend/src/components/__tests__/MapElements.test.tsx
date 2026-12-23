@@ -4,6 +4,8 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
 import * as THREE from 'three';
+import { useFrame, type RootState } from '@react-three/fiber';
+import { seededRng } from '../../cityGen/rng';
 
 const mockDomElement = {
   getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
@@ -205,6 +207,36 @@ describe('GhostTraffic', () => {
 
   it('renders without crashing with roads', () => {
     expect(() => render(<GhostTraffic roads={[makeRoad(), makeRoad({ id: 2, x2: 20 })]} />)).not.toThrow();
+  });
+
+  /** Where every car is over a few minutes of driving. */
+  function drive(roads: ReturnType<typeof makeRoad>[], overpasses: object[] = []) {
+    const random = vi.spyOn(Math, 'random').mockImplementation(seededRng(7));
+    const { container } = render(<GhostTraffic roads={roads} overpasses={overpasses} />);
+    const cars: THREE.Vector3[] = [];
+    Object.assign(container.querySelector('instancedmesh')!, {
+      setMatrixAt: (_: number, m: THREE.Matrix4) => cars.push(new THREE.Vector3().setFromMatrixPosition(m)),
+      setColorAt: () => {}, instanceMatrix: {},
+    });
+    const frame = vi.mocked(useFrame).mock.lastCall![0];
+    for (let i = 0; i < 200; i++) frame({} as RootState, .5);
+    random.mockRestore();
+    return cars;
+  }
+  const farthest = (cars: THREE.Vector3[]) => Math.max(...cars.map(c => Math.abs(c.z)));
+
+  it('keeps cars off the sidewalk where a 2.0 street gets narrower', () => {
+    const cars = drive([makeRoad({ x2: 200, width: 6, joined: 1 }), makeRoad({ id: 2, x1: 200, x2: 400, width: 4, joined: 1 })]);
+    // A car is 0.3 wide, so its middle has to stay 0.15 inside the curb.
+    expect(farthest(cars.filter(c => c.x > 200))).toBeLessThanOrEqual(1.85);
+    expect(farthest(cars.filter(c => c.x < 190))).toBeGreaterThan(2);
+  });
+
+  it('keeps cars off the sidewalk beside the foot of a bridge on an older map', () => {
+    const cars = drive([
+      makeRoad({ x1: 0, z1: 0, x2: 0, z2: 5, width: 5 }), makeRoad({ id: 2, x1: -200, x2: 0, width: 6 }), makeRoad({ id: 3, x1: -400, x2: -200, width: 4 }),
+    ], [{ points: [{ x: 0, z: 5, eased: true }, { x: 0, z: 90, eased: true }], width: 5, height: 9, ramp_length: 30 }]);
+    expect(farthest(cars.filter(c => c.x < -200))).toBeLessThanOrEqual(1.85);
   });
 });
 
