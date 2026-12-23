@@ -26,6 +26,7 @@ const { parse, evaluate, references } = require('./expression');
 const { ruleValue } = require('./rules');
 const { tablesOf, lookupIn, previewDerived } = require('./derived');
 const { namesOf, levelNamesOf, ownableOf } = require('./choices');
+const { gaugesWorked } = require('./gauges');
 const { fieldsRolledBy, fieldsFor } = require('./tableRolls');
 const { reachOf } = require('./rests');
 const { prepare } = require('./tierRolls');
@@ -83,13 +84,24 @@ const nearest = (name, known) => {
 };
 
 /** The sample character as formulas read it: its stats, its formulas worked out, every level at SAMPLE_LEVEL. */
+/**
+ * A system's formulas worked out for `data` ({ values, problems }), those reading stress, sanity or the like (2026-12-23) with each
+ * where it starts, as a new character has it: `gauges` says where, by id, where the game has any.
+ */
+const valuesWith = (definition, system, data) => {
+  const first = previewDerived(system, data);
+  const gauges = gaugesWorked(definition, { ...data, ...first.values });
+  if (!gauges) return first;
+  return { ...previewDerived(system, { ...data, ...Object.fromEntries(Object.entries(gauges).map(([id, g]) => [id, g.current])) }), gauges };
+};
+
 const sampleOf = (definition) => {
   const samples = isPlainObject(definition.samples) ? definition.samples : {};
   // CAN CARRY among them (8a5c), so a box reading @capacity shows what the sample can carry; @carried reads 0, a sample
   // carrying nothing.
-  const { values } = previewDerived({ lookups: definition.lookups, derived: derivedOf(definition) }, samples);
+  const { values, gauges = {} } = valuesWith(definition, { lookups: definition.lookups, derived: derivedOf(definition) }, samples);
   const levels = Object.fromEntries([...levelNamesOf(definition)].map((n) => [n, SAMPLE_LEVEL]));
-  return { ...samples, ...values, ...levels };
+  return { ...samples, ...values, ...levels, ...Object.fromEntries(Object.entries(gauges).map(([id, g]) => [id, g.current])) };
 };
 
 /** A name the box doesn't know, as its mistake, with the nearest it does. */
@@ -213,4 +225,4 @@ const previewFormulas = (definition, formulas) => {
   ));
 };
 
-module.exports = { previewFormula, previewFormulas, NUMBER_SAMPLE, SAMPLE_LEVEL, SAMPLE_OLD, MOST, distance, nearest };
+module.exports = { valuesWith, previewFormula, previewFormulas, NUMBER_SAMPLE, SAMPLE_LEVEL, SAMPLE_OLD, MOST, distance, nearest };

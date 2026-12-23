@@ -364,6 +364,11 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await page.getByRole('switch', { name: 'Luck', exact: true }).click();
       await page.getByRole('group', { name: 'Luck is on' }).getByRole('button', { name: 'ONLY THESE ROLLS' }).click();
       await expect(page.getByRole('group', { name: 'Refilled by', exact: true })).toBeVisible();
+      // STRESS, SANITY AND THE LIKE on, SANITY's preset: a point that CHANGES BY, one it REACHES, and a rest (2026-12-23).
+      await page.getByRole('switch', { name: 'Stress, sanity and the like' }).click();
+      await page.getByRole('group', { name: 'STRESS presets' }).getByRole('button', { name: 'SANITY' }).click();
+      await page.getByRole('region', { name: 'SANITY', exact: true }).getByRole('button', { name: '+ REST' }).click();
+      await expect(page.getByRole('group', { name: 'Point 2', exact: true })).toBeVisible();
       // SHARED SPELL SLOTS on, its table there (2026-12-16).
       await page.getByRole('switch', { name: 'Shared spell slots' }).click();
       await expect(page.getByRole('table', { name: 'Shared slots by casting level' })).toBeVisible();

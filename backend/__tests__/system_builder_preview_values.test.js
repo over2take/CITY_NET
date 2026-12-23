@@ -123,6 +123,14 @@ describe('the route', () => {
     expect(res.body).toEqual({ error: 'A system definition must be an object' });
   });
 
+  it('a formula reading stress, sanity or the like reads where a new character starts, and says where that is (2026-12-23)', async () => {
+    const def = { format: 1, name: 'Nervous', samples: { will: 8 }, derived: [{ id: 'nerve', formula: 'floor(@sanity / 10) + @stress' }, { id: 'grit', formula: '@will * 5' }],
+      gauges: { list: [{ id: 'sanity', name: 'SANITY', way: 'down', most: '@grit' }, { id: 'stress', name: 'STRESS', most: '9' }] } };
+    const { body } = await post(def);
+    expect(body).toEqual({ values: { nerve: 4, grit: 40 }, problems: [], gauges: { sanity: { current: 40, most: 40 }, stress: { current: 0, most: 9 } } });
+    expect((await post({ ...def, gauges: { ...def.gauges, on: false } })).body).toEqual({ values: { nerve: 0, grit: 40 }, problems: [] });
+  });
+
   it('is the main admin\'s alone', async () => {
     expect((await post({ format: 1, name: 'H' }, EDITOR)).status).toBe(403);
     expect((await post({ format: 1, name: 'H' }, PLAYER)).status).toBe(403);

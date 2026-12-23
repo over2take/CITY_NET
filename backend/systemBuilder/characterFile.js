@@ -45,7 +45,7 @@ const SEAT_KEYS = ['in_vehicle', 'ride_owner', 'ride_vehicle', 'vehicle_seat'];
 const STAYS = [...SEAT_KEYS, 'portrait_shadow_filter'];
 /** The character's own under a name starting with _, and the shape each takes: 'n' a whole number, 'o' an object, 'l' a list or object. */
 const OWN_KEYS = {
-  _choices: 'o', _creating: 'o', _health_base: 'o', _health_levels: 'o', _increases: 'l', _learned: 'l', _leveling: 'o', _levels_owed: 'n', _luck: 'n', _marks: 'l',
+  _choices: 'o', _creating: 'o', _gauges: 'o', _health_base: 'o', _health_levels: 'o', _increases: 'l', _learned: 'l', _leveling: 'o', _levels_owed: 'n', _luck: 'n', _marks: 'l',
   _max_adjust: 'n', _pools: 'o', _recovery: 'o', _resistances: 'l', _rolled: 'o', _slots: 'o', _spent: 'l', _uses: 'o', _use_materials: 'l', _worn: 'l', _xp: 'n',
 };
 /** Rests are taken over and over until a whole round of them moves nothing: at most this many rounds. */

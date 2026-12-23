@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A new NPC sheet has its worked-out numbers at once** in games made in the builder. Made in the NPC library or from a token with no tier, its formulas read 0 until something on the sheet was changed.
 - **A token's condition icons, vehicle and name are right above it**, near and far, on the city and on battle maps. They hung well clear of it, so in a crowd it was hard to tell whose they were. Another token standing in front no longer hides them, nor the ! for a waiting hit; a building still does.
 - **The DYING box says what really brings the dead back:** HEAL on their HEALTH, or a rest. It named potions and spells, which do nothing for them.
 - **A token placed again keeps its character's health.** Taken off the map and put back, a player's token took its HP from that
@@ -192,6 +193,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Stress, sanity, humanity, corruption.** The System Builder's RULE LIBRARY has a card for numbers that build up or wear down, up to three in a game. Start from a preset and change anything: which way it goes, its most (a number or a formula), what happens at each point, and what a rest gives back. At a point it reaches, or when it moves far enough at once, a condition goes on the character's token, your own words are said, or both.
+  Each shows at the top of the character sheet with its points marked on the bar, and − and + by a number or dice such as 1d6. Only the player and the GM read how it changed; a condition it puts on shows to everyone. Formulas and rolls read it by name, and NPCs can have it too.
 - **TOKEN_CONDITIONS, on the dashboard's GAME tab.** A box to show or hide the condition icons above the tokens, on the city map and on battle maps, for the whole table at once. On to start. Off, the conditions stay on the tokens, and the ! for a waiting hit still shows.
 - **Drag NPCs from the library onto the map.** Let go on the ground, everyone picked is placed there; let go on an enemy or friendly token, that token uses the NPC's sheet. What letting go does is said beside the pointer.
 - **Several tokens of one NPC at once.** HOW MANY beside PLACE AS in NPC_LIBRARY.EXE, up to ten: they share the NPC's one sheet, and each has its own health.

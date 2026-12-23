@@ -30,11 +30,11 @@ const chains = new Map();
 
 /**
  * What runs after each sheet is written (8a5d1): a band's condition put on or taken off (sheets/bandConditions.js), whatever
- * wrote it. One at a time, set by the sockets; it is handed the database, the sheet's id and what was written, and a
- * throw from it reaches no writer.
+ * wrote it, and the points of its stress or sanity (sheets/gaugePoints.js). Set by the sockets, all at once; each is handed the
+ * database, the sheet's id, what was written and the text that was there before, and a throw from one reaches no writer.
  */
-let afterWrite = null;
-const setAfterWrite = (fn) => { afterWrite = typeof fn === 'function' ? fn : null; };
+let afterWrite = [];
+const setAfterWrite = (...fns) => { afterWrite = fns.filter((fn) => typeof fn === 'function'); };
 
 /**
  * Read a sheet, change it, write it back, with nothing else touching it in between.
@@ -47,9 +47,10 @@ const setAfterWrite = (fn) => { afterWrite = typeof fn === 'function' ? fn : nul
  * is reported to its own caller and does not strand the writes queued behind it.
  *
  * A player's character put away has no sheet to anyone here, so what was meant for it as it was put away is refused, not done
- * to the next one. `anywhere` reaches it too, for what is every sheet's: the rules changing under them (reworkSheets.js).
+ * to the next one. `anywhere` reaches it too, for what is every sheet's: the rules changing under them (reworkSheets.js). `settled`
+ * says the writer sees to its points itself: a rest (rests.js), which writes the token's conditions after.
  */
-function mutateSheet(db, sheetId, mutate, cb = () => {}, { anywhere = false } = {}) {
+function mutateSheet(db, sheetId, mutate, cb = () => {}, { anywhere = false, settled = false } = {}) {
   const write = (table, missing) => new Promise((settle) => {
     db.get(`SELECT id, data FROM ${table} WHERE id = ?`, [sheetId], (err, row) => {
       if (err) { cb(err); return settle(); }
@@ -73,8 +74,9 @@ function mutateSheet(db, sheetId, mutate, cb = () => {}, { anywhere = false } = 
         (err2) => {
           cb(err2 || null, err2 ? undefined : next);
           settle();
-          if (!err2 && afterWrite) {
-            try { Promise.resolve(afterWrite(db, row.id, next)).catch((e) => console.error('[sheets] after a write:', e.message)); } catch (e) { console.error('[sheets] after a write:', e.message); }
+          if (err2) return;
+          for (const after of afterWrite) {
+            try { Promise.resolve(after(db, row.id, next, row.data, { settled })).catch((e) => console.error('[sheets] after a write:', e.message)); } catch (e) { console.error('[sheets] after a write:', e.message); }
           }
         }
       );

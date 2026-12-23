@@ -18,7 +18,10 @@ const crypto = require('crypto');
 const { mutateSheet } = require('./mutate');
 const { applyDerived } = require('./templates');
 const { parseTokenConditions } = require('../tokens/conditions');
-const { restOn, restLine, restDice } = require('../systemBuilder/resting');
+const { restOn, restLine, gaugeLines, restDice } = require('../systemBuilder/resting');
+const { crossed, pointsDone, overLine } = require('../systemBuilder/gauges');
+const { startOver } = require('./gaugePoints');
+const { sayPrivately } = require('../utils/privateLines');
 const { conditionsOf } = require('../systemBuilder/conditions');
 const { restingOf, REST_CALL_KEY, restCallOf, callOn, finishedCall, restCallsShown } = require('../systemBuilder/recovery');
 const { restsOf } = require('../systemBuilder/rests');
@@ -110,12 +113,13 @@ const previewRest = async (db, { system, definition, rest, players, npcs }) => {
  * Work one character's rest out at write time, and write its sheet. A rest the GM called on it,
  * the same one, is finished with it (R3a), kept as finished by `by` for the GM's list (R4). `rested`: the sheet has had this rest
  * already, as another token's (five goblins of one sheet, 2026-12-15), so only this token's health is worked out, off the sheet as it now is.
+ * The result also says which points of its stress or sanity it crossed, `hits`, and the sheet `after` it, each token's to settle.
  */
 const restSheet = (db, system, definition, rest, c, rng, by) => new Promise((ok, no) => {
   const args = { definition, restId: rest.id, token: tokenOf(c.token), conditions: parseTokenConditions(c.token && c.token.conditions), rng };
   if (!c.sheetId) { ok(restOn({ ...args, sheet: {} })); return; }
   if (c.rested) {
-    db.get('SELECT data FROM character_sheets WHERE id = ?', [c.sheetId], (e, row) => (e ? no(e) : ok(restOn({ ...args, sheet: worked(system, parse(row && row.data)) }))));
+    db.get('SELECT data FROM character_sheets WHERE id = ?', [c.sheetId], (e, row) => (e ? no(e) : ok({ ...restOn({ ...args, sheet: worked(system, parse(row && row.data)) }), ...c.shared })));
     return;
   }
   let result = null;
@@ -131,8 +135,11 @@ const restSheet = (db, system, definition, rest, c, rng, by) => new Promise((ok,
       else delete next[REST_CALL_KEY];
     }
     applyDerived(system, next);
+    result.hits = crossed(definition, data, next).filter(({ gauge }) => c.kind === 'player' || gauge.npcs);
+    result.after = next;
+    if (c.shared) Object.assign(c.shared, { hits: result.hits, after: next });
     return next;
-  }, (err) => (err ? no(err) : ok(result)));
+  }, (err) => (err ? no(err) : ok(result)), { settled: true });
 });
 
 /**
@@ -142,9 +149,12 @@ const restSheet = (db, system, definition, rest, c, rng, by) => new Promise((ok,
 const restCharacter = async (db, io, { system, definition, rest, c, rng, by = 'gm' }) => {
   const result = await restSheet(db, system, definition, rest, c, rng, by);
   if (!result || !result.ok) return null;
+  // The points of its stress or sanity it went back past, or came to, on this token (gaugePoints.js leaves a rest's to it).
+  const points = result.hits && result.hits.length
+    ? pointsDone(definition, { who: c.name, had: c.token ? result.conditions : null, offered: conditionsOf(definition), hits: result.hits, after: result.after }) : null;
   if (c.token) {
     const t = result.token;
-    const conditions = JSON.stringify(result.conditions);
+    const conditions = JSON.stringify(points ? points.list : result.conditions);
     if (c.kind === 'player') {
       await run(db, `UPDATE locations SET hp_current = ?, hp_max = ?, hp_temp = ?, conditions = ? WHERE shape = 'rhombus' AND owner = ?`, [t.current, t.max, t.temp, conditions, c.username]);
       // A condition APPLIED that wore off takes its change off their numbers (8a5e1). Loaded here: the running systems load this.
@@ -163,6 +173,13 @@ const restCharacter = async (db, io, { system, definition, rest, c, rng, by = 'g
   // 2026-10-30): its line goes into the log, but no tray opens, flashes or throws for it.
   const quiet = Object.keys(results).length ? {} : { quiet: true };
   io.emit('diceRollBroadcast', withThrow({ userName: c.name, account, results, modifiers: [], color: LOG_COLOR, total, historyString, board: boardOf(String(rest.name).toUpperCase()), ...quiet }));
+  // What is only their player's and the GM's: an NPC's sheet's once, however many tokens it is on.
+  const own = c.rested ? [] : [...gaugeLines(rest.name, c.name, result), ...(points ? points.lines : [])];
+  if (points && points.over.length && !c.rested) {
+    const fresh = await startOver(db, system, c.sheetId, points.over);
+    if (fresh) own.push(...points.over.map((g) => overLine(c.name, g, fresh)));
+  }
+  sayPrivately(own.map((line) => ({ line, userName: c.name, ...(c.kind === 'player' ? { seenBy: c.username, account: c.username } : { seenBy: '' }) })));
   if (c.kind === 'player') io.emit('sheetUpdated', { username: c.username });
   else if (c.sheetId) io.emit('sheetUpdated', { npc_id: c.sheetId, system });
   return { ...shown(definition, c, result), line: historyString };
@@ -184,10 +201,13 @@ const openOnSheet = (db, io, definition, rest, c, call) => new Promise((ok, no) 
 
 /** Each character, the second and later tokens of one NPC sheet marked `rested`: its uses and pools come back once, not once a goblin. */
 const oncePerSheet = (characters) => {
-  const seen = new Set();
+  const seen = new Map();
   return characters.map((c) => {
-    if (c.kind !== 'npc' || !c.sheetId || !seen.has(c.sheetId)) { if (c.sheetId) seen.add(c.sheetId); return c; }
-    return { ...c, rested: true };
+    if (c.kind !== 'npc' || !c.sheetId) return c;
+    const rested = seen.has(c.sheetId);
+    if (!rested) seen.set(c.sheetId, {});
+    // What the first made of the sheet's stress or sanity, for each token's conditions.
+    return { ...c, shared: seen.get(c.sheetId), ...(rested ? { rested: true } : {}) };
   });
 };
 

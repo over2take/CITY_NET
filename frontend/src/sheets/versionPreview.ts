@@ -51,7 +51,7 @@ export const OTHER_NAMES: Record<string, string> = {
   choices: 'choices and their features', creation: 'the new character steps', levels: 'how characters go up',
   spend: 'what XP buys', improve: 'how stats improve by use', damage: 'damage types',
   dying: 'what happens when health runs out',
-  luck: 'luck',
+  luck: 'luck', gauges: 'stress, sanity and the like',
   shared_slots: 'shared spell slots',
   action_kinds: 'kinds of action', moves: 'moves anyone can make',
   ranks: 'ranks', resting: 'how rests finish and what they give back', core: 'setup answers', items: 'item types, slots and what is carried', stats: 'how stats are kept', sheet: 'the sheet\'s layout',

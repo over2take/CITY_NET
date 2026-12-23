@@ -97,6 +97,7 @@ export function ControlledNpcSheetWindow({ token, locationId, name, socket, pos,
           portraitUrl={sheet.portrait_url}
           readOnly
           useOnly
+          npc
           onFieldChange={() => undefined}
           {...plays}
           choicesRefused={refused}

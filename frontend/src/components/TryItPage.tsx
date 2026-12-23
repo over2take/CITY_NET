@@ -187,6 +187,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     conditions,
     conditionModifiers: table.modifiers,
     onMade: (made) => attackTook(made),
+    // Stress, sanity and the like (2026-12-23): what a point did said in the log, its condition on or off the character.
+    onPoints: (points) => { for (const line of points.lines) logged('SHEET', line); if (points.conditions) setConditions(tryConditionsOf(points.conditions)); },
     // Heard by the tray and thrown, in the words the one trying it would be sent.
     onRolled: (rolled) => { for (const r of rolled) traySocket.hear(rollFor(r, asGm)); },
   });
@@ -552,6 +554,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     setHealthSheet(after.healthSheet);
     setToken(nextToken);
     logged('REST', r.value.line);
+    // What the player and the GM alone would be told: stress eased, and what a point did.
+    for (const line of r.value.own ?? []) logged('REST', line);
     const h = await api.tryHealth(definition, { token: nextToken, sheet: after.healthSheet });
     if (h.ok) setHealth(h.value);
     // Back up at a rest that heals them (8t4b), as the table's rests notice it.

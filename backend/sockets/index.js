@@ -16,6 +16,8 @@ const { registerTurnPipHandlers } = require('./turnPips');
 const sheetTemplates = require('../sheets/templates');
 const { mutateSheet, mutateSheetForUser, patchSheet, setAfterWrite } = require('../sheets/mutate');
 const { bandConditionHook } = require('../sheets/bandConditions');
+const { gaugePointsHook } = require('../sheets/gaugePoints');
+const { setPrivateSayer, sayPrivately } = require('../utils/privateLines');
 const cyberware = require('../sheets/cyberware');
 const { ownToken } = require('../sheets/ownToken');
 const sheetRolls = require('../sheets/rolls');
@@ -125,8 +127,8 @@ const formatMeasurementPayload = (data, userName, socketId) => ({
 
 module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
   registerInitiativeHandlers(io, db, { emitUpdate });
-  // A band's condition follows every write to a sheet (8a5d1).
-  setAfterWrite(bandConditionHook({ io, runtime: customSystems }));
+  // A band's condition follows every write to a sheet (8a5d1), and what stress or sanity does at its points (2026-12-23).
+  setAfterWrite(bandConditionHook({ io, runtime: customSystems }), gaugePointsHook({ io, runtime: customSystems }));
 
   /**
    * Bring the running system's uploaded catalogues into memory.
@@ -160,23 +162,26 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
   const seesLine = (s, seenBy) => seenBy === null || seenBy === undefined || isGmSocket(s) || (!!seenBy && userSockets.get(s.id)?.userName === seenBy);
 
   // Dying at the table (8c1b1, tokens/dyingTable.js): the map redrawn where a token's state changed, and each line said to
-  // the token's player and the GM alone (the count is theirs, the mockup's answer 5), kept for the history as that.
+  // the token's player and the GM alone (the count is theirs, the mockup's answer 5), kept for the history as that (sayPrivately).
   setDyingAnnouncer(({ lines, changed, owner }) => {
     if (changed) {
       emitUpdate({ isRhombusOnly: true });
       if (owner) io.emit('sheetUpdated', { username: owner });
     }
-    for (const { line, seenBy, account, userName, results, total } of lines) {
-      const who = userName || line.split(' · ')[0];
-      // A death save (8c1b2) comes with its dice, thrown in the tray; any other line has none.
-      const data = { userName: who, account: account || who, results: results || {}, modifiers: [], color: '#00ff00', total: total || 0, historyString: line, ...(results ? {} : { quiet: true }) };
-      db.run('INSERT INTO dice_rolls (username, total, results, color, historyString, seen_by) VALUES (?, ?, ?, ?, ?, ?)', [data.account, data.total, JSON.stringify(data.results), data.color, line, seenBy], (e) => {
-        if (e) console.error('[dying] Could not keep a line:', e.message);
-        // Sent as every roll's is, with its throw (an empty one for a line with no dice).
-        for (const s of connections.values()) if (seesLine(s, seenBy)) s.emit('diceRollBroadcast', withThrow(data));
-      });
-    }
+    sayPrivately(lines);
   });
+  // A line for some alone (utils/privateLines.js): what dying says, and stress, sanity and the like.
+  setPrivateSayer(({ line, seenBy, account, userName, results, total }) => new Promise((said) => {
+    const who = userName || line.split(' · ')[0];
+    // A death save (8c1b2), or stress by dice, comes with its dice, thrown in the tray; any other line has none.
+    const data = { userName: who, account: account || who, results: results || {}, modifiers: [], color: '#00ff00', total: total || 0, historyString: line, ...(results ? {} : { quiet: true }) };
+    db.run('INSERT INTO dice_rolls (username, total, results, color, historyString, seen_by) VALUES (?, ?, ?, ?, ?, ?)', [data.account, data.total, JSON.stringify(data.results), data.color, line, seenBy], (e) => {
+      if (e) console.error('[private lines] Could not keep a line:', e.message);
+      // Sent as every roll's is, with its throw (an empty one for a line with no dice).
+      for (const s of connections.values()) if (seesLine(s, seenBy)) s.emit('diceRollBroadcast', withThrow(data));
+      said();
+    });
+  }));
 
   // Attack system: one pending attack per socket. Cleared on roll, cancel, or disconnect.
   // { targetId, attackType: 'melee' | 'ranged', ac }
@@ -2415,6 +2420,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
               hp_max: loc.hp_max ?? 0,
             }),
           };
+          // As a sheet made in the library is: a custom system's formulas, and where its stress or sanity starts, worked out at once.
+          if (!sheetTemplates.isBuiltIn(system)) sheetTemplates.applyDerived(system, sheetData, null);
           const insertSheet = () => db.run(
             `INSERT INTO character_sheets (username, system, data, is_npc, npc_label, portrait_url)
              VALUES (?, ?, ?, 1, ?, ?)`,

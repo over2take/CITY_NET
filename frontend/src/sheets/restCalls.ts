@@ -6,7 +6,7 @@
 import type { Answer } from './systemsApi';
 
 /** One value a rest changes: to a number, or still waiting on dice in a preview. */
-export interface RestChange { what: string; label: string; from: number; to: number | null; pending?: string[] }
+export interface RestChange { what: string; label: string; from: number; to: number | null; pending?: string[]; /** What waits is taken off: stress a rest eases. */ less?: boolean }
 /** One character a rest reaches, as the server answers. */
 export interface Rested {
   kind: 'player' | 'npc';
@@ -146,7 +146,7 @@ export const requestFor = (who: Who, chosen: Rested[], mapNpcs: number[]): { pla
 
 /** A change as the panel says it: "HP 9 → 22", or "HP 9 + 1d8 + @con_mod" before the dice. */
 export const changeText = (c: RestChange) => (c.to === null
-  ? `${c.label.toUpperCase()} ${c.from} + ${(c.pending ?? []).join(' + ')}`
+  ? `${c.label.toUpperCase()} ${c.from} ${c.less ? '−' : '+'} ${(c.pending ?? []).join(c.less ? ' − ' : ' + ')}`
   : `${c.label.toUpperCase()} ${c.from} → ${c.to}`);
 
 /** How many are left of a called rest (R4): "WAITING ON 1 OF 3", or "EVERYONE FINISHED". */

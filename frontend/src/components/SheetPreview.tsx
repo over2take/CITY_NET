@@ -8,6 +8,7 @@ import { asLocation } from '../sheets/tryIt';
 import { armorFieldOf, gameConditionsOf, pretendToken, shownData } from '../sheets/trySheet';
 import type { Armor, SheetVitals } from '../sheets/vitals';
 import type { HealthView } from '../hooks/useHealthView';
+import { WORKED_KEY } from '../sheets/choicesShown';
 import { usePreviewVitals } from '../hooks/usePreviewVitals';
 import { ModelHealthEditor, type SendHealth } from './HealthModelPanels';
 
@@ -40,11 +41,13 @@ interface Props {
   api?: ReturnType<typeof systemsApi>;
   /** Formulas worked out from the sample character. */
   values: Record<string, number>;
+  /** Stress, sanity and the like, where each starts for the sample character. */
+  gauges?: Record<string, { current: number; most: number }>;
   /** An NPC's stat block: only the GM ever sees it, so there is no one else to show it as. */
   gmOnly?: boolean;
 }
 
-export function SheetPreview({ definition, sheet, render = null, api, values, gmOnly = false }: Props) {
+export function SheetPreview({ definition, sheet, render = null, api, values, gauges, gmOnly = false }: Props) {
   const [chosen, setView] = useState<View>('owner');
   const view: View = gmOnly ? 'gm' : chosen;
   const [tried, setTried] = useState<Record<string, unknown>>({});
@@ -64,7 +67,7 @@ export function SheetPreview({ definition, sheet, render = null, api, values, gm
   } as unknown as CustomRender), [definition, sheet, render]);
 
   const samples = Object.fromEntries(allStats(definition).map((s) => [s.id, sampleOf(definition, s.id)]).filter(([, v]) => v !== null));
-  const typed: Record<string, unknown> = { name: SAMPLE_NAME, ...samples, ...values, ...tried };
+  const typed: Record<string, unknown> = { name: SAMPLE_NAME, ...samples, ...values, ...tried, ...(gauges ? { [WORKED_KEY]: { gauges } } : {}) };
   // An NPC's window has no health box, and its HP stays as it was here.
   const data = gmOnly ? typed : shownData(typed, health.token, health.sheet);
   const armorField = armorFieldOf(template);
@@ -115,7 +118,7 @@ export function SheetPreview({ definition, sheet, render = null, api, values, gm
           </p>
           {elsewhere && <p role="status" aria-label="Played on TRY IT" style={{ ...why, margin: 0, fontSize: 11, color: 'var(--cyan)' }}>This page shows the layout. Rolls, picks and rests are played on TRY IT.</p>}
           <div style={{ border: '1px solid var(--dark-green)', maxWidth: 620 }}>
-            <SheetRenderer key={view} template={template} data={data as never} gm={view === 'gm'} vitals={vitals} onRoll={playIt} onChoices={playIt} onRestTake={playIt}
+            <SheetRenderer key={view} template={template} data={data as never} gm={view === 'gm'} npc={gmOnly} vitals={vitals} onRoll={playIt} onChoices={playIt} onRestTake={playIt}
               onFieldChange={typeField} />
           </div>
         </>

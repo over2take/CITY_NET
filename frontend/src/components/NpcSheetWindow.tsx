@@ -346,6 +346,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
           onOpenLink={onOpenLink}
           // GM-only in both modes: the GM sets the values a system keeps for the GM.
           gm
+          npc={!playerUsername}
           // Rolls and worked-out numbers (2026-12-12, 2026-12-15): as the player named, or as the NPC, by its token or its sheet.
           {...(socket ? rollsOn(socket, rollsAs) : {})}
           {...(!playerUsername && socket && locationId !== undefined ? {
