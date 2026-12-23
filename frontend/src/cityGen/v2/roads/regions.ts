@@ -105,17 +105,18 @@ function split(edges: Edge[]) {
   }));
 }
 
-/** The edges with area on one side only, turned to keep it on their left. */
-function boundary(edges: Edge[]) {
-  const columns = slices(edges, e => [e.ax, e.bx]);
-  const rows = slices(edges, e => [Math.min(e.az, e.bz), Math.max(e.az, e.bz)]);
-  const filled = (add: number, cut: number) => add > 0 && cut <= 0;
-  return edges.flatMap(e => {
-    // Count every shape between here and the outside, from the middle of the edge.
-    // Positions are doubled to keep that middle on the grid.
+/** How many shapes, and how many cuts, cover the left side of each edge. */
+function sides(edges: Edge[]) {
+  let columns: Map<number, Edge[]> | undefined, rows: typeof columns;
+  // Count every shape between here and the outside, from the middle of the edge.
+  // Positions are doubled to keep that middle on the grid.
+  const count = (e: Edge): Spot => {
     const x = e.ax + e.bx, z = e.az + e.bz, upright = e.ax === e.bx;
-    let add = 0, cut = 0;
-    for (const f of (upright ? rows.get(sliceOf(z / 2)) : columns.get(sliceOf(x / 2))) ?? []) {
+    const near = upright ? (rows ??= slices(edges, f => [Math.min(f.az, f.bz), Math.max(f.az, f.bz)])).get(sliceOf(z / 2))
+      : (columns ??= slices(edges, f => [f.ax, f.bx])).get(sliceOf(x / 2));
+    // The ray arrives on the right of a flat edge and on the left of an upright one.
+    let add = upright ? 0 : e.add, cut = upright ? 0 : e.cut;
+    for (const f of near ?? []) {
       const [from, to, at] = upright ? [f.az, f.bz, z] : [f.ax, f.bx, x];
       if (2 * Math.min(from, to) > at || at >= 2 * Math.max(from, to)) continue;
       const left = (f.bx - f.ax) * (z - 2 * f.az) - (f.bz - f.az) * (x - 2 * f.ax);
@@ -125,12 +126,53 @@ function boundary(edges: Edge[]) {
       add += step * f.add;
       cut += step * f.cut;
     }
-    const here = filled(add, cut);
-    const over = upright ? filled(add - e.add, cut - e.cut) : filled(add + e.add, cut + e.cut);
-    if (here === over) return [];
-    // The ray arrives on the right of a flat edge and on the left of an upright one.
+    return [add, cut];
+  };
+  const around = new Map<number, Edge[]>();
+  for (const e of edges) for (const key of [spot(e.ax, e.az), spot(e.bx, e.bz)]) {
+    const list = around.get(key);
+    if (list) list.push(e); else around.set(key, [e]);
+  }
+  const known = new Map<Edge, Spot>();
+  for (const first of edges) {
+    if (known.has(first)) continue;
+    // One count for each connected group. From there, step around every point the edges share.
+    known.set(first, count(first));
+    const next = [first];
+    for (let e = next.pop(); e; e = next.pop()) for (const [x, z] of [[e.ax, e.az], [e.bx, e.bz]]) {
+      const key = spot(x, z), list = around.get(key);
+      if (!list) continue;
+      around.delete(key);
+      const leaves = (f: Edge) => f.ax === x && f.az === z;
+      const out = list.map(f => (leaves(f) ? { f, dx: f.bx - x, dz: f.bz - z } : { f, dx: f.ax - x, dz: f.az - z }));
+      const upper = (o: (typeof out)[number]) => o.dz > 0 || (o.dz === 0 && o.dx > 0);
+      out.sort((a, b) => Number(upper(b)) - Number(upper(a)) || b.dx * a.dz - a.dx * b.dz);
+      const start = out.findIndex(o => o.f === e);
+      let [add, cut] = known.get(e)!;
+      if (!leaves(e)) [add, cut] = [add - e.add, cut - e.cut];
+      for (let k = 1; k < out.length; k++) {
+        const { f } = out[(start + k) % out.length], ahead = leaves(f);
+        if (ahead) [add, cut] = [add + f.add, cut + f.cut];
+        if (!known.has(f)) {
+          known.set(f, [add, cut]);
+          next.push(f);
+        }
+        if (!ahead) [add, cut] = [add - f.add, cut - f.cut];
+      }
+    }
+  }
+  return known;
+}
+
+/** The edges with area on one side only, turned to keep it on their left. */
+function boundary(edges: Edge[]) {
+  const known = sides(edges);
+  const filled = (add: number, cut: number) => add > 0 && cut <= 0;
+  return edges.flatMap(e => {
+    const [add, cut] = known.get(e)!, left = filled(add, cut);
+    if (left === filled(add - e.add, cut - e.cut)) return [];
     const { ax, az, bx, bz, open } = e;
-    return [here === upright ? { ax, az, bx, bz, open } : { ax: bx, az: bz, bx: ax, bz: az, open }];
+    return [left ? { ax, az, bx, bz, open } : { ax: bx, az: bz, bx: ax, bz: az, open }];
   });
 }
 

@@ -57,6 +57,20 @@ describe('useMapData location list', () => {
     }
   });
 
+  it.each([['roads', 'fetchRoads'], ['overpasses', 'fetchOverpasses']] as const)('keeps the same %s when nothing about them changed', async (list, refresh) => {
+    const fetchMock = stubFetch();
+    const { result } = renderHook(() => useMapData());
+    const get = async (width: number) => {
+      fetchMock.mockImplementationOnce(() => Promise.resolve({ json: () => Promise.resolve([{ id: 1, width }]) } as Response));
+      await act(async () => { result.current[refresh](); });
+      return result.current[list];
+    };
+    const first = await get(4);
+    expect(first).toEqual([{ id: 1, width: 4 }]);
+    expect(await get(4)).toBe(first);
+    expect(await get(8)).toEqual([{ id: 1, width: 8 }]);
+  });
+
   it('asks anonymously until someone signs in', async () => {
     const fetchMock = stubFetch();
     const { result } = renderHook(() => useMapData());

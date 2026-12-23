@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A street's center line keeps its brightness as you turn the camera.** On every map it could sink under the pavement from one side and go dim, or shimmer from far out.
 - **Undo works after erasing a road or clearing an area.** UNDO answered "Unknown action type" and stuck there, so nothing before it could be undone either. An erased road now comes back, and
   so does everything a cleared area held: its buildings, roads, bridges and water.
 - **Regenerating a city from a saved map clears its old river.** A loaded map forgot that the generator had made the river, so it stayed and the new city was built around it.
@@ -1076,6 +1077,8 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **Streets in a new METROPOLIS city join cleanly.** However many meet, and at any angle, they are one piece of road: rounded corners, one curb and one sidewalk around it, and center lines that stop at the junction. Forks and streets
+  beside a river or a bridge were drawn over each other before. A road you draw onto one of these streets joins it the same way. Cities you already have, and every other layout, look as they did.
 - **ATTACH asks first** when the token already uses another NPC's sheet.
 - **Who is dead is told their player and the GM alone.** Everyone else sees them down, as before they died: on the map, in the
   HEALTH window, in the heal picker and in the log, where the GM's DEAD by hand was said to everyone. A STABILIZE or a healing
@@ -1265,6 +1268,7 @@ New METROPOLIS cities with MIXED zoning group industry near a freight hub and fa
 
 ### Under the hood
 
+- City Gen 2.0's streets are drawn with the new road outline (`joinedStreets.ts`), and the outline is about a quarter faster in a usual city and over a third faster in the largest. The map no longer rebuilds its streets on every token move: the same roads and bridges, asked for again, are kept as they are.
 - **City Gen 2.0: new streets are saved with a mark.** It tells the map which roads are 2.0's, so a later piece can draw their junctions in one outline while every older city and hand-drawn road keeps
   its look. It is kept through saving and loading a map and through undo. Saved roads and water now come back with every column, as buildings do.
 - **City Gen 2.0: one outline for every road junction.** New pure code works out the curbs and sidewalks of a whole street

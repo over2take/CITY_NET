@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { isUserDefinedName, getStructLabel } from '../utils/locationHelpers';
 import { storedRotationOf } from '../utils/rotation';
 import { consolidateRoads } from '../utils/roadHelpers';
+import { joinDrawn } from '../utils/joinedStreets';
 import { generateThemedBuildingsForPlot } from './Buildings';
 import { generateCityChunked, SpatialGrid, seededRng, seedFrom, countGeneratedInRegion, type CityDetails, type SectionType, type OverpassDensity, type LayoutType, type WaterType, type RoundaboutDensity } from '../cityGen';
 
@@ -1422,7 +1423,7 @@ function CityAdminPanel({
 
                 if (allNewSegments.length === 0) return setAdminAlert("NO VALID PATHS DRAWN");
 
-                const finalSegments = consolidateRoads(allNewSegments, roads);
+                const finalSegments = joinDrawn(consolidateRoads(allNewSegments, roads), roads);
                 await fetch('/api/roads', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(finalSegments) });
                 setAdminAlert(`DRAWN NETWORK GENERATED: ${finalSegments.length} SEGMENTS`); refreshLocations(); setView('list'); setRoadTrail([]);
             }}>GENERATE_FROM_DRAWINGS</button>

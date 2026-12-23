@@ -289,6 +289,23 @@ describe('AdminPanel draw_roads view', () => {
   it('renders without crashing', () => {
     expect(() => render(<AdminPanel {...baseProps()} view="draw_roads" />)).not.toThrow();
   });
+
+  it.each([[1, [1]], [undefined, [undefined]]])('saves a drawn road with the look of the street it meets (joined: %s)', async (joined, marks) => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => ({ ok: true, json: async () => ({}) }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const roadTrail = [[new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 40)]];
+      const roads = [{ id: 1, x1: -50, z1: 0, x2: 50, z2: 0, width: 8, joined }];
+      render(<AdminPanel {...baseProps()} view="draw_roads" roads={roads} roadTrail={roadTrail} />);
+      fireEvent.click(screen.getByText('GENERATE_FROM_DRAWINGS'));
+      const sent = await waitFor(() => {
+        const call = fetchMock.mock.calls.find(([url]) => url === '/api/roads');
+        expect(call).toBeDefined();
+        return call!;
+      });
+      expect(JSON.parse(String(sent[1]!.body)).map((r: { joined?: number }) => r.joined)).toEqual(marks);
+    } finally { vi.unstubAllGlobals(); }
+  });
 });
 
 describe('AdminPanel list view road tools', () => {
