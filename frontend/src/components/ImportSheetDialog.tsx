@@ -4,6 +4,8 @@ import { ImportPreviewWindow, type ImportPreview } from './ImportPreviewWindow';
 import { hasJsonTemplate } from '../sheets/importable';
 import { getTemplate } from '../sheets';
 import { isCustomSystem } from '../sheets/customTemplates';
+import { BringCharacterIn } from './BringCharacterIn';
+import { askCharacter, isCharacterFile, type AsksSocket, type CharacterPreview, type PreviewAnswer } from '../sheets/characterFile';
 
 // Sheet import dialog. Three inputs, one preview, one APPLY:
 //   - a fillable character-sheet PDF (form fields extracted server-side)
@@ -16,6 +18,9 @@ import { isCustomSystem } from '../sheets/customTemplates';
 // source does not linger and a weapon row that no longer exists does not keep its damage.
 // That is destructive, so it goes through a confirmation that names what will be lost by
 // field, and a player can cancel and write those down first.
+
+// A fourth, in a game made in the builder: a character saved with EXPORT (Phase 9), by the same two JSON ways in. It is the
+// whole character, so it has its own box and its own button here (BringCharacterIn) rather than the preview of fields.
 
 interface ImportSheetDialogProps {
   pos: { x: number; y: number };
@@ -32,10 +37,14 @@ interface ImportSheetDialogProps {
     fields: Record<string, string | number>,
     opts?: { replace?: boolean; cyberware?: unknown[]; picks?: unknown },
   ) => Promise<void> | void;
+  /** Whose character a file made by EXPORT goes over: the caller's own, or for the GM the player named. */
+  character?: { socket: AsksSocket | null | undefined; username?: string; onDone?: () => void };
 }
 
 const label9: React.CSSProperties = { fontFamily: 'monospace', fontSize: 9, letterSpacing: 0.5 };
 const download: React.CSSProperties = { ...label9, color: 'var(--green)', opacity: 0.8, textAlign: 'center', textDecoration: 'none', border: '1px dashed var(--green)', padding: '4px 8px' };
+/** Shown where it can be seen, as the window scrolls: under the last button, an error could be missed. */
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
 /** The boxes typed into: the theme's own colors, so they follow it rather than staying Classic green. */
 const boxColors: React.CSSProperties = { background: 'color-mix(in srgb, var(--green) 6%, var(--black))', border: '1px solid var(--dark-green)', color: 'var(--green)' };
 
@@ -48,20 +57,34 @@ export const keptFields = (system: string | null | undefined): string[] => (syst
   ? [...getTemplate(system).sections.flatMap((s) => s.fields).filter((f) => f.derived || f.gmOnly).map((f) => f.id), ...(isCustomSystem(system) ? ['inventory'] : [])]
   : []);
 
-export function ImportSheetDialog({ pos, setPos, onClose, onApply, gameSystem, currentData }: ImportSheetDialogProps) {
+export function ImportSheetDialog({ pos, setPos, onClose, onApply, gameSystem, currentData, character }: ImportSheetDialogProps) {
   const [pasted, setPasted] = useState('');
   const [code, setCode] = useState('');
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** A character's own file, and who the server says is in it. */
+  const [inFile, setInFile] = useState<{ file: unknown; preview: CharacterPreview } | null>(null);
   const [applied, setApplied] = useState(false);
   const [previewPos, setPreviewPos] = useState({ x: pos.x + 60, y: pos.y + 60 });
 
+
+  const previewCharacter = async (file: Record<string, unknown>) => {
+    setPreview(null);
+    setInFile(null);
+    setError(null);
+    if (!character || !isCustomSystem(gameSystem)) return setError('That is a whole character. Bring it in with IMPORT on a character sheet of its own game.');
+    setBusy(true);
+    const answer = await askCharacter<PreviewAnswer>(character.socket, 'previewCharacter', { username: character.username, file });
+    setBusy(false);
+    if (answer.ok) setInFile({ file, preview: answer }); else setError(answer.error);
+  };
 
   const runPreview = async (body: FormData | string, isForm: boolean) => {
     setBusy(true);
     setError(null);
     setPreview(null);
+    setInFile(null);
     setApplied(false);
     try {
       const res = await fetch('/api/sheets/import/preview', {
@@ -95,7 +118,9 @@ export function ImportSheetDialog({ pos, setPos, onClose, onApply, gameSystem, c
     reader.onload = () => {
       const text = String(reader.result || '').trim();
       if (!text) return setError('That file was empty');
-      try { JSON.parse(text); } catch { return setError('That file is not valid JSON'); }
+      let read: unknown;
+      try { read = JSON.parse(text); } catch { return setError('That file is not valid JSON'); }
+      if (isCharacterFile(read)) return previewCharacter(read);
       runPreview(JSON.stringify({ json: text }), false);
     };
     reader.onerror = () => setError('Could not read that file');
@@ -107,7 +132,8 @@ export function ImportSheetDialog({ pos, setPos, onClose, onApply, gameSystem, c
     if (!text) return;
     // JSON if it parses, otherwise treat as a stat block
     try {
-      JSON.parse(text);
+      const read: unknown = JSON.parse(text);
+      if (isCharacterFile(read)) { previewCharacter(read); return; }
       runPreview(JSON.stringify({ json: text }), false);
     } catch {
       runPreview(JSON.stringify({ text }), false);
@@ -172,6 +198,10 @@ export function ImportSheetDialog({ pos, setPos, onClose, onApply, gameSystem, c
       windowStyle={{ width: '340px' }}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 8 }}>
+        {/* On top, and brought into view: the window scrolls, and this is what the file was picked for. */}
+        {inFile && character && (
+          <BringCharacterIn key={JSON.stringify(inFile.preview)} socket={character.socket} username={character.username} preview={inFile.preview} file={inFile.file} onDone={character.onDone} />
+        )}
         <label style={{ ...label9, color: 'var(--green)', border: '1px solid var(--green)', padding: '6px 8px', textAlign: 'center', cursor: 'pointer' }}>
           <input
             type="file"
@@ -204,6 +234,9 @@ export function ImportSheetDialog({ pos, setPos, onClose, onApply, gameSystem, c
             />
             UPLOAD JSON FILE
           </label>
+        )}
+        {hasJsonTemplate(gameSystem) && character && (
+          <div style={{ ...label9, opacity: 0.6, textAlign: 'center', lineHeight: 1.4 }}>The template filled in, or a character saved with EXPORT.</div>
         )}
         {/* CWN only: Characters Without Number builds Cities Without Number characters, so
             offering it under another system would be a button that could only ever fail -
@@ -281,7 +314,7 @@ export function ImportSheetDialog({ pos, setPos, onClose, onApply, gameSystem, c
           {busy ? 'READING…' : 'PREVIEW'}
         </button>
 
-        {error && <div style={{ ...label9, color: 'var(--danger)', border: '1px solid var(--danger)', padding: '4px 8px' }}>{error}</div>}
+        {error && <div role="alert" ref={intoView} style={{ ...label9, color: 'var(--danger)', border: '1px solid var(--danger)', padding: '4px 8px' }}>{error}</div>}
 
       </div>
     </DraggableWindow>

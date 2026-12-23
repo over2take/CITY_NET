@@ -188,6 +188,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Save a character to a file, and bring them back in.** In a game made in the builder, EXPORT beside IMPORT on a character
+  sheet saves the character at the level they are now, with full health and fully rested. EXPORT.EXE shows what the file has
+  that differs from right now, and nothing changes at the table. IMPORT reads the file back over the character you are playing:
+  their picks, spells, gear, health and armor as they were saved. Conditions are off, money is only written down, and your
+  portrait stays. Not in a fight, unless the GM does it. The dice log says when a character was imported.
 - **TOKEN_HEALTH_BARS, on the dashboard's GAME tab.** A box to show or hide the health bars beside the tokens, on the city map and on battle maps, for the whole table at once. On to start. Off,
   nobody sees a bar; clicking a token still opens its HEALTH as before.
 - **Headers inside the NPC library's folders**, such as a building's floors. + HEADER makes one; click it to close or open it, drag it into order, rename it with ✎, or tick its box to pick

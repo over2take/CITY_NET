@@ -8,6 +8,7 @@ const { cryptoRng } = require('../utils/random');
 const { withThrow, boardOf } = require('../utils/diceThrow');
 const { registerInitiativeHandlers } = require('./initiative');
 const { registerChoicesHandlers } = require('./choices');
+const { registerCharacterFileHandlers } = require('./characterFile');
 const { registerTurnAskHandlers } = require('./turnAsks');
 const { registerTurnPipHandlers } = require('./turnPips');
 const sheetTemplates = require('../sheets/templates');
@@ -1500,6 +1501,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     });
 
     // Picking on a custom system's sheet (7a3a): who may do what is systemBuilder/picking.js's.
+    registerCharacterFileHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem });
     registerChoicesHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, getShopSystem, withMoney, sendBankUpdate, connections, isGmSocket });
     // A condition's EACH TURN rolled by the player, or the GM for an NPC (8a9a2).
     registerTurnAskHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, emitUpdate });

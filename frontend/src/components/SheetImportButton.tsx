@@ -36,6 +36,7 @@ export function SheetImportButton({ socket, system, data, at, className = 'win95
           pos={pos}
           setPos={setPos}
           onClose={() => setOpen(false)}
+          character={{ socket }}
           onApply={(fields, opts) => {
             socket?.emit('importSheetFields', { fields, replace: opts?.replace, cyberware: opts?.cyberware, picks: opts?.picks });
           }}
