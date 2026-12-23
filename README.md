@@ -1842,7 +1842,7 @@ CITY_NET/
 │   │       ├── attackDraw.ts  # One frame of each of the twelve attack animations on a flat canvas (2026-12-22), for the map and the builder's preview
 │   │       ├── attackSight.ts  # How much longer an attack's animation takes over a long way (2026-12-22)
 │   │       ├── tokenDash.ts  # A melee attacker's token drawn dashing to its target and back (2026-12-22), its place never changed
-│   │       ├── tokenMotion.ts # Shared scale, opacity and spin over the token transition
+│   │       ├── tokenMotion.ts # Shared scale, opacity and spin over the token transition; the glide to a token's spot, never past it however long the tab was hidden
 │   │       ├── rhombusHelpers.ts   # Player token position math
 │   │       ├── dieLabels.ts        # What the tray prints on a face (6c4b2b): its words, or on a system's own die its number and each symbol by its look, painted on a canvas outlined to read on any die (a drawing as its squares, a drawn icon from its paths, an uploaded one through an image)
 │   │       ├── diceShapes.ts       # The tray's dice (6c4b2), math only: a solid for any number of faces (a coin for 2; the usual solids for 4, 6, 8, 12, 20; flat kites for any other even size; a long prism for an odd one), each face's middle and way out, what is printed on each with what came up on whichever face lands on top (a d4 face down), and the stand-in of 24 faces a bigger die is thrown as

@@ -1,4 +1,14 @@
 export const tokenDuration = 3000;
+
+/**
+ * One frame of a token gliding to its spot: a share of the way left, by the time since the last frame, and never more than all of
+ * it. A hidden tab draws nothing, so its first frame back counts every second away: uncapped, that threw the token off the map (2026-12-23).
+ */
+export const glide = (from: number, to: number, seconds: number): number => {
+  const share = Math.min(1, 2.6 * seconds);
+  return from * (1 - share) + to * share;
+};
+
 export type Motion = { phase: 'appearing' | 'fading' | 'hidden'; since: number; from: number };
 
 // Reverse from the actual size if removal interrupts placement. A finished

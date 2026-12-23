@@ -264,3 +264,25 @@ describe('TOKEN_HEALTH_BARS off (2026-12-22)', () => {
     expect(queryByTestId('health-bar')).not.toBeNull();
   });
 });
+
+describe('a token moved while the tab was hidden (2026-12-23)', () => {
+  const kinds: [string, (props: any) => React.ReactElement, number][] = [
+    ['an enemy', (p) => <EnemyRhombus {...p} />, 4], ['a friendly', (p) => <FriendlyRhombus {...p} />, 4],
+    ['a player', (p) => <PlayerRhombus {...p} userName="GHOST" activeUsers={[{ userName: 'GHOST' }]} battleMapPos={null} />, 2],
+  ];
+  it.each(kinds)('%s: glides there while watched, and is on its spot after ten minutes away, not thrown past it', (_, kind, part) => {
+    const props = { onClick: vi.fn(), isSelected: false, setTargetObject: vi.fn(), token: 'tok', refreshLocations: vi.fn(), setIsDragging: vi.fn(), socket: makeSocket(), roads: [], isBattleMap: false, measureMode: false };
+    const { container, rerender } = render(kind({ ...props, location: makeLoc() }));
+    container.querySelectorAll<any>('group, mesh, pointlight').forEach((el) => {
+      Object.assign(el, { position: new THREE.Vector3(), scale: new THREE.Vector3(1, 1, 1), rotation: new THREE.Euler() });
+      Object.defineProperty(el, 'children', { value: [...el.children] });
+    });
+    rerender(kind({ ...props, location: makeLoc({ x: 50, y: 8, z: -30 }) }));
+    const at = (container.querySelector('group') as any).position as THREE.Vector3;
+    const frame = (delta: number) => (vi.mocked(useFrame).mock.calls.at(-1)![0] as any)({ camera: { position: new THREE.Vector3(0, 90, 0) }, clock: { elapsedTime: 0 } }, delta);
+    frame(0.1);
+    expect([at.x, at.z]).toEqual([expect.closeTo(13), expect.closeTo(-7.8)]);
+    frame(600);
+    expect([at.x, at.y, at.z]).toEqual([50, 8 + 1 / part, -30]);
+  });
+});
