@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, gmToken, approvedPlayer } from './helpers';
+import { signInAsPlayer, gmToken, approvedPlayer, asGm } from './helpers';
 
 // The CHARACTER_SHEET tab's ⚙ (2026-12-18; approved mockup docs/mockups/user-fonts.html, section 2): THEME, FONT and TEXT SIZE picked in
 // the tab change the tab, and the main app, open beside it, follows each; a pick in the main app's SYSTEM_INFO reaches the tab too.
@@ -9,6 +9,8 @@ test('the sheet tab\'s ⚙: THEME, FONT and TEXT SIZE picked there, the main app
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
   const player = { username: `e2e_tabcog${again}`, password: 'e2e-player-password' };
+  // Its own game: whichever ran before may open NEW_CHARACTER.EXE instead of the sheet.
+  await asGm(request, gm, 'put', '/api/sheets/system', { system: 'generic' });
   await approvedPlayer(request, gm, player);
 
   const context = await browser.newContext({ baseURL: info.project.use.baseURL });
