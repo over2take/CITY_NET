@@ -18,7 +18,7 @@ const one = (more: Partial<MyCharacter>): MyCharacter => ({ id: 1, name: 'Wren',
 const MOSS = one({ id: 2, name: 'Moss', playing: true, portrait: '/uploads/moss.png', words: [] });
 const WREN = one({});
 const FERN = one({ id: 3, name: 'Fern', state: 'dead', hp_current: 0, backdrop: '/uploads/sea.png' });
-const LIST = { ok: true, characters: [MOSS, WREN, FERN], most: 20, hp: 'WOUNDS', held: null, noNew: null };
+const LIST = { ok: true, characters: [MOSS, WREN, FERN], most: 20, hp: 'WOUNDS', held: null, noNew: null, noDelete: null };
 
 /** A socket that answers, and can be told things. */
 const fake = (answers: Record<string, unknown>) => {
@@ -37,7 +37,7 @@ const fake = (answers: Record<string, unknown>) => {
 const does = { onClose: vi.fn(), onOpenSheet: vi.fn(), onView: vi.fn(), onBegun: vi.fn() };
 const open = async (socket: ReturnType<typeof fake>, more: { system?: string; authToken?: string | null } = {}) => {
   render(<MyCharactersWindow socket={socket} system={HEARTH} authToken="tok" pos={{ x: 0, y: 0 }} setPos={vi.fn()} {...does} {...more} />);
-  await screen.findByRole('article', { name: 'MOSS' });
+  await screen.findByRole('article', { name: 'Moss' });
 };
 const card = (name: string) => within(screen.getByRole('article', { name }));
 const button = (name: string) => screen.getByRole('button', { name });
@@ -50,14 +50,14 @@ describe('the cards', () => {
     await open(fake({ listCharacters: { ...LIST, characters: [...LIST.characters, one({ id: 4, name: '', making: true, words: ['LEVEL 1'] }), one({ id: 5, name: 'Ash', state: 'stable', hp_current: 0 }), one({ id: 6, name: 'Oak', hp_max: null })] } }));
     expect(screen.getByText('HEARTH · 6 OF 20 CHARACTERS')).toBeTruthy();
     const strip = (name: string) => screen.getByRole('article', { name }).querySelector('.my-card-state')!.textContent;
-    expect(['MOSS', 'WREN', 'FERN', 'NO NAME YET', 'ASH', 'OAK'].map(strip)).toEqual([
+    expect(['Moss', 'Wren', 'Fern', 'NO NAME YET', 'Ash', 'Oak'].map(strip)).toEqual([
       'PLAYING NOW9/38 WOUNDS', 'PUT AWAY9/38 WOUNDS', '⚠ DEAD0/38 WOUNDS', 'PUT AWAY', 'PUT AWAY · DOWN0/38 WOUNDS', 'PUT AWAY']);
-    expect(card('WREN').getByText('LEVEL 4 | DWARF | SOLDIER')).toBeTruthy();
+    expect(card('Wren').getByText('LEVEL 4 | DWARF | SOLDIER')).toBeTruthy();
     expect(card('NO NAME YET').getByText('NOT FINISHED')).toBeTruthy();
     expect(card('NO NAME YET').queryByRole('button', { name: 'EXPORT' })).toBeNull();
-    expect(screen.getByRole('article', { name: 'MOSS' }).querySelector('img')!.getAttribute('src')).toBe('/uploads/moss.png');
-    expect(screen.getByRole('article', { name: 'WREN' }).querySelector('img')).toBeNull();
-    expect((screen.getByRole('article', { name: 'FERN' }).querySelector('.my-card-top') as HTMLElement).style.backgroundImage).toContain('/uploads/sea.png');
+    expect(screen.getByRole('article', { name: 'Moss' }).querySelector('img')!.getAttribute('src')).toBe('/uploads/moss.png');
+    expect(screen.getByRole('article', { name: 'Wren' }).querySelector('img')).toBeNull();
+    expect((screen.getByRole('article', { name: 'Fern' }).querySelector('.my-card-top') as HTMLElement).style.backgroundImage).toContain('/uploads/sea.png');
     expect(screen.getByText(/Healing them above 0 WOUNDS brings them back/)).toBeTruthy();
   });
 
@@ -69,34 +69,96 @@ describe('the cards', () => {
   });
 });
 
+describe('DELETE', () => {
+  const asked = () => screen.queryByRole('alertdialog');
+  it('asks for their name exactly, in its own case, and only then deletes them; the one played has none', async () => {
+    const socket = fake({ listCharacters: LIST, deleteCharacter: { ok: true } });
+    await open(socket);
+    expect(card('Moss').queryByRole('button', { name: 'DELETE' })).toBeNull();
+    await userEvent.click(card('Wren').getByRole('button', { name: 'DELETE' }));
+    expect(asked()!.getAttribute('aria-label')).toBe('Delete Wren');
+    expect(asked()!.textContent).toContain('Type Wren to delete them');
+    const box = () => screen.getByRole('textbox', { name: 'Their name, exactly' });
+    const go = () => within(asked()!).getByRole('button', { name: 'DELETE' });
+    expect(document.activeElement).toBe(box());
+    for (const wrong of ['wren', 'WREN', 'Wre', 'Wren ']) {
+      await userEvent.clear(box());
+      await userEvent.type(box(), `${wrong}{Enter}`);
+      expect(go(), wrong).toBeDisabled();
+    }
+    expect(socket.asks('deleteCharacter')).toBe(0);
+    await userEvent.clear(box());
+    await userEvent.type(box(), 'Wren');
+    socket.answers.listCharacters = { ...LIST, characters: [MOSS, FERN] };
+    await userEvent.click(go());
+    expect(socket.sent.filter(([e]) => e === 'deleteCharacter')).toEqual([['deleteCharacter', { id: 1, name: 'Wren' }]]);
+    await waitFor(() => expect(screen.queryByRole('article', { name: 'Wren' })).toBeNull());
+    expect(asked()).toBeNull();
+  });
+
+  it('with no name yet, only asked; CANCEL and Esc leave them, and what was typed is gone', async () => {
+    const socket = fake({ listCharacters: { ...LIST, characters: [MOSS, WREN, one({ id: 4, name: '', making: true })] }, deleteCharacter: { ok: true } });
+    await open(socket);
+    await userEvent.click(card('Wren').getByRole('button', { name: 'DELETE' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Their name, exactly' }), 'Wren{Escape}');
+    expect(asked()).toBeNull();
+    await userEvent.click(card('Wren').getByRole('button', { name: 'DELETE' }));
+    expect((screen.getByRole('textbox', { name: 'Their name, exactly' }) as HTMLInputElement).value).toBe('');
+    // Another's DELETE is asked about instead.
+    await userEvent.click(card('NO NAME YET').getByRole('button', { name: 'DELETE' }));
+    expect(asked()!.getAttribute('aria-label')).toBe('Delete NO NAME YET');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(document.activeElement).toBe(button('CANCEL'));
+    await userEvent.click(button('CANCEL'));
+    expect(asked()).toBeNull();
+    await userEvent.click(card('NO NAME YET').getByRole('button', { name: 'DELETE' }));
+    await userEvent.click(button('YES, DELETE'));
+    expect(socket.sent.filter(([e]) => e === 'deleteCharacter')).toEqual([['deleteCharacter', { id: 4, name: '' }]]);
+  });
+
+  it('off where only the GM may, saying so; refused, says why', async () => {
+    const socket = fake({ listCharacters: { ...LIST, noDelete: 'At this table only your GM deletes characters' }, deleteCharacter: { ok: false, error: 'No such character' } });
+    await open(socket);
+    const its = () => card('Wren').getByRole('button', { name: 'DELETE' });
+    expect(its()).toBeDisabled();
+    expect(its().title).toBe('At this table only your GM deletes characters');
+    socket.answers.listCharacters = LIST;
+    act(() => socket.say('settingsUpdated'));
+    await waitFor(() => expect(its()).toBeEnabled());
+    await userEvent.click(its());
+    await userEvent.type(screen.getByRole('textbox', { name: 'Their name, exactly' }), 'Wren{Enter}');
+    expect((await screen.findByRole('alert')).textContent).toBe('No such character');
+  });
+});
+
 describe('what a card does', () => {
   it('the one played opens the sheet; another is looked at, exported or played, and the list read again', async () => {
     const socket = fake({ listCharacters: LIST, playCharacter: { ok: true, id: 1 }, exportCharacter: { ok: false, error: 'x' } });
     await open(socket);
-    expect(card('MOSS').queryByRole('button', { name: 'PLAY' })).toBeNull();
-    await userEvent.click(card('MOSS').getByRole('button', { name: 'OPEN SHEET' }));
+    expect(card('Moss').queryByRole('button', { name: 'PLAY' })).toBeNull();
+    await userEvent.click(card('Moss').getByRole('button', { name: 'OPEN SHEET' }));
     expect(does.onOpenSheet).toHaveBeenCalledTimes(1);
-    await userEvent.click(card('WREN').getByRole('button', { name: 'VIEW' }));
+    await userEvent.click(card('Wren').getByRole('button', { name: 'VIEW' }));
     expect(does.onView).toHaveBeenCalledWith(WREN);
-    await userEvent.click(card('FERN').getByRole('button', { name: 'EXPORT' }));
-    await userEvent.click(card('MOSS').getByRole('button', { name: 'EXPORT' }));
+    await userEvent.click(card('Fern').getByRole('button', { name: 'EXPORT' }));
+    await userEvent.click(card('Moss').getByRole('button', { name: 'EXPORT' }));
     expect(socket.sent.filter(([e]) => e === 'exportCharacter').map(([, p]) => (p as { id?: number }).id)).toEqual([3, undefined]);
     socket.answers.listCharacters = { ...LIST, characters: [one({ playing: true }), { ...MOSS, playing: false }, FERN] };
-    await userEvent.click(card('WREN').getByRole('button', { name: 'PLAY' }));
+    await userEvent.click(card('Wren').getByRole('button', { name: 'PLAY' }));
     expect(socket.sent).toContainEqual(['playCharacter', { id: 1 }]);
-    expect(await screen.findByText('WREN IS BEING PLAYED')).toBeTruthy();
+    expect(await screen.findByText('Wren IS BEING PLAYED')).toBeTruthy();
     expect(socket.asks('listCharacters')).toBe(2);
     // Said no longer once another is, whoever did it.
     socket.answers.listCharacters = LIST;
     act(() => socket.say('sheetUpdated'));
-    await waitFor(() => expect(screen.queryByText('WREN IS BEING PLAYED')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Wren IS BEING PLAYED')).toBeNull());
   });
 
   it('one refused as it is played says why', async () => {
     await open(fake({ listCharacters: LIST, playCharacter: { ok: false, error: 'A roll is waiting on them. Make it first' } }));
-    await userEvent.click(card('WREN').getByRole('button', { name: 'PLAY' }));
+    await userEvent.click(card('Wren').getByRole('button', { name: 'PLAY' }));
     expect((await screen.findByRole('alert')).textContent).toBe('A roll is waiting on them. Make it first');
-    expect(screen.queryByText('WREN IS BEING PLAYED')).toBeNull();
+    expect(screen.queryByText('Wren IS BEING PLAYED')).toBeNull();
   });
 
   it('NEW CHARACTER begins one and opens what makes them; refused, neither', async () => {
@@ -124,14 +186,14 @@ describe('what a card does', () => {
   it('held: said once at the top, PLAY and NEW off, the rest not; no room for a new one says so on its card', async () => {
     await open(fake({ listCharacters: { ...LIST, held: 'Not during a fight', noNew: 'Not during a fight' } }));
     expect(screen.getAllByText('Not during a fight')).toHaveLength(1);
-    expect(card('WREN').getByRole('button', { name: 'PLAY' })).toBeDisabled();
-    expect(card('WREN').getByRole('button', { name: 'VIEW' })).toBeEnabled();
+    expect(card('Wren').getByRole('button', { name: 'PLAY' })).toBeDisabled();
+    expect(card('Wren').getByRole('button', { name: 'VIEW' })).toBeEnabled();
     expect(screen.getByRole('button', { name: /NEW CHARACTER/ })).toBeDisabled();
     expect(screen.getByText('STARTS AT LEVEL 1')).toBeTruthy();
     cleanup();
     await open(fake({ listCharacters: { ...LIST, noNew: 'That is 20 characters' } }));
     expect(screen.getByText('THAT IS 20 CHARACTERS')).toBeTruthy();
-    expect(card('WREN').getByRole('button', { name: 'PLAY' })).toBeEnabled();
+    expect(card('Wren').getByRole('button', { name: 'PLAY' })).toBeEnabled();
   });
 
   it('in a built-in game there is no file to save or bring in', async () => {
@@ -173,12 +235,12 @@ describe('the picture behind a card', () => {
     vi.stubGlobal('fetch', fetched);
     const socket = fake({ listCharacters: LIST });
     await open(socket);
-    await userEvent.upload(screen.getByLabelText('Backdrop for WREN'), sea());
+    await userEvent.upload(screen.getByLabelText('Backdrop for Wren'), sea());
     const [url, init] = fetched.mock.calls[0] as unknown as [string, { method: string; body: FormData; headers: unknown }];
     expect([url, init.method, (init.body.get('backdrop') as File).name, init.headers]).toEqual(['/api/sheets/backdrop?character=1', 'POST', 'sea.png', { Authorization: 'Bearer tok' }]);
     await waitFor(() => expect(socket.asks('listCharacters')).toBe(2));
-    expect(card('WREN').queryByRole('button', { name: 'Remove WREN\'s backdrop' })).toBeNull();
-    await userEvent.click(button('Remove FERN\'s backdrop'));
+    expect(card('Wren').queryByRole('button', { name: 'Remove Wren\'s backdrop' })).toBeNull();
+    await userEvent.click(button('Remove Fern\'s backdrop'));
     expect(fetched).toHaveBeenLastCalledWith('/api/sheets/backdrop?character=3', expect.objectContaining({ method: 'DELETE' }));
   });
 
@@ -186,7 +248,7 @@ describe('the picture behind a card', () => {
     const fetched = vi.fn(async (): Promise<unknown> => ({ ok: false, json: async () => ({ error: 'Unsupported image format' }) }));
     vi.stubGlobal('fetch', fetched);
     await open(fake({ listCharacters: LIST }));
-    const pick = (f: File) => userEvent.upload(screen.getByLabelText('Backdrop for WREN'), f);
+    const pick = (f: File) => userEvent.upload(screen.getByLabelText('Backdrop for Wren'), f);
     await pick(sea(9 * 1024 * 1024));
     expect((await screen.findByRole('alert')).textContent).toBe('A picture can be up to 8 MB');
     expect(fetched).not.toHaveBeenCalled();
@@ -200,7 +262,7 @@ describe('the picture behind a card', () => {
     expect(await screen.findByText('Could not reach the server')).toBeTruthy();
     cleanup();
     await open(fake({ listCharacters: LIST }), { authToken: null });
-    expect(screen.queryByLabelText('Backdrop for WREN')).toBeNull();
+    expect(screen.queryByLabelText('Backdrop for Wren')).toBeNull();
     expect(screen.queryByRole('button', { name: /backdrop/ })).toBeNull();
   });
 });
@@ -234,7 +296,7 @@ describe('PLAYERS_SWITCH_CHARACTERS on the GAME tab', () => {
     await waitFor(() => expect(again).toHaveBeenCalledTimes(1));
     rerender(show({ character_switching: 'gm' }));
     expect(box().value).toBe('gm');
-    expect(screen.getByText(/^Only you do, from PLAYER CHARACTERS/)).toBeTruthy();
+    expect(screen.getByText(/^Only you make, switch and delete them, from PLAYER CHARACTERS/)).toBeTruthy();
     rerender(show({ character_switching: 'odd' }));
     expect(box().value).toBe('any');
   });

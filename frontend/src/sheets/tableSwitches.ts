@@ -111,9 +111,9 @@ export const tokenConditionsShown = (settings: Record<string, string> | null | u
 /** Who makes and switches players' characters (the user, 2026-12-22; backend/sheets/characterLibrary.js SWITCHING_SETTING), on the GAME tab. */
 export const CHARACTER_SWITCHING = 'character_switching';
 export const SWITCHING_CHOICES = [
-  { value: 'any', label: 'ANY TIME', means: 'Players make and play another whenever they like.' },
-  { value: 'dead', label: 'ONCE DEAD', means: 'Players make or play another once the one they play is dead.' },
-  { value: 'gm', label: 'ONLY THE GM', means: 'Only you do, from PLAYER CHARACTERS in the NPC library.' },
+  { value: 'any', label: 'ANY TIME', means: 'Players make, play and delete characters whenever they like.' },
+  { value: 'dead', label: 'ONCE DEAD', means: 'Players make or play another once the one they play is dead. They can delete one put away at any time.' },
+  { value: 'gm', label: 'ONLY THE GM', means: 'Only you make, switch and delete them, from PLAYER CHARACTERS in the NPC library.' },
 ] as const;
 export const switchingOf = (settings: Record<string, string> | null | undefined) =>
   SWITCHING_CHOICES.find((c) => c.value === settings?.[CHARACTER_SWITCHING]) ?? SWITCHING_CHOICES[0];

@@ -17,10 +17,11 @@ export interface MyCharacter {
   state: 'dying' | 'stable' | 'dead' | null;
 }
 
-/** `hp` the game's word for health; `held` why another can't be played just now, `noNew` why none can be begun: null where they can. */
-export type MyCharacters = { ok: true; characters: MyCharacter[]; most: number; hp: string; held: string | null; noNew: string | null };
+/** `hp` the game's word for health; `held` why another can't be played just now, `noNew` why none can be begun, `noDelete` why none can be deleted: null where they can. */
+export type MyCharacters = { ok: true; characters: MyCharacter[]; most: number; hp: string; held: string | null; noNew: string | null; noDelete: string | null };
 
-export const nameOn = (c: Pick<MyCharacter, 'name'>) => (c.name || 'No name yet').toUpperCase();
+/** As it is on their sheet, in its own case (the user, 2026-12-22: "Jeff should be Jeff not JEFF"). */
+export const nameOn = (c: Pick<MyCharacter, 'name'>) => c.name || 'NO NAME YET';
 
 /** Under the name: "LEVEL 4 | DWARF | SOLDIER". */
 export const wordsOn = (c: Pick<MyCharacter, 'words' | 'making'>) => (c.making ? 'NOT FINISHED' : c.words.join(' | '));

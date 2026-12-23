@@ -63,8 +63,8 @@ const sheet = async () => { const r = await get(db, "SELECT id, data FROM charac
 describe('whose', () => {
   it('their own, or for the GM any player\'s; never another player\'s', async () => {
     const [kes, sam, gm] = [await join('k', { userName: 'kes' }), await join('s', { userName: 'sam' }), await join('g', { userName: 'gm', isAdmin: true, token: GM })];
-    expect(await ask(kes, 'listCharacters')).toEqual({ ok: true, most: 20, hp: 'HP', held: null, noNew: null, characters: [{ id: wren, name: 'Wren', portrait: null, backdrop: null, playing: true, words: [], making: false, hp_current: 7, hp_max: 20, state: null }] });
-    for (const event of ['listCharacters', 'playCharacter', 'newCharacter', 'readCharacter']) {
+    expect(await ask(kes, 'listCharacters')).toEqual({ ok: true, most: 20, hp: 'HP', held: null, noNew: null, noDelete: null, characters: [{ id: wren, name: 'Wren', portrait: null, backdrop: null, playing: true, words: [], making: false, hp_current: 7, hp_max: 20, state: null }] });
+    for (const event of ['listCharacters', 'playCharacter', 'newCharacter', 'readCharacter', 'deleteCharacter']) {
       expect(await ask(sam, event, { username: 'kes', id: wren })).toEqual({ ok: false, error: 'Only the GM can do that for another player' });
     }
     expect((await sheet()).id).toBe(wren);

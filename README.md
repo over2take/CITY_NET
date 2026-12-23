@@ -827,7 +827,7 @@ CITY_NET/
 │       ├── character_library.test.js # A player's characters (Phase 9): put away and back exactly as they were; a token gone and another placed; not in a fight or with a hit or a roll waiting; a switch that fails part way leaves everything; those put away worked out again and in WHAT CHANGES
 │       ├── character_library_sockets.test.js # The same at the table: whose they may play; a word still being typed, an attack and the bank stay with the character they were for; a battle map's token has their health
 │       ├── player_characters.test.js # The GM's PLAYER CHARACTERS (Phase 9): everyone's listed, one put away read, brought back under each health model, made an NPC with its maximum counted once, removed for good; the GM's alone
-│       ├── my_characters.test.js # What MY_CHARACTERS.EXE is told and may do (Phase 9): each card's words, who is told one is dead, when a player may switch, one put away looked at, a file brought in as a new one, the picture behind a card
+│       ├── my_characters.test.js # What MY_CHARACTERS.EXE is told and may do (Phase 9): each card's words, who is told one is dead, when a player may switch, one put away looked at or deleted, a file brought in as a new one, the picture behind a card
 │       ├── npc_folders.test.js         # The NPC library's folders (2026-12-22): those NPCs named before are kept, made, renamed, ordered, deleted with their NPCs left in UNFILED, NPCs moved, what UNDO sends back, each game's own, players refused; the headers inside them the same, and COPY
 │       ├── npc_sheets.test.js          # NPC library routes (CRUD, links, folders, LUCK reset, HP overlay, how many tokens use each)
 │       ├── cpr_attack.test.js          # CP:R attack module (to-hit, armor, shield, crits, death saves)
@@ -1041,7 +1041,7 @@ CITY_NET/
 │   │   │   ├── NpcMapDrop.tsx          # Its two drawn parts: the map's camera handed out, and the words beside the pointer
 │   │   │   ├── NpcList.tsx              # The library's list: rows under columns that sort (NAME, HP, FOLDER, ON THE MAP) or pictures; picked by click, Ctrl, Shift, its box or the keyboard, opened by a double-click or Enter; a folder's headers, each with its bar, + and ✎; players' characters the same, with their player and state
 │   │   │   ├── PutAwaySheetWindow.tsx   # A player's character that is put away, opened by the GM, or by their player from MY_CHARACTERS.EXE (Phase 9): the whole sheet to look at and EXPORT, nothing on it to change
-│   │   │   ├── MyCharactersWindow.tsx   # MY_CHARACTERS.EXE (Phase 9): a player's characters as cards with a portrait and their own backdrop, each played, looked at or EXPORTed; NEW CHARACTER, and IMPORT of a saved one
+│   │   │   ├── MyCharactersWindow.tsx   # MY_CHARACTERS.EXE (Phase 9): a player's characters as cards with a portrait and their own backdrop, each played, looked at, EXPORTed or DELETEd (their name typed exactly); NEW CHARACTER, and IMPORT of a saved one
 │   │   │   ├── NameBox.tsx              # A name typed in place, on a row or a header: Enter saves it, Esc doesn't; or kept open for one after another (2026-12-22)
 │   │   │   ├── WindowMenu.tsx           # A right-click menu, wholly on the screen, walked by the arrows (2026-12-22, NPC_LIBRARY.EXE first)
 │   │   │   ├── ReadWords.tsx            # Words as the character shown reads them, each {formula} its number (2026-12-22)

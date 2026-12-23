@@ -191,6 +191,47 @@ describe('one put away, looked at', () => {
   });
 });
 
+describe('DELETE', () => {
+  const ids = async () => (await charactersOf(db, kes)).map((c) => c.id);
+  const away = async (data) => { await newCharacter(db, io, kes); const { lastID } = await run(db, 'INSERT INTO put_away_characters (id, username, system, data) VALUES (900, ?, ?, ?)', ['kes', ID, JSON.stringify(data)]); return lastID; };
+
+  it('one put away, their name typed as it is on the sheet: gone with their health; not in any other case', async () => {
+    await token();
+    await newCharacter(db, io, kes);
+    expect(await get(db, 'SELECT * FROM character_health WHERE sheet_id = ?', [wren])).toBeTruthy();
+    for (const name of ['wren', 'WREN', 'Wren ', '', undefined, ['Wren']]) expect((await handlers('deleteCharacter', { id: wren, name })).error).toBe('Type their name exactly: Wren');
+    expect(await ids()).toContain(wren);
+    expect(await handlers('deleteCharacter', { id: wren, name: 'Wren' })).toEqual({ ok: true });
+    expect(await ids()).not.toContain(wren);
+    expect(await get(db, 'SELECT * FROM character_health WHERE sheet_id = ?', [wren])).toBeFalsy();
+  });
+
+  it('one with no name needs none', async () => {
+    const id = await away({ might: 9 });
+    expect(await handlers('deleteCharacter', { id })).toEqual({ ok: true });
+    expect(await ids()).not.toContain(id);
+  });
+
+  it('not the one being played, nor another player\'s, whoever asks', async () => {
+    expect((await handlers('deleteCharacter', { id: wren, name: 'Wren' })).error).toBe('They are being played. Play another of theirs first');
+    await newCharacter(db, io, kes);
+    expect((await join('sam')('deleteCharacter', { id: wren, name: 'Wren' })).error).toBe('No such character');
+    expect((await join('sam')('deleteCharacter', { id: wren, name: 'Wren', username: 'kes' })).error).toBe('Only the GM can do that for another player');
+    expect((await join('gm', { isAdmin: true })('deleteCharacter', { id: wren, name: 'Wren', username: 'kes' })).error).toBe('Remove another player\'s from PLAYER CHARACTERS');
+    expect(await ids()).toContain(wren);
+  });
+
+  it('at a table where only the GM switches, only the GM; once dead holds nobody\'s back', async () => {
+    await newCharacter(db, io, kes);
+    await rule('gm');
+    expect((await handlers('listCharacters', {})).noDelete).toBe('At this table only your GM deletes characters');
+    expect((await handlers('deleteCharacter', { id: wren, name: 'Wren' })).error).toBe('At this table only your GM deletes characters');
+    await rule('dead');
+    expect((await handlers('listCharacters', {})).noDelete).toBeNull();
+    expect(await handlers('deleteCharacter', { id: wren, name: 'Wren' })).toEqual({ ok: true });
+  });
+});
+
 describe('a file brought in as a new one', () => {
   let file;
   beforeEach(async () => { await token(); ({ file } = await exportCharacter(db, kes)); });

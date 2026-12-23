@@ -1057,6 +1057,17 @@ header {
 .my-card-does button { flex: 1; background: none; border: 0; border-left: 1px solid var(--dark-green); color: var(--green); padding: 9px 6px; margin: 0; font: inherit; font-size: 0.7rem; letter-spacing: 1px; cursor: pointer; }
 .my-card-does button:first-child { border-left: 0; }
 .my-card-does button:hover:not(:disabled) { background: var(--green); color: var(--black); }
+
+/* DELETE, and what it asks on the card (2026-12-22). */
+.my-card-does button.red, .my-card-delete button.red { color: var(--danger); }
+.my-card-does button.red:hover:not(:disabled), .my-card-delete button.red:hover:not(:disabled) { background: var(--danger); color: var(--black); }
+.my-card-delete { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; margin: 0; text-align: left; }
+.my-card-delete p { margin: 0; font-size: 0.65rem; line-height: 1.6; color: var(--danger); overflow-wrap: anywhere; }
+.my-card-delete b { white-space: pre-wrap; color: var(--green); font-size: 0.75rem; }
+.my-card-delete input { width: 100%; box-sizing: border-box; margin: 0; padding: 5px 8px; background: var(--black); border: 1px solid var(--danger); color: var(--green); font: inherit; font-size: 0.75rem; text-transform: none; }
+.my-card-delete div { display: flex; gap: 8px; }
+.my-card-delete button { flex: 1; background: none; border: 1px solid var(--green); color: var(--green); padding: 5px 6px; margin: 0; font: inherit; font-size: 0.7rem; letter-spacing: 1px; cursor: pointer; }
+.my-card-delete button.red { border-color: var(--danger); }
 .my-card.plus { border-style: dashed; min-height: 176px; align-items: center; justify-content: center; gap: 4px; padding: 12px; margin: 0; font: inherit; font-size: 0.8rem; letter-spacing: 1px; cursor: pointer; }
 .my-card.plus i { font-style: normal; font-size: 2.4rem; line-height: 1; }
 .my-card.plus span { font-size: 0.65rem; opacity: 0.8; text-align: center; }

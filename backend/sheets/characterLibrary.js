@@ -180,6 +180,11 @@ const heldBack = async (db, { system, username, gm = false }) => {
   const refused = await heldUp(db, { system, username, gm });
   return refused || ((await asksFor(db, { runtime, system, username })).length ? 'A roll is waiting on them. Make it first' : null);
 };
+/** Why `username` can't DELETE one put away, or null: only where the GM alone makes and switches characters. */
+const noDelete = async (db, { gm = false }) => {
+  const rule = gm ? null : await get(db, 'SELECT value FROM global_settings WHERE key = ?', [SWITCHING_SETTING]);
+  return rule && rule.value === 'gm' ? 'At this table only your GM deletes characters' : null;
+};
 /** Why they can't begin a new one: heldBack, one new already, or no room; null where they can. */
 const noNew = async (db, who) => {
   const now = await playedBy(db, who.username, who.system);
@@ -245,4 +250,4 @@ const stillPlayed = (db, { system, username, sheet }, cb) => {
   return db.get('SELECT id FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [username, system], (e, row) => cb(!e && !!row && row.id === sheet));
 };
 
-module.exports = { MOST, SWITCHING_SETTING, charactersOf, healthRow, heldBack, noNew, readPutAway, playCharacter, newCharacter, claimHealth, stillPlayed, inTurn, tokenOf, nameOf, parse };
+module.exports = { MOST, SWITCHING_SETTING, charactersOf, healthRow, heldBack, noNew, noDelete, readPutAway, playCharacter, newCharacter, claimHealth, stillPlayed, inTurn, tokenOf, nameOf, parse };

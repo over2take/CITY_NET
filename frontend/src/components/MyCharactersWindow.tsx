@@ -9,6 +9,7 @@ import { useMyCharacters } from '../hooks/useMyCharacters';
 
 // MY_CHARACTERS.EXE (Phase 9; approved mockup docs/mockups/dead-characters.html, section 1, 2026-12-22): a player's characters in the
 // game running, a card each, the one being played first. PLAY puts that one away and plays another; VIEW opens one put away to look at.
+// DELETE asks for their name, typed exactly, on the card itself; one with no name yet is only asked about (the user, 2026-12-22).
 
 interface Props {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the app's socket is untyped throughout
@@ -34,6 +35,9 @@ export function MyCharactersWindow({ socket, system, authToken, pos, setPos, onC
   /** What was done, for as long as the one it made the played one is. */
   const [said, setSaid] = useState<{ words: string; id: number } | null>(null);
 
+  /** The one DELETE asks about, and what is typed. */
+  const [deleting, setDeleting] = useState<{ id: number; typed: string } | null>(null);
+
   /** Something done and the list read again: why not, or null. */
   const act = async (job: () => Promise<string | null>) => {
     setBusy(true); setRefused(null); setSaid(null);
@@ -52,10 +56,31 @@ export function MyCharactersWindow({ socket, system, authToken, pos, setPos, onC
     const words = mine?.characters.some((c) => c.playing) ? 'A NEW CHARACTER. THE LAST ONE IS PUT AWAY' : 'A NEW CHARACTER';
     if (await act(() => ask('newCharacter', {}, words))) onBegun();
   };
+  const remove = async (c: MyCharacter, typed: string) => {
+    await act(async () => {
+      const told = await askCharacter<{ ok: true }>(socket, 'deleteCharacter', { id: c.id, name: typed });
+      return told.ok ? null : told.error;
+    });
+    setDeleting(null);
+  };
   const picture = (c: MyCharacter, file: File | null) => {
     if (file && file.size > MOST_MB * 1024 * 1024) { setSaid(null); setRefused(`A picture can be up to ${MOST_MB} MB`); return; }
     void act(() => setBackdrop(authToken as string, c.id, file));
   };
+
+  /** In place of what the card does, till answered. */
+  const asking = (c: MyCharacter, typed: string) => (
+    <form role="alertdialog" aria-label={`Delete ${nameOn(c)}`} className="my-card-delete"
+      onSubmit={(e) => { e.preventDefault(); void remove(c, typed); }}
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setDeleting(null); } }}>
+      <p>{c.name ? <>Gone for good, gear and money too. Type <b>{c.name}</b> to delete them.</> : 'Gone for good. Delete this one?'}</p>
+      {c.name && <input autoFocus autoComplete="off" spellCheck={false} aria-label="Their name, exactly" value={typed} onChange={(e) => setDeleting({ id: c.id, typed: e.target.value })} />}
+      <div>
+        <button type="submit" className="red" disabled={busy || typed !== c.name}>{c.name ? 'DELETE' : 'YES, DELETE'}</button>
+        <button type="button" autoFocus={!c.name} onClick={() => setDeleting(null)}>CANCEL</button>
+      </div>
+    </form>
+  );
 
   const card = (c: MyCharacter) => {
     const name = nameOn(c);
@@ -81,7 +106,7 @@ export function MyCharactersWindow({ socket, system, authToken, pos, setPos, onC
           <div className="my-card-who"><b>{name}</b><span>{wordsOn(c)}</span></div>
         </div>
         <div className="my-card-state"><span>{stateOn(c)}</span><span>{healthOn(c, mine?.hp ?? 'HP')}</span></div>
-        <div className="my-card-does">
+        {deleting?.id === c.id && !c.playing ? asking(c, deleting.typed) : <div className="my-card-does">
           {c.playing ? <button type="button" onClick={onOpenSheet}>OPEN SHEET</button> : (
             <>
               <button type="button" disabled={busy || !!mine?.held} title={mine?.held ?? undefined} onClick={() => play(c)}>PLAY</button>
@@ -89,7 +114,8 @@ export function MyCharactersWindow({ socket, system, authToken, pos, setPos, onC
             </>
           )}
           {!c.making && <SheetExportButton socket={socket} system={system} id={c.playing ? undefined : c.id} at={{ x: pos.x + 60, y: pos.y + 60 }} className="" style={{}} />}
-        </div>
+          {!c.playing && <button type="button" className="red" disabled={busy || !!mine?.noDelete} title={mine?.noDelete ?? 'Delete for good'} onClick={() => { setRefused(null); setDeleting({ id: c.id, typed: '' }); }}>DELETE</button>}
+        </div>}
       </article>
     );
   };
@@ -114,7 +140,7 @@ export function MyCharactersWindow({ socket, system, authToken, pos, setPos, onC
           </button>
         </div>
       )}
-      <p className="my-cards-note">Only you and your GM can see that a character is dead. Healing them above 0 {mine?.hp ?? 'HP'} brings them back. Only your GM can remove a character for good.</p>
+      <p className="my-cards-note">Only you and your GM can see that a character is dead. Healing them above 0 {mine?.hp ?? 'HP'} brings them back. DELETE is for good; to delete the one you are playing, play another first.</p>
     </DraggableWindow>
   );
 }

@@ -49,11 +49,11 @@ test('MY_CHARACTERS: one put away for a new one, looked at, played again, and a 
   await closeSheet();
   await fill({ name: 'Wren', might: 14, _choices: { species: [{ option: 'dwarf' }], classes: [{ option: 'soldier', level: 4 }] } });
   await asGm(request, gm, 'put', `/api/locations/${id}/health`, { hp_current: 7, hp_max: 20 });
-  await expect(card('WREN')).toContainText('LEVEL 4 | DWARF | SOLDIER', { timeout: 15_000 });
-  await expect(card('WREN')).toContainText('PLAYING NOW');
-  await expect(card('WREN')).toContainText('7/20 HP', { timeout: 15_000 });
-  await mine.getByLabel('Backdrop for WREN').setInputFiles({ name: 'sea.png', mimeType: 'image/png', buffer: PIXEL });
-  await expect(card('WREN').getByRole('button', { name: "Remove WREN's backdrop" })).toBeVisible({ timeout: 15_000 });
+  await expect(card('Wren')).toContainText('LEVEL 4 | DWARF | SOLDIER', { timeout: 15_000 });
+  await expect(card('Wren')).toContainText('PLAYING NOW');
+  await expect(card('Wren')).toContainText('7/20 HP', { timeout: 15_000 });
+  await mine.getByLabel('Backdrop for Wren').setInputFiles({ name: 'sea.png', mimeType: 'image/png', buffer: PIXEL });
+  await expect(card('Wren').getByRole('button', { name: "Remove Wren's backdrop" })).toBeVisible({ timeout: 15_000 });
 
   // A second: Wren is put away with their health, picture and all.
   await plus.click();
@@ -61,48 +61,67 @@ test('MY_CHARACTERS: one put away for a new one, looked at, played again, and a 
   await expect(plus).toBeDisabled();
   await closeSheet();
   await fill({ name: 'Moss', might: 9 });
-  await expect(card('MOSS')).toContainText('PLAYING NOW', { timeout: 15_000 });
-  await expect(card('WREN')).toContainText('PUT AWAY');
-  await expect(card('WREN')).toContainText('7/20 HP');
-  await expect(card('WREN').getByRole('button', { name: "Remove WREN's backdrop" })).toBeVisible();
+  await expect(card('Moss')).toContainText('PLAYING NOW', { timeout: 15_000 });
+  await expect(card('Wren')).toContainText('PUT AWAY');
+  await expect(card('Wren')).toContainText('7/20 HP');
+  await expect(card('Wren').getByRole('button', { name: "Remove Wren's backdrop" })).toBeVisible();
   await expect.poll(token, { timeout: 15_000 }).toEqual(['Moss', null, null]);
 
   // Looked at, and nothing on it to change; saved from their card.
-  await does('WREN', 'VIEW').click();
+  await does('Wren', 'VIEW').click();
   const seen = page.locator('.win95-window').filter({ hasText: 'SHEET.EXE · WREN · PUT AWAY' });
   await expect(seen.getByLabel('Might', { exact: true })).toHaveValue('14', { timeout: 15_000 });
   await expect(seen.getByLabel('Might', { exact: true })).toHaveAttribute('readonly', '');
   await seen.locator('.win95-title-bar').getByRole('button').last().click();
-  await does('WREN', 'EXPORT').click();
+  await does('Wren', 'EXPORT').click();
   const [saved] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'SAVE WREN.JSON' }).click()]);
   const file = JSON.parse(await readFile(await saved.path(), 'utf8'));
   expect(file).toMatchObject({ citynet_character: 1, name: 'Wren' });
   await page.locator('.win95-window').filter({ hasText: 'EXPORT.EXE' }).locator('.win95-title-bar').getByRole('button').last().click();
 
   // Played again: the token is Wren, as hurt as they were.
-  await does('WREN', 'PLAY').click();
-  await expect(mine.getByRole('status')).toHaveText('WREN IS BEING PLAYED', { timeout: 15_000 });
-  await expect(does('WREN', 'OPEN SHEET')).toBeVisible();
+  await does('Wren', 'PLAY').click();
+  await expect(mine.getByRole('status')).toHaveText('Wren IS BEING PLAYED', { timeout: 15_000 });
+  await expect(does('Wren', 'OPEN SHEET')).toBeVisible();
   await expect.poll(token, { timeout: 15_000 }).toEqual(['Wren', 7, 20]);
 
   // The file as a third, named apart, rested; Wren put away for them.
   await mine.getByRole('button', { name: 'IMPORT', exact: true }).click();
   await page.getByLabel('Upload a JSON file').setInputFiles({ name: 'fern.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...file, name: 'Fern', sheet: { ...file.sheet, name: 'Fern' } })) });
   await page.getByRole('button', { name: 'BRING THEM IN AS A NEW CHARACTER' }).click();
-  await expect(card('FERN')).toContainText('20/20 HP', { timeout: 15_000 });
-  await expect(card('FERN')).toContainText('PLAYING NOW');
+  await expect(card('Fern')).toContainText('20/20 HP', { timeout: 15_000 });
+  await expect(card('Fern')).toContainText('PLAYING NOW');
   await count(3);
   await page.locator('.win95-window').filter({ hasText: 'IMPORT.EXE' }).locator('.win95-title-bar').getByRole('button').last().click();
+
+  // Another begun and left with no name, then deleted: only asked. Moss needs his name, typed as it is on his sheet.
+  await plus.click();
+  await expect(card('NO NAME YET')).toContainText('BEING MADE', { timeout: 15_000 });
+  await closeSheet();
+  await does('Fern', 'PLAY').click();
+  await expect(card('Fern')).toContainText('PLAYING NOW', { timeout: 15_000 });
+  await does('NO NAME YET', 'DELETE').click();
+  await mine.getByRole('button', { name: 'YES, DELETE' }).click();
+  await count(3);
+  await does('Moss', 'DELETE').click();
+  const sure = mine.getByRole('alertdialog', { name: 'Delete Moss' });
+  await sure.getByRole('textbox').fill('moss');
+  await expect(sure.getByRole('button', { name: 'DELETE', exact: true })).toBeDisabled();
+  await sure.getByRole('textbox').fill('Moss');
+  await sure.getByRole('button', { name: 'DELETE', exact: true }).click();
+  await count(2);
+  await expect(card('Moss')).toHaveCount(0);
 
   // ONLY THE GM, set as they look: held, and said why.
   await asGm(request, gm, 'post', '/api/settings', { key: 'character_switching', value: 'gm' });
   try {
     await expect(mine.getByText('At this table your GM makes and switches characters')).toBeVisible({ timeout: 15_000 });
-    await expect(does('WREN', 'PLAY')).toBeDisabled();
+    await expect(does('Wren', 'PLAY')).toBeDisabled();
     await expect(plus).toBeDisabled();
-    await expect(does('WREN', 'VIEW')).toBeEnabled();
+    await expect(does('Wren', 'DELETE')).toBeDisabled();
+    await expect(does('Wren', 'VIEW')).toBeEnabled();
   } finally {
     await asGm(request, gm, 'post', '/api/settings', { key: 'character_switching', value: 'any' });
   }
-  await expect(does('WREN', 'PLAY')).toBeEnabled({ timeout: 15_000 });
+  await expect(does('Wren', 'PLAY')).toBeEnabled({ timeout: 15_000 });
 });

@@ -51,7 +51,7 @@ export const beforeBringing = (p: CharacterPreview): string[] => [
 export interface AsksSocket { emit: (event: string, payload: unknown, ack: (answer: unknown) => void) => unknown }
 
 /** Ask the server and wait for its answer, saying so where none comes. `username` for the GM on a player's character. */
-export const askCharacter = <T,>(socket: AsksSocket | null | undefined, event: 'exportCharacter' | 'previewCharacter' | 'importCharacter' | 'playCharacter' | 'newCharacter' | 'listCharacters' | 'readCharacter', payload: { username?: string; file?: unknown; id?: number; asNew?: boolean }, wait = 15_000): Promise<T | { ok: false; error: string }> =>
+export const askCharacter = <T,>(socket: AsksSocket | null | undefined, event: 'exportCharacter' | 'previewCharacter' | 'importCharacter' | 'playCharacter' | 'newCharacter' | 'listCharacters' | 'readCharacter' | 'deleteCharacter', payload: { username?: string; name?: string; file?: unknown; id?: number; asNew?: boolean }, wait = 15_000): Promise<T | { ok: false; error: string }> =>
   new Promise((resolve) => {
     if (!socket) { resolve({ ok: false, error: 'Not connected' }); return; }
     const timer = setTimeout(() => resolve({ ok: false, error: 'The server did not answer. If it was just updated, it needs restarting.' }), wait);

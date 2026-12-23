@@ -6,7 +6,7 @@
 //   REMOVE            for good, one put away only: the one being played is on the table
 //
 // PLAY is characterLibrary.js's, over the socket. All of it is the main GM's alone, not a player's given
-// editing: who is dead is told nobody else here, and only the GM removes a character.
+// editing: who is dead is told nobody else here, and only the GM removes another's character.
 
 const { holdSheets } = require('./mutate');
 const identity = require('./identity');
@@ -138,8 +138,15 @@ const turnIntoNpcs = async (db, system, ids, to, by) => {
 };
 
 /** One put away gone for good: sheet, gear, health and money. */
-const removeCharacter = (db, io, system, id) => inTurn(async () => {
+const removeCharacter = (db, io, system, id, own = null) => inTurn(async () => {
   const who = await one(db, system, id);
+  if (own) {
+    if (who.username !== own.username) throw fail(404, 'No such character');
+    const no = await library.noDelete(db, own);
+    if (no) throw fail(403, no);
+    const name = nameOf(system, who.data);
+    if (name && own.name !== name) throw fail(409, `Type their name exactly: ${name}`);
+  }
   if (who.playing) throw fail(409, 'They are being played. Play another of theirs first');
   await q(db, 'run', 'DELETE FROM put_away_characters WHERE id = ?', [who.id]);
   await q(db, 'run', 'DELETE FROM character_health WHERE sheet_id = ?', [who.id]);

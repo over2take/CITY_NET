@@ -198,7 +198,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **MY_CHARACTERS.EXE.** A MY_CHARACTERS button under CHARACTER_SHEET opens your characters in the game being played, up to 20, as cards with
   their portrait, level, species, class and health. **PLAY** puts the one you are playing away, with their health, gear and money, and your token
   becomes the other. **VIEW** opens one that is put away, to look at. **NEW CHARACTER** begins another, and **+ BACKDROP** puts a picture of
-  your own behind a card. A dead character says so on their card, to you and your GM only, and can still be played. In any game, not during a fight.
+  your own behind a card. **DELETE** removes one that is put away for good, once you type their name exactly. A dead character says so on their card, to you and your GM only, and can still be played. In any game, not during a fight.
 - **Bring a saved character in as a new one.** IMPORT now asks: AS A NEW CHARACTER, which puts the one you are playing away, or over them as before.
 - **PLAYERS_SWITCH_CHARACTERS, on the dashboard's GAME tab.** When players may make and play another character: ANY TIME (to start), ONCE DEAD, or
   ONLY THE GM. The GM always can, from PLAYER CHARACTERS in the NPC library.
