@@ -2,7 +2,7 @@ import React from 'react';
 import fs from 'fs';
 import path from 'path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, act, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, act, createEvent, fireEvent, waitFor, within } from '@testing-library/react';
 import { NpcLibrary } from '../NpcLibrary';
 
 /**
@@ -17,17 +17,46 @@ vi.mock('../DraggableWindow', () => ({
 interface Npc { id: number; npc_label: string; folder: string | null; portrait_url: string | null; updated_at: string; hp_max?: number | null; on_map?: number }
 const npc = (id: number, npc_label: string, folder: string | null = null, more: Partial<Npc> = {}): Npc => ({ id, npc_label, folder, portrait_url: null, updated_at: '', ...more });
 
-/** A server that keeps the library: what is made, moved and deleted is so when it's asked again. `refuse` answers no to a call. */
-const server = (start: Npc[], refuse: (method: string, url: string) => boolean = () => false) => {
-  const s = { npcs: [...start], calls: [] as { method: string; url: string; body: unknown }[] };
+/**
+ * A server that keeps the library: what is made, moved and deleted is so when it's asked again, its folders as npcFolders.js keeps
+ * them (that has its own tests). `refuse` answers no to a call.
+ */
+const server = (start: Npc[], refuse: (method: string, url: string) => boolean = () => false, folders: string[] = []) => {
+  const s = { npcs: [...start], folders: folders.map((name, i) => ({ id: i + 1, name })), next: 50, calls: [] as { method: string; url: string; body: unknown }[] };
   global.fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET';
     const body = init.body ? JSON.parse(String(init.body)) : null;
     if (method !== 'GET') s.calls.push({ method, url, body });
-    if (refuse(method, url)) return { ok: false, json: async () => ({ error: 'no' }) };
+    if (refuse(method, url)) return { ok: false, json: async () => ({ error: 'There is already a folder X' }) };
     const id = Number(url.split('/')[4]);
+    const yes = (answer: unknown) => ({ ok: true, json: async () => answer });
+    const same = (a: string | null, b: string | null) => (a ?? '').toUpperCase() === (b ?? '').toUpperCase();
+    if (url === '/api/sheets/npcs/move') {
+      const was = body.moves.map((m: { id: number }) => ({ id: m.id, folder: s.npcs.find((n) => n.id === m.id)?.folder ?? null }));
+      for (const m of body.moves) s.npcs = s.npcs.map((n) => (n.id === m.id ? { ...n, folder: m.folder } : n));
+      return yes({ was });
+    }
+    if (url.startsWith('/api/sheets/npc-folders')) {
+      if (method === 'GET') {
+        for (const f of [...new Set(s.npcs.map((n) => n.folder).filter((f): f is string => !!f))].sort()) if (!s.folders.some((x) => same(x.name, f))) s.folders.push({ id: s.next++, name: f });
+        return yes([...s.folders]);
+      }
+      if (url.endsWith('/order')) { const was = s.folders.map((f) => f.id); s.folders = body.ids.map((i: number) => s.folders.find((f) => f.id === i)!); return yes({ was }); }
+      const at = s.folders.findIndex((f) => f.id === id);
+      if (method === 'POST') {
+        const made = { id: s.next++, name: body.name.trim() };
+        s.folders.splice(body.at ?? s.folders.length, 0, made);
+        s.npcs = s.npcs.map((n) => (body.npcs?.includes(n.id) ? { ...n, folder: made.name } : n));
+        return yes(made);
+      }
+      const was = s.folders[at].name;
+      const its = s.npcs.filter((n) => same(n.folder, was)).map((n) => n.id);
+      s.npcs = s.npcs.map((n) => (its.includes(n.id) ? { ...n, folder: method === 'PUT' ? body.name : null } : n));
+      if (method === 'PUT') { s.folders[at] = { id, name: body.name }; return yes({ id, name: body.name, was }); }
+      s.folders.splice(at, 1);
+      return yes({ name: was, at, npcs: its });
+    }
     if (method === 'POST' && url === '/api/sheets/npcs') { const made = npc(99, body.npc_label, body.folder); s.npcs.push(made); return { ok: true, json: async () => made }; }
-    if (method === 'PUT') s.npcs = s.npcs.map((n) => (n.id === id ? { ...n, ...body } : n));
     if (method === 'DELETE') s.npcs = s.npcs.filter((n) => n.id !== id);
     return { ok: true, json: async () => (method === 'GET' ? [...s.npcs] : {}) };
   }) as unknown as typeof fetch;
@@ -216,10 +245,10 @@ describe('the list', () => {
     global.fetch = vi.fn(() => new Promise((done) => { answers.push((rows) => done({ ok: true, json: async () => rows })); })) as unknown as typeof fetch;
     again({ tokensOnMap: 4 });
     again({ tokensOnMap: 5 });
-    await waitFor(() => expect(answers).toHaveLength(2));
-    await act(async () => { answers[1]([npc(8, 'Newest')]); });
+    await waitFor(() => expect(answers).toHaveLength(4));
+    await act(async () => { answers[2]([npc(8, 'Newest')]); answers[3]([]); });
     expect(names()).toEqual(['NEWEST']);
-    await act(async () => { answers[0](LIB); });
+    await act(async () => { answers[0](LIB); answers[1]([]); });
     expect(names()).toEqual(['NEWEST']);
   });
 });
@@ -269,7 +298,8 @@ describe('MOVE TO', () => {
     expect(form.textContent).toContain('MOVE 2 NPCS TO');
     fireEvent.click(within(form).getByRole('button', { name: 'TYGERS' }));
     await waitFor(() => expect(said()).toBe('FIXER MOVED TO TYGERS'));
-    expect(s.calls).toEqual([{ method: 'PUT', url: '/api/sheets/npcs/3', body: { folder: 'Tygers' } }]);
+    // One call, whoever is moved.
+    expect(s.calls).toEqual([{ method: 'POST', url: '/api/sheets/npcs/move', body: { moves: [{ id: 3, folder: 'Tygers' }] } }]);
     expect(tab(/^TYGERS/).getAttribute('aria-label')).toBe('TYGERS, 3');
     fireEvent.click(button('MOVE TO'));
     fireEvent.click(within(screen.getByRole('form', { name: 'Move to folder' })).getByRole('button', { name: 'TYGERS' }));
@@ -277,11 +307,12 @@ describe('MOVE TO', () => {
     fireEvent.click(button('MOVE TO'));
     fireEvent.click(within(screen.getByRole('form', { name: 'Move to folder' })).getByRole('button', { name: 'UNFILED' }));
     await waitFor(() => expect(said()).toBe('2 NPCS MOVED TO UNFILED'));
-    expect(s.calls.slice(1).map((c) => c.body)).toEqual([{ folder: null }, { folder: null }]);
+    expect(s.calls.slice(1).map((c) => c.body)).toEqual([{ moves: [{ id: 3, folder: null }, { id: 2, folder: null }] }]);
   });
 
-  it('to a new folder typed in the window; one that goes wrong stops it, saying how far it got', async () => {
-    const s = server(LIB, (m, url) => m === 'PUT' && url.endsWith('/1'));
+  it('to a new folder typed in the window; refused, why is said and what was typed kept', async () => {
+    let no = false;
+    server(LIB, (_, url) => no && url.endsWith('/move'));
     await open();
     fireEvent.click(row('Fixer'));
     fireEvent.click(button('MOVE TO'));
@@ -290,13 +321,15 @@ describe('MOVE TO', () => {
     fireEvent.click(button('MOVE THERE'));
     await waitFor(() => expect(said()).toBe('FIXER MOVED TO CONTACTS'));
     expect(tab(/^CONTACTS/)).toBeInTheDocument();
+    no = true;
     fireEvent.click(tab(/^TYGERS/));
     fireEvent.click(row('Gang Boss'));
     fireEvent.click(row('Gang Member'), { shiftKey: true });
     fireEvent.click(button('MOVE TO'));
     fireEvent.click(within(screen.getByRole('form', { name: 'Move to folder' })).getByRole('button', { name: 'CLINIC' }));
-    await waitFor(() => expect(said()).toBe('1 OF 2 DONE. NOT MOVED: TRY AGAIN'));
-    expect(s.npcs.find((n) => n.id === 2)?.folder).toBe('Clinic');
+    await waitFor(() => expect(said()).toBe('THERE IS ALREADY A FOLDER X'));
+    expect(screen.queryByRole('button', { name: 'UNDO' })).toBeNull();
+    expect(screen.getByRole('form', { name: 'Move to folder' })).toBeInTheDocument();
   });
 });
 
@@ -321,7 +354,21 @@ describe('DELETE', () => {
     await waitFor(() => expect(said()).toBe('STREET DOC DELETED'));
     expect(s.calls).toEqual([{ method: 'DELETE', url: '/api/sheets/npcs/4', body: null }]);
     expect(names()).toEqual(['FIXER', 'GANG BOSS', 'GANG MEMBER']);
-    expect(screen.queryByRole('tab', { name: /^CLINIC/ })).toBeNull();
+    // The folder is the GM's: it stays, empty.
+    expect(tab(/^CLINIC/).getAttribute('aria-label')).toBe('CLINIC, 0');
+  });
+
+  it('one that goes wrong stops it, saying how far it got', async () => {
+    const s = server(LIB, (m, url) => m === 'DELETE' && url.endsWith('/1'));
+    await open();
+    fireEvent.click(tab(/^TYGERS/));
+    fireEvent.click(row('Gang Boss'));
+    fireEvent.click(row('Gang Member'), { shiftKey: true });
+    fireEvent.click(button('DELETE'));
+    fireEvent.click(button('YES, DELETE'));
+    await waitFor(() => expect(said()).toBe('1 OF 2 DONE. NOT DELETED: TRY AGAIN'));
+    expect(s.npcs.map((n) => n.id)).toEqual([1, 3, 4]);
+    expect(names()).toEqual(['GANG MEMBER']);
   });
 });
 
@@ -368,7 +415,7 @@ describe('OPEN, PLACE and ATTACH', () => {
     const s = server(LIB);
     const { again } = await open();
     expect(screen.queryByRole('button', { name: 'ATTACH' })).toBeNull();
-    expect(screen.getByRole('note').textContent).toMatch(/select the token: ATTACH then shows here/);
+    expect(screen.getByRole('note').textContent).toMatch(/select the token: ATTACH shows here/);
     again({ attachLocationId: 42 });
     expect(screen.getByRole('note').textContent).toMatch(/^A TOKEN IS SELECTED/);
     fireEvent.click(row('Gang Boss'));
@@ -382,6 +429,173 @@ describe('OPEN, PLACE and ATTACH', () => {
     expect(screen.queryByRole('button', { name: 'OPEN' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'PLACE' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Place as' })).toBeNull();
+  });
+});
+
+describe('the GM\'s folders (2026-12-22)', () => {
+  const tabNames = () => screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'));
+  const undo = () => button('UNDO');
+  const shelf = () => server(LIB, undefined, ['Tygers', 'Attic', 'Clinic']);
+  const data = () => ({ dataTransfer: { effectAllowed: '', setData: vi.fn() } });
+  /** The tab's box as a browser would have it: its top half is y 100 to 115. */
+  const boxed = (el: HTMLElement) => { el.getBoundingClientRect = () => ({ top: 100, height: 30, bottom: 130, left: 0, right: 100, width: 100, x: 0, y: 100, toJSON: () => ({}) }) as DOMRect; return el; };
+  /** jsdom's drag events carry no place: given one. */
+  const over = (el: HTMLElement, y = 105) => { const e = createEvent.dragOver(el, data()); Object.defineProperty(e, 'clientY', { value: y }); fireEvent(el, e); return e.defaultPrevented; };
+  const drop = (el: HTMLElement, y = 105) => { const e = createEvent.drop(el, data()); Object.defineProperty(e, 'clientY', { value: y }); fireEvent(el, e); };
+
+  it('in the GM\'s order, empty ones too; one made is opened, waiting for its NPCs', async () => {
+    const s = shelf();
+    await open();
+    expect(tabNames()).toEqual(['ALL, 4', 'UNFILED, 1', 'TYGERS, 2', 'ATTIC, 0', 'CLINIC, 1']);
+    fireEvent.click(button('+ NEW FOLDER'));
+    expect(button('MAKE FOLDER')).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('New folder\'s name'), { target: { value: 'Docks' } });
+    fireEvent.click(button('MAKE FOLDER'));
+    await waitFor(() => expect(said()).toBe('FOLDER DOCKS MADE'));
+    expect(s.calls).toEqual([{ method: 'POST', url: '/api/sheets/npc-folders', body: { name: 'Docks' } }]);
+    expect(tab(/^DOCKS/).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText('EMPTY. DRAG NPCS HERE, OR PRESS + NEW NPC.')).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'New folder' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'UNDO' })).toBeNull();
+  });
+
+  it('refused, why is said and what was typed kept', async () => {
+    server(LIB, (m, url) => m === 'POST' && url.endsWith('npc-folders'), ['Tygers']);
+    await open();
+    fireEvent.click(button('+ NEW FOLDER'));
+    fireEvent.change(screen.getByLabelText('New folder\'s name'), { target: { value: 'X' } });
+    fireEvent.click(button('MAKE FOLDER'));
+    await waitFor(() => expect(said()).toBe('THERE IS ALREADY A FOLDER X'));
+    expect(screen.getByLabelText('New folder\'s name')).toHaveValue('X');
+    global.fetch = vi.fn().mockRejectedValue(new Error('offline')) as unknown as typeof fetch;
+    fireEvent.click(button('MAKE FOLDER'));
+    await waitFor(() => expect(said()).toBe('NOT DONE: NO CONNECTION'));
+  });
+
+  it('renamed over its own name, still open; UNDO gives the old one back', async () => {
+    const s = shelf();
+    await open();
+    expect(screen.queryByRole('button', { name: 'Rename this folder' })).toBeNull();
+    fireEvent.click(tab(/^TYGERS/));
+    fireEvent.click(button('Rename this folder'));
+    const box = screen.getByLabelText('Folder name');
+    expect(box).toHaveValue('Tygers');
+    // As it was: nothing sent.
+    fireEvent.click(button('SAVE'));
+    expect(screen.queryByLabelText('Folder name')).toBeNull();
+    expect(s.calls).toEqual([]);
+    fireEvent.click(button('Rename this folder'));
+    fireEvent.keyDown(screen.getByLabelText('Folder name'), { key: 'Escape' });
+    expect(screen.queryByLabelText('Folder name')).toBeNull();
+    fireEvent.click(button('Rename this folder'));
+    fireEvent.change(screen.getByLabelText('Folder name'), { target: { value: 'Claws' } });
+    fireEvent.click(button('SAVE'));
+    await waitFor(() => expect(said()).toBe('FOLDER IS NOW CLAWS'));
+    expect(tab(/^CLAWS/).getAttribute('aria-selected')).toBe('true');
+    expect(names()).toEqual(['GANG BOSS', 'GANG MEMBER']);
+    fireEvent.click(undo());
+    await waitFor(() => expect(said()).toBe('PUT BACK'));
+    expect(tab(/^TYGERS/).getAttribute('aria-selected')).toBe('true');
+    expect(s.calls.map((c) => c.body)).toEqual([{ name: 'Claws' }, { name: 'Tygers' }]);
+    expect(screen.queryByRole('button', { name: 'UNDO' })).toBeNull();
+  });
+
+  it('moved up and down by its buttons, no further than the ends; UNDO', async () => {
+    const s = shelf();
+    await open();
+    fireEvent.click(tab(/^TYGERS/));
+    expect(button('Move this folder up')).toBeDisabled();
+    fireEvent.click(button('Move this folder down'));
+    await waitFor(() => expect(said()).toBe('TYGERS PUT BELOW ATTIC'));
+    expect(tabNames().slice(2)).toEqual(['ATTIC, 0', 'TYGERS, 2', 'CLINIC, 1']);
+    fireEvent.click(tab(/^CLINIC/));
+    expect(button('Move this folder down')).toBeDisabled();
+    // Still there to take back, having looked elsewhere.
+    fireEvent.click(undo());
+    await waitFor(() => expect(said()).toBe('PUT BACK'));
+    expect(tabNames().slice(2)).toEqual(['TYGERS, 2', 'ATTIC, 0', 'CLINIC, 1']);
+    fireEvent.click(button('Move this folder up'));
+    await waitFor(() => expect(said()).toBe('CLINIC PUT ABOVE ATTIC'));
+    expect(s.calls.map((c) => c.body)).toEqual([{ ids: [2, 1, 3] }, { ids: [1, 2, 3] }, { ids: [1, 3, 2] }]);
+  });
+
+  it('deleted once said yes to, its NPCs in UNFILED; UNDO puts it back where it was with them in it', async () => {
+    const s = shelf();
+    await open();
+    fireEvent.click(tab(/^TYGERS/));
+    fireEvent.click(button('DELETE FOLDER'));
+    expect(screen.getByRole('alertdialog', { name: 'Delete folder' }).textContent).toContain('DELETE THE FOLDER TYGERS? Its 2 NPCs go to UNFILED: none is deleted.');
+    fireEvent.click(button('CANCEL'));
+    expect(s.calls).toEqual([]);
+    fireEvent.click(button('DELETE FOLDER'));
+    fireEvent.click(button('YES, DELETE FOLDER'));
+    await waitFor(() => expect(said()).toBe('FOLDER TYGERS DELETED'));
+    expect(tab(/^UNFILED/).getAttribute('aria-selected')).toBe('true');
+    expect(names()).toEqual(['FIXER', 'GANG BOSS', 'GANG MEMBER']);
+    fireEvent.click(row('Fixer'));
+    fireEvent.click(undo());
+    await waitFor(() => expect(said()).toBe('PUT BACK'));
+    expect(tabNames()).toEqual(['ALL, 4', 'UNFILED, 1', 'TYGERS, 2', 'ATTIC, 0', 'CLINIC, 1']);
+    expect(tab(/^TYGERS/).getAttribute('aria-selected')).toBe('true');
+    expect(s.calls[1]).toEqual({ method: 'POST', url: '/api/sheets/npc-folders', body: { name: 'Tygers', at: 0, npcs: [1, 2] } });
+  });
+
+  it('NPCs dragged onto one: all picked go, one not picked goes alone; UNDO; ALL takes nobody', async () => {
+    const s = shelf();
+    await open();
+    fireEvent.click(row('Fixer'));
+    fireEvent.click(row('Street Doc'), { ctrlKey: true });
+    fireEvent.dragStart(row('Fixer'), data());
+    expect(row('Street Doc').style.opacity).toBe('0.4');
+    expect(row('Gang Boss').style.opacity).toBe('1');
+    expect(over(tab(/^ALL/))).toBe(false);
+    expect(over(tab(/^ATTIC/))).toBe(true);
+    expect(tab(/^ATTIC/).style.background).toBe('var(--green)');
+    fireEvent.dragLeave(tab(/^ATTIC/));
+    expect(tab(/^ATTIC/).style.background).not.toBe('var(--green)');
+    over(tab(/^ATTIC/));
+    drop(tab(/^ATTIC/));
+    await waitFor(() => expect(said()).toBe('2 NPCS MOVED TO ATTIC'));
+    expect(row('Street Doc').style.opacity).toBe('1');
+    expect(tab(/^ATTIC/).getAttribute('aria-label')).toBe('ATTIC, 2');
+    fireEvent.click(undo());
+    await waitFor(() => expect(said()).toBe('PUT BACK'));
+    expect(s.npcs.map((n) => n.folder)).toEqual(['Tygers', 'Tygers', null, 'Clinic']);
+    // Fixer and Street Doc still picked; Gang Boss isn't.
+    fireEvent.dragStart(row('Gang Boss'), data());
+    expect(row('Gang Boss').getAttribute('aria-selected')).toBe('true');
+    expect(row('Fixer').getAttribute('aria-selected')).toBe('false');
+    over(tab(/^UNFILED/));
+    drop(tab(/^UNFILED/));
+    await waitFor(() => expect(said()).toBe('GANG BOSS MOVED TO UNFILED'));
+    expect(s.calls.at(-1)!.body).toEqual({ moves: [{ id: 2, folder: null }] });
+  });
+
+  it('a folder dragged above or below another, marked where it would go; not onto itself, ALL or UNFILED', async () => {
+    const s = shelf();
+    await open();
+    fireEvent.dragStart(tab(/^CLINIC/), data());
+    expect(over(boxed(tab(/^CLINIC/)))).toBe(false);
+    expect(over(boxed(tab(/^UNFILED/)))).toBe(false);
+    over(boxed(tab(/^TYGERS/)), 125);
+    expect(tab(/^TYGERS/).style.boxShadow).toBe('inset 0 -4px 0 0 var(--warning)');
+    over(tab(/^TYGERS/), 105);
+    expect(tab(/^TYGERS/).style.boxShadow).toBe('inset 0 4px 0 0 var(--warning)');
+    drop(tab(/^TYGERS/), 105);
+    await waitFor(() => expect(said()).toBe('CLINIC PUT ABOVE TYGERS'));
+    expect(tabNames().slice(2)).toEqual(['CLINIC, 1', 'TYGERS, 2', 'ATTIC, 0']);
+    fireEvent.dragStart(tab(/^CLINIC/), data());
+    over(boxed(tab(/^ATTIC/)), 125);
+    drop(tab(/^ATTIC/), 125);
+    await waitFor(() => expect(said()).toBe('CLINIC PUT BELOW ATTIC'));
+    expect(s.calls.map((c) => c.body)).toEqual([{ ids: [3, 1, 2] }, { ids: [1, 2, 3] }]);
+    // Let go where it already is: nothing sent.
+    fireEvent.dragStart(tab(/^CLINIC/), data());
+    drop(boxed(tab(/^ATTIC/)), 125);
+    expect(s.calls).toHaveLength(2);
+    // And something dragged in from outside is not ours.
+    fireEvent.dragEnd(tab(/^CLINIC/));
+    expect(over(tab(/^ATTIC/))).toBe(false);
   });
 });
 

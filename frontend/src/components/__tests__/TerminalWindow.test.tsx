@@ -152,7 +152,13 @@ describe('folders someone makes, however many (2026-12-22)', () => {
   );
 
   it('a column of its own height scrolls, the open one marked down its edge in place of the line to the box', () => {
-    show({ foldersHeight: '200px' });
+    const onDragStart = vi.fn();
+    show({ foldersHeight: '200px', underFolders: <button>+ MORE</button>, folders: [TWO[0], { ...TWO[1], tab: { draggable: true, onDragStart } }] });
+    // What is under the folders doesn't scroll with them; a tab takes what it is given.
+    expect(screen.getByRole('tablist', { name: 'Folders' }).contains(screen.getByRole('button', { name: '+ MORE' }))).toBe(false);
+    fireEvent.dragStart(screen.getByRole('tab', { name: 'BETA' }));
+    expect(onDragStart).toHaveBeenCalledOnce();
+    expect(screen.getByRole('tab', { name: 'ALPHA' }).draggable).toBeFalsy();
     const tabs = screen.getByRole('tablist', { name: 'Folders' });
     expect(tabs.style.maxHeight).toBe('200px');
     expect(tabs.style.overflowY).toBe('auto');
@@ -160,6 +166,24 @@ describe('folders someone makes, however many (2026-12-22)', () => {
     expect(open.querySelector('span[aria-hidden]')).toBeNull();
     expect(open.style.boxShadow).toContain('inset');
     expect(screen.getByRole('tab', { name: 'BETA' }).style.boxShadow).toBe('none');
+  });
+
+  it('the folder opened is brought into a column that scrolls, whichever way; one in sight moves nothing', () => {
+    const box = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 100, width: 100, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    const tops: Record<string, number> = { ALPHA: -50, BETA: 230 };
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'tablist' ? box(0, 200) : box(tops[this.textContent ?? ''] ?? 0, 30);
+    });
+    const props = { title: 'LIB', pos: { x: 0, y: 0 }, setPos: vi.fn(), onClose: vi.fn(), folders: TWO, onOpen: vi.fn(), foldersHeight: '200px' };
+    const { rerender } = render(<TerminalWindow {...props} open="b"><span>rows</span></TerminalWindow>);
+    const column = screen.getByRole('tablist', { name: 'Folders' });
+    expect(column.scrollTop).toBe(60);
+    rerender(<TerminalWindow {...props} open="a"><span>rows</span></TerminalWindow>);
+    expect(column.scrollTop).toBe(10);
+    tops.BETA = 100;
+    rerender(<TerminalWindow {...props} open="b"><span>rows</span></TerminalWindow>);
+    expect(column.scrollTop).toBe(10);
+    spy.mockRestore();
   });
 
   it('every other window as it was', () => {

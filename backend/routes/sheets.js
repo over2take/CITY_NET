@@ -16,6 +16,7 @@ const customSystems = require('../systemBuilder/runtime');
 const { HAND_KEY, handProblem, handAfter } = require('../systemBuilder/resistances');
 const { syncTokenMax } = require('../systemBuilder/tokenMax');
 const { maxMove, moveNpcMax } = require('../sheets/npcHealth');
+const npcFolders = require('../sheets/npcFolders');
 const {
   TEMPLATES, DEFAULT_SYSTEM, isValidSystem, getLinkedFields, applyDerived, cwnEffectiveAc,
   TOKEN_SOURCES, acColumns, fillTokenFields,
@@ -469,6 +470,20 @@ module.exports = (db, io) => {
       );
     });
   });
+
+  // The library's folders (2026-12-22, sheets/npcFolders.js), of the game running: listed, made, renamed, ordered, deleted, and NPCs
+  // moved into them. Each answers with what puts it back, for UNDO.
+  const folderRoute = (work) => (req, res) => getGameSystem((err, system) => {
+    if (err) return res.status(500).json({ error: err.message });
+    return work(req, system).then((done) => res.json(done), (e) => res.status(e.status || 500).json({ error: e.message }));
+  });
+  router.get('/npc-folders', authenticate, requireAdmin, folderRoute((req, system) => npcFolders.listFolders(db, system)));
+  router.post('/npc-folders', authenticate, requireAdmin, folderRoute((req, system) => npcFolders.makeFolder(db, system, req.body || {})));
+  // Before /:id, which would take "order" for one.
+  router.put('/npc-folders/order', authenticate, requireAdmin, folderRoute((req, system) => npcFolders.orderFolders(db, system, req.body?.ids)));
+  router.put('/npc-folders/:id', authenticate, requireAdmin, folderRoute((req, system) => npcFolders.renameFolder(db, system, req.params.id, req.body?.name)));
+  router.delete('/npc-folders/:id', authenticate, requireAdmin, folderRoute((req, system) => npcFolders.deleteFolder(db, system, req.params.id)));
+  router.post('/npcs/move', authenticate, requireAdmin, folderRoute((req, system) => npcFolders.moveNpcs(db, system, req.body?.moves)));
 
   // Get full NPC sheet data (for editing). Like player sheets, HP is a
   // linked field: when the sheet is attached to a token, the token's HP is

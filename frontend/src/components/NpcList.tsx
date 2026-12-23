@@ -27,11 +27,16 @@ interface Props {
   withFolder: boolean;
   onPick: (id: number, how: { add?: boolean; range?: boolean }) => void;
   onOpen?: (npc: NpcRow) => void;
+  /** A row taken hold of, to drag it and all picked with it; and let go, wherever that was. */
+  onDrag?: (npc: NpcRow) => void;
+  onDragEnd?: () => void;
+  /** Those being dragged, drawn faint. */
+  dragged?: number[];
   /** Said in place of the rows when there are none. */
   empty: React.ReactNode;
 }
 
-export function NpcList({ rows, picked, view, sort, down, onSort, withFolder, onPick, onOpen, empty }: Props) {
+export function NpcList({ rows, picked, view, sort, down, onSort, withFolder, onPick, onOpen, onDrag, onDragEnd, dragged = [], empty }: Props) {
   const grid: React.CSSProperties = {
     display: 'grid', gap: 8, alignItems: 'center',
     gridTemplateColumns: `16px 28px minmax(0, 1fr) 44px ${withFolder ? '112px ' : ''}88px`,
@@ -95,11 +100,16 @@ export function NpcList({ rows, picked, view, sort, down, onSort, withFolder, on
             onClick: (e: React.MouseEvent) => onPick(npc.id, { add: e.ctrlKey || e.metaKey, range: e.shiftKey }),
             onDoubleClick: () => onOpen?.(npc),
             onKeyDown: (e: React.KeyboardEvent) => onKeyDown(e, npc),
+            draggable: !!onDrag,
+            // Firefox drags nothing that carries no data.
+            onDragStart: (e: React.DragEvent) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', npc.npc_label); onDrag?.(npc); },
+            onDragEnd,
           };
+          const faint = dragged.includes(npc.id) ? 0.4 : 1;
           const lit = on ? 'color-mix(in srgb, var(--green) 14%, var(--black))' : 'none';
           if (view === 'icons') {
             return (
-              <div key={npc.id} {...row} style={{ ...mono, position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '10px 6px', fontSize: 11, lineHeight: 1.3, textAlign: 'center', cursor: 'pointer', background: lit, border: `1px solid ${on ? 'var(--green)' : 'var(--grid-section)'}` }}>
+              <div key={npc.id} {...row} style={{ ...mono, position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '10px 6px', fontSize: 11, lineHeight: 1.3, textAlign: 'center', cursor: 'pointer', opacity: faint, background: lit, border: `1px solid ${on ? 'var(--green)' : 'var(--grid-section)'}` }}>
                 <span style={{ position: 'absolute', top: 4, left: 4 }}>{box}</span>
                 <NpcFace npc={npc} size={56} />
                 <span style={{ overflowWrap: 'anywhere' }}>{npc.npc_label.toUpperCase()}</span>
@@ -107,7 +117,7 @@ export function NpcList({ rows, picked, view, sort, down, onSort, withFolder, on
             );
           }
           return (
-            <div key={npc.id} {...row} style={{ ...mono, ...grid, fontSize: 12, padding: 4, borderBottom: '1px solid var(--dark-green)', cursor: 'pointer', background: lit }}>
+            <div key={npc.id} {...row} style={{ ...mono, ...grid, fontSize: 12, padding: 4, borderBottom: '1px solid var(--dark-green)', cursor: 'pointer', opacity: faint, background: lit }}>
               {box}
               <NpcFace npc={npc} size={28} />
               <span style={{ overflowWrap: 'anywhere' }}>{npc.npc_label.toUpperCase()}</span>
