@@ -247,6 +247,32 @@ describe('POST /api/maps/save', () => {
   });
 });
 
+describe('a map saved and loaded again', () => {
+  it('keeps the mark on 2.0 roads and knows its generated river from a drawn lake', async () => {
+    await run(db, `INSERT INTO roads (x1, z1, x2, z2, width, joined) VALUES (0, 0, 10, 0, 9, 1), (10, 0, 20, 0, 4, 0)`);
+    await run(db, `INSERT INTO water_bodies (points_json, generated) VALUES ('[{"x":5,"z":5}]', 1), ('[{"x":9,"z":9}]', 0)`);
+    const world = async () => [await all(db, 'SELECT * FROM roads ORDER BY id'), await all(db, 'SELECT * FROM water_bodies ORDER BY id')];
+    const before = await world();
+    const post = (url, body) => request(app).post(url).set('Authorization', `Bearer ${ADMIN_TOKEN}`).send(body);
+
+    await post('/api/maps/save', { name: 'river_city' });
+    await run(db, 'DELETE FROM roads');
+    await run(db, 'DELETE FROM water_bodies');
+    expect((await post('/api/maps/load/river_city')).status).toBe(200);
+    expect(await world()).toEqual(before);
+
+    // The next road drawn takes the number after the last one loaded.
+    const { lastID } = await run(db, `INSERT INTO roads (x1, z1, x2, z2) VALUES (0, 0, 5, 5)`);
+    expect(lastID).toBe(before[0][1].id + 1);
+  });
+
+  it('gives no mark to the roads of a map saved before there was one', async () => {
+    await seedSavedMap(db, 'old_city', { roads: [{ id: 4, x1: 0, z1: 0, x2: 10, z2: 0, width: 6 }] });
+    await request(app).post('/api/maps/load/old_city').set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+    expect(await all(db, 'SELECT * FROM roads')).toEqual([{ id: 4, x1: 0, z1: 0, x2: 10, z2: 0, width: 6, joined: 0 }]);
+  });
+});
+
 // ─── POST /api/maps/load — overpasses + water ─────────────────────────────────
 
 describe('POST /api/maps/load/:name — overpasses and water', () => {

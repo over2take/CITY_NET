@@ -3,7 +3,7 @@ const { authenticate } = require('../middleware/auth');
 const gmNotes = require('../buildings/gmNotes');
 const locationShops = require('../shops/locationShops');
 const tokenVitals = require('../tokens/vitals');
-const { columnsOf, queueInserts } = require('../buildings/locationRows');
+const { columnsOfAll, queueInserts } = require('../buildings/locationRows');
 
 /**
  * Remember which saved map is live, so exports can name their files after it.
@@ -110,9 +110,9 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       // Likewise the game's own shops per building (8a7b3c1); none for a map saved before they traveled.
       const shops = JSON.parse(row.shops_data || '[]');
 
-      // The table's columns, looked up before anything is queued so the inserts below keep
+      // The tables' columns, looked up before anything is queued so the inserts below keep
       // their place in the serialized order - the id sequence is reset after them.
-      columnsOf(db, 'locations', (colErr, columns) => {
+      columnsOfAll(db, ['locations', 'roads', 'water_bodies'], (colErr, columns) => {
         if (colErr) return res.status(500).json({ error: colErr.message });
 
         db.serialize(() => {
@@ -132,7 +132,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
           // fallen behind the table, so a loaded map lost every building's type, buy-back
           // rate, AC, sidewalk and signage settings and hidden flag. A column the snapshot
           // predates takes the table's default, as it would for a new building.
-          queueInserts(db, columns, locations, { orIgnore: true });
+          queueInserts(db, columns.locations, locations, { orIgnore: true });
 
           if (districts.length > 0) {
             const stmtD = db.prepare(`INSERT INTO districts (id, name, color) VALUES (?, ?, ?)`);
@@ -140,11 +140,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
             stmtD.finalize();
           }
 
-          if (roads.length > 0) {
-            const stmtR = db.prepare(`INSERT INTO roads (id, x1, z1, x2, z2, width) VALUES (?, ?, ?, ?, ?, ?)`);
-            roads.forEach(r => stmtR.run([r.id, r.x1, r.z1, r.x2, r.z2, r.width]));
-            stmtR.finalize();
-          }
+          queueInserts(db, columns.roads, roads, { table: 'roads' });
 
           if (overpasses.length > 0) {
             const stmtO = db.prepare(`INSERT INTO overpasses (id, points, height, width, ramp_length, ramp_length_start, ramp_length_end, pillar_spacing) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
@@ -157,11 +153,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
           db.run('UPDATE sqlite_sequence SET seq = (SELECT MAX(id) FROM roads) WHERE name="roads"');
           db.run('UPDATE sqlite_sequence SET seq = COALESCE((SELECT MAX(id) FROM overpasses), 0) WHERE name="overpasses"');
 
-          if (waterBodies.length > 0) {
-            const stmtW = db.prepare(`INSERT INTO water_bodies (id, points_json, map_scale_multiplier) VALUES (?, ?, ?)`);
-            waterBodies.forEach(w => stmtW.run([w.id, w.points_json, w.map_scale_multiplier]));
-            stmtW.finalize();
-          }
+          queueInserts(db, columns.water_bodies, waterBodies, { table: 'water_bodies' });
           db.run('UPDATE sqlite_sequence SET seq = COALESCE((SELECT MAX(id) FROM water_bodies), 0) WHERE name="water_bodies"');
 
           if (signs.length > 0) {

@@ -559,6 +559,8 @@ function* citySteps(
   }, active.alleyDetails) : undefined;
   if (service) for (const part of service.parts) placed.push(part);
   const pavement = connections?.pavement ?? roadsWithRoundabouts;
+  const paved = flyover?.pave(pavement) ?? (bridges.length ? [...pavement,
+    ...bridges.filter(b => overpasses.includes(b.deck)).flatMap(b => b.links)] : pavement);
   const result: GenerateCityResult = {
     blocks,
     ...(service ? { alleyCounts: service.counts } : {}),
@@ -567,8 +569,8 @@ function* citySteps(
     ...(parkingAreas ? { parkingAreas } : {}),
     ...(alleys.length ? { alleys: service?.lanes ?? alleys } : {}),
     ...(plazas.length ? { plazas } : {}),
-    roads: flyover?.pave(pavement) ?? (bridges.length ? [...pavement,
-      ...bridges.filter(b => overpasses.includes(b.deck)).flatMap(b => b.links)] : pavement),
+    // The saved mark that tells the map which roads are 2.0's.
+    roads: layout === 'METROPOLIS' ? paved.map(r => ({ ...r, joined: 1 })) : paved,
     buildings: placed,
     overpasses,
     waterBodies: [...generatedWater, ...pondPolys],

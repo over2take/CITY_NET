@@ -4,6 +4,8 @@ import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { makeTestDb, get, all, run } from './helpers/testDb.js';
 import adminRouteFactory from '../routes/admin.js';
+import roadsRouteFactory from '../routes/roads.js';
+import locationsRouteFactory from '../routes/locations.js';
 
 process.env.JWT_SECRET = 'test-secret';
 
@@ -25,6 +27,8 @@ const makeApp = (db) => {
     );
   };
   app.use('/api/admin', adminRouteFactory(db, io, { emitUpdate, recordAction }));
+  app.use('/api/roads', roadsRouteFactory(db, io, { emitUpdate, recordAction }));
+  app.use('/api/locations', locationsRouteFactory(db, io, { emitUpdate, recordAction }));
   return app;
 };
 
@@ -148,6 +152,57 @@ describe('POST /api/admin/undo — road_delete_all', () => {
     expect(restored).toHaveLength(2);
     expect(restored[0].id).toBe(10);
     expect(restored[1].id).toBe(11);
+    // Recorded before roads had a mark: they come back without one.
+    expect(restored.map(r => r.joined)).toEqual([0, 0]);
+  });
+});
+
+describe('POST /api/admin/undo — what was removed comes back whole', () => {
+  const send = (method, url, body) => request(app)[method](url).set('Authorization', `Bearer ${ADMIN_TOKEN}`).send(body);
+  const recorded = () => expect.poll(async () => (await all(db, 'SELECT * FROM action_history')).length);
+  const roads = () => all(db, 'SELECT * FROM roads ORDER BY id');
+
+  beforeEach(async () => {
+    await run(db, `INSERT INTO roads (x1, z1, x2, z2, width, joined) VALUES (0, 0, 10, 0, 9, 1), (10, 0, 20, 0, 4, 0)`);
+  });
+
+  it('restores every road and its mark after DELETE ALL ROADS', async () => {
+    const before = await roads();
+    await send('delete', '/api/roads');
+    expect(await roads()).toEqual([]);
+    await recorded().toBe(1);
+    expect((await send('post', '/api/admin/undo')).status).toBe(200);
+    expect(await roads()).toEqual(before);
+  });
+
+  it('restores one erased road, and the step before it can still be undone', async () => {
+    const before = await roads();
+    await seedHistory(db, 'road_create', { ids: before.map(r => r.id) });
+    await send('delete', `/api/roads/${before[0].id}`);
+    await recorded().toBe(2);
+    const res = await send('post', '/api/admin/undo');
+    expect([res.status, res.body.type]).toEqual([200, 'road_delete_segment']);
+    expect(await roads()).toEqual(before);
+    expect((await send('post', '/api/admin/undo')).status).toBe(200);
+    expect(await roads()).toEqual([]);
+  });
+
+  it('restores all a cleared area held', async () => {
+    await run(db, `INSERT INTO locations (name, x, y, z, shape, building_type) VALUES ('CORPO', 5, 0, 5, 'box', 'bank')`);
+    await run(db, `INSERT INTO overpasses (points, height, width, ramp_length, ramp_length_start) VALUES ('[{"x":0,"z":0},{"x":9,"z":0}]', 8, 4, 20, 7)`);
+    await run(db, `INSERT INTO water_bodies (points_json, generated) VALUES ('[{"x":0,"z":0},{"x":9,"z":0},{"x":9,"z":9}]', 1)`);
+    const world = async () => Object.fromEntries(await Promise.all(['locations', 'roads', 'overpasses', 'water_bodies']
+      .map(async t => [t, await all(db, `SELECT * FROM ${t} ORDER BY id`)])));
+    const before = await world();
+    const purge = await send('post', '/api/locations/purge-region', { bounds: { min: { x: -50, z: -50 }, max: { x: 50, z: 50 } } });
+    expect(purge.body).toMatchObject({ locations: 1, roads: 2, overpasses: 1, water: 1 });
+    expect(Object.values(await world()).flat()).toEqual([]);
+
+    await recorded().toBe(1);
+    const res = await send('post', '/api/admin/undo');
+    expect([res.status, res.body.type]).toEqual([200, 'region_purge']);
+    expect(await world()).toEqual(before);
+    expect(await all(db, 'SELECT * FROM action_history')).toEqual([]);
   });
 });
 
