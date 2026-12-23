@@ -1262,6 +1262,8 @@ New METROPOLIS cities with MIXED zoning group industry near a freight hub and fa
 
 ### Under the hood
 
+- **City Gen 2.0: one outline for every road junction.** New pure code works out the curbs and sidewalks of a whole street
+  plan at once, with any number of roads meeting at any angle. Nothing draws with it yet: the map uses it from a later piece.
 - The full builder journey now takes in Phase 9: magic, kinds of action and stress built from scratch, then a player casting and adding a stress. Every example file was made from each built-in game, starter and the test system, and read back without a mistake.
 - The browser journeys run on CI in twelve parts instead of eight, about 6.5 minutes each: with more journeys, the slowest part had passed 10 minutes in eight runs running. A new push to a pull request now stops the run before it.
 - **Up to 20 characters per player in each game, underneath.** The one being played stays where it always was; the rest are put
