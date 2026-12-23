@@ -450,14 +450,15 @@ module.exports = (db, io) => {
   // List all NPC sheets for the current game system, grouped by folder
   // The library's list. Its label is the sheet's own Name where the label is still the one GENERATE_SHEET gave an unnamed
   // token ("Token #13698": the user, 2026-11-24, "why is the token still Token #"); and the HP a token PLACEd for it
-  // starts with: a token already using it, else what the sheet holds.
+  // starts with: a token already using it, else what the sheet holds. And how many tokens on the map use it (2026-12-22).
   router.get('/npcs', authenticate, requireAdmin, (req, res) => {
     getGameSystem((err, system) => {
       if (err) return res.status(500).json({ error: err.message });
       db.all(
         `SELECT cs.id, cs.npc_label, cs.folder, cs.portrait_url, cs.updated_at, cs.data,
            (SELECT l.hp_max FROM npc_sheet_links k JOIN locations l ON l.id = k.location_id
-             WHERE k.sheet_id = cs.id AND l.hp_max IS NOT NULL ORDER BY k.location_id LIMIT 1) AS token_hp_max
+             WHERE k.sheet_id = cs.id AND l.hp_max IS NOT NULL ORDER BY k.location_id LIMIT 1) AS token_hp_max,
+           (SELECT COUNT(*) FROM npc_sheet_links k JOIN locations l ON l.id = k.location_id WHERE k.sheet_id = cs.id) AS on_map
          FROM character_sheets cs WHERE cs.is_npc = 1 AND cs.system = ?
          ORDER BY cs.folder, cs.npc_label`,
         [system],

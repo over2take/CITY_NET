@@ -992,6 +992,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **NPC_LIBRARY.EXE is a proper window now.** Your folders are down the left, with ALL and UNFILED on top, and the open one's NPCs are on the right as a list or as pictures (ICONS).
+  Press NAME, HP, FOLDER or ON THE MAP to sort. Pick one NPC with a click, or several with Ctrl, Shift or their boxes, then OPEN, PLACE, MOVE TO or DELETE them with the buttons at the
+  bottom; a double-click opens a sheet. PLACE puts up to ten down at once, side by side. DELETE asks first and says how many tokens on the map would be left with no sheet. A new
+  folder's name is typed in the window instead of a browser pop-up, and everything follows your theme.
 - **Max health and armor class are set on the character sheet.** AC is now clicked and typed on the sheet, as MAX health is: melee and, in games that have one, ranged. Leave ranged blank for the same as melee. MAX HEALTH, ARMOR_CLASS and SAVE_STATS are gone from the token panel, which keeps the token itself and its color.
 - **Text size reaches more of the app.** The GM's admin panel, confirm boxes in the middle of the screen, and the pop-up on a resistance chip now grow with TEXT SIZE too. READABLE and DYSLEXIA FRIENDLY keep their own letter spacing instead of the terminal's wide one, so they read better and fit. The health box on the sheet makes room for wider fonts: HEAL and DAMAGE no longer run into the numbers, and HP DETAILS sits under them.
 - **One ⚔ ATTACK in games made in the builder:** a token's window offers a single ATTACK, as the built-in games do, in place of MELEE and RANGED (which stay in the plain generic game). Starting an attack also turns the player's sheet to ACTIONS by itself, in SHEET.EXE and the CHARACTER_SHEET tab alike, so their weapon's HIT is right there.

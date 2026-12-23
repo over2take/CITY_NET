@@ -58,7 +58,7 @@ test('an NPC\'s level raises every token on its sheet; its rests heal the ones t
   await openGameSystem(page);
   await page.getByRole('button', { name: 'NPC_LIBRARY', exact: true }).click();
   await page.getByRole('textbox', { name: 'Find an NPC' }).fill(label);
-  await page.getByTitle('Open this NPC\'s full character sheet').click();
+  await page.getByRole('option', { name: label }).dblclick();
   await sheetTab(page, 'STATS');
   await rest();
   const which = page.getByRole('group', { name: 'SHORT REST: which of them?' });

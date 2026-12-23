@@ -1,339 +1,264 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { DraggableWindow } from './DraggableWindow';
-import { npcsFound, type NpcRow, type PlaceAs } from '../utils/npcLibrary';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { TerminalWindow, TERMINAL_PREVIEW, useFolder, type TerminalAction, type TerminalFolder } from './TerminalWindow';
+import { NpcFace, NpcList } from './NpcList';
+import {
+  ALL, UNFILED, PLACE_MOST, deleteWords, folderIdOf, folderNamed, foldersOf, listed, named, pickedAfter, sorted,
+  type LibrarySort, type NpcRow, type PlaceAs,
+} from '../utils/npcLibrary';
 
 // NPC_LIBRARY.EXE. The user, 2026-11-24 ("a way of selecting a specific generated or created NPC on demand"): FIND across
-// the library by name or folder, every word matching; PLACE AS ENEMY or FRIENDLY on each row, a new token in the middle
-// of the view linked to that NPC's sheet; and a line saying how ATTACH works, which shows only with a token selected.
+// the library by name or folder, every word matching; PLACE AS ENEMY or FRIENDLY, a new token in the middle of the view
+// linked to that NPC's sheet; and ATTACH, with a token selected. Since 2026-12-22 in the shared window (approved mockup
+// docs/mockups/npc-library.html, "something more windows like experience"): its folders down the left, ALL and UNFILED first; the
+// open one's NPCs as a list that sorts or as pictures, one or several picked; what is done to them along the bottom, and what it
+// needs typed or confirmed asked in the window. Its rules are utils/npcLibrary.ts.
 
 interface NpcLibraryProps {
   token: string;
   pos: { x: number; y: number };
   setPos: (p: { x: number; y: number }) => void;
   onClose: () => void;
-  /** If provided, show an "Attach to token" affordance for this location_id */
+  /** The token selected on the map: ATTACH gives it the picked NPC's sheet. */
   attachLocationId?: number | null;
   /** Open the full NPC sheet for viewing/editing. */
   onOpenNpc?: (npc: { id: number; npc_label: string }) => void;
-  /** A new token for this NPC, in the middle of the view, linked to its sheet; resolves once placed, with what went wrong if not. */
-  onPlace?: (npc: NpcRow, as: PlaceAs) => Promise<string | null>;
+  /** A new token for this NPC, the `n`th placed at once, linked to its sheet; resolves once placed, with what went wrong if not. */
+  onPlace?: (npc: NpcRow, as: PlaceAs, n: number) => Promise<string | null>;
+  /** How many NPC tokens are on the map: one more or fewer, and ON THE MAP is asked again. */
+  tokensOnMap?: number;
 }
 
-const row: React.CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: 16, padding: '8px 12px',
-  borderBottom: '1px solid #0a2a0a', cursor: 'pointer', userSelect: 'none',
-};
-const label9: React.CSSProperties = {
-  fontFamily: 'monospace', fontSize: 13, letterSpacing: 1,
-};
-const btn: React.CSSProperties = {
-  fontFamily: 'monospace', fontSize: 11, letterSpacing: 1, background: 'none',
-  border: '1px solid #333', color: '#666', cursor: 'pointer', padding: '4px 10px',
-  borderRadius: 2,
-};
-const btnGreen: React.CSSProperties = { ...btn, border: '1px solid var(--green)', color: 'var(--green)' };
-const btnRed: React.CSSProperties = { ...btn, border: '1px solid var(--danger)', color: 'var(--danger)' };
+type Strip = 'new' | 'move' | 'delete' | null;
 
-function NpcRow({
-  npc,
-  token,
-  onDeleted,
-  attachLocationId,
-  onLinked,
-  onOpenNpc,
-  folders,
-  onMoved,
-  onPlace,
-}: {
-  npc: NpcRow;
-  token: string;
-  onDeleted: (id: number) => void;
-  attachLocationId?: number | null;
-  onLinked?: (npcId: number, locationId: number) => void;
-  onOpenNpc?: (npc: { id: number; npc_label: string }) => void;
-  /** Existing folder names, for the MOVE control. */
-  folders?: string[];
-  /** Reload the list after a folder move. */
-  onMoved?: () => void;
-  /** PLACE: a new token for this NPC. */
-  onPlace?: () => void;
-}) {
-  const [confirming, setConfirming] = useState(false);
-  const [moving, setMoving] = useState(false);
+const mono: React.CSSProperties = { fontFamily: 'monospace', letterSpacing: 1 };
+const field: React.CSSProperties = { ...mono, fontSize: 12, background: 'var(--black)', border: '1px solid var(--green)', color: 'var(--green)', padding: '6px 8px', minWidth: 0 };
+const small: React.CSSProperties = { ...mono, fontSize: 11, padding: '4px 10px', border: '1px solid var(--green)', background: 'none', color: 'var(--green)', cursor: 'pointer' };
+const pressed = (on: boolean): React.CSSProperties => (on ? { ...small, background: 'var(--green)', color: 'var(--black)' } : small);
+const line: React.CSSProperties = { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' };
+const HEIGHT = 'min(52vh, 440px)';
 
-  const handleMove = async (folder: string) => {
-    setMoving(false);
-    const target = folder === '__none__' ? null : folder === '__new__' ? window.prompt('New folder name:')?.trim() || null : folder;
-    if (folder === '__new__' && target === null) return;
-    if ((target ?? null) === (npc.folder ?? null)) return;
-    await fetch(`/api/sheets/npcs/${npc.id}`, {
-      method: 'PUT',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ folder: target }),
-    });
-    onMoved?.();
-  };
-
-  const handleDelete = async () => {
-    if (!confirming) { setConfirming(true); return; }
-    await fetch(`/api/sheets/npcs/${npc.id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    onDeleted(npc.id);
-  };
-
-  const handleLink = async () => {
-    if (!attachLocationId) return;
-    await fetch(`/api/sheets/npcs/${npc.id}/link`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ location_id: attachLocationId }),
-    });
-    onLinked?.(npc.id, attachLocationId);
-  };
-
-  return (
-    <div style={{ ...row, background: confirming ? 'rgba(80,0,0,0.15)' : undefined }}>
-      {npc.portrait_url ? (
-        <img src={npc.portrait_url} alt={npc.npc_label} style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 2, border: '1px solid #1a3a1a', flexShrink: 0 }} />
-      ) : (
-        <div style={{ width: 48, height: 48, background: '#001a00', border: '1px solid #1a3a1a', borderRadius: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--green)', fontSize: 18, flexShrink: 0 }}>
-          {(npc.npc_label[0] ?? '?').toUpperCase()}
-        </div>
-      )}
-      <span style={{ ...label9, color: 'var(--green)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {npc.npc_label.toUpperCase()}
-      </span>
-      {onOpenNpc && (
-        <button style={btnGreen} onClick={() => onOpenNpc(npc)} title="Open this NPC's full character sheet">
-          OPEN
-        </button>
-      )}
-      {onMoved && (
-        moving ? (
-          <select
-            autoFocus
-            aria-label="Move to folder"
-            defaultValue={npc.folder ?? '__none__'}
-            onChange={(e) => handleMove(e.target.value)}
-            onBlur={() => setMoving(false)}
-            style={{ fontFamily: 'monospace', fontSize: 12, background: '#001a00', color: 'var(--green)', border: '1px solid var(--green)', maxWidth: 140 }}
-          >
-            <option value="__none__">(NO FOLDER)</option>
-            {(folders ?? []).map(f => <option key={f} value={f}>{f.toUpperCase()}</option>)}
-            <option value="__new__">+ NEW FOLDER…</option>
-          </select>
-        ) : (
-          <button style={btn} onClick={() => setMoving(true)} title="Move to another folder">
-            MOVE
-          </button>
-        )
-      )}
-      {onPlace && (
-        <button style={btnGreen} onClick={onPlace} aria-label={`Place ${npc.npc_label}`} title="A new token for this NPC in the middle of your view, using its sheet">
-          PLACE
-        </button>
-      )}
-      {attachLocationId && (
-        <button style={btnGreen} onClick={handleLink} title="Attach this NPC sheet to the selected token">
-          ATTACH
-        </button>
-      )}
-      <button
-        style={confirming ? btnRed : btn}
-        onClick={handleDelete}
-        onBlur={() => setConfirming(false)}
-        title="Delete NPC sheet"
-      >
-        {confirming ? 'CONFIRM?' : 'DEL'}
-      </button>
-    </div>
-  );
-}
-
-function FolderGroup({
-  folderName,
-  npcs,
-  token,
-  onDeleted,
-  attachLocationId,
-  onLinked,
-  onOpenNpc,
-  folders,
-  onMoved,
-  onPlace,
-}: {
-  folderName: string;
-  npcs: NpcRow[];
-  token: string;
-  onDeleted: (id: number) => void;
-  attachLocationId?: number | null;
-  onLinked?: (npcId: number, locationId: number) => void;
-  onOpenNpc?: (npc: { id: number; npc_label: string }) => void;
-  folders?: string[];
-  onMoved?: () => void;
-  onPlace?: (npc: NpcRow) => void;
-}) {
-  const [open, setOpen] = useState(true);
-  return (
-    <div style={{ marginBottom: 2 }}>
-      <button
-        onClick={() => setOpen(o => !o)}
-        style={{ ...label9, width: '100%', textAlign: 'left', background: '#001200', border: 'none', color: '#aaffaa', cursor: 'pointer', padding: '6px 12px', letterSpacing: 1, opacity: 0.8 }}
-      >
-        {open ? '▼' : '▶'} {folderName.toUpperCase()}
-      </button>
-      {open && npcs.map(n => (
-        <NpcRow key={n.id} npc={n} token={token} onDeleted={onDeleted} attachLocationId={attachLocationId} onLinked={onLinked} onOpenNpc={onOpenNpc} folders={folders} onMoved={onMoved} onPlace={onPlace && (() => onPlace(n))} />
-      ))}
-    </div>
-  );
-}
-
-export function NpcLibrary({ token, pos, setPos, onClose, attachLocationId, onOpenNpc, onPlace }: NpcLibraryProps) {
-  const [npcs, setNpcs] = useState<NpcRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [newLabel, setNewLabel] = useState('');
-  const [newFolder, setNewFolder] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [linkedNpcId, setLinkedNpcId] = useState<number | null>(null);
-  const [find, setFind] = useState('');
-  const [placeAs, setPlaceAs] = useState<PlaceAs>('enemy');
-  const [placed, setPlaced] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
+/** The library as the server has it; null when it couldn't be read. */
+const readNpcs = async (token: string): Promise<NpcRow[] | null> => {
+  try {
     const res = await fetch('/api/sheets/npcs', { headers: { Authorization: `Bearer ${token}` } });
-    if (res.ok) setNpcs(await res.json());
-    setLoading(false);
-  }, [token]);
+    return res.ok ? await res.json() : null;
+  } catch { return null; }
+};
 
-  useEffect(() => { load(); }, [load]);
+/** LIST or ICONS, kept in this browser. */
+const VIEW_KEY = 'npc_library_view';
+const keptView = (): 'list' | 'icons' => { try { return localStorage.getItem(VIEW_KEY) === 'icons' ? 'icons' : 'list'; } catch { return 'list'; } };
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newLabel.trim()) return;
-    setCreating(true);
-    const res = await fetch('/api/sheets/npcs', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ npc_label: newLabel.trim(), folder: newFolder.trim() || null }),
+export function NpcLibrary({ token, pos, setPos, onClose, attachLocationId, onOpenNpc, onPlace, tokensOnMap }: NpcLibraryProps) {
+  const [npcs, setNpcs] = useState<NpcRow[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [find, setFind] = useState('');
+  const [picked, setPicked] = useState<number[]>([]);
+  const [last, setLast] = useState<number | null>(null);
+  const [view, setView] = useState(keptView);
+  const [sort, setSort] = useState<{ by: LibrarySort; down: boolean }>({ by: 'name', down: false });
+  const [placeAs, setPlaceAs] = useState<PlaceAs>('enemy');
+  const [strip, setStrip] = useState<Strip>(null);
+  const [name, setName] = useState('');
+  const [folder, setFolder] = useState('');
+  const [said, setSaid] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const all = npcs ?? [];
+  const folders = foldersOf(all);
+  const tabs: TerminalFolder[] = [
+    { id: ALL, name: 'ALL', count: all.length },
+    { id: UNFILED, name: 'UNFILED', count: all.filter((n) => folderIdOf(n) === UNFILED).length },
+    ...folders,
+  ].map(({ id, name: called, count }) => ({
+    id, name: `${called.toUpperCase()}, ${count}`,
+    label: <span style={{ display: 'flex', gap: 6 }}><span style={{ minWidth: 0 }}>{called.toUpperCase()}</span><span style={{ marginLeft: 'auto', opacity: 0.75 }}>{count}</span></span>,
+  }));
+  const [open, setOpen] = useFolder(tabs, 'library');
+
+  const finding = !!find.trim();
+  const rows = sorted(listed(all, open, find), sort.by, sort.down);
+  // Only what can be seen is ever acted on.
+  const chosen = rows.filter((n) => picked.includes(n.id));
+  const one = chosen.length === 1 ? chosen[0] : null;
+
+  const asked = useRef(0);
+  const send = useCallback((url: string, method: string, body?: object) => fetch(url, {
+    method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
+  }), [token]);
+  /** The list asked again. Asked twice at once, only the later answer counts; unread, what was there stays. */
+  const load = useCallback(() => {
+    const mine = ++asked.current;
+    return readNpcs(token).then((list) => {
+      if (mine !== asked.current) return;
+      if (list) setNpcs(list);
+      setFailed(!list);
     });
-    if (res.ok) {
-      setNewLabel('');
-      setNewFolder('');
-      await load();
-    }
-    setCreating(false);
+  }, [token]);
+  useEffect(() => { void load(); }, [load, tokensOnMap]);
+
+  const close = () => { setStrip(null); setName(''); setFolder(''); };
+  const openFolder = (id: string) => { setOpen(id); setFind(''); setPicked([]); setLast(null); setSaid(''); close(); };
+  const ask = (what: Strip) => { close(); setSaid(''); setStrip(what); if (what === 'new') setFolder(folders.find((f) => f.id === open)?.name ?? ''); };
+  const pick = (id: number, how: { add?: boolean; range?: boolean }) => {
+    setPicked(pickedAfter(chosen.map((n) => n.id), rows.map((n) => n.id), last, id, how));
+    if (!how.range) setLast(id);
+    setSaid('');
+    if (strip !== 'new') close();
   };
 
-  const handleDeleted = (id: number) => setNpcs(prev => prev.filter(n => n.id !== id));
-
-  const allFolders = [...new Set(npcs.map(n => n.folder).filter(Boolean))] as string[];
-
-  const handleLinked = (npcId: number) => setLinkedNpcId(npcId);
-
-  const place = onPlace && (async (npc: NpcRow) => {
-    setPlaced(null);
-    const wrong = await onPlace(npc, placeAs);
-    setPlaced(wrong ?? `${npc.npc_label.toUpperCase()} PLACED AS ${placeAs === 'enemy' ? 'AN ENEMY' : 'A FRIENDLY'} IN THE MIDDLE OF YOUR VIEW`);
-  });
-
-  // Group by folder, those FIND leaves.
-  const shown = npcsFound(npcs, find);
-  const grouped: Record<string, NpcRow[]> = {};
-  const ungrouped: NpcRow[] = [];
-  shown.forEach(n => {
-    if (n.folder) {
-      (grouped[n.folder] = grouped[n.folder] || []).push(n);
-    } else {
-      ungrouped.push(n);
+  /** Each of `who` in turn; how many it was done to. It stops where one goes wrong, `why` in words. */
+  const each = async (who: NpcRow[], act: (npc: NpcRow, i: number) => Promise<string | null>) => {
+    setBusy(true);
+    let done = 0;
+    let why: string | null = null;
+    for (const npc of who) {
+      try { why = await act(npc, done); } catch { why = 'NO CONNECTION'; }
+      if (why) break;
+      done += 1;
     }
-  });
+    await load();
+    setBusy(false);
+    return { done, why };
+  };
+  const how = (who: NpcRow[], { done, why }: { done: number; why: string | null }, did: string) =>
+    setSaid(!why ? did : who.length > 1 ? `${done} OF ${who.length} DONE. ${why}` : why);
+  const ok = async (res: Promise<Response>, wrong: string) => ((await res).ok ? null : wrong);
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const called = name.trim();
+    if (!called || busy) return;
+    const into = folderNamed(folders, folder);
+    setBusy(true);
+    let made: { id: number } | null = null;
+    try {
+      const res = await send('/api/sheets/npcs', 'POST', { npc_label: called, folder: into });
+      if (res.ok) made = await res.json();
+    } catch { /* No connection: said below. */ }
+    if (made) {
+      await load();
+      openFolder(folderIdOf({ folder: into }));
+      setPicked([made.id]);
+      setLast(made.id);
+    }
+    setSaid(made ? `${called.toUpperCase()} CREATED` : 'NOT CREATED: TRY AGAIN');
+    setBusy(false);
+  };
+  const move = async (to: string | null) => {
+    const going = chosen.filter((n) => folderIdOf(n) !== folderIdOf({ folder: to }));
+    close();
+    if (!going.length) { setSaid('ALREADY THERE'); return; }
+    how(going, await each(going, (n) => ok(send(`/api/sheets/npcs/${n.id}`, 'PUT', { folder: to }), 'NOT MOVED: TRY AGAIN')), `${named(going)} MOVED TO ${(to ?? 'UNFILED').toUpperCase()}`);
+  };
+  const remove = async () => {
+    const going = chosen;
+    close();
+    how(going, await each(going, (n) => ok(send(`/api/sheets/npcs/${n.id}`, 'DELETE'), 'NOT DELETED: TRY AGAIN')), `${named(going)} DELETED`);
+  };
+  const place = async () => {
+    if (!onPlace) return;
+    const going = chosen;
+    close();
+    setSaid('');
+    const what = placeAs === 'enemy' ? (going.length === 1 ? 'AN ENEMY' : 'ENEMIES') : going.length === 1 ? 'A FRIENDLY' : 'FRIENDLIES';
+    how(going, await each(going, (n, i) => onPlace(n, placeAs, i)), `${named(going)} PLACED AS ${what} IN THE MIDDLE OF YOUR VIEW`);
+  };
+  const attach = async () => {
+    if (!one || !attachLocationId) return;
+    close();
+    how([one], await each([one], (n) => ok(send(`/api/sheets/npcs/${n.id}/link`, 'POST', { location_id: attachLocationId }), 'NOT ATTACHED: TRY AGAIN')), `THE TOKEN NOW USES ${named([one])}'S SHEET`);
+  };
+
+  const none = busy || !chosen.length;
+  const actions: TerminalAction[] = [
+    ...(onOpenNpc ? [{ key: 'open', label: 'OPEN', onClick: () => one && onOpenNpc(one), disabled: busy || !one, title: "Open this NPC's full character sheet" }] : []),
+    ...(onPlace ? [{ key: 'place', label: 'PLACE', onClick: () => { void place(); }, disabled: none || chosen.length > PLACE_MOST, tone: 'primary' as const, title: chosen.length > PLACE_MOST ? `${PLACE_MOST} at a time` : 'A new token for each one picked in the middle of your view, using its sheet' }] : []),
+    ...(attachLocationId ? [{ key: 'attach', label: 'ATTACH', onClick: () => { void attach(); }, disabled: busy || !one, tone: 'accent' as const, title: 'Give this NPC\'s sheet to the token selected on the map' }] : []),
+    { key: 'move', label: 'MOVE TO', onClick: () => ask('move'), disabled: none, title: 'Move to another folder' },
+    { key: 'delete', label: 'DELETE', onClick: () => ask('delete'), disabled: none, tone: 'danger' },
+    { key: 'new', label: '+ NEW NPC', onClick: () => ask('new'), disabled: busy },
+  ];
+
+  const header = finding ? `FOUND IN EVERY FOLDER · ${rows.length} NPC${rows.length === 1 ? '' : 'S'}`
+    : `${open === ALL ? 'ALL' : open === UNFILED ? 'UNFILED' : folders.find((f) => f.id === open)?.name.toUpperCase()} · ${rows.length} NPC${rows.length === 1 ? '' : 'S'}`;
+  const empty = failed ? 'THE LIBRARY COULDN\'T BE READ' : !npcs ? 'LOADING…' : finding ? `NO NPC MATCHES “${find.trim()}”` : !all.length ? 'NO NPC SHEETS YET. PRESS + NEW NPC.' : 'EMPTY.';
+  const hint = attachLocationId ? 'A TOKEN IS SELECTED: PICK AN NPC AND PRESS ATTACH TO GIVE IT THAT SHEET.'
+    : 'To give an NPC to a token already on the map, select the token: ATTACH then shows here.';
 
   return (
-    <DraggableWindow
-      title="NPC_LIBRARY.EXE"
-      pos={pos}
-      setPos={setPos}
-      onClose={onClose}
-      windowStyle={{ width: 600, maxHeight: '90vh' }}
-    >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxHeight: '85vh', overflow: 'hidden' }}>
-        {attachLocationId && linkedNpcId === null && (
-          <div style={{ ...label9, color: '#aaffaa', border: '1px solid #1a4a1a', padding: '8px 12px', borderRadius: 2 }}>
-            SELECT AN NPC TO ATTACH TO THIS TOKEN
-          </div>
-        )}
-        {attachLocationId && linkedNpcId !== null && (
-          <div style={{ ...label9, color: 'var(--green)', border: '1px solid var(--green)', padding: '8px 12px', borderRadius: 2 }}>
-            NPC LINKED — TOKEN NOW USES THIS SHEET
-          </div>
-        )}
-        {!attachLocationId && (
-          <div role="note" style={{ ...label9, fontSize: 11, color: 'var(--green)', opacity: 0.75 }}>
-            PLACE puts a new token for an NPC in the middle of your view. To give an NPC to a token already on the map, select it there: ATTACH then shows on each row.
-          </div>
-        )}
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <input aria-label="Find an NPC" value={find} onChange={(e) => setFind(e.target.value)} placeholder="FIND: name or folder"
-            onKeyDown={(e) => { if (e.key === 'Escape' && find) { e.stopPropagation(); setFind(''); } }}
-            style={{ flex: 1, minWidth: 160, fontFamily: 'monospace', fontSize: 13, background: 'var(--black)', border: '1px solid var(--green)', color: 'var(--green)', padding: '6px 10px', borderRadius: 2 }} />
+    <TerminalWindow
+      title="NPC_LIBRARY.EXE" pos={pos} setPos={setPos} onClose={onClose} width={760}
+      panelMode="list" panelHeight={HEIGHT} foldersHeight={`calc(${HEIGHT} - ${TERMINAL_PREVIEW.height - 10}px)`}
+      preview={(
+        <div data-testid="npc-picked" style={{ ...mono, ...TERMINAL_PREVIEW, boxSizing: 'border-box', border: '1px solid var(--green)', color: 'var(--green)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 11, lineHeight: 1.3, textAlign: 'center', padding: 6, overflow: 'hidden' }}>
+          {one ? <><NpcFace npc={one} size={64} /><span style={{ overflowWrap: 'anywhere' }}>{one.npc_label.toUpperCase()}</span></>
+            : chosen.length ? <><span style={{ fontSize: 36, lineHeight: 1 }}>{chosen.length}</span><span>PICKED</span></>
+              : <span style={{ opacity: 0.75 }}>PICK AN NPC</span>}
+        </div>
+      )}
+      folders={tabs} open={finding ? ALL : open} onOpen={openFolder}
+      header={header}
+      actions={actions}
+      footer={(
+        <>
           {onPlace && (
-            <span role="group" aria-label="Place as" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <span style={{ ...label9, fontSize: 11, color: 'var(--green)', opacity: 0.75 }}>PLACE AS</span>
+            <div role="group" aria-label="Place as" style={{ ...line, gap: 6 }}>
+              <span style={{ ...mono, fontSize: 11, color: 'var(--green)', opacity: 0.8 }}>PLACE AS</span>
               {(['enemy', 'friendly'] as const).map((as) => (
-                <button key={as} type="button" aria-pressed={placeAs === as} onClick={() => setPlaceAs(as)}
-                  style={{ ...btn, border: '1px solid var(--green)', background: placeAs === as ? 'var(--green)' : 'none', color: placeAs === as ? 'var(--black)' : 'var(--green)' }}>
-                  {as.toUpperCase()}
-                </button>
+                <button key={as} type="button" aria-pressed={placeAs === as} onClick={() => setPlaceAs(as)} style={pressed(placeAs === as)}>{as.toUpperCase()}</button>
               ))}
-            </span>
+            </div>
           )}
-        </div>
-        {placed && <div role="status" aria-label="Placed" style={{ ...label9, fontSize: 11, color: 'var(--green)' }}>{placed}</div>}
-
-        {/* NPC list */}
-        <div style={{ flex: 1, overflowY: 'auto' }}>
-          {loading ? (
-            <div style={{ ...label9, opacity: 0.5, padding: '16px 12px' }}>LOADING…</div>
-          ) : npcs.length === 0 ? (
-            <div style={{ ...label9, opacity: 0.5, padding: '16px 12px' }}>NO NPC SHEETS — CREATE ONE BELOW</div>
-          ) : shown.length === 0 ? (
-            <div style={{ ...label9, opacity: 0.5, padding: '16px 12px' }}>NO NPC MATCHES “{find.trim()}”</div>
-          ) : (
-            <>
-              {ungrouped.map(n => (
-                <NpcRow key={n.id} npc={n} token={token} onDeleted={handleDeleted} attachLocationId={attachLocationId} onLinked={(npcId) => handleLinked(npcId)} onOpenNpc={onOpenNpc} folders={allFolders} onMoved={load} onPlace={place && (() => { void place(n); })} />
-              ))}
-              {Object.entries(grouped).map(([folder, rows]) => (
-                <FolderGroup key={folder} folderName={folder} npcs={rows} token={token} onDeleted={handleDeleted} attachLocationId={attachLocationId} onLinked={(npcId) => handleLinked(npcId)} onOpenNpc={onOpenNpc} folders={allFolders} onMoved={load} onPlace={place && ((n) => { void place(n); })} />
-              ))}
-            </>
-          )}
-        </div>
-
-        {/* Create form */}
-        <form onSubmit={handleCreate} style={{ borderTop: '1px solid #0a2a0a', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ ...label9, color: '#aaffaa', letterSpacing: 1, marginBottom: 4 }}>NEW NPC</div>
-          <input
-            value={newLabel}
-            onChange={e => setNewLabel(e.target.value)}
-            placeholder="Label (e.g. Gang Member)"
-            style={{ fontFamily: 'monospace', fontSize: 13, background: '#001a00', border: '1px solid #1a3a1a', color: 'var(--green)', padding: '6px 10px', borderRadius: 2 }}
-          />
-          <input
-            value={newFolder}
-            onChange={e => setNewFolder(e.target.value)}
-            placeholder="Folder (optional)"
-            style={{ fontFamily: 'monospace', fontSize: 13, background: '#001a00', border: '1px solid #1a3a1a', color: 'var(--green)', padding: '6px 10px', borderRadius: 2 }}
-          />
-          <button type="submit" disabled={creating || !newLabel.trim()} style={btnGreen}>
-            {creating ? 'CREATING…' : 'CREATE NPC'}
-          </button>
-        </form>
+          {/* One line, whichever it says, so the window keeps its height. */}
+          {said ? <div role="status" aria-label="Library" style={{ ...mono, fontSize: 11, color: 'var(--green)' }}>{said}</div>
+            : <div role="note" style={{ ...mono, letterSpacing: 0, fontSize: 11, color: 'var(--green)', opacity: 0.8 }}>{hint}</div>}
+        </>
+      )}
+    >
+      <div style={{ ...line, flexWrap: 'nowrap', marginBottom: 8 }}>
+        <input aria-label="Find an NPC" value={find} onChange={(e) => { setFind(e.target.value); if (strip !== 'new') close(); }} placeholder="FIND: name or folder"
+          onKeyDown={(e) => { if (e.key === 'Escape' && find) { e.stopPropagation(); setFind(''); } }} style={{ ...field, flex: 1 }} />
+        {chosen.length > 1 && <button type="button" onClick={() => { setPicked([]); close(); }} style={{ ...small, whiteSpace: 'nowrap' }}>CLEAR {chosen.length} PICKED</button>}
+        <span role="group" aria-label="View" style={{ display: 'flex', gap: 4 }}>
+          {(['list', 'icons'] as const).map((v) => (
+            <button key={v} type="button" aria-pressed={view === v} style={pressed(view === v)}
+              onClick={() => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* Not kept: this time only. */ } }}>{v.toUpperCase()}</button>
+          ))}
+        </span>
       </div>
-    </DraggableWindow>
+      <NpcList rows={rows} picked={chosen.map((n) => n.id)} view={view} sort={sort.by} down={sort.down} withFolder={open === ALL || finding}
+        onSort={(by) => setSort((s) => ({ by, down: s.by === by && !s.down }))}
+        onPick={pick} onOpen={onOpenNpc && ((npc) => onOpenNpc(npc))} empty={empty} />
+      {/* What a button asks for, in the list's box: the window keeps its height, its buttons on the screen. */}
+      {strip === 'new' && (
+        <form onSubmit={(e) => { void create(e); }} aria-label="New NPC" style={{ ...line, border: '1px solid var(--green)', padding: 8, marginTop: 8 }}>
+          <input autoFocus aria-label="New NPC's name" value={name} onChange={(e) => setName(e.target.value)} placeholder="NAME (e.g. GANG MEMBER)" style={{ ...field, flex: '2 1 180px' }} />
+          <input aria-label="In folder" list="npc-library-folders" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="FOLDER (OPTIONAL)" style={{ ...field, flex: '1 1 140px' }} />
+          <datalist id="npc-library-folders">{folders.map((f) => <option key={f.id} value={f.name} />)}</datalist>
+          <button type="submit" disabled={busy || !name.trim()} style={pressed(true)}>CREATE NPC</button>
+          <button type="button" onClick={close} style={small}>CANCEL</button>
+        </form>
+      )}
+      {strip === 'move' && (
+        <form onSubmit={(e) => { e.preventDefault(); const to = folderNamed(folders, folder); if (to) void move(to); }} aria-label="Move to folder" style={{ ...line, border: '1px solid var(--green)', padding: 8, marginTop: 8 }}>
+          <span style={{ ...mono, fontSize: 11, color: 'var(--green)', flexBasis: '100%' }}>MOVE {named(chosen)} TO</span>
+          <div className="cyber-scroll" style={{ ...line, flexBasis: '100%', maxHeight: 96, overflowY: 'auto' }}>
+            <button type="button" onClick={() => { void move(null); }} style={small}>UNFILED</button>
+            {folders.map((f) => <button key={f.id} type="button" onClick={() => { void move(f.name); }} style={small}>{f.name.toUpperCase()}</button>)}
+          </div>
+          <input aria-label="New folder's name" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="OR A NEW FOLDER" style={{ ...field, flex: '1 1 160px' }} />
+          <button type="submit" disabled={!folder.trim()} style={small}>MOVE THERE</button>
+          <button type="button" onClick={close} style={small}>CANCEL</button>
+        </form>
+      )}
+      {strip === 'delete' && (
+        <div role="alertdialog" aria-label="Delete" style={{ ...line, border: '1px solid var(--danger)', color: 'var(--danger)', padding: 8, marginTop: 8 }}>
+          <span style={{ ...mono, fontSize: 11, flex: '1 1 260px' }}>{deleteWords(chosen)}</span>
+          <button type="button" onClick={() => { void remove(); }} style={{ ...small, borderColor: 'var(--danger)', color: 'var(--danger)' }}>YES, DELETE</button>
+          <button type="button" autoFocus onClick={close} style={small}>CANCEL</button>
+        </div>
+      )}
+    </TerminalWindow>
   );
 }

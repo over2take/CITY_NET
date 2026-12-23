@@ -79,6 +79,7 @@ import { useEnemyVehicles } from './hooks/useEnemyVehicles';
 import { hasVehicles } from './sheets/vehicleSystems';
 import { viewCenterOf } from './utils/viewCenter';
 import { placeNpc } from './utils/placeNpc';
+import { placeSpot } from './utils/npcLibrary';
 import { NpcLibrary } from './components/NpcLibrary';
 import { BuilderScreen } from './components/BuilderScreen';
 import { AccelerationNotice } from './components/AccelerationNotice';
@@ -349,7 +350,7 @@ function App() {
   const [tokenFolderRequest, setTokenFolderRequest] = useState<{ folder: TokenFolder; seq: number } | null>(null);
 
   const [isNpcLibraryOpen, setIsNpcLibraryOpen] = useState(false);
-  const [npcLibraryPos, setNpcLibraryPos] = useState(() => ({ x: window.innerWidth / 2 - 150, y: window.innerHeight / 2 - 200 }));
+  const [npcLibraryPos, setNpcLibraryPos] = useState(() => ({ x: Math.max(60, window.innerWidth / 2 - 380), y: Math.max(16, window.innerHeight / 2 - 330) }));
   /**
    * The builder, taking over the window while open (4a2b): the system open in it (none until the
    * GM picks one in MY SYSTEMS) and the page it opened at, or a built-in example looked at (4d1b).
@@ -2540,8 +2541,9 @@ function App() {
                 onClose={() => setIsNpcLibraryOpen(false)}
                 onOpenNpc={(npc) => setOpenNpcSheet(npc)}
                 attachLocationId={selectedLocation && ['enemy_rhombus', 'friendly_rhombus'].includes(selectedLocation.shape) ? selectedLocation.id : null}
-                onPlace={(npc, as) => placeNpc({ fetch: (url, init) => fetch(url, init), authToken: token, refresh: fetchLocations },
-                  npc, as, viewCenterOf(controlsRef.current), activeBattleMapData)}
+                tokensOnMap={locations.filter((l) => ['enemy_rhombus', 'friendly_rhombus'].includes(l.shape)).length}
+                onPlace={(npc, as, n) => placeNpc({ fetch: (url, init) => fetch(url, init), authToken: token, refresh: fetchLocations },
+                  npc, as, placeSpot(viewCenterOf(controlsRef.current), n), activeBattleMapData)}
               />
             )}
             {builder && token && isPrimaryAdmin && (

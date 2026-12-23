@@ -1,198 +1,395 @@
 import React from 'react';
+import fs from 'fs';
+import path from 'path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, act, fireEvent, waitFor, within } from '@testing-library/react';
 import { NpcLibrary } from '../NpcLibrary';
 
+/**
+ * NPC_LIBRARY.EXE in the shared window (2026-12-22; approved mockup docs/mockups/npc-library.html), doing all it did as a list
+ * with a form under it: find, make, open, place, attach, move and delete, now to one NPC or several picked.
+ */
+
 vi.mock('../DraggableWindow', () => ({
-  DraggableWindow: ({ children, title }: any) => (
-    <div>
-      <div data-testid="window-title">{title}</div>
-      {children}
-    </div>
-  ),
+  DraggableWindow: ({ children, title }: { children: React.ReactNode; title: string }) => (<div><div data-testid="window-title">{title}</div>{children}</div>),
 }));
 
-const basePos = { x: 0, y: 0 };
-const setPos = vi.fn();
-const onClose = vi.fn();
-const TOKEN = 'fake-admin-token';
+interface Npc { id: number; npc_label: string; folder: string | null; portrait_url: string | null; updated_at: string; hp_max?: number | null; on_map?: number }
+const npc = (id: number, npc_label: string, folder: string | null = null, more: Partial<Npc> = {}): Npc => ({ id, npc_label, folder, portrait_url: null, updated_at: '', ...more });
 
-const mockFetch = (response: any, ok = true) => {
-  global.fetch = vi.fn().mockResolvedValue({
-    ok,
-    json: async () => response,
-  });
+/** A server that keeps the library: what is made, moved and deleted is so when it's asked again. `refuse` answers no to a call. */
+const server = (start: Npc[], refuse: (method: string, url: string) => boolean = () => false) => {
+  const s = { npcs: [...start], calls: [] as { method: string; url: string; body: unknown }[] };
+  global.fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
+    const method = init.method ?? 'GET';
+    const body = init.body ? JSON.parse(String(init.body)) : null;
+    if (method !== 'GET') s.calls.push({ method, url, body });
+    if (refuse(method, url)) return { ok: false, json: async () => ({ error: 'no' }) };
+    const id = Number(url.split('/')[4]);
+    if (method === 'POST' && url === '/api/sheets/npcs') { const made = npc(99, body.npc_label, body.folder); s.npcs.push(made); return { ok: true, json: async () => made }; }
+    if (method === 'PUT') s.npcs = s.npcs.map((n) => (n.id === id ? { ...n, ...body } : n));
+    if (method === 'DELETE') s.npcs = s.npcs.filter((n) => n.id !== id);
+    return { ok: true, json: async () => (method === 'GET' ? [...s.npcs] : {}) };
+  }) as unknown as typeof fetch;
+  return s;
 };
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  mockFetch([]);
-});
+const LIB = [
+  npc(1, 'Gang Member', 'Tygers', { hp_max: 20, on_map: 2 }), npc(2, 'Gang Boss', 'Tygers', { hp_max: 45 }),
+  npc(3, 'Fixer', null, { hp_max: 30, on_map: 1 }), npc(4, 'Street Doc', 'Clinic'),
+];
+const open = async (props: Partial<React.ComponentProps<typeof NpcLibrary>> = {}) => {
+  const all = { token: 'tok', pos: { x: 0, y: 0 }, setPos: vi.fn(), onClose: vi.fn(), onOpenNpc: vi.fn(), onPlace: vi.fn().mockResolvedValue(null), ...props };
+  const view = render(<NpcLibrary {...all} />);
+  await waitFor(() => expect(screen.queryByText('LOADING…')).toBeNull());
+  return { ...all, unmount: view.unmount, again: (more: Partial<typeof all>) => view.rerender(<NpcLibrary {...all} {...more} />) };
+};
+const names = () => screen.queryAllByRole('option').map((r) => r.querySelector('span:nth-of-type(3)')?.textContent);
+const row = (name: string) => screen.getByRole('option', { name: new RegExp(name, 'i') });
+const button = (name: string) => screen.getByRole('button', { name });
+const said = () => screen.getByRole('status', { name: 'Library' }).textContent;
+const tab = (name: RegExp) => screen.getByRole('tab', { name });
 
-describe('NpcLibrary', () => {
-  it('renders title and shows loading then empty state', async () => {
-    render(<NpcLibrary token={TOKEN} pos={basePos} setPos={setPos} onClose={onClose} />);
+beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); server(LIB); });
+
+describe('folders', () => {
+  it('ALL and UNFILED, then the GM\'s by name, each with how many; ALL open, saying each NPC\'s folder', async () => {
+    await open();
     expect(screen.getByTestId('window-title').textContent).toBe('NPC_LIBRARY.EXE');
-    await waitFor(() => expect(screen.getByText(/NO NPC SHEETS/)).toBeTruthy());
+    expect(global.fetch).toHaveBeenCalledWith('/api/sheets/npcs', expect.objectContaining({ headers: { Authorization: 'Bearer tok' } }));
+    expect(screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual(['ALL, 4', 'UNFILED, 1', 'CLINIC, 1', 'TYGERS, 2']);
+    expect(names()).toEqual(['FIXER', 'GANG BOSS', 'GANG MEMBER', 'STREET DOC']);
+    expect(screen.getByText('ALL · 4 NPCS')).toBeInTheDocument();
+    expect(row('Fixer').textContent).toContain('UNFILED');
+    expect(row('Gang Boss').textContent).toContain('TYGERS');
   });
 
-  it('fetches NPCs on mount', async () => {
-    render(<NpcLibrary token={TOKEN} pos={basePos} setPos={setPos} onClose={onClose} />);
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/sheets/npcs', expect.objectContaining({ headers: { Authorization: `Bearer ${TOKEN}` } })));
+  it('one opened holds its own, with no FOLDER column, and lets go of what was picked', async () => {
+    await open();
+    fireEvent.click(row('Fixer'));
+    fireEvent.click(tab(/^TYGERS/));
+    expect(names()).toEqual(['GANG BOSS', 'GANG MEMBER']);
+    expect(screen.getByText('TYGERS · 2 NPCS')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'FOLDER' })).toBeNull();
+    expect(row('Gang Boss').textContent).not.toContain('TYGERS');
+    fireEvent.click(tab(/^UNFILED/));
+    expect(screen.getByText('UNFILED · 1 NPC')).toBeInTheDocument();
+    expect(row('Fixer').getAttribute('aria-selected')).toBe('false');
   });
 
-  it('displays NPC rows', async () => {
-    mockFetch([
-      { id: 1, npc_label: 'Gang Member', folder: null, portrait_url: null, updated_at: '' },
-      { id: 2, npc_label: 'Fixer', folder: 'Contacts', portrait_url: null, updated_at: '' },
-    ]);
-    render(<NpcLibrary token={TOKEN} pos={basePos} setPos={setPos} onClose={onClose} />);
-    await waitFor(() => expect(screen.getByText('GANG MEMBER')).toBeTruthy());
-    expect(screen.getByText('FIXER')).toBeTruthy();
-  });
-
-  it('groups NPCs into folders', async () => {
-    mockFetch([
-      { id: 1, npc_label: 'Gang Member', folder: 'Gangs', portrait_url: null, updated_at: '' },
-      { id: 2, npc_label: 'Booster', folder: 'Gangs', portrait_url: null, updated_at: '' },
-    ]);
-    render(<NpcLibrary token={TOKEN} pos={basePos} setPos={setPos} onClose={onClose} />);
-    await waitFor(() => expect(screen.getByText(/GANGS/)).toBeTruthy());
-    expect(screen.getByText('GANG MEMBER')).toBeTruthy();
-    expect(screen.getByText('BOOSTER')).toBeTruthy();
-  });
-
-  it('creates a new NPC on form submit', async () => {
-    mockFetch([]);
-    render(<NpcLibrary token={TOKEN} pos={basePos} setPos={setPos} onClose={onClose} />);
-    await waitFor(() => screen.getByText(/NO NPC SHEETS/));
-
-    const labelInput = screen.getByPlaceholderText(/Label/);
-    fireEvent.change(labelInput, { target: { value: 'Fixer' } });
-
-    // Now mock the POST + the subsequent GET
-    global.fetch = vi.fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 10, npc_label: 'Fixer', folder: null, system: 'cyberpunk_red' }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => [{ id: 10, npc_label: 'Fixer', folder: null, portrait_url: null, updated_at: '' }] });
-
-    const createBtn = screen.getByText('CREATE NPC');
-    fireEvent.click(createBtn);
-
-    await waitFor(() => {
-      const postCall = (global.fetch as any).mock.calls[0];
-      expect(postCall[0]).toBe('/api/sheets/npcs');
-      expect(postCall[1].method).toBe('POST');
-    });
-  });
-
-  it('shows ATTACH button when attachLocationId is provided', async () => {
-    mockFetch([{ id: 1, npc_label: 'Gang Member', folder: null, portrait_url: null, updated_at: '' }]);
-    render(<NpcLibrary token={TOKEN} pos={basePos} setPos={setPos} onClose={onClose} attachLocationId={42} />);
-    await waitFor(() => expect(screen.getByText('ATTACH')).toBeTruthy());
-  });
-
-  it('does not show ATTACH button when attachLocationId is absent', async () => {
-    mockFetch([{ id: 1, npc_label: 'Gang Member', folder: null, portrait_url: null, updated_at: '' }]);
-    render(<NpcLibrary token={TOKEN} pos={basePos} setPos={setPos} onClose={onClose} />);
-    await waitFor(() => expect(screen.getByText('GANG MEMBER')).toBeTruthy());
-    expect(screen.queryByText('ATTACH')).toBeNull();
+  it('none yet, and a library that couldn\'t be read, each said', async () => {
+    server([]);
+    const { unmount } = await open();
+    expect(screen.getByText('NO NPC SHEETS YET. PRESS + NEW NPC.')).toBeInTheDocument();
+    fireEvent.click(tab(/^UNFILED/));
+    expect(screen.getByText('NO NPC SHEETS YET. PRESS + NEW NPC.')).toBeInTheDocument();
+    unmount();
+    server(LIB, () => true);
+    await open();
+    expect(screen.getByText('THE LIBRARY COULDN\'T BE READ')).toBeInTheDocument();
   });
 });
 
-describe('NpcLibrary OPEN button', () => {
-  it('shows OPEN on each row when onOpenNpc is provided and calls it with the npc', async () => {
-    mockFetch([
-      { id: 7, npc_label: 'Gang Member', folder: null, portrait_url: null, updated_at: '' },
-    ]);
-    const onOpenNpc = vi.fn();
-    render(<NpcLibrary token={TOKEN} pos={basePos} setPos={setPos} onClose={onClose} onOpenNpc={onOpenNpc} />);
-    await waitFor(() => expect(screen.getByText('GANG MEMBER')).toBeTruthy());
-    fireEvent.click(screen.getByText('OPEN'));
-    expect(onOpenNpc).toHaveBeenCalledWith(expect.objectContaining({ id: 7, npc_label: 'Gang Member' }));
-  });
-
-  it('hides OPEN when onOpenNpc is absent', async () => {
-    mockFetch([
-      { id: 7, npc_label: 'Gang Member', folder: null, portrait_url: null, updated_at: '' },
-    ]);
-    render(<NpcLibrary token={TOKEN} pos={basePos} setPos={setPos} onClose={onClose} />);
-    await waitFor(() => expect(screen.getByText('GANG MEMBER')).toBeTruthy());
-    expect(screen.queryByText('OPEN')).toBeNull();
-  });
-});
-
-describe('NpcLibrary MOVE to folder', () => {
-  it('MOVE opens a folder select and PUTs the chosen folder', async () => {
-    mockFetch([
-      { id: 7, npc_label: 'Gang Member', folder: null, portrait_url: null, updated_at: '' },
-      { id: 8, npc_label: 'Fixer', folder: 'Contacts', portrait_url: null, updated_at: '' },
-    ]);
-    render(<NpcLibrary token={TOKEN} pos={basePos} setPos={setPos} onClose={onClose} />);
-    await waitFor(() => expect(screen.getByText('GANG MEMBER')).toBeTruthy());
-    fireEvent.click(screen.getAllByText('MOVE')[0]);
-    const select = screen.getByLabelText('Move to folder') as HTMLSelectElement;
-    const values = Array.from(select.options).map(o => o.value);
-    expect(values).toContain('Contacts');
-    expect(values).toContain('__none__');
-    expect(values).toContain('__new__');
-    fireEvent.change(select, { target: { value: 'Contacts' } });
-    await waitFor(() => {
-      const put = (global.fetch as any).mock.calls.find((c: any) => c[1]?.method === 'PUT');
-      expect(put).toBeTruthy();
-      expect(put[0]).toBe('/api/sheets/npcs/7');
-      expect(JSON.parse(put[1].body)).toEqual({ folder: 'Contacts' });
-    });
-  });
-});
-
-describe('NpcLibrary FIND and PLACE (2026-11-24: "selecting a specific generated or created NPC on demand")', () => {
-  const LIB = [
-    { id: 1, npc_label: 'Gang Member', folder: 'Tygers', portrait_url: null, updated_at: '' },
-    { id: 2, npc_label: 'Gang Boss', folder: 'Tygers', portrait_url: null, updated_at: '' },
-    { id: 3, npc_label: 'Fixer', folder: null, portrait_url: null, updated_at: '' },
-  ];
-
-  it('FIND narrows the list by name or folder, every word; Escape clears it; none found said so', async () => {
-    mockFetch(LIB);
-    render(<NpcLibrary token={TOKEN} pos={basePos} setPos={setPos} onClose={onClose} />);
-    await waitFor(() => expect(screen.getByText('FIXER')).toBeTruthy());
+describe('FIND', () => {
+  it('looks in every folder, whichever is open; Escape clears it; none found said; opening a folder ends it', async () => {
+    await open();
+    fireEvent.click(tab(/^CLINIC/));
     const find = screen.getByLabelText('Find an NPC');
     fireEvent.change(find, { target: { value: 'tygers boss' } });
-    expect(screen.getByText('GANG BOSS')).toBeTruthy();
-    expect(screen.queryByText('GANG MEMBER')).toBeNull();
-    expect(screen.queryByText('FIXER')).toBeNull();
+    expect(names()).toEqual(['GANG BOSS']);
+    expect(screen.getByText('FOUND IN EVERY FOLDER · 1 NPC')).toBeInTheDocument();
+    expect(tab(/^ALL/).getAttribute('aria-selected')).toBe('true');
+    expect(row('Gang Boss').textContent).toContain('TYGERS');
     fireEvent.change(find, { target: { value: 'nobody' } });
-    expect(screen.getByText(/NO NPC MATCHES “nobody”/)).toBeTruthy();
+    expect(screen.getByText('NO NPC MATCHES “nobody”')).toBeInTheDocument();
     fireEvent.keyDown(find, { key: 'Escape' });
-    expect(screen.getByText('FIXER')).toBeTruthy();
-    expect(screen.getByText('GANG MEMBER')).toBeTruthy();
+    expect(names()).toEqual(['STREET DOC']);
+    fireEvent.change(find, { target: { value: 'gang' } });
+    fireEvent.click(tab(/^UNFILED/));
+    expect(names()).toEqual(['FIXER']);
   });
 
-  it('PLACE AS ENEMY (to start) or FRIENDLY; PLACE on a row hands that NPC on, and says what happened', async () => {
-    mockFetch(LIB);
-    const onPlace = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce('NOT PLACED: NO CONNECTION');
-    render(<NpcLibrary token={TOKEN} pos={basePos} setPos={setPos} onClose={onClose} onPlace={onPlace} />);
-    await waitFor(() => expect(screen.getByText('FIXER')).toBeTruthy());
-    expect(screen.getByRole('button', { name: 'ENEMY' }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: 'Place Fixer' }));
-    await waitFor(() => expect(screen.getByRole('status', { name: 'Placed' }).textContent).toBe('FIXER PLACED AS AN ENEMY IN THE MIDDLE OF YOUR VIEW'));
-    expect(onPlace).toHaveBeenCalledWith(expect.objectContaining({ id: 3 }), 'enemy');
-    fireEvent.click(screen.getByRole('button', { name: 'FRIENDLY' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Place Gang Boss' }));
-    await waitFor(() => expect(screen.getByRole('status', { name: 'Placed' }).textContent).toBe('NOT PLACED: NO CONNECTION'));
-    expect(onPlace).toHaveBeenLastCalledWith(expect.objectContaining({ id: 2 }), 'friendly');
+  it('what it hides is not acted on', async () => {
+    await open();
+    fireEvent.click(row('Fixer'));
+    expect(button('DELETE')).toBeEnabled();
+    fireEvent.change(screen.getByLabelText('Find an NPC'), { target: { value: 'gang' } });
+    expect(button('DELETE')).toBeDisabled();
+  });
+});
+
+describe('the list', () => {
+  it('sorted by a column pressed, turned over pressed again', async () => {
+    await open();
+    fireEvent.click(button('HP'));
+    expect(names()).toEqual(['STREET DOC', 'GANG MEMBER', 'FIXER', 'GANG BOSS']);
+    fireEvent.click(button('HP'));
+    expect(names()).toEqual(['GANG BOSS', 'FIXER', 'GANG MEMBER', 'STREET DOC']);
+    fireEvent.click(button('ON THE MAP'));
+    expect(names()).toEqual(['GANG MEMBER', 'FIXER', 'GANG BOSS', 'STREET DOC']);
+    expect(button('ON THE MAP').getAttribute('aria-pressed')).toBe('true');
+    expect(row('Gang Member').textContent).toContain('2 TOKENS');
+    expect(row('Fixer').textContent).toMatch(/1 TOKEN$/);
+    expect(row('Street Doc').textContent).toContain('—');
   });
 
-  it('no PLACE without onPlace; how ATTACH works said with no token selected, not with one', async () => {
-    mockFetch(LIB);
-    render(<NpcLibrary token={TOKEN} pos={basePos} setPos={setPos} onClose={onClose} />);
-    await waitFor(() => expect(screen.getByText('FIXER')).toBeTruthy());
-    expect(screen.queryByText('PLACE')).toBeNull();
+  it('ICONS shows pictures or first letters, still picked and opened; kept for the next time', async () => {
+    server([...LIB.slice(0, 1), npc(5, 'Ripper', null, { portrait_url: '/uploads/r.png' })]);
+    const { onOpenNpc, unmount } = await open();
+    expect(button('LIST').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(button('ICONS'));
+    expect(screen.queryByRole('button', { name: 'NAME' })).toBeNull();
+    expect(row('Ripper').querySelector('img')?.getAttribute('src')).toBe('/uploads/r.png');
+    expect(row('Gang Member').textContent).toContain('G');
+    fireEvent.click(row('Ripper'));
+    expect(within(screen.getByTestId('npc-picked')).getByText('RIPPER')).toBeInTheDocument();
+    fireEvent.doubleClick(row('Ripper'));
+    expect(onOpenNpc).toHaveBeenCalledWith(expect.objectContaining({ id: 5 }));
+    unmount();
+    await open();
+    expect(button('ICONS').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('picked: one by a click, another with Ctrl or its box, through to one with Shift, all let go', async () => {
+    await open();
+    const picked = () => screen.queryAllByRole('option', { selected: true }).map((r) => r.querySelector('span:nth-of-type(3)')?.textContent);
+    expect(within(screen.getByTestId('npc-picked')).getByText('PICK AN NPC')).toBeInTheDocument();
+    fireEvent.click(row('Fixer'));
+    fireEvent.click(row('Gang Boss'));
+    expect(picked()).toEqual(['GANG BOSS']);
+    fireEvent.click(row('Street Doc'), { ctrlKey: true });
+    fireEvent.click(screen.getByTestId('pick-3'));
+    expect(picked()).toEqual(['FIXER', 'GANG BOSS', 'STREET DOC']);
+    expect(screen.getByTestId('npc-picked').textContent).toBe('3PICKED');
+    fireEvent.click(screen.getByTestId('pick-3'));
+    expect(picked()).toEqual(['GANG BOSS', 'STREET DOC']);
+    fireEvent.click(row('Fixer'));
+    fireEvent.click(row('Gang Member'), { shiftKey: true });
+    expect(picked()).toEqual(['FIXER', 'GANG BOSS', 'GANG MEMBER']);
+    // Shift again goes from the one first clicked, not the last reached.
+    fireEvent.click(row('Gang Boss'), { shiftKey: true });
+    expect(picked()).toEqual(['FIXER', 'GANG BOSS']);
+    fireEvent.click(button('CLEAR 2 PICKED'));
+    expect(picked()).toEqual([]);
+  });
+
+  it('by the keyboard: the arrows walk the NPCs and not the folders, Space picks, Enter opens', async () => {
+    const { onOpenNpc } = await open();
+    expect(row('Fixer').tabIndex).toBe(0);
+    expect(row('Gang Boss').tabIndex).toBe(-1);
+    fireEvent.keyDown(row('Fixer'), { key: 'ArrowDown' });
+    expect(row('Gang Boss')).toHaveFocus();
+    expect(row('Gang Boss').getAttribute('aria-selected')).toBe('true');
+    expect(row('Gang Boss').tabIndex).toBe(0);
+    expect(tab(/^ALL/).getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(row('Gang Boss'), { key: 'ArrowUp' });
+    expect(row('Fixer')).toHaveFocus();
+    fireEvent.keyDown(row('Fixer'), { key: 'ArrowUp' });
+    expect(row('Fixer')).toHaveFocus();
+    expect(onOpenNpc).not.toHaveBeenCalled();
+    // Shift picks on through, and back.
+    const picked = () => screen.queryAllByRole('option', { selected: true }).length;
+    fireEvent.keyDown(row('Fixer'), { key: 'ArrowDown', shiftKey: true });
+    fireEvent.keyDown(row('Gang Boss'), { key: 'ArrowDown', shiftKey: true });
+    expect(picked()).toBe(3);
+    expect(row('Gang Member')).toHaveFocus();
+    fireEvent.keyDown(row('Gang Member'), { key: 'ArrowUp', shiftKey: true });
+    expect(picked()).toBe(2);
+    fireEvent.click(row('Fixer'));
+    fireEvent.keyDown(row('Fixer'), { key: ' ' });
+    expect(row('Fixer').getAttribute('aria-selected')).toBe('false');
+    fireEvent.keyDown(row('Fixer'), { key: 'Enter' });
+    expect(onOpenNpc).toHaveBeenCalledWith(expect.objectContaining({ id: 3 }));
+  });
+
+  it('asked again when an NPC token comes or goes, so ON THE MAP is true', async () => {
+    const s = server(LIB);
+    const { again } = await open({ tokensOnMap: 3 });
+    s.npcs = s.npcs.map((n) => (n.id === 2 ? { ...n, on_map: 1 } : n));
+    again({ tokensOnMap: 4 });
+    await waitFor(() => expect(row('Gang Boss').textContent).toContain('1 TOKEN'));
+  });
+
+  it('asked twice at once, a slow first answer never puts the old list back', async () => {
+    const { again } = await open({ tokensOnMap: 3 });
+    const answers: ((rows: Npc[]) => void)[] = [];
+    global.fetch = vi.fn(() => new Promise((done) => { answers.push((rows) => done({ ok: true, json: async () => rows })); })) as unknown as typeof fetch;
+    again({ tokensOnMap: 4 });
+    again({ tokensOnMap: 5 });
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => { answers[1]([npc(8, 'Newest')]); });
+    expect(names()).toEqual(['NEWEST']);
+    await act(async () => { answers[0](LIB); });
+    expect(names()).toEqual(['NEWEST']);
+  });
+});
+
+describe('+ NEW NPC', () => {
+  it('made in the folder open, or one typed, then picked there with its folder open', async () => {
+    const s = server(LIB);
+    await open();
+    fireEvent.click(tab(/^CLINIC/));
+    fireEvent.click(button('+ NEW NPC'));
+    expect(screen.getByLabelText('In folder')).toHaveValue('Clinic');
+    expect(button('CREATE NPC')).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('New NPC\'s name'), { target: { value: '  Medtech ' } });
+    fireEvent.change(screen.getByLabelText('In folder'), { target: { value: ' TYGERS ' } });
+    fireEvent.click(button('CREATE NPC'));
+    await waitFor(() => expect(said()).toBe('MEDTECH CREATED'));
+    // A folder there already, however it is typed.
+    expect(s.calls).toEqual([{ method: 'POST', url: '/api/sheets/npcs', body: { npc_label: 'Medtech', folder: 'Tygers' } }]);
+    expect(tab(/^TYGERS/).getAttribute('aria-selected')).toBe('true');
+    expect(row('Medtech').getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('form', { name: 'New NPC' })).toBeNull();
+  });
+
+  it('in no folder from ALL; refused, said so and what was typed kept', async () => {
+    const s = server(LIB, (m) => m === 'POST');
+    await open();
+    fireEvent.click(button('+ NEW NPC'));
+    expect(screen.getByLabelText('In folder')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('New NPC\'s name'), { target: { value: 'Medtech' } });
+    fireEvent.click(button('CREATE NPC'));
+    await waitFor(() => expect(said()).toBe('NOT CREATED: TRY AGAIN'));
+    expect(s.calls[0].body).toEqual({ npc_label: 'Medtech', folder: null });
+    expect(screen.getByLabelText('New NPC\'s name')).toHaveValue('Medtech');
+    fireEvent.click(button('CANCEL'));
+    expect(screen.queryByLabelText('New NPC\'s name')).toBeNull();
+  });
+});
+
+describe('MOVE TO', () => {
+  it('several at once, to a folder there or UNFILED, those already there left alone', async () => {
+    const s = server(LIB);
+    await open();
+    fireEvent.click(row('Fixer'));
+    fireEvent.click(row('Gang Boss'), { ctrlKey: true });
+    fireEvent.click(button('MOVE TO'));
+    const form = screen.getByRole('form', { name: 'Move to folder' });
+    expect(form.textContent).toContain('MOVE 2 NPCS TO');
+    fireEvent.click(within(form).getByRole('button', { name: 'TYGERS' }));
+    await waitFor(() => expect(said()).toBe('FIXER MOVED TO TYGERS'));
+    expect(s.calls).toEqual([{ method: 'PUT', url: '/api/sheets/npcs/3', body: { folder: 'Tygers' } }]);
+    expect(tab(/^TYGERS/).getAttribute('aria-label')).toBe('TYGERS, 3');
+    fireEvent.click(button('MOVE TO'));
+    fireEvent.click(within(screen.getByRole('form', { name: 'Move to folder' })).getByRole('button', { name: 'TYGERS' }));
+    expect(said()).toBe('ALREADY THERE');
+    fireEvent.click(button('MOVE TO'));
+    fireEvent.click(within(screen.getByRole('form', { name: 'Move to folder' })).getByRole('button', { name: 'UNFILED' }));
+    await waitFor(() => expect(said()).toBe('2 NPCS MOVED TO UNFILED'));
+    expect(s.calls.slice(1).map((c) => c.body)).toEqual([{ folder: null }, { folder: null }]);
+  });
+
+  it('to a new folder typed in the window; one that goes wrong stops it, saying how far it got', async () => {
+    const s = server(LIB, (m, url) => m === 'PUT' && url.endsWith('/1'));
+    await open();
+    fireEvent.click(row('Fixer'));
+    fireEvent.click(button('MOVE TO'));
+    expect(button('MOVE THERE')).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('New folder\'s name'), { target: { value: 'Contacts' } });
+    fireEvent.click(button('MOVE THERE'));
+    await waitFor(() => expect(said()).toBe('FIXER MOVED TO CONTACTS'));
+    expect(tab(/^CONTACTS/)).toBeInTheDocument();
+    fireEvent.click(tab(/^TYGERS/));
+    fireEvent.click(row('Gang Boss'));
+    fireEvent.click(row('Gang Member'), { shiftKey: true });
+    fireEvent.click(button('MOVE TO'));
+    fireEvent.click(within(screen.getByRole('form', { name: 'Move to folder' })).getByRole('button', { name: 'CLINIC' }));
+    await waitFor(() => expect(said()).toBe('1 OF 2 DONE. NOT MOVED: TRY AGAIN'));
+    expect(s.npcs.find((n) => n.id === 2)?.folder).toBe('Clinic');
+  });
+});
+
+describe('DELETE', () => {
+  it('asks first, saying what stays on the map; CANCEL deletes nothing', async () => {
+    const s = server(LIB);
+    await open();
+    expect(button('DELETE')).toBeDisabled();
+    fireEvent.click(row('Fixer'));
+    fireEvent.click(row('Gang Member'), { shiftKey: true });
+    fireEvent.click(button('DELETE'));
+    const box = screen.getByRole('alertdialog', { name: 'Delete' });
+    expect(box.textContent).toContain('DELETE 3 NPCS? This can\'t be undone. 3 tokens on the map stay, with no sheet.');
+    fireEvent.click(within(box).getByRole('button', { name: 'CANCEL' }));
+    expect(s.calls).toEqual([]);
+    fireEvent.click(button('DELETE'));
+    // Another picked meanwhile: asked again, never those by an old question.
+    fireEvent.click(row('Street Doc'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    fireEvent.click(button('DELETE'));
+    fireEvent.click(button('YES, DELETE'));
+    await waitFor(() => expect(said()).toBe('STREET DOC DELETED'));
+    expect(s.calls).toEqual([{ method: 'DELETE', url: '/api/sheets/npcs/4', body: null }]);
+    expect(names()).toEqual(['FIXER', 'GANG BOSS', 'GANG MEMBER']);
+    expect(screen.queryByRole('tab', { name: /^CLINIC/ })).toBeNull();
+  });
+});
+
+describe('OPEN, PLACE and ATTACH', () => {
+  it('OPEN and ATTACH are for one; PLACE for as many as ten', async () => {
+    server(Array.from({ length: 11 }, (_, i) => npc(i + 1, `Rat ${i + 1}`)));
+    const { onOpenNpc } = await open({ attachLocationId: 42 });
+    expect(button('OPEN')).toBeDisabled();
+    expect(button('PLACE')).toBeDisabled();
+    fireEvent.click(row('Rat 1$|Rat 1—'));
+    fireEvent.click(button('OPEN'));
+    expect(onOpenNpc).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+    fireEvent.click(row('Rat 10'), { shiftKey: true });
+    expect(screen.getByTestId('npc-picked').textContent).toBe('10PICKED');
+    expect(button('OPEN')).toBeDisabled();
+    expect(button('ATTACH')).toBeDisabled();
+    expect(button('PLACE')).toBeEnabled();
+    fireEvent.click(row('Rat 11'), { ctrlKey: true });
+    expect(button('PLACE')).toBeDisabled();
+    expect(button('PLACE').title).toBe('10 at a time');
+  });
+
+  it('PLACE AS ENEMY (to start) or FRIENDLY, each picked in its own spot; what went wrong said', async () => {
+    const onPlace = vi.fn().mockResolvedValue(null);
+    await open({ onPlace });
+    expect(button('ENEMY').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(row('Fixer'));
+    fireEvent.click(button('PLACE'));
+    await waitFor(() => expect(said()).toBe('FIXER PLACED AS AN ENEMY IN THE MIDDLE OF YOUR VIEW'));
+    expect(onPlace).toHaveBeenCalledWith(expect.objectContaining({ id: 3 }), 'enemy', 0);
+    fireEvent.click(button('FRIENDLY'));
+    fireEvent.click(row('Gang Boss'), { ctrlKey: true });
+    fireEvent.click(button('PLACE'));
+    await waitFor(() => expect(said()).toBe('2 NPCS PLACED AS FRIENDLIES IN THE MIDDLE OF YOUR VIEW'));
+    expect(onPlace.mock.calls.slice(1).map(([n, as, i]) => [n.id, as, i])).toEqual([[3, 'friendly', 0], [2, 'friendly', 1]]);
+    onPlace.mockResolvedValueOnce('NOT PLACED: NO CONNECTION');
+    fireEvent.click(row('Fixer'));
+    await waitFor(() => expect(button('PLACE')).toBeEnabled());
+    fireEvent.click(button('PLACE'));
+    await waitFor(() => expect(said()).toBe('NOT PLACED: NO CONNECTION'));
+  });
+
+  it('ATTACH with a token selected, giving it the NPC\'s sheet; with none, how it is done said instead', async () => {
+    const s = server(LIB);
+    const { again } = await open();
+    expect(screen.queryByRole('button', { name: 'ATTACH' })).toBeNull();
+    expect(screen.getByRole('note').textContent).toMatch(/select the token: ATTACH then shows here/);
+    again({ attachLocationId: 42 });
+    expect(screen.getByRole('note').textContent).toMatch(/^A TOKEN IS SELECTED/);
+    fireEvent.click(row('Gang Boss'));
+    fireEvent.click(button('ATTACH'));
+    await waitFor(() => expect(said()).toBe('THE TOKEN NOW USES GANG BOSS\'S SHEET'));
+    expect(s.calls).toEqual([{ method: 'POST', url: '/api/sheets/npcs/2/link', body: { location_id: 42 } }]);
+  });
+
+  it('no OPEN without a way to open, no PLACE without a way to place', async () => {
+    await open({ onOpenNpc: undefined, onPlace: undefined });
+    expect(screen.queryByRole('button', { name: 'OPEN' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'PLACE' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Place as' })).toBeNull();
-    expect(screen.getByRole('note').textContent).toMatch(/select it there: ATTACH then shows on each row/);
-    mockFetch(LIB);
-    render(<NpcLibrary token={TOKEN} pos={basePos} setPos={setPos} onClose={onClose} attachLocationId={42} />);
-    await waitFor(() => expect(screen.getAllByText('ATTACH').length).toBe(3));
-    expect(screen.getAllByRole('note')).toHaveLength(1);
+  });
+});
+
+describe('every theme', () => {
+  it('its colors are the theme\'s: none written in', () => {
+    for (const f of ['NpcLibrary.tsx', 'NpcList.tsx']) {
+      const text = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+      expect(text.match(/#[0-9a-f]{3,8}\b|rgba?\(/gi), f).toBeNull();
+    }
   });
 });

@@ -145,3 +145,27 @@ describe('the folders level with the box (2026-12-12, "the tabs are too high")',
     spy.mockRestore();
   });
 });
+
+describe('folders someone makes, however many (2026-12-22)', () => {
+  const show = (more: Partial<React.ComponentProps<typeof TerminalWindow>>) => render(
+    <TerminalWindow title="LIB" pos={{ x: 0, y: 0 }} setPos={vi.fn()} onClose={vi.fn()} folders={TWO} open="a" onOpen={vi.fn()} {...more}><span>rows</span></TerminalWindow>,
+  );
+
+  it('a column of its own height scrolls, the open one marked down its edge in place of the line to the box', () => {
+    show({ foldersHeight: '200px' });
+    const tabs = screen.getByRole('tablist', { name: 'Folders' });
+    expect(tabs.style.maxHeight).toBe('200px');
+    expect(tabs.style.overflowY).toBe('auto');
+    const open = screen.getByRole('tab', { name: 'ALPHA' });
+    expect(open.querySelector('span[aria-hidden]')).toBeNull();
+    expect(open.style.boxShadow).toContain('inset');
+    expect(screen.getByRole('tab', { name: 'BETA' }).style.boxShadow).toBe('none');
+  });
+
+  it('every other window as it was', () => {
+    show({});
+    expect(screen.getByRole('tablist', { name: 'Folders' }).style.maxHeight).toBe('');
+    expect(screen.getByRole('tab', { name: 'ALPHA' }).querySelector('span[aria-hidden]')).not.toBeNull();
+    expect(screen.getByRole('tab', { name: 'ALPHA' }).style.boxShadow).toBe('');
+  });
+});
