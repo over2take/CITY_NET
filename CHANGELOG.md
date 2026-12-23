@@ -1079,6 +1079,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **Water stays clear of the streets in METROPOLIS.** Streets beside a river, lake or coast could hang over the water, and so could sidewalks at the ends of a bridge. Once the streets are final, the shore now moves back from every street and sidewalk and leaves a bank between them. Its corners are curved too. Water you drew yourself is never changed. A bridge that only cut across the very tip of a lake is left out, because the road beside it already goes around. Maps you already have keep their shore until you generate them again.
 - **METROPOLIS lays one road where two did the same job.** Beside water, a street and the waterfront road could run around the same scrap of land, too small for any building, or lie half on top of each other. Now only the
   shorter, straighter one is laid, as wide as the wider of the two. A street that stopped just short of the next one now reaches it. Existing maps are unchanged: generate again to get it.
 - **Streets in a new METROPOLIS city join cleanly.** However many meet, and at any angle, they are one piece of road: rounded corners, one curb and one sidewalk around it, and center lines that stop at the junction. Forks and streets
