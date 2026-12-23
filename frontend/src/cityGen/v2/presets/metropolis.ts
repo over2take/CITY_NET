@@ -2,6 +2,7 @@ import { continuousWidths, distance, pruneExtraArms } from '../roads/network';
 import { retryJunctions, trimWaterTails, type JunctionFit } from '../roads/retry';
 import { stitchStreets, streetClearance } from '../roads/stitching';
 import { oneStreet, withoutStreets } from '../roads/twins';
+import { fitShore } from '../roads/shoreline';
 import { footprintOnRoad } from '../../collision';
 import { overlaps, finishLocalEnds, fitLandingSpurs, fitLandingStreets, fitBankJunctions, fitSurfaceTurns } from '../roads/junctions';
 import { bridgeAccess, fitBridges, planBridges } from '../crossings/bridge';
@@ -87,6 +88,15 @@ export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: P
   return plan(landed);
 }
 
+/** Generated water only. What a GM drew stays as it was drawn. */
+export function metropolisShore(water: Polygon[], roads: RoadSegment[], sidewalk: number, bounds: Bounds) {
+  const { minX, maxX, minZ, maxZ } = normalizeBounds(bounds);
+  return fitShore(water, roads, {
+    sidewalk, bank: 1, give: 1, radius: 12, puddle: 400,
+    edge: ({ x, z }) => x <= minX + .01 || x >= maxX - .01 || z <= minZ + .01 || z >= maxZ - .01,
+  });
+}
+
 const bridgeDimensions = { maxGrade: 0.18, rise: 3, pillarSpacing: 16 };
 
 export function metropolisLandings(routes: ReturnType<typeof planBridges>, roads: RoadSegment[],
@@ -98,7 +108,7 @@ export function metropolisWaterBridges(roads: RoadSegment[], water: Polygon[],
   sidewalk: number, existing: GenerateCityContext, density: OverpassDensity = 'normal', boundary?: Polygon) {
   const spacing = { off: 0, sparse: 150, normal: 85, heavy: 38 }[density];
   return spacing ? planBridges(roads, water, {
-    ...bridgeDimensions, sidewalk, maxSpan: 160, bankReach: 18, spacing,
+    ...bridgeDimensions, sidewalk, maxSpan: 160, minSpan: 20, bankReach: 18, spacing,
   }, boundary, existing) : [];
 }
 

@@ -24,7 +24,7 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, metropolisBridges, metropolisFlyover, metropolisJunctions, metropolisLandings, metropolisTurns, metropolisWaterBridges, metropolisWithSites } from './metropolis';
+import { BOULEVARD_WIDTH, metropolisBridges, metropolisFlyover, metropolisJunctions, metropolisLandings, metropolisShore, metropolisTurns, metropolisWaterBridges, metropolisWithSites } from './metropolis';
 import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { planDistricts } from './v2/blocks/districts';
 import { planStreets } from './streetPlan';
@@ -573,7 +573,8 @@ function* citySteps(
     roads: layout === 'METROPOLIS' ? paved.map(r => ({ ...r, joined: 1 })) : paved,
     buildings: placed,
     overpasses,
-    waterBodies: [...generatedWater, ...pondPolys],
+    // The shore gives way to the final streets. Everything was placed clear of the original.
+    waterBodies: [...(layout === 'METROPOLIS' ? metropolisShore(generatedWater, paved, SIDEWALK_WIDTH, bounds) : generatedWater), ...pondPolys],
   };
   if (options.includeReport && active.enabled) {
     result.report = placementReport(result, active, strips, service?.sites,

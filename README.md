@@ -914,6 +914,7 @@ CITY_NET/
 │   │   │   │   │   ├── regions.ts     # Joins and cuts flat shapes on a whole-number grid, so every outline closes
 │   │   │   │   │   ├── retry.ts       # Retry failed curb fits without moving open junctions
 │   │   │   │   │   ├── stitching.ts   # Join offset streets and close short surface gaps
+│   │   │   │   │   ├── shoreline.ts   # Generated water pulled back from the final streets, with a curved bank
 │   │   │   │   │   └── twins.ts       # One street where two do the same job, and streets that stop just short carried on
 │   │   │   │   ├── crossings/
 │   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing
@@ -1021,6 +1022,7 @@ CITY_NET/
 │   │   │       ├── civic.test.ts # Civic geometry, grouping, unique selection and random stream preservation
 │   │   │       ├── roadOutline.test.ts # 3 to 12 streets at any angle, dead ends, bridge mouths, blocks, parallel streets and random cities
 │   │   │       ├── roadRegions.test.ts # Joined, cut, touching and repeated shapes, holes, near misses at every angle
+│   │   │       ├── roadShore.test.ts # Banks beside streets, curves, puddles, the edge of the map, short bridges, whole cities
 │   │   │       ├── roadTwins.test.ts # Which of two streets stays, bridge landings, avenues and map edges, touching streets, whole cities
 │   │   │       ├── roundabouts.test.ts # Crossings with no shared endpoint, arterial-only siting, spacing, water and boundary exclusion, approaches cut back to the ring but still reaching it, closed ring, and every layout
 │   │   │       ├── water.test.ts       # Polygon parsing, concave outlines, span detection, shoreline roads, bridge siting and levels

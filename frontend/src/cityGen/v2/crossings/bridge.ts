@@ -28,6 +28,8 @@ export function bridgeAccess(bridges: Bridge[]) {
 
 interface BridgeProfile extends Dimensions {
   maxSpan: number;
+  /** A shorter deck only cuts the corner of a road that goes around the water. */
+  minSpan?: number;
   bankReach: number;
   spacing: number;
 }
@@ -143,6 +145,7 @@ export function planBridges(roads: RoadSegment[], water: Polygon[], profile: Bri
     }
     const [near, far] = setbacks(a, b, width, profile);
     if (near > wet.t0 * length || far > (1 - wet.t1) * length) continue;
+    if (length - near - far < (profile.minSpan ?? 0)) continue;
     // A low bridge may never skip a nearer road. That requires a flyover.
     if (roads.some(r => {
       const hit = segmentCrossing(axis, r);
