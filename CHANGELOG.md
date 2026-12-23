@@ -1177,6 +1177,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Under the hood
 
+- The browser journeys run on CI in twelve parts instead of eight, about 6.5 minutes each: with more journeys, the slowest part had passed 10 minutes in eight runs running. A new push to a pull request now stops the run before it.
 - **Up to 20 characters per player in each game, underneath.** The one being played stays where it always was; the rest are put
   away with their health, armor, conditions and money, and come back exactly as they were. A switch happens whole or not at all,
   and anything meant for a character put away never reaches the next one. New versions and WHAT CHANGES cover those put away

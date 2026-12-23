@@ -1879,7 +1879,7 @@ CITY_NET/
 │   │   └── emberline.citysys   # A random system from the test generator, exported as the builder does: the file INSTALL A FILE is given in builder-clicks
 │   ├── cleanup.ts              # Before a run, the throwaway databases earlier runs left in the temp folder; and earlier runs' uploads folders
 │   ├── timings.js              # How long each journey took on CI (8n4): Playwright's JSON report read into every test's time over its tries, slowest first; the slowest ten as a table on the run's summary page, every test's time kept as the part's file; a part with no report says so
-│   ├── parts.js                # The journeys shared between CI's parts by time (2026-12-07): each part runs its share (node parts.js N 8), longest first to the part with the least; --plan prints it, --learn writes durations.json from CI's timing files
+│   ├── parts.js                # The journeys shared between CI's parts by time (2026-12-07): each part runs its share (node parts.js N 12), longest first to the part with the least; --plan prints it, --learn writes durations.json from CI's timing files
 │   ├── durations.json          # Each journey's time on CI, by file and title, which parts.js shares them out by; refreshed with parts.js --learn
 │   └── tests/
 │       ├── helpers.ts              # Signing in as the GM or a player, the GAME tab, the builder past its tour, a rail button (pointer moved off after), a builder page; a tab of an open character sheet (sheetTab); a running system and an approved player through the API; skipBoot, each tab started as one that has played the boot sequence
