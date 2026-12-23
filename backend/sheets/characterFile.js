@@ -167,4 +167,4 @@ const importCharacter = async (db, io, { system, username, file, gm = false, by 
   return { ok: true, name: read.name };
 };
 
-module.exports = { exportCharacter, previewCharacter, importCharacter };
+module.exports = { heldUp, exportCharacter, previewCharacter, importCharacter };

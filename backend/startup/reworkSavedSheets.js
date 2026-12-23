@@ -17,8 +17,8 @@ module.exports = (db, io = null, cb = () => {}) => {
       return cb(changed);
     }
     const system = ids[i];
-    return reworkSheets(db, system, ({ players, npcs }) => syncAllTokenMax(db, system, (moved) => {
-      changed += players.length + npcs;
+    return reworkSheets(db, system, ({ players, npcs, away }) => syncAllTokenMax(db, system, (moved) => {
+      changed += players.length + npcs + away;
       if (io) {
         for (const username of players) io.emit('sheetUpdated', { username, system });
         if (moved || npcs) io.emit('dataUpdated', { isRhombusOnly: true });

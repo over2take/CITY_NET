@@ -67,6 +67,8 @@ export function usePlayerSheet(
   // The unmount handler runs once and would otherwise close over the first socket it saw.
   const socketRef = useRef(socket);
   socketRef.current = socket;
+  // Which character's sheet this is, sent with every change to it: another may be played by the time it lands.
+  const sheetId = useRef<number | undefined>(undefined);
   // Why the server last said no to a pick, a level, a use or a rest, under the CHOICES block.
   const choicesRefused = useChoicesRefused(socket);
 
@@ -74,6 +76,12 @@ export function usePlayerSheet(
     if (!socket || !userName) return;
     const onSheetData = (data: CharacterSheet) => {
       if (data.username !== userName) return;
+      // Another character of theirs: what was still being typed was the last one's.
+      if (sheetId.current !== data.id) {
+        pendingSaves.current.forEach(({ timer }) => clearTimeout(timer));
+        pendingSaves.current.clear();
+        sheetId.current = data.id;
+      }
       // A re-fetch must not stomp fields the player is mid-typing (debounce
       // still pending) - keep the local value for those, take the rest.
       setSheet(prev => {
@@ -162,7 +170,7 @@ export function usePlayerSheet(
   useEffect(() => () => {
     pendingSaves.current.forEach(({ value, timer }, fieldId) => {
       clearTimeout(timer);
-      socketRef.current?.emit('updateSheetField', { fieldId, value });
+      socketRef.current?.emit('updateSheetField', { fieldId, value, sheet: sheetId.current });
     });
     pendingSaves.current.clear();
   }, []);
@@ -187,7 +195,7 @@ export function usePlayerSheet(
       value,
       timer: setTimeout(() => {
         timers.delete(fieldId);
-        socket?.emit('updateSheetField', { fieldId, value });
+        socket?.emit('updateSheetField', { fieldId, value, sheet: sheetId.current });
       }, 400),
     });
   }, [socket]);
@@ -230,7 +238,7 @@ export function usePlayerSheet(
       if (waiting) {
         clearTimeout(waiting.timer);
         pendingSaves.current.delete(INVENTORY_FIELD);
-        socket.emit('updateSheetField', { fieldId: INVENTORY_FIELD, value: waiting.value });
+        socket.emit('updateSheetField', { fieldId: INVENTORY_FIELD, value: waiting.value, sheet: sheetId.current });
       }
       const timer = setTimeout(() => resolve(null), 5000);
       socket.emit('countAction', { kind, line, column, ...(from !== undefined ? { from } : {}) }, (answer: import('../sheets/gearTypes').CountAnswer) => { clearTimeout(timer); resolve(answer ?? null); });

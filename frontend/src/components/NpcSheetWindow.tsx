@@ -85,6 +85,8 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerIndex, setPickerIndex] = useState(0);
   const pendingSaves = useRef<Map<string, { timer: ReturnType<typeof setTimeout>; save: () => Promise<void> }>>(new Map());
+  // Which character's sheet this is, sent with a change to a player's: they may be playing another by the time it lands.
+  const sheetId = useRef<number | undefined>(undefined);
 
   // House rules gate sheet tabs (CWN DELUXE); refresh when the admin applies
   useEffect(() => {
@@ -109,6 +111,12 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
       if (cancelled) return;
       if (!res.ok) return setError(playerUsername ? 'NO_SHEET_FOR_THIS_PLAYER_ON_THE_ACTIVE_SYSTEM' : 'NPC_RECORD_NOT_FOUND');
       const fresh: CharacterSheet = await res.json();
+      // Another of the player's characters: what was still being typed was the last one's.
+      if (sheetId.current !== fresh.id) {
+        pendingSaves.current.forEach((p) => clearTimeout(p.timer));
+        pendingSaves.current.clear();
+        sheetId.current = fresh.id;
+      }
       // Don't stomp fields with a pending debounced edit
       setSheet(prev => {
         if (!prev || pendingSaves.current.size === 0) return fresh;
@@ -147,9 +155,9 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
     await fetch(apiPath, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fields, ...(upload ? { upload: true, picks: upload.picks } : {}) }),
+      body: JSON.stringify({ fields, ...(playerUsername ? { sheet: sheetId.current } : {}), ...(upload ? { upload: true, picks: upload.picks } : {}) }),
     });
-  }, [apiPath, token]);
+  }, [apiPath, token, playerUsername]);
 
   const handleFieldChange = useCallback((fieldId: string, value: SheetFieldValue) => {
     let clampedCur: { fieldId: string; value: number } | null = null;

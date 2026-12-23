@@ -24,7 +24,7 @@ export interface Change {
   balance?: number;
   debt?: number;
 }
-export interface PreviewCharacter { kind: 'player' | 'npc'; username?: string; sheet_id?: number; name: string; changes: Change[] }
+export interface PreviewCharacter { kind: 'player' | 'npc'; username?: string; sheet_id?: number; /** A player's character put away, not the one they play. */ put_away?: boolean; name: string; changes: Change[] }
 export type PublishPreview =
   | { first: true; problems: number }
   | { first: false; from: number; to: number; changes: Change[]; characters: PreviewCharacter[]; sample: Change[] | null; problems: number };
