@@ -20,12 +20,14 @@ const rowWords = (targetName, words) => {
 
 /**
  * Keeps a hit on its target. `hit`: { location_id, system, target_name, taken, rolled, from_name, what, words, players, totals_hidden,
- * by_user, roll_id? }; `roll_id` the tray's line it was said on (8w1), kept again with it after an APPLY that couldn't be saved.
+ * by_user, roll_id?, save?, half_taken? }; `roll_id` the tray's line it was said on (8w1), kept again with it after an APPLY that
+ * couldn't be saved; `save` (9d6c3a) its SAVE's words and `half_taken` what it would take on a made save, for ALL / HALF / NONE.
  */
 const keepHit = (db, hit, cb) => db.run(
-  `INSERT INTO waiting_hits (location_id, system, target_name, taken, rolled, from_name, what, words, players, totals_hidden, by_user, roll_id)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  [hit.location_id, hit.system, hit.target_name, hit.taken, hit.rolled, hit.from_name, hit.what, hit.words, hit.players ?? null, hit.totals_hidden ? 1 : 0, hit.by_user ?? null, hit.roll_id ?? null],
+  `INSERT INTO waiting_hits (location_id, system, target_name, taken, rolled, from_name, what, words, players, totals_hidden, by_user, roll_id, save, half_taken)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  [hit.location_id, hit.system, hit.target_name, hit.taken, hit.rolled, hit.from_name, hit.what, hit.words, hit.players ?? null, hit.totals_hidden ? 1 : 0, hit.by_user ?? null, hit.roll_id ?? null,
+    hit.save ?? null, Number.isInteger(hit.half_taken) ? hit.half_taken : null],
   function kept(err) { cb(err || null, err ? null : this.lastID); },
 );
 
@@ -55,21 +57,28 @@ const shownTo = (hits, { may, editor, user }) => (may
     may: true,
     // The players' words wherever they were told less, even none at all (an NPC's numbers kept to the GM): never the GM's.
     // What it would take, for APPLY's button (8b6b2): to the GM, and to a player where its numbers aren't kept from them.
-    hits: hits.map((h) => ({ id: h.id, from: h.from_name, what: h.what, words: editor || h.players === null || h.players === undefined ? h.words : h.players, taken: editor || !h.totals_hidden ? h.taken : null, at: h.created_at })),
+    // A SAVE's (9d6c3a): its words, and what HALF would take where APPLY's number is shown.
+    hits: hits.map((h) => ({ id: h.id, from: h.from_name, what: h.what, words: editor || h.players === null || h.players === undefined ? h.words : h.players, taken: editor || !h.totals_hidden ? h.taken : null, at: h.created_at,
+      ...(typeof h.save === 'string' ? { save: h.save, halfTaken: (editor || !h.totals_hidden) && Number.isInteger(h.half_taken) ? h.half_taken : null } : {}) })),
   }
   : { may: false, hits: [], mine: user ? hits.filter((h) => h.by_user === user).length : 0 });
 
-/** The log's line for an APPLY: "APPLIED BY GM · BOG GHOUL TAKES 7 OF 10 (from KES · Flame Tongue)"; players without the numbers where they were kept from them. */
-const appliedWords = (hit, who) => {
+/**
+ * The log's line for an APPLY: "APPLIED BY GM · BOG GHOUL TAKES 7 OF 10 (from KES · Flame Tongue)"; players without the numbers where
+ * they were kept from them. `half` (9d6c3a): the SAVE made, "APPLIED BY GM · SAVED: HALF · JACK TAKES 3 OF 13 (from BEN · Ember Fan)".
+ */
+const appliedWords = (hit, who, { half = false } = {}) => {
   const target = String(hit.target_name).toUpperCase();
   const from = `(from ${String(hit.from_name).toUpperCase()} · ${hit.what})`;
-  const took = `${target} TAKES ${hit.taken}${hit.taken !== hit.rolled ? ` OF ${hit.rolled}` : ''}`;
-  const words = `APPLIED BY ${String(who).toUpperCase()} · ${took} ${from}`;
-  return hit.totals_hidden ? { words, players: `APPLIED BY ${String(who).toUpperCase()} · ${target} ${from}` } : { words };
+  const amount = half ? hit.half_taken : hit.taken;
+  const took = `${target} TAKES ${amount}${amount !== hit.rolled ? ` OF ${hit.rolled}` : ''}`;
+  const lead = `APPLIED BY ${String(who).toUpperCase()} · ${half ? 'SAVED: HALF · ' : ''}`;
+  const words = `${lead}${took} ${from}`;
+  return hit.totals_hidden ? { words, players: `${lead}${target} ${from}` } : { words };
 };
 
-/** The log's line for a DISMISS: "DISMISSED BY MIRA · Claws on MIRA". */
-const dismissedWords = (hit, who) => ({ words: `DISMISSED BY ${String(who).toUpperCase()} · ${hit.what} on ${String(hit.target_name).toUpperCase()}` });
+/** The log's line for a DISMISS: "DISMISSED BY MIRA · Claws on MIRA"; a SAVE's NONE (9d6c3a) "SAVED: NONE BY GM · Ember Fan on JACK". */
+const dismissedWords = (hit, who) => ({ words: `${typeof hit.save === 'string' ? 'SAVED: NONE' : 'DISMISSED'} BY ${String(who).toUpperCase()} · ${hit.what} on ${String(hit.target_name).toUpperCase()}` });
 
 /** Ties a kept hit to the tray's line it was said on (8w1), once that line is kept. cb() always. */
 const onLine = (db, hitId, rollId, cb = () => {}) => {
@@ -82,18 +91,23 @@ const MOST_LINES = 100;
 
 /**
  * The tray's lines (8w1; approved mockup waiting-hits-quicker, answer 1 A) whose hit still waits in `system` and `caller` may
- * apply: [{ rollId, hitId, locationId }]. `rollIds` from the asker, checked; anything else is left out.
+ * apply: [{ rollId, hitId, locationId }]. `rollIds` from the asker, checked; anything else is left out. A hit with a SAVE
+ * (9d6c3b) adds its words and, where its numbers are shown, what ALL and HALF would take: { save, taken, halfTaken }.
  */
 const waitingOnLines = (db, rollIds, system, caller, cb) => {
   const ids = [...new Set((Array.isArray(rollIds) ? rollIds : []).filter((n) => Number.isInteger(n) && n > 0))].slice(0, MOST_LINES);
   // None: nothing asked (an empty IN () is no SQL).
   if (!ids.length) return cb([]);
   db.all(
-    `SELECT w.id AS hit_id, w.roll_id, w.location_id, l.id, l.shape, l.owner, l.controllers FROM waiting_hits w JOIN locations l ON l.id = w.location_id
+    `SELECT w.id AS hit_id, w.roll_id, w.location_id, w.save, w.taken, w.half_taken, w.totals_hidden, l.id, l.shape, l.owner, l.controllers FROM waiting_hits w JOIN locations l ON l.id = w.location_id
      WHERE w.system = ? AND w.roll_id IN (${ids.map(() => '?').join(', ')}) ORDER BY w.id`,
     [system, ...ids],
     // A line has one hit under it at most (a map attack's damage, or one SEND TO target's line).
-    (err, rows) => cb((err ? [] : rows || []).filter((r) => mayApply(r, caller)).map((r) => ({ rollId: r.roll_id, hitId: r.hit_id, locationId: r.location_id }))),
+    (err, rows) => cb((err ? [] : rows || []).filter((r) => mayApply(r, caller)).map((r) => {
+      const shown = !!caller.editor || !r.totals_hidden;
+      return { rollId: r.roll_id, hitId: r.hit_id, locationId: r.location_id,
+        ...(typeof r.save === 'string' ? { save: r.save, taken: shown ? r.taken : null, halfTaken: shown && Number.isInteger(r.half_taken) ? r.half_taken : null } : {}) };
+    })),
   );
 };
 

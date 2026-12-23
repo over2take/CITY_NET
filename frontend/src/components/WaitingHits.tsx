@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { applyLabel, headWords, newestFirst, rowParts, type WaitingView } from '../sheets/waitingHits';
+import { saveLabels } from '../sheets/waitingLines';
 import type { WaitingAct, WaitingActAnswer } from '../hooks/useWaitingHits';
 
 /**
@@ -60,13 +61,25 @@ export function WaitingHits({ view, act, gm, fold = false }: {
           <div key={h.id} role="group" aria-label={`${h.what} from ${h.from}`}
             style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: '4px 10px', alignItems: 'center', borderTop: '1px dashed color-mix(in srgb, var(--warning) 40%, transparent)', paddingTop: '5px' }}>
             <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-              from <span style={{ color: 'var(--cyan)' }}>{h.from}</span> · {h.what}{notes.length ? ` · ${notes.join(' · ')}` : ''}
+              from <span style={{ color: 'var(--cyan)' }}>{h.from}</span> · {h.what}{notes.length ? ` · ${notes.join(' · ')}` : ''}{h.save ? ` · SAVE: ${h.save}` : ''}
               {would && <><br /><b data-testid="would-take" style={{ fontWeight: 800, fontSize: '1.2em' }}>{would}</b></>}
             </span>
+            {h.save ? (() => {
+              // A SAVE's (9d6c3b; approved mockup save-spell-target): ALL, HALF or NONE, once the table has rolled it.
+              const labels = saveLabels(h.taken, h.halfTaken);
+              return (
+                <span style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  <button type="button" className="utility-btn" disabled={busy} aria-label={`${labels.all}: ${h.what} from ${h.from}`} onClick={() => run({ act: 'apply', hitId: h.id })} style={button}>{labels.all}</button>
+                  <button type="button" className="utility-btn" disabled={busy} aria-label={`${labels.half}: ${h.what} from ${h.from}`} onClick={() => run({ act: 'half', hitId: h.id })} style={button}>{labels.half}</button>
+                  <button type="button" className="utility-btn" disabled={busy} aria-label={`None: ${h.what} from ${h.from}`} onClick={() => run({ act: 'dismiss', hitId: h.id })} style={{ ...button, opacity: 0.75 }}>{labels.none}</button>
+                </span>
+              );
+            })() : (
             <span style={{ display: 'flex', gap: '6px' }}>
               <button type="button" className="utility-btn" disabled={busy} aria-label={`${applyLabel(h)}: ${h.what} from ${h.from}`} onClick={() => run({ act: 'apply', hitId: h.id })} style={button}>{applyLabel(h)}</button>
               <button type="button" className="utility-btn" disabled={busy} aria-label={`Dismiss ${h.what} from ${h.from}`} onClick={() => run({ act: 'dismiss', hitId: h.id })} style={{ ...button, opacity: 0.75 }}>DISMISS</button>
             </span>
+            )}
           </div>
         );
       })}

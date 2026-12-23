@@ -111,6 +111,28 @@ const RESTED: Definition = { ...H, rests: {
 } };
 const restBox = () => within(screen.getByRole('region', { name: 'A rest' }));
 
+describe('stress, sanity and the like (2026-12-23)', () => {
+  it('+ moves it, its point\'s words in the log and its condition on the character; a rest eases it, said beside its line', async () => {
+    open({ ...RESTED, conditions: { rattled: { name: 'Rattled' } }, gauges: { list: [{
+      id: 'stress', name: 'STRESS', most: '9', points: [{ at: 2, put: 'rattled', say: 'Breathe.', off: true }], rests: [{ rest: 'short_rest', by: '1' }],
+    }] } });
+    const box = await screen.findByRole('group', { name: 'STRESS' });
+    const log = () => screen.getByTestId('try-log').textContent;
+    await userEvent.click(within(box).getByRole('button', { name: 'STRESS up' }));
+    await waitFor(() => expect(within(box).getByRole('meter').getAttribute('aria-valuenow')).toBe('1'));
+    await userEvent.click(within(box).getByRole('button', { name: 'STRESS up' }));
+    await waitFor(() => expect(log()).toContain('RATTLED'));
+    expect(log()).toContain('Breathe.');
+    const conds = within(screen.getByRole('group', { name: 'Conditions' }));
+    expect(conds.getByRole('group', { name: 'Rattled on the character' })).toBeTruthy();
+    expect(screen.getByTestId('try-tray').textContent).toContain('STRESS 1 → 2');
+    await userEvent.click(restBox().getByRole('button', { name: 'CALL A REST' }));
+    await waitFor(() => expect(within(box).getByRole('meter').getAttribute('aria-valuenow')).toBe('1'));
+    expect(log()).toContain('STRESS 2 → 1');
+    await waitFor(() => expect(conds.queryByRole('group', { name: 'Rattled on the character' })).toBeNull());
+  });
+});
+
 describe('CALL A REST', () => {
   it('rolls one of the draft\'s rests on the pretend token, logging the line the game would', async () => {
     const { api } = open(RESTED);
@@ -238,6 +260,20 @@ describe('the made-up character', () => {
     expect((await screen.findByRole('alert')).textContent).toMatch(/derived save/);
   });
 
+  it('the sheet, once asked for, is kept when the character\'s numbers come in first (2026-12-17)', async () => {
+    const api = serverApi();
+    const drawn = api.previewRender.getMockImplementation()!;
+    let answer = () => {};
+    api.previewRender.mockImplementation(async (def) => { await new Promise<void>((done) => { answer = done; }); return drawn(def); });
+    open(H, api);
+    await waitFor(() => expect(api.previewRender).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.trySheet).toHaveBeenCalled());
+    await act(async () => { await new Promise((done) => setTimeout(done, TRY_IT_DELAY_MS + 100)); });
+    expect(api.previewRender).toHaveBeenCalledTimes(1);
+    await act(async () => { answer(); });
+    expect(await character().findByLabelText('Strength')).toBeTruthy();
+  });
+
   it('works formulas out only a moment after the last keystroke', async () => {
     vi.useFakeTimers();
     const { api } = open();
@@ -322,7 +358,7 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     fireEvent.click(hand.getByRole('button', { name: 'ADD EVERY ITEM' }));
     await waitFor(() => expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { act: 'give', every: true } }));
     await waitFor(() => expect(screen.getByTestId('try-log').textContent).toContain('GAVE EVERY ITEM'));
-    fireEvent.click(character().getByRole('button', { name: 'GEAR', exact: true } as never));
+    fireEvent.click(await character().findByRole('button', { name: 'GEAR', exact: true } as never));
     await waitFor(() => expect(character().getByDisplayValue('Lamp')).toBeTruthy());
     expect(character().getByDisplayValue('Rope')).toBeTruthy();
     cleanup();
@@ -486,10 +522,10 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     fireEvent.click(target.getByRole('button', { name: 'ATTACK IT' }));
     fireEvent.click(character().getByRole('button', { name: 'Roll Check' }));
     await waitFor(() => expect(log()).toContain('SAMPLE CHARACTER → BRUTE · 30 VS DEFENSE 30 · HIT'));
-    expect(target.getByTestId('try-attack-at').textContent).toBe('HIT: ROLL ITS DAMAGE FROM THE GEAR');
+    expect(target.getByTestId('try-attack-at').textContent).toBe('HIT: ROLL ITS DAMAGE FROM ACTIONS');
     // The Sword's DAMAGE, every die its highest: 10 SLASHING, resisted to 5, off the HP.
     fireEvent.click(within(screen.getByRole('region', { name: 'The GM\'s hand' })).getByRole('button', { name: 'ADD EVERY ITEM' }));
-    fireEvent.click(character().getByRole('button', { name: 'GEAR', exact: true } as never));
+    fireEvent.click(character().getByRole('button', { name: 'ACTIONS', exact: true } as never));
     fireEvent.click(await character().findByRole('button', { name: /^Roll .*DAMAGE/ }));
     await waitFor(() => expect(log()).toContain('BRUTE · RESISTS SLASHING: 10 → 5 · TAKES 5 OF 10'));
     expect(target.getByTestId('try-target-hp').textContent).toBe('13/18');
@@ -541,8 +577,8 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
       fireEvent.click(target.getByRole('button', { name: 'ATTACK IT' }));
       toCheck();
       fireEvent.click(await character().findByRole('button', { name: 'Roll Check' }));
-      await waitFor(() => expect(target.getByTestId('try-attack-at').textContent).toBe('HIT: ROLL ITS DAMAGE FROM THE GEAR'));
-      fireEvent.click(character().getByRole('button', { name: 'GEAR', exact: true } as never));
+      await waitFor(() => expect(target.getByTestId('try-attack-at').textContent).toBe('HIT: ROLL ITS DAMAGE FROM ACTIONS'));
+      fireEvent.click(character().getByRole('button', { name: 'ACTIONS', exact: true } as never));
       fireEvent.click(await character().findByRole('button', { name: /^Roll .*DAMAGE/ }));
     };
     // CONFIRM: kept, its HP as it was; APPLY takes it off.
@@ -590,11 +626,23 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     const npc = within(screen.getByRole('region', { name: 'An NPC to fight' }));
     fireEvent.click(npc.getByRole('button', { name: 'MAKE AN NPC' }));
     const back = within(await npc.findByRole('group', { name: 'It hits back' }));
-    // TO HIT from its Attack.
-    expect((back.getByLabelText('Its to hit') as HTMLInputElement).value).toBe('5');
+    // TO HIT from its Attack, as the sheet reads it: 0 until the server's sheet is here, which on CI is after the NPC.
+    await waitFor(() => expect((back.getByLabelText('Its to hit') as HTMLInputElement).value).toBe('5'));
     const log = () => screen.getByTestId('try-log').textContent;
     const strip = await character().findByRole('group', { name: 'Vitals' });
     const hp = () => within(strip).getByLabelText('Current HP').textContent;
+    // Its AC typed in the box (2026-12-22) is what it aims at; RESET puts the token's own 10 back.
+    fireEvent.click(character().getByRole('button', { name: 'AC 10' }));
+    fireEvent.change(character().getByRole('spinbutton', { name: 'AC' }), { target: { value: '26' } });
+    fireEvent.keyDown(character().getByRole('spinbutton', { name: 'AC' }), { key: 'Enter' });
+    await character().findByRole('button', { name: 'AC 26' });
+    fireEvent.click(back.getByRole('button', { name: 'IT HITS BACK' }));
+    await waitFor(() => expect(log()).toContain('BRUTE → SAMPLE CHARACTER · MISS'));
+    expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { attack: { guard: 26 } } });
+    fireEvent.click(character().getByRole('button', { name: 'AC 26' }));
+    fireEvent.change(character().getByRole('spinbutton', { name: 'AC' }), { target: { value: '10' } });
+    fireEvent.keyDown(character().getByRole('spinbutton', { name: 'AC' }), { key: 'Enter' });
+    await character().findByRole('button', { name: 'AC 10' });
     // Every die its highest: 20 + 5 against AC 10, a HIT; 1d6, 6. The draft says nothing: CONFIRM keeps it on the character.
     fireEvent.click(back.getByRole('button', { name: 'IT HITS BACK' }));
     const kept = within(await npc.findByRole('group', { name: 'Waiting on the character 1' }));
@@ -720,6 +768,33 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     expect(conds.getByRole('group', { name: 'Exhausted on the character' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'RESET TO THE SAMPLE' }));
     expect(conds.queryByRole('group', { name: 'Exhausted on the character' })).toBeNull();
+  });
+
+  it('an armor class typed in the box where a sheet field holds it (2026-12-22): the field follows, and the ranged one goes when the field is typed', async () => {
+    open({ ...PLAYED, sheet: { tabs: ['STATS'], header: { nameField: 'name' }, sections: [{ id: 's', label: 'S', layout: 'list', tab: 'STATS',
+      fields: [{ id: 'name', label: 'Name', type: 'text' }, { id: 'guard', label: 'Guard', type: 'number', source: 'token_ac' }] }] } } as unknown as Definition);
+    fireEvent.click(await character().findByRole('button', { name: /^GUARD \d+$/ }));
+    fireEvent.change(character().getByRole('spinbutton', { name: 'RANGED GUARD' }), { target: { value: '9' } });
+    const guard = within(character().getByRole('group', { name: 'Set GUARD' })).getByRole('spinbutton', { name: 'GUARD' });
+    fireEvent.change(guard, { target: { value: '17' } });
+    fireEvent.keyDown(guard, { key: 'Enter' });
+    expect(await character().findByRole('button', { name: 'GUARD 17, RANGED GUARD 9' })).toBeTruthy();
+    const field = character().getByLabelText('Guard') as HTMLInputElement;
+    expect(field.value).toBe('17');
+    fireEvent.change(field, { target: { value: '12' } });
+    fireEvent.blur(field);
+    expect(await character().findByRole('button', { name: 'GUARD 12' })).toBeTruthy();
+  });
+
+  it('an armor class typed in the box (2026-12-22): the token\'s own 10 again after RESET', async () => {
+    open(PLAYED);
+    fireEvent.click(await character().findByRole('button', { name: /^(AC|GUARD|ARMOR|DEFENSE) \d+$/ }));
+    const melee = character().getByRole('group', { name: /^Set / }).querySelectorAll('input')[0];
+    fireEvent.change(melee, { target: { value: '17' } });
+    fireEvent.keyDown(melee, { key: 'Enter' });
+    expect(await character().findByRole('button', { name: / 17$/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'RESET TO THE SAMPLE' }));
+    await waitFor(() => expect(character().queryByRole('button', { name: / 17$/ })).toBeNull());
   });
 
   it('the players\' vitals strip on the sheet (8t3c): DAMAGE there moves HEALTH\'s numbers too, said in the log; + CONDITION there is THE GM\'S HAND\'s', async () => {
@@ -869,7 +944,8 @@ describe('an NPC to fight', () => {
     expect(api!.tryTier).toHaveBeenLastCalledWith(expect.anything(), 'boss', 6);
     expect(npc.textContent).toMatch(/HP\d+ 6d10 \[/);
     expect(npc.textContent).toContain('DEFENSE17');
-    expect(npc.textContent).toMatch(/STRENGTH\d+ 4d6/);
+    // Named by the sheet, which may come after it.
+    await waitFor(() => expect(npcBox().getByTestId('npc').textContent).toMatch(/STRENGTH\d+ 4d6/));
     expect(npcBox().getByRole('button', { name: 'ROLL AGAIN' })).toBeTruthy();
   });
 
@@ -903,12 +979,12 @@ describe('the "?"', () => {
     expect(keys).toHaveLength(count);
     for (const k of keys) expect(screen.getByRole('note', { name: HINTS[k] }), k).toBeTruthy();
   };
-    open({ ...WITH_TIERS, house_rules: [{ id: 'magic', name: 'MAGIC' }], conditions: { weak: { name: 'Weak', applied: true, modifiers: [{ target: 'str', amount: -1 }] } } } as Definition);
+    open({ ...WITH_TIERS, items: { types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', columns: [{ id: 'healing', label: 'HEALING', kind: 'heal' }] }], list: [] }, house_rules: [{ id: 'magic', name: 'MAGIC' }], conditions: { weak: { name: 'Weak', applied: true, modifiers: [{ target: 'str', amount: -1 }] } } } as Definition);
     await screen.findByText('WHAT OTHERS SEE');
     await screen.findByRole('group', { name: 'The table' });
     fireEvent.click(screen.getByRole('button', { name: 'MAKE AN NPC' }));
     await screen.findByRole('group', { name: 'As a target' });
-    allShown('try', 7);
+    allShown('try', 8);
     expect(screen.getByRole('spinbutton', { name: 'NPC level' })).toBeTruthy();
   });
 });

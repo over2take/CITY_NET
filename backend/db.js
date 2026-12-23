@@ -483,12 +483,36 @@ db.serialize(() => {
   db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_player_sheet
           ON character_sheets(username, system) WHERE is_npc = 0`);
 
+  // A player's other characters, put away, and the health of one with no token to hold it (2026-12-22).
+  const characterTables = require('./sheets/characterTables');
+  characterTables.TABLES.forEach((sql) => db.run(sql));
+  characterTables.COLUMNS.forEach((sql) => db.run(sql, () => {}));
+
   // NPC sheets attach to rhombus tokens via links so one sheet can back many tokens
   db.run(`CREATE TABLE IF NOT EXISTS npc_sheet_links (
     location_id INTEGER NOT NULL UNIQUE,
     sheet_id INTEGER NOT NULL,
     FOREIGN KEY(sheet_id) REFERENCES character_sheets(id) ON DELETE CASCADE
   )`);
+
+  // The NPC library's folders (2026-12-22), each game's own: which there are, empty ones too, and their order. An NPC is in one by its
+  // name (character_sheets.folder); those named before this table was are put in it as the library is first listed (sheets/npcFolders.js).
+  db.run(`CREATE TABLE IF NOT EXISTS npc_folders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    system TEXT NOT NULL,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0
+  )`);
+
+  // The headers inside a folder (2026-12-22), such as a building's floors, and which each NPC is under (character_sheets.header_id): one
+  // that isn't its folder's counts as none.
+  db.run(`CREATE TABLE IF NOT EXISTS npc_headers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    folder_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0
+  )`);
+  db.run(`ALTER TABLE character_sheets ADD COLUMN header_id INTEGER`, () => {});
 
   // Hits waiting on a token under APPLY DAMAGE CONFIRM (8b6b1; mockup waiting-hits, answered 2026-11-25), until someone
   // APPLYs or DISMISSes them: what it would take, worked out when hit (resistances then), and the words to say it. A token
@@ -511,6 +535,10 @@ db.serialize(() => {
   db.run('CREATE INDEX IF NOT EXISTS waiting_hits_by_token ON waiting_hits(location_id)');
   // The tray's line it was said on (8w1), so APPLY and DISMISS can sit under that line; none where it has no line yet.
   db.run('ALTER TABLE waiting_hits ADD COLUMN roll_id INTEGER', () => {});
+  // A hit with a SAVE (9d6c3a): its words, and what it would take on a made save (each part halved, then its resistances), for
+  // the GM's ALL / HALF / NONE.
+  db.run('ALTER TABLE waiting_hits ADD COLUMN save TEXT', () => {});
+  db.run('ALTER TABLE waiting_hits ADD COLUMN half_taken INTEGER', () => {});
   db.run(`CREATE TRIGGER IF NOT EXISTS waiting_hits_token_gone AFTER DELETE ON locations
     BEGIN DELETE FROM waiting_hits WHERE location_id = OLD.id; END`);
 
@@ -534,6 +562,25 @@ db.serialize(() => {
   )`);
   db.run(`CREATE TRIGGER IF NOT EXISTS sendable_rolls_line_gone AFTER DELETE ON dice_rolls
     BEGIN DELETE FROM sendable_rolls WHERE roll_id = OLD.id; DELETE FROM roll_sends WHERE roll_id = OLD.id; END`);
+
+  // A HEALING roll (2026-12-15; mockup healing-spells), kept the same way, and who it healed with how much (tokens/healing.js).
+  db.run(`CREATE TABLE IF NOT EXISTS healing_rolls (
+    roll_id INTEGER PRIMARY KEY,
+    system TEXT NOT NULL,
+    what TEXT NOT NULL,
+    from_name TEXT NOT NULL,
+    by_user TEXT,
+    total INTEGER NOT NULL,
+    how TEXT NOT NULL
+  )`);
+  db.run(`CREATE TABLE IF NOT EXISTS roll_heals (
+    roll_id INTEGER NOT NULL,
+    target_key TEXT NOT NULL,
+    target_name TEXT NOT NULL,
+    amount INTEGER NOT NULL
+  )`);
+  db.run(`CREATE TRIGGER IF NOT EXISTS healing_rolls_line_gone AFTER DELETE ON dice_rolls
+    BEGIN DELETE FROM healing_rolls WHERE roll_id = OLD.id; DELETE FROM roll_heals WHERE roll_id = OLD.id; END`);
 
   // Which of the GM's tokens are riding in which enemy vehicle.
   //

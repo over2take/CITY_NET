@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import {
-  buyCost, buyShown, CREATING_KEY, gmFlowLine, gmStatsWords, startOverWords, giftRolledOn, giftWords, moneyHeldOn, moneyWords, kitItemsText, kitsShownOn, flowDone, flowState, flowStepName, flowSteps, isBlankSheet, isStatsStep, placedFrom, rolledPool, savedStep, statProblem, statsToSet, stepAnswered, stepListId, stepWay, whoFields, withCreationLocks,
+  buyCost, buyShown, CREATING_KEY, gmSetOf, pickWords, gmFlowLine, gmStatsWords, startOverWords, giftRolledOn, giftWords, moneyHeldOn, moneyWords, kitItemsText, kitsShownOn, flowDone, flowState, flowStepName, flowSteps, isBlankSheet, isStatsStep, placedFrom, rolledPool, savedStep, statProblem, statsToSet, stepAnswered, stepTicked, stepListId, stepWay, whoFields, withCreationLocks,
 } from '../newCharacterFlow';
 import { WORKED_KEY, type ChoiceListShown } from '../choicesShown';
 import { clearCustomTemplates, registerCustomTemplate } from '../customTemplates';
@@ -73,6 +73,22 @@ describe('who is asked', () => {
     expect(flowDone({ [CREATING_KEY]: { done: true, uploaded: true } })).toBe(true);
     expect(flowDone({ [CREATING_KEY]: {} })).toBe(false);
     expect(flowDone(undefined)).toBe(false);
+  });
+});
+
+describe('what a list\'s step asks (2026-12-07)', () => {
+  const list = (over: Partial<ChoiceListShown>) => ({ id: 'l', one: 'Feat', many: 'Feats', picks: 1, again: false, levelled: false, options: [], ...over }) as ChoiceListShown;
+  it('how many, from PICKS or a list of ANY\'s AT START, then what a greyed-out option means', () => {
+    expect(pickWords(list({}), false)).toBe('Pick one. A greyed-out option shows what it needs.');
+    expect(pickWords(list({ picks: 3 }), false)).toBe('Pick 3. A greyed-out option shows what it needs.');
+    expect(pickWords(list({ picks: 'any' }), false)).toBe('Pick any number. A greyed-out option shows what it needs.');
+    expect(pickWords(list({ picks: 'any', atStart: 2 }), false)).toBe('Pick up to 2. A greyed-out option shows what it needs.');
+    expect(pickWords(list({ picks: 'any', atStart: 0 }), false)).toBe('None to take while making a character. A greyed-out option shows what it needs.');
+    expect(pickWords(undefined, false)).toBe('Pick one. A greyed-out option shows what it needs.');
+  });
+
+  it('the GM may pick past what a list needs', () => {
+    expect(pickWords(list({ picks: 3 }), true)).toBe('Pick from these. As the GM, you can pick one even when its needs aren\'t met.');
   });
 });
 
@@ -416,6 +432,35 @@ describe('kits (7c4b)', () => {
   });
 });
 
+describe('a step ticked (2026-12-17)', () => {
+  const made = (creation: object, choices: unknown[] = []) => ({ ...TEMPLATE, choices, creation: { stats: [], ...creation } }) as unknown as SheetTemplate;
+  const both = (t: SheetTemplate, id: string, data: Record<string, unknown>) => [false, true].map((passed) => stepTicked(t, id, data, passed));
+
+  it('answered with nothing in it: once gone past; with something in it, at once; unanswered, never', () => {
+    const feats = made({ steps: ['list:feats'] }, [list({ id: 'feats', one: 'Feat', picks: 'any', options: [{ id: 'tough', label: 'Tough', features: [] }] })]);
+    expect(both(feats, 'list:feats', {})).toEqual([false, true]);
+    expect(both(feats, 'list:feats', worked({ picks: [{ list: 'feats', index: 0, option: 'tough' }] }))).toEqual([true, true]);
+    const money = made({ steps: ['money'], money: [{ id: 'tin', name: 'Tin', how: 'number', amount: 5 }, { id: 'gold', name: 'Gold', how: 'typed' }] });
+    expect(both(money, 'money', {})).toEqual([false, false]);
+    expect(both(money, 'money', { [CREATING_KEY]: { money: { gold: 0 } } })).toEqual([true, true]);
+    const kits = made({ steps: ['kits'], kits: [{ id: 'rope', name: 'ROPE', items: [], who: 'all' }] });
+    expect(both(kits, 'kits', {})).toEqual([false, true]);
+    const picked = made({ steps: ['kits'], kits: [{ id: 'traveler', name: 'TRAVELER', items: [], who: 'pick' }] });
+    expect(both(picked, 'kits', { [CREATING_KEY]: { kit: 'traveler' } })).toEqual([true, true]);
+  });
+
+  it('a point buy, answered before a point is spent, once gone past or bought', () => {
+    const buy = made({ steps: ['stats'], stats: [{ id: 'a', label: 'A', stats: [{ id: 'wits', label: 'Wits' }] }], ways: { stats: { way: 'buy', points: 5, lowest: 8, highest: 15 } } });
+    expect(both(buy, 'stats', {})).toEqual([false, true]);
+    expect(both(buy, 'stats', { wits: 10 })).toEqual([true, true]);
+    expect(both(buy, 'stats', { wits: 15 })).toEqual([false, false]);
+  });
+
+  it('a name typed ahead is ticked', () => {
+    expect(both(TEMPLATE, 'who', { name: 'Wren' })).toEqual([true, true]);
+  });
+});
+
 describe('starting money (7c4d)', () => {
   const moneyed = (money: unknown[]) => ({ ...TEMPLATE, creation: { steps: ['who', 'money'], stats: [], money } }) as unknown as SheetTemplate;
   const held = (money: unknown) => ({ [CREATING_KEY]: { at: 'money', money } });
@@ -521,6 +566,41 @@ describe('held to the server', () => {
     const stats = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
     const cases: [number[], Record<string, unknown>][] = [[[15, 14, 14], { a: 14, b: 14, c: 99 }], [[15], { a: 15, b: 15 }], [[15], { a: '15' }], [[], {}], [[1, 2], { c: 2, b: 1 }]];
     for (const [pool, data] of cases) expect(placedFrom(pool, stats, data), JSON.stringify(data)).toEqual(backend.placedFrom(pool, stats, data));
+  });
+
+  it('a stat the GM typed in (9d2a fix): placed as it is, taking none of the pool, as the server counts it', () => {
+    const stats = [{ id: 'a' }, { id: 'b' }];
+    const set = (s: unknown, more: object = {}) => ({ ...more, [CREATING_KEY]: { at: 'stats', set: s } });
+    const cases: [number[], Record<string, unknown>][] = [[[9, 13], set(['a'], { a: 14, b: 13 })], [[9, 13], set(['a', 'b'], { a: 14 })], [[9], set(['a'], { a: 9 })], [[9], set('a', { a: 14 })], [[9], set([7, 'b'], { a: 9, b: 2 })]];
+    for (const [pool, data] of cases) expect(placedFrom(pool, stats, data), JSON.stringify(data)).toEqual(backend.placedFrom(pool, stats, data));
+    expect(placedFrom([9, 13], stats, set(['a'], { a: 14, b: 13 }))).toEqual({ placed: { a: 14, b: 13 }, left: [9] });
+    expect([...gmSetOf(set(['a', 3, 'b']))]).toEqual(['a', 'b']);
+    expect(gmSetOf(set('a')).size).toBe(0);
+    expect(gmSetOf(null).size).toBe(0);
+  });
+
+  it('a point buy\'s stat the GM typed in: held as typed, costing nothing, neither up nor down, as the server counts it', () => {
+    const way = { way: 'buy' as const, points: 4, lowest: 8, highest: 12 };
+    const stats = [{ id: 'a' }, { id: 'b' }];
+    expect(buyShown(way, stats, { a: 18, [CREATING_KEY]: { at: 'stats', set: ['a'] } }).held.a).toBe(18);
+    const data = { a: 10, b: 9, [CREATING_KEY]: { at: 'stats', set: ['a'] } };
+    const view = buyShown(way, stats, data);
+    expect(view.held).toEqual({ a: 10, b: 9 });
+    expect([view.spent, view.left]).toEqual([1, 3]);
+    expect([view.canLower('a'), view.canRaise('a'), view.canLower('b'), view.canRaise('b')]).toEqual([false, false, true, true]);
+    const def = { format: 1, name: 'H', stats: [{ id: 'g', label: 'G', stats: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] }], creation: { on: true, ways: { stats: way } } };
+    expect(backend.creationAction(def, data, { kind: 'buy', step: 'stats', stat: 'a', value: 11 }).error).toBe('Your GM set this one');
+    expect(backend.creationAction(def, data, { kind: 'buy', step: 'stats', stat: 'b', value: 12 }).ok).toBe(true);
+  });
+
+  it('a step rolled in order, typed over by the GM, is answered (the user\'s stuck NEXT, 2026-12-08)', () => {
+    const def = { format: 1, name: 'H', stats: [{ id: 'g', label: 'G', stats: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] }], creation: { on: true, ways: { stats: { way: 'roll', each: '3d6', placed: 'order' } } } };
+    const template = { ...TEMPLATE, creation: backend.creationShown(def) } as unknown as SheetTemplate;
+    const rolled = { a: 9, b: 13, [CREATING_KEY]: { at: 'stats', rolled: { stats: [9, 13] } } };
+    expect(stepAnswered(template, 'stats', { ...rolled, a: 14 })).toBe(false);
+    const typed = { ...backend.withGmSet(def, rolled, ['a']), a: 14 };
+    expect(stepAnswered(template, 'stats', typed)).toBe(true);
+    expect(backend.creationAction(def, typed, { kind: 'finish' }).ok).toBe(true);
   });
 
   it('tells a step\'s way as the server sends it', () => {

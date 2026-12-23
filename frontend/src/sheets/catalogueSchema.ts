@@ -242,11 +242,16 @@ export interface OutRow {
 /** A custom system's own item types (8a7a1): a section each in its files. None for a built-in game or one without types of its own. */
 export const ownTypesOf = (system: string): TypeShown[] => (isCustomSystem(system) ? customTemplate(system)?.items?.types ?? [] : []);
 
+/** A column as the render copy has it, whatever its kind: a type's file reads more of them than its table draws. */
+type FileColumn = Omit<ColumnShown, 'kind'> & { kind: string; classes?: { id: string; label: string }[] };
+/** The columns a type's lines fill in a file: all but ITEMS NEEDED, which an item of the same name on ITEMS says (backend catalogueParse.js). */
+const readIn = (type: TypeShown): FileColumn[] => (type.columns as FileColumn[]).filter((c) => c.kind !== 'items');
+
 /**
  * A type's columns in a file (8a7a1): its name and price, then its own columns by id, then a description. A column of the
  * type's called price or name is that one, listed once (8a7a5): the server reads one price header as both.
  */
-export const typeColumns = (type: TypeShown): string[] => [NAME, PRICE, ...type.columns.map((c) => c.id).filter((id) => id !== NAME && id !== PRICE), 'description'];
+export const typeColumns = (type: TypeShown): string[] => [NAME, PRICE, ...readIn(type).map((c) => c.id).filter((id) => id !== NAME && id !== PRICE), 'description'];
 
 /**
  * A type's section heading: its own name, as the GM wrote it, where it reads back as one (letters, digits, spaces, _ ' -);
@@ -255,9 +260,11 @@ export const typeColumns = (type: TypeShown): string[] => [NAME, PRICE, ...type.
 export const typeSection = (type: TypeShown): string => (/^[a-z0-9_][a-z0-9_ '-]*$/i.test(type.label.trim()) ? type.label.trim() : type.id);
 
 /** A value to show a column's shape in the example, by what it holds. */
-const sampleOf = (c: ColumnShown): string =>
+const sampleOf = (c: FileColumn): string =>
   // A DAMAGE in its column's MOST LINES ARE (8b2b): 1d6 FIRE DMG.
-  c.kind === 'number' ? '1' : c.kind === 'count' ? '6' : c.kind === 'damage' ? (c.usual ? `1d6 ${c.usual} DMG` : '1d6') : c.kind === 'dice' ? '1d4' : c.kind === 'pick' ? (c.options?.[0] ?? '') : 'words';
+  c.kind === 'number' ? '1' : c.kind === 'count' ? '6' : c.kind === 'damage' ? (c.usual ? `1d6 ${c.usual} DMG` : '1d6') : c.kind === 'dice' || c.kind === 'heal' ? '1d4' : c.kind === 'pick' ? (c.options?.[0] ?? '')
+    // A spell's (9d3e): the game's first class, dice for each level above, a mark.
+    : c.kind === 'classes' ? (c.classes?.[0]?.label ?? '') : c.kind === 'per_level' ? '1d4' : c.kind === 'mark' ? 'yes' : 'words';
 
 /** The rows of one type, on their way into a file. */
 export type TypedRows = (type: TypeShown) => OutRow[];
@@ -317,7 +324,8 @@ export const writeCatalogueFile = (
     const rows = typedRows!(type);
     out.push(`# ${'─'.repeat(70)}`);
     out.push(`# ${type.label.toUpperCase()} · each line a ${type.one.toUpperCase()}, its columns filled when it is bought or given`);
-    out.push(`# ${type.columns.map((c) => `${c.id}: ${c.kind === 'pick' ? `one of ${(c.options ?? []).join(', ')}` : c.kind === 'count' ? 'the most it holds, a whole number' : c.kind === 'damage' ? 'dice, then its type if it has one (2d6 FIRE DMG)' : c.kind === 'dice' ? 'dice' : c.kind === 'number' ? 'a number' : 'words'}`).join(' · ') || 'no columns of its own'}`);
+    out.push(`# ${readIn(type).map((c) => `${c.id}: ${c.kind === 'pick' ? `one of ${(c.options ?? []).join(', ')}` : c.kind === 'count' ? 'the most it holds, a whole number' : c.kind === 'damage' ? 'dice, then its type if it has one (2d6 FIRE DMG)' : c.kind === 'heal' ? 'dice that heal (2d4 + 2)' : c.kind === 'dice' ? 'dice' : c.kind === 'number' ? 'a number'
+      : c.kind === 'classes' ? `some of ${(c.classes ?? []).map((k) => k.label).join('; ')}, with ; between` : c.kind === 'per_level' ? 'dice for each level cast above' : c.kind === 'mark' ? 'yes or no' : 'words'}`).join(' · ') || 'no columns of its own'}`);
     out.push(`[${typeSection(type)}]`);
     const widths = columns.map((col) => Math.max(col.length, ...rows.map((r) => csvCell(r.values[col] ?? '').length)));
     const line = (cells: string[]) => cells.map((c, i) => pad(c, widths[i])).join(', ').replace(/\s+$/, '');
@@ -364,11 +372,17 @@ export const writeCatalogueFile = (
   return out.join('\n');
 };
 
-/** The example a GM downloads to start from: the shape, with a few real rows in it. */
+/** A line of a builder game's shelf to copy, behind a # as its types' are: the book rows below are Cities Without Number's, not its. */
+const lineToCopy = (system: string, catalogue: ShopStock): OutRow => ({
+  commented: true,
+  values: Object.fromEntries(columnsFor(system, catalogue).columns.map((c) => [c, c === NAME ? 'Example' : c === PRICE ? '10' : c === 'description' ? 'Copy this line' : ''])),
+});
+
+/** The example a GM downloads to start from: the shape, with a few real rows in it for a built-in game. */
 export const exampleFor = (system: string, catalogues?: ShopStock[]): string =>
   writeCatalogueFile(
     system,
-    (catalogue) => (DEMOS[catalogue] ?? []).map((values) => ({ values })),
+    (catalogue) => (isCustomSystem(system) ? [lineToCopy(system, catalogue)] : (DEMOS[catalogue] ?? []).map((values) => ({ values }))),
     catalogues,
     [],
     // A type's shape, behind a # to copy (8a7a1): nothing is sold until a GM writes a line of their own.
@@ -387,9 +401,15 @@ export interface StoredEntry {
   source: 'book' | 'uploaded' | 'items';
 }
 
-/** An entry's values as a file writes them: every field as text. */
-const asCells = (e: StoredEntry): Record<string, string> =>
-  ({ name: e.name, price: String(e.price), ...Object.fromEntries(Object.entries(e.fields ?? {}).map(([k, v]) => [k, String(v)])) });
+/** An entry's values as a file writes them, and reads them back: every field as text; on a type's line, CLASSES by name, a MARK yes. */
+const asCells = (e: StoredEntry, type?: TypeShown): Record<string, string> => {
+  const cell = (id: string, v: unknown): string => {
+    const column = type && readIn(type).find((c) => c.id === id);
+    if (column?.kind === 'classes' && Array.isArray(v)) return v.map((k) => (column.classes ?? []).find((c) => c.id === k)?.label ?? String(k)).join('; ');
+    return v === true ? 'yes' : String(v);
+  };
+  return { name: e.name, price: String(e.price), ...Object.fromEntries(Object.entries(e.fields ?? {}).map(([k, v]) => [k, cell(k, v)])) };
+};
 
 /**
  * Everything a system currently sells, as a file to edit and send back.
@@ -419,5 +439,5 @@ export const currentFor = (
     ],
     // Each type's lines on sale (8a7a1), every column as it was saved; the game's own items behind a # (8a7a3a), as the
     // book's are: on sale by themselves, so uploading the file back repeats none of them.
-    (type) => (entries[`type:${type.id}`] ?? []).map((e) => ({ commented: e.source === 'items', values: asCells(e) })),
+    (type) => (entries[`type:${type.id}`] ?? []).map((e) => ({ commented: e.source === 'items', values: asCells(e, type) })),
   );

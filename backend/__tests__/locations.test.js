@@ -189,6 +189,14 @@ describe('DELETE /api/locations/:id', () => {
     expect(res.status).toBe(404);
   });
 
+  it('an NPC token deleted keeps its link to its sheet, so UNDO brings it back with it (2026-12-07)', async () => {
+    const token = (await run(db, `INSERT INTO locations (name, x, y, z, shape) VALUES ('GOBLIN', 0, 0, 0, 'enemy_rhombus')`)).lastID;
+    await run(db, 'INSERT INTO npc_sheet_links (location_id, sheet_id) VALUES (?, 7)', [token]);
+    const res = await request(app).delete(`/api/locations/${token}`).set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+    expect(res.status).toBe(200);
+    expect(await get(db, 'SELECT sheet_id FROM npc_sheet_links WHERE location_id = ?', [token])).toEqual({ sheet_id: 7 });
+  });
+
   it('deletes a location by id', async () => {
     const r = await run(db, `INSERT INTO locations (name, x, y, z) VALUES ('GONE', 0, 0, 0)`);
     const res = await request(app)
@@ -243,6 +251,15 @@ describe('PUT /api/locations/:id/health', () => {
     expect(res.body.hp_current).toBe(15);
     expect(res.body.hp_max).toBe(20);
     expect(res.body.hp_temp).toBe(5);
+  });
+
+  it('never below 0: TEMP, MAX and CURRENT sent as a minus are 0 (2026-12-17)', async () => {
+    const r = await run(db, `INSERT INTO locations (name, x, y, z, shape, hp_current, hp_max, hp_temp) VALUES ('MINUS', 0, 0, 0, 'rhombus', 10, 20, 0)`);
+    const set = (body) => request(app).put(`/api/locations/${r.lastID}/health`).send(body);
+    expect((await set({ action: 'set_temp', amount: -5, hp_temp: -5 })).body.hp_temp).toBe(0);
+    expect((await set({ hp_current: -4, hp_temp: -1 })).body).toMatchObject({ hp_current: 0, hp_temp: 0 });
+    expect((await set({ action: 'set_max', hp_max: -8 })).body.hp_max).toBe(0);
+    expect(await get(db, 'SELECT hp_current, hp_max, hp_temp FROM locations WHERE id = ?', [r.lastID])).toEqual({ hp_current: 0, hp_max: 0, hp_temp: 0 });
   });
 
   it('damage action reduces hp_current, absorbing temp hp first', async () => {

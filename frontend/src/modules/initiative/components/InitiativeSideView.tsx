@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { InitiativeCombatantRow } from './InitiativeCombatantRow';
 import type { InitiativeState, Side } from '../hooks/useInitiative';
 import type { TurnAsk } from '../../../sheets/turnAsks';
+import type { TurnPips } from '../hooks/useTurnPips';
 import { useWords } from '../../../sheets/words';
 
 interface Props {
@@ -18,13 +19,15 @@ interface Props {
   controls: (disabled: boolean, nextLabel: string) => React.ReactNode;
   /** An NPC's EACH TURN rolls waiting on the GM, for its row (8a9c). */
   rowAsks?: (id: string) => TurnAsk[];
+  /** THIS TURN's pips on each row (2026-12-17). */
+  pips?: TurnPips;
   rolling?: number[];
   onRollAsk?: (id: number) => void;
 }
 
 export function InitiativeSideView({
   state, isAdmin, onRemove, onReorder, currentFloorIndex,
-  playerCombatantId, onJoin, counter, controls, rowAsks = () => [], rolling = [], onRollAsk,
+  playerCombatantId, onJoin, counter, controls, rowAsks = () => [], rolling = [], onRollAsk, pips,
 }: Props) {
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [dragOverSideId, setDragOverSideId] = useState<string | null>(null);
@@ -145,6 +148,7 @@ export function InitiativeSideView({
                         onDragOver={(idx) => handleDragOver(side.id, idx)}
                         onDrop={() => handleDrop(side.id, i)}
                         asks={rowAsks(c.id)}
+                        pips={pips}
                         rolling={rolling}
                         onRollAsk={onRollAsk}
                       />

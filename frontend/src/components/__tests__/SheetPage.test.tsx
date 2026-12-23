@@ -22,6 +22,8 @@ const req = createRequire(import.meta.url);
 const { starterSheet, effectiveSheet } = req('../../../../backend/systemBuilder/sheet.js');
 const { checkDefinition } = req('../../../../backend/systemBuilder/definition.js');
 const { previewDerived } = req('../../../../backend/systemBuilder/derived.js');
+const { renderOf } = req('../../../../backend/systemBuilder/runtime.js');
+const { tryHealth } = req('../../../../backend/systemBuilder/tryHealth.js');
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -45,6 +47,8 @@ const STARTER: CustomRenderSheet = threeTabs(starterSheet(HEARTH));
 type Api = ReturnType<typeof systemsApi>;
 /** The server's preview, answered by its own code. */
 const serverApi = () => ({
+  previewRender: vi.fn(async (def: Definition) => ({ ok: true as const, value: { render: renderOf('sys_0000000000000000', def) } })),
+  tryHealth: vi.fn(async (def: Definition, state: object) => ({ ok: true as const, value: tryHealth(def, state) })),
   previewSheet: vi.fn(async (def: Definition) => ({ ok: true as const, value: { sheet: effectiveSheet(def), starter: starterSheet(def) } })),
   previewValues: vi.fn(async (def: Definition) => ({ ok: true as const, value: previewDerived({ lookups: def.lookups, derived: def.derived }, (def.samples ?? {}) as object) })),
 });
@@ -96,7 +100,7 @@ describe('automatic', () => {
 
   it('can\'t be customized before the starter has arrived, nor without the server', async () => {
     let answer!: (v: unknown) => void;
-    const api = { previewSheet: vi.fn(() => new Promise((r) => { answer = r; })), previewValues: vi.fn(async () => ({ ok: false })) };
+    const api = { previewSheet: vi.fn(() => new Promise((r) => { answer = r; })), previewValues: vi.fn(async () => ({ ok: false })), previewRender: vi.fn(async () => ({ ok: false })), tryHealth: vi.fn(async () => ({ ok: false })) };
     open(HEARTH, api);
     const customize = screen.getByRole('button', { name: 'CUSTOMIZE THIS SHEET' }) as HTMLButtonElement;
     expect(customize.disabled).toBe(true);
@@ -633,6 +637,73 @@ describe('the preview', () => {
   });
 });
 
+describe('the preview has what the game\'s own sheet has (the user, 2026-12-22)', () => {
+  const ARMED: Definition = { ...HEARTH, samples: { str: 10 },
+    items: { types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', on_sheet: 'equipped', columns: [{ id: 'hit', label: 'HIT', kind: 'dice' }] }], list: [] },
+    rolls: [{ id: 'check', label: 'Check', dice: '1d20', by: ['str'] }] } as unknown as Definition;
+  const preview = () => within(screen.getByTestId('sheet-preview'));
+  const tabsShown = () => ['CHARACTER', 'STATS', 'ACTIONS', 'GEAR', 'NOTES'].filter((t) => preview().queryByText(t, { selector: 'button' }));
+
+  it('the ACTIONS tab, where the game has anything to act with; none where it has not', async () => {
+    open(ARMED);
+    await waitFor(() => expect(tabsShown()).toEqual(['CHARACTER', 'STATS', 'ACTIONS', 'GEAR', 'NOTES']));
+    await userEvent.click(preview().getByText('ACTIONS', { selector: 'button' }));
+    expect(preview().getByTestId('actions-tab')).toBeTruthy();
+    cleanup();
+    open(HEARTH);
+    await screen.findByRole('group', { name: 'Vitals' });
+    expect(tabsShown()).toEqual(['CHARACTER', 'STATS', 'GEAR', 'NOTES']);
+  });
+
+  it('follows the draft: a weapon type added to it brings the tab', async () => {
+    const api = serverApi();
+    const page = (def: Definition) => <SheetPage definition={def} edit={() => {}} api={api as unknown as Api} />;
+    const { rerender } = render(page(HEARTH));
+    await screen.findByRole('group', { name: 'Vitals' });
+    expect(tabsShown()).not.toContain('ACTIONS');
+    rerender(page(ARMED));
+    await waitFor(() => expect(tabsShown()).toContain('ACTIONS'));
+  });
+
+  it('the health box, its DAMAGE and conditions working on a made-up token, the draft untouched', async () => {
+    const { edits, api } = open(ARMED);
+    const box = within(await screen.findByRole('group', { name: 'Vitals' }));
+    await waitFor(() => expect((api as ReturnType<typeof serverApi>).tryHealth).toHaveBeenCalledTimes(1));
+    fireEvent.change(box.getByRole('spinbutton'), { target: { value: '4' } });
+    await userEvent.click(box.getByRole('button', { name: /DAMAGE/ }));
+    await waitFor(() => expect(preview().getByRole('group', { name: 'Vitals' }).textContent).toMatch(/6\s*\/\s*10/));
+    fireEvent.change(box.getByRole('spinbutton'), { target: { value: '1' } });
+    await userEvent.click(box.getByRole('button', { name: /HEAL/ }));
+    await waitFor(() => expect(preview().getByRole('group', { name: 'Vitals' }).textContent).toMatch(/7\s*\/\s*10/));
+    // Asked once to start and once for each change.
+    expect((api as ReturnType<typeof serverApi>).tryHealth).toHaveBeenCalledTimes(3);
+    await userEvent.click(preview().getByRole('button', { name: /HP DETAILS/ }));
+    expect(preview().getByRole('region', { name: 'Health' }).textContent).toMatch(/details open here/);
+    expect(edits).toEqual([]);
+  });
+
+  it('the sheet shown at once, the rest of the game on it when it comes', async () => {
+    const api = serverApi();
+    let come!: () => void;
+    const whole = api.previewRender.getMockImplementation()!;
+    api.previewRender.mockImplementation(async (def: Definition) => { await new Promise<void>((r) => { come = r; }); return whole(def); });
+    open(ARMED, api);
+    await screen.findByTestId('sheet-preview');
+    expect(tabsShown()).toEqual(['CHARACTER', 'STATS', 'GEAR', 'NOTES']);
+    await act(async () => { come(); });
+    await waitFor(() => expect(tabsShown()).toContain('ACTIONS'));
+  });
+
+  it('a roll pressed says where rolls are played', async () => {
+    open(ARMED);
+    await waitFor(() => expect(tabsShown()).toContain('ACTIONS'));
+    expect(screen.queryByRole('status', { name: 'Played on TRY IT' })).toBeNull();
+    await userEvent.click(preview().getByText('ACTIONS', { selector: 'button' }));
+    await userEvent.click(preview().getByRole('button', { name: 'Roll Strength' }));
+    expect(screen.getByRole('status', { name: 'Played on TRY IT' }).textContent).toMatch(/TRY IT/);
+  });
+});
+
 describe('what everyone else sees', () => {
   it('reads the name from the header\'s name field, then EVERYONE fields in order', () => {
     const sheet: CustomRenderSheet = { header: { nameField: 'handle' }, sections: [{ id: 'a', label: 'A', layout: 'list', fields: [
@@ -666,7 +737,7 @@ describe('asking the server', () => {
 
   it('never lets a late answer replace a newer one', async () => {
     const answers: ((v: unknown) => void)[] = [];
-    const api = { previewSheet: vi.fn(() => new Promise((r) => { answers.push(r); })), previewValues: vi.fn(async () => ({ ok: false })) };
+    const api = { previewSheet: vi.fn(() => new Promise((r) => { answers.push(r); })), previewValues: vi.fn(async () => ({ ok: false })), previewRender: vi.fn(async () => ({ ok: false })), tryHealth: vi.fn(async () => ({ ok: false })) };
     const Harness = () => {
       const [def, setDef] = useState<Definition>(HEARTH);
       return (

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab } from './helpers';
+import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, equipAndAct } from './helpers';
 
 // The map's ! (8w2; approved mockup docs/mockups/waiting-hits-quicker.html, section 2). Under APPLY DAMAGE CONFIRM a player rolls a
 // Flame Tongue from GEAR and the GM SENDs it to an NPC: a blinking ! shows above the NPC on the GM's map, first in its row, and
@@ -29,6 +29,8 @@ test("a blinking ! above an NPC while a hit waits on it, the GM's alone; clicked
   const sheet = await asGm(request, gm, 'post', '/api/sheets/npcs', { npc_label: shade, data: { name: shade, _resistances: [{ kind: 'resist', type: 'fire' }] } });
   const made = await asGm(request, gm, 'post', '/api/locations', { name: shade, description: 'An NPC', shape: 'friendly_rhombus', x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1, hp_current: 20, hp_max: 20, hp_temp: 0 });
   const id = made.data[0].id;
+  // A larger token on the same spot: it hides neither the ! nor the icons of the one under it (2026-12-23).
+  await asGm(request, gm, 'post', '/api/locations', { name: `Great Lantern${again}`, description: '', shape: 'rhombus', x: 0, y: 0, z: 0, width: 3.75, height: 3.75, depth: 3.75, color: '#4466cc', owner: 'e2e_gm', hp_current: 14, hp_max: 20, hp_temp: 0 });
   await asGm(request, gm, 'post', `/api/sheets/npcs/${sheet.id}/link`, { location_id: id });
   const hp = async () => (await asGm(request, gm, 'get', '/api/locations') as { id: number; hp_current: number }[]).find((l) => l.id === id)?.hp_current;
 
@@ -45,7 +47,8 @@ test("a blinking ! above an NPC while a hit waits on it, the GM's alone; clicked
   await weapons.getByLabel('Item 1 name', { exact: true }).fill('Flame Tongue');
   await expect.poll(async () => JSON.parse(String((await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data.inventory ?? '[]'))[0]?.name, { timeout: 15_000 }).toBe('Flame Tongue');
   await weapons.getByRole('button', { name: 'DONE', exact: true }).click();
-  await weapons.getByRole('button', { name: 'Roll Item 1 DAMAGE' }).click();
+  await equipAndAct(mine, 'Flame Tongue');
+  await mine.getByRole('button', { name: 'Roll Flame Tongue DAMAGE' }).click();
 
   // The GM sends it from the tray.
   await page.getByRole('button', { name: 'DICE_ROLLER', exact: true }).click();

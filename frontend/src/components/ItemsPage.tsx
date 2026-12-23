@@ -3,13 +3,14 @@ import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   itemSlots, itemList, withNewSlot, withSlot, withoutSlot, withNewItem, withItem, withoutItem, needsChoices, needsWords, LIMITS,
   itemInstalls, withNewInstall, withInstall, withoutInstall, installOf,
-  type Item, type ItemInstall,
+  type Item, type ItemInstall, type ItemSlot,
 } from '../sheets/items';
 import { modifierTargets, tokenMaxTarget } from '../sheets/choices';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { HINTS } from '../sheets/builderHelp';
 import { ColumnHead, FieldName } from './HelpHint';
 import { ItemFeaturesEditor } from './FeaturesEditor';
+import { WordsBox } from './WordsBox';
 import { ItemTypesSection, ItemValues } from './ItemTypesSection';
 import { useBuilderPlace } from '../hooks/useBuilderPlace';
 import { ownTypes, typeOf, itemTypes, withItemType, withInShops, inShopsOf } from '../sheets/itemTypes';
@@ -82,7 +83,7 @@ function DeleteButton({ what, gone, onDelete }: { what: string; gone: string; on
  * NAME, TYPE and its type's columns; then what only some need, ITS FEATURES NEED, COST and WORDS; then its features.
  * `fresh` is a new one: its name is selected, ready to type over.
  */
-function ItemPanel({ definition, edit, item, api, fresh }: Props & { item: Item; fresh: boolean }) {
+function ItemPanel({ definition, edit, item, api, fresh, nested = false }: Props & { item: Item; fresh: boolean; nested?: boolean }) {
   const id = (part: string) => `item-${item.id}-${part}`;
   const nameBox = useRef<HTMLInputElement>(null);
   useEffect(() => { if (fresh) { nameBox.current?.focus(); nameBox.current?.select(); } }, [fresh]);
@@ -92,7 +93,9 @@ function ItemPanel({ definition, edit, item, api, fresh }: Props & { item: Item;
         <FieldName beside htmlFor={id('name')} hint={HINTS['items.name']} style={small}>NAME</FieldName>
         <input ref={nameBox} id={id('name')} type="text" maxLength={LIMITS.label} value={item.label} style={{ ...input, width: 240, justifySelf: 'start' }}
           aria-invalid={!item.label.trim() ? true : undefined} onChange={(e) => edit(withItem(definition, item.id, { label: e.target.value }))} />
-        <ItemValues definition={definition} edit={edit} api={api} item={item} />
+        {/* An item it needs opens here, under it (9d6d2b), this same panel; one opened so opens nothing more. */}
+        <ItemValues definition={definition} edit={edit} api={api} item={item}
+          inline={nested ? undefined : (it, made) => <ItemPanel key={it.id} definition={definition} edit={edit} item={it} api={api} fresh={made} nested />} />
       </div>
       <div style={{ borderTop: '1px dashed var(--dark-green)' }} />
       <div style={grid}>
@@ -112,8 +115,8 @@ function ItemPanel({ definition, edit, item, api, fresh }: Props & { item: Item;
           </span>
         </>}
         <FieldName beside htmlFor={id('words')} hint={HINTS['items.words']} style={small}>WORDS</FieldName>
-        <textarea id={id('words')} rows={2} maxLength={LIMITS.description} value={item.description ?? ''} style={{ ...input, resize: 'vertical', fontFamily: 'inherit' }}
-          onChange={(e) => edit(withItem(definition, item.id, { description: e.target.value }))} />
+        <WordsBox definition={definition} api={api} id={id('words')} label={`${item.label.trim() || item.id} words`} maxLength={LIMITS.description} value={item.description ?? ''} inputStyle={input}
+          onChange={(text) => edit(withItem(definition, item.id, { description: text }))} />
       </div>
       <ItemFeaturesEditor definition={definition} edit={edit} item={item} api={api} />
       <div style={{ ...row, justifyContent: 'flex-end' }}>
@@ -231,6 +234,15 @@ const costWords = (definition: Definition, install: ItemInstall) => {
   return `${target ? target.label : 'WHAT ITS INSTALL COSTS AGAINST'} · FRACTIONS ARE FINE: 0.25`;
 };
 
+/** How many of a slot each character has (9d2b): a formula box, a number or what the sheet reads, PREPARED `@int_mod + @mage_level`. */
+function SlotCount({ definition, edit, api, s }: Props & { s: ItemSlot }) {
+  const count = useFormulaBox({
+    definition, api, kind: 'formula', value: String(s.count), onChange: (text) => edit(withSlot(definition, s.id, { count: text })),
+    label: `${s.label || s.id} each character has`, placeholder: '3', inputStyle: { ...input, width: '100%' },
+  });
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 220 }}>{count.field}{count.help}</div>;
+}
+
 /** One install: its name, what it costs against, which way, its limit (a formula box), and × in red. */
 function InstallRow({ definition, edit, api, s }: Props & { s: ItemInstall }) {
   const name = s.label || s.id;
@@ -329,8 +341,7 @@ export function ItemsPage({ definition, edit, api, place = 'items' }: Props & { 
                       <tr key={s.id} data-testid={`slot-${s.id}`}>
                         <td style={td}><input type="text" aria-label={`${s.label || s.id} slot name`} maxLength={LIMITS.label} value={s.label} style={{ ...input, width: 180 }}
                           aria-invalid={!s.label.trim() ? true : undefined} onChange={(e) => edit(withSlot(definition, s.id, { label: e.target.value }))} /></td>
-                        <td style={td}><input type="number" aria-label={`${s.label || s.id} each character has`} min={0} max={LIMITS.count} step={1} value={s.count} style={{ ...input, width: 70 }}
-                          onChange={(e) => { if (e.target.value.trim()) edit(withSlot(definition, s.id, { count: Number(e.target.value) })); }} /></td>
+                        <td style={td}><SlotCount definition={definition} edit={edit} api={api} s={s} /></td>
                         <td style={td}><button type="button" className="utility-btn" style={{ ...btn, padding: '2px 7px' }} aria-label={`Remove the ${s.label || s.id} slot`}
                           onClick={() => edit(withoutSlot(definition, s.id))}>×</button></td>
                       </tr>

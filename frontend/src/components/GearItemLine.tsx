@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { ItemShown, ItemAction, GearRow, SlotCounter, InstallCounter } from '../sheets/gearItems';
 import { slotCountAsked } from '../sheets/gearItems';
-import { spentAfterClick, type ChoicesAction } from '../sheets/choicesShown';
+import { useReadWords } from '../hooks/useReadWords';
 
 // A system's item on its gear line, and the slot counters over the gear (7e3b; approved mockup docs/mockups/items.html).
 // Only draws: what each line says and asks is sheets/gearItems.ts gearRow, and the server decides (itemAction).
@@ -14,21 +14,18 @@ const button = (on?: true, hot?: true): React.CSSProperties => ({
   ...(hot ? { borderColor: 'var(--warning)', color: 'var(--warning)' } : {}),
 });
 
-/** One item's line under its gear row: the NEEDS tag, WEAR and ATTUNE, what it is doing, and its features' uses. */
-export function GearItemLine({ item, row, uses, canUse, onItem, onChoices }: {
+/** One item's line under its gear row: the NEEDS tag, WEAR and ATTUNE, what it is doing. Its features' uses are on ACTIONS (2026-12-17). */
+export function GearItemLine({ item, row, onItem }: {
   item: ItemShown;
   row: GearRow;
-  uses: { feature: ItemShown['features'][number]; max: number; spent: number }[];
-  /** Whether the viewer may tick the uses. */
-  canUse: boolean;
   onItem?: (action: ItemAction) => void;
-  onChoices?: (action: ChoicesAction) => void;
 }) {
+  const read = useReadWords();
   return (
     <div data-testid={`gear-item-${item.id}`} style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '2px', padding: '0 0 4px 8px', borderLeft: '1px solid var(--cyan)' }}>
       <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
-        <span style={{ ...small, color: 'var(--cyan)' }} title={item.description}>{item.label.toUpperCase()}</span>
-        {row.tag && <span style={tag('var(--cyan)')}>{row.tag}</span>}
+        <span style={{ ...small, color: 'var(--cyan)' }} title={read(item.description)}>{item.label.toUpperCase()}</span>
+        {row.tag && <span style={{ ...tag('var(--cyan)'), ...(row.high ? { opacity: 0.6 } : {}) }}>{row.tag}</span>}
         {row.buttons.map((b) => (
           <button key={b.label} type="button" className="utility-btn" aria-label={`${b.label} ${item.label}`} aria-pressed={b.on ? true : undefined}
             disabled={!b.action || !onItem} title={b.title} onClick={() => { if (b.action) onItem?.(b.action); }} style={button(b.on, b.hot)}>
@@ -37,21 +34,6 @@ export function GearItemLine({ item, row, uses, canUse, onItem, onChoices }: {
         ))}
         {row.say && <span role="note" aria-label={`${item.label}: what it is doing`} style={{ ...small, color: row.say.warn ? 'var(--warning)' : 'var(--green)', opacity: row.say.warn ? 1 : 0.75 }}>{row.say.text}</span>}
       </div>
-      {uses.map(({ feature: f, max, spent }) => (
-        <span key={f.id} role="group" aria-label={`${f.label} uses`} style={{ display: 'inline-flex', gap: '3px', alignItems: 'center', fontSize: '0.62rem' }}>
-          <span>{f.label}</span>
-          {Array.from({ length: max }, (_, i) => {
-            const left = i >= spent;
-            return (
-              <button key={i} type="button" aria-label={`${f.label} use ${i + 1}`} aria-pressed={!left} disabled={!canUse}
-                title={left ? 'Left: click to spend' : 'Spent: click to take back'}
-                onClick={() => onChoices?.({ kind: 'use', feature: f.id, spent: spentAfterClick(i, spent) })}
-                style={{ width: 11, height: 11, padding: 0, border: '1px solid var(--cyan)', background: left ? 'var(--cyan)' : 'none', cursor: canUse ? 'pointer' : 'default' }} />
-            );
-          })}
-          <span style={small}>{max - spent} OF {max}{f.uses?.refill ? ` · ${f.uses.refill.toUpperCase()}` : ''}</span>
-        </span>
-      ))}
     </div>
   );
 }

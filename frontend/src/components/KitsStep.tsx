@@ -27,7 +27,7 @@ export function KitsStep({ template, data, onPick, gm = false }: Props) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {everyone.map((k) => <p key={k.id} style={why}>Everyone gets {k.name.toUpperCase()}: {kitItemsText(k.items)}.</p>)}
-      {offered.length > 0 && <p style={why}>Pick a kit. One you don&apos;t meet is off, saying what it needs.</p>}
+      {offered.length > 0 && <p style={why}>Pick a kit. A greyed-out kit shows what it needs.</p>}
       {offered.length > 0 && (
         <div role="group" aria-label="Kits to pick from" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, max-content) minmax(0, 1fr)', gap: '6px 8px', alignItems: 'center' }}>
           {offered.map(({ kit, unmet }) => {

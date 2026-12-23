@@ -226,6 +226,43 @@ describe('the limit', () => {
   });
 });
 
+describe('STOPS (2026-12-17; approved mockup actions-tab, section 6)', () => {
+  const KINDS = { ...H, action_kinds: { list: [{ id: 'action', label: 'ACTION' }, { id: 'reaction', label: 'REACTION' }] } } as Definition;
+  const stops = (name: string) => within(detail(`${name} condition`).getByRole('group', { name: `${name} stops` }));
+  const pressed = (name: string) => stops(name).getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+
+  it('STUNNED starts with EVERY KIND, nothing stored; off, none, kept as []; back on, unsaid again', async () => {
+    const { last } = open(KINDS);
+    await userEvent.click(list().getByRole('button', { name: 'STUNNED' }));
+    expect(pressed('Stunned')).toEqual(['EVERY KIND']);
+    expect((stops('Stunned').getByRole('button', { name: 'ACTION' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(stops('Stunned').getByRole('button', { name: 'EVERY KIND' }));
+    expect(stored(last())!.stunned.stops).toEqual([]);
+    expect(stops('Stunned').getByText('Stops nothing.')).toBeTruthy();
+    await userEvent.click(stops('Stunned').getByRole('button', { name: 'EVERY KIND' }));
+    expect(stored(last())?.stunned).toBeUndefined();
+    expect(checkDefinition(last()).problems).toEqual([]);
+  });
+
+  it('another stops nothing to start; one kind, then another, in the game\'s order', async () => {
+    const { last } = open(KINDS);
+    await userEvent.click(list().getByRole('button', { name: 'BLINDED' }));
+    expect(pressed('Blinded')).toEqual([]);
+    await userEvent.click(stops('Blinded').getByRole('button', { name: 'REACTION' }));
+    await userEvent.click(stops('Blinded').getByRole('button', { name: 'ACTION' }));
+    expect(stored(last())!.blinded.stops).toEqual(['action', 'reaction']);
+    await userEvent.click(stops('Blinded').getByRole('button', { name: 'ACTION' }));
+    expect(stored(last())!.blinded.stops).toEqual(['reaction']);
+    expect(checkDefinition(last()).problems).toEqual([]);
+  });
+
+  it('not asked in a game without kinds of action', async () => {
+    open(H);
+    await userEvent.click(list().getByRole('button', { name: 'STUNNED' }));
+    expect(detail('Stunned condition').queryByRole('group', { name: 'Stunned stops' })).toBeNull();
+  });
+});
+
 describe('the "?"', () => {
   it('sits beside a condition\'s settings, the fields still named by their words', () => {
   const allShown = (page: string, count: number) => {
@@ -234,10 +271,10 @@ describe('the "?"', () => {
     for (const k of keys) expect(screen.getByRole('note', { name: HINTS[k] }), k).toBeTruthy();
   };
     // The first one with A NUMBER on, so its own two show too.
-    open({ ...H, conditions: { blinded: { ends: 'number', number: { most: 6 } } } } as Definition);
+    open({ ...H, conditions: { blinded: { ends: 'number', number: { most: 6 } } }, action_kinds: { list: [{ id: 'action', label: 'ACTION' }] } } as Definition);
     // ITS MODIFIERS and MODIFIERS joined them in 8a5e2, EACH TURN in 8a9b, RESISTANCES in 8b3b, A NUMBER and AT EACH NUMBER in 8d2a,
-    // PRESETS in 8d2b.
-    allShown('conditions', 11);
+    // PRESETS in 8d2b, STOPS on 2026-12-17 (where the game has kinds of action).
+    allShown('conditions', 12);
     for (const name of ['ON THE CHIP', 'DESCRIPTION']) expect(screen.getByRole('textbox', { name }), name).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'ENDS' })).toBeTruthy();
   });
@@ -343,11 +380,13 @@ describe('a modifier\'s words, said its way (8a5e2)', () => {
       asked.push(fs[0].kind);
       return { ok: true, value: { results: [{ ok: true, value: Number(fs[0].text) || 0, reads: [] }], sampleLevel: 3 } };
     }) };
-    open({ ...H, conditions: { poisoned: { modifiers: [{ target: 'str', way: 'times', amount: 0.5 }, { target: 'str', amount: -2 }] } } } as Definition, api as unknown as Partial<Api>);
+    open({ ...H, conditions: { poisoned: { modifiers: [{ target: 'str', way: 'times', amount: 0.5 }, { target: 'str', amount: -2 }, { target: 'str', amount: 3 }] } } } as Definition, api as unknown as Partial<Api>);
     await userEvent.click(list().getByRole('button', { name: 'POISONED' }));
     const d = detail('Poisoned condition');
     expect(await within(d.getByRole('group', { name: 'Modifier 1' })).findByText(/×0\.5/)).toBeTruthy();
     expect(await within(d.getByRole('group', { name: 'Modifier 2' })).findByText(/-2/)).toBeTruthy();
+    // What an ADD adds keeps its plus, where a total has none (9d6e2a).
+    expect(await within(d.getByRole('group', { name: 'Modifier 3' })).findByText(/· \+3$/)).toBeTruthy();
     expect(asked.every((k) => k === 'formula')).toBe(true);
   });
 });

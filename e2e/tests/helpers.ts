@@ -68,10 +68,19 @@ export const approvedPlayer = async (request: APIRequestContext, token: string, 
 
 /**
  * A tab of an open character sheet. A built system's starter has STATS (the numbers, and RESTS),
- * CHARACTER (the name and the picks: CLASSES, FEATS), GEAR and NOTES; only the open tab is drawn.
+ * CHARACTER (the name and the picks: CLASSES, FEATS), ACTIONS where it has anything to act with, GEAR and NOTES; only the open tab is drawn.
  */
-export const sheetTab = (page: Page, tab: 'STATS' | 'CHARACTER' | 'GEAR' | 'NOTES') =>
+export const sheetTab = (page: Page, tab: 'STATS' | 'CHARACTER' | 'ACTIONS' | 'GEAR' | 'NOTES') =>
   page.getByRole('button', { name: tab, exact: true }).click();
+
+/** EQUIP a thing on GEAR, then ACTIONS, where its HIT, DAMAGE, FIRE and USE are (2026-12-17). */
+export const equipAndAct = async (page: Page, name: string) => {
+  await page.getByRole('button', { name: `EQUIP ${name}`, exact: true }).click();
+  await sheetTab(page, 'ACTIONS');
+};
+
+/** A spell's line on ACTIONS, where spells are (2026-12-17): its buttons, PAY WITH and card. It has no box of its own, so look at what is in it. */
+export const spellLine = (page: Page, name: string) => page.getByTestId(/^action-line-/).filter({ has: page.getByText(name, { exact: true }) });
 
 /** The dashboard's GAME tab, open at TTRPG_SYSTEM. */
 export const openGameSystem = async (page: Page) => {

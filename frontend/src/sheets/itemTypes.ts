@@ -3,10 +3,17 @@
 // preset or blank, each column one of six kinds, and an item of the type fills its columns. Read from the definition
 // and written back; the server checks it (backend systemBuilder/itemTypes.js) and these mirror its limits.
 //
+// A type of spells (9d3b1; approved mockup docs/mockups/spells-at-the-table.html, 2026-12-09): CAST FROM THE CASTING POOLS and
+// PREPARED IN one of the system's slots, set on the type; a CLASSES column of several of the game's classes (backend
+// itemTypes.js classesOf: the options of its lists with levels), each item's value their ids. The SPELL preset is both.
+//
 // The first edit writes the whole list the page shows, GEAR included, so a WEAPONS type added to a system that had
 // none keeps GEAR beside it. A column's id is made from its name when it is added and stays, as an item's does.
 
 import type { Definition } from './systemsApi';
+import type { Takes } from './actionKinds';
+import type { Way } from './attackWays';
+import type { AnimationId } from './attackPlays';
 import type { Item } from './items';
 import { idFor } from './setup';
 
@@ -14,16 +21,27 @@ type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
-export type ColumnKind = 'number' | 'text' | 'damage' | 'dice' | 'count' | 'pick';
+export type ColumnKind = 'number' | 'text' | 'damage' | 'heal' | 'dice' | 'count' | 'pick' | 'classes' | 'per_level' | 'mark' | 'items';
 /** A column: its name and kind, with what its kind has (a NUMBER's unit, a COUNT's button, rest and reloads, PICK ONE's words). */
 /** `usual` (8b2b): a DAMAGE column's MOST LINES ARE, the damage type a new line of it starts as. */
-export interface ItemColumn { id: string; label: string; kind: ColumnKind; unit?: string; button?: string; refill?: string; reload?: string[]; options?: string[]; usual?: string }
+export interface ItemColumn { id: string; label: string; kind: ColumnKind; unit?: string; button?: string; refill?: string; reload?: string[]; /** What RELOAD TAKES of a turn (sheets/actionKinds.ts); unsaid, nothing. */ reload_takes?: Takes; options?: string[]; usual?: string }
 export interface ItemType {
   id: string; label: string; one?: string; columns: ItemColumn[];
   /** Its band on the sheet's GEAR tab (G1): unsaid is PACK. */
   on_sheet?: Band;
   /** The kinds of shop its lines are sold at (8a7a2; ticked in the builder, 8a7b2): unsaid is the General Store. */
   sold_at?: string[];
+  /** A type of spells (9d3b1): cast from the casting pools, and the slot each is prepared in (none: always ready). */
+  cast?: 'pools';
+  prepared?: string;
+  /** Whether shops buy its lines back (9d3e): unsaid, not spells, and everything else. */
+  buy_back?: boolean;
+  /** What using one of them TAKES of a turn (sheets/actionKinds.ts): unsaid, nothing. */
+  takes?: Takes;
+  /** MELEE or RANGED (sheets/attackWays.ts): unsaid, RANGED for spells and what holds ammunition, else MELEE. */
+  attacks?: Way;
+  /** What a hit with one plays on the map; unsaid, as its way starts (attackPlays.ts). */
+  animation?: AnimationId;
 }
 
 /** Where a type's lines sit on the sheet's GEAR tab (G1; approved mockup sheet-gear-layout.html), as the server checks them. */
@@ -40,13 +58,34 @@ export const KINDS: { id: ColumnKind; label: string; why: string }[] = [
   { id: 'number', label: 'NUMBER', why: 'NUMBER: a value, like a WEIGHT or an armor\'s DEFENSE, with a unit if you want one (LB).' },
   { id: 'text', label: 'TEXT', why: 'TEXT: words, like a range of "melee" or "30 ft".' },
   { id: 'damage', label: 'DAMAGE', why: 'DAMAGE: dice that are damage, rolled from the sheet (1d8 + @might_mod).' },
-  { id: 'dice', label: 'DICE', why: 'DICE: any other roll from the sheet, healing or an effect (2d4 + 2); never damage.' },
+  // 2026-12-15; approved mockup healing-spells: who each item heals is set beside its dice.
+  { id: 'heal', label: 'HEALING', why: 'HEALING: dice that give health back (2d4 + 2), rolled from the sheet and sent from the dice tray to who they heal: one person, each in full, or split between them, as each item says.' },
+  { id: 'dice', label: 'DICE', why: 'DICE: any other roll from the sheet, a HIT or an effect (2d4 + 2); never damage or healing.' },
   { id: 'count', label: 'COUNT', why: 'COUNT: so many of so many, spent by a button you name and refilled by a rest, or by RELOAD from items carried.' },
   { id: 'pick', label: 'PICK ONE', why: 'PICK ONE: one of the words you list, like LIGHT, MEDIUM, HEAVY.' },
+  { id: 'classes', label: 'CLASSES', why: 'CLASSES: several of the game\'s classes, ticked on each item: a spell\'s CLASSES are each class\'s list, and who may buy or cast it.' },
+  // A spell's details (9d6b; approved mockup spell-details): dice for each level cast higher, and a mark on or off.
+  { id: 'per_level', label: 'PER LEVEL ABOVE', why: 'PER LEVEL ABOVE: dice added to DAMAGE and HEALING for each level a spell is cast above its own, from a higher slot (1d6). Only on a type of spells.' },
+  { id: 'mark', label: 'MARK', why: 'MARK: on or off on each item; on, its name shows as a tag on the line, like RITUAL or CONCENTRATION.' },
+  // Material components (9d6d2a; approved mockup material-components, answer 5A): on any type.
+  { id: 'items', label: 'ITEMS NEEDED', why: 'ITEMS NEEDED: items of this game each one needs, with how many, like a spell\'s materials; USED where using it takes them. The sheet shows whether they are carried; nothing is ever stopped.' },
 ];
+/** The kinds a type's column may be (9d6b): PER LEVEL ABOVE only on a type of spells, unless the column is one already. */
+export const kindsFor = (type: { cast?: string }, current?: ColumnKind) => KINDS.filter((k) => k.id !== 'per_level' || type.cast === 'pools' || current === 'per_level');
+
+/**
+ * The game's classes (9d3b1, backend itemTypes.js classesOf): each option of its lists with levels, once, by id and name; and
+ * (9d4b3) of a list set ITS OPTIONS HAVE SPELL LISTS, a class's subclasses.
+ */
+export const classesOf = (def: Definition): { id: string; label: string }[] => {
+  const seen = new Set<string>();
+  return list(def.choices).filter((c): c is Obj => isObject(c) && (c.levelled === true || c.spell_lists === true)).flatMap((c) => list(c.options))
+    .filter((o): o is Obj => isObject(o) && typeof o.id === 'string' && !seen.has(o.id) && !!seen.add(o.id))
+    .map((o) => ({ id: o.id as string, label: typeof o.label === 'string' && o.label.trim() ? o.label : o.id as string }));
+};
 const KIND_IDS = KINDS.map((k) => k.id) as string[];
 
-export const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, count: 1000, reload: 10, unit: 12, label: 40 };
+export const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, count: 1000, reload: 10, unit: 12, label: 40, needs: 10, needed: 99 };
 
 const weight: ItemColumn = { id: 'weight', label: 'WEIGHT', kind: 'number', unit: 'LB' };
 const price: ItemColumn = { id: 'price', label: 'PRICE', kind: 'number' };
@@ -67,10 +106,19 @@ export const PRESETS: { id: string; label: string; type: ItemType }[] = [
     { id: 'defense', label: 'DEFENSE', kind: 'number' }, { id: 'type', label: 'TYPE', kind: 'pick', options: ['LIGHT', 'MEDIUM', 'HEAVY'] }, weight, price], on_sheet: 'equipped', sold_at: ['armorer'] } },
   { id: 'gear', label: 'GEAR', type: GEAR },
   { id: 'consumable', label: 'CONSUMABLE', type: { id: 'consumables', label: 'CONSUMABLES', one: 'Consumable', columns: [
-    { id: 'uses', label: 'USES', kind: 'count', button: 'USE' }, { id: 'effect', label: 'EFFECT', kind: 'dice' }, weight, price], on_sheet: 'usable', sold_at: ['clinic'] } },
+    { id: 'uses', label: 'USES', kind: 'count', button: 'USE' }, { id: 'healing', label: 'HEALING', kind: 'heal' }, { id: 'effect', label: 'EFFECT', kind: 'dice' }, weight, price], on_sheet: 'usable', sold_at: ['clinic'] } },
+  // A type of spells (9d3b1): LEVEL (0 a cantrip), COST for a pool of points, CLASSES, cast from the pools. Its old CHARGES
+  // went: a wand or a staff is an item with uses. PREPARED IN is picked from the system's slots once there is one. (9d6b;
+  // approved mockup spell-details, answer 5A) HIT first, as a weapon's, then SAVE's words, AT HIGHER LEVELS, and RITUAL and
+  // CONCENTRATION as marks, all empty: a GM deletes what their game doesn't use.
   { id: 'spell', label: 'SPELL', type: { id: 'spells', label: 'SPELLS', one: 'Spell', columns: [
-    { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'range', label: 'RANGE', kind: 'text' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' },
-    { id: 'charges', label: 'CHARGES', kind: 'count', button: 'CAST', refill: 'long_rest' }], on_sheet: 'usable', sold_at: [] } },
+    { id: 'hit', label: 'HIT', kind: 'dice' },
+    { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'cost', label: 'COST', kind: 'number' }, { id: 'classes', label: 'CLASSES', kind: 'classes' },
+    { id: 'range', label: 'RANGE', kind: 'text' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'healing', label: 'HEALING', kind: 'heal' }, { id: 'save', label: 'SAVE', kind: 'text' },
+    { id: 'higher', label: 'AT HIGHER LEVELS', kind: 'per_level' }, { id: 'ritual', label: 'RITUAL', kind: 'mark' },
+    { id: 'concentration', label: 'CONCENTRATION', kind: 'mark' },
+    // MATERIALS (9d6d2a; approved mockup material-components): the items a spell needs, empty until picked.
+    { id: 'materials', label: 'MATERIALS', kind: 'items' }], on_sheet: 'usable', sold_at: [], cast: 'pools' } },
 ];
 /** The shop + NEW SHOP is filled in with for a type made from a preset, ready to ADD (8a7b2, answered 3). */
 export const PRESET_NEW_SHOP: Record<string, string> = { spell: 'Magic Shop' };
@@ -91,14 +139,24 @@ export const itemTypes = (def: Definition): ItemType[] => {
   return own.length ? own : [copy(GEAR)];
 };
 
-/** The type an item is: the one it names, or the first. */
-export const typeOf = (def: Definition, id: unknown): ItemType => { const types = itemTypes(def); return types.find((t) => t.id === id) ?? types[0]; };
+/** The type an item is: the one it names, or (9d3c) the first that isn't a type of spells, as the server's. */
+export const typeOf = (def: Definition, id: unknown): ItemType => { const types = itemTypes(def); return types.find((t) => t.id === id) ?? types.find((t) => t.cast !== 'pools') ?? types[0]; };
 
 /** The items, as stored (each a record). */
 const storedItems = (def: Definition): Obj[] => list(itemsPart(def).list).filter(isObject);
 
-/** The definition with these types and items; an empty list stores nothing. */
-const withPart = (def: Definition, types: ItemType[], items: Obj[] = storedItems(def)): Definition => {
+/** What only a spell says (9d6e2b): where its hit and its DC come from. */
+const withoutSpellSays = (item: Obj): Obj => { const next = { ...item }; delete next.spell_hit; delete next.spell_dc; return next; };
+
+/**
+ * The definition with these types and items; an empty list stores nothing. An item that is no longer a spell (another type,
+ * or its type no longer cast from the pools) says nothing of a hit or a DC, as the server refuses it there (9d6e2b); nor one with no
+ * HEALING column any more of who it heals (2026-12-15).
+ */
+const withPart = (def: Definition, types: ItemType[], stored: Obj[] = storedItems(def)): Definition => {
+  const typed = { ...def, items: { types } } as Definition;
+  const items = stored.map((i) => ((i.spell_hit !== undefined || i.spell_dc !== undefined) && typeOf(typed, i.type).cast !== 'pools' ? withoutSpellSays(i) : i))
+    .map((i) => { if (i.heals === undefined || typeOf(typed, i.type).columns.some((c) => c.kind === 'heal')) return i; const next = { ...i }; delete next.heals; return next; });
   const rest: Obj = { ...itemsPart(def) };
   delete rest.types; delete rest.list;
   const part = { ...rest, ...(types.length ? { types } : {}), ...(items.length ? { list: items } : {}) };
@@ -129,18 +187,27 @@ export const withNewType = (def: Definition, preset?: string): { definition: Def
   if (types.length >= LIMITS.types) return null;
   const from = PRESETS.find((p) => p.id === preset)?.type ?? { id: 'new_type', label: 'NEW TYPE', one: 'Thing', columns: [weight] };
   const made = copy(from);
+  // A CLASSES column only where the game has classes to pick from, as the server refuses one without (9d3b1).
+  if (!classesOf(def).length) made.columns = made.columns.filter((c) => c.kind !== 'classes');
   const id = idFor(made.id, types.map((t) => t.id));
   return { definition: withPart(def, [...types, { ...made, id }]), id };
 };
 
 /** A type's name or what one of it is called; its id stays. A blank ONE stores nothing. */
-export const withType = (def: Definition, id: string, patch: { label?: string; one?: string; on_sheet?: Band; sold_at?: string[] }): Definition =>
+export const withType = (def: Definition, id: string, patch: { label?: string; one?: string; on_sheet?: Band; sold_at?: string[]; cast?: 'pools' | null; prepared?: string | null; buy_back?: boolean; takes?: Takes; attacks?: Way; animation?: AnimationId }): Definition =>
   withPart(def, itemTypes(def).map((t) => {
     if (t.id !== id) return t;
-    const next: ItemType = { ...t, ...patch };
+    const next = { ...t, ...patch } as ItemType;
     if (typeof next.one === 'string' && !next.one.trim()) delete next.one;
+    if (next.animation === undefined) delete next.animation;
     // PACK, as unsaid, stores nothing (G1).
     if (next.on_sheet === 'pack') delete next.on_sheet;
+    // Not cast from the pools, or prepared in no slot (9d3b1): nothing stored. Off, nothing is prepared either.
+    if (next.cast !== 'pools') { delete next.cast; delete next.prepared; }
+    if (typeof next.prepared !== 'string' || !next.prepared) delete next.prepared;
+    // As it starts (9d3e), nothing stored.
+    if (next.buy_back === (next.cast !== 'pools')) delete next.buy_back;
+    if (next.takes === undefined) delete next.takes;
     return next;
   }));
 
@@ -188,6 +255,8 @@ const kept = (c: ItemColumn): ItemColumn => {
     if (typeof c.refill === 'string' && c.refill) next.refill = c.refill;
     const reload = [...new Set((c.reload ?? []).filter((r) => typeof r === 'string'))].slice(0, LIMITS.reload);
     if (reload.length) next.reload = reload;
+    // With nothing to reload from there is no RELOAD to take anything.
+    if (reload.length && c.reload_takes !== undefined) next.reload_takes = c.reload_takes;
   }
   if (c.kind === 'pick') next.options = (c.options ?? []).slice(0, LIMITS.options);
   if (c.kind === 'damage' && typeof c.usual === 'string' && c.usual) next.usual = c.usual;
@@ -200,7 +269,7 @@ const kept = (c: ItemColumn): ItemColumn => {
  * an item's word that is gone goes too.
  */
 export const withColumn = (def: Definition, typeId: string, columnId: string,
-  patch: { label?: string; kind?: ColumnKind; unit?: string; button?: string; refill?: string; reload?: string[]; options?: string[]; usual?: string }): Definition => {
+  patch: { label?: string; kind?: ColumnKind; unit?: string; button?: string; refill?: string; reload?: string[]; reload_takes?: Takes; options?: string[]; usual?: string }): Definition => {
   const was = itemTypes(def).find((t) => t.id === typeId)?.columns.find((c) => c.id === columnId);
   if (!was) return def;
   const next = kept({ ...was, ...patch });
@@ -237,14 +306,76 @@ export const withItemType = (def: Definition, itemId: string, typeId: string): D
   }));
 };
 
-/** One of an item's values; undefined, or blank words, takes it away. */
-export const withItemValue = (def: Definition, itemId: string, columnId: string, value: string | number | undefined): Definition =>
+/** One of an item's values; undefined, blank words or no classes takes it away. */
+/** One of an item's values set: blank, none, false (a MARK off, 9d6b) or an empty list takes it away. */
+export const withItemValue = (def: Definition, itemId: string, columnId: string, value: string | number | string[] | boolean | Need[] | undefined): Definition =>
   withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => {
     if (i.id !== itemId) return i;
     const values = { ...valuesOf(i) };
-    if (value === undefined || (typeof value === 'string' && !value.trim())) delete values[columnId]; else values[columnId] = value;
+    if (value === undefined || value === false || (typeof value === 'string' && !value.trim()) || (Array.isArray(value) && !value.length)) delete values[columnId]; else values[columnId] = value;
     return itemWith(i, i.type as string | undefined, values);
   }));
+
+/** What a spell says of its hit or its DC (9d6e2b; sheets/spellCasting.ts): undefined takes it away. */
+export const withSpellSays = (def: Definition, itemId: string, patch: { spell_hit?: object; spell_dc?: object | undefined }): Definition =>
+  withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => {
+    if (i.id !== itemId) return i;
+    const next: Obj = { ...i, ...patch };
+    for (const k of ['spell_hit', 'spell_dc']) if (next[k] === undefined) delete next[k];
+    return next;
+  }));
+
+/** Who a HEALING item heals (2026-12-15): ONE is unsaid. */
+export const withHeals = (def: Definition, itemId: string, heals: 'one' | 'each' | 'split'): Definition =>
+  withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => {
+    if (i.id !== itemId) return i;
+    const next: Obj = { ...i };
+    if (heals === 'one') delete next.heals; else next.heals = heals;
+    return next;
+  }));
+
+// ─── ITEMS NEEDED (9d6d2a; approved mockup material-components, 2026-12-12) ──
+
+/** One item an ITEMS NEEDED value names (backend itemTypes.js): which, how many (1 to 99), and whether a use takes them. */
+export interface Need { item: string; count: number; used?: true }
+
+/** What an item's ITEMS NEEDED column holds, as the builder shows it: each of the game's items once, how many held 1 to 99. */
+export const needsOf = (def: Definition, item: { type?: unknown; values?: unknown }, columnId: string): Need[] => {
+  const value = itemValues(def, item)[columnId];
+  const known = new Set(storedItems(def).map((i) => i.id));
+  const seen = new Set<string>();
+  return (Array.isArray(value) ? value : []).filter((n): n is Obj => isObject(n) && typeof n.item === 'string' && known.has(n.item) && !seen.has(n.item) && !!seen.add(n.item))
+    .map((n) => ({ item: n.item as string, count: Number.isInteger(n.count) ? Math.min(LIMITS.needed, Math.max(1, n.count as number)) : 1, ...(n.used === true ? { used: true as const } : {}) }));
+};
+
+/** The items an item may still need: the game's others, not already needed, by name. */
+export const needChoices = (def: Definition, itemId: string, held: Need[]): { id: string; label: string }[] =>
+  storedItems(def).filter((i) => typeof i.id === 'string' && i.id !== itemId && !held.some((n) => n.item === i.id))
+    .map((i) => ({ id: i.id as string, label: typeof i.label === 'string' && i.label.trim() ? i.label.trim() : i.id as string }));
+
+/** ITEMS NEEDED as words, for a line shown: "Sulfur Pinch ×1 · USED; Chalk ×2 · KEPT". */
+export const needsWords = (def: Definition, needs: Need[]): string => needs.map((n) => {
+  const found = storedItems(def).find((i) => i.id === n.item);
+  const name = found && typeof found.label === 'string' && found.label.trim() ? found.label.trim() : n.item;
+  return `${name} ×${n.count}${n.used ? ' · USED' : ' · KEPT'}`;
+}).join('; ');
+
+/** An item deleted (9d6d2a): taken out of every other item's ITEMS NEEDED, as RELOADS FROM lets it go. */
+export const withoutNeedOf = (def: Definition, itemId: string): Definition => {
+  const columns = new Set(itemTypes(def).flatMap((t) => t.columns.filter((c) => c.kind === 'items').map((c) => c.id)));
+  const named = (i: Obj) => Object.entries(valuesOf(i)).some(([c, v]) => columns.has(c) && Array.isArray(v) && v.some((n) => isObject(n) && n.item === itemId));
+  if (!columns.size || !storedItems(def).some(named)) return def;
+  return withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => {
+    if (!named(i)) return i;
+    const values = { ...valuesOf(i) };
+    for (const c of columns) {
+      if (!Array.isArray(values[c])) continue;
+      const left = (values[c] as unknown[]).filter((n) => !(isObject(n) && n.item === itemId));
+      if (left.length) values[c] = left; else delete values[c];
+    }
+    return itemWith(i, i.type as string | undefined, values);
+  }));
+};
 
 /** An item's values for its type's columns, those it has. */
 export const itemValues = (def: Definition, item: { type?: unknown; values?: unknown }): Obj => {
@@ -298,6 +429,25 @@ export const withItemPrice = (def: Definition, itemId: string, price: number | u
 /** Whether the shops sell an item, as it is switched. */
 export const withInShops = (def: Definition, itemId: string, on: boolean): Definition =>
   withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => (i.id === itemId ? { ...i, in_shops: on } : i)));
+
+/** Whether shops buy a type's lines back (9d3e; backend itemTypes.js buysBack): as it says, else all but spells. */
+export const typeBuysBack = (type: ItemType): boolean => type.buy_back ?? type.cast !== 'pools';
+/** One thing an item says over its type; undefined, as its type. */
+const withOwn = (def: Definition, itemId: string, key: 'buy_back' | 'takes' | 'attacks' | 'animation', said: unknown): Definition =>
+  withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => {
+    if (i.id !== itemId) return i;
+    const next: Obj = { ...i, [key]: said };
+    if (said === undefined) delete next[key];
+    return next;
+  }));
+/** An item's own BUY BACK: yes, no, or (undefined) as its type. */
+export const withBuyBack = (def: Definition, itemId: string, back: boolean | undefined): Definition => withOwn(def, itemId, 'buy_back', back);
+/** What using an item TAKES: a kind of action, 'none', or (undefined) as its type. */
+export const withItemTakes = (def: Definition, itemId: string, takes: Takes | undefined): Definition => withOwn(def, itemId, 'takes', takes);
+/** How an item attacks: MELEE, RANGED, or (undefined) as its type. */
+export const withItemAttacks = (def: Definition, itemId: string, attacks: Way | undefined): Definition => withOwn(def, itemId, 'attacks', attacks);
+/** What a hit with an item plays: its own, or (undefined) as it starts. */
+export const withItemAnimation = (def: Definition, itemId: string, animation: AnimationId | undefined): Definition => withOwn(def, itemId, 'animation', animation);
 
 // ─── WHAT ELSE GOES WITH A REST OR AN ITEM ──────────────────────────────────
 

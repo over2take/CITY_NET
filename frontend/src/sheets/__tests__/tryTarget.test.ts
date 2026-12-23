@@ -43,7 +43,7 @@ describe('ATTACK IT', () => {
   });
 
   it('says what it waits for', () => {
-    expect(ATTACK_WORDS).toEqual({ aim: 'ROLL THE ATTACK: THE SHEET\'S NEXT ROLL', hit: 'HIT: ROLL ITS DAMAGE FROM THE GEAR' });
+    expect(ATTACK_WORDS).toEqual({ aim: 'ROLL THE ATTACK: THE SHEET\'S NEXT ROLL', hit: 'HIT: ROLL ITS DAMAGE FROM ACTIONS' });
   });
 });
 

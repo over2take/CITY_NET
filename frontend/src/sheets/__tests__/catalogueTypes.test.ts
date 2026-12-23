@@ -69,6 +69,20 @@ describe('DOWNLOAD EXAMPLE', () => {
   });
 });
 
+describe('DOWNLOAD EXAMPLE of a builder game\'s shelves (2026-12-23)', () => {
+  it('nothing of Cities Without Number\'s, and nothing on sale until a line is written', () => {
+    const file = exampleFor(SYS);
+    expect(file).not.toMatch(/Climbing kit|Gas mask|Boneshaker|Heavy Pistol/);
+    expect(file).toMatch(/^# Example\s*, 10/m);
+    expect(file).toContain('Copy this line');
+    const out = read(file);
+    expect(out.problems).toEqual([]);
+    expect(Object.values(out.sections).flat()).toEqual([]);
+    // A built-in game keeps its real rows.
+    expect(exampleFor('cities_without_number')).toContain('Climbing kit');
+  });
+});
+
 describe('DOWNLOAD CURRENT', () => {
   it('each type\'s lines as saved, every column; back in unchanged', () => {
     const stored = [{ id: 'pistol', name: 'Pistol', price: 250, source: 'uploaded' as const, fields: { damage: '2d6 + @might', range: '30 m', ammo: 6, weight: 2, grade: 'LIGHT', description: 'Snub, "short"' } }];
@@ -147,5 +161,36 @@ describe('price listed once, and the box\'s hint (8a7a5)', () => {
     const hint = catalogueHint('cyberpunk_red');
     expect(hint).not.toMatch(/Zip Gun/);
     expect(hint).toMatch(/^Paste a table here[^\n]*\n\n\[[a-z_]+\]\nname, price[^\n]*\nExample, 10$/);
+  });
+});
+
+describe('a type of spells in a shop\'s file (9d3e)', () => {
+  const CLASSES = [{ id: 'mage', label: 'Mage' }, { id: 'priest', label: 'Priest' }];
+  const SPELLS = { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [
+    { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'classes', label: 'CLASSES', kind: 'classes', classes: CLASSES }, { id: 'healing', label: 'HEALING', kind: 'heal' },
+    { id: 'higher', label: 'AT HIGHER LEVELS', kind: 'per_level' }, { id: 'ritual', label: 'RITUAL', kind: 'mark' }, { id: 'materials', label: 'MATERIALS', kind: 'items' },
+  ] } as unknown as TypeShown;
+  const back = (text: string) => parseCatalogue(text, { types: [SPELLS], names: { known: () => true, refused: (n: string) => `@${n}` } });
+  beforeEach(() => registerCustomTemplate({ id: SYS, name: 'Inked', parts: {}, derived: [], sheet: { sections: [] }, words: {}, items: { slots: [], list: [], types: [SPELLS] } } as never));
+
+  it('every column but ITEMS NEEDED, each said how it is filled in; the sample line, its # taken off, read whole', () => {
+    expect(typeColumns(SPELLS)).toEqual(['name', 'price', 'level', 'classes', 'healing', 'higher', 'ritual', 'description']);
+    const file = exampleFor(SYS);
+    expect(file).toContain('classes: some of Mage; Priest, with ; between · healing: dice that heal (2d4 + 2) · higher: dice for each level cast above · ritual: yes or no');
+    const lines = file.split('\n');
+    const at = lines.findIndex((l) => /^name\s*, price, level/.test(l));
+    lines[at + 1] = lines[at + 1].replace(/^# ?/, '');
+    const out = back(lines.join('\n'));
+    expect(out.problems).toEqual([]);
+    expect(out.sections['type:spells'][0].fields).toMatchObject({ level: 1, classes: ['mage'], healing: '1d4', higher: '1d4', ritual: true });
+  });
+
+  it('what is on sale, downloaded and sent back, is as it was', () => {
+    const fields = { level: 1, classes: ['mage', 'priest'], healing: '2d8', ritual: true };
+    const file = currentFor(SYS, { 'type:spells': [{ id: 'ray', name: 'Ray', price: 70, fields, source: 'uploaded' }] } as never);
+    expect(file).toMatch(/^Ray\s*, 70\s*, 1\s*, Mage; Priest\s*, 2d8\s*,\s*, yes/m);
+    const out = back(file);
+    expect(out.problems).toEqual([]);
+    expect(out.sections['type:spells'][0]).toMatchObject({ name: 'Ray', price: 70, fields });
   });
 });

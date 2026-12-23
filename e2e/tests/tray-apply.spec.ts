@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab } from './helpers';
+import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, equipAndAct } from './helpers';
 
 // APPLY from the dice tray (8w1; approved mockup docs/mockups/waiting-hits-quicker.html, section 1). Under APPLY DAMAGE CONFIRM a
 // player rolls a Flame Tongue's "4 SLASHING + 6 FIRE DMG" from their GEAR and the GM SENDs it FULL to an NPC that RESISTS FIRE:
@@ -45,7 +45,8 @@ test("the GM APPLYs a waiting hit from its line in the dice tray: 7 taken, the l
   await weapons.getByLabel('Item 1 name', { exact: true }).fill('Flame Tongue');
   await expect.poll(async () => JSON.parse(String((await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data.inventory ?? '[]'))[0]?.name, { timeout: 15_000 }).toBe('Flame Tongue');
   await weapons.getByRole('button', { name: 'DONE', exact: true }).click();
-  await weapons.getByRole('button', { name: 'Roll Item 1 DAMAGE' }).click();
+  await equipAndAct(mine, 'Flame Tongue');
+  await mine.getByRole('button', { name: 'Roll Flame Tongue DAMAGE' }).click();
   await mine.getByTitle('TOGGLE_HISTORY').click();
   const theirs = mine.getByTestId('dice-history');
   await expect(theirs.locator('> div').filter({ hasText: new RegExp(`^${player.username}:\\s*rolled Flame Tongue DAMAGE`) })).toHaveCount(1, { timeout: 15_000 });

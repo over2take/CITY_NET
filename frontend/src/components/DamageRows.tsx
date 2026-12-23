@@ -61,6 +61,13 @@ export function DamageRows({ value, onChange, types, usual = null, given = '', l
     setDraft({ text, rows: next });
     if (text !== value) onChange(text);
   };
+  // A type picked on the item's faint dice takes those dice with it (found 2026-12-18: a type alone wrote nothing, gone at DONE); several
+  // parts of the item's, all of them, as that type. THE ITEM'S picked again changes nothing.
+  const typed = (i: number, type: string | null) => {
+    if (!faint) return put(withRow(rows, i, { type }));
+    if (!type && items!.length > 1) return;
+    put([{ dice: items!.map((r) => r.dice).join(' + '), type }]);
+  };
   const partLabel = (i: number) => (i === 0 ? label : `${label} part ${i + 1}`);
 
   return (
@@ -79,7 +86,7 @@ export function DamageRows({ value, onChange, types, usual = null, given = '', l
               <select aria-label={`${partLabel(i)} type`} value={r.type ?? ''} disabled={readOnly}
                 style={faint ? { ...pick, color: 'color-mix(in srgb, var(--green) 55%, transparent)' } : pick}
                 title={faint ? "The item's, until this line has its own" : undefined}
-                onChange={(e) => put(withRow(rows, i, { type: e.target.value || null }))}>
+                onChange={(e) => typed(i, e.target.value || null)}>
                 {/* Several parts of the item's: none of theirs is the row's, so the picker says whose they are. */}
                 <option value="">{faint && items!.length > 1 ? "THE ITEM'S" : 'NO TYPE'}</option>
                 {types.map((x) => <option key={x.id} value={x.id}>{x.name.toUpperCase()}</option>)}

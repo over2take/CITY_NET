@@ -45,11 +45,18 @@ describe('the server\'s worked-out view', () => {
     expect(w.unmet).toEqual(['mage']);
   });
 
+  it('each stat\'s lasting number, whole numbers and fractions; anything else left out', () => {
+    expect(workedOn({ _worked: { base: { might: 18, wits: 2.5, lore: 'x', luck: null } } }).base).toEqual({ might: 18, wits: 2.5 });
+    expect(workedOn({ _worked: { base: [1] } }).base).toEqual({});
+  });
+
   it('empty when a sheet has none yet, or something else is there', () => {
-    expect(workedOn({})).toEqual({ picks: [], opens: [], levels: {}, from: {}, uses: {}, unmet: [], recovery: null, increasesOpen: [] });
+    expect(workedOn({})).toEqual({ picks: [], opens: [], levels: {}, from: {}, base: {}, uses: {}, turn: {}, heals: {}, acts: [], unmet: [], recovery: null, increasesOpen: [], learns: [], levelLearns: [], words: {}, levelWords: {} });
     expect(workedOn(null).picks).toEqual([]);
-    expect(workedOn({ [WORKED_KEY]: { picks: 'soldier', opens: [{ feature: 3 }], uses: [], unmet: [1, 'mage'], increasesOpen: 'asi' } })).toEqual({ picks: [], opens: [], levels: {}, from: {}, uses: {}, unmet: ['mage'], recovery: null, increasesOpen: [] });
+    expect(workedOn({ [WORKED_KEY]: { picks: 'soldier', opens: [{ feature: 3 }], uses: [], unmet: [1, 'mage'], increasesOpen: 'asi' } })).toEqual({ picks: [], opens: [], levels: {}, from: {}, base: {}, uses: {}, turn: {}, heals: {}, acts: [], unmet: ['mage'], recovery: null, increasesOpen: [], learns: [], levelLearns: [], words: {}, levelWords: {} });
     expect(workedOn({ [WORKED_KEY]: { increasesOpen: [2, 'asi'] } }).increasesOpen).toEqual(['asi']);
+    // THIS TURN's counts (2026-12-17): whole numbers above 0 only.
+    expect(workedOn({ [WORKED_KEY]: { turn: { action: 1, bonus: 0, odd: 'x', half: 1.5 } } }).turn).toEqual({ action: 1 });
   });
 });
 
@@ -118,6 +125,27 @@ describe('a list on the sheet', () => {
     expect(view.room).toBe(true);
     const paths = listShown(lists[1], worked({ _choices: { paths: ['duelist'] } }));
     expect([paths.room, paths.open, paths.level, paths.picks[0].level]).toEqual([false, [], null, null]);
+  });
+
+  it('a player still making their character: a list that takes more later has room for its PICKS only (fix, 2026-12-05)', () => {
+    expect(lists[0].again).toBe(true);
+    const one = worked({ int: 14, _choices: { classes: [{ option: 'soldier', level: 1 }] } });
+    expect(listShown(lists[0], one, true).room).toBe(false);
+    // Before the first, room; and once made (or the GM), more as before, with LEVEL UP.
+    expect(listShown(lists[0], worked({}), true).room).toBe(true);
+    expect(listShown(lists[0], one).room).toBe(true);
+  });
+
+  it('a list of ANY holds its AT START for a player making their character; with none, no end (the user, 2026-12-05)', () => {
+    const FEATFALL = { ...HEARTH, choices: [{ id: 'feats', one: 'Feat', many: 'Feats', picks: 'any', at_start: 1, options: [{ id: 'tough', label: 'Tough' }, { id: 'keen', label: 'Keen' }] }] };
+    const [feats] = backend.choicesShown(FEATFALL) as ChoiceListShown[];
+    expect(feats.atStart).toBe(1);
+    const one = workedOn({ [WORKED_KEY]: backend.workedOf(FEATFALL, { _choices: { feats: ['tough'] } }) });
+    expect(listShown(feats, one, true).room).toBe(false);
+    expect(listShown(feats, workedOn({ [WORKED_KEY]: backend.workedOf(FEATFALL, {}) }), true).room).toBe(true);
+    // Once made, or the GM, or no AT START: any number, as before.
+    expect(listShown(feats, one).room).toBe(true);
+    expect(listShown({ ...feats, atStart: undefined }, one, true).room).toBe(true);
   });
 
   it('a pick of an option the list no longer has is left out', () => {

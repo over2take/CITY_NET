@@ -74,6 +74,8 @@ const addTypedLine = (data: Record<string, unknown>, entry: UploadedEntry, type:
 export const destinationOf = (system: string, catalogue: ShopStock): string => {
   // A type's line (8a7a2): into the gear, as one of it.
   const itemType = itemTypeOfShelf(system, catalogue);
+  // A spell (9d3e): into the book, to prepare there.
+  if (itemType?.cast === 'pools') return 'GOES INTO YOUR SPELLBOOK, NOT PREPARED';
   if (itemType) return `GOES INTO YOUR GEAR AS A ${itemType.one.toUpperCase()}`;
   const spec = columnsFor(system, catalogue);
   const group = GROUP_OF[catalogue];

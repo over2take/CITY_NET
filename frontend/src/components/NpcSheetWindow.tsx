@@ -8,18 +8,18 @@ import { GmLevelingLine } from './GmLevelingLine';
 import { FillInForThemWindow } from './FillInForThemWindow';
 import { FillLevelUpWindow } from './FillLevelUpWindow';
 import { ImportSheetDialog } from './ImportSheetDialog';
+import { SheetExportButton } from './SheetExportButton';
 import { getTemplate, getMaxPairs, hiddenTabsFor, npcTemplateOf, type CharacterSheet, type SheetTemplate } from '../sheets';
-import type { SheetFieldValue, RollPick } from '../sheets/types';
-import type { ChoicesAction } from '../sheets/choicesShown';
-import type { ItemAction } from '../sheets/gearItems';
-import type { SpendAction } from '../sheets/spendShown';
-import type { ImproveAction } from '../sheets/improveShown';
+import type { SheetFieldValue } from '../sheets/types';
+import { INVENTORY_FIELD } from '../sheets/inventory';
+import type { GearCount } from '../sheets/gearTypes';
+import { actsOn, gmActsOn, restsOn, rollsOn, type Which } from '../sheets/playSheet';
+import { WhichTokens, type TokenAsked } from './WhichTokens';
 import { useChoicesRefused } from '../hooks/useChoicesRefused';
 import { useRecoveryOpen } from '../hooks/useRecoveryOpen';
 import { npcInitiativePortrait } from '../modules/initiative/npcPortrait';
 import { canImport, canImportNpc } from '../sheets/importable';
 import { themeRoot } from '../utils/themeRoot';
-import type { CountAnswer, CountKind } from '../sheets/gearTypes';
 
 // Admin view/edit of an NPC or player sheet. Unlike the player window
 // (socket-based, self-only), this goes through the admin REST routes:
@@ -55,7 +55,8 @@ interface NpcSheetWindowProps {
 export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headshots = ALL_HEADSHOTS, pos, setPos, onClose, socket, onRollInitiative, locationId, onOpenLink }: NpcSheetWindowProps) {
   const apiPath = playerUsername
     ? `/api/sheets/user/${encodeURIComponent(playerUsername)}`
-    : `/api/sheets/npcs/${npcId}`;
+    // The token it was opened from (2026-12-22): one sheet can be on several, and its health, armor and conditions are that one's.
+    : `/api/sheets/npcs/${npcId}${locationId !== undefined ? `?location_id=${locationId}` : ''}`;
   // A player's sheet in their system's character layout; an NPC in the system's NPC layout,
   // when it has one of its own (a custom system's stat block).
   const layoutFor = useCallback((system: string): SheetTemplate => {
@@ -64,8 +65,13 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
   }, [playerUsername]);
   const [sheet, setSheet] = useState<CharacterSheet | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Why the server said no to a pick the GM asked for on a player's sheet (7a3b2).
-  const choicesRefused = useChoicesRefused(playerUsername ? socket : null);
+  // Why the server said no to a pick the GM asked for on a player's sheet (7a3b2), or an NPC's (2026-12-15).
+  const choicesRefused = useChoicesRefused(socket);
+  // Whose sheet the GM's actions are on: the player named, or the NPC by its sheet, on the map or only in the library.
+  const whose = playerUsername ? { username: playerUsername } : { npc_id: npcId };
+  // A rest or recovery dice on a sheet behind several tokens: which of them (2026-12-15).
+  const [which, setWhich] = useState<Which<TokenAsked> | null>(null);
+  const rollsAs = !playerUsername && locationId !== undefined ? { location_id: locationId } : whose;
   const recoveryOpen = useRecoveryOpen(playerUsername ? socket : null);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [fillingIn, setFillingIn] = useState(false);
@@ -78,7 +84,9 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
   const [ruleSettings, setRuleSettings] = useState<{ key: string; value: string }[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerIndex, setPickerIndex] = useState(0);
-  const pendingSaves = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const pendingSaves = useRef<Map<string, { timer: ReturnType<typeof setTimeout>; save: () => Promise<void> }>>(new Map());
+  // Which character's sheet this is, sent with a change to a player's: they may be playing another by the time it lands.
+  const sheetId = useRef<number | undefined>(undefined);
 
   // House rules gate sheet tabs (CWN DELUXE); refresh when the admin applies
   useEffect(() => {
@@ -103,6 +111,12 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
       if (cancelled) return;
       if (!res.ok) return setError(playerUsername ? 'NO_SHEET_FOR_THIS_PLAYER_ON_THE_ACTIVE_SYSTEM' : 'NPC_RECORD_NOT_FOUND');
       const fresh: CharacterSheet = await res.json();
+      // Another of the player's characters: what was still being typed was the last one's.
+      if (sheetId.current !== fresh.id) {
+        pendingSaves.current.forEach((p) => clearTimeout(p.timer));
+        pendingSaves.current.clear();
+        sheetId.current = fresh.id;
+      }
       // Don't stomp fields with a pending debounced edit
       setSheet(prev => {
         if (!prev || pendingSaves.current.size === 0) return fresh;
@@ -118,8 +132,8 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
       // Token HP is linked - re-fetch when locations change (attacks, HIT_POINTS)
       socket.on('dataUpdated', load);
       // Player sheets also change through the player's own socket edits
-      const onSheetUpdated = (info: { username: string }) => {
-        if (playerUsername && info.username === playerUsername) load();
+      const onSheetUpdated = (info: { username?: string; npc_id?: number }) => {
+        if (playerUsername ? info.username === playerUsername : info.npc_id !== undefined && info.npc_id === npcId) load();
       };
       socket.on('sheetUpdated', onSheetUpdated);
       return () => {
@@ -129,11 +143,11 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
       };
     }
     return () => { cancelled = true; };
-  }, [npcId, playerUsername, token, socket, reloadKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [npcId, playerUsername, token, socket, reloadKey, locationId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cancel outstanding debounce timers on unmount
   useEffect(() => () => {
-    pendingSaves.current.forEach(t => clearTimeout(t));
+    pendingSaves.current.forEach((p) => clearTimeout(p.timer));
     pendingSaves.current.clear();
   }, []);
 
@@ -141,9 +155,9 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
     await fetch(apiPath, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fields, ...(upload ? { upload: true, picks: upload.picks } : {}) }),
+      body: JSON.stringify({ fields, ...(playerUsername ? { sheet: sheetId.current } : {}), ...(upload ? { upload: true, picks: upload.picks } : {}) }),
     });
-  }, [apiPath, token]);
+  }, [apiPath, token, playerUsername]);
 
   const handleFieldChange = useCallback((fieldId: string, value: SheetFieldValue) => {
     let clampedCur: { fieldId: string; value: number } | null = null;
@@ -164,14 +178,25 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
     });
     const timers = pendingSaves.current;
     const existing = timers.get(fieldId);
-    if (existing) clearTimeout(existing);
-    timers.set(fieldId, setTimeout(() => {
+    if (existing) clearTimeout(existing.timer);
+    const save = () => {
       timers.delete(fieldId);
       const fields: Record<string, SheetFieldValue> = { [fieldId]: value };
       if (clampedCur) fields[clampedCur.fieldId] = clampedCur.value;
-      saveFields(fields);
-    }, 400));
+      return saveFields(fields);
+    };
+    timers.set(fieldId, { timer: setTimeout(() => { void save(); }, 400), save });
   }, [saveFields, layoutFor]);
+
+  /**
+   * FIRE and RELOAD after a change to the gear still waiting to be saved (EQUIP, or − and +): that saved first, as the player's own
+   * sheet does, or it would land after the shot and put the spent one back (found 2026-12-16).
+   */
+  const countSaved: GearCount = async (...asked) => {
+    const waiting = pendingSaves.current.get(INVENTORY_FIELD);
+    if (waiting) { clearTimeout(waiting.timer); await waiting.save(); }
+    return socket ? actsOn(socket, whose).onGearCount(...asked) : null;
+  };
 
   const handlePortraitUpload = useCallback(async (file: File) => {
     const form = new FormData();
@@ -226,6 +251,8 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
           >
             IMPORT
           </button>}
+          {/* The player's character saved to a file, as from their own sheet; an NPC isn't one. */}
+          {playerUsername && <SheetExportButton key={playerUsername} socket={socket} system={sheet?.system} username={playerUsername} at={{ x: pos.x + 90, y: pos.y + 90 }} />}
           {onRollInitiative && !playerUsername && (
             <button
               title="Roll 1d20 and add to initiative (appended to bottom)"
@@ -297,6 +324,10 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
           >{'>'}</button>
         </div>
       )}
+      {which && (
+        <WhichTokens what={(which.rest ? template?.resting?.rests.find((r) => r.id === which.rest)?.name ?? 'REST' : 'RECOVERY DICE').toUpperCase()} tokens={which.tokens} several={!!which.rest}
+          onPick={(ids) => { which.again(ids); setWhich(null); }} onCancel={() => setWhich(null)} />
+      )}
       {playerUsername && socket && sheet && (
         <GmCreatingLine template={template} data={sheet.data} system={sheet.system} refused={choicesRefused}
           onAct={(kind) => socket.emit('creationAction', { kind, username: playerUsername })}
@@ -315,19 +346,11 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
           onOpenLink={onOpenLink}
           // GM-only in both modes: the GM sets the values a system keeps for the GM.
           gm
+          npc={!playerUsername}
+          // Rolls and worked-out numbers (2026-12-12, 2026-12-15): as the player named, or as the NPC, by its token or its sheet.
+          {...(socket ? rollsOn(socket, rollsAs) : {})}
           {...(!playerUsername && socket && locationId !== undefined ? {
-            onRoll: (fieldId: string, luck?: number, luckNegate?: boolean, pick?: RollPick) => socket.emit('requestSheetRoll', { fieldId, location_id: locationId, ...(luck ? { luck } : {}), ...(luckNegate ? { luckNegate } : {}), ...(pick ? { rollId: pick.rollId, changes: pick.changes } : {}) }),
             onRollAbility: (formula: string, label: string) => socket.emit('rollAbility', { formula, label, location_id: locationId }),
-            onGearRoll: (line: number, column: string) => socket.emit('requestSheetRoll', { gear: { line, column }, location_id: locationId }),
-            // Read on the NPC's own sheet, by its token (8e1): a line's box under ✎, and every line's worked-out numbers.
-            onReadGearDice: (text: string) => new Promise<import('../sheets/gearDice').GearDiceRead | null>((resolve) => {
-              const timer = setTimeout(() => resolve(null), 5000);
-              socket.emit('readGearDice', { text, location_id: locationId }, (answer: import('../sheets/gearDice').GearDiceRead) => { clearTimeout(timer); resolve(answer ?? null); });
-            }),
-            onReadGearLines: (texts: string[]) => new Promise<import('../sheets/gearDice').GearDiceRead[] | null>((resolve) => {
-              const timer = setTimeout(() => resolve(null), 5000);
-              socket.emit('readGearLines', { texts, location_id: locationId }, (answer: { ok: boolean; reads?: import('../sheets/gearDice').GearDiceRead[] }) => { clearTimeout(timer); resolve(answer && answer.ok && answer.reads ? answer.reads : null); });
-            }),
           } : {})}
           onPortraitUpload={handlePortraitUpload}
           portraitShadow={shadowFilter}
@@ -336,26 +359,14 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
             ? { token: sheet.token, owner: playerUsername, system: sheet.system, authToken: token, socket, reload: () => setReloadKey((k) => k + 1) }
             : undefined}
           onTogglePortraitShadow={handleTogglePortraitShadow}
+          conditionsOn={sheet.conditions}
           hiddenTabs={hiddenTabsFor(sheet.system, ruleSettings)}
-          // A player's picks (7a3b2): the GM picks, drops and changes them for the player named.
-          {...(playerUsername && socket ? {
-            onChoices: (action: ChoicesAction) => socket.emit('choicesAction', { ...action, username: playerUsername }), choicesRefused,
-            // What each level gained (7d7b2), put right for the player named.
-            onLevel: (action: Record<string, unknown>) => socket.emit('levelAction', { ...action, username: playerUsername }),
-            // WEAR and ATTUNE (7e3b): the GM's ATTUNE ANYWAY and own count, for the player named.
-            onItem: (action: ItemAction) => socket.emit('itemAction', { ...action, username: playerUsername }),
-            // SPEND XP (7f2c1): a purchase made, approved, declined or undone, for the player named.
-            onSpend: (action: SpendAction) => socket.emit('spendAction', { ...action, username: playerUsername }),
-            // IMPROVE BY USE (7f3b): a mark ticked or cleared for the player named.
-            onImprove: (action: ImproveAction) => socket.emit('improveAction', { ...action, username: playerUsername }),
-            onRecoverySpend: (pool: string, count: number) => socket.emit('recoverySpend', { pool, count, username: playerUsername }), recoveryOpen,
-            onRestTake: (rest: string) => socket.emit('restTake', { rest, username: playerUsername }),
-            // FIRE and RELOAD (8a4b) on a line of the player named; no answer in 5 s is none.
-            onGearCount: (line: number, column: string, kind: CountKind, from?: number) => new Promise<CountAnswer | null>((resolve) => {
-              const timer = setTimeout(() => resolve(null), 5000);
-              socket.emit('countAction', { kind, line, column, username: playerUsername, ...(from !== undefined ? { from } : {}) }, (answer: CountAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
-            }),
-          } : {})}
+          // What a player's sheet and an NPC's do alike (2026-12-15, the user: an NPC's "shouldn't be much different from a player's"):
+          // picks and their levels, dropped and changed, WEAR and ATTUNE with the GM's ANYWAY and own count, FIRE, RELOAD and CAST.
+          {...(socket ? { ...actsOn(socket, whose, playerUsername ? undefined : locationId), onGearCount: countSaved, choicesRefused } : {})}
+          // The level record, purchases and marks; rests and recovery dice, an NPC's asking which token where its sheet is on several.
+          {...(socket ? { ...gmActsOn(socket, whose), recoveryOpen: playerUsername ? recoveryOpen : true,
+            ...restsOn<TokenAsked>(socket, whose, playerUsername ? undefined : locationId, setWhich) } : {})}
         />
       ) : (
         <div style={{ fontSize: '0.7rem', opacity: 0.6, padding: '10px' }}>
@@ -376,6 +387,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
         pos={importPos}
         setPos={setImportPos}
         onClose={() => setIsImportOpen(false)}
+        character={playerUsername ? { socket, username: playerUsername, onDone: () => setReloadKey((k) => k + 1) } : undefined}
         onApply={async (fields, opts) => {
           await saveFields(fields, playerUsername ? { picks: opts?.picks } : undefined);
           setReloadKey(k => k + 1);

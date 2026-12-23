@@ -1,23 +1,31 @@
 import React, { useState } from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
-  featureList, levelOf, kindsOf, withNewFeature, withFeature, withoutFeature, modifierTargets, tokenMaxTarget, withHow, withCap, refillRests, rollChoices, choiceLists, pickedOf, unlocksByLevel, increaseGroups, LIMITS, NEW_INCREASE,
+  featureList, levelOf, kindsOf, withNewFeature, withFeature, withoutFeature, modifierTargets, tokenMaxTarget, withHow, withCap, refillRests, rollChoices, choiceLists, pickedOf, unlocksByLevel, increaseGroups, levelNames, LIMITS, NEW_INCREASE,
   type ChoiceList, type ChoiceOption, type Feature, type FeatureKind, type FeaturePatch,
 } from '../sheets/choices';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
 import { ToggleSwitch } from './ToggleSwitch';
+import { HEALS } from '../sheets/healTo';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { itemFeatures, withNewItemFeature, withItemFeature, withoutItemFeature, LIMITS as ITEM_LIMITS, type Item } from '../sheets/items';
 import { ResistanceRows } from './ResistanceRows';
 import { IncreaseRows } from './IncreaseRows';
 import { TurnIntoImprovement } from './TurnIntoImprovement';
+import { CastingPoolEditor } from './CastingPoolEditor';
+import { LearnsSpellsEditor } from './LearnsSpellsEditor';
+import { hasSpells, newLearns } from '../sheets/learnsSpells';
+import { newPool } from '../sheets/castingPools';
+import { kindsOffered } from '../sheets/actionKinds';
+import { TakesPicker } from './TakesPicker';
+import { WordsBox } from './WordsBox';
 
 // An option's features on the CHOICES page (7a2b2; approved mockup docs/mockups/builder-choices.html,
 // 2026-10-27): what a pick gives, grouped by the level each unlocks at in a levelled list. Each row
 // names a feature and tags what it does; the open one shows its name, words, level and every kind
 // of thing it can do, several at once: modifiers on a stat, formula or health field, uses a rest
-// refills, rolls it gives, changes it lets a roll take, a list it opens, (8b3b) RESISTANCES, and (7d6a) an INCREASE, points
+// refills, (9d2a) a CASTING POOL its magic is cast from, rolls it gives, changes it lets a roll take, a list it opens, (8b3b) RESISTANCES, and (7d6a) an INCREASE, points
 // the player spreads on stats as it unlocks. A modifier ADDs, stopping where it says (STOPS AT), or (7e1) sets AT LEAST
 // that much. What it reads and writes is
 // sheets/choices.ts; every change goes through the builder's `edit`.
@@ -49,7 +57,7 @@ const choice = (on: boolean): React.CSSProperties => ({
 
 /** Each kind as a tag: its word and its color, as the mockup has them. */
 const TAGS: Record<FeatureKind, [string, string]> = {
-  modifier: ['MODIFIER', 'var(--green)'], resistance: ['RESISTANCE', 'var(--cyan)'], increase: ['INCREASE', 'var(--green)'], uses: ['USES', 'var(--cyan)'], roll: ['ROLL', 'var(--warning)'],
+  modifier: ['MODIFIER', 'var(--green)'], resistance: ['RESISTANCE', 'var(--cyan)'], increase: ['INCREASE', 'var(--green)'], uses: ['USES', 'var(--cyan)'], healing: ['HEALS', 'var(--cyan)'], pool: ['CASTING POOL', 'var(--cyan)'], learns: ['LEARNS SPELLS', 'var(--cyan)'], roll: ['ROLL', 'var(--warning)'],
   change: ['CHANGE', 'var(--warning)'], choice: ['CHOICE', 'var(--warning)'], text: ['TEXT', 'color-mix(in srgb, var(--green) 60%, transparent)'],
 };
 const Tag = ({ kind }: { kind: FeatureKind }) => (
@@ -68,6 +76,10 @@ interface FeaturePlace {
   ownList: string | null;
   /** How many features it may have. */
   most: number;
+  /** The level name a CASTING POOL's presets are sized by (9d2a): the option's own in a levelled list, `@wizard_level`. */
+  level: string;
+  /** What LEARNS SPELLS teaches with no class ticked (9d4c): "its own class's list (MAGE)", or "every list". */
+  own: string;
   patch: (def: Definition, featureId: string, patch: FeaturePatch) => Definition;
   remove: (def: Definition, featureId: string) => Definition;
 }
@@ -142,12 +154,18 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
   const given = new Set(feature.rolls ?? []);
   const id = (part: string) => `feature-${feature.id}-${part}`;
   const groups = increaseGroups(definition);
+  const spells = hasSpells(definition);
   const inc = feature.increase;
   const name = feature.label.trim() || 'this feature';
   // Made whether or not it has uses (a hook can't wait behind HAS USES); shown only when it does.
   const usesBox = useFormulaBox({
     definition, api, kind: 'uses', value: feature.uses?.count ?? '', onChange: (text) => { if (feature.uses) set({ uses: { ...feature.uses, count: text } }); },
     label: 'How many uses', placeholder: '1 · @level', inputStyle: input,
+  });
+  const healing = feature.healing;
+  const healBox = useFormulaBox({
+    definition, api, kind: 'refill', value: healing?.dice ?? '', onChange: (text) => { if (healing && !healing.points) set({ healing: { ...healing, dice: text } }); },
+    label: 'What it heals', placeholder: '1d10 + @level', inputStyle: input,
   });
   return (
     <div role="group" aria-label={`Feature ${feature.label || feature.id}`} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', border: '1px solid var(--green)', background: 'color-mix(in srgb, var(--green) 4%, transparent)' }}>
@@ -161,8 +179,8 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
             onChange={(e) => setLevelText(e.target.value)} onBlur={commitLevel} onKeyDown={(e) => { if (e.key === 'Enter') commitLevel(); }} />
         </>}
         <FieldName beside htmlFor={id('text')} hint={HINTS['choices.text']} style={small}>WORDS</FieldName>
-        <textarea id={id('text')} rows={2} maxLength={LIMITS.description} value={feature.text ?? ''} style={{ ...input, resize: 'vertical', fontFamily: 'inherit' }}
-          onChange={(e) => set({ text: e.target.value })} />
+        <WordsBox definition={definition} api={api} id={id('text')} label={`${feature.label.trim() || feature.id} words`} maxLength={LIMITS.description} value={feature.text ?? ''} inputStyle={input}
+          onChange={(text) => set({ text })} />
 
         <FieldName beside hint={HINTS['choices.modifiers']} style={small}>MODIFIERS</FieldName>
         <div role="group" aria-label="Modifiers" style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
@@ -223,6 +241,51 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
           )}
           {feature.uses && usesBox.help}
         </div>
+
+        {/* TAKES (approved mockup actions-tab, section 2), where the game has KINDS OF ACTION on. */}
+        {kindsOffered(definition).length > 0 && <>
+          <FieldName beside htmlFor={id('takes')} hint={HINTS['choices.takes']} style={small}>TAKES</FieldName>
+          <TakesPicker definition={definition} takes={feature.takes} id={id('takes')} name={feature.label.trim() || feature.id} onChange={(takes) => set({ takes })} />
+        </>}
+
+        {/* HEALS (2026-12-15; approved mockup healing-spells, answer 5A): HEAL on the sheet, then who, from the dice tray. */}
+        <FieldName beside hint={HINTS['choices.healing']} style={small}>HEALING</FieldName>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
+          <ToggleSwitch label="HEALS" on={!!healing} style={{ alignSelf: 'start' }} onChange={(has) => set({ healing: has ? { dice: '1d8' } : null })} />
+          {healing && <>
+            {!healing.points && <>{healBox.field}{healBox.help}</>}
+            <ToggleSwitch label="ITS USES ARE THE HEALING" on={!!healing.points} disabled={!healing.points && !feature.uses} style={{ alignSelf: 'start' }}
+              onChange={(on) => set({ healing: { ...(on ? { points: true as const } : { dice: '1d8' }), ...(healing.how ? { how: healing.how } : {}) } })} />
+            <span style={{ ...why, fontSize: 11 }}>{healing.points ? 'HEAL asks how many of its uses to give, one for one: a pool of healing, shared as they like.'
+              : feature.uses ? 'HEAL rolls this and spends one use.' : 'HEAL rolls this, as often as they like: give it USES to limit it.'}</span>
+            <span role="group" aria-label="Who it heals" style={row}>
+              <span style={small}>HEALS</span>
+              {HEALS.map((h) => (
+                <button key={h.id} type="button" aria-pressed={h.id === (healing.how ?? 'one')} style={choice(h.id === (healing.how ?? 'one'))}
+                  onClick={() => set({ healing: { ...(healing.points ? { points: true as const } : { dice: healing.dice ?? '' }), ...(h.id === 'one' ? {} : { how: h.id }) } })}>{h.label}</button>
+              ))}
+            </span>
+          </>}
+        </div>
+
+        {/* A CASTING POOL (9d2a): what this class's magic is cast from, only on a feature given one. */}
+        <FieldName beside hint={HINTS['choices.pool']} style={small}>CASTING POOL</FieldName>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
+          <ToggleSwitch label="HAS A CASTING POOL" on={!!feature.pool} style={{ alignSelf: 'start' }}
+            onChange={(has) => set({ pool: has ? newPool(place.level, rests.map((r) => r.id)) : null })} />
+          {feature.pool && <CastingPoolEditor definition={definition} api={api} pool={feature.pool} level={place.level} idOf={id} input={input} onChange={(pool) => set({ pool })} />}
+        </div>
+
+        {/* LEARNS SPELLS (9d4c): how a class's spells are learned, on a pick's feature (an item's teaches none). */}
+        {!place.item && <>
+        <FieldName beside hint={HINTS['choices.learns']} style={small}>LEARNS SPELLS</FieldName>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
+          <ToggleSwitch label="TEACHES SPELLS" on={!!feature.learns} disabled={!feature.learns && !spells} style={{ alignSelf: 'start' }}
+            onChange={(has) => set({ learns: has ? newLearns(place.level) : null })} />
+          {!spells && <span style={{ ...why, fontSize: 11 }}>No spells yet to learn: set a type CAST FROM THE CASTING POOLS on ITEMS.</span>}
+          {feature.learns && <LearnsSpellsEditor definition={definition} api={api} learns={feature.learns} own={place.own} idOf={id} input={input} onChange={(learns) => set({ learns })} />}
+        </div>
+        </>}
 
         <FieldName beside hint={HINTS['choices.rolls']} style={small}>GIVES ROLLS</FieldName>
         {rolls.length
@@ -296,11 +359,20 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
   );
 }
 
+/** What a CASTING POOL's presets are sized by: the option's own level, or the first levelled list's (every class level), or @level. */
+const poolLevel = (definition: Definition, own?: string): string => {
+  if (own) return own;
+  const levelled = choiceLists(definition).find((c) => c.levelled === true);
+  return levelled ? levelNames(levelled).list : '@level';
+};
+
 export function FeaturesEditor({ definition, edit, list, option, api }: Props) {
   const levelled = unlocksByLevel(definition, list);
   const features = featureList(option);
   const place: FeaturePlace = {
-    levelled, item: false, ownList: list.id, most: LIMITS.features,
+    levelled, item: false, ownList: list.id, most: LIMITS.features, level: poolLevel(definition, list.levelled === true ? levelNames(list).options[option.id] : undefined),
+    // A class's, or a subclass's with its own spells (backend learning.js): its own list; any other pick's, every list.
+    own: list.levelled === true || (list as { spell_lists?: unknown }).spell_lists === true ? `its own class's list (${(option.label || option.id).toUpperCase()})` : 'every list',
     patch: (def, featureId, patch) => withFeature(def, list.id, option.id, featureId, patch),
     remove: (def, featureId) => withoutFeature(def, list.id, option.id, featureId),
   };
@@ -314,7 +386,7 @@ export function FeaturesEditor({ definition, edit, list, option, api }: Props) {
 /** An item's features on ITEMS (7e2b): the same form, never at a level, opening a list or giving an increase. */
 export function ItemFeaturesEditor({ definition, edit, item, api }: { definition: Definition; edit: (next: Definition) => void; item: Item; api?: Props['api'] }) {
   const place: FeaturePlace = {
-    levelled: false, item: true, ownList: null, most: ITEM_LIMITS.features,
+    levelled: false, item: true, ownList: null, most: ITEM_LIMITS.features, level: poolLevel(definition), own: 'every list',
     patch: (def, featureId, patch) => withItemFeature(def, item.id, featureId, patch),
     remove: (def, featureId) => withoutItemFeature(def, item.id, featureId),
   };

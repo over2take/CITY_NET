@@ -15,28 +15,67 @@
 import type { FeatureShown } from './choicesShown';
 import { WORKED_KEY } from './choicesShown';
 import type { InventoryItem } from './inventory';
+import { levelWord, spellOfItem } from './casting';
+import { lineIsItem } from './gearTypes';
 
 /** A slot as the render copy says it: its name, and how many each character has. */
 export interface SlotShown { id: string; label: string; count: number }
 /** An item as the render copy says it: what its features need ('carried', 'worn' or a slot's id), and its features. */
-export interface ItemShown { id: string; label: string; description?: string; needs: string; cost?: number; features: FeatureShown[]; type?: string; values?: Record<string, string | number> }
+export interface ItemShown {
+  id: string; label: string; description?: string; needs: string; cost?: number; features: FeatureShown[]; type?: string; values?: Record<string, string | number>;
+  /** A spell's HIT from its caster's class and its SAVE's DC, on this character (9d6e3a, withSpellsSaid). */
+  hit?: SpellHitSaid; dc?: number;
+  /** Who a HEALING one heals (2026-12-15): one, each in full, or split between them. */
+  heals?: 'one' | 'each' | 'split';
+  /** What using it TAKES of a turn (2026-12-16), its own or its type's, while the game has kinds of action on. */
+  takes?: import('./actionsTab').TakesShown;
+  /** MELEE or RANGED, where it says its own (2026-12-22). */
+  attacks?: import('./attackWays').Way;
+}
+/** A spell's HIT from its caster's class as it will roll (backend gearRolls.js spellSaysOf): its dice, the class's name (null for none), its MODIFIER, and the classes' it was higher than. */
+export interface SpellHitSaid { text: string; of: string | null; mod: number; over: string[] }
 /** An install as the render copy says it (7e4c): its name, what it costs against by name, which way. */
 export interface InstallShown { id: string; label: string; against: string; way: 'adds' | 'takes' }
 /** A system's items, slots and installs (backend choices.js itemsRenderedOf). */
 /** One of the game's damage types that is on, as the sheet is told it (8b2c): its id, the name a hit says, and its picture. */
 export interface DamageTypeShown { id: string; name: string; icon?: string; drawn?: string[] }
-export interface ItemsShown { slots: SlotShown[]; installs?: InstallShown[]; list: ItemShown[]; types?: import('./gearTypes').TypeShown[]; damage_types?: DamageTypeShown[] }
+export interface ItemsShown { /** The game's kinds of action (2026-12-17, withKinds), for a line's own TAKES. */ kinds?: import('./actionsTab').KindShown[]; slots: SlotShown[]; installs?: InstallShown[]; list: ItemShown[]; types?: import('./gearTypes').TypeShown[]; damage_types?: DamageTypeShown[]; /** The SAVE DC of each spell they wrote, by its id (withSpellsSaid). */ own_dc?: Record<string, number> }
 
 /** What the server worked out of one carried item (backend items.js itemsShown). */
-export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: true; installed?: true; working?: true }
+/**
+ * A spell (9d3a2): `spell`, and `ready` where it is always ready (a cantrip, no slot, or a class that doesn't prepare); `attuned` is
+ * prepared; `high` (9d3d) where no pool the character has could pay for it; `granted` (9d4b3) the feature that gives it ALWAYS
+ * PREPARED, by name.
+ */
+export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: true; installed?: true; working?: true; spell?: true; ready?: true; high?: true; granted?: string; hit?: SpellHitSaid; dc?: number }
 /** What the server worked out of one install (7e4c): its costs all told, the value it costs against now, and its limit. */
 export interface InstallWorked { id: string; used: number; value: number | null; limit: number | null }
-/** What the server worked out of one slot: this character's count, and how many are used. */
-export interface SlotWorked { id: string; count: number; used: number }
+/** What the server worked out of one slot: this character's count, what the system gives them (9d2b: a formula read), and how many are used. */
+export interface SlotWorked { id: string; count: number; standard?: number; used: number }
+
+/** The game's items with its kinds of action, so a line's card can ask what it TAKES (2026-12-17); as they were where the game has none. */
+export const withKinds = <T extends ItemsShown | undefined>(shown: T, kinds: import('./actionsTab').KindShown[] | undefined): T => (shown && kinds?.length ? { ...shown, kinds } : shown);
+
+/**
+ * The game's items as this character's sheet shows them (9d6e3a): each spell with the HIT its class gives it and its DC, as the
+ * last save worked them out. Every line of it, in GEAR, FIND and the book, then reads them as it does any value (gearTypes.ts).
+ */
+export const withSpellsSaid = <T extends ItemsShown | undefined>(shown: T, worked: { items: ItemWorked[] }): T => {
+  const says = new Map(worked.items.filter((w) => w.spell && (isHitSaid(w.hit) || typeof w.dc === 'number')).map((w) => [w.id, w]));
+  if (!shown || !says.size) return shown;
+  const own = [...says].filter(([id, w]) => id.startsWith('own:') && typeof w.dc === 'number').map(([id, w]) => [id, w.dc!] as const);
+  return { ...shown, ...(own.length ? { own_dc: Object.fromEntries(own) } : {}), list: shown.list.map((i) => {
+    const w = says.get(i.id);
+    return w ? { ...i, ...(isHitSaid(w.hit) ? { hit: w.hit } : {}), ...(typeof w.dc === 'number' ? { dc: w.dc } : {}) } : i;
+  }) };
+};
+const isHitSaid = (h: unknown): h is SpellHitSaid => !!h && typeof h === 'object' && typeof (h as SpellHitSaid).text === 'string' && Array.isArray((h as SpellHitSaid).over);
 
 /** A change to what is worn and attuned, as the itemAction socket takes it (backend items.js itemAction). */
 export type ItemAction =
   | { kind: 'wear' | 'takeOff' | 'attune' | 'end' | 'install' | 'uninstall'; item: string }
+  // USE on a spell's CAST line (9d6d3a), kept by spell.
+  | { kind: 'useMaterials'; item: string; on: boolean }
   | { kind: 'slots'; slot: string; count: number | null };
 
 type Obj = Record<string, unknown>;
@@ -57,19 +96,46 @@ export const itemsWorkedOn = (data: Obj | null | undefined): { items: ItemWorked
   };
 };
 
+/**
+ * Whether a line is equipped (the user, 2026-12-16): in hand (READIED), or worn, attuned or installed. Only what is equipped is on the
+ * ACTIONS tab, and using anything else from GEAR asks first. `state` is what the last save worked out of its item, if it is one.
+ */
+export const equippedLine = (line: InventoryItem, state: ItemWorked | undefined): boolean =>
+  line.carry === 'readied' || !!state?.installed || (line.carry === 'stowed' && !!(state?.worn || state?.attuned));
+
 const key = (name: string) => name.trim().toLowerCase();
 const carried = (line: InventoryItem) => line.carry === 'readied' || line.carry === 'stowed';
 
 /**
+ * A spell written by hand as an item of the character's own (2026-12-17; backend items.js ownSpells, mirrored): what its line says, by the
+ * id the server prepares and casts it under. Null for a line of no type of spells, or with no name yet.
+ */
+const ownSpell = (items: ItemsShown, line: InventoryItem): ItemShown | null => {
+  // One of the game's, renamed, is still the game's (2026-12-17).
+  const type = line.item ? undefined : (items.types ?? []).find((t) => t.id === line.type && t.cast === 'pools');
+  return type && key(line.name) ? { id: `own:${key(line.name)}`, label: line.name.trim(), needs: 'worn', type: type.id, features: [], values: { ...line.values } } : null;
+};
+
+/**
  * Which gear line draws each item, by line: the first carried line of its name, or, with none carried, the first of
- * its name, so a stashed one still says why it does nothing. Lines that are no item, or a second of one, get none.
+ * its name, so a stashed one still says why it does nothing. Lines that are no item, or a second of one, get none; a spell written by hand is one of their own.
  */
 export const itemLines = (items: ItemsShown | undefined, lines: InventoryItem[]): Map<number, ItemShown> => {
   const out = new Map<number, ItemShown>();
   for (const item of items?.list ?? []) {
-    const named = lines.map((l, i) => [l, i] as const).filter(([l]) => key(l.name) !== '' && key(l.name) === key(item.label));
+    const named = lines.map((l, i) => [l, i] as const).filter(([l]) => lineIsItem(l, item));
     const line = named.find(([l]) => carried(l)) ?? named[0];
     if (line) out.set(line[1], item);
+  }
+  // The spells they wrote, once by name: named like nothing of the game's.
+  const taken = new Set((items?.list ?? []).map((i) => key(i.label)));
+  for (const line of items ? lines : []) {
+    const own = ownSpell(items!, line);
+    if (!own || taken.has(key(own.label))) continue;
+    taken.add(key(own.label));
+    const named = lines.map((l, i) => [l, i] as const).filter(([l]) => !l.item && key(l.name) === key(own.label) && l.type === own.type);
+    const [first, at] = named.find(([l]) => carried(l)) ?? named[0];
+    out.set(at, ownSpell(items!, first)!);
   }
   return out;
 };
@@ -84,8 +150,9 @@ export const slotVerb = (label: string): string => {
   const stem = word.slice(0, -2);
   // A doubled last letter is the past tense's own (PINNED → PIN), but for those words end in (BLESSED, FILLED).
   if (/([B-DGHJKMNPRTV])\1$/.test(stem)) return stem.slice(0, -1);
-  // Where the E was the word's, not the ending's: ATTUNE, PRIME, FUSE, PLACE, CHARGE, FORCE, VALUE.
-  if (/[B-DF-HJ-NP-TV-Z][AIU][NM]$|[AEIOU][CGSVZ]$|[RNDL][GVC]$|U$/.test(stem)) return `${stem}E`;
+  // Where the E was the word's, not the ending's: ATTUNE, PRIME, FUSE, PLACE, CHARGE, FORCE, VALUE; and (9d3c) PREPARE, INSPIRE,
+  // SECURE, STORE, but not CLEAR, REPAIR, POUR.
+  if (/[B-DF-HJ-NP-TV-Z][AIU][NM]$|[AEIOU][CGSVZ]$|[RNDL][GVC]$|U$|[^E]AR$|[^A]IR$|[^O]UR$|STOR$/.test(stem)) return `${stem}E`;
   return stem;
 };
 
@@ -97,6 +164,10 @@ export interface GearRow {
   tag: string | null;
   buttons: GearButton[];
   say: { text: string; warn: boolean } | null;
+  /** A spell ready to CAST (9d3c): always ready, or prepared. */
+  cast?: true;
+  /** A spell too high for any of the character's pools (9d3d): marked, drawn faint. */
+  high?: true;
 }
 
 /**
@@ -116,6 +187,8 @@ export const gearRow = (
   const tag = slot ? `NEEDS ${L}` : null;
   // The server lists only what is carried: a stashed line (or one not saved yet) does nothing.
   if (!state) return { tag, buttons: [], say: { text: 'STASHED: DOES NOTHING', warn: false } };
+  // A spell's slot is its type's PREPARED IN, as the server says it: never the render copy's needs.
+  if (state.spell) return spellRow(item, state, slots.find((s) => s.id === state.needs) ?? null, worked.slots, { gm, readOnly });
   if (item.needs === 'carried') return { tag, buttons: [], say: state.working ? { text: 'WORKING', warn: false } : null };
   const press = (action: ItemAction) => (readOnly ? null : action);
   const buttons: GearButton[] = [state.worn
@@ -135,6 +208,39 @@ export const gearRow = (
     if (!state.worn && state.attuned) say = { text: `${L}, NOT WORN: DOES NOTHING`, warn: true };
   }
   return { tag, buttons, say };
+};
+
+/**
+ * A spell's line (9d3c; approved mockup spells-at-the-table): never worn, only prepared. ALWAYS READY where it needs no
+ * slot (CANTRIP · ALWAYS READY at level 0); else PREPARE, PREPARED · UNPREPARE once it is, and with every slot taken nothing
+ * but the GM's PREPARE ANYWAY. Ready or prepared, it may be CAST. The words are the slot's: MEMORIZED makes MEMORIZE.
+ */
+const spellRow = (
+  item: ItemShown, state: ItemWorked, slot: SlotShown | null, slots: SlotWorked[], { gm, readOnly }: { gm: boolean; readOnly: boolean },
+): GearRow => {
+  // Always ready (`ready`), the server says it needs nothing: no slot.
+  // Too high for any pool the character has (9d3d; the user, 2026-12-09): shown, marked, only the GM prepares it.
+  const level = spellOfItem(item).level;
+  const high = state.high ? { high: true as const } : {};
+  const highTag = state.high ? `${levelWord(level)} LEVEL: NO SLOT THAT HIGH YET` : null;
+  if (!slot) return { tag: highTag ?? (state.granted ? `ALWAYS PREPARED · ${state.granted.toUpperCase()}` : level === 0 ? 'CANTRIP · ALWAYS READY' : 'ALWAYS READY'), buttons: [], say: null, cast: true, ...high };
+  const press = (action: ItemAction) => (readOnly ? null : action);
+  const L = slot.label.toUpperCase();
+  const verb = slotVerb(slot.label);
+  if (state.attuned) return { tag: highTag, buttons: [{ label: `${L} · UN${verb}`, action: press({ kind: 'end', item: item.id }), on: true }], say: null, cast: true, ...high };
+  if (state.high) {
+    return { tag: highTag, say: null, high: true, buttons: [gm
+      ? { label: `${verb} ANYWAY`, action: press({ kind: 'attune', item: item.id }), hot: true, title: 'No slot that high yet: yours to allow' }
+      : { label: verb, action: null, title: 'No slot that high yet: ask your GM' }] };
+  }
+  const use = slots.find((s) => s.id === slot.id);
+  const full = !!use && use.used >= use.count;
+  const button: GearButton = full && gm
+    ? { label: `${verb} ANYWAY`, action: press({ kind: 'attune', item: item.id }), hot: true, title: `Every ${L} slot is taken: yours to allow past it` }
+    : full
+      ? { label: verb, action: null, title: `Every ${L} slot is taken: un${verb.toLowerCase()} one first, or ask your GM` }
+      : { label: verb, action: press({ kind: 'attune', item: item.id }) };
+  return { tag: null, buttons: [button], say: { text: `NOT ${L}: ${verb} IT TO CAST`, warn: false } };
 };
 
 /** Whether an install has room for a cost: adding, the value plus it within the limit; taking, the value less it. Unknowable, no. */
@@ -204,12 +310,20 @@ export const installedNames = (items: ItemsShown | undefined, worked: { items: I
 /** A slot's counter over the gear: ATTUNED 2 OF 3, full when every one is used; `own` when the GM set this character's. */
 export interface SlotCounter { id: string; label: string; used: number; count: number; full: boolean; own: boolean; standard: number }
 
+/** The slots only spells are prepared in (2026-12-17): counted with them on ACTIONS, not over the gear; one a thing needs too, on both. */
+export const spellSlots = (items: ItemsShown | undefined): Set<string> => {
+  const things = new Set((items?.list ?? []).map((i) => i.needs));
+  return new Set((items?.types ?? []).filter((t) => t.cast === 'pools').map((t) => t.prepared).filter((id): id is string => !!id && !things.has(id)));
+};
+
 /** The counters, one for each slot the system has, as the last save worked them out. */
 export const slotCounters = (items: ItemsShown | undefined, worked: { slots: SlotWorked[] }): SlotCounter[] => (items?.slots ?? []).map((s) => {
   const w = worked.slots.find((x) => x.id === s.id);
+  // A formula's count (9d2b) is what the server read on this sheet: none until it has.
+  const standard = w && Number.isInteger(w.standard) ? w.standard! : s.count;
   const count = w ? w.count : s.count;
   const used = w ? w.used : 0;
-  return { id: s.id, label: s.label.toUpperCase(), used, count, full: used >= count, own: count !== s.count, standard: s.count };
+  return { id: s.id, label: s.label.toUpperCase(), used, count, full: used >= count, own: count !== standard, standard };
 });
 
 /**
@@ -223,8 +337,3 @@ export const slotCountAsked = (counter: SlotCounter, typed: string): ItemAction 
   if (!Number.isInteger(n) || n < 0 || n > 20 || n === counter.count) return null;
   return { kind: 'slots', slot: counter.id, count: n };
 };
-
-/** An item's features with uses, for their pips on its line, and how many are left by the last save. */
-export const itemUses = (item: ItemShown, uses: Record<string, { max: number; spent: number }>) => item.features
-  .filter((f) => f.uses && uses[f.id])
-  .map((f) => ({ feature: f, max: uses[f.id].max, spent: Math.min(uses[f.id].max, uses[f.id].spent) }));

@@ -101,7 +101,7 @@ test('every control in the builder takes a click, on every page', async ({ page 
   // ROLLS is swept: + MODIFIER gives the open condition ALL ROLLS -1.
   await builderPage(page, 'CONDITIONS');
   await page.getByRole('button', { name: '+ MODIFIER' }).click();
-  for (const p of ['SETUP', 'WORDS', 'PARTS', 'STATS & RULES', 'CHOICES', 'ITEMS', 'CHARACTER SHEET', 'NEW CHARACTER', 'LEVELS', 'NPCS', 'CONDITIONS', 'DAMAGE TYPES', 'RULE LIBRARY', 'RESTS', 'HOUSE RULES', 'TRY IT']) {
+  for (const p of ['SETUP', 'WORDS', 'PARTS', 'STATS & RULES', 'RULE LIBRARY', 'CHOICES', 'ITEMS', 'CHARACTER SHEET', 'NEW CHARACTER', 'LEVELS', 'NPCS', 'CONDITIONS', 'DAMAGE TYPES', 'RESTS', 'HOUSE RULES', 'TRY IT']) {
     await builderPage(page, p);
     if (p === 'CHOICES') {
       // A list picking several, with an option, so every box on the page is there (7a2b1); a second
@@ -137,6 +137,18 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await expect(feature.getByRole('group', { name: 'Turn NEW FEATURE into an improvement' })).toBeVisible();
       missed['CHOICES · turn into an improvement'] = await faults(page);
       await feature.getByRole('button', { name: 'KEEP AS THEY ARE' }).click();
+      // A CASTING POOL on (9d2a): a FULL CASTER's nine spell levels, BY AN AMOUNT, swept; then ONE LEVEL's boxes, swept below.
+      await feature.getByRole('switch', { name: 'HAS A CASTING POOL' }).click();
+      const pool = feature.getByRole('group', { name: 'Casting pool' });
+      await pool.getByRole('button', { name: 'BY AN AMOUNT' }).click();
+      await expect(pool.getByRole('textbox', { name: 'How much comes back' })).toBeVisible();
+      await expect(pool.getByRole('textbox', { name: 'Slots at spell level 9' })).toBeVisible();
+      // SPELL HIT and SAVE DC (9d6e2a), swept with it.
+      await expect(pool.getByRole('textbox', { name: 'Spell hit' })).toBeVisible();
+      await expect(pool.getByRole('textbox', { name: 'Save DC' })).toBeVisible();
+      missed['CHOICES · casting pool by spell level'] = await faults(page);
+      await pool.getByRole('button', { name: 'ONE LEVEL' }).click();
+      await expect(pool.getByRole('textbox', { name: 'The level every slot is cast at' })).toBeVisible();
       // The modifier's formula box with its help open, so SHAPE and INSERT are there (formula box 1).
       await feature.getByRole('button', { name: 'Help writing Modifier 1: by' }).click();
       await expect(feature.getByRole('group', { name: 'Help writing Modifier 1: by' })).toBeVisible();
@@ -157,6 +169,9 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await weapons.getByRole('textbox', { name: 'New shop name' }).fill('Apothecary');
       await weapons.getByRole('button', { name: 'ADD', exact: true }).click();
       await expect(weapons.getByRole('group', { name: 'WEAPONS sold at' }).getByRole('button', { name: 'Apothecary' })).toHaveAttribute('aria-pressed', 'true');
+      // A type of spells too (9d3b1), so LEVELS and CHOICES below can turn LEARNS SPELLS on (9d4c).
+      await page.getByRole('region', { name: 'Item types' }).getByRole('group', { name: 'Add an item type' }).getByRole('button', { name: 'SPELL', exact: true }).click();
+      await expect(page.getByRole('region', { name: 'SPELLS type' })).toBeVisible();
       missed['ITEMS · TYPES'] = await faults(page);
       // A slot and an install (7e2b, 7e4b), side by side.
       await itemsTab('SLOTS & INSTALLS').click();
@@ -192,6 +207,12 @@ test('every control in the builder takes a click, on every page', async ({ page 
       // PRICE and IN SHOPS under TYPE (8a7a3b1), a new item asking for its price, each name in line.
       await expect(item.getByRole('spinbutton', { name: 'PRICE' })).toBeVisible();
       await expect(item.getByRole('switch', { name: 'NEW GEAR in shops' })).toBeVisible();
+      // The WORDS button's help open (2026-12-22), a formula in and read under the box.
+      await item.getByRole('button', { name: 'Help writing NEW GEAR words' }).click();
+      await item.getByRole('textbox', { name: 'WORDS' }).fill('Hums {1 + 1} times.');
+      await expect(item.getByTestId('words-read')).toHaveText('reads: Hums 2 times.');
+      missed['ITEMS · an item\'s words helped'] = await faults(page);
+      await item.getByRole('button', { name: 'Help writing NEW GEAR words' }).click();
       // IMPORT (8aL3b) open beside the list, swept as it is, then closed again.
       await page.getByRole('group', { name: 'Items from a file' }).getByRole('button', { name: 'IMPORT' }).click();
       await expect(page.getByRole('region', { name: 'Import items' })).toBeVisible();
@@ -204,6 +225,24 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await feature.getByRole('switch', { name: /HAS USES/ }).click();
       await feature.getByRole('button', { name: '+ MODIFIER' }).click();
       await expect(feature.getByRole('spinbutton', { name: 'Modifier 1: stops at' })).toBeVisible();
+      // The item made a spell (9d6b): its MARK switches and AT HIGHER LEVELS box, swept.
+      await item.getByRole('combobox', { name: 'TYPE', exact: true }).selectOption('spells');
+      await expect(item.getByRole('switch', { name: 'NEW GEAR RITUAL' })).toBeVisible();
+      await expect(item.getByRole('textbox', { name: 'NEW GEAR AT HIGHER LEVELS' })).toBeVisible();
+      // Its OWN HIT, and a SAVE with its OWN DC (9d6e2b), both boxes open.
+      await item.getByRole('switch', { name: 'NEW GEAR OWN HIT' }).click();
+      await expect(item.getByRole('textbox', { name: 'NEW GEAR HIT' })).toBeEnabled();
+      await item.getByLabel('SAVE', { exact: true }).fill('MIGHT');
+      await item.getByRole('switch', { name: 'NEW GEAR OWN DC' }).click();
+      await expect(item.getByRole('textbox', { name: 'NEW GEAR own DC' })).toBeEnabled();
+      missed['ITEMS · a spell\'s details'] = await faults(page);
+      // Its MATERIALS (9d6d2a): the box that finds items; (9d6d2b) an item made from it, opened under it, swept, then taken back.
+      await item.getByRole('textbox', { name: 'NEW GEAR: add an item it needs' }).fill('Sweep Ash');
+      await item.getByRole('button', { name: 'Make Sweep Ash and need it' }).click();
+      await expect(item.getByRole('region', { name: 'Sweep Ash, opened here' })).toBeVisible();
+      missed['ITEMS · an item made under a spell'] = await faults(page);
+      await item.getByRole('region', { name: 'Sweep Ash, opened here' }).getByRole('button', { name: 'TAKE IT BACK' }).click();
+      missed['ITEMS · a spell\'s materials'] = await faults(page);
     }
     if (p === 'STATS & RULES') {
       // A group with a stat, so its table and column heads are there.
@@ -246,6 +285,11 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await imp.getByRole('button', { name: 'ONE FOR ALL' }).click();
       await expect(imp.getByLabel('IMPROVEMENT: where it comes')).toBeVisible();
       missed['LEVELS, improvements'] = await faults(page);
+      // LEARNS SPELLS on it (9d4c), UP TO for its box.
+      await imp.getByRole('switch', { name: 'TEACHES SPELLS' }).click();
+      await imp.getByRole('group', { name: 'Learns spells' }).getByRole('button', { name: 'UP TO', exact: true }).click();
+      await expect(imp.getByRole('spinbutton', { name: 'How many may change' })).toBeVisible();
+      missed['LEVELS, an improvement teaching spells'] = await faults(page);
       // ON EACH CLASS, for the class's row on CHOICES, swept below.
       await imp.getByRole('button', { name: 'ON EACH CLASS' }).click();
     }
@@ -319,7 +363,24 @@ test('every control in the builder takes a click, on every page', async ({ page 
       // LUCK on, ONLY THESE ROLLS, so its parts are there (8c5b).
       await page.getByRole('switch', { name: 'Luck', exact: true }).click();
       await page.getByRole('group', { name: 'Luck is on' }).getByRole('button', { name: 'ONLY THESE ROLLS' }).click();
-      await expect(page.getByRole('group', { name: 'Refilled by' })).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Refilled by', exact: true })).toBeVisible();
+      // STRESS, SANITY AND THE LIKE on, SANITY's preset: a point that CHANGES BY, one it REACHES, and a rest (2026-12-23).
+      await page.getByRole('switch', { name: 'Stress, sanity and the like' }).click();
+      await page.getByRole('group', { name: 'STRESS presets' }).getByRole('button', { name: 'SANITY' }).click();
+      await page.getByRole('region', { name: 'SANITY', exact: true }).getByRole('button', { name: '+ REST' }).click();
+      await expect(page.getByRole('group', { name: 'Point 2', exact: true })).toBeVisible();
+      // SHARED SPELL SLOTS on, its table there (2026-12-16).
+      await page.getByRole('switch', { name: 'Shared spell slots' }).click();
+      await expect(page.getByRole('table', { name: 'Shared slots by casting level' })).toBeVisible();
+      // KINDS OF ACTION on, its table there (2026-12-16), so a TAKES is asked on CHOICES and ITEMS, swept after it.
+      await page.getByRole('switch', { name: 'Kinds of action' }).click();
+      await expect(page.getByRole('table', { name: 'The kinds of action' })).toBeVisible();
+      // A TURN's examples under it (2026-12-17).
+      await expect(page.getByRole('group', { name: 'A TURN examples' })).toContainText('1 + @extra_bonus');
+      // MOVES on, a preset's in its table.
+      await page.getByRole('switch', { name: 'Moves', exact: true }).click();
+      await page.getByRole('button', { name: 'A FANTASY GAME' }).click();
+      await expect(page.getByRole('table', { name: 'The moves' })).toBeVisible();
     }
     if (p === 'PARTS') {
       // SHOPS opened, with a shop of the game's own made, so BUYS and its row (name, BUYS, ON, DELETE) are there (8a7b3b).
@@ -392,6 +453,12 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await page.keyboard.press('Escape');
       await view.getByRole('button', { name: 'FORMS' }).click();
     }
+    if (p === 'CHARACTER SHEET') {
+      // The preview's ACTIONS tab (2026-12-22), as the game's sheet has it.
+      await page.getByTestId('sheet-preview').getByRole('button', { name: 'ACTIONS', exact: true }).click();
+      await expect(page.getByTestId('sheet-preview').getByTestId('actions-tab')).toBeVisible();
+      missed[`${p} · ACTIONS`] = await faults(page);
+    }
     if (p === 'NPCS') {
       // Its second tab, the tiers.
       await page.getByRole('tab', { name: 'TIERS', exact: true }).click();
@@ -415,6 +482,17 @@ test('every control in the builder takes a click, on every page', async ({ page 
   await levelled.getByRole('group', { name: 'IMPROVEMENT: its levels' }).getByRole('button', { name: 'LISTED' }).click();
   await expect(levelled.getByLabel('IMPROVEMENT: where it comes')).toBeVisible();
   missed['CHOICES · an improvement\'s levels'] = await faults(page);
+  // LEARNS SPELLS on the class's feature (9d4c), now ITEMS has a type of spells: its boxes, UP TO's too, swept.
+  await levelled.getByRole('button', { name: /NEW FEATURE/ }).click();
+  const teaching = levelled.getByRole('group', { name: 'Feature NEW FEATURE' });
+  await teaching.getByRole('switch', { name: 'TEACHES SPELLS' }).click();
+  await teaching.getByRole('group', { name: 'Learns spells' }).getByRole('button', { name: 'UP TO', exact: true }).click();
+  await expect(teaching.getByRole('spinbutton', { name: 'How many may change' })).toBeVisible();
+  missed['CHOICES · a feature teaching spells'] = await faults(page);
+  // The other list, without levels: ITS OPTIONS HAVE SPELL LISTS (9d4c).
+  await page.getByRole('list', { name: 'Lists' }).getByRole('button').filter({ hasNotText: 'LEVELLED' }).click();
+  await expect(page.getByRole('switch', { name: 'ITS OPTIONS HAVE SPELL LISTS' })).toBeVisible();
+  missed['CHOICES · a list with spell lists'] = await faults(page);
   // HELP's WHO SEES THE TARGET (6c4h), opened as a GM would from the ROLLS tab: its settings,
   // ROLL AGAIN and the two trays.
   await builderPage(page, 'STATS & RULES');

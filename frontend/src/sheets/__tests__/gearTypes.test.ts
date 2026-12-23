@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
-import { typesOf, fits, itemOfLine, lineColumns, gearTables, valueText, withLineValue, newLineOf, countOf, cellWords, LIMITS, type ColumnShown , gearBands, landedIn, foundIn, uniqueCells, changedWords, itemWas, uniqueTitle } from '../gearTypes';
+import { typesOf, fits, itemOfLine, lineColumns, gearTables, valueText, withLineValue, newLineOf, countOf, cellWords, LIMITS, type ColumnShown , gearBands, landedIn, foundIn, defaultType, uniqueCells, changedWords, itemWas, uniqueTitle } from '../gearTypes';
 import { normaliseItem, readInventory, type InventoryItem } from '../inventory';
 import type { ItemsShown } from '../gearItems';
 
@@ -41,7 +41,7 @@ describe('the types, from the render copy', () => {
     expect(typesOf(null)).toEqual([]);
     expect(typesOf({ slots: [], list: [] })).toEqual([]);
     expect(typesOf({ slots: [], list: [], types: ['x', { id: 'y', label: '', columns: [{ id: 'a', label: 'A', kind: 'odd' }] }, { id: 'z', label: 'Z' }] } as unknown as ItemsShown))
-      .toEqual([{ id: 'y', label: 'y', one: 'y', columns: [] }]);
+      .toEqual([{ id: 'y', label: 'y', one: 'y', columns: [], marks: [], needs: [] }]);
     expect(lineColumns(null, line({ name: 'Pistol' }))).toBeNull();
   });
 
@@ -299,5 +299,65 @@ describe('UNIQUE on the sheet (G5b)', () => {
     const lines = [at('Cutlass', { values: { damage: '2d8' } }), at('Cutlass'), at('Rope', { type: 'gear', values: { weight: 1 } })];
     const found = foundIn(gearBands(SHOWN, lines), 'unique');
     expect(found.flatMap((b) => b.groups.flatMap((g) => g.rows.map((r) => r.index)))).toEqual([0]);
+  });
+});
+
+describe('spells and GEAR\'s bands', () => {
+  const SHOWN = {
+    slots: [], list: [{ id: 'knife', label: 'Knife', needs: 'worn', features: [] }],
+    types: [
+      { id: 'spells', label: 'SPELLS', one: 'Spell', on_sheet: 'usable', cast: 'pools', columns: [] },
+      { id: 'weapons', label: 'WEAPONS', one: 'Weapon', on_sheet: 'equipped', columns: [] },
+      { id: 'gear', label: 'GEAR', one: 'Gear', columns: [] },
+    ],
+  } as never;
+  const at = (name: string, type?: string, carry = 'stowed') => ({ name, qty: 1, enc: '', bundled: false, carry, location: '', ...(type ? { type } : {}) }) as never;
+
+  it('in none of them, stashed or not: they are on ACTIONS and in SPELLBOOK.EXE (2026-12-17)', () => {
+    const bands = gearBands(SHOWN, [at('Spark', 'spells'), at('Arc Bolt', 'spells'), at('Sword', 'weapons'), at('Ward', 'spells', 'stash')], (i) => i === 1);
+    expect(bands.map((b) => [b.band, b.count])).toEqual([['equipped', 1], ['usable', 0], ['pack', 0], ['stash', 0]]);
+  });
+
+  it('a line naming no type, and an item naming none, are never spells: the first other type', () => {
+    expect(defaultType((SHOWN as { types: { id: string; cast?: string }[] }).types).id).toBe('weapons');
+    expect(lineColumns(SHOWN, at('Rope'))!.type.id).toBe('weapons');
+    expect(lineColumns(SHOWN, at('Knife'))!.type.id).toBe('weapons');
+    expect(defaultType([{ id: 'only', cast: 'pools' }]).id).toBe('only');
+  });
+
+  it('no SPELLS band in a game without a type of spells', () => {
+    const plain = { slots: [], list: [], types: [{ id: 'gear', label: 'GEAR', one: 'Gear', columns: [] }] } as never;
+    expect(gearBands(plain, [at('Rope', 'gear')]).map((b) => b.band)).toEqual(['equipped', 'usable', 'pack', 'stash']);
+  });
+});
+
+describe('a spell\'s details (9d6c1; approved mockup spell-details)', () => {
+  const MARKED = {
+    slots: [], list: [{ id: 'lance', label: 'Thunder Lance', needs: 'worn', features: [], type: 'spells', values: { level: 1, higher: '1d8', concentration: true, ritual: 'yes' } }],
+    types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [
+      { id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'higher', label: 'AT HIGHER LEVELS', kind: 'per_level' },
+      { id: 'ritual', label: 'Ritual', kind: 'mark' }, { id: 'concentration', label: 'CONCENTRATION', kind: 'mark' },
+    ] }],
+  } as unknown as ItemsShown;
+
+  it('MARKs kept apart from the cells; AT HIGHER LEVELS a cell of its own', () => {
+    const [t] = typesOf(MARKED);
+    expect(t.columns.map((c) => c.id)).toEqual(['level', 'higher']);
+    expect(t.marks.map((c) => c.id)).toEqual(['ritual', 'concentration']);
+  });
+
+  it('a line\'s marks: on where it or its item says true, by name in capitals; anything but true is off', () => {
+    expect(lineColumns(MARKED, line({ name: 'Thunder Lance' }))!.marks).toEqual(['CONCENTRATION']);
+    expect(lineColumns(MARKED, line({ name: 'Thunder Lance', values: { ritual: true } }))!.marks).toEqual(['RITUAL', 'CONCENTRATION']);
+    expect(lineColumns(MARKED, line({ name: 'Rock', type: 'spells' }))!.marks).toEqual([]);
+  });
+
+  it('AT HIGHER LEVELS said as what each level above adds; nothing where it has none', () => {
+    const lc = lineColumns(MARKED, line({ name: 'Thunder Lance' }))!;
+    const higher = lc.cells.find((c) => c.column.id === 'higher')!;
+    expect(cellWords(higher)).toBe('+1d8 PER LEVEL');
+    expect(cellWords({ column: higher.column })).toBe('');
+    expect(fits(higher.column, '1d6')).toBe(true);
+    expect(fits(higher.column, ' ')).toBe(false);
   });
 });

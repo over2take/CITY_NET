@@ -52,9 +52,13 @@ describe('SLOTS', () => {
     expect(screen.getByText('SLOTS · 1 OF 10')).toBeTruthy();
     fireEvent.change(slot('attuned').getByLabelText('ATTUNED each character has'), { target: { value: '2' } });
     expect(last().items!.slots).toEqual([{ id: 'attuned', label: 'ATTUNED', count: 2 }]);
-    // Emptied, it keeps what it had until a number is typed.
+    // A formula (9d2b), read on each sheet; emptied, it is kept empty for the server to say so.
+    fireEvent.change(slot('attuned').getByLabelText('ATTUNED each character has'), { target: { value: '@con + 1' } });
+    expect(last().items!.slots).toEqual([{ id: 'attuned', label: 'ATTUNED', count: '@con + 1' }]);
+    expect(slot('attuned').getByRole('button', { name: 'Help writing ATTUNED each character has' })).toBeTruthy();
     fireEvent.change(slot('attuned').getByLabelText('ATTUNED each character has'), { target: { value: '' } });
-    expect(last().items!.slots).toEqual([{ id: 'attuned', label: 'ATTUNED', count: 2 }]);
+    expect(last().items!.slots).toEqual([{ id: 'attuned', label: 'ATTUNED', count: '' }]);
+    fireEvent.change(slot('attuned').getByLabelText('ATTUNED each character has'), { target: { value: '2' } });
     fireEvent.change(slot('attuned').getByLabelText('ATTUNED slot name'), { target: { value: 'BOUND' } });
     expect(last().items!.slots).toEqual([{ id: 'attuned', label: 'BOUND', count: 2 }]);
     await userEvent.click(screen.getByRole('button', { name: '+ SLOT' }));
@@ -900,5 +904,621 @@ describe('an item\'s DAMAGE as rows (8b2b)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'TYPES' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'DAMAGE most lines are' }), { target: { value: '' } });
     expect(last().items.types[0].columns[0].usual).toBeUndefined();
+  });
+});
+
+describe('a type of spells (9d3b1; approved mockup spells-at-the-table)', () => {
+  type Spelled = { items?: { types?: { id: string; cast?: string; prepared?: string; columns: Record<string, unknown>[] }[]; list?: Record<string, unknown>[] } };
+  const ARCANE = {
+    ...WORN,
+    choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'wizard', label: 'Wizard' }, { id: 'warlock', label: 'Warlock' }] }],
+    items: { ...(WORN as unknown as { items: object }).items, slots: [{ id: 'attuned', label: 'ATTUNED', count: 3 }, { id: 'prepared', label: 'PREPARED', count: '@con' }] },
+  } as unknown as Definition;
+  const type = (name: string) => within(screen.getByRole('region', { name: `${name} type` }));
+  const preset = (name: string) => within(within(screen.getByRole('region', { name: 'Item types' })).getByRole('group', { name: 'Add an item type' })).getByRole('button', { name });
+  const spells = (last: () => Spelled) => last().items!.types!.find((t) => t.id === 'spells')!;
+
+  it('the SPELL preset: cast from the pools, CLASSES from the game\'s classes; PREPARED IN a slot; off, neither', async () => {
+    const last = open(ARCANE) as unknown as () => Spelled;
+    await userEvent.click(preset('SPELL'));
+    expect(spells(last)).toMatchObject({ cast: 'pools' });
+    expect(type('SPELLS').getByRole('switch', { name: 'THE CASTING POOLS' }).getAttribute('aria-checked')).toBe('true');
+    expect(type('SPELLS').getByText('FROM WIZARD, WARLOCK')).toBeTruthy();
+    const box = () => type('SPELLS').getByLabelText('PREPARED IN') as HTMLSelectElement;
+    expect([...box().options].map((o) => o.textContent)).toEqual(['NOT PREPARED: ALWAYS READY', 'ATTUNED', 'PREPARED']);
+    expect(type('SPELLS').getByText('Every spell is ready once known.')).toBeTruthy();
+    fireEvent.change(box(), { target: { value: 'prepared' } });
+    expect(spells(last).prepared).toBe('prepared');
+    expect(type('SPELLS').getByText(/^Each waits in the book until PREPARED/)).toBeTruthy();
+    fireEvent.change(box(), { target: { value: '' } });
+    expect(spells(last)).not.toHaveProperty('prepared');
+    fireEvent.change(box(), { target: { value: 'prepared' } });
+    await userEvent.click(type('SPELLS').getByRole('switch', { name: 'THE CASTING POOLS' }));
+    expect(spells(last)).not.toHaveProperty('cast');
+    expect(spells(last)).not.toHaveProperty('prepared');
+    expect(type('SPELLS').queryByLabelText('PREPARED IN')).toBeNull();
+    expect(type('SPELLS').getByText('Off: its lines are things, not spells.')).toBeTruthy();
+    expect(HINTS['items.cast']).toMatch(/CAST/);
+    expect(HINTS['items.prepared']).toMatch(/PREPARED/);
+  });
+
+  it('with no slot, PREPARED IN says to make one; with no classes, a CLASSES column says so', async () => {
+    open(WORN);
+    await userEvent.click(preset('SPELL'));
+    // WORN has ATTUNED: there is a slot to pick, so nothing to make.
+    expect(type('SPELLS').getByText('Every spell is ready once known.')).toBeTruthy();
+    const bare = { ...WORN, items: { list: [] } } as unknown as Definition;
+    cleanup();
+    open(bare);
+    await userEvent.click(preset('SPELL'));
+    expect(type('SPELLS').getByText('Every spell is ready once known. To prepare them, add a slot like PREPARED on SLOTS & INSTALLS.')).toBeTruthy();
+    fireEvent.change(type('SPELLS').getByLabelText('LEVEL kind'), { target: { value: 'classes' } });
+    expect(type('SPELLS').getByRole('alert').textContent).toBe('No classes yet: a list with levels on CHOICES');
+  });
+
+  it('an item\'s CLASSES ticked, kept in the game\'s order; none ticked, none kept', async () => {
+    const last = open(ARCANE) as unknown as () => Spelled;
+    await userEvent.click(preset('SPELL'));
+    await userEvent.click(screen.getByRole('tab', { name: 'ITEMS' }));
+    fireEvent.change(ring().getByLabelText('TYPE', { selector: '#item-ring-type' }), { target: { value: 'spells' } });
+    const classes = () => within(ring().getByRole('group', { name: 'Ring CLASSES' }));
+    await userEvent.click(classes().getByLabelText('WARLOCK'));
+    await userEvent.click(classes().getByLabelText('WIZARD'));
+    expect(last().items!.list![0]).toMatchObject({ type: 'spells', values: { classes: ['wizard', 'warlock'] } });
+    await userEvent.click(classes().getByLabelText('WIZARD'));
+    expect((last().items!.list![0].values as Record<string, unknown>).classes).toEqual(['warlock']);
+    await userEvent.click(classes().getByLabelText('WARLOCK'));
+    expect(last().items!.list![0]).not.toHaveProperty('values.classes');
+  });
+});
+
+describe('a spell\'s details on ITEMS (9d6b; approved mockup spell-details)', () => {
+  type Spelled = { items?: { types?: { id: string; cast?: string; columns: Record<string, unknown>[] }[]; list?: Record<string, unknown>[] } };
+  const type = (name: string) => within(screen.getByRole('region', { name: `${name} type` }));
+  const preset = (name: string) => within(within(screen.getByRole('region', { name: 'Item types' })).getByRole('group', { name: 'Add an item type' })).getByRole('button', { name });
+  const kinds = (name: string, column: string) => [...(type(name).getByLabelText(`${column} kind`) as HTMLSelectElement).options].map((o) => o.textContent);
+
+  it('PER LEVEL ABOVE offered on a type of spells only, MARK on any; each column says what it does', async () => {
+    open(WORN);
+    await userEvent.click(preset('SPELL'));
+    expect(kinds('SPELLS', 'LEVEL')).toEqual(['NUMBER', 'TEXT', 'DAMAGE', 'HEALING', 'DICE', 'COUNT', 'PICK ONE', 'CLASSES', 'PER LEVEL ABOVE', 'MARK', 'ITEMS NEEDED']);
+    expect(within(type('SPELLS').getByTestId('column-spells-higher')).getByText('ADDED TO DAMAGE AND HEALING FOR EACH LEVEL CAST ABOVE')).toBeTruthy();
+    expect(within(type('SPELLS').getByTestId('column-spells-ritual')).getByText('ON OR OFF ON EACH · ITS NAME A TAG')).toBeTruthy();
+    cleanup();
+    open(WORN);
+    await userEvent.click(preset('WEAPON'));
+    expect(kinds('WEAPONS', 'HIT')).toEqual(['NUMBER', 'TEXT', 'DAMAGE', 'HEALING', 'DICE', 'COUNT', 'PICK ONE', 'CLASSES', 'MARK', 'ITEMS NEEDED']);
+  });
+
+  it('casting turned off, AT HIGHER LEVELS stays and says why it no longer fits; the kind still offered on it', async () => {
+    open(WORN);
+    await userEvent.click(preset('SPELL'));
+    await userEvent.click(type('SPELLS').getByRole('switch', { name: 'THE CASTING POOLS' }));
+    expect(within(type('SPELLS').getByTestId('column-spells-higher')).getByRole('alert').textContent).toBe('Only on a type of spells: turn on CAST FROM THE CASTING POOLS');
+    expect(kinds('SPELLS', 'AT HIGHER LEVELS')).toContain('PER LEVEL ABOVE');
+    expect(kinds('SPELLS', 'LEVEL')).not.toContain('PER LEVEL ABOVE');
+  });
+
+  it('on an item: a MARK switched on and off, AT HIGHER LEVELS typed as dice', async () => {
+    const last = open(WORN) as unknown as () => Spelled;
+    await userEvent.click(preset('SPELL'));
+    await userEvent.click(screen.getByRole('tab', { name: 'ITEMS' }));
+    fireEvent.change(ring().getByLabelText('TYPE', { selector: '#item-ring-type' }), { target: { value: 'spells' } });
+    const ritual = ring().getByRole('switch', { name: 'Ring RITUAL' });
+    expect(ritual.getAttribute('aria-checked')).toBe('false');
+    expect(ritual.textContent).toContain('RITUAL');
+    await userEvent.click(ritual);
+    expect(last().items!.list![0]).toMatchObject({ type: 'spells', values: { ritual: true } });
+    expect(ring().getByRole('switch', { name: 'Ring RITUAL' }).getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(ring().getByRole('switch', { name: 'Ring RITUAL' }));
+    expect(last().items!.list![0]).not.toHaveProperty('values.ritual');
+    const higher = ring().getByRole('textbox', { name: 'Ring AT HIGHER LEVELS' }) as HTMLInputElement;
+    expect(higher.placeholder).toBe('1d6');
+    fireEvent.change(higher, { target: { value: '1d8' } });
+    expect(last().items!.list![0]).toMatchObject({ values: { higher: '1d8' } });
+  });
+});
+
+describe('ITEMS NEEDED on ITEMS (9d6d2a; approved mockup material-components)', () => {
+  type Needing = { items?: { list?: { id: string; values?: Record<string, unknown> }[] } };
+  const NEEDING = { ...WORN, items: {
+    types: [
+      { id: 'gear', label: 'GEAR', one: 'Gear', columns: [{ id: 'weight', label: 'WEIGHT', kind: 'number' }] },
+      { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'materials', label: 'MATERIALS', kind: 'items' }] },
+    ],
+    list: [
+      { id: 'fan', label: 'Ember Fan', type: 'spells', values: { level: 1 } },
+      { id: 'sulfur', label: 'Sulfur Pinch', type: 'gear' },
+      { id: 'chalk', label: 'Chalk', type: 'gear' },
+      { id: 'mirror', label: 'Silver Mirror', type: 'gear' },
+    ],
+  } } as unknown as Definition;
+  const fan = () => within(screen.getByRole('region', { name: 'Ember Fan item' }));
+  const box = () => fan().getByRole('textbox', { name: 'Ember Fan: add an item it needs' }) as HTMLInputElement;
+  const offered = () => within(fan().getByRole('group', { name: 'Items Ember Fan could need' })).getAllByRole('button').map((b) => b.textContent);
+  const needs = (last: () => Needing) => last().items!.list!.find((i) => i.id === 'fan')!.values!.materials;
+  const spellsTab = () => within(within(screen.getByRole('region', { name: 'Item types' })).getByRole('group', { name: 'The item types' })).getByRole('button', { name: 'SPELLS' });
+  const openFan = async () => {
+    const last = open(NEEDING, 'ITEMS') as unknown as () => Needing;
+    await userEvent.click(listed('Ember Fan'));
+    return last;
+  };
+
+  it('the column on TYPES says what it is; the preset SPELL has MATERIALS', async () => {
+    open(NEEDING);
+    await userEvent.click(spellsTab());
+    const spells = within(screen.getByRole('region', { name: 'SPELLS type' }));
+    expect(within(spells.getByTestId('column-spells-materials')).getByText('PICKED ON EACH · CARRIED OR NOT, SHOWN · NEVER STOPS ANYTHING')).toBeTruthy();
+  });
+
+  it('the box finds the game\'s other items as it is typed into; one clicked is needed, once, x1', async () => {
+    const last = await openFan();
+    expect(fan().getByText('NOTHING NEEDED')).toBeTruthy();
+    await userEvent.click(box());
+    // Itself is never offered.
+    expect(offered()).toEqual(['Sulfur Pinch', 'Chalk', 'Silver Mirror']);
+    await userEvent.type(box(), 'cha');
+    // And (9d6d2b) a name no item has, to make.
+    expect(offered()).toEqual(['Chalk', '+ MAKE IT: CHA']);
+    fireEvent.mouseDown(within(fan().getByRole('group', { name: 'Items Ember Fan could need' })).getByRole('button', { name: 'Chalk' }));
+    expect(needs(last)).toEqual([{ item: 'chalk', count: 1 }]);
+    expect(box().value).toBe('');
+    await userEvent.click(box());
+    expect(offered()).toEqual(['Sulfur Pinch', 'Silver Mirror']);
+    // Enter takes the first found.
+    await userEvent.type(box(), 'sul{Enter}');
+    expect(needs(last)).toEqual([{ item: 'chalk', count: 1 }, { item: 'sulfur', count: 1 }]);
+    await userEvent.type(box(), 'zzz');
+    expect(offered()).toEqual(['+ MAKE IT: ZZZ']);
+  });
+
+  it('a chip\'s count, USED on and off, and × taking it off, the last leaving nothing', async () => {
+    const last = await openFan();
+    await userEvent.click(box());
+    await userEvent.type(box(), 'Sulfur{Enter}');
+    const group = () => within(fan().getByRole('group', { name: 'Ember Fan needs' }));
+    fireEvent.change(group().getByRole('spinbutton', { name: 'How many Sulfur Pinch' }), { target: { value: '3' } });
+    expect(needs(last)).toEqual([{ item: 'sulfur', count: 3 }]);
+    // Out of 1 to 99 is left as it was.
+    fireEvent.change(group().getByRole('spinbutton', { name: 'How many Sulfur Pinch' }), { target: { value: '0' } });
+    fireEvent.change(group().getByRole('spinbutton', { name: 'How many Sulfur Pinch' }), { target: { value: '100' } });
+    expect(needs(last)).toEqual([{ item: 'sulfur', count: 3 }]);
+    const used = () => group().getByRole('button', { name: 'Sulfur Pinch: used by each use' });
+    expect(used().getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(used());
+    expect(needs(last)).toEqual([{ item: 'sulfur', count: 3, used: true }]);
+    expect(used().getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(used());
+    expect(needs(last)).toEqual([{ item: 'sulfur', count: 3 }]);
+    await userEvent.click(group().getByRole('button', { name: 'Ember Fan no longer needs Sulfur Pinch' }));
+    expect(last().items!.list!.find((i) => i.id === 'fan')!.values).not.toHaveProperty('materials');
+  });
+
+  it('at most 10: the box says so and takes no more', async () => {
+    const many = { ...NEEDING, items: { ...(NEEDING as unknown as { items: object }).items,
+      list: [{ id: 'fan', label: 'Ember Fan', type: 'spells', values: { materials: Array.from({ length: 10 }, (_, k) => ({ item: `i${k}`, count: 1 })) } },
+        ...Array.from({ length: 11 }, (_, k) => ({ id: `i${k}`, label: `Thing ${k}`, type: 'gear' }))] } } as unknown as Definition;
+    open(many, 'ITEMS');
+    await userEvent.click(listed('Ember Fan'));
+    expect(box().disabled).toBe(true);
+    expect(box().placeholder).toBe('AT MOST 10');
+  });
+
+  it('deleting an item takes it off what needed it', async () => {
+    const start = { ...NEEDING, items: { ...(NEEDING as unknown as { items: { list: object[] } }).items,
+      list: (NEEDING as unknown as { items: { list: { id: string }[] } }).items.list.map((i) => (i.id === 'fan' ? { ...i, values: { level: 1, materials: [{ item: 'chalk', count: 2 }, { item: 'sulfur', count: 1 }] } } : i)) } } as unknown as Definition;
+    const last = open(start, 'ITEMS') as unknown as () => Needing;
+    await userEvent.click(listed('Chalk'));
+    const chalk = within(screen.getByRole('region', { name: 'Chalk item' }));
+    await userEvent.click(chalk.getByRole('button', { name: 'DELETE ITEM' }));
+    await userEvent.click(chalk.getByRole('button', { name: 'DELETE' }));
+    expect(needs(last)).toEqual([{ item: 'sulfur', count: 1 }]);
+  });
+
+  it('ON THE SHEET says them by name', async () => {
+    const start = { ...NEEDING, items: { ...(NEEDING as unknown as { items: { list: object[] } }).items,
+      list: (NEEDING as unknown as { items: { list: { id: string }[] } }).items.list.map((i) => (i.id === 'fan' ? { ...i, values: { level: 1, materials: [{ item: 'sulfur', count: 1, used: true }] } } : i)) } } as unknown as Definition;
+    open(start);
+    await userEvent.click(spellsTab());
+    expect(within(screen.getByRole('group', { name: 'SPELLS on the sheet' })).getByText('Sulfur Pinch ×1 · USED')).toBeTruthy();
+  });
+});
+
+describe('+ MAKE IT and ✎ under a spell (9d6d2b; approved mockup material-components, answer 4)', () => {
+  type Needing = { items?: { list?: { id: string; label: string; type?: string; values?: Record<string, unknown> }[] } };
+  const NEEDING = { ...WORN, items: {
+    types: [
+      { id: 'gear', label: 'GEAR', one: 'Gear', columns: [{ id: 'weight', label: 'WEIGHT', kind: 'number' }] },
+      { id: 'tools', label: 'TOOLS', one: 'Tool', columns: [] },
+      { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'materials', label: 'MATERIALS', kind: 'items' }] },
+    ],
+    list: [
+      { id: 'fan', label: 'Ember Fan', type: 'spells', values: { materials: [{ item: 'chalk', count: 2 }] } },
+      { id: 'chalk', label: 'Chalk', type: 'gear' },
+    ],
+  } } as unknown as Definition;
+  const fan = () => within(screen.getByRole('region', { name: 'Ember Fan item' }));
+  const box = () => fan().getByRole('textbox', { name: 'Ember Fan: add an item it needs' }) as HTMLInputElement;
+  const openFan = async () => {
+    const last = open(NEEDING, 'ITEMS') as unknown as () => Needing;
+    await userEvent.click(listed('Ember Fan'));
+    return last;
+  };
+  const made = (last: () => Needing) => last()?.items?.list?.find((i) => i.label === 'Phoenix Ash');
+
+  it('a name no item has: + MAKE IT makes it, needs it, and opens it here, its name ready to type over', async () => {
+    const last = await openFan();
+    await userEvent.click(box());
+    await userEvent.type(box(), 'Phoenix Ash');
+    fireEvent.mouseDown(fan().getByRole('button', { name: 'Make Phoenix Ash and need it' }));
+    const ash = made(last)!;
+    expect(ash).toMatchObject({ type: 'gear', in_shops: true });
+    expect(last().items!.list!.find((i) => i.id === 'fan')!.values!.materials).toEqual([{ item: 'chalk', count: 2 }, { item: ash.id, count: 1 }]);
+    const here = within(fan().getByRole('region', { name: 'Phoenix Ash, opened here' }));
+    expect(here.getByText('NEW ITEM · MADE AND NEEDED BY EMBER FAN')).toBeTruthy();
+    // The ITEMS page's own item, every field: its PRICE asked for.
+    const panel = within(here.getByRole('region', { name: 'Phoenix Ash item' }));
+    expect(panel.getByLabelText('PRICE')).toBeTruthy();
+    expect(document.activeElement).toBe(panel.getByDisplayValue('Phoenix Ash'));
+    // It is in the list on the left, under its type.
+    expect(listed('Phoenix Ash')).toBeTruthy();
+  });
+
+  it('its TYPE changed here moves it; DONE folds it, still made', async () => {
+    const last = await openFan();
+    await userEvent.type(box(), 'Phoenix Ash');
+    fireEvent.mouseDown(fan().getByRole('button', { name: 'Make Phoenix Ash and need it' }));
+    const panel = within(within(fan().getByRole('region', { name: 'Phoenix Ash, opened here' })).getByRole('region', { name: 'Phoenix Ash item' }));
+    fireEvent.change(panel.getByLabelText('TYPE', { selector: `#item-${made(last)!.id}-type` }), { target: { value: 'tools' } });
+    expect(made(last)!.type).toBe('tools');
+    await userEvent.click(fan().getByRole('button', { name: 'DONE' }));
+    expect(fan().queryByRole('region', { name: 'Phoenix Ash, opened here' })).toBeNull();
+    expect(made(last)).toBeTruthy();
+  });
+
+  it('TAKE IT BACK unmakes it: gone from ITEMS and from the spell', async () => {
+    const last = await openFan();
+    await userEvent.type(box(), 'Phoenix Ash');
+    fireEvent.mouseDown(fan().getByRole('button', { name: 'Make Phoenix Ash and need it' }));
+    await userEvent.click(fan().getByRole('button', { name: 'TAKE IT BACK' }));
+    expect(made(last)).toBeUndefined();
+    expect(last().items!.list!.find((i) => i.id === 'fan')!.values!.materials).toEqual([{ item: 'chalk', count: 2 }]);
+    expect(fan().queryByRole('region', { name: 'Phoenix Ash, opened here' })).toBeNull();
+  });
+
+  it('a name an item has offers no + MAKE IT; Enter never makes one', async () => {
+    const last = await openFan();
+    await userEvent.type(box(), 'ember fan');
+    expect(fan().queryByRole('button', { name: /^Make / })).toBeNull();
+    await userEvent.clear(box());
+    await userEvent.type(box(), 'Phoenix Ash{Enter}');
+    expect(made(last)).toBeUndefined();
+  });
+
+  it('✎ opens an item it needs here, saying a change is a change everywhere; no TAKE IT BACK, nothing opens inside it', async () => {
+    const last = await openFan();
+    await userEvent.click(within(fan().getByRole('group', { name: 'Ember Fan needs' })).getByRole('button', { name: 'Open Chalk here' }));
+    const here = within(fan().getByRole('region', { name: 'Chalk, opened here' }));
+    expect(here.getByText('CHALK · A CHANGE HERE IS A CHANGE WHEREVER IT IS USED')).toBeTruthy();
+    expect(here.queryByRole('button', { name: 'TAKE IT BACK' })).toBeNull();
+    fireEvent.change(here.getByDisplayValue('Chalk'), { target: { value: 'White Chalk' } });
+    expect(last().items!.list!.find((i) => i.id === 'chalk')!.label).toBe('White Chalk');
+    await userEvent.click(here.getByRole('button', { name: 'DONE' }));
+    expect(fan().queryByRole('region', { name: /opened here/ })).toBeNull();
+  });
+
+  it('an item opened here offers no + MAKE IT or ✎ of its own', async () => {
+    const twice = { ...NEEDING, items: { ...(NEEDING as unknown as { items: { list: object[] } }).items, list: [
+      { id: 'fan', label: 'Ember Fan', type: 'spells', values: { materials: [{ item: 'blink', count: 1 }] } },
+      { id: 'blink', label: 'Blink Step', type: 'spells', values: { materials: [{ item: 'chalk', count: 1 }] } },
+      { id: 'chalk', label: 'Chalk', type: 'gear' },
+    ] } } as unknown as Definition;
+    open(twice, 'ITEMS');
+    await userEvent.click(listed('Ember Fan'));
+    await userEvent.click(within(fan().getByRole('group', { name: 'Ember Fan needs' })).getByRole('button', { name: 'Open Blink Step here' }));
+    const inner = within(within(fan().getByRole('region', { name: 'Blink Step, opened here' })).getByRole('region', { name: 'Blink Step item' }));
+    expect(inner.queryByRole('button', { name: 'Open Chalk here' })).toBeNull();
+    await userEvent.type(inner.getByRole('textbox', { name: 'Blink Step: add an item it needs' }), 'Phoenix');
+    expect(inner.queryByRole('button', { name: /^Make / })).toBeNull();
+    expect(inner.getByText('No item is called that.')).toBeTruthy();
+  });
+});
+
+describe('BUY BACK (9d3e; approved mockup spells-in-shops)', () => {
+  const start = { ...WORN, items: { types: [{ id: 'gear', label: 'GEAR', one: 'Gear', columns: [] }, { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [] }],
+    list: [{ id: 'dart', label: 'Dart', type: 'spells', price: 5 }] } } as unknown as Definition;
+  type Kept = () => { items?: { types?: Record<string, unknown>[]; list?: Record<string, unknown>[] } };
+  it('on a type: spells off to start, the rest on; put back as it starts, nothing stored', async () => {
+    const last = open(start) as unknown as Kept;
+    const sw = () => screen.getByRole('switch', { name: /^Shops buy .* back$/ });
+    expect(sw().getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(sw());
+    expect(last().items!.types![0].buy_back).toBe(false);
+    await userEvent.click(sw());
+    expect(last().items!.types![0]).not.toHaveProperty('buy_back');
+    cleanup();
+    const spells = open({ ...start, items: { ...(start.items as object), types: [(start.items as { types: object[] }).types[1]] } } as unknown as Definition) as unknown as Kept;
+    expect(sw().getAttribute('aria-checked')).toBe('false');
+    await userEvent.click(sw());
+    expect(spells().items!.types![0].buy_back).toBe(true);
+  });
+
+  it('on an item: as its type, or its own', async () => {
+    const last = open(start, 'ITEMS') as unknown as Kept;
+    const back = within(screen.getByRole('group', { name: 'Dart bought back' }));
+    expect(back.getByRole('button', { name: 'AS ITS TYPE' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('SPELLS: not bought back')).toBeTruthy();
+    await userEvent.click(back.getByRole('button', { name: 'YES' }));
+    expect(last().items!.list![0].buy_back).toBe(true);
+    await userEvent.click(back.getByRole('button', { name: 'NO' }));
+    expect(last().items!.list![0].buy_back).toBe(false);
+    await userEvent.click(back.getByRole('button', { name: 'AS ITS TYPE' }));
+    expect(last().items!.list![0]).not.toHaveProperty('buy_back');
+  });
+});
+
+describe('ATTACKS (approved mockup weapon-animations, section 3)', () => {
+  const HIT = { id: 'hit', label: 'HIT', kind: 'dice' };
+  const game = (type: object = {}, item: object = {}) => ({ ...WORN,
+    items: { types: [{ id: 'arms', label: 'ARMS', one: 'Arm', columns: [HIT], ...type }], list: [{ id: 'knife', label: 'Knife', type: 'arms', ...item }] } }) as unknown as Definition;
+  type Kept = () => { items: { types: Record<string, unknown>[]; list: Record<string, unknown>[] } };
+  const pressed = () => within(screen.getByRole('group', { name: 'How ARMS attack' })).getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+
+  it('on a type that can attack: as it starts, then as picked', async () => {
+    open(game({ columns: [{ id: 'weight', label: 'WEIGHT', kind: 'number' }] }));
+    expect(screen.queryByRole('group', { name: 'How ARMS attack' })).toBeNull();
+    cleanup();
+    open(game({ columns: [HIT, { id: 'ammo', label: 'AMMO', kind: 'count' }] }));
+    expect(pressed()).toEqual(['RANGED']);
+    cleanup();
+    const last = open(game()) as unknown as Kept;
+    expect(pressed()).toEqual(['MELEE']);
+    await userEvent.click(screen.getByRole('button', { name: 'RANGED' }));
+    expect(last().items.types[0].attacks).toBe('ranged');
+    expect(pressed()).toEqual(['RANGED']);
+  });
+
+  it('ANIMATION on a type: as its way starts, any of the twelve picked, and the start picked again stores nothing; its PREVIEW follows', async () => {
+    const last = open(game({ columns: [HIT, { id: 'damage', label: 'DAMAGE', kind: 'damage', usual: 'fire' }] })) as unknown as Kept;
+    const box = () => screen.getByRole('combobox', { name: 'ANIMATION' }) as HTMLSelectElement;
+    expect([box().value, box().options.length]).toEqual(['slash', 12]);
+    expect(screen.getByRole('button', { name: 'Play SLASH for ARMS' })).toBeTruthy();
+    // Turned RANGED, unpicked: SHOT.
+    await userEvent.click(screen.getByRole('button', { name: 'RANGED' }));
+    expect(box().value).toBe('shot');
+    await userEvent.selectOptions(box(), 'BLAST');
+    expect(last().items.types[0].animation).toBe('blast');
+    expect(screen.getByRole('img', { name: 'BLAST preview' })).toBeTruthy();
+    // Picked: kept when it is turned back.
+    await userEvent.click(screen.getByRole('button', { name: 'MELEE' }));
+    expect(box().value).toBe('blast');
+    await userEvent.selectOptions(box(), 'SLASH');
+    expect(last().items.types[0]).not.toHaveProperty('animation');
+  });
+
+  it('ANIMATION on an item: AS ITS TYPE, its own, or as its way starts where it attacks the other way', async () => {
+    const last = open(game({ animation: 'smash' })) as unknown as Kept;
+    await userEvent.click(screen.getByRole('tab', { name: 'ITEMS' }));
+    await userEvent.click(within(screen.getByRole('region', { name: 'Items' })).getByRole('button', { name: /^Knife/i }));
+    const box = () => screen.getByRole('combobox', { name: 'ANIMATION' }) as HTMLSelectElement;
+    expect([box().options[0].textContent, box().options.length]).toEqual(['AS ITS TYPE: SMASH', 13]);
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'ATTACKS' }), 'RANGED');
+    expect(box().options[0].textContent).toBe('AS RANGED STARTS: SHOT');
+    expect(screen.getByRole('button', { name: 'Play SHOT for Knife' })).toBeTruthy();
+    await userEvent.selectOptions(box(), 'ICE STRIKE');
+    expect(last().items.list[0].animation).toBe('ice');
+    expect(screen.getByRole('button', { name: 'Play ICE STRIKE for Knife' })).toBeTruthy();
+    await userEvent.selectOptions(box(), 'AS RANGED STARTS: SHOT');
+    expect(last().items.list[0]).not.toHaveProperty('animation');
+  });
+
+  it('on an item: AS ITS TYPE, or its own', async () => {
+    const last = open(game({ attacks: 'ranged' })) as unknown as Kept;
+    await userEvent.click(screen.getByRole('tab', { name: 'ITEMS' }));
+    await userEvent.click(within(screen.getByRole('region', { name: 'Items' })).getByRole('button', { name: /^Knife/i }));
+    const box = screen.getByRole('combobox', { name: 'ATTACKS' }) as HTMLSelectElement;
+    expect([...box.options].map((o) => o.textContent)).toEqual(['AS ITS TYPE: RANGED', 'MELEE', 'RANGED']);
+    await userEvent.selectOptions(box, 'MELEE');
+    expect(last().items.list[0].attacks).toBe('melee');
+    await userEvent.selectOptions(box, 'AS ITS TYPE: RANGED');
+    expect(last().items.list[0]).not.toHaveProperty('attacks');
+  });
+});
+
+describe('TAKES (approved mockup actions-tab, section 2)', () => {
+  const game = (more: object = {}) => ({ ...WORN, action_kinds: { list: [{ id: 'action', label: 'ACTION' }, { id: 'bonus', label: 'Bonus Action' }], ...more },
+    items: { types: [{ id: 'arms', label: 'ARMS', one: 'Arm', columns: [] }], list: [{ id: 'knife', label: 'Knife', type: 'arms' }] } }) as unknown as Definition;
+  type Kept = () => { items: { types: Record<string, unknown>[]; list: Record<string, unknown>[] } };
+  const takes = () => screen.getByRole('combobox', { name: 'TAKES' }) as HTMLSelectElement;
+  const offered = () => [...takes().options].map((o) => o.textContent);
+
+  it('asked on a type only while the game\'s kinds are on; NONE to start, and nothing stored for it', async () => {
+    open(game({ on: false }));
+    expect(screen.queryByRole('combobox', { name: 'TAKES' })).toBeNull();
+    cleanup();
+    const last = open(game()) as unknown as Kept;
+    expect(offered()).toEqual(['NONE', 'ACTION', 'BONUS ACTION']);
+    expect(takes().value).toBe('');
+    await userEvent.selectOptions(takes(), 'BONUS ACTION');
+    expect(last().items.types[0].takes).toBe('bonus');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'ARMS: how many it takes' }), '3');
+    expect(last().items.types[0].takes).toEqual({ kind: 'bonus', count: 3 });
+    // Another kind keeps how many.
+    await userEvent.selectOptions(takes(), 'ACTION');
+    expect(last().items.types[0].takes).toEqual({ kind: 'action', count: 3 });
+    await userEvent.selectOptions(takes(), 'NONE');
+    expect(last().items.types[0]).not.toHaveProperty('takes');
+    expect(screen.queryByRole('combobox', { name: 'ARMS: how many it takes' })).toBeNull();
+  });
+
+  it('RELOAD TAKES, asked only of a COUNT that reloads, for the whole type', async () => {
+    const guns = game() as unknown as { items: { types: object[] } };
+    guns.items.types = [{ id: 'arms', label: 'ARMS', one: 'Arm', columns: [{ id: 'ammo', label: 'AMMO', kind: 'count' }] }];
+    const last = open(guns as unknown as Definition) as unknown as Kept;
+    const reload = () => screen.queryByRole('combobox', { name: 'AMMO: reload takes' }) as HTMLSelectElement;
+    expect(reload()).toBeNull();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'AMMO: reload from an item' }), 'Knife');
+    expect([...reload().options].map((o) => o.textContent)).toEqual(['NONE', 'ACTION', 'BONUS ACTION']);
+    await userEvent.selectOptions(reload(), 'BONUS ACTION');
+    expect((last().items.types[0].columns as object[])[0]).toEqual({ id: 'ammo', label: 'AMMO', kind: 'count', reload: ['knife'], reload_takes: 'bonus' });
+    await userEvent.click(screen.getByRole('button', { name: 'AMMO no longer reloads from Knife' }));
+    expect(reload()).toBeNull();
+    expect((last().items.types[0].columns as object[])[0]).not.toHaveProperty('reload_takes');
+    cleanup();
+    open({ ...guns, action_kinds: { on: false, list: [{ id: 'a', label: 'A' }] }, items: { ...guns.items, types: [{ id: 'arms', label: 'ARMS', columns: [{ id: 'ammo', label: 'AMMO', kind: 'count', reload: ['knife'] }] }] } } as unknown as Definition);
+    expect(reload()).toBeNull();
+  });
+
+  it('on an item: as its type, its own, or NONE where its type takes one', async () => {
+    open(game(), 'ITEMS');
+    expect(offered()).toEqual(['NONE', 'ACTION', 'BONUS ACTION']);
+    cleanup();
+    const def = game() as unknown as { items: { types: object[]; list: object[] } };
+    def.items.types = [{ ...def.items.types[0], takes: { kind: 'bonus', count: 2 } }];
+    const last = open(def as unknown as Definition, 'ITEMS') as unknown as Kept;
+    expect(offered()).toEqual(['AS ITS TYPE: BONUS ACTION X2', 'NONE', 'ACTION', 'BONUS ACTION']);
+    await userEvent.selectOptions(takes(), 'NONE');
+    expect(last().items.list[0].takes).toBe('none');
+    expect(screen.queryByRole('combobox', { name: 'Knife: how many it takes' })).toBeNull();
+    await userEvent.selectOptions(takes(), 'ACTION');
+    expect(last().items.list[0].takes).toBe('action');
+    await userEvent.selectOptions(takes(), 'AS ITS TYPE: BONUS ACTION X2');
+    expect(last().items.list[0]).not.toHaveProperty('takes');
+    cleanup();
+    // Its type takes nothing any more, and it still says NONE: shown as it is.
+    const said = game() as unknown as { items: { list: object[] } };
+    said.items.list = [{ ...said.items.list[0], takes: 'none' }];
+    open(said as unknown as Definition, 'ITEMS');
+    expect(takes().selectedOptions[0].textContent).toBe('NONE, WHATEVER ITS TYPE SAYS');
+  });
+});
+
+describe('HEALING on ITEMS (2026-12-15; approved mockup healing-spells)', () => {
+  it('its column says who is set on each; on the item, its dice and ONE, EACH or SPLIT', async () => {
+    const start = { ...WORN, items: { types: [{ id: 'potions', label: 'POTIONS', one: 'Potion', columns: [{ id: 'healing', label: 'HEALING', kind: 'heal' }, { id: 'more', label: 'MORE', kind: 'heal' }] }],
+      list: [{ id: 'salve', label: 'Salve', type: 'potions', values: { healing: '2d4 + 2' } }] } } as unknown as Definition;
+    open(start);
+    expect(within(screen.getByTestId('column-potions-healing')).getByText('WHO IT HEALS IS SET ON EACH')).toBeTruthy();
+    cleanup();
+    const last = open(start, 'ITEMS') as unknown as () => { items?: { list?: Record<string, unknown>[] } };
+    const item = within(screen.getByRole('region', { name: 'Salve item' }));
+    expect((item.getByRole('textbox', { name: 'Salve HEALING' }) as HTMLInputElement).value).toBe('2d4 + 2');
+    // Once for the item, however many HEALING columns it has.
+    const heals = within(item.getByRole('group', { name: 'Salve heals' }));
+    const pressed = () => heals.getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+    expect(pressed()).toEqual(['ONE']);
+    await userEvent.click(heals.getByRole('button', { name: 'SPLIT BETWEEN THEM' }));
+    expect(last().items!.list![0].heals).toBe('split');
+    expect(pressed()).toEqual(['SPLIT BETWEEN THEM']);
+    expect(item.getByText(/never more in all than was rolled/)).toBeTruthy();
+    await userEvent.click(heals.getByRole('button', { name: 'ONE' }));
+    expect(last().items!.list![0]).not.toHaveProperty('heals');
+  });
+});
+
+describe('a spell\'s hit and DC from its caster\'s class (9d6e2b; approved mockup class-spell-hit, all A)', () => {
+  type Said = { items?: { list?: Record<string, unknown>[] } };
+  const SPELLS = (dart: object = {}) => ({ ...WORN,
+    choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'mage', label: 'Mage', features: [
+      { id: 'arcana', label: 'Arcana', pool: { name: 'SLOTS', shape: 'level', levels: { 1: '2' }, hit: '1d20 + 5', dc: '13' } }] }] }],
+    items: {
+      types: [
+        { id: 'gear', label: 'GEAR', one: 'Gear', columns: [{ id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'save', label: 'SAVE', kind: 'text' }] },
+        { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'classes', label: 'CLASSES', kind: 'classes' }, { id: 'save', label: 'SAVE', kind: 'text' }] },
+      ],
+      list: [{ id: 'dart', label: 'Dart', type: 'spells', ...dart }],
+    } }) as unknown as Definition;
+  const dart = () => within(screen.getByRole('region', { name: 'Dart item' }));
+  const sw = (name: string) => dart().getByRole('switch', { name: `Dart ${name}` }) as HTMLButtonElement;
+  const on = (name: string) => sw(name).getAttribute('aria-checked');
+  const box = (name: string) => dart().getByRole('textbox', { name: `Dart ${name}` }) as HTMLInputElement;
+  const start = (d?: object) => { const last = open(SPELLS(d), 'ITEMS') as unknown as () => Said; return () => last().items!.list![0]; };
+  const hitSaid = () => dart().getByRole('status', { name: 'Dart: its hit in words' }).textContent;
+
+  it('both off to start, their boxes held; CLASS HIT with a MODIFIER typed +8; OWN HIT on turns it off and opens its box', async () => {
+    const item = start();
+    expect([on('CLASS HIT'), on('OWN HIT'), box('MODIFIER').disabled, box('HIT').disabled]).toEqual(['false', 'false', true, true]);
+    expect(hitSaid()).toBe('No HIT: CAST rolls its damage only, as a save spell does.');
+    await userEvent.click(sw('CLASS HIT'));
+    expect(item().spell_hit).toEqual({ from: 'class' });
+    expect([on('CLASS HIT'), on('OWN HIT'), box('MODIFIER').disabled, box('HIT').disabled]).toEqual(['true', 'false', false, true]);
+    await userEvent.type(box('MODIFIER'), '+8x');
+    expect(item().spell_hit).toEqual({ from: 'class', mod: 8 });
+    expect(hitSaid()).toBe('Its caster\'s class\'s SPELL HIT + 8: MAGE 1d20 + 5 + 8.');
+    await userEvent.click(sw('OWN HIT'));
+    expect(item().spell_hit).toEqual({ from: 'own' });
+    expect([on('CLASS HIT'), on('OWN HIT')]).toEqual(['false', 'true']);
+    expect([box('MODIFIER').disabled, box('MODIFIER').value, box('HIT').disabled]).toEqual([true, '+8', false]);
+    expect(hitSaid()).toContain('Write its HIT, or switch OWN HIT off.');
+    fireEvent.change(box('HIT'), { target: { value: '1d20 + 9' } });
+    expect(item()).toMatchObject({ spell_hit: { from: 'own' }, values: { hit: '1d20 + 9' } });
+    // The class's again, its +8 back, the formula kept but held.
+    await userEvent.click(sw('CLASS HIT'));
+    expect(item()).toMatchObject({ spell_hit: { from: 'class', mod: 8 }, values: { hit: '1d20 + 9' } });
+    expect([box('HIT').disabled, box('HIT').value]).toEqual([true, '1d20 + 9']);
+    await userEvent.click(sw('CLASS HIT'));
+    expect(item()).toMatchObject({ spell_hit: { from: 'none' }, values: { hit: '1d20 + 9' } });
+    // OWN HIT from neither, and off to neither.
+    await userEvent.click(sw('OWN HIT'));
+    expect(item().spell_hit).toEqual({ from: 'own' });
+    await userEvent.click(sw('OWN HIT'));
+    expect(item()).toMatchObject({ spell_hit: { from: 'none' }, values: { hit: '1d20 + 9' } });
+    expect([on('CLASS HIT'), on('OWN HIT')]).toEqual(['false', 'false']);
+  });
+
+  it('a HIT typed before stays its OWN, on; emptied while on, it stays on', () => {
+    const item = start({ values: { hit: '1d20 + 8' } });
+    expect([on('CLASS HIT'), on('OWN HIT'), box('HIT').disabled]).toEqual(['false', 'true', false]);
+    fireEvent.change(box('HIT'), { target: { value: '' } });
+    expect(item().spell_hit).toEqual({ from: 'own' });
+    expect(sw('OWN HIT').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('the MODIFIER down, its sign typed alone on the way, and shown with it once left', async () => {
+    const item = start({ spell_hit: { from: 'class' } });
+    await userEvent.type(box('MODIFIER'), '-');
+    expect([box('MODIFIER').value, item().spell_hit]).toEqual(['-', { from: 'class' }]);
+    await userEvent.type(box('MODIFIER'), '2');
+    expect(item().spell_hit).toEqual({ from: 'class', mod: -2 });
+    await userEvent.clear(box('MODIFIER'));
+    await userEvent.type(box('MODIFIER'), '3');
+    await userEvent.tab();
+    expect(box('MODIFIER').value).toBe('+3');
+  });
+
+  it('a SAVE written brings CLASS DC; DC MODIFIER, OWN DC and back, and both off', async () => {
+    const item = start();
+    expect(dart().queryByRole('switch', { name: 'Dart CLASS DC' })).toBeNull();
+    await userEvent.type(dart().getByLabelText('SAVE'), 'MIGHT');
+    expect(item()).toMatchObject({ values: { save: 'MIGHT' }, spell_dc: { from: 'class' } });
+    expect([on('CLASS DC'), on('OWN DC')]).toEqual(['true', 'false']);
+    await userEvent.type(box('DC MODIFIER'), '1');
+    expect(item().spell_dc).toEqual({ from: 'class', mod: 1 });
+    expect(dart().getByRole('status', { name: 'Dart: its DC in words' }).textContent).toBe('Its caster\'s class\'s SAVE DC + 1: MAGE 13 + 1.');
+    expect(box('own DC').disabled).toBe(true);
+    await userEvent.click(sw('OWN DC'));
+    fireEvent.change(box('own DC'), { target: { value: '8 + 7' } });
+    expect(item().spell_dc).toEqual({ from: 'own', formula: '8 + 7' });
+    expect([on('CLASS DC'), on('OWN DC'), box('DC MODIFIER').disabled]).toEqual(['false', 'true', true]);
+    await userEvent.click(sw('CLASS DC'));
+    expect(item().spell_dc).toEqual({ from: 'class', mod: 1 });
+    expect(box('own DC').value).toBe('8 + 7');
+    await userEvent.click(sw('CLASS DC'));
+    expect(item()).not.toHaveProperty('spell_dc');
+    expect([box('DC MODIFIER').disabled, box('own DC').disabled]).toEqual([true, true]);
+    await userEvent.click(sw('OWN DC'));
+    expect(item().spell_dc).toEqual({ from: 'own', formula: '8 + 7' });
+    await userEvent.click(sw('OWN DC'));
+    expect(item()).not.toHaveProperty('spell_dc');
+  });
+
+  it('on a spell only, each with its "?"; a thing with a HIT and a SAVE has its boxes as they were', () => {
+    start();
+    for (const k of ['items.spellHit', 'items.spellDc'] as (keyof typeof HINTS)[]) expect(dart().getByRole('note', { name: HINTS[k] })).toBeTruthy();
+    cleanup();
+    start({ type: 'gear' });
+    expect(dart().queryByRole('switch', { name: 'Dart CLASS HIT' })).toBeNull();
+    expect(box('HIT').disabled).toBe(false);
+    expect(dart().getByLabelText('SAVE')).toBeTruthy();
   });
 });

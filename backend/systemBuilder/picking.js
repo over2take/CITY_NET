@@ -14,6 +14,10 @@
 //   level  a pick's level in a levelled list, from 1 to the highest: the player or the GM, or only the GM
 //          once the system has its own way up (7d2b, levelUp.js)
 //   use    how many of a feature's uses are spent, from none to all of them: the player or the GM
+//   heal   HEAL on a feature that heals (2026-12-15, featureHealing.js): its dice rolled, one of its uses spent, or so many of its uses
+//          given as healing; the player or the GM. Who it goes to is the table's
+//   pool   how many of a casting pool are spent (9d1b), at a spell level for one BY SPELL LEVEL: a slot spent, or put back by
+//          hand (Arcane Recovery); the player or the GM, from none to all of them (castingPools.js spentWith)
 //   recovery  how many of a pool of recovery dice are spent, from none to all (R2a): ticked off for
 //          real dice, or put right; the player or the GM. Spending them with a roll is sheets/recover.js's
 //   roll   ROLL FOR IT on a list with a table (7a5b2; approved mockup nested-choices, version 2, and the
@@ -30,10 +34,14 @@
 // not. The socket (sockets/choices.js) stores it through the sheet queue and works the numbers out
 // again. Picks and spent uses are kept where choices.js says (PICKS_KEY, USES_KEY).
 
+const { turnSet, turnUse } = require('./thisTurn');
+const { featureHeal } = require('./featureHealing');
+const { changeGauge } = require('./gauges');
 const {
   choicesOf, heldOf, pickedOf, openingsOf, capOf, meets, needsText, usesOf, tableOf, playersOf, rolledOn, rolledKey, rolledOf,
-  PICKS_KEY, USES_KEY, ROLLED_KEY, LIMITS,
+  PICKS_KEY, USES_KEY, ROLLED_KEY, LIMITS, poolsOf: castingPoolsOf,
 } = require('./choices');
+const { POOLS_KEY, storedOf, spentWith } = require('./castingPools');
 const { poolsOf, RECOVERY_KEY } = require('./recovery');
 const { creatingNow, creationOf, ROLLED_KEPT } = require('./creation');
 const { advances } = require('./levels');
@@ -83,6 +91,20 @@ const noRoom = (definition, held, c, from, data = null) => {
 };
 
 /**
+ * Why a list is full for a player still making their character, or null (fix, 2026-12-05; the user: "the user can select as
+ * many classes on creation as they want despite starting at level 1"). A list that takes MORE LATER (again: multiclassing)
+ * has room for only its PICKS while the character is made; more come with LEVEL UP after. One of ANY holds its AT START, when
+ * it has one (the user, 2026-12-05: D&D 2024's one feat, 2014's none). The GM can pick past it.
+ */
+const startFull = (definition, sheet, held, c) => {
+  // A list without MORE LATER is held to its PICKS already (noRoom); one of ANY with no AT START has no end.
+  if (!creatingNow(definition, sheet)) return null;
+  const most = c.picks === 'any' ? (Number.isInteger(c.at_start) ? c.at_start : Infinity) : Number.isInteger(c.picks) ? c.picks : 1;
+  if (held.filter((p) => p.list === c && !p.from && p.bought === undefined && p.active).length < most) return null;
+  return `No more ${c.many || c.id} while making a character: more come ${c.levelled === true ? 'with LEVEL UP' : 'later'}`;
+};
+
+/**
  * Why a player's own pick in `c` (not under a feature) isn't theirs to make, or null (8p; the user, 2026-12-02: "only when
  * earned, some levels may not offer a feat"). In a system with its own way up, a character made picks only what is earned: a
  * new class comes with LEVEL UP, anything else when a feature opens it, or from the GM. While being made (NEW CHARACTER) every
@@ -98,12 +120,12 @@ const notEarned = (definition, sheet, held, c) => {
 
 /**
  * One action on a sheet's picks. `action` is { kind: 'pick' | 'drop' | 'level' | 'clear', list, option, level, from },
- * { kind: 'roll', list, from, again }, or { kind: 'use', feature, spent }; `gm` says whether the GM asks;
+ * { kind: 'gauge', gauge, way, amount }, { kind: 'roll', list, from, again }, { kind: 'use', feature, spent } or { kind: 'pool', feature, level, spent }; `gm` says whether the GM asks;
  * `rng` rolls a roll's dice, 0 to 1 (the secure source unless one is handed in). Returns { ok: true, data } or { ok: false,
  * error } in words for the person who asked; a roll also { rolled: { list, dice, rolls, total, option } }. `levelUp` (8p): asked by
  * LEVEL UP's FINISH, its new class and the picks its level opens earned by the level itself.
  */
-const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, levelUp = false } = {}) => {
+const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, levelUp = false, stopped = new Map() } = {}) => {
   const sheet = isPlainObject(data) ? data : {};
   if (!isPlainObject(action)) return fail('Nothing to do');
 
@@ -115,6 +137,24 @@ const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, lev
     return { ok: true, data: { ...sheet, [USES_KEY]: { ...(isPlainObject(sheet[USES_KEY]) ? sheet[USES_KEY] : {}), [u.feature.id]: spent } } };
   }
 
+  if (action.kind === 'heal') return featureHeal(definition, sheet, action, rng);
+
+  // Stress, sanity and the like (2026-12-23): − or + by a number or dice.
+  if (action.kind === 'gauge') return changeGauge(definition, sheet, action, rng);
+
+  // THIS TURN (2026-12-17): a pip ticked or taken back, by whoever plays the sheet.
+  if (action.kind === 'turn') return turnSet(definition, sheet, action);
+  // And a thing used in a fight ticks its kind, once a turn (2026-12-17).
+  if (action.kind === 'turnUse') return turnUse(definition, sheet, action, { stopped });
+
+  if (action.kind === 'pool') {
+    const done = spentWith(castingPoolsOf(definition, sheet), storedOf(sheet), action);
+    if (!done.ok) return fail(done.error);
+    const next = { ...sheet, [POOLS_KEY]: done.stored };
+    if (!Object.keys(done.stored).length) delete next[POOLS_KEY];
+    return { ok: true, data: next };
+  }
+
   if (action.kind === 'recovery') {
     const pool = poolsOf(definition, sheet).find((p) => p.id === action.pool);
     if (!pool) return fail('This character has no such recovery dice');
@@ -122,6 +162,9 @@ const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, lev
     if (!Number.isInteger(spent) || spent < 0 || spent > pool.total) return fail(`Between none and all ${pool.total} of them`);
     return { ok: true, data: { ...sheet, [RECOVERY_KEY]: { ...(isPlainObject(sheet[RECOVERY_KEY]) ? sheet[RECOVERY_KEY] : {}), [pool.id]: spent } } };
   }
+
+  // LEARN and UNLEARN a spell through a feature that teaches them (9d4a, learning.js; loaded here, as it loads choices.js).
+  if (action.kind === 'learn' || action.kind === 'unlearn') return require('./learning').learnAction(definition, sheet, action, { gm });
 
   const c = choicesOf(definition).find((x) => x.id === action.list);
   if (!c) return fail('Not one of this system\'s lists');
@@ -140,6 +183,8 @@ const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, lev
     const before = heldOf(definition, base);
     const room = noRoom(definition, before, c, from, base);
     if (room) return fail(room);
+    const starting = !gm && !from ? startFull(definition, base, before, c) : null;
+    if (starting) return fail(starting);
     const unearned = !gm && !from && !levelUp ? notEarned(definition, base, before, c) : null;
     if (unearned) return fail(unearned);
     if (!gm && rolledOf(base, c.id, from)) return fail(ROLLED_KEPT);
@@ -173,6 +218,8 @@ const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, lev
     if (taken) return fail(`${name} is already picked`);
     const room = noRoom(definition, held, c, from, sheet);
     if (room) return fail(room);
+    const starting = !gm && !from ? startFull(definition, sheet, held, c) : null;
+    if (starting) return fail(starting);
     const unearned = !gm && !from && !levelUp ? notEarned(definition, sheet, held, c) : null;
     if (unearned) return fail(unearned);
     // Rolled only (7a5b2): a player takes what was rolled; the GM picks anything.

@@ -1,5 +1,7 @@
 import React, { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useWindowZoom } from '../hooks/useTextSize';
+import { drawnAt } from '../sheets/textSize';
 import { themeRoot } from '../utils/themeRoot';
 
 // The "?" beside a builder setting (4i; approved mockup docs/mockups/builder-help.html,
@@ -23,6 +25,7 @@ export const popoverPlace = (rect: { left: number; right: number; top: number },
 export function HelpHint({ text }: { text: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  const zoom = useWindowZoom();
   const show = () => { if (ref.current) setAt(popoverPlace(ref.current.getBoundingClientRect(), window.innerWidth)); };
   const hide = () => setAt(null);
 
@@ -46,7 +49,8 @@ export function HelpHint({ text }: { text: string }) {
       ?
       {at && createPortal(
         <span role="tooltip" style={{
-          position: 'fixed', left: at.left, top: at.top, width: POP_WIDTH, zIndex: 3000, boxSizing: 'border-box',
+          // Grown with the window it is in (2026-12-18, sheets/textSize.ts): placed where it shows.
+          position: 'fixed', left: drawnAt({ x: at.left, y: at.top }, zoom).left, top: drawnAt({ x: at.left, y: at.top }, zoom).top, ...(zoom !== 1 ? { zoom } : {}), width: POP_WIDTH, zIndex: 3000, boxSizing: 'border-box',
           background: 'var(--black)', border: '1px solid var(--cyan)', color: 'var(--text)', padding: '8px 10px',
           fontSize: 12, lineHeight: 1.45, letterSpacing: 0, textAlign: 'left', textTransform: 'none',
           boxShadow: '0 4px 18px color-mix(in srgb, var(--black) 70%, transparent)', pointerEvents: 'none',

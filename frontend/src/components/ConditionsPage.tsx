@@ -3,8 +3,7 @@ import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   conditionList, conditionCount, withCondition, withNewCondition, withoutCondition, modifierTargets, withModifier, amountFrom,
   withEachTurn, eachTurnWords, rollNamed, NEW_EACH_TURN, WHENS, DOES,
-  LIMITS, ALL_ROLLS, STANDARD, type Listed, type ConditionPatch, type Modifier, type ModifierWay, type EachTurn,
-} from '../sheets/conditions';
+  LIMITS, ALL_ROLLS, STANDARD, type Listed, type ConditionPatch, type Modifier, type ModifierWay, type EachTurn, type Stops } from '../sheets/conditions';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { restList } from '../sheets/rests';
 import { ConditionIcon } from './ConditionIcon';
@@ -13,6 +12,7 @@ import { OnlyWith } from './OnlyWith';
 import { ResistanceRows } from './ResistanceRows';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
+import * as A from '../sheets/actionKinds';
 import { ToggleSwitch } from './ToggleSwitch';
 import { ConditionNumber } from './ConditionNumber';
 import { WholeBox } from './WholeBox';
@@ -93,7 +93,7 @@ function ModifierRow({ m, i, definition, api, targets, numbered, put, remove }: 
   const whole = rolls && !numbered;
   const amount = useFormulaBox({
     // Its sample said its way (8a5e2): ×0.5, to 0, at most 10; an ADD signed, as a formula's is.
-    definition, api, kind: m.way && m.way !== 'add' ? m.way : 'formula', value: String(m.amount), onChange: (text) => put(withModifier(m, { amount: amountFrom(text) }, numbered)),
+    definition, api, kind: m.way && m.way !== 'add' ? m.way : 'plus', value: String(m.amount), onChange: (text) => put(withModifier(m, { amount: amountFrom(text) }, numbered)),
     label: `Modifier ${i + 1} amount`, placeholder: rolls ? '-2 * @value' : '0.5', maxLength: LIMITS.formula, inputStyle: { ...input, width: '100%' }, number: numbered,
   });
   return (
@@ -248,6 +248,11 @@ function Detail({ c, definition, edit, api }: Props & { c: Listed }) {
         {/* RESISTANCES (8b3b): while it is on the token, APPLIED or not. */}
         <FieldName beside hint={HINTS['conditions.resistances']} style={small}>RESISTANCES</FieldName>
         <ResistanceRows definition={definition} rows={c.resistances ?? []} inputStyle={input} when="while it is on" onChange={(rows) => set({ resistances: rows })} />
+        {/* STOPS (2026-12-17; approved mockup actions-tab, section 6), where the game has kinds of action. */}
+        {A.kindsOn(definition) && A.kindList(definition).length > 0 && <>
+          <FieldName beside hint={HINTS['conditions.stops']} style={small}>STOPS</FieldName>
+          <StopsRow definition={definition} name={c.name || c.id} stops={c.stops} onChange={(stops) => set({ stops })} />
+        </>}
         <FieldName beside hint={HINTS['conditions.eachTurn']} style={small}>EACH TURN</FieldName>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
           {eachTurn.map((e, i) => (
@@ -263,6 +268,31 @@ function Detail({ c, definition, edit, api }: Props & { c: Listed }) {
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * What a condition STOPS while on (2026-12-17): EVERY KIND, or the game's kinds one by one, in their colors. Nothing ticked stops nothing.
+ * Never a limit at the table: what takes a stopped kind is dimmed there, still pressed, and said in the log.
+ */
+function StopsRow({ definition, name, stops, onChange }: { definition: Definition; name: string; stops: Stops | undefined; onChange: (stops: Stops) => void }) {
+  const kinds = A.kindList(definition);
+  const every = stops === 'all';
+  const some = Array.isArray(stops) ? stops : [];
+  const flip = (id: string) => onChange(some.includes(id) ? some.filter((k) => k !== id) : kinds.map((k) => k.id).filter((k) => k === id || some.includes(k)));
+  return (
+    <span role="group" aria-label={`${name} stops`} style={{ ...row, gap: 6 }}>
+      <button type="button" aria-pressed={every} style={choice(every)} onClick={() => onChange(every ? [] : 'all')}>EVERY KIND</button>
+      {kinds.map((k) => {
+        const on = !every && some.includes(k.id);
+        const color = A.kindColor(definition, k);
+        return (
+          <button key={k.id} type="button" aria-pressed={on} disabled={every} onClick={() => flip(k.id)}
+            style={{ ...choice(on), borderColor: color, color: on ? 'var(--black)' : color, background: on ? color : 'none', opacity: every ? 0.45 : 1 }}>{A.kindName(k)}</button>
+        );
+      })}
+      <span style={{ ...why, fontSize: 11 }}>{every ? 'Every kind of action, one added later too.' : some.length ? 'These kinds, while it is on.' : 'Stops nothing.'}</span>
+    </span>
   );
 }
 

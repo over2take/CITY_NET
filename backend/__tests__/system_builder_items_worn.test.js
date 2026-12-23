@@ -12,8 +12,8 @@ import jwt from 'jsonwebtoken';
  */
 
 const require_ = createRequire(import.meta.url);
-const { itemAction, carriedNames, slotUsed, slotCount, workingItems, itemsShown, itemWords, itemsGivable, WORN_KEY, SLOTS_KEY } = require_('../systemBuilder/items');
-const { effectiveData, overlayOf, workedOf, usesOf, itemsRenderedOf, choicesShown } = require_('../systemBuilder/choices');
+const { itemAction, carriedNames, slotUsed, slotCount, slotStandard, workingItems, itemsShown, itemWords, itemsGivable, WORN_KEY, SLOTS_KEY } = require_('../systemBuilder/items');
+const { effectiveData, overlayOf, workedOf, usesOf, itemsRenderedOf, choicesShown, valueOn } = require_('../systemBuilder/choices');
 const { pickAction } = require_('../systemBuilder/picking');
 const { compileSystem } = require_('../systemBuilder/derived');
 const runtime = require_('../systemBuilder/runtime');
@@ -133,6 +133,46 @@ describe('the GM\'s count for one character', () => {
   });
 });
 
+describe('a count that is a formula (9d2b; approved mockup magic-pools, answer 7A: PREPARED)', () => {
+  const PREPARED = { ...WORN, items: { ...WORN.items, slots: [{ id: 'attuned', label: 'PREPARED', count: '@con + 1' }] } };
+  const slot = PREPARED.items.slots[0];
+  const reads = (n) => () => n;
+
+  it('read on the sheet, rounded down, never below none; unreadable, none', () => {
+    expect(slotStandard(slot, reads(3))).toBe(3);
+    expect(slotStandard(slot, reads(2.9))).toBe(2);
+    expect(slotStandard(slot, reads(-2))).toBe(0);
+    expect(slotStandard(slot, reads(null))).toBe(0);
+    expect(slotStandard(slot, reads(Infinity))).toBe(0);
+    expect(slotStandard(slot)).toBe(0);
+    expect(slotStandard({ id: 'x', count: 4 }, reads(9))).toBe(4);
+    expect(slotStandard({ id: 'x' }, reads(9))).toBe(0);
+    const asked = [];
+    slotStandard(slot, (text) => { asked.push(text); return 1; });
+    expect(asked).toEqual(['@con + 1']);
+  });
+
+  it('the GM\'s own number still wins; the sheet is told both', () => {
+    expect(slotCount(PREPARED, {}, slot, reads(25))).toBe(25);
+    expect(slotCount(PREPARED, { [SLOTS_KEY]: { attuned: 2 } }, slot, reads(25))).toBe(2);
+    const read = (text) => valueOn(PREPARED, { con: 2, inventory: ALL }, text);
+    expect(itemsShown(PREPARED, { con: 2, inventory: ALL }, read).slots).toEqual([{ id: 'attuned', count: 3, standard: 3, used: 0 }]);
+    expect(itemsShown(PREPARED, { con: 2, inventory: ALL, [SLOTS_KEY]: { attuned: 1 } }, read).slots).toEqual([{ id: 'attuned', count: 1, standard: 3, used: 0 }]);
+  });
+
+  it('ATTUNE fills to what it reads, then only the GM', () => {
+    const data = after({ con: 1, inventory: ALL }, { kind: 'wear', item: 'ring' }, { kind: 'wear', item: 'cloak' });
+    const opts = (more = {}) => ({ readValue: (text) => valueOn(PREPARED, data, text), ...more });
+    const one = itemAction(PREPARED, data, { kind: 'attune', item: 'ring' }, opts());
+    expect(one.ok).toBe(true);
+    const two = itemAction(PREPARED, one.data, { kind: 'attune', item: 'cloak' }, opts());
+    expect(two.ok).toBe(true);
+    const low = { ...data, con: 0 };
+    const first = itemAction(PREPARED, low, { kind: 'attune', item: 'ring' }, { readValue: (text) => valueOn(PREPARED, low, text) });
+    expect(itemAction(PREPARED, first.data, { kind: 'attune', item: 'cloak' }, { readValue: (text) => valueOn(PREPARED, low, text) }).error).toBe('No PREPARED free: end one first, or ask your GM');
+  });
+});
+
 describe('what a working item does', () => {
   const tuned = after({ inventory: ALL, con: 19 }, { kind: 'wear', item: 'ring' }, { kind: 'attune', item: 'ring' });
 
@@ -164,7 +204,7 @@ describe('what a working item does', () => {
       { id: 'ring', needs: 'attuned', worn: true, attuned: true, working: true },
       { id: 'cloak', needs: 'attuned' }, { id: 'boots', needs: 'worn' }, { id: 'lucky_coin', needs: 'carried', working: true },
     ]);
-    expect(shown.slots).toEqual([{ id: 'attuned', count: 1, used: 1 }]);
+    expect(shown.slots).toEqual([{ id: 'attuned', count: 1, standard: 1, used: 1 }]);
     expect(itemsShown(WORN, { inventory: gear(['Boots']) }).items).toEqual([{ id: 'boots', needs: 'worn' }]);
     expect(workedOf(WORN, tuned)).toMatchObject({ items: shown.items, slots: shown.slots });
     expect(workedOf({ ...WORN, items: undefined }, tuned)).not.toHaveProperty('items');
@@ -232,7 +272,7 @@ describe('through the socket', () => {
     await until(async () => (await token()) === 15, { label: 'the token moved' });
     const stored = JSON.parse((await get(db, 'SELECT data FROM character_sheets WHERE username = ?', ['kes'])).data);
     expect(stored[WORN_KEY]).toEqual({ ring: { worn: true, attuned: true } });
-    expect(stored._worked.slots).toEqual([{ id: 'attuned', count: 1, used: 1 }]);
+    expect(stored._worked.slots).toEqual([{ id: 'attuned', count: 1, standard: 1, used: 1 }]);
   });
 
   it('GIVE.EXE (7e3b): the system\'s items listed for the GM as ITEMS, given as a stowed line of the name, worn after', async () => {

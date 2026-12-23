@@ -1,4 +1,5 @@
 const sqlite3 = require('sqlite3').verbose();
+const { TABLES: characterTables, COLUMNS: characterColumns } = require('../../sheets/characterTables');
 
 /**
  * Creates an in-memory SQLite DB with the schema needed for custom-structure tests.
@@ -217,14 +218,33 @@ function makeTestDb() {
         is_npc INTEGER DEFAULT 0,
         npc_label TEXT,
         folder TEXT,
-        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        header_id INTEGER
       )`);
       db.run(`CREATE UNIQUE INDEX idx_player_sheet ON character_sheets(username, system) WHERE is_npc = 0`);
+      // Their characters put away, as db.js makes them.
+      characterTables.forEach((sql) => db.run(sql));
+      characterColumns.forEach((sql) => db.run(sql, () => {}));
 
       db.run(`CREATE TABLE npc_sheet_links (
         location_id INTEGER NOT NULL UNIQUE,
         sheet_id INTEGER NOT NULL,
         FOREIGN KEY(sheet_id) REFERENCES character_sheets(id) ON DELETE CASCADE
+      )`);
+
+      // The NPC library's folders (2026-12-22), as db.js makes them.
+      db.run(`CREATE TABLE npc_folders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        system TEXT NOT NULL,
+        name TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0
+      )`);
+
+      db.run(`CREATE TABLE npc_headers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        folder_id INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0
       )`);
 
       // Hits waiting under APPLY DAMAGE CONFIRM (8b6b1), as db.js makes them, gone with their token.
@@ -242,7 +262,9 @@ function makeTestDb() {
         totals_hidden INTEGER NOT NULL DEFAULT 0,
         by_user TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        roll_id INTEGER
+        roll_id INTEGER,
+        save TEXT,
+        half_taken INTEGER
       )`);
       db.run(`CREATE TRIGGER waiting_hits_token_gone AFTER DELETE ON locations
         BEGIN DELETE FROM waiting_hits WHERE location_id = OLD.id; END`);
@@ -262,6 +284,22 @@ function makeTestDb() {
         location_id INTEGER NOT NULL,
         target_name TEXT NOT NULL,
         UNIQUE (roll_id, location_id)
+      )`);
+      // HEALING's kept rolls and who each healed (2026-12-15), as db.js makes them.
+      db.run(`CREATE TABLE healing_rolls (
+        roll_id INTEGER PRIMARY KEY,
+        system TEXT NOT NULL,
+        what TEXT NOT NULL,
+        from_name TEXT NOT NULL,
+        by_user TEXT,
+        total INTEGER NOT NULL,
+        how TEXT NOT NULL
+      )`);
+      db.run(`CREATE TABLE roll_heals (
+        roll_id INTEGER NOT NULL,
+        target_key TEXT NOT NULL,
+        target_name TEXT NOT NULL,
+        amount INTEGER NOT NULL
       )`);
 
       db.run(`CREATE TABLE vehicle_occupants (

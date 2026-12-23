@@ -44,16 +44,24 @@ const backendImportsIn = (file: string): string[] => {
   return [...src.matchAll(/['"]([^'"]*\.\.\/backend\/[^'"]+)['"]/g)].map((m) => m[1]);
 };
 
+/** What each backend module requires, read once: many tests reach the same ones, and reading them again each time took 5 s. */
+const requiresOf = new Map<string, string[]>();
+const requiredBy = (modulePath: string): string[] => {
+  const known = requiresOf.get(modulePath);
+  if (known) return known;
+  let src = '';
+  try { src = readFileSync(modulePath, 'utf8'); } catch { /* not a file of ours: nothing required */ }
+  const required = [...src.matchAll(/require\(['"]([^'"]+)['"]\)/g)].map((m) => m[1]);
+  requiresOf.set(modulePath, required);
+  return required;
+};
+
 /** The third-party packages a backend module requires, transitively through its own kin. */
 const thirdPartyDeps = (modulePath: string, seen = new Set<string>()): string[] => {
   if (seen.has(modulePath)) return [];
   seen.add(modulePath);
-  let src: string;
-  try { src = readFileSync(modulePath, 'utf8'); } catch { return []; }
-
-  const required = [...src.matchAll(/require\(['"]([^'"]+)['"]\)/g)].map((m) => m[1]);
   const out: string[] = [];
-  for (const dep of required) {
+  for (const dep of requiredBy(modulePath)) {
     if (dep.startsWith('.')) {
       // A sibling module: whatever IT pulls in is pulled in here too.
       const next = resolve(modulePath, '..', dep.endsWith('.js') ? dep : `${dep}.js`);

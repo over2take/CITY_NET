@@ -9,10 +9,12 @@ import { PART_ROWS } from './wordsFeatures';
 
 /** One change, as the server lists it (versionDiff.js). */
 export interface Change {
-  kind: 'sheet' | 'formula' | 'stat' | 'health' | 'currency' | 'part' | 'condition' | 'house_rule' | 'other';
+  kind: 'sheet' | 'formula' | 'stat' | 'health' | 'currency' | 'part' | 'condition' | 'item' | 'house_rule' | 'other';
   change: string;
   id: string;
   label?: string;
+  /** The items' names, said together (2026-12-15). */
+  labels?: string[];
   from?: unknown;
   to?: unknown;
   options?: { value: string; label: string }[];
@@ -22,7 +24,7 @@ export interface Change {
   balance?: number;
   debt?: number;
 }
-export interface PreviewCharacter { kind: 'player' | 'npc'; username?: string; sheet_id?: number; name: string; changes: Change[] }
+export interface PreviewCharacter { kind: 'player' | 'npc'; username?: string; sheet_id?: number; /** A player's character put away, not the one they play. */ put_away?: boolean; name: string; changes: Change[] }
 export type PublishPreview =
   | { first: true; problems: number }
   | { first: false; from: number; to: number; changes: Change[]; characters: PreviewCharacter[]; sample: Change[] | null; problems: number };
@@ -36,6 +38,7 @@ export const GROUPS: { id: string; label: string; kinds: Change['kind'][] }[] = 
   { id: 'money', label: 'MONEY', kinds: ['currency'] },
   { id: 'features', label: 'PARTS', kinds: ['part'] },
   { id: 'conditions', label: 'CONDITIONS', kinds: ['condition'] },
+  { id: 'items', label: 'ITEMS', kinds: ['item'] },
   { id: 'house_rules', label: 'HOUSE RULES', kinds: ['house_rule'] },
 ];
 
@@ -48,8 +51,15 @@ export const OTHER_NAMES: Record<string, string> = {
   choices: 'choices and their features', creation: 'the new character steps', levels: 'how characters go up',
   spend: 'what XP buys', improve: 'how stats improve by use', damage: 'damage types',
   dying: 'what happens when health runs out',
-  luck: 'luck',
+  luck: 'luck', gauges: 'stress, sanity and the like',
+  shared_slots: 'shared spell slots',
+  action_kinds: 'kinds of action', moves: 'moves anyone can make',
+  ranks: 'ranks', resting: 'how rests finish and what they give back', core: 'setup answers', items: 'item types, slots and what is carried', stats: 'how stats are kept', sheet: 'the sheet\'s layout',
 };
+
+/** The most names said in one line; past it, how many more. */
+const NAMES_SAID = 8;
+const namesOf = (labels: string[] = []) => `${labels.slice(0, NAMES_SAID).map((l) => l.toUpperCase()).join(', ')}${labels.length > NAMES_SAID ? ` AND ${labels.length - NAMES_SAID} MORE` : ''}`;
 
 /** A value one character holds, or worked out, written plainly. */
 export const valueText = (v: unknown): string => (v === null || v === undefined || v === '' ? 'nothing' : String(v));
@@ -88,6 +98,11 @@ export const changeLine = (c: Change): Line | null => {
     case 'part:off': return { key, what: `${partLabel(c.id)} OFF`, how: 'It stops showing. Everything it holds is kept, and comes back when it is turned on.', kept: true };
     case 'part:on': return { key, what: `${partLabel(c.id)} ON`, how: 'It shows again, with everything it held.' };
     case 'condition:removed': return { key, what: upper(c.label), how: 'No longer one of the conditions. A token that has it keeps it, not shown, and it comes back if the condition does.', kept: true };
+    case 'condition:changed': return { key, what: upper(c.label), how: 'What it does, its name or how it ends changes. A token that has it goes by the new one.' };
+    case 'currency:changed': return { key, what: upper(c.label), how: 'Its name or its coins change. Balances stay as they are.' };
+    case 'item:added': return { key, what: namesOf(c.labels), how: 'New in the game.' };
+    case 'item:changed': return { key, what: namesOf(c.labels), how: 'Changed. Every line of one, on a sheet or in a shop, goes by the new one; what was changed on a line itself stays.' };
+    case 'item:removed': return { key, what: namesOf(c.labels), how: 'No longer in the game. Its lines stay on anyone\'s gear, without what it gave.', kept: true };
     case 'condition:added': return { key, what: upper(c.label), how: 'A new condition.' };
     case 'formula:alternative': {
       const [from, to] = [c.from, c.to] as ({ rule: string; formula: string } | null)[];
@@ -128,7 +143,7 @@ const parentKey = (c: Change): string => {
  * A field can change two ways at once (renamed and GM-only), so a sheet change is keyed by both; a
  * formula's alternative is keyed apart from its own formula's change, and a house rule by each change.
  */
-const ownKey = (c: Change): string => (c.kind === 'sheet' || c.kind === 'house_rule' || (c.kind === 'formula' && c.change === 'alternative')
+const ownKey = (c: Change): string => (c.kind === 'sheet' || c.kind === 'house_rule' || c.kind === 'item' || (c.kind === 'formula' && c.change === 'alternative')
   ? `${c.kind}:${c.change}:${c.id}` : `${c.kind}:${c.id}`);
 
 /** A line BY CHANGE with who it reaches: each character's own value, or on the sample. */

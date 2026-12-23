@@ -193,6 +193,66 @@ describe('a feature open', () => {
     expect(features()[1].uses).toEqual({ count: '1', refill: 'short_rest' });
   });
 
+  it('a CASTING POOL\'s SHARES: only while the game\'s casters share, and never ONE LEVEL; POINTS all or none', async () => {
+    open();
+    await userEvent.click(row(/RALLY/));
+    await userEvent.click(form('Rally').getByRole('switch', { name: 'HAS A CASTING POOL' }));
+    expect(form('Rally').queryByRole('group', { name: 'Shares' })).toBeNull();
+    cleanup();
+    const { features } = open({ ...HEARTH, shared_slots: {} } as unknown as Definition);
+    await userEvent.click(row(/RALLY/));
+    const f = form('Rally');
+    await userEvent.click(f.getByRole('switch', { name: 'HAS A CASTING POOL' }));
+    const shares = () => within(f.getByRole('group', { name: 'Shares' }));
+    const now = () => shares().getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+    expect(now()).toEqual(['ALL ITS LEVELS']);
+    await userEvent.click(shares().getByRole('button', { name: 'A THIRD' }));
+    expect(features()[1].pool!.shares).toBe('third');
+    await userEvent.click(within(f.getByRole('group', { name: 'Presets' })).getByRole('button', { name: 'HALF CASTER' }));
+    expect(now()).toEqual(['HALF']);
+    await userEvent.click(f.getByRole('button', { name: 'POINTS' }));
+    expect(shares().getAllByRole('button').map((b) => b.textContent)).toEqual(['SHARED', 'NOT SHARED']);
+    await userEvent.click(shares().getByRole('button', { name: 'NOT SHARED' }));
+    expect(features()[1].pool!.shares).toBe('no');
+    await userEvent.click(f.getByRole('button', { name: 'ONE LEVEL' }));
+    expect(f.queryByRole('group', { name: 'Shares' })).toBeNull();
+    expect(features()[1].pool).not.toHaveProperty('shares');
+  });
+
+  it('TAKES one of the game\'s kinds of action, asked only where they are on', async () => {
+    open();
+    await userEvent.click(row(/RALLY/));
+    expect(form('Rally').queryByRole('combobox', { name: 'TAKES' })).toBeNull();
+    cleanup();
+    const { features } = open({ ...HEARTH, action_kinds: { list: [{ id: 'bonus', label: 'BONUS ACTION' }] } } as Definition);
+    await userEvent.click(row(/RALLY/));
+    await userEvent.selectOptions(form('Rally').getByRole('combobox', { name: 'TAKES' }), 'BONUS ACTION');
+    expect(features()[1].takes).toBe('bonus');
+    await userEvent.selectOptions(form('Rally').getByRole('combobox', { name: 'TAKES' }), 'NONE');
+    expect(features()[1]).not.toHaveProperty('takes');
+  });
+
+  it('heals (2026-12-15): its dice and who; its uses the healing, only where it has them', async () => {
+    const { features } = open();
+    await userEvent.click(row(/RALLY/));
+    const f = form('Rally');
+    await userEvent.click(f.getByRole('switch', { name: 'HEALS' }));
+    expect(features()[1].healing).toEqual({ dice: '1d8' });
+    fireEvent.change(f.getByRole('textbox', { name: 'What it heals' }), { target: { value: '1d10 + @con' } });
+    await userEvent.click(within(f.getByRole('group', { name: 'Who it heals' })).getByRole('button', { name: 'EACH, IN FULL' }));
+    expect(features()[1].healing).toEqual({ dice: '1d10 + @con', how: 'each' });
+    expect(f.getByText('HEAL rolls this and spends one use.')).toBeTruthy();
+    await userEvent.click(f.getByRole('switch', { name: 'ITS USES ARE THE HEALING' }));
+    expect(features()[1].healing).toEqual({ points: true, how: 'each' });
+    expect(f.queryByRole('textbox', { name: 'What it heals' })).toBeNull();
+    // Its uses taken away: dice again, to write, and nothing to give one for one.
+    await userEvent.click(f.getByRole('switch', { name: 'HAS USES' }));
+    expect(features()[1].healing).toEqual({ dice: '', how: 'each' });
+    expect((f.getByRole('switch', { name: 'ITS USES ARE THE HEALING' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(f.getByRole('switch', { name: 'HEALS' }));
+    expect(features()[1]).not.toHaveProperty('healing');
+  });
+
   it('rolls it gives, and a roll\'s change it lets the character take', async () => {
     const { features } = open();
     await userEvent.click(row(/GUARD STANCE/));

@@ -29,8 +29,9 @@ const { UPLOADED_ICON: CONDITION_ICON, STANDARD } = require('./conditions');
 const { UPLOADED_ICON: CURRENCY_ICON } = require('./currencies');
 const { STANDARD: DAMAGE_STANDARD } = require('./damageTypes');
 
+const { UPLOADS_ROOT } = require('../uploadsRoot');
 /** Where /uploads keeps its files: routes/systems.js iconUpload writes here. */
-const UPLOADS = path.join(__dirname, '../uploads');
+const UPLOADS = UPLOADS_ROOT;
 
 /** Each kind of picture: where it is in the zip, the uploads folder it lives in, its address. */
 const KINDS = {

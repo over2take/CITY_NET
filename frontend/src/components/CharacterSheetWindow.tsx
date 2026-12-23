@@ -2,11 +2,13 @@ import React, { useCallback } from 'react';
 import { DraggableWindow } from './DraggableWindow';
 import { SheetRenderer } from './SheetRenderer';
 import { SheetImportButton } from './SheetImportButton';
+import { SheetExportButton } from './SheetExportButton';
 import { usePlayerSheet, uploadSheetPortrait } from '../hooks/usePlayerSheet';
 import { VehicleBadgeButton } from './VehicleBadgeButton';
 import type { SheetLinkSource } from '../sheets';
 import { withCreationLocks } from '../sheets/newCharacterFlow';
 import { SheetCreatingLine } from './SheetCreatingLine';
+import { useAttackShowsActions } from '../hooks/useAttackShowsActions';
 
 // The player's own character sheet (in-game floating window). Identity is
 // the socket's registered user - the server only ever returns / edits the
@@ -34,11 +36,15 @@ interface CharacterSheetWindowProps {
   onContinueCreating?: () => void;
   /** Opens LEVEL_UP.EXE (7d3a), from LEVEL UP READY. */
   onOpenLevelUp?: () => void;
+  /** The tab it opens on (2026-12-18): ACTIONS when an attack opened it. */
+  opensOn?: string;
 }
 
-export function CharacterSheetWindow({ pos, setPos, onClose, socket, userName, playerToken, adminToken, onOpenLink, onRolled, onOpenVehicles, currentTheme, onContinueCreating, onOpenLevelUp }: CharacterSheetWindowProps) {
+export function CharacterSheetWindow({ opensOn, pos, setPos, onClose, socket, userName, playerToken, adminToken, onOpenLink, onRolled, onOpenVehicles, currentTheme, onContinueCreating, onOpenLevelUp }: CharacterSheetWindowProps) {
   // Every play prop comes from the shared hook, as the standalone tab's do (8s1a): spread whole, never picked.
   const { sheet, template, handleFieldChange, handleFieldsChange, sheetProps } = usePlayerSheet(socket, userName, { onRolled, authToken: adminToken || playerToken });
+  // An attack they start turns this to ACTIONS (2026-12-17).
+  const showTab = useAttackShowsActions(socket);
 
   const handlePortraitUpload = useCallback(
     (file: File) => uploadSheetPortrait(adminToken || playerToken, file),
@@ -52,6 +58,8 @@ export function CharacterSheetWindow({ pos, setPos, onClose, socket, userName, p
       pos={pos}
       setPos={setPos}
       onClose={onClose}
+      // In front on each attack (2026-12-18): over DICE_TRAY.EXE opening with it, as its HIT is what answers it.
+      raiseOn={showTab?.at}
       titleControls={
         <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           {/* Where you are, not what you own — the seating window is the shared record,
@@ -65,6 +73,7 @@ export function CharacterSheetWindow({ pos, setPos, onClose, socket, userName, p
           />
           {/* A built-in game with an importer, or a custom system with SHEET IMPORT on (4h2c); the tab's too (8s1b). */}
           <SheetImportButton socket={socket} system={sheet?.system} data={sheet?.data} at={{ x: pos.x + 60, y: pos.y + 60 }} />
+          <SheetExportButton socket={socket} system={sheet?.system} at={{ x: pos.x + 90, y: pos.y + 90 }} />
           {template && (
             <span style={{ border: '1px solid currentColor', padding: '0 6px', fontSize: '0.6rem', letterSpacing: '1px' }}>
               {template.name.toUpperCase()}
@@ -102,6 +111,8 @@ export function CharacterSheetWindow({ pos, setPos, onClose, socket, userName, p
       <SheetCreatingLine template={template} data={sheet?.data} onContinue={onContinueCreating} />
       {sheet && template ? (
         <SheetRenderer
+          showTab={showTab}
+          opensOn={opensOn}
           template={withCreationLocks(template, sheet.data)}
           data={sheet.data}
           portraitUrl={sheet.portrait_url}

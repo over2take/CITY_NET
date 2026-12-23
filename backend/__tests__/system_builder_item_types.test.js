@@ -79,7 +79,7 @@ describe('item types, checked', () => {
       { where: 'type t, column Bad', message: 'Ids use lowercase letters, digits and _, starting with a letter' },
       { where: 'type t, column a', message: 'Another column of this type has this id already' },
       { where: 'type t, column b, label', message: 'Cannot be blank' },
-      { where: 'type t, column c, kind', message: 'NUMBER, TEXT, DAMAGE, DICE, COUNT or PICK ONE' },
+      { where: 'type t, column c, kind', message: 'NUMBER, TEXT, DAMAGE, HEALING, DICE, COUNT, PICK ONE, CLASSES, PER LEVEL ABOVE, MARK or ITEMS NEEDED' },
     ]);
     expect(cols([{ id: 'a', label: 'A', kind: 'text', unit: 'LB', options: ['X'] }, { id: 'b', label: 'B', kind: 'number', button: 'GO' }])).toEqual([
       { where: 'type t, column a, unit', message: 'Not part of a TEXT column' },
@@ -147,7 +147,7 @@ describe('the sheet is told them', () => {
   it('each type\'s columns by name and kind, a COUNT\'s button and the items it reloads from by name; each item\'s type and values', () => {
     const shown = itemsRenderedOf(TYPED);
     // Sold at the General Store where the GM said nowhere (8a7a2).
-    expect(shown.types[0]).toEqual({ id: 'weapons', label: 'WEAPONS', one: 'Weapon', sold_at: ['general_store'], on_sheet: 'pack', columns: [
+    expect(shown.types[0]).toEqual({ id: 'weapons', label: 'WEAPONS', one: 'Weapon', sold_at: ['general_store'], on_sheet: 'pack', attacks: 'ranged', columns: [
       { id: 'damage', label: 'DAMAGE', kind: 'damage' },
       { id: 'heals', label: 'HEALS', kind: 'dice' },
       { id: 'range', label: 'RANGE', kind: 'text' },

@@ -21,13 +21,13 @@ const playerSees = async (page: Page, on: boolean) => {
   await shown(page.getByRole('button', { name: 'CITY_NET // BANK', exact: true }));
   await shown(page.getByRole('button', { name: 'HIT_POINTS', exact: true }));
   await page.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
-  await shown(page.getByText('MAX HEALTH', { exact: true }));
-  await shown(page.getByText(/^ARMOR(_CLASS)?$/));
-  await shown(page.getByRole('button', { name: 'SAVE_STATS', exact: true }));
   await page.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
   await sheetTab(page, 'CHARACTER');
   await expect(page.getByLabel('Name', { exact: true })).toBeVisible();
   await shown(page.getByRole('button', { name: 'IMPORT', exact: true }));
+  // Their token's health and armor class, on the sheet since 2026-12-22.
+  await shown(page.getByRole('button', { name: 'Max HP', exact: true }));
+  await shown(page.getByRole('button', { name: 'AC 10', exact: true }));
 };
 
 /** What a part shows the GM: the initiative tracker on the rail, and the GAME tab's money and items. */
@@ -51,6 +51,10 @@ test('every part a custom table shows, hidden while off and back when on', async
   const id = await runningSystem(request, gm, definition(name));
   const player = { username: `e2e_parted${again}`, password: 'e2e-player-password' };
   await approvedPlayer(request, gm, player);
+  await asGm(request, gm, 'post', '/api/locations', {
+    name: player.username, description: '', shape: 'rhombus', owner: player.username, x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1,
+    hp_current: 20, hp_max: 20, hp_temp: 0, battle_map_id: -1, floor_index: -1,
+  });
   const context = await browser.newContext({ baseURL: info.project.use.baseURL });
   const playerPage = await context.newPage();
 

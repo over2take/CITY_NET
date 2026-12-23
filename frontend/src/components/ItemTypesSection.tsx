@@ -2,19 +2,29 @@ import React, { useState } from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   itemTypes, ownTypes, typeOf, itemValues, withNewType, withType, withoutType, withDefaultType, withNewColumn, withColumn, withoutColumn,
-  withItemType, withItemValue, wordsFrom, KINDS, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
-  priceColumnOf, itemPriceOf, inShopsOf, priceNeeded, withItemPrice, withInShops, MOST_PRICE, BANDS, bandOf, PRESET_NEW_SHOP,
+  withItemType, withItemValue, withHeals, withBuyBack, withItemTakes, withItemAttacks, withItemAnimation, typeBuysBack, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
+  priceColumnOf, itemPriceOf, inShopsOf, priceNeeded, withItemPrice, withInShops, MOST_PRICE, BANDS, bandOf, PRESET_NEW_SHOP, classesOf,
+  needsOf, needChoices, needsWords, type Need,
 } from '../sheets/itemTypes';
+import { itemSlots } from '../sheets/items';
 import { shopChoices, soldAtOf, withSoldAtToggled, withNewShop, soldAtWords, ownShopsOf, SHOPS_MOST } from '../sheets/gameShops';
 import { BUILDING_NAME_LIMIT } from '../sheets/wordsFeatures';
 import { ToggleSwitch } from './ToggleSwitch';
-import { itemList, type Item } from '../sheets/items';
+import { itemList, withMadeNeed, withoutItem, type Item } from '../sheets/items';
 import { restsOf } from '../sheets/rests';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { useFormulaReads } from '../hooks/useFormulaReads';
 import { damageList } from '../sheets/damageTypes';
+import { healsOf } from '../sheets/healTo';
+import { dcOf, dcWords, hitOf, hitWords, isHitColumn, isSaveColumn, isSpell, modFrom, withDc, withHit, withSave, SPELL_LIMITS } from '../sheets/spellCasting';
 import { damageParts } from '../sheets/damageRows';
 import { DamageRows } from './DamageRows';
+import { kindsOffered } from '../sheets/actionKinds';
+import { TakesPicker } from './TakesPicker';
+import { canAttack } from '../sheets/attackWays';
+import { AnimationPicker, ItemAttacks, TypeAttacks } from './AttacksPicker';
+import { HealsPicker } from './HealsPicker';
+import { NeedsPicker } from './NeedsPicker';
 import { useBuilderPlace } from '../hooks/useBuilderPlace';
 import { HINTS } from '../sheets/builderHelp';
 import { ColumnHead, FieldName } from './HelpHint';
@@ -56,8 +66,24 @@ function WordsBox({ words, label, onWords }: { words: string[]; label: string; o
   );
 }
 
-/** What a column's kind has besides: a NUMBER's unit, a COUNT's button, rest and reloads, PICK ONE's words. */
+/** What a column's kind has besides: a NUMBER's unit, a COUNT's button, rest and reloads, PICK ONE's words; CLASSES says whose. */
 function ColumnAnd({ definition, edit, type, c }: Props & { type: ItemType; c: ItemColumn }) {
+  // A spell's details (9d6b): nothing to set on the column, its words say what it does.
+  if (c.kind === 'per_level') {
+    return type.cast === 'pools'
+      ? <span style={{ ...why, fontSize: 11 }}>ADDED TO DAMAGE AND HEALING FOR EACH LEVEL CAST ABOVE</span>
+      : <span role="alert" style={{ ...why, fontSize: 11, color: 'var(--warning)', opacity: 1 }}>Only on a type of spells: turn on CAST FROM THE CASTING POOLS</span>;
+  }
+  if (c.kind === 'heal') return <span style={{ ...why, fontSize: 11 }}>WHO IT HEALS IS SET ON EACH</span>;
+  if (c.kind === 'mark') return <span style={{ ...why, fontSize: 11 }}>ON OR OFF ON EACH · ITS NAME A TAG</span>;
+  // ITEMS NEEDED (9d6d2a): picked on each item, nothing set here.
+  if (c.kind === 'items') return <span style={{ ...why, fontSize: 11 }}>PICKED ON EACH · CARRIED OR NOT, SHOWN · NEVER STOPS ANYTHING</span>;
+  if (c.kind === 'classes') {
+    const classes = classesOf(definition);
+    return classes.length
+      ? <span style={{ ...why, fontSize: 11 }}>FROM {classes.map((k) => k.label.toUpperCase()).join(', ')}</span>
+      : <span role="alert" style={{ ...why, fontSize: 11, color: 'var(--warning)', opacity: 1 }}>No classes yet: a list with levels on CHOICES</span>;
+  }
   const name = columnName(c);
   const set = (patch: Parameters<typeof withColumn>[3]) => edit(withColumn(definition, type.id, c.id, patch));
   if (c.kind === 'number') {
@@ -117,6 +143,13 @@ function ColumnAnd({ definition, edit, type, c }: Props & { type: ItemType; c: I
           {items.filter((i) => !reload.includes(i.id)).map((i) => <option key={i.id} value={i.id}>{i.label.trim() || i.id}</option>)}
         </select>
       </span>
+      {/* RELOAD TAKES (approved mockup actions-tab, answer 12A): for the whole type, where it reloads and the game has kinds on. */}
+      {reload.length > 0 && kindsOffered(definition).length > 0 && (
+        <span style={row}>
+          <span style={{ ...why, fontSize: 11 }}>RELOAD TAKES</span>
+          <TakesPicker definition={definition} takes={c.reload_takes} name={`${name} reload`} label={`${name}: reload takes`} onChange={(takes) => set({ reload_takes: takes })} />
+        </span>
+      )}
     </span>
   );
 }
@@ -139,7 +172,8 @@ function OnTheSheet({ definition, type }: Props & { type: ItemType }) {
           </tr></thead>
           <tbody><tr>
             <td style={cellStyle}>{first ? first.label.trim() || first.id : 'A line by hand'}</td><td style={cellStyle}>1</td>
-            {type.columns.map((c) => <td key={c.id} style={cellStyle}>{values[c.id] === undefined ? '—' : String(values[c.id])}</td>)}
+            {/* ITEMS NEEDED (9d6d2a) by name, not as the ids it keeps. */}
+            {type.columns.map((c) => <td key={c.id} style={cellStyle}>{values[c.id] === undefined ? '—' : c.kind === 'items' && first ? needsWords(definition, needsOf(definition, first, c.id)) || '—' : String(values[c.id])}</td>)}
             <td style={cellStyle}>STOWED</td>
           </tr></tbody>
         </table>
@@ -263,6 +297,26 @@ export function ItemTypesSection({ definition, edit, place = 'items' }: Props & 
             </span>
             <span style={{ ...why, fontSize: 11 }}>{BANDS.find((b) => b.id === bandOf(type))!.why}</span>
           </span>
+          {/* A type of spells (9d3b1; approved mockup spells-at-the-table, answer 1A). */}
+          <FieldName beside hint={HINTS['items.cast']} style={small}>CAST FROM</FieldName>
+          <span style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
+            <ToggleSwitch label="THE CASTING POOLS" on={type.cast === 'pools'} onChange={(on) => edit(withType(definition, type.id, { cast: on ? 'pools' : null }))} />
+            <span style={{ ...why, fontSize: 11 }}>{type.cast === 'pools'
+              ? 'A type of spells: each line\'s button is CAST, paid from a casting pool by its LEVEL, or its COST in points.'
+              : 'Off: its lines are things, not spells.'}</span>
+          </span>
+          {type.cast === 'pools' && <>
+            <FieldName beside htmlFor={`type-${type.id}-prepared`} hint={HINTS['items.prepared']} style={small}>PREPARED IN</FieldName>
+            <span style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
+              <select id={`type-${type.id}-prepared`} value={type.prepared ?? ''} style={input} onChange={(e) => edit(withType(definition, type.id, { prepared: e.target.value }))}>
+                <option value="">NOT PREPARED: ALWAYS READY</option>
+                {itemSlots(definition).map((s) => <option key={s.id} value={s.id}>{(s.label || s.id).toUpperCase()}</option>)}
+              </select>
+              <span style={{ ...why, fontSize: 11 }}>{type.prepared
+                ? 'Each waits in the book until PREPARED, a cantrip (LEVEL 0) never; only a class that prepares (on CHOICES) prepares them.'
+                : itemSlots(definition).length ? 'Every spell is ready once known.' : 'Every spell is ready once known. To prepare them, add a slot like PREPARED on SLOTS & INSTALLS.'}</span>
+            </span>
+          </>}
         </div>
         <div className="crt-scroll" style={{ overflowX: 'auto' }}>
           <table style={{ borderCollapse: 'collapse', fontSize: 12 }}>
@@ -280,7 +334,7 @@ export function ItemTypesSection({ definition, edit, place = 'items' }: Props & 
                   <td style={td}>
                     <select aria-label={`${columnName(c)} kind`} value={c.kind} style={input}
                       onChange={(e) => { const kind = e.target.value as ColumnKind; setLastKind(kind); edit(withColumn(definition, type.id, c.id, { kind })); }}>
-                      {KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+                      {kindsFor(type, c.kind).map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
                     </select>
                   </td>
                   <td style={td}><ColumnAnd definition={definition} edit={edit} type={type} c={c} /></td>
@@ -314,6 +368,24 @@ export function ItemTypesSection({ definition, edit, place = 'items' }: Props & 
         <div style={grid}>
           <FieldName beside hint={HINTS['items.soldAt']} style={small}>SOLD AT</FieldName>
           <SoldAt definition={definition} edit={edit} type={type} shopName={shopName} setShopName={setShopName} />
+          {/* BUY BACK (9d3e; approved mockup spells-in-shops, section 1). */}
+          <FieldName beside hint={HINTS['items.buyBack']} style={small}>BUY BACK</FieldName>
+          <span style={row}>
+            <ToggleSwitch label="SHOPS BUY THESE BACK" name={`Shops buy ${nameOf(type)} back`} on={typeBuysBack(type)} onChange={(on) => edit(withType(definition, type.id, { buy_back: on }))} />
+            <span style={{ ...why, fontSize: 11 }}>{typeBuysBack(type) ? 'A shop selling these, or buying anything, pays its usual rate for one' : 'No shop buys one, not even one that buys anything'}</span>
+          </span>
+          {/* TAKES (approved mockup actions-tab, section 2), where the game has KINDS OF ACTION on. */}
+          {kindsOffered(definition).length > 0 && <>
+            <FieldName beside htmlFor={`type-${type.id}-takes`} hint={HINTS['items.typeTakes']} style={small}>TAKES</FieldName>
+            <TakesPicker definition={definition} takes={type.takes} id={`type-${type.id}-takes`} name={nameOf(type)} onChange={(takes) => edit(withType(definition, type.id, { takes }))} />
+          </>}
+          {/* MELEE or RANGED (approved mockup weapon-animations, section 3), where its things can attack. */}
+          {canAttack(type) && <>
+            <FieldName beside hint={HINTS['items.typeAttacks']} style={small}>ATTACKS</FieldName>
+            <TypeAttacks type={type} name={nameOf(type)} onChange={(attacks) => edit(withType(definition, type.id, { attacks }))} />
+            <FieldName beside htmlFor={`type-${type.id}-animation`} hint={HINTS['items.typeAnimation']} style={small}>ANIMATION</FieldName>
+            <AnimationPicker definition={definition} type={type} name={nameOf(type)} id={`type-${type.id}-animation`} style={input} onChange={(animation) => edit(withType(definition, type.id, { animation }))} />
+          </>}
         </div>
         <OnTheSheet definition={definition} edit={edit} type={type} />
       </div>
@@ -355,20 +427,114 @@ function DiceValue({ definition, edit, api, item, c, id }: Props & { api?: Retur
     // A DAMAGE names its types after its dice (8b2a): read part by part, each with its type.
     definition, api, kind: c.kind === 'damage' ? 'damage' : 'refill', value: typeof value === 'string' ? value : '', id,
     onChange: (text) => edit(withItemValue(definition, item.id, c.id, text)),
-    label: `${item.label || item.id} ${columnName(c)}`, placeholder: c.kind === 'damage' ? '1d8 + @might_mod' : '2d4 + 2', maxLength: LIMITS.text,
+    label: `${item.label || item.id} ${columnName(c)}`, placeholder: c.kind === 'damage' ? '1d8 + @might_mod' : c.kind === 'per_level' ? '1d6' : '2d4 + 2', maxLength: LIMITS.text,
     inputStyle: { ...input, width: '100%' },
   });
   return <span style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>{box.field}{box.help}</span>;
 }
 
+/**
+ * A HEALING value (2026-12-15; approved mockup docs/mockups/healing-spells.html): its dice, and who the item heals under them, once for
+ * the item.
+ */
+function HealValue({ definition, edit, api, item, c, id }: Props & { api?: ReturnType<typeof systemsApi>; item: Item; c: ItemColumn; id: string }) {
+  const first = typeOf(definition, item.type).columns.find((x) => x.kind === 'heal')?.id === c.id;
+  const heals = healsOf(item.heals);
+  return (
+    <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+      <DiceValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />
+      {first && <>
+        <HealsPicker name={item.label || item.id} heals={heals.id} onPick={(h) => edit(withHeals(definition, item.id, h))} label={<span style={small}>HEALS</span>} style={btn} />
+        <span style={{ ...why, fontSize: 11 }}>{heals.why}</span>
+      </>}
+    </span>
+  );
+}
+
 /** One of an item's values, by its column's kind. */
-function ValueField({ definition, edit, api, item, c, id }: Props & { api?: ReturnType<typeof systemsApi>; item: Item; c: ItemColumn; id: string }) {
+/**
+ * ITEMS NEEDED on an item (9d6d2a; approved mockup docs/mockups/material-components.html, 2026-12-12): each item it needs a chip,
+ * with how many, USED (whether using it takes them) and × to take it off; under them a box that finds the game's other items as
+ * it is typed into, one picked added once. At most 10.
+ *
+ * (9d6d2b, answer 4 as asked: make it and fill it in on the spell's own page) A name that is no item: + MAKE IT makes it, needed
+ * x1, and opens it under here with every field ITEMS has (`inline`, the ITEMS page's own item); DONE folds it, TAKE IT BACK
+ * unmakes it. ✎ on a chip opens that item here too, a change to it a change everywhere. One open at a time. An item opened
+ * here is given no `inline` of its own: nothing opens inside it.
+ */
+function NeedsValue({ definition, edit, item, c, id, inline }: Props & { item: Item; c: ItemColumn; id: string; inline?: InlineItem }) {
+  const [find, setFind] = useState('');
+  const [opened, setOpened] = useState<{ id: string; fresh: boolean } | null>(null);
+  const shown = opened ? itemList(definition).find((i) => i.id === opened.id) : undefined;
+  const needs = needsOf(definition, item, c.id);
+  const name = item.label.trim() || item.id;
+  const setNeeds = (next: Need[]) => edit(withItemValue(definition, item.id, c.id, next));
+  const choices = needChoices(definition, item.id, needs);
+  const q = find.trim().toLowerCase();
+  const found = choices.filter((k) => !q || k.label.toLowerCase().includes(q)).slice(0, 8);
+  // + MAKE IT, for a name no item has (itself included: it is never made twice).
+  const typed = find.trim();
+  const makeable = !!inline && !!typed && !itemList(definition).some((i) => i.label.trim().toLowerCase() === typed.toLowerCase());
+  const make = () => {
+    const made = withMadeNeed(definition, item.id, c.id, typed);
+    if (!made) return;
+    edit(made.definition);
+    setFind('');
+    setOpened({ id: made.id, fresh: true });
+  };
+  const labelOf = (itemId: string) => needChoices(definition, '', []).find((k) => k.id === itemId)?.label ?? itemId;
+  return (
+    <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+      <NeedsPicker name={name} id={id} needs={needs} onChange={setNeeds} labelOf={labelOf} find={find} onFind={setFind} found={found} empty={choices.length ? null : inline ? '+ AN ITEM: type a name to make it' : 'NO OTHER ITEMS YET'}
+        blocked={!choices.length && !inline} make={makeable ? { name: typed, onMake: make } : undefined} onOpen={inline && ((itemId) => setOpened({ id: itemId, fresh: false }))} />
+      {opened && shown && inline && (
+        <div role="region" aria-label={`${shown.label.trim() || shown.id}, opened here`} style={{ border: '1px solid var(--cyan)', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+          <span style={{ ...small, color: 'var(--cyan)', opacity: 1 }}>{opened.fresh ? `NEW ITEM · MADE AND NEEDED BY ${name.toUpperCase()}` : `${(shown.label.trim() || shown.id).toUpperCase()} · A CHANGE HERE IS A CHANGE WHEREVER IT IS USED`}</span>
+          {inline(shown, opened.fresh)}
+          <span style={{ ...row, justifyContent: 'flex-end' }}>
+            {opened.fresh && <button type="button" className="utility-btn" style={btn} title="Unmake it: gone from ITEMS and from this spell"
+              onClick={() => { edit(withoutItem(definition, opened.id)); setOpened(null); }}>TAKE IT BACK</button>}
+            <button type="button" className="utility-btn active" style={btn} onClick={() => setOpened(null)}>DONE</button>
+          </span>
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** An item opened under another's ITEMS NEEDED (9d6d2b): the ITEMS page's own, drawn by it; `fresh` just made, its name to type over. */
+export type InlineItem = (item: Item, fresh: boolean) => React.ReactNode;
+
+function ValueField({ definition, edit, api, item, c, id, inline }: Props & { api?: ReturnType<typeof systemsApi>; item: Item; c: ItemColumn; id: string; inline?: InlineItem }) {
   const value = itemValues(definition, item)[c.id];
   const set = (v: string | number | undefined) => edit(withItemValue(definition, item.id, c.id, v));
   if (c.kind === 'damage') return <DamageValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
-  if (c.kind === 'dice') return <DiceValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
+  if (c.kind === 'heal') return <HealValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
+  if (c.kind === 'dice' || c.kind === 'per_level') return <DiceValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
+  if (c.kind === 'items') return <NeedsValue definition={definition} edit={edit} item={item} c={c} id={id} inline={inline} />;
+  // A MARK (9d6b): on or off, its name beside it.
+  if (c.kind === 'mark') {
+    return <ToggleSwitch id={id} label={columnName(c).toUpperCase()} name={`${item.label || item.id} ${columnName(c)}`} on={value === true} style={{ justifySelf: 'start' }}
+      onChange={(on) => edit(withItemValue(definition, item.id, c.id, on))} />;
+  }
   if (c.kind === 'text') {
     return <input id={id} type="text" maxLength={LIMITS.text} value={typeof value === 'string' ? value : ''} placeholder="empty: it has none" style={{ ...input, width: 220, justifySelf: 'start' }} onChange={(e) => set(e.target.value)} />;
+  }
+  if (c.kind === 'classes') {
+    // Several of the game's classes (9d3b1), ticked: in the game's order, whatever order they were ticked in.
+    const classes = classesOf(definition);
+    const held = Array.isArray(value) ? value as string[] : [];
+    return (
+      <span id={id} role="group" aria-label={`${item.label || item.id} ${columnName(c)}`} style={{ ...row, gap: '4px 12px' }}>
+        {classes.map((k) => (
+          <label key={k.id} style={{ display: 'inline-flex', gap: 5, alignItems: 'center', fontSize: 11 }}>
+            <input type="checkbox" checked={held.includes(k.id)}
+              onChange={(e) => edit(withItemValue(definition, item.id, c.id, classes.map((x) => x.id).filter((x) => (x === k.id ? e.target.checked : held.includes(x)))))} /> {k.label.toUpperCase()}
+          </label>
+        ))}
+        {!classes.length && <span style={{ ...why, fontSize: 11 }}>No classes yet: a list with levels on CHOICES.</span>}
+      </span>
+    );
   }
   if (c.kind === 'pick') {
     return (
@@ -392,11 +558,113 @@ function ValueField({ definition, edit, api, item, c, id }: Props & { api?: Retu
   );
 }
 
+/** A spell's hit or DC in words under its fields, and in amber what it still needs (9d6e2b). */
+function SpellWords({ words: { said, missing }, label }: { words: { said: string; missing: string | null }; label: string }) {
+  return (
+    <span role="status" aria-label={label} style={{ ...why, fontSize: 11, display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <span>{said}</span>
+      {missing && <span style={{ color: 'var(--warning)' }}>{missing}</span>}
+    </span>
+  );
+}
+
+/** A MODIFIER added to what its caster's class says: a whole number typed +8, 8 or -2 (words, as a number box refuses the +); held while it isn't used. */
+function SpellMod({ name, label, value, disabled, onChange }: { name: string; label: string; value: number | undefined; disabled: boolean; onChange: (mod: number | undefined) => void }) {
+  // As typed until the box is left: a lone + or - on the way to a number.
+  const [typing, setTyping] = useState<string | null>(null);
+  return (
+    <label style={{ ...row, gap: 6, ...(disabled ? { opacity: 0.4 } : {}) }}>
+      <span style={small}>{label}</span>
+      <input type="text" inputMode="numeric" aria-label={`${name} ${label}`} placeholder="+0" disabled={disabled} value={typing ?? (value ? `${value > 0 ? '+' : ''}${value}` : '')}
+        style={{ ...input, width: 70 }} onBlur={() => setTyping(null)}
+        onChange={(e) => { const t = e.target.value.trim(); if (!/^[+-]?\d{0,3}$/.test(t)) return; setTyping(t); onChange(modFrom(t)); }} />
+    </label>
+  );
+}
+
+const spellStack: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 };
+const ownRow: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: '4px 10px', alignItems: 'center' };
+type SpellField = Props & { api?: ReturnType<typeof systemsApi>; item: Item; c: ItemColumn; id: string };
+
+/**
+ * A spell's HIT (9d6e2b; approved mockup docs/mockups/class-spell-hit.html, all A; the two switches the user's, 2026-12-15):
+ * CLASS HIT or OWN HIT, one on at a time, neither for no attack. CLASS HIT rolls its caster's class's
+ * SPELL HIT and a MODIFIER, or its OWN HIT, the box it always had, held with what is in it until switched on.
+ */
+function SpellHitValue({ definition, edit, api, item, c, id }: SpellField) {
+  const hit = hitOf(definition, item);
+  // The MODIFIER while OWN HIT is on, so switching back brings it back.
+  const [held, setHeld] = useState<number | undefined>(undefined);
+  const name = item.label || item.id;
+  const value = itemValues(definition, item)[c.id];
+  const own = hit.from === 'own';
+  const mod = hit.from === 'class' ? hit.mod : held;
+  const set = (from: 'class' | 'own' | 'none') => { setHeld(mod); edit(withHit(definition, item.id, { from, mod })); };
+  const box = useFormulaBox({
+    definition, api, kind: 'refill', value: typeof value === 'string' ? value : '', id, disabled: !own,
+    onChange: (text) => edit(withHit(withItemValue(definition, item.id, c.id, text), item.id, { from: 'own' })),
+    label: `${name} ${columnName(c)}`, placeholder: '1d20 + @might_mod', maxLength: LIMITS.text, inputStyle: { ...input, width: '100%' },
+  });
+  return (
+    <span role="group" aria-label={`${name} to hit`} style={spellStack}>
+      <span style={ownRow}>
+        <ToggleSwitch label="CLASS HIT" name={`${name} CLASS HIT`} on={hit.from === 'class'} onChange={(on) => set(on ? 'class' : 'none')} />
+        <SpellMod name={name} label="MODIFIER" value={mod} disabled={hit.from !== 'class'} onChange={(m) => edit(withHit(definition, item.id, { from: 'class', mod: m }))} />
+      </span>
+      <span style={ownRow}>
+        <ToggleSwitch label="OWN HIT" name={`${name} OWN HIT`} on={own} onChange={(on) => set(on ? 'own' : 'none')} />
+        <span style={{ flex: '1 1 160px', minWidth: 0 }}>{box.field}</span>
+      </span>
+      {box.help}
+      <SpellWords words={hitWords(definition, item)} label={`${name}: its hit in words`} />
+    </span>
+  );
+}
+
+/** A spell's SAVE (9d6e2b): the words it always had, and under them, once there are some, CLASS DC or OWN DC, one on at a time, neither for the words alone. */
+function SpellSaveValue({ definition, edit, api, item, c, id }: SpellField) {
+  const dc = dcOf(item);
+  // What the way not used had: the DC MODIFIER, the OWN DC's formula.
+  const [held, setHeld] = useState<{ mod?: number; formula?: string }>({});
+  const name = item.label || item.id;
+  const value = itemValues(definition, item)[c.id];
+  const text = typeof value === 'string' ? value : '';
+  const own = dc?.from === 'own';
+  const mod = dc?.from === 'class' ? dc.mod : held.mod;
+  const formula = own ? dc.formula ?? '' : held.formula ?? '';
+  const set = (from: 'class' | 'own' | null) => { setHeld({ mod, formula }); edit(withDc(definition, item.id, from && { from, mod, formula })); };
+  const box = useFormulaBox({
+    definition, api, kind: 'dc', value: formula, disabled: !own, onChange: (t) => edit(withDc(definition, item.id, { from: 'own', formula: t })),
+    label: `${name} own DC`, placeholder: '8 + @might_mod', maxLength: SPELL_LIMITS.formula, inputStyle: { ...input, width: '100%' },
+  });
+  return (
+    <span role="group" aria-label={`${name} save`} style={spellStack}>
+      <input id={id} type="text" maxLength={LIMITS.text} value={text} placeholder="empty: it has none" style={{ ...input, width: 220, alignSelf: 'start' }}
+        onChange={(e) => edit(withSave(definition, item, c.id, e.target.value))} />
+      {(!!text.trim() || !!dc) && <>
+        <span style={ownRow}>
+          <ToggleSwitch label="CLASS DC" name={`${name} CLASS DC`} on={dc?.from === 'class'} onChange={(on) => set(on ? 'class' : null)} />
+          <SpellMod name={name} label="DC MODIFIER" value={mod} disabled={dc?.from !== 'class'} onChange={(m) => edit(withDc(definition, item.id, { from: 'class', mod: m }))} />
+        </span>
+        <span style={ownRow}>
+          <ToggleSwitch label="OWN DC" name={`${name} OWN DC`} on={own} onChange={(on) => set(on ? 'own' : null)} />
+          <span style={{ flex: '1 1 160px', minWidth: 0 }}>{box.field}</span>
+        </span>
+        {box.help}
+        <SpellWords words={dcWords(definition, item)} label={`${name}: its DC in words`} />
+      </>}
+    </span>
+  );
+}
+
 /** An item's TYPE and a field for each of its type's columns, as rows of the item's grid of names beside fields. */
-export function ItemValues({ definition, edit, api, item }: Props & { api?: ReturnType<typeof systemsApi>; item: Item }) {
+export function ItemValues({ definition, edit, api, item, inline }: Props & { api?: ReturnType<typeof systemsApi>; item: Item; inline?: InlineItem }) {
   const types = itemTypes(definition);
   const type = typeOf(definition, item.type);
   const id = (part: string) => `item-${item.id}-${part}`;
+  // A spell's first HIT and SAVE column have their switches with them (9d6e2b).
+  const spell = isSpell(definition, item);
+  const spellPart = (c: ItemColumn) => (!spell ? null : c.id === type.columns.find(isHitColumn)?.id ? 'hit' : c.id === type.columns.find(isSaveColumn)?.id ? 'save' : null);
   return (
     <>
       <FieldName beside htmlFor={id('type')} hint={HINTS['items.type']} style={small}>TYPE</FieldName>
@@ -404,11 +672,23 @@ export function ItemValues({ definition, edit, api, item }: Props & { api?: Retu
         {types.map((t) => <option key={t.id} value={t.id}>{nameOf(t).toUpperCase()}</option>)}
       </select>
       {ownTypes(definition) && <ItemPrice definition={definition} edit={edit} item={item} id={id} />}
+      {kindsOffered(definition).length > 0 && <>
+        <FieldName beside htmlFor={id('takes')} hint={HINTS['items.takes']} style={small}>TAKES</FieldName>
+        <TakesPicker definition={definition} takes={item.takes} type={type} id={id('takes')} name={item.label.trim() || item.id} onChange={(takes) => edit(withItemTakes(definition, item.id, takes))} />
+      </>}
+      {canAttack(type) && <>
+        <FieldName beside htmlFor={id('attacks')} hint={HINTS['items.attacks']} style={small}>ATTACKS</FieldName>
+        <ItemAttacks type={type} attacks={item.attacks} id={id('attacks')} style={input} onChange={(attacks) => edit(withItemAttacks(definition, item.id, attacks))} />
+        <FieldName beside htmlFor={id('animation')} hint={HINTS['items.animation']} style={small}>ANIMATION</FieldName>
+        <AnimationPicker definition={definition} type={type} item={item} name={item.label.trim() || item.id} id={id('animation')} style={input} onChange={(animation) => edit(withItemAnimation(definition, item.id, animation))} />
+      </>}
       {/* Its type's PRICE column is the PRICE above (8a7a3b1), so it isn't listed again. */}
       {type.columns.filter((c) => !ownTypes(definition) || c.id !== priceColumnOf(definition, item)?.id).map((c) => (
         <React.Fragment key={c.id}>
-          <FieldName beside htmlFor={id(`value-${c.id}`)} style={small}>{columnName(c).toUpperCase()}</FieldName>
-          <ValueField definition={definition} edit={edit} api={api} item={item} c={c} id={id(`value-${c.id}`)} />
+          <FieldName beside htmlFor={id(`value-${c.id}`)} hint={spellPart(c) === 'hit' ? HINTS['items.spellHit'] : spellPart(c) === 'save' ? HINTS['items.spellDc'] : undefined} style={small}>{columnName(c).toUpperCase()}</FieldName>
+          {spellPart(c) === 'hit' ? <SpellHitValue key={item.id} definition={definition} edit={edit} api={api} item={item} c={c} id={id(`value-${c.id}`)} />
+            : spellPart(c) === 'save' ? <SpellSaveValue key={item.id} definition={definition} edit={edit} api={api} item={item} c={c} id={id(`value-${c.id}`)} />
+            : <ValueField definition={definition} edit={edit} api={api} item={item} c={c} id={id(`value-${c.id}`)} inline={inline} />}
         </React.Fragment>
       ))}
     </>
@@ -434,6 +714,17 @@ function ItemPrice({ definition, edit, item, id }: Props & { item: Item; id: (pa
       <span style={row}>
         <ToggleSwitch on={on} name={`${item.label.trim() || item.id} in shops`} onChange={(next) => edit(withInShops(definition, item.id, next))} />
         <span style={{ ...why, fontSize: 11 }}>{on ? 'Sold at its price, in the shops its type is sold at' : 'Never sold in any shop; only given, from GIVE.EXE'}</span>
+      </span>
+      {/* BUY BACK (9d3e): as its type, or its own. */}
+      <FieldName beside hint={HINTS['items.buyBack']} style={small}>BUY BACK</FieldName>
+      <span style={row}>
+        <span role="group" aria-label={`${item.label.trim() || item.id} bought back`} style={row}>
+          {([['AS ITS TYPE', undefined], ['YES', true], ['NO', false]] as [string, boolean | undefined][]).map(([label, value]) => (
+            <button key={label} type="button" className={`utility-btn${item.buy_back === value ? ' active' : ''}`} aria-pressed={item.buy_back === value} style={btn}
+              onClick={() => edit(withBuyBack(definition, item.id, value))}>{label}</button>
+          ))}
+        </span>
+        <span style={{ ...why, fontSize: 11 }}>{item.buy_back === undefined ? `${nameOf(typeOf(definition, item.type)).toUpperCase()}: ${typeBuysBack(typeOf(definition, item.type)) ? 'bought back' : 'not bought back'}` : item.buy_back ? 'Shops buy it back, whatever its type says' : 'Never bought back, whatever its type says'}</span>
       </span>
       {needed && <>
         <span />

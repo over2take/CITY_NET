@@ -57,6 +57,8 @@ describe('the CHOICES block', () => {
     expect(soldier().getByText('LV 3')).toBeTruthy();
     expect(soldier().getByText('Guard Stance')).toBeTruthy();
     expect(soldier().getByText('+ DEFENSE')).toBeTruthy();
+    // Words, not a box: boxed, a tag read as a button that couldn't be pressed (the user, 2026-12-09).
+    expect(soldier().getByText('+ DEFENSE').style.border).toBe('');
     expect(soldier().getByText('Catch your breath.')).toBeTruthy();
     expect(soldier().getByText('NEXT · LV 5: Veteran')).toBeTruthy();
     expect(soldier().queryByText('Veteran')).toBeNull();
@@ -138,6 +140,30 @@ describe('the CHOICES block', () => {
     expect(soldier().getByText('LV 3')).toBeTruthy();
   });
 
+  it('a list folded stays folded when the sheet is drawn again, by game; the creator\'s list, not kept (2026-12-09)', async () => {
+    const data = { int: 10, _choices: { classes: [{ option: 'soldier', level: 3 }] } };
+    draw(data);
+    await userEvent.click(screen.getByRole('button', { name: 'Classes: fold away' }));
+    cleanup();
+    draw(data);
+    expect(screen.getByRole('button', { name: 'Classes: show' }).getAttribute('aria-expanded')).toBe('false');
+    cleanup();
+    // Another game: as it was.
+    draw(data, { template: { ...template, id: 'sys_othergameothergam' } });
+    expect(screen.getByRole('button', { name: 'Classes: fold away' })).toBeTruthy();
+    cleanup();
+    // No game given (the creator draws one list): folded for now, not kept.
+    const bare = () => render(<ChoicesSection lists={lists} data={sheet(data)} readOnly={false} onChoices={vi.fn()} />);
+    localStorage.clear();
+    bare();
+    await userEvent.click(screen.getByRole('button', { name: 'Classes: fold away' }));
+    expect(screen.getByRole('button', { name: 'Classes: show' })).toBeTruthy();
+    expect(localStorage.getItem('city.sheetSectionsShut')).toBeNull();
+    cleanup();
+    bare();
+    expect(screen.getByRole('button', { name: 'Classes: fold away' })).toBeTruthy();
+  });
+
   it('a full list offers nothing more to pick', () => {
     const once = [{ ...lists[0], again: false }];
     render(<SheetRenderer template={{ ...template, choices: once }} data={sheet({ _choices: { classes: [{ option: 'soldier', level: 1 }] } }) as never} onFieldChange={() => {}} onChoices={vi.fn()} />);
@@ -202,13 +228,19 @@ describe('only when earned (8p)', () => {
     expect(ask).toHaveBeenCalledWith({ kind: 'pick', list: 'feats', option: 'fireproof', from: 'bonus_feat' });
   });
 
-  it('offered as before: to the GM, while being made, in a system with no way up, and a list\'s first with no NEW CHARACTER', () => {
-    for (const more of [{ gm: true }, { creation: 'going' as const }, { levelsFixed: false }]) {
+  it('offered as before: to the GM, in a system with no way up, and a list\'s first with no NEW CHARACTER', () => {
+    for (const more of [{ gm: true }, { gm: true, creation: 'going' as const }, { levelsFixed: false }]) {
       block(more);
       expect(list('Classes').getByText('PICK A CLASS'), JSON.stringify(more)).toBeTruthy();
       expect(screen.queryAllByTestId('earned-words'), JSON.stringify(more)).toHaveLength(0);
       cleanup();
     }
+    // A player still making their character, a Class held: CLASSES' one is had, so no second (fix, 2026-12-05); a Feat still is.
+    block({ creation: 'going' });
+    expect(list('Classes').queryByText('PICK A CLASS')).toBeNull();
+    expect(screen.queryAllByTestId('earned-words')).toHaveLength(0);
+    expect(list('Feats').getByText('PICK A FEAT')).toBeTruthy();
+    cleanup();
     // No NEW CHARACTER: a Class held, so the next comes with LEVEL UP; no Feat of its own yet, so the first is theirs.
     block({ creation: 'off' });
     expect(list('Classes').getByTestId('earned-words')).toBeTruthy();

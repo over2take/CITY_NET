@@ -38,6 +38,13 @@ describe('slots', () => {
     expect(itemSlots(withSlot(WORN, 'attuned', { count: -4 }))[0].count).toBe(0);
     expect(itemSlots(withSlot(WORN, 'attuned', { count: NaN }))[0].count).toBe(3);
     expect(itemSlots(withSlot(WORN, 'other', { count: 1 }))).toEqual(itemSlots(WORN));
+    // Typed (9d2b): a whole number stored as one, to the most; anything else a formula, for the server to check.
+    expect(itemSlots(withSlot(WORN, 'attuned', { count: ' 4 ' }))[0].count).toBe(4);
+    expect(itemSlots(withSlot(WORN, 'attuned', { count: '99' }))[0].count).toBe(LIMITS.count);
+    expect(itemSlots(withSlot(WORN, 'attuned', { count: '@int_mod + @wizard_level' }))[0].count).toBe('@int_mod + @wizard_level');
+    expect(itemSlots(withSlot(WORN, 'attuned', { count: '2.5' }))[0].count).toBe('2.5');
+    expect(itemSlots(withSlot(WORN, 'attuned', { count: '' }))[0].count).toBe('');
+    sound(withSlot(WORN, 'attuned', { count: '@con + 1' }));
   });
 
   it('removed: an item needing it goes back to worn; nothing left, nothing stored', () => {
@@ -98,7 +105,7 @@ describe('items', () => {
 
   it('reads only those with an id', () => {
     expect(itemList({ items: { list: [null, { label: 'no id' }, { id: 'a', label: 7 }] } } as unknown as Definition)).toEqual([{ id: 'a', label: '' }]);
-    expect(itemSlots({ items: { slots: [{ label: 'no id' }, { id: 'b', count: '2' }] } } as unknown as Definition)).toEqual([{ id: 'b', label: '', count: 0 }]);
+    expect(itemSlots({ items: { slots: [{ label: 'no id' }, { id: 'b', count: '2' }, { id: 'c', count: true }] } } as unknown as Definition)).toEqual([{ id: 'b', label: '', count: '2' }, { id: 'c', label: '', count: 0 }]);
   });
 });
 

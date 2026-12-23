@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { itemsWorkedOn, itemLines, slotVerb, gearRow, slotCounters, slotCountAsked, itemUses, fits, installCounters, installedNames, countersInUse, amount, type ItemsShown, type ItemWorked } from '../gearItems';
+import { itemsWorkedOn, itemLines, slotVerb, gearRow, slotCounters, slotCountAsked, spellSlots, fits, installCounters, installedNames, countersInUse, amount, type ItemsShown, type ItemWorked } from '../gearItems';
 import { blankItem, type InventoryItem } from '../inventory';
 
 /**
@@ -45,6 +45,9 @@ describe('the slot\'s verb', () => {
       ['Attuned', 'ATTUNE'], ['BONDED', 'BOND'], ['LINKED', 'LINK'], ['PINNED', 'PIN'], ['BLESSED', 'BLESS'], ['FILLED', 'FILL'],
       ['CHAINED', 'CHAIN'], ['OPENED', 'OPEN'], ['PRIMED', 'PRIME'], ['FUSED', 'FUSE'], ['PLACED', 'PLACE'], ['CHARGED', 'CHARGE'],
       ['FORCED', 'FORCE'], ['VALUED', 'VALUE'], ['EQUIPPED', 'EQUIP'], ['BOUND', 'BOUND'], ['USED', 'USED'], [' tuned ', 'TUNE'],
+      // 9d3c: a spell's slot, PREPARED, was PREPAR.
+      ['PREPARED', 'PREPARE'], ['INSPIRED', 'INSPIRE'], ['SECURED', 'SECURE'], ['STORED', 'STORE'], ['CLEARED', 'CLEAR'], ['REPAIRED', 'REPAIR'], ['POURED', 'POUR'],
+      ['MEMORIZED', 'MEMORIZE'], ['POWERED', 'POWER'],
     ];
     for (const [label, verb] of pairs) expect(slotVerb(label), label).toBe(verb);
   });
@@ -122,6 +125,10 @@ describe('the slot counters', () => {
     // Nothing worked out yet: the system's count, none used.
     expect(slotCounters(ITEMS, { slots: [] })).toEqual([{ id: 'attuned', label: 'ATTUNED', used: 0, count: 2, full: false, own: false, standard: 2 }]);
     expect(slotCounters(undefined, { slots: [] })).toEqual([]);
+    // A formula's count (9d2b): what the server read on this sheet is the system's, so it isn't their own.
+    const prepared = { ...ITEMS, slots: [{ id: 'attuned', label: 'Prepared', count: 0 }] };
+    expect(slotCounters(prepared, { slots: [{ id: 'attuned', count: 8, standard: 8, used: 3 }] })).toEqual([{ id: 'attuned', label: 'PREPARED', used: 3, count: 8, full: false, own: false, standard: 8 }]);
+    expect(slotCounters(prepared, { slots: [{ id: 'attuned', count: 2, standard: 8, used: 2 }] })[0]).toMatchObject({ count: 2, full: true, own: true, standard: 8 });
   });
 
   it('the GM\'s box: a new number sets it; blank or the system\'s puts it back; the same or nonsense asks nothing', () => {
@@ -137,11 +144,13 @@ describe('the slot counters', () => {
   });
 });
 
-describe('an item\'s uses', () => {
-  it('each feature with uses the last save counted, never more spent than there are', () => {
-    const boots = ITEMS.list[1];
-    expect(itemUses(boots, { quiet: { max: 2, spent: 5 }, soft: { max: 1, spent: 0 } })).toEqual([{ feature: boots.features[0], max: 2, spent: 2 }]);
-    expect(itemUses(boots, {})).toEqual([]);
+describe('the slots spells are prepared in (2026-12-17)', () => {
+  it('counted with the spells; one a thing needs too stays over the gear as well; none in a game with no spells', () => {
+    const types = [{ id: 'spells', label: 'S', one: 'S', cast: 'pools', prepared: 'prepared', columns: [], marks: [] }, { id: 'gear', label: 'G', one: 'G', prepared: 'attuned', columns: [], marks: [] }] as never;
+    const ring = { id: 'ring', label: 'Ring', needs: 'prepared', features: [] };
+    expect([...spellSlots({ slots: [], list: [], types })]).toEqual(['prepared']);
+    expect([...spellSlots({ slots: [], list: [ring], types })]).toEqual([]);
+    expect([...spellSlots(undefined)]).toEqual([]);
   });
 });
 
@@ -244,5 +253,59 @@ describe('the counters a sheet has a use for (2026-11-22)', () => {
     // Its line gone, still counted: shown, so the count isn't hidden while it is spent.
     expect(countersInUse(new Map(), { slots: [{ id: 'attuned', count: 3, used: 1 }], installs: [{ id: 'cyberware', used: 2, value: 2, limit: 4 }] })).toEqual(new Set(['attuned', 'cyberware']));
     expect(countersInUse(new Map(), { slots: [] })).toEqual(new Set());
+  });
+});
+
+describe('a spell\'s line (9d3c)', () => {
+  const SLOTS = [{ id: 'prepared', label: 'Prepared', count: 2 }, { id: 'memorized', label: 'Memorized', count: 1 }];
+  const bolt = { id: 'bolt', label: 'Arc Bolt', needs: 'worn', features: [], values: { level: 1 } };
+  const spark = { id: 'spark', label: 'Spark', needs: 'worn', features: [], values: { level: 0 } };
+  const row = (state: ItemWorked, used = 0, opts: { gm?: boolean; readOnly?: boolean } = {}, item = bolt) =>
+    gearRow(item, { items: [state], slots: [{ id: 'prepared', count: 2, used }, { id: 'memorized', count: 1, used: 0 }] }, SLOTS, opts);
+
+  it('never WEAR: PREPARE, by the slot the server names, not the render copy\'s needs', () => {
+    expect(row({ id: 'bolt', needs: 'prepared', spell: true })).toEqual({ tag: null, buttons: [{ label: 'PREPARE', action: { kind: 'attune', item: 'bolt' } }], say: { text: 'NOT PREPARED: PREPARE IT TO CAST', warn: false } });
+    expect(row({ id: 'bolt', needs: 'memorized', spell: true }).buttons[0].label).toBe('MEMORIZE');
+  });
+
+  it('prepared: PREPARED · UNPREPARE, and CAST', () => {
+    expect(row({ id: 'bolt', needs: 'prepared', spell: true, attuned: true })).toEqual({ tag: null, buttons: [{ label: 'PREPARED · UNPREPARE', action: { kind: 'end', item: 'bolt' }, on: true }], say: null, cast: true });
+  });
+
+  it('every slot taken: disabled and why, the GM\'s PREPARE ANYWAY', () => {
+    expect(row({ id: 'bolt', needs: 'prepared', spell: true }, 2).buttons).toEqual([{ label: 'PREPARE', action: null, title: 'Every PREPARED slot is taken: unprepare one first, or ask your GM' }]);
+    expect(row({ id: 'bolt', needs: 'prepared', spell: true }, 2, { gm: true }).buttons).toEqual([{ label: 'PREPARE ANYWAY', action: { kind: 'attune', item: 'bolt' }, hot: true, title: 'Every PREPARED slot is taken: yours to allow past it' }]);
+    expect(row({ id: 'bolt', needs: 'prepared', spell: true }, 1).buttons[0].action).toEqual({ kind: 'attune', item: 'bolt' });
+  });
+
+  it('read-only: the same words, nothing to press', () => {
+    expect(row({ id: 'bolt', needs: 'prepared', spell: true }, 0, { readOnly: true }).buttons[0].action).toBeNull();
+    expect(row({ id: 'bolt', needs: 'prepared', spell: true, attuned: true }, 0, { readOnly: true }).buttons[0].action).toBeNull();
+    expect(row({ id: 'bolt', needs: 'prepared', spell: true }, 2, { gm: true, readOnly: true }).buttons[0].action).toBeNull();
+  });
+
+  it('always ready, or a cantrip: no button, CAST; one of no slot the same', () => {
+    expect(row({ id: 'bolt', needs: 'carried', spell: true, ready: true })).toEqual({ tag: 'ALWAYS READY', buttons: [], say: null, cast: true });
+    expect(row({ id: 'spark', needs: 'carried', spell: true, ready: true }, 0, {}, spark).tag).toBe('CANTRIP · ALWAYS READY');
+    // ALWAYS PREPARED (9d4b3), by the feature that gives it; one no slot reaches says that first.
+    expect(row({ id: 'bolt', needs: 'carried', spell: true, ready: true, granted: 'War Domain' })).toEqual({ tag: 'ALWAYS PREPARED · WAR DOMAIN', buttons: [], say: null, cast: true });
+    expect(row({ id: 'bolt', needs: 'carried', spell: true, ready: true, granted: 'War Domain', high: true }).tag).toBe('1ST LEVEL: NO SLOT THAT HIGH YET');
+    expect(row({ id: 'bolt', needs: 'gone', spell: true })).toEqual({ tag: 'ALWAYS READY', buttons: [], say: null, cast: true });
+  });
+
+  it('too high for any pool (9d3d): marked; a player\'s PREPARE held and why, the GM\'s ANYWAY; prepared or ready, marked and CAST', () => {
+    const fire = { ...bolt, id: 'fire', label: 'Fireball', values: { level: 3 } };
+    const high = (state: Partial<ItemWorked>, opts: { gm?: boolean; readOnly?: boolean } = {}) => row({ id: 'fire', needs: 'prepared', spell: true, high: true, ...state } as ItemWorked, 0, opts, fire);
+    expect(high({})).toEqual({ tag: '3RD LEVEL: NO SLOT THAT HIGH YET', say: null, high: true, buttons: [{ label: 'PREPARE', action: null, title: 'No slot that high yet: ask your GM' }] });
+    expect(high({}, { gm: true }).buttons).toEqual([{ label: 'PREPARE ANYWAY', action: { kind: 'attune', item: 'fire' }, hot: true, title: 'No slot that high yet: yours to allow' }]);
+    expect(high({}, { gm: true, readOnly: true }).buttons[0].action).toBeNull();
+    expect(high({ attuned: true })).toEqual({ tag: '3RD LEVEL: NO SLOT THAT HIGH YET', buttons: [{ label: 'PREPARED · UNPREPARE', action: { kind: 'end', item: 'fire' }, on: true }], say: null, cast: true, high: true });
+    expect(high({ needs: 'carried', ready: true })).toEqual({ tag: '3RD LEVEL: NO SLOT THAT HIGH YET', buttons: [], say: null, cast: true, high: true });
+    // In reach: none of it.
+    expect(row({ id: 'bolt', needs: 'prepared', spell: true, attuned: true })).not.toHaveProperty('high');
+  });
+
+  it('stashed, as any item: nothing to do', () => {
+    expect(gearRow(bolt, { items: [], slots: [] }, SLOTS).say).toEqual({ text: 'STASHED: DOES NOTHING', warn: false });
   });
 });

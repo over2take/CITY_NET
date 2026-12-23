@@ -128,7 +128,7 @@ describe('checked as the system is saved', () => {
   });
 
   it('what it gives, checked as a feature\'s, and its id shared with options and features', () => {
-    expect(with_([{ id: 'asi', label: 'ASI' }])).toEqual([{ where: 'levels, improvement asi', message: 'Gives points, a pick, or points or a pick' }]);
+    expect(with_([{ id: 'asi', label: 'ASI' }])).toEqual([{ where: 'levels, improvement asi', message: 'Gives points, a pick, or points or a pick, or spells to learn' }]);
     expect(with_([{ ...ASI, choice: 'feats' }])).toEqual([{ where: 'levels, improvement asi', message: 'Points or a pick: a pick in place of the points is its OR INSTEAD' }]);
     expect(with_([{ ...ASI, increase: { points: 0 } }])).toEqual([{ where: 'levels, improvement asi, increase, points', message: 'From 1 to 10 points' }]);
     expect(with_([{ ...ASI, id: 'tough' }])).toEqual([{ where: 'levels, improvement tough', message: 'Another option or feature has this id already' }]);

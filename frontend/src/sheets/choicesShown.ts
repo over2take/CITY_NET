@@ -14,6 +14,7 @@
 // again is kept and shown waiting. A list EVERYONE HAS has nothing to pick: its options are held, at
 // the character's level.
 
+import { wordNumbers } from './wordFormulas';
 import type { SheetEffects, FieldEffect, ModSource } from './cyberwareEffects';
 import type { SheetTemplate } from './types';
 
@@ -27,6 +28,12 @@ export interface FeatureShown {
   increase?: IncreaseShown;
   /** An improvement's time (8L3): which improvement, made on LEVELS; its level is `at`. */
   improvement?: string;
+  /** It gives a casting pool (2026-12-17), so the game has ACTIONS, where CASTING is. */
+  pool?: true;
+  /** It heals (2026-12-15): one, each in full, or split between them. */
+  healing?: { how: 'one' | 'each' | 'split' };
+  /** What doing it TAKES of a turn (2026-12-16), while the game has kinds of action on. */
+  takes?: import('./actionsTab').TakesShown;
 }
 /** An option as the sheet draws it; on a list with a table, the roll that gives it (7a5b2). */
 export interface OptionShown { id: string; label: string; description?: string; needs?: string; roll?: string; gives?: GiftsShown; features: FeatureShown[] }
@@ -38,10 +45,13 @@ export type Picked = 'own' | 'features' | 'both' | 'everyone';
 /** How players pick from a list with a table (backend choices.js PLAYERS). */
 export type Players = 'hand' | 'either' | 'roll';
 /** A list as the sheet draws it; with a table to roll on, its dice, and how players pick (7a5b2). */
-export interface ChoiceListShown { id: string; one: string; many: string; picks: number | 'any'; again: boolean; levelled: boolean; picked?: Picked; table?: string; players?: Players; options: OptionShown[] }
+export interface ChoiceListShown { id: string; one: string; many: string; picks: number | 'any'; /** AT START: of a list of ANY, how many a new character may take. */ atStart?: number; again: boolean; levelled: boolean; picked?: Picked; table?: string; players?: Players; options: OptionShown[] }
 
 /** What the server worked out of a character's picks on their last save (backend choices.js workedOf). */
 export interface Worked {
+  /** What each {formula} in words comes to (2026-12-22, wordFormulas.ts); `levelWords` at the level LEVEL_UP.EXE is raising. */
+  words: import('./wordFormulas').WordNumbers;
+  levelWords: import('./wordFormulas').WordNumbers;
   /** Every pick kept: `from` the feature it was picked under, `waiting` when that no longer counts. */
   picks: { list: string; option: string; level?: number; from?: string; waiting?: true; locked?: true; roll?: number }[];
   /** Each unlocked feature opening a list picked through features, and how many it gives and has; `instead` a list an increase offers (7d6c). */
@@ -50,12 +60,24 @@ export interface Worked {
   /** 7e1: what a bonus really gave (`got`) where a cap (`stop`) cut it, and AT LEAST (`least`). */
   // A condition's line (8a5e1) says so, with its way where it isn't an ADD.
   from: Record<string, { feature: string; amount: number; got?: number; least?: true; stop?: number; condition?: true; way?: 'times' | 'set' | 'most' }[]>;
+  /** Each stat something changes, by its lasting number (2026-12-15): typed, level points and picks, nothing worn or on the token. */
+  base: Record<string, number>;
   uses: Record<string, { max: number; spent: number }>;
+  /** How many of each kind of action they have a turn (2026-12-17, backend thisTurn.js), those they have any of. */
+  turn: Record<string, number>;
+  /** What each feature that heals rolls on this character (2026-12-15), or that its uses are the healing. */
+  heals: Record<string, { text?: string | null; points?: true }>;
+  /** Each feature they have that TAKES a kind of action (2026-12-16), for the ACTIONS tab. */
+  acts: string[];
   unmet: string[];
   /** The recovery dice (R2b), in the sheet's words, with the character's pools; null without. */
   recovery: RecoveryWorked | null;
   /** Each unlocked INCREASE with nothing spent and no pick taken in its place (7d7b), by feature id. */
   increasesOpen: string[];
+  /** 9d4b1: each unlocked feature that teaches spells, what it taught and offers (backend learning.js learningsShown). */
+  learns: import('./learning').LearnWorked[];
+  /** 9d4b2: while LEVEL_UP.EXE is open, what each teaches at the new level (backend levelUp.js nextLearnings). */
+  levelLearns: import('./learning').LearnWorked[];
 }
 
 /** One pool of recovery dice: a class's die and how many, or a formula's count of the largest die. */
@@ -73,8 +95,20 @@ export type ChoicesAction =
   | { kind: 'clear'; list: string; option?: string; from?: string }
   | { kind: 'level'; list: string; option: string; level: number }
   | { kind: 'use'; feature: string; spent: number }
+  // HEAL on a feature that heals (2026-12-15), `points` how many of its uses where those are the healing.
+  | { kind: 'heal'; feature: string; points?: number }
+  // A casting pool's spent count set by hand (9d1b's pool action; on the CASTING band 2026-12-09).
+  | { kind: 'pool'; feature: string; level?: number; spent: number }
   | { kind: 'recovery'; pool: string; spent: number }
-  | { kind: 'roll'; list: string; from?: string; again?: string };
+  /** THIS TURN (2026-12-17): how many of a kind of action are used now. */
+  | { kind: 'turn'; of: string; spent: number }
+  /** A thing used in a fight ticks what it takes, once a turn (2026-12-17). */
+  | { kind: 'turnUse'; key: string; of: string; count: number }
+  | { kind: 'roll'; list: string; from?: string; again?: string }
+  /** Stress, sanity and the like (2026-12-23): − or + on the sheet, by a number or dice (backend gauges.js changeGauge). */
+  | { kind: 'gauge'; gauge: string; way: 'more' | 'less'; amount: string }
+  // 9d4b1: a spell learned through a feature that teaches them, or taken back (backend learning.js learnAction).
+  | { kind: 'learn' | 'unlearn'; feature: string; item: string };
 
 /** Where a sheet keeps what ROLL FOR IT last rolled on each list (backend choices.js ROLLED_KEY). */
 export const ROLLED_KEY = '_rolled';
@@ -120,14 +154,37 @@ export const workedOn = (data: Obj | null | undefined): Worked => {
     opens: Array.isArray(w.opens) ? (w.opens as unknown[]).filter((o): o is Worked['opens'][number] => isObject(o) && typeof o.feature === 'string' && typeof o.list === 'string') : [],
     levels: isObject(w.levels) ? w.levels as Worked['levels'] : {},
     from: isObject(w.from) ? w.from as Worked['from'] : {},
+    base: isObject(w.base) ? Object.fromEntries(Object.entries(w.base).filter((e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1]))) : {},
     uses: isObject(w.uses) ? w.uses as Worked['uses'] : {},
+    turn: isObject(w.turn) ? Object.fromEntries(Object.entries(w.turn).filter(([, n]) => Number.isInteger(n) && (n as number) > 0)) as Worked['turn'] : {},
+    heals: isObject(w.heals) ? w.heals as Worked['heals'] : {},
+    acts: Array.isArray(w.acts) ? (w.acts as unknown[]).filter((x): x is string => typeof x === 'string') : [],
     unmet: Array.isArray(w.unmet) ? (w.unmet as unknown[]).filter((x): x is string => typeof x === 'string') : [],
     recovery: recoveryOn(w.recovery),
     increasesOpen: Array.isArray(w.increasesOpen) ? (w.increasesOpen as unknown[]).filter((x): x is string => typeof x === 'string') : [],
+    learns: learnsOn(w.learns),
+    levelLearns: learnsOn(w.levelLearns),
+    words: wordNumbers(w.words),
+    levelWords: wordNumbers(w.levelWords),
   };
 };
 
 const whole = (v: unknown, least: number) => (Number.isInteger(v) && (v as number) >= least ? v as number : null);
+const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+/** The learnings a save wrote (9d4b1), those well formed enough to draw. */
+const learnsOn = (v: unknown): import('./learning').LearnWorked[] => (Array.isArray(v) ? v : []).filter(isObject).flatMap((l) => {
+  // THE WHOLE LIST (9d4b3) may be none yet, before its first level.
+  const count = whole(l.count, l.all === true ? 0 : 1);
+  if (typeof l.feature !== 'string' || count === null) return [];
+  return [{
+    feature: l.feature, count, learned: ids(l.learned), left: whole(l.left, 0) ?? 0, classes: ids(l.classes), least: whole(l.least, 0) ?? 0,
+    most: whole(l.most, 0), offers: ids(l.offers), past: ids(l.past),
+    ...(l.change === 'none' || (Number.isInteger(l.change) && (l.change as number) >= 1) ? { change: l.change as 'none' | number } : {}),
+    ...(typeof l.option === 'string' ? { option: l.option } : {}), ...(l.fresh === true ? { fresh: true as const } : {}),
+    ...(l.all === true ? { all: true as const } : {}), ...(l.always === true ? { always: true as const } : {}),
+  }];
+});
 
 /** The recovery dice a save wrote, those pools well formed enough to draw; null when there are none. */
 const recoveryOn = (v: unknown): RecoveryWorked | null => {
@@ -249,7 +306,12 @@ export const earnedWords = (list: ChoiceListShown): string => {
   return list.levelled ? `A NEW ${one} COMES WITH LEVEL UP` : `A ${one} COMES WHEN A FEATURE OPENS ONE, OR FROM YOUR GM`;
 };
 
-export const listShown = (list: ChoiceListShown, worked: Worked): ListShown => {
+/**
+ * A list as the sheet shows it. `starting`: a player still making their character (fix, 2026-12-05), when a list that takes
+ * more later (again) has room for only its PICKS, as the server's picking.js startFull says; more come with LEVEL UP. One of
+ * ANY holds its AT START then, when it has one (the user, 2026-12-05).
+ */
+export const listShown = (list: ChoiceListShown, worked: Worked, starting = false): ListShown => {
   // A list's own picks: those under a feature hang there instead, and waiting ones are said apart.
   const picks = worked.picks.filter((p) => p.list === list.id && !p.from && !p.waiting)
     .map((p) => pickShown(list, p)).filter((p): p is PickShown => !!p);
@@ -259,7 +321,9 @@ export const listShown = (list: ChoiceListShown, worked: Worked): ListShown => {
   return {
     list,
     picks,
-    room: mode !== 'features' && mode !== 'everyone' && (list.again || list.picks === 'any' || picks.length < list.picks),
+    room: mode !== 'features' && mode !== 'everyone' && (list.picks === 'any'
+      ? !(starting && list.atStart !== undefined) || picks.length < list.atStart
+      : (list.again && !starting) || picks.length < list.picks),
     open: list.options.filter((o) => !taken.has(o.id)).map((option) => ({ option, unmet: unmet.has(option.id) ? option.needs ?? 'a requirement' : null })),
     level: list.levelled ? picks.reduce((n, p) => n + (p.level ?? 0), 0) : null,
     breakdown: picks.map((p) => `${p.option.label.toUpperCase()} ${p.level ?? ''}`.trim()).join(' + '),

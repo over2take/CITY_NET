@@ -2,9 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import {
   GEAR, PRESETS, LIMITS, itemTypes, ownTypes, typeOf, itemValues, withNewType, withType, withoutType, withNewColumn, withColumn,
-  withoutColumn, withItemType, withItemValue, wordsFrom, withoutRefillBy, withoutReloadFrom, withDefaultType, BANDS, bandOf, type ItemType,
+  withoutColumn, withItemType, withItemValue, wordsFrom, withoutRefillBy, withoutReloadFrom, withDefaultType, BANDS, bandOf, KINDS, kindsFor, classesOf, type ItemType,
+  needsOf, needChoices, needsWords, withoutNeedOf,
 } from '../itemTypes';
-import { withoutItem } from '../items';
+import { withoutItem, withMadeNeed } from '../items';
 import { withNewRest, withoutRest } from '../rests';
 import type { Definition } from '../systemsApi';
 
@@ -269,5 +270,241 @@ describe('a type\'s band on the sheet (G1)', () => {
     def = withType(def, 'weapons', { on_sheet: 'pack' });
     expect(typesIn(def)![1]).not.toHaveProperty('on_sheet');
     sound(def);
+  });
+});
+
+describe('a type of spells (9d3b1; approved mockup spells-at-the-table)', () => {
+  const CLASSED = {
+    ...BASE,
+    choices: [
+      { id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'wizard', label: 'Wizard' }, { id: 'warlock', label: 'Warlock' }] },
+      { id: 'feats', one: 'Feat', many: 'Feats', options: [{ id: 'tough', label: 'Tough' }] },
+    ],
+    items: { ...(BASE.items as object), slots: [{ id: 'prepared', label: 'PREPARED', count: 3 }] },
+  } as unknown as Definition;
+
+  it('the game\'s classes, as the server reads them', () => {
+    expect(classesOf(CLASSED)).toEqual([{ id: 'wizard', label: 'Wizard' }, { id: 'warlock', label: 'Warlock' }]);
+    // A list set ITS OPTIONS HAVE SPELL LISTS (9d4b3): its options too.
+    const domains = (spell_lists?: boolean) => ({ ...CLASSED, choices: [...(CLASSED.choices as object[]), { id: 'domains', one: 'Domain', many: 'Domains', ...(spell_lists ? { spell_lists } : {}), options: [{ id: 'war', label: 'War Domain' }] }] }) as never;
+    expect(classesOf(domains(true)).map((c) => c.id)).toEqual(['wizard', 'warlock', 'war']);
+    expect(classesOf(domains()).map((c) => c.id)).toEqual(['wizard', 'warlock']);
+    // Each once, by id where the name is blank; a list without levels holds none.
+    const odd = { choices: [...(CLASSED.choices as object[]), { id: 'more', levelled: true, options: [{ id: 'wizard', label: 'Again' }, { id: 'monk', label: ' ' }, 'x'] }] } as unknown as Definition;
+    expect(classesOf(odd)).toEqual([{ id: 'wizard', label: 'Wizard' }, { id: 'warlock', label: 'Warlock' }, { id: 'monk', label: 'monk' }]);
+    expect(classesOf(odd)).toEqual(server.classesOf(odd));
+    expect(classesOf(BASE)).toEqual([]);
+  });
+
+  it('CLASSES is a kind, as the server\'s are', () => {
+    expect(KINDS.map((k) => k.id)).toEqual(server.KINDS);
+    const kept = itemTypes({ items: { types: [{ id: 't', label: 'T', columns: [{ id: 'c', label: 'C', kind: 'classes' }] }] } } as unknown as Definition);
+    expect(kept[0].columns).toEqual([{ id: 'c', label: 'C', kind: 'classes' }]);
+  });
+
+  it('the SPELL preset: HIT, LEVEL, COST, CLASSES, RANGE, DAMAGE, HEALING, SAVE, AT HIGHER LEVELS, RITUAL, CONCENTRATION, MATERIALS, cast from the pools, sound', () => {
+    const made = withNewType(CLASSED, 'spell')!;
+    const spells = typesIn(made.definition)!.find((t) => t.id === 'spells')!;
+    expect(spells.columns.map((c) => `${c.id}:${c.kind}`)).toEqual(['hit:dice', 'level:number', 'cost:number', 'classes:classes', 'range:text', 'damage:damage',
+      'healing:heal', 'save:text', 'higher:per_level', 'ritual:mark', 'concentration:mark', 'materials:items']);
+    expect(spells.columns.map((c) => c.label)).toEqual(['HIT', 'LEVEL', 'COST', 'CLASSES', 'RANGE', 'DAMAGE', 'HEALING', 'SAVE', 'AT HIGHER LEVELS', 'RITUAL', 'CONCENTRATION', 'MATERIALS']);
+    expect(spells.cast).toBe('pools');
+    expect(spells).not.toHaveProperty('prepared');
+    sound(made.definition);
+    // A game without classes gets no CLASSES column, which the server would refuse.
+    const bare = typesIn(withNewType(BASE, 'spell')!.definition)!.find((t) => t.id === 'spells')!;
+    expect(bare.columns.map((c) => c.id)).toEqual(['hit', 'level', 'cost', 'range', 'damage', 'healing', 'save', 'higher', 'ritual', 'concentration', 'materials']);
+    sound(withNewType(BASE, 'spell')!.definition);
+    expect(PRESETS.find((p) => p.id === 'spell')!.type.columns.some((c) => c.kind === 'classes')).toBe(true);
+  });
+
+  it('CAST FROM and PREPARED IN: off stores neither; a slot, or none', () => {
+    let def = withNewType(CLASSED, 'spell')!.definition;
+    const spells = () => typesIn(def)!.find((t) => t.id === 'spells')!;
+    def = withType(def, 'spells', { prepared: 'prepared' });
+    expect(spells().prepared).toBe('prepared');
+    sound(def);
+    def = withType(def, 'spells', { prepared: null });
+    expect(spells()).not.toHaveProperty('prepared');
+    def = withType(def, 'spells', { prepared: '' });
+    expect(spells()).not.toHaveProperty('prepared');
+    def = withType(withType(def, 'spells', { prepared: 'prepared' }), 'spells', { cast: null });
+    expect(spells()).not.toHaveProperty('cast');
+    expect(spells()).not.toHaveProperty('prepared');
+    // Its AT HIGHER LEVELS is kept, and the server says why it no longer fits (9d6b): casting back on, it does.
+    expect(spells().columns.some((c) => c.kind === 'per_level')).toBe(true);
+    expect(checkDefinition(def).problems).toEqual([{ where: 'type spells, column higher, kind', message: 'PER LEVEL ABOVE is for a type of spells: one CAST FROM THE CASTING POOLS' }]);
+    def = withType(def, 'spells', { cast: 'pools' });
+    expect(spells().cast).toBe('pools');
+    sound(def);
+    // The name changed, the settings kept.
+    def = withType(withType(def, 'spells', { prepared: 'prepared' }), 'spells', { label: 'MAGIC' });
+    expect(spells()).toMatchObject({ label: 'MAGIC', cast: 'pools', prepared: 'prepared' });
+  });
+
+  it('an item\'s CLASSES: ids kept; none takes it away; sound', () => {
+    let def = withNewType(CLASSED, 'spell')!.definition;
+    def = withItemType(def, 'sword', 'spells');
+    def = withItemValue(def, 'sword', 'classes', ['wizard', 'warlock']);
+    expect(itemValues(def, listIn(def)[0]).classes).toEqual(['wizard', 'warlock']);
+    sound(def);
+    def = withItemValue(def, 'sword', 'classes', []);
+    expect(itemValues(def, listIn(def)[0])).not.toHaveProperty('classes');
+  });
+});
+
+describe('the type an item naming none is (9d3c)', () => {
+  it('the first that isn\'t a type of spells, as the server\'s; every type spells, the first', () => {
+    const spells = { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [] };
+    const gear = { id: 'gear', label: 'GEAR', one: 'Gear', columns: [] };
+    expect(typeOf({ items: { types: [spells, gear] } } as never, undefined).id).toBe('gear');
+    expect(typeOf({ items: { types: [spells, gear] } } as never, 'spells').id).toBe('spells');
+    expect(typeOf({ items: { types: [spells] } } as never, undefined).id).toBe('spells');
+  });
+});
+
+describe('PER LEVEL ABOVE and MARK (9d6a1), kept though not yet offered', () => {
+  const MARKED = { format: 1, name: 'Marked', items: { types: [{ id: 'spells', label: 'SPELLS', cast: 'pools', columns: [
+    { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'higher', label: 'AT HIGHER LEVELS', kind: 'per_level' }, { id: 'ritual', label: 'RITUAL', kind: 'mark' },
+  ] }] } } as unknown as Definition;
+
+  it('a type read and written back keeps both columns', () => {
+    expect(itemTypes(MARKED)[0].columns.map((c) => c.kind)).toEqual(['damage', 'per_level', 'mark']);
+    const renamed = withType(MARKED, 'spells', { label: 'MAGIC' });
+    expect(itemTypes(renamed)[0].columns.map((c) => c.id)).toEqual(['damage', 'higher', 'ritual']);
+  });
+
+  it('offered (9d6b): MARK on any type, PER LEVEL ABOVE only on a type of spells or on a column that is one', () => {
+    expect(kindsFor({}).map((k) => k.id)).toEqual(['number', 'text', 'damage', 'heal', 'dice', 'count', 'pick', 'classes', 'mark', 'items']);
+    expect(kindsFor({ cast: 'pools' }).map((k) => k.id)).toContain('per_level');
+    expect(kindsFor({}, 'per_level').map((k) => k.id)).toContain('per_level');
+  });
+
+  it('a MARK set on, then off: off is no value at all', () => {
+    const items = { ...MARKED, items: { ...(MARKED.items as object), list: [{ id: 'bolt', label: 'Bolt', type: 'spells', values: {} }] } } as unknown as Definition;
+    const on = withItemValue(items, 'bolt', 'ritual', true);
+    expect(itemValues(on, listIn(on)[0])).toEqual({ ritual: true });
+    const off = withItemValue(on, 'bolt', 'ritual', false);
+    expect(listIn(off)[0]).not.toHaveProperty('values');
+    expect(itemValues(off, listIn(off)[0])).toEqual({});
+  });
+});
+
+describe('ITEMS NEEDED (9d6d1), kept when a type is written back', () => {
+  const NEEDING = { format: 1, name: 'Needing', items: { types: [{ id: 'spells', label: 'SPELLS', cast: 'pools', columns: [
+    { id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'materials', label: 'MATERIALS', kind: 'items' },
+  ] }] } } as unknown as Definition;
+
+  it('a type read and written back keeps its column', () => {
+    expect(itemTypes(NEEDING)[0].columns.map((c) => c.kind)).toEqual(['damage', 'items']);
+    const renamed = withType(NEEDING, 'spells', { label: 'MAGIC' });
+    expect(itemTypes(renamed)[0].columns.map((c) => c.id)).toEqual(['damage', 'materials']);
+  });
+
+  it('offered from 9d6d2a, on any type: a spell\'s or not (answer 5A)', () => {
+    expect(KINDS.map((k) => k.id)).toContain('items');
+    expect(KINDS.find((k) => k.id === 'items')!.label).toBe('ITEMS NEEDED');
+    expect(kindsFor({}).map((k) => k.id)).toContain('items');
+    expect(kindsFor({ cast: 'pools' }).map((k) => k.id)).toContain('items');
+  });
+});
+
+describe('an item\'s ITEMS NEEDED (9d6d2a; approved mockup material-components)', () => {
+  const GAME = { format: 1, name: 'Needing', items: {
+    types: [
+      { id: 'gear', label: 'GEAR', one: 'Gear', columns: [{ id: 'weight', label: 'WEIGHT', kind: 'number' }, { id: 'parts', label: 'PARTS', kind: 'items' }] },
+      { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'level', label: 'LEVEL', kind: 'number' }, { id: 'materials', label: 'MATERIALS', kind: 'items' }] },
+    ],
+    list: [
+      { id: 'sulfur', label: 'Sulfur Pinch', type: 'gear' },
+      { id: 'chalk', label: '  Chalk ', type: 'gear' },
+      { id: 'kit', label: 'Ritual Kit', type: 'gear', values: { parts: [{ item: 'chalk', count: 2 }] } },
+      { id: 'fan', label: 'Ember Fan', type: 'spells', values: { level: 1, materials: [{ item: 'sulfur', count: 1, used: true }, { item: 'chalk', count: 3 }] } },
+    ],
+  } } as unknown as Definition;
+  const item = (def: Definition, id: string) => (def.items as { list: { id: string }[] }).list.find((i) => i.id === id)!;
+
+  it('read as kept: each of the game\'s items once, how many 1 to 99, USED only where on', () => {
+    expect(needsOf(GAME, item(GAME, 'fan'), 'materials')).toEqual([{ item: 'sulfur', count: 1, used: true }, { item: 'chalk', count: 3 }]);
+    const odd = withItemValue(GAME, 'fan', 'materials', [{ item: 'sulfur', count: 0 }, { item: 'sulfur', count: 2 }, { item: 'rope', count: 1 },
+      { item: 'chalk', count: 500, used: false }, { item: 'kit', count: 1, used: 'yes' }, 'chalk'] as never);
+    // USED is on only as true, as the server keeps it.
+    expect(needsOf(odd, item(odd, 'fan'), 'materials')).toEqual([{ item: 'sulfur', count: 1 }, { item: 'chalk', count: 99 }, { item: 'kit', count: 1 }]);
+    expect(needsOf(GAME, item(GAME, 'sulfur'), 'parts')).toEqual([]);
+  });
+
+  it('what it may still need: the game\'s other items, not itself, not one it needs, by name', () => {
+    expect(needChoices(GAME, 'fan', needsOf(GAME, item(GAME, 'fan'), 'materials'))).toEqual([{ id: 'kit', label: 'Ritual Kit' }]);
+    expect(needChoices(GAME, 'kit', [])).toEqual([{ id: 'sulfur', label: 'Sulfur Pinch' }, { id: 'chalk', label: 'Chalk' }, { id: 'fan', label: 'Ember Fan' }]);
+  });
+
+  it('said in words, for the type\'s ON THE SHEET', () => {
+    expect(needsWords(GAME, needsOf(GAME, item(GAME, 'fan'), 'materials'))).toBe('Sulfur Pinch ×1 · USED; Chalk ×3 · KEPT');
+    expect(needsWords(GAME, [])).toBe('');
+  });
+
+  it('what the builder writes the server takes', () => {
+    sound(GAME);
+    const set = withItemValue(GAME, 'kit', 'parts', [{ item: 'chalk', count: 2 }, { item: 'sulfur', count: 1, used: true }]);
+    sound(set);
+    expect(itemValues(set, item(set, 'kit')).parts).toEqual([{ item: 'chalk', count: 2 }, { item: 'sulfur', count: 1, used: true }]);
+    // None left takes the value away.
+    const none = withItemValue(set, 'kit', 'parts', []);
+    expect(itemValues(none, item(none, 'kit'))).not.toHaveProperty('parts');
+  });
+
+  it('an item deleted goes from every item that needs it, an empty list with it; the rest kept', () => {
+    const gone = withoutItem(GAME, 'chalk');
+    sound(gone);
+    expect(itemValues(gone, item(gone, 'fan')).materials).toEqual([{ item: 'sulfur', count: 1, used: true }]);
+    expect(itemValues(gone, item(gone, 'kit'))).not.toHaveProperty('parts');
+    // An item nothing needs changes nothing.
+    expect(withoutNeedOf(GAME, 'kit')).toBe(GAME);
+  });
+});
+
+describe('+ MAKE IT (9d6d2b; approved mockup material-components, answer 4)', () => {
+  const GAME = { format: 1, name: 'Making', items: {
+    types: [
+      { id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'materials', label: 'MATERIALS', kind: 'items' }] },
+      { id: 'gear', label: 'GEAR', one: 'Gear', columns: [{ id: 'price', label: 'PRICE', kind: 'number' }] },
+    ],
+    list: [
+      { id: 'fan', label: 'Ember Fan', type: 'spells', values: { materials: [{ item: 'chalk', count: 2 }] } },
+      { id: 'chalk', label: 'Chalk', type: 'gear', in_shops: false },
+    ],
+  } } as unknown as Definition;
+  const list = (def: Definition) => (def.items as { list: Record<string, unknown>[] }).list;
+
+  it('an item of the name typed, of the first type that isn\'t spells, IN SHOPS, needed x1 after the rest', () => {
+    const made = withMadeNeed(GAME, 'fan', 'materials', '  Phoenix Ash ')!;
+    const ash = list(made.definition).find((i) => i.id === made.id)!;
+    expect(ash).toMatchObject({ label: 'Phoenix Ash', type: 'gear', in_shops: true });
+    expect(list(made.definition).at(-1)).toBe(ash);
+    expect(itemValues(made.definition, list(made.definition)[0]).materials).toEqual([{ item: 'chalk', count: 2 }, { item: made.id, count: 1 }]);
+    // Its PRICE is asked for, as + on ITEMS asks: the one problem, the game's own words.
+    expect(checkDefinition(made.definition).problems.map((p: { message: string }) => p.message)).toEqual([expect.stringMatching(/price/i)]);
+  });
+
+  it('TAKE IT BACK is deleting it: gone from the list and from what needed it', () => {
+    const made = withMadeNeed(GAME, 'fan', 'materials', 'Phoenix Ash')!;
+    const back = withoutItem(made.definition, made.id);
+    expect(back).toEqual(GAME);
+  });
+
+  it('nothing made: no name, a name taken (any case), no such item, at the most needed', () => {
+    expect(withMadeNeed(GAME, 'fan', 'materials', '   ')).toBeNull();
+    expect(withMadeNeed(GAME, 'fan', 'materials', ' chalk ')).toBeNull();
+    expect(withMadeNeed(GAME, 'fan', 'materials', 'ember fan')).toBeNull();
+    expect(withMadeNeed(GAME, 'nope', 'materials', 'Ash')).toBeNull();
+    const ten = { ...GAME, items: { ...(GAME.items as object), list: [
+      { id: 'fan', label: 'Ember Fan', type: 'spells', values: { materials: Array.from({ length: 10 }, (_, k) => ({ item: `i${k}`, count: 1 })) } },
+      ...Array.from({ length: 10 }, (_, k) => ({ id: `i${k}`, label: `I${k}`, type: 'gear' }))] } } as unknown as Definition;
+    expect(withMadeNeed(ten, 'fan', 'materials', 'Ash')).toBeNull();
+  });
+
+  it('a name longer than a name may be is cut to it', () => {
+    const made = withMadeNeed(GAME, 'fan', 'materials', 'x'.repeat(60))!;
+    expect((list(made.definition).find((i) => i.id === made.id)!.label as string).length).toBe(40);
   });
 });

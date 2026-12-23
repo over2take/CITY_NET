@@ -15,9 +15,10 @@
 //              | alternative (from, to: { rule: its name, formula } or null; 4j5c)
 //   stat       range (from, to: { min, max }) | outside (one sheet's value past the new range)
 //   health     changed (from, to: the model)
-//   currency   removed | added
+//   currency   removed | added | changed (its name or its coins)
 //   part       off | on
-//   condition  removed | added
+//   condition  removed | added | changed (what it does, its name or how it ends)
+//   item       removed | added | changed, each once for them all (labels) (2026-12-15)
 //   house_rule added (to: whether it starts on) | removed | renamed (from, to) | starts (to)  (4j5c)
 //   other      changed: a section that changes nothing on a character (words, rests, NPC tiers...)
 // A value that changes for a character is { kind: 'formula', change: 'value', id, label, from, to }.
@@ -45,9 +46,23 @@ const list = (v) => (Array.isArray(v) ? v : []);
  * symbols and dice, who sees a roll's target) joined in 6c4h: a change to them said nothing before.
  * Choices (7a1a) are here too: what a change to them does to each character shows in their values (7a1b). SPEND XP's price
  * list (7f2a1) changes only what is bought next, and IMPROVE BY USE (7f3a1) only what a rest rolls next. DAMAGE TYPES (8b1a) name
- * and picture hits; nothing on a character holds one yet.
+ * and picture hits; nothing on a character holds one yet. (2026-12-15) RANKS, how rests finish, the setup answers but HEALTH, the items'
+ * types, slots and installs, and the sheet's layout joined: a change to them said nothing. system_builder_version_diff.test.js
+ * walks every section a system may have, so a new one can't be left out.
  */
-const OTHER = ['name', 'description', 'author', 'license', 'words', 'buildings', 'bank', 'lookups', 'npc', 'rests', 'rolls', 'symbols', 'dice', 'target_seen', 'choices', 'creation', 'levels', 'spend', 'improve', 'damage', 'dying', 'luck'];
+const OTHER = ['name', 'description', 'author', 'license', 'words', 'buildings', 'bank', 'lookups', 'npc', 'rests', 'rolls', 'symbols', 'dice', 'target_seen', 'choices', 'creation', 'levels', 'spend', 'improve', 'damage', 'dying', 'luck', 'gauges', 'shared_slots', 'action_kinds', 'moves', 'ranks', 'resting', 'core', 'items', 'stats', 'sheet'];
+/** A section without what is said on its own: the setup's HEALTH, the items one by one, and CAN CARRY, a formula. */
+const without = (section, key) => { const { [key]: said, ...rest } = isPlainObject(section) ? section : {}; return rest; };
+const sectionOf = (definition, section) => {
+  const s = (definition || {})[section];
+  if (section === 'core') return without(s, 'health');
+  if (section !== 'items') return s;
+  const { encumbrance, ...rest } = without(s, 'list');
+  return encumbrance === undefined ? rest : { ...rest, encumbrance: without(encumbrance, 'capacity') };
+};
+/** The system's items by id, those with one, and what one is called. */
+const itemMap = (definition) => new Map(list(isPlainObject(definition && definition.items) ? definition.items.list : null)
+  .filter((i) => isPlainObject(i) && typeof i.id === 'string').map((i) => [i.id, i]));
 
 const fieldMap = (definition) => new Map(fieldsOf(effectiveSheet(definition))
   .filter((f) => isPlainObject(f) && typeof f.id === 'string')
@@ -137,7 +152,11 @@ const versionChanges = (before, after) => {
   const oldMoney = byId(currenciesOf(before));
   const newMoney = byId(currenciesOf(after));
   for (const [id, c] of oldMoney) if (!newMoney.has(id)) out.push({ kind: 'currency', change: 'removed', id, label: c.name });
-  for (const [id, c] of newMoney) if (!oldMoney.has(id)) out.push({ kind: 'currency', change: 'added', id, label: c.name });
+  for (const [id, c] of newMoney) {
+    if (!oldMoney.has(id)) out.push({ kind: 'currency', change: 'added', id, label: c.name });
+    // Its icon is the admin panel's, changed in the running copy too (currencies.js), so is never news here.
+    else if (!same(without(oldMoney.get(id), 'icon'), without(c, 'icon'))) out.push({ kind: 'currency', change: 'changed', id, label: c.name });
+  }
 
   for (const part of PARTS) {
     const [a, b] = [partOn(before, part), partOn(after, part)];
@@ -148,7 +167,17 @@ const versionChanges = (before, after) => {
   const oldConditions = byId(conditionsOf(before));
   const newConditions = byId(conditionsOf(after));
   for (const [id, c] of oldConditions) if (!newConditions.has(id)) out.push({ kind: 'condition', change: 'removed', id, label: c.name });
-  for (const [id, c] of newConditions) if (!oldConditions.has(id)) out.push({ kind: 'condition', change: 'added', id, label: c.name });
+  for (const [id, c] of newConditions) {
+    if (!oldConditions.has(id)) out.push({ kind: 'condition', change: 'added', id, label: c.name });
+    else if (!same(oldConditions.get(id), c)) out.push({ kind: 'condition', change: 'changed', id, label: c.name });
+  }
+
+  const oldItems = itemMap(before);
+  const newItems = itemMap(after);
+  const items = (change, all) => { if (all.length) out.push({ kind: 'item', change, id: 'items', labels: all.map(labelOf) }); };
+  items('removed', [...oldItems].filter(([id]) => !newItems.has(id)).map(([, i]) => i));
+  items('added', [...newItems].filter(([id]) => !oldItems.has(id)).map(([, i]) => i));
+  items('changed', [...newItems].filter(([id, i]) => oldItems.has(id) && !same(oldItems.get(id), i)).map(([, i]) => i));
 
   // The system's own house rules (4j5c): what the GM will find in the GAME tab.
   for (const [id, r] of oldRules) if (!newRules.has(id)) out.push({ kind: 'house_rule', change: 'removed', id, label: ruleName(r) });
@@ -160,7 +189,9 @@ const versionChanges = (before, after) => {
   }
 
   for (const section of OTHER) {
-    if (!same((before || {})[section], (after || {})[section])) out.push({ kind: 'other', change: 'changed', id: section });
+    // A change to the sheet's boxes, or a stat's range, is said one by one: only what is left needs saying here.
+    if ((section === 'sheet' || section === 'stats') && out.some((c) => c.kind === 'sheet' || c.kind === 'stat')) continue;
+    if (!same(sectionOf(before, section), sectionOf(after, section))) out.push({ kind: 'other', change: 'changed', id: section });
   }
   return out;
 };

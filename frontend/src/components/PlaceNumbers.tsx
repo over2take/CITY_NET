@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { placedFrom, type CreationShown } from '../sheets/newCharacterFlow';
+import { gmSetOf, placedFrom, type CreationShown } from '../sheets/newCharacterFlow';
 
 // A pool of numbers placed on stats, in NEW_CHARACTER.EXE (7c3b; approved mockup new-character): pick a
 // number, then the stat it goes on; a stat with a number takes it back when clicked with none held. A
 // stat holding one takes the new one, its old one going back in the pool. Which number is where is on
 // the sheet, worked out by placedFrom, and each move is asked of the server (backend creation.js).
-// `fixed` shows what the stats hold with nothing to place: before a ROLL, and after one in order (7c3c).
+// `fixed` shows what the stats hold with nothing to place: before a ROLL, and after one in order (7c3c). A stat the GM
+// typed in (9d2a fix) shows their number, SET BY GM, and can't be placed on.
 
 interface Props {
   groups: CreationShown['stats'];
@@ -27,6 +28,9 @@ export function PlaceNumbers({ groups, numbers, data, named, fixed = false, onPl
   // Which of those left is held, by its place among them: the same number can be there twice.
   const [held, setHeld] = useState<number | null>(null);
   const { placed, left } = placedFrom(numbers, groups.flatMap((g) => g.stats), data);
+  const set = gmSetOf(data);
+  const labelOf = (s: { id: string; label: string }) => `${s.label}: ${placed[s.id] ?? 'no number yet'}${set.has(s.id) ? ', set by the GM' : ''}`;
+  const byGm = (id: string) => (set.has(id) ? <span style={small}>SET BY GM</span> : null);
   const value = held === null ? undefined : left[held];
   const onStat = (stat: string) => {
     if (value !== undefined) onPlace(stat, value);
@@ -49,16 +53,18 @@ export function PlaceNumbers({ groups, numbers, data, named, fixed = false, onPl
           {named && <span style={small}>{g.label.toUpperCase()}</span>}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(96px, 1fr))', gap: 6 }}>
             {g.stats.map((s) => (fixed ? (
-              <div key={s.id} role="group" aria-label={`${s.label}: ${placed[s.id] ?? 'no number yet'}`}
+              <div key={s.id} role="group" aria-label={labelOf(s)}
                 style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: 4, minHeight: 52, border: '1px solid var(--green)' }}>
                 <span style={small}>{s.label}</span>
                 <span style={{ fontSize: 16 }}>{placed[s.id] ?? ''}</span>
+                {byGm(s.id)}
               </div>
             ) : (
-              <button key={s.id} type="button" aria-label={`${s.label}: ${placed[s.id] ?? 'no number yet'}`} onClick={() => onStat(s.id)}
+              <button key={s.id} type="button" aria-label={labelOf(s)} disabled={set.has(s.id)} onClick={() => onStat(s.id)}
                 style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: 4, minHeight: 52, fontFamily: 'inherit', background: 'none', color: 'var(--green)', border: `1px ${value !== undefined ? 'dashed' : 'solid'} var(--green)`, cursor: value !== undefined || placed[s.id] !== undefined ? 'pointer' : 'default' }}>
                 <span style={small}>{s.label}</span>
                 <span style={{ fontSize: 16 }}>{placed[s.id] ?? ''}</span>
+                {byGm(s.id)}
               </button>
             )))}
           </div>

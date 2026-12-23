@@ -10,6 +10,7 @@
 import type { SheetField, SheetTemplate } from './types';
 import { listShown, underFeature, WORKED_KEY, workedOn, type ChoiceListShown, type GiftsShown, type PickShown, type Worked } from './choicesShown';
 import { currenciesFor, formatAmount } from './currencies';
+import { owesLearning } from './learning';
 
 type Obj = Record<string, unknown>;
 
@@ -41,11 +42,19 @@ export interface CreationShown {
 export const CREATING_KEY = '_creating';
 
 interface Given { items?: KitItem[]; pay?: { id: string | null; amount: number }[] }
-interface Place { at?: string; done?: boolean; uploaded?: boolean; skipped?: boolean; restarted?: boolean; given?: Given; rolled?: Record<string, unknown>; kit?: string; money?: Record<string, unknown>; gifts?: Record<string, unknown> }
+interface Place { at?: string; set?: unknown; done?: boolean; uploaded?: boolean; skipped?: boolean; restarted?: boolean; given?: Given; rolled?: Record<string, unknown>; kit?: string; money?: Record<string, unknown>; gifts?: Record<string, unknown> }
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const placeOf = (data: Obj | null | undefined): Place | null => {
   const place = data?.[CREATING_KEY];
   return isObject(place) ? place as Place : null;
+};
+/**
+ * The stats the GM typed in while the character is being made, on a step set another way (backend creation.js gmSetOf, 9d2a
+ * fix): done, taking nothing from a pool or the points, and theirs alone to change.
+ */
+export const gmSetOf = (data: Obj | null | undefined): Set<string> => {
+  const set = placeOf(data)?.set;
+  return new Set(Array.isArray(set) ? set.filter((id): id is string => typeof id === 'string') : []);
 };
 const fieldsOf = (template: SheetTemplate): SheetField[] => template.sections.flatMap((s) => s.fields);
 
@@ -92,6 +101,18 @@ const listOfStep = (template: SheetTemplate, id: string): ChoiceListShown | unde
   ? (template.choices ?? []).find((l) => l.id === id.slice('list:'.length)) : undefined);
 
 export const stepListId = (id: string): string | null => (id.startsWith('list:') ? id.slice('list:'.length) : null);
+
+/**
+ * What a list's step asks of a player (2026-12-07; it said "One you don't meet is off, saying what it needs"): how many, from
+ * its PICKS, or its AT START on a list of ANY, then that a greyed-out option shows what it needs. The GM may pick past both.
+ */
+export const pickWords = (list: ChoiceListShown | undefined, gm: boolean): string => {
+  if (gm) return 'Pick from these. As the GM, you can pick one even when its needs aren\'t met.';
+  const many = list?.picks === 'any'
+    ? (list.atStart === undefined ? 'Pick any number.' : list.atStart === 0 ? 'None to take while making a character.' : `Pick up to ${list.atStart}.`)
+    : !list || list.picks === 1 ? 'Pick one.' : `Pick ${list.picks}.`;
+  return `${many} A greyed-out option shows what it needs.`;
+};
 
 /** Whether a step sets stats: THE STATS, or one group's with GROUP BY GROUP (7c3a). */
 export const isStatsStep = (id: string): boolean => id === 'stats' || id.startsWith('stats:');
@@ -245,17 +266,19 @@ export const buyCost = (way: BuyWay, n: number): number => {
  */
 export const buyShown = (way: BuyWay, stats: { id: string }[], data: Obj | null | undefined) => {
   const held: Record<string, number> = {};
+  const set = gmSetOf(data);
   for (const s of stats) {
     const n = data?.[s.id];
-    held[s.id] = Number.isInteger(n) && (n as number) >= way.lowest && (n as number) <= way.highest ? n as number : way.lowest;
+    if (set.has(s.id) && Number.isFinite(n)) held[s.id] = n as number;
+    else held[s.id] = Number.isInteger(n) && (n as number) >= way.lowest && (n as number) <= way.highest ? n as number : way.lowest;
   }
-  const spent = stats.reduce((sum, s) => sum + buyCost(way, held[s.id]), 0);
+  const spent = stats.filter((s) => !set.has(s.id)).reduce((sum, s) => sum + buyCost(way, held[s.id]), 0);
   return {
     held,
     spent,
     left: way.points - spent,
-    canLower: (id: string) => held[id] > way.lowest,
-    canRaise: (id: string) => held[id] < way.highest && spent - buyCost(way, held[id]) + buyCost(way, held[id] + 1) <= way.points,
+    canLower: (id: string) => !set.has(id) && held[id] > way.lowest,
+    canRaise: (id: string) => !set.has(id) && held[id] < way.highest && spent - buyCost(way, held[id]) + buyCost(way, held[id] + 1) <= way.points,
   };
 };
 
@@ -273,7 +296,12 @@ export const rolledPool = (data: Obj | null | undefined, id: string): number[] |
 export const placedFrom = (pool: number[], stats: { id: string }[], data: Obj | null | undefined): { placed: Record<string, number>; left: number[] } => {
   const left = [...pool];
   const placed: Record<string, number> = {};
+  const set = gmSetOf(data);
   for (const s of stats) {
+    if (set.has(s.id)) {
+      if (Number.isFinite(data?.[s.id])) placed[s.id] = data?.[s.id] as number;
+      continue;
+    }
     const at = left.indexOf(data?.[s.id] as number);
     if (at >= 0) placed[s.id] = left.splice(at, 1)[0];
   }
@@ -307,8 +335,9 @@ export const statProblem = (stat: CreationStat, value: unknown): string | null =
 
 const typedIn = (value: unknown): boolean => value !== undefined && value !== null && value !== '';
 
-/** A pick with a feature still waiting for a pick under it that can be made, however deep. */
+/** A pick with a feature still waiting for a pick under it that can be made, however deep; or (9d4b1) spells it teaches still to learn, with some on offer. */
 const owesPick = (p: PickShown, lists: ChoiceListShown[], worked: Worked): boolean => p.unlocked.some((f) => {
+  if (owesLearning(worked.learns.find((l) => l.feature === f.id))) return true;
   const under = underFeature(f, lists, worked);
   if (!under) return false;
   if (under.room > 0 && under.open.some((o) => !o.unmet)) return true;
@@ -358,3 +387,21 @@ export const stepAnswered = (template: SheetTemplate, id: string, data: Obj | nu
   const list = listOfStep(template, id);
   return list ? listAnswered(template, list, data) : true;
 };
+
+/** Whether a step has anything of theirs in it, where it can be answered with nothing: a pick, a kit, money rolled or said, a stat bought up. */
+const stepBegun = (template: SheetTemplate, id: string, data: Obj | null | undefined): boolean => {
+  if (id === 'money') return (template.creation?.money ?? []).some((m) => moneyHeldOn(data, m.id) !== null);
+  if (id === 'kits') return !!kitsShownOn(template, data).picked;
+  const way = stepWay(template, id);
+  if (isStatsStep(id) && way.way === 'buy') return statsToSet(template, id).some((g) => g.stats.some((s) => typedIn(data?.[s.id])));
+  const list = listOfStep(template, id);
+  return !list || listShown(list, workedOn(data)).picks.length > 0;
+};
+
+/**
+ * Whether a step is ticked (the user, 2026-12-17: an optional FEAT was, before they had reached it): answered, and gone past, or with
+ * something in it. One that can be left empty is open to NEXT from the start, but isn't done until they have been by.
+ */
+export const stepTicked = (template: SheetTemplate, id: string, data: Obj | null | undefined, passed: boolean): boolean => (
+  stepAnswered(template, id, data) && (passed || stepBegun(template, id, data))
+);

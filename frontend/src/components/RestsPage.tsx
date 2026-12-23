@@ -290,7 +290,7 @@ function RecoveryFields({ recovery, definition, edit, api }: { recovery: Recover
     placeholder: '8, @level', onChange: (text) => set({ count: text }),
   });
   const plus = useFormulaBox({
-    definition, api, kind: 'formula', value: recovery.plus ?? '', label: 'Added to each', inputStyle: input, maxLength: RECOVERY_LIMITS.formula,
+    definition, api, kind: 'plus', value: recovery.plus ?? '', label: 'Added to each', inputStyle: input, maxLength: RECOVERY_LIMITS.formula,
     placeholder: 'NOTHING · @con_mod', onChange: (text) => set({ plus: text }),
   });
   const spent = recovery.spentAt;

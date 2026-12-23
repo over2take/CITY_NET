@@ -59,6 +59,24 @@ export const damageParts = (value: string): { text: string; label: string | null
 const said = (name: string) => name.trim().toUpperCase().replace(/\s+/g, ' ');
 
 /**
+ * The damage types a DAMAGE value says, each once, in order (2026-12-18, the TYPE column): `type` the game's of that name, where
+ * it has one; `name` as a hit says it. "1d8 SLASHING + 1d6 FIRE DMG": SLASHING, FIRE.
+ */
+export const typesIn = <T extends { name: string }>(value: string, types: T[]): { name: string; type?: T }[] => {
+  const out: { name: string; type?: T }[] = [];
+  for (const p of damageParts(value)) {
+    if (!p.label) continue;
+    const type = types.find((t) => said(t.name) === said(p.label!));
+    const name = said(type ? type.name : p.label);
+    if (!out.some((o) => o.name === name)) out.push(type ? { name, type } : { name });
+  }
+  return out;
+};
+
+/** A DAMAGE value's dice alone, its types left to the TYPE column: "1d8 SLASHING + 1d6 FIRE DMG" is "1d8 + 1d6". */
+export const diceOnly = (value: string): string => damageParts(value).map((p) => p.text).filter(Boolean).join(' + ');
+
+/**
  * The rows a DAMAGE value is, or null where they can't say it the same and it stays one box: a part with no dice, or words
  * that are none of `types`. Empty, one empty row.
  */

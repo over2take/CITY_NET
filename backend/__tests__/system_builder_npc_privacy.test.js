@@ -328,6 +328,18 @@ describe('a published system with them', () => {
         .toEqual({ hp_current: 30, hp_max: 30, melee_ac: 17, ranged_ac: 17 });
     });
 
+    it('a sheet made with no tier, from a token or in the library, has its formulas worked out at once (2026-12-23)', async () => {
+      await request(app).put('/api/sheets/system').set(gm).send({ system: id });
+      await run(db, `INSERT INTO locations (id, name, x, y, z, shape, hp_current, hp_max) VALUES (43, 'Nobody', 0, 0, 0, 'enemy_rhombus', 3, 3)`);
+      const { handlers, sent } = await connectAs('gm', { admin: true });
+      handlers.generateNpcSheet({ location_id: 43 });
+      const made = await untilValue(() => sent.find((s) => s.e === 'npcSheetGenerated'), Boolean, { label: 'the NPC sheet' });
+      const dataOf = async (sheet) => JSON.parse((await get(db, 'SELECT data FROM character_sheets WHERE id = ?', [sheet])).data);
+      expect(await dataOf(made.d.sheet_id)).toHaveProperty('might_mod');
+      const listed = await request(app).post('/api/sheets/npcs').set(gm).send({ npc_label: 'Somebody', data: { might: 16 } });
+      expect(await dataOf(listed.body.id)).toMatchObject({ might: 16, might_mod: 1 });
+    });
+
     it('generate a tier at the level the GM chose (4b4a2)', async () => {
       await request(app).put('/api/sheets/system').set(gm).send({ system: id });
       await run(db, `INSERT INTO locations (id, name, x, y, z, shape, hp_current, hp_max, melee_ac, ranged_ac) VALUES (42, 'Sir Rook', 0, 0, 0, 'enemy_rhombus', 3, 3, 8, 8)`);

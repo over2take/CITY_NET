@@ -1,11 +1,17 @@
 import React, { useState } from 'react';
+import { useSectionFolds } from '../hooks/useSectionFolds';
+import { LearnSpells } from './LearnSpells';
+import type { ItemShown } from '../sheets/gearItems';
 import { pickLabel,
-  workedOn, listShown, onlyEarned, earnedWords, type Creation, spentAfterClick, featureDoes, pickedOf, listsOnTheirOwn, underFeature, listsUnder, keptAside, rolledOf, rollOffer,
+  workedOn, listShown, onlyEarned, earnedWords, type Creation, featureDoes, pickedOf, listsOnTheirOwn, underFeature, listsUnder, keptAside, rolledOf, rollOffer,
   type ChoiceListShown, type ChoicesAction, type FeatureShown, type OptionShown, type PickShown, type Worked,
 } from '../sheets/choicesShown';
 import { RecoveryDice } from './RecoveryDice';
 import { spreadWords } from '../sheets/levelRecord';
 import { GiftsHeld, GiftsOffered } from './OptionGifts';
+import { FeatureHeal } from './FeatureHeal';
+import { UseBoxes } from './UseBoxes';
+import { ReadWords } from './ReadWords';
 
 // A character sheet's CHOICES block (7a3b1; approved mockup docs/mockups/builder-choices.html,
 // 2026-10-27): each list the system has, the character's picks in it with their levels (the list's
@@ -29,9 +35,15 @@ import { GiftsHeld, GiftsOffered } from './OptionGifts';
 // says where the next comes from (LEVEL UP, or a feature that opens one), as the server refuses it.
 
 interface Props {
+  /** The game (its template id), for the lists' folds to be kept by (2026-12-09); none, not kept. */
+  game?: string;
+  /** The game's items (9d4b1): the spells a feature teaches, by name. */
+  spells?: ItemShown[];
   lists: ChoiceListShown[];
   data: Record<string, unknown>;
   readOnly: boolean;
+  /** Read-only, but played (2026-12-15): its features' uses still tick, for an NPC the GM gave a player. */
+  useOnly?: boolean;
   /** Asks the server to pick, set a level or tick a use. Absent: nothing can be changed here. */
   onChoices?: (action: ChoicesAction) => void;
   /** Why the server last said no, to show under the block. */
@@ -65,7 +77,6 @@ const btn: React.CSSProperties = {
   fontFamily: 'inherit', fontSize: '0.6rem', letterSpacing: '1px', padding: '1px 7px',
 };
 const danger: React.CSSProperties = { ...btn, color: 'var(--danger)', borderColor: 'var(--danger)' };
-const tag = (color: string): React.CSSProperties => ({ fontSize: '0.5rem', letterSpacing: '1px', border: '1px solid currentColor', padding: '0 3px', color, whiteSpace: 'nowrap' });
 const card: React.CSSProperties = { border: '1px solid color-mix(in srgb, var(--green) 45%, transparent)', padding: '5px 7px', display: 'flex', flexDirection: 'column', gap: '4px' };
 
 /** The highest level a pick can have (backend choices.js LIMITS.level). */
@@ -76,6 +87,8 @@ interface Ctx {
   lists: ChoiceListShown[];
   worked: Worked;
   can: boolean;
+  /** Uses may be ticked: as `can`, or on an NPC a player was given (2026-12-15). */
+  canUse: boolean;
   gm: boolean;
   ask: (action: ChoicesAction) => void;
   dropping: string | null;
@@ -85,6 +98,8 @@ interface Ctx {
   takeBack: boolean;
   gifts?: GiftsAt;
   levelsFixed: boolean;
+  /** The game's items (9d4b1), for the spells a feature teaches. */
+  spells: ItemShown[];
 }
 
 function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
@@ -96,23 +111,19 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
         <span>{f.label}</span>
         {/* An improvement's time (8L3): each its own line, named by its level. */}
         {f.improvement && f.at !== undefined && <span style={small}>· LV {f.at}</span>}
-        {does.map((d) => <span key={d} style={tag('var(--cyan)')}>{d}</span>)}
+        {/* What it does, in words, not boxes: boxed, they read as buttons that can't be pressed (the user, 2026-12-09). */}
+        {does.map((d) => <span key={d} style={{ ...small, color: 'var(--cyan)', opacity: 0.8, whiteSpace: 'nowrap' }}><span aria-hidden="true">· </span>{d}</span>)}
         {f.uses && use && (
-          <span role="group" aria-label={`${f.label} uses`} style={{ display: 'inline-flex', gap: '3px', alignItems: 'center' }}>
-            {Array.from({ length: use.max }, (_, i) => {
-              const left = i >= use.spent;
-              return (
-                <button key={i} type="button" aria-label={`${f.label} use ${i + 1}`} aria-pressed={!left} disabled={!ctx.can}
-                  title={left ? 'Left: click to spend' : 'Spent: click to take back'}
-                  onClick={() => ctx.ask({ kind: 'use', feature: f.id, spent: spentAfterClick(i, use.spent) })}
-                  style={{ width: 11, height: 11, padding: 0, border: '1px solid var(--cyan)', background: left ? 'var(--cyan)' : 'none', cursor: ctx.can ? 'pointer' : 'default' }} />
-              );
-            })}
-            <span style={small}>{use.max - use.spent} OF {use.max}{f.uses.refill ? ` · ${f.uses.refill.toUpperCase()}` : ''}</span>
-          </span>
+          <UseBoxes label={f.label} use={use} refill={f.uses.refill} can={ctx.canUse} onSpent={(spent) => ctx.ask({ kind: 'use', feature: f.id, spent })} />
         )}
+        <FeatureHeal f={f} worked={ctx.worked} can={ctx.canUse} ask={ctx.ask} />
       </div>
-      {f.text && <span style={{ ...small, opacity: 0.65 }}>{f.text}</span>}
+      {f.text && <span style={{ ...small, opacity: 0.65 }}><ReadWords text={f.text} /></span>}
+      {/* LEARNS SPELLS (9d4b1): its picker under it; taken back by the GM, or a player making their character. */}
+      {(() => {
+        const learn = ctx.worked.learns.find((l) => l.feature === f.id);
+        return learn ? <LearnSpells label={f.label} learn={learn} items={ctx.spells} can={ctx.can} takeBack={ctx.can && (ctx.gm || ctx.takeBack)} ask={ctx.ask} /> : null;
+      })()}
       {/* An improvement's time (8L3; approved mockup feature-at-levels): what its points were spent on, or that they wait. */}
       {f.improvement && f.increase && (() => {
         const spent = (ctx.data._increases as Record<string, Record<string, unknown>> | undefined)?.[f.id];
@@ -266,27 +277,26 @@ function Pick({ list, p, ctx, fixed = false }: { list: ChoiceListShown; p: PickS
   );
 }
 
-export function ChoicesSection({ lists, data, readOnly, onChoices, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false, creation = 'off' }: Props) {
+export function ChoicesSection({ lists, data, readOnly, useOnly = false, onChoices, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false, creation = 'off', game, spells = [] }: Props) {
   const worked = workedOn(data);
   // The pick the GM asked to take away, waiting for YES: "list:option".
   const [dropping, setDropping] = useState<string | null>(null);
-  // The lists folded away, each on its own, so a long run of classes or feats can be put aside.
-  const [folded, setFolded] = useState<Set<string>>(new Set());
-  const fold = (id: string) => setFolded((prev) => {
-    const next = new Set(prev);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
+  // The lists folded away, each on its own, so a long run of classes or feats can be put aside; remembered in this browser by
+  // game (2026-12-09: CLASSES folded reopened when the tab was opened again).
+  const { shut: folded, toggle: fold } = useSectionFolds(game ? `${game} · choices` : null);
   const can = !readOnly && !!onChoices;
+  // Uses ticked though nothing is picked or changed: an NPC a player was given (2026-12-15).
+  const canUse = can || (useOnly && !!onChoices);
   // In the builder's previews nothing is published yet: the block says what will be here.
   if (!lists.length) return <div style={small}>A character&apos;s picks from the system&apos;s lists show here: classes, backgrounds, feats.</div>;
-  const ctx: Ctx = { lists, worked, can, gm, ask: (action) => onChoices?.(action), dropping, setDropping, data, takeBack, gifts, levelsFixed };
+  const ctx: Ctx = { lists, worked, can, canUse, gm, ask: (action) => onChoices?.(action), dropping, setDropping, data, takeBack, gifts, levelsFixed, spells };
   const aside = keptAside(lists, worked).filter((a) => !only || a.list.id === only);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
       {worked.recovery && !recoveryElsewhere && !only && <RecoveryDice recovery={worked.recovery} can={can} gm={gm} open={recoveryOpen} ask={ctx.ask} onSpend={onRecoverySpend} />}
       {listsOnTheirOwn(lists).filter((l) => !only || l.id === only).map((list) => {
-        const view = listShown(list, worked);
+        // A player making their character picks only what the list's PICKS allows; more later come with LEVEL UP.
+        const view = listShown(list, worked, creation === 'going' && !gm);
         const everyone = pickedOf(list) === 'everyone';
         const shut = folded.has(list.id);
         return (

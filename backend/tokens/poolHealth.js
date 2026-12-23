@@ -2,11 +2,17 @@
 // and CURRENT is never over MAX. What the HEALTH route (routes/locations.js) and a condition's EACH TURN (8a9a,
 // tokens/turnEffects.js) both do to a token. Pure.
 
-/** `{ current, max, temp }` after `action` ('damage' or 'heal') of `amount`; anything else, or no amount, changes nothing but the clamp. */
+/** None, a minus, or anything not a number is 0 (the user, 2026-12-17: TEMP could be set below 0); a fraction, the whole below. */
+const whole = (v) => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? Math.max(0, n) : 0; };
+
+/**
+ * `{ current, max, temp }` after `action` ('damage' or 'heal') of `amount`; anything else, or no amount, changes nothing but the clamp:
+ * each a whole number from 0, CURRENT never over MAX.
+ */
 const poolAfter = ({ current, max, temp }, action, amount) => {
-  let cur = current === null || current === undefined ? 0 : current;
-  const mx = max === null || max === undefined ? 0 : max;
-  let tmp = temp === null || temp === undefined ? 0 : temp;
+  let cur = whole(current);
+  const mx = whole(max);
+  let tmp = whole(temp);
   if (mx > 0 && cur > mx) cur = mx;
   if (action === 'damage' && amount > 0) {
     let left = amount;
@@ -20,4 +26,4 @@ const poolAfter = ({ current, max, temp }, action, amount) => {
   return { current: cur, max: mx, temp: tmp };
 };
 
-module.exports = { poolAfter };
+module.exports = { poolAfter, whole };

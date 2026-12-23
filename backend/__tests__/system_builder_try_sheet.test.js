@@ -253,7 +253,7 @@ describe('the rest of the sheet', () => {
   });
 
   it('nothing but the sheet\'s own actions', () => {
-    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying', 'strike', 'hitBack']);
+    expect(ACTS).toEqual(['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying', 'strike', 'hitBack', 'cast', 'refill']);
     for (const action of [null, 'level', { kind: 'up' }, { act: 'rest' }, { act: 'toString' }]) {
       expect(trySheet(IMPROVED, { sheet: {}, action }), JSON.stringify(action)).toEqual({ ok: false, error: 'Not something the sheet does' });
     }
@@ -347,7 +347,7 @@ describe('ROLL and the gear\'s dice (8t1b), as the table rolls them', () => {
     });
     expect(done.rolls[0].throw).toBeTruthy();
     expect(done.sheet.inventory).toBe(KES.inventory);
-    expect(trySheet(ROLLER, { sheet: KES, action: { act: 'gear', line: 0, column: 'note' } })).toEqual({ ok: false, error: 'Not a DAMAGE or DICE column' });
+    expect(trySheet(ROLLER, { sheet: KES, action: { act: 'gear', line: 0, column: 'note' } })).toEqual({ ok: false, error: 'Not a DAMAGE, HEALING or DICE column' });
     // Nothing added: no modifier.
     expect(trySheet(ROLLER, { sheet: KES, action: { act: 'gear', line: 1, column: 'damage' } }, { rng: () => 0.5 }).rolls[0]).toMatchObject({ modifiers: [], total: 3 });
   });
@@ -363,19 +363,24 @@ describe('GIVE AN ITEM and ADD EVERY ITEM (8t2a), as a shop lands one', () => {
     },
   };
   const lines = (sheet) => JSON.parse(sheet.inventory);
-  const stowed = { qty: 1, enc: '', bundled: false, carry: 'stowed', location: '' };
+  const inHand = { qty: 1, enc: '', bundled: false, carry: 'readied', location: '' };
 
   it('one: a line of its type with its own values, stacked when given again; FIRE works on it', () => {
     const one = trySheet(ARMORY, { sheet: { name: 'Kes' }, action: { act: 'give', item: 'pistol' } });
     expect(one.ok).toBe(true);
-    expect(lines(one.sheet)).toEqual([{ ...stowed, name: 'Pistol', type: 'weapons', values: { ammo: 6, damage: '1d6' } }]);
+    expect(lines(one.sheet)).toEqual([{ ...inHand, name: 'Pistol', type: 'weapons', values: { ammo: 6, damage: '1d6' } }]);
     expect(lines(trySheet(ARMORY, { sheet: one.sheet, action: { act: 'give', item: 'pistol' } }).sheet)[0].qty).toBe(2);
     expect(trySheet(ARMORY, { sheet: one.sheet, action: { act: 'count', kind: 'spend', line: 0, column: 'ammo' } })).toMatchObject({ ok: true, now: 5, most: 6 });
   });
 
   it('ADD EVERY ITEM: one of each, in the list\'s order', () => {
     const all = trySheet(ARMORY, { sheet: {}, action: { act: 'give', every: true } });
+    // In hand, to be tried at once (2026-12-16).
+    expect(new Set(lines(all.sheet).map((l) => l.carry))).toEqual(new Set(['readied']));
     expect(lines(all.sheet).map((l) => [l.name, l.type])).toEqual([['Pistol', 'weapons'], ['Rope', 'gear']]);
+    // One of the name already in the stash stays there.
+    const kept = [{ ...inHand, name: 'Rope', type: 'gear', carry: 'stash', location: 'home' }];
+    expect(lines(trySheet(ARMORY, { sheet: { inventory: JSON.stringify(kept) }, action: { act: 'give', every: true } }).sheet).find((l) => l.location === 'home').carry).toBe('stash');
     // every: true only, not anything that reads as true.
     expect(trySheet(ARMORY, { sheet: {}, action: { act: 'give', every: 'yes' } })).toEqual({ ok: false, error: NO_SUCH_ITEM });
   });
@@ -383,7 +388,7 @@ describe('GIVE AN ITEM and ADD EVERY ITEM (8t2a), as a shop lands one', () => {
   it('in a game with no types of its own, a plain line, worn as at the table', () => {
     const WORN = { format: 1, name: 'Worn', core: { health: { model: 'pool' } }, items: { list: [{ id: 'ring', label: 'Ring', needs: 'worn', type: 'gear' }] } };
     const given = trySheet(WORN, { sheet: {}, action: { act: 'give', item: 'ring' } });
-    expect(lines(given.sheet)).toEqual([{ ...stowed, name: 'Ring' }]);
+    expect(lines(given.sheet)).toEqual([{ ...inHand, name: 'Ring' }]);
     expect(trySheet(WORN, { sheet: given.sheet, action: { act: 'item', kind: 'wear', item: 'ring' } }).sheet[WORN_KEY]).toEqual({ ring: { worn: true } });
   });
 

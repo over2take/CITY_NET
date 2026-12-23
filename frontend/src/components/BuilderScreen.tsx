@@ -33,6 +33,7 @@ import { BuilderTour } from './BuilderTour';
 import { setBuilderOpen, InBuilderContext } from './windowFocus';
 import { TOUR, type TourPlace } from '../sheets/builderHelp';
 import type { PublishPreview } from '../sheets/versionPreview';
+import { problemWhere } from '../sheets/problemNames';
 
 // The system builder (4a2b): it takes over the whole window, with no map. A sidebar down the left
 // holds the system's name, its pages, SAVE and PUBLISH, and EXIT TO MAP; the open page fills the
@@ -591,7 +592,7 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
               ? <p style={{ color: 'var(--green)' }}>No problems. It can be published.</p>
               : (
                 <ul style={{ margin: 0, paddingLeft: '1.2em', color: 'var(--warning)', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  {problems.map((p, i) => <li key={i}><b>{p.where}</b>: {p.message}</li>)}
+                  {problems.map((p, i) => <li key={i}><b>{definition ? problemWhere(definition, p.where) : p.where}</b>: {p.message}</li>)}
                 </ul>
               ))}
             {ready && page === 'setup' && (

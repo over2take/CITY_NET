@@ -3,19 +3,29 @@ import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   dyingOn, dyingOf, withDyingOn, withPreset, presetNow, withDying, withSave, withNpcs, wholeTyped, withNaturalAdded, withNatural, withoutNatural,
   asks, startsWhen, LIMITS, WAYS, HURTS, NATURAL_THENS, PRESETS, type NaturalThen,
-  helperFields, stabilizeConditions, stabilizeOf, withStabilizePart, STABILIZE_THENS, stableMeansOf, withStableMeans, STABLE_SAID,
+  helperFields, stabilizeConditions, stabilizeOf, withStabilizePart, STABILIZE_THENS, meansOf, withMeans, STABLE_SAID, DEAD_SAID,
 } from '../sheets/dying';
 import * as L from '../sheets/luck';
+import * as S from '../sheets/sharedSlots';
+import * as A from '../sheets/actionKinds';
+import * as M from '../sheets/moves';
+import { TakesPicker } from './TakesPicker';
+import { WordsBox } from './WordsBox';
+import { GaugesCard } from './GaugesCard';
+import { levelWord } from '../sheets/casting';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { HINTS } from '../sheets/builderHelp';
-import { FieldName } from './HelpHint';
+import { ColumnHead, FieldName, HelpHint } from './HelpHint';
 import { ToggleSwitch } from './ToggleSwitch';
+import { kindCountExamples } from '../sheets/kindExamples';
 
 // The builder's RULE LIBRARY page (8c2; approved mockup docs/mockups/rule-library.html, 2026-11-26, every recommended answer):
 // rules the app already knows, a card each, for the GM to switch on and fill in, never wire. Its first, WHEN HEALTH RUNS OUT:
 // death saves in one of four ways, picked from a preset named after a game and then changed as the GM likes. The card's switch
 // is the PARTS row DEATH SAVES'. STABILIZE (8c4b1): what someone else rolls to bring them back, under its own line. LUCK (8c5b):
-// points spent on a roll before it is thrown, its switch the PARTS row LUCK's (sheets/luck.ts). What it reads and writes is sheets/dying.ts; every
+// points spent on a roll before it is thrown, its switch the PARTS row LUCK's (sheets/luck.ts). SHARED SPELL SLOTS (2026-12-16): one set of
+// slots for a character's casting classes (sheets/sharedSlots.ts). KINDS OF ACTION (2026-12-16): what doing things takes of a turn
+// (sheets/actionKinds.ts). STRESS, SANITY AND THE LIKE (2026-12-23) is components/GaugesCard.tsx. MOVES: what anyone can do without a weapon or a spell, in words (sheets/moves.ts). What it reads and writes is sheets/dying.ts; every
 // change goes through the builder's `edit`.
 
 interface Props {
@@ -179,8 +189,12 @@ function DyingCard({ definition, edit, api }: Props) {
           <Segs name="Hurt while down" of={HURTS} value={d.hurt} onPick={(h) => edit(withDying(definition, { hurt: h }))} />
 
           <FieldName beside htmlFor="dying-stable" hint={HINTS['library.stable']} style={small}>STABLE MEANS</FieldName>
-          <input id="dying-stable" type="text" maxLength={LIMITS.text} value={stableMeansOf(definition)} placeholder={STABLE_SAID}
-            style={{ ...input, width: '100%', boxSizing: 'border-box' }} onChange={(e) => edit(withStableMeans(definition, e.target.value))} />
+          <input id="dying-stable" type="text" maxLength={LIMITS.text} value={meansOf(definition, 'stable_means')} placeholder={STABLE_SAID}
+            style={{ ...input, width: '100%', boxSizing: 'border-box' }} onChange={(e) => edit(withMeans(definition, 'stable_means', e.target.value))} />
+
+          <FieldName beside htmlFor="dying-dead" hint={HINTS['library.dead']} style={small}>DEAD MEANS</FieldName>
+          <input id="dying-dead" type="text" maxLength={LIMITS.text} value={meansOf(definition, 'dead_means')} placeholder={DEAD_SAID}
+            style={{ ...input, width: '100%', boxSizing: 'border-box' }} onChange={(e) => edit(withMeans(definition, 'dead_means', e.target.value))} />
 
           <FieldName beside hint={HINTS['library.who']} style={small}>WHO GOES DOWN</FieldName>
           <span style={row}>
@@ -334,12 +348,241 @@ function LuckCard({ definition, edit, api }: Props) {
   );
 }
 
+const slotBox: React.CSSProperties = { ...input, width: '3em', padding: '2px 4px', textAlign: 'center' };
+const SPELL_LEVELS = Array.from({ length: S.LIMITS.levels }, (_, i) => i + 1);
+
+/** One number of the table: typed freely, written once it is one, 0 as a blank; held to its range. */
+function SlotBox({ label, value, onChange }: { label: string; value: number; onChange: (n: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input type="text" inputMode="numeric" aria-label={label} value={draft ?? (value ? String(value) : '')} placeholder="–" style={slotBox}
+      onChange={(e) => { const t = e.target.value.replace(/\D/g, '').slice(0, 2); setDraft(t); onChange(Number(t) || 0); }} onBlur={() => setDraft(null)} />
+  );
+}
+
+/**
+ * SHARED SPELL SLOTS (approved mockup docs/mockups/shared-slots.html, section 1): casting classes draw on one set of slots, sized by a table
+ * of their casting levels added up. How much each class counts is on its CASTING POOL, on CHOICES.
+ */
+function SharedSlotsCard({ definition, edit }: Props) {
+  const on = S.sharedOn(definition);
+  const s = S.sharedOf(definition);
+  const rests = S.sharedRests(definition);
+  const classes = S.sharingClasses(definition);
+  return (
+    <section aria-label="Shared spell slots" style={{ border: '1px solid var(--dark-green)', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 1000 }}>
+      <div style={{ ...row, justifyContent: 'space-between' }}>
+        <h3 style={{ ...small, margin: 0, color: 'var(--green)', opacity: 1, fontSize: 12 }}>SHARED SPELL SLOTS</h3>
+        <span style={row}>
+          <ToggleSwitch on={on} name="Shared spell slots" onChange={(next) => edit(S.withSharedOn(definition, next))} />
+          <span style={{ ...small, opacity: 1 }}>{on ? 'ON' : 'OFF'}</span>
+        </span>
+      </div>
+      <p style={why}>A character with two casting classes or more draws on one set of slots, sized by their casting levels added up. With one, they keep its own.</p>
+      {on && <>
+        <p role="status" aria-label="Who shares" style={{ ...why, fontSize: 11, ...(classes.length > 1 ? {} : { color: 'var(--warning)' }) }}>
+          {classes.length > 1 ? `Sharing: ${classes.join(', ')}. How much each counts is on its CASTING POOL, on CHOICES.`
+            : 'Nothing to share yet: it takes two classes with a CASTING POOL, BY SPELL LEVEL or of POINTS, on CHOICES.'}
+        </p>
+        <div style={grid}>
+          <FieldName beside htmlFor="shared-name" hint={HINTS['library.sharedName']} style={small}>CALLED</FieldName>
+          <input id="shared-name" type="text" maxLength={S.LIMITS.name} value={s.name} placeholder={S.START.name} style={{ ...input, width: '16em', maxWidth: '100%' }}
+            aria-invalid={!s.name.trim() ? true : undefined} onChange={(e) => edit(S.withSharedName(definition, e.target.value))} />
+          <FieldName beside hint={HINTS['library.sharedRefills']} style={small}>REFILLED BY</FieldName>
+          <span style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+            <Ticks name="Shared slots refilled by" of={rests} ticked={new Set(s.refills)} onTick={(id, t) => edit(S.withSharedRefill(definition, id, t))} />
+            <span style={{ ...why, fontSize: 11 }}>and REFILL POOLS on the GAME tab, the GM&apos;s, any time</span>
+          </span>
+          <FieldName beside hint={HINTS['library.sharedTable']} style={small}>THE SLOTS</FieldName>
+          <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+            <span style={row}>
+              <span style={{ ...why, fontSize: 11 }}>How many at each spell level, by the casting levels added up.</span>
+              <button type="button" className="utility-btn" style={btn} disabled={S.isFull(s.slots)} onClick={() => edit(S.withFullTable(definition))}>BACK TO A FULL CASTER&apos;S</button>
+            </span>
+            <div className="cyber-scroll" style={{ overflowX: 'auto', minWidth: 0 }}>
+              <table aria-label="Shared slots by casting level" style={{ borderCollapse: 'collapse', fontSize: 11 }}>
+                <thead><tr><th scope="col" style={{ ...small, fontWeight: 'normal', textAlign: 'left', padding: '2px 8px 2px 0', whiteSpace: 'nowrap' }}>CASTING LEVEL</th>
+                  {SPELL_LEVELS.map((lv) => <th key={lv} scope="col" style={{ ...small, fontWeight: 'normal', padding: '2px 3px' }}>{levelWord(lv)}</th>)}</tr></thead>
+                <tbody>{s.slots.map((r, i) => (
+                  <tr key={i}><th scope="row" style={{ fontWeight: 'normal', textAlign: 'left', verticalAlign: 'middle', lineHeight: 1, padding: '1px 8px 1px 0' }}>{i + 1}</th>
+                    {SPELL_LEVELS.map((lv) => <td key={lv} style={{ padding: '1px 3px' }}><SlotBox label={`Casting level ${i + 1}, ${levelWord(lv)}`} value={r[lv - 1] ?? 0} onChange={(n) => edit(S.withSlots(definition, i + 1, lv, n))} /></td>)}</tr>
+                ))}</tbody>
+              </table>
+            </div>
+          </span>
+        </div>
+      </>}
+    </section>
+  );
+}
+
+const kindHead: React.CSSProperties = { ...small, fontWeight: 'normal', textAlign: 'left', padding: '2px 10px 4px 0' };
+const kindCell: React.CSSProperties = { padding: '3px 10px 3px 0', verticalAlign: 'top' };
+
+/** One kind's row: its name, how many A TURN (a formula), when it COMES BACK, and its ×, which asks first where things take it. */
+function KindRow({ definition, edit, api, kind }: Props & { kind: A.ActionKind }) {
+  const [asking, setAsking] = useState(false);
+  const name = A.kindName(kind);
+  const takers = A.takersOf(definition, kind.id);
+  const count = useFormulaBox({
+    definition, api, kind: 'formula', value: kind.count ?? '1', label: `${name} a turn`, inputStyle: input, maxLength: A.LIMITS.count,
+    placeholder: '1', onChange: (text) => edit(A.withKind(definition, kind.id, { count: text })),
+  });
+  const remove = () => edit(A.withoutKind(definition, kind.id));
+  return (
+    <>
+      <tr>
+        <td style={kindCell}><input type="color" aria-label={`${name} color`} value={A.kindColor(definition, kind)} onChange={(e) => edit(A.withKind(definition, kind.id, { color: e.target.value }))}
+          style={{ width: 36, height: 25, padding: 1, background: 'none', border: '1px solid var(--green)', cursor: 'pointer', display: 'block', boxSizing: 'border-box' }} /></td>
+        <td style={kindCell}><input type="text" aria-label={`${name} name`} maxLength={A.LIMITS.label} value={kind.label} style={{ ...input, width: 170 }}
+          aria-invalid={!kind.label.trim() ? true : undefined} onChange={(e) => edit(A.withKind(definition, kind.id, { label: e.target.value }))} /></td>
+        <td style={{ ...kindCell, width: 170 }}>{count.field}{count.help}</td>
+        <td style={kindCell}><select aria-label={`${name} comes back`} value={kind.back ?? 'turn'} style={input} onChange={(e) => edit(A.withKind(definition, kind.id, { back: e.target.value as 'turn' | 'round' }))}>
+          {A.BACKS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+        </select></td>
+        <td style={kindCell}><button type="button" className="utility-btn" style={{ ...btn, padding: '2px 7px' }} aria-label={`Delete ${name}`} onClick={() => (takers ? setAsking(true) : remove())}>×</button></td>
+      </tr>
+      {asking && (
+        <tr><td colSpan={5} style={kindCell}>
+          <span role="group" aria-label={`Delete ${name}?`} style={row}>
+            <span style={{ ...why, color: 'var(--danger)' }}>Delete {name}? {takers === 1 ? '1 thing takes' : `${takers} things take`} it, and will go back to NONE, or to what its type takes.</span>
+            <button type="button" className="utility-btn danger-btn" style={btn} onClick={remove}>DELETE</button>
+            <button type="button" className="utility-btn" style={btn} onClick={() => setAsking(false)}>KEEP</button>
+          </span>
+        </td></tr>
+      )}
+    </>
+  );
+}
+
+/**
+ * KINDS OF ACTION (approved mockup docs/mockups/actions-tab.html, section 2): what a turn is made of, named by the GM. What each thing
+ * TAKES is set on it: an item type, an item, a feature.
+ */
+function ActionKindsCard({ definition, edit, api }: Props) {
+  const on = A.kindsOn(definition);
+  const kinds = A.kindList(definition);
+  return (
+    <section aria-label="Kinds of action" style={{ border: '1px solid var(--dark-green)', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 1000 }}>
+      <div style={{ ...row, justifyContent: 'space-between' }}>
+        <h3 style={{ ...small, margin: 0, color: 'var(--green)', opacity: 1, fontSize: 12 }}>KINDS OF ACTION</h3>
+        <span style={row}>
+          <ToggleSwitch on={on} name="Kinds of action" onChange={(next) => edit(A.withKindsOn(definition, next))} />
+          <span style={{ ...small, opacity: 1 }}>{on ? 'ON' : 'OFF'}</span>
+        </span>
+      </div>
+      <p style={why}>What a turn is made of: an ACTION, a BONUS ACTION and a REACTION, or a PRIMARY and a SECONDARY. Name your game&apos;s, then say which one each thing takes.</p>
+      {on && <>
+        {kinds.length > 0 && (
+          <div className="cyber-scroll" style={{ overflowX: 'auto', minWidth: 0 }}>
+            <table aria-label="The kinds of action" style={{ borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead><tr>
+                <ColumnHead style={kindHead} hint={HINTS['library.kindColor']}>COLOR</ColumnHead>
+                <ColumnHead style={kindHead} hint={HINTS['library.kindName']}>NAME</ColumnHead>
+                <ColumnHead style={kindHead} hint={HINTS['library.kindCount']}>A TURN</ColumnHead>
+                <ColumnHead style={kindHead} hint={HINTS['library.kindBack']}>COMES BACK</ColumnHead>
+                <ColumnHead style={kindHead} />
+              </tr></thead>
+              <tbody>{kinds.map((k) => <KindRow key={k.id} definition={definition} edit={edit} api={api} kind={k} />)}</tbody>
+            </table>
+          </div>
+        )}
+        <div style={row}>
+          <button type="button" className="utility-btn" style={{ ...btn, borderStyle: 'dashed' }} disabled={kinds.length >= A.LIMITS.kinds} onClick={() => edit(A.withNewKind(definition))}>+ KIND</button>
+          <span style={{ ...why, fontSize: 11 }}>Set what each thing TAKES on ITEMS (a type, or one item or spell), on a feature and on a move below. Everything starts at NONE.</span>
+        </div>
+        {/* Whose pips a player sees in INITIATIVE.EXE (the user, 2026-12-17): their own, or every character's. Never an NPC's; the GM's all. */}
+        <div style={row}>
+          <ToggleSwitch on={A.othersSee(definition)} name="Players see each other's pips" label="PLAYERS SEE EACH OTHER'S PIPS" onChange={(next) => edit(A.withOthersSee(definition, next))} />
+          <HelpHint text={HINTS['library.kindOthers']} />
+          <span style={{ ...why, fontSize: 11 }}>{A.othersSee(definition) ? 'In the initiative tracker every player sees what each character has left this turn.' : 'In the initiative tracker each player sees only what their own character has left this turn.'} You see everyone's, NPCs too.</span>
+        </div>
+        {/* A TURN takes a formula (the user, 2026-12-17): examples in the game's own names. */}
+        {kinds.length > 0 && (
+          <div role="group" aria-label="A TURN examples" style={{ display: 'flex', flexDirection: 'column', gap: 4, borderTop: '1px solid var(--dark-green)', paddingTop: 8 }}>
+            <span style={small}>A TURN TAKES A FORMULA OF THE CHARACTER&apos;S OWN NUMBERS, SO IT CAN GROW</span>
+            {kindCountExamples(definition).map((x) => (
+              <span key={x.formula} style={{ display: 'grid', gridTemplateColumns: 'minmax(170px, auto) minmax(0, 1fr)', gap: 10, alignItems: 'baseline' }}>
+                <code style={{ color: 'var(--cyan)', background: 'var(--black)', border: '1px solid var(--dark-green)', padding: '1px 6px', justifySelf: 'start', fontFamily: 'monospace', fontSize: 12, userSelect: 'all' }}>{x.formula}</code>
+                <span style={{ ...why, fontSize: 11 }}>{x.says}</span>
+              </span>
+            ))}
+          </div>
+        )}
+      </>}
+    </section>
+  );
+}
+
+/**
+ * MOVES (approved mockup docs/mockups/actions-tab.html, section 3): what anyone can do without a weapon or a spell, words to read on the
+ * sheet, each with the kind of action it TAKES where the game has kinds on.
+ */
+function MovesCard({ definition, edit, api }: Props) {
+  const on = M.movesOn(definition);
+  const moves = M.moveList(definition);
+  const kinds = A.kindsOffered(definition).length > 0;
+  return (
+    <section aria-label="Moves" style={{ border: '1px solid var(--dark-green)', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 1000 }}>
+      <div style={{ ...row, justifyContent: 'space-between' }}>
+        <h3 style={{ ...small, margin: 0, color: 'var(--green)', opacity: 1, fontSize: 12 }}>MOVES</h3>
+        <span style={row}>
+          <ToggleSwitch on={on} name="Moves" onChange={(next) => edit(M.withMovesOn(definition, next))} />
+          <span style={{ ...small, opacity: 1 }}>{on ? 'ON' : 'OFF'}</span>
+        </span>
+      </div>
+      <p style={why}>What anyone can do without a weapon or a spell, in your game&apos;s words: DASH, DODGE, HELP. Every character has them, to read on their sheet.</p>
+      {on && <>
+        <div style={row}>
+          <FieldName hint={HINTS['library.movePresets']} style={small}>PRESETS</FieldName>
+          <span role="group" aria-label="Move presets" style={row}>
+            <button type="button" className="utility-btn" style={btn} disabled={M.hasFantasy(definition) || moves.length >= M.LIMITS.moves} onClick={() => edit(M.withFantasy(definition))}>A FANTASY GAME</button>
+          </span>
+        </div>
+        {moves.length > 0 && (
+          <div className="cyber-scroll" style={{ overflowX: 'auto', minWidth: 0 }}>
+            <table aria-label="The moves" style={{ borderCollapse: 'collapse', fontSize: 12, width: '100%' }}>
+              <thead><tr>
+                <ColumnHead style={kindHead} hint={HINTS['library.moveName']}>NAME</ColumnHead>
+                <ColumnHead style={kindHead} hint={HINTS['library.moveWords']}>WORDS</ColumnHead>
+                {kinds && <ColumnHead style={kindHead} hint={HINTS['library.moveTakes']}>TAKES</ColumnHead>}
+                <ColumnHead style={kindHead} />
+              </tr></thead>
+              <tbody>{moves.map((m) => {
+                const name = (m.label.trim() || m.id).toUpperCase();
+                return (
+                  <tr key={m.id}>
+                    <td style={kindCell}><input type="text" aria-label={`${name} name`} maxLength={M.LIMITS.label} value={m.label} style={{ ...input, width: 150 }}
+                      aria-invalid={!m.label.trim() ? true : undefined} onChange={(e) => edit(M.withMove(definition, m.id, { label: e.target.value }))} /></td>
+                    <td style={{ ...kindCell, width: '100%' }}><div style={{ minWidth: 214 }}><WordsBox definition={definition} api={api} label={`${name} words`} maxLength={M.LIMITS.text} value={m.text ?? ''} inputStyle={input}
+                      onChange={(text) => edit(M.withMove(definition, m.id, { text }))} /></div></td>
+                    {kinds && <td style={{ ...kindCell, whiteSpace: 'nowrap' }}><TakesPicker definition={definition} takes={m.takes} name={name} label={`${name} takes`} onChange={(takes) => edit(M.withMove(definition, m.id, { takes }))} /></td>}
+                    <td style={kindCell}><button type="button" className="utility-btn" style={{ ...btn, padding: '2px 7px' }} aria-label={`Delete ${name}`} onClick={() => edit(M.withoutMove(definition, m.id))}>×</button></td>
+                  </tr>
+                );
+              })}</tbody>
+            </table>
+          </div>
+        )}
+        <div style={row}>
+          <button type="button" className="utility-btn" style={{ ...btn, borderStyle: 'dashed' }} disabled={moves.length >= M.LIMITS.moves} onClick={() => edit(M.withNewMove(definition))}>+ MOVE</button>
+          <span style={{ ...why, fontSize: 11 }}>{kinds ? 'A move rolls nothing itself: where it needs a roll, its words say which.' : 'Switch on KINDS OF ACTION, above, to say what each one takes of a turn.'}</span>
+        </div>
+      </>}
+    </section>
+  );
+}
+
 export function RuleLibraryPage({ definition, edit, api }: Props) {
   return (
     <div data-testid="rule-library-page" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <p style={{ ...why, maxWidth: '72ch' }}>Rules the app already knows, for you to switch on and fill in: pick a preset named after a game, then change anything.</p>
       <DyingCard definition={definition} edit={edit} api={api} />
       <LuckCard definition={definition} edit={edit} api={api} />
+      <GaugesCard definition={definition} edit={edit} api={api} />
+      <SharedSlotsCard definition={definition} edit={edit} />
+      <ActionKindsCard definition={definition} edit={edit} api={api} />
+      <MovesCard definition={definition} edit={edit} api={api} />
     </div>
   );
 }

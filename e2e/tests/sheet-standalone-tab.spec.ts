@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, gmToken, runningSystem, approvedPlayer, sheetTab, asGm } from './helpers';
+import { signInAsPlayer, gmToken, runningSystem, approvedPlayer, sheetTab, asGm, equipAndAct } from './helpers';
 
 // The standalone sheet tab is the window (8s1a; the user, 2026-11-15: "they should be identical"): opened with ⧉ from
 // SHEET.EXE, it is drawn in the player's theme, WEAR on a line of gear works there and the window shows it, and a
@@ -60,7 +60,8 @@ test('the sheet in a new tab: in the theme, WEAR and a DAMAGE ROLL work there as
   await expect(mine.getByTestId('gear-item-boots').getByRole('note', { name: 'Boots of Quiet: what it is doing' })).toHaveText('WORKING', { timeout: 15_000 });
 
   // The club's DAMAGE rolled from the tab: in the log, said on the tab once the dice have landed.
-  await tab.getByRole('region', { name: 'WEAPONS gear' }).getByRole('button', { name: 'Roll Item 2 DAMAGE' }).click();
+  await equipAndAct(tab, 'Club');
+  await tab.getByRole('button', { name: 'Roll Club DAMAGE' }).click();
   // Thrown in the main app's dice tray (8s1b): the tab has none of its own.
   await expect(mine.getByText('DICE_TRAY.EXE', { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(tab.getByText(/^⌁ .* rolled Club DAMAGE 1d6 \[\d = \d\]$/)).toBeVisible({ timeout: 20_000 });

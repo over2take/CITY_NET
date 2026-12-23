@@ -11,7 +11,8 @@ const definition = (name: string) => ({
   format: 1,
   name,
   stats: [{ id: 'traits', label: 'TRAITS', stats: [{ id: 'grit', label: 'Grit', min: 3, max: 18 }] }],
-  choices: [{ id: 'classes', one: 'Class', many: 'Classes', options: [
+  // CLASSES takes more later (multiclassing), yet one only while the character is made (fix, 2026-12-05).
+  choices: [{ id: 'classes', one: 'Class', many: 'Classes', again: true, options: [
     { id: 'soldier', label: 'Soldier' }, { id: 'mage', label: 'Mage', requires: '@grit >= 13' }, { id: 'warden', label: 'Warden', requires: '@grit >= 20' },
   ] }],
   creation: { on: true },
@@ -104,6 +105,9 @@ test('a blank sheet: the blink, the walk, leaving and coming back, and finishing
   expect(await colorOf(pick.getByRole('button', { name: 'WARDEN' }))).toBe(await colorOf(pick.getByRole('button', { name: 'MAGE' })));
   await pick.getByRole('button', { name: 'SOLDIER' }).click();
   await expect(finish).toBeEnabled({ timeout: 15_000 });
+  // One class while being made, though CLASSES takes more later: no second to pick.
+  await expect(pick.getByText('PICK A CLASS')).toHaveCount(0);
+  await expect(pick.getByRole('button', { name: 'MAGE' })).toHaveCount(0);
   await pick.getByRole('button', { name: 'Drop Soldier' }).click();
   await pick.getByRole('button', { name: 'YES, DROP' }).click();
   await pick.getByRole('button', { name: 'MAGE' }).click();
@@ -468,8 +472,10 @@ test('a kit the GM gives: listed in GIVE, ticked, landing on the sheet with the 
   await sheetButton(theirs).click();
   await expect(theirs.getByText(/^SHEET\.EXE/)).toBeVisible();
   await sheetTab(theirs, 'CHARACTER');
-  await theirs.getByLabel('Name', { exact: true }).fill('Wren');
-  await expect.poll(async () => (await stored()).name, { timeout: 15_000 }).toBe('Wren');
+  // A name no other journey's character has: GIVE lists every player's character by name, and journeys run before this one
+  // in a part leave theirs (2026-12-07: four 'Wren's and their inventories, found page-wide).
+  await theirs.getByLabel('Name', { exact: true }).fill('Kitbearer');
+  await expect.poll(async () => (await stored()).name, { timeout: 15_000 }).toBe('Kitbearer');
 
   // The GM: GIVE lists it, says what is in it, and where it would land.
   await signInAsGm(page);
@@ -479,8 +485,9 @@ test('a kit the GM gives: listed in GIVE, ticked, landing on the sheet with the 
   await page.getByRole('button', { name: 'Give ROOK' }).click();
   await expect(page.getByTestId('give-card').getByText('Old sword, 3x Candles')).toBeVisible();
   const who = page.getByRole('table', { name: 'Who gets it' });
-  await expect(who.getByText('4 items, in the inventory')).toBeVisible({ timeout: 15_000 });
-  await who.getByRole('checkbox', { name: 'Wren' }).check();
+  const mine = who.getByRole('row').filter({ has: page.getByRole('checkbox', { name: 'Kitbearer', exact: true }) });
+  await expect(mine.getByText('4 items, in the inventory')).toBeVisible({ timeout: 15_000 });
+  await mine.getByRole('checkbox', { name: 'Kitbearer', exact: true }).check();
   await page.getByRole('button', { name: 'GIVE 1 × ROOK TO 1' }).click();
   // The player is told (looked for first: the notice goes after 5 seconds), and it is on their sheet without a reload.
   await expect(theirs.getByText('THE GM GAVE YOU ROOK ×1: Old sword, 3x Candles')).toBeVisible({ timeout: 15_000 });
@@ -686,5 +693,40 @@ test('someone with a sheet already is never asked', async ({ browser, request },
   await expect(flow(page)).toHaveCount(0);
   await expect(rail(page)).not.toHaveClass(/unread-flash/);
   await expect(page.getByRole('button', { name: 'CREATING · CONTINUE' })).toHaveCount(0);
+  await page.context().close();
+});
+
+// AT START (the user, 2026-12-05): FEATS, a list of ANY, lets a new character take one while being made; once TOUGH is
+// picked, no other feat is offered.
+test('AT START on a list of ANY: one feat while being made, the rest not offered', async ({ browser, request }, info) => {
+  const again = info.retry ? `_${info.retry + 1}` : '';
+  const player = { username: `e2e_onefeat${again}`, password: 'e2e-player-password' };
+  const gm = await gmToken(request);
+  await runningSystem(request, gm, {
+    format: 1, name: `Startfeatfall${again}`,
+    choices: [{ id: 'feats', one: 'Feat', many: 'Feats', picks: 'any', at_start: 1, options: [
+      { id: 'tough', label: 'Tough' }, { id: 'keen', label: 'Keen' }, { id: 'quick', label: 'Quick' },
+    ] }],
+    creation: { on: true },
+  });
+  await approvedPlayer(request, gm, player);
+  const stored = async () => (await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data;
+  const page = await signedIn(browser, info, player);
+  await rail(page).click();
+  await sheetButton(page).click();
+  await page.getByRole('button', { name: 'BEGIN' }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('Ash');
+  const feats = page.getByRole('region', { name: 'Feats' }).last();
+  // To the FEATS step, past whatever comes before it.
+  await expect(async () => {
+    if (!(await feats.isVisible())) await page.getByRole('button', { name: 'NEXT' }).click();
+    await expect(feats).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await expect(feats.getByText('PICK A FEAT')).toBeVisible();
+  await feats.getByRole('button', { name: 'TOUGH' }).click();
+  await expect.poll(async () => ((await stored())._choices?.feats ?? []).map((p: { option: string } | string) => (typeof p === 'string' ? p : p.option)), { timeout: 15_000 }).toEqual(['tough']);
+  // Its one taken: no other feat is offered.
+  await expect(feats.getByText('PICK A FEAT')).toHaveCount(0);
+  await expect(feats.getByRole('button', { name: 'KEEN' })).toHaveCount(0);
   await page.context().close();
 });

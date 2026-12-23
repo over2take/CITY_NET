@@ -5,7 +5,7 @@
 // A line's current number is kept on it, `counts: { ammo: 4 }`, unsaid where nothing is spent (itemTypes.js).
 // Pure: the sheet's data in, its next gear out.
 
-const { lineColumns, typesOf, linesOf } = require('./itemTypes');
+const { lineColumns, typesOf, linesOf, lineIsItem } = require('./itemTypes');
 const { namesOf } = require('./choices');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -32,8 +32,9 @@ const countAt = (definition, rows, index, column) => {
   if (!col || col.kind !== 'count') return { error: 'Not a COUNT' };
   const { now, most } = cols.counts[column];
   const items = itemsOf(definition);
-  const reload = list(col.reload).map((id) => items.find((i) => i.id === id)).filter(Boolean).map((i) => i.label || i.id);
-  return { line, type, col, now, most, reload, name: nameOf(line, type), label: (col.label || col.id).toUpperCase() };
+  const from = list(col.reload).map((id) => items.find((i) => i.id === id)).filter(Boolean);
+  const reload = from.map((i) => i.label || i.id);
+  return { line, type, col, now, most, reload, from, name: nameOf(line, type), label: (col.label || col.id).toUpperCase() };
 };
 
 /** A line with its COUNT at `now`: unsaid again when full, as a line that has spent nothing is. */
@@ -70,9 +71,9 @@ const reloadCount = (definition, data, index, column, from) => {
   if (c.error) return { ok: false, error: c.error };
   if (!c.reload.length) return { ok: false, error: `The ${c.label} is refilled another way` };
   if (c.now >= c.most) return { ok: false, error: `The ${c.name}'s ${c.label} is full` };
-  const wanted = new Set(c.reload.map(key));
+  // Renamed, a line is still the item it was (2026-12-17).
   const sources = rows.map((r, i) => ({ r, i }))
-    .filter(({ r, i }) => i !== index && isPlainObject(r) && carried(r) && wanted.has(key(r.name)));
+    .filter(({ r, i }) => i !== index && isPlainObject(r) && carried(r) && c.from.some((item) => lineIsItem(r, item)));
   if (!sources.length) return { ok: false, error: `Nothing carried to reload from: ${c.reload.join(' or ')}` };
   if (sources.length > 1 && from === undefined) return { ok: false, ask: sources.map(({ r, i }) => ({ line: i, name: r.name.trim(), qty: qtyOf(r) })) };
   const source = from === undefined ? sources[0] : sources.find((s) => s.i === from);
@@ -105,4 +106,4 @@ const refillCounts = (definition, data, ends) => {
   return { inventory: refilled.length ? written(data, next) : null, refilled };
 };
 
-module.exports = { spendCount, reloadCount, refillCounts };
+module.exports = { spendCount, reloadCount, refillCounts, qtyOf, carried, written };

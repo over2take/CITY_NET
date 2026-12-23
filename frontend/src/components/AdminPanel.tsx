@@ -49,6 +49,8 @@ import { useWords, asLabel, type WordLookup } from '../sheets/words';
 import { useParts, partOn, type PartLookup } from '../sheets/parts';
 import { currenciesFor, isUploadedIcon, BUILT_IN_ICONS, type Currency } from '../sheets/currencies';
 import { useCustomTemplate, refreshCustomTemplate, isCustomSystem, customTemplate } from '../sheets/customTemplates';
+import { TokenSwitches } from './TokenSwitches';
+import { CharacterSwitching } from './CharacterSwitching';
 import { switchRules, choiceRules, builtInChoiceRules, type ChoiceRule } from '../sheets/tableSwitches';
 import { getTemplate } from '../sheets';
 import { useHouseRules, changedRules } from '../sheets/houseRules';
@@ -56,7 +58,7 @@ import { systemsApi } from '../sheets/systemsApi';
 import type { HouseRuleState } from '../sheets/types';
 import { TableConditionsPanel } from './TableConditionsPanel';
 import { GameRestsPanel } from './GameRestsPanel';
-import { RefillLuck } from './RefillLuck';
+import { RefillLuck, RefillPools } from './RefillLuck';
 import { GameFolder } from './GameFolder';
 import { npcsOnMap } from '../sheets/restCalls';
 import { shortfallRule } from '../sheets/moneyText';
@@ -161,6 +163,7 @@ function BattleAdminPanel({
             <GameRestsPanel token={token} system={globalSettings.game_system} npcs={npcsOnMap(locations || [], 'battle_map', activeBattleMapData)} socket={socket} />
             {/* LUCK (8c6): back to everyone's most, any time. */}
             <RefillLuck system={globalSettings.game_system} socketOf={() => socket} />
+            <RefillPools system={globalSettings.game_system} socketOf={() => socket} />
           </GameFolder>
         )}
         {/* Money, which a custom system with the bank off does not have (3b2b). */}
@@ -176,6 +179,8 @@ function BattleAdminPanel({
         {giveAvailable(globalSettings?.game_system) && setIsGiveOpen && (
           <button onClick={() => setIsGiveOpen(true)} className="utility-btn" style={{ width: '100%', marginTop: '5px' }}>GIVE_ITEM</button>
         )}
+        <TokenSwitches token={token} globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings} />
+        <CharacterSwitching token={token} globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings} />
       </>}
     </div>
   );
@@ -1074,6 +1079,7 @@ function CityAdminPanel({
                 <GameFolder id="rests" name="RESTS">
                   <GameRestsPanel token={token} system={gameSystem} npcs={npcsOnMap(locations || [], view, activeBattleMapData)} socket={socketRef.current} />
                   <RefillLuck system={gameSystem} socketOf={() => socketRef.current} />
+                  <RefillPools system={gameSystem} socketOf={() => socketRef.current} />
                 </GameFolder>
               )}
               {/* Money, which a custom system with the bank off does not have (3b2b): a folder, the
@@ -1121,6 +1127,8 @@ function CityAdminPanel({
                   style={{ width: '100%', marginTop: '8px' }}
                 >{asLabel(word('shop', 'singular', 'SHOP'))}_CATALOGUES</button>
               )}
+              <TokenSwitches token={token} globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings} />
+              <CharacterSwitching token={token} globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings} />
               <div style={{marginTop: '10px', borderTop: '1px solid var(--green)', paddingTop: '10px'}}>
                 <button className="utility-btn danger-btn" style={{width: '100%'}} onClick={() => setPurgeConfirm({ label: 'CLEAR ALL CHAT HISTORY?', onConfirm: async () => { await fetch('/api/chat/purge', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } }); } })}>PURGE_CHAT_HISTORY</button>
                 <button className="utility-btn danger-btn" style={{marginTop: '5px', width: '100%'}} onClick={() => setPurgeConfirm({ label: 'CLEAR ALL DICE ROLL HISTORY?', onConfirm: () => { socketRef.current.emit('purgeDiceHistory', { token }); setAdminAlert("DICE ROLL HISTORY CLEARED"); } })}>PURGE_ROLL_HISTORY</button>
@@ -2027,9 +2035,9 @@ function CityAdminPanel({
             )}
 
             {editData.shape === 'friendly_rhombus' && (() => {
-              // Letting players move a friendly NPC. This grants movement and nothing
-              // else, and admins keep control whatever is set here - it shares the token
-              // rather than giving it away.
+              // Letting players play a friendly NPC: move it, change its health, roll for it, and
+              // (2026-12-15) use its gear, spells and features; never change its sheet. Admins keep
+              // control whatever is set here - it shares the token rather than giving it away.
               const grant = parseGrant(editData.controllers);
               const online = (activeUsers || [])
                 .filter((u: any) => !u.isAdmin && !u.isNPC)
@@ -2057,7 +2065,7 @@ function CityAdminPanel({
                 <div style={{ marginTop: '15px', borderTop: '1px solid #333', paddingTop: '10px' }}>
                   <h4 style={{ marginBottom: '4px' }}>PLAYER_CONTROL</h4>
                   <p style={{ fontSize: '0.62rem', opacity: 0.7, margin: '0 0 8px', lineHeight: 1.5 }}>
-                    Who else can move this NPC. You keep control either way.
+                    Who else can play this NPC: move it, change its health, roll for it, and use its gear and spells. Only you change its sheet, and you keep control either way.
                   </p>
 
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '8px' }}>

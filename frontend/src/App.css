@@ -1025,6 +1025,53 @@ header {
   border-color: #ff0000;
 }
 
+/* MY_CHARACTERS.EXE's cards (Phase 9): the picture with the name over it, a strip saying where they are, and what can be done. */
+.my-cards-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 0.75rem; letter-spacing: 1px; margin-bottom: 10px; text-align: left; }
+.my-cards-head > span:first-child { flex: 1 1 auto; }
+.my-cards-head .held { color: var(--warning); }
+.my-cards-no { text-align: left; color: var(--danger); border: 1px solid var(--danger); padding: 4px 8px; font-size: 0.7rem; margin-bottom: 8px; }
+.my-cards-said { text-align: left; color: var(--cyan); font-size: 0.7rem; letter-spacing: 1px; }
+.my-cards-said:not(:empty) { margin-bottom: 8px; }
+.my-cards-note { text-align: left; font-size: 0.65rem; opacity: 0.75; line-height: 1.6; margin: 12px 0 0; }
+.my-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 14px; padding: 4px; }
+.my-card { --card: var(--green); display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--card); background: var(--black); color: var(--card); }
+.my-card.dead { --card: var(--danger); }
+.my-card.playing { outline: 2px solid var(--card); outline-offset: 2px; }
+.my-card-top { position: relative; overflow: hidden; height: 116px; display: flex; align-items: flex-end; gap: 12px; padding: 12px; box-sizing: border-box; }
+.my-card-top.has { background-size: cover; background-position: center; }
+.my-card-top.has::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--black) 85%, transparent), color-mix(in srgb, var(--black) 40%, transparent)); }
+.my-card-face { position: relative; width: 68px; height: 68px; flex-shrink: 0; border: 1px solid var(--card); background: color-mix(in srgb, var(--card) 6%, var(--black)); }
+.my-card-face img, .my-card-face svg { display: block; width: 100%; height: 100%; object-fit: cover; fill: currentColor; }
+.my-card-face svg { opacity: 0.35; }
+.my-card-who { position: relative; min-width: 0; min-height: 60px; display: flex; flex-direction: column; justify-content: center; gap: 2px; text-align: left; }
+.my-card-who b { font-weight: normal; font-size: 1.15rem; line-height: 1.1; letter-spacing: 1px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.my-card-who span { font-size: 0.65rem; opacity: 0.85; overflow-wrap: anywhere; }
+.my-card-top.has .my-card-who { text-shadow: 0 0 4px var(--black), 0 0 2px var(--black); }
+.my-card-drop { position: absolute; right: 6px; top: 6px; z-index: 1; display: flex; gap: 4px; }
+.my-card-drop label, .my-card-drop button { background: var(--black); border: 1px solid var(--green); color: var(--green); font: inherit; font-size: 0.6rem; line-height: 1.4; letter-spacing: 1px; padding: 1px 6px; margin: 0; width: auto; cursor: pointer; }
+.my-card-drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.my-card-drop label:focus-within { outline: 1px solid var(--cyan); outline-offset: 2px; }
+.my-card-state { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 30px; box-sizing: border-box; padding: 5px 12px; border-block: 1px solid color-mix(in srgb, var(--card) 40%, transparent); font-size: 0.7rem; letter-spacing: 1px; }
+.my-card.playing:not(.dead) .my-card-state { background: var(--card); color: var(--black); }
+.my-card-does { display: flex; margin-top: auto; }
+.my-card-does button { flex: 1; background: none; border: 0; border-left: 1px solid var(--dark-green); color: var(--green); padding: 9px 6px; margin: 0; font: inherit; font-size: 0.7rem; letter-spacing: 1px; cursor: pointer; }
+.my-card-does button:first-child { border-left: 0; }
+.my-card-does button:hover:not(:disabled) { background: var(--green); color: var(--black); }
+
+/* DELETE, and what it asks on the card (2026-12-22). */
+.my-card-does button.red, .my-card-delete button.red { color: var(--danger); }
+.my-card-does button.red:hover:not(:disabled), .my-card-delete button.red:hover:not(:disabled) { background: var(--danger); color: var(--black); }
+.my-card-delete { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; margin: 0; text-align: left; }
+.my-card-delete p { margin: 0; font-size: 0.65rem; line-height: 1.6; color: var(--danger); overflow-wrap: anywhere; }
+.my-card-delete b { white-space: pre-wrap; color: var(--green); font-size: 0.75rem; }
+.my-card-delete input { width: 100%; box-sizing: border-box; margin: 0; padding: 5px 8px; background: var(--black); border: 1px solid var(--danger); color: var(--green); font: inherit; font-size: 0.75rem; text-transform: none; }
+.my-card-delete div { display: flex; gap: 8px; }
+.my-card-delete button { flex: 1; background: none; border: 1px solid var(--green); color: var(--green); padding: 5px 6px; margin: 0; font: inherit; font-size: 0.7rem; letter-spacing: 1px; cursor: pointer; }
+.my-card-delete button.red { border-color: var(--danger); }
+.my-card.plus { border-style: dashed; min-height: 176px; align-items: center; justify-content: center; gap: 4px; padding: 12px; margin: 0; font: inherit; font-size: 0.8rem; letter-spacing: 1px; cursor: pointer; }
+.my-card.plus i { font-style: normal; font-size: 2.4rem; line-height: 1; }
+.my-card.plus span { font-size: 0.65rem; opacity: 0.8; text-align: center; }
+
 /* DICE_TRAY.EXE's board (6c4e): a 16 by 2 character display, each cell 5 by 7 dots, lit in the
    theme's primary (--board-on, set by the board from the theme). */
 .tray-board {
@@ -1282,6 +1329,25 @@ select option {
   transition: all 0.2s;
 }
 
+/* The person's TEXT SIZE (2026-12-18, sheets/textSize.ts): the sidebar's panels grown by it, as every window is (DraggableWindow); the GM's
+   ADMIN panel too, its place and height divided as a window's are, which a zoom would grow; and a confirm box in the middle of the screen. */
+.sidebar-panel { zoom: var(--text-size, 1); }
+.admin-panel {
+  zoom: var(--text-size, 1);
+  top: calc(80px / var(--text-size, 1)) !important;
+  right: calc(20px / var(--text-size, 1)) !important;
+  max-height: calc(90vh / var(--text-size, 1)) !important;
+}
+.crt-container > .modal-overlay > .panel { zoom: var(--text-size, 1); }
+
+/* The person's FONT (2026-12-18, sheets/userFonts.ts): every window's text in it, over each part's own font; the theme's when none. */
+.has-user-font, .has-user-font * { font-family: var(--user-font) !important; }
+/* READABLE and DYSLEXIA FRIENDLY keep their own spacing, not the terminal's wide one, which crowded what they draw (2026-12-18). */
+.own-spacing, .own-spacing * { letter-spacing: normal !important; }
+
+/* A line on ACTIONS whose kind a condition stops (2026-12-17): its cells dimmed, every button still pressed. */
+.action-stopped > * { opacity: 0.5; }
+
 button:disabled, .utility-btn:disabled, .upload-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
@@ -1398,6 +1464,12 @@ button.choice-off:disabled {
 
 .waiting-bang {
   animation: waiting-bang 1s steps(1, end) infinite;
+}
+
+/* The layer a token's ! sits in (Rhombuses.tsx ConditionIcons): above every canvas (z-index 5, above) until drei gives it
+   its own z-index as the camera moves. Without it, on the dev server, a click on the ! went to the map. */
+.map-clickable-layer {
+  z-index: 6;
 }
 
 @media (prefers-reduced-motion: reduce) {

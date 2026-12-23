@@ -2,6 +2,7 @@ const express = require('express');
 const { jsonBody } = require('../middleware/jsonBody');
 const fs = require('fs');
 const path = require('path');
+const { uploadsPath } = require('../uploadsRoot');
 const crypto = require('crypto');
 const multer = require('multer');
 const { authenticate } = require('../middleware/auth');
@@ -35,7 +36,7 @@ const IMAGE_EXT = new Set([
 module.exports = (db, io, { emitUpdate }) => {
   const router = express.Router({ mergeParams: true });
 
-  const uploadsDir = path.join(__dirname, '../uploads/battle_maps');
+  const uploadsDir = uploadsPath('battle_maps');
   if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 
   // Uploads land in here first, then get renamed to their content hash.

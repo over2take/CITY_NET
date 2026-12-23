@@ -1,6 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
+import { typingIn } from '../utils/keyboardPan';
 
 const PAN_SPEED = 1.6;
 const FORWARD_SPEED = 2.0;
@@ -25,7 +26,7 @@ export function KeyboardPan({ active }: { active: boolean }) {
 
   useEffect(() => {
     if (!active) { keys.current.clear(); return; }
-    const isTyping = () => { const t = document.activeElement?.tagName; return t === 'INPUT' || t === 'TEXTAREA' || (document.activeElement as HTMLElement)?.isContentEditable; };
+    const isTyping = () => typingIn(document.activeElement);
     const down = (e: KeyboardEvent) => { if (ALL_HANDLED.has(e.code) && !isTyping()) { e.preventDefault(); keys.current.add(e.code); } };
     const up    = (e: KeyboardEvent) => keys.current.delete(e.code);
     const blur  = () => keys.current.clear();

@@ -1,6 +1,7 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const { uploadsPath } = require('../uploadsRoot');
 const multer = require('multer');
 const { authenticate } = require('../middleware/auth');
 const { LIMITS, rejectFormat, uploadErrors } = require('../middleware/uploadConstraints');
@@ -27,7 +28,7 @@ const AUDIO_EXT = new Set([
  * `dir` is where tracks are kept: the app's own uploads/music unless a test gives a folder of its own, so a run never
  * writes into the real one (8z4a: it had left 7,344 test files there).
  */
-module.exports = (db, io, { dir = path.join(__dirname, '../uploads/music') } = {}) => {
+module.exports = (db, io, { dir = uploadsPath('music') } = {}) => {
   const router = express.Router();
 
   const uploadsDir = dir;

@@ -9,7 +9,7 @@
 
 const { LIMITS: CHOICE_LIMITS, choicesOf, namesOf } = require('./choices');
 const { LIMITS, itemsOf } = require('./items');
-const { typesOf, ownTypes, valueProblem, PRICE_COLUMN, isPrice } = require('./itemTypes');
+const { typesOf, ownTypes, defaultType, valueProblem, PRICE_COLUMN, isPrice } = require('./itemTypes');
 const { idFrom } = require('./choicesImport');
 const { normaliseName } = require('../shops/prices');
 
@@ -40,7 +40,7 @@ const itemsFromLines = (definition, sections) => {
   let room = LIMITS.items - existing.length;
 
   for (const [catalogue, entries] of Object.entries(sections || {})) {
-    const type = String(catalogue).startsWith('type:') ? types.find((t) => `type:${t.id}` === catalogue) : types[0];
+    const type = String(catalogue).startsWith('type:') ? types.find((t) => `type:${t.id}` === catalogue) : defaultType(types);
     if (!type) continue;
     for (const e of list(entries)) {
       const name = String((e && e.name) || '').trim();

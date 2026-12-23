@@ -8,6 +8,9 @@
 // is its owner's and the GM's (the mockup's answer 5), so publicDying is what anyone else is sent, and each line is said to
 // them alone (`dice_rolls.seen_by`: the owner, or '' for the GM alone, an NPC's).
 //
+// That one is DEAD is theirs to know too (the user, 2026-12-22): anyone else sees them down, as before they died, and is told
+// no more when they try to help.
+//
 // Who goes down is the rule's WHO GOES DOWN: a player's character always, an NPC as ticked (the user, 2026-11-26).
 
 const { dyingRuleOf, goesDown, afterHealth, aTurn, deathSave, stateOf, stabilizeTarget, afterStabilize, byHand } = require('../systemBuilder/dying');
@@ -41,10 +44,10 @@ const whoOf = (row) => `${String(row.name || row.owner || 'TOKEN').toUpperCase()
 /** Who may read a token's count and its lines: its player, or (an NPC's) the GM alone. */
 const seenByOf = (row) => (isPlayer(row) ? row.owner : '');
 
-/** What anyone but a token's player and the GM is sent of its dying: the word's state alone. */
+/** What anyone but a token's player and the GM is sent of its dying: the word's state alone, one dead as still dying. */
 const publicDying = (text) => {
   const st = stateOf(text);
-  return st ? JSON.stringify({ state: st.state }) : null;
+  return st ? JSON.stringify({ state: st.state === 'dead' ? 'dying' : st.state }) : null;
 };
 
 /** The sheet behind a token in the running game: its player's own, or an NPC's linked one; {} for none. */
@@ -232,12 +235,13 @@ const putOn = async (db, { runtime, system, row, id, io }) => {
  * Someone else stabilizing a token down (8c4a; the mockup's answer 4): the `helper` token rolls its field's roll from its own sheet
  * (rollField, its own conditions in it) against STABILIZE's VS, read on the one down with @turns. Made: STABLE, or BACK WITH 1
  * HP (healed as HEAL heals; `hits` handed in, as rollDeathSave's), and the condition after. Said to everyone, as any roll at
- * the table: it shows no more than the word does. Resolves { ok: true, made, words } or { ok: false, error }.
+ * the table: it shows no more than the word does. One dead, only the GM (`byGm`) is told so. Resolves { ok: true, made, words } or
+ * { ok: false, error }.
  */
-const stabilizeToken = (db, { runtime = require('../systemBuilder/runtime'), hits, io = null, locationId, helper, rng }) => onDown(db, { runtime, locationId }, async (row, rule, system) => {
+const stabilizeToken = (db, { runtime = require('../systemBuilder/runtime'), hits, io = null, locationId, helper, byGm = false, rng }) => onDown(db, { runtime, locationId }, async (row, rule, system) => {
   const st = stateOf(row.dying);
   if (!st) return { ok: false, error: 'Not dying' };
-  if (st.state !== 'dying') return { ok: false, error: st.state === 'dead' ? 'Already dead' : 'Already stable' };
+  if (st.state !== 'dying') return { ok: false, error: st.state === 'stable' ? 'Already stable' : byGm ? 'Already dead' : 'Nothing you do helps them' };
   if (!rule.stabilize) return { ok: false, error: 'In this game the GM says, by hand' };
   if (!helper || !helper.row) return { ok: false, error: 'Who helps?' };
   if (helper.row.id === row.id || (isPlayer(row) && isPlayer(helper.row) && helper.row.owner === row.owner)) return { ok: false, error: 'Someone else stabilizes them' };
@@ -268,14 +272,14 @@ const stabilizeToken = (db, { runtime = require('../systemBuilder/runtime'), hit
   return { ok: true, made, words };
 });
 
-/** The GM's STABLE or DEAD, by hand (8c4a): for a token down; said to everyone. Resolves { ok: true, st } or { ok: false, error }. */
+/** The GM's STABLE or DEAD, by hand (8c4a): for a token down; STABLE said to everyone, DEAD to its player and the GM. Resolves { ok: true, st } or { ok: false, error }. */
 const byHandToken = (db, { runtime = require('../systemBuilder/runtime'), locationId, to }) => onDown(db, { runtime, locationId }, async (row) => {
   const st = stateOf(row.dying);
   const next = byHand(st, to);
   if (!next) return { ok: false, error: st ? 'Stable or dead' : 'Not down' };
   if (same(st, next)) return { ok: true, st };
   await writeState(db, row, next);
-  if (announce) announce({ lines: [{ line: `GM: ${whoOf(row).replace(/ \(NPC\)$/, '')} IS ${to.toUpperCase()}`, seenBy: null, account: null }], changed: true, owner: isPlayer(row) ? row.owner : null });
+  if (announce) announce({ lines: [{ line: `GM: ${whoOf(row).replace(/ \(NPC\)$/, '')} IS ${to.toUpperCase()}`, seenBy: to === 'dead' ? seenByOf(row) : null, account: null }], changed: true, owner: isPlayer(row) ? row.owner : null });
   return { ok: true, st: next };
 });
 

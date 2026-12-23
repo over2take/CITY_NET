@@ -3,7 +3,7 @@ import { createRequire } from 'module';
 
 import {
   LIMITS, choiceLists, picksOf, withNewList, withList, withoutList, withNewOption, withOption, withoutOption, levelNames,
-  featureList, levelOf, kindsOf, withNewFeature, withFeature, withoutFeature, modifierTargets, refillRests, rollChoices,
+  featureList, levelOf, kindsOf, withNewFeature, withFeature, keptFeature, withoutFeature, modifierTargets, refillRests, rollChoices,
   tableOf, rollRangeOf, playersOf, tableDiceChoices, evenRolls, tableProblems, type ChoiceList, NEW_INCREASE, increaseGroups, increaseWords
 } from '../choices';
 import type { Definition } from '../systemsApi';
@@ -34,6 +34,20 @@ const problems = (def: Definition) => checkDefinition(def).problems.map((p: { wh
 describe('held to the server', () => {
   it('the same limits', () => {
     expect(LIMITS).toEqual(backend.LIMITS);
+  });
+
+  it('AT START on a list of ANY: kept as a whole number from 0, cut to the most, gone when blank or when the list stops being ANY', () => {
+    const feats = (def: Definition) => choiceLists(def).find((c) => c.id === 'feats')!;
+    let def = withList(HEARTH, 'feats', { at_start: 1 });
+    expect(feats(def).at_start).toBe(1);
+    expect(problems(def)).toEqual([]);
+    expect(feats(withList(def, 'feats', { at_start: 0 })).at_start).toBe(0);
+    expect(feats(withList(def, 'feats', { at_start: LIMITS.picks + 5 })).at_start).toBe(LIMITS.picks);
+    expect(feats(withList(def, 'feats', { at_start: -1 }))).not.toHaveProperty('at_start');
+    expect(feats(withList(def, 'feats', { at_start: undefined }))).not.toHaveProperty('at_start');
+    def = withList(def, 'feats', { picks: 1 });
+    expect(feats(def)).not.toHaveProperty('at_start');
+    expect(problems(def)).toEqual([]);
   });
 
   it('every edit leaves a system the server takes as it is', () => {
@@ -366,5 +380,13 @@ describe('OR A FEAT INSTEAD (7d6c)', () => {
   it('said in words, by what the list calls one', () => {
     expect(increaseWords(OFFERED, { points: 2, instead: 'feats' })).toBe('2 POINTS · ALL ON ONE IF THEY LIKE · ANY STAT · NO LIMIT · OR A FEAT INSTEAD');
     expect(increaseWords(OFFERED, { points: 2, instead: 'gone' })).toBe('2 POINTS · ALL ON ONE IF THEY LIKE · ANY STAT · NO LIMIT · OR A GONE INSTEAD');
+  });
+});
+
+describe('a feature\'s LEARNS SPELLS kept through the builder (9d4a; its own setting comes in 9d4c)', () => {
+  it('changing the feature\'s words keeps what it teaches', () => {
+    const learns = { count: 6, least: 1, most: 'ceil(@mage_level / 2)' };
+    const f = { id: 'spellbook', label: 'Spellbook', learns } as never;
+    expect((keptFeature(f, { text: 'Six spells.' }, true) as unknown as { learns: unknown }).learns).toEqual(learns);
   });
 });

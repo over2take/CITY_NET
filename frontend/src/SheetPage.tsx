@@ -7,13 +7,22 @@ import { useCustomTemplates } from './hooks/useCustomTemplates';
 import { THEMES } from './theme/themes';
 import { withCreationLocks } from './sheets/newCharacterFlow';
 import { LIVE_THEME_KEY } from './utils/liveTheme';
+import { useFont } from './hooks/useFont';
+import { useTextSize, TextSizeContext } from './hooks/useTextSize';
+import { useTheme } from './hooks/useTheme';
+import { SheetTabSettings } from './components/SheetTabSettings';
+import type { ThemeName } from './theme/themes';
+import { zoomOf } from './sheets/textSize';
+import { fontOnContainer } from './sheets/userFonts';
 import { SheetImportButton } from './components/SheetImportButton';
+import { SheetExportButton } from './components/SheetExportButton';
 import { GiftNotices } from './components/GiftNotices';
 import { SheetCreatingLine } from './components/SheetCreatingLine';
 import { LevelUpWindow } from './components/LevelUpWindow';
 import { NewCharacterWindow } from './components/NewCharacterWindow';
 import { VehicleBadgeButton } from './components/VehicleBadgeButton';
 import { askMainWindow, askOfLink, ASK_WORDS, type MainWindowAsk } from './utils/mainWindow';
+import { useAttackShowsActions } from './hooks/useAttackShowsActions';
 
 // Standalone character-sheet tab (?sheet=true). Gives the player a full
 // browser tab for their sheet instead of the in-game floating window.
@@ -79,6 +88,13 @@ const readAuth = (): { userName: string | null; playerToken: string | null; admi
 export default function SheetPage() {
   const [{ userName, playerToken, adminToken, theme: opened }] = useState(readAuth);
   const [theme, setTheme] = useState(opened);
+  // THEME, FONT and TEXT SIZE from this tab's ⚙ (2026-12-18), kept as the main app keeps them, each following the other's changes.
+  const authToken = adminToken || playerToken;
+  const [, keepTheme] = useTheme(authToken);
+  const [font, setFont] = useFont(authToken);
+  const [textSize, setTextSize] = useTextSize(authToken);
+  const fontOn = fontOnContainer(font);
+  const pageZoom = zoomOf(textSize);
   const [error, setError] = useState<string | null>(null);
   /** Whether the live connection is down: what is changed meanwhile isn't reaching the table. */
   const [lost, setLost] = useState(false);
@@ -139,6 +155,8 @@ export default function SheetPage() {
 
   // Every play prop from the shared hook, spread whole, as the window's are (8s1a).
   const { sheet, template, handleFieldChange, handleFieldsChange, sheetProps } = usePlayerSheet(socket, userName, { authToken: adminToken || playerToken });
+  // An attack they start, here or in the map's window, turns this to ACTIONS (2026-12-17), as SHEET.EXE.
+  const showTab = useAttackShowsActions(socket);
   // A custom system's sheet is drawn once its template arrives (sheets/customTemplates.ts).
   useCustomTemplates(sheet?.system);
 
@@ -155,7 +173,10 @@ export default function SheetPage() {
 
   return (
     // A `.crt-container` as the app's is, so what floats is drawn inside the theme (themeRoot); sized as a page here.
-    <div className={`crt-container theme-${theme}`} style={{
+    // Its windows and tips grown by the TEXT SIZE (2026-12-18), as the sheet is.
+    <TextSizeContext.Provider value={pageZoom}>
+    <div className={`crt-container theme-${theme}${fontOn.className}`} style={{
+      ...(fontOn.style as React.CSSProperties | undefined),
       width: '100%', height: 'auto', minHeight: '100vh', background: 'var(--black, #050805)', color: 'var(--green, #00ff00)',
       fontFamily: 'monospace', display: 'flex', justifyContent: 'center', padding: '20px 16px',
       boxSizing: 'border-box',
@@ -164,7 +185,9 @@ export default function SheetPage() {
           empty either side - this page exists BECAUSE someone wanted more room than the
           in-app window gives. The cap is only there to stop an ultrawide stretching a
           notes box to a line nobody can read the end of. */}
-      <div style={{ width: '100%', maxWidth: '1600px', display: 'flex', flexDirection: 'column' }}>
+      {/* Its own THEME, FONT and TEXT SIZE, top left (2026-12-18): a pick here is the main app's too. */}
+      <SheetTabSettings theme={theme} onTheme={(t: ThemeName) => { setTheme(t); keepTheme(t); }} font={font} onFont={setFont} size={textSize} onSize={setTextSize} />
+      <div data-testid="sheet-tab-page" style={{ width: '100%', maxWidth: '1600px', display: 'flex', flexDirection: 'column', ...(pageZoom !== 1 ? { zoom: pageZoom } : {}) }}>
         <div style={{
           display: 'flex', justifyContent: 'space-between', alignItems: 'center',
           borderBottom: '1px solid var(--green)', paddingBottom: '8px', marginBottom: '4px',
@@ -177,6 +200,8 @@ export default function SheetPage() {
                 onDisembark={(occupant) => socket?.emit('seatOut', { occupant })} />
             )}
             <SheetImportButton socket={socket} system={sheet?.system} data={sheet?.data} at={{ x: 120, y: 80 }}
+              className="utility-btn" style={{ fontSize: '0.6rem', padding: '1px 8px', letterSpacing: '1px' }} />
+            <SheetExportButton socket={socket} system={sheet?.system} at={{ x: 150, y: 110 }}
               className="utility-btn" style={{ fontSize: '0.6rem', padding: '1px 8px', letterSpacing: '1px' }} />
             {template && (
               <span style={{ border: '1px solid var(--green)', padding: '1px 8px', fontSize: '0.65rem' }}>
@@ -222,6 +247,7 @@ export default function SheetPage() {
         {sheet && template ? (
           <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', height: 'calc(100vh - 90px)' }}>
             <SheetRenderer
+              showTab={showTab}
               template={withCreationLocks(template, sheet.data)}
               data={sheet.data}
               portraitUrl={sheet.portrait_url}
@@ -248,5 +274,6 @@ export default function SheetPage() {
           authToken={adminToken || playerToken} onLeave={() => setNewCharacterOpen(false)} onDone={() => setNewCharacterOpen(false)} />
       )}
     </div>
+    </TextSizeContext.Provider>
   );
 }

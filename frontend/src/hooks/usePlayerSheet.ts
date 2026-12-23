@@ -32,7 +32,7 @@ export interface PlayerSheetActions {
   onRollAbility: (formula: string, label: string) => void;
   onResistDrain: (drainValue: number, attr: string, label: string) => void;
   /** A line of gear's DAMAGE or DICE rolled (8a3b): the line by its place in the inventory, the column by id. */
-  onGearRoll?: (line: number, column: string) => void;
+  onGearRoll?: (line: number, column: string, above?: number, aim?: boolean) => Promise<import('../sheets/casting').GearRollAnswer | null> | void;
   /** A line's DAMAGE or DICE as typed, read as ROLL would on this character (8a3c2). */
   onReadGearDice?: (text: string) => Promise<import('../sheets/gearDice').GearDiceRead | null>;
   onReadGearLines?: (texts: string[]) => Promise<import('../sheets/gearDice').GearDiceRead[] | null>;
@@ -42,6 +42,8 @@ export interface PlayerSheetActions {
   onChoices: NonNullable<SheetRendererProps['onChoices']>;
   onLevel: NonNullable<SheetRendererProps['onLevel']>;
   onItem: NonNullable<SheetRendererProps['onItem']>;
+  /** CAST (9d3c): a spell cast, its pool paid, answered by the server; no answer in 5 s is none. */
+  onCast: NonNullable<SheetRendererProps['onCast']>;
   onSpend: NonNullable<SheetRendererProps['onSpend']>;
   onImprove: NonNullable<SheetRendererProps['onImprove']>;
   onRecoverySpend: NonNullable<SheetRendererProps['onRecoverySpend']>;
@@ -65,6 +67,8 @@ export function usePlayerSheet(
   // The unmount handler runs once and would otherwise close over the first socket it saw.
   const socketRef = useRef(socket);
   socketRef.current = socket;
+  // Which character's sheet this is, sent with every change to it: another may be played by the time it lands.
+  const sheetId = useRef<number | undefined>(undefined);
   // Why the server last said no to a pick, a level, a use or a rest, under the CHOICES block.
   const choicesRefused = useChoicesRefused(socket);
 
@@ -72,6 +76,12 @@ export function usePlayerSheet(
     if (!socket || !userName) return;
     const onSheetData = (data: CharacterSheet) => {
       if (data.username !== userName) return;
+      // Another character of theirs: what was still being typed was the last one's.
+      if (sheetId.current !== data.id) {
+        pendingSaves.current.forEach(({ timer }) => clearTimeout(timer));
+        pendingSaves.current.clear();
+        sheetId.current = data.id;
+      }
       // A re-fetch must not stomp fields the player is mid-typing (debounce
       // still pending) - keep the local value for those, take the rest.
       setSheet(prev => {
@@ -160,7 +170,7 @@ export function usePlayerSheet(
   useEffect(() => () => {
     pendingSaves.current.forEach(({ value, timer }, fieldId) => {
       clearTimeout(timer);
-      socketRef.current?.emit('updateSheetField', { fieldId, value });
+      socketRef.current?.emit('updateSheetField', { fieldId, value, sheet: sheetId.current });
     });
     pendingSaves.current.clear();
   }, []);
@@ -185,7 +195,7 @@ export function usePlayerSheet(
       value,
       timer: setTimeout(() => {
         timers.delete(fieldId);
-        socket?.emit('updateSheetField', { fieldId, value });
+        socket?.emit('updateSheetField', { fieldId, value, sheet: sheetId.current });
       }, 400),
     });
   }, [socket]);
@@ -201,7 +211,13 @@ export function usePlayerSheet(
     onCastSpell: (index: number) => { socket?.emit('castSpell', { index }); rolled(); },
     onRollAbility: (formula: string, label: string) => { socket?.emit('rollAbility', { formula, label }); rolled(); },
     onResistDrain: (drainValue: number, attr: string, label: string) => { socket?.emit('resistDrain', { drainValue, attr, label }); rolled(); },
-    onGearRoll: (line: number, column: string) => { socket?.emit('requestSheetRoll', { gear: { line, column } }); rolled(); },
+    // Answered once in the log (9d6c2): whether a spell's HIT missed a waiting attack, so CAST stops before its DAMAGE.
+    onGearRoll: (line: number, column: string, above?: number, aim?: boolean) => new Promise((resolve) => {
+      if (!socket) { resolve(null); return; }
+      const timer = setTimeout(() => resolve(null), 5000);
+      socket.emit('requestSheetRoll', { gear: { line, column, ...(above ? { above } : {}), ...(aim ? { aim } : {}) } }, (answer: import('../sheets/casting').GearRollAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
+      rolled();
+    }),
     // Answered by the server's reply; no answer in 5 s (the connection down) is none, the box saying it is reading.
     onReadGearDice: (text: string) => new Promise((resolve) => {
       if (!socket) { resolve(null); return; }
@@ -222,7 +238,7 @@ export function usePlayerSheet(
       if (waiting) {
         clearTimeout(waiting.timer);
         pendingSaves.current.delete(INVENTORY_FIELD);
-        socket.emit('updateSheetField', { fieldId: INVENTORY_FIELD, value: waiting.value });
+        socket.emit('updateSheetField', { fieldId: INVENTORY_FIELD, value: waiting.value, sheet: sheetId.current });
       }
       const timer = setTimeout(() => resolve(null), 5000);
       socket.emit('countAction', { kind, line, column, ...(from !== undefined ? { from } : {}) }, (answer: import('../sheets/gearTypes').CountAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
@@ -230,6 +246,11 @@ export function usePlayerSheet(
     onChoices: (action) => socket?.emit('choicesAction', action),
     onLevel: (action) => socket?.emit('levelAction', action),
     onItem: (action) => socket?.emit('itemAction', action),
+    onCast: (action) => new Promise((resolve) => {
+      if (!socket) { resolve(null); return; }
+      const timer = setTimeout(() => resolve(null), 5000);
+      socket.emit('castFromPool', action, (answer: import('../sheets/casting').CastAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
+    }),
     onSpend: (action) => socket?.emit('spendAction', action),
     onImprove: (action) => socket?.emit('improveAction', action),
     onRecoverySpend: (pool, count) => socket?.emit('recoverySpend', { pool, count }),

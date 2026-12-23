@@ -8,8 +8,8 @@ import path from 'path';
 // system's temp folder and a GM account that exists only there. Secure Mode is on, as at a real
 // table: everyone signs in.
 //
-// CI runs it on every pull request (.github/workflows/ci.yml), with Playwright's own Chromium, in eight
-// parts on eight machines (--shard=N/8 --fully-parallel), each still one test at a time. On a
+// CI runs it on every pull request (.github/workflows/ci.yml), with Playwright's own Chromium, in twelve
+// parts on twelve machines (parts.js, shared out by time), each still one test at a time. On a
 // developer's machine it runs only when asked (cd e2e && npm test), with the Chrome already
 // installed there, so nothing large is downloaded.
 
@@ -29,6 +29,10 @@ export const GM = { username: 'e2e_gm', password: 'e2e-only-password' };
 // Named once, by the run itself: the test workers read this file too, and must not make another.
 process.env.E2E_DATABASE ||= path.join(os.tmpdir(), `citynet-e2e-${Date.now()}.db`);
 const database = process.env.E2E_DATABASE;
+// The run's own uploads (2026-12-07): the backend keeps what the journeys upload here, never in backend/uploads, the
+// developer's own (battle maps, portraits and tracks had been left there). Cleared by the next run, as the database is.
+process.env.E2E_UPLOADS ||= path.join(os.tmpdir(), `citynet-e2e-uploads-${Date.now()}`);
+const uploads = process.env.E2E_UPLOADS;
 
 export default defineConfig({
   testDir: './tests',
@@ -68,6 +72,7 @@ export default defineConfig({
       env: {
         PORT: String(BACKEND_PORT),
         DB_PATH: database,
+        UPLOADS_DIR: uploads,
         JWT_SECRET: 'e2e-secret-not-for-anything-else',
         ADMIN_USER: GM.username,
         ADMIN_PASS: GM.password,

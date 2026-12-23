@@ -3,7 +3,7 @@ import { createRequire } from 'module';
 import {
   dyingOn, dyingOf, withDyingOn, withPreset, presetNow, withDying, withSave, withNpcs, wholeTyped, withNaturalAdded, withNatural, withoutNatural,
   asks, startsWhen, START, LIMITS, PRESETS, WAYS, HURTS, NATURAL_THENS,
-  helperFields, stabilizeConditions, stabilizeOf, withStabilize, withStabilizePart, STABILIZE_THENS, stableMeansOf, withStableMeans, STABLE_SAID,
+  helperFields, stabilizeConditions, stabilizeOf, withStabilize, withStabilizePart, STABILIZE_THENS, meansOf, withMeans, STABLE_SAID, DEAD_SAID,
 } from '../dying';
 import type { Definition } from '../systemsApi';
 
@@ -109,18 +109,25 @@ describe('each number', () => {
 
   it('STABLE MEANS (8t4b): the GM\'s words kept beside the numbers, through a preset and its match; empty takes it off', () => {
     const words = 'Unconscious at 0 HP. If unhealed, back with 1 HP after 1d4 hours.';
-    const def = withStableMeans(withPreset(on(), 'dnd'), words);
-    expect(stableMeansOf(def)).toBe(words);
+    const def = withMeans(withPreset(on(), 'dnd'), 'stable_means', words);
+    expect(meansOf(def, 'stable_means')).toBe(words);
     expect(problems(def)).toEqual([]);
     expect(server.dyingRuleOf(def).stable_means).toBe(words);
     // A preset neither writes nor counts it.
     expect(presetNow(def)).toBe('dnd');
-    expect(stableMeansOf(withPreset(def, 'cpr'))).toBe(words);
-    expect(stableMeansOf(withDying(def, { to_live: 2 }))).toBe(words);
-    expect(withStableMeans(def, '  ').dying as Record<string, unknown>).not.toHaveProperty('stable_means');
-    expect(stableMeansOf(withStableMeans(def, 'x'.repeat(LIMITS.text + 5)))).toHaveLength(LIMITS.text);
-    expect(stableMeansOf(BARE)).toBe('');
+    expect(meansOf(withPreset(def, 'cpr'), 'stable_means')).toBe(words);
+    expect(meansOf(withDying(def, { to_live: 2 }), 'stable_means')).toBe(words);
+    expect(withMeans(def, 'stable_means', '  ').dying as Record<string, unknown>).not.toHaveProperty('stable_means');
+    expect(meansOf(withMeans(def, 'stable_means', 'x'.repeat(LIMITS.text + 5)), 'stable_means')).toHaveLength(LIMITS.text);
+    expect(meansOf(BARE, 'stable_means')).toBe('');
     expect(STABLE_SAID).toBe('No more saves. Healing above 0 clears it.');
+    // DEAD MEANS (2026-12-22): beside it, each its own words.
+    const both = withMeans(def, 'dead_means', 'Only a priest brings them back.');
+    expect([meansOf(both, 'stable_means'), meansOf(both, 'dead_means')]).toEqual([words, 'Only a priest brings them back.']);
+    expect(problems(both)).toEqual([]);
+    expect(server.dyingRuleOf(both).dead_means).toBe('Only a priest brings them back.');
+    expect(withMeans(both, 'dead_means', '')).toEqual(def);
+    expect(DEAD_SAID).toBe('HEAL on their HEALTH, or a rest, brings them back. Nothing on the sheet is lost.');
   });
 
   it('a whole number typed: held to its range, what it was for anything else', () => {

@@ -1,13 +1,17 @@
-import type { RollPick } from '../sheets/types';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { DraggableWindow } from './DraggableWindow';
 import { SheetRenderer } from './SheetRenderer';
 import { getTemplate, hiddenTabsFor, npcTemplateOf, type CharacterSheet } from '../sheets';
+import { actsOn, rollsOn } from '../sheets/playSheet';
+import { useChoicesRefused } from '../hooks/useChoicesRefused';
 
 // A friendly NPC's sheet for the player the GM gave it to (4b5b4; asked for by the user
 // 2026-10-07): read-only, from GET /api/sheets/npcs/controlled/:location_id, which only answers
 // that player (backend tokens/tokenAccess.js controls). Its roll buttons roll as the NPC: the
 // server takes the token and rolls from the NPC's own sheet, naming it in the log.
+//
+// Played, not changed (the user, 2026-12-15): FIRE and RELOAD, WEAR, ATTUNE and PREPARE, CAST from its pools and its features'
+// uses, by a player's rules, on the NPC's sheet; its picks, its numbers and what it carries stay the GM's.
 
 interface Props {
   /** The player's own login: the server reads who is asking from it. */
@@ -62,12 +66,9 @@ export function ControlledNpcSheetWindow({ token, locationId, name, socket, pos,
     };
   }, [locationId, token, socket]);
 
-  const roll = useCallback((fieldId: string, luck?: number, luckNegate?: boolean, pick?: RollPick) => {
-    socket?.emit('requestSheetRoll', { fieldId, location_id: locationId, ...(luck ? { luck } : {}), ...(luckNegate ? { luckNegate } : {}), ...(pick ? { rollId: pick.rollId, changes: pick.changes } : {}) });
-  }, [socket, locationId]);
-  const rollGear = useCallback((line: number, column: string) => {
-    socket?.emit('requestSheetRoll', { gear: { line, column }, location_id: locationId });
-  }, [socket, locationId]);
+  const refused = useChoicesRefused(socket);
+  const npcId = sheet?.id;
+  const plays = useMemo(() => (socket ? { ...rollsOn(socket, { location_id: locationId }), ...(npcId !== undefined ? actsOn(socket, { npc_id: npcId }, locationId) : {}) } : {}), [socket, locationId, npcId]);
   const rollAbility = useCallback((formula: string, label: string) => {
     socket?.emit('rollAbility', { formula, label, location_id: locationId });
   }, [socket, locationId]);
@@ -76,7 +77,7 @@ export function ControlledNpcSheetWindow({ token, locationId, name, socket, pos,
 
   return (
     <DraggableWindow
-      title={`NPC_SHEET.EXE · ${name.toUpperCase()} [READ-ONLY]`}
+      title={`NPC_SHEET.EXE · ${name.toUpperCase()}`}
       pos={pos}
       setPos={setPos}
       onClose={onClose}
@@ -87,7 +88,7 @@ export function ControlledNpcSheetWindow({ token, locationId, name, socket, pos,
       contentStyle={{ flex: 1, minHeight: 0, maxHeight: 'none', display: 'flex', flexDirection: 'column', padding: '4px 10px 0' }}
     >
       <div style={{ fontSize: '0.6rem', opacity: 0.7, letterSpacing: '1px', padding: '2px 0 6px' }}>
-        THE GM GAVE YOU THIS NPC · YOU ROLL FOR IT · ONLY THE GM CHANGES ITS SHEET
+        THE GM GAVE YOU THIS NPC · YOU PLAY IT · ONLY THE GM CHANGES ITS SHEET
       </div>
       {sheet && template ? (
         <SheetRenderer
@@ -95,9 +96,12 @@ export function ControlledNpcSheetWindow({ token, locationId, name, socket, pos,
           data={sheet.data}
           portraitUrl={sheet.portrait_url}
           readOnly
+          useOnly
+          npc
           onFieldChange={() => undefined}
-          onRoll={roll}
-          onGearRoll={rollGear}
+          {...plays}
+          choicesRefused={refused}
+          conditionsOn={sheet.conditions}
           onRollAbility={rollAbility}
           hiddenTabs={hiddenTabsFor(sheet.system, ruleSettings)}
         />

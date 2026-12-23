@@ -74,13 +74,13 @@ export type LevelUpIncreases = Record<string, Record<string, number>>;
 export interface LevelUpOffer {
   ready: boolean; targets: LevelTarget[]; firstPick: string | null;
   /** Where LEVEL_UP.EXE was left: null when it isn't open on this sheet. */
-  leveling: { list?: string; option?: string; picks?: LevelUpPick[]; health?: LevelUpHealth; increases?: LevelUpIncreases } | null;
+  leveling: { list?: string; option?: string; picks?: LevelUpPick[]; health?: LevelUpHealth; increases?: LevelUpIncreases; spells?: Record<string, string[]> } | null;
 }
 
 const placeOf = (data: Record<string, unknown> | null | undefined): LevelUpOffer['leveling'] => {
   const p = data?.[LEVELING_KEY];
   if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
-  const { list, option, picks, health, increases } = p as Record<string, unknown>;
+  const { list, option, picks, health, increases, spells } = p as Record<string, unknown>;
   const h = health && typeof health === 'object' ? health as Record<string, unknown> : {};
   const kept: LevelUpHealth = {
     ...(Number.isInteger(h.roll) ? { roll: h.roll as number } : {}), ...(Number.isInteger(h.die) ? { die: h.die as number } : {}),
@@ -96,8 +96,11 @@ const placeOf = (data: Record<string, unknown> | null | undefined): LevelUpOffer
     const points = Object.fromEntries(Object.entries(isObj(spread) ? spread : {}).filter(([, n]) => Number.isInteger(n) && (n as number) >= 1)) as Record<string, number>;
     if (Object.keys(points).length) spent[feature] = points;
   }
+  // 9d4b2b: each spell feature's ticked list, kept while the window is open.
+  const ticked = Object.fromEntries(Object.entries(isObj(spells) ? spells : {}).filter(([, ids]) => Array.isArray(ids))
+    .map(([feature, ids]) => [feature, (ids as unknown[]).filter((id): id is string => typeof id === 'string')]));
   return { ...(typeof list === 'string' ? { list } : {}), ...(typeof option === 'string' ? { option } : {}), ...(made.length ? { picks: made } : {}), ...(Object.keys(kept).length ? { health: kept } : {}),
-    ...(Object.keys(spent).length ? { increases: spent } : {}) };
+    ...(Object.keys(spent).length ? { increases: spent } : {}), ...(Object.keys(ticked).length ? { spells: ticked } : {}) };
 };
 
 /** Whether this character can go up now, and what would. Null where levels are typed in. */

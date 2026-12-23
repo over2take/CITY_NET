@@ -1,13 +1,15 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, within, waitFor, fireEvent, act } from '@testing-library/react';
 import { createRequire } from 'module';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 
 vi.mock('@react-three/fiber', () => ({
   useFrame: vi.fn(),
   useThree: () => ({ controls: { enabled: true }, raycaster: { ray: { intersectPlane: vi.fn() } } }),
 }));
-vi.mock('@react-three/drei', () => ({ Html: ({ children }: any) => <div>{children}</div> }));
+vi.mock('@react-three/drei', () => ({ Html: ({ children, wrapperClass }: any) => <div className={wrapperClass}>{children}</div> }));
 vi.mock('../../HealthBar', () => ({ HealthBar: () => <div data-testid="health-bar" /> }));
 
 import { EnemyRhombus, FriendlyRhombus, PlayerRhombus } from '../Rhombuses';
@@ -59,6 +61,8 @@ describe('a token\'s condition icons', () => {
     expect(bang.textContent).toBe('!');
     // Clickable though the row above the token isn't.
     expect(bang.style.pointerEvents).toBe('auto');
+    // In a layer kept above the map's canvas, whatever drei has or hasn't set yet (map-waiting, on the dev server).
+    expect(bang.closest('.map-clickable-layer')).not.toBeNull();
     fireEvent.click(bang);
     expect(onWaitingHit).toHaveBeenCalledTimes(1);
     expect(shared.onClick).not.toHaveBeenCalled();
@@ -112,6 +116,40 @@ describe('a token\'s condition icons', () => {
     </>);
     await waitFor(() => expect(screen.getAllByTestId('map-conditions')).toHaveLength(3));
     expect(screen.queryAllByTestId('health-bar')).toHaveLength(0);
+  });
+
+  it('nearest the token its conditions, then its vehicle, its name over both while it is selected; nothing said, nothing drawn', async () => {
+    const car = JSON.stringify({ name: 'Kestrel', ac: 13, armorRating: 3, hp: 20, hpMax: 30, moving: false, occupants: ['X'] });
+    const enemy = (more: object, isSelected: boolean) => <EnemyRhombus location={{ ...loc(1, 'enemy_rhombus', []), name: 'Rat', ...more }} token="" {...common()} isSelected={isSelected} />;
+    const { rerender } = render(enemy({}, false));
+    expect(screen.queryByTestId('token-tags')).toBeNull();
+    rerender(enemy({}, true));
+    expect(screen.getByTestId('token-tags').textContent).toBe('Rat');
+    rerender(enemy({ vehicle_state: car, conditions: JSON.stringify([{ id: 'prone' }]) }, true));
+    await screen.findByTestId('map-conditions');
+    const [name, vehicle, icons, ...rest] = [...screen.getByTestId('token-tags').children];
+    expect([name.textContent, vehicle.textContent?.slice(0, 7), (icons as HTMLElement).dataset.testid, rest.length]).toEqual(['Rat', 'Kestrel', 'map-conditions', 0]);
+  });
+
+  it('TOKEN_CONDITIONS off: no icons on any token; a waiting hit\'s ! and its name still there', async () => {
+    const props = { token: '', ...common(), conditionsOn: false };
+    const prone = [{ id: 'prone' }];
+    // The game's list there first: one more token, its icons on.
+    const first = render(<EnemyRhombus location={loc(9, 'enemy_rhombus', prone)} {...props} conditionsOn />);
+    await screen.findByTestId('map-conditions');
+    first.unmount();
+    const { rerender } = render(<EnemyRhombus location={loc(1, 'enemy_rhombus', prone)} {...props} isSelected />);
+    await act(async () => { await new Promise((r) => { setTimeout(r, 0); }); });
+    expect(screen.getByTestId('token-tags').textContent).toBe('X');
+    expect(screen.queryByTestId('map-conditions')).toBeNull();
+    rerender(<FriendlyRhombus location={loc(2, 'friendly_rhombus', prone)} userName="vex" {...props} />);
+    await act(async () => { await new Promise((r) => { setTimeout(r, 0); }); });
+    expect(screen.queryByTestId('token-tags')).toBeNull();
+    rerender(<PlayerRhombus location={loc(3, 'rhombus', prone)} userName="vex" activeUsers={[{ userName: 'GHOST' }]} {...props} />);
+    await act(async () => { await new Promise((r) => { setTimeout(r, 0); }); });
+    expect(screen.queryByTestId('token-tags')).toBeNull();
+    rerender(<EnemyRhombus location={loc(1, 'enemy_rhombus', prone)} {...props} waitingHit onWaitingHit={vi.fn()} />);
+    expect(screen.getByTestId('map-conditions').textContent).toBe('!');
   });
 
   it('a player\'s token: its conditions and vehicle only while its owner is online, as its health bar (the user, 2026-11-25)', async () => {
@@ -170,5 +208,15 @@ describe('a token\'s condition icons', () => {
     render(<EnemyRhombus location={loc(1, 'enemy_rhombus', [{ id: 'prone' }])} token="" {...common()} />);
     expect(await screen.findByTestId('map-conditions')).toBeTruthy();
     expect(asked).toHaveLength(2);
+  });
+});
+
+describe('the ! above the map', () => {
+  // App.css gives every canvas z-index 5; the ! layer must sit above it before drei sets its own (map-waiting, dev server).
+  it('its layer is above the map\'s canvas', () => {
+    const css = readFileSync(resolve(__dirname, '../../App.css'), 'utf8');
+    const z = (selector: string) => Number(new RegExp(`(?:^|\\n)${selector.replace('.', '\\.')} \\{[^}]*?z-index: (\\d+)`).exec(css)?.[1]);
+    expect(z('canvas')).toBe(5);
+    expect(z('.map-clickable-layer')).toBeGreaterThan(z('canvas'));
   });
 });

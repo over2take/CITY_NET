@@ -19,13 +19,31 @@
 // goes in. What a feature does beyond words, uses and a rest stays as the builder has it.
 //
 // In a game with types of its own (8a7a3b2; decided 2026-11-21), each section also reads PRICE, an item's own (only for a
-// type with no column of that name, which holds it otherwise), and IN SHOPS, yes or no.
+// type with no column of that name, which holds it otherwise), and IN SHOPS, yes or no; and (9d3e) BUY BACK, yes or no, - for its
+// type's.
+//
+// ITEMS NEEDED (9d6d) is the game's items by name, ; between, each with x and how many (1 unsaid) and USED where a use
+// takes them (USED UP read too): "Sulfur Pinch x1 used; Silver Mirror". An item made in the same file is known from its row on.
+//
+// A spell (9d6e1b; approved mockup class-spell-hit) also reads ROLLS TO HIT (class, own or no), HIT MODIFIER, DC (class or
+// own), DC MODIFIER and OWN DC; - clears one, and a spell said nothing is as it was before.
+//
+// An item of a type with a HEALING column (2026-12-15) also reads HEALS: one, each or split; - and unsaid, one.
+//
+// In a game with KINDS OF ACTION (actionKinds.js), each item and feature also reads TAKES: a kind by its name; NONE, whatever the item's
+// type takes; - for its type's.
+//
+// An item of a type that can attack also reads ATTACKS (attackWays.js): melee or ranged; - for its type's.
 //
 // The rows are read with the catalogue import's own splitter (quotes, tabs, Excel's semicolons), as CHOICES' are.
 
 const { LIMITS: CHOICE_LIMITS, choicesOf, namesOf } = require('./choices');
 const { LIMITS, slotsOf, installsOf } = require('./items');
-const { typesOf, ownTypes, typeNamed, valueProblem, MOST_PRICE } = require('./itemTypes');
+const { typesOf, ownTypes, typeNamed, valueProblem, MOST_PRICE, CASTS } = require('./itemTypes');
+const { checkSpellCasting } = require('./spellHit');
+const { HOWS, canHeal } = require('./healing');
+const { TAKES, takesHeads, takesFrom, writeTakes } = require('./actionKinds');
+const { attacksHeads, playsFrom, writePlays } = require('./attackWays');
 const { idFrom, same, sameWords, refillsOf, formulaProblem, CLEAR, MAX_BYTES } = require('./choicesImport');
 const { tablesOf } = require('./derived');
 const { splitRow, delimiterOf, stripBom } = require('../shops/catalogueParse');
@@ -37,9 +55,75 @@ const FEATURE_COLUMNS = ['item', 'feature', 'words', 'uses', 'refill'];
 /** Whether a type has a column called price, by name or id: then it holds the price, and no own PRICE is read (8a7a3b2). */
 const pricedByColumn = (type) => type.columns.some((c) => same(c.id, 'price') || same(c.label || '', 'price'));
 /** What an item section reads for the shops (8a7a3b2), in a game with types of its own: its own price, IN SHOPS. */
-const shopColumnsOf = (type, own) => (own ? [...(pricedByColumn(type) ? [] : ['price']), 'in shops'] : []);
+const shopColumnsOf = (type, own) => (own ? [...(pricedByColumn(type) ? [] : ['price']), 'in shops', 'buy back'] : []);
 /** The columns an item section reads: its type's, then what every item has (COST only where an install is). */
-const itemColumnsOf = (type, installs, own) => [...type.columns.map((c) => (c.label || c.id).toLowerCase()), ...shopColumnsOf(type, own), 'needs', ...(installs ? ['cost'] : []), 'words'];
+/**
+ * The head of what installing an item costs (9d3b2): INSTALL COST, always read; COST too, but in a type with a COST column of
+ * its own (a spell's), whose cells are that column's.
+ */
+const INSTALL_COST = 'install cost';
+const ownCost = (type) => type.columns.some((c) => (c.label || c.id).toLowerCase() === 'cost');
+const installHeads = (type) => (ownCost(type) ? [INSTALL_COST] : ['cost', INSTALL_COST]);
+/** A spell's hit and DC (9d6e1b): its type's lines read these, a type cast from the casting pools. */
+const SPELL_HEADS = ['rolls to hit', 'hit modifier', 'dc', 'dc modifier', 'own dc'];
+const spellColumnsOf = (type) => (CASTS.includes(type.cast) ? SPELL_HEADS : []);
+/** Who a HEALING item heals (2026-12-15), unless a column of its own has the name. */
+const HEALS = 'heals';
+const healHeads = (type) => (type.columns.some((c) => c.kind === 'heal') && !type.columns.some((c) => same(c.label || c.id, HEALS)) ? [HEALS] : []);
+const takesColumnsOf = (definition, type) => takesHeads(definition, type.columns.map((c) => c.label || c.id));
+const itemColumnsOf = (definition, type, installs, own) => [...type.columns.map((c) => (c.label || c.id).toLowerCase()), ...shopColumnsOf(type, own), ...spellColumnsOf(type), ...healHeads(type), ...takesColumnsOf(definition, type), ...attacksHeads(type), 'needs', ...(installs ? installHeads(type) : []), 'words'];
+
+/** A spell's hit and DC as a file says them (9d6e1b): "class +8", "own", "no"; "class", "own"; blank for unsaid. */
+const sign = (n) => (n >= 0 ? `+${n}` : String(n));
+const hitWords = (h) => (!isPlainObject(h) ? '' : h.from === 'none' ? 'no' : `${h.from}${Number.isInteger(h.mod) && h.mod ? ` ${sign(h.mod)}` : ''}`);
+const dcWords = (d) => (!isPlainObject(d) ? '' : d.from === 'own' ? `own ${d.formula ?? ''}`.trim() : `class${Number.isInteger(d.mod) && d.mod ? ` ${sign(d.mod)}` : ''}`);
+const HIT_WORDS = { class: 'class', own: 'own', no: 'none', none: 'none' };
+
+/**
+ * A row's spell columns over what an item had (9d6e1b): { hit, dc } as they would be (undefined: none said), or { problem }.
+ * A blank cell leaves its part; - clears it. A modifier or an OWN DC said alone keeps where it comes from.
+ */
+const spellFrom = (row, had, clearing) => {
+  const cell = (k) => row.get(k) || '';
+  let hit = isPlainObject(had.spell_hit) ? { ...had.spell_hit } : undefined;
+  let dc = isPlainObject(had.spell_dc) ? { ...had.spell_dc } : undefined;
+  const rolls = cell('rolls to hit');
+  if (rolls) {
+    if (clearing(rolls)) hit = undefined;
+    else if (!HIT_WORDS[rolls.toLowerCase()]) return { problem: `rolls to hit is class, own or no, not ${rolls}` };
+    else hit = { ...(hit || {}), from: HIT_WORDS[rolls.toLowerCase()] };
+  }
+  const mod = cell('hit modifier');
+  if (mod) {
+    if (clearing(mod)) { if (hit) delete hit.mod; }
+    else if (!/^[+-]?\d+$/.test(mod)) return { problem: `hit modifier is a whole number, like +2, not ${mod}` };
+    else hit = { from: 'class', ...(hit || {}), mod: Number(mod) };
+  }
+  const from = cell('dc');
+  if (from) {
+    if (clearing(from)) dc = undefined;
+    else if (!['class', 'own'].includes(from.toLowerCase())) return { problem: `dc is class or own, not ${from}` };
+    else dc = { ...(dc || {}), from: from.toLowerCase() };
+  }
+  const dcMod = cell('dc modifier');
+  if (dcMod) {
+    if (clearing(dcMod)) { if (dc) delete dc.mod; }
+    else if (!/^[+-]?\d+$/.test(dcMod)) return { problem: `dc modifier is a whole number, like +1, not ${dcMod}` };
+    else dc = { from: 'class', ...(dc || {}), mod: Number(dcMod) };
+  }
+  const own = cell('own dc');
+  if (own) {
+    if (clearing(own)) { if (dc) delete dc.formula; }
+    else dc = { ...(dc || {}), from: 'own', formula: own };
+  }
+  // A modifier where it comes from the spell's own, or one of none, has nothing to add to: left out.
+  if (hit && hit.from !== 'class') delete hit.mod;
+  if (hit && hit.mod === 0) delete hit.mod;
+  if (dc && dc.from !== 'class') delete dc.mod;
+  if (dc && dc.mod === 0) delete dc.mod;
+  if (dc && dc.from !== 'own') delete dc.formula;
+  return { hit, dc };
+};
 /** IN SHOPS from a cell: yes or no, as a GM might say them. */
 const SHOPS_WORDS = { yes: true, on: true, true: true, no: false, off: false, false: false };
 
@@ -84,28 +168,43 @@ const rowsOf = (text, definition) => {
     if (!columns) {
       const named = cells.map((c) => c.trim().toLowerCase());
       if (at.kind === 'features') {
+        const reads = [...FEATURE_COLUMNS, ...takesHeads(definition)];
         const missing = ['item', 'feature'].filter((c) => !named.includes(c));
-        if (missing.length) { skipped.push({ line, message: `[features] needs ${missing.map((c) => `a ${c} column`).join(' and ')}: its first line names the columns (${FEATURE_COLUMNS.join(', ')})` }); ignoring = true; return; }
-        for (const c of named.filter((x) => x && !FEATURE_COLUMNS.includes(x))) notes.push({ line, message: `The ${c} column isn't read in [features]: only ${FEATURE_COLUMNS.join(', ')}` });
+        if (missing.length) { skipped.push({ line, message: `[features] needs ${missing.map((c) => `a ${c} column`).join(' and ')}: its first line names the columns (${reads.join(', ')})` }); ignoring = true; return; }
+        for (const c of named.filter((x) => x && !reads.includes(x))) notes.push({ line, message: `The ${c} column isn't read in [features]: only ${reads.join(', ')}` });
       } else {
-        const read = itemColumnsOf(at.type, installs, ownTypes(definition));
-        if (!named.includes('name')) { skipped.push({ line, message: `[${(at.type.label || at.type.id).toLowerCase()}] needs a name column: its first line names the columns (name, ${read.join(', ')})` }); ignoring = true; return; }
+        const read = itemColumnsOf(definition, at.type, installs, ownTypes(definition));
+        // Said as the downloads write them: INSTALL COST only where COST is the type's own (9d3b2).
+        const told = read.filter((c) => !(c === INSTALL_COST && read.includes('cost') && !ownCost(at.type)));
+        if (!named.includes('name')) { skipped.push({ line, message: `[${(at.type.label || at.type.id).toLowerCase()}] needs a name column: its first line names the columns (name, ${told.join(', ')})` }); ignoring = true; return; }
         // A column by its name or its id.
         const ids = new Map(at.type.columns.map((c) => [c.id.toLowerCase(), (c.label || c.id).toLowerCase()]));
         for (let k = 0; k < named.length; k += 1) if (!read.includes(named[k]) && ids.has(named[k])) named[k] = ids.get(named[k]);
         for (const c of named.filter((x) => x && x !== 'name' && !read.includes(x))) {
-          notes.push({ line, message: c === 'cost' ? 'This system has no installs, so the cost column is ignored' : `The ${c} column isn't one of ${(at.type.label || at.type.id).toUpperCase()}'s: only name, ${read.join(', ')}` });
+          notes.push({ line, message: c === 'cost' || c === INSTALL_COST ? `This system has no installs, so the ${c} column is ignored` : `The ${c} column isn't one of ${(at.type.label || at.type.id).toUpperCase()}'s: only name, ${told.join(', ')}` });
         }
       }
       columns = named;
       return;
     }
     const cols = columns;
-    const row = { line, get: (c) => { const j = cols.indexOf(c); return j < 0 ? '' : (cells[j] ?? '').trim(); } };
+    const row = { line, has: (c) => cols.includes(c), get: (c) => { const j = cols.indexOf(c); return j < 0 ? '' : (cells[j] ?? '').trim(); } };
     if (at.kind === 'features') features.push(row); else at.rows.push(row);
   });
   return { sections, features, skipped, notes };
 };
+
+/** The words a MARK cell may say (9d6a): on, or off. */
+const YES = ['yes', 'y', 'x', 'true', 'on'];
+const NO = ['no', 'n', 'false', 'off'];
+
+/** One item of an ITEMS NEEDED cell (9d6d): its name, then x and how many, then USED (or USED UP, as first written). */
+const NEED = /^(.*?)(?:\s*[x×]\s*(\d+))?(\s+used(?:\s+up)?)?$/i;
+/** An ITEMS NEEDED value as a file says it (9d6d), names from `items` ({ id, label }): "Sulfur Pinch x1 used; Chalk x2". */
+const needsSaid = (value, items) => list(value).map((n) => {
+  const found = items.find((i) => i.id === n.item);
+  return `${found ? found.label : n.item} x${n.count}${n.used ? ' used' : ''}`;
+}).join('; ');
 
 /** A cell read as its column's kind: `{ value }`, or `{ problem }` in the words a GM is shown. */
 const readValue = (column, text, names) => {
@@ -119,6 +218,33 @@ const readValue = (column, text, names) => {
     const word = list(column.options).find((w) => same(w, text));
     if (!word) return { problem: `${label} is ${list(column.options).join(' or ')}, not ${text}` };
     value = word;
+  }
+  // A MARK (9d6a): yes or no as a GM writes it; no clears it, as - does, so the item has none.
+  if (column.kind === 'mark') {
+    if (YES.some((w) => same(w, text))) return { value: true };
+    if (NO.some((w) => same(w, text))) return { value: null };
+    return { problem: `${label} is yes or no, not ${text}` };
+  }
+  // CLASSES (9d3a): the game's classes by name or id, ; between: "Wizard; Sorcerer".
+  if (column.kind === 'classes') {
+    const known = list(column.classes);
+    const names = text.split(';').map((w) => w.trim()).filter(Boolean);
+    const found = names.map((w) => known.find((c) => same(c.id, w) || same(c.label, w)));
+    const missing = names.find((w, i) => !found[i]);
+    if (missing !== undefined) return { problem: `${label} are some of ${known.map((c) => c.label).join(', ') || 'the game\'s classes'}, with ; between: not ${missing}` };
+    // In the game's order, as the builder keeps them, so a list read back unchanged is the same (9d3b2).
+    value = known.filter((c) => found.includes(c)).map((c) => c.id);
+  }
+  // ITEMS NEEDED (9d6d): items by name or id, ; between, each with x and how many and USED: "Sulfur Pinch x1 used".
+  if (column.kind === 'items') {
+    const known = list(column.items);
+    value = [];
+    for (const part of text.split(';').map((w) => w.trim()).filter(Boolean)) {
+      const [, word, count, used] = part.match(NEED);
+      const found = known.find((i) => same(i.id, word) || same(i.label, word));
+      if (!found) return { problem: `${label}: no item is called ${word}` };
+      value.push({ item: found.id, count: count === undefined ? 1 : Number(count), ...(used ? { used: true } : {}) });
+    }
   }
   const problem = valueProblem(column, value, names);
   return problem ? { problem: `${label}: ${problem}` } : { value };
@@ -163,6 +289,10 @@ const readItemsFile = (definition, input) => {
   }
   for (const i of part.list) { taken.add(i.id); for (const f of list(i.features).filter(isPlainObject)) taken.add(f.id); }
   for (const n of namesOf(definition).keys()) taken.add(n);
+  // An OWN DC's formula (9d6e1b) reads the system's names, as a feature's uses do.
+  const knownNames = new Set(namesOf(definition).keys());
+  const lookupTables = tablesOf(isPlainObject(definition.lookups) ? definition.lookups : undefined);
+  const tableOf = (n) => Object.prototype.hasOwnProperty.call(lookupTables, n);
 
   for (const { type, rows } of sections) {
     for (const row of rows) {
@@ -178,15 +308,19 @@ const readItemsFile = (definition, input) => {
         const text = row.get((column.label || column.id).toLowerCase());
         if (!text) continue;
         if (clearing(text)) { values[column.id] = null; continue; }
-        const read = readValue(column, text, names);
+        // ITEMS NEEDED (9d6d) knows the items as they are now, those made by rows above included.
+        const read = readValue(column.kind === 'items' ? { ...column, items: part.list.map((i) => ({ id: i.id, label: (i.label || '').trim() || i.id })) } : column, text, names);
         if (read.problem) { wrong = read.problem; break; }
+        if (column.kind === 'items' && read.value.some((n) => same(part.list.find((i) => i.id === n.item).label || '', name))) { wrong = `${(column.label || column.id).toUpperCase()}: an item can't need itself`; break; }
         values[column.id] = read.value;
       }
       if (wrong) { skip(row.line, `${name}: ${wrong}`); continue; }
       const needsText = row.get('needs');
       const needsRead = needsText && !clearing(needsText) ? needsFrom(definition, needsText) : null;
       if (needsRead && needsRead.problem) { skip(row.line, `${name}: ${needsRead.problem}`); continue; }
-      const costText = installsOf(definition).length ? row.get('cost') : '';
+      // INSTALL COST where the file has it; else COST, unless that is this type's own column (9d3b2).
+      const costHead = row.has(INSTALL_COST) || ownCost(type) ? INSTALL_COST : 'cost';
+      const costText = installsOf(definition).length ? row.get(costHead) : '';
       const cost = costText && !clearing(costText) ? Number(costText) : null;
       if (costText && !clearing(costText) && (!/^\d+(\.\d+)?$/.test(costText) || cost > LIMITS.cost)) { skip(row.line, `${name}: cost is a number from 0 to ${LIMITS.cost}, not ${costText}`); continue; }
       const words = row.get('words');
@@ -199,6 +333,32 @@ const readItemsFile = (definition, input) => {
       const shopsWord = shopsText.toLowerCase();
       const shops = !shopsText ? undefined : clearing(shopsText) ? null : SHOPS_WORDS[shopsWord];
       if (shops === undefined && shopsText) { skip(row.line, `${name}: in shops is yes or no, not ${shopsText}`); continue; }
+      // BUY BACK (9d3e): null clears it to its type's, undefined leaves it.
+      const backText = own ? (row.get('buy back') || '').toLowerCase() : '';
+      const back = !backText ? undefined : clearing(backText) ? null : SHOPS_WORDS[backText];
+      if (back === undefined && backText) { skip(row.line, `${name}: buy back is yes or no, or - for its type's, not ${backText}`); continue; }
+      // A spell's hit and DC (9d6e1b), over what it had, checked as the builder's are.
+      const spell = CASTS.includes(type.cast) ? spellFrom(row, matches[0] || {}, clearing) : null;
+      if (spell && spell.problem) { skip(row.line, `${name}: ${spell.problem}`); continue; }
+      if (spell) {
+        const said = [];
+        checkSpellCasting(definition, { type: type.id, spell_hit: spell.hit, spell_dc: spell.dc }, name, said, {
+          formula: (text, where) => { const bad = typeof text === 'string' && text.trim() ? formulaProblem(text, knownNames, tableOf) : 'An own DC needs a formula'; if (bad) said.push({ where, message: bad }); },
+          keys: () => {},
+        });
+        if (said.length) { skip(row.line, `${name}: ${said[0].message}`); continue; }
+      }
+
+      // Who it heals (2026-12-15): null clears it, undefined leaves it.
+      const healsText = healHeads(type).length ? (row.get(HEALS) || '').toLowerCase() : '';
+      if (healsText && !clearing(healsText) && !HOWS.includes(healsText)) { skip(row.line, `${name}: heals is one, each or split, not ${healsText}`); continue; }
+      const heals = !healsText ? undefined : clearing(healsText) ? null : healsText;
+      // What using it TAKES.
+      const taking = takesFrom(definition, takesColumnsOf(definition, type).length ? row.get(TAKES) : '', matches[0] && matches[0].takes, { none: true });
+      if (taking.problem) { skip(row.line, `${name}: ${taking.problem}`); continue; }
+      // MELEE or RANGED, and its ANIMATION.
+      const attacking = playsFrom(type, row, matches[0]);
+      if (attacking.problem) { skip(row.line, `${name}: ${attacking.problem}`); continue; }
 
       let item = matches[0];
       const typeWas = item ? typeNamed(definition, item.type).id : null;
@@ -216,6 +376,12 @@ const readItemsFile = (definition, input) => {
         if (words && !clearing(words)) item.description = words;
         if (typeof price === 'number') item.price = price;
         if (typeof shops === 'boolean') item.in_shops = shops;
+        if (typeof back === 'boolean') item.buy_back = back;
+        if (spell && spell.hit) item.spell_hit = spell.hit;
+        if (spell && spell.dc) item.spell_dc = spell.dc;
+        if (heals && heals !== 'one') item.heals = heals;
+        writeTakes(definition, item, taking.takes);
+        writePlays(item, attacking);
         part.list.push(item);
         added.items.push({ line: row.line, item: name, type: (type.one || type.label || type.id) });
         continue;
@@ -233,8 +399,14 @@ const readItemsFile = (definition, input) => {
       for (const [c, v] of Object.entries(values)) {
         const column = type.columns.find((x) => x.id === c);
         const was = held[c];
-        if (v === null ? was === undefined : was === v) continue;
-        parts.push({ part: (column.label || column.id).toLowerCase(), from: was === undefined ? '' : String(was), to: v === null ? '' : String(v) });
+        // CLASSES (9d3b2) is a list: the same ones in the same order are the same, and said with ; between.
+        // ITEMS NEEDED (9d6d) is a list of items: said as a file says it, and alike when said alike.
+        const labels = part.list.map((i) => ({ id: i.id, label: (i.label || '').trim() || i.id }));
+        const said = (x) => (column.kind === 'items' ? needsSaid(x, labels) : Array.isArray(x) ? x.join('; ') : String(x));
+        const alike = column.kind === 'items' ? Array.isArray(was) && said(v) === said(was)
+          : Array.isArray(v) && Array.isArray(was) ? v.length === was.length && v.every((x, k) => x === was[k]) : was === v;
+        if (v === null ? was === undefined : alike) continue;
+        parts.push({ part: (column.label || column.id).toLowerCase(), from: was === undefined ? '' : said(was), to: v === null ? '' : said(v) });
         if (v === null) delete held[c]; else held[c] = v;
       }
       if (Object.keys(held).length) item.values = held; else delete item.values;
@@ -260,6 +432,30 @@ const readItemsFile = (definition, input) => {
         parts.push({ part: 'in shops', from: yesNo(item.in_shops), to: yesNo(shops) });
         if (shops === null) delete item.in_shops; else item.in_shops = shops;
       }
+      if (back !== undefined && (back === null ? item.buy_back !== undefined : item.buy_back !== back)) {
+        parts.push({ part: 'buy back', from: yesNo(item.buy_back), to: yesNo(back) });
+        if (back === null) delete item.buy_back; else item.buy_back = back;
+      }
+      // A spell's hit and DC (9d6e1b): said as a file says them.
+      if (spell) {
+        for (const [key, part, words] of [['spell_hit', 'rolls to hit', hitWords], ['spell_dc', 'dc', dcWords]]) {
+          const to = key === 'spell_hit' ? spell.hit : spell.dc;
+          if (words(item[key]) === words(to)) continue;
+          parts.push({ part, from: words(item[key]), to: words(to) });
+          if (to) item[key] = to; else delete item[key];
+        }
+      }
+      // Another type that heals nothing: it says nothing of whom.
+      if (item.heals !== undefined && !canHeal(definition, item)) delete item.heals;
+      const healed = item.heals || 'one';
+      const healsTo = heals === null ? 'one' : heals ?? healed;
+      if (healsTo !== healed) {
+        parts.push({ part: HEALS, from: healed, to: healsTo });
+        if (healsTo === 'one') delete item.heals; else item.heals = healsTo;
+      }
+      const took = writeTakes(definition, item, taking.takes);
+      if (took) parts.push(took);
+      parts.push(...writePlays(item, attacking));
       if (parts.length) changed.items.push({ line: row.line, item: item.label, parts });
       else unchanged += 1;
     }
@@ -294,6 +490,8 @@ const readItemsFile = (definition, input) => {
       if (!rest) { skip(row.line, `${name}: refill: "${refill}" isn't one of this system's rests (${rests.names})`); continue; }
     }
     const feature = item.features.find((f) => isPlainObject(f) && same(f.label ?? '', name));
+    const taking = takesFrom(definition, row.get(TAKES), feature && feature.takes);
+    if (taking.problem) { skip(row.line, `${name}: ${taking.problem}`); continue; }
     if (!feature) {
       if (item.features.length >= LIMITS.features) { skip(row.line, `${name}: ${item.label} has ${LIMITS.features} features, the most an item holds`); continue; }
       const count = uses && !clearing(uses) ? uses : null;
@@ -301,6 +499,7 @@ const readItemsFile = (definition, input) => {
       const made = { id: idFrom(name, taken), label: name };
       if (words && !clearing(words)) made.text = words;
       if (count) made.uses = { count, ...(rest ? { refill: rest } : {}) };
+      writeTakes(definition, made, taking.takes);
       item.features.push(made);
       added.features.push({ line: row.line, item: item.label, feature: name });
       continue;
@@ -319,10 +518,12 @@ const readItemsFile = (definition, input) => {
     if (refill && (had && typeof had.refill === 'string' ? had.refill : '') !== (count ? refillTo ?? '' : '')) parts.push({ part: 'refill', from: had && typeof had.refill === 'string' ? had.refill : '', to: count ? refillTo ?? '' : '' });
     if (count) feature.uses = { count, ...(refillTo ? { refill: refillTo } : {}) };
     else delete feature.uses;
+    const took = writeTakes(definition, feature, taking.takes);
+    if (took) parts.push(took);
     if (parts.length) changed.features.push({ line: row.line, item: item.label, feature: feature.label, parts });
     else unchanged += 1;
-    const keeps = [['modifiers', 'its modifiers'], ['rolls', 'the rolls it gives'], ['changes', 'the roll changes it allows'], ['resistances', 'its resistances']]
-      .filter(([k]) => Array.isArray(feature[k]) && feature[k].length).map(([, w]) => w);
+    const keeps = [['modifiers', 'its modifiers'], ['rolls', 'the rolls it gives'], ['changes', 'the roll changes it allows'], ['resistances', 'its resistances'], ['pool', 'its casting pool']]
+      .filter(([k]) => (Array.isArray(feature[k]) ? feature[k].length : feature[k] !== undefined)).map(([, w]) => w);
     if (keeps.length) notes.push({ line: row.line, message: `${item.label} · ${feature.label} keeps ${keeps.join(', ')}, set in the builder` });
   }
 
@@ -333,4 +534,4 @@ const readItemsFile = (definition, input) => {
   return { ok: true, items: part, added, changed, same: unchanged, skipped, notes, changes };
 };
 
-module.exports = { readItemsFile };
+module.exports = { readItemsFile, SPELL_HEADS };

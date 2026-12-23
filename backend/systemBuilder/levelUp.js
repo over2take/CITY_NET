@@ -22,6 +22,11 @@
 // away were spent on. OR A FEAT INSTEAD (7d6c): a pick from the list it offers, made with FINISH's picks, in place of
 // the points, never with them.
 //
+// SPELLS (9d4b2; approved mockup docs/mockups/learning-spells.html, the user's calls of 2026-12-09): each feature that teaches
+// spells, ticked as it should stand after FINISH, { feature: [ids] }, sent with 'up' and kept with 'place': learning.js
+// withSpellsSet sets them once the level is up, what was given up held to its CHANGE AT LEVEL UP. While the window is open the
+// sheet is told what each teaches at the new level (nextLearnings), its highest level grown with the class.
+//
 // What each level gained, put right (7d7b; approved mockup docs/mockups/level-record.html, 2026-11-09): the GM clears a
 // past level's kept roll ('clearLevel') for the player to roll again ('rollLevel', to the tray, kept), or sets the
 // die's part of any level ('setLevel'; with none, back to the average, level 1 to the full die); and clears an increase
@@ -29,11 +34,11 @@
 //
 // Pure: the socket (sockets/choices.js) stores it through the sheet's queue, and works the numbers out again.
 
-const { choicesOf, heldOf, levelsOf, targetsOf, pickedOf, picksOf: activePicks, unlockedOf, increaseOf, effectiveData, namesOf, INCREASES_KEY } = require('./choices');
+const { choicesOf, heldOf, levelsOf, targetsOf, pickedOf, picksOf: activePicks, unlockedOf, increaseOf, roomOf, namesOf, INCREASES_KEY } = require('./choices');
 const { pickAction } = require('./picking');
 const { XP_KEY, advances, earnsXp, levelTable, levelsOf: settingsOf, healthOf, levelDie, averageOf, HEALTH_LEVELS_KEY, HEALTH_BASE_KEY, healthBaseOf } = require('./levels');
 const { spentOf } = require('./choices');
-const { rankedStatsOf, stepFieldOf, rankNameAt } = require('./ranks');
+const { rankedStatsOf, rankNameAt } = require('./ranks');
 const { creatingNow, ROLLED_KEPT } = require('./creation');
 const crypto = require('crypto');
 
@@ -48,6 +53,14 @@ const MOST_PICKS = 20;
 /** The picks sent with a level up, as far as they read: [{ list, option, from? }]. */
 const picksOf = (v) => (Array.isArray(v) ? v : []).filter((p) => isPlainObject(p) && typeof p.list === 'string' && typeof p.option === 'string')
   .slice(0, MOST_PICKS).map((p) => ({ list: p.list, option: p.option, ...(typeof p.from === 'string' ? { from: p.from } : {}) }));
+/** At most this many features' spells come with one level. */
+const MOST_SPELL_FEATURES = 20;
+/** The spells sent with a level up (9d4b2), as far as they read: { feature: [ids] }, ids as text, each once. */
+const spellsOf = (v) => {
+  if (!isPlainObject(v)) return {};
+  return Object.fromEntries(Object.entries(v).slice(0, MOST_SPELL_FEATURES).filter(([, ids]) => Array.isArray(ids))
+    .map(([feature, ids]) => [feature, [...new Set(ids.filter((id) => typeof id === 'string'))]]));
+};
 /** At most this many increases, and stats in one, come with one level. */
 const MOST_INCREASES = 20;
 /**
@@ -71,40 +84,41 @@ const newlyUnlocked = (definition, before, after) => {
 };
 
 /**
- * What's wrong with spending an increase so, or null (7d6b): every point, no more than its most on one stat, on stats it
- * raises, none past where they stop, each stat read as it is with everything else on it.
+ * What's wrong with spending an increase so, or null (7d6b): every point there is room for, no more than its most on one stat,
+ * on stats it raises, none past where they stop, each stat by its lasting number (2026-12-15; choices.js roomOf): what is worn
+ * or on the token neither fills the room nor makes any. A point with nowhere to go isn't asked for.
  */
 const spreadProblem = (definition, sheet, feature, inc, spread) => {
   const names = namesOf(definition);
   const name = feature.label || feature.id;
   let total = 0;
-  const now = effectiveData(definition, sheet);
+  const { rooms, points } = roomOf(definition, sheet, inc);
   // A stat held as a rank (7f1c2) is raised a step a point, up to its top rank, whatever a number would stop at.
   const ranked = new Map(rankedStatsOf(definition).map(({ stat, ranks }) => [stat.id, ranks]));
   for (const [stat, n] of Object.entries(spread)) {
     const statName = String(names.get(stat) || stat);
     if (!inc.stats.includes(stat)) return `${name} doesn't raise ${statName}`;
     if (n > inc.most) return `${name}: at most ${inc.most} on one stat`;
-    if (ranked.has(stat)) {
+    if (n > rooms[stat]) {
       const ranks = ranked.get(stat);
-      const top = ranks.list.length - 1;
-      if (Math.round(Number(now[stepFieldOf(stat)]) || 0) + n > top) return `${name}: ${statName} stops at ${rankNameAt(ranks, top)}`;
-    } else if (inc.cap !== null && Number(now[stat]) + n > inc.cap) {
-      // A stat that isn't a number is never past it.
-      return `${name}: ${statName} stops at ${inc.cap}`;
+      return `${name}: ${statName} stops at ${ranks ? rankNameAt(ranks, ranks.list.length - 1) : inc.cap}`;
     }
     total += n;
   }
-  return total === inc.points ? null : `${name}: spend all ${inc.points} ${inc.points === 1 ? 'point' : 'points'}`;
+  return total === points ? null : `${name}: spend all ${points} ${points === 1 ? 'point' : 'points'}${points < inc.points ? ' there is room for' : ''}`;
 };
 /** The sheet with an increase spent so, kept by its feature. */
 const withSpread = (sheet, feature, spread) => ({ ...sheet, [INCREASES_KEY]: { ...(isPlainObject(sheet[INCREASES_KEY]) ? sheet[INCREASES_KEY] : {}), [feature.id]: spread } });
 /** Whether a pick was taken in place of an increase's points (7d6c). */
 const takenInstead = (definition, sheet, feature, inc) => !!inc.instead && activePicks(definition, sheet).some((p) => p.from === feature.id && p.list.id === inc.instead);
 
+/** Whether a pick could be taken in place of an increase's points now: one of its list they don't have, and meet. */
+const offersInstead = (definition, sheet, feature, other) => (Array.isArray(other.options) ? other.options : []).filter(isPlainObject)
+  .some((o) => pickAction(definition, sheet, { kind: 'pick', list: other.id, option: o.id, from: feature.id }, { levelUp: true }).ok);
 /**
- * The sheet with each INCREASE the new level unlocked spent (7d6b): { data } or { error }. Each stat is checked as it
- * reads with everything else on it, the increases spent before it included. The GM may leave one unspent.
+ * The sheet with each INCREASE the new level unlocked spent (7d6b): { data } or { error }. Each stat is checked by its lasting
+ * number, the increases spent before it included. The GM may leave one unspent; so may anyone with no room for a point and
+ * nothing to pick in its place (2026-12-15), so a character with every stat at its most still goes up.
  */
 const withIncreasesSpent = (definition, before, after, increases, gm) => {
   let sheet = after;
@@ -120,7 +134,7 @@ const withIncreasesSpent = (definition, before, after, increases, gm) => {
       continue;
     }
     if (!spread) {
-      if (gm) continue;
+      if (gm || (roomOf(definition, sheet, inc).points === 0 && !(other && offersInstead(definition, sheet, feature, other)))) continue;
       return { error: other ? `Spend ${name}'s points, or pick a ${other.one || other.id}, first` : `Spend ${name}'s points first` };
     }
     const problem = spreadProblem(definition, sheet, feature, inc, spread);
@@ -337,7 +351,10 @@ const levelAction = (definition, data, action, { gm = false, rng = cryptoRng } =
     if (picked.error) return { ok: false, error: picked.error };
     const spent = withIncreasesSpent(definition, sheet, picked.data, increasesOf(action.increases), gm);
     if (spent.error) return { ok: false, error: spent.error };
-    const next = settled(spent.data);
+    // Loaded here: learning.js loads choices.js, as this does.
+    const taught = require('./learning').withSpellsSet(definition, spent.data, spellsOf(action.spells), { gm });
+    if (taught.error) return { ok: false, error: taught.error };
+    const next = settled(taught.data);
     // XP covers it, or a level the GM gave does. What was earned isn't spent on what was given.
     return said(byXp || !owed ? next : withOwed(next, owed - 1));
   }
@@ -350,10 +367,11 @@ const levelAction = (definition, data, action, { gm = false, rng = cryptoRng } =
     if (another) return { ok: false, error: another };
     const picks = picksOf(action.picks);
     const increases = increasesOf(action.increases);
+    const spells = spellsOf(action.spells);
     // The health already settled for this class stays with it.
     const health = placedFor(sheet, target) ? healthPlaceOf(sheet) : null;
     return said({ ...sheet, [LEVELING_KEY]: { ...(target.stat ? {} : { list: target.list.id, option: target.option.id }), ...(picks.length ? { picks } : {}),
-      ...(Object.keys(increases).length ? { increases } : {}), ...(health ? { health } : {}) } });
+      ...(Object.keys(increases).length ? { increases } : {}), ...(Object.keys(spells).length ? { spells } : {}), ...(health ? { health } : {}) } });
   }
   if (kind === 'healthRoll' || kind === 'healthAverage') {
     const h = healthOf(definition);
@@ -373,7 +391,7 @@ const levelAction = (definition, data, action, { gm = false, rng = cryptoRng } =
     if (die === null && !(h.gain === 'beat' && h.beat.way === 'pool')) return { ok: false, error: `Nothing to roll: ${target.stat ? 'there is no die for every level' : `${target.option.label || target.option.id} has no HIT DIE`}` };
     const place = placedFor(sheet, target) ? sheet[LEVELING_KEY] : {};
     const at = { ...(target.stat ? {} : { list: target.list.id, option: target.option.id }), ...(Array.isArray(place.picks) ? { picks: place.picks } : {}),
-      ...(isPlainObject(place.increases) ? { increases: place.increases } : {}) };
+      ...(isPlainObject(place.increases) ? { increases: place.increases } : {}), ...(isPlainObject(place.spells) ? { spells: place.spells } : {}) };
     if (kind === 'healthAverage') return said({ ...sheet, [LEVELING_KEY]: { ...at, health: { average: true } } });
     if (h.gain === 'beat') {
       // Loaded here: it reads this module's characterLevel as it loads.
@@ -489,4 +507,34 @@ const healthRollLine = (who, rolled) => (rolled.beat
   ? `${who} rerolled Health, ${rolled.dice} ${rolled.dice === 1 ? 'die' : 'dice'} [${rolled.total}]: ${rolled.total > rolled.over ? `over ${rolled.over}, the new maximum` : `not over ${rolled.over}, +1`}`
   : `${who} rolled Health${rolled.level ? ` for level ${rolled.level}` : ''} (d${rolled.sides}) [${rolled.total}]`);
 
-module.exports = { OWED_KEY, LEVELING_KEY, characterLevel, levelTargets, levelAction, lockedByLevels, healthRollLine };
+/**
+ * The sheet as it would be with the level LEVEL_UP.EXE is raising up, { data, target }; null with no place, or one that can't go up as it
+ * stands. Its formulas are as last saved: whoever needs them works them out again.
+ */
+const raisedSheet = (definition, data) => {
+  const sheet = isPlainObject(data) ? data : {};
+  const place = sheet[LEVELING_KEY];
+  if (!isPlainObject(place) || !advances(definition) || atTop(definition, characterLevel(definition, sheet))) return null;
+  const { target, error } = pickTarget(definition, sheet, place);
+  if (error) return null;
+  const raised = moved(definition, sheet, target, 1, true);
+  return raised.error ? null : { data: raised.data, target };
+};
+
+/**
+ * What each feature teaches at the level LEVEL_UP.EXE is raising (9d4b2), for its spells step: the learnings on the sheet as it
+ * would be with the level up (learning.js learningsShown), those of the class going up and any new with the level (`fresh`).
+ * None with no place, or one that can't go up as it stands.
+ */
+const nextLearnings = (definition, data) => {
+  const sheet = isPlainObject(data) ? data : {};
+  const raised = raisedSheet(definition, sheet);
+  if (!raised) return [];
+  const { target } = raised;
+  const { learningsShown } = require('./learning');
+  const before = new Set(learningsShown(definition, sheet).map((l) => l.feature));
+  return learningsShown(definition, raised.data).filter((l) => target.stat || l.option === target.option.id || !before.has(l.feature))
+    .map((l) => ({ ...l, ...(before.has(l.feature) ? {} : { fresh: true }) }));
+};
+
+module.exports = { OWED_KEY, LEVELING_KEY, characterLevel, levelTargets, levelAction, lockedByLevels, healthRollLine, raisedSheet, nextLearnings };

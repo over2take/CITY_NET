@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   rollAction, gearAction, countAction, sheetAction, giveAction, givableItems, countAnswerOf, withLogged, shownData, MOST_LOGGED,
   withTryPutOn, withTryValue, withTryTakenOff, conditionsShown, notOnYet, goesUpBy, gameConditionsOf, fromStrip, conditionChanges, pretendToken,
-  handRows, withHandRow, damageTypeChoices, handWords, tryConditionsOf, turnsAfter, turnsWords, MOMENT_WORDS, tableSwitchesOf, TABLE_START, guardOf,
+  handRows, withHandRow, damageTypeChoices, handWords, tryConditionsOf, turnsAfter, turnsWords, MOMENT_WORDS, tableSwitchesOf, TABLE_START, guardOf, armorFieldOf,
 } from '../trySheet';
 import type { Definition } from '../systemsApi';
 import type { SheetTemplate } from '../types';
@@ -145,6 +145,10 @@ describe('the sheet\'s own strip on TRY IT (8t3c)', () => {
     expect(guardOf(linked, { guard: '14' })).toEqual({ guard: 14, guardWord: 'GUARD' });
     expect(guardOf(linked, { guard: 'x' })).toEqual({ guard: 10, guardWord: 'GUARD' });
     expect(guardOf({ id: 'sys_x', sections: [] } as unknown as SheetTemplate, {})).toEqual({ guard: 10, guardWord: 'AC' });
+    // Typed in the box (2026-12-22): where no field holds it.
+    expect(guardOf({ id: 'sys_x', sections: [] } as unknown as SheetTemplate, {}, { melee: 13, ranged: 9 }).guard).toBe(13);
+    expect(guardOf(linked, { guard: '14' }, { melee: 13, ranged: 9 }).guard).toBe(14);
+    expect([armorFieldOf(linked), armorFieldOf({ id: 'sys_x', sections: [] } as unknown as SheetTemplate)]).toEqual(['guard', undefined]);
   });
 
   it('the pretend token as the strip reads a player\'s: health, conditions, the armor class from a sheet field linked to it', () => {
@@ -155,6 +159,9 @@ describe('the sheet\'s own strip on TRY IT (8t3c)', () => {
     // No field linked, or nothing in it: none, and the strip shows the token's own 10.
     expect(pretendToken({ current: 7, max: 10, temp: 0 }, [], { sections: [] } as unknown as SheetTemplate, {}).melee_ac).toBeNull();
     expect(pretendToken({ current: 7, max: 10, temp: 0 }, [], template, { ac: 'x' }).melee_ac).toBeNull();
+    // Typed in the box (2026-12-22): the melee one from its field where there is one, the ranged one kept beside it.
+    expect(pretendToken({ current: 7, max: 10, temp: 0 }, [], { sections: [] } as unknown as SheetTemplate, {}, null, { melee: 13, ranged: 9 })).toMatchObject({ melee_ac: 13, ranged_ac: 9 });
+    expect(pretendToken({ current: 7, max: 10, temp: 0 }, [], template, { ac: 15 }, null, { melee: 13, ranged: 9 })).toMatchObject({ melee_ac: 15, ranged_ac: 9 });
     // Down (8t4b): its state as a token keeps it, for the DYING box; up, none.
     const st = { state: 'dying' as const, saves: 1, fails: 0, made: 0, turns: 1, due: true };
     expect(JSON.parse(pretendToken({ current: 0, max: 10, temp: 0 }, [], template, {}, st).dying!)).toEqual(st);
@@ -239,5 +246,13 @@ describe('THE TABLE\'s switches (8t4c)', () => {
     expect(tableSwitchesOf({ ...all, applied_conditions: false, gear: false }).map((s) => s.key)).toEqual(['turnEffects', 'encumbrance']);
     expect(tableSwitchesOf(null)).toEqual([]);
     expect(TABLE_START).toEqual({ modifiers: true, turnEffects: true, encumbrance: true, gear: true });
+  });
+});
+
+describe('a spell cast higher on TRY IT (9d6c1)', () => {
+  it('gearAction carries the levels above, and none where there are none', () => {
+    expect(gearAction(1, 'damage', 2)).toEqual({ act: 'gear', line: 1, column: 'damage', above: 2 });
+    expect(gearAction(1, 'damage')).toEqual({ act: 'gear', line: 1, column: 'damage' });
+    expect(gearAction(1, 'damage', 0)).toEqual({ act: 'gear', line: 1, column: 'damage' });
   });
 });

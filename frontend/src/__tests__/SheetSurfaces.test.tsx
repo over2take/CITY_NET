@@ -34,6 +34,7 @@ vi.mock('socket.io-client', () => ({ io: () => tabSocket.current }));
 
 import { CharacterSheetWindow } from '../components/CharacterSheetWindow';
 import SheetPage from '../SheetPage';
+import { registerCustomTemplate, clearCustomTemplates, type CustomRender } from '../sheets/customTemplates';
 import { LIVE_THEME_KEY } from '../utils/liveTheme';
 import { answerMainWindowAsks } from '../utils/mainWindow';
 
@@ -160,6 +161,25 @@ describe('IMPORT and what the GM gives, on both (8s1b)', () => {
     openTab();
     await tabSocket.current!.serve('sheetData', SHEET);
     expect(screen.queryByRole('button', { name: 'IMPORT' })).toBeNull();
+  });
+
+  it('EXPORT beside it in a game made in the builder, on both, EXPORT.EXE from the tab; none in a built-in one (Phase 9)', async () => {
+    const mine = { ...SHEET, system: 'sys_eeeeeeeeeeeeeeee' };
+    registerCustomTemplate({ id: mine.system, name: 'Hearth', parts: {}, words: {}, derived: [], sheet: { sections: [] } } as unknown as CustomRender);
+    try {
+      const win = fakeSocket();
+      render(<CharacterSheetWindow pos={{ x: 0, y: 0 }} setPos={() => {}} onClose={() => {}} socket={win} userName="kes" />);
+      await win.serve('sheetData', mine);
+      expect(screen.getAllByRole('button', { name: 'EXPORT' })).toHaveLength(1);
+      await win.serve('sheetData', { ...SHEET, system: 'cyberpunk_red' });
+      expect(screen.queryByRole('button', { name: 'EXPORT' })).toBeNull();
+      cleanup();
+      openTab();
+      await tabSocket.current!.serve('sheetData', mine);
+      await userEvent.click(screen.getByRole('button', { name: 'EXPORT' }));
+      expect(screen.getByText('EXPORT.EXE')).toBeTruthy();
+      expect(tabSocket.current!.sent.at(-1)).toEqual(['exportCharacter', { username: undefined }]);
+    } finally { clearCustomTemplates(); }
   });
 
   it('what the GM gives is said on the tab, as in the main app', async () => {

@@ -8,6 +8,7 @@ import { TOUR, TOPICS, FORMULA_FUNCTIONS, EXAMPLES, HINTS, topicById } from '../
 import { BUILDER_PAGES } from '../builderSession';
 import { HEALTH_MODELS } from '../setup';
 import { HelpHint, FieldName, ColumnHead, popoverPlace, POP_WIDTH } from '../../components/HelpHint';
+import { TextSizeContext } from '../../hooks/useTextSize';
 
 /**
  * Help for GMs in the builder (4i; approved mockup docs/mockups/builder-help.html, 2026-10-13):
@@ -23,7 +24,7 @@ afterEach(() => cleanup());
 
 describe('the tour', () => {
   it('welcomes, then walks the rail top to bottom, SETUP to PUBLISH', () => {
-    expect(TOUR.map((s) => s.at)).toEqual([null, 'setup', 'words', 'features', 'rules', 'choices', 'items', 'sheet', 'new_character', 'levels', 'damage', 'rule_library', 'try', 'publish']);
+    expect(TOUR.map((s) => s.at)).toEqual([null, 'setup', 'words', 'features', 'rules', 'rule_library', 'choices', 'items', 'sheet', 'new_character', 'levels', 'damage', 'try', 'publish']);
     const pages = new Set(BUILDER_PAGES.map((p) => p.id as string));
     for (const s of TOUR) {
       if (s.at && s.at !== 'publish') expect(pages.has(s.at), s.at).toBe(true);
@@ -53,7 +54,7 @@ describe('the HELP page\'s topics', () => {
     const pages = TOPICS.filter((t) => t.group === 'PAGES');
     expect(pages.map((t) => t.page)).toEqual(BUILDER_PAGES.map((p) => p.id));
     expect(pages.map((t) => t.title)).toEqual(BUILDER_PAGES.map((p) => p.label));
-    expect(TOPICS.filter((t) => t.group === 'REFERENCE').map((t) => t.title)).toEqual(['FORMULAS', 'THE MAP', 'DICE', 'A HIT, START TO FINISH', 'HEALTH MODELS', 'SHARING AND VERSIONS', 'WHO SEES THE TARGET', 'EXAMPLES']);
+    expect(TOPICS.filter((t) => t.group === 'REFERENCE').map((t) => t.title)).toEqual(['FORMULAS', 'THE MAP', 'DICE', 'A HIT, START TO FINISH', 'MAGIC, START TO FINISH', 'CHARACTERS AND NPCS', 'HEALTH MODELS', 'SHARING AND VERSIONS', 'WHO SEES THE TARGET', 'EXAMPLES']);
     expect(new Set(TOPICS.map((t) => t.id)).size).toBe(TOPICS.length);
     for (const t of TOPICS) expect(t.body.length, t.id).toBeGreaterThan(0);
   });
@@ -61,7 +62,7 @@ describe('the HELP page\'s topics', () => {
   it('says what Phase 8 added (its end, 2026-12-03): each page\'s topic names its new parts, and TRY IT plays the sheet', () => {
     const says = (id: string) => topicById(id).body.join(' ');
     const tour = (at: string) => TOUR.find((s) => s.at === at)!.text;
-    expect(says('start')).toContain('CONDITIONS, DAMAGE TYPES and the RULE LIBRARY');
+    expect(says('start')).toContain('STATS & RULES, the RULE LIBRARY, CHOICES');
     expect(says('features')).toContain('WHAT IT SELLS, or ANYTHING');
     for (const w of ['RESISTANCES', 'LEVEL UP']) expect(says('choices')).toContain(w);
     for (const w of ['+ PART', 'SOLD AT', '+ NEW SHOP', 'CARRYING']) expect(says('items')).toContain(w);
@@ -69,13 +70,31 @@ describe('the HELP page\'s topics', () => {
     expect(says('npcs')).toContain('IT HITS BACK');
     for (const w of ['A NUMBER', '@value', 'EACH TURN', 'AT THE END OF ITS NEXT TURN']) expect(says('conditions')).toContain(w);
     for (const w of ['WORKS OUT AS', 'WORK IT OUT', 'APPLY DAMAGE', 'REVEAL']) expect(says('damage')).toContain(w);
-    for (const w of ['STABILIZE', 'STABLE MEANS', 'DYING']) expect(says('rule_library')).toContain(w);
+    for (const w of ['STABILIZE', 'STABLE MEANS', 'DEAD MEANS', 'DYING']) expect(says('rule_library')).toContain(w);
     expect(says('rests')).toContain('LUCK');
     for (const w of ['AS THE PLAYER', 'THE GM\'S HAND', 'TURNS', 'THE TABLE', 'ATTACK IT', 'IT HITS BACK', 'dice tray']) expect(says('try')).toContain(w);
     for (const w of ['ATTACK AS', 'SEND TO', 'CONFIRM', 'HIT TOTALS ON NPCS', 'STABILIZE']) expect(says('fights')).toContain(w);
     expect(tour('damage')).toContain('APPLY DAMAGE');
     expect(tour('rule_library')).toContain('WHEN HEALTH RUNS OUT');
     expect(tour('try')).toContain('hits back');
+  });
+
+  it('says what Phase 9 added (its end, 2026-12-23): magic, actions, animations, what a condition stops, numbers in words, characters and NPCs', () => {
+    const says = (id: string) => topicById(id).body.join(' ');
+    for (const w of ['MAGIC, START TO FINISH', 'A HIT, START TO FINISH']) expect(says('start')).toContain(w);
+    for (const w of ['THIS TURN', 'SHARED SPELL SLOTS', 'STRESS, SANITY AND THE LIKE', 'MOVES']) expect(says('rule_library')).toContain(w);
+    for (const w of ['HAS A CASTING POOL', 'LEARNS SPELLS', 'HEAL']) expect(says('choices')).toContain(w);
+    for (const w of ['MELEE', 'RANGED', 'ANIMATION', 'HEALING', 'MATERIALS', 'BUY BACK']) expect(says('items')).toContain(w);
+    expect(says('conditions')).toContain('STOPS');
+    expect(says('levels')).toContain('teach spells');
+    expect(says('npcs')).toContain('CHARACTERS AND NPCS');
+    expect(says('formulas')).toContain('{if(@level >= 5, 2, 1)}');
+    expect(says('fights')).toContain('ANIMATION');
+    for (const w of ['SPELL HIT', 'SAVE DC', 'PREPARED IN', 'CLASS HIT', 'OWN DC', 'REFILL POOLS', 'SPELLBOOK.EXE', 'SOLD AT']) expect(says('magic')).toContain(w);
+    for (const w of ['MY_CHARACTERS', 'PLAYERS_SWITCH_CHARACTERS', 'BRING BACK', 'TURN INTO AN NPC', 'PLAYER_CONTROL', 'EXPORT', 'IMPORT']) expect(says('people')).toContain(w);
+    // A topic naming another names one there is.
+    const titles = TOPICS.map((t) => t.title);
+    for (const t of TOPICS) for (const [, see] of t.body.join(' ').matchAll(/See ([A-Z][A-Z ,&]+[A-Z])/g)) expect(titles, `${t.id}: ${see}`).toContain(see);
   });
 
   it('finds a topic by id, or the first', () => {
@@ -119,6 +138,18 @@ describe('the words beside each setting', () => {
       expect(text.length, k).toBeGreaterThan(30);
       expect(text.trim(), k).toMatch(/\.$/);
     }
+  });
+});
+
+describe('the "?" grown by the TEXT SIZE (2026-12-18)', () => {
+  it('its words grown with the window, placed where they show: divided as the window\'s place is', () => {
+    render(<TextSizeContext.Provider value={1.5}><p>Health model <HelpHint text="How characters get hurt." /></p></TextSizeContext.Provider>);
+    const q = screen.getByRole('note', { name: 'How characters get hurt.' });
+    q.getBoundingClientRect = () => ({ left: 300, right: 314, top: 150, bottom: 164, width: 14, height: 14, x: 300, y: 150, toJSON: () => ({}) });
+    fireEvent.mouseEnter(q);
+    const tip = screen.getByRole('tooltip');
+    const at = popoverPlace({ left: 300, right: 314, top: 150 }, window.innerWidth);
+    expect([tip.style.zoom, tip.style.left, tip.style.top]).toEqual(['1.5', `${at.left / 1.5}px`, `${at.top / 1.5}px`]);
   });
 });
 

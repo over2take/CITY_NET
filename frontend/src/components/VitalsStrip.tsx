@@ -5,9 +5,10 @@ import { ModelHealthDescription } from './HealthModelPanels';
 import { useHealthView } from '../hooks/useHealthView';
 import { isCustomSystem } from '../sheets';
 import { useWords } from '../sheets/words';
-import { amountOf, healthBody, takesAnAmount, hasHealth, hasStim, type Defense, type SheetVitals, type VitalsAction } from '../sheets/vitals';
+import { amountOf, healthBody, takesAnAmount, hasHealth, hasStim, type Armor, type Defense, type SheetVitals, type VitalsAction } from '../sheets/vitals';
 import { createPlayerTokenRow } from './tokenActions';
 import { TokenConditions } from './TokenConditions';
+import { ArmorClassBox } from './ArmorClassBox';
 import { TurnAskRolls } from './TurnAskRolls';
 import { WaitingHits } from './WaitingHits';
 import { DyingBox } from './DyingBox';
@@ -116,23 +117,25 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
       </>
     );
   }
-  // The token's armor class for quick reference while playing (the user, 2026-11-17), read only, as the game has it:
-  // one, two (CWN's melee and ranged, both always; an unset ranged is the melee one, as the token menu says) or none.
-  // The token's own as its menu reads it: none set is 10 there (App's `melee_ac ?? 10`), so here too.
-  const melee = defense?.rangedWhenSet ? (token.melee_ac ?? 10) : token.melee_ac;
-  const ranged = token.ranged_ac ?? melee;
-  // The token's own ranged one, as its menu: only where it was set apart from the melee one.
-  const rangedShown = defense?.ranged && (!defense.rangedWhenSet || (token.ranged_ac !== null && token.ranged_ac !== undefined && token.ranged_ac !== melee))
-    ? defense.ranged : undefined;
-  const ac = defense && melee !== null && melee !== undefined && (
-    <span role="note" aria-label={`${defense.label} ${melee}${rangedShown ? `, ${rangedShown} ${ranged}` : ''}`}
-      title={`Your token's ${rangedShown ? `${defense.label} and ${rangedShown}` : defense.label}: what an attack has to reach.`}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', border: '1px solid var(--green)', padding: '2px 7px', fontSize: '0.6rem', letterSpacing: '1px', lineHeight: 1.2, whiteSpace: 'nowrap' }}>
-      <span style={{ opacity: 0.7 }}>{defense.label}</span>
-      <b style={{ fontSize: '0.8rem' }}>{melee}</b>
-      {rangedShown && <><span style={{ opacity: 0.7 }}>{rangedShown}</span><b style={{ fontSize: '0.8rem' }}>{ranged}</b></>}
-    </span>
-  );
+  // The token's armor class (the user, 2026-11-17), as the game has it: one, two (CWN's melee and ranged) or none; typed in place, as MAX
+  // is (2026-12-22), by the GM alone where its field is the GM's.
+  const setArmor = async (armor: Armor): Promise<boolean> => {
+    setRefused(null);
+    setSaid(null);
+    if (pretend) { pretend.setArmor(armor); return true; }
+    try {
+      const res = await fetch(`/api/locations/${token.id}/defense`, { method: 'PUT', headers, body: JSON.stringify(armor) });
+      if (res.ok) { reload(); return true; }
+      setRefused((await res.json().catch(() => null))?.error ?? 'NOT CHANGED');
+    } catch {
+      setRefused('NOT CHANGED: NO CONNECTION');
+    }
+    return false;
+  };
+  const ac = defense && <ArmorClassBox defense={defense} token={token} onSet={defense.gmOnly && !gm ? undefined : setArmor} />;
+  const alert = refused
+    ? <span role="alert" style={{ color: 'var(--danger)', fontSize: '0.6rem', letterSpacing: '1px' }}>{refused}</span>
+    : said && <span role="status" aria-label="What happened" style={{ color: 'var(--cyan)', fontSize: '0.6rem', letterSpacing: '1px' }}>{said}</span>;
   // The token's conditions as chips, its armor class and REST ▾ beside them.
   const below = (
     <>
@@ -148,7 +151,7 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
     </>
   );
   // No health to change: the conditions and rests still.
-  if (!hasHealth(view?.model)) return <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px' }}>{below}{restPanel}</div>;
+  if (!hasHealth(view?.model)) return <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px' }}>{alert}{below}{restPanel}</div>;
 
   // Two tracks (a custom `tracks` model): the picked one, the first unless another was picked.
   const tracks = view?.model === 'tracks' && view.tracks?.length === 2 && view.second ? view.tracks : null;
@@ -189,9 +192,6 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
   // Down (8c3): the DYING box, right under the box, over everything else under it; on TRY IT (8t4b) asking TRY IT, where it can.
   const boxSocket = pretend ? pretend.dying ?? null : socket;
   const downBox = dying && boxSocket && <DyingBox rule={dying} dying={token.dying} locationId={token.id} gm={gm} socket={boxSocket} />;
-  const alert = refused
-    ? <span role="alert" style={{ color: 'var(--danger)', fontSize: '0.6rem', letterSpacing: '1px' }}>{refused}</span>
-    : said && <span role="status" aria-label="What happened" style={{ color: 'var(--cyan)', fontSize: '0.6rem', letterSpacing: '1px' }}>{said}</span>;
 
   // Another model (wound boxes, harm, locations, typed damage): its own summary, as everyone sees it, and its editor in
   // HEALTH ▾ (8s3d1, decision 8 of the vitals mockup).
@@ -222,7 +222,8 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
     ? { cur: view?.second?.current ?? 0, max: view?.second?.max ?? 0 }
     : { cur: token.hp_current ?? 0, max: token.hp_max ?? 0 });
   const { cur, max } = numbersOf(onSecond);
-  const temp = token.hp_temp ?? 0;
+  // A token stored below 0 before the server held it there (2026-12-17) has none.
+  const temp = Math.max(0, token.hp_temp ?? 0);
   // How much is left: the second track counts damage marked, so full is the worst there (STUN 4/4 had shown green).
   const filled = max > 0 ? Math.max(0, Math.min(cur, max)) / max : 0;
   const ratio = onSecond ? (max > 0 ? 1 - filled : 1) : filled;
@@ -266,13 +267,15 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
         position: 'relative', display: 'flex', gap: '10px', alignItems: 'stretch', border: '1px solid var(--green)', padding: '6px 8px',
         background: 'color-mix(in srgb, var(--black) 40%, transparent)',
       }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', width: '64px', flexShrink: 0 }}>
+        {/* As wide as its widest button, 64 at least (2026-12-18: a wide FONT ran HEAL and DAMAGE into CURRENT and HP DETAILS); the amount box
+            fills it but never widens it. */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: '64px', flexShrink: 0 }}>
           <button type="button" disabled={busy} onClick={() => byAmount('heal')} style={button('var(--green)')}>HEAL</button>
           <input
             className="sheet-input" type="number" min={0} inputMode="numeric" placeholder="0" aria-label={`Amount of ${hp}`}
             value={amount} onChange={(e) => setAmount(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') byAmount('damage'); }}
-            style={{ width: '100%', boxSizing: 'border-box', textAlign: 'center', fontSize: '0.75rem', padding: '1px 4px', background: 'color-mix(in srgb, var(--black) 50%, transparent)', color: 'var(--green)', border: '1px solid var(--green)', fontFamily: 'inherit' }}
+            style={{ width: 0, minWidth: '100%', boxSizing: 'border-box', textAlign: 'center', fontSize: '0.75rem', padding: '1px 4px', background: 'color-mix(in srgb, var(--black) 50%, transparent)', color: 'var(--green)', border: '1px solid var(--green)', fontFamily: 'inherit' }}
           />
           <button type="button" disabled={busy} onClick={() => byAmount('damage')} style={button('var(--danger)')}>DAMAGE</button>
           {hasStim(system) && (
@@ -284,7 +287,7 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
         </div>
         {/* CURRENT / MAX in the middle column, TEMP in a right column as wide as the buttons' on the left: the box is
             symmetric, so the slash is centered on it, as HP DETAILS ▾ under it is (the user, 2026-11-17). */}
-        <div style={{ flex: 1, minWidth: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)', gridTemplateRows: 'auto auto 1.25rem', alignItems: 'center', justifyItems: 'center', rowGap: '2px' }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)', gridTemplateRows: 'auto auto minmax(1.25rem, auto)', alignItems: 'center', justifyItems: 'center', rowGap: '2px' }}>
           <span style={label}>CURRENT</span><span />
           <span style={label}>MAX</span>
           <span aria-label={`Current ${hp}`} style={{ ...big, color: hpColor, transition: 'color 0.3s' }}>{cur}</span>
@@ -303,6 +306,18 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
               onBlur={setMax} style={inPlace(maxText, 'var(--cyan)')}
             />
           )}
+          {/* In the numbers' last row (2026-12-18: drawn over the whole box, a wide FONT ran it under DAMAGE): centered on the slash, wrapping
+              inside the numbers. Its own small padding and line height: with the browser's, its pressed fill reached up into the numbers. */}
+          <button type="button" aria-expanded={open} onClick={onToggle} title={`Open HEALTH here: injuries and resistances`}
+            style={{
+              gridColumn: '1 / -1', alignSelf: 'end', maxWidth: '100%', textAlign: 'center',
+              background: 'none', border: 'none', color: 'var(--green)', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.65rem', letterSpacing: '2px', fontWeight: 'bold',
+              padding: '2px 8px', lineHeight: 1.2, margin: 0, boxSizing: 'border-box',
+            }}>
+            {/* HP DETAILS (the user, 2026-11-24: "Hit Points is the issue"): what it opens, not the numbers above it; the game's
+                own word for HP, and with two tracks the track buttons over the box say which. */}
+            {hp} DETAILS {open ? '▴' : '▾'}
+          </button>
         </div>
         <div style={{ width: '64px', flexShrink: 0, display: 'grid', gridTemplateRows: 'auto auto 1.25rem', alignItems: 'center', justifyItems: 'center', rowGap: '2px' }}>
           <span style={label}>TEMP</span>
@@ -321,17 +336,6 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
             />
           )}
         </div>
-        {/* Its own small padding and line height: with the browser's, its pressed fill reached up into the numbers. */}
-        <button type="button" aria-expanded={open} onClick={onToggle} title={`Open HEALTH here: injuries and resistances`}
-          style={{
-            position: 'absolute', left: '50%', bottom: '6px', transform: 'translateX(-50%)', whiteSpace: 'nowrap',
-            background: 'none', border: 'none', color: 'var(--green)', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.65rem', letterSpacing: '2px', fontWeight: 'bold',
-            padding: '2px 8px', lineHeight: 1.2, margin: 0, boxSizing: 'border-box',
-          }}>
-          {/* HP DETAILS (the user, 2026-11-24: "Hit Points is the issue"): what it opens, not the numbers above it; the game's
-              own word for HP, and with two tracks the track buttons over the box say which. */}
-          {hp} DETAILS {open ? '▴' : '▾'}
-        </button>
       </div>
       {downBox}
       {alert}

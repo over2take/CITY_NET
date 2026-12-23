@@ -3,6 +3,8 @@ import { createRequire } from 'module';
 import jwt from 'jsonwebtoken';
 import { makeTestDb, run, get } from './helpers/testDb.js';
 import { drain, until } from './helpers/until.js';
+import express from 'express';
+import request from 'supertest';
 
 /**
  * Ranks making a character and levelling up (7f1c2; approved mockup docs/mockups/ranks-and-xp.html, 2026-11-12): a stat
@@ -11,7 +13,7 @@ import { drain, until } from './helpers/until.js';
  */
 
 const require_ = createRequire(import.meta.url);
-const { creationShown, lockedWhileCreating, pastStart, CREATING_KEY } = require_('../systemBuilder/creation');
+const { creationShown, creationAction, lockedWhileCreating, pastStart, CREATING_KEY } = require_('../systemBuilder/creation');
 const { PICKS_KEY, choicesShown, effectiveData } = require_('../systemBuilder/choices');
 const { levelAction } = require_('../systemBuilder/levelUp');
 const { XP_KEY } = require_('../systemBuilder/levels');
@@ -103,6 +105,62 @@ describe('making a character', () => {
     const theirs = async () => JSON.parse((await get(db, 'SELECT data FROM character_sheets WHERE username = ?', ['gm'])).data);
     await until(async () => (await theirs()).lore_rank === '3', { label: 'the GM\'s MASTER' });
     expect((await theirs()).lore).toBe(6);
+  });
+
+  it('the GM typing over a stat a step sets, by one field, a batch or the GM\'s edit of a player\'s sheet: marked theirs, the step done (9d2a fix)', async () => {
+    process.env.JWT_SECRET = 'test-secret';
+    const db = await makeTestDb();
+    const ID = 'sys_startedgmset1234';
+    const def = JSON.stringify(STARTED);
+    await run(db, 'INSERT INTO custom_systems (id, name, draft, published, version) VALUES (?, ?, ?, ?, 1)', [ID, 'Started', def, def]);
+    await new Promise((resolve) => runtime.load(db, resolve));
+    await run(db, 'INSERT INTO global_settings (key, value) VALUES (\'game_system\', ?)', [ID]);
+    for (const who of ['kes', 'gm', 'ash']) await run(db, 'INSERT INTO character_sheets (username, system, data, is_npc) VALUES (?, ?, ?, 0)', [who, ID, JSON.stringify({ name: who, ...making() })]);
+    let connection;
+    socketsFactory({ on: (e, cb) => { if (e === 'connection') connection = cb; }, emit: () => {}, to: () => ({ emit: () => {} }) },
+      db, { elevatedUsers: new Set(), emitUpdate: vi.fn(), recordAction: vi.fn() });
+    const join = async (who, identity) => {
+      const handlers = {};
+      connection({ id: `gmset-${who}`, on: (e, fn) => { handlers[e] = fn; }, emit: () => {}, broadcast: { emit: () => {} }, use: () => {}, join: () => {}, disconnect: () => {} });
+      handlers.identify(identity);
+      await drain(db);
+      return handlers;
+    };
+    const stored = async (who) => JSON.parse((await get(db, 'SELECT data FROM character_sheets WHERE username = ?', [who])).data);
+    const GM = jwt.sign({ id: 1, username: 'gm', role: 'admin', isTemporary: false }, 'test-secret');
+    // A player's try is refused, and marks nothing.
+    const kes = await join('kes', 'kes');
+    kes.updateSheetField({ fieldId: 'might', value: 17 });
+    kes.updateSheetField({ fieldId: 'name', value: 'Kesh' });
+    await until(async () => (await stored('kes')).name === 'Kesh', { label: 'the edit after Might' });
+    expect((await stored('kes')).might).toBeUndefined();
+    expect((await stored('kes'))[CREATING_KEY]).toEqual({ at: 'stats' });
+    // The GM's own, by one field: kept, and marked; a field not locked isn't.
+    const gm = await join('gm', { userName: 'gm', isAdmin: true, token: GM });
+    gm.updateSheetField({ fieldId: 'name', value: 'Warden' });
+    gm.updateSheetField({ fieldId: 'might', value: 17 });
+    await until(async () => (await stored('gm')).might === 17, { label: 'the GM\'s Might' });
+    expect((await stored('gm'))[CREATING_KEY]).toEqual({ at: 'stats', set: ['might'] });
+    expect(creationAction(STARTED, await stored('gm'), { kind: 'finish' }).ok).toBe(true);
+    // By a batch: only what changed.
+    await run(db, 'UPDATE character_sheets SET data = ? WHERE username = \'gm\'', [JSON.stringify({ name: 'W', might: 14, ...making() })]);
+    gm.importSheetFields({ fields: { name: 'W', might: 14 } });
+    gm.importSheetFields({ fields: { name: 'Wren' } });
+    await until(async () => (await stored('gm')).name === 'Wren', { label: 'the unchanged batch' });
+    expect((await stored('gm'))[CREATING_KEY]).toEqual({ at: 'stats' });
+    gm.importSheetFields({ fields: { name: 'Wren', might: 16 } });
+    await until(async () => (await stored('gm')).might === 16, { label: 'the batch' });
+    expect((await stored('gm'))[CREATING_KEY]).toEqual({ at: 'stats', set: ['might'] });
+    // The GM's edit of a player's sheet.
+    const app = express();
+    app.use(express.json());
+    app.use('/api/sheets', require_('../routes/sheets.js')(db, { emit: () => {} }));
+    const put = (fields) => request(app).put('/api/sheets/user/ash').set({ Authorization: `Bearer ${GM}` }).send({ fields });
+    expect((await put({ name: 'ash', might: 9 })).status).toBe(200);
+    expect((await stored('ash'))[CREATING_KEY]).toEqual({ at: 'stats', set: ['might'] });
+    await run(db, 'UPDATE character_sheets SET data = ? WHERE username = \'ash\'', [JSON.stringify({ name: 'ash', might: 9, ...making() })]);
+    expect((await put({ might: 9 })).status).toBe(200);
+    expect((await stored('ash'))[CREATING_KEY]).toEqual({ at: 'stats' });
   });
 });
 
