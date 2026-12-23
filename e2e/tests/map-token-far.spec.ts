@@ -46,6 +46,11 @@ test('from far out a token\'s health bar and condition icons are still beside an
 
   await asGm(request, gm, 'put', `/api/locations/${id}/conditions`, { conditions: [{ id: 'prone' }] });
   await expect(page.getByTestId('map-conditions')).toBeVisible({ timeout: 15_000 });
+  // Right above it, not a token's width or more away, near and far (the user, 2026-12-22): how far the icons' foot is over the middle of
+  // the screen, where the token is.
+  const over = async () => { const box = await page.getByTestId('map-conditions').boundingBox(); return box ? 350 - (box.y + box.height) : 0; };
+  await expect.poll(over, { timeout: 15_000 }).toBeLessThan(45);
+  expect(await over()).toBeGreaterThan(8);
   // Further out twice, short of where the map is too far to be drawn. Half a second for the camera to be there each time.
   for (let i = 0; i < 2; i += 1) {
     await page.mouse.move(500, 340);
@@ -53,12 +58,16 @@ test('from far out a token\'s health bar and condition icons are still beside an
     await page.waitForTimeout(500);
     await expect.poll(() => limeDots(page), { timeout: 15_000 }).toBeGreaterThan(BAR);
     await expect(page.getByTestId('map-conditions')).toBeVisible();
+    await expect.poll(over, { timeout: 15_000 }).toBeLessThan(45);
+    expect(await over()).toBeGreaterThan(8);
   }
 });
 
-test('TOKEN_HEALTH_BARS on the GAME tab: off, the bar goes from the GM\'s map and a player\'s at once; on, it is back (2026-12-22)', async ({ page, browser, request }, info) => {
+test('TOKEN_HEALTH_BARS and TOKEN_CONDITIONS on the GAME tab: off, the bar and the icons go from the GM\'s map and a player\'s at once; on, they are back (2026-12-22)', async ({ page, browser, request }, info) => {
   test.setTimeout(120_000);
-  const { gm } = await oneToken(request);
+  const { gm, id } = await oneToken(request);
+  await asGm(request, gm, 'post', '/api/settings', { key: 'show_token_conditions', value: '1' });
+  await asGm(request, gm, 'put', `/api/locations/${id}/conditions`, { conditions: [{ id: 'prone' }] });
   const player = { username: `e2e_healthbars${info.retry ? `_${info.retry + 1}` : ''}`, password: 'e2e-player-password' };
   await approvedPlayer(request, gm, player);
   await page.setViewportSize({ width: 1000, height: 700 });
@@ -82,5 +91,17 @@ test('TOKEN_HEALTH_BARS on the GAME tab: off, the bar goes from the GM\'s map an
   await box.click();
   await expect(box).toBeChecked({ timeout: 15_000 });
   await expect.poll(() => limeDots(theirs), { timeout: 15_000 }).toBeGreaterThan(BAR);
+
+  // The icons, the same way: the condition itself stays on.
+  const icons = [page, theirs].map((p) => p.getByTestId('map-conditions'));
+  for (const at of icons) await expect(at).toBeVisible({ timeout: 15_000 });
+  const conditions = page.getByRole('checkbox', { name: 'TOKEN_CONDITIONS' });
+  await expect(conditions).toBeChecked();
+  await conditions.click();
+  await expect(conditions).not.toBeChecked({ timeout: 15_000 });
+  for (const at of icons) await expect(at).toHaveCount(0, { timeout: 15_000 });
+  await conditions.click();
+  await expect(conditions).toBeChecked({ timeout: 15_000 });
+  for (const at of icons) await expect(at).toBeVisible({ timeout: 15_000 });
   await context.close();
 });

@@ -14,6 +14,8 @@ import { useParts } from '../sheets/parts';
 import { useConditionList } from '../hooks/useConditionList';
 import { parseOnToken, shownConditions, mapIcons } from '../sheets/tokenConditions';
 import { ConditionIcon } from './ConditionIcon';
+import { NPC_TOKEN } from '../utils/mapDrop';
+import { aboveToken, reachOf } from '../utils/aboveToken';
 
 /**
  * Marks a token as being inside a vehicle.
@@ -22,24 +24,14 @@ import { ConditionIcon } from './ConditionIcon';
  * hover to discover is cover nobody accounts for. The state is mirrored onto the token
  * by the server, so this never reads anyone's sheet.
  */
-function VehicleTag({ raw, height, isBattleMap }: { raw: string | null | undefined; height: number; isBattleMap: boolean }) {
-  const vehicle = parseVehicleState(raw);
-  if (!vehicle) return null;
+function VehicleTag({ vehicle }: { vehicle: NonNullable<ReturnType<typeof parseVehicleState>> }) {
   return (
-    <Html
-      position={[0, isBattleMap ? 0.1 : (height * 0.8) + 1.6, 0]}
-      center
-      zIndexRange={[100, 0]}
-      occlude={!isBattleMap}
-      style={{ pointerEvents: 'none', userSelect: 'none' }}
-    >
       <div style={{
         // Framed in the theme's own colour like every other token label; the accent is
         // reserved for the text, which is the part that says a vehicle is involved.
         background: 'rgba(0,0,0,0.8)', border: '1px solid var(--green)', padding: '1px 5px',
         fontSize: '9px', color: 'var(--vehicle)', whiteSpace: 'nowrap', textTransform: 'uppercase',
         fontFamily: 'monospace', letterSpacing: '1px',
-        transform: isBattleMap ? 'translateY(-24px)' : undefined,
       }}>
         {vehicle.name} · AC {vehicle.ac} · AR {vehicle.armorRating} · {vehicle.hp}/{vehicle.hpMax}
         {vehicle.moving ? ' · MOVING' : ''}
@@ -48,35 +40,22 @@ function VehicleTag({ raw, height, isBattleMap }: { raw: string | null | undefin
           <div style={{ opacity: 0.8, fontSize: '8px' }}>{vehicle.occupants!.join(' · ')}</div>
         )}
       </div>
-    </Html>
   );
 }
 
 /**
  * A token's conditions on the map (4e2b2; approved mockup docs/mockups/builder-conditions.html,
- * 2026-10-09): up to four icons above it, then +N, pointing at one naming it. Drawn for everyone
+ * 2026-10-09): up to four icons, then +N, pointing at one naming it. Drawn for everyone
  * and whatever the game's health, since a game without token health may track harm in conditions
  * alone. The game's list is one request shared by every token (useConditionList).
  * First in the row (8w2; approved mockup waiting-hits-quicker): a blinking ! while a hit waits on the token that this viewer
  * may apply (`waiting`), clicked to open the token's HEALTH at its waiting hits (`onWaiting`).
  */
-function ConditionIcons({ raw, gameSystem, height, isBattleMap, waiting = false, onWaiting }: { raw: string | null | undefined; gameSystem?: string; height: number; isBattleMap: boolean; waiting?: boolean; onWaiting?: () => void }) {
-  const game = useConditionList(gameSystem);
-  const { icons, more, moreNames } = mapIcons(shownConditions(parseOnToken(raw), game));
-  if (!icons.length && !waiting) return null;
+function ConditionIcons({ shown: { icons, more, moreNames }, waiting, onWaiting }: { shown: ReturnType<typeof mapIcons>; waiting: boolean; onWaiting?: () => void }) {
   return (
-    <Html
-      position={[0, isBattleMap ? 0.1 : (height * 0.8) + 4.4, 0]}
-      center
-      zIndexRange={[100, 0]}
-      occlude={!isBattleMap}
-      // Above the map's canvas from the start (App.css .map-clickable-layer): drei sets the layer's z-index only as the
-      // camera moves, and a second mount (React's StrictMode, the dev server) wipes it, leaving the ! under the canvas.
-      wrapperClass="map-clickable-layer"
-      style={{ pointerEvents: 'none', userSelect: 'none' }}
-    >
+    <>
       {/* A number hangs off its icon's corner (8d3a): the row spaced wider while one shows, so it never touches the next icon. */}
-      <div data-testid="map-conditions" style={{ display: 'flex', gap: icons.some((c) => c.value !== undefined) ? '8px' : '3px', transform: isBattleMap ? 'translateY(-60px)' : undefined }}>
+      <div data-testid="map-conditions" style={{ display: 'flex', gap: icons.some((c) => c.value !== undefined) ? '8px' : '3px' }}>
         {waiting && (
           <button type="button" className="waiting-bang" title="A hit waits: open its HEALTH" aria-label="A hit waits: open its HEALTH"
             onClick={(e) => { e.stopPropagation(); onWaiting?.(); }}
@@ -110,6 +89,42 @@ function ConditionIcons({ raw, gameSystem, height, isBattleMap, waiting = false,
             fontSize: '12px', fontWeight: 'bold', lineHeight: 1, letterSpacing: 0, textIndent: 0,
           }} data-testid="map-conditions-more">+{more}</span>
         )}
+      </div>
+    </>
+  );
+}
+
+/**
+ * What is said of a token, right above its edge on the screen (utils/aboveToken.ts), its conditions nearest it, then its vehicle, then its
+ * name (`name`, while it is pointed at or selected).
+ * `conditionsOn`, the table's TOKEN_CONDITIONS: off, no icons, though a waiting hit's ! still shows, being something to do.
+ */
+function TokenTags({ location, gameSystem, isBattleMap, reach, conditionsOn, waiting = false, onWaiting, name = null, color }: {
+  location: { vehicle_state?: string | null; conditions?: string | null }; gameSystem?: string; isBattleMap: boolean; reach: number; conditionsOn: boolean;
+  waiting?: boolean; onWaiting?: () => void; name?: string | null; color: string;
+}) {
+  const game = useConditionList(gameSystem);
+  const place = useMemo(() => aboveToken(reach), [reach]);
+  const shown = mapIcons(shownConditions(parseOnToken(conditionsOn ? location.conditions : null), game));
+  const vehicle = parseVehicleState(location.vehicle_state);
+  const icons = shown.icons.length > 0 || waiting;
+  if (!icons && !vehicle && !name) return null;
+  return (
+    <Html
+      // Just clear of the token, or the token itself would hide it; a building in front still does.
+      position={[0, isBattleMap ? 0.1 : reach + 0.4, 0]}
+      calculatePosition={place}
+      zIndexRange={[100, 0]}
+      occlude={!isBattleMap}
+      // Above the map's canvas from the start (App.css .map-clickable-layer): drei sets the layer's z-index only as the
+      // camera moves, and a second mount (React's StrictMode, the dev server) wipes it, leaving the ! under the canvas.
+      wrapperClass="map-clickable-layer"
+      style={{ pointerEvents: 'none', userSelect: 'none', width: 'max-content', transform: 'translate(-50%, calc(-100% - 5px))' }}
+    >
+      <div data-testid="token-tags" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+        {name && <div style={{ background: 'rgba(0,0,0,0.7)', border: `1px solid ${color}`, padding: '2px 6px', fontSize: '10px', color: '#fff', whiteSpace: 'nowrap', textTransform: 'uppercase', fontFamily: 'monospace', letterSpacing: '1px' }}>{name}</div>}
+        {vehicle && <VehicleTag vehicle={vehicle} />}
+        {icons && <ConditionIcons shown={shown} waiting={waiting} onWaiting={onWaiting} />}
       </div>
     </Html>
   );
@@ -151,7 +166,7 @@ function showToken(group: THREE.Group | null, id: number, position: THREE.Vector
   return scale > 0;
 }
 
-export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true }: any) => {
+export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true }: any) => {
   // No health bar where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
   const meshRef = useRef<THREE.Mesh>(null);
@@ -342,7 +357,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
   };
 
   return (
-    <group visible={false}
+    <group visible={false} userData={{ [NPC_TOKEN]: location.id }}
         ref={(group) => {
             groupRef.current = group as any;
             if (group) {
@@ -376,16 +391,8 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
             <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
         )}
 
-        <VehicleTag raw={location.vehicle_state} height={location.height} isBattleMap={isBattleMap} />
-        <ConditionIcons raw={location.conditions} gameSystem={gameSystem} height={location.height} isBattleMap={isBattleMap} waiting={!!waitingHit} onWaiting={onWaitingHit} />
-
-        {location.name && (isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered)) && (
-            <Html position={[0, isBattleMap ? 0.1 : ((location.height * 0.8) + 3), 0]} center zIndexRange={[100, 0]} occlude={!isBattleMap} style={{ pointerEvents: 'none', userSelect: 'none' }}>
-              <div style={{ background: 'rgba(0,0,0,0.7)', border: `1px solid var(--danger)`, padding: '2px 6px', fontSize: '10px', color: '#fff', whiteSpace: 'nowrap', textTransform: 'uppercase', fontFamily: 'monospace', letterSpacing: '1px', transform: isBattleMap ? 'translateY(-40px)' : undefined }}>
-                  {location.name}
-              </div>
-            </Html>
-        )}
+        <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('enemy', location, isBattleMap, isAdmin && healthOn && healthBars)}
+          conditionsOn={conditionsOn} waiting={!!waitingHit} onWaiting={onWaitingHit} color="var(--danger)" name={isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered) ? location.name : null} />
       </group>}
       {/* Red Alert Light */}
       <pointLight ref={lightRef as any} color="#ff0000" intensity={3} distance={15} decay={2} />
@@ -393,7 +400,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
   );
 });
 
-export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true }: any) => {
+export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true }: any) => {
   // No health bar where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
   const groupRef = useRef<THREE.Group>(null);
@@ -584,7 +591,7 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
   };
 
   return (
-    <group visible={false}
+    <group visible={false} userData={{ [NPC_TOKEN]: location.id }}
         ref={(group) => { 
             groupRef.current = group as any;
             if (group) if (group.position) group.position.copy(visualPos.current);
@@ -610,23 +617,15 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
             <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
         )}
 
-        <VehicleTag raw={location.vehicle_state} height={location.height} isBattleMap={isBattleMap} />
-        <ConditionIcons raw={location.conditions} gameSystem={gameSystem} height={location.height} isBattleMap={isBattleMap} waiting={!!waitingHit} onWaiting={onWaitingHit} />
-
-        {location.name && (isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered)) && (
-            <Html position={[0, isBattleMap ? 0.1 : ((location.height * 0.8) + 3), 0]} center zIndexRange={[100, 0]} occlude={!isBattleMap} style={{ pointerEvents: 'none', userSelect: 'none' }}>
-              <div style={{ background: 'rgba(0,0,0,0.7)', border: `1px solid #00ccff`, padding: '2px 6px', fontSize: '10px', color: '#fff', whiteSpace: 'nowrap', textTransform: 'uppercase', fontFamily: 'monospace', letterSpacing: '1px', transform: isBattleMap ? 'translateY(-40px)' : undefined }}>
-                  {location.name}
-              </div>
-            </Html>
-        )}
+        <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('friendly', location, isBattleMap, isAdmin && healthOn && healthBars)}
+          conditionsOn={conditionsOn} waiting={!!waitingHit} onWaiting={onWaitingHit} color="#00ccff" name={isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered) ? location.name : null} />
       </group>}
       <pointLight ref={lightRef as any} color="#00ccff" intensity={3} distance={15} decay={2} />
     </group>
   );
 });
 
-export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, activeUsers, roads, isBattleMap, battleMapPos, measureMode, waitingHit, onWaitingHit, healthBars = true }: any) => {
+export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, activeUsers, roads, isBattleMap, battleMapPos, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true }: any) => {
   // No health bar where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
   const meshRef = useRef<THREE.Mesh>(null);
@@ -879,16 +878,8 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
         {isOnline && streamerVis.showHealthBars && healthOn && healthBars && (
             <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} reach={Math.max(location.width, location.height, location.depth) / 2} />
         )}
-        {isOnline && <VehicleTag raw={location.vehicle_state} height={location.height} isBattleMap={isBattleMap} />}
-        {isOnline && <ConditionIcons raw={location.conditions} gameSystem={gameSystem} height={location.height} isBattleMap={isBattleMap} waiting={!!waitingHit} onWaiting={onWaitingHit} />}
-
-        {location.name && (isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered)) && (
-            <Html position={[0, isBattleMap ? 0.1 : ((location.height * 0.8) + 3), 0]} center zIndexRange={[100, 0]} occlude={!isBattleMap} style={{ pointerEvents: 'none', userSelect: 'none' }}>
-              <div style={{ background: 'rgba(0,0,0,0.7)', border: `1px solid ${baseColor}`, padding: '2px 6px', fontSize: '10px', color: '#fff', whiteSpace: 'nowrap', textTransform: 'uppercase', fontFamily: 'monospace', letterSpacing: '1px', transform: isBattleMap ? 'translateY(-40px)' : undefined }}>
-                  {location.name}
-              </div>
-            </Html>
-        )}
+        <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('player', location, isBattleMap, isOnline && streamerVis.showHealthBars && healthOn && healthBars)}
+          conditionsOn={conditionsOn} waiting={!!waitingHit} onWaiting={onWaitingHit} color={baseColor} name={isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered) ? location.name : null} />
       </group>}
       <>
           <mesh ref={glowRef as any} scale={[1.2, 1.2, 1.2]} raycast={() => null}>
