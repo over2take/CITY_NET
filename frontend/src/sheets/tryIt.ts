@@ -76,10 +76,13 @@ export const hurtToken = (def: Definition): PretendToken => {
   return { ...t, current: Math.floor(t.max / 2) };
 };
 
+/** Where a sheet keeps how far its stress, sanity and the like have moved (backend gauges.js GAUGES_KEY). */
+const GAUGES_KEY = '_gauges';
+
 /**
  * TRY IT after a rest (4f6c): what a refill changed goes back into the typed character, the health
  * model's own fields into the health sheet, and the token is the rest's. Formulas are left out:
- * the server works them out again from what is typed.
+ * the server works them out again from what is typed. Stress, sanity and the like (2026-12-23) are kept as the sheet keeps them.
  */
 export const afterRest = (
   def: Definition,
@@ -94,11 +97,12 @@ export const afterRest = (
     const v = tried.sheet[id];
     if (typeof v === 'number') next[id] = v;
   }
+  if (tried.sheet[GAUGES_KEY] === undefined) delete next[GAUGES_KEY]; else next[GAUGES_KEY] = tried.sheet[GAUGES_KEY] as Character[string];
   // What is left is the health model's own: refills change only refillable numbers, and the rest
   // was sent the character and the health sheet alone.
   const health: Record<string, unknown> = { ...healthSheet };
   for (const [id, v] of Object.entries(tried.sheet)) {
-    if (!refilled.has(id) && !(id in character) && !formulas.has(id)) health[id] = v;
+    if (id !== GAUGES_KEY && !refilled.has(id) && !(id in character) && !formulas.has(id)) health[id] = v;
   }
   return { character: next, healthSheet: health, token: tried.token ? { current: tried.token.current, max: tried.token.max, temp: tried.token.temp } : null };
 };

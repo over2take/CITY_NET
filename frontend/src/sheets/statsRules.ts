@@ -48,6 +48,9 @@ export const takenIds = (def: Definition): string[] => [
   ...allStats(def).map((s) => s.id),
   ...formulaList(def).map((f) => f.id),
   ...tableList(def).map((t) => t.id),
+  // Stress, sanity and the like (2026-12-23), each read by its id as a stat is.
+  ...(isObject(def.gauges) && Array.isArray((def.gauges as Obj).list) ? (def.gauges as Obj).list as unknown[] : [])
+    .filter((g): g is Obj => isObject(g) && typeof g.id === 'string').map((g) => g.id as string),
   ...FUNCTIONS,
   // A customized sheet's own fields (4b3): a new stat or formula taking one's id would land in it.
   ...(isObject(def.sheet) && Array.isArray((def.sheet as Obj).sections)

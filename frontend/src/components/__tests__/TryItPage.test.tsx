@@ -111,6 +111,28 @@ const RESTED: Definition = { ...H, rests: {
 } };
 const restBox = () => within(screen.getByRole('region', { name: 'A rest' }));
 
+describe('stress, sanity and the like (2026-12-23)', () => {
+  it('+ moves it, its point\'s words in the log and its condition on the character; a rest eases it, said beside its line', async () => {
+    open({ ...RESTED, conditions: { rattled: { name: 'Rattled' } }, gauges: { list: [{
+      id: 'stress', name: 'STRESS', most: '9', points: [{ at: 2, put: 'rattled', say: 'Breathe.', off: true }], rests: [{ rest: 'short_rest', by: '1' }],
+    }] } });
+    const box = await screen.findByRole('group', { name: 'STRESS' });
+    const log = () => screen.getByTestId('try-log').textContent;
+    await userEvent.click(within(box).getByRole('button', { name: 'STRESS up' }));
+    await waitFor(() => expect(within(box).getByRole('meter').getAttribute('aria-valuenow')).toBe('1'));
+    await userEvent.click(within(box).getByRole('button', { name: 'STRESS up' }));
+    await waitFor(() => expect(log()).toContain('RATTLED'));
+    expect(log()).toContain('Breathe.');
+    const conds = within(screen.getByRole('group', { name: 'Conditions' }));
+    expect(conds.getByRole('group', { name: 'Rattled on the character' })).toBeTruthy();
+    expect(screen.getByTestId('try-tray').textContent).toContain('STRESS 1 → 2');
+    await userEvent.click(restBox().getByRole('button', { name: 'CALL A REST' }));
+    await waitFor(() => expect(within(box).getByRole('meter').getAttribute('aria-valuenow')).toBe('1'));
+    expect(log()).toContain('STRESS 2 → 1');
+    await waitFor(() => expect(conds.queryByRole('group', { name: 'Rattled on the character' })).toBeNull());
+  });
+});
+
 describe('CALL A REST', () => {
   it('rolls one of the draft\'s rests on the pretend token, logging the line the game would', async () => {
     const { api } = open(RESTED);

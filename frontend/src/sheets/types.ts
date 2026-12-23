@@ -300,6 +300,8 @@ export interface SheetTemplate {
   dying?: import('./dyingBox').DyingShown;
   /** A custom system's luck, as a sheet shows it (8c6, sheets/luckPoints.ts); absent without it. */
   luck?: import('./luckPoints').LuckShown;
+  /** A custom system's stress, sanity and the like, as a sheet shows them (sheets/gaugeBox.ts); absent without any. */
+  gauges?: import('./gaugeBox').GaugeShown[];
   /** The game has casting pools (9d3e). */
   casting?: boolean;
   /** A game made in the builder: its kinds of action and moves, for its ACTIONS tab (sheets/actionsTab.ts). */

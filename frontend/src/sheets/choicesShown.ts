@@ -105,6 +105,8 @@ export type ChoicesAction =
   /** A thing used in a fight ticks what it takes, once a turn (2026-12-17). */
   | { kind: 'turnUse'; key: string; of: string; count: number }
   | { kind: 'roll'; list: string; from?: string; again?: string }
+  /** Stress, sanity and the like (2026-12-23): − or + on the sheet, by a number or dice (backend gauges.js changeGauge). */
+  | { kind: 'gauge'; gauge: string; way: 'more' | 'less'; amount: string }
   // 9d4b1: a spell learned through a feature that teaches them, or taken back (backend learning.js learnAction).
   | { kind: 'learn' | 'unlearn'; feature: string; item: string };
 

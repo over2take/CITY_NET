@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Definition, DownKept, systemsApi, TriedMade, TriedSheet, TrySheetAction, TryRoll } from '../sheets/systemsApi';
+import type { Definition, DownKept, systemsApi, TriedMade, TriedPoints, TriedSheet, TrySheetAction, TryRoll } from '../sheets/systemsApi';
 import type { PlayerSheetActions } from './usePlayerSheet';
 import { rollAction, gearAction, countAction, sheetAction, giveAction, castAction, countAnswerOf, type TryCondition, type TurnMoment } from '../sheets/trySheet';
 import type { PretendToken } from '../sheets/tryIt';
@@ -28,8 +28,10 @@ export type TrySheetActions = Pick<PlayerSheetActions, 'onRoll' | 'onGearRoll' |
  * `onMade` (8t5a), each roll made, what kind and its total, for ATTACK IT; it may answer whether a to-hit hit, for a spell's HIT that
  * missed to stop there (2026-12-16).
  */
-export function useTrySheet(api: Api | undefined, definition: Definition, { gm = false, onRolled, conditions = NONE, conditionModifiers = true, onMade }: {
+export function useTrySheet(api: Api | undefined, definition: Definition, { gm = false, onRolled, conditions = NONE, conditionModifiers = true, onMade, onPoints }: {
   gm?: boolean; onRolled?: (rolls: TryRoll[]) => void; conditions?: TryCondition[]; conditionModifiers?: boolean; onMade?: (made: TriedMade) => MadeAnswer | Promise<MadeAnswer>;
+  /** What a point of stress, sanity or the like did (2026-12-23): its lines, and the conditions as it left them. */
+  onPoints?: (points: TriedPoints) => void;
 } = {}) {
   const [sheet, setSheet] = useState<Record<string, unknown>>(() => sampleCharacter(definition));
   const [refused, setRefused] = useState<string | null>(null);
@@ -54,6 +56,7 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     // Typed into since it was asked: what was typed stands, and is worked out again when typing stops.
     if (!(action.act === 'typed' && typedTimes.current !== typedAt)) keep(tried.sheet);
     if (tried.rolls.length && onRolled) onRolled(tried.rolls);
+    if (tried.points && onPoints) onPoints(tried.points);
     const took = tried.made && onMade ? await onMade(aimed ? { ...tried.made, aimed } : tried.made) : undefined;
     return { tried, error: null, ...(took && took.hit !== undefined ? { hit: took.hit } : {}) };
   };

@@ -121,6 +121,7 @@ export function SheetPage({ definition, edit, api, forNpcs = false }: Props) {
   // The rest of the draft as a sheet is drawn from it, for the preview (2026-12-22).
   const [render, setRender] = useState<Record<string, unknown> | null>(null);
   const [values, setValues] = useState<Record<string, number>>({});
+  const [gauges, setGauges] = useState<Record<string, { current: number; most: number }>>();
   const [asked, setAsked] = useState(false);
   const [pick, setPick] = useState<Pick>({ kind: 'none' });
   const [confirmReset, setConfirmReset] = useState(false);
@@ -142,7 +143,7 @@ export function SheetPage({ definition, edit, api, forNpcs = false }: Props) {
         if (live && r.ok) setRender(r.value.render);
       });
       api.previewValues(definition).then((r) => {
-        if (live && r.ok) setValues(r.value.values);
+        if (live && r.ok) { setValues(r.value.values); setGauges(r.value.gauges); }
       });
       setAsked(true);
     }, asked ? SHEET_PREVIEW_DELAY_MS : 0);
@@ -554,7 +555,7 @@ export function SheetPage({ definition, edit, api, forNpcs = false }: Props) {
           )}
         </div>
         <div style={{ ...col, borderRight: 0 }} className="cyber-scroll">
-          {preview ? <SheetPreview definition={definition} sheet={preview.sheet} render={render} api={api} values={values} gmOnly={forNpcs} />
+          {preview ? <SheetPreview definition={definition} sheet={preview.sheet} render={render} api={api} values={values} gauges={gauges} gmOnly={forNpcs} />
             : <p style={why}>{api ? 'LOADING…' : 'No preview without the server.'}</p>}
         </div>
       </div>

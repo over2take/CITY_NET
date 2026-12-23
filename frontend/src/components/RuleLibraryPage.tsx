@@ -11,6 +11,7 @@ import * as A from '../sheets/actionKinds';
 import * as M from '../sheets/moves';
 import { TakesPicker } from './TakesPicker';
 import { WordsBox } from './WordsBox';
+import { GaugesCard } from './GaugesCard';
 import { levelWord } from '../sheets/casting';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { HINTS } from '../sheets/builderHelp';
@@ -24,7 +25,7 @@ import { kindCountExamples } from '../sheets/kindExamples';
 // is the PARTS row DEATH SAVES'. STABILIZE (8c4b1): what someone else rolls to bring them back, under its own line. LUCK (8c5b):
 // points spent on a roll before it is thrown, its switch the PARTS row LUCK's (sheets/luck.ts). SHARED SPELL SLOTS (2026-12-16): one set of
 // slots for a character's casting classes (sheets/sharedSlots.ts). KINDS OF ACTION (2026-12-16): what doing things takes of a turn
-// (sheets/actionKinds.ts). MOVES: what anyone can do without a weapon or a spell, in words (sheets/moves.ts). What it reads and writes is sheets/dying.ts; every
+// (sheets/actionKinds.ts). STRESS, SANITY AND THE LIKE (2026-12-23) is components/GaugesCard.tsx. MOVES: what anyone can do without a weapon or a spell, in words (sheets/moves.ts). What it reads and writes is sheets/dying.ts; every
 // change goes through the builder's `edit`.
 
 interface Props {
@@ -578,6 +579,7 @@ export function RuleLibraryPage({ definition, edit, api }: Props) {
       <p style={{ ...why, maxWidth: '72ch' }}>Rules the app already knows, for you to switch on and fill in: pick a preset named after a game, then change anything.</p>
       <DyingCard definition={definition} edit={edit} api={api} />
       <LuckCard definition={definition} edit={edit} api={api} />
+      <GaugesCard definition={definition} edit={edit} api={api} />
       <SharedSlotsCard definition={definition} edit={edit} />
       <ActionKindsCard definition={definition} edit={edit} api={api} />
       <MovesCard definition={definition} edit={edit} api={api} />
