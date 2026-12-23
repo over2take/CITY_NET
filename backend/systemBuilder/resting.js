@@ -303,4 +303,4 @@ const restDice = (result) => {
   return { results, total };
 };
 
-module.exports = { restOn, restOrder, restLine, restDice };
+module.exports = { fullHealth, restOn, restOrder, restLine, restDice };

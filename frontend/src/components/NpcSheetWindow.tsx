@@ -8,6 +8,7 @@ import { GmLevelingLine } from './GmLevelingLine';
 import { FillInForThemWindow } from './FillInForThemWindow';
 import { FillLevelUpWindow } from './FillLevelUpWindow';
 import { ImportSheetDialog } from './ImportSheetDialog';
+import { SheetExportButton } from './SheetExportButton';
 import { getTemplate, getMaxPairs, hiddenTabsFor, npcTemplateOf, type CharacterSheet, type SheetTemplate } from '../sheets';
 import type { SheetFieldValue } from '../sheets/types';
 import { INVENTORY_FIELD } from '../sheets/inventory';
@@ -242,6 +243,8 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
           >
             IMPORT
           </button>}
+          {/* The player's character saved to a file, as from their own sheet; an NPC isn't one. */}
+          {playerUsername && <SheetExportButton key={playerUsername} socket={socket} system={sheet?.system} username={playerUsername} at={{ x: pos.x + 90, y: pos.y + 90 }} />}
           {onRollInitiative && !playerUsername && (
             <button
               title="Roll 1d20 and add to initiative (appended to bottom)"
@@ -375,6 +378,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
         pos={importPos}
         setPos={setImportPos}
         onClose={() => setIsImportOpen(false)}
+        character={playerUsername ? { socket, username: playerUsername, onDone: () => setReloadKey((k) => k + 1) } : undefined}
         onApply={async (fields, opts) => {
           await saveFields(fields, playerUsername ? { picks: opts?.picks } : undefined);
           setReloadKey(k => k + 1);
