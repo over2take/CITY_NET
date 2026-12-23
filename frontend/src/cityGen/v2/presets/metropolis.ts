@@ -1,6 +1,7 @@
 import { continuousWidths, distance, pruneExtraArms } from '../roads/network';
 import { retryJunctions, trimWaterTails, type JunctionFit } from '../roads/retry';
 import { stitchStreets, streetClearance } from '../roads/stitching';
+import { oneStreet, withoutStreets } from '../roads/twins';
 import { footprintOnRoad } from '../../collision';
 import { overlaps, finishLocalEnds, fitLandingSpurs, fitLandingStreets, fitBankJunctions, fitSurfaceTurns } from '../roads/junctions';
 import { bridgeAccess, fitBridges, planBridges } from '../crossings/bridge';
@@ -75,7 +76,8 @@ export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: P
     const dry = trimWaterTails(streets, rules, water, mouths, fits);
     const clean = pruneExtraArms(dry, links, rules, fits);
     const pavement = continuousWidths(clean, rules.reserved, mouths, rules.maxLocalWidth, fits);
-    return { districtRoads, streets, pavement };
+    const tidy = oneStreet(pavement, links, { ...rules, scrap: 200 });
+    return { districtRoads, streets: withoutStreets([...streets, ...tidy.added], tidy.gone), pavement: tidy.roads };
   }
   if (elevated) return plan(roads);
   const connected = finishLocalEnds(roads, profile, water, mouths, streetClearance(profile, water).clear);
