@@ -186,6 +186,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Headers inside the NPC library's folders**, such as a building's floors. + HEADER makes one; click it to close or open it, drag it into order, rename it with ✎, or tick its box to pick
+  everyone under it. Its + makes a new NPC right there: type a name, press Enter, and the box stays for the next. Drag NPCs under a header in the list or, on the left, under its folder: hold
+  them over the folder a moment and its headers open. Deleting a header leaves its NPCs in the folder. Which headers you closed is remembered in your browser.
+- **Right-click menus and keys in NPC_LIBRARY.EXE.** Right-click an NPC, a folder, a header or the empty space for what can be done there. F2 renames an NPC or the open folder, Del deletes
+  (it asks first), Ctrl+A picks all, Ctrl+C, X and V copy or move NPCs between folders, and Ctrl+Z takes back the last change. Renaming an NPC here changes its name in the library only;
+  the name on its sheet and on its tokens stays.
+- **COPY in NPC_LIBRARY.EXE** makes another NPC like the one picked, or like each of several, with a sheet of its own and the next free number: Goblin, Goblin 2, Goblin 3.
 - **Folders in NPC_LIBRARY.EXE are yours to arrange.** + NEW FOLDER makes one, even empty, and a folder stays when its last NPC leaves. Drag NPCs onto a folder to move them, all
   you have picked at once, and drag the folders themselves into the order you want. With a folder open, ✎ renames it, ▲ and ▼ move it, and DELETE FOLDER sends its NPCs to UNFILED: none
   is deleted. UNDO takes back the last of these. The folders you already have are all there, and each game keeps its own.

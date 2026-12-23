@@ -217,7 +217,8 @@ function makeTestDb() {
         is_npc INTEGER DEFAULT 0,
         npc_label TEXT,
         folder TEXT,
-        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        header_id INTEGER
       )`);
       db.run(`CREATE UNIQUE INDEX idx_player_sheet ON character_sheets(username, system) WHERE is_npc = 0`);
 
@@ -231,6 +232,13 @@ function makeTestDb() {
       db.run(`CREATE TABLE npc_folders (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         system TEXT NOT NULL,
+        name TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0
+      )`);
+
+      db.run(`CREATE TABLE npc_headers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        folder_id INTEGER NOT NULL,
         name TEXT NOT NULL,
         position INTEGER NOT NULL DEFAULT 0
       )`);

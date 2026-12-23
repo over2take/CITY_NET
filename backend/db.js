@@ -499,6 +499,16 @@ db.serialize(() => {
     position INTEGER NOT NULL DEFAULT 0
   )`);
 
+  // The headers inside a folder (2026-12-22), such as a building's floors, and which each NPC is under (character_sheets.header_id): one
+  // that isn't its folder's counts as none.
+  db.run(`CREATE TABLE IF NOT EXISTS npc_headers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    folder_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0
+  )`);
+  db.run(`ALTER TABLE character_sheets ADD COLUMN header_id INTEGER`, () => {});
+
   // Hits waiting on a token under APPLY DAMAGE CONFIRM (8b6b1; mockup waiting-hits, answered 2026-11-25), until someone
   // APPLYs or DISMISSes them: what it would take, worked out when hit (resistances then), and the words to say it. A token
   // deleted, however, takes its waiting hits with it.

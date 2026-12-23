@@ -1,5 +1,5 @@
 // NPC_LIBRARY.EXE's rules (the user, 2026-11-24: "a way of selecting a specific generated or created NPC on demand"):
-// FIND across the library, every word matching the NPC's name or folder; and PLACE, a new enemy or friendly token at the
+// FIND across the library, every word matching the NPC's name, folder or header; and PLACE, a new enemy or friendly token at the
 // middle of the view, on the battle map and floor being looked at, named for the NPC, then linked to its sheet. And the window's
 // (2026-12-22, approved mockup docs/mockups/npc-library.html): its folders, what the open one holds, how a list is sorted and
 // what a click picks. Pure: the window and App draw and send it.
@@ -14,14 +14,17 @@ export interface NpcRow {
   hp_max?: number | null;
   /** How many tokens on the map use its sheet. */
   on_map?: number;
+  /** The header it is under inside its folder, as the server has it; and that header's name, once underHeaders has read it. */
+  header_id?: number | null;
+  header?: string | null;
 }
 
-/** The NPCs whose name or folder holds every word typed, in the order they were; all of them with nothing typed. */
+/** The NPCs whose name, folder or header holds every word typed, in the order they were; all of them with nothing typed. */
 export const npcsFound = (npcs: NpcRow[], query: string): NpcRow[] => {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return npcs;
   return npcs.filter((n) => {
-    const text = `${n.npc_label} ${n.folder ?? ''}`.toLowerCase();
+    const text = `${n.npc_label} ${n.folder ?? ''} ${n.header ?? ''}`.toLowerCase();
     return words.every((w) => text.includes(w));
   });
 };
@@ -55,10 +58,14 @@ export const placeSpot = (at: { tx: number; tz: number }, n: number) => ({ tx: a
 export const ALL = '@all';
 export const UNFILED = '@none';
 
-/** A folder as the server keeps it (backend/sheets/npcFolders.js), in the GM's order. */
-export interface KeptFolder { id: number; name: string }
+/** A header inside a folder, such as a building's floor. */
+export interface LibraryHeader { id: number; name: string }
+/** A folder as the server keeps it (backend/sheets/npcFolders.js), in the GM's order, its headers in theirs. */
+export interface KeptFolder { id: number; name: string; headers?: LibraryHeader[] }
 /** `row`: its id on the server; none for one only an NPC names yet. */
-export interface LibraryFolder { id: string; name: string; count: number; row?: number }
+export interface LibraryFolder { id: string; name: string; count: number; row?: number; headers: LibraryHeader[] }
+/** Where an NPC is, or goes: a folder (null for none), and a header in it or none. */
+export interface Place { folder: string | null; header_id: number | null }
 
 const folderText = (n: Pick<NpcRow, 'folder'>) => (n.folder ?? '').trim();
 /** The folder an NPC is in. Two spellings of one name ("Gangs", "GANGS") are one folder, as they read the same. */
@@ -66,18 +73,41 @@ export const folderIdOf = (n: Pick<NpcRow, 'folder'>) => (folderText(n) ? `f:${f
 
 /** The GM's folders in their order, empty ones too; then any only an NPC names yet, by name. */
 export const foldersOf = (npcs: NpcRow[], kept: KeptFolder[] = []): LibraryFolder[] => {
-  const known = new Map<string, LibraryFolder>(kept.map((k) => { const id = folderIdOf({ folder: k.name }); return [id, { id, name: k.name, count: 0, row: k.id }]; }));
+  const known = new Map<string, LibraryFolder>(kept.map((k) => { const id = folderIdOf({ folder: k.name }); return [id, { id, name: k.name, count: 0, row: k.id, headers: k.headers ?? [] }]; }));
   const more = new Map<string, LibraryFolder>();
   for (const n of npcs) {
     const id = folderIdOf(n);
     if (id === UNFILED) continue;
     const f = known.get(id) ?? more.get(id);
-    if (f) f.count += 1; else more.set(id, { id, name: folderText(n), count: 1 });
+    if (f) f.count += 1; else more.set(id, { id, name: folderText(n), count: 1, headers: [] });
   }
   return [...known.values(), ...[...more.values()].sort((a, b) => a.id.localeCompare(b.id))];
 };
 
-/** The folders' order with `moving` put just above or below `by`; null where that changes nothing. */
+/** Each NPC with the header it is under: none where that isn't one of its folder's, as once its folder is changed elsewhere. */
+export const underHeaders = (npcs: NpcRow[], kept: KeptFolder[]): NpcRow[] => {
+  const byFolder = new Map(kept.map((k) => [folderIdOf({ folder: k.name }), k.headers ?? []]));
+  return npcs.map((n) => {
+    const header = n.header_id ? byFolder.get(folderIdOf(n))?.find((h) => h.id === n.header_id) : undefined;
+    return { ...n, header_id: header?.id ?? null, header: header?.name ?? null };
+  });
+};
+
+/** Where an NPC is, in words: "INN · CELLAR". */
+export const placeWords = (n: Pick<NpcRow, 'folder' | 'header'>) =>
+  (folderText(n) ? `${folderText(n)}${n.header ? ` · ${n.header}` : ''}`.toUpperCase() : 'UNFILED');
+
+export const samePlace = (a: Pick<NpcRow, 'folder' | 'header_id'>, b: Pick<NpcRow, 'folder' | 'header_id'>) =>
+  folderIdOf(a) === folderIdOf(b) && (a.header_id ?? null) === (b.header_id ?? null);
+
+/** A folder's NPCs by the header they are under: those under none first, where there are any, then every header, empty ones too. */
+export interface LibraryGroup { header: LibraryHeader | null; rows: NpcRow[] }
+export const groupsOf = (rows: NpcRow[], headers: LibraryHeader[]): LibraryGroup[] => {
+  const loose = rows.filter((n) => !headers.some((h) => h.id === n.header_id));
+  return [...(loose.length ? [{ header: null, rows: loose }] : []), ...headers.map((header) => ({ header, rows: rows.filter((n) => n.header_id === header.id) }))];
+};
+
+/** The folders' order, or a folder's headers', with `moving` put just above or below `by`; null where that changes nothing. */
 export const orderWith = (order: number[], moving: number, by: number, where: 'before' | 'after'): number[] | null => {
   const rest = order.filter((id) => id !== moving);
   const at = rest.indexOf(by);
@@ -88,7 +118,7 @@ export const orderWith = (order: number[], moving: number, by: number, where: 'b
 
 /** What deleting a folder asks. */
 export const deleteFolderWords = (f: LibraryFolder) =>
-  `DELETE THE FOLDER ${f.name.toUpperCase()}? ${f.count ? `${f.count === 1 ? 'Its NPC goes' : `Its ${f.count} NPCs go`} to UNFILED: none is deleted.` : 'It is empty.'}`;
+  `DELETE THE FOLDER ${f.name.toUpperCase()}? ${f.count ? `${f.count === 1 ? 'Its NPC goes' : `Its ${f.count} NPCs go`} to UNFILED: none is deleted.` : 'It is empty.'}${f.headers.length ? ` Its ${f.headers.length === 1 ? 'header goes' : `${f.headers.length} headers go`} with it.` : ''}`;
 
 /** The folder a typed name means: one there already however it is spelled, else a new one; null for none. */
 export const folderNamed = (folders: LibraryFolder[], typed: string): string | null => {
@@ -104,7 +134,7 @@ export const sorted = (npcs: NpcRow[], by: LibrarySort, down = false): NpcRow[] 
   const first: Record<LibrarySort, (a: NpcRow, b: NpcRow) => number> = {
     name: () => 0,
     hp: (a, b) => (a.hp_max ?? 0) - (b.hp_max ?? 0),
-    folder: (a, b) => folderText(a).toUpperCase().localeCompare(folderText(b).toUpperCase()),
+    folder: (a, b) => (folderText(a) ? placeWords(a) : '').localeCompare(folderText(b) ? placeWords(b) : ''),
     // Those in use first: what the column is pressed for.
     map: (a, b) => (b.on_map ?? 0) - (a.on_map ?? 0),
   };

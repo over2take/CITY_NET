@@ -25,6 +25,9 @@ export interface TerminalFolder<Id extends string = string> {
   tab?: React.ButtonHTMLAttributes<HTMLButtonElement>;
   /** What is dragged would land in it, or above or below it. */
   mark?: 'over' | 'before' | 'after';
+  /** Beside its tab, and under it: a folder's own parts, and the button that shows them. */
+  beside?: React.ReactNode;
+  under?: React.ReactNode;
 }
 
 /** A button along the bottom. The caller decides which apply; the window only lays them out. */
@@ -82,6 +85,14 @@ interface Props<Id extends string> {
   foldersHeight?: string;
   /** Something under the folders, in their column: a button that makes one. */
   underFolders?: React.ReactNode;
+  /** Keys of the window's own, before its arrows; one it stops goes no further. */
+  onKeys?: (e: React.KeyboardEvent) => void;
+  /** What those are, said after UP, DOWN along the bottom. */
+  keysHint?: string;
+  /** The part of the window that takes the keys. */
+  contentRef?: React.Ref<HTMLDivElement>;
+  /** Its buttons no narrower than this: less where there are many, so they keep to one line. */
+  actionWidth?: number;
   /** For screen readers and the arrow keys' focus target. */
   label?: string;
   /** Changes when this window should come to the front of its own accord (DraggableWindow). */
@@ -103,10 +114,12 @@ const toneStyle = (tone: TerminalAction['tone']): React.CSSProperties => {
 
 export function TerminalWindow<Id extends string>({
   title, pos, setPos, onClose, titleControls, preview, folders, open, onOpen, header, children,
-  panelMode = 'text', actions = [], footer, width = TERMINAL_WIDTH, label, raiseOn, panelHeight, foldersHeight, underFolders,
+  panelMode = 'text', actions = [], footer, width = TERMINAL_WIDTH, label, raiseOn, panelHeight, foldersHeight, underFolders, onKeys, keysHint, contentRef, actionWidth = 140,
 }: Props<Id>) {
   /** Up and down walk the folders, the way the terminal in the reference does. */
   const onKeyDown = (e: React.KeyboardEvent) => {
+    onKeys?.(e);
+    if (e.defaultPrevented) return;
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     // Not while typing or choosing: arrows belong to the field there.
     const tag = (e.target as HTMLElement).tagName;
@@ -165,6 +178,7 @@ export function TerminalWindow<Id extends string>({
       raiseOn={raiseOn}
     >
       <div
+        ref={contentRef}
         tabIndex={0}
         onKeyDown={onKeyDown}
         aria-label={label ?? `${title} information`}
@@ -180,7 +194,7 @@ export function TerminalWindow<Id extends string>({
               style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: drop, ...(foldersHeight ? { maxHeight: foldersHeight, overflowY: 'auto' } : {}) }}>
               {folders.map((f) => {
                 const active = f.id === open;
-                return (
+                const tab = (
                   <button
                     {...f.tab}
                     key={f.id}
@@ -200,6 +214,7 @@ export function TerminalWindow<Id extends string>({
                       ...(f.mark === 'over' ? { background: 'var(--green)', color: 'var(--black)' } : {}),
                       ...(f.mark === 'before' ? { boxShadow: 'inset 0 4px 0 0 var(--warning)' } : {}),
                       ...(f.mark === 'after' ? { boxShadow: 'inset 0 -4px 0 0 var(--warning)' } : {}),
+                      ...(f.beside ? { flex: 1, minWidth: 0 } : {}),
                     }}
                   >
                     {f.label}
@@ -211,6 +226,13 @@ export function TerminalWindow<Id extends string>({
                       />
                     )}
                   </button>
+                );
+                if (!f.beside && !f.under) return tab;
+                return (
+                  <div key={f.id} role="presentation" style={{ flexShrink: 0 }}>
+                    <div role="presentation" style={{ display: 'flex' }}>{tab}{f.beside}</div>
+                    {f.under}
+                  </div>
                 );
               })}
             </div>
@@ -261,7 +283,7 @@ export function TerminalWindow<Id extends string>({
                 onClick={a.onClick}
                 disabled={a.disabled}
                 style={{
-                  ...mono, fontSize: 11, padding: '6px 12px', flex: '1 1 140px',
+                  ...mono, fontSize: 11, padding: '6px 12px', flex: `1 1 ${actionWidth}px`,
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
                   ...toneStyle(a.tone),
                 }}
@@ -272,7 +294,7 @@ export function TerminalWindow<Id extends string>({
 
         {folders.length > 1 && (
           <div style={{ ...mono, fontSize: 10, color: 'var(--green)', opacity: 0.7 }}>
-            UP, DOWN: select folder
+            UP, DOWN: select folder{keysHint && ` · ${keysHint}`}
           </div>
         )}
       </div>
