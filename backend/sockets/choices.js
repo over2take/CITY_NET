@@ -5,6 +5,9 @@
 // the sheet changed, as a field edit does. A refusal goes back to the one who asked, in words. A
 // feature changing the token's maximum moves the token too (systemBuilder/tokenMax.js, 7a5a3).
 //
+// { kind: 'gauge', gauge, way: 'more' | 'less', amount } (2026-12-23) is − or + on stress, sanity and the like (systemBuilder/gauges.js),
+// by a number or dice, a line for its player and the GM alone; its points are sheets/gaugePoints.js's.
+//
 // { kind: 'roll', list, from } (7a5b2) is ROLL FOR IT: rolled on the secure dice inside the sheet's
 // write queue, kept on the sheet, and a dice-log line for everyone, the tray throwing it as any roll.
 //
@@ -71,15 +74,18 @@ const customSystems = require('../systemBuilder/runtime');
 const sheetTemplates = require('../sheets/templates');
 const { mutateSheet, mutateSheetForUser } = require('../sheets/mutate');
 const { spendRecovery } = require('../sheets/recover');
+const { gaugesOf, changeLine } = require('../systemBuilder/gauges');
+const { settleChange } = require('../sheets/gaugePoints');
+const { sayPrivately } = require('../utils/privateLines');
 const tokenAccess = require('../tokens/tokenAccess');
 
-const KINDS = new Set(['pick', 'drop', 'clear', 'level', 'use', 'heal', 'pool', 'recovery', 'roll', 'learn', 'unlearn', 'turn', 'turnUse']);
+const KINDS = new Set(['pick', 'drop', 'clear', 'level', 'use', 'heal', 'pool', 'recovery', 'roll', 'learn', 'unlearn', 'turn', 'turnUse', 'gauge']);
 const COUNT_KINDS = new Set(['spend', 'reload']);
 /**
  * What a player may do on an NPC the GM gave them (the user, 2026-12-15): use it, as their own and by a player's rules, never change
  * it. Its features' uses and its casting pools ticked; its gear worn, attuned and prepared. FIRE, RELOAD and CAST are all use.
  */
-const USED_CHOICES = new Set(['use', 'heal', 'pool', 'turn', 'turnUse']);
+const USED_CHOICES = new Set(['use', 'heal', 'pool', 'turn', 'turnUse', 'gauge']);
 const USED_ITEMS = new Set(['wear', 'takeOff', 'attune', 'end', 'useMaterials']);
 const LOG_COLOR = '#00ff00';
 const cryptoRng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
@@ -205,6 +211,19 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
       });
     });
   };
+  /** − or + on stress, sanity and the like (2026-12-23): said to the character's player and the GM, dice and all, then what it does at once. */
+  const sayGauged = (who, before, stored, gauged) => {
+    const name = (typeof stored.name === 'string' && stored.name.trim()) || (who.npc ? who.npc.label : identity.displayName(who.username));
+    const results = {};
+    for (const d of gauged.dice) results[d.sides] = [...(results[d.sides] || []), ...d.rolls];
+    sayPrivately([{
+      line: changeLine(name, gauged), userName: name, ...(who.npc ? { seenBy: '' } : { seenBy: who.username, account: who.username }),
+      ...(gauged.dice.length ? { results, total: gauged.total } : {}),
+    }]);
+    const id = who.npc ? Promise.resolve(who.npc.id)
+      : new Promise((ok) => db.get('SELECT id FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [who.username, who.system], (e, row) => ok(row ? row.id : null)));
+    id.then((sheetId) => { if (sheetId) settleChange(db, { io, runtime: customSystems, sheetId, before, after: stored }); });
+  };
   /** Goes on only while the caller may spend recovery dice. */
   const whileSpending = (definition, gm, refuse, go) => spendingOpen(db, (open) => (maySpend(definition, { gm, open }) ? go() : refuse(CLOSED)));
 
@@ -217,12 +236,16 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
         let rolled = null;
         let healed = null;
         let held = null;
+        let gauged = null;
+        let before = null;
         changeSheet(who, (data) => {
+          if (payload.kind === 'gauge') before = { ...data };
           const done = pickAction(definition, data, payload, { gm, rng, stopped });
           held = done.stoppedBy ? done : null;
           if (!done.ok) { error = done.error; return undefined; }
           rolled = done.rolled || null;
           healed = done.healed || null;
+          gauged = done.gauged || null;
           sheetTemplates.applyDerived(system, done.data);
           return done.data;
         }, (err2, stored) => {
@@ -231,13 +254,15 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
           if (!stored) return undefined;
           if (rolled) announceRoll(username, stored, rolled, rollLine, String(rolled.list.one || rolled.list.id).toUpperCase(), npc);
           if (healed) announceHealing(who, stored, healed);
+          if (gauged) sayGauged(who, before, stored, gauged);
           // Used while stopped (2026-12-17; approved mockup actions-tab, Q14 A): said, once a thing, for the GM to rule on.
           if (held) sayStopped(who, stored, held);
           return sheetChanged(who);
         });
       };
+      if (payload.kind === 'gauge' && npc && !gaugesOf(definition).some((g) => g.id === payload.gauge && g.npcs)) return refuse('NPCs don\'t have that in this game');
       if (payload.kind === 'turnUse') {
-        return conditionsOnCharacter(db, npc ? { npcSheetId: npc.id } : { username }).then((on) => act(stoppedBy(definition, on)), () => act());
+        return conditionsOnCharacter(db, npc ? { npcSheetId: npc.id, locationId: payload.location_id } : { username }).then((on) => act(stoppedBy(definition, on)), () => act());
       }
       return payload.kind === 'recovery' ? whileSpending(definition, gm, refuse, act) : act();
     }, undefined, { npcs: true, used: (p) => USED_CHOICES.has(p.kind) });

@@ -29,6 +29,7 @@
 //     rests: { long_rest: { counts_as: ['short_rest'], refills: [...] } },          // (rests.js)
 //     dying: { word: 'DYING', way: 'count', save: { dice: '1d20', target: '10' }, ... }, // when health runs out (dying.js, 8c1a)
 //     luck: { name: 'LUCK', most: '@luck', each: 'plus', on: 'all', refills: ['end_of_session'] }, // points spent on a roll (luck.js, 8c5a)
+//     gauges: { list: [{ id: 'stress', name: 'STRESS', most: '9', points: [{ at: 9, put: 'shaken' }] }] }, // stress, sanity and the like (gauges.js)
 //     house_rules: [ { id: 'magic', name: 'MAGIC', starts: false } ],  // what waits on one: houseRules.js
 //     choices: [ { id: 'classes', one, many, options: [...] } ],  // lists to pick from and their features (choices.js)
 //   }
@@ -58,10 +59,11 @@ const { PARTS, partOn } = require('./parts');
 const { checkBuildings } = require('./buildings');
 const { checkCurrencies } = require('./currencies');
 const { checkBank } = require('./bank');
-const { checkConditions } = require('./conditions');
+const { checkConditions, conditionsOf } = require('./conditions');
 const { checkDamage } = require('./damageTypes');
 const { checkDying } = require('./dying');
 const { checkLuck } = require('./luck');
+const { checkGauges } = require('./gauges');
 const { checkSharedSlots } = require('./sharedSlots');
 const { checkActionKinds, kindsOf } = require('./actionKinds');
 const { checkMoves } = require('./moves');
@@ -93,7 +95,7 @@ const LIMITS = {
   word: 40,
 };
 
-const SECTIONS = new Set(['moves', 'action_kinds', 'shared_slots', 'improve', 'spend', 'ranks', 'levels', 'format', 'name', 'description', 'author', 'license', 'words', 'parts', 'buildings', 'currencies', 'bank', 'stats', 'samples', 'lookups', 'derived', 'sheet', 'npc', 'core', 'conditions', 'damage', 'dying', 'luck', 'rests', 'house_rules', 'graph', 'rolls', 'symbols', 'dice', 'target_seen', 'choices', 'items', 'resting', 'creation']);
+const SECTIONS = new Set(['gauges', 'moves', 'action_kinds', 'shared_slots', 'improve', 'spend', 'ranks', 'levels', 'format', 'name', 'description', 'author', 'license', 'words', 'parts', 'buildings', 'currencies', 'bank', 'stats', 'samples', 'lookups', 'derived', 'sheet', 'npc', 'core', 'conditions', 'damage', 'dying', 'luck', 'rests', 'house_rules', 'graph', 'rolls', 'symbols', 'dice', 'target_seen', 'choices', 'items', 'resting', 'creation']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
@@ -223,6 +225,11 @@ const checkDefinition = (definition) => {
   checkDamage(definition.damage, problems);
   checkDying(definition, problems);
   checkLuck(definition, problems);
+  // Stress, sanity and the like (2026-12-23): each read by its id, so no other name may have it.
+  checkGauges(definition, problems, {
+    taken: new Map([...[...namesOf({ ...definition, gauges: undefined }).keys()].map((id) => [id, 'A stat or a formula has this id already']), ...taken]),
+    conditions: new Set(conditionsOf(definition).map((c) => c.id)), rests: restIdsOf(definition),
+  });
   checkSharedSlots(definition, problems);
   checkMoves(definition, problems);
   checkActionKinds(definition, problems, { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n} isn't one of this system's names` });

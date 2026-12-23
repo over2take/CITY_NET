@@ -14,6 +14,7 @@
 // again is kept and shown waiting. A list EVERYONE HAS has nothing to pick: its options are held, at
 // the character's level.
 
+import { wordNumbers } from './wordFormulas';
 import type { SheetEffects, FieldEffect, ModSource } from './cyberwareEffects';
 import type { SheetTemplate } from './types';
 
@@ -48,6 +49,9 @@ export interface ChoiceListShown { id: string; one: string; many: string; picks:
 
 /** What the server worked out of a character's picks on their last save (backend choices.js workedOf). */
 export interface Worked {
+  /** What each {formula} in words comes to (2026-12-22, wordFormulas.ts); `levelWords` at the level LEVEL_UP.EXE is raising. */
+  words: import('./wordFormulas').WordNumbers;
+  levelWords: import('./wordFormulas').WordNumbers;
   /** Every pick kept: `from` the feature it was picked under, `waiting` when that no longer counts. */
   picks: { list: string; option: string; level?: number; from?: string; waiting?: true; locked?: true; roll?: number }[];
   /** Each unlocked feature opening a list picked through features, and how many it gives and has; `instead` a list an increase offers (7d6c). */
@@ -101,6 +105,8 @@ export type ChoicesAction =
   /** A thing used in a fight ticks what it takes, once a turn (2026-12-17). */
   | { kind: 'turnUse'; key: string; of: string; count: number }
   | { kind: 'roll'; list: string; from?: string; again?: string }
+  /** Stress, sanity and the like (2026-12-23): − or + on the sheet, by a number or dice (backend gauges.js changeGauge). */
+  | { kind: 'gauge'; gauge: string; way: 'more' | 'less'; amount: string }
   // 9d4b1: a spell learned through a feature that teaches them, or taken back (backend learning.js learnAction).
   | { kind: 'learn' | 'unlearn'; feature: string; item: string };
 
@@ -158,6 +164,8 @@ export const workedOn = (data: Obj | null | undefined): Worked => {
     increasesOpen: Array.isArray(w.increasesOpen) ? (w.increasesOpen as unknown[]).filter((x): x is string => typeof x === 'string') : [],
     learns: learnsOn(w.learns),
     levelLearns: learnsOn(w.levelLearns),
+    words: wordNumbers(w.words),
+    levelWords: wordNumbers(w.levelWords),
   };
 };
 

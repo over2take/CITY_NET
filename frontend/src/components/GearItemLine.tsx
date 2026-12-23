@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { ItemShown, ItemAction, GearRow, SlotCounter, InstallCounter } from '../sheets/gearItems';
 import { slotCountAsked } from '../sheets/gearItems';
+import { useReadWords } from '../hooks/useReadWords';
 
 // A system's item on its gear line, and the slot counters over the gear (7e3b; approved mockup docs/mockups/items.html).
 // Only draws: what each line says and asks is sheets/gearItems.ts gearRow, and the server decides (itemAction).
@@ -19,10 +20,11 @@ export function GearItemLine({ item, row, onItem }: {
   row: GearRow;
   onItem?: (action: ItemAction) => void;
 }) {
+  const read = useReadWords();
   return (
     <div data-testid={`gear-item-${item.id}`} style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '2px', padding: '0 0 4px 8px', borderLeft: '1px solid var(--cyan)' }}>
       <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
-        <span style={{ ...small, color: 'var(--cyan)' }} title={item.description}>{item.label.toUpperCase()}</span>
+        <span style={{ ...small, color: 'var(--cyan)' }} title={read(item.description)}>{item.label.toUpperCase()}</span>
         {row.tag && <span style={{ ...tag('var(--cyan)'), ...(row.high ? { opacity: 0.6 } : {}) }}>{row.tag}</span>}
         {row.buttons.map((b) => (
           <button key={b.label} type="button" className="utility-btn" aria-label={`${b.label} ${item.label}`} aria-pressed={b.on ? true : undefined}

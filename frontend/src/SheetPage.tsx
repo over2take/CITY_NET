@@ -15,6 +15,7 @@ import type { ThemeName } from './theme/themes';
 import { zoomOf } from './sheets/textSize';
 import { fontOnContainer } from './sheets/userFonts';
 import { SheetImportButton } from './components/SheetImportButton';
+import { SheetExportButton } from './components/SheetExportButton';
 import { GiftNotices } from './components/GiftNotices';
 import { SheetCreatingLine } from './components/SheetCreatingLine';
 import { LevelUpWindow } from './components/LevelUpWindow';
@@ -199,6 +200,8 @@ export default function SheetPage() {
                 onDisembark={(occupant) => socket?.emit('seatOut', { occupant })} />
             )}
             <SheetImportButton socket={socket} system={sheet?.system} data={sheet?.data} at={{ x: 120, y: 80 }}
+              className="utility-btn" style={{ fontSize: '0.6rem', padding: '1px 8px', letterSpacing: '1px' }} />
+            <SheetExportButton socket={socket} system={sheet?.system} at={{ x: 150, y: 110 }}
               className="utility-btn" style={{ fontSize: '0.6rem', padding: '1px 8px', letterSpacing: '1px' }} />
             {template && (
               <span style={{ border: '1px solid var(--green)', padding: '1px 8px', fontSize: '0.65rem' }}>

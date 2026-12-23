@@ -74,6 +74,25 @@ describe('saving a field', () => {
     ]);
   });
 
+  it('says which character\'s it is, and lets what was still being typed go once another is played', () => {
+    const socket = fakeSocket();
+    const hook = renderHook(() => usePlayerSheet(socket, 'nyx'));
+    socket.deliver('sheetData', { ...SHEET, id: 7 });
+    act(() => { hook.result.current.handleFieldChange('cool', 5); });
+    // The same character's sheet coming again keeps the word being typed.
+    socket.deliver('sheetData', { ...SHEET, id: 7, data: { cool: 1 } });
+    expect(hook.result.current.sheet?.data.cool).toBe(5);
+    act(() => { vi.advanceTimersByTime(400); });
+    expect(socket.sent('updateSheetField')[0].payload).toEqual({ fieldId: 'cool', value: 5, sheet: 7 });
+
+    act(() => { hook.result.current.handleFieldChange('cool', 9); });
+    socket.deliver('sheetData', { ...SHEET, id: 8, data: { cool: 2 } });
+    expect(hook.result.current.sheet?.data.cool).toBe(2);
+    act(() => { vi.advanceTimersByTime(400); });
+    hook.unmount();
+    expect(socket.sent('updateSheetField')).toHaveLength(1);
+  });
+
   it('sends the last value of a field edited twice, not both', () => {
     const socket = fakeSocket();
     const { result, unmount } = load(socket);

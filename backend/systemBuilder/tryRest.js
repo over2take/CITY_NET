@@ -7,7 +7,8 @@
 const crypto = require('crypto');
 const { compileSystem } = require('./derived');
 const { rankedOf } = require('./ranks');
-const { restOn, restLine } = require('./resting');
+const { restOn, restLine, gaugeLines } = require('./resting');
+const { gaugesOnto, crossed, pointsDone, startedOver } = require('./gauges');
 const { restsOf } = require('./rests');
 const { conditionsOf } = require('./conditions');
 
@@ -22,7 +23,11 @@ const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const workedOut = (definition, sheet) => {
   const data = { ...sheet };
   const compiled = compileSystem({ lookups: definition.lookups, derived: definition.derived ?? [], ranked: rankedOf(definition) });
-  if (compiled.ok) compiled.system.apply(data);
+  if (compiled.ok) {
+    compiled.system.apply(data);
+    // Stress, sanity and the like, then the formulas that read one, as a save works them out (runtime.js).
+    if ((gaugesOnto(definition, data) || { moved: [] }).moved.length) compiled.system.apply(data);
+  }
   return data;
 };
 
@@ -46,16 +51,21 @@ const tryRest = (definition, { rest: restId, sheet, token, conditions, roll = fa
   });
   if (!result.ok) return result;
   const names = new Map(conditionsOf(definition).map((c) => [c.id, c.name]));
+  const after = workedOut(definition, { ...before, ...result.sheetPatch });
+  const hits = roll ? crossed(definition, before, after) : [];
+  const points = pointsDone(definition, { who: 'Sample', had: result.conditions, offered: conditionsOf(definition), hits, after });
   return {
     ok: true,
     rest: { id: rest.id, name: rest.name },
-    sheet: workedOut(definition, { ...before, ...result.sheetPatch }),
+    sheet: points.over.length ? workedOut(definition, startedOver(after, points.over)) : after,
     token: result.token,
-    conditions: result.conditions,
+    conditions: points.list,
     changes: result.changes,
     gone: result.gone.map((id) => names.get(id) || id),
     rolls: result.rolls,
     line: restLine(definition, rest.name, 'Sample', result),
+    // Stress, sanity and the like: what only their player and the GM are told.
+    own: roll ? [...gaugeLines(rest.name, 'Sample', result), ...points.lines] : [],
   };
 };
 

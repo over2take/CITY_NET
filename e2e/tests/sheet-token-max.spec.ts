@@ -59,9 +59,7 @@ test('a feature adding to HP MAX moves the token\'s real maximum, and back when 
   await expect(mine.getByText('26 / 26')).toBeVisible();
   await sheetTab(mine, 'STATS');
   await expect(mine.getByTitle('20 → 26 (Tough +6)')).toBeVisible();
-  // CHARACTER_CONTROLS' MAX HEALTH follows, so SAVE_STATS never writes the old 20 back.
-  const maxHealth = mine.locator('label', { hasText: /^MAX HEALTH$/ }).locator('xpath=following-sibling::input');
-  await expect(maxHealth).toHaveValue('26');
+  await expect(mine.getByRole('button', { name: 'Max HP', exact: true })).toHaveText('26');
 
   // A level down: 4, not 6.
   await sheetTab(mine, 'CHARACTER');
@@ -80,7 +78,7 @@ test('a feature adding to HP MAX moves the token\'s real maximum, and back when 
   await tough.getByRole('button', { name: 'YES, DROP' }).click();
   await expect(mine.getByText('20 / 20')).toBeVisible();
   await expect(mine.getByTitle(/Tough/)).toHaveCount(0);
-  await expect(maxHealth).toHaveValue('20');
+  await expect(mine.getByRole('button', { name: 'Max HP', exact: true })).toHaveText('20');
 
   const token = (await asGm(request, gm, 'get', '/api/locations') as Array<{ owner: string; hp_current: number; hp_max: number }>)
     .find((l) => l.owner === player.username);

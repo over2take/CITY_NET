@@ -8,6 +8,7 @@ import { GmLevelingLine } from './GmLevelingLine';
 import { FillInForThemWindow } from './FillInForThemWindow';
 import { FillLevelUpWindow } from './FillLevelUpWindow';
 import { ImportSheetDialog } from './ImportSheetDialog';
+import { SheetExportButton } from './SheetExportButton';
 import { getTemplate, getMaxPairs, hiddenTabsFor, npcTemplateOf, type CharacterSheet, type SheetTemplate } from '../sheets';
 import type { SheetFieldValue } from '../sheets/types';
 import { INVENTORY_FIELD } from '../sheets/inventory';
@@ -54,7 +55,8 @@ interface NpcSheetWindowProps {
 export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headshots = ALL_HEADSHOTS, pos, setPos, onClose, socket, onRollInitiative, locationId, onOpenLink }: NpcSheetWindowProps) {
   const apiPath = playerUsername
     ? `/api/sheets/user/${encodeURIComponent(playerUsername)}`
-    : `/api/sheets/npcs/${npcId}`;
+    // The token it was opened from (2026-12-22): one sheet can be on several, and its health, armor and conditions are that one's.
+    : `/api/sheets/npcs/${npcId}${locationId !== undefined ? `?location_id=${locationId}` : ''}`;
   // A player's sheet in their system's character layout; an NPC in the system's NPC layout,
   // when it has one of its own (a custom system's stat block).
   const layoutFor = useCallback((system: string): SheetTemplate => {
@@ -83,6 +85,8 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerIndex, setPickerIndex] = useState(0);
   const pendingSaves = useRef<Map<string, { timer: ReturnType<typeof setTimeout>; save: () => Promise<void> }>>(new Map());
+  // Which character's sheet this is, sent with a change to a player's: they may be playing another by the time it lands.
+  const sheetId = useRef<number | undefined>(undefined);
 
   // House rules gate sheet tabs (CWN DELUXE); refresh when the admin applies
   useEffect(() => {
@@ -107,6 +111,12 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
       if (cancelled) return;
       if (!res.ok) return setError(playerUsername ? 'NO_SHEET_FOR_THIS_PLAYER_ON_THE_ACTIVE_SYSTEM' : 'NPC_RECORD_NOT_FOUND');
       const fresh: CharacterSheet = await res.json();
+      // Another of the player's characters: what was still being typed was the last one's.
+      if (sheetId.current !== fresh.id) {
+        pendingSaves.current.forEach((p) => clearTimeout(p.timer));
+        pendingSaves.current.clear();
+        sheetId.current = fresh.id;
+      }
       // Don't stomp fields with a pending debounced edit
       setSheet(prev => {
         if (!prev || pendingSaves.current.size === 0) return fresh;
@@ -133,7 +143,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
       };
     }
     return () => { cancelled = true; };
-  }, [npcId, playerUsername, token, socket, reloadKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [npcId, playerUsername, token, socket, reloadKey, locationId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cancel outstanding debounce timers on unmount
   useEffect(() => () => {
@@ -145,9 +155,9 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
     await fetch(apiPath, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fields, ...(upload ? { upload: true, picks: upload.picks } : {}) }),
+      body: JSON.stringify({ fields, ...(playerUsername ? { sheet: sheetId.current } : {}), ...(upload ? { upload: true, picks: upload.picks } : {}) }),
     });
-  }, [apiPath, token]);
+  }, [apiPath, token, playerUsername]);
 
   const handleFieldChange = useCallback((fieldId: string, value: SheetFieldValue) => {
     let clampedCur: { fieldId: string; value: number } | null = null;
@@ -241,6 +251,8 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
           >
             IMPORT
           </button>}
+          {/* The player's character saved to a file, as from their own sheet; an NPC isn't one. */}
+          {playerUsername && <SheetExportButton key={playerUsername} socket={socket} system={sheet?.system} username={playerUsername} at={{ x: pos.x + 90, y: pos.y + 90 }} />}
           {onRollInitiative && !playerUsername && (
             <button
               title="Roll 1d20 and add to initiative (appended to bottom)"
@@ -334,6 +346,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
           onOpenLink={onOpenLink}
           // GM-only in both modes: the GM sets the values a system keeps for the GM.
           gm
+          npc={!playerUsername}
           // Rolls and worked-out numbers (2026-12-12, 2026-12-15): as the player named, or as the NPC, by its token or its sheet.
           {...(socket ? rollsOn(socket, rollsAs) : {})}
           {...(!playerUsername && socket && locationId !== undefined ? {
@@ -346,10 +359,11 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
             ? { token: sheet.token, owner: playerUsername, system: sheet.system, authToken: token, socket, reload: () => setReloadKey((k) => k + 1) }
             : undefined}
           onTogglePortraitShadow={handleTogglePortraitShadow}
+          conditionsOn={sheet.conditions}
           hiddenTabs={hiddenTabsFor(sheet.system, ruleSettings)}
           // What a player's sheet and an NPC's do alike (2026-12-15, the user: an NPC's "shouldn't be much different from a player's"):
           // picks and their levels, dropped and changed, WEAR and ATTUNE with the GM's ANYWAY and own count, FIRE, RELOAD and CAST.
-          {...(socket ? { ...actsOn(socket, whose), onGearCount: countSaved, choicesRefused } : {})}
+          {...(socket ? { ...actsOn(socket, whose, playerUsername ? undefined : locationId), onGearCount: countSaved, choicesRefused } : {})}
           // The level record, purchases and marks; rests and recovery dice, an NPC's asking which token where its sheet is on several.
           {...(socket ? { ...gmActsOn(socket, whose), recoveryOpen: playerUsername ? recoveryOpen : true,
             ...restsOn<TokenAsked>(socket, whose, playerUsername ? undefined : locationId, setWhich) } : {})}
@@ -373,6 +387,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
         pos={importPos}
         setPos={setImportPos}
         onClose={() => setIsImportOpen(false)}
+        character={playerUsername ? { socket, username: playerUsername, onDone: () => setReloadKey((k) => k + 1) } : undefined}
         onApply={async (fields, opts) => {
           await saveFields(fields, playerUsername ? { picks: opts?.picks } : undefined);
           setReloadKey(k => k + 1);

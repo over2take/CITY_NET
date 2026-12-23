@@ -67,6 +67,11 @@ for tests. The journeys start their own servers on ports 5055 and 5174.
   `document.body`, or it falls outside the theme.
 - **Builder names:** a name beside its field in a grid is `<FieldName beside>` (`HelpHint.tsx`), never
   placed by hand with padding. The clicks sweep fails a name or column head more than 4px out of line.
+- **A change to the character sheet** goes everywhere a sheet is drawn, in the same PR: SHEET.EXE and the
+  CHARACTER_SHEET tab (`usePlayerSheet`), an NPC's (`NpcSheetWindow`, `ControlledNpcSheetWindow`), one put
+  away (`PutAwaySheetWindow`, read-only), and the builder's two: TRY IT (`TryItPage`) and the CHARACTER SHEET
+  page's preview (`SheetPreview`). A new prop or callback on `SheetRenderer` reaches none of them by itself:
+  pass it in each, or say in the PR why not.
 - **Windows:** use `DraggableWindow`, named like a program (`SHOP.EXE · VIC'S ARMS`), and
   `TerminalWindow` for a window with several parts. Prefer folders in an existing window over new
   windows. Keep rules in tested pure modules.
@@ -86,7 +91,7 @@ for tests. The journeys start their own servers on ports 5055 and 5174.
 
 ## Browser journeys
 
-- **On CI they run in eight parts at once**, split test by test, each part on a fresh database. So
+- **On CI they run in twelve parts at once**, split test by test, each part on a fresh database. So
   every test stands alone: never lean on what an earlier test made.
 - Give each test its own system and player names: tests in a part share a database, and a system's
   name is unique. `backend/__tests__/e2e_names.test.js` checks it.

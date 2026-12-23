@@ -147,7 +147,7 @@ describe('the sheet is told them', () => {
   it('each type\'s columns by name and kind, a COUNT\'s button and the items it reloads from by name; each item\'s type and values', () => {
     const shown = itemsRenderedOf(TYPED);
     // Sold at the General Store where the GM said nowhere (8a7a2).
-    expect(shown.types[0]).toEqual({ id: 'weapons', label: 'WEAPONS', one: 'Weapon', sold_at: ['general_store'], on_sheet: 'pack', columns: [
+    expect(shown.types[0]).toEqual({ id: 'weapons', label: 'WEAPONS', one: 'Weapon', sold_at: ['general_store'], on_sheet: 'pack', attacks: 'ranged', columns: [
       { id: 'damage', label: 'DAMAGE', kind: 'damage' },
       { id: 'heals', label: 'HEALS', kind: 'dice' },
       { id: 'range', label: 'RANGE', kind: 'text' },

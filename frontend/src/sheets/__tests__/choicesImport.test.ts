@@ -51,6 +51,13 @@ describe('held to the server', () => {
 });
 
 describe('a levelled list\'s die in the files (R1a)', () => {
+  it('a {formula} in a feature\'s words (2026-12-22), commas and all: back unchanged', () => {
+    const text = 'Holds {max(@str, 5)} hurt, {if(@soldier_level >= 5, 2, 1)} times.';
+    const def = { ...HEARTH, choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'soldier', label: 'Soldier', features: [{ id: 'ward', label: 'Ward', text }] }] }] } as unknown as Definition;
+    const read = readChoicesFile(def, 'classes', listFile(def, list(def, 'classes')));
+    expect([read.changes, read.skipped, read.list.options[0].features[0].text]).toEqual([0, [], text]);
+  });
+
   it('has a die column, the example\'s dice and the list\'s own, and comes back unchanged', () => {
     const def = { ...HEARTH, choices: (HEARTH.choices as { id: string; options: object[] }[]).map((c) => (c.id === 'classes' ? { ...c, options: c.options.map((o, i) => (i ? o : { ...o, die: 10 })) } : c)) } as unknown as Definition;
     const example = exampleFile(def, list(def, 'classes'));

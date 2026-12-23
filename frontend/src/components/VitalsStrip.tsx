@@ -5,9 +5,10 @@ import { ModelHealthDescription } from './HealthModelPanels';
 import { useHealthView } from '../hooks/useHealthView';
 import { isCustomSystem } from '../sheets';
 import { useWords } from '../sheets/words';
-import { amountOf, healthBody, takesAnAmount, hasHealth, hasStim, type Defense, type SheetVitals, type VitalsAction } from '../sheets/vitals';
+import { amountOf, healthBody, takesAnAmount, hasHealth, hasStim, type Armor, type Defense, type SheetVitals, type VitalsAction } from '../sheets/vitals';
 import { createPlayerTokenRow } from './tokenActions';
 import { TokenConditions } from './TokenConditions';
+import { ArmorClassBox } from './ArmorClassBox';
 import { TurnAskRolls } from './TurnAskRolls';
 import { WaitingHits } from './WaitingHits';
 import { DyingBox } from './DyingBox';
@@ -116,23 +117,25 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
       </>
     );
   }
-  // The token's armor class for quick reference while playing (the user, 2026-11-17), read only, as the game has it:
-  // one, two (CWN's melee and ranged, both always; an unset ranged is the melee one, as the token menu says) or none.
-  // The token's own as its menu reads it: none set is 10 there (App's `melee_ac ?? 10`), so here too.
-  const melee = defense?.rangedWhenSet ? (token.melee_ac ?? 10) : token.melee_ac;
-  const ranged = token.ranged_ac ?? melee;
-  // The token's own ranged one, as its menu: only where it was set apart from the melee one.
-  const rangedShown = defense?.ranged && (!defense.rangedWhenSet || (token.ranged_ac !== null && token.ranged_ac !== undefined && token.ranged_ac !== melee))
-    ? defense.ranged : undefined;
-  const ac = defense && melee !== null && melee !== undefined && (
-    <span role="note" aria-label={`${defense.label} ${melee}${rangedShown ? `, ${rangedShown} ${ranged}` : ''}`}
-      title={`Your token's ${rangedShown ? `${defense.label} and ${rangedShown}` : defense.label}: what an attack has to reach.`}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', border: '1px solid var(--green)', padding: '2px 7px', fontSize: '0.6rem', letterSpacing: '1px', lineHeight: 1.2, whiteSpace: 'nowrap' }}>
-      <span style={{ opacity: 0.7 }}>{defense.label}</span>
-      <b style={{ fontSize: '0.8rem' }}>{melee}</b>
-      {rangedShown && <><span style={{ opacity: 0.7 }}>{rangedShown}</span><b style={{ fontSize: '0.8rem' }}>{ranged}</b></>}
-    </span>
-  );
+  // The token's armor class (the user, 2026-11-17), as the game has it: one, two (CWN's melee and ranged) or none; typed in place, as MAX
+  // is (2026-12-22), by the GM alone where its field is the GM's.
+  const setArmor = async (armor: Armor): Promise<boolean> => {
+    setRefused(null);
+    setSaid(null);
+    if (pretend) { pretend.setArmor(armor); return true; }
+    try {
+      const res = await fetch(`/api/locations/${token.id}/defense`, { method: 'PUT', headers, body: JSON.stringify(armor) });
+      if (res.ok) { reload(); return true; }
+      setRefused((await res.json().catch(() => null))?.error ?? 'NOT CHANGED');
+    } catch {
+      setRefused('NOT CHANGED: NO CONNECTION');
+    }
+    return false;
+  };
+  const ac = defense && <ArmorClassBox defense={defense} token={token} onSet={defense.gmOnly && !gm ? undefined : setArmor} />;
+  const alert = refused
+    ? <span role="alert" style={{ color: 'var(--danger)', fontSize: '0.6rem', letterSpacing: '1px' }}>{refused}</span>
+    : said && <span role="status" aria-label="What happened" style={{ color: 'var(--cyan)', fontSize: '0.6rem', letterSpacing: '1px' }}>{said}</span>;
   // The token's conditions as chips, its armor class and REST ▾ beside them.
   const below = (
     <>
@@ -148,7 +151,7 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
     </>
   );
   // No health to change: the conditions and rests still.
-  if (!hasHealth(view?.model)) return <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px' }}>{below}{restPanel}</div>;
+  if (!hasHealth(view?.model)) return <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px' }}>{alert}{below}{restPanel}</div>;
 
   // Two tracks (a custom `tracks` model): the picked one, the first unless another was picked.
   const tracks = view?.model === 'tracks' && view.tracks?.length === 2 && view.second ? view.tracks : null;
@@ -189,9 +192,6 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
   // Down (8c3): the DYING box, right under the box, over everything else under it; on TRY IT (8t4b) asking TRY IT, where it can.
   const boxSocket = pretend ? pretend.dying ?? null : socket;
   const downBox = dying && boxSocket && <DyingBox rule={dying} dying={token.dying} locationId={token.id} gm={gm} socket={boxSocket} />;
-  const alert = refused
-    ? <span role="alert" style={{ color: 'var(--danger)', fontSize: '0.6rem', letterSpacing: '1px' }}>{refused}</span>
-    : said && <span role="status" aria-label="What happened" style={{ color: 'var(--cyan)', fontSize: '0.6rem', letterSpacing: '1px' }}>{said}</span>;
 
   // Another model (wound boxes, harm, locations, typed damage): its own summary, as everyone sees it, and its editor in
   // HEALTH ▾ (8s3d1, decision 8 of the vitals mockup).

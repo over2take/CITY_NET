@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   itemTypes, ownTypes, typeOf, itemValues, withNewType, withType, withoutType, withDefaultType, withNewColumn, withColumn, withoutColumn,
-  withItemType, withItemValue, withHeals, withBuyBack, withItemTakes, typeBuysBack, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
+  withItemType, withItemValue, withHeals, withBuyBack, withItemTakes, withItemAttacks, withItemAnimation, typeBuysBack, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
   priceColumnOf, itemPriceOf, inShopsOf, priceNeeded, withItemPrice, withInShops, MOST_PRICE, BANDS, bandOf, PRESET_NEW_SHOP, classesOf,
   needsOf, needChoices, needsWords, type Need,
 } from '../sheets/itemTypes';
@@ -21,6 +21,8 @@ import { damageParts } from '../sheets/damageRows';
 import { DamageRows } from './DamageRows';
 import { kindsOffered } from '../sheets/actionKinds';
 import { TakesPicker } from './TakesPicker';
+import { canAttack } from '../sheets/attackWays';
+import { AnimationPicker, ItemAttacks, TypeAttacks } from './AttacksPicker';
 import { HealsPicker } from './HealsPicker';
 import { NeedsPicker } from './NeedsPicker';
 import { useBuilderPlace } from '../hooks/useBuilderPlace';
@@ -377,6 +379,13 @@ export function ItemTypesSection({ definition, edit, place = 'items' }: Props & 
             <FieldName beside htmlFor={`type-${type.id}-takes`} hint={HINTS['items.typeTakes']} style={small}>TAKES</FieldName>
             <TakesPicker definition={definition} takes={type.takes} id={`type-${type.id}-takes`} name={nameOf(type)} onChange={(takes) => edit(withType(definition, type.id, { takes }))} />
           </>}
+          {/* MELEE or RANGED (approved mockup weapon-animations, section 3), where its things can attack. */}
+          {canAttack(type) && <>
+            <FieldName beside hint={HINTS['items.typeAttacks']} style={small}>ATTACKS</FieldName>
+            <TypeAttacks type={type} name={nameOf(type)} onChange={(attacks) => edit(withType(definition, type.id, { attacks }))} />
+            <FieldName beside htmlFor={`type-${type.id}-animation`} hint={HINTS['items.typeAnimation']} style={small}>ANIMATION</FieldName>
+            <AnimationPicker definition={definition} type={type} name={nameOf(type)} id={`type-${type.id}-animation`} style={input} onChange={(animation) => edit(withType(definition, type.id, { animation }))} />
+          </>}
         </div>
         <OnTheSheet definition={definition} edit={edit} type={type} />
       </div>
@@ -666,6 +675,12 @@ export function ItemValues({ definition, edit, api, item, inline }: Props & { ap
       {kindsOffered(definition).length > 0 && <>
         <FieldName beside htmlFor={id('takes')} hint={HINTS['items.takes']} style={small}>TAKES</FieldName>
         <TakesPicker definition={definition} takes={item.takes} type={type} id={id('takes')} name={item.label.trim() || item.id} onChange={(takes) => edit(withItemTakes(definition, item.id, takes))} />
+      </>}
+      {canAttack(type) && <>
+        <FieldName beside htmlFor={id('attacks')} hint={HINTS['items.attacks']} style={small}>ATTACKS</FieldName>
+        <ItemAttacks type={type} attacks={item.attacks} id={id('attacks')} style={input} onChange={(attacks) => edit(withItemAttacks(definition, item.id, attacks))} />
+        <FieldName beside htmlFor={id('animation')} hint={HINTS['items.animation']} style={small}>ANIMATION</FieldName>
+        <AnimationPicker definition={definition} type={type} item={item} name={item.label.trim() || item.id} id={id('animation')} style={input} onChange={(animation) => edit(withItemAnimation(definition, item.id, animation))} />
       </>}
       {/* Its type's PRICE column is the PRICE above (8a7a3b1), so it isn't listed again. */}
       {type.columns.filter((c) => !ownTypes(definition) || c.id !== priceColumnOf(definition, item)?.id).map((c) => (

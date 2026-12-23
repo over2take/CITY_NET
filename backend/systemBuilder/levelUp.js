@@ -508,22 +508,33 @@ const healthRollLine = (who, rolled) => (rolled.beat
   : `${who} rolled Health${rolled.level ? ` for level ${rolled.level}` : ''} (d${rolled.sides}) [${rolled.total}]`);
 
 /**
+ * The sheet as it would be with the level LEVEL_UP.EXE is raising up, { data, target }; null with no place, or one that can't go up as it
+ * stands. Its formulas are as last saved: whoever needs them works them out again.
+ */
+const raisedSheet = (definition, data) => {
+  const sheet = isPlainObject(data) ? data : {};
+  const place = sheet[LEVELING_KEY];
+  if (!isPlainObject(place) || !advances(definition) || atTop(definition, characterLevel(definition, sheet))) return null;
+  const { target, error } = pickTarget(definition, sheet, place);
+  if (error) return null;
+  const raised = moved(definition, sheet, target, 1, true);
+  return raised.error ? null : { data: raised.data, target };
+};
+
+/**
  * What each feature teaches at the level LEVEL_UP.EXE is raising (9d4b2), for its spells step: the learnings on the sheet as it
  * would be with the level up (learning.js learningsShown), those of the class going up and any new with the level (`fresh`).
  * None with no place, or one that can't go up as it stands.
  */
 const nextLearnings = (definition, data) => {
   const sheet = isPlainObject(data) ? data : {};
-  const place = sheet[LEVELING_KEY];
-  if (!isPlainObject(place) || !advances(definition) || atTop(definition, characterLevel(definition, sheet))) return [];
-  const { target, error } = pickTarget(definition, sheet, place);
-  if (error) return [];
-  const raised = moved(definition, sheet, target, 1, true);
-  if (raised.error) return [];
+  const raised = raisedSheet(definition, sheet);
+  if (!raised) return [];
+  const { target } = raised;
   const { learningsShown } = require('./learning');
   const before = new Set(learningsShown(definition, sheet).map((l) => l.feature));
   return learningsShown(definition, raised.data).filter((l) => target.stat || l.option === target.option.id || !before.has(l.feature))
     .map((l) => ({ ...l, ...(before.has(l.feature) ? {} : { fresh: true }) }));
 };
 
-module.exports = { OWED_KEY, LEVELING_KEY, characterLevel, levelTargets, levelAction, lockedByLevels, healthRollLine, nextLearnings };
+module.exports = { OWED_KEY, LEVELING_KEY, characterLevel, levelTargets, levelAction, lockedByLevels, healthRollLine, raisedSheet, nextLearnings };

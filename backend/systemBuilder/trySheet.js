@@ -25,7 +25,8 @@ const { castAction, castLine, castLineGm } = require('./casting');
 const { POOLS_KEY } = require('./castingPools');
 const { markedByRoll } = require('./improveByUse');
 const { conditionsOf } = require('./conditions');
-const { onTokenWhole } = require('../tokens/conditions');
+const { onTokenWhole, parseTokenConditions } = require('../tokens/conditions');
+const { crossed, pointsDone, startedOver, overLine, changeLine } = require('./gauges');
 const { itemsOf } = require('./items');
 const { typesOf, ownTypes, linesOf } = require('./itemTypes');
 const { placeUploaded, addToInventory } = require('../shops/placement');
@@ -99,6 +100,14 @@ const withConditionsOn = (sheet, on) => ({
   [CONDITION_VALUES_KEY]: Object.fromEntries(on.filter((c) => Number.isInteger(c.value)).map((c) => [c.id, c.value]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
 });
 
+/** What a change to the sheet does at the points of its stress or sanity: gauges.js pointsDone's, or null where it crossed none. */
+const pointsTried = (definition, { who, before, after, by, conditions }) => {
+  const was = isPlainObject(before) ? before : {};
+  const hits = [...(by ? crossed(definition, was, after, 'changes') : []), ...crossed(definition, was, after)];
+  if (!hits.length) return null;
+  return pointsDone(definition, { who, had: parseTokenConditions(Array.isArray(conditions) ? conditions : []), offered: conditionsOf(definition), hits, after });
+};
+
 /**
  * One action on a made-up character's sheet. `sheet` is its values; `action` is what its socket would get, with `act`
  * naming which ('choices', 'level', 'item', 'count', 'spend', 'improve'; 'roll' { fieldId, rollId?, changes?, luck? } and
@@ -118,7 +127,7 @@ const withConditionsOn = (sheet, on) => ({
  * its sheet as the table writes them (8t3a), unless `modifiers` is off: THE TABLE's CONDITION MODIFIERS (8t4c), as the table's
  * APPLY CONDITION MODIFIERS '0' keeps every condition a reminder (sheets/conditionsOnSheet.js), its rolls still made under them.
  * Answers { ok: true, sheet, rolls } (a count also
- * { now, most }), { ok: false, ask } when a RELOAD has several lines to fill from, or { ok: false, error } in the words
+ * { now, most }; one that took stress or sanity to a point `points`, { lines, conditions? }, 2026-12-23), { ok: false, ask } when a RELOAD has several lines to fill from, or { ok: false, error } in the words
  * the table would say.
  */
 const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, conditions, modifiers = true } = {}, { rng = cryptoRng, now = Date.now() } = {}) => {
@@ -148,6 +157,12 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     done = pickAction(definition, data, action, { gm, rng });
     // HEAL on a feature (2026-12-15): its roll to the tray, given to someone from there.
     if (done.ok && done.healed) rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...gearHeard({ ...done.healed, history: healLine(who, done.healed) }), ...(done.healed.points ? { quiet: true } : {}), ...healing(definition, done.healed) }));
+    // − or + on stress, sanity and the like (2026-12-23): its line to the tray, thrown where it was dice.
+    if (done.ok && done.gauged) {
+      const results = {};
+      for (const d of done.gauged.dice) results[d.sides] = [...(results[d.sides] || []), ...d.rolls];
+      rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, results, modifiers: [], color: TRY_COLOR, total: done.gauged.total, historyString: changeLine(who, done.gauged), ...(done.gauged.dice.length ? {} : { quiet: true, total: 0 }) }));
+    }
     if (done.ok && done.rolled) rolls.push(heard(who, done.rolled, rollLine, String(done.rolled.list.one || done.rolled.list.id).toUpperCase()));
   } else if (action.act === 'level') {
     done = levelAction(definition, data, action, { gm, rng });
@@ -289,6 +304,10 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   }
   if (!done.ok) return { ok: false, error: done.error };
   recompute(done.data);
+  // Stress, sanity and the like (2026-12-23): what the change does at its points, as the table does it (sheets/gaugePoints.js).
+  const points = pointsTried(definition, { who, before: sheet, after: done.data, by: done.gauged, conditions });
+  if (points && points.over.length) { Object.assign(done, { data: startedOver(done.data, points.over) }); recompute(done.data); points.lines.push(...points.over.map((g) => overLine(who, g, done.data))); }
+  if (points && points.changed && modifiers) { done.data = withConditionsOn(done.data, conditionsOn(definition, points.list)); recompute(done.data); }
   return {
     ok: true, sheet: done.data, rolls,
     ...(action.act === 'count' ? { now: done.now, most: done.most } : {}),
@@ -299,6 +318,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     ...(madeRoll ? { made: madeRoll } : {}),
     ...(struck ? { struck } : {}),
     ...(back ? { back } : {}),
+    ...(points ? { points: { lines: points.lines, ...(points.changed ? { conditions: points.list } : {}) } } : {}),
   };
 };
 

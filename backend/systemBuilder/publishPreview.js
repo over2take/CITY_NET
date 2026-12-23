@@ -38,6 +38,7 @@ const linkedFields = (before, after) => {
  * token its sheet is linked to.
  */
 const tokenOf = async (db, system, running, sheet) => {
+  if (sheet.away) return one(db, 'SELECT hp_current, hp_max, melee_ac, conditions FROM character_health WHERE sheet_id = ?', [sheet.id]);
   const where = sheet.is_npc
     ? await one(db, 'SELECT l.id FROM npc_sheet_links k JOIN locations l ON l.id = k.location_id WHERE k.sheet_id = ? ORDER BY l.id LIMIT 1', [sheet.id])
     : await one(db, `SELECT id FROM locations WHERE shape = 'rhombus' AND owner = ? ORDER BY (battle_map_id IS NULL) DESC, id LIMIT 1`, [sheet.username]);
@@ -66,10 +67,17 @@ const previewPublish = async (db, { system, version, before, after, running }) =
   const [main] = currenciesOf(before);
 
   const sheets = await all(db,
-    'SELECT id, username, is_npc, npc_label, data FROM character_sheets WHERE system = ? ORDER BY is_npc, username COLLATE NOCASE, id',
-    [system]);
+    `SELECT * FROM (SELECT id, username, is_npc, npc_label, data, 0 AS away, NULL AS bank FROM character_sheets WHERE system = ?
+      UNION ALL SELECT id, username, 0, NULL, data, 1, bank FROM put_away_characters WHERE system = ?)
+     ORDER BY is_npc, username COLLATE NOCASE, away, id`,
+    [system, system]);
   const characters = [];
   for (const s of sheets) {
+    // A character put away has their money with them (sheets/characterTables.js); the rest of the players' is in the bank.
+    const purse = s.away ? parse(s.bank, {}) : null;
+    const accountOf = () => (purse ? purse.account : one(db, 'SELECT balance, debt FROM bank_accounts WHERE username = ? AND system = ?', [s.username, system]));
+    const balanceOf = (currency) => (purse ? (purse.balances || []).find((b) => b.currency === currency)
+      : one(db, 'SELECT balance, debt FROM bank_balances WHERE username = ? AND system = ? AND currency = ?', [s.username, system, currency]));
     const data = parse(s.data, {});
     const sheet = data && typeof data === 'object' && !Array.isArray(data) ? { ...data } : {};
     const token = await tokenOf(db, system, running, s);
@@ -77,15 +85,15 @@ const previewPublish = async (db, { system, version, before, after, running }) =
       if (TOKEN_COLUMN[source]) sheet[id] = token ? token[TOKEN_COLUMN[source]] : null;
     }
     if (!s.is_npc && Object.values(linked).includes('bank_balance')) {
-      const account = await one(db, 'SELECT balance FROM bank_accounts WHERE username = ? AND system = ?', [s.username, system]);
+      const account = await accountOf();
       for (const [id, source] of Object.entries(linked)) if (source === 'bank_balance') sheet[id] = account ? account.balance : 0;
     }
     const mine = characterChanges(ranBefore, ranAfter, sheet);
     if (!s.is_npc) {
       for (const c of goneMoney) {
         const held = main && main.id === c.id
-          ? await one(db, 'SELECT balance, debt FROM bank_accounts WHERE username = ? AND system = ?', [s.username, system])
-          : await one(db, 'SELECT balance, debt FROM bank_balances WHERE username = ? AND system = ? AND currency = ?', [s.username, system, c.id]);
+          ? await accountOf()
+          : await balanceOf(c.id);
         if (held && (Number(held.balance) || Number(held.debt))) mine.push({ kind: 'currency', change: 'held', id: c.id, label: c.label, balance: Number(held.balance) || 0, debt: Number(held.debt) || 0 });
       }
     }
@@ -95,6 +103,7 @@ const previewPublish = async (db, { system, version, before, after, running }) =
     characters.push({
       kind: s.is_npc ? 'npc' : 'player',
       ...(s.is_npc ? { sheet_id: s.id } : { username: s.username }),
+      ...(s.away ? { put_away: true } : {}),
       name,
       changes: mine,
     });

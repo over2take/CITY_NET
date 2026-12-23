@@ -54,7 +54,7 @@ describe('the HELP page\'s topics', () => {
     const pages = TOPICS.filter((t) => t.group === 'PAGES');
     expect(pages.map((t) => t.page)).toEqual(BUILDER_PAGES.map((p) => p.id));
     expect(pages.map((t) => t.title)).toEqual(BUILDER_PAGES.map((p) => p.label));
-    expect(TOPICS.filter((t) => t.group === 'REFERENCE').map((t) => t.title)).toEqual(['FORMULAS', 'THE MAP', 'DICE', 'A HIT, START TO FINISH', 'HEALTH MODELS', 'SHARING AND VERSIONS', 'WHO SEES THE TARGET', 'EXAMPLES']);
+    expect(TOPICS.filter((t) => t.group === 'REFERENCE').map((t) => t.title)).toEqual(['FORMULAS', 'THE MAP', 'DICE', 'A HIT, START TO FINISH', 'MAGIC, START TO FINISH', 'CHARACTERS AND NPCS', 'HEALTH MODELS', 'SHARING AND VERSIONS', 'WHO SEES THE TARGET', 'EXAMPLES']);
     expect(new Set(TOPICS.map((t) => t.id)).size).toBe(TOPICS.length);
     for (const t of TOPICS) expect(t.body.length, t.id).toBeGreaterThan(0);
   });
@@ -70,13 +70,31 @@ describe('the HELP page\'s topics', () => {
     expect(says('npcs')).toContain('IT HITS BACK');
     for (const w of ['A NUMBER', '@value', 'EACH TURN', 'AT THE END OF ITS NEXT TURN']) expect(says('conditions')).toContain(w);
     for (const w of ['WORKS OUT AS', 'WORK IT OUT', 'APPLY DAMAGE', 'REVEAL']) expect(says('damage')).toContain(w);
-    for (const w of ['STABILIZE', 'STABLE MEANS', 'DYING']) expect(says('rule_library')).toContain(w);
+    for (const w of ['STABILIZE', 'STABLE MEANS', 'DEAD MEANS', 'DYING']) expect(says('rule_library')).toContain(w);
     expect(says('rests')).toContain('LUCK');
     for (const w of ['AS THE PLAYER', 'THE GM\'S HAND', 'TURNS', 'THE TABLE', 'ATTACK IT', 'IT HITS BACK', 'dice tray']) expect(says('try')).toContain(w);
     for (const w of ['ATTACK AS', 'SEND TO', 'CONFIRM', 'HIT TOTALS ON NPCS', 'STABILIZE']) expect(says('fights')).toContain(w);
     expect(tour('damage')).toContain('APPLY DAMAGE');
     expect(tour('rule_library')).toContain('WHEN HEALTH RUNS OUT');
     expect(tour('try')).toContain('hits back');
+  });
+
+  it('says what Phase 9 added (its end, 2026-12-23): magic, actions, animations, what a condition stops, numbers in words, characters and NPCs', () => {
+    const says = (id: string) => topicById(id).body.join(' ');
+    for (const w of ['MAGIC, START TO FINISH', 'A HIT, START TO FINISH']) expect(says('start')).toContain(w);
+    for (const w of ['THIS TURN', 'SHARED SPELL SLOTS', 'STRESS, SANITY AND THE LIKE', 'MOVES']) expect(says('rule_library')).toContain(w);
+    for (const w of ['HAS A CASTING POOL', 'LEARNS SPELLS', 'HEAL']) expect(says('choices')).toContain(w);
+    for (const w of ['MELEE', 'RANGED', 'ANIMATION', 'HEALING', 'MATERIALS', 'BUY BACK']) expect(says('items')).toContain(w);
+    expect(says('conditions')).toContain('STOPS');
+    expect(says('levels')).toContain('teach spells');
+    expect(says('npcs')).toContain('CHARACTERS AND NPCS');
+    expect(says('formulas')).toContain('{if(@level >= 5, 2, 1)}');
+    expect(says('fights')).toContain('ANIMATION');
+    for (const w of ['SPELL HIT', 'SAVE DC', 'PREPARED IN', 'CLASS HIT', 'OWN DC', 'REFILL POOLS', 'SPELLBOOK.EXE', 'SOLD AT']) expect(says('magic')).toContain(w);
+    for (const w of ['MY_CHARACTERS', 'PLAYERS_SWITCH_CHARACTERS', 'BRING BACK', 'TURN INTO AN NPC', 'PLAYER_CONTROL', 'EXPORT', 'IMPORT']) expect(says('people')).toContain(w);
+    // A topic naming another names one there is.
+    const titles = TOPICS.map((t) => t.title);
+    for (const t of TOPICS) for (const [, see] of t.body.join(' ').matchAll(/See ([A-Z][A-Z ,&]+[A-Z])/g)) expect(titles, `${t.id}: ${see}`).toContain(see);
   });
 
   it('finds a topic by id, or the first', () => {

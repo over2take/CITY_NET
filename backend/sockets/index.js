@@ -8,15 +8,20 @@ const { cryptoRng } = require('../utils/random');
 const { withThrow, boardOf } = require('../utils/diceThrow');
 const { registerInitiativeHandlers } = require('./initiative');
 const { registerChoicesHandlers } = require('./choices');
+const { registerCharacterFileHandlers } = require('./characterFile');
+const { registerCharacterLibraryHandlers } = require('./characterLibrary');
+const { stillPlayed, claimHealth } = require('../sheets/characterLibrary');
 const { registerTurnAskHandlers } = require('./turnAsks');
 const { registerTurnPipHandlers } = require('./turnPips');
 const sheetTemplates = require('../sheets/templates');
 const { mutateSheet, mutateSheetForUser, patchSheet, setAfterWrite } = require('../sheets/mutate');
 const { bandConditionHook } = require('../sheets/bandConditions');
+const { gaugePointsHook } = require('../sheets/gaugePoints');
+const { setPrivateSayer, sayPrivately } = require('../utils/privateLines');
 const cyberware = require('../sheets/cyberware');
 const { ownToken } = require('../sheets/ownToken');
 const sheetRolls = require('../sheets/rolls');
-const { rollGear, readGearDice, readGearLines } = require('../systemBuilder/gearRolls');
+const { linePlays, rollGear, readGearDice, readGearLines } = require('../systemBuilder/gearRolls');
 const { withChanges, keepColumns, PLAYERS_GEAR_SETTING } = require('../systemBuilder/uniqueLines');
 const rollEngine = require('../sheets/rollEngine');
 const sheetAttack = require('../sheets/attack');
@@ -122,8 +127,8 @@ const formatMeasurementPayload = (data, userName, socketId) => ({
 
 module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
   registerInitiativeHandlers(io, db, { emitUpdate });
-  // A band's condition follows every write to a sheet (8a5d1).
-  setAfterWrite(bandConditionHook({ io, runtime: customSystems }));
+  // A band's condition follows every write to a sheet (8a5d1), and what stress or sanity does at its points (2026-12-23).
+  setAfterWrite(bandConditionHook({ io, runtime: customSystems }), gaugePointsHook({ io, runtime: customSystems }));
 
   /**
    * Bring the running system's uploaded catalogues into memory.
@@ -157,23 +162,26 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
   const seesLine = (s, seenBy) => seenBy === null || seenBy === undefined || isGmSocket(s) || (!!seenBy && userSockets.get(s.id)?.userName === seenBy);
 
   // Dying at the table (8c1b1, tokens/dyingTable.js): the map redrawn where a token's state changed, and each line said to
-  // the token's player and the GM alone (the count is theirs, the mockup's answer 5), kept for the history as that.
+  // the token's player and the GM alone (the count is theirs, the mockup's answer 5), kept for the history as that (sayPrivately).
   setDyingAnnouncer(({ lines, changed, owner }) => {
     if (changed) {
       emitUpdate({ isRhombusOnly: true });
       if (owner) io.emit('sheetUpdated', { username: owner });
     }
-    for (const { line, seenBy, account, userName, results, total } of lines) {
-      const who = userName || line.split(' · ')[0];
-      // A death save (8c1b2) comes with its dice, thrown in the tray; any other line has none.
-      const data = { userName: who, account: account || who, results: results || {}, modifiers: [], color: '#00ff00', total: total || 0, historyString: line, ...(results ? {} : { quiet: true }) };
-      db.run('INSERT INTO dice_rolls (username, total, results, color, historyString, seen_by) VALUES (?, ?, ?, ?, ?, ?)', [data.account, data.total, JSON.stringify(data.results), data.color, line, seenBy], (e) => {
-        if (e) console.error('[dying] Could not keep a line:', e.message);
-        // Sent as every roll's is, with its throw (an empty one for a line with no dice).
-        for (const s of connections.values()) if (seesLine(s, seenBy)) s.emit('diceRollBroadcast', withThrow(data));
-      });
-    }
+    sayPrivately(lines);
   });
+  // A line for some alone (utils/privateLines.js): what dying says, and stress, sanity and the like.
+  setPrivateSayer(({ line, seenBy, account, userName, results, total }) => new Promise((said) => {
+    const who = userName || line.split(' · ')[0];
+    // A death save (8c1b2), or stress by dice, comes with its dice, thrown in the tray; any other line has none.
+    const data = { userName: who, account: account || who, results: results || {}, modifiers: [], color: '#00ff00', total: total || 0, historyString: line, ...(results ? {} : { quiet: true }) };
+    db.run('INSERT INTO dice_rolls (username, total, results, color, historyString, seen_by) VALUES (?, ?, ?, ?, ?, ?)', [data.account, data.total, JSON.stringify(data.results), data.color, line, seenBy], (e) => {
+      if (e) console.error('[private lines] Could not keep a line:', e.message);
+      // Sent as every roll's is, with its throw (an empty one for a line with no dice).
+      for (const s of connections.values()) if (seesLine(s, seenBy)) s.emit('diceRollBroadcast', withThrow(data));
+      said();
+    });
+  }));
 
   // Attack system: one pending attack per socket. Cleared on roll, cancel, or disconnect.
   // { targetId, attackType: 'melee' | 'ranged', ac }
@@ -823,6 +831,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           const playerIdOf = new Map((players || []).map((p) => [p.owner, p.id]));
           const made = new Set();
           const updates = [];
+          const placed = [];
           db.serialize(() => {
             rows.forEach(row => {
               if (row.is_enemy === 1 || row.is_enemy === 2) {
@@ -837,14 +846,17 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 // A player with no token yet: one made where they start, once.
                 made.add(row.rhombus_owner);
                 db.run('INSERT INTO locations (name, x, y, z, shape, owner, color, width, height, depth) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                  [row.rhombus_owner, row.x, 0.1, row.z, 'rhombus', row.rhombus_owner, '#00ff00', 3.75, 3.75, 3.75]);
+                  [row.rhombus_owner, row.x, 0.1, row.z, 'rhombus', row.rhombus_owner, '#00ff00', 3.75, 3.75, 3.75],
+                  function (e) { if (!e) placed.push({ username: row.rhombus_owner, tokenId: this.lastID }); });
               }
               updates.push({ userName: row.rhombus_owner, x: row.x, z: row.z, isEnemy: false, isFriendly: false });
             });
-            db.run('SELECT 1', () => {
+            // Each new one with the health kept with their character (sheets/characterLibrary.js), then everyone told.
+            db.run('SELECT 1', () => getGameSystem(async (sErr, system) => {
+              if (!sErr) for (const p of placed) await claimHealth(db, io, { system, ...p });
               io.emit('default_loaded', { locationId: data.locationId, floorIndex: data.floorIndex, updates });
               emitUpdate({ isRhombusOnly: true });
-            });
+            }));
           });
         });
       });
@@ -891,9 +903,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       const info = userSockets.get(socket.id);
       // The attacker's rhombus on the same map as the target (players get one rhombus per battle map + world).
       const onBattleMap = attack.targetBattleMapId !== null && attack.targetBattleMapId !== undefined;
-      const attackerSql = attack.as != null ? 'SELECT x, z FROM locations WHERE id = ?' : onBattleMap
-        ? 'SELECT x, z FROM locations WHERE shape = "rhombus" AND owner = ? AND battle_map_id = ? AND floor_index = ?'
-        : 'SELECT x, z FROM locations WHERE shape = "rhombus" AND owner = ? AND battle_map_id IS NULL';
+      const attackerSql = attack.as != null ? 'SELECT id, x, z FROM locations WHERE id = ?' : onBattleMap
+        ? 'SELECT id, x, z FROM locations WHERE shape = "rhombus" AND owner = ? AND battle_map_id = ? AND floor_index = ?'
+        : 'SELECT id, x, z FROM locations WHERE shape = "rhombus" AND owner = ? AND battle_map_id IS NULL';
       const attackerParams = attack.as != null ? [attack.as] : onBattleMap
         ? [info ? info.userName : null, attack.targetBattleMapId, attack.targetFloorIndex]
         : [info ? info.userName : null];
@@ -905,9 +917,14 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           targetId: attack.targetId,
           targetName: attack.targetName,
           attackType: attack.attackType,
+          // Which animation, and its color's damage type (systemBuilder/attackWays.js); none for a plain d20.
+          animation: attack.animation ?? null,
+          damageType: attack.damageType ?? null,
           roll: total,
           ac: attack.ac,
           attackerPos: attackerRow ? { x: attackerRow.x, z: attackerRow.z } : null,
+          // Their token, so a melee one is drawn dashing in and back.
+          attackerToken: attackerRow ? attackerRow.id : null,
           targetPos: { x: attack.targetX, z: attack.targetZ },
           isBattleMap: onBattleMap,
         });
@@ -1495,6 +1512,16 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     });
 
     // Picking on a custom system's sheet (7a3a): who may do what is systemBuilder/picking.js's.
+    // Their other characters, listed, played, begun or looked at. The last one's attack and HIT waiting for a roll go with them.
+    const characters = {
+      io, db, userSockets, isAdminSocket, getGameSystem,
+      switched: (username) => {
+        for (const [id, who] of userSockets) if (who.userName === username) { pendingAttacks.delete(id); hitsWaiting.letGo(id, characterKey(null)); }
+        sendBankUpdate(username);
+      },
+    };
+    registerCharacterFileHandlers(socket, characters);
+    registerCharacterLibraryHandlers(socket, characters);
     registerChoicesHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, getShopSystem, withMoney, sendBankUpdate, connections, isGmSocket });
     // A condition's EACH TURN rolled by the player, or the GM for an NPC (8a9a2).
     registerTurnAskHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, emitUpdate });
@@ -1507,6 +1534,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       if (!payload || typeof payload.fieldId !== 'string') return;
       getGameSystem((err, system) => {
         if (err) return;
+        stillPlayed(db, { system, username: info.userName, sheet: payload.sheet }, (still) => {
+        if (!still) return;
         // A value the system gives the GM to set (a custom system's XP, say): the owner
         // sees it but cannot change it. The GM editing their own sheet still can.
         if (!sheetTemplates.playerMayEdit(system, payload.fieldId) && !isAdminSocket(socket)) return;
@@ -1626,6 +1655,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 }
           }
         );
+        });
         });
       });
     });
@@ -1892,13 +1922,15 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             // A waiting attack's to-hit from the sheet (the user, 2026-12-01): a line's HIT, one d20 and what is added, rolled for
             // the character attacking (their own sheet, or the NPC's they attack AS).
             const waitingAttack = pendingAttacks.get(socket.id);
+            // What it plays on the map: MELEE or RANGED, as the weapon or spell attacks (2026-12-22), whatever ⚔ ATTACK was sent as.
+            const plays = linePlays(custom0, data, gear.line);
             // A spell cast with no HIT (9d6c3a; approved mockup save-spell-target): its DAMAGE, sent aimed, uses the attack as a HIT
             // would, with nothing rolled to hit, so it reaches the target; the attack ends there, the animation drawn.
             const castAt = gear.aim === true && made.kind === 'damage' && waitingAttack && characterKey(waitingAttack.as) === characterKey(tokenId) ? waitingAttack : null;
             if (castAt) {
               pendingAttacks.delete(socket.id);
               hitsWaiting.set(socket.id, characterKey(castAt.as), { targetId: castAt.targetId, until: Date.now() + HIT_WAITS_MS });
-              announceAttack(castAt, true, made.value);
+              announceAttack({ ...castAt, ...plays }, true, made.value);
             }
             const aimed = waitingAttack && isToHit(made) && characterKey(waitingAttack.as) === characterKey(tokenId) ? waitingAttack : null;
             if (aimed) pendingAttacks.delete(socket.id);
@@ -1930,7 +1962,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 [info.userName, made.value, JSON.stringify(results), color, history, players ? players.historyText : null],
                 function saved(err3) {
                   if (err3) console.error('Error saving gear roll:', err3);
-                  if (aimed) announceAttack(aimed, settled.hit, made.value);
+                  if (aimed) announceAttack({ ...aimed, ...plays }, settled.hit, made.value);
                   answer({ ok: true, hit: settled ? settled.hit : null });
                   // A hit waiting under it (8w1): the line says which roll it is, tied to the hit first so the tray's ask finds it.
                   const rollId = !err3 && hit && hit.waiting ? this.lastID : null;
@@ -2388,6 +2420,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
               hp_max: loc.hp_max ?? 0,
             }),
           };
+          // As a sheet made in the library is: a custom system's formulas, and where its stress or sanity starts, worked out at once.
+          if (!sheetTemplates.isBuiltIn(system)) sheetTemplates.applyDerived(system, sheetData, null);
           const insertSheet = () => db.run(
             `INSERT INTO character_sheets (username, system, data, is_npc, npc_label, portrait_url)
              VALUES (?, ?, ?, 1, ?, ?)`,
@@ -3292,7 +3326,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         : [`SELECT ${cols} FROM locations WHERE shape = 'rhombus' AND owner = ? ORDER BY id LIMIT 1`, [info.userName]];
       db.get(sql, args, (err, helper) => {
         if (err || !helper) return reply({ ok: false, error: gm ? 'No such token to help' : 'Your character has no token on the map' });
-        stabilizeToken(db, { runtime: customSystems, hits: { targetOf, takeOff }, io, locationId: Number(payload.locationId), helper: { row: helper }, rng: cryptoRng })
+        stabilizeToken(db, { runtime: customSystems, hits: { targetOf, takeOff }, io, locationId: Number(payload.locationId), helper: { row: helper }, byGm: gm, rng: cryptoRng })
           .then((done) => reply(done.ok ? { ok: true, made: done.made } : { ok: false, error: done.error }))
           .catch(() => reply({ ok: false, error: 'Could not be rolled' }));
       });

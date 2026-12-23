@@ -2,6 +2,7 @@ import React, { useCallback } from 'react';
 import { DraggableWindow } from './DraggableWindow';
 import { SheetRenderer } from './SheetRenderer';
 import { SheetImportButton } from './SheetImportButton';
+import { SheetExportButton } from './SheetExportButton';
 import { usePlayerSheet, uploadSheetPortrait } from '../hooks/usePlayerSheet';
 import { VehicleBadgeButton } from './VehicleBadgeButton';
 import type { SheetLinkSource } from '../sheets';
@@ -72,6 +73,7 @@ export function CharacterSheetWindow({ opensOn, pos, setPos, onClose, socket, us
           />
           {/* A built-in game with an importer, or a custom system with SHEET IMPORT on (4h2c); the tab's too (8s1b). */}
           <SheetImportButton socket={socket} system={sheet?.system} data={sheet?.data} at={{ x: pos.x + 60, y: pos.y + 60 }} />
+          <SheetExportButton socket={socket} system={sheet?.system} at={{ x: pos.x + 90, y: pos.y + 90 }} />
           {template && (
             <span style={{ border: '1px solid currentColor', padding: '0 6px', fontSize: '0.6rem', letterSpacing: '1px' }}>
               {template.name.toUpperCase()}

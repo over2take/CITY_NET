@@ -67,9 +67,12 @@ export const restsOn = <T,>(socket: Socket, whose: Whose, at: number | undefined
   };
 };
 
-/** What is done on the sheet: picks and uses, WEAR, ATTUNE and PREPARE, FIRE and RELOAD, CAST. */
-export const actsOn = (socket: Socket, whose: Whose) => ({
-  onChoices: (action: ChoicesAction) => socket.emit('choicesAction', { ...action, ...whose }),
+/**
+ * What is done on the sheet: picks and uses, WEAR, ATTUNE and PREPARE, FIRE and RELOAD, CAST. `locationId` the token an NPC's sheet was
+ * opened from: what its conditions stop is read off that one, as a sheet can be on several (2026-12-22).
+ */
+export const actsOn = (socket: Socket, whose: Whose, locationId?: number) => ({
+  onChoices: (action: ChoicesAction) => socket.emit('choicesAction', { ...action, ...whose, ...(action.kind === 'turnUse' && locationId !== undefined ? { location_id: locationId } : {}) }),
   onItem: (action: ItemAction) => socket.emit('itemAction', { ...action, ...whose }),
   onGearCount: (line: number, column: string, kind: CountKind, from?: number) =>
     asked<CountAnswer>(socket, 'countAction', { kind, line, column, ...whose, ...(from !== undefined ? { from } : {}) }),

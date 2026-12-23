@@ -19,6 +19,8 @@ import {
   ranksToSet, rankOpen, pickWords, type CreationShown,
 } from '../sheets/newCharacterFlow';
 import { themeRoot } from '../utils/themeRoot';
+import { workedOn } from '../sheets/choicesShown';
+import { WordNumbersContext } from '../hooks/useReadWords';
 
 // NEW_CHARACTER.EXE (7c2; approved mockup docs/mockups/new-character.html, 2026-11-03; a terminal
 // window, as ID.EXE is, the user's call of 2026-11-04). It starts with the ways in as its folders, each
@@ -70,6 +72,8 @@ export interface FlowWindowProps {
   forPlayer?: string;
   /** What UPLOAD A SHEET's import does. */
   onImport?: (fields: Record<string, SheetFieldValue>, opts?: { replace?: boolean; cyberware?: unknown; picks?: unknown }) => void;
+  /** Whose a character's own file, picked there, comes in over (ImportSheetDialog). */
+  character?: React.ComponentProps<typeof ImportSheetDialog>['character'];
 }
 
 /** Before the steps, while there is a choice of how to start. */
@@ -104,6 +108,7 @@ export function NewCharacterWindow({ pos, setPos, socket, userName, authToken, o
       choose={(action) => socket?.emit('choicesAction', action)}
       upload={authToken ? (file) => uploadSheetPortrait(authToken, file) : undefined}
       onImport={(fields, opts) => { socket?.emit('importSheetFields', { fields, replace: opts?.replace, cyberware: opts?.cyberware, picks: opts?.picks }); }}
+      character={{ socket }}
       onLeave={onLeave} onDone={onDone} />
   );
 }
@@ -131,7 +136,7 @@ function RankPicks({ groups, data, gm, onPick }: { groups: CreationShown['stats'
   );
 }
 
-export function FlowWindow({ pos, setPos, sheet, template, onField, act, choose, refused, upload, onLeave, onDone, raiseOn, forPlayer, onImport }: FlowWindowProps) {
+export function FlowWindow({ pos, setPos, sheet, template, onField, act, choose, refused, upload, onLeave, onDone, raiseOn, forPlayer, onImport, character }: FlowWindowProps) {
   const gm = !!forPlayer;
   // The folder shown, ahead of the server's answer so NEXT doesn't wait on it. Null: as the sheet says.
   const [moved, setMoved] = useState<string | null>(null);
@@ -353,7 +358,7 @@ export function FlowWindow({ pos, setPos, sheet, template, onField, act, choose,
   };
 
   return (
-    <>
+    <WordNumbersContext.Provider value={workedOn(data).words}>
       <TerminalWindow raiseOn={raiseOn}
         title={title}
         pos={pos}
@@ -380,9 +385,10 @@ export function FlowWindow({ pos, setPos, sheet, template, onField, act, choose,
           setPos={setImportPos}
           onClose={() => setIsImportOpen(false)}
           onApply={(fields, opts) => onImport?.(fields, opts)}
+          character={character}
         />,
         themeRoot(),
       )}
-    </>
+    </WordNumbersContext.Provider>
   );
 }

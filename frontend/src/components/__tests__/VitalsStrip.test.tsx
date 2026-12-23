@@ -340,14 +340,14 @@ describe('conditions under the box (8s3c)', () => {
     const line = add.parentElement!;
     expect(poisoned.parentElement).not.toBe(line);
     expect(poisoned.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(line).getByRole('note', { name: /AC 12/ })).toBeTruthy();
+    expect(within(line).getByRole('button', { name: /AC 12/ })).toBeTruthy();
     expect(within(line).getByRole('button', { name: /^REST/ })).toBeTruthy();
     expect(within(poisoned.parentElement!).getByRole('button', { name: 'Prone' })).toBeTruthy();
     cleanup();
     draw({ token: { ...TOKEN, melee_ac: 12 } });
     const none = await screen.findByRole('region', { name: 'Conditions' });
     // Nothing on: + CONDITION's line alone, no empty row over it.
-    expect(within(none).getAllByRole('button')).toHaveLength(1);
+    expect(within(none).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Put on a condition', 'AC 12']);
     expect(within(none.firstElementChild as HTMLElement).getByRole('button', { name: 'Put on a condition' })).toBeTruthy();
   });
 
@@ -535,10 +535,15 @@ describe('the box stands in for the HEALTH section, and shows the AC (8s3c, the 
     const show = (t: SheetTemplate, token: Partial<SheetToken>) => {
       cleanup();
       render(<SheetRenderer template={t} data={{ name: 'Kes' } as never} onFieldChange={() => {}} vitals={{ ...vitals(), token: { ...TOKEN, ...token } }} />);
-      return screen.queryByRole('note', { name: /\d/ });
+      return screen.queryByRole('button', { name: /^(MELEE AC|GUARD|AC|DEF|DV|RANGED GUARD) \d/ });
     };
     // One, named by its field: a built system's GUARD.
     expect(show(armored([acField('token_ac', 'Guard', 'guard')]), { melee_ac: 14, ranged_ac: 16 })?.textContent).toBe('GUARD14');
+    // A built system's own: a ranged one set apart shows too, as it is what a ranged attack meets (2026-12-22); none set is 10.
+    const built = { ...armored([acField('token_ac', 'Guard', 'guard')]), id: 'sys_0123456789abcdef' } as SheetTemplate;
+    expect(show(built, { melee_ac: 14, ranged_ac: 16 })?.textContent).toBe('GUARD14RANGED GUARD16');
+    expect(show(built, { melee_ac: 14, ranged_ac: 14 })?.textContent).toBe('GUARD14');
+    expect(show(built, { melee_ac: null })?.textContent).toBe('GUARD10');
     // Two (CWN): both, always, an unset ranged being the melee one.
     const two = armored([acField('token_ac', 'Melee AC', 'ac'), acField('token_ac_ranged', 'Ranged AC', 'ac_ranged')]);
     expect(show(two, { melee_ac: 13, ranged_ac: 13 })?.textContent).toBe('MELEE AC13RANGED AC13');
@@ -554,6 +559,80 @@ describe('the box stands in for the HEALTH section, and shows the AC (8s3c, the 
     expect(show(armored([], { tokenDefense: { editOnToken: false, label: 'DV' } }), { melee_ac: 14 })).toBeNull();
     // None set on the token: nothing to show.
     expect(show(armored([acField('token_ac', 'Guard', 'guard')]), { melee_ac: null })).toBeNull();
+  });
+});
+
+describe('the armor class typed in the box, as MAX is (2026-12-22)', () => {
+  const armorCalls = () => fetched.filter((f) => f.url === '/api/locations/7/defense').map((f) => ({ method: f.init.method, auth: (f.init.headers as Record<string, string>).Authorization, body: JSON.parse(String(f.init.body)) }));
+  const open = async (name: string) => { await userEvent.click(screen.getByRole('button', { name })); return within(screen.getByRole('group', { name: /^Set / })); };
+  const drawOf = (t: Partial<SheetTemplate>, token: Partial<SheetToken>, gm = false) =>
+    render(<SheetRenderer template={{ ...template, ...t } as SheetTemplate} data={{ name: 'Kes' } as never} onFieldChange={() => {}} gm={gm}
+      vitals={{ token: { ...TOKEN, ...token }, owner: 'kes', system: 'generic', authToken: 'tok', socket: socketWith(null), reload: vi.fn() }} />);
+  const linked = (fields: unknown[]) => ({ sections: [{ id: 'd', label: 'D', layout: 'list', tab: 'STATS', fields }] } as unknown as Partial<SheetTemplate>);
+
+  it('a click opens both; Enter sends them with their sign-in, a blank ranged as the melee one; the box closes and asks again', async () => {
+    const vitals = draw({ token: { ...TOKEN, melee_ac: 12 } });
+    const set = await open('AC 12');
+    const melee = set.getByRole('spinbutton', { name: 'AC' });
+    expect(melee).toHaveFocus();
+    expect(melee).toHaveValue(12);
+    // Not apart: blank, the melee one in its placeholder.
+    expect(set.getByRole('spinbutton', { name: 'RANGED AC' })).toHaveValue(null);
+    expect(set.getByRole('spinbutton', { name: 'RANGED AC' })).toHaveAttribute('placeholder', '12');
+    await userEvent.clear(melee);
+    await userEvent.type(melee, '15{Enter}');
+    expect(armorCalls()).toEqual([{ method: 'PUT', auth: 'Bearer tok', body: { melee: 15, ranged: null } }]);
+    await vi.waitFor(() => expect(screen.queryByRole('group', { name: 'Set AC' })).toBeNull());
+    expect(vitals.reload).toHaveBeenCalled();
+  });
+
+  it('from one number to the other stays open; leaving the box sets both, once', async () => {
+    draw({ token: { ...TOKEN, melee_ac: 12, ranged_ac: 14 } });
+    const set = await open('AC 12, RANGED AC 14');
+    await userEvent.click(set.getByRole('spinbutton', { name: 'RANGED AC' }));
+    expect(armorCalls()).toEqual([]);
+    expect(set.getByRole('spinbutton', { name: 'RANGED AC' })).toHaveValue(14);
+    await userEvent.clear(set.getByRole('spinbutton', { name: 'RANGED AC' }));
+    await userEvent.type(set.getByRole('spinbutton', { name: 'RANGED AC' }), '16');
+    await userEvent.click(document.body);
+    expect(armorCalls().map((c) => c.body)).toEqual([{ melee: 12, ranged: 16 }]);
+  });
+
+  it('Escape, or the same numbers, sends nothing', async () => {
+    draw({ token: { ...TOKEN, melee_ac: 12 } });
+    let set = await open('AC 12');
+    await userEvent.type(set.getByRole('spinbutton', { name: 'AC' }), '5{Escape}');
+    expect(screen.queryByRole('group', { name: 'Set AC' })).toBeNull();
+    set = await open('AC 12');
+    await userEvent.type(set.getByRole('spinbutton', { name: 'AC' }), '{Enter}');
+    expect(screen.queryByRole('group', { name: 'Set AC' })).toBeNull();
+    expect(armorCalls()).toEqual([]);
+  });
+
+  it('what the server refused is said, the box still open; said too where the game has no health', async () => {
+    answer = { ok: false, body: { error: 'Only the GM sets this' } };
+    draw({ token: { ...TOKEN, melee_ac: 12 }, system: 'sys_0123456789abcdef', socket: socketWith('none') });
+    await vi.waitFor(() => expect(screen.queryByRole('group', { name: 'Vitals' })).toBeNull());
+    const set = await open('AC 12');
+    await userEvent.type(set.getByRole('spinbutton', { name: 'AC' }), '{Backspace}{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Only the GM sets this');
+    expect(screen.getByRole('group', { name: 'Set AC' })).toBeTruthy();
+  });
+
+  it('one number where the game has one (Shadowrun\'s ARMOR)', async () => {
+    drawOf(linked([{ id: 'armor', label: 'Armor', type: 'number', source: 'token_ac' }]), { melee_ac: 4 });
+    const set = await open('ARMOR 4');
+    expect(set.getAllByRole('spinbutton')).toHaveLength(1);
+  });
+
+  it('a field only the GM sets is the GM\'s in the box too: read by its player, typed by the GM', () => {
+    const t = linked([{ id: 'guard', label: 'Guard', type: 'number', source: 'token_ac', gmOnly: true }]);
+    drawOf(t, { melee_ac: 4 });
+    expect(screen.getByRole('note', { name: 'GUARD 4' })).toHaveTextContent('GUARD4');
+    expect(screen.queryByRole('button', { name: 'GUARD 4' })).toBeNull();
+    cleanup();
+    drawOf(t, { melee_ac: 4 }, true);
+    expect(screen.getByRole('button', { name: 'GUARD 4' })).toBeTruthy();
   });
 });
 
@@ -761,7 +840,7 @@ describe('the DYING box (8c3)', () => {
 
 describe('on TRY IT\'s made-up character (8t3c)', () => {
   const pretendOf = (over: Partial<NonNullable<SheetVitals['pretend']>> = {}) => ({
-    view: null, send: vi.fn(async () => ({})), conditions: GAME, setConditions: vi.fn(),
+    view: null, send: vi.fn(async () => ({})), conditions: GAME, setConditions: vi.fn(), setArmor: vi.fn(),
     details: <p>WHAT OTHERS SEE HERE</p>, ...over,
   });
 
@@ -779,6 +858,16 @@ describe('on TRY IT\'s made-up character (8t3c)', () => {
     await userEvent.type(amount(), '2');
     await userEvent.click(screen.getByRole('button', { name: 'HEAL' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The draft has no health');
+  });
+
+  it('an armor class typed goes to TRY IT, never the table (2026-12-22)', async () => {
+    const pretend = pretendOf();
+    draw({ socket: null, authToken: '', pretend });
+    await userEvent.click(screen.getByRole('button', { name: 'AC 10' }));
+    await userEvent.type(screen.getByRole('spinbutton', { name: 'RANGED AC' }), '13{Enter}');
+    expect(pretend.setArmor).toHaveBeenCalledWith({ melee: 10, ranged: 13 });
+    expect(fetched).toEqual([]);
+    await vi.waitFor(() => expect(screen.queryByRole('group', { name: 'Set AC' })).toBeNull());
   });
 
   it('+ CONDITION offers the draft\'s and sets TRY IT\'s list; nothing asked of the table', async () => {

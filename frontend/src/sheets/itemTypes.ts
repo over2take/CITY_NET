@@ -12,6 +12,8 @@
 
 import type { Definition } from './systemsApi';
 import type { Takes } from './actionKinds';
+import type { Way } from './attackWays';
+import type { AnimationId } from './attackPlays';
 import type { Item } from './items';
 import { idFor } from './setup';
 
@@ -36,6 +38,10 @@ export interface ItemType {
   buy_back?: boolean;
   /** What using one of them TAKES of a turn (sheets/actionKinds.ts): unsaid, nothing. */
   takes?: Takes;
+  /** MELEE or RANGED (sheets/attackWays.ts): unsaid, RANGED for spells and what holds ammunition, else MELEE. */
+  attacks?: Way;
+  /** What a hit with one plays on the map; unsaid, as its way starts (attackPlays.ts). */
+  animation?: AnimationId;
 }
 
 /** Where a type's lines sit on the sheet's GEAR tab (G1; approved mockup sheet-gear-layout.html), as the server checks them. */
@@ -188,11 +194,12 @@ export const withNewType = (def: Definition, preset?: string): { definition: Def
 };
 
 /** A type's name or what one of it is called; its id stays. A blank ONE stores nothing. */
-export const withType = (def: Definition, id: string, patch: { label?: string; one?: string; on_sheet?: Band; sold_at?: string[]; cast?: 'pools' | null; prepared?: string | null; buy_back?: boolean; takes?: Takes }): Definition =>
+export const withType = (def: Definition, id: string, patch: { label?: string; one?: string; on_sheet?: Band; sold_at?: string[]; cast?: 'pools' | null; prepared?: string | null; buy_back?: boolean; takes?: Takes; attacks?: Way; animation?: AnimationId }): Definition =>
   withPart(def, itemTypes(def).map((t) => {
     if (t.id !== id) return t;
     const next = { ...t, ...patch } as ItemType;
     if (typeof next.one === 'string' && !next.one.trim()) delete next.one;
+    if (next.animation === undefined) delete next.animation;
     // PACK, as unsaid, stores nothing (G1).
     if (next.on_sheet === 'pack') delete next.on_sheet;
     // Not cast from the pools, or prepared in no slot (9d3b1): nothing stored. Off, nothing is prepared either.
@@ -426,7 +433,7 @@ export const withInShops = (def: Definition, itemId: string, on: boolean): Defin
 /** Whether shops buy a type's lines back (9d3e; backend itemTypes.js buysBack): as it says, else all but spells. */
 export const typeBuysBack = (type: ItemType): boolean => type.buy_back ?? type.cast !== 'pools';
 /** One thing an item says over its type; undefined, as its type. */
-const withOwn = (def: Definition, itemId: string, key: 'buy_back' | 'takes', said: unknown): Definition =>
+const withOwn = (def: Definition, itemId: string, key: 'buy_back' | 'takes' | 'attacks' | 'animation', said: unknown): Definition =>
   withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => {
     if (i.id !== itemId) return i;
     const next: Obj = { ...i, [key]: said };
@@ -437,6 +444,10 @@ const withOwn = (def: Definition, itemId: string, key: 'buy_back' | 'takes', sai
 export const withBuyBack = (def: Definition, itemId: string, back: boolean | undefined): Definition => withOwn(def, itemId, 'buy_back', back);
 /** What using an item TAKES: a kind of action, 'none', or (undefined) as its type. */
 export const withItemTakes = (def: Definition, itemId: string, takes: Takes | undefined): Definition => withOwn(def, itemId, 'takes', takes);
+/** How an item attacks: MELEE, RANGED, or (undefined) as its type. */
+export const withItemAttacks = (def: Definition, itemId: string, attacks: Way | undefined): Definition => withOwn(def, itemId, 'attacks', attacks);
+/** What a hit with an item plays: its own, or (undefined) as it starts. */
+export const withItemAnimation = (def: Definition, itemId: string, animation: AnimationId | undefined): Definition => withOwn(def, itemId, 'animation', animation);
 
 // ─── WHAT ELSE GOES WITH A REST OR AN ITEM ──────────────────────────────────
 

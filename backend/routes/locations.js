@@ -2,7 +2,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const { uploadedFile } = require('../uploadsRoot');
-const { authenticate, optionalAuthenticate, verifyHeader } = require('../middleware/auth');
+const { authenticate, optionalAuthenticate, verifyHeader, isMainAdmin } = require('../middleware/auth');
 const identity = require('../sheets/identity');
 const { mutateSheet, patchSheet } = require('../sheets/mutate');
 const { DEFAULT_SYSTEM, applyDerived } = require('../sheets/templates');
@@ -17,11 +17,13 @@ const { shopsOpen } = require('../shops/availability');
 const { selectByIds, deleteByIds } = require('../bulk');
 const { canReadNpcSheets, redactLocation } = require('../sheets/npcPrivacy');
 const tokenAccess = require('../tokens/tokenAccess');
+const { readDefense, defenseProblem } = require('../tokens/defense');
 const { checkTokenConditions, publicTokenConditions, parseTokenConditions, atMost, numberWords } = require('../tokens/conditions');
 const { withThrow } = require('../utils/diceThrow');
 /** A number's change in the log (8d3b), green as the game's other quiet lines (bandConditions.js, rests.js). */
 const NUMBER_LOG_COLOR = '#00ff00';
 const { syncConditionsOnSheet } = require('../sheets/conditionsOnSheet');
+const { claimHealth } = require('../sheets/characterLibrary');
 const { poolAfter } = require('../tokens/poolHealth');
 const { withMaxSet } = require('../systemBuilder/tokenMax');
 const { HAND_KEY, REVEALED_KEY, handProblem, handAfter, revealedProblem } = require('../systemBuilder/resistances');
@@ -138,9 +140,9 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         res.json(rows.map((raw) => {
           const row = shops.has(raw.id) ? { ...raw, building_type: locationShops.typeIn(definition, raw.building_type, shops.get(raw.id)) } : raw;
           const shown = canRead || row.conditions === undefined ? row : { ...row, conditions: publicTokenConditions(row.conditions) };
-          // Down (8c1b1): the word everyone's, the count its player's and the GM's.
+          // Down (8c1b1): the word everyone's; the count, and that one is dead, its player's and the main GM's, not an editor's.
           const own = !!viewer && row.shape === 'rhombus' && row.owner === viewer.username;
-          const dying = canRead || own || shown.dying === undefined || shown.dying === null ? shown : { ...shown, dying: publicDying(shown.dying) };
+          const dying = isMainAdmin(viewer) || own || shown.dying === undefined || shown.dying === null ? shown : { ...shown, dying: publicDying(shown.dying) };
           return redactLocation(dying, canRead);
         }));
       }
@@ -443,6 +445,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       // RETURNING order is unspecified. Auto-increment IDs follow the ordered input.
       inserted.sort((a, b) => a.id - b.id);
       const results = locations.map((loc, i) => ({ ...loc, id: inserted[i].id }));
+      const placed = () => {
       if (results.length > 0) {
         recordAction('location_create', { ids: results.map(r => r.id) });
         results.forEach(loc => {
@@ -466,6 +469,15 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         && results.length > 0 && results.every(row => row.shape !== 'rhombus');
       emitUpdate(cityBatch ? { isRhombusOnly, cityBatch: true } : { isRhombusOnly });
       res.json({ message: `Processed ${results.length} locations`, data: results });
+      };
+      // A player's token has the health kept with their character, whatever their browser last knew (sheets/characterLibrary.js).
+      const theirs = results.filter((r) => r.shape === 'rhombus' && r.owner);
+      if (!theirs.length) return placed();
+      db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, async (eGs, row) => {
+        const system = row ? row.value : DEFAULT_SYSTEM;
+        for (const r of theirs) await claimHealth(db, io, { system, username: r.owner, tokenId: r.id });
+        placed();
+      });
     });
   });
 
@@ -640,6 +652,31 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
             });
           });
         }
+      });
+    });
+  });
+
+  // A token's armor class, typed on its sheet's vitals box (tokens/defense.js); a player's on every map they have a token on, as their health is.
+  router.put('/:id/defense', optionalAuthenticate, (req, res) => {
+    db.get('SELECT id, shape, owner FROM locations WHERE id = ?', [req.params.id], (err, row) => {
+      if (err) return res.status(500).json({ error: err.message });
+      if (!row) return res.status(404).json({ error: 'Location not found' });
+      const caller = tokenAccess.callerOf(req);
+      if (!tokenAccess.mayChangeToken(row, caller)) return refuse(res, caller);
+      if (!TOKEN_SHAPES.has(row.shape)) return res.status(400).json({ error: 'Only a token has an armor class' });
+      const typed = readDefense(req.body);
+      if (typed.error) return res.status(400).json({ error: typed.error });
+      db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (gErr, gRow) => {
+        if (gErr) return res.status(500).json({ error: gErr.message });
+        const problem = defenseProblem(gRow ? gRow.value : DEFAULT_SYSTEM, caller.editor);
+        if (problem) return res.status(problem.status).json({ error: problem.error });
+        const mine = row.shape === 'rhombus' && row.owner;
+        db.run(`UPDATE locations SET melee_ac = ?, ranged_ac = ? WHERE ${mine ? `shape = 'rhombus' AND owner = ?` : 'id = ?'}`, [typed.melee, typed.ranged, mine ? row.owner : row.id], (uErr) => {
+          if (uErr) return res.status(500).json({ error: uErr.message });
+          emitUpdate({ isRhombusOnly: true });
+          if (mine) io.emit('sheetUpdated', { username: row.owner });
+          res.json({ melee: typed.melee, ranged: typed.ranged });
+        });
       });
     });
   });

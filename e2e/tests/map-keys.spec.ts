@@ -17,8 +17,8 @@ test('a player moves the map with WASD; typing in a box does not (2026-12-17)', 
 
   // A D typed in a box is a letter, not a move: first, while nothing has moved yet (the map draws only when something changes, so a
   // camera still easing to a stop looks still).
-  await page.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
-  await page.getByRole('spinbutton').first().click();
+  await page.getByRole('button', { name: 'GLOBAL_CHAT', exact: true }).click();
+  await page.getByRole('textbox').first().click();
   const before = (await camera())!;
   await page.keyboard.down('KeyD');
   await page.waitForTimeout(500);

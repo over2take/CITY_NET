@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { npcsFound, placedToken, type NpcRow } from '../npcLibrary';
+import {
+  ALL, UNFILED, manyOf, placedWords, deleteFolderWords, deleteWords, folderIdOf, folderNamed, foldersOf, listed, named, groupsOf, npcsFound, orderWith, placeWords, samePlace, underHeaders, pickedAfter, placedToken, placeSpot, sorted, type NpcRow,
+} from '../npcLibrary';
 import { placeNpc } from '../placeNpc';
 
 /**
@@ -64,5 +66,112 @@ describe('PLACE', () => {
     expect(notLinked.deps.refresh).toHaveBeenCalledTimes(1);
     const down = { fetch: vi.fn(async () => { throw new Error('offline'); }), authToken: 'tok', refresh: vi.fn() };
     expect(await placeNpc(down, NPCS[0], 'enemy', { tx: 0, tz: 0 })).toBe('NOT PLACED: NO CONNECTION');
+  });
+});
+
+describe('the window (2026-12-22)', () => {
+  const ids = (rows: NpcRow[]) => rows.map((n) => n.id);
+
+  it('several PLACEd at once: the first where the view is, the rest beside it, none on another', () => {
+    expect(placeSpot({ tx: 4, tz: -2 }, 0)).toEqual({ tx: 4, tz: -2 });
+    const spots = Array.from({ length: 10 }, (_, n) => placeSpot({ tx: 0, tz: 0 }, n));
+    for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) expect(Math.max(Math.abs(a.tx - b.tx), Math.abs(a.tz - b.tz))).toBeGreaterThan(1.875);
+    expect(spots[5]).toEqual({ tx: 0, tz: 2.5 });
+  });
+
+  it('HOW MANY of each: 1 to 10, whatever is typed; what was placed, in words', () => {
+    expect(['3', '1', '10', '11', '0', '-4', '', 'lots', '2.9'].map(manyOf)).toEqual([3, 1, 10, 10, 1, 1, 1, 1, 2]);
+    const [a, b] = [row(1, 'Goblin'), row(2, 'Rat')];
+    expect(placedWords([a], 1, 'enemy')).toBe('GOBLIN PLACED AS AN ENEMY');
+    expect(placedWords([a], 1, 'friendly')).toBe('GOBLIN PLACED AS A FRIENDLY');
+    expect(placedWords([a, b], 1, 'friendly')).toBe('2 NPCS PLACED AS FRIENDLIES');
+    expect(placedWords([a], 3, 'enemy')).toBe('3 TOKENS PLACED AS ENEMIES');
+    expect(placedWords([a, b], 4, 'enemy')).toBe('8 TOKENS PLACED AS ENEMIES');
+  });
+
+  it('its folders by name, two spellings of one as one; an NPC with none, or a blank one, UNFILED', () => {
+    const rows = [row(1, 'A', 'Gangs'), row(2, 'B', ' GANGS '), row(3, 'C', 'Clinic'), row(4, 'D'), row(5, 'E', '  ')];
+    expect(foldersOf(rows)).toEqual([{ id: 'f:CLINIC', name: 'Clinic', count: 1, headers: [] }, { id: 'f:GANGS', name: 'Gangs', count: 2, headers: [] }]);
+    // The GM's own, in their order and empty ones too, before any only an NPC names.
+    expect(foldersOf(rows, [{ id: 7, name: 'Zoo', headers: [{ id: 1, name: 'Cages' }] }, { id: 3, name: 'GANGS' }])).toEqual([
+      { id: 'f:ZOO', name: 'Zoo', count: 0, row: 7, headers: [{ id: 1, name: 'Cages' }] }, { id: 'f:GANGS', name: 'GANGS', count: 2, row: 3, headers: [] }, { id: 'f:CLINIC', name: 'Clinic', count: 1, headers: [] },
+    ]);
+    expect(rows.map(folderIdOf)).toEqual(['f:GANGS', 'f:GANGS', 'f:CLINIC', UNFILED, UNFILED]);
+    expect(folderNamed(foldersOf(rows), ' gangs')).toBe('Gangs');
+    expect(folderNamed(foldersOf(rows), ' Docks ')).toBe('Docks');
+    expect(folderNamed(foldersOf(rows), '  ')).toBeNull();
+    expect(ids(listed(rows, ALL, ''))).toEqual([1, 2, 3, 4, 5]);
+    expect(ids(listed(rows, 'f:GANGS', '  '))).toEqual([1, 2]);
+    expect(ids(listed(rows, UNFILED, ''))).toEqual([4, 5]);
+    // FIND looks past the folder open.
+    expect(ids(listed(rows, UNFILED, 'clinic'))).toEqual([3]);
+  });
+
+  it('sorted by name as people count, by HP, folder or tokens; those alike by name; turned over whole', () => {
+    const rows = [
+      { ...row(1, 'Rat 10', 'B'), hp_max: 5, on_map: 1 }, { ...row(2, 'rat 2', 'a'), hp_max: 5 },
+      { ...row(3, 'Boss', 'b'), hp_max: null, on_map: 3 }, { ...row(4, 'Ogre'), hp_max: 30, on_map: 1 },
+    ];
+    expect(ids(sorted(rows, 'name'))).toEqual([3, 4, 2, 1]);
+    expect(ids(sorted(rows, 'name', true))).toEqual([1, 2, 4, 3]);
+    expect(ids(sorted(rows, 'hp'))).toEqual([3, 2, 1, 4]);
+    expect(ids(sorted(rows, 'folder'))).toEqual([4, 2, 3, 1]);
+    expect(ids(sorted(rows, 'map'))).toEqual([3, 4, 1, 2]);
+    expect(ids(rows)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('a click picks one; Ctrl adds or lets go; Shift from the last clicked, either way, or as a click with none', () => {
+    const rows = [1, 2, 3, 4];
+    expect(pickedAfter([1, 2], rows, 2, 4, {})).toEqual([4]);
+    expect(pickedAfter([1], rows, 1, 4, { add: true })).toEqual([1, 4]);
+    expect(pickedAfter([1, 4], rows, 4, 1, { add: true })).toEqual([4]);
+    expect(pickedAfter([1], rows, 1, 3, { range: true })).toEqual([1, 2, 3]);
+    expect(pickedAfter([4], rows, 4, 3, { range: true })).toEqual([3, 4]);
+    expect(pickedAfter([], rows, null, 3, { range: true })).toEqual([3]);
+    // The last clicked in a folder since closed.
+    expect(pickedAfter([], rows, 9, 3, { range: true })).toEqual([3]);
+  });
+
+  it('a folder put above or below another; null where nothing changes', () => {
+    expect(orderWith([1, 2, 3], 3, 1, 'before')).toEqual([3, 1, 2]);
+    expect(orderWith([1, 2, 3], 1, 3, 'after')).toEqual([2, 3, 1]);
+    expect(orderWith([1, 2, 3], 1, 2, 'before')).toBeNull();
+    expect(orderWith([1, 2, 3], 1, 1, 'after')).toBeNull();
+    expect(orderWith([1, 2, 3], 9, 1, 'after')).toBeNull();
+    expect(orderWith([1, 2, 3], 2, 9, 'after')).toBeNull();
+  });
+
+  it('deleting a folder says where its NPCs go', () => {
+    const f = { id: 'f:GANGS', name: 'Gangs', headers: [] as { id: number; name: string }[] };
+    expect(deleteFolderWords({ ...f, count: 3 })).toBe('DELETE THE FOLDER GANGS? Its 3 NPCs go to UNFILED: none is deleted.');
+    expect(deleteFolderWords({ ...f, count: 1 })).toBe('DELETE THE FOLDER GANGS? Its NPC goes to UNFILED: none is deleted.');
+    expect(deleteFolderWords({ ...f, count: 0 })).toBe('DELETE THE FOLDER GANGS? It is empty.');
+    const two = [{ id: 1, name: 'A' }, { id: 2, name: 'B' }];
+    expect(deleteFolderWords({ ...f, count: 0, headers: two.slice(1) })).toBe('DELETE THE FOLDER GANGS? It is empty. Its header goes with it.');
+    expect(deleteFolderWords({ ...f, count: 3, headers: two })).toBe('DELETE THE FOLDER GANGS? Its 3 NPCs go to UNFILED: none is deleted. Its 2 headers go with it.');
+  });
+
+  it('headers: each NPC\'s, none where it isn\'t its folder\'s; found, sorted and said by them', () => {
+    const kept = [{ id: 1, name: 'Inn', headers: [{ id: 5, name: 'Cellar' }, { id: 6, name: 'Attic' }] }, { id: 2, name: 'Shop', headers: [{ id: 7, name: 'Counter' }] }];
+    const rows = underHeaders([{ ...row(1, 'Rat', 'INN'), header_id: 5 }, { ...row(2, 'Bat', 'Inn'), header_id: 6 }, { ...row(3, 'Moved', 'Inn'), header_id: 7 }, { ...row(4, 'Loose'), header_id: 5 }, row(5, 'Plain', 'Inn')], kept);
+    expect(rows.map((n) => [n.header_id, n.header])).toEqual([[5, 'Cellar'], [6, 'Attic'], [null, null], [null, null], [null, null]]);
+    expect(rows.map(placeWords)).toEqual(['INN · CELLAR', 'INN · ATTIC', 'INN', 'UNFILED', 'INN']);
+    expect(ids(npcsFound(rows, 'inn cell'))).toEqual([1]);
+    expect(ids(sorted(rows, 'folder'))).toEqual([4, 3, 5, 2, 1]);
+    // Those under none first, then the headers in their order, empty ones too; no first part where all are under one.
+    const inn = rows.filter((n) => n.folder);
+    expect(groupsOf(inn, kept[0].headers).map((g) => [g.header?.name, ids(g.rows)])).toEqual([[undefined, [3, 5]], ['Cellar', [1]], ['Attic', [2]]]);
+    expect(groupsOf(inn.slice(0, 1), kept[0].headers).map((g) => [g.header?.name, ids(g.rows)])).toEqual([['Cellar', [1]], ['Attic', []]]);
+    expect(samePlace(rows[0], { folder: 'inn', header_id: 5 })).toBe(true);
+    expect(samePlace(rows[0], { folder: 'Inn', header_id: null })).toBe(false);
+    expect(samePlace(rows[0], { folder: 'Shop', header_id: 5 })).toBe(false);
+    expect(samePlace(row(9, 'X'), { folder: null, header_id: null })).toBe(true);
+  });
+
+  it('deleting asked by name or how many, and what stays on the map', () => {
+    expect(named([NPCS[2]])).toBe('FIXER');
+    expect(deleteWords([NPCS[2]])).toBe('DELETE FIXER? This can\'t be undone.');
+    expect(deleteWords([{ ...NPCS[2], on_map: 1 }])).toBe('DELETE FIXER? This can\'t be undone. 1 token on the map stays, with no sheet.');
+    expect(deleteWords([{ ...NPCS[2], on_map: 1 }, { ...NPCS[0], on_map: 2 }])).toBe('DELETE 2 NPCS? This can\'t be undone. 3 tokens on the map stay, with no sheet.');
   });
 });

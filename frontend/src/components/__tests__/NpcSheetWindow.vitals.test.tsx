@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NpcSheetWindow } from '../NpcSheetWindow';
 
@@ -44,6 +44,26 @@ describe('the GM\'s view of a player\'s sheet', () => {
     expect(JSON.parse(String(sent?.init?.body))).toEqual({ action: 'damage', amount: 3 });
     expect((sent?.init?.headers as Record<string, string>).Authorization).toBe('Bearer admintoken');
     expect(box).toBeTruthy();
+  });
+
+  it('says which of the player\'s characters a change is for, and lets what was still being typed go once another is played', async () => {
+    let id = 3;
+    const on = vi.fn();
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), init });
+      if (String(url).includes('/api/settings') || String(url).startsWith('/api/systems/conditions/')) return { ok: true, json: async () => [] };
+      return { ok: true, json: async () => ({ id, username: 'GHOST', system: 'generic', portrait_url: null, is_npc: 0, data: { name: id === 3 ? 'Wren' : 'Moss' }, token: null }) };
+    }));
+    render(<NpcSheetWindow token="admintoken" npcId={3} npcLabel="Wren" pos={{ x: 0, y: 0 }} setPos={vi.fn()} onClose={vi.fn()} socket={{ emit: vi.fn(), on, off: vi.fn() }} playerUsername="GHOST" />);
+    const saves = () => calls.filter((c) => c.init?.method === 'PUT').map((c) => JSON.parse(String(c.init?.body)));
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Wrenna' } });
+    await waitFor(() => expect(saves()).toEqual([{ fields: { name: 'Wrenna' }, sheet: 3 }]));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Wrennas' } });
+    id = 4;
+    await act(async () => { on.mock.calls.filter((c) => c[0] === 'sheetUpdated').at(-1)![1]({ username: 'GHOST' }); });
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveProperty('value', 'Moss'));
+    await act(async () => { await new Promise((ok) => setTimeout(ok, 450)); });
+    expect(saves()).toHaveLength(1);
   });
 
   it('an NPC\'s sheet: no box', async () => {

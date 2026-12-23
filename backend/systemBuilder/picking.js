@@ -36,6 +36,7 @@
 
 const { turnSet, turnUse } = require('./thisTurn');
 const { featureHeal } = require('./featureHealing');
+const { changeGauge } = require('./gauges');
 const {
   choicesOf, heldOf, pickedOf, openingsOf, capOf, meets, needsText, usesOf, tableOf, playersOf, rolledOn, rolledKey, rolledOf,
   PICKS_KEY, USES_KEY, ROLLED_KEY, LIMITS, poolsOf: castingPoolsOf,
@@ -119,7 +120,7 @@ const notEarned = (definition, sheet, held, c) => {
 
 /**
  * One action on a sheet's picks. `action` is { kind: 'pick' | 'drop' | 'level' | 'clear', list, option, level, from },
- * { kind: 'roll', list, from, again }, { kind: 'use', feature, spent } or { kind: 'pool', feature, level, spent }; `gm` says whether the GM asks;
+ * { kind: 'gauge', gauge, way, amount }, { kind: 'roll', list, from, again }, { kind: 'use', feature, spent } or { kind: 'pool', feature, level, spent }; `gm` says whether the GM asks;
  * `rng` rolls a roll's dice, 0 to 1 (the secure source unless one is handed in). Returns { ok: true, data } or { ok: false,
  * error } in words for the person who asked; a roll also { rolled: { list, dice, rolls, total, option } }. `levelUp` (8p): asked by
  * LEVEL UP's FINISH, its new class and the picks its level opens earned by the level itself.
@@ -137,6 +138,9 @@ const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, lev
   }
 
   if (action.kind === 'heal') return featureHeal(definition, sheet, action, rng);
+
+  // Stress, sanity and the like (2026-12-23): − or + by a number or dice.
+  if (action.kind === 'gauge') return changeGauge(definition, sheet, action, rng);
 
   // THIS TURN (2026-12-17): a pip ticked or taken back, by whoever plays the sheet.
   if (action.kind === 'turn') return turnSet(definition, sheet, action);

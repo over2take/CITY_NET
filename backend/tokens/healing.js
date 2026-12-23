@@ -5,7 +5,8 @@
 // half and no resistances, as HEAL would (hitOnTarget.js takeOff): never past their maximum, and one down comes back up.
 //
 // ONE goes to one person, the GM's own send excepted; EACH to each of them once; a SPLIT is shared out until none is left, what's left
-// staying on the line for later. Someone dead isn't healed: bringing back the dead is another thing. Every token of one player is one
+// staying on the line for later. Someone dead isn't healed: bringing back the dead is another thing; whoever isn't
+// to know they are dead (all but their player and the GM) is told only that it does nothing. Every token of one player is one
 // person. A send is checked whole before any of it is done, one at a time for a roll, so two at once never hand out more than it has.
 
 const { targetOf, takeOff } = require('./hitOnTarget');
@@ -61,14 +62,17 @@ const nameOf = (target) => {
   return String(named || target.row.name || target.row.owner || 'SOMEONE').toUpperCase();
 };
 
-/** A target by its token, with what the picker says of them: { target, key, name, current, max, state } (state 'down', 'dead' or null), or null. */
-const personAt = async (db, locationId, system) => {
+/** A target by its token, with what the picker says of them: { target, key, name, current, max, state } (state 'down', 'dead' or null), or null.
+ *  `dead` whatever the asker may know; `state` says it only to the GM and their player. */
+const personAt = async (db, locationId, system, { gm, user }) => {
   const target = await new Promise((ok) => targetOf(db, locationId, system, ok));
   if (!target) return null;
   const row = await get(db, 'SELECT dying FROM locations WHERE id = ?', [locationId]);
   const st = stateOf(row && row.dying);
+  const dead = !!st && st.state === 'dead';
+  const knows = gm || (target.player && target.row.owner === user);
   return { target, key: keyOf(target), name: nameOf(target), current: Number(target.row.hp_current) || 0, max: Number(target.row.hp_max) || 0,
-    state: st ? (st.state === 'dead' ? 'dead' : 'down') : null };
+    dead, state: st ? (dead && knows ? 'dead' : 'down') : null };
 };
 
 /** A send's targets checked: each a token once, with its amount where one is said. */
@@ -111,7 +115,7 @@ const healPreview = async (db, { system, rollId, ids, gm, user }) => {
   const went = new Set((await healedOf(db, rollId)).map((h) => h.target_key));
   const targets = [];
   for (const id of (Array.isArray(ids) ? ids : []).filter(Number.isInteger).slice(0, 200)) {
-    const p = await personAt(db, id, system);
+    const p = await personAt(db, id, system, { gm, user });
     if (p && mayGoTo(p.target, gm)) targets.push({ locationId: id, name: p.name, current: p.current, max: p.max, state: p.state, healed: roll.how !== 'split' && went.has(p.key) });
   }
   return { ok: true, targets };
@@ -134,10 +138,10 @@ const sendHealing = (db, { system, health, rollId, targets: given, gm, user }) =
   if (roll.how === 'one' && !gm && (went.size || read.picks.length > 1)) return { ok: false, error: went.size ? `It healed ${before[0].target_name} already` : 'It heals one person' };
   const people = [];
   for (const pick of read.picks) {
-    const p = await personAt(db, pick.locationId, system);
+    const p = await personAt(db, pick.locationId, system, { gm, user });
     if (!p || !mayGoTo(p.target, gm)) return { ok: false, error: p ? 'Only the GM heals an enemy' : 'They are gone' };
     if (people.some((x) => x.key === p.key)) return { ok: false, error: `${p.name} is there twice` };
-    if (p.state === 'dead') return { ok: false, error: `${p.name} is dead: healing won't bring them back` };
+    if (p.dead) return { ok: false, error: p.state === 'dead' ? `${p.name} is dead: healing won't bring them back` : `The healing has no effect on ${p.name}` };
     if (!split && went.has(p.key)) return { ok: false, error: `It healed ${p.name} already` };
     if ((!health || !health.model || health.model === 'pool') && p.max <= 0) return { ok: false, error: `${p.name} has no health set` };
     if (split && (!Number.isInteger(pick.amount) || pick.amount < 1)) return { ok: false, error: `How much for ${p.name}?` };

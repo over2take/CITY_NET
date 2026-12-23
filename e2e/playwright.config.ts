@@ -8,8 +8,8 @@ import path from 'path';
 // system's temp folder and a GM account that exists only there. Secure Mode is on, as at a real
 // table: everyone signs in.
 //
-// CI runs it on every pull request (.github/workflows/ci.yml), with Playwright's own Chromium, in eight
-// parts on eight machines (--shard=N/8 --fully-parallel), each still one test at a time. On a
+// CI runs it on every pull request (.github/workflows/ci.yml), with Playwright's own Chromium, in twelve
+// parts on twelve machines (parts.js, shared out by time), each still one test at a time. On a
 // developer's machine it runs only when asked (cd e2e && npm test), with the Chrome already
 // installed there, so nothing large is downloaded.
 

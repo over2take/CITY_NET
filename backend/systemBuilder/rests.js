@@ -31,6 +31,7 @@ const { effectiveSheet, fieldsOf } = require('./sheet');
 const { healthLayout } = require('./core');
 const { partOn } = require('./parts');
 const { statIdsOf } = require('./stats');
+const { gaugesOf } = require('./gauges');
 
 const NAME = /^[a-z][a-z0-9_]{0,39}$/;
 const LIMITS = { rests: 12, name: 30, refills: 20, amount: 200 };
@@ -81,7 +82,7 @@ const reachOf = (definition) => {
     .filter((s) => s && typeof s.id === 'string' && Array.isArray(s.fields))
     .map((s) => [s.id, s.fields.filter((f) => f && numbers.get(f.id)).map((f) => f.id)])
     .filter(([, ids]) => ids.length));
-  const names = new Set([...all.map((f) => f.id), ...statIdsOf(def), ...derived, ...levelNamesOf(def)]);
+  const names = new Set([...all.map((f) => f.id), ...statIdsOf(def), ...derived, ...levelNamesOf(def), ...gaugesOf(def).map((g) => g.id)]);
   return { health, numbers, sections, names };
 };
 
