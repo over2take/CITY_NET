@@ -1,5 +1,6 @@
 const express = require('express');
 const { authenticate } = require('../middleware/auth');
+const bridgeDetails = require('../bridges/details');
 
 module.exports = (db, io, { emitUpdate, recordAction }) => {
   const router = express.Router();
@@ -27,6 +28,27 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         res.json({ id: this.lastID, message: 'Overpass created' });
       }
     );
+  });
+
+  /**
+   * Change what a bridge is called, what's said about it, or how it looks. Only the fields sent are changed, and an
+   * empty one goes back to automatic. For the GM and players they gave editing rights, as with a building.
+   */
+  router.put('/:id', authenticate, (req, res) => {
+    const { changes, error } = bridgeDetails.readChanges(req.body);
+    if (error) return res.status(400).json({ error });
+    db.get('SELECT * FROM overpasses WHERE id = ?', [req.params.id], (err, row) => {
+      if (err) return res.status(500).json({ error: err.message });
+      if (!row) return res.status(404).json({ error: 'Overpass not found' });
+      bridgeDetails.update(db, row.id, changes, (err2) => {
+        if (err2) return res.status(500).json({ error: err2.message });
+        recordAction('overpass_update', {
+          id: row.id, old_data: Object.fromEntries(Object.keys(changes).map((field) => [field, row[field]])),
+        });
+        emitUpdate();
+        res.json({ id: row.id, ...changes });
+      });
+    });
   });
 
   router.delete('/:id', authenticate, (req, res) => {

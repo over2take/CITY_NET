@@ -1280,6 +1280,10 @@ New METROPOLIS cities with MIXED zoning group industry near a freight hub and fa
 
 ### Under the hood
 
+- **Bridges can hold what buildings hold (server half).** A bridge or overpass now has room for a name, a description,
+  who's there, a photo, a chosen style, tower height and sidewalk, and the GM's private notes. The GM and players with
+  editing rights can change them. Notes and photos are the GM's alone, and notes are never sent to players. UNDO and
+  saved maps bring all of it back. The window to use it in comes next.
 - City Gen 2.0's streets are drawn with the new road outline (`joinedStreets.ts`), and the outline is about a quarter faster in a usual city and over a third faster in the largest. The map no longer rebuilds its streets on every token move: the same roads and bridges, asked for again, are kept as they are.
 - **City Gen 2.0: new streets are saved with a mark.** It tells the map which roads are 2.0's, so a later piece can draw their junctions in one outline while every older city and hand-drawn road keeps
   its look. It is kept through saving and loading a map and through undo. Saved roads and water now come back with every column, as buildings do.
