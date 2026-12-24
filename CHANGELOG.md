@@ -237,6 +237,8 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **SMOOTH water in DRAW_WATER.** DRAWING_MODE has two choices: AS_DRAWN saves your line exactly as you drew it, as before, and SMOOTH takes the shakes of your hand out of it when you let go. It works on ponds and large lakes alike,
+  and keeps rivers and narrow creeks open. Water already on the map stays as it is.
 - **New bridges in METROPOLIS.** The longest bridge in each new city is its landmark, a tall needle with cables down to the road. Short ones pass between neon gates, and the rest hang from a cable tower, or two on a very long one. They stand about half as tall as the buildings around them, so a bridge downtown rises higher than one out by the edge, and have the buildings' colors.
   The deck is one smooth curve in the colors of the streets, and the sidewalk now goes on over the bridge from both banks. Where a tower has no room beside a street or building, the bridge stays plain. Overpasses on dry land get the smooth deck and sidewalks too. Cities you already have, bridges you draw yourself and every other layout look as they did.
 - **HELP for everything new in the System Builder.** Two new topics: MAGIC, START TO FINISH, five steps from a class's casting pool to a spell cast at the table, and CHARACTERS AND NPCS, who plays whom. The page topics, the tour and A HIT, START TO FINISH now cover kinds of action, animations, healing, shared spell slots, conditions that stop actions, and numbers in descriptions.

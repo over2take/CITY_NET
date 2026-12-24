@@ -2009,7 +2009,7 @@ CITY_NET/
 │   │       ├── mapExportBounds.ts  # City framing math — rotation-safe circumradius, road width, water, overpasses; tokens excluded; resolution presets and GPU-aware size resolution
 │   │       ├── mapExportWatermark.ts # CITY_NET watermark plus repo URL drawn in 2D canvas space; per-frame composite loop for video; exportFilename from the live map name
 │   │       ├── viewCenter.ts      # Where the middle of the view meets the ground: for a paste, a new token, an NPC placed from the library
-│   │       ├── waterShapes.ts     # What a drawn water body fills in: every part a line goes around when it crosses itself
+│   │       ├── waterShapes.ts     # What a drawn water body fills in: every part a line goes around when it crosses itself. DRAW_WATER's SMOOTH: the same line without the shakes of the hand
 │   │       ├── npcLibrary.ts      # NPC_LIBRARY.EXE's rules: FIND (every word in the name, folder or header), its folders (two spellings of a name are one) and the headers in them, sorting, what a click picks, what deleting asks, the token PLACE makes and where each of several goes; the folders' order
 │   │       ├── npcMenu.ts         # What each right-click menu of NPC_LIBRARY.EXE offers: on an NPC, a player's character, a folder, a header or the empty space (2026-12-22)
 │   │       ├── aboveToken.ts           # Where a token's conditions, vehicle and name are drawn: right above its edge on the screen, at any distance and angle; and what can hide them (a building, never another token)
@@ -2055,7 +2055,7 @@ CITY_NET/
 │   │           ├── rhombusHelpers.test.ts   # A token's health read from the database when deployed, never reset to full on leaving a battle map
 │   │           ├── threeHelpers.test.tsx    # The scene helpers' geometry, checked as elements with no WebGL needed
 │   │           ├── tokenControl.test.ts     # The browser's copy of the movement rule walked through the same rows as the server's, so the two can't disagree
-│   │           ├── waterShapes.test.ts      # A plain line as it is, both halves of a figure eight, the land inside a ring drawn in one go
+│   │           ├── waterShapes.test.ts      # A plain line as it is, both halves of a figure eight, the land inside a ring drawn in one go; SMOOTH on ponds, large lakes and narrow creeks
 │   │           └── overpassHelpers.test.ts  # Elevation, geometry, path-sampling and bridge landing tests
 │   └── public/
 │       ├── signs/              # Preset neon SVG sign images (motel, bar, cyber-clinic, etc.)
@@ -2114,7 +2114,7 @@ CITY_NET/
 │       ├── health-conditions.spec.ts # ID.EXE's conditions folded away (8a6d): a player's three as chips, one clicked open, another taking its place, taken off from there
 │       ├── condition-number-shown.spec.ts # A condition's number at the table (8d3a): EXH 2 on a player's chip, opened with its words at 2, and the numbers on the map's icons, a friendly NPC's too
 │       ├── condition-number-changed.spec.ts # A condition's number changed at the table (8d3b): + on the chip, HOW MANY when put on, − to 0 taking it off, each in the dice tray's history
-│       ├── city-editor.spec.ts     # The city editor's roads drawn with the mouse: FREE_DRAW, STRAIGHT and an OVERPASS, then PURGE_ROADS' ERASER, its SELECTOR and PURGE_ALL_OVERPASSES
+│       ├── city-editor.spec.ts     # The city editor's roads drawn with the mouse: FREE_DRAW, STRAIGHT and an OVERPASS, then PURGE_ROADS' ERASER, its SELECTOR and PURGE_ALL_OVERPASSES; water drawn AS_DRAWN and SMOOTH
 │       ├── city-generator.spec.ts  # CITY_GENERATOR as a GM uses it, on a laptop's short window: an area dragged and sized, a METROPOLIS city from a seed, sent to a watching player, REGENERATE giving the same one, UNDO, and SAVE, NEW_MAP and LOAD
 │       ├── condition-drawn.spec.ts   # A condition drawn on the pad, at the table (8b1b): the drawing on the chips and the map
 │       ├── health-models.spec.ts  # Every health model at the table: a player hurts and heals their token from HIT_POINTS under each of the seven, the GM sets a second track's maximum, another player watches from GLOBAL_CHAT and is sent no number or note (coverage family 2)

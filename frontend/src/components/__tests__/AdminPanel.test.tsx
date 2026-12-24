@@ -13,6 +13,7 @@ vi.mock('../../utils/locationHelpers', () => ({
 
 import { AdminPanel } from '../AdminPanel';
 import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/customTemplates';
+import { smoothWater } from '../../utils/waterShapes';
 
 const makeSocketRef = () => ({ current: { emit: vi.fn(), on: vi.fn(), off: vi.fn() } });
 
@@ -591,6 +592,38 @@ describe('AdminPanel recording countdown', () => {
 });
 
 // ─── draw_water undo ──────────────────────────────────────────────────────────
+
+describe('AdminPanel draw_water DRAWING_MODE', () => {
+  const props = (more = {}) => ({ ...baseProps(), view: 'draw_water', waterTrail: [], setWaterTrail: vi.fn(), waterSmooth: false, setWaterSmooth: vi.fn(), fetchWaterBodies: vi.fn(), ...more });
+  const pressed = () => ['AS_DRAWN', 'SMOOTH'].map(name => screen.getByRole('button', { name }).getAttribute('aria-pressed'));
+
+  it('keeps the line as drawn until SMOOTH is picked, and can go back', async () => {
+    const p = props();
+    const { rerender } = render(<AdminPanel {...p} />);
+    expect(screen.getByRole('group', { name: 'DRAWING_MODE' })).toBeInTheDocument();
+    expect(pressed()).toEqual(['true', 'false']);
+    await userEvent.click(screen.getByRole('button', { name: 'SMOOTH' }));
+    expect(p.setWaterSmooth).toHaveBeenLastCalledWith(true);
+    rerender(<AdminPanel {...p} waterSmooth />);
+    expect(pressed()).toEqual(['false', 'true']);
+    await userEvent.click(screen.getByRole('button', { name: 'AS_DRAWN' }));
+    expect(p.setWaterSmooth).toHaveBeenLastCalledWith(false);
+  });
+
+  it('saves the line either way', async () => {
+    const trail = Array.from({ length: 40 }, (_, i) => ({ x: 40 * Math.cos(i / 40 * 2 * Math.PI) + (i % 2), y: 0, z: 40 * Math.sin(i / 40 * 2 * Math.PI) }));
+    const saved: { x: number; z: number }[][] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => { if (init?.body) saved.push(JSON.parse(String(init.body)).points); return { ok: true, json: async () => ({}) }; }));
+    try {
+      for (const waterSmooth of [false, true]) {
+        const { unmount } = render(<AdminPanel {...props({ waterTrail: trail, waterSmooth })} />);
+        await userEvent.click(screen.getByText('SAVE_WATER_BODY'));
+        unmount();
+      }
+      expect(saved).toEqual([trail.map(({ x, z }) => ({ x, z })), smoothWater(trail)]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
 
 describe('AdminPanel draw_water undo', () => {
   const waterProps = (): any => ({

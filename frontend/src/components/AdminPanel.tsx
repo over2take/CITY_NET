@@ -5,6 +5,7 @@ import { CityResults } from './CityResults';
 import type { PlacementRow } from '../cityGen/v2/details/placementReport';
 import { CityDetailControls, CityDetailReview, RectangleSize } from './CityDetailControls';
 import { loadCampusModels, savedRoles } from '../utils/campusLibrary';
+import { smoothWater } from '../utils/waterShapes';
 import { CampusModels, StructureRegistration } from './CampusModels';
 import { alleyPavement, pavedPassage } from '../cityGen/v2/blocks/alleys';
 import { architectureCatalog } from '../cityGen/architectureCatalog';
@@ -244,7 +245,7 @@ function CityAdminPanel({
   assigningDistrict, setAssigningDistrict,
   hoveredStructureId, setHoveredStructureId,
   joinSelection, setJoinSelection, selectedClassification, setSelectedClassification, roadSelectionBounds, setRoadSelectionBounds,
-  roadTrail, setRoadTrail, waterTrail, setWaterTrail, fetchWaterBodies, roadDrawMode, setRoadDrawMode, snapToGrid, setSnapToGrid, snapRotation, setSnapRotation,
+  roadTrail, setRoadTrail, waterTrail, setWaterTrail, waterSmooth, setWaterSmooth, fetchWaterBodies, roadDrawMode, setRoadDrawMode, snapToGrid, setSnapToGrid, snapRotation, setSnapRotation,
   drawingRoadWidth, setDrawingRoadWidth, isGeneratingMap, setIsGeneratingMap, citySectionType, setCitySectionType,
   roadLayerMode, setRoadLayerMode, overpassHeight, setOverpassHeight, overpassRampLength, setOverpassRampLength,
   overpassSplitRamps, setOverpassSplitRamps, overpassRampLengthStart, setOverpassRampLengthStart, overpassRampLengthEnd, setOverpassRampLengthEnd,
@@ -1515,11 +1516,18 @@ function CityAdminPanel({
       {view === 'draw_water' && (
         <>
           <header style={{marginBottom: '10px'}}><h3>DRAW_WATER</h3><button onClick={() => { setView('list'); setWaterTrail([]); }} className="close-btn" style={{position: 'static'}}>X</button></header>
+          <div className="editor-controls">
+              <label id="water-line" style={{fontSize: '0.7rem'}}>DRAWING_MODE</label>
+              <div className="button-group" role="group" aria-labelledby="water-line" style={{marginTop: '5px'}}>
+                  <button className={waterSmooth ? '' : 'active'} aria-pressed={!waterSmooth} onClick={() => setWaterSmooth?.(false)}>AS_DRAWN</button>
+                  <button className={waterSmooth ? 'active' : ''} aria-pressed={!!waterSmooth} onClick={() => setWaterSmooth?.(true)} title="Take the shakes of your hand out of the line when it is saved. Water already on the map stays as it is.">SMOOTH</button>
+              </div>
+          </div>
           <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px'}}><p>WATER_POINTS: {waterTrail.length}</p><p style={{opacity: 0.7, marginTop: '5px'}}>HOLD LEFT-CLICK TO TRACE BOUNDARY</p><button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => setWaterTrail([])}>CLEAR_DRAWING</button></div>
           <button className="upload-btn" style={{marginTop: '15px'}} onClick={async () => {
                 if (waterTrail.length < 3) return setAdminAlert("DRAW A POLYGON WITH AT LEAST 3 POINTS");
                 const points = waterTrail.map((p: any) => ({ x: p.x, z: p.z }));
-                await fetch('/api/water', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ points }) });
+                await fetch('/api/water', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ points: waterSmooth ? smoothWater(points) : points }) });
                 setAdminAlert(`WATER BODY SAVED`); fetchWaterBodies(); setView('list'); setWaterTrail([]);
             }}>SAVE_WATER_BODY</button>
           {/* Same server-side undo as the main admin header. Distinct from
