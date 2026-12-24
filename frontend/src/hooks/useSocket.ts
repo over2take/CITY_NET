@@ -40,6 +40,8 @@ interface UseSocketOptions {
   onPasswordResetResolved?: (username: string, action: 'approved' | 'denied') => void;
   onDirectorUpdate?: (state: DirectorState) => void;
   onSpectatorCount?: (count: number) => void;
+  /** The server knows who this is, on signing in and on every reconnect: what was sent before was dropped. */
+  onIdentified?: () => void;
   onAttackPending?: (data: { targetId: number; targetName: string; attackType: 'melee' | 'ranged'; ac: number }) => void;
   onGameSystemChanged?: (system: string) => void;
   /** GM created, edited or deleted a custom die — carries the full new list. */
@@ -69,7 +71,7 @@ export function useSocket({
   onBankUpdate, onBalancePaid, onNotification, onHasUnreadChat, onTokenUpdate, onIsAdminUpdate,
   onRegistrationPending, onRegistrationUpdated,
   onPasswordResetRequested, onPasswordResetResolved,
-  onDirectorUpdate, onSpectatorCount,
+  onDirectorUpdate, onSpectatorCount, onIdentified,
   onAttackPending, onAttackOver, onAttackResult, onGameSystemChanged, onCustomDiceUpdated, onNpcSheetGenerated, onNpcLinkChanged, onDiceRollBroadcast,
   onMusicState, onMusicLoad, onMusicPlay, onMusicPause, onMusicSeek,
   onMusicNext, onMusicPrev, onMusicShuffle, onMusicLoop,
@@ -237,6 +239,7 @@ export function useSocket({
 
     newSocket.on('directorUpdate', (state: DirectorState) => onDirectorUpdate?.(state));
 
+    newSocket.on('identified', () => onIdentified?.());
     newSocket.on('spectatorCount', (data: { count: number }) => onSpectatorCount?.(data.count));
 
     newSocket.on('attackPending', (data: { targetId: number; targetName: string; attackType: 'melee' | 'ranged'; ac: number }) => onAttackPending?.(data));

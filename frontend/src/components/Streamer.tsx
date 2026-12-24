@@ -1,124 +1,140 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { feedFov, feedZoom, lookPoint, mapControls, type Size } from '../utils/cameraMoves';
 import type { DirectorState } from '../types';
+
+/** The GM's city camera: where it is, a point it looks at, its angle of view and the size of the window it is seen in. */
+interface CityPose { pos: number[]; lookAt: number[]; fov?: number; size?: Size }
+/** And their battle map's: the middle of what is seen, its zoom, and that window. */
+interface BattlePose { x: number; z: number; zoom: number; size?: Size }
+
+/** How long the feed's camera takes over a move, in seconds: long enough to even out the steps poses come in, short enough to keep up. */
+const FOLLOW = 0.1;
+const GLIDE = 0.25;
 
 // ─── Spectator side ───────────────────────────────────────────────────────────
 // Drives the spectator camera from director state. The camera is always
-// *animated toward* a goal via setLookAt(..., true) — never snapped.
+// *animated toward* a goal via setLookAt(..., true), never snapped.
 
 export function SpectatorCameraRig({ socket, controlsRef, directorState }: {
   socket: any;
   controlsRef: React.MutableRefObject<any>;
   directorState: DirectorState;
 }) {
-  const modeRef = useRef(directorState.cameraMode);
-  useEffect(() => { modeRef.current = directorState.cameraMode; }, [directorState.cameraMode]);
+  const { cameraMode, target, letterbox } = directorState;
+  const latest = useRef<CityPose | null>(null);
+  /** The angle of view the feed has when it isn't the GM's. */
+  const own = useRef<number | null>(null);
 
-  // Mirror poses arrive at ~10Hz; handled outside React state, straight to the controls.
+  // Mirror poses come some 30 times a second; handled outside React state, straight to the controls.
   useEffect(() => {
-    if (!socket) return;
-    const onPose = (msg: { pos: number[]; lookAt: number[] }) => {
-      if (modeRef.current !== 'mirror') return;
-      const c = controlsRef.current;
-      if (!c || !msg?.pos || !msg?.lookAt) return;
-      c.setLookAt(msg.pos[0], msg.pos[1], msg.pos[2], msg.lookAt[0], msg.lookAt[1], msg.lookAt[2], true);
-    };
+    latest.current = null;
+    if (!socket || cameraMode !== 'mirror') return;
+    const onPose = (msg: CityPose) => { if (msg?.pos && msg?.lookAt) latest.current = msg; };
     socket.on('streamerCamera', onPose);
     return () => { socket.off('streamerCamera', onPose); };
-  }, [socket, controlsRef]);
+  }, [socket, cameraMode]);
+
+  /** Go to a pose the short way round: without this, a turn past the back went all the way about, 354 degrees for 6. */
+  const goTo = (pos: number[], lookAt: number[], time: number) => {
+    const c = controlsRef.current;
+    if (!c) return;
+    c.smoothTime = time;
+    c.setLookAt(pos[0], pos[1], pos[2], lookAt[0], lookAt[1], lookAt[2], true);
+    c.normalizeRotations?.();
+  };
+
+  useFrame(({ camera, size }) => {
+    const pose = latest.current;
+    const lens = camera as THREE.PerspectiveCamera;
+    own.current ??= lens.fov;
+    if (cameraMode === 'locked' || (cameraMode === 'mirror' && !pose)) return;
+    if (pose) goTo(pose.pos, pose.lookAt, FOLLOW);
+    // All the GM sees, whatever the shape of the feed's window.
+    const fov = pose?.fov && pose.size ? feedFov(pose.fov, pose.size, size, letterbox) : own.current;
+    if (Math.abs(lens.fov - fov) > 0.001) { lens.fov = fov; lens.updateProjectionMatrix(); }
+  });
 
   // Director target: glide there and hold.
   useEffect(() => {
-    if (directorState.cameraMode !== 'director' || !directorState.target) return;
-    const c = controlsRef.current;
-    if (!c) return;
-    const { pos, lookAt } = directorState.target;
-    c.setLookAt(pos[0], pos[1], pos[2], lookAt[0], lookAt[1], lookAt[2], true);
-  }, [directorState.cameraMode, directorState.target, controlsRef]);
+    if (cameraMode !== 'director' || !target) return;
+    goTo(target.pos, target.lookAt, GLIDE);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cameraMode, target, controlsRef]);
 
   return null;
 }
 
 // ─── Admin side ───────────────────────────────────────────────────────────────
-// In mirror mode, broadcasts the admin camera pose at ~10Hz. The spectator
-// interpolates between keyframes, so per-frame sends are never needed.
 
-export function AdminCameraBroadcaster({ socket, controlsRef, enabled }: {
-  socket: any;
-  controlsRef: React.MutableRefObject<any>;
-  enabled: boolean;
-}) {
-  const lastSent = useRef(0);
-  const tmpPos = useRef(new THREE.Vector3());
-  const tmpFwd = useRef(new THREE.Vector3());
+/** At most this often, in milliseconds, while the camera moves. */
+const EVERY = 33;
+/** And this often while it doesn't, for a feed that has only just opened. */
+const STILL = 1000;
 
+/** Sends `pose` as it changes. Rounded, as a camera easing to a stop changes its last digits for a long while. */
+const useSending = (socket: any, event: string, enabled: boolean, pose: (state: { camera: THREE.Camera; size: Size }) => object | null) => {
+  const sent = useRef({ at: -Infinity, was: '' });
+  useEffect(() => { sent.current = { at: -Infinity, was: '' }; }, [enabled, socket]);
   useFrame((state) => {
     if (!enabled || !socket) return;
-    const now = performance.now();
-    if (now - lastSent.current < 100) return;
-    lastSent.current = now;
-    const controls = controlsRef.current;
-    if (!controls) return;
-    // Use the camera's actual forward direction to derive lookAt rather than
-    // controls.getTarget(), because dollyToCursor moves the camera toward the
-    // cursor without updating the orbit pivot — so getTarget() returns the old
-    // pivot (near scene center) and the spectator appears to zoom to center.
-    controls.getPosition(tmpPos.current, true);
-    tmpFwd.current.set(0, 0, -1).applyQuaternion(state.camera.quaternion);
-    const p = tmpPos.current;
-    const lx = p.x + tmpFwd.current.x * 200;
-    const ly = p.y + tmpFwd.current.y * 200;
-    const lz = p.z + tmpFwd.current.z * 200;
-    socket.emit('streamerCamera', { pos: [p.x, p.y, p.z], lookAt: [lx, ly, lz] });
+    const now = performance.now(), since = now - sent.current.at;
+    if (since < EVERY) return;
+    const is = pose(state);
+    if (!is) return;
+    const words = JSON.stringify(is, (_, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v));
+    if (words === sent.current.was && since < STILL) return;
+    sent.current = { at: now, was: words };
+    socket.emit(event, is);
   });
+};
 
+const sizeOf = ({ width, height }: Size): Size => ({ width, height });
+
+/**
+ * In mirror mode, sends the admin's camera as it is on their screen. From the camera itself, never from the controls: after a click on the
+ * map they turn around the place clicked, with the camera off to the side of it, and their own position leaves that out (until 2026-12-24
+ * the feed was off by as much).
+ */
+export function AdminCameraBroadcaster({ socket, enabled }: { socket: any; enabled: boolean }) {
+  useSending(socket, 'streamerCamera', enabled, ({ camera, size }) => {
+    const lens = camera as THREE.PerspectiveCamera;
+    if (!lens.isPerspectiveCamera) return null;
+    return { pos: lens.position.toArray(), lookAt: lookPoint(lens, 200).toArray(), fov: lens.fov, size: sizeOf(size) } satisfies CityPose;
+  });
   return null;
 }
 
 // ─── Battle map camera sync ───────────────────────────────────────────────────
-// Battle maps use their own OrthographicCamera + MapControls (not CameraControls),
-// so pan is camera x/z and zoom is camera.zoom. The admin broadcasts both at
-// ~10Hz; the spectator lerps toward the latest pose each frame.
+// A battle map is seen from straight above, so its camera is only the middle of what is seen and a zoom.
 
 export function AdminBattleMapBroadcaster({ socket, enabled }: { socket: any; enabled: boolean }) {
-  const lastSent = useRef(0);
-
-  useFrame((state) => {
-    if (!enabled || !socket) return;
-    const now = performance.now();
-    if (now - lastSent.current < 100) return;
-    lastSent.current = now;
-    const cam = state.camera;
-    socket.emit('streamerBattleCamera', { x: cam.position.x, z: cam.position.z, zoom: cam.zoom });
+  useSending(socket, 'streamerBattleCamera', enabled, ({ camera, size }) => {
+    const flat = camera as THREE.OrthographicCamera;
+    if (!flat.isOrthographicCamera) return null;
+    return { x: flat.position.x, z: flat.position.z, zoom: flat.zoom, size: sizeOf(size) } satisfies BattlePose;
   });
-
   return null;
 }
 
-export function SpectatorBattleMapRig({ socket, cameraMode }: { socket: any; cameraMode: string }) {
-  const latest = useRef<{ x: number; z: number; zoom: number } | null>(null);
+export function SpectatorBattleMapRig({ socket, cameraMode, letterbox }: { socket: any; cameraMode: string; letterbox: boolean }) {
+  const latest = useRef<BattlePose | null>(null);
 
   useEffect(() => {
     if (!socket) return;
-    const onPose = (msg: { x: number; z: number; zoom: number }) => { latest.current = msg; };
+    const onPose = (msg: BattlePose) => { latest.current = msg; };
     socket.on('streamerBattleCamera', onPose);
     return () => { socket.off('streamerBattleCamera', onPose); };
   }, [socket]);
 
-  useFrame((state, delta) => {
-    if (cameraMode === 'locked' || !latest.current) return;
-    const cam = state.camera;
-    const k = Math.min(1, 4 * delta);
-    cam.position.x = THREE.MathUtils.lerp(cam.position.x, latest.current.x, k);
-    cam.position.z = THREE.MathUtils.lerp(cam.position.z, latest.current.z, k);
-    cam.zoom = THREE.MathUtils.lerp(cam.zoom, latest.current.zoom, k);
-    cam.updateProjectionMatrix();
-    const controls = state.controls as any;
-    if (controls?.target) {
-      controls.target.set(cam.position.x, 0, cam.position.z);
-      controls.update?.();
-    }
+  useFrame(({ controls, size }) => {
+    const c = mapControls(controls);
+    const pose = latest.current;
+    if (cameraMode === 'locked' || !pose || !c || !(c.camera as THREE.OrthographicCamera).isOrthographicCamera) return;
+    c.smoothTime = FOLLOW;
+    c.moveTo(pose.x, 0, pose.z, true);
+    c.zoomTo(pose.size ? feedZoom(pose.zoom, pose.size, size, letterbox) : pose.zoom, true);
   });
 
   return null;

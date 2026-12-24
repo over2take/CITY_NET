@@ -341,10 +341,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     }
   });
 
-  const broadcastSpectatorCount = () => {
-    const count = io.sockets.adapter.rooms.get('spectators')?.size || 0;
-    io.emit('spectatorCount', { count });
-  };
+  const spectatorCount = () => ({ count: io.sockets?.adapter.rooms.get('spectators')?.size || 0 });
+  const broadcastSpectatorCount = () => io.emit('spectatorCount', spectatorCount());
 
   io.on('connection', (socket) => {
     connections.set(socket.id, socket);
@@ -464,6 +462,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       userSockets.set(socket.id, info);
       // Until now anything asked of this socket as a person was dropped: this says ask again.
       socket.emit('identified');
+      // A stream opened before the GM signed in, or reloaded: told only as one came or went, their page said NO_FEEDS and MIRROR did nothing.
+      if (info.isAdmin) socket.emit('spectatorCount', spectatorCount());
       tellViewSettings();
       broadcastActiveUsers();
       if (askedEarly) { askToEdit(askedEarly); askedEarly = null; } else if (editRequests.size) tellEditRequests();
@@ -4535,7 +4535,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       io.to('spectators').emit('directorUpdate', directorState);
     });
 
-    // Streamer mode: transient admin camera pose for mirror mode (~10Hz, not stored).
+    // Streamer mode: transient admin camera pose for mirror mode (~30Hz while it moves, not stored).
     socket.on('streamerCamera', (pose) => {
       if (!isAdminSocket(socket)) return;
       socket.to('spectators').emit('streamerCamera', pose);
@@ -4547,7 +4547,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       socket.to('spectators').emit('streamerHover', data);
     });
 
-    // Streamer mode: transient battle map camera pose (pan x/z + ortho zoom, ~10Hz).
+    // Streamer mode: transient battle map camera pose (pan x/z + ortho zoom, ~30Hz while it moves).
     socket.on('streamerBattleCamera', (pose) => {
       if (!isAdminSocket(socket)) return;
       socket.to('spectators').emit('streamerBattleCamera', pose);
