@@ -79,6 +79,8 @@ export interface Obstacle {
   z: number;
   width: number;
   depth: number;
+  /** How it is turned, as on the map. Only checks that say so look at it. */
+  rotation?: number;
 }
 
 export interface GenerateCityOptions {

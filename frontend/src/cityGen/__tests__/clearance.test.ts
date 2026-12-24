@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { metropolisBridges } from '../metropolis';
 import type { OverpassSpec } from '../types';
-import { clearCrossings } from '../v2/crossings/clearance';
+import { footprintOnRoad } from '../collision';
+import { clearCrossings, hitsStructure } from '../v2/crossings/clearance';
 
 function deck(height: number, z = 0, width = 4): OverpassSpec {
   return {
@@ -14,6 +15,38 @@ it('checks parallel edges even when centerlines never cross', () => {
   const a = deck(6);
   expect(clearCrossings([a, deck(6, 5, 8)], [], 0.5)).toEqual([a]);
   expect(clearCrossings([a, deck(6, 6.1, 8)], [], 0.5)).toHaveLength(2);
+});
+
+it('sees a building the way it is turned on the map', () => {
+  const road = { x1: -30, z1: 0, x2: 30, z2: 0, width: 7 };
+  const slab = { x: 0, z: 12, width: 30, depth: 4 };
+  expect(hitsStructure(road, slab)).toBe(false);
+  expect(hitsStructure(road, { ...slab, rotation: Math.PI / 2 })).toBe(true);
+  const upright = { x: 0, z: 12, width: 4, depth: 30 };
+  expect(hitsStructure(road, upright)).toBe(true);
+  expect(hitsStructure(road, { ...upright, rotation: Math.PI / 2 })).toBe(false);
+});
+
+it('turns a building the same way the map draws it', () => {
+  // A turn of +45 degrees carries the slab's left end toward +z, as three.js does about the y axis.
+  const slab = { x: 20, z: 5, width: 30, depth: 2 };
+  const left = { x1: 4, z1: 15.6, x2: 9, z2: 15.6, width: 2 };
+  expect(hitsStructure(left, { ...slab, rotation: Math.PI / 4 })).toBe(true);
+  expect(hitsStructure(left, { ...slab, rotation: -Math.PI / 4 })).toBe(false);
+  // Straight on from its other end, past the corner.
+  const past = { x1: 33, z1: -9, x2: 36, z2: -9, width: 2 };
+  expect(hitsStructure(past, { ...slab, rotation: Math.PI / 4 })).toBe(false);
+  expect(hitsStructure(past, { ...slab, width: 40, rotation: Math.PI / 4 })).toBe(true);
+});
+
+it('answers as before for a building that is not turned', () => {
+  for (let i = 0; i < 400; i++) {
+    const o = { x: (i * 7) % 41 - 20, z: (i * 11) % 37 - 18, width: 4 + i % 13, depth: 3 + i % 9 };
+    const road = { x1: -15, z1: (i % 21) - 10, x2: 15, z2: ((i * 5) % 21) - 10, width: 2 + i % 6 };
+    const before = footprintOnRoad([road], o.x, o.z, o.width, o.depth);
+    expect(hitsStructure(road, o)).toBe(before);
+    expect(hitsStructure(road, { ...o, rotation: 0 })).toBe(before);
+  }
 });
 
 it('reserves configurable traffic space above the deck surface', () => {
