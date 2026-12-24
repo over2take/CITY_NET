@@ -245,6 +245,18 @@ describe('streets that touch without meeting', () => {
     expect(dropTwins(roads, [], { ...rules, blocked: () => true }).roads).toBe(roads);
   });
 
+  it('keeps both of two streets whose ends face each other', () => {
+    // Each end reaches the other street, so the same short piece was laid twice, and one street went as its twin.
+    const facing = [road(1.94, -12.28, -31.67, 9.16, 6), road(-37.38, 14.66, -51.18, 19.11, 6)];
+    expect(dropTwins(facing, [], rules)).toEqual({ roads: facing, gone: [], added: [] });
+  });
+
+  it('leaves nothing hanging where both streets at the end of a short one went', () => {
+    const { roads } = dropTwins([road(101.98, 156.26, 246.41, 156.66), road(115.32, 162.86, 98.33, 154.46, 6)], [], rules);
+    expect(roads).toHaveLength(3);
+    for (const r of roads) expect(Math.hypot(r.x2 - r.x1, r.z2 - r.z1)).toBeGreaterThan(6);
+  });
+
   it('leaves two streets on their way to a junction they share', () => {
     const roads = [road(0, 0, 100, 0, 5), ...path(5, [0, 0], [12, 8], [30, 60])];
     expect(dropTwins(roads, [], rules).roads).toBe(roads);
@@ -309,8 +321,10 @@ describe('whole cities', () => {
   });
 
   it('keeps a short street it laid, also once another street has split it', () => {
-    const { roads } = city('LAKE', 'normal', 1534238804, 221.2590173119679, 388.6519081424922);
-    expect(at(roads, -50.45, 81.35)).toBe(4);
+    // A street and an avenue that both run past the bend of a shore road.
+    const met = [road(-57.095, 57.828, -50.896, 194.326, 4), road(-110.63, 79.409, -55.967, 82.661, 5),
+      road(-18.031, 84.918, -48.085, 81.237, 6), road(-48.085, 81.237, -58.968, 52.961, 6)];
+    expect(at(dropTwins(met, [], frame(221.26, 388.65)).roads, -50.45, 81.35)).toBe(4);
   });
 
   it('changes nothing where there is no water', () => {

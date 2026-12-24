@@ -1,6 +1,6 @@
 import { distance, gap, overlaps, segment, streetGraph, withoutStreets, type Point } from './network';
 import type { RoadSegment } from '../../types';
-import { submergedSpans, type Polygon } from '../../water';
+import { segmentCrossing, submergedSpans, type Polygon } from '../../water';
 
 type Graph = ReturnType<typeof streetGraph>;
 type Edge = Graph['edges'][number];
@@ -13,6 +13,8 @@ interface EndRules {
   reach: number;
   reserved: RoadSegment[];
   water: Polygon[];
+  /** Whether a street, sidewalks included, stays off the banks that can't give way to it. */
+  offBanks?: (part: RoadSegment) => boolean;
   /** Whether a new street, sidewalks included, is clear of water and ramps. */
   clear: (part: RoadSegment) => boolean;
   /** Whether a building that was already on the map stands in its way. */
@@ -115,32 +117,52 @@ function ways(p: Node, graph: Graph, links: RoadSegment[], { reach, minSpacing, 
 /** Every street leads somewhere. A dead end goes on to the street that makes the most
  * sense, and is cut back to its last junction only if there is no way to reach one. */
 export function joinEnds(roads: RoadSegment[], links: RoadSegment[], rules: EndRules) {
-  const { sidewalk, minSpacing, water, clear, blocked, met } = rules;
+  const { sidewalk, minSpacing, water, clear, blocked, met, offBanks = () => true } = rules;
   const reserved = rules.reserved.filter(r => !links.includes(r));
   const gone: RoadSegment[] = [], added: RoadSegment[] = [];
+  const fits = (graph: Graph, own: Edge, { start, node, touching }: Way) => {
+    const part = segment(start, node, width(own));
+    // Two sidewalks that meet already only have to stay dry, and off the lead onto a bridge. A generated bank gives way to them.
+    if (touching) return offBanks(part) && dryStreets([part], water)[0] === part && links.every(r => gap(node, r) < .001 || !overlaps(part, r, 0));
+    // The room right at both ends belongs to the junctions there, with every bend beside them.
+    const u = heading(start, node), room = Math.min(minSpacing / 2, distance(start, node) / 3);
+    const open = segment(along(start, u, room), along(node, u, -room), width(own));
+    return clear(part) && !blocked(part) && graph.edges.every(e =>
+      e === own || gap(node, piece(e)) < .001 || !overlaps(open, piece(e), sidewalk));
+  };
+  /** The best way on for a dead end, with a street of this size behind it. */
+  const wayOn = (graph: Graph, p: Node, size: number) => ways(p, graph, links, rules)
+    .find(w => (w.touching || size >= minSpacing) && fits(graph, graph.edges[p.arms[0]], w));
   // An end gets a second turn if its join is gone again later, and never a third, so this always finishes.
   const done: Point[] = [];
   let network = roads;
   for (;;) {
     const graph = streetGraph([...network, ...links], reserved);
-    const nodes = [...new Set(graph.edges.flatMap(e => [e.a, e.b]))], scraps = nodes.flatMap(p => onTop(p, graph, links));
-    if (scraps.length) {
-      network = without(network, graph, scraps);
+    const nodes = [...new Set(graph.edges.flatMap(e => [e.a, e.b]))];
+    const laps = nodes.map(p => ({ p, scraps: onTop(p, graph, links) })).filter(({ scraps }) => scraps.length);
+    // Where the one below has no way on, and the piece on top leads to other streets, it ends there instead.
+    const [turned] = laps.flatMap(({ p, scraps }) => {
+      const own = p.arms.map(id => graph.edges[id]).find(e => !scraps.includes(e))!;
+      const on = scraps.map(e => far(p, e)).find(q => q.arms.length > 1 && distance(q, far(p, own)) > minSpacing);
+      const part = on && segment(far(p, own), on, width(own));
+      if (!part || !offBanks(part) || blocked(part) || dryStreets([part], water)[0] !== part ||
+        reserved.some(r => overlaps(part, r, sidewalk))) return [];
+      const bare = streetGraph([...without(network, graph, scraps), ...links], reserved);
+      const tip = bare.edges.flatMap(e => [e.a, e.b]).find(q => distance(p, q) < .001);
+      return tip && wayOn(bare, tip, distance(far(p, own), p)) ? [] : [{ own, scraps, part }];
+    });
+    if (laps.length) {
+      network = without(network, graph, turned ? [turned.own, ...turned.scraps] : laps.flatMap(l => l.scraps));
+      if (turned) {
+        network = [...network, turned.part];
+        gone.push(piece(turned.own));
+        added.push(turned.part);
+      }
       continue;
     }
     const tips = nodes.filter(p => p.arms.length === 1 &&
       !links.includes(graph.edges[p.arms[0]].road) && !met(p) && done.filter(q => distance(p, q) < .001).length < 2);
     if (!tips.length) return { roads: network, gone, added };
-    const fits = (own: Edge, { start, node, touching }: Way) => {
-      const part = segment(start, node, width(own));
-      // Two sidewalks that meet already only have to stay dry, and off the lead onto a bridge. The bank gives way to them.
-      if (touching) return dryStreets([part], water)[0] === part && links.every(r => gap(node, r) < .001 || !overlaps(part, r, 0));
-      // The room right at both ends belongs to the junctions there, with every bend beside them.
-      const u = heading(start, node), room = Math.min(minSpacing / 2, distance(start, node) / 3);
-      const open = segment(along(start, u, room), along(node, u, -room), width(own));
-      return clear(part) && !blocked(part) && graph.edges.every(e =>
-        e === own || gap(node, piece(e)) < .001 || !overlaps(open, piece(e), sidewalk));
-    };
     const found = tips.map(p => {
       // The way back to the last junction, or to the foot of a bridge.
       const tail: Edge[] = [];
@@ -153,8 +175,7 @@ export function joinEnds(roads: RoadSegment[], links: RoadSegment[], rules: EndR
       }
       const size = tail.reduce((sum, e) => sum + distance(e.a, e.b), 0);
       // What is left of a street past its last junction is no street of its own.
-      const way = size < minSpacing / 2 ? undefined : ways(p, graph, links, rules)
-        .find(w => (w.touching || size >= minSpacing) && fits(tail[0], w));
+      const way = size < minSpacing / 2 ? undefined : wayOn(graph, p, size);
       return { p, tail, size, way, bridge: !!next };
     });
     const [best] = found.filter(f => f.way).sort((p, q) => p.way!.cost - q.way!.cost);
@@ -175,4 +196,34 @@ export function joinEnds(roads: RoadSegment[], links: RoadSegment[], rules: EndR
       added.push(part);
     }
   }
+}
+
+/** The longest hop sideways that is only a hook at the end of a street. */
+const HOOK = 10;
+
+/** A street that runs beside another and then hops onto it merges with it at a slant
+ * instead. One that turns to meet a street squarely stays as it is. */
+export function mergeHooks(roads: RoadSegment[], links: RoadSegment[], rules: Pick<EndRules, 'sidewalk' | 'reserved' | 'water' | 'blocked' | 'offBanks'>) {
+  const { sidewalk, water, blocked, offBanks = () => true } = rules, reserved = rules.reserved.filter(r => !links.includes(r));
+  const graph = streetGraph([...roads, ...links], reserved);
+  const cut: Edge[] = [], gone: RoadSegment[] = [], added: RoadSegment[] = [], kept: RoadSegment[] = [];
+  for (const p of new Set(graph.edges.flatMap(e => [e.a, e.b]))) {
+    if (p.arms.length !== 2) continue;
+    const [hop, own] = p.arms.map(id => graph.edges[id]).sort((e, f) => distance(e.a, e.b) - distance(f.a, f.b));
+    const node = far(p, hop), from = far(p, own), run = distance(p, node), u = heading(from, p);
+    if (run > HOOK || node.arms.length < 3 || [hop, own].some(e => cut.includes(e) || links.includes(e.road))) continue;
+    const beside = node.arms.some(id => id !== hop.id && Math.abs(dot(u, heading(node, far(node, graph.edges[id])))) > .77);
+    const back = Math.min(2 * run + 2, distance(from, p) / 2);
+    if (!beside || Math.abs(dot(u, heading(p, node))) > .5 || back < run) continue;
+    const start = along(p, u, -back), part = segment(start, node, width(own));
+    // The street it joins runs on beside it, bends and all, so close by it only may not cross one.
+    const inTheWay = (e: Edge) => gap(node, piece(e)) < back ? !!segmentCrossing(part, piece(e)) : overlaps(part, piece(e), 0);
+    if (blocked(part) || !offBanks(part) || dryStreets([part], water)[0] !== part || reserved.some(r => overlaps(part, r, sidewalk)) ||
+      graph.edges.some(e => e !== own && ![e.a, e.b].includes(node) && inTheWay(e))) continue;
+    cut.push(hop, own);
+    gone.push(piece(hop), segment(start, p, width(own)));
+    kept.push(segment(from, start, width(own)));
+    added.push(part);
+  }
+  return { roads: [...without(roads, graph, cut), ...kept, ...added], gone, added };
 }

@@ -7,7 +7,7 @@ import { seededRng } from '../rng';
 import type { GenerateCityContext, RoadSegment } from '../types';
 import { segmentCrossing, submergedSpans, type Polygon } from '../water';
 import { generateWater } from '../waterGen';
-import { dryStreets, joinEnds } from '../v2/roads/deadEnds';
+import { dryStreets, joinEnds, mergeHooks } from '../v2/roads/deadEnds';
 import { distance, gap, segment, streetGraph, type Point } from '../v2/roads/network';
 
 const road = (x1: number, z1: number, x2: number, z2: number, width = 5): RoadSegment => ({ x1, z1, x2, z2, width });
@@ -152,6 +152,32 @@ describe('a dead end goes on', () => {
     expect(joinEnds(ring, [], rules).roads).toBe(ring);
   });
 
+  it('to where the piece on top of it leads, so a long street is not lost', () => {
+    // A bank road and a short street leave the same corner. Only the short one leads on.
+    const bank = road(60, 0, 0, 0, 6), over = [...path(5, [0, 0], [9, .4], [9, 80], [60, 80], [60, 0]), ...path(5, [9, .4], [40, 40], [60, 80])];
+    const hemmed = { ...rules, clear: () => false };
+    for (const roads of [[bank, ...over], [...over, bank]]) {
+      const result = joinEnds(roads, [], hemmed);
+      expect(open(result.roads)).toEqual([]);
+      expect(result.added).toEqual([road(60, 0, 9, .4, 6)]);
+      expect(result.gone).toEqual([bank]);
+      expect(result.roads).toHaveLength(6);
+    }
+    // Not through a building, over a ramp or over the water. Then the piece on top goes, as it always did.
+    const pond = { points: [{ x: 28, z: .1 }, { x: 32, z: .1 }, { x: 32, z: 6 }, { x: 28, z: 6 }] };
+    for (const more of [{ blocked: (r: RoadSegment) => r.z1 === 0 && r.z2 === .4 }, { offBanks: (r: RoadSegment) => r.z2 !== .4 },
+      { reserved: [road(30, 4, 30, 40)] }, { water: [pond] }]) {
+      expect(joinEnds([bank, ...over], [], { ...hemmed, ...more }).added).not.toContainEqual(road(60, 0, 9, .4, 6));
+    }
+  });
+
+  it('but not to where the piece on top of it leads nowhere itself', () => {
+    const bank = road(60, 0, 0, 0, 6), scrap = road(0, 0, 9, .4), on = path(5, [60, 0], [60, 80]);
+    const { roads, added } = joinEnds([bank, scrap, ...on], [], { ...rules, clear: () => false });
+    expect(added).toEqual([]);
+    expect(roads).not.toContain(scrap);
+  });
+
   it('but not to another dead end where the two would double back', () => {
     const { roads } = joinEnds([...block, road(-100, 0, 0, 0), road(-1.4, 100, 30, 0)], [], rules);
     expect(arms(roads, 30, 0)).toBeUndefined();
@@ -253,6 +279,12 @@ describe('a street that stops just short', () => {
     for (const z of [4, -4]) expect(at(z)).toEqual([road(95, 0, 100, z)]);
   });
 
+  it('does not meet it over a bank that was there first', () => {
+    const roads = [...block, ...path(5, [-100, 0], [40, 0]), road(47, -100, 47, 100)];
+    expect(joinEnds(roads, [], { ...rules, offBanks: () => true }).added).toHaveLength(1);
+    expect(joinEnds(roads, [], { ...rules, offBanks: () => false, clear: () => false }).added).toEqual([]);
+  });
+
   it('meets it on the bank, but never over the water', () => {
     const pond = (z: number) => [{ points: [{ x: 90, z }, { x: 99, z }, { x: 99, z: z + 9 }, { x: 90, z: z + 9 }] }];
     const at = (z: number) => joinEnds(near(0, 95), [], { ...rules, clear: () => false, water: pond(z) }).added;
@@ -311,6 +343,55 @@ describe('a dead end is cut back', () => {
     const { roads, gone } = joinEnds(off, [link], nowhere);
     expect(roads).toBe(off);
     expect(gone).toEqual([]);
+  });
+});
+
+describe('a street that hops onto the one beside it', () => {
+  const host = path(6, [-100, 0], [0, 0], [100, 0]), beside = path(4, [-80, -40], [-80, -8], [0, -8], [0, 0]);
+  const hop = [road(-80, -8, 0, -8, 4), road(0, -8, 0, 0, 4)];
+
+  it('merges with it at a slant, whichever way it was laid', () => {
+    const back = beside.map(r => road(r.x2, r.z2, r.x1, r.z1, 4)).reverse();
+    for (const street of [beside, back]) {
+      const { roads, gone, added } = mergeHooks([...host, ...street], [], rules);
+      // Back by twice the hop, and a little.
+      expect(added).toEqual([road(-18, -8, 0, 0, 4)]);
+      expect(length(gone)).toBeCloseTo(8 + 18);
+      expect(roads).toContainEqual(road(-80, -8, -18, -8, 4));
+      expect(open(roads)).toEqual(open([...host, ...street]));
+      expect(length(roads)).toBeCloseTo(length([...host, ...street]) - 26 + Math.hypot(18, 8));
+    }
+  });
+
+  it('stays as it is when it meets it squarely, or hops farther than a hook', () => {
+    const square = [...host, ...path(4, [0, -60], [0, 0])], far = [...host, ...path(4, [-80, -40], [-80, -11], [0, -11], [0, 0])];
+    // A corner where the street ahead leaves at a right angle.
+    const bend = [...path(6, [0, 60], [0, 0], [30, -60]), ...hop];
+    for (const roads of [square, far, bend]) expect(mergeHooks(roads, [], rules)).toEqual({ roads, gone: [], added: [] });
+  });
+
+  it('stays as it is at a bend that is no junction, and off a bridge', () => {
+    const alone = [host[0], ...hop];
+    expect(mergeHooks(alone, [], rules).added).toEqual([]);
+    expect(mergeHooks([...host, hop[0]], [hop[1]], rules).added).toEqual([]);
+    expect(mergeHooks([...host, hop[1]], [hop[0]], rules).added).toEqual([]);
+  });
+
+  it('never merges through a building, a ramp, the water, a bank or another street', () => {
+    const pond = { points: [{ x: -10, z: -5 }, { x: -8, z: -5 }, { x: -8, z: -4 }, { x: -10, z: -4 }] };
+    for (const more of [{ blocked: () => true }, { offBanks: () => false }, { reserved: [road(-9, -4, -9, -3)] }, { water: [pond] }]) {
+      expect(mergeHooks([...host, ...hop], [], { ...rules, ...more }).added).toEqual([]);
+    }
+    expect(mergeHooks([...host, ...hop, road(-9, -8, -9, -60)], [], rules).added).toEqual([]);
+    // One that ends in the corner the merge would cut across.
+    expect(mergeHooks([...host, ...hop, road(-9, 0, -9, -5.5, 3)], [], rules).added).toEqual([]);
+    expect(mergeHooks([...host, ...hop, road(-9, 0, -9, -3, 3)], [], rules).added).toHaveLength(1);
+    expect(mergeHooks([...host, ...hop], [], rules).added).toHaveLength(1);
+  });
+
+  it('needs room to turn off', () => {
+    expect(mergeHooks([...host, road(-14, -8, 0, -8, 4), hop[1]], [], rules).added).toEqual([]);
+    expect(mergeHooks([...host, road(-20, -8, 0, -8, 4), hop[1]], [], rules).added).toEqual([road(-10, -8, 0, 0, 4)]);
   });
 });
 
@@ -417,6 +498,13 @@ it('tells the planner about the streets it carries on and cuts back', () => {
 });
 
 describe('whole METROPOLIS cities', () => {
+  it('merge a street into the one beside it, with no hook at its end', () => {
+    // It ran on to (30.1, -70.9) and hopped down from there.
+    const { roads } = city('LAKE', 'off', 950154, 440, 500);
+    expect(roads.some(r => gap({ x: 46.5, z: -71.7 }, r) < .1 && gap({ x: 30.4, z: -63.7 }, r) < .1)).toBe(true);
+    expect(roads.filter(r => gap({ x: 30.1, z: -70.9 }, r) < 1)).toEqual([]);
+  });
+
   const city = (water: 'LAKE' | 'COAST' | 'RIVER', density: 'off' | 'sparse' | 'normal' | 'heavy', seed: number, w: number, h: number,
     context: Partial<GenerateCityContext> = {}) => generateCity({ min: { x: -w / 2, z: -h / 2 }, max: { x: w / 2, z: h / 2 } },
     { layout: 'METROPOLIS', sectionType: 'MIXED', water, overpassDensity: density }, { locations: [], roads: [], ...context }, seededRng(seed));
@@ -449,12 +537,11 @@ describe('whole METROPOLIS cities', () => {
   });
 
   it('carry a street on to the corner that makes sense, near or far', () => {
-    // Along the edge of the map to the river, then to the corner right beside it, not a block inland.
-    const near = city('RIVER', 'sparse', 2349039984, 660.08, 665.07).roads;
-    expect(near.some(r => gap({ x: -16.5, z: -321.8 }, r) < 1.5)).toBe(true);
-    expect(near.some(r => gap({ x: -30.5, z: -300 }, r) < 5)).toBe(false);
-    // Along the coast to the edge of the map, 30 on.
-    expect(city('COAST', 'off', 3035501594, 829.47, 650.91).roads.some(r => gap({ x: 401.5, z: -94.2 }, r) < 1)).toBe(true);
+    // Straight on to the bank, 73 on, and back from the shore to the next street over, 85 on.
+    expect(city('RIVER', 'off', 1834083317, 715, 683).roads.some(r => gap({ x: -318.1, z: 22 }, r) < 1)).toBe(true);
+    expect(city('COAST', 'sparse', 2750204286, 450, 643).roads.some(r => gap({ x: 41.2, z: 26.4 }, r) < 1)).toBe(true);
+    // The road along the right bank ends where the street along the edge of the map does, and was lost for 116 before.
+    expect(city('RIVER', 'off', 27710546, 491, 548).roads.some(r => r.width === 6 && gap({ x: -8, z: -222 }, r) < 1.5)).toBe(true);
   });
 
   for (const [seed, w, h] of [[4081924705, 343.33, 432.67], [2576183953, 678.05, 566.31]]) it(`have none with an older city still standing either (seed ${seed})`, () => {

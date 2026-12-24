@@ -35,6 +35,18 @@ describe('street planning', () => {
     expect(rng()).toBe(reference());
   });
 
+  it('lays the waterfront a preset brings instead of the shared one', () => {
+    const lake = [{ points: [{ x: -60, z: -40 }, { x: 60, z: -40 }, { x: 60, z: 40 }, { x: -60, z: 40 }] }];
+    const own = [{ x1: -90, z1: -90, x2: 90, z2: -90, width: 6 }], plan = { ...input(LAYOUTS.METROPOLIS), water: lake, deferBridges: true };
+    const wide = (waterfront?: typeof own) => planStreets({ ...plan, waterfront }, 42).roads.filter(r => r.width === 6);
+    expect(wide(own).every(r => Math.abs(r.z1 + 90) < 6 && Math.abs(r.z2 + 90) < 6)).toBe(true);
+    expect(wide(own).length).toBeGreaterThan(0);
+    expect(wide([])).toEqual([]);
+    // Without one, the shared road goes around the lake.
+    expect(wide().length).toBeGreaterThan(3);
+    expect(planStreets({ ...plan, waterfront: own, excludeRoads: true }, 42).roads).toEqual([]);
+  });
+
   it('keeps the ring decks only when infrastructure is enabled', () => {
     const ring = input(LAYOUTS.RING);
     expect(planStreets(ring, 42).overpasses.length).toBeGreaterThan(0);
@@ -86,9 +98,9 @@ describe('waterfront junctions', () => {
 });
 
 it.each([
-  ['RIVER', 731, 28.010, 124.059, 5, 7],
-  ['LAKE', 42, -39.269, -97.030, 5, 1],
-  ['COAST', 731, 178.809, -108.592, 4, 0],
+  ['RIVER', 731, 27.796, 125.235, 5, 5],
+  ['LAKE', 42, 56.228, -75.776, 4, 1],
+  ['COAST', 731, 178.621, -108.488, 4, 0],
 ] as const)('joins the local approach at the retained street on %s', (water, seed, x, z, width, bridges) => {
   const city = generateCity({ min: { x: -280, z: -230 }, max: { x: 280, z: 230 } },
     { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy', water },
@@ -133,7 +145,7 @@ describe('local surface turns', () => {
   });
 });
 
-it.each([['COAST', 140, -50.65], ['RIVER', 226.44, -66.48]] as const)(
+it.each([['COAST', 139.31, -50.24], ['RIVER', -228.19, 36.12]] as const)(
   'opens the diagonal %s mouth for pavement and sidewalks', (water, x, z) => {
     const city = generateCity({ min: { x: -280, z: -230 }, max: { x: 280, z: 230 } },
       { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy', water },
@@ -191,36 +203,32 @@ describe('METROPOLIS street connections after consolidation', () => {
       [Math.round(center.x), Math.round(center.z), sidewalks.length]);
     expect(mouths).toEqual(expect.arrayContaining([
       [26, -173, 3], [26, -155, 3],
-      [-221, -43, 3], [-221, -21, 4], [77, 20, 3], [25, 10, 4], [28, 104, 4], [28, 124, 3],
-      [118, -1, 4], [125, 63, 4],
-      [180, -37, 4], [187, 22, 4], [187, 51, 3], [-153, 79, 4], [-153, 99, 3],
+      [-221, -40, 3], [-228, 36, 3], [25, 10, 4], [28, 105, 4], [28, 125, 3],
+      [118, -5, 4], [126, 64, 4],
+      [179, -41, 4], [186, 26, 4], [186, 51, 3], [-153, 79, 4], [-153, 100, 3],
     ]));
     // Both former right-edge Ts now turn inland without carrying a
     // surface road across the river mouth.
     const east = city.roads.filter(r => r.x1 === 280 && r.x2 === 280);
     expect(east.some(r => r.z1 < -60 && r.z2 > -60)).toBe(false);
-    for (const z of [-94, -26]) {
+    for (const z of [-95, -17]) {
       const corner = chains.find(c => c.points.some(p => Math.round(p.x) === 280 && Math.round(p.z) === z));
       expect(corner?.points.some(p => p.x < 279)).toBe(true);
     }
     // The west exit was a three-way with one arm ending in the river.
-    // It should now be a single right-angle bend at the same junction.
-    const bank = city.roads.find(r => r.x2 === -280 && Math.round(r.z2) === 11 && r.width === 6);
-    expect(bank).toBeDefined();
-    expect(bank!.z1).toBeCloseTo(bank!.z2, 5);
-    const turn = city.roads.find(r => r.x1 === -280 && r.x2 === -280 && Math.round(r.z1) === 11)!;
-    expect(turn.z1).toBeCloseTo(bank!.z2, 5);
-    expect(turn.width).toBe(bank!.width);
-    expect(city.roads.find(r => r.x1 === -280 && r.x2 === -280 && r.z2 === 230)).toMatchObject({
-      z1: turn.z2, width: 4,
-    });
-    expect(city.roads.find(r => r.z1 === 230 && r.z2 === 230 && r.x1 === -280)?.width).toBe(4);
+    // It should now be a single bend, the bank's full width up to the next junction.
+    const exit = city.roads.filter(r => [[r.x1, r.z1], [r.x2, r.z2]].some(([x, z]) => x === -280 && Math.abs(z) < 1));
+    expect(exit.map(r => r.width)).toEqual([6, 6]);
+    const turn = exit.find(r => r.x1 === -280 && r.x2 === -280)!;
+    expect(turn.z1).toBeLessThan(turn.z2);
+    expect(city.roads.find(r => r.x1 === -280 && r.x2 === -280 && r.z1 === turn.z2)!.width).toBeLessThan(6);
+    expect(city.roads.find(r => r.z1 === 230 && r.z2 === 230 && r.x1 === -280)!.width).toBeLessThan(6);
     const ribbon = chains.find(c => c.points.some(p => Math.hypot(p.x - turn.x1, p.z - turn.z1) < .001))!;
     const corner = ribbon.points.findIndex(p => Math.hypot(p.x - turn.x1, p.z - turn.z1) < .001);
     expect(corner).toBeGreaterThan(0);
     expect(corner).toBeLessThan(ribbon.points.length - 1);
     expect([-1, 0, 1].map(i => ribbon.widths?.[corner + i] ?? ribbon.width)).toEqual([6, 6, 6]);
-    expect(city.overpasses).toHaveLength(7);
+    expect(city.overpasses).toHaveLength(5);
     for (const span of city.overpasses) {
       const route = approachTraffic(span.points, city.roads);
       expect(route.start).toHaveLength(2);
@@ -435,23 +443,26 @@ describe('local junction retries', () => {
       { roads: [], locations: [] }, seededRng(11));
     const { patches } = streetSurfaces(city.roads, city.overpasses.flatMap(o => o.points));
     const near = (x: number, z: number) => patches.some(p => Math.hypot(p.center.x - x, p.center.z - z) < 2);
-    expect(near(-256, 36)).toBe(true);
-    expect(near(-212, -22)).toBe(true);
-    expect(near(-212, -2)).toBe(true);
+    expect(near(-212.6, 27.7)).toBe(true);
+    expect(near(-212, -21)).toBe(true);
+    expect(near(-212, -1)).toBe(true);
   });
 
   it('joins a clipped bank to the perimeter on a small map', () => {
     const city = generateCity({ min: { x: -170, z: -140 }, max: { x: 170, z: 140 } },
       { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy', water: 'RIVER' },
       { roads: [], locations: [] }, seededRng(10));
-    const bend = city.roads.find(r => r.width === 6 && r.x2 === -170 && r.z2 > 19 && r.z2 < 23);
-    // The opposite bank already meets the edge. Its unused tail toward
-    // the water should stop exactly at that corner.
-    const upper = city.roads.find(r => r.x1 === -170 && r.x2 === -170 && Math.round(r.z2) === -32);
-    expect(upper?.z2).toBeCloseTo(-31.95, 1);
-    expect(city.roads.some(r => r.width === 6 && r.x1 === -170 && Math.abs(r.z1 - upper!.z2) < .001)).toBe(true);
-    expect(bend).toBeDefined();
-    expect(city.roads.some(r => r.width === bend!.width && r.x1 === bend!.x2 && r.z1 === bend!.z2)).toBe(true);
+    // On each side of the river the street along the edge stops exactly where the bank
+    // meets it, with no tail toward the water.
+    const at = (x: number, z: number) => city.roads.filter(r => [[r.x1, r.z1], [r.x2, r.z2]].some(p => Math.hypot(p[0] - x, p[1] - z) < .01));
+    const west = city.roads.filter(r => Math.max(r.x1, r.x2) < -167);
+    const upper = west.filter(r => r.z2 < 0).sort((a, b) => b.z2 - a.z2)[0], lower = west.filter(r => r.z1 > 0).sort((a, b) => a.z1 - b.z1)[0];
+    expect(upper.z2).toBeCloseTo(-26.13, 1);
+    expect(lower.z1).toBeCloseTo(19.92, 1);
+    for (const [edge, x, z] of [[upper, upper.x2, upper.z2], [lower, lower.x1, lower.z1]] as const) {
+      expect(at(x, z)).toHaveLength(2);
+      expect(at(x, z).find(r => r !== edge)?.width).toBe(6);
+    }
   });
 });
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { generateCity, generateWater, pointInWater, type GenerateCityOptions, type RoadSegment } from '..';
 import { joinStreets } from '../../utils/joinedStreets';
 import { pointToSegmentDist } from '../../utils/overpassHelpers';
+import { metropolisWater } from '../metropolis';
 import { seededRng } from '../rng';
 import { planBridges } from '../v2/crossings/bridge';
 import type { Point } from '../v2/roads/network';
@@ -245,8 +246,8 @@ describe('whole METROPOLIS cities', () => {
     // There is still water under each bridge, and none under a building.
     for (const { points: [a, b] } of overpasses) expect(pointInWater(waterBodies, (a.x + b.x) / 2, (a.z + b.z) / 2)).toBe(true);
     expect(buildings.filter(b => pointInWater(waterBodies, b.x, b.z))).toEqual([]);
-    // The seed's own water, less a little. The grid that shapes are cut on moves a long shore by a hair.
-    const [first] = original(water, seed, bounds);
+    // The seed's own water on its calmer line, less a little. The grid that shapes are cut on moves a long shore by a hair.
+    const [first] = calm(water, seed, bounds);
     expect(covered([first, ...waterBodies]) - area([first])).toBeLessThan(1.5);
     expect(area(waterBodies) / area([first])).toBeGreaterThan(.85);
     const edge = (p: Point) => Math.abs(p.x) > w / 2 - .01 || Math.abs(p.z) > h / 2 - .01;
@@ -270,9 +271,9 @@ describe('whole METROPOLIS cities', () => {
     expect(drawn.points_json).toBe(JSON.stringify(pond));
   });
 
-  it('keep the seed\'s own shore with no roads', () => {
+  it('keep the calmer line as it is with no roads', () => {
     const bounds = { min: { x: -200, z: -200 }, max: { x: 200, z: 200 } };
-    expect(city('LAKE', 9, 400, 400, { excludeRoads: true }).waterBodies).toEqual(original('LAKE', 9, bounds));
+    expect(city('LAKE', 9, 400, 400, { excludeRoads: true }).waterBodies).toEqual(calm('LAKE', 9, bounds));
   });
 });
 
@@ -283,4 +284,8 @@ it.each(['BSP', 'GRID', 'VORONOI'] as const)('a %s city keeps the shore it alway
 
 function original(water: GenerateCityOptions['water'], seed: number, bounds: Parameters<typeof generateWater>[1]) {
   return generateWater(water!, bounds, seededRng(seed));
+}
+
+function calm(water: GenerateCityOptions['water'], seed: number, bounds: Parameters<typeof generateWater>[1]) {
+  return metropolisWater([], original(water, seed, bounds), bounds).generated;
 }

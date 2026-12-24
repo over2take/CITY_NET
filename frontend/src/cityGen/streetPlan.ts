@@ -18,6 +18,8 @@ export interface StreetPlanInput extends Pick<GenerateCityOptions,
   fitJunctions?: (roads: RoadSegment[], bank: RoadSegment[]) => RoadSegment[];
   existingRoads: RoadSegment[];
   water: Polygon[];
+  /** The roads along the water, from a preset that lays its own. */
+  waterfront?: RoadSegment[];
 }
 
 export interface StreetPlan extends Pick<GenerateCityResult, 'blocks' | 'roads' | 'overpasses'> {
@@ -30,7 +32,7 @@ export interface StreetPlan extends Pick<GenerateCityResult, 'blocks' | 'roads' 
  * so the next plot receives exactly the same draw as before.
  */
 export function planStreets({
-  bounds, layout, deferBridges, fitJunctions, existingRoads, water, boundary, excludeRoads,
+  bounds, layout, deferBridges, fitJunctions, existingRoads, water, waterfront, boundary, excludeRoads,
   overpassDensity = 'normal', roundabouts: roundaboutDensity = 'off',
 }: StreetPlanInput, random: number | Rng): StreetPlan {
   const stream = (name: string) => typeof random === 'number' ? stageRng(random, name) : random;
@@ -44,7 +46,7 @@ export function planStreets({
   // into junctions, so the network routes around a lake.
   const shoreRoads = excludeRoads
     ? []
-    : generateShorelineRoads(water, bounds).flatMap((seg) =>
+    : (waterfront ?? generateShorelineRoads(water, bounds)).flatMap((seg) =>
         clipSegmentToBoundary(seg, boundary));
 
   // Approaches stop at the water, which leaves them overshooting the waterfront

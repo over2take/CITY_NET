@@ -912,7 +912,7 @@ CITY_NET/
 │   │   │   ├── v2/             # City Gen 2.0. New generation logic lives here. Presets compose pure stages.
 │   │   │   │   ├── roads/
 │   │   │   │   │   ├── corridor.ts    # Tapered setbacks and full-width local street clearance
-│   │   │   │   │   ├── deadEnds.ts    # Streets kept off the water, and every dead end carried on to the street that makes the most sense
+│   │   │   │   │   ├── deadEnds.ts    # Streets kept off the water, and every dead end carried on to the street that makes the most sense. A street that hops onto the one beside it merges at a slant
 │   │   │   │   │   ├── junctions.ts   # Fit local approaches to waterfront bends
 │   │   │   │   │   ├── network.ts     # Surface segment adjacency, recent approaches and width through bends
 │   │   │   │   │   ├── outline.ts     # One curb and sidewalk outline around all streets, for any number of roads at any angle. The sidewalk closes against the side of a bridge
@@ -922,7 +922,8 @@ CITY_NET/
 │   │   │   │   │   ├── roundabouts.ts # Where roundabouts fit on finished streets, sized to the streets that meet there, and the round road with its streets stopped at it
 │   │   │   │   │   ├── stitching.ts   # Join offset streets and close short surface gaps
 │   │   │   │   │   ├── shoreline.ts   # Generated water pulled back from the final streets, with a curved bank
-│   │   │   │   │   └── twins.ts       # One street where two do the same job
+│   │   │   │   │   ├── twins.ts       # One street where two do the same job
+│   │   │   │   │   └── waterfront.ts  # The road along all of a 2.0 city's water, drawn or generated: a calmer line than the bank, rounded bends, islands, and streets kept off drawn banks
 │   │   │   │   ├── crossings/
 │   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing
 │   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers, and with buildings however they are turned
@@ -1038,6 +1039,7 @@ CITY_NET/
 │   │   │       ├── roadRoundabouts.test.ts # Size, room around, bends, sharp angles, two junctions in one, bridges, share and spacing, round roads, whole cities
 │   │   │       ├── roadShore.test.ts # Banks beside streets, curves, puddles, the edge of the map, short bridges, whole cities
 │   │   │       ├── roadTwins.test.ts # Which of two streets stays, bridge landings, avenues and map edges, touching streets, whole cities
+│   │   │       ├── waterfront.test.ts # Lines that cross themselves, islands, how far a calmer shore may stray, the road along it, small ponds, whole cities around eight kinds of drawn water
 │   │   │       ├── roundabouts.test.ts # Crossings with no shared endpoint, arterial-only siting, spacing, water and boundary exclusion, approaches cut back to the ring but still reaching it, closed ring, and every layout
 │   │   │       ├── water.test.ts       # Polygon parsing, concave outlines, span detection, shoreline roads, bridge siting and levels
 │   │   │       ├── waterGen.test.ts    # River/coast/lake shape and seeding; water reaching the city before the split rather than after
@@ -2007,6 +2009,7 @@ CITY_NET/
 │   │       ├── mapExportBounds.ts  # City framing math — rotation-safe circumradius, road width, water, overpasses; tokens excluded; resolution presets and GPU-aware size resolution
 │   │       ├── mapExportWatermark.ts # CITY_NET watermark plus repo URL drawn in 2D canvas space; per-frame composite loop for video; exportFilename from the live map name
 │   │       ├── viewCenter.ts      # Where the middle of the view meets the ground: for a paste, a new token, an NPC placed from the library
+│   │       ├── waterShapes.ts     # What a drawn water body fills in: every part a line goes around when it crosses itself
 │   │       ├── npcLibrary.ts      # NPC_LIBRARY.EXE's rules: FIND (every word in the name, folder or header), its folders (two spellings of a name are one) and the headers in them, sorting, what a click picks, what deleting asks, the token PLACE makes and where each of several goes; the folders' order
 │   │       ├── npcMenu.ts         # What each right-click menu of NPC_LIBRARY.EXE offers: on an NPC, a player's character, a folder, a header or the empty space (2026-12-22)
 │   │       ├── aboveToken.ts           # Where a token's conditions, vehicle and name are drawn: right above its edge on the screen, at any distance and angle; and what can hide them (a building, never another token)
@@ -2052,6 +2055,7 @@ CITY_NET/
 │   │           ├── rhombusHelpers.test.ts   # A token's health read from the database when deployed, never reset to full on leaving a battle map
 │   │           ├── threeHelpers.test.tsx    # The scene helpers' geometry, checked as elements with no WebGL needed
 │   │           ├── tokenControl.test.ts     # The browser's copy of the movement rule walked through the same rows as the server's, so the two can't disagree
+│   │           ├── waterShapes.test.ts      # A plain line as it is, both halves of a figure eight, the land inside a ring drawn in one go
 │   │           └── overpassHelpers.test.ts  # Elevation, geometry, path-sampling and bridge landing tests
 │   └── public/
 │       ├── signs/              # Preset neon SVG sign images (motel, bar, cyber-clinic, etc.)

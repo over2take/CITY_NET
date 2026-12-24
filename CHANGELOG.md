@@ -9,6 +9,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A METROPOLIS city fits around water you draw by hand.** The road along it copied every shake of the hand, streets and sidewalks ran out over the water, and some ended in nothing. The road now follows
+  the bank in long straight stretches with clean bends, and nothing hangs over the edge. What you drew stays exactly as you drew it. A lake can overlap another, reach past the area, or go around an island:
+  an island with room on it gets streets and buildings of its own. A pond up to about 28 across has no road around it, and the street beside it runs straight past.
+- **Water drawn with a line that crosses itself fills in every part it goes around.** Half of a figure eight used to stay empty. A ring drawn in one go keeps the land in its middle.
 - **New bridges and overpasses go around the buildings already on the map.** Generating a METROPOLIS city over an
   older one could now and then run a bridge through a building that stood at an angle. The check now follows how each
   building is turned. Cities made on empty ground come out exactly as before.
@@ -1104,6 +1108,8 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **Roads along the water are crisper in METROPOLIS cities.** LAKE, COAST and RIVER now have longer straight banks and cleaner bends, and the street beside them follows. A street that ran along another and hopped onto it
+  at the last moment now joins it at a slant. The same seed gives a slightly different shore, and streets near it, than before. Cities with no water keep their layout but for a few of those joins, and maps you saved stay as they are.
 - **ROUNDABOUTS belong to the streets of a METROPOLIS city.** They are truly round now, as wide as the widest street that
   meets there, and every street leads straight in with a stretch of road before the next junction. Two junctions that sit
   almost on top of each other become one roundabout. Turning them on no longer undoes the waterfront streets: the city stays
