@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Items taken from a shop catalogue always reach the builder.** Added in the instant the builder was still opening that
+  system, they were left out of its draft, and its next save could drop them.
 - **A HIT rolled on the character sheet in its own tab reaches the target you picked on the map.** It rolled with no target, and its DAMAGE hit nobody, because the target was only known to the
   window you attacked from. HIT, DAMAGE and CAST now work from either window, also mixed. Another player's attack no longer closes your ATTACK ROLL box while yours still waits for its roll.
 - **Tokens stay on the map while you're away.** Come back to a hidden tab or a minimized window, and any token that had moved meanwhile was thrown far off the map, then took seconds to glide back. It is now on its spot at once.
