@@ -6,6 +6,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
 import { approachTraffic, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
+import { DRAW_ORDER } from '../utils/drawOrder';
 import { fillLoops, type Streets } from '../utils/joinedStreets';
 import { alleyRibbons, type PavedLane, buildRoadRibbonGeometry } from '../utils/roadHelpers';
 import { laneOffset, trafficStreets } from '../utils/trafficLanes';
@@ -489,7 +490,7 @@ export const Roads = React.memo(({ streets, alleys }: {
       {!!alleys?.length && <AlleySurfaces lanes={alleys} streets={streets} />}
       {/* Road Base - Vibrant Cyber Green, then the 2.0 streets, one surface with no overlaps */}
       {[baseGeo, joinedGeo].map((geometry, i) => geometry && (
-        <mesh key={i} geometry={geometry} position={[0, 0.05, 0]} frustumCulled={false}>
+        <mesh key={i} geometry={geometry} position={[0, 0.05, 0]} frustumCulled={false} renderOrder={DRAW_ORDER.street}>
           <meshBasicMaterial color={theme.border} transparent opacity={0.7} side={THREE.DoubleSide} />
         </mesh>
       ))}
