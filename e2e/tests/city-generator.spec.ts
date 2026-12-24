@@ -1,0 +1,122 @@
+import { test, expect, type Page, type APIRequestContext, type Response } from '@playwright/test';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, approvedPlayer } from './helpers';
+
+// City Gen 2.0 from the GM's side (CG/city-journey): an area dragged out on the map and given an exact size, a METROPOLIS
+// city with a river made from a seed and sent to a player who is watching, made again the same from the same seed, brought
+// back with UNDO, and kept through SAVE, NEW_MAP and LOAD. What stands on the map is read from the server each time.
+
+type Row = Record<string, unknown> & { id: number };
+type City = { locations: Row[]; roads: Row[]; overpasses: Row[]; water: Row[] };
+const PARTS = ['locations', 'roads', 'overpasses', 'water'] as const;
+
+const cityOf = async (request: APIRequestContext, gm: string): Promise<City> => Object.fromEntries(
+  await Promise.all(PARTS.map(async (part) => [part, await asGm(request, gm, 'get', `/api/${part}`)]))) as City;
+const sizeOf = (city: City) => PARTS.map((part) => city[part].length);
+/** The city itself, whatever numbers its rows were given. */
+const plan = (city: City) => JSON.stringify([
+  city.roads.map(({ x1, z1, x2, z2, width, joined }) => [x1, z1, x2, z2, width, joined]),
+  city.overpasses.map(({ points, height, width }) => [points, height, width]),
+  city.water.map(({ points_json }) => points_json),
+  city.locations.map(({ x, y, z, width, height, depth, rotation, shape }) => [x, y, z, width, height, depth, rotation, shape]).sort(),
+]);
+
+/** The generator's own report, read and put away. */
+const generated = async (page: Page) => {
+  const notice = page.locator('.admin-notice');
+  await expect(notice).toContainText(/CITY GENERATED: \d+ SECTORS/, { timeout: 90_000 });
+  await notice.getByRole('button', { name: 'ACKNOWLEDGE', exact: true }).click();
+  await expect(notice).toBeHidden();
+};
+
+test.afterEach(async ({ request }) => {
+  // Thousands of buildings, which the next journey's map would have to draw.
+  await asGm(request, await gmToken(request), 'post', '/api/maps/clear');
+});
+
+test('a METROPOLIS city from a seed: made, made again the same, seen by a player, undone, saved and loaded', async ({ page, browser, request }, info) => {
+  test.setTimeout(240_000);
+  const gm = await gmToken(request);
+  await asGm(request, gm, 'post', '/api/maps/clear');
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1366, height: 650 });
+  await signInAsGm(page);
+
+  // A player already at the table: how many of each part their own page was last given.
+  const player = { username: `city_watcher_${info.retry + 1}`, password: 'watcher-pass-1' };
+  await approvedPlayer(request, gm, player);
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 640, height: 480 } });
+  const watching = await context.newPage();
+  const given: Record<string, number> = {};
+  watching.on('response', async (res: Response) => {
+    const part = PARTS.find((p) => new URL(res.url()).pathname === `/api/${p}`);
+    if (part && res.ok()) given[part] = await res.json().then((rows) => rows.length, () => given[part]);
+  });
+  await signInAsPlayer(watching, player);
+
+  // On a laptop's short window the panel's own buttons are all on the screen (they were past its bottom until 2026-12-24).
+  await page.getByRole('button', { name: '+ CITY_GEN', exact: true }).click();
+  for (const name of ['GENERATE_CITY_GRID', 'REGENERATE']) await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+
+  // The area: dragged out on the map, then its size typed.
+  await expect(page.getByText('SYSTEM_PROMPT: LEFT-CLICK + DRAG TO SELECT GENERATION AREA')).toBeVisible();
+  await page.mouse.move(250, 150);
+  await page.mouse.down();
+  await page.mouse.move(650, 550, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByText(/^AREA_SELECTED: \d+x\d+ units$/)).toBeVisible();
+  await expect(page.getByText('SYSTEM_PROMPT: LEFT-CLICK + DRAG TO SELECT GENERATION AREA')).toBeHidden();
+
+  await page.getByLabel('WIDTH', { exact: true }).fill('200');
+  await page.getByLabel('DEPTH', { exact: true }).fill('180');
+  await expect(page.getByText('AREA_SELECTED: 200x180 units', { exact: true })).toBeVisible();
+
+  // METROPOLIS, a river, a seed.
+  await page.getByLabel('LAYOUT', { exact: true }).selectOption('METROPOLIS');
+  const water = page.getByLabel('WATER', { exact: true });
+  if (!await water.isVisible()) await page.locator('summary').filter({ hasText: 'ROADS & WATER' }).click();
+  await water.selectOption('RIVER');
+  await page.locator('#city-seed').fill('731');
+  await page.getByRole('button', { name: 'GENERATE_CITY_GRID', exact: true }).click();
+  await generated(page);
+  const first = await cityOf(request, gm);
+  for (const [i, part] of PARTS.entries()) expect(sizeOf(first)[i], part).toBeGreaterThan(0);
+  await expect.poll(() => PARTS.map((part) => given[part]), { timeout: 30_000 }).toEqual(sizeOf(first));
+
+  // REGENERATE asks first, with how many it takes; the same seed gives the same city, down to the last building.
+  const asked: string[] = [];
+  page.on('dialog', (d) => { asked.push(d.message()); void d.accept(); });
+  await page.getByRole('button', { name: 'REGENERATE', exact: true }).click();
+  await generated(page);
+  expect(asked).toEqual([expect.stringMatching(/^This removes \d+ generated structures\.$/)]);
+  const again = await cityOf(request, gm);
+  expect(again.locations[0].id).not.toBe(first.locations[0].id);
+  expect(plan(again)).toBe(plan(first));
+
+  // UNDO, a part of the city at a time, back to the one there was: its own rows, not a likeness.
+  for (let i = 0; i < 12 && (await cityOf(request, gm)).locations[0]?.id !== first.locations[0].id; i++) {
+    const undone = page.waitForResponse((res) => res.url().endsWith('/api/undo'));
+    await page.getByRole('button', { name: '⟲ UNDO', exact: true }).click();
+    expect((await undone).ok()).toBe(true);
+  }
+  const back = await cityOf(request, gm);
+  expect(plan(back)).toBe(plan(first));
+  expect(back.locations.map((l) => l.id)).toEqual(first.locations.map((l) => l.id));
+
+  // SAVE, NEW_MAP, LOAD: an empty map between, then the same city, bridges' looks and all.
+  const name = `RIVER_CITY_${info.retry + 1}`;
+  await page.getByRole('button', { name: 'CITY_DATA_BASE', exact: true }).click();
+  await page.getByPlaceholder('MAP_DESIGNATION').fill(name);
+  await page.getByRole('button', { name: 'SAVE', exact: true }).click();
+  await expect(page.getByTitle('Populate Map Designation').filter({ hasText: name })).toBeVisible();
+  await page.getByRole('button', { name: 'NEW_MAP', exact: true }).click();
+  await page.getByRole('button', { name: 'PURGE_MAP', exact: true }).click();
+  await expect.poll(async () => sizeOf(await cityOf(request, gm))).toEqual([0, 0, 0, 0]);
+  await expect.poll(() => PARTS.map((part) => given[part]), { timeout: 30_000 }).toEqual([0, 0, 0, 0]);
+  await page.getByTitle('Populate Map Designation').filter({ hasText: name }).locator('..').getByRole('button', { name: 'LOAD', exact: true }).click();
+  await expect.poll(async () => plan(await cityOf(request, gm)), { timeout: 30_000 }).toBe(plan(first));
+  await expect.poll(() => PARTS.map((part) => given[part]), { timeout: 30_000 }).toEqual(sizeOf(first));
+
+  expect(errors).toEqual([]);
+  await context.close();
+});

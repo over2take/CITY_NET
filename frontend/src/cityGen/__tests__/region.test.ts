@@ -59,6 +59,11 @@ describe('countGeneratedInRegion', () => {
     expect(counts).toEqual({ removed: 1, kept: 2 });
   });
 
+  it('counts a tree as generated, its trunk as much as its canopy', () => {
+    // The trunk was missing from the names the city gives, so REGENERATE said a fresh city had named structures to keep.
+    expect(countGeneratedInRegion([named(0, 0, 'HOLOTREE_TRUNK'), named(0, 0, 'HOLOTREE_CANOPY')], BOUNDS)).toEqual({ removed: 2, kept: 0 });
+  });
+
   it('never counts tokens', () => {
     const tokens = ['rhombus', 'enemy_rhombus', 'friendly_rhombus']
       .map((shape) => gen(1, 1, { shape }));
