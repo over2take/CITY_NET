@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { themeRoot } from '../utils/themeRoot';
+import { navControls } from '../utils/navControls';
 import { diceRailClick } from '../utils/rollNotify';
 import { controlsToken } from '../utils/tokenControl';
 import { attackAsOptions, type AttackAsOption } from './tokenActions';
@@ -11,7 +12,7 @@ import { CityDataBaseMenu } from './CityDatabase';
 import type { CustomDie, AttackVehicle } from '../types';
 import { InitiativeWindow } from '../modules/initiative';
 import { InitiativeNavPanel } from '../modules/initiative/components/InitiativeNavPanel';
-import { isUserDefinedName, getStructLabel } from '../utils/locationHelpers';
+import { isUserDefinedName, getStructLabel, zoomTo } from '../utils/locationHelpers';
 import { CurrencyIcon } from './BankWindows';
 import { THEMES } from '../theme/themes';
 import { MapSlowHelp } from './MapSlowHelp';
@@ -145,9 +146,11 @@ function CheckUpdateButton({ token }: { token: string }) {
 
 interface NavControlsMenuProps {
   onToggleHelp: (val: boolean) => void;
+  view: string;
 }
 
-export function NavControlsMenu({ onToggleHelp }: NavControlsMenuProps) {
+/** How to move, on the map being looked at (utils/navControls.ts): a battle map isn't turned, and its ⌂ shows all of it. */
+export function NavControlsMenu({ onToggleHelp, view }: NavControlsMenuProps) {
   return (
     <div className="panel sidebar-panel">
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
@@ -155,19 +158,12 @@ export function NavControlsMenu({ onToggleHelp }: NavControlsMenuProps) {
         <button onClick={() => onToggleHelp(false)} className="close-btn" style={{ position: 'static' }}>◀</button>
       </header>
       <div style={{ fontSize: '0.75rem', lineHeight: '1.6' }}>
-        <div style={{ marginBottom: '10px', borderBottom: '1px solid var(--dark-green)', paddingBottom: '5px' }}>
-          <span style={{ color: 'var(--green)', fontWeight: 'bold' }}>PAN / MOVE VIEW</span><br />LEFT-CLICK + DRAG
-        </div>
-        <div style={{ marginBottom: '10px', borderBottom: '1px solid var(--dark-green)', paddingBottom: '5px' }}>
-          <span style={{ color: 'var(--green)', fontWeight: 'bold' }}>GIMBALL / ROTATE</span><br />RIGHT-CLICK + DRAG
-        </div>
-        <div style={{ marginBottom: '10px', borderBottom: '1px solid var(--dark-green)', paddingBottom: '5px' }}>
-          <span style={{ color: 'var(--green)', fontWeight: 'bold' }}>ZOOM IN/OUT</span><br />SCROLL WHEEL — zooms toward cursor<br />MIDDLE-CLICK + DRAG — drag-zoom toward cursor
-        </div>
-        <div style={{ marginBottom: '10px', borderBottom: '1px solid var(--dark-green)', paddingBottom: '5px' }}>
-          <span style={{ color: 'var(--green)', fontWeight: 'bold' }}>SPOT / PING LOCATION</span><br />Q KEY (Targets Cursor)
-        </div>
-        <div style={{ opacity: 0.7, fontSize: '0.65rem' }}>* Zoom targets your cursor position</div>
+        {navControls(view).map(({ name, how }) => (
+          <div key={name} style={{ marginBottom: '10px', borderBottom: '1px solid var(--dark-green)', paddingBottom: '5px' }}>
+            <span style={{ color: 'var(--green)', fontWeight: 'bold' }}>{name}</span>
+            {how.map((line) => <div key={line}>{line}</div>)}
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -1019,10 +1015,9 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
   Object.keys(districts).forEach(name => {
     const members = filteredLocations.filter((l: any) => l.district_name === name);
     if (members.length > 0) {
-      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, minY = Infinity, maxY = -Infinity;
-      members.forEach((l: any) => { minX = Math.min(minX, l.x - l.width / 2); maxX = Math.max(maxX, l.x + l.width / 2); minZ = Math.min(minZ, l.z - l.depth / 2); maxZ = Math.max(maxZ, l.z + l.depth / 2); minY = Math.min(minY, l.y); maxY = Math.max(maxY, l.y + l.height); });
-      districts[name].center = [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2];
-      districts[name].size = Math.max(maxX - minX, maxY - minY, maxZ - minZ);
+      const { pos, size } = zoomTo(members);
+      districts[name].center = pos;
+      districts[name].size = size;
     }
   });
 
@@ -1041,7 +1036,7 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
         {isUserDefinedName(loc.name) ? loc.name : getStructLabel(loc)}
       </span>
       {view !== 'battle_map' && (
-        <button className="utility-btn" onClick={(e) => { e.stopPropagation(); onZoom({ pos: [loc.x, (loc.y || 0) + (loc.height || 2) / 2, loc.z], size: Math.max(loc.width || 2, loc.height || 2, loc.depth || 2) }); }} style={{ padding: '4px 10px', fontSize: '0.7rem', cursor: 'pointer', marginLeft: '5px' }}>◎</button>
+        <button className="utility-btn" onClick={(e) => { e.stopPropagation(); onZoom(zoomTo([loc, ...locations.filter((l: any) => l.parent_id === loc.id)])); }} style={{ padding: '4px 10px', fontSize: '0.7rem', cursor: 'pointer', marginLeft: '5px' }}>◎</button>
       )}
     </div>
   );
@@ -1056,7 +1051,7 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
         className="utility-btn"
         style={{ width: '100%', marginBottom: '10px' }}
         onClick={() => onZoom({ pos: [0, 0, 0], size: 80 })}
-      >⌂ RETURN_TO_ORIGIN</button>
+      >⌂ {view === 'battle_map' ? 'SHOW_WHOLE_MAP' : 'RETURN_TO_ORIGIN'}</button>
       <div className="location-list" style={{ maxHeight: 'calc(100vh - 250px)' }}>
         {danger.length > 0 && (
           <>
@@ -1450,7 +1445,7 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
         <div className="menu-content">
           {activeMenu === 'system_info' && <SystemInfoMenu userName={userName} token={token} currentTheme={currentTheme} onThemeChange={onThemeChange} font={font} onFontChange={onFontChange} textSize={textSize} onTextSizeChange={onTextSizeChange} />}
           {activeMenu === 'quick_access' && <QuickAccessMenu locations={locations} onSelect={onSelect} onZoom={onZoom} selectedLocation={selectedLocation} isOpen={true} setIsOpen={() => setActiveMenu('none')} view={view} activeUsers={activeUsers} />}
-          {activeMenu === 'nav_controls' && <NavControlsMenu onToggleHelp={() => setActiveMenu('none')} />}
+          {activeMenu === 'nav_controls' && <NavControlsMenu onToggleHelp={() => setActiveMenu('none')} view={view} />}
           {activeMenu === 'character_controls' && <CharacterControlsMenu rhombusState={rhombusState} setRhombusState={setRhombusState} selectedLocation={selectedLocation} setSelectedLocation={onSelect} refreshLocations={refreshLocations} token={token} userName={userName} locations={locations} socketRef={socketRef} syncRhombusToDB={syncRhombusToDB} view={view} activeBattleMapData={activeBattleMapData} measureMode={measureMode} setMeasureMode={setMeasureMode} isSheetOpen={isSheetOpen} setIsSheetOpen={setIsSheetOpen} newCharacterWaiting={newCharacterWaiting} isMyCharactersOpen={isMyCharactersOpen} setIsMyCharactersOpen={setIsMyCharactersOpen} isVehiclesOpen={isVehiclesOpen} setIsVehiclesOpen={setIsVehiclesOpen} gameSystem={gameSystem} />}
           {activeMenu === 'city_data_base' && <CityDataBaseMenu token={token} emitUpdate={() => {}} />}
           {activeMenu === 'dice_menu' && <DiceMenu userName={userName} token={token} writeToken={writeToken} locations={locations} socketRef={socketRef} rhombusState={rhombusState} setIsDiceTrayOpen={setIsDiceTrayOpen} setNotification={setNotification} attackPending={attackPending} onCancelAttack={onCancelAttack} gameSystem={gameSystem} customDice={customDice} onOpenCustomDieBuilder={onOpenCustomDieBuilder} onDeleteCustomDie={onDeleteCustomDie} hasUnseenRoll={hasUnseenRoll} fight={attackFight} />}
