@@ -6,6 +6,9 @@
 //
 // A HIT waits for its own character's DAMAGE: the roller's own sheet ('self') or an NPC's, by the token it is rolled for. So a
 // GM running several NPCs sends each one's damage to that one's target, never another's.
+//
+// One person may have several windows open, the map and their sheet in its own tab (2026-12-23), each a connection of its own.
+// An attack belongs to the window it was picked in, and any of that person's windows may roll for it; a HIT is the person's.
 
 const NPC_SHAPES = ['enemy_rhombus', 'friendly_rhombus'];
 
@@ -34,30 +37,55 @@ const attackAsProblem = ({ token, target, isGm, controls }) => {
 const characterKey = (tokenId) => (tokenId === null || tokenId === undefined ? 'self' : `npc:${tokenId}`);
 
 /**
- * The hits waiting, per socket, per character: socket id -> character -> { targetId, until }. One per character, so a new
+ * The attacks picked on the map, each waiting for its to-hit: one per window (socket id), kept with the window and whose it
+ * is, so the window it was picked in can be told it was answered.
+ */
+const createAttacksWaiting = () => {
+  const byWindow = new Map();
+  return {
+    set(window, userName, attack) {
+      // Put last, as the newest.
+      byWindow.delete(window);
+      byWindow.set(window, { ...attack, window, userName });
+    },
+    get(window) { return byWindow.get(window) ?? null; },
+    /**
+     * The attack a roll from the sheet in `window` answers, made as the character `key` (characterKey): that window's own,
+     * else the last that person picked in another, as their sheet in its own tab has no map to pick on. Null for none.
+     */
+    answeredBy(window, userName, key) {
+      const forIt = [...byWindow.values()].filter((a) => a.userName === userName && characterKey(a.as) === key);
+      return forIt.find((a) => a.window === window) ?? forIt.at(-1) ?? null;
+    },
+    delete(window) { byWindow.delete(window); },
+  };
+};
+
+/**
+ * The hits waiting, per person, per character: account -> character -> { targetId, until }. One per character, so a new
  * hit by one replaces only that one's; `take` hands back a hit still in time and lets it go either way.
  */
 const createHitsWaiting = () => {
-  const bySocket = new Map();
+  const byPerson = new Map();
   return {
-    set(socketId, key, hit) {
-      if (!bySocket.has(socketId)) bySocket.set(socketId, new Map());
-      bySocket.get(socketId).set(key, hit);
+    set(userName, key, hit) {
+      if (!byPerson.has(userName)) byPerson.set(userName, new Map());
+      byPerson.get(userName).set(key, hit);
     },
-    letGo(socketId, key) {
-      const mine = bySocket.get(socketId);
+    letGo(userName, key) {
+      const mine = byPerson.get(userName);
       if (!mine) return;
       mine.delete(key);
-      if (mine.size === 0) bySocket.delete(socketId);
+      if (mine.size === 0) byPerson.delete(userName);
     },
-    take(socketId, key, now = Date.now()) {
-      const hit = bySocket.get(socketId)?.get(key);
+    take(userName, key, now = Date.now()) {
+      const hit = byPerson.get(userName)?.get(key);
       if (!hit) return null;
-      this.letGo(socketId, key);
+      this.letGo(userName, key);
       return hit.until < now ? null : hit;
     },
-    drop(socketId) { bySocket.delete(socketId); },
-    has(socketId, key) { return !!bySocket.get(socketId)?.has(key); },
+    drop(userName) { byPerson.delete(userName); },
+    has(userName, key) { return !!byPerson.get(userName)?.has(key); },
   };
 };
 
@@ -68,4 +96,4 @@ const createHitsWaiting = () => {
 const isToHit = (made) => !!made && made.ok === true && made.kind === 'dice' && Array.isArray(made.dice) && made.dice.length === 1
   && made.dice[0].sides === 20 && Array.isArray(made.dice[0].rolls) && made.dice[0].rolls.length === 1;
 
-module.exports = { NPC_SHAPES, sameScene, attackAsProblem, characterKey, createHitsWaiting, isToHit };
+module.exports = { NPC_SHAPES, sameScene, attackAsProblem, characterKey, createAttacksWaiting, createHitsWaiting, isToHit };
