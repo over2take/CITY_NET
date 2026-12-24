@@ -72,17 +72,24 @@ const lineOf = async (page: Page, name: string) => {
 test('a zoom from QUICK_ACCESS ends right on the place, after the map was clicked and turned (2026-12-24)', async ({ page, request }, info) => {
   test.setTimeout(120_000);
   const name = `Zoom Tower${info.retry ? `_${info.retry + 1}` : ''}`;
-  await building(request, await gmToken(request), name);
+  const gm = await gmToken(request);
+  await building(request, gm, name);
+  // Something behind every press, as in a city: on an empty map a click has nothing to turn around, and the zoom never missed.
+  const square = await asGm(request, gm, 'post', '/api/locations', { name: '', description: '', shape: 'box', x: 0, y: 0, z: 0, width: 300, height: 1, depth: 300 });
   await ready(page);
   const tower = async () => (await lineOf(page, name)).getByRole('button', { name: '◎' });
   const origin = async () => (await quickAccess(page)).getByRole('button', { name: /RETURN_TO_ORIGIN/ });
-  for (const [press, place] of [[tower, [60, 5, -40]], [origin, [0, 0, 0]]] as const) {
-    await drag(page, 'right', [1000, 250], [860, 300]);
-    await (await press()).click();
-    await expect.poll(async () => { const [x, y] = await seen(page, [...place]); return Math.hypot(x, y); }, { timeout: 20_000 }).toBeLessThan(0.005);
-    await atRest(page);
-    const [x, y] = await seen(page, [...place]);
-    expect(Math.hypot(x, y)).toBeLessThan(0.005);
+  try {
+    for (const [press, place] of [[tower, [60, 5, -40]], [origin, [0, 0, 0]]] as const) {
+      await drag(page, 'right', [1000, 450], [860, 500]);
+      await (await press()).click();
+      await expect.poll(async () => { const [x, y] = await seen(page, [...place]); return Math.hypot(x, y); }, { timeout: 20_000 }).toBeLessThan(0.005);
+      await atRest(page);
+      const [x, y] = await seen(page, [...place]);
+      expect(Math.hypot(x, y)).toBeLessThan(0.005);
+    }
+  } finally {
+    await request.delete(`/api/locations/${square.data[0].id}`, { headers: { Authorization: `Bearer ${gm}` } });
   }
 });
 
