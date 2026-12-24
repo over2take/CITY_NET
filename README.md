@@ -1307,6 +1307,7 @@ CITY_NET/
 │   │   │       ├── HealthModelPanels.test.tsx       # Each model's editor sending what the server expects and reporting it (spills, boxes turning heavier, harm moving up, out, refusals), the GM-only SET rows, other players seeing no numbers or notes, and the built-in systems' folder untouched and never asking; the DYING box in HEALTH, none under the strip, the word in anyone else's look (8c3); wound dots past 20 as one bar (8t3c)
 │   │   │       ├── healthBands.test.tsx             # The bands' thresholds and colors, each rhythm's beats (the steady one unchanged, beats inside their stretch, weak ones drawn smaller), reduced motion, and the same band in the editing panel, the review panel and the stream
 │   │   │       ├── GroundGrid.test.tsx    # The ground grid is drawn first, hides nothing, keeps the theme colors and the name the map export looks for
+│   │   │       ├── drawOrder.test.tsx     # Grid, bridge decks, pillars, old and 2.0 streets, water and sidewalks drawn in one fixed order
 │   │   │       ├── MapElements.test.tsx
 │   │   │       ├── MeasurementTool.test.tsx
 │   │   │       ├── RadioFeed.test.tsx # What the server refused, said in the window: an upload, a folder, a delete, the server out of reach (8z4b)
@@ -1970,6 +1971,7 @@ CITY_NET/
 │   │       ├── buildingParts.ts    # A building's root and child parts in the root's own frame, centered and measured, so a preview can draw the building alone and fit it to a box - the same arithmetic Buildings.tsx places them with
 │   │       ├── joinedStreets.ts   # Draws City Gen 2.0's streets (roads marked `joined`) from one outline: pavement, sidewalks, curbs, and center lines that stop at each junction. Other roads go to junctions.ts as before. A road drawn onto a 2.0 street gets the mark
 │   │       ├── streetSidewalks.ts # Shared pavement, curved curb and slab seam geometry, the 2.0 streets' too
+│   │       ├── drawOrder.ts       # The order the city's flat, partly see-through surfaces are drawn in: grid, decks, pillars, streets, then water, so none of it changes as the camera turns
 │   │       ├── junctions.ts        # Street approach cuts and curved junction surfaces
 │   │       ├── campusLibrary.ts # Read saved custom models and browser-local role assignments
 │   │       ├── roadHelpers.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry, getClosestPointOnRoads

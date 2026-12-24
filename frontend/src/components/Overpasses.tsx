@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { buildOverpassGeometry, parseOverpassPoints } from '../utils/overpassHelpers';
 import type { DeckTile, OverpassPillar, OverpassPoint } from '../utils/overpassHelpers';
 import { ThemeContext } from '../theme/themes';
+import { DRAW_ORDER } from '../utils/drawOrder';
 
 const DECK_THICKNESS = 0.5;
 
@@ -107,7 +108,7 @@ export const Overpasses = React.memo(({ overpasses, roads }: { overpasses: Overp
 
   return (
     <group>
-      <instancedMesh ref={deckRef} args={[null as any, null as any, MAX_TILES]} frustumCulled={false}>
+      <instancedMesh ref={deckRef} args={[null as any, null as any, MAX_TILES]} frustumCulled={false} renderOrder={DRAW_ORDER.deck}>
         <boxGeometry args={[1, 1, 1]} />
         <meshBasicMaterial color={theme.border} transparent opacity={0.7} />
       </instancedMesh>
@@ -115,7 +116,7 @@ export const Overpasses = React.memo(({ overpasses, roads }: { overpasses: Overp
         <boxGeometry args={[1, 1, 1]} />
         <meshBasicMaterial color={theme.highlight} transparent opacity={0.8} blending={THREE.AdditiveBlending} depthWrite={false} />
       </instancedMesh>
-      <instancedMesh ref={pillarRef} args={[null as any, null as any, MAX_PILLARS]} frustumCulled={false}>
+      <instancedMesh ref={pillarRef} args={[null as any, null as any, MAX_PILLARS]} frustumCulled={false} renderOrder={DRAW_ORDER.pillar}>
         <cylinderGeometry args={[0.5, 0.8, 1, 8]} />
         <meshBasicMaterial color={theme.border} transparent opacity={0.7} />
       </instancedMesh>

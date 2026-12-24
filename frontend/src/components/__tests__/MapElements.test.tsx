@@ -150,8 +150,9 @@ describe('Roads', () => {
 
   it('draws the center lines after the pavement from every side', () => {
     const { container } = render(<Roads streets={mapStreets([makeRoad(), makeRoad({ z1: 40, z2: 40, joined: 1 })])} />);
-    const order = [...container.querySelectorAll('mesh')].map(m => Number(m.getAttribute('renderorder') ?? 0));
-    expect(order).toEqual([0, 0, 1]);
+    const [old, joined, lines, ...more] = [...container.querySelectorAll('mesh')].map(m => Number(m.getAttribute('renderorder') ?? 0));
+    expect(more).toEqual([]);
+    expect(lines).toBeGreaterThan(Math.max(old, joined));
   });
 
   it('renders the instanced mesh container', () => {
