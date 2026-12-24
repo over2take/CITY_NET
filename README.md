@@ -663,6 +663,7 @@ CITY_NET/
 │       ├── token_defense.test.js       # A token's armor class typed on the sheet: the numbers taken, a player their own on every map and nobody else's, the GM anyone's, refused with combat off or where the field is the GM's
 │       ├── token_access.test.js        # Who may change a token's health, injuries or row over HTTP: the GM and editors any, a player their own and a friendly NPC given to them, nobody else; Secure Mode refusing anyone unnamed; without it, as before
 │       ├── token_control.test.js       # Who may move a token: the admin always, the owner, and players a friendly NPC was granted to; a grant never reaching a token not meant to carry one, and anything unreadable meaning nobody
+│       ├── sockets.spectators.test.js   # A GM signing in is told how many streams are open; a player is not
 │       ├── sockets.tokencontrol.test.js # The same rule through both move handlers and the database, waiting for each move to land rather than a fixed time
 │       ├── npc_controlled_sheet.test.js # A friendly NPC's sheet for the player it was given to, read-only: by their own login, never an enemy's or another player's, the token's HP and armor filled in, nothing written
 │       ├── npc_rolls.test.js           # Rolling from an NPC's sheet: the GM from any NPC, a player from the friendly NPC given to them, the log naming the NPC; anyone else ignored
@@ -986,10 +987,10 @@ CITY_NET/
 │   │   │   ├── AttackAnimations.tsx    # Attack hit/miss animations: a hit's drawn on a clear layer over the map, following both tokens (utils/attackDraw.ts), a melee attacker dashing in; miss text
 │   │   │   ├── RadioFeed.tsx           # Admin music library panel (folder tree, upload, delete); what the server refused (an upload, a folder, a delete) said in the window in its own words, where it was dropped silently; the folder box and upload named, theme colors (8z4b)
 │   │   │   ├── RadioPlayer.tsx         # Playback window (scrubber, transport, per-client volume)
-│   │   │   ├── Camera.tsx              # CameraController and cursor-pivot helpers
+│   │   │   ├── Camera.tsx              # The city's camera: the mouse (what is under it is dragged, turned around and zoomed to), WASD and the arrows (battle maps too), the ZOOM TO flight, never into the ground, and its place kept while on a battle map
 │   │   │   ├── MeasurementTool.tsx     # Ruler overlay for distance measurement, read in the running system's unit (sheets/distance.ts) from each map's own scale; no number in zones
 │   │   │   ├── StatusDisplay.tsx       # Status log and status bar text
-│   │   │   ├── Streamer.tsx            # Camera broadcaster/rig pairs for streamer mode
+│   │   │   ├── Streamer.tsx            # The stream's camera: the GM's own sent as it is on their screen, and the feed's following it, in the city and on a battle map
 │   │   │   ├── StreamerOverlay.tsx     # HUD overlay rendered on the spectator window; a selected token's heart monitor, injury map and conditions by name and icon; its socket typed (8t3c)
 │   │   │   ├── StreamerDirectorPanel.tsx # Admin director controls (camera mode, visibility flags)
 │   │   │   ├── CarryingBlock.tsx       # CARRYING at the top of a custom system's GEAR (8a6a; approved mockup carrying-on-sheet, A): CARRYING 38 / 50 LB with its band, a meter ticked where each band ends in the band's color, the bands as LIGHT ≤ 25 · ENCUMBERED ≤ 50 · OVERLOADED, what the band means, and SLOWED ON WHILE ENCUMBERED or "no token on the map"; the number alone without CAN CARRY; drawn from sheets/carrying.ts
@@ -1169,6 +1170,8 @@ CITY_NET/
 │   │   │       ├── BuildingOverlap.test.tsx # Occupied fill and shared mesh positions as a token enters and leaves a building
 │   │   │       ├── Buildings.test.tsx
 │   │   │       ├── Camera.test.tsx
+│   │   │       ├── CameraMoves.test.tsx     # The city's camera on the real controls, frame by frame: zooms end on the place, the ground stays under the mouse, the wheel, the keys, back from a battle map
+│   │   │       ├── StreamerMoves.test.tsx   # The stream's camera beside the GM's on the real controls: the same picture, in a window of any size, the short way round
 │   │   │       ├── ChatWindow.test.tsx
 │   │   │       ├── CityDatabase.test.tsx
 │   │   │       ├── CursorPing.test.tsx
@@ -1458,12 +1461,12 @@ CITY_NET/
 │   │   │   ├── useShopTrade.ts          # What this shopper may buy and sell of the game's own items (9d3e), asked of the server as the shop opens and as their sheet changes
 │   │   │   ├── useHealTo.ts             # HEAL ▾'s socket asks (2026-12-15): who may be healed, and the send
 │   │   │   ├── useWaitingLines.ts  # The tray's waiting lines (8w1): which of its lines' hits this person may APPLY (sockets waitingOnLines), asked again on waitingHitsChanged; APPLY and DISMISS through waitingHitAct
-│   │   │   ├── useWaitingTokens.ts # The map's ! (8w2): the tokens a hit waits on that this person may APPLY (sockets waitingTokens), asked again as hits and the map change; none for a built-in game or a spectator
+│   │   │   ├── useWaitingTokens.ts # The map's ! (8w2): the tokens a hit waits on that this person may APPLY (sockets waitingTokens), asked again as hits and the map change and once the server knows who this is; none for a built-in game or a spectator
 │   │   │   └── __tests__/
 │   │   │       ├── useSectionFolds.test.ts  # A sheet's closed sections kept by game, and read again once the game is known (2026-12-16)
 │   │   │       ├── useApi.test.ts                        # Fetch helper unit tests
 │   │   │       ├── useAttackShowsActions.test.tsx        # Nothing until an attack; then ACTIONS, asked again each attack; let go when the sheet is
-│   │   │       ├── useWaitingTokens.test.ts  # The map's ! (8w2): asked once and again as hits and the map change; none when off, at once when switched off; unmounted, nothing heard
+│   │   │       ├── useWaitingTokens.test.ts  # The map's ! (8w2): asked once and again as hits and the map change and once signed in; none when off, at once when switched off; unmounted, nothing heard
 │   │   │       ├── useBuildingClick.test.ts # Building clicks, token drops, movement and shared hit targets
 │   │   │       ├── tokenAnimation.test.ts # Drop, removal, interrupted placement, delayed refresh and undo
 │   │   │       ├── useMapData.test.ts                    # The location list asks anonymously until the GM signs in, then with their token, and again without after sign-out
@@ -1489,6 +1492,8 @@ CITY_NET/
 │   │   │       ├── useSocket.catalogues.test.ts          # The shops' catalogues kept as soon as the server sends them, the uploaded only, the shops redrawn; asked again on a GM's save or a new game; uploadedOf (8n1)
 │   │   │       ├── useSocket.conditions.test.ts          # The server saying conditions changed (a built-in game's own, or a published system) telling every window that shows them
 │   │   │       ├── useSocket.attackOver.test.ts # When the ATTACK ROLL box goes: with the attack picked in this window, or its connection, never for someone else's result
+│   │   │       ├── useSocket.connected.test.ts           # The connection handed on as state once there is one, so an effect keyed on it always starts, whatever redraw came first
+│   │   │       ├── useSocket.identified.test.ts          # Being known to the server passed on each time, what a GM re-sends the stream's settings on
 │   │   │       └── useSocket.pendingRequests.test.ts     # Pending edit-request state; regression for stale requests on newly-promoted temp admins
 │   │   ├── data/
 │   │   │   ├── buildingTypes.ts # What a building is for and which catalogues it sells, mirrored from the server, plus which systems have shops, GIVE ITEM (giveAvailable) and the catalogue upload (cataloguesAvailable: shops or GIVE ITEM) (every one with a sheet, held equal to the server's gate by a test) and what each game calls a storefront - same ids everywhere, so a Ripperdoc becomes a Street Doc when the system changes rather than disappearing. A custom system's item types are shelves too (`type:<id>`, 8a7a2), at the kinds of shop their SOLD AT says (shelvedIn, itemTypeOfShelf), named as the type; a shop's own shelf a type is named like (a GEAR type, the gear shelf) left off while nothing is on it (typeNamedLike); buysIn and boughtIn, what a shop buys back, the server's list (8a7b1b); the game's own shops from the render copy (ownShopsIn, ownShopIn, buildingTypeIn), shops while on, by their names, onlyBuysIn (8a7b3a)
@@ -1820,12 +1825,15 @@ CITY_NET/
 │   │   │       └── themes.test.ts # Exactly the seven theme ids, each with every color filled in and its id matching its key
 │   │   ├── test/
 │   │   │   ├── reactFlow.ts    # What React Flow needs from a browser that jsdom lacks (ResizeObserver, DOMMatrixReadOnly, element sizes), for the tests that draw the graph view
+│   │   │   ├── cameraView.ts   # The map's real camera and controls without a screen, their frames run by hand, for the tests of how the cameras move
+│   │   │   ├── fakeFiber.ts    # '@react-three/fiber' for a test on cameraView.ts
 │   │   │   └── setup.ts        # Loaded before every frontend test: Testing Library's DOM matchers; each test's browser storage cleared after it, so what one test closes or keeps isn't the next one's
 │   │   ├── __tests__/
 │   │   │   ├── App.smoke.test.tsx       # The app mounts without throwing and draws the sidebar and canvas area, so a broken import or a crash on first render fails here; says its theme where an open sheet tab hears it (8s1a)
 │   │   │   ├── viteLogger.test.ts       # The dev and preview servers' logger (8n4, vite.config.ts): a closed browser's EPIPE and ECONNRESET on the socket's proxy dropped, every other error still said
 │   │   │   ├── SheetSurfaces.test.tsx       # The standalone tab and SHEET.EXE are one sheet (8s1a): the same play props (those still to come named with their piece), each action on the tab sent as the window's, refusals and recovery reaching it, in the theme and following it, signed in after a refresh, CONNECTION LOST, only own rolls; IMPORT where the system can import on both and IMPORT.EXE from the tab, what the GM gives said on the tab (8s1b); LEVEL_UP.EXE and NEW_CHARACTER.EXE opening on the tab (8s1c); every prop the window gives, the tab gives too, none left to come, the asks of the main window and the vehicle badge on the tab (8s1d); the vitals strip on both, each with its own sign-in (8s3b); FIRE (onGearCount) on both (8a4b)
 │   │   │   ├── BattleMapScene.test.tsx  # Which loader a map goes to — the whole of the animated-map change, and previously uncovered since the app smoke test mocks the scene away. A loop must not reach `useLoader`, which suspends with nothing above it to catch that
+│   │   │   ├── BattleMapMoves.test.tsx  # Moving around a battle map on the real controls: whole in view on entering and when asked, dragged, scrolled and moved with the keys, never turned
 │   │   │   ├── battleMapMedia.test.ts   # Still or loop, including the trap where the last dot is in the query string rather than the filename
 │   │   │   └── crossBoundaryImports.test.ts # What a frontend test may reach into the backend for. Many do so on purpose - mirroring is only safe if one test walks both copies - but this suite installs only its own dependencies, so a backend module that pulls a package resolves on a developer's machine and fails in CI. Follows each import through its own requires and names the file and the package. Written after exactly that broke a build an hour after the suite was called green
 │   │   ├── assets/body.svg      # The figure the augmentation window draws. A bitmap trace, cleaned: editor metadata stripped, four stray specks removed, `currentColor` so CSS drives the green, and the viewBox re-fitted to the ink — it sat flush right with a 17% empty margin, which put every anchor beside the body rather than on it
@@ -1837,7 +1845,7 @@ CITY_NET/
 │   │       ├── liveTheme.ts        # Where the main app says its theme as it changes, for an open standalone sheet tab to follow (8s1a)
 │   │       ├── mainWindow.ts      # The standalone sheet tab asking the main app to open BANK, HEALTH or VEHICLES (8s1d): over a BroadcastChannel, answered only for the same player, no answer in time said as not open
 │   │       ├── updateClient.ts     # One implementation of the in-app update flow, shared by the update modal and the nav panel — stale-container probe, server refusal passed through verbatim, restart detected by boot id, bounded wait. Two copies is how one of them stayed unhardened
-│   │       ├── locationHelpers.ts  # Location geometry utilities; exports ZONE_TYPE_NAMES and isUserDefinedName
+│   │       ├── locationHelpers.ts  # Location geometry utilities; exports ZONE_TYPE_NAMES and isUserDefinedName; zoomTo, what ◎ aims at: a whole building or district
 │   │       ├── tokenControl.ts     # The client's copy of the movement rule, so the map does not offer a drag the server would refuse. Mirrored from backend/sockets/tokenControl.js — which is authoritative — and cross-checked against it by a test that walks the same rows through both
 │   │       ├── rotation.ts         # The one place that says what the three stored rotation numbers MEAN. Euler angles only exist alongside the order they are applied in, and the readers all build 'YXZ' while the editor's group carried the default 'XYZ' - so a save read one and wrote the other, and a structure came back at an angle nobody chose. Goes through the quaternion, which is the orientation itself with no order to disagree about; reads the source's own order rather than assuming one, since the object is a real Group while editing and a plain stand-in while placing
 │   │       ├── attackDraw.ts  # One frame of each of the twelve attack animations on a flat canvas (2026-12-22), for the map and the builder's preview
@@ -1852,6 +1860,9 @@ CITY_NET/
 │   │       ├── trayBoard.ts        # What DICE_TRAY.EXE's board shows (6c4e; mockup tray-scoreboard v3): a lone plain total in big digits across both lines, otherwise centered lines of 16 (each roll's name and value, symbols left or faces rolled wrapped greedily, a single roll's outcome on its own line, a group's beside each roll where it fits), pages of two lines, the 5 by 7 letters, rolling noise, the left-to-right decode and READY_
 │   │       ├── trayBeside.ts      # Where the tray opens when a roll opens it over NEW_CHARACTER.EXE (7c3c): beside it, as far as the screen allows
 │   │       ├── keyboardPan.ts     # Who moves the city's camera with WASD and the arrows (everyone at the map, never the streamer's view), and when a key is someone typing
+│   │       ├── cameraMoves.ts     # How the cameras move, math only: the point looked at, the ground under the mouse, the keys and their speed, a whole battle map, and what the stream needs to show all the GM sees; what the controls are set to
+│   │       ├── navControls.ts     # What NAV_CONTROLS says, for the city and for a battle map
+│   │       ├── directorKeep.ts    # What the GM set for the stream (camera mode, letterbox, title, what shows), kept through a reload of their page
 │   │       ├── infoWindowAt.ts    # Where ID.EXE and SITE.EXE open until they are moved: clear of the sidebar's dice and the dashboard's EDIT, else in the middle
 │   │       ├── rollNotify.ts       # When a roll flashes DICE_TRAY.EXE's buttons (6c4g): someone else's, by login account, while the tray is shut, with its bell on; and what the rail's DICE_ROLLER does when clicked while it flashes (the menu, never shut, and the tray); a quiet line (a rest that rolled no dice) neither flashes nor opens the tray (rollOpensTray)
 │   │       ├── trayWaiting.ts      # What DICE_TRAY.EXE's board shows while it waits (6c4f; mockup tray-scoreboard v3): one picture for the whole wait, the next one after each roll, READY_ first: READY_, PONG played (paddles chasing the ball with a paddle's speed and their own aim, scoring, a dashed net, back to 0-0 after a 9), a SNAKE steering itself to its food, RAIN, PIPES laid dot by dot and SCANNER. SNAKE and PIPES start over when full without setting their clock back, and every picture catches up at most MOST_BEHIND_MS in a frame, so none can hold the board up; and (6c4f2) BREAKOUT played (three rows of bricks, a bat following the ball that misses now and then, a broken wall built again), BLOCKS as one game across the whole board (our own shapes, not Tetris's, coming in at random; each character cell clears on its own, five filled dots in a row of it flashing and going and the dots above coming down, clearStrips), STARFIELD and TUMBLING DICE (two dice rolling in, faces flicking, resting on a face each), the games and calmer pictures by turns
@@ -1880,6 +1891,9 @@ CITY_NET/
 │   │           ├── tokenDash.test.ts        # The dash: there, the strike, all the way back; short of the target
 │   │           ├── trayBeside.test.ts       # The tray beside the new character window, as far as the screen allows; left where it is when it isn't over it
 │   │           ├── keyboardPan.test.ts      # WASD for every player and the GM, never the streamer; a key in a box, pick list or slider moves nothing
+│   │           ├── cameraMoves.test.ts      # The cameras' math: rays near the horizon, one speed on a diagonal, a whole map in any window, all the GM sees in any feed
+│   │           ├── navControls.test.ts      # NAV_CONTROLS against what the mouse, keys and fingers are really set to
+│   │           ├── directorKeep.test.ts     # The stream's settings back after a reload, the usual where they make no sense
 │   │           ├── infoWindowAt.test.ts     # ID.EXE and SITE.EXE clear of the sidebar and the dashboard's EDIT, never off a small screen
 │   │           ├── rollNotify.test.ts     # Someone else's roll flashes a shut tray with its bell on, by account not name; never your own, nor with the tray open or the bell off; the rail's click as ever, and while flashing the menu (never shut) and the tray
 │   │           ├── mainWindow.test.ts     # The tab asks and the main app signed in as the same player opens and answers; another player, a wrong kind, a missing id or no BroadcastChannel opens nothing; the balance asks for BANK, the other links for HEALTH (8s1d)
@@ -1997,6 +2011,7 @@ CITY_NET/
 │       ├── sheet-gear-counts.spec.ts # A thing's COUNT on ACTIONS at the table (8a4): the Pistol's AMMO 2 / 6, FIRE spending one, RELOAD asking between Pistol Rounds and AP Rounds and using the AP Rounds up, then full from the Pistol Rounds; the Wand's CHARGES filled by a short rest from the sheet; what is carried to reload from said beside AMMO and following each RELOAD (8e2a)
 │       ├── sheet-standalone-tab.spec.ts # The sheet in a new tab (8s1a): opened with ⧉, in the theme, WEAR there works and SHEET.EXE says so, a weapon's DAMAGE rolled from it; the roll from the tab opening the main app's dice tray (8s1b); a character being made: CREATING · CONTINUE on the tab opening NEW_CHARACTER.EXE there (8s1c); Cash on the tab opening BANK.EXE in the main window, and with that window closed the tab saying to open it (8s1d); gear added from the row of + at the top of GEAR (G2)
 │       ├── map-keys.spec.ts     # A player moves the city map with WASD; a D typed in a box moves nothing (2026-12-17)
+│       ├── camera.spec.ts       # The camera for real: a zoom from QUICK_ACCESS ends on the place, a battle map is whole and leaves the city as it was, the stream matches the GM's view (2026-12-24)
 │       ├── sheet-rename-item.spec.ts # A Cutlass renamed Glimmer and Spark renamed Spark D stay what they are, UNIQUE by their name, rolled and cast (2026-12-17)
 │       ├── sheet-this-turn.spec.ts # A player joins the GM's fight: THIS TURN's pips under each kind on ACTIONS, ticked, given back by NEXT, gone at END (2026-12-17)
 │       ├── sheet-npc-stopped.spec.ts # The same on an NPC's sheet, off the token it was opened from: the GM's window and a player's given it

@@ -4,7 +4,7 @@ import type { DirectorState, StreamerCameraMode, StreamerVisibility } from '../t
 
 const CAMERA_MODES: { key: StreamerCameraMode; label: string; hint: string }[] = [
   { key: 'director', label: 'DIRECTOR', hint: 'Camera glides to broadcast targets and holds' },
-  { key: 'mirror', label: 'MIRROR', hint: 'Camera follows your view (smoothed)' },
+  { key: 'mirror', label: 'MIRROR', hint: 'The feed shows what you see, as you move' },
   { key: 'locked', label: 'LOCKED', hint: 'Camera frozen — roam freely unseen' },
 ];
 
