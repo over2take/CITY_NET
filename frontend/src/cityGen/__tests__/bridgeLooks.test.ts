@@ -211,7 +211,8 @@ describe('generated cities', () => {
   };
   // A test for each city, so they don't run out of time on CI.
   for (const [i, water] of (['RIVER', 'LAKE', 'COAST'] as const).entries()) for (let k = 0; k < 3; k++) {
-    const seed = 6100 + 104729 * (3 * i + k), size = [240, 330, 420][k];
+    // Most larger lakes are too wide for a bridge. These have one.
+    const seed = water === 'LAKE' ? [215558, 425016, 1053390][k] : 6100 + 104729 * (3 * i + k), size = [240, 330, 420][k];
     it(`stands every tower clear of streets and buildings on ${water} (seed ${seed})`, () => {
       const city = generateCity({ min: { x: -size, z: -size * .8 }, max: { x: size, z: size * .8 } },
         { layout: 'METROPOLIS', sectionType: 'MIXED', water, overpassDensity: k ? 'heavy' : 'normal' }, { locations: [], roads: [] }, seededRng(seed));

@@ -5,6 +5,7 @@ import { joinStreets } from '../../utils/joinedStreets';
 import { metropolisWater } from '../metropolis';
 import { seededRng } from '../rng';
 import { distance, gap, segment, streetGraph, type Point } from '../v2/roads/network';
+import { meetBank } from '../v2/roads/junctions';
 import { calmShores, clearBanks, joinShores, waterfront, waterWithin, wound } from '../v2/roads/waterfront';
 import type { Polygon } from '../water';
 
@@ -231,6 +232,53 @@ describe('the road along the water', () => {
   });
 });
 
+describe('a street that runs up to a bank', () => {
+  // Water from x = 0 on, and the road along it 7 back.
+  const off = ({ x }: Point) => Math.abs(x), along = [road(-7, -100, -7, 0, 6), road(-7, 0, -7, 100, 6)];
+  const meet = (r: RoadSegment, bank = along, offBank = off) => meetBank([r], bank, offBank);
+
+  it('ends where it crosses the road along it, as straight as it was laid', () => {
+    expect(meet(road(-200, 20, 0, 20))).toEqual([road(-200, 20, -7, 20)]);
+    const [back] = meet(road(0, 20, -200, 20));
+    expect(back.x1).toBeCloseTo(-7, 9);
+    expect([back.z1, back.x2, back.z2, back.width]).toEqual([20, -200, 20, 5]);
+    const [slant, ...rest] = meet(road(-200, -30, 0, 30));
+    expect(rest).toEqual([]);
+    expect([slant.x1, slant.z1, slant.x2]).toEqual([-200, -30, -7]);
+    expect((slant.z2 + 30) / 193).toBeCloseTo(60 / 200, 6);
+  });
+
+  it('is cut at both ends where it runs from bank to bank', () => {
+    const banks = [...along, road(-193, -100, -193, 100, 6)];
+    expect(meet(road(-200, 20, 0, 20), banks, ({ x }) => Math.min(Math.abs(x), Math.abs(x + 200)))).toEqual([road(-193, 20, -7, 20)]);
+  });
+
+  it('goes when it lies between that road and the water', () => {
+    // From the road along the bank to the bank, and from one spot on the bank to another.
+    expect(meet(road(-7, 0, 0, 60))).toEqual([]);
+    expect(meet(road(0, -40, -5, 40), along, ({ x }) => (x < -4.9 ? 0 : -x))).toEqual([]);
+  });
+
+  it('is the very same street when it ends anywhere else', () => {
+    for (const r of [road(-200, 20, -30, 20), road(-200, 20, -3, 20), road(-60, -80, -60, 80)]) expect(meet(r)[0]).toBe(r);
+    const wet = road(-200, 20, 0, 20);
+    expect(meetBank([wet], [], off)[0]).toBe(wet);
+  });
+
+  it('meets that road where it stops at the edge of the map', () => {
+    // The end of one lies on the other, a hair off.
+    expect(meet(road(-200, 100.01, 0, 100.01))[0].x2).toBeCloseTo(-7, 1);
+    expect(meet(road(-200, 100.2, 0, 100.2))[0].x2).not.toBeCloseTo(-7, 1);
+  });
+
+  it('is not cut by the road along other water it has crossed on the way', () => {
+    // There is a gap in the road along this bank, right where the street comes out.
+    const far = [road(-150, -100, -150, 100, 6), road(-7, -100, -7, 10, 6)], wet = road(-200, 20, 0, 20);
+    expect(meet(wet, far)[0]).toBe(wet);
+    expect(meet(wet, [])[0]).toBe(wet);
+  });
+});
+
 describe('streets beside water that stays as it was drawn', () => {
   const pond: Polygon[] = [{ points: box(0, 0, 40, 40) }];
 
@@ -290,8 +338,8 @@ describe('a METROPOLIS city around water the GM drew', () => {
       const b = points[(i + 1) % points.length], count = Math.ceil(distance(a, b));
       for (let k = 0; k < count; k++) {
         const p = { x: a.x + (b.x - a.x) * k / count, z: a.z + (b.z - a.z) * k / count };
-        // The corner right at the foot of a bridge goes with the bridge.
-        if (pointInWater(wet, p.x, p.z) && feet.every(f => distance(f, p) > 6)) over++;
+        // The corner right at the foot of a bridge goes with the bridge. The widest is 9, with a sidewalk of 1.5 on each side.
+        if (pointInWater(wet, p.x, p.z) && feet.every(f => distance(f, p) > 7.5)) over++;
       }
     });
     expect(over).toBe(0);
@@ -325,10 +373,25 @@ describe('a METROPOLIS city around water the GM drew', () => {
     expect(roads.filter(r => r.width === 6).length).toBeGreaterThan(8);
   });
 
+  it.each([['RIVER', 3014551171], ['LAKE', 5], ['COAST', 731]] as const)('keeps the streets of a %s city straight, all the way to the water', (kind, seed) => {
+    const { roads, alleys = [] } = city(kind, seed, 642.39, 671.23);
+    let all = 0, leaning = 0;
+    // The boulevard may cross at a slant, and the roads along the water follow it.
+    for (const r of roads) if (r.width !== 6 && r.width !== 9) {
+      const [lean, run] = [Math.abs(r.x2 - r.x1), Math.abs(r.z2 - r.z1)].sort((a, b) => a - b);
+      all += run;
+      if (lean > .3 && lean < .3 * run) leaning += run;
+    }
+    // It was half of the river city.
+    expect(leaning / all).toBeLessThan(.1);
+    expect(alleys.length).toBeGreaterThan(0);
+  });
+
   it('builds on an island that is big enough', () => {
     const { roads, buildings } = city('NONE', 731, 520, 480, shapes[7][1]);
     const on = (x: number, z: number) => Math.hypot(x / 90, z / 75) < .8;
-    expect(roads.filter(r => on(r.x1, r.z1) && on(r.x2, r.z2)).length).toBeGreaterThanOrEqual(4);
+    // They run up to the road along its bank, so one of their ends may be out there.
+    expect(roads.filter(r => on(r.x1, r.z1) || on(r.x2, r.z2)).length).toBeGreaterThanOrEqual(4);
     expect(buildings.filter(b => on(b.x, b.z)).length).toBeGreaterThanOrEqual(4);
   });
 

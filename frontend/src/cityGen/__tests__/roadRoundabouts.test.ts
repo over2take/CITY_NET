@@ -254,8 +254,8 @@ describe('METROPOLIS roundabouts', () => {
   });
 
   it('builds on the large lot beside one, not around where it was', () => {
-    const { buildings } = city('COAST', 4242, 'normal');
-    expect(buildings.some(b => Math.abs(b.x - 42) < 30 && Math.abs(b.z + 223) < 30 && b.height > 20)).toBe(true);
+    const { buildings } = city('COAST', 4201, 'normal');
+    expect(buildings.some(b => Math.abs(b.x + 44) < 30 && Math.abs(b.z - 97) < 30 && b.height > 20)).toBe(true);
   });
 
   it('stays out of the way of an earlier city, a drawn boundary and a flyover', () => {

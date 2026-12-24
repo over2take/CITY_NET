@@ -5,7 +5,7 @@ import { joinStreets } from '../../utils/joinedStreets';
 import { pointToSegmentDist } from '../../utils/overpassHelpers';
 import { metropolisWater } from '../metropolis';
 import { seededRng } from '../rng';
-import { planBridges } from '../v2/crossings/bridge';
+import { planBridges, wayAround } from '../v2/crossings/bridge';
 import type { Point } from '../v2/roads/network';
 import { combine } from '../v2/roads/regions';
 import { fitShore } from '../v2/roads/shoreline';
@@ -220,6 +220,23 @@ describe('a bridge that crosses next to nothing', () => {
     expect(count(12)).toBe(1);
     expect(count(12, 15.9)).toBe(1);
     expect(count(12, 16.1)).toBe(0);
+  });
+
+  it('is left out where the way around the water is hardly longer', () => {
+    // The tip of a lake: 24 across, and 26 or 44 along the bank.
+    const tip = (deep: number) => [{ points: [{ x: -12, z: 0 }, { x: 0, z: -deep }, { x: 12, z: 0 }, { x: 200, z: 300 }, { x: -200, z: 300 }] }];
+    const across = [road(-19, -60, -19, 60), road(19, -60, 19, 60), road(-80, 0, -19, 0), road(19, 0, 80, 0)];
+    const count = (deep: number, minSaving?: number) => planBridges(across, tip(deep), { ...profile, minSaving }).length;
+    expect([count(5), count(5, 1), count(5, 15), count(20, 15), count(20, 25)]).toEqual([1, 1, 0, 1, 0]);
+  });
+
+  it('knows the way along the bank, whichever way is shorter', () => {
+    const lake = [box(0, 0, 100, 40)];
+    expect(wayAround(lake, { x: 10, z: 0 }, { x: 10, z: 40 })).toBeCloseTo(60);
+    expect(wayAround(lake, { x: 90, z: 40 }, { x: 90, z: 0 })).toBeCloseTo(60);
+    expect(wayAround(lake, { x: 20, z: 0 }, { x: 60, z: 0 })).toBeCloseTo(40);
+    // From one lake to the next there is none.
+    expect(wayAround([...lake, box(0, 60, 100, 40)], { x: 10, z: 40 }, { x: 10, z: 60 })).toBe(Infinity);
   });
 
   it('leaves a METROPOLIS lake to the road around its tip', () => {

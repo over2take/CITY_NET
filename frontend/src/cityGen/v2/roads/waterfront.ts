@@ -77,10 +77,34 @@ export const joinShores = (shores: Point[][], island = SPECK): Point[][] =>
   combine(shores.map(points => ({ points }))).map(loop => loop.points)
     .filter(loop => areaOf(loop) > SPECK || areaOf(loop) < -island);
 
+const calm = (shores: Point[][], { island, ...rules }: CalmRules & { island: number }): Point[][] =>
+  joinShores(joinShores(shores, island).map(loop => ease(loop, rules)), island);
+
 /** Outlines that hold all of the water, without its small waves or the shakes of the hand
  * that drew it. A road along one runs straight for longer. */
-export const calmShores = (water: Polygon[], { island, ...rules }: CalmRules & { island: number }): Point[][] =>
-  joinShores(joinShores(water.flatMap(wound), island).map(loop => ease(loop, rules)), island);
+export const calmShores = (water: Polygon[], rules: CalmRules & { island: number }): Point[][] => calm(water.flatMap(wound), rules);
+
+/** All that lies outside an area drawn by hand, as far as a frame around it. To a street it's
+ * no different from water. Nothing when the area is too small for a city of its own. */
+export function outsideOf(area: Polygon, frame: Point[], rules: CalmRules & { island: number }): Point[][] {
+  const shores = calm([frame, ...wound(area).map(loop => [...loop].reverse())], rules);
+  return shores.length > 1 ? shores : [];
+}
+
+/** Water that ends at the line of an area drawn by hand: what lies outside is taken off, and a part
+ * left inside that is smaller than `puddle` goes too. */
+export const endAt = (outside: Point[][], water: Polygon[], puddle: number): Polygon[] => !outside.length ? water :
+  waterWithin(combine([...water, ...outside.map(points => ({ points, cut: true }))]).map(loop => loop.points).filter(loop => areaOf(loop) > puddle || areaOf(loop) < -SPECK));
+
+/** Several outlines as one path, joined by cuts with no width. */
+const onePath = ([first, ...rest]: Point[][]): Polygon =>
+  ({ points: rest.length ? [...first, first[0], ...rest.flatMap(loop => [...loop, loop[0], first[0]])] : first ?? [] });
+
+/** The land those outlines leave open. */
+export const landWithin = (shores: Point[][]) => onePath(shores.filter(loop => areaOf(loop) < 0));
+
+/** Everything a line drawn by hand goes around, also where it crosses itself. */
+export const areaAround = (points: Point[]) => onePath(joinShores(wound({ points })));
 
 /** The water inside those outlines. An island is joined to the bank by a cut with no width. */
 export function waterWithin(shores: Point[][]): Polygon[] {
