@@ -258,9 +258,7 @@ describe('whole METROPOLIS cities', () => {
     for (const reach of [(p: Point) => p.x, (p: Point) => -p.x, (p: Point) => p.z, (p: Point) => -p.z]) {
       const [was, now] = [first, waterBodies[0]].map(w => Math.max(...w.points.map(reach)));
       const side = reach({ x: 1, z: 0 }) ? w / 2 : h / 2;
-      // This city has a street right across the river's mouth, with no bridge. The river has to stop there.
-      const crossed = seed === 3365655589 && reach({ x: 0, z: 1 }) > 0;
-      if (was > side - .01 && !crossed) expect(now).toBeCloseTo(was, 2);
+      if (was > side - .01) expect(now).toBeCloseTo(was, 2);
       else expect(now).toBeLessThan(was);
     }
   });

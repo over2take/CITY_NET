@@ -1,8 +1,9 @@
-import { continuousWidths, distance, pruneExtraArms } from '../roads/network';
-import { retryJunctions, trimWaterTails, type JunctionFit } from '../roads/retry';
+import { continuousWidths, distance, gap, pruneExtraArms, withoutStreets } from '../roads/network';
+import { retryJunctions, type JunctionFit } from '../roads/retry';
 import { stitchStreets, streetClearance } from '../roads/stitching';
-import { oneStreet, withoutStreets } from '../roads/twins';
+import { dropTwins } from '../roads/twins';
 import { fitShore } from '../roads/shoreline';
+import { dryStreets, joinEnds } from '../roads/deadEnds';
 import { footprintOnRoad } from '../../collision';
 import { overlaps, finishLocalEnds, fitLandingSpurs, fitLandingStreets, fitBankJunctions, fitSurfaceTurns } from '../roads/junctions';
 import { bridgeAccess, fitBridges, planBridges } from '../crossings/bridge';
@@ -67,18 +68,21 @@ export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: P
       part => !lots.some(p => footprintOnRoad([part], p.x, p.z, 0, 0)));
     const feet = links.map(r => ({ x: r.x2, z: r.z2 }));
     const centers = (parts: RoadSegment[]) => fit([...parts, ...links], feet).patches.map(p => p.center);
-    let required = centers(streets);
+    const dry = dryStreets(streets, water);
+    let required = centers(dry);
     const fits = (parts: RoadSegment[], bends: { x: number; z: number }[] = []) => {
       const next = centers(parts);
       if (!required.every(p => bends.some(bend => distance(p, bend) < .001) || next.some(q => distance(p, q) < .001))) return false;
       required = next;
       return true;
     };
-    const dry = trimWaterTails(streets, rules, water, mouths, fits);
     const clean = pruneExtraArms(dry, links, rules, fits);
     const pavement = continuousWidths(clean, rules.reserved, mouths, rules.maxLocalWidth, fits);
-    const tidy = oneStreet(pavement, links, { ...rules, scrap: 200 });
-    return { districtRoads, streets: withoutStreets([...streets, ...tidy.added], tidy.gone), pavement: tidy.roads };
+    const joined = joinEnds(pavement, links, { ...rules, water, reach: 90, clear: streetClearance({ ...rules, blocked: undefined }, water).clear,
+      met: p => fixed.some(r => gap(p, r) < (r.width ?? 4) / 2) });
+    const tidy = dropTwins(joined.roads, links, { ...rules, scrap: 200 });
+    return { districtRoads, pavement: tidy.roads,
+      streets: withoutStreets([...streets, ...joined.added, ...tidy.added], [...joined.gone, ...tidy.gone]) };
   }
   if (elevated) return plan(roads);
   const connected = finishLocalEnds(roads, profile, water, mouths, streetClearance(profile, water).clear);

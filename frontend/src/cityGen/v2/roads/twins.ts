@@ -1,4 +1,4 @@
-import { distance, gap, segment, streetGraph, type Point } from './network';
+import { distance, segment, streetGraph, type Point } from './network';
 import type { RoadSegment } from '../../types';
 
 type Graph = ReturnType<typeof streetGraph>;
@@ -48,32 +48,6 @@ function neighbor(p: Node, graph: Graph, own: number, sidewalk: number, skip: (e
     if (away < reach && !skip(edge, at, away)) best = { at, away, edge };
   }
   return best;
-}
-
-/** Carry a street that stops just short of another one on to meet it. It keeps
- * its own line, since other streets may end along it. */
-export function meetEnds(roads: RoadSegment[], links: RoadSegment[], rules: TwinRules) {
-  const { sidewalk, blocked } = rules;
-  const reserved = rules.reserved.filter(r => !links.includes(r));
-  const graph = streetGraph([...roads, ...links], reserved);
-  const added: RoadSegment[] = [];
-  for (const p of nodes(graph)) {
-    if (p.arms.length !== 1) continue;
-    const own = graph.edges[p.arms[0]], from = far(p, own), size = length(own);
-    if (links.includes(own.road) || added.some(r => distance(p, { x: r.x2, z: r.z2 }) < .001)) continue;
-    const x = (p.x - from.x) / size, z = (p.z - from.z) / size;
-    const hit = neighbor(p, graph, width(own), sidewalk, (e, at, away) => links.includes(e.road) || e.a === from || e.b === from ||
-      // A street beside it is a twin, not the one it was heading for.
-      (away >= 1 && (at.x - p.x) * x + (at.z - p.z) * z < .7 * away));
-    if (!hit) continue;
-    const { a, b } = hit.edge;
-    const run = ((a.x - p.x) * (b.z - a.z) - (a.z - p.z) * (b.x - a.x)) / (x * (b.z - a.z) - z * (b.x - a.x));
-    const ahead = { x: p.x + x * run, z: p.z + z * run };
-    const straight = Math.abs(run) < 2 * hit.away && gap(ahead, segment(a, b, 0)) < .001;
-    const part = segment(p, straight ? ahead : hit.at, width(own));
-    if (!blocked(part)) added.push(part);
-  }
-  return { roads: added.length ? [...roads, ...added] : roads, added };
 }
 
 /** Bends whose sidewalk runs into another street without meeting it, as short
@@ -220,33 +194,4 @@ export function dropTwins(roads: RoadSegment[], links: RoadSegment[], rules: Twi
     for (const road of keep) laid.add(road);
     added.push(...keep);
   }
-}
-
-/** The whole step: streets meet what they were heading for, then twins become
- * one. `gone` and `added` say what changed, for a plan that keeps more road
- * than it paves. */
-export function oneStreet(roads: RoadSegment[], links: RoadSegment[], rules: TwinRules) {
-  const met = meetEnds(roads, links, rules);
-  const { roads: kept, gone, added } = dropTwins(met.roads, links, rules);
-  return { roads: kept, gone, added: [...met.added, ...added] };
-}
-
-/** Take the pieces that went out of a plan whose streets may run on past them. */
-export function withoutStreets(roads: RoadSegment[], gone: RoadSegment[]) {
-  if (!gone.length) return roads;
-  return roads.flatMap(road => {
-    const a = { x: road.x1, z: road.z1 }, b = { x: road.x2, z: road.z2 }, size = distance(a, b);
-    const at = (t: number) => ({ x: a.x + (b.x - a.x) * t / size, z: a.z + (b.z - a.z) * t / size });
-    const holes = gone.filter(g => gap({ x: g.x1, z: g.z1 }, road) < .001 && gap({ x: g.x2, z: g.z2 }, road) < .001)
-      .map(g => [distance(a, { x: g.x1, z: g.z1 }), distance(a, { x: g.x2, z: g.z2 })].sort((p, q) => p - q))
-      .sort((p, q) => p[0] - q[0]);
-    if (!holes.length) return road;
-    const parts: RoadSegment[] = [];
-    let from = 0;
-    for (const [start, end] of [...holes, [size, size]]) {
-      if (start - from > .001) parts.push({ ...road, ...segment(at(from), at(start), road.width!) });
-      from = Math.max(from, end);
-    }
-    return parts;
-  });
 }

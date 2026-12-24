@@ -275,9 +275,10 @@ describe('how streets meet', () => {
 });
 
 describe('generated cities', () => {
-  for (const [i, water] of (['NONE', 'RIVER', 'LAKE', 'COAST'] as const).entries()) it(`joins every street on ${water}`, () => {
-    for (let k = 0; k < 4; k++) {
-      const seed = 4801 + 7919 * (4 * i + k), size = k % 2 ? 170 : 280;
+  // A test for each city: four in one ran out of time on CI.
+  for (const [i, water] of (['NONE', 'RIVER', 'LAKE', 'COAST'] as const).entries()) for (let k = 0; k < 4; k++) {
+    const seed = 4801 + 7919 * (4 * i + k), size = k % 2 ? 170 : 280;
+    it(`joins every street on ${water} (seed ${seed})`, () => {
       const city = generateCity({ min: { x: -size, z: -size * .8 }, max: { x: size, z: size * .8 } },
         { layout: 'METROPOLIS', sectionType: 'MIXED', water, overpassDensity: 'heavy' }, { locations: [], roads: [] }, seededRng(seed));
       const landings = city.overpasses.flatMap(o => o.points);
@@ -285,6 +286,6 @@ describe('generated cities', () => {
       expect(roads.length).toBeGreaterThan(10);
       const open = (p: Point) => landings.some(q => Math.hypot(p.x - q.x, p.z - q.z) < .01);
       sound(roads, `${water} ${seed}`, outline(roads, open), landings);
-    }
-  });
+    });
+  }
 });

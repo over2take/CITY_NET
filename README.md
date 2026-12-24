@@ -907,6 +907,7 @@ CITY_NET/
 │   │   │   ├── v2/             # City Gen 2.0. New generation logic lives here. Presets compose pure stages.
 │   │   │   │   ├── roads/
 │   │   │   │   │   ├── corridor.ts    # Tapered setbacks and full-width local street clearance
+│   │   │   │   │   ├── deadEnds.ts    # Streets kept off the water, and every dead end carried on to the street that makes the most sense
 │   │   │   │   │   ├── junctions.ts   # Fit local approaches to waterfront bends
 │   │   │   │   │   ├── network.ts     # Surface segment adjacency, recent approaches and width through bends
 │   │   │   │   │   ├── outline.ts     # One curb and sidewalk outline around all streets, for any number of roads at any angle
@@ -915,7 +916,7 @@ CITY_NET/
 │   │   │   │   │   ├── retry.ts       # Retry failed curb fits without moving open junctions
 │   │   │   │   │   ├── stitching.ts   # Join offset streets and close short surface gaps
 │   │   │   │   │   ├── shoreline.ts   # Generated water pulled back from the final streets, with a curved bank
-│   │   │   │   │   └── twins.ts       # One street where two do the same job, and streets that stop just short carried on
+│   │   │   │   │   └── twins.ts       # One street where two do the same job
 │   │   │   │   ├── crossings/
 │   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing
 │   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers
@@ -1020,6 +1021,7 @@ CITY_NET/
 │   │   │       ├── voronoi.test.ts     # Cells closer to their own seed than any other, tiling without gaps, convexity, edge dedup, inscribed rectangle, and a road network that is not axis-aligned
 │   │   │       ├── monuments.test.ts  # Scale against the island and against a landmark, nothing floating, one root per monument, and the three app-wide conventions a generator must not override — the `#00ff00` theme sentinel, `polyCount` 5, and never the token-reserved `rhombus`
 │   │   │       ├── civic.test.ts # Civic geometry, grouping, unique selection and random stream preservation
+│   │   │       ├── roadDeadEnds.test.ts # River mouths, which street a dead end goes on to, near misses, what is cut back, bridges, whole cities
 │   │   │       ├── roadOutline.test.ts # 3 to 12 streets at any angle, dead ends, bridge mouths, blocks, parallel streets and random cities
 │   │   │       ├── roadRegions.test.ts # Joined, cut, touching and repeated shapes, holes, near misses at every angle
 │   │   │       ├── roadShore.test.ts # Banks beside streets, curves, puddles, the edge of the map, short bridges, whole cities

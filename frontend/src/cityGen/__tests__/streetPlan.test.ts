@@ -3,7 +3,7 @@ import { streetSurfaces } from '../../utils/junctions';
 import { describe, expect, it } from 'vitest';
 import { approachTraffic, pointToSegmentDist } from '../../utils/overpassHelpers';
 import { metropolisTurns } from '../metropolis';
-import { retryJunctions, trimWaterTails } from '../v2/roads/retry';
+import { retryJunctions } from '../v2/roads/retry';
 import { stitchStreets } from '../v2/roads/stitching';
 import { generateCity } from '../index';
 import { finishLocalEnds, fitBankJunctions, fitSurfaceTurns } from '../v2/roads/junctions';
@@ -580,28 +580,6 @@ describe('surface segment network', () => {
     expect(tryJoin(true, true)).toEqual([streets[0], road(0, -22, 0, 0), streets[2]]);
     expect(tryJoin(false, true)).toBe(streets);
     expect(tryJoin(true, false)).toBe(streets);
-  });
-
-  it('cuts a long perimeter tail lying on the water boundary back to its first dry turn', () => {
-    const coast = [{ points: [{ x: -100, z: 0 }, { x: -10, z: 0 }, { x: -10, z: -40 }, { x: -100, z: -40 }] }];
-    const streets = [road(-70, 0, 60, 0, 5), road(0, -60, 0, 0, 6)];
-    const rules = { ...profile, inside: () => false };
-    for (const reverse of [true, false]) {
-      const main = reverse ? road(60, 0, -70, 0, 5) : streets[0];
-      const parts = trimWaterTails([main, streets[1]], rules, coast, [], () => true);
-      expect(parts[0]).toEqual(reverse ? road(60, 0, 0, 0, 5) : road(0, 0, 60, 0, 5));
-      expect(parts[1]).toEqual(streets[1]);
-    }
-  });
-
-  it('sees partial pavement over water between two dry banks and protects a separated crossing', () => {
-    const water = [{ points: [{ x: -10, z: 1 }, { x: 10, z: 1 }, { x: 10, z: 24 }, { x: -10, z: 24 }] }];
-    const main = road(-90, 0, 90, 0);
-    const streets = [main, road(-20, -50, -20, 0), road(20, -50, 20, 0)];
-    expect(trimWaterTails(streets, profile, water, [], () => true))
-      .toEqual([road(-90, 0, -20, 0), road(20, 0, 90, 0), ...streets.slice(1)]);
-    expect(trimWaterTails(streets, { ...profile, reserved: [main] }, water, [], () => true)).toBe(streets);
-    expect(trimWaterTails(streets, profile, water, [{ x: 0, z: 0 }], () => true)).toBe(streets);
   });
 
   it.each([[340, 280, 9], [320, 720, 1], [320, 720, 2026]])(
