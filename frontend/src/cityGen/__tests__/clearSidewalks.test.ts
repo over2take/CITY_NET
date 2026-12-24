@@ -128,15 +128,15 @@ const city = (over: Partial<GenerateCityOptions>, seed: number, x: number, z: nu
   generateCity({ min: { x: -x, z: -z }, max: { x, z } }, { sectionType: 'MIXED', ...over }, { locations: [], roads: [], waterBodies: [] }, seededRng(seed));
 /** How many walls the drawn sidewalk runs through, looked for every tenth of a unit along its edge. */
 function onSidewalk({ roads, buildings }: ReturnType<typeof city>) {
-  const edge = joinStreets(roads).walks.flatMap(({ points }) => points.flatMap((p, i) => {
-    const q = points[(i + 1) % points.length], n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / .1);
-    return Array.from({ length: n }, (_, k) => ({ x: p.x + (q.x - p.x) * k / n, z: p.z + (q.z - p.z) * k / n }));
-  }));
+  const edges = joinStreets(roads).walks.flatMap(({ points }) => points.map((p, i) => [p, points[(i + 1) % points.length]]));
   return buildings.filter(b => {
-    const c = Math.cos(b.rotation ?? 0), s = Math.sin(b.rotation ?? 0);
-    return b.height >= .5 && edge.some(p => {
-      const x = p.x - b.x, z = p.z - b.z;
-      return Math.abs(x * c - z * s) < b.width / 2 - .02 && Math.abs(x * s + z * c) < b.depth / 2 - .02;
+    const c = Math.cos(b.rotation ?? 0), s = Math.sin(b.rotation ?? 0), r = Math.hypot(b.width, b.depth) / 2;
+    return b.height >= .5 && edges.some(([p, q]) => {
+      // Only the edges near the building: trying them all ran out of time on CI.
+      if (Math.max(p.x, q.x) < b.x - r || Math.min(p.x, q.x) > b.x + r || Math.max(p.z, q.z) < b.z - r || Math.min(p.z, q.z) > b.z + r) return false;
+      const n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / .1);
+      return Array.from({ length: n }, (_, k) => ({ x: p.x + (q.x - p.x) * k / n - b.x, z: p.z + (q.z - p.z) * k / n - b.z })).some(({ x, z }) =>
+        Math.abs(x * c - z * s) < b.width / 2 - .02 && Math.abs(x * s + z * c) < b.depth / 2 - .02);
     });
   }).length;
 }
