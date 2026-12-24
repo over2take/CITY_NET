@@ -13,8 +13,9 @@ import { waterShapes } from '../utils/waterShapes';
 import { alleyRibbons, type PavedLane, buildRoadRibbonGeometry } from '../utils/roadHelpers';
 import { laneOffset, trafficStreets } from '../utils/trafficLanes';
 import { ThemeContext } from '../theme/themes';
+import { landing, type Decks } from '../utils/decks';
 
-export const DistrictInteractions = React.memo(({ view, locations, onSelectionChange, roadTrail, setRoadTrail, waterTrail, setWaterTrail, onWaterDrawEnd, roadDrawMode, snapToGrid, drawingRoadWidth, isBatchSelecting, setSelectedIds, rhombusState, setRhombusState, userName, refreshLocations, token, roadLayerMode, cityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, onBoundaryDrawEnd }: any) => {
+export const DistrictInteractions = React.memo(({ view, locations, onSelectionChange, roadTrail, setRoadTrail, waterTrail, setWaterTrail, onWaterDrawEnd, roadDrawMode, snapToGrid, drawingRoadWidth, isBatchSelecting, setSelectedIds, rhombusState, setRhombusState, userName, refreshLocations, token, roadLayerMode, cityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, onBoundaryDrawEnd, decks = null }: any) => {
   const theme = useContext(ThemeContext);
   const { camera, gl, controls } = useThree();
   const [dragStart, setDragStart] = useState<THREE.Vector3 | null>(null);
@@ -112,15 +113,16 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
   useEffect(() => {
     if (view !== 'district' && view !== 'draw_roads' && view !== 'draw_water' && view !== 'city_gen' && !isBatchSelecting && !rhombusState?.active) return;
 
-    const getMouseWorldPos = (e: MouseEvent) => {
+    /** The ground under the pointer. With `on`, for a token, a raised road counts as ground. */
+    const getMouseWorldPos = (e: MouseEvent, on: Decks = null) => {
         const rect = gl.domElement.getBoundingClientRect();
         const mouse = new THREE.Vector2(
           ((e.clientX - rect.left) / rect.width) * 2 - 1,
           -((e.clientY - rect.top) / rect.height) * 2 + 1
         );
         raycaster.current.setFromCamera(mouse, camera);
-        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-        const target = new THREE.Vector3(); raycaster.current.ray.intersectPlane(plane, target);
+        const spot = landing(on, raycaster.current.ray);
+        const target = new THREE.Vector3(spot?.x ?? 0, 0, spot?.z ?? 0);
         if (snapToGrid) { target.x = Math.round(target.x); target.z = Math.round(target.z); }
         return target;
     };
@@ -165,12 +167,12 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
     const handlePointerDown = (e: PointerEvent) => {
         if (e.button !== 0) return;
         
-        const pos = getMouseWorldPos(e);
-
         if (rhombusState?.active) {
-            deployRhombus(pos);
+            deployRhombus(getMouseWorldPos(e, decks));
             return;
         }
+
+        const pos = getMouseWorldPos(e);
 
         if (view === 'draw_roads' && setRoadTrail) {
             if (controls) (controls as any).enabled = false;
@@ -257,7 +259,7 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
         window.removeEventListener('pointermove', handlePointerMove);
         window.removeEventListener('pointerup', handlePointerUp);
     };
-  }, [view, dragStart, dragEnd, isPainting, gl, camera, locations, onSelectionChange, controls, setRoadTrail, setWaterTrail, roadDrawMode, snapToGrid, rhombusState, setRhombusState, isBatchSelecting, userName, refreshLocations]);
+  }, [view, dragStart, dragEnd, isPainting, gl, camera, locations, onSelectionChange, controls, setRoadTrail, setWaterTrail, roadDrawMode, snapToGrid, rhombusState, setRhombusState, isBatchSelecting, userName, refreshLocations, decks]);
 
   return (
     <>

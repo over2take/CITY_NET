@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NavControlsMenu, SystemInfoMenu, DiceMenu, QuickAccessMenu, CharacterControlsMenu } from '../Sidebar';
+import { mapDecks } from '../../utils/decks';
 
 vi.mock('../../assets/Credits.png', () => ({ default: 'credits.png' }));
 vi.mock('../CityDatabase', () => ({
@@ -266,6 +267,19 @@ describe('QuickAccessMenu', () => {
     fireEvent.click(screen.getByText(/DEFINED_STRUCTURES/));
     for (const b of screen.getAllByText('◎')) fireEvent.click(b);
     expect(onZoom.mock.calls).toEqual([[{ pos: [10.5, 32, 20], size: 64 }], [{ pos: [90, 1, 20], size: 8 }]]);
+  });
+
+  it('◎ aims at a token up on the raised road it stands on, and picking its row still gives the row as it is (2026-12-24)', () => {
+    const [onZoom, onSelect] = [vi.fn(), vi.fn()];
+    const decks = mapDecks([{ id: 1, points: [{ x: 0, z: 0 }, { x: 60, z: 0 }], height: 8, width: 6, ramp_length: 20, pillar_spacing: 12 }]);
+    const token = (id: number, name: string, z: number) => ({ id, name, shape: 'friendly_rhombus', x: 30, y: 0.1, z, width: 2, height: 2, depth: 2 });
+    const locations = [token(1, 'Rook', 0), token(2, 'Vesper', 20), { ...token(3, 'Pier', 0), shape: 'box' }];
+    render(<QuickAccessMenu decks={decks} locations={locations} onSelect={onSelect} onZoom={onZoom} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[]} />);
+    fireEvent.click(screen.getByText(/DEFINED_STRUCTURES/));
+    for (const b of screen.getAllByText('◎')) fireEvent.click(b);
+    expect(onZoom.mock.calls.map(([to]) => to.pos[1])).toEqual([expect.closeTo(9.25, 5), expect.closeTo(1.1, 5), expect.closeTo(1.1, 5)]);
+    fireEvent.click(screen.getByText('Rook'));
+    expect(onSelect).toHaveBeenCalledWith(locations[0]);
   });
 
   it('a row pressed is still there when the app redraws before the release, so the click counts (2026-12-22)', () => {

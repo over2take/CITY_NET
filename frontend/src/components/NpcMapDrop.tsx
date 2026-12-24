@@ -3,15 +3,16 @@ import ReactDOM from 'react-dom';
 import { useThree } from '@react-three/fiber';
 import { themeRoot } from '../utils/themeRoot';
 import type { MapDrawn } from '../utils/mapDrop';
+import type { Decks } from '../utils/decks';
 
 // The two parts of dropping an NPC on the map that are drawn (hooks/useNpcMapDrop.ts): one in the map's canvas, handing out what it draws
 // with, and the words beside the pointer that say what letting go does there. The words keep their own state, so the app isn't drawn again
 // at each move of the mouse.
 
-/** In the canvas: its camera and scene, read as they are when asked. */
-export function MapDrawnRef({ into }: { into: RefObject<(() => MapDrawn) | null> }) {
+/** In the canvas: its camera and scene, read as they are when asked, and its raised roads. */
+export function MapDrawnRef({ into, decks }: { into: RefObject<(() => MapDrawn) | null>; decks: Decks }) {
   const get = useThree((s) => s.get);
-  useImperativeHandle(into, () => () => { const { camera, scene } = get(); return { camera, scene }; }, [get]);
+  useImperativeHandle(into, () => () => { const { camera, scene } = get(); return { camera, scene, decks }; }, [get, decks]);
   return null;
 }
 

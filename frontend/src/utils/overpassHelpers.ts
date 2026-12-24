@@ -301,6 +301,41 @@ export const buildOverpassGeometry = (
   return { tiles, pillars, totalLength };
 };
 
+/** A saved bridge or overpass, as the server sends it. */
+export interface OverpassRow {
+  id: number;
+  points: string | OverpassPoint[]; // JSON array of {x, z}
+  height: number;
+  width: number;
+  ramp_length: number;
+  ramp_length_start?: number | null;
+  ramp_length_end?: number | null;
+  pillar_spacing: number;
+}
+
+export const DECK_THICKNESS = 0.5;
+
+/** The geometry of every saved bridge and overpass, each joined to the others as it is drawn. `look` for one that is a model of its own. */
+export const savedOverpasses = (rows: OverpassRow[], roads: Parameters<typeof buildOverpassGeometry>[2]) => {
+  // Height travels with each parsed path so pillar placement can tell a deck
+  // it would spear from one that merely passes overhead.
+  const all = (rows || []).map(o => ({ points: parseOverpassPoints(o.points), width: o.width || 4, height: o.height }));
+  return (rows || []).flatMap((row, idx) => {
+    const { points } = all[idx];
+    if (points.length < 2) return [];
+    const params = {
+      height: row.height, width: row.width,
+      rampLength: row.ramp_length,
+      rampLengthStart: row.ramp_length_start ?? undefined,
+      rampLengthEnd: row.ramp_length_end ?? undefined,
+      pillarSpacing: row.pillar_spacing,
+    };
+    const built = buildOverpassGeometry(points, params, roads, { otherOverpasses: all.filter((_, i) => i !== idx) });
+    const look = points.length === 2 && built.tiles.length ? points[0].look : undefined;
+    return [{ row, points, params, look, ...built }];
+  });
+};
+
 /** Join an eased crossing to its two straight surface leads. Return the
  * consumed segments so traffic won't run a second route under the ramp. */
 export function approachTraffic<T extends { x1: number; z1: number; x2: number; z2: number }>(

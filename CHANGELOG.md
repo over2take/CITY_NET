@@ -9,6 +9,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Tokens stand on bridges and overpasses.** A token on the city map stayed down at street level, so on a bridge it ended up under the road. Now it stands on the road above its spot, on every screen:
+  up a ramp, along the top, on a bridge's sidewalk, and on the higher road where two cross. It works on any width, and on the maps and bridges you already have, since the height comes from where the token
+  stands. A dragged token lands on the road under the pointer, and so do a player's own token, a new enemy or friendly, and an NPC dropped from NPC_LIBRARY.EXE. The ◎ in QUICK_ACCESS finds it up there.
+  There is no "under": a token crossing below a road goes over it.
+- **Saving a token's form no longer lifts it.** Each UPDATE_ENEMY_DATA or UPDATE_FRIENDLY_NPC saved the token a little higher than it was, so one edited often ended up floating.
+- **A click on a token no longer nudges it.** A mouse that slipped a few pixels during the click moved the token on that screen only, until the map was loaded again.
 - **A METROPOLIS city fits inside an area you draw by hand.** With DRAW_AREA, every street just stopped at your line, so the edge of the city was one dead end after another, and some buildings stood past it. A street now runs
   along the edge in long straight stretches, the others join it, and rivers, coasts, lakes and water you drew yourself get their road inside the line. The city's own river or lake ends at the line too, where it
   used to run on past it; only the open sea does. An area under about 40 across is too small for a street along the edge and is cut off at the line as before.
