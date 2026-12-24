@@ -9,6 +9,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A METROPOLIS city fits inside an area you draw by hand.** With DRAW_AREA, every street just stopped at your line, so the edge of the city was one dead end after another, and some buildings stood past it. A street now runs
+  along the edge in long straight stretches, the others join it, and rivers, coasts, lakes and water you drew yourself get their road inside the line. The city's own river or lake ends at the line too, where it
+  used to run on past it; only the open sea does. An area under about 40 across is too small for a street along the edge and is cut off at the line as before.
+- **An area drawn with a line that crosses itself is one area.** The part you went around twice used to be left out: METROPOLIS cleared nothing there and built nothing. It now takes in everything the line goes around.
+- **Streets near water run straight.** In METROPOLIS cities, a street that came to a river, coast or lake was tilted along its whole length to meet the road there, so blocks came out crooked and lost buildings. Now only
+  its end meets that road. River, coast and lake cities get about a tenth more floor space, and far more alleys. The same seed gives a different layout near its water; saved cities stay as they are.
+- **No bridge that only cuts off the tip of a lake.** Where the way around the water is hardly longer, the road along it is enough.
 - **A METROPOLIS city fits around water you draw by hand.** The road along it copied every shake of the hand, streets and sidewalks ran out over the water, and some ended in nothing. The road now follows
   the bank in long straight stretches with clean bends, and nothing hangs over the edge. What you drew stays exactly as you drew it. A lake can overlap another, reach past the area, or go around an island:
   an island with room on it gets streets and buildings of its own. A pond up to about 28 across has no road around it, and the street beside it runs straight past.

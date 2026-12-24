@@ -161,12 +161,13 @@ it('bypasses legacy siting and fits the seed 731 landings on dry banks', () => {
     const city = generateCity(bounds, { ...options, layout: 'METROPOLIS' }, empty, seededRng(731));
     expect(spy).not.toHaveBeenCalled();
     expect(city.overpasses.map(s => s.width)).toEqual([7, 4, 4, 4, 4]);
-    // The second sidewalk rotates during street fitting. Measure the final curb.
+    // The avenue runs straight over it, from curb to curb.
     const avenue = city.overpasses[0];
-    expect(avenue.points[0].z).toBeCloseTo(46.415, 2);
-    expect(avenue.points[1].z).toBeCloseTo(99.679, 2);
+    expect(avenue.points[0].x).toBeCloseTo(avenue.points[1].x, 6);
+    expect(avenue.points[0].z).toBeCloseTo(46.472, 2);
+    expect(avenue.points[1].z).toBeCloseTo(100.449, 2);
     const { patches } = streetSurfaces(city.roads, avenue.points);
-    expect(patches.some(({ center }) => Math.hypot(center.x - 28.13, center.z - 105.24) < 0.01)).toBe(true);
+    expect(patches.some(({ center }) => Math.hypot(center.x - 26.03, center.z - 105.9) < 0.01)).toBe(true);
     generateCity(bounds, { ...options, layout: 'GRID' }, empty, seededRng(731));
     expect(spy).toHaveBeenCalledOnce();
   } finally { spy.mockRestore(); }
@@ -200,7 +201,7 @@ it('runs a blank seed through the same crossing rules and replays its displayed 
   expect(JSON.stringify(city) === JSON.stringify(run(seedFrom(String(seed))))).toBe(true);
   inspect(city);
   const { patches } = streetSurfaces(city.roads, city.overpasses.flatMap(o => o.points));
-  for (const [x, z] of [[19, 24], [11, 91]]) {
+  for (const [x, z] of [[-220.5, -21.8], [103.6, 101.3]]) {
     expect(patches.some(p => p.sidewalks.length === 4 && Math.hypot(p.center.x - x, p.center.z - z) < 1)).toBe(true);
   }
 });

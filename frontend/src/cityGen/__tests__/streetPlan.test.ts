@@ -98,9 +98,9 @@ describe('waterfront junctions', () => {
 });
 
 it.each([
-  ['RIVER', 731, 27.796, 125.235, 5, 5],
-  ['LAKE', 42, 56.228, -75.776, 4, 1],
-  ['COAST', 731, 178.621, -108.488, 4, 0],
+  ['RIVER', 33, -84.588, -83.275, 5, 5],
+  ['LAKE', 6, -86.823, -89.191, 4, 0],
+  ['COAST', 5, -54.1, 170.98, 4, 0],
 ] as const)('joins the local approach at the retained street on %s', (water, seed, x, z, width, bridges) => {
   const city = generateCity({ min: { x: -280, z: -230 }, max: { x: 280, z: 230 } },
     { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy', water },
@@ -145,11 +145,11 @@ describe('local surface turns', () => {
   });
 });
 
-it.each([['COAST', 139.31, -50.24], ['RIVER', -228.19, 36.12]] as const)(
-  'opens the diagonal %s mouth for pavement and sidewalks', (water, x, z) => {
+it.each([['COAST', 2, -138.66, 91.01], ['RIVER', 8, -80.92, -34.81]] as const)(
+  'opens the diagonal %s mouth for pavement and sidewalks', (water, seed, x, z) => {
     const city = generateCity({ min: { x: -280, z: -230 }, max: { x: 280, z: 230 } },
       { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy', water },
-      { roads: [], locations: [] }, seededRng(731));
+      { roads: [], locations: [] }, seededRng(seed));
     const patch = streetSurfaces(city.roads).patches.find(({ center }) => Math.hypot(center.x - x, center.z - z) < .02);
     expect(patch?.sidewalks).toHaveLength(3);
   });
@@ -203,9 +203,9 @@ describe('METROPOLIS street connections after consolidation', () => {
       [Math.round(center.x), Math.round(center.z), sidewalks.length]);
     expect(mouths).toEqual(expect.arrayContaining([
       [26, -173, 3], [26, -155, 3],
-      [-221, -40, 3], [-228, 36, 3], [25, 10, 4], [28, 105, 4], [28, 125, 3],
-      [118, -5, 4], [126, 64, 4],
-      [179, -41, 4], [186, 26, 4], [186, 51, 3], [-153, 79, 4], [-153, 100, 3],
+      [-224, 39, 3], [26, 15, 4], [26, 106, 4], [26, 129, 3],
+      [122, -7, 4], [122, 67, 4],
+      [183, -43, 4], [183, 29, 4], [183, 49, 3], [-150, 20, 4], [-104, 97, 3],
     ]));
     // Both former right-edge Ts now turn inland without carrying a
     // surface road across the river mouth.
@@ -437,15 +437,15 @@ describe('local junction retries', () => {
     expect(retryJunctions(roads, { ...rules, blocked }, [], [], streetSurfaces)).toEqual(roads);
   });
 
-  it('connects the bank to nearby avenue pavement while preserving the adjacent bridge junction', () => {
+  it('moves a street along the avenue, clear of the junction at the foot of a bridge', () => {
     const city = generateCity({ min: { x: -280, z: -230 }, max: { x: 280, z: 230 } },
       { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy', water: 'RIVER' },
-      { roads: [], locations: [] }, seededRng(11));
+      { roads: [], locations: [] }, seededRng(3));
     const { patches } = streetSurfaces(city.roads, city.overpasses.flatMap(o => o.points));
     const near = (x: number, z: number) => patches.some(p => Math.hypot(p.center.x - x, p.center.z - z) < 2);
-    expect(near(-212.6, 27.7)).toBe(true);
-    expect(near(-212, -21)).toBe(true);
-    expect(near(-212, -1)).toBe(true);
+    // It was laid at -34.2, too close to the foot of the bridge.
+    expect(near(-167.8, -38.8)).toBe(true);
+    expect(near(-167.8, -18.2)).toBe(true);
   });
 
   it('joins a clipped bank to the perimeter on a small map', () => {
@@ -458,7 +458,7 @@ describe('local junction retries', () => {
     const west = city.roads.filter(r => Math.max(r.x1, r.x2) < -167);
     const upper = west.filter(r => r.z2 < 0).sort((a, b) => b.z2 - a.z2)[0], lower = west.filter(r => r.z1 > 0).sort((a, b) => a.z1 - b.z1)[0];
     expect(upper.z2).toBeCloseTo(-26.13, 1);
-    expect(lower.z1).toBeCloseTo(19.92, 1);
+    expect(lower.z1).toBeCloseTo(20.82, 1);
     for (const [edge, x, z] of [[upper, upper.x2, upper.z2], [lower, lower.x1, lower.z1]] as const) {
       expect(at(x, z)).toHaveLength(2);
       expect(at(x, z).find(r => r !== edge)?.width).toBe(6);

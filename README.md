@@ -913,7 +913,7 @@ CITY_NET/
 │   │   │   │   ├── roads/
 │   │   │   │   │   ├── corridor.ts    # Tapered setbacks and full-width local street clearance
 │   │   │   │   │   ├── deadEnds.ts    # Streets kept off the water, and every dead end carried on to the street that makes the most sense. A street that hops onto the one beside it merges at a slant
-│   │   │   │   │   ├── junctions.ts   # Fit local approaches to waterfront bends
+│   │   │   │   │   ├── junctions.ts   # Fit local approaches to waterfront bends. A street that runs up to a bank ends on the road along it, as straight as it was laid
 │   │   │   │   │   ├── network.ts     # Surface segment adjacency, recent approaches and width through bends
 │   │   │   │   │   ├── outline.ts     # One curb and sidewalk outline around all streets, for any number of roads at any angle. The sidewalk closes against the side of a bridge
 │   │   │   │   │   ├── overlap.ts     # Merge duplicate waterfront streets between connected junctions
@@ -923,9 +923,9 @@ CITY_NET/
 │   │   │   │   │   ├── stitching.ts   # Join offset streets and close short surface gaps
 │   │   │   │   │   ├── shoreline.ts   # Generated water pulled back from the final streets, with a curved bank
 │   │   │   │   │   ├── twins.ts       # One street where two do the same job
-│   │   │   │   │   └── waterfront.ts  # The road along all of a 2.0 city's water, drawn or generated: a calmer line than the bank, rounded bends, islands, and streets kept off drawn banks
+│   │   │   │   │   └── waterfront.ts  # The road along all of a 2.0 city's water, drawn or generated: a calmer line than the bank, rounded bends, islands, and streets kept off drawn banks. The edge of an area drawn by hand gets its road the same way, also where the line crosses itself
 │   │   │   │   ├── crossings/
-│   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing
+│   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing; none where the way around is hardly longer
 │   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers, and with buildings however they are turned
 │   │   │   │   │   ├── flyover.ts     # Ramp footprints, local obstacles and deck planning
 │   │   │   │   │   ├── looks.ts       # Picks each finished bridge's look: a needle tower on the longest, gates on short ones, cable towers on the rest, plain where they don't fit; skyline height, where gates stand, sidewalk
@@ -1037,9 +1037,10 @@ CITY_NET/
 │   │   │       ├── roadOutline.test.ts # 3 to 12 streets at any angle, dead ends, sidewalks that close against a bridge, blocks, parallel streets and random cities
 │   │   │       ├── roadRegions.test.ts # Joined, cut, touching and repeated shapes, holes, near misses at every angle
 │   │   │       ├── roadRoundabouts.test.ts # Size, room around, bends, sharp angles, two junctions in one, bridges, share and spacing, round roads, whole cities
-│   │   │       ├── roadShore.test.ts # Banks beside streets, curves, puddles, the edge of the map, short bridges, whole cities
+│   │   │       ├── roadShore.test.ts # Banks beside streets, curves, puddles, the edge of the map, short bridges, the way around a lake, whole cities
 │   │   │       ├── roadTwins.test.ts # Which of two streets stays, bridge landings, avenues and map edges, touching streets, whole cities
-│   │   │       ├── waterfront.test.ts # Lines that cross themselves, islands, how far a calmer shore may stray, the road along it, small ponds, whole cities around eight kinds of drawn water
+│   │   │       ├── waterfront.test.ts # Lines that cross themselves, islands, how far a calmer shore may stray, the road along it, streets that run up to it, small ponds, whole cities around eight kinds of drawn water
+│   │   │       ├── drawnOutline.test.ts # What lies outside a drawn area, lines that cross themselves, water that ends at the line, a drawn area with water in it, whole cities in seven outlines, areas too small for a street along the edge
 │   │   │       ├── roundabouts.test.ts # Crossings with no shared endpoint, arterial-only siting, spacing, water and boundary exclusion, approaches cut back to the ring but still reaching it, closed ring, and every layout
 │   │   │       ├── water.test.ts       # Polygon parsing, concave outlines, span detection, shoreline roads, bridge siting and levels
 │   │   │       ├── waterGen.test.ts    # River/coast/lake shape and seeding; water reaching the city before the split rather than after

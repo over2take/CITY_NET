@@ -16,6 +16,35 @@ export interface JunctionProfile {
   sidewalk: number;
 }
 
+/** The strip between a bank and the road along it is nowhere wider than this. */
+const STRIP = 12;
+
+/** A street that runs up to a bank ends where it crosses the road along it, and stays as
+ * straight as it was laid. What lies between that road and the bank is no street of its own.
+ * `offBank` is how far a point is from the nearest bank. */
+export function meetBank(roads: RoadSegment[], bank: RoadSegment[], offBank: (p: Point) => number): RoadSegment[] {
+  if (!bank.length) return roads;
+  return roads.flatMap(road => {
+    const line = ends(road), size = distance(line[0], line[1]);
+    const beside = (from: Point, tip: Point) => Array.from({ length: Math.ceil(distance(from, tip) / 4) }, (_, i) => {
+      const t = 4 * i / distance(from, tip);
+      return offBank({ x: tip.x + (from.x - tip.x) * t, z: tip.z + (from.z - tip.z) * t });
+    }).every(off => off < STRIP);
+    let crossings: Point[] | undefined;
+    const [a, b] = line.map((tip, i) => {
+      if (offBank(tip) > .05) return tip;
+      // The road along the bank can also end right on this one, at the edge of the map.
+      crossings ??= bank.flatMap(r => segmentCrossing(road, r) ?? ends(r).filter(p => gap(p, road) < .05));
+      const [first = line[1 - i]] = [...crossings].sort((p, q) => distance(p, tip) - distance(q, tip));
+      return beside(first, tip) ? first : tip;
+    });
+    if (a === line[0] && b === line[1]) return [road];
+    // Nothing is left of it when both its ends come to the same place, or pass each other.
+    const left = (b.x - a.x) * (line[1].x - line[0].x) + (b.z - a.z) * (line[1].z - line[0].z) > .001 * size;
+    return left ? [{ ...road, x1: a.x, z1: a.z, x2: b.x, z2: b.z }] : [];
+  });
+}
+
 /** When two streets and a waterfront bend enclose a triangle too narrow
  * for both sidewalks, keep the wider approach and end the other at it.
  * Process by rank so a connection never depends on another pending trim. */

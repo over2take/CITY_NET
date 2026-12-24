@@ -108,7 +108,7 @@ it('adds street lots without alleys and keeps existing lots identical as density
   const run = (surfaceParkingDensity: number) => generateCity(
     { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
     { layout: 'METROPOLIS', sectionType: 'MIXED', water: 'RIVER', excludeRoads: false,
-      alleyParking: true, garageDensity: 0, surfaceParkingDensity },
+      alleysEnabled: false, alleyParking: true, garageDensity: 0, surfaceParkingDensity },
     { locations: [], roads: [] }, seededRng(43));
   const base = run(0);
   const mid = run(50);

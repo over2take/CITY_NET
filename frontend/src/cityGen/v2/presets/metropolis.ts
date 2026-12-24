@@ -2,12 +2,12 @@ import { continuousWidths, distance, gap, pruneExtraArms, segment, withoutStreet
 import { retryJunctions, type JunctionFit } from '../roads/retry';
 import { stitchStreets, streetClearance } from '../roads/stitching';
 import { dropTwins } from '../roads/twins';
-import { calmShores, clearBanks, joinShores, waterfront, waterWithin } from '../roads/waterfront';
+import { calmShores, clearBanks, endAt, joinShores, landWithin, outsideOf, waterfront, waterWithin } from '../roads/waterfront';
 import { fitShore } from '../roads/shoreline';
 import { dryStreets, joinEnds, mergeHooks } from '../roads/deadEnds';
 import { planRoundabouts } from '../roads/roundabouts';
 import { footprintOnRoad } from '../../collision';
-import { overlaps, finishLocalEnds, fitLandingSpurs, fitLandingStreets, fitBankJunctions, fitSurfaceTurns } from '../roads/junctions';
+import { overlaps, finishLocalEnds, fitLandingSpurs, fitLandingStreets, fitBankJunctions, fitSurfaceTurns, meetBank } from '../roads/junctions';
 import { bridgeAccess, fitBridges, planBridges } from '../crossings/bridge';
 import type { OverpassDensity } from '../../types';
 import type { Polygon } from '../../water';
@@ -33,9 +33,11 @@ function approachRun(start: number, end: number, crossing: number) {
 }
 
 export function metropolisJunctions(sidewalk: number, water: Polygon[], existing: GenerateCityContext,
-  density?: OverpassDensity, boundary?: Polygon) {
-  return (roads: RoadSegment[], bank: RoadSegment[]) => {
-    if (!bank.length) return roads;
+  density?: OverpassDensity, boundary?: Polygon, closed = water) {
+  const banks = closed.flatMap(({ points }) => points.map((p, i) => segment(p, points[(i + 1) % points.length], 0)));
+  return (streets: RoadSegment[], bank: RoadSegment[]) => {
+    if (!bank.length) return streets;
+    const roads = meetBank(streets, bank, p => Math.min(...banks.map(r => gap(p, r))));
     const bridges = metropolisWaterBridges([...roads, ...bank], water, sidewalk, existing, density, boundary);
     const mouths = bridges.flatMap(({ links: [a, b] }) => [{ x: a.x1, z: a.z1 }, { x: b.x2, z: b.z2 }]);
     return fitBankJunctions(roads, bank, { sidewalk, maxLocalWidth: 5, minSpacing: 16 }, mouths);
@@ -130,29 +132,45 @@ const onEdge = (bounds: Bounds) => {
 export interface CityWater {
   /** All of it, as the city is planned around it. */
   water: Polygon[];
-  /** The part that was on the map already. It can't give way to a street. */
+  /** An area drawn by hand, on a calmer line of its own. None when it's too small for a street along its edge. */
+  area?: Polygon;
+  /** All that lies outside that area. */
+  outside: Polygon['points'][];
+  /** Where no street can go: the water, and all that lies outside that area. */
+  closed: Polygon[];
+  /** The part of that which can't give way to a street: all but the city's own water. */
   firm: Polygon[];
   /** The part that comes with the city. */
   generated: Polygon[];
   waterfront?: RoadSegment[];
 }
 
-/** The water a city is planned around, on calmer lines than its own, and the roads along it. */
-export function metropolisWater(existing: Polygon[], generated: Polygon[], bounds: Bounds): CityWater {
+/** The water a city is planned around, on calmer lines than its own, and the roads along it.
+ * An area drawn by hand gets one along its edge the same way. */
+export function metropolisWater(existing: Polygon[], generated: Polygon[], bounds: Bounds, boundary?: Polygon): CityWater {
   const { minX, maxX, minZ, maxZ } = normalizeBounds(bounds);
   // Water on the map stays as it is, so the road along it can't stray as far.
   const rules = { neck: 12, island: 1600 }, old = calmShores(existing, { ...rules, slack: 5 });
   const fresh = calmShores(generated, { ...rules, slack: 7, edge: onEdge(bounds) });
-  const shores = joinShores([...old, ...fresh], rules.island), water = waterWithin(shores);
-  const area = { points: [{ x: minX, z: minZ }, { x: maxX, z: minZ }, { x: maxX, z: maxZ }, { x: minX, z: maxZ }] };
-  return { water, firm: waterWithin(old), generated: waterWithin(fresh),
+  const around = (by: number) => [{ x: minX - by, z: minZ - by }, { x: maxX + by, z: minZ - by }, { x: maxX + by, z: maxZ + by }, { x: minX - by, z: maxZ + by }];
+  const outside = boundary ? outsideOf(boundary, around(100), { ...rules, slack: 5 }) : [];
+  const shores = joinShores([...old, ...fresh, ...outside], rules.island), closed = waterWithin(shores);
+  return { area: outside.length ? landWithin(outside) : undefined, outside, water: outside.length ? waterWithin(joinShores([...old, ...fresh], rules.island)) : closed, closed,
+    firm: waterWithin(outside.length ? joinShores([...old, ...outside], rules.island) : old), generated: waterWithin(fresh),
     waterfront: waterfront(shores, { radius: 20, give: 1.5, step: 6, offset: 7, width: 6, least: 600 })
-      .flatMap(road => clipSegmentToBoundary(road, area)).flatMap(road => clipSegmentToLand(road, water)) };
+      .flatMap(road => clipSegmentToBoundary(road, { points: around(0) })).flatMap(road => clipSegmentToLand(road, closed)) };
 }
 
+/** The strip between the edge of an area drawn by hand and the street along it. No lot fits there. */
+export const metropolisRim = ({ outside }: CityWater): RoadSegment[] =>
+  outside.flatMap(points => points.map((p, i) => segment(p, points[(i + 1) % points.length], 12)));
+
 /** Generated water only. What a GM drew stays as it was drawn. */
-export function metropolisShore(water: Polygon[], roads: RoadSegment[], sidewalk: number, bounds: Bounds) {
-  return fitShore(water, roads, { sidewalk, bank: 1, give: 1, radius: 12, puddle: 400, edge: onEdge(bounds) });
+export function metropolisShore({ generated, outside }: CityWater, roads: RoadSegment[], sidewalk: number, bounds: Bounds) {
+  const puddle = 400, inside = within(bounds), shore = fitShore(generated, roads, { sidewalk, bank: 1, give: 1, radius: 12, puddle, edge: onEdge(bounds) });
+  // A river or a lake ends at the line of an area drawn by hand. The sea runs on, as it does past the edge of the map.
+  const sea = ({ points }: Polygon) => points.some(p => !inside(p, -1));
+  return [...shore.filter(sea), ...endAt(outside, shore.filter(body => !sea(body)), puddle)];
 }
 
 /** The buildings stand clear of the sidewalks the map draws, also those of an earlier city's streets nearby. */
@@ -174,7 +192,7 @@ export function metropolisWaterBridges(roads: RoadSegment[], water: Polygon[],
   sidewalk: number, existing: GenerateCityContext, density: OverpassDensity = 'normal', boundary?: Polygon, bounds?: Bounds) {
   const spacing = { off: 0, sparse: 150, normal: 85, heavy: 38 }[density];
   return spacing ? planBridges(roads, water, {
-    ...bridgeDimensions, sidewalk, maxSpan: 160, minSpan: 20, bankReach: 18, spacing, inside: bounds && within(bounds),
+    ...bridgeDimensions, sidewalk, maxSpan: 160, minSpan: 20, minSaving: 15, bankReach: 18, spacing, inside: bounds && within(bounds),
   }, boundary, existing) : [];
 }
 

@@ -499,10 +499,10 @@ it('tells the planner about the streets it carries on and cuts back', () => {
 
 describe('whole METROPOLIS cities', () => {
   it('merge a street into the one beside it, with no hook at its end', () => {
-    // It ran on to (30.1, -70.9) and hopped down from there.
-    const { roads } = city('LAKE', 'off', 950154, 440, 500);
-    expect(roads.some(r => gap({ x: 46.5, z: -71.7 }, r) < .1 && gap({ x: 30.4, z: -63.7 }, r) < .1)).toBe(true);
-    expect(roads.filter(r => gap({ x: 30.1, z: -70.9 }, r) < 1)).toEqual([]);
+    // It ran on to (77.3, 20.1) and hopped over from there.
+    const { roads } = city('LAKE', 'off', 393718, 400, 660);
+    expect(roads.some(r => gap({ x: 77.3, z: 38.9 }, r) < .1 && gap({ x: 68.9, z: 20.1 }, r) < .1)).toBe(true);
+    expect(roads.filter(r => gap({ x: 77.3, z: 20.1 }, r) < 1)).toEqual([]);
   });
 
   const city = (water: 'LAKE' | 'COAST' | 'RIVER', density: 'off' | 'sparse' | 'normal' | 'heavy', seed: number, w: number, h: number,
@@ -537,9 +537,9 @@ describe('whole METROPOLIS cities', () => {
   });
 
   it('carry a street on to the corner that makes sense, near or far', () => {
-    // Straight on to the bank, 73 on, and back from the shore to the next street over, 85 on.
-    expect(city('RIVER', 'off', 1834083317, 715, 683).roads.some(r => gap({ x: -318.1, z: 22 }, r) < 1)).toBe(true);
-    expect(city('COAST', 'sparse', 2750204286, 450, 643).roads.some(r => gap({ x: 41.2, z: 26.4 }, r) < 1)).toBe(true);
+    // From the bank to the next street over, 90 on, and back from the shore to another, 64 on.
+    expect(city('RIVER', 'off', 254863, 600, 680).roads.some(r => gap({ x: 15, z: 272 }, r) < 1)).toBe(true);
+    expect(city('COAST', 'off', 229332, 700, 520).roads.some(r => gap({ x: -8.2, z: -28.4 }, r) < 1)).toBe(true);
     // The road along the right bank ends where the street along the edge of the map does, and was lost for 116 before.
     expect(city('RIVER', 'off', 27710546, 491, 548).roads.some(r => r.width === 6 && gap({ x: -8, z: -222 }, r) < 1.5)).toBe(true);
   });

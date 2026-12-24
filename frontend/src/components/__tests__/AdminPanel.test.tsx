@@ -14,6 +14,7 @@ vi.mock('../../utils/locationHelpers', () => ({
 import { AdminPanel } from '../AdminPanel';
 import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/customTemplates';
 import { smoothWater } from '../../utils/waterShapes';
+import { pointInPolygon } from '../../cityGen';
 
 const makeSocketRef = () => ({ current: { emit: vi.fn(), on: vi.fn(), off: vi.fn() } });
 
@@ -975,6 +976,18 @@ describe('AdminPanel stays on the generator after generating', () => {
     await runCityAction('REGENERATE');
     expect(purges()[1]).toEqual({ bounds: { min: { x: -90, y: 0, z: 125 }, max: { x: 170, y: 0, z: 275 } } });
     vi.unstubAllGlobals();
+  });
+
+  it.each([['METROPOLIS', true], ['GRID', false]] as const)('clears all that a crossed line goes around for %s: %s', async (cityLayout, whole) => {
+    // On past the start, and in over the line.
+    const trail = [[0, 0], [60, 0], [60, 60], [0, 60], [0, -10], [30, -10], [30, 25], [-10, 25]].map(([x, z]) => ({ x, z }));
+    render(<AdminPanel {...genProps({ cityLayout, cityGenDrawMode: 'draw', genBoundaryTrail: trail })} />);
+    await runCityAction('REGENERATE');
+    const [{ polygon }] = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('purge-region')).map(([, init]) => JSON.parse(String(init?.body)));
+    // The corner that was gone around twice. The older layouts take the line as it was drawn.
+    expect(pointInPolygon({ points: polygon }, 15, 15)).toBe(whole);
+    expect(pointInPolygon({ points: polygon }, 50, 50)).toBe(true);
+    if (!whole) expect(polygon).toEqual(trail);
   });
 
   it('prevents overlapping generation and regeneration until the save finishes', async () => {

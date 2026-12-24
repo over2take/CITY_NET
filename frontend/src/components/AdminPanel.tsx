@@ -1,6 +1,7 @@
 import { uploadCityLocations } from '../cityGen/uploadCityLocations';
 import { alleyDefaults } from '../cityGen/v2/blocks/alleyDetails';
 import { resolveDetails } from '../cityGen/v2/details/detailSettings';
+import { areaAround } from '../cityGen/v2/roads/waterfront';
 import { CityResults } from './CityResults';
 import type { PlacementRow } from '../cityGen/v2/details/placementReport';
 import { CityDetailControls, CityDetailReview, RectangleSize } from './CityDetailControls';
@@ -649,7 +650,9 @@ function CityAdminPanel({
               const start = (label: string) => setSteps(previous => [...previous, label]);
               try {
                 const drawing = cityGenDrawMode === 'draw';
-                const tracedPoints = (genBoundaryTrail ?? []).map((p: any) => ({ x: p.x, z: p.z }));
+                const trail = (genBoundaryTrail ?? []).map((p: any) => ({ x: p.x, z: p.z }));
+                // A line that crosses itself: clear, and build on, everything it goes around.
+                const tracedPoints = generation.layout === 'METROPOLIS' ? areaAround(trail).points : trail;
                 // Under three points cannot enclose an area; generateCity ignores such a
                 // boundary, so refuse here rather than silently generating over the bbox.
                 if (drawing && tracedPoints.length < 3) return setAdminAlert("TRACE AN AREA FIRST");

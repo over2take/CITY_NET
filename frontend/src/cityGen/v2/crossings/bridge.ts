@@ -1,6 +1,6 @@
 import { pointToSegmentDist, type OverpassPoint } from '../../../utils/overpassHelpers';
 import type { GenerateCityContext, OverpassSpec, RoadSegment } from '../../types';
-import { clipSegmentToBoundary, pointInWater, segmentCrossing, submergedSpans, type Polygon } from '../../water';
+import { clipSegmentToBoundary, pointAt, pointInWater, segmentCrossing, submergedSpans, type Polygon } from '../../water';
 import { clipsStreet, hitsStructure } from './clearance';
 import { overlaps } from './flyover';
 
@@ -29,6 +29,8 @@ interface BridgeProfile extends Dimensions {
   maxSpan: number;
   /** A shorter deck only cuts the corner of a road that goes around the water. */
   minSpan?: number;
+  /** The least a bridge saves on the way around, along the bank. Less only cuts off the tip of a lake. */
+  minSaving?: number;
   bankReach: number;
   spacing: number;
   /** Whether a point is this far in from the edge of the map. A deck never hangs off it. */
@@ -123,6 +125,23 @@ export function fitBridges(bridges: Bridge[], roads: RoadSegment[], water: Polyg
   });
 }
 
+/** The shorter way along the bank from one point on it to another. */
+export function wayAround(water: Polygon[], a: { x: number; z: number }, b: { x: number; z: number }): number {
+  return Math.min(...water.map(({ points }) => {
+    let run = 0;
+    const at = [a, b].map(() => NaN);
+    points.forEach((p, i) => {
+      const q = points[(i + 1) % points.length];
+      [a, b].forEach((s, k) => {
+        if (Number.isNaN(at[k]) && pointToSegmentDist(s.x, s.z, p.x, p.z, q.x, q.z) < .01) at[k] = run + Math.hypot(s.x - p.x, s.z - p.z);
+      });
+      run += Math.hypot(q.x - p.x, q.z - p.z);
+    });
+    const apart = Math.abs(at[0] - at[1]);
+    return Number.isNaN(apart) ? Infinity : Math.min(apart, run - apart);
+  }));
+}
+
 /** Rank direct bank connections. The grade fits inside the span, never on
  * the inland streets. No random draws or legacy bridge candidates. */
 export function planBridges(roads: RoadSegment[], water: Polygon[], profile: BridgeProfile,
@@ -148,6 +167,7 @@ export function planBridges(roads: RoadSegment[], water: Polygon[], profile: Bri
     const [near, far] = setbacks(a, b, width, profile);
     if (near > wet.t0 * length || far > (1 - wet.t1) * length) continue;
     if (length - near - far < (profile.minSpan ?? 0)) continue;
+    if (profile.minSaving && wayAround(water, pointAt(axis, wet.t0), pointAt(axis, wet.t1)) - (wet.t1 - wet.t0) * length < profile.minSaving) continue;
     // A low bridge may never skip a nearer road. That requires a flyover.
     if (roads.some(r => {
       const hit = segmentCrossing(axis, r);

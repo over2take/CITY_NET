@@ -15,6 +15,7 @@ export interface StreetPlanInput extends Pick<GenerateCityOptions,
   layout: LayoutFn;
   /** A preset can plan its own crossings once junctions are final. */
   deferBridges?: boolean;
+  /** A preset can join its streets to the roads along the water its own way. */
   fitJunctions?: (roads: RoadSegment[], bank: RoadSegment[]) => RoadSegment[];
   existingRoads: RoadSegment[];
   water: Polygon[];
@@ -52,9 +53,7 @@ export function planStreets({
   // Approaches stop at the water, which leaves them overshooting the waterfront
   // road that sits back from it. Snapping their ends onto it removes the
   // overshoot and gives the two roads a shared point to be joined at.
-  const snappedRoads = snapRoadEndsToShoreline(newRoads, shoreRoads);
-
-  const approaches = fitJunctions?.(snappedRoads, shoreRoads) ?? snappedRoads;
+  const approaches = fitJunctions?.(newRoads, shoreRoads) ?? snapRoadEndsToShoreline(newRoads, shoreRoads);
   const finalRoads = excludeRoads
     ? []
     : consolidateRoads([...approaches, ...shoreRoads], existingRoads, ROAD_CONSOLIDATION_RADIUS);
