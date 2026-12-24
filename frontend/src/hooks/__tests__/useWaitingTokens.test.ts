@@ -29,6 +29,15 @@ describe('the tokens a hit waits on', () => {
     expect(result.current.size).toBe(0);
   });
 
+  it('asked again once the server knows who this is: before that it says none, as after a reload', () => {
+    const s = socketWith([]);
+    const { result } = renderHook(() => useWaitingTokens(s.socket, true));
+    expect(result.current.size).toBe(0);
+    s.answerWith([4]);
+    act(() => s.heard.get('identified')!());
+    expect([...result.current]).toEqual([4]);
+  });
+
   it('switched off after some were heard (the GM runs a built-in game): none at once', () => {
     const s = socketWith([4]);
     const { result, rerender } = renderHook(({ on }) => useWaitingTokens(s.socket, on), { initialProps: { on: true } });

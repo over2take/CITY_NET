@@ -16,10 +16,14 @@ import { render } from '@testing-library/react';
 
 const useLoader = vi.fn(() => ({ image: { width: 400, height: 200 } }));
 
-vi.mock('@react-three/fiber', () => ({ useLoader: (...args: any[]) => useLoader(...args) }));
+vi.mock('@react-three/fiber', () => ({
+  useLoader: (...args: any[]) => useLoader(...args),
+  useThree: () => ({ controls: null, size: { width: 800, height: 600 } }),
+  useFrame: () => {},
+}));
 vi.mock('@react-three/drei', () => ({
   OrthographicCamera: () => null,
-  MapControls: React.forwardRef(() => null),
+  CameraControls: React.forwardRef(() => null),
 }));
 vi.mock('../streamerMode', () => ({ IS_SPECTATOR: false }));
 
