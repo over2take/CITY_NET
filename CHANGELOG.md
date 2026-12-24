@@ -11,6 +11,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **Items taken from a shop catalogue always reach the builder.** Added in the instant the builder was still opening that
   system, they were left out of its draft, and its next save could drop them.
+- **The GM's page always hears about a waiting hit.** Depending on what the page was busy with as it connected, it could miss them for
+  the whole session, so no ! showed over the token. After a reload, the ! for a hit already waiting now comes back at once.
+- **◎ and RETURN_TO_ORIGIN end right on the place.** Once you had clicked the map, a zoom from QUICK_ACCESS could end far to the side of the building, or off the screen: pressing the button also counted as a
+  click on the map behind it. Only the map itself takes a press now. ◎ also aims at the whole building; one made of several parts was aimed at by its first part alone, the foot of a tower.
+- **On MIRROR, the stream shows exactly what the GM sees.** Its camera was off to the side once the GM had clicked the map, spun all the way around when they turned past the back of it, and showed more or less
+  of the map in a window of another size. It now keeps the GM's whole view in the window, whatever its shape, and follows more closely. Reloading the GM's page no longer puts the stream back on DIRECTOR,
+  nor leaves it on the battle map they were on. A stream opened before the GM signed in is seen as LIVE, where MIRROR did nothing until it was opened again. One opened on an upper floor of a battle map
+  shows that floor.
+- **Leaving a battle map brings you back to where you were in the city.** The view started over from the middle of the map.
+- **You can't scroll or tilt the city's camera into the ground,** nor scroll out until the map is gone. Pinching on a trackpad zooms as the wheel does; it changed the lens, and nothing set that right again.
 - **A HIT rolled on the character sheet in its own tab reaches the target you picked on the map.** It rolled with no target, and its DAMAGE hit nobody, because the target was only known to the
   window you attacked from. HIT, DAMAGE and CAST now work from either window, also mixed. Another player's attack no longer closes your ATTACK ROLL box while yours still waits for its roll.
 - **Tokens stay on the map while you're away.** Come back to a hidden tab or a minimized window, and any token that had moved meanwhile was thrown far off the map, then took seconds to glide back. It is now on its spot at once.
@@ -1044,6 +1054,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **Moving around the map is steadier.** Drag, and the ground stays under your mouse at the same height; let go in motion and it glides to a stop. The wheel zooms toward your mouse at an even pace,
+  whatever you clicked before. W and S now go forward and back over the ground as the up and down arrows do (W used to climb), keys are quicker the higher you are, and just as fast on any screen. Dragging, scrolling
+  or a key takes over from a zoom under way.
+- **Battle maps move like the city.** One opens with the whole map in view, the wheel zooms toward your mouse, and WASD and the arrow keys work. In QUICK_ACCESS, ⌂ is SHOW_WHOLE_MAP there. A new enemy is placed in the middle of what you
+  see, not of the map.
+- **NAV_CONTROLS says how to move, on the map you are looking at.** It now has the keys, going to a place and touch screens, and leaves out rotating on a battle map.
 - **ATTACH asks first** when the token already uses another NPC's sheet.
 - **Who is dead is told their player and the GM alone.** Everyone else sees them down, as before they died: on the map, in the
   HEALTH window, in the heal picker and in the log, where the GM's DEAD by hand was said to everyone. A STABILIZE or a healing

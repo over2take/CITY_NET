@@ -123,7 +123,8 @@ import { healthBarsShown, tokenConditionsShown } from './sheets/tableSwitches';
 import { Signs, AutoSignage, useSignEditing, type SignData } from './modules/signs';
 import { type RemoteFont } from './utils/fontLoader';
 import type { LayoutType, WaterType, RoundaboutDensity } from './cityGen';
-import { GlobalCameraCapture, CursorPivotControls, CameraController, KeyboardPan } from './components/Camera';
+import { AboveGround, GlobalCameraCapture, CursorPivotControls, CameraController, KeepView, KeyboardPan, type KeptView } from './components/Camera';
+import { CITY_CAMERA, CITY_CONTROLS } from './utils/cameraMoves';
 import { keyboardPanOn } from './utils/keyboardPan';
 import { AdminPanel } from './components/AdminPanel';
 import MapExportController, { type MapExportApi } from './components/MapExportController';
@@ -144,10 +145,13 @@ import { DEFAULT_DIRECTOR_STATE, ALL_VISIBLE } from './types';
 import type { DirectorState, AttackVehicle } from './types';
 import { parseVehicleState } from './types';
 import { IS_SPECTATOR } from './streamerMode';
+import { isDirecting, keepDirector, keptDirector } from './utils/directorKeep';
 import { answerMainWindowAsks, askOfLink, type MainWindowAsk } from './utils/mainWindow';
 
 function App() {
   const controlsRef = useRef<any>(null);
+  /** Where the city was seen from, for the way back out of a battle map. */
+  const cityView = useRef<KeptView>(null);
   // NPCs dragged from the library onto the map (Phase 9).
   const npcMapDrop = useNpcMapDrop();
   const { locations, setLocations, districts, setDistricts, roads, setRoads, waterBodies, setWaterBodies, overpasses, signs, fetchLocations, fetchDistricts, fetchRoads, fetchWaterBodies, fetchOverpasses, fetchSigns, fetchAll, setMapAuthToken } = useMapData();
@@ -188,6 +192,8 @@ function App() {
 
   const [currentLocBattleMaps, setCurrentLocBattleMaps] = useState<BattleMap[]>([]);
   const [cameraTarget, setCameraTarget] = useState<CameraTarget | null>(null);
+  /** The camera is the person's again: they moved it themselves, or it is there. */
+  const stopZoom = useCallback(() => setCameraTarget(null), []);
   const [showZoomComplete, setShowZoomComplete] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [token, setToken] = useState('');
@@ -927,8 +933,12 @@ function App() {
 
   // Streamer mode: on the admin this is the source of truth (edited via director
   // panel / BROADCAST_THIS); on the spectator it's received via directorUpdate.
-  const [directorState, setDirectorState] = useState<DirectorState>(DEFAULT_DIRECTOR_STATE);
+  const [directorState, setDirectorState] = useState<DirectorState>(() => (IS_SPECTATOR ? DEFAULT_DIRECTOR_STATE : keptDirector()));
+  const directorRef = useRef(directorState);
+  useEffect(() => { directorRef.current = directorState; }, [directorState]);
   const [spectatorCount, setSpectatorCount] = useState(0);
+  /** How often the server has said it knows who this is: on signing in, and on every reconnect. */
+  const [timesKnown, setTimesKnown] = useState(0);
   const [showDirectorPanel, setShowDirectorPanel] = useState(false);
   const [directorPanelPos, setDirectorPanelPos] = useState(() => ({ x: window.innerWidth - 340, y: 70 }));
 
@@ -941,7 +951,7 @@ function App() {
   }, []);
 
   const {
-    socketRef, tokenRef, userNameRef, wasGrantedForEditRef,
+    socket, socketRef, tokenRef, userNameRef, wasGrantedForEditRef,
     activeUsers, chatMessages, setChatMessages,
     activePings, battleMapPositions, setBattleMapPositions,
     activeBattleMapData, setActiveBattleMapData,
@@ -991,6 +1001,7 @@ function App() {
     },
     onDirectorUpdate: (state) => { if (IS_SPECTATOR) setDirectorState(state); },
     onSpectatorCount: setSpectatorCount,
+    onIdentified: () => setTimesKnown((n) => n + 1),
     onAttackPending: (data) => {
       setAttackPending(data);
       setActiveSidebarMenu('dice_menu');
@@ -1112,11 +1123,10 @@ function App() {
 
   // Re-fetch global settings whenever the game system changes so initiativeSystem stays current
   useEffect(() => {
-    if (!socketRef.current) return;
-    const s = socketRef.current;
-    s.on('gameSystemChanged', fetchGlobalSettings);
-    return () => { s.off('gameSystemChanged', fetchGlobalSettings); };
-  }, [socketRef.current]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!socket) return;
+    socket.on('gameSystemChanged', fetchGlobalSettings);
+    return () => { socket.off('gameSystemChanged', fetchGlobalSettings); };
+  }, [socket]);
 
   /**
    * Catalogues a GM uploaded, kept in step with the server.
@@ -1148,7 +1158,7 @@ function App() {
   // The guided new character (7c2): where this user stands, and what CHARACTER_SHEET opens for it.
   const newCharacter = useNewCharacter(socketRef, isLoggedIn && !IS_SPECTATOR ? userName : null, gameSystem);
   // The tokens a hit waits on that this person may apply: the map's blinking ! (8w2).
-  const waitingTokens = useWaitingTokens(socketRef.current, isCustomSystem(gameSystem) && !IS_SPECTATOR);
+  const waitingTokens = useWaitingTokens(socket, isCustomSystem(gameSystem) && !IS_SPECTATOR);
   const levelReady = useLevelReady(socketRef, isLoggedIn && !IS_SPECTATOR ? userName : null, gameSystem);
   const openNewCharacter = () => {
     socketRef.current?.emit('creationAction', { kind: 'open' });
@@ -1253,14 +1263,22 @@ function App() {
     setDirectorState(prev => {
       const next = { ...prev, ...partial };
       socketRef.current?.emit('directorUpdate', next);
+      keepDirector(next);
       return next;
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Admin: back after a reload or a lost connection, the stream is where they are again, not on the battle map they left.
+  useEffect(() => {
+    if (timesKnown > 0 && !IS_SPECTATOR && token && isDirecting()) updateDirector({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timesKnown]);
+
   // Admin: mirror the current selection to spectators (info card + highlight).
   useEffect(() => {
-    if (IS_SPECTATOR || !token) return;
-    updateDirector({ selectedLocationId: selectedLocation?.id ?? null });
+    const picked = selectedLocation?.id ?? null;
+    if (IS_SPECTATOR || !token || directorRef.current.selectedLocationId === picked) return;
+    updateDirector({ selectedLocationId: picked });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedLocation?.id, token]);
 
@@ -1868,6 +1886,8 @@ function App() {
                       onClick={() => {
                         setActiveBattleMapData((p: any) => ({ ...p, currentFloorIndex: idx }));
                         if (socketRef.current) socketRef.current.emit('admin_force_floor_change', { locationId: activeBattleMapData.locationId, floorIndex: idx });
+                        // And for a stream that opens later, which starts from the director's state.
+                        if (token) updateDirector({ battleMap: { locationId: activeBattleMapData.locationId, floorIndex: idx } });
                       }}>
                       {lbl}
                     </button>
@@ -2979,7 +2999,7 @@ function App() {
             })() : (globalSettings?.map_scale_multiplier || 5)} color={rhombusState.color || '#00ff00'} userName={userName} system={gameSystem} />
             <MeasurementVisualizer socket={socketRef.current} view={view} activeBattleMapData={activeBattleMapData} userName={userName} system={gameSystem} />
             {view === 'battle_map' && IS_SPECTATOR && (
-              <SpectatorBattleMapRig socket={socketRef.current} cameraMode={directorState.cameraMode} />
+              <SpectatorBattleMapRig socket={socketRef.current} cameraMode={directorState.cameraMode} letterbox={directorState.letterbox} />
             )}
             {view === 'battle_map' && !IS_SPECTATOR && token !== '' && (
               <AdminBattleMapBroadcaster socket={socketRef.current} enabled={spectatorCount > 0} />
@@ -2988,6 +3008,9 @@ function App() {
               activeBattleMapData && activeBattleMapData.maps[activeBattleMapData.currentFloorIndex] && (
                 <BattleMapScene
                   measureMode={measureMode}
+                  controlsRef={controlsRef}
+                  wholeMap={cameraTarget}
+                  onWholeMap={stopZoom}
                   mapUrl={activeBattleMapData.maps[activeBattleMapData.currentFloorIndex].image_url} 
                   onMapClick={(pos: any) => {
                     if (isDeployingEnemy && userName) {
@@ -3075,15 +3098,17 @@ function App() {
               )
             ) : (
               <>
-                <PerspectiveCamera makeDefault position={[0, 200, 250]} />
+                <PerspectiveCamera makeDefault name={CITY_CAMERA} position={[0, 200, 250]} />
             <MapDrawnRef into={npcMapDrop.drawn} />
-            <CameraControls ref={controlsRef} makeDefault enabled={!isDragging && !measureMode && !IS_SPECTATOR} dollyToCursor={true} mouseButtons={{ left: 2, right: 1, middle: 16, wheel: 16 }} />
+            <CameraControls ref={controlsRef} makeDefault enabled={!isDragging && !measureMode && !IS_SPECTATOR} {...CITY_CONTROLS} />
+            {!IS_SPECTATOR && <AboveGround />}
+            {!IS_SPECTATOR && <KeepView keptRef={cityView} />}
             {IS_SPECTATOR && <SpectatorCameraRig socket={socketRef.current} controlsRef={controlsRef} directorState={directorState} />}
-            {!IS_SPECTATOR && token !== '' && <AdminCameraBroadcaster socket={socketRef.current} controlsRef={controlsRef} enabled={directorState.cameraMode === 'mirror' && spectatorCount > 0} />}
+            {!IS_SPECTATOR && token !== '' && <AdminCameraBroadcaster socket={socketRef.current} enabled={directorState.cameraMode === 'mirror' && spectatorCount > 0} />}
             <OverlapChecker locations={locations} setOverlapIds={setOverlapIds} />
             <GlobalCameraCapture />
-            <CursorPivotControls />
-            <KeyboardPan active={keyboardPanOn({ spectator: IS_SPECTATOR })} />
+            {!IS_SPECTATOR && <CursorPivotControls onTakeOver={stopZoom} />}
+            <KeyboardPan active={keyboardPanOn({ spectator: IS_SPECTATOR })} onTakeOver={stopZoom} />
             <color attach="background" args={[THEMES[currentTheme].background]} />
             {/* @ts-ignore */}
             {isPlantingTrees && (

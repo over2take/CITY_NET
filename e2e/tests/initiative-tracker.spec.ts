@@ -106,6 +106,8 @@ const gmEnter = async (page: Page, name: string) => {
   await list.getByText(name, { exact: true }).click();
   await page.getByRole('button', { name: 'ENTER_BATTLE_MAP (1)' }).click();
   await expect(page.getByRole('button', { name: 'EXIT', exact: true })).toBeVisible({ timeout: 15_000 });
+  // The tracker shows the building's own scene, no fight there yet: for a moment on the way in it is still the street's, with an END that goes away.
+  await expect(tracker(page).getByRole('button', { name: 'START INITIATIVE' })).toBeVisible({ timeout: 15_000 });
 };
 
 /** Two fights' worth: a player and an enemy on the city map, an enemy on a building's floor. */
