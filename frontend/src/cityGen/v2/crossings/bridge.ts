@@ -1,8 +1,7 @@
-import { footprintOnRoad } from '../../collision';
 import { pointToSegmentDist, type OverpassPoint } from '../../../utils/overpassHelpers';
 import type { GenerateCityContext, OverpassSpec, RoadSegment } from '../../types';
 import { clipSegmentToBoundary, pointInWater, segmentCrossing, submergedSpans, type Polygon } from '../../water';
-import { clipsStreet } from './clearance';
+import { clipsStreet, hitsStructure } from './clearance';
 import { overlaps } from './flyover';
 
 interface Candidate {
@@ -153,7 +152,7 @@ export function planBridges(roads: RoadSegment[], water: Polygon[], profile: Bri
         Math.hypot(hit.x - b.x, hit.z - b.z) > 0.01;
     })) continue;
     if (existing?.roads.some(r => overlaps(axis, { ...r, width: r.width ?? 4 })) ||
-      existing?.locations.some(o => footprintOnRoad([axis], o.x, o.z, Number(o.width) || 0, Number(o.depth) || 0))) continue;
+      existing?.locations.some(o => hitsStructure(axis, o))) continue;
     const start: OverpassPoint = { x: a.x + x * near / length, z: a.z + z * near / length, eased: true };
     const end = { x: b.x - x * far / length, z: b.z - z * far / length };
     candidates.push({ axis, length: length - near - far, alignment, start, end });

@@ -9,6 +9,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **New bridges and overpasses go around the buildings already on the map.** Generating a METROPOLIS city over an
+  older one could now and then run a bridge through a building that stood at an angle. The check now follows how each
+  building is turned. Cities made on empty ground come out exactly as before.
 - **Bridges are solid from every side.** Turn the camera and the same bridge went from solid to see-through, with the water, or the street below, showing through it. It is now always solid, on every map. A street under water you drew yourself used to vanish from some sides, and now always shows through the water.
 - **Generating a METROPOLIS lake city can no longer freeze the page.** With a few rare seeds, two short connecting streets could each take the other's place, over and over, and the city never finished.
 - **Cars keep to the road where a street gets narrower.** In a METROPOLIS city, a wide street can run on into a narrow one. Cars went by the wide part all the way along, so they drove on the sidewalk of the narrow part. They now go by the width of the road under them. This works on every City Gen 2.0 map as soon as you update, with no need to generate it again.

@@ -3,6 +3,7 @@ import { buildOverpassGeometry, type OverpassPoint } from '../../utils/overpassH
 import { planFlyover } from '../v2/crossings/flyover';
 import { generateCity, generateCityChunked } from '../index';
 import { seededRng } from '../rng';
+import type { Obstacle } from '../types';
 
 it.each([[50, 30, 6], [100, 80, 9]])('guards both ramps for half span %i', (halfSpan, ramp, height) => {
   const profile = { halfSpan, ramp, height, minimumHeight: 6, pillarSpacing: 12 };
@@ -50,6 +51,15 @@ it.each([42, 731, 2026])('connects both boulevard ends and keeps pillars off the
   const above = geometry.tiles.filter(t => Math.abs(t.x - avenue.x1) < 8);
   expect(above.length).toBeGreaterThan(0);
   expect(above.every(t => t.y >= 8.9)).toBe(true);
+});
+
+it('judges a building beside the route by how it is turned', () => {
+  const route = { x1: -200, z1: 0, x2: 200, z2: 0, width: 7 }, crossing = { x1: 0, z1: -200, x2: 0, z2: 200, width: 7 };
+  const profile = { halfSpan: 50, ramp: 30, height: 6, minimumHeight: 6, pillarSpacing: 12 };
+  const over = (o: Obstacle) => !!planFlyover([route, crossing], route, crossing, profile, { roads: [], locations: [o] });
+  const slab = { x: 30, z: 12, width: 30, depth: 4 }, upright = { x: 30, z: 12, width: 4, depth: 30 };
+  expect([over(slab), over({ ...slab, rotation: Math.PI / 2 })]).toEqual([true, false]);
+  expect([over(upright), over({ ...upright, rotation: Math.PI / 2 })]).toEqual([false, true]);
 });
 
 it('keeps short and occupied routes at ground level and respects density', () => {

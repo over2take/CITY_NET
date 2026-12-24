@@ -9,7 +9,7 @@ import * as legacy from '../bridges';
 import { fitBridges, planBridges } from '../v2/crossings/bridge';
 import * as preset from '../metropolis';
 import { seededRng, seedFrom } from '../rng';
-import type { GenerateCityResult } from '../types';
+import type { GenerateCityResult, Obstacle } from '../types';
 
 // Check the rendered boxes independently of the planner's projected bounds.
 function inspect({ overpasses, roads, waterBodies }: GenerateCityResult) {
@@ -115,6 +115,34 @@ it('never carries a low bridge over a closer road or through an occupied crossin
   expect(planBridges(banks.slice(1), river, profile)).toEqual([]);
   expect(planBridges(banks, river, { ...profile, maxSpan: 59 })).toEqual([]);
   expect(planBridges(banks, river, profile, undefined, { roads: [street(30, 4)], locations: [] })).toEqual([]);
+});
+
+it('judges a leftover building by how it is turned', () => {
+  const over = (o: Obstacle) => planBridges(banks, river, profile, undefined, { roads: [], locations: [o] }).length;
+  const slab = { x: 30, z: 12, width: 30, depth: 4 }, upright = { x: 30, z: 12, width: 4, depth: 30 };
+  expect([over(slab), over({ ...slab, rotation: Math.PI / 2 })]).toEqual([1, 0]);
+  expect([over(upright), over({ ...upright, rotation: Math.PI / 2 })]).toEqual([0, 1]);
+});
+
+it('keeps every bridge off the buildings an earlier city left behind', () => {
+  // This lake city used to run a bridge straight through a turned building.
+  const area = { min: { x: -455.52, z: -270.455 }, max: { x: 455.52, z: 270.455 } };
+  const options = { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy' } as const;
+  const fresh = { locations: [], roads: [], waterBodies: [] };
+  const seed = 3024088419;
+  const standing = generateCity(area, { ...options, water: 'NONE', overpassDensity: 'off' }, fresh, seededRng(seed + 1))
+    .buildings.filter((_, i) => i % 4 === 0);
+  const bridges = (locations: Obstacle[]) =>
+    generateCity(area, { ...options, water: 'LAKE' }, { ...fresh, locations }, seededRng(seed)).overpasses;
+  const box = (x: number, z: number, along: number, across: number, turn: number) => new OBB(new Vector3(x, 0, z),
+    new Vector3(along / 2, 1, across / 2), new Matrix3().setFromMatrix4(new Matrix4().makeRotationY(turn)));
+  const through = (spans: ReturnType<typeof bridges>) => spans.filter(({ points: [a, b], width }) => {
+    const deck = box((a.x + b.x) / 2, (a.z + b.z) / 2, Math.hypot(b.x - a.x, b.z - a.z), width, Math.atan2(a.z - b.z, b.x - a.x));
+    return standing.some(o => deck.intersectsOBB(box(o.x, o.z, o.width, o.depth, o.rotation ?? 0)));
+  });
+  // On empty ground its bridge stands where one of those buildings is.
+  expect(through(bridges([]))).toHaveLength(1);
+  expect(through(bridges(standing))).toEqual([]);
 });
 
 it('bypasses legacy siting and fits the seed 731 landings on dry banks', () => {

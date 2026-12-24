@@ -1,5 +1,6 @@
 import { buildOverpassGeometry, type DeckTile, type OverpassPillar } from '../../../utils/overpassHelpers';
-import type { OverpassSpec, RoadSegment } from '../../types';
+import { footprintOnRoad } from '../../collision';
+import type { Obstacle, OverpassSpec, RoadSegment } from '../../types';
 
 // Match the box and tapered support dimensions in Overpasses.tsx.
 const halfDepth = 0.25;
@@ -37,6 +38,15 @@ export function footprintOf({ x1, z1, x2, z2, width }: RoadSegment, margin: numb
   const x = (x2 - x1) / length, z = (z2 - z1) / length;
   return { x: (x1 + x2) / 2, z: (z1 + z2) / 2,
     axes: [{ x, z, radius: length / 2 }, { x: -z, z: x, radius: (width ?? 4) / 2 + margin }] };
+}
+
+/** Whether a straight piece of road runs into something already on the map, whichever way that is turned.
+ * It is seen from the building, so one that isn't turned gives the same answer as the shared check. */
+export function hitsStructure({ x1, z1, x2, z2, width }: RoadSegment, o: Obstacle) {
+  const turn = Number(o.rotation) || 0, c = Math.cos(turn), s = Math.sin(turn);
+  const seen = (x: number, z: number) => turn ? { x: o.x + (x - o.x) * c - (z - o.z) * s, z: o.z + (x - o.x) * s + (z - o.z) * c } : { x, z };
+  const a = seen(x1, z1), b = seen(x2, z2);
+  return footprintOnRoad([{ x1: a.x, z1: a.z, x2: b.x, z2: b.z, width }], o.x, o.z, Number(o.width) || 0, Number(o.depth) || 0);
 }
 
 function blocksPier(box: Box, pier: OverpassPillar, headroom: number) {

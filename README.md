@@ -919,7 +919,7 @@ CITY_NET/
 │   │   │   │   │   └── twins.ts       # One street where two do the same job
 │   │   │   │   ├── crossings/
 │   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing
-│   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers
+│   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers, and with buildings however they are turned
 │   │   │   │   │   ├── flyover.ts     # Ramp footprints, local obstacles and deck planning
 │   │   │   │   │   ├── looks.ts       # Picks each finished bridge's look: a needle tower on the longest, gates on short ones, cable towers on the rest, plain where they don't fit; skyline height, where gates stand, sidewalk
 │   │   │   │   │   └── styles.ts      # The dimensions of gates and towers, shared by the planner, the drawing and the map export
@@ -988,7 +988,7 @@ CITY_NET/
 │   │   │       ├── boundary.test.ts    # Drawn bounds — inside/outside/straddling, concave notch, clip inverse of water, unchanged output without a boundary
 │   │   │       ├── layouts.test.ts     # Layout registry including METROPOLIS, per-layout contracts, grid regularity vs BSP, ring density and deck ramps, height capping under decks
 │   │   │       ├── v2Boundary.test.ts # V2 module placement and import boundaries
-│   │   │       ├── clearance.test.ts # Deck edges, diagonal ramps, pier conflicts and the seed 731 river regression
+│   │   │       ├── clearance.test.ts # Deck edges, diagonal ramps, turned buildings, pier conflicts and the seed 731 river regression
 │   │   │       ├── crossingSweep.test.ts # Check rendered geometry and seeded generation across water types and bridge densities
 │   │   │       ├── bridgeLooks.test.ts # Which bridge gets which look, room beside streets and buildings, gates by the water, heights by the skyline, sidewalks, and every tower clear in random cities
 │   │   │       ├── flyover.test.ts # World context, ramp clearance, surface joins and pier placement across seeded crossings
