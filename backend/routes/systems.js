@@ -16,9 +16,8 @@ const runtime = require('../systemBuilder/runtime');
 const catalogueDb = require('../shops/catalogueDb');
 const shopPrices = require('../shops/catalogueStore');
 const { checkDefinition, NEW_SYSTEM_SEEN } = require('../systemBuilder/definition');
-const { previewDerived } = require('../systemBuilder/derived');
 const { rankedOf } = require('../systemBuilder/ranks');
-const { previewFormulas, SAMPLE_LEVEL } = require('../systemBuilder/formulaPreview');
+const { previewFormulas, valuesWith, SAMPLE_LEVEL } = require('../systemBuilder/formulaPreview');
 const tableRolls = require('../systemBuilder/tableRolls');
 const { conditionsOf } = require('../systemBuilder/conditions');
 const { diceOf } = require('../systemBuilder/diceFaces');
@@ -335,7 +334,7 @@ module.exports = (db, io = null) => {
     // A ranked stat's sample is its step (7f1b).
     const ranked = rankedOf(definition);
     const data = { ...samples, ...Object.fromEntries(ranked.map((r) => [r.step, samples[r.id] ?? 0])) };
-    res.json(previewDerived({ lookups: definition.lookups, derived: definition.derived, ranked }, data));
+    res.json(valuesWith(definition, { lookups: definition.lookups, derived: definition.derived, ranked }, data));
   });
 
   /**
@@ -376,7 +375,7 @@ module.exports = (db, io = null) => {
     const own = checked.problems.find((p) => p.where === `roll ${rollId}` || p.where.startsWith(`roll ${rollId},`));
     if (own) return res.status(400).json({ error: `${own.where}: ${own.message}` });
     const samples = definition.samples && typeof definition.samples === 'object' && !Array.isArray(definition.samples) ? definition.samples : {};
-    const { values } = previewDerived({ lookups: definition.lookups, derived: definition.derived }, samples);
+    const { values } = valuesWith(definition, { lookups: definition.lookups, derived: definition.derived }, samples);
     // The field: the one asked, if the roll is rolled by it; else the first it is rolled by (a
     // group's first stat); else none, @this reading 0.
     const fields = tableRolls.fieldsRolledBy(definition, roll);

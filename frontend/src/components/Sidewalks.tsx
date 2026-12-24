@@ -1,15 +1,15 @@
 import React, { useMemo, useContext, useEffect } from 'react';
 import * as THREE from 'three';
 import { ThemeContext } from '../theme/themes';
-import type { streetSurfaces } from '../utils/junctions';
+import type { Streets } from '../utils/joinedStreets';
 import { streetSidewalks } from '../utils/streetSidewalks';
 
-export const Sidewalks = React.memo(({ streets }: { streets: ReturnType<typeof streetSurfaces> }) => {
+export const Sidewalks = React.memo(({ streets }: { streets: Streets }) => {
   const theme = useContext(ThemeContext);
   const { fill, curbs } = useMemo(() => streetSidewalks(streets), [streets]);
   useEffect(() => () => { fill.dispose(); curbs.dispose(); }, [fill, curbs]);
 
-  if (!streets.chains.length) return null;
+  if (!streets.chains.length && !streets.joined) return null;
   return (
     <group>
       <mesh geometry={fill} position={[0, 0.03, 0]} raycast={() => null} frustumCulled={false} renderOrder={1}>

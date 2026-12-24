@@ -13,7 +13,7 @@ import { advancesBy } from './levels';
 import type { CountAnswer, CountKind } from './gearTypes';
 import type { CastAction } from './casting';
 import type { PretendToken } from './tryIt';
-import { defenseOf } from './vitals';
+import { defenseOf, type Armor } from './vitals';
 import { switchRules, APPLY_CONDITION_MODIFIERS, CONDITION_TURN_EFFECTS, SHOW_ENCUMBRANCE, PLAYERS_CHANGE_GEAR, type TableSwitches } from './tableSwitches';
 
 /** A stat's ROLL, with the luck set aside and the roll and changes picked, as the socket's requestSheetRoll gets it. */
@@ -169,10 +169,10 @@ export const conditionChanges = (def: Definition, before: TryCondition[], after:
 
 /**
  * TRY IT's pretend token as the vitals strip reads a player's (8t3c): its health, its conditions, and its armor class from
- * the sheet field linked to it where the draft has one (none, and the strip shows the token's own 10); its state down (8t4b) as a
+ * the sheet field linked to it where the draft has one, else as typed in the box (`armor`; none, and the strip shows the token's own 10); its state down (8t4b) as a
  * token keeps it, for the DYING box.
  */
-export const pretendToken = (token: PretendToken, on: TryCondition[], template: SheetTemplate, data: Record<string, unknown>, down: DownKept | null = null): SheetToken => {
+export const pretendToken = (token: PretendToken, on: TryCondition[], template: SheetTemplate, data: Record<string, unknown>, down: DownKept | null = null, armor: Armor | null = null): SheetToken => {
   const fields = template.sections.flatMap((s) => s.fields ?? []);
   const numberOf = (source: string) => {
     const f = fields.find((x) => x.source === source);
@@ -181,7 +181,7 @@ export const pretendToken = (token: PretendToken, on: TryCondition[], template: 
   };
   return {
     id: -1, name: String(data.name ?? ''), shape: 'rhombus', owner: '', hp_current: token.current, hp_max: token.max, hp_temp: token.temp,
-    conditions: JSON.stringify(on), injuries: null, melee_ac: numberOf('token_ac'), ranged_ac: numberOf('token_ac_ranged'), dying: down ? JSON.stringify(down) : null,
+    conditions: JSON.stringify(on), injuries: null, melee_ac: numberOf('token_ac') ?? armor?.melee ?? null, ranged_ac: numberOf('token_ac_ranged') ?? armor?.ranged ?? null, dying: down ? JSON.stringify(down) : null,
   };
 };
 
@@ -213,12 +213,16 @@ export const tableSwitchesOf = (has: TableSwitches | null | undefined): { key: T
  * What IT HITS BACK aims at (8t5c): the character's AC as its strip shows it, a sheet field linked to it or the token's own 10, and
  * the game's word for it.
  */
-export const guardOf = (template: SheetTemplate, data: Record<string, unknown>): { guard: number; guardWord: string } => {
+export const guardOf = (template: SheetTemplate, data: Record<string, unknown>, armor: Armor | null = null): { guard: number; guardWord: string } => {
   const fields = template.sections.flatMap((s) => s.fields ?? []);
   const linked = fields.find((x) => x.source === 'token_ac');
   const n = linked ? Number(data[linked.id]) : NaN;
-  return { guard: Number.isFinite(n) ? n : 10, guardWord: defenseOf(template)?.label ?? 'AC' };
+  return { guard: Number.isFinite(n) ? n : armor?.melee ?? 10, guardWord: defenseOf(template)?.label ?? 'AC' };
 };
+
+/** The sheet field the melee armor class is typed in, where the draft links one to the token. */
+export const armorFieldOf = (template: SheetTemplate): string | undefined =>
+  template.sections.flatMap((s) => s.fields ?? []).find((f) => f.source === 'token_ac')?.id;
 
 /** The resistances THE GM'S HAND gave TRY IT's character (8t3b), as the sheet keeps them. */
 export const handRows = (sheet: Record<string, unknown>): Resistance[] => resistancesIn(sheet._resistances);

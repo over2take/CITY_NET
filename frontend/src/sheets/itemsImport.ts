@@ -21,6 +21,8 @@ import { allStats, formulaList } from './statsRules';
 import { restList } from './rests';
 import { kindsOf } from './choices';
 import { firstKind, takesHeads, takesNote, takesWords, type Takes } from './actionKinds';
+import { attacksHeads } from './attackWays';
+import { ANIMATIONS, animationName } from './attackPlays';
 
 export { MAX_BYTES, lineRange } from './choicesImport';
 
@@ -154,7 +156,12 @@ const sampleOf = (def: Definition, c: ItemColumn, second: boolean): string | num
     case 'damage': { const usual = usualName(def, c); return `${second ? '1d6' : `1d8${name ? ` + @${name}` : ''}`}${usual ? ` ${usual} DMG` : ''}`; }
     case 'heal': return second ? '1d8' : '2d4 + 2';
     case 'dice': return second ? '1d4' : '2d4 + 2';
-    case 'text': return second ? 'melee' : '30 m';
+    // By what it is called: a RANGE a distance, a spell's SAVE one of the game's stats, anything else plain words.
+    case 'text': {
+      if (/range|reach|distance/i.test(c.label)) return second ? 'melee' : '30 m';
+      if (/\bsave\b/i.test(c.label)) return second ? '' : `${allStats(def)[0]?.label ?? 'Reflex'} half`;
+      return second ? '' : 'A few words';
+    }
     case 'count': return second ? 1 : 6;
     case 'pick': { const w = c.options ?? []; return w.length ? w[second && w.length > 1 ? 1 : 0] : ''; }
     // CLASSES (9d3b1): the game's first, then its first two, by name with ; between.
@@ -207,6 +214,8 @@ const head = (def: Definition, intro: string[], types: ItemType[] = itemTypes(de
       '# no keeps it out of every shop, only given; yes needs a price.',
       '# buy back is whether a shop buys one back, yes or no; empty, as its type says.'] : []),
     ...takesNote(def),
+    ...(types.some((t) => attacksHeads(t).length) ? ['# attacks is melee or ranged: what a hit plays on the map. Empty leaves it as it is, its type\'s to start; - clears it.',
+      `# animation is what it plays: ${ANIMATIONS.map((a) => a.name.toLowerCase()).join(', ')}. Empty leaves it as it is; - clears it.`] : []),
     `# [features]: refill is one of this system's rests, by name: ${rests.length ? rests.join(', ') : 'none (it has none on)'}. It needs uses.`,
     '# Modifiers, rolls and roll changes are set in the builder; an import never changes them.',
   ];
@@ -220,7 +229,7 @@ export const itemsHint = (def: Definition): string => {
   const types = itemTypes(def);
   const t = types[0];
   return 'Paste a table here, or upload a file. DOWNLOAD EXAMPLE gives one in the right shape.\n\n'
-    + `[${sectionOf(types, t)}]\n${['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...spellHeads(t), ...healHeads(t), ...takesColumn(def, t), ...tail(def, t)].join(', ')}\n\n[features]\n${featureHeads(def)}`;
+    + `[${sectionOf(types, t)}]\n${['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...spellHeads(t), ...healHeads(t), ...takesColumn(def, t), ...attacksHeads(t), ...tail(def, t)].join(', ')}\n\n[features]\n${featureHeads(def)}`;
 };
 
 /** DOWNLOAD EXAMPLE: a file made from this system, a section per type (or one alone), with made-up rows that fit each column. */
@@ -242,11 +251,11 @@ export const exampleItemsFile = (def: Definition, typeId?: string): string => {
   const secondCost = installs.some((s) => s.id === other?.id) ? 1 : '';
   types.forEach((t) => {
     const one = t.one?.trim() || t.label.trim() || t.id;
-    lines.push('', `[${sectionOf(all, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...spellHeads(t), ...healHeads(t), ...takesColumn(def, t), ...tail(def, t)].join(', '));
+    lines.push('', `[${sectionOf(all, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...spellHeads(t), ...healHeads(t), ...takesColumn(def, t), ...attacksHeads(t), ...tail(def, t)].join(', '));
     // The first sold at a price, the second kept out of the shops (8a7a3b2).
     // A spell (9d6e1b): the first rolls with its caster's class, +2, its DC the class's; the second rolls no attack.
-    lines.push(row(`Sample ${one}`, ...t.columns.map((c) => sampleOf(def, c, false)), ...shopCells(def, t, { price: 25, in_shops: true }), ...spellCells(t, { spell_hit: { from: 'class', mod: 2 }, spell_dc: { from: 'class' } }), ...healCells(t, 'one'), ...takesColumn(def, t).map(() => firstKind(def)), 'worn', ...(installs.length ? [''] : []), 'What the table reads about it.'));
-    lines.push(row(`Sample ${one} 2`, ...t.columns.map((c) => sampleOf(def, c, true)), ...shopCells(def, t, { in_shops: false }), ...spellCells(t, { spell_hit: { from: 'none' } }), ...healCells(t, 'split'), ...takesColumn(def, t).map(() => 'NONE'), secondNeeds, ...(installs.length ? [secondCost] : []), ''));
+    lines.push(row(`Sample ${one}`, ...t.columns.map((c) => sampleOf(def, c, false)), ...shopCells(def, t, { price: 25, in_shops: true }), ...spellCells(t, { spell_hit: { from: 'class', mod: 2 }, spell_dc: { from: 'class' } }), ...healCells(t, 'one'), ...takesColumn(def, t).map(() => firstKind(def)), ...attacksHeads(t).map((h) => (h === 'attacks' ? 'ranged' : 'arrow')), 'worn', ...(installs.length ? [''] : []), 'What the table reads about it.'));
+    lines.push(row(`Sample ${one} 2`, ...t.columns.map((c) => sampleOf(def, c, true)), ...shopCells(def, t, { in_shops: false }), ...spellCells(t, { spell_hit: { from: 'none' } }), ...healCells(t, 'split'), ...takesColumn(def, t).map(() => 'NONE'), ...attacksHeads(t).map(() => ''), secondNeeds, ...(installs.length ? [secondCost] : []), ''));
   });
   const first = types[0];
   lines.push('', '[features]', featureHeads(def),
@@ -278,10 +287,10 @@ export const itemsListFile = (def: Definition, typeId?: string): string => {
   for (const t of types) {
     const mine = items.filter((i) => typeOf(def, i.type).id === t.id);
     if (!mine.length && ownTypes(def)) continue;
-    lines.push('', `[${sectionOf(all, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...spellHeads(t), ...healHeads(t), ...takesColumn(def, t), ...tail(def, t)].join(', '));
+    lines.push('', `[${sectionOf(all, t)}]`, ['name', ...t.columns.map((c) => headOf(t, c)), ...shopHeads(def, t), ...spellHeads(t), ...healHeads(t), ...takesColumn(def, t), ...attacksHeads(t), ...tail(def, t)].join(', '));
     for (const i of mine) {
       const values = itemValues(def, i);
-      lines.push(row(i.label, ...t.columns.map((c) => cellOf(def, c, values[c.id])), ...shopCells(def, t, i), ...spellCells(t, i as unknown as Obj), ...healCells(t, i.heals), ...takesCells(def, t, i.takes), needsWord(def, i.needs),
+      lines.push(row(i.label, ...t.columns.map((c) => cellOf(def, c, values[c.id])), ...shopCells(def, t, i), ...spellCells(t, i as unknown as Obj), ...healCells(t, i.heals), ...takesCells(def, t, i.takes), ...attacksHeads(t).map((h) => (h === 'attacks' ? i.attacks ?? '' : i.animation ? animationName(i.animation).toLowerCase() : '')), needsWord(def, i.needs),
         ...(hasInstalls(def) ? [typeof i.cost === 'number' ? i.cost : ''] : []), i.description ?? ''));
     }
   }

@@ -18,7 +18,7 @@ type Box = ReturnType<typeof envelope>;
 
 // Separating axes of both projected rectangles. Bound elevation over the
 // whole tile so even a corner crossing on a ramp has to clear traffic.
-type Footprint = Pick<Box, 'x' | 'z' | 'axes'>;
+export type Footprint = Pick<Box, 'x' | 'z' | 'axes'>;
 function separated(a: Footprint, b: Footprint) {
   return a.axes.some(({ x, z, radius }) => {
     const distance = Math.abs((a.x - b.x) * x + (a.z - b.z) * z);
@@ -28,6 +28,17 @@ function separated(a: Footprint, b: Footprint) {
   });
 }
 
+/** Whether two footprints on the ground leave each other alone. */
+export const apart = (a: Footprint, b: Footprint) => separated(a, b) || separated(b, a);
+
+/** The ground under a straight piece of road, square at both ends, with a margin along its sides. */
+export function footprintOf({ x1, z1, x2, z2, width }: RoadSegment, margin: number): Footprint {
+  const length = Math.hypot(x2 - x1, z2 - z1);
+  const x = (x2 - x1) / length, z = (z2 - z1) / length;
+  return { x: (x1 + x2) / 2, z: (z1 + z2) / 2,
+    axes: [{ x, z, radius: length / 2 }, { x: -z, z: x, radius: (width ?? 4) / 2 + margin }] };
+}
+
 function blocksPier(box: Box, pier: OverpassPillar, headroom: number) {
   if (box.low > pier.height + headroom) return false;
   const [u, v] = box.axes.map(({ x, z, radius }) =>
@@ -35,45 +46,38 @@ function blocksPier(box: Box, pier: OverpassPillar, headroom: number) {
   return Math.hypot(u, v) <= pierRadius;
 }
 
-function geometry(span: OverpassSpec, roads: RoadSegment[], other: OverpassSpec[], sidewalk: number) {
+function geometry(span: OverpassSpec, roads: RoadSegment[], other: OverpassSpec[]) {
   const { tiles, pillars } = buildOverpassGeometry(span.points, {
     width: span.width, height: span.height, rampLength: span.ramp_length,
     rampLengthStart: span.ramp_length_start, rampLengthEnd: span.ramp_length_end,
     pillarSpacing: span.pillar_spacing,
   }, roads, { otherOverpasses: other });
-  return { boxes: tiles.map(t => envelope(t, span.width + 2 * sidewalk)), pillars };
+  return { boxes: tiles.map(t => envelope(t, span.width)), pillars };
 }
 
 // Compare the full, square-ended ramp footprint with each street and its
 // sidewalks. Sharing a curb edge is legal, crossing it by any width is not.
 export function clipsStreet(deck: RoadSegment, roads: RoadSegment[], sidewalk: number) {
-  function footprint({ x1, z1, x2, z2, width }: RoadSegment, margin: number) {
-    const length = Math.hypot(x2 - x1, z2 - z1);
-    const x = (x2 - x1) / length, z = (z2 - z1) / length;
-    return { x: (x1 + x2) / 2, z: (z1 + z2) / 2,
-      axes: [{ x, z, radius: length / 2 }, { x: -z, z: x, radius: (width ?? 4) / 2 + margin }] };
-  }
-  const span = footprint(deck, 0);
+  const span = footprintOf(deck, 0);
   // Ignore roundoff on the common edge at a fitted landing.
   span.axes[0].radius -= 1e-6;
   return roads.some(r => {
     if (r.x1 === r.x2 && r.z1 === r.z2) return false;
-    const street = footprint(r, sidewalk);
-    return !separated(span, street) && !separated(street, span);
+    return !apart(span, footprintOf(r, sidewalk));
   });
 }
 
 // Generated bridges have explicit end runs. Other spans can only suppress
 // supports, so testing pairs independently is conservative. Preserve rank.
-export function clearCrossings(spans: OverpassSpec[], roads: RoadSegment[], headroom: number, sidewalk = 0) {
+export function clearCrossings(spans: OverpassSpec[], roads: RoadSegment[], headroom: number) {
   const kept: OverpassSpec[] = [];
   for (const span of spans) {
     const conflict = kept.some(previous => {
-      const a = geometry(span, roads, [previous], sidewalk);
-      const b = geometry(previous, roads, [span], sidewalk);
+      const a = geometry(span, roads, [previous]);
+      const b = geometry(previous, roads, [span]);
       return a.boxes.some(t => b.boxes.some(u =>
         t.low <= u.high + headroom && u.low <= t.high + headroom &&
-        !separated(t, u) && !separated(u, t))) ||
+        !apart(t, u))) ||
         a.pillars.some(p => b.boxes.some(t => blocksPier(t, p, headroom))) ||
         b.pillars.some(p => a.boxes.some(t => blocksPier(t, p, headroom)));
     });

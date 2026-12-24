@@ -42,6 +42,8 @@ import {
 } from './shopCart';
 import { currenciesFor, catalogueCurrencyFor, formatAmount, type BankCurrencyAccount, type Currency } from '../sheets/currencies';
 import { cartRefusal, shortQuestion } from '../sheets/moneyText';
+import { readWords } from '../sheets/wordFormulas';
+import { workedOn } from '../sheets/choicesShown';
 
 // A shop: what the building carries, and a way to take a piece away with you.
 //
@@ -1342,6 +1344,8 @@ export function ShopWindow({
       if (column?.kind === 'classes') return (Array.isArray(v) ? v : []).map((id) => (column.classes ?? []).find((c) => c.id === id)?.label ?? String(id)).join(', ').toUpperCase() || (itemType?.cast === 'pools' ? 'ANYONE' : '');
       if (v === true) return 'YES';
       if (Array.isArray(v)) return v.map((n: { item?: string; count?: number }) => `${gameItems.find((i) => i.id === n?.item)?.label ?? n?.item ?? ''} ×${n?.count ?? 1}`).join(', ');
+      // A {formula} in an item's words, as the shopper reads it (2026-12-22).
+      if (col === 'description') return readWords(String(v ?? ''), workedOn(sheet?.data as Record<string, unknown> | undefined).words);
       return String(v ?? '');
     };
     for (const col of extra) {

@@ -1,7 +1,8 @@
 import type { IndustrialSelector } from '../cityGen/types';
 import type { UrbanSelector } from '../cityGen/streetBuilding';
 import { ORIGINAL_CORPORATE_COUNT, fitTower, type TowerSelector } from '../cityGen/corporatePool';
-import React, { useRef, useMemo, useEffect, useContext } from 'react';
+import React, { useRef, useMemo, useLayoutEffect, useContext } from 'react';
+import { useBuildingClick } from '../hooks/useBuildingClick';
 import * as THREE from 'three';
 import { syncBuildingEdges } from '../utils/buildingEdges';
 import { Html, Bvh, Edges } from '@react-three/drei';
@@ -44,7 +45,7 @@ export const Building = React.memo(({ meshLines = true, location, children, onCl
 
   const isBattleActive = activeUsers && activeUsers.some((user: any) => user.currentBattleMapId && Number(user.currentBattleMapId) === Number(location.id));
 
-  const dragDist = useRef(0);
+  const click = useBuildingClick(isDragging, () => location, () => onClick());
 
   return (
     <group 
@@ -92,14 +93,7 @@ export const Building = React.memo(({ meshLines = true, location, children, onCl
                   ref={isRoot ? meshRef as any : null}
                   userData={{ id: p.id }}
                   
-                  onPointerDown={() => { dragDist.current = 0; }}
-                  onPointerMove={(e) => { dragDist.current += Math.abs(e.movementX) + Math.abs(e.movementY); }}
-                  onPointerUp={(e) => {
-                      if (dragDist.current < 10) {
-                          e.stopPropagation();
-                          onClick();
-                      }
-                  }}
+                  {...click}
               >
                 {renderBaseGeometry(p.shape, p.polyCount || 5)}
                 <meshBasicMaterial transparent opacity={0.01} depthWrite={false} />
@@ -118,8 +112,9 @@ export const Building = React.memo(({ meshLines = true, location, children, onCl
                 <meshBasicMaterial
                   color={isHidden ? '#333333' : location.isDanger ? theme.danger : location.isFavorite ? theme.friendly : hasData ? "#8800ff" : ((p.color && p.color !== "#00ff00") ? p.color : location.district_color ? location.district_color : theme.primary)}
                   transparent={true}
-                  opacity={isHidden ? 0.18 : (isSelected || isBatchSelected) ? 0.3 : (isOverlapped ? 0.0 : 0.05)}
+                  opacity={isHidden ? 0.18 : (isOverlapped || isSelected || isBatchSelected) ? 0.3 : 0.05}
                   depthTest={!isOverlapped}
+                  depthWrite={!isOverlapped}
                   />
                 {!meshLines && p.shape !== 'none' && <Edges color={lineColor} threshold={1} />}
                 </mesh>
@@ -146,7 +141,9 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
     const hitMeshRef = useRef<THREE.InstancedMesh>(null);
     const tempObj = new THREE.Object3D();
 
-    useEffect(() => {
+    // Token overlap moves a building out of this batch. Resizing creates fresh
+    // meshes at the origin, so populate them before the next frame can draw.
+    useLayoutEffect(() => {
         if (!hitMeshRef.current || !fillMeshRef.current) return;
         elements.forEach((el, i) => {
             tempObj.position.set(el.x, el.y + el.height / 2, el.z);
@@ -195,7 +192,8 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
         hitMeshRef.current!.computeBoundingSphere();
     }, [elements, theme, meshLines]);
 
-    const dragDist = useRef(0);
+    const click = useBuildingClick(isDragging,
+        index => index === undefined ? undefined : elements[index]?.rootLoc, onSelect);
 
     const hitGeometry = useMemo(() => {
         const segs = Math.max(3, polyCount);
@@ -239,16 +237,7 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
                     frustumCulled={false}
                     
                     args={hitMeshArgs as any}
-                    onPointerDown={() => { dragDist.current = 0; }}
-                    onPointerMove={(e) => { dragDist.current += Math.abs(e.movementX) + Math.abs(e.movementY); }}
-                    onPointerUp={(e) => {
-                        if (dragDist.current < 10) {
-                            e.stopPropagation();
-                            if (e.instanceId !== undefined && elements[e.instanceId]) {
-                                onSelect(elements[e.instanceId].rootLoc);
-                            }
-                        }
-                    }}
+                    {...click}
                 >
                     <meshBasicMaterial transparent opacity={0.01} depthWrite={false} />
                 </instancedMesh>

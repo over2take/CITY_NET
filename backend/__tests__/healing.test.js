@@ -283,7 +283,14 @@ describe('at the table', () => {
   it('one down comes back up, their saves cleared; the dead are not healed', async () => {
     const t = await setUp();
     const id = await t.roll(1);
-    expect(await t.mira.heal(id, t.ids.sam, t.ids.corpse)).toEqual({ ok: false, error: 'CORPSE is dead: healing won\'t bring them back' });
+    // Who may not know they are dead is told only that it does nothing; the GM, and their own player, why.
+    expect(await t.mira.heal(id, t.ids.sam, t.ids.corpse)).toEqual({ ok: false, error: 'The healing has no effect on CORPSE' });
+    expect(await t.gm.heal(id, t.ids.sam, t.ids.corpse)).toEqual({ ok: false, error: 'CORPSE is dead: healing won\'t bring them back' });
+    // An NPC they placed, let edit once, is still not theirs.
+    await run(db, "UPDATE locations SET owner = 'mira' WHERE name = 'Corpse'");
+    expect((await t.mira.heal(id, t.ids.corpse)).error).toBe('The healing has no effect on CORPSE');
+    await run(db, "UPDATE locations SET dying = '{\"state\":\"dead\"}' WHERE shape = 'rhombus' AND owner = 'mira'");
+    expect(await t.mira.heal(id, t.ids.mira)).toEqual({ ok: false, error: 'MIRA is dead: healing won\'t bring them back' });
     expect(await t.hp('sam')).toBe(0);
     expect(await t.mira.heal(id, t.ids.sam)).toMatchObject({ ok: true });
     await until(async () => (await get(db, 'SELECT dying FROM locations WHERE id = ?', [t.ids.sam])).dying === null, { label: 'their saves cleared' });
@@ -335,8 +342,9 @@ describe('at the table', () => {
       { locationId: t.ids.kes, name: 'KES', current: 10, max: 24, state: null, healed: true },
       { locationId: t.ids.sam, name: 'SAM', current: 0, max: 18, state: 'down', healed: false },
       { locationId: t.ids.bran, name: 'BRAN', current: 9, max: 12, state: null, healed: false },
-      { locationId: t.ids.corpse, name: 'CORPSE', current: 0, max: 7, state: 'dead', healed: false },
+      { locationId: t.ids.corpse, name: 'CORPSE', current: 0, max: 7, state: 'down', healed: false },
     ]);
+    expect((await t.gm.ask('healPreview', { rollId: id, ids: [t.ids.corpse, t.ids.sam] })).targets.map((x) => x.state)).toEqual(['dead', 'down']);
     expect((await t.gm.ask('healPreview', { rollId: id, ids })).targets.map((x) => x.name)).toContain('GOBLIN');
     expect(await t.kes.ask('healPreview', { rollId: id, ids })).toEqual({ ok: false, error: 'That roll can\'t be sent' });
   });

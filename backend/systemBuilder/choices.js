@@ -122,6 +122,7 @@ const { LEAST, STOP_LIMIT, applyBonuses, stopOf } = require('./bonuses');
 const { POOLS_KEY, SHAPES, checkPool, poolWorked } = require('./castingPools');
 const { sharedRuleOf, joinPools } = require('./sharedSlots');
 const { takesProblem, takesShown } = require('./actionKinds');
+const { WAYS } = require('./attackWays');
 const { restIdsOf } = require('./rests');
 const { healthLayout } = require('./core');
 const { partOn } = require('./parts');
@@ -145,6 +146,7 @@ const CONDITION_VALUES_KEY = '_condition_values';
 const stronger = (way, a, b) => (way === 'add' ? Math.abs(a) > Math.abs(b)
   : way === 'times' ? (a <= 0 ? Infinity : Math.abs(Math.log(a))) > (b <= 0 ? Infinity : Math.abs(Math.log(b))) : a < b);
 const { wornNamesOf, wornSumsOf, checkWornSums } = require('./wornSums');
+const { gaugesOf } = require('./gauges');
 const { LIMITS: IMPROVEMENT_LIMITS, KEYS: IMPROVEMENT_KEYS, ONS, improvementsOf, onOf, checkAt } = require('./improvements');
 
 /** Where a sheet keeps its picks: starting with _, so no stat, formula or field can be called it. */
@@ -1082,6 +1084,8 @@ const namesOf = (definition) => {
     names.set(CARRIED, 'Carried');
     if (capacityText(definition)) names.set(CAPACITY, 'Can carry');
   }
+  // Stress, sanity and the like (2026-12-23), as they are now.
+  for (const g of gaugesOf(definition)) if (!names.has(g.id)) names.set(g.id, g.name);
   return names;
 };
 
@@ -1344,6 +1348,8 @@ const itemsRenderedOf = (definition) => {
       ...(canHeal(definition, i) ? { heals: healsOf(i) } : {}),
       // What using it TAKES of a turn: its own, else its type's.
       ...takesShown(definition, i.takes, typeNamed(definition, i.type).takes),
+      // MELEE or RANGED, only its own (attackWays.js).
+      ...(WAYS.includes(i.attacks) ? { attacks: i.attacks } : {}),
     })),
     // The item types and their columns (8a1).
     // The types only where the system makes its own (8a3a): a sheet then draws a table per type; else the one list, as before.

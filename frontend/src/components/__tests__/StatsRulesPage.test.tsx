@@ -204,6 +204,21 @@ describe('FORMULAS', () => {
     expect('derived' in last()).toBe(false);
   });
 
+  it('the cursor after a name put in, though the screen catches up before the next click (2026-12-18: CI, slower, put max() at the end)', async () => {
+    // A frame comes at once, the order a slow machine gave CI: the cursor must already be in place, whenever the next click comes.
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 0; });
+    try {
+      const { last } = await openFormulas();
+      const formula = screen.getByLabelText('Save formula') as HTMLInputElement;
+      await userEvent.click(formula);
+      formula.setSelectionRange(2, 2);
+      fireEvent.select(formula);
+      await userEvent.click(screen.getByRole('button', { name: '@dex' }));
+      await userEvent.click(screen.getByRole('button', { name: 'max()' }));
+      expect((last().derived as { id: string; formula: string }[]).find((f) => f.id === 'save')!.formula).toBe('16@dexmax() - @str_mod');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('puts a name from INSERT at the cursor, once a formula is clicked', async () => {
     const { last } = await openFormulas();
     const chip = screen.getByRole('button', { name: '@dex' });

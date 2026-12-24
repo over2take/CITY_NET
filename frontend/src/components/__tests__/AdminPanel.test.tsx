@@ -193,6 +193,17 @@ describe('AdminPanel list view', () => {
     expect(screen.getByText('PAY_PLAYERS')).toBeInTheDocument();
   });
 
+  it('has TOKEN_HEALTH_BARS and TOKEN_CONDITIONS on the GAME tab, the city\'s and a battle map\'s, and not on the others (2026-12-22)', async () => {
+    for (const view of ['list', 'battle_map']) {
+      const { unmount } = render(<AdminPanel {...baseProps()} view={view} />);
+      expect(screen.queryByLabelText('TOKEN_HEALTH_BARS'), view).toBeNull();
+      await userEvent.click(screen.getByText('GAME'));
+      expect(screen.getByLabelText('TOKEN_HEALTH_BARS'), view).toBeChecked();
+      expect(screen.getByLabelText('TOKEN_CONDITIONS'), view).toBeChecked();
+      unmount();
+    }
+  });
+
   it('names the catalogues button in a custom system\'s own word for shops, and as today otherwise', async () => {
     const catalogues = async (gameSystem?: string) => {
       // The shop settings show only where shops are on, which today means a built-in system;
@@ -277,6 +288,23 @@ describe('AdminPanel battle_map view', () => {
 describe('AdminPanel draw_roads view', () => {
   it('renders without crashing', () => {
     expect(() => render(<AdminPanel {...baseProps()} view="draw_roads" />)).not.toThrow();
+  });
+
+  it.each([[1, [1]], [undefined, [undefined]]])('saves a drawn road with the look of the street it meets (joined: %s)', async (joined, marks) => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => ({ ok: true, json: async () => ({}) }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const roadTrail = [[new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 40)]];
+      const roads = [{ id: 1, x1: -50, z1: 0, x2: 50, z2: 0, width: 8, joined }];
+      render(<AdminPanel {...baseProps()} view="draw_roads" roads={roads} roadTrail={roadTrail} />);
+      fireEvent.click(screen.getByText('GENERATE_FROM_DRAWINGS'));
+      const sent = await waitFor(() => {
+        const call = fetchMock.mock.calls.find(([url]) => url === '/api/roads');
+        expect(call).toBeDefined();
+        return call!;
+      });
+      expect(JSON.parse(String(sent[1]!.body)).map((r: { joined?: number }) => r.joined)).toEqual(marks);
+    } finally { vi.unstubAllGlobals(); }
   });
 });
 

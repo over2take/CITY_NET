@@ -3,13 +3,15 @@ import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   dyingOn, dyingOf, withDyingOn, withPreset, presetNow, withDying, withSave, withNpcs, wholeTyped, withNaturalAdded, withNatural, withoutNatural,
   asks, startsWhen, LIMITS, WAYS, HURTS, NATURAL_THENS, PRESETS, type NaturalThen,
-  helperFields, stabilizeConditions, stabilizeOf, withStabilizePart, STABILIZE_THENS, stableMeansOf, withStableMeans, STABLE_SAID,
+  helperFields, stabilizeConditions, stabilizeOf, withStabilizePart, STABILIZE_THENS, meansOf, withMeans, STABLE_SAID, DEAD_SAID,
 } from '../sheets/dying';
 import * as L from '../sheets/luck';
 import * as S from '../sheets/sharedSlots';
 import * as A from '../sheets/actionKinds';
 import * as M from '../sheets/moves';
 import { TakesPicker } from './TakesPicker';
+import { WordsBox } from './WordsBox';
+import { GaugesCard } from './GaugesCard';
 import { levelWord } from '../sheets/casting';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { HINTS } from '../sheets/builderHelp';
@@ -23,7 +25,7 @@ import { kindCountExamples } from '../sheets/kindExamples';
 // is the PARTS row DEATH SAVES'. STABILIZE (8c4b1): what someone else rolls to bring them back, under its own line. LUCK (8c5b):
 // points spent on a roll before it is thrown, its switch the PARTS row LUCK's (sheets/luck.ts). SHARED SPELL SLOTS (2026-12-16): one set of
 // slots for a character's casting classes (sheets/sharedSlots.ts). KINDS OF ACTION (2026-12-16): what doing things takes of a turn
-// (sheets/actionKinds.ts). MOVES: what anyone can do without a weapon or a spell, in words (sheets/moves.ts). What it reads and writes is sheets/dying.ts; every
+// (sheets/actionKinds.ts). STRESS, SANITY AND THE LIKE (2026-12-23) is components/GaugesCard.tsx. MOVES: what anyone can do without a weapon or a spell, in words (sheets/moves.ts). What it reads and writes is sheets/dying.ts; every
 // change goes through the builder's `edit`.
 
 interface Props {
@@ -187,8 +189,12 @@ function DyingCard({ definition, edit, api }: Props) {
           <Segs name="Hurt while down" of={HURTS} value={d.hurt} onPick={(h) => edit(withDying(definition, { hurt: h }))} />
 
           <FieldName beside htmlFor="dying-stable" hint={HINTS['library.stable']} style={small}>STABLE MEANS</FieldName>
-          <input id="dying-stable" type="text" maxLength={LIMITS.text} value={stableMeansOf(definition)} placeholder={STABLE_SAID}
-            style={{ ...input, width: '100%', boxSizing: 'border-box' }} onChange={(e) => edit(withStableMeans(definition, e.target.value))} />
+          <input id="dying-stable" type="text" maxLength={LIMITS.text} value={meansOf(definition, 'stable_means')} placeholder={STABLE_SAID}
+            style={{ ...input, width: '100%', boxSizing: 'border-box' }} onChange={(e) => edit(withMeans(definition, 'stable_means', e.target.value))} />
+
+          <FieldName beside htmlFor="dying-dead" hint={HINTS['library.dead']} style={small}>DEAD MEANS</FieldName>
+          <input id="dying-dead" type="text" maxLength={LIMITS.text} value={meansOf(definition, 'dead_means')} placeholder={DEAD_SAID}
+            style={{ ...input, width: '100%', boxSizing: 'border-box' }} onChange={(e) => edit(withMeans(definition, 'dead_means', e.target.value))} />
 
           <FieldName beside hint={HINTS['library.who']} style={small}>WHO GOES DOWN</FieldName>
           <span style={row}>
@@ -512,7 +518,7 @@ function ActionKindsCard({ definition, edit, api }: Props) {
  * MOVES (approved mockup docs/mockups/actions-tab.html, section 3): what anyone can do without a weapon or a spell, words to read on the
  * sheet, each with the kind of action it TAKES where the game has kinds on.
  */
-function MovesCard({ definition, edit }: Props) {
+function MovesCard({ definition, edit, api }: Props) {
   const on = M.movesOn(definition);
   const moves = M.moveList(definition);
   const kinds = A.kindsOffered(definition).length > 0;
@@ -548,8 +554,8 @@ function MovesCard({ definition, edit }: Props) {
                   <tr key={m.id}>
                     <td style={kindCell}><input type="text" aria-label={`${name} name`} maxLength={M.LIMITS.label} value={m.label} style={{ ...input, width: 150 }}
                       aria-invalid={!m.label.trim() ? true : undefined} onChange={(e) => edit(M.withMove(definition, m.id, { label: e.target.value }))} /></td>
-                    <td style={{ ...kindCell, width: '100%' }}><textarea aria-label={`${name} words`} rows={2} maxLength={M.LIMITS.text} value={m.text ?? ''} style={{ ...input, width: '100%', minWidth: 180, resize: 'vertical', display: 'block' }}
-                      onChange={(e) => edit(M.withMove(definition, m.id, { text: e.target.value }))} /></td>
+                    <td style={{ ...kindCell, width: '100%' }}><div style={{ minWidth: 214 }}><WordsBox definition={definition} api={api} label={`${name} words`} maxLength={M.LIMITS.text} value={m.text ?? ''} inputStyle={input}
+                      onChange={(text) => edit(M.withMove(definition, m.id, { text }))} /></div></td>
                     {kinds && <td style={{ ...kindCell, whiteSpace: 'nowrap' }}><TakesPicker definition={definition} takes={m.takes} name={name} label={`${name} takes`} onChange={(takes) => edit(M.withMove(definition, m.id, { takes }))} /></td>}
                     <td style={kindCell}><button type="button" className="utility-btn" style={{ ...btn, padding: '2px 7px' }} aria-label={`Delete ${name}`} onClick={() => edit(M.withoutMove(definition, m.id))}>×</button></td>
                   </tr>
@@ -573,9 +579,10 @@ export function RuleLibraryPage({ definition, edit, api }: Props) {
       <p style={{ ...why, maxWidth: '72ch' }}>Rules the app already knows, for you to switch on and fill in: pick a preset named after a game, then change anything.</p>
       <DyingCard definition={definition} edit={edit} api={api} />
       <LuckCard definition={definition} edit={edit} api={api} />
+      <GaugesCard definition={definition} edit={edit} api={api} />
       <SharedSlotsCard definition={definition} edit={edit} />
       <ActionKindsCard definition={definition} edit={edit} api={api} />
-      <MovesCard definition={definition} edit={edit} />
+      <MovesCard definition={definition} edit={edit} api={api} />
     </div>
   );
 }

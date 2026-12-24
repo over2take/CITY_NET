@@ -294,6 +294,9 @@ db.serialize(() => {
   db.run(`ALTER TABLE saved_maps ADD COLUMN gm_notes_data TEXT`, () => {});
   // And which of a game's own shops each building is, per game (8a7b3c1), for the same reason.
   db.run(`ALTER TABLE saved_maps ADD COLUMN shops_data TEXT`, () => {});
+  // Which roads join their neighbors in one outline: City Gen 2.0's. Every road already on a map
+  // defaults to 0 and keeps the look it has.
+  db.run(`ALTER TABLE roads ADD COLUMN joined INTEGER DEFAULT 0`, () => {});
   db.run(`ALTER TABLE overpasses ADD COLUMN ramp_length_start REAL`, () => {});
   db.run(`ALTER TABLE overpasses ADD COLUMN ramp_length_end REAL`, () => {});
 
@@ -483,12 +486,36 @@ db.serialize(() => {
   db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_player_sheet
           ON character_sheets(username, system) WHERE is_npc = 0`);
 
+  // A player's other characters, put away, and the health of one with no token to hold it (2026-12-22).
+  const characterTables = require('./sheets/characterTables');
+  characterTables.TABLES.forEach((sql) => db.run(sql));
+  characterTables.COLUMNS.forEach((sql) => db.run(sql, () => {}));
+
   // NPC sheets attach to rhombus tokens via links so one sheet can back many tokens
   db.run(`CREATE TABLE IF NOT EXISTS npc_sheet_links (
     location_id INTEGER NOT NULL UNIQUE,
     sheet_id INTEGER NOT NULL,
     FOREIGN KEY(sheet_id) REFERENCES character_sheets(id) ON DELETE CASCADE
   )`);
+
+  // The NPC library's folders (2026-12-22), each game's own: which there are, empty ones too, and their order. An NPC is in one by its
+  // name (character_sheets.folder); those named before this table was are put in it as the library is first listed (sheets/npcFolders.js).
+  db.run(`CREATE TABLE IF NOT EXISTS npc_folders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    system TEXT NOT NULL,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0
+  )`);
+
+  // The headers inside a folder (2026-12-22), such as a building's floors, and which each NPC is under (character_sheets.header_id): one
+  // that isn't its folder's counts as none.
+  db.run(`CREATE TABLE IF NOT EXISTS npc_headers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    folder_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0
+  )`);
+  db.run(`ALTER TABLE character_sheets ADD COLUMN header_id INTEGER`, () => {});
 
   // Hits waiting on a token under APPLY DAMAGE CONFIRM (8b6b1; mockup waiting-hits, answered 2026-11-25), until someone
   // APPLYs or DISMISSes them: what it would take, worked out when hit (resistances then), and the words to say it. A token

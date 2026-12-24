@@ -96,6 +96,8 @@ export interface Road {
   x2: number;
   z2: number;
   width: number;
+  /** 1 for a City Gen 2.0 road, which joins its neighbors in one outline. */
+  joined?: number;
 }
 
 export interface WaterBody {

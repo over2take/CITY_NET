@@ -1,4 +1,5 @@
 const sqlite3 = require('sqlite3').verbose();
+const { TABLES: characterTables, COLUMNS: characterColumns } = require('../../sheets/characterTables');
 
 /**
  * Creates an in-memory SQLite DB with the schema needed for custom-structure tests.
@@ -78,7 +79,8 @@ function makeTestDb() {
 
       db.run(`CREATE TABLE roads (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        x1 REAL, z1 REAL, x2 REAL, z2 REAL, width REAL
+        x1 REAL, z1 REAL, x2 REAL, z2 REAL, width REAL,
+        joined INTEGER DEFAULT 0
       )`);
 
       db.run(`CREATE TABLE overpasses (
@@ -217,14 +219,33 @@ function makeTestDb() {
         is_npc INTEGER DEFAULT 0,
         npc_label TEXT,
         folder TEXT,
-        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        header_id INTEGER
       )`);
       db.run(`CREATE UNIQUE INDEX idx_player_sheet ON character_sheets(username, system) WHERE is_npc = 0`);
+      // Their characters put away, as db.js makes them.
+      characterTables.forEach((sql) => db.run(sql));
+      characterColumns.forEach((sql) => db.run(sql, () => {}));
 
       db.run(`CREATE TABLE npc_sheet_links (
         location_id INTEGER NOT NULL UNIQUE,
         sheet_id INTEGER NOT NULL,
         FOREIGN KEY(sheet_id) REFERENCES character_sheets(id) ON DELETE CASCADE
+      )`);
+
+      // The NPC library's folders (2026-12-22), as db.js makes them.
+      db.run(`CREATE TABLE npc_folders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        system TEXT NOT NULL,
+        name TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0
+      )`);
+
+      db.run(`CREATE TABLE npc_headers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        folder_id INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0
       )`);
 
       // Hits waiting under APPLY DAMAGE CONFIRM (8b6b1), as db.js makes them, gone with their token.

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { bridgeFrame } from '../../cityGen/v2/crossings/styles';
 import {
   computeCityBounds,
   boundsCenter,
@@ -112,6 +113,20 @@ describe('computeCityBounds', () => {
       ]);
       expect(b.maxX).toBeCloseTo(305 + BOUNDS_PAD);
       expect(b.maxY).toBe(25);
+    });
+
+    it('leaves room for the towers on a bridge', () => {
+      const look = { style: 'cable', sky: 60, banks: [3, 297], walk: true } as const;
+      const b = computeCityBounds([], [], [], [
+        { points: [{ x: 0, z: 0, eased: true, look: { ...look, banks: [...look.banks] } }, { x: 300, z: 0 }], width: 10, height: 3 },
+      ]);
+      const frame = bridgeFrame({ ...look, banks: [3, 297] }, 300, 10, 1.5);
+      expect(b.maxY).toBeCloseTo(3 + frame.tall);
+      expect(b.maxZ).toBeCloseTo(frame.reach + BOUNDS_PAD);
+      expect(frame.reach).toBeGreaterThan(8);
+      // One point is no bridge yet, but the map still fits.
+      const point = computeCityBounds([], [], [], [{ points: [{ x: 5, z: 0, look: { ...look, banks: [3, 297] } }], width: 10, height: 3 }]);
+      expect([point.maxX, point.maxY]).toEqual([10 + BOUNDS_PAD, 3]);
     });
 
     it('parses overpass points supplied as a JSON string', () => {

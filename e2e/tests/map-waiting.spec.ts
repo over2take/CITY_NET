@@ -29,6 +29,8 @@ test("a blinking ! above an NPC while a hit waits on it, the GM's alone; clicked
   const sheet = await asGm(request, gm, 'post', '/api/sheets/npcs', { npc_label: shade, data: { name: shade, _resistances: [{ kind: 'resist', type: 'fire' }] } });
   const made = await asGm(request, gm, 'post', '/api/locations', { name: shade, description: 'An NPC', shape: 'friendly_rhombus', x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1, hp_current: 20, hp_max: 20, hp_temp: 0 });
   const id = made.data[0].id;
+  // A larger token on the same spot: it hides neither the ! nor the icons of the one under it (2026-12-23).
+  await asGm(request, gm, 'post', '/api/locations', { name: `Great Lantern${again}`, description: '', shape: 'rhombus', x: 0, y: 0, z: 0, width: 3.75, height: 3.75, depth: 3.75, color: '#4466cc', owner: 'e2e_gm', hp_current: 14, hp_max: 20, hp_temp: 0 });
   await asGm(request, gm, 'post', `/api/sheets/npcs/${sheet.id}/link`, { location_id: id });
   const hp = async () => (await asGm(request, gm, 'get', '/api/locations') as { id: number; hp_current: number }[]).find((l) => l.id === id)?.hp_current;
 

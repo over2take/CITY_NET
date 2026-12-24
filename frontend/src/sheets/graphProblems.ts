@@ -8,6 +8,7 @@
 import type { Definition } from './systemsApi';
 import { allStats, formulaList, tableList, usedBy } from './statsRules';
 import { houseRuleList } from './houseRules';
+import { problemWhere } from './problemNames';
 import { sheetOf, fieldsOn } from './sheetDesigner';
 import type { Graph } from './graphModel';
 
@@ -58,7 +59,7 @@ const aboutOf = (def: Definition, graph: Graph, where: string): { node: string; 
 export const mapProblems = (def: Definition, graph: Graph, problems: { where: string; message: string }[]): MapProblem[] => {
   const errors = problems.map((p): MapProblem => {
     const about = aboutOf(def, graph, p.where);
-    return about ? { kind: 'error', text: `${about.name}: ${p.message}`, node: about.node } : { kind: 'error', text: `${p.where}: ${p.message}`, node: null };
+    return about ? { kind: 'error', text: `${about.name}: ${p.message}`, node: about.node } : { kind: 'error', text: `${problemWhere(def, p.where)}: ${p.message}`, node: null };
   });
   const sheet = sheetOf(def);
   const onSheet = new Set(fieldsOn(sheet).map((f) => f.id));

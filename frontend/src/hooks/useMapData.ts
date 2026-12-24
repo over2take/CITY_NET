@@ -2,6 +2,9 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import type { Location, District, Road, WaterBody } from '../types';
 import type { SignData } from '../modules/signs';
 
+/** Every change on the map asks for the streets again. The same ones back are not drawn again. */
+const keepSame = <T,>(next: T[]) => (old: T[]) => (JSON.stringify(next) === JSON.stringify(old) ? old : next);
+
 export function useMapData() {
   const [locations, setLocations] = useState<Location[]>([]);
   const [districts, setDistricts] = useState<District[]>([]);
@@ -55,7 +58,7 @@ export function useMapData() {
   const fetchRoads = useCallback(() => {
     fetch(`/api/roads?_t=${Date.now()}`)
       .then(res => res.json())
-      .then(data => setRoads(data))
+      .then(data => setRoads(keepSame(data)))
       .catch(err => console.error('Error fetching roads:', err));
   }, []);
 
@@ -69,7 +72,7 @@ export function useMapData() {
   const fetchOverpasses = useCallback(() => {
     fetch(`/api/overpasses?_t=${Date.now()}`)
       .then(res => res.json())
-      .then(data => setOverpasses(data))
+      .then(data => setOverpasses(keepSame(data)))
       .catch(err => console.error('Error fetching overpasses:', err));
   }, []);
 

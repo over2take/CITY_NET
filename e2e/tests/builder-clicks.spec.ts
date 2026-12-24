@@ -207,6 +207,12 @@ test('every control in the builder takes a click, on every page', async ({ page 
       // PRICE and IN SHOPS under TYPE (8a7a3b1), a new item asking for its price, each name in line.
       await expect(item.getByRole('spinbutton', { name: 'PRICE' })).toBeVisible();
       await expect(item.getByRole('switch', { name: 'NEW GEAR in shops' })).toBeVisible();
+      // The WORDS button's help open (2026-12-22), a formula in and read under the box.
+      await item.getByRole('button', { name: 'Help writing NEW GEAR words' }).click();
+      await item.getByRole('textbox', { name: 'WORDS' }).fill('Hums {1 + 1} times.');
+      await expect(item.getByTestId('words-read')).toHaveText('reads: Hums 2 times.');
+      missed['ITEMS · an item\'s words helped'] = await faults(page);
+      await item.getByRole('button', { name: 'Help writing NEW GEAR words' }).click();
       // IMPORT (8aL3b) open beside the list, swept as it is, then closed again.
       await page.getByRole('group', { name: 'Items from a file' }).getByRole('button', { name: 'IMPORT' }).click();
       await expect(page.getByRole('region', { name: 'Import items' })).toBeVisible();
@@ -358,6 +364,11 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await page.getByRole('switch', { name: 'Luck', exact: true }).click();
       await page.getByRole('group', { name: 'Luck is on' }).getByRole('button', { name: 'ONLY THESE ROLLS' }).click();
       await expect(page.getByRole('group', { name: 'Refilled by', exact: true })).toBeVisible();
+      // STRESS, SANITY AND THE LIKE on, SANITY's preset: a point that CHANGES BY, one it REACHES, and a rest (2026-12-23).
+      await page.getByRole('switch', { name: 'Stress, sanity and the like' }).click();
+      await page.getByRole('group', { name: 'STRESS presets' }).getByRole('button', { name: 'SANITY' }).click();
+      await page.getByRole('region', { name: 'SANITY', exact: true }).getByRole('button', { name: '+ REST' }).click();
+      await expect(page.getByRole('group', { name: 'Point 2', exact: true })).toBeVisible();
       // SHARED SPELL SLOTS on, its table there (2026-12-16).
       await page.getByRole('switch', { name: 'Shared spell slots' }).click();
       await expect(page.getByRole('table', { name: 'Shared slots by casting level' })).toBeVisible();
@@ -441,6 +452,12 @@ test('every control in the builder takes a click, on every page', async ({ page 
       missed[`${p} · GRAPH · ROLL PANEL`] = await faults(page);
       await page.keyboard.press('Escape');
       await view.getByRole('button', { name: 'FORMS' }).click();
+    }
+    if (p === 'CHARACTER SHEET') {
+      // The preview's ACTIONS tab (2026-12-22), as the game's sheet has it.
+      await page.getByTestId('sheet-preview').getByRole('button', { name: 'ACTIONS', exact: true }).click();
+      await expect(page.getByTestId('sheet-preview').getByTestId('actions-tab')).toBeVisible();
+      missed[`${p} · ACTIONS`] = await faults(page);
     }
     if (p === 'NPCS') {
       // Its second tab, the tiers.

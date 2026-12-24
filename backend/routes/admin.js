@@ -5,7 +5,7 @@ const { authenticate } = require('../middleware/auth');
 const { CONDITIONS_SETTING, syncAllConditionsOnSheets } = require('../sheets/conditionsOnSheet');
 const { BAND_SETTING, syncAllBandConditions } = require('../sheets/bandConditions');
 const { deleteByIds } = require('../bulk');
-const { insertLocations } = require('../buildings/locationRows');
+const { insertLocations, insertRows } = require('../buildings/locationRows');
 
 const SECRET = process.env.JWT_SECRET;
 let currentController = 'GM';
@@ -140,9 +140,19 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         } else if (action.type === 'road_create') {
           deleteCreated('roads');
         } else if (action.type === 'road_delete_all') {
-          const stmt = db.prepare(`INSERT INTO roads (id, x1, z1, x2, z2, width) VALUES (?, ?, ?, ?, ?, ?)`);
-          payload.data.forEach(r => stmt.run([r.id, r.x1, r.z1, r.x2, r.z2, r.width]));
-          stmt.finalize(finishUndo);
+          insertRows(db, 'roads', payload.data, {}, finishUndo);
+        } else if (action.type === 'road_delete_segment') {
+          insertRows(db, 'roads', [payload.data], {}, finishUndo);
+        } else if (action.type === 'region_purge') {
+          // An area cleared, by hand or before a regenerate: all it took comes back.
+          const tables = [['locations', payload.locations], ['roads', payload.roads],
+            ['overpasses', payload.overpasses], ['water_bodies', payload.water]];
+          const next = (err) => {
+            if (err || !tables.length) return finishUndo(err);
+            const [table, rows] = tables.shift();
+            insertRows(db, table, rows, {}, next);
+          };
+          next();
         } else if (action.type === 'water_create') {
           deleteCreated('water_bodies');
         } else if (action.type === 'overpass_create') {

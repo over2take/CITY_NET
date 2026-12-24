@@ -4,7 +4,6 @@ import type { Obstacle, OverpassSpec, RoadSegment } from '../../types';
 import { segmentCrossing } from '../../water';
 
 interface FlyoverProfile {
-  sidewalk?: number;
   halfSpan: number;
   ramp: number;
   height: number;
@@ -35,7 +34,7 @@ export function surfaceTails(roads: readonly RoadSegment[], route: RoadSegment, 
  * fits under the level deck. Keep surface tails for both connections. */
 export function planFlyover(
   roads: readonly RoadSegment[], route: RoadSegment, crossing: RoadSegment,
-  { sidewalk = 0, halfSpan, ramp, height, minimumHeight, pillarSpacing }: FlyoverProfile,
+  { halfSpan, ramp, height, minimumHeight, pillarSpacing }: FlyoverProfile,
   existing?: { roads: RoadSegment[]; locations: Obstacle[] },
 ): { roads: RoadSegment[]; deck: OverpassSpec } | undefined {
   const center = segmentCrossing(route, crossing);
@@ -51,13 +50,13 @@ export function planFlyover(
   });
   const start = at(-halfSpan), end = at(halfSpan);
   // Existing map objects must stay clear of the complete deck, including supports.
-  const span = { x1: start.x, z1: start.z, x2: end.x, z2: end.z, width: width + 2 * sidewalk };
+  const span = { x1: start.x, z1: start.z, x2: end.x, z2: end.z, width };
   if (existing?.roads.some(r => overlaps(span, { ...r, width: r.width ?? width }))) return;
   if (existing?.locations.some(o => footprintOnRoad([span], o.x, o.z,
     Number(o.width) || 0, Number(o.depth) || 0))) return;
   for (const sign of [-1, 1]) {
     const foot = at(sign * halfSpan), crest = at(sign * (halfSpan - ramp));
-    const slope = { x1: foot.x, z1: foot.z, x2: crest.x, z2: crest.z, width: span.width };
+    const slope = { x1: foot.x, z1: foot.z, x2: crest.x, z2: crest.z, width };
     if (roads.some(r => r !== route && overlaps(slope, r))) return;
   }
   return {

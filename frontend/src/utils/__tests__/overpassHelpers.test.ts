@@ -7,6 +7,7 @@ import {
   snapToOverpassEdge,
   pointToSegmentDist,
   sampleOverpassPath,
+  bridgeLandings,
   parseOverpassPoints,
 } from '../overpassHelpers';
 
@@ -213,6 +214,23 @@ describe('sampleOverpassPath', () => {
 
   it('returns empty for degenerate input', () => {
     expect(sampleOverpassPath([{ x: 0, z: 0 }], { height: 10, rampLength: 20 })).toHaveLength(0);
+  });
+});
+
+describe('bridgeLandings', () => {
+  const look = { style: 'plain', sky: 0, banks: [0, 9], walk: true } as const;
+
+  it('is both ends of a City Gen 2.0 bridge, and whether its sidewalk goes over', () => {
+    const start = { x: 1, z: 2, eased: true }, end = { x: 10, z: 2 };
+    const landings = (walk?: boolean) => bridgeLandings([walk === undefined ? start : { ...start, look: { ...look, banks: [0, 9], walk } }, end]);
+    expect(landings(true)).toEqual([{ x: 1, z: 2, walk: true }, { x: 10, z: 2, walk: true }]);
+    // One made before bridges had looks has none.
+    for (const walk of [false, undefined]) expect(landings(walk)).toEqual([{ x: 1, z: 2, walk: false }, { x: 10, z: 2, walk: false }]);
+  });
+
+  it('is nowhere on a bridge drawn by hand or by the older layouts', () => {
+    expect(bridgeLandings([{ x: 1, z: 2 }, { x: 10, z: 2 }])).toEqual([]);
+    expect(bridgeLandings([])).toEqual([]);
   });
 });
 

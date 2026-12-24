@@ -10,6 +10,7 @@ import { useFormulaBox } from '../hooks/useFormulaBox';
 import { HINTS } from '../sheets/builderHelp';
 import { ColumnHead, FieldName } from './HelpHint';
 import { ItemFeaturesEditor } from './FeaturesEditor';
+import { WordsBox } from './WordsBox';
 import { ItemTypesSection, ItemValues } from './ItemTypesSection';
 import { useBuilderPlace } from '../hooks/useBuilderPlace';
 import { ownTypes, typeOf, itemTypes, withItemType, withInShops, inShopsOf } from '../sheets/itemTypes';
@@ -114,8 +115,8 @@ function ItemPanel({ definition, edit, item, api, fresh, nested = false }: Props
           </span>
         </>}
         <FieldName beside htmlFor={id('words')} hint={HINTS['items.words']} style={small}>WORDS</FieldName>
-        <textarea id={id('words')} rows={2} maxLength={LIMITS.description} value={item.description ?? ''} style={{ ...input, resize: 'vertical', fontFamily: 'inherit' }}
-          onChange={(e) => edit(withItem(definition, item.id, { description: e.target.value }))} />
+        <WordsBox definition={definition} api={api} id={id('words')} label={`${item.label.trim() || item.id} words`} maxLength={LIMITS.description} value={item.description ?? ''} inputStyle={input}
+          onChange={(text) => edit(withItem(definition, item.id, { description: text }))} />
       </div>
       <ItemFeaturesEditor definition={definition} edit={edit} item={item} api={api} />
       <div style={{ ...row, justifyContent: 'flex-end' }}>

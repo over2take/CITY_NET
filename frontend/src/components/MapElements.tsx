@@ -5,9 +5,11 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
-import { approachTraffic, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
-import { landingStreets, type streetSurfaces } from '../utils/junctions';
-import { alleyRibbons, type PavedLane, chainRoadPolylines, buildRoadRibbonGeometry } from '../utils/roadHelpers';
+import { approachTraffic, bridgeLandings, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
+import { DRAW_ORDER } from '../utils/drawOrder';
+import { fillLoops, type Streets } from '../utils/joinedStreets';
+import { alleyRibbons, type PavedLane, buildRoadRibbonGeometry } from '../utils/roadHelpers';
+import { laneOffset, trafficStreets } from '../utils/trafficLanes';
 import { ThemeContext } from '../theme/themes';
 
 export const DistrictInteractions = React.memo(({ view, locations, onSelectionChange, roadTrail, setRoadTrail, waterTrail, setWaterTrail, onWaterDrawEnd, roadDrawMode, snapToGrid, drawingRoadWidth, isBatchSelecting, setSelectedIds, rhombusState, setRhombusState, userName, refreshLocations, token, roadLayerMode, cityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, onBoundaryDrawEnd }: any) => {
@@ -435,7 +437,7 @@ export const WaterBodies = React.memo(({ waterBodies, overpasses }: {
   );
 });
 
-function AlleySurfaces({ lanes, streets }: { lanes: PavedLane[]; streets: ReturnType<typeof streetSurfaces> }) {
+function AlleySurfaces({ lanes, streets }: { lanes: PavedLane[]; streets: Streets }) {
   const theme = useContext(ThemeContext);
   const [base, trim, seams] = useMemo(() => {
     const { surfaces, edges, joints, accents } = alleyRibbons(lanes, sidewalkEdges(streets));
@@ -459,7 +461,7 @@ function AlleySurfaces({ lanes, streets }: { lanes: PavedLane[]; streets: Return
 }
 
 export const Roads = React.memo(({ streets, alleys }: {
-  streets: ReturnType<typeof streetSurfaces>; alleys?: PavedLane[];
+  streets: Streets; alleys?: PavedLane[];
 }) => {
   const theme = useContext(ThemeContext);
   const coreMatRef = useRef<THREE.MeshBasicMaterial>(null);
@@ -470,27 +472,34 @@ export const Roads = React.memo(({ streets, alleys }: {
     }
   });
 
-  const { baseGeo, coreGeo } = useMemo(() => {
-    const { chains, patches } = streets;
+  const { baseGeo, coreGeo, joinedGeo } = useMemo(() => {
+    const { chains, patches, joined } = streets;
+    const surface = joined && fillLoops(joined.curbs);
     return {
       baseGeo: buildRoadRibbonGeometry(chains, 1, 3, patches),
-      coreGeo: buildRoadRibbonGeometry(chains, 0.08),
+      coreGeo: buildRoadRibbonGeometry(joined ? [...chains, ...joined.lanes] : chains, 0.08),
+      joinedGeo: surface && new THREE.BufferGeometry()
+        .setAttribute('position', new THREE.Float32BufferAttribute(surface.positions, 3)).setIndex(surface.indices),
     };
   }, [streets]);
 
-  useEffect(() => () => { baseGeo.dispose(); coreGeo.dispose(); }, [baseGeo, coreGeo]);
+  useEffect(() => () => { baseGeo.dispose(); coreGeo.dispose(); joinedGeo?.dispose(); }, [baseGeo, coreGeo, joinedGeo]);
 
   return (
     <group>
       {!!alleys?.length && <AlleySurfaces lanes={alleys} streets={streets} />}
-      {/* Road Base - Vibrant Cyber Green */}
-      <mesh geometry={baseGeo} position={[0, 0.05, 0]} frustumCulled={false}>
-        <meshBasicMaterial color={theme.border} transparent opacity={0.7} side={THREE.DoubleSide} />
-      </mesh>
+      {/* Road Base - Vibrant Cyber Green, then the 2.0 streets, one surface with no overlaps */}
+      {[baseGeo, joinedGeo].map((geometry, i) => geometry && (
+        <mesh key={i} geometry={geometry} position={[0, 0.05, 0]} frustumCulled={false} renderOrder={DRAW_ORDER.street}>
+          <meshBasicMaterial color={theme.border} transparent opacity={0.7} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
 
-      {/* Road Core - Pulsing Neon Link */}
-      <mesh geometry={coreGeo} position={[0, 0.06, 0]} frustumCulled={false}>
-        <meshBasicMaterial ref={coreMatRef} color={theme.highlight} transparent opacity={0.9} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} depthWrite={false} />
+      {/* Road Core - Pulsing Neon Link. Always after the pavement: left to the renderer, turning the camera put it
+          underneath, and dim. The offset keeps the two from flickering through each other at a distance. */}
+      <mesh geometry={coreGeo} position={[0, 0.06, 0]} frustumCulled={false} renderOrder={1}>
+        <meshBasicMaterial ref={coreMatRef} color={theme.highlight} transparent opacity={0.9} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} depthWrite={false}
+          polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-4} />
       </mesh>
     </group>
   );
@@ -534,8 +543,8 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
     });
     const surface: TrafficRoute[] = [];
     // Chain contiguous segments into whole streets so cars don't fade at every segment
-    const fitWidths = landingStreets(roads, allOverpassPaths.flatMap(path => path[0]?.eased ? path : []));
-    chainRoadPolylines(roads.filter(r => remaining.has(r)), .5, fitWidths).forEach(chain => {
+    const landings = allOverpassPaths.flatMap(bridgeLandings);
+    trafficStreets(roads.filter(r => remaining.has(r)), roads, landings).forEach(chain => {
       surface.push({
         // y=0.18 — road surface is at 0.05, car half-height is 0.11, sit above it
         pts: chain.points.map(p => new THREE.Vector3(p.x, 0.18, p.z)),
@@ -609,10 +618,7 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
       const flatDir = new THREE.Vector3(segDir.x, 0, segDir.z).normalize();
       const roadNormal = new THREE.Vector3(-flatDir.z, 0, flatDir.x);
 
-      // Map 0,1,2 slots to offsets within the side: width * 0.15, 0.27, 0.39
-      const width = rt.widths ? THREE.MathUtils.lerp(rt.widths[seg - 1], rt.widths[seg], local) : rt.width;
-      const laneOffset = (0.15 + (p.laneSlot * 0.12)) * width;
-      pos.add(roadNormal.multiplyScalar(laneOffset * p.side));
+      pos.add(roadNormal.multiplyScalar(laneOffset(rt, seg - 1, local, p.laneSlot) * p.side));
 
       tempObj.position.copy(pos);
       tempObj.scale.set(p.carLength, 0.22, 0.3);

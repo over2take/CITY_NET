@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-import { SIDEWALK_WIDTH, type CurbPair, type streetSurfaces } from './junctions';
+import { curbLines, fillLoops, type Streets } from './joinedStreets';
+import { SIDEWALK_WIDTH, type CurbPair } from './junctions';
 
 const SEAM_SPACING = 3;
-
-type Streets = ReturnType<typeof streetSurfaces>;
 
 function walkSidewalks({ chains, patches }: Streets,
   append: (strip: CurbPair[], centerline?: CurbPair['inner'][]) => void) {
@@ -52,6 +51,10 @@ export function sidewalkEdges(streets: Streets) {
       const a = strip[i - 1].outer, b = strip[i].outer;
       edges.push({ x1: a.x, z1: a.z, x2: b.x, z2: b.z });
     }
+  });
+  for (const { points, open } of streets.joined?.walks ?? []) points.forEach((a, i) => {
+    const b = points[(i + 1) % points.length];
+    if (!open[i]) edges.push({ x1: a.x, z1: a.z, x2: b.x, z2: b.z });
   });
   return edges;
 }
@@ -109,6 +112,12 @@ export function streetSidewalks(streets: Streets) {
   }
 
   walkSidewalks(streets, append);
+  if (streets.joined) {
+    const base = positions.length / 3, strips = fillLoops(streets.joined.strips);
+    for (const v of strips.positions) positions.push(v);
+    for (const i of strips.indices) indices.push(base + i);
+    for (const [a, b] of curbLines(streets.joined, SEAM_SPACING)) lines.push(a.x, 0, a.z, b.x, 0, b.z);
+  }
   const fill = new THREE.BufferGeometry(), curbs = new THREE.BufferGeometry();
   fill.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   fill.setIndex(indices);

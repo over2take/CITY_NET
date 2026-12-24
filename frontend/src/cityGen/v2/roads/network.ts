@@ -271,3 +271,23 @@ export function pruneExtraArms(roads: RoadSegment[], links: RoadSegment[],
     if (!removed) return network;
   }
 }
+
+/** Take the pieces that went out of a plan whose streets may run on past them. */
+export function withoutStreets(roads: RoadSegment[], gone: RoadSegment[]) {
+  if (!gone.length) return roads;
+  return roads.flatMap(road => {
+    const a = { x: road.x1, z: road.z1 }, b = { x: road.x2, z: road.z2 }, size = distance(a, b);
+    const at = (t: number) => ({ x: a.x + (b.x - a.x) * t / size, z: a.z + (b.z - a.z) * t / size });
+    const holes = gone.filter(g => gap({ x: g.x1, z: g.z1 }, road) < .001 && gap({ x: g.x2, z: g.z2 }, road) < .001)
+      .map(g => [distance(a, { x: g.x1, z: g.z1 }), distance(a, { x: g.x2, z: g.z2 })].sort((p, q) => p - q))
+      .sort((p, q) => p[0] - q[0]);
+    if (!holes.length) return road;
+    const parts: RoadSegment[] = [];
+    let from = 0;
+    for (const [start, end] of [...holes, [size, size]]) {
+      if (start - from > .001) parts.push({ ...road, ...segment(at(from), at(start), road.width!) });
+      from = Math.max(from, end);
+    }
+    return parts;
+  });
+}

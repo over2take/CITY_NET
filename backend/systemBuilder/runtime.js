@@ -17,6 +17,7 @@ const { compileSystem } = require('./derived');
 const { derivedOf, carryingOf, encumbranceOf, namesCondition, BAND_KEY } = require('./encumbrance');
 const { parse: parseFormula } = require('./expression');
 const { rankedOf, withRankFields } = require('./ranks');
+const { wordsWorked } = require('./wordFormulas');
 const { overlayOf, choicesOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, WORKED_KEY, CONDITIONS_KEY } = require('./choices');
 const { withWholeLists, oneOfEachSpell } = require('./learning');
 const { poolsOf, recoveryShown, restingShown } = require('./recovery');
@@ -43,6 +44,7 @@ const { houseRulesOf, houseRulesOn, withHouseRules, choicesFrom } = require('./h
 const { withImprovements } = require('./improvements');
 const { dyingShown } = require('./dying');
 const { luckShown, luckRuleOf, luckOf } = require('./luck');
+const { gaugesOnto, gaugesShown } = require('./gauges');
 const { actionsShown } = require('./moves');
 
 /** Whether a feature anywhere in a system, an option's or an item's, gives a casting pool. */
@@ -98,8 +100,15 @@ const metaOf = (definition) => {
         // spell one line of one (2026-12-12).
         const booked = oneOfEachSpell(definition, withWholeLists(definition, data));
         if (booked !== data) data.inventory = booked.inventory;
-        const overlay = overlayOf(definition, data);
+        let overlay = overlayOf(definition, data);
         const changed = compiled.system.apply(data, overlay);
+        // Stress, sanity and the like (2026-12-23): each most from the formulas just worked out, then the formulas that read one
+        // again. No most reads one (gauges.js), so twice settles it.
+        const gauges = gaugesOnto(definition, data);
+        if (gauges && gauges.moved.length) {
+          overlay = overlayOf(definition, data);
+          changed.push(...gauges.moved, ...compiled.system.apply(data, overlay));
+        }
         if (booked !== data) changed.push('inventory');
         // A condition APPLIED on the token (8a5e3) is said on the sheet as a pick's bonus is, in a system with no picks too.
         const conditionsOn = Array.isArray(data[CONDITIONS_KEY]) && data[CONDITIONS_KEY].length > 0 && conditionsOf(definition).some((c) => c.applied);
@@ -125,6 +134,15 @@ const metaOf = (definition) => {
         // LUCK (8c6): what is left of the most, for the strip's points; THE MOST is a formula only the server reads.
         const luckRule = luckRuleOf(definition);
         if (luckRule) data[WORKED_KEY] = { ...(data[WORKED_KEY] || {}), luck: luckOf(definition, luckRule, data) };
+        if (gauges) data[WORKED_KEY] = { ...(data[WORKED_KEY] || {}), gauges: gauges.worked };
+        // Numbers in words (2026-12-22): what each {formula} in the words they may read comes to on them.
+        const words = wordsWorked(definition, data);
+        if (words) {
+          // While LEVEL_UP.EXE is open, at the new level too, its formulas worked out again: what a feature it brings will say.
+          const raised = require('./levelUp').raisedSheet(definition, data);
+          const next = raised && wordsWorked(definition, { ...raised.data, ...compiled.system.evaluate(raised.data, overlayOf(definition, raised.data)) });
+          data[WORKED_KEY] = { ...(data[WORKED_KEY] || {}), words, ...(next ? { levelWords: next } : {}) };
+        }
         // MAX HEALTH: PER LEVEL (7d5a): what it comes to, each level, for the sheet and LEVEL_UP.EXE. Loaded here, as it
         // reads the levels this module's own load leads to.
         const byLevel = require('./healthLevels').healthByLevel(definition, data);
@@ -206,6 +224,8 @@ const renderOf = (id, definition, on = new Set()) => ({
   dying: dyingShown(definition),
   // Luck (8c5a), as the sheet's strip offers it; null without the rule.
   luck: luckShown(definition),
+  // Stress, sanity and the like (2026-12-23): null without any.
+  gauges: gaugesShown(definition),
   // Its kinds of action and its moves (2026-12-16), for the sheet's ACTIONS tab.
   actions: actionsShown(definition),
   // Whether any class, feat or item gives a casting pool (9d3e), for the GAME tab's REFILL POOLS.

@@ -28,6 +28,8 @@ export function bridgeAccess(bridges: Bridge[]) {
 
 interface BridgeProfile extends Dimensions {
   maxSpan: number;
+  /** A shorter deck only cuts the corner of a road that goes around the water. */
+  minSpan?: number;
   bankReach: number;
   spacing: number;
 }
@@ -113,7 +115,7 @@ export function fitBridges(bridges: Bridge[], roads: RoadSegment[], water: Polyg
     const [near, far] = setbacks(a, b, width, profile);
     const [wet] = submergedSpans(water, axis);
     if (!wet || near > wet.t0 * length || far > (1 - wet.t1) * length) return [];
-    const start = { x: x1 + (x2 - x1) * near / length, z: z1 + (z2 - z1) * near / length, eased: true, continuous: true };
+    const start = { x: x1 + (x2 - x1) * near / length, z: z1 + (z2 - z1) * near / length, eased: true };
     const end = { x: x2 - (x2 - x1) * far / length, z: z2 - (z2 - z1) * far / length };
     if (clipsStreet({ x1: start.x, z1: start.z, x2: end.x, z2: end.z, width }, roads, profile.sidewalk)) return [];
     return buildBridge({ axis, start, end, length: length - near - far }, profile) ?? [];
@@ -143,6 +145,7 @@ export function planBridges(roads: RoadSegment[], water: Polygon[], profile: Bri
     }
     const [near, far] = setbacks(a, b, width, profile);
     if (near > wet.t0 * length || far > (1 - wet.t1) * length) continue;
+    if (length - near - far < (profile.minSpan ?? 0)) continue;
     // A low bridge may never skip a nearer road. That requires a flyover.
     if (roads.some(r => {
       const hit = segmentCrossing(axis, r);
@@ -151,7 +154,7 @@ export function planBridges(roads: RoadSegment[], water: Polygon[], profile: Bri
     })) continue;
     if (existing?.roads.some(r => overlaps(axis, { ...r, width: r.width ?? 4 })) ||
       existing?.locations.some(o => footprintOnRoad([axis], o.x, o.z, Number(o.width) || 0, Number(o.depth) || 0))) continue;
-    const start: OverpassPoint = { x: a.x + x * near / length, z: a.z + z * near / length, eased: true, continuous: true };
+    const start: OverpassPoint = { x: a.x + x * near / length, z: a.z + z * near / length, eased: true };
     const end = { x: b.x - x * far / length, z: b.z - z * far / length };
     candidates.push({ axis, length: length - near - far, alignment, start, end });
   }

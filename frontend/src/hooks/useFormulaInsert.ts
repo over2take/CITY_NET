@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { Definition } from '../sheets/systemsApi';
 import { formulaList, withFormula, withCondition, partOf, insertToken, type ConditionPart } from '../sheets/statsRules';
 
@@ -13,6 +13,16 @@ export type FormulaBox = 'formula' | ConditionPart;
 export function useFormulaInsert(definition: Definition, edit: (next: Definition) => void) {
   const [cursor, setCursor] = useState<{ id: string; box: FormulaBox; at: number } | null>(null);
   const inputs = useRef<Record<string, HTMLInputElement | null>>({});
+  // Where the cursor goes once a name is in (2026-12-18): placed as soon as the new text is drawn, before anything else can happen. Placed
+  // a frame later, a slow machine let the browser's cursor at the end of the new text be taken for where the next name went.
+  const placing = useRef<{ key: string; at: number } | null>(null);
+  useLayoutEffect(() => {
+    const p = placing.current;
+    if (!p) return;
+    placing.current = null;
+    const el = inputs.current[p.key];
+    if (el) { el.setSelectionRange(p.at, p.at); el.focus(); }
+  });
   const insert = (token: string) => {
     if (!cursor) return;
     const f = formulaList(definition).find((x) => x.id === cursor.id);
@@ -21,7 +31,7 @@ export function useFormulaInsert(definition: Definition, edit: (next: Definition
     const next = insertToken(box === 'formula' ? f.formula ?? '' : partOf(f, box), cursor.at, token);
     edit(box === 'formula' ? withFormula(definition, f.id, { formula: next.text }) : withCondition(definition, f.id, { [box]: next.text }));
     setCursor({ id: f.id, box, at: next.cursor });
-    requestAnimationFrame(() => { const el = inputs.current[`${f.id}:${box}`]; if (el) { el.focus(); el.setSelectionRange(next.cursor, next.cursor); } });
+    placing.current = { key: `${f.id}:${box}`, at: next.cursor };
   };
   return {
     active: !!cursor,

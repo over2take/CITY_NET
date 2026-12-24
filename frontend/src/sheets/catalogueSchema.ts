@@ -372,11 +372,17 @@ export const writeCatalogueFile = (
   return out.join('\n');
 };
 
-/** The example a GM downloads to start from: the shape, with a few real rows in it. */
+/** A line of a builder game's shelf to copy, behind a # as its types' are: the book rows below are Cities Without Number's, not its. */
+const lineToCopy = (system: string, catalogue: ShopStock): OutRow => ({
+  commented: true,
+  values: Object.fromEntries(columnsFor(system, catalogue).columns.map((c) => [c, c === NAME ? 'Example' : c === PRICE ? '10' : c === 'description' ? 'Copy this line' : ''])),
+});
+
+/** The example a GM downloads to start from: the shape, with a few real rows in it for a built-in game. */
 export const exampleFor = (system: string, catalogues?: ShopStock[]): string =>
   writeCatalogueFile(
     system,
-    (catalogue) => (DEMOS[catalogue] ?? []).map((values) => ({ values })),
+    (catalogue) => (isCustomSystem(system) ? [lineToCopy(system, catalogue)] : (DEMOS[catalogue] ?? []).map((values) => ({ values }))),
     catalogues,
     [],
     // A type's shape, behind a # to copy (8a7a1): nothing is sold until a GM writes a line of their own.

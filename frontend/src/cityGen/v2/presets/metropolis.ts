@@ -1,12 +1,16 @@
-import { continuousWidths, distance, pruneExtraArms } from '../roads/network';
-import { retryJunctions, trimWaterTails, type JunctionFit } from '../roads/retry';
+import { continuousWidths, distance, gap, pruneExtraArms, withoutStreets } from '../roads/network';
+import { retryJunctions, type JunctionFit } from '../roads/retry';
 import { stitchStreets, streetClearance } from '../roads/stitching';
+import { dropTwins } from '../roads/twins';
+import { fitShore } from '../roads/shoreline';
+import { dryStreets, joinEnds } from '../roads/deadEnds';
 import { footprintOnRoad } from '../../collision';
 import { overlaps, finishLocalEnds, fitLandingSpurs, fitLandingStreets, fitBankJunctions, fitSurfaceTurns } from '../roads/junctions';
 import { bridgeAccess, fitBridges, planBridges } from '../crossings/bridge';
 import type { OverpassDensity } from '../../types';
 import type { Polygon } from '../../water';
 import { clearCrossings } from '../crossings/clearance';
+import { planLooks } from '../crossings/looks';
 import { planFlyover, surfaceTails } from '../crossings/flyover';
 import { planCorridor, planLocalStreets } from '../roads/corridor';
 import { normalizeBounds } from '../../bsp';
@@ -65,17 +69,21 @@ export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: P
       part => !lots.some(p => footprintOnRoad([part], p.x, p.z, 0, 0)));
     const feet = links.map(r => ({ x: r.x2, z: r.z2 }));
     const centers = (parts: RoadSegment[]) => fit([...parts, ...links], feet).patches.map(p => p.center);
-    let required = centers(streets);
+    const dry = dryStreets(streets, water);
+    let required = centers(dry);
     const fits = (parts: RoadSegment[], bends: { x: number; z: number }[] = []) => {
       const next = centers(parts);
       if (!required.every(p => bends.some(bend => distance(p, bend) < .001) || next.some(q => distance(p, q) < .001))) return false;
       required = next;
       return true;
     };
-    const dry = trimWaterTails(streets, rules, water, mouths, fits);
     const clean = pruneExtraArms(dry, links, rules, fits);
     const pavement = continuousWidths(clean, rules.reserved, mouths, rules.maxLocalWidth, fits);
-    return { districtRoads, streets, pavement };
+    const joined = joinEnds(pavement, links, { ...rules, water, reach: 90, clear: streetClearance({ ...rules, blocked: undefined }, water).clear,
+      met: p => fixed.some(r => gap(p, r) < (r.width ?? 4) / 2) });
+    const tidy = dropTwins(joined.roads, links, { ...rules, scrap: 200 });
+    return { districtRoads, pavement: tidy.roads,
+      streets: withoutStreets([...streets, ...joined.added, ...tidy.added], [...joined.gone, ...tidy.gone]) };
   }
   if (elevated) return plan(roads);
   const connected = finishLocalEnds(roads, profile, water, mouths, streetClearance(profile, water).clear);
@@ -83,6 +91,15 @@ export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: P
   const fitted = fitSurfaceTurns(spurs, [], profile, water, mouths);
   const landed = fitLandingStreets(fitted, links, profile.bankWidth, profile, water);
   return plan(landed);
+}
+
+/** Generated water only. What a GM drew stays as it was drawn. */
+export function metropolisShore(water: Polygon[], roads: RoadSegment[], sidewalk: number, bounds: Bounds) {
+  const { minX, maxX, minZ, maxZ } = normalizeBounds(bounds);
+  return fitShore(water, roads, {
+    sidewalk, bank: 1, give: 1, radius: 12, puddle: 400,
+    edge: ({ x, z }) => x <= minX + .01 || x >= maxX - .01 || z <= minZ + .01 || z >= maxZ - .01,
+  });
 }
 
 const bridgeDimensions = { maxGrade: 0.18, rise: 3, pillarSpacing: 16 };
@@ -96,17 +113,22 @@ export function metropolisWaterBridges(roads: RoadSegment[], water: Polygon[],
   sidewalk: number, existing: GenerateCityContext, density: OverpassDensity = 'normal', boundary?: Polygon) {
   const spacing = { off: 0, sparse: 150, normal: 85, heavy: 38 }[density];
   return spacing ? planBridges(roads, water, {
-    ...bridgeDimensions, sidewalk, maxSpan: 160, bankReach: 18, spacing,
+    ...bridgeDimensions, sidewalk, maxSpan: 160, minSpan: 20, bankReach: 18, spacing,
   }, boundary, existing) : [];
 }
 
 // Traffic sits 0.08 above the surface with a 0.11 half-height.
 // Reserve half a unit for the vehicle and its tilt on approaches.
-export function metropolisBridges(spans: OverpassSpec[], roads: RoadSegment[], sidewalk = 0) {
-  return spans.length < 2 ? spans : clearCrossings(spans, roads, 0.5, sidewalk);
+export function metropolisBridges(spans: OverpassSpec[], roads: RoadSegment[]) {
+  return spans.length < 2 ? spans : clearCrossings(spans, roads, 0.5);
 }
 
-export function metropolisFlyover(roads: RoadSegment[], existing: GenerateCityContext, sidewalk = 0) {
+/** A needle tower on the longest bridge, neon gates on short ones and a cable tower on the rest. */
+export function metropolisLooks(spans: OverpassSpec[], around: Parameters<typeof planLooks>[1], sidewalk: number) {
+  return planLooks(spans, around, { sidewalk, gatesUnder: 50, near: 45, give: 12 });
+}
+
+export function metropolisFlyover(roads: RoadSegment[], existing: GenerateCityContext) {
   const route = roads.find(r => r.width === BOULEVARD_WIDTH);
   const avenue = roads.find(r => r.width === AVENUE_WIDTH);
   if (!route || !avenue || avenue.z2 - avenue.z1 < 240) return;
@@ -115,10 +137,10 @@ export function metropolisFlyover(roads: RoadSegment[], existing: GenerateCityCo
   if (!run) return;
   const ramp = run - 40;
   const result = planFlyover(roads, route, avenue, {
-    sidewalk, halfSpan: run - 20, ramp, height: Math.min(9, ramp * 0.12 - 0.2), minimumHeight: 6, pillarSpacing: 16,
+    halfSpan: run - 20, ramp, height: Math.min(9, ramp * 0.12 - 0.2), minimumHeight: 6, pillarSpacing: 16,
   }, existing);
   if (result) {
-    const start = { ...result.deck.points[0], eased: true, continuous: true };
+    const start = { ...result.deck.points[0], eased: true };
     result.deck.points[0] = start;
     return { deck: result.deck, route, pave: (streets: RoadSegment[]) => surfaceTails(streets, route, result.deck.points) };
   }

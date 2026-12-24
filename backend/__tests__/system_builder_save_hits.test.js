@@ -73,7 +73,7 @@ const setUp = async ({ apply = null } = {}) => {
   const waiting = () => all(db, 'SELECT * FROM waiting_hits ORDER BY id');
   const attack = async () => {
     const before = kes.heard.filter((e) => e.event === 'attackPending').length;
-    kes.handlers.initiateAttack({ targetId: jack, attackType: 'ranged' });
+    kes.handlers.initiateAttack({ targetId: jack, attackType: 'melee' });
     await until(() => kes.heard.filter((e) => e.event === 'attackPending').length > before, { label: 'the attack waiting' });
   };
   const roll = (gear) => new Promise((resolve) => kes.handlers.requestSheetRoll({ gear }, resolve));
@@ -88,7 +88,7 @@ describe('a save spell cast at the target of an attack', () => {
     expect(await t.roll({ line: 0, column: 'damage', aim: true })).toEqual({ ok: true, hit: null });
     // The attack over, drawn as a HIT; nothing rolled to hit.
     await until(() => t.shared.some((e) => e.event === 'attackResult'), { label: 'the attack resolved' });
-    expect(t.shared.find((e) => e.event === 'attackResult').data).toMatchObject({ hit: true, targetId: t.jack });
+    expect(t.shared.find((e) => e.event === 'attackResult').data).toMatchObject({ hit: true, targetId: t.jack, attackType: 'ranged', animation: 'shot', damageType: 'fire' });
     await until(async () => (await t.waiting()).length === 1, { label: 'the hit kept' });
     const [hit] = await t.waiting();
     expect(hit).toMatchObject({ location_id: t.jack, taken: 6, rolled: 13, save: 'MIGHT · DC 8 · HALF', half_taken: 3, what: 'Ember Fan', from_name: 'Kes' });

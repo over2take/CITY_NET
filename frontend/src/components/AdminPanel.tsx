@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { isUserDefinedName, getStructLabel } from '../utils/locationHelpers';
 import { storedRotationOf } from '../utils/rotation';
 import { consolidateRoads } from '../utils/roadHelpers';
+import { joinDrawn } from '../utils/joinedStreets';
 import { generateThemedBuildingsForPlot } from './Buildings';
 import { generateCityChunked, SpatialGrid, seededRng, seedFrom, countGeneratedInRegion, type CityDetails, type SectionType, type OverpassDensity, type LayoutType, type WaterType, type RoundaboutDensity } from '../cityGen';
 
@@ -66,6 +67,8 @@ import { useWords, asLabel, type WordLookup } from '../sheets/words';
 import { useParts, partOn, type PartLookup } from '../sheets/parts';
 import { currenciesFor, isUploadedIcon, BUILT_IN_ICONS, type Currency } from '../sheets/currencies';
 import { useCustomTemplate, refreshCustomTemplate, isCustomSystem, customTemplate } from '../sheets/customTemplates';
+import { TokenSwitches } from './TokenSwitches';
+import { CharacterSwitching } from './CharacterSwitching';
 import { switchRules, choiceRules, builtInChoiceRules, type ChoiceRule } from '../sheets/tableSwitches';
 import { getTemplate } from '../sheets';
 import { useHouseRules, changedRules } from '../sheets/houseRules';
@@ -194,6 +197,8 @@ function BattleAdminPanel({
         {giveAvailable(globalSettings?.game_system) && setIsGiveOpen && (
           <button onClick={() => setIsGiveOpen(true)} className="utility-btn" style={{ width: '100%', marginTop: '5px' }}>GIVE_ITEM</button>
         )}
+        <TokenSwitches token={token} globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings} />
+        <CharacterSwitching token={token} globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings} />
       </>}
     </div>
   );
@@ -1222,6 +1227,8 @@ function CityAdminPanel({
                   style={{ width: '100%', marginTop: '8px' }}
                 >{asLabel(word('shop', 'singular', 'SHOP'))}_CATALOGUES</button>
               )}
+              <TokenSwitches token={token} globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings} />
+              <CharacterSwitching token={token} globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings} />
               <div style={{marginTop: '10px', borderTop: '1px solid var(--green)', paddingTop: '10px'}}>
                 <button className="utility-btn danger-btn" style={{width: '100%'}} onClick={() => setPurgeConfirm({ label: 'CLEAR ALL CHAT HISTORY?', onConfirm: async () => { await fetch('/api/chat/purge', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } }); } })}>PURGE_CHAT_HISTORY</button>
                 <button className="utility-btn danger-btn" style={{marginTop: '5px', width: '100%'}} onClick={() => setPurgeConfirm({ label: 'CLEAR ALL DICE ROLL HISTORY?', onConfirm: () => { socketRef.current.emit('purgeDiceHistory', { token }); setAdminAlert("DICE ROLL HISTORY CLEARED"); } })}>PURGE_ROLL_HISTORY</button>
@@ -1416,7 +1423,7 @@ function CityAdminPanel({
 
                 if (allNewSegments.length === 0) return setAdminAlert("NO VALID PATHS DRAWN");
 
-                const finalSegments = consolidateRoads(allNewSegments, roads);
+                const finalSegments = joinDrawn(consolidateRoads(allNewSegments, roads), roads);
                 await fetch('/api/roads', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(finalSegments) });
                 setAdminAlert(`DRAWN NETWORK GENERATED: ${finalSegments.length} SEGMENTS`); refreshLocations(); setView('list'); setRoadTrail([]);
             }}>GENERATE_FROM_DRAWINGS</button>

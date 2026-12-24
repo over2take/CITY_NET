@@ -53,6 +53,38 @@ afterEach(() => elevatedUsers.delete('ghost'));
 
 const read = (id, token) => request(app).get(`/api/sheets/npcs/controlled/${id}`).set(token ? { Authorization: `Bearer ${token}` } : {});
 
+describe('the conditions on its token (2026-12-22)', () => {
+  const on = (id, list) => run(db, 'UPDATE locations SET conditions = ? WHERE id = ?', [JSON.stringify(list), id]);
+  const sheetIdOf = async (loc) => (await get(db, 'SELECT sheet_id FROM npc_sheet_links WHERE location_id = ?', [loc])).sheet_id;
+  const gmReads = async (path) => JSON.parse((await request(app).get(`/api/sheets/npcs/${path}`).set({ Authorization: `Bearer ${GM}` })).body.conditions);
+
+  it('sent with it, as everyone sees them: no rounds left', async () => {
+    await on(dog, [{ id: 'stunned', rounds: 3 }]);
+    expect(JSON.parse((await read(dog, VEX)).body.conditions)).toEqual([{ id: 'stunned' }]);
+    expect(await gmReads(await sheetIdOf(dog))).toEqual([{ id: 'stunned' }]);
+  });
+
+  it('one sheet on two tokens: the token it is opened from; from the library, or by a token it isn\'t on, its first', async () => {
+    const id = await sheetIdOf(dog);
+    const second = await npc('friendly_rhombus', JSON.stringify({ all: false, users: ['vex'] }), null);
+    await run(db, 'INSERT INTO npc_sheet_links (location_id, sheet_id) VALUES (?, ?)', [second, id]);
+    await on(dog, [{ id: 'prone' }]);
+    await on(second, [{ id: 'stunned' }]);
+    await on(ghoul, [{ id: 'blinded' }]);
+    expect(JSON.parse((await read(second, VEX)).body.conditions)).toEqual([{ id: 'stunned' }]);
+    expect(await gmReads(`${id}?location_id=${second}`)).toEqual([{ id: 'stunned' }]);
+    expect(await gmReads(id)).toEqual([{ id: 'prone' }]);
+    expect(await gmReads(`${id}?location_id=${ghoul}`)).toEqual([{ id: 'prone' }]);
+  });
+
+  it('on no token: none', async () => {
+    const id = await sheetIdOf(dog);
+    await run(db, 'DELETE FROM npc_sheet_links');
+    const res = await request(app).get(`/api/sheets/npcs/${id}`).set({ Authorization: `Bearer ${GM}` });
+    expect(res.body).toMatchObject({ conditions: null, data: { name: 'Rex' } });
+  });
+});
+
 describe('reading a controlled NPC\'s sheet', () => {
   it('gives the player the GM named the sheet, with the token\'s HP and armor filled in', async () => {
     const res = await read(dog, VEX);

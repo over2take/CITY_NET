@@ -5,7 +5,8 @@ import type { GearDiceRead } from '../sheets/gearDice';
 import { INVENTORY_FIELD, readInventory, writeInventory, type InventoryItem } from '../sheets/inventory';
 import { equippedLine, itemLines, itemsWorkedOn, slotCounters, spellSlots, withKinds, withSpellsSaid, type ItemAction } from '../sheets/gearItems';
 import { workedOn, type ChoicesAction, spentAfterClick } from '../sheets/choicesShown';
-import { shownCells, valueText, type Cell, type GearCount } from '../sheets/gearTypes';
+import { shownCells, valueText, type Cell, type GearCount, type LineColumns } from '../sheets/gearTypes';
+import { wayOfLine } from '../sheets/attackWays';
 import { textsToRead } from '../sheets/gearWorked';
 import { tablePlan, gridTemplate } from '../sheets/gearTable';
 import { castThenRoll, poolLines, poolsWorkedOn, spendThenHeal, waysToPay, type CastAction, type CastAnswer, type GearRollAnswer } from '../sheets/casting';
@@ -27,6 +28,7 @@ import { parseOnToken } from '../sheets/tokenConditions';
 import { DamageTypeIcons } from './DamageTypeIcons';
 import { useConditionList } from '../hooks/useConditionList';
 import { WhatItDoes } from './WhatItDoes';
+import { ReadWords } from './ReadWords';
 import { FeatureHeal } from './FeatureHeal';
 
 // The sheet's ACTIONS tab (approved mockup docs/mockups/actions-tab.html, 2026-12-16): ATTACKS, SPELLS, ITEMS, USES, MOVES and CHECKS, bands
@@ -82,6 +84,12 @@ function Takes({ kinds, takes, of, stopped = false }: { kinds: KindShown[]; take
     {/* Its kind stopped by a condition (2026-12-17): said, never held back. */}
     {stopped && <span role="note" aria-label={`${of} is stopped`} style={{ ...tag, color: 'var(--warning)' }}>STOPPED</span>}
   </>;
+}
+
+/** MELEE or RANGED, on a line that attacks (2026-12-22; the user: "we should still be showing if it is melee or ranged"). */
+function WayTag({ columns, of }: { columns: LineColumns; of: string }) {
+  const way = wayOfLine(columns);
+  return way && <span role="note" aria-label={`${of} is ${way}`} style={{ ...tag, opacity: 0.75 }}>{way.toUpperCase()}</span>;
 }
 
 interface Props {
@@ -210,6 +218,7 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
                 <div style={{ ...cellBox, display: 'flex', gap: '0 6px', alignItems: 'center', flexWrap: 'wrap' }}>
                   <span style={{ ...first, overflowWrap: 'anywhere' }}>{name}</span>
                   {columns.marks.map((m) => <span key={m} style={{ ...tag, color: 'var(--warning)' }}>{m}</span>)}
+                  <WayTag columns={columns} of={name} />
                   <Takes kinds={kinds} takes={takesOfLine(row, type)} of={name} stopped={isStopped(takesOfLine(row, type))} />
                   {/* How many, to change where they are used up; a weapon's only said. One installed stays as it is until REMOVE. */}
                   {steps && !readOnly && !stateOf(i)?.installed
@@ -279,7 +288,7 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
               const { index: i, line, columns } = s.row;
               const name = line.name.trim() || 'UNNAMED';
               return (
-                <ActionSpellLine key={i} spell={s} name={name} types={typed ? <DamageTypeIcons values={shownCells(columns).filter((c) => c.column.kind === 'damage').map((c) => valueText(c.value))} types={shown?.damage_types ?? []} of={name} /> : undefined} stopped={isStopped(takesOfLine(s.row, s.type))} takes={<Takes kinds={kinds} takes={takesOfLine(s.row, s.type)} of={name} stopped={isStopped(takesOfLine(s.row, s.type))} />}
+                <ActionSpellLine key={i} spell={s} name={name} types={typed ? <DamageTypeIcons values={shownCells(columns).filter((c) => c.column.kind === 'damage').map((c) => valueText(c.value))} types={shown?.damage_types ?? []} of={name} /> : undefined} stopped={isStopped(takesOfLine(s.row, s.type))} takes={<><WayTag columns={columns} of={name} /><Takes kinds={kinds} takes={takesOfLine(s.row, s.type)} of={name} stopped={isStopped(takesOfLine(s.row, s.type))} /></>}
                   cell={(c, withWord) => (
                     <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} known={shown?.list} damageTypes={shown?.damage_types} typeIcons={!typed}
                       heals={columns.more?.heals?.value} onRoll={rolling} counts={onGearCount ? counts : undefined} />
@@ -323,14 +332,14 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
                 )}
             </span>
           </div>
-          {f.text && <span style={{ ...small, letterSpacing: 0, fontSize: '0.62rem', whiteSpace: 'pre-wrap' }}>{f.text}</span>}
+          {f.text && <span style={{ ...small, letterSpacing: 0, fontSize: '0.62rem', whiteSpace: 'pre-wrap' }}><ReadWords text={f.text} /></span>}
         </div>
       );
     }) }] : []),
     ...(on.moves.length ? [{ id: 'moves', label: 'MOVES', body: on.moves.map((m) => (
       <div key={m.id} role="group" aria-label={m.label} style={{ ...rule, ...(isStopped(m.takes) ? dimmed : {}), padding: '4px 0', fontSize: '0.7rem' }}>
         <span style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>{m.label.toUpperCase()}<Takes kinds={kinds} takes={m.takes} of={m.label} stopped={isStopped(m.takes)} /></span>
-        {m.text && <div style={{ ...small, letterSpacing: 0, fontSize: '0.62rem', whiteSpace: 'pre-wrap' }}>{m.text}</div>}
+        {m.text && <div style={{ ...small, letterSpacing: 0, fontSize: '0.62rem', whiteSpace: 'pre-wrap' }}><ReadWords text={m.text} /></div>}
       </div>
     )) }] : []),
     ...(checks.length && only === null ? [{ id: 'checks', label: 'CHECKS', body: checks.map((s) => (

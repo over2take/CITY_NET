@@ -33,7 +33,7 @@ test('DAMAGE in SHEET.EXE and HEAL on the tab move the token and both sheets; th
   await expect(strip).toBeVisible({ timeout: 15_000 });
   // The token's AC beside the chips: a built system with combat on and no AC field shows its token's, as the token
   // menu does, an unset one being its 10 (Testfall showed none, the user saw).
-  await expect(mine.getByRole('note', { name: 'AC 10' })).toHaveText('AC10');
+  await expect(mine.getByRole('button', { name: 'AC 10' })).toHaveText('AC10');
   // HP DETAILS ▾ sits wholly under the numbers (its padding once reached up into them, the user saw).
   const caption = (await strip.getByRole('button', { name: /^HP DETAILS/ }).boundingBox())!;
   const current = (await strip.getByLabel('Current HP').boundingBox())!;
@@ -102,7 +102,7 @@ test('a condition put on under the box shows on the tab and comes off there; RES
   // AC centered between + CONDITION and REST (the user, 2026-11-17).
   const addBox = (await mine.getByRole('button', { name: 'Put on a condition' }).boundingBox())!;
   const restBox = (await mine.getByRole('button', { name: /^REST/ }).boundingBox())!;
-  const acBox = (await mine.getByRole('note', { name: 'AC 10' }).boundingBox())!;
+  const acBox = (await mine.getByRole('button', { name: 'AC 10' }).boundingBox())!;
   const between = (addBox.x + addBox.width + restBox.x) / 2;
   expect(Math.abs(acBox.x + acBox.width / 2 - between)).toBeLessThanOrEqual(2);
 
@@ -162,7 +162,7 @@ test('CWN\'s MELEE and RANGED AC by the box in SHEET.EXE, overlapping no button 
   await mine.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
   await mine.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
 
-  const ac = mine.getByRole('note', { name: 'MELEE AC 13, RANGED AC 15' });
+  const ac = mine.getByRole('button', { name: 'MELEE AC 13, RANGED AC 15' });
   await expect(ac).toHaveText('MELEE AC13RANGED AC15', { timeout: 15_000 });
   // Every control in and under the box, CWN's STIM among them (its full name once spilled into HP DETAILS ▾).
   const strip = mine.getByRole('group', { name: 'Vitals' });
@@ -182,6 +182,13 @@ test('CWN\'s MELEE and RANGED AC by the box in SHEET.EXE, overlapping no button 
   expect(boxes[0].x).toBeGreaterThanOrEqual(vitals.x - 1);
   expect(boxes[0].x + boxes[0].width).toBeLessThanOrEqual(vitals.x + vitals.width + 1);
   await mine.screenshot({ path: test.info().outputPath('cwn-ac.png') });
+  // Being typed (2026-12-22): both numbers, still inside the box's width and over no button.
+  await ac.click();
+  const typing = (await mine.getByRole('group', { name: 'Set MELEE AC' }).boundingBox())!;
+  for (let i = 1; i < boxes.length; i++) expect(overlap(typing, boxes[i]), `typing and ${i}`).toBe(false);
+  expect(typing.x).toBeGreaterThanOrEqual(vitals.x - 1);
+  expect(typing.x + typing.width).toBeLessThanOrEqual(vitals.x + vitals.width + 1);
+  await mine.screenshot({ path: test.info().outputPath('cwn-ac-typed.png') });
   await context.close();
 });
 

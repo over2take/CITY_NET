@@ -69,6 +69,20 @@ describe('DOWNLOAD EXAMPLE', () => {
   });
 });
 
+describe('DOWNLOAD EXAMPLE of a builder game\'s shelves (2026-12-23)', () => {
+  it('nothing of Cities Without Number\'s, and nothing on sale until a line is written', () => {
+    const file = exampleFor(SYS);
+    expect(file).not.toMatch(/Climbing kit|Gas mask|Boneshaker|Heavy Pistol/);
+    expect(file).toMatch(/^# Example\s*, 10/m);
+    expect(file).toContain('Copy this line');
+    const out = read(file);
+    expect(out.problems).toEqual([]);
+    expect(Object.values(out.sections).flat()).toEqual([]);
+    // A built-in game keeps its real rows.
+    expect(exampleFor('cities_without_number')).toContain('Climbing kit');
+  });
+});
+
 describe('DOWNLOAD CURRENT', () => {
   it('each type\'s lines as saved, every column; back in unchanged', () => {
     const stored = [{ id: 'pistol', name: 'Pistol', price: 250, source: 'uploaded' as const, fields: { damage: '2d6 + @might', range: '30 m', ammo: 6, weight: 2, grade: 'LIGHT', description: 'Snub, "short"' } }];

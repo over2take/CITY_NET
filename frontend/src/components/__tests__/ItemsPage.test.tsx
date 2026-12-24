@@ -1257,6 +1257,74 @@ describe('BUY BACK (9d3e; approved mockup spells-in-shops)', () => {
   });
 });
 
+describe('ATTACKS (approved mockup weapon-animations, section 3)', () => {
+  const HIT = { id: 'hit', label: 'HIT', kind: 'dice' };
+  const game = (type: object = {}, item: object = {}) => ({ ...WORN,
+    items: { types: [{ id: 'arms', label: 'ARMS', one: 'Arm', columns: [HIT], ...type }], list: [{ id: 'knife', label: 'Knife', type: 'arms', ...item }] } }) as unknown as Definition;
+  type Kept = () => { items: { types: Record<string, unknown>[]; list: Record<string, unknown>[] } };
+  const pressed = () => within(screen.getByRole('group', { name: 'How ARMS attack' })).getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+
+  it('on a type that can attack: as it starts, then as picked', async () => {
+    open(game({ columns: [{ id: 'weight', label: 'WEIGHT', kind: 'number' }] }));
+    expect(screen.queryByRole('group', { name: 'How ARMS attack' })).toBeNull();
+    cleanup();
+    open(game({ columns: [HIT, { id: 'ammo', label: 'AMMO', kind: 'count' }] }));
+    expect(pressed()).toEqual(['RANGED']);
+    cleanup();
+    const last = open(game()) as unknown as Kept;
+    expect(pressed()).toEqual(['MELEE']);
+    await userEvent.click(screen.getByRole('button', { name: 'RANGED' }));
+    expect(last().items.types[0].attacks).toBe('ranged');
+    expect(pressed()).toEqual(['RANGED']);
+  });
+
+  it('ANIMATION on a type: as its way starts, any of the twelve picked, and the start picked again stores nothing; its PREVIEW follows', async () => {
+    const last = open(game({ columns: [HIT, { id: 'damage', label: 'DAMAGE', kind: 'damage', usual: 'fire' }] })) as unknown as Kept;
+    const box = () => screen.getByRole('combobox', { name: 'ANIMATION' }) as HTMLSelectElement;
+    expect([box().value, box().options.length]).toEqual(['slash', 12]);
+    expect(screen.getByRole('button', { name: 'Play SLASH for ARMS' })).toBeTruthy();
+    // Turned RANGED, unpicked: SHOT.
+    await userEvent.click(screen.getByRole('button', { name: 'RANGED' }));
+    expect(box().value).toBe('shot');
+    await userEvent.selectOptions(box(), 'BLAST');
+    expect(last().items.types[0].animation).toBe('blast');
+    expect(screen.getByRole('img', { name: 'BLAST preview' })).toBeTruthy();
+    // Picked: kept when it is turned back.
+    await userEvent.click(screen.getByRole('button', { name: 'MELEE' }));
+    expect(box().value).toBe('blast');
+    await userEvent.selectOptions(box(), 'SLASH');
+    expect(last().items.types[0]).not.toHaveProperty('animation');
+  });
+
+  it('ANIMATION on an item: AS ITS TYPE, its own, or as its way starts where it attacks the other way', async () => {
+    const last = open(game({ animation: 'smash' })) as unknown as Kept;
+    await userEvent.click(screen.getByRole('tab', { name: 'ITEMS' }));
+    await userEvent.click(within(screen.getByRole('region', { name: 'Items' })).getByRole('button', { name: /^Knife/i }));
+    const box = () => screen.getByRole('combobox', { name: 'ANIMATION' }) as HTMLSelectElement;
+    expect([box().options[0].textContent, box().options.length]).toEqual(['AS ITS TYPE: SMASH', 13]);
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'ATTACKS' }), 'RANGED');
+    expect(box().options[0].textContent).toBe('AS RANGED STARTS: SHOT');
+    expect(screen.getByRole('button', { name: 'Play SHOT for Knife' })).toBeTruthy();
+    await userEvent.selectOptions(box(), 'ICE STRIKE');
+    expect(last().items.list[0].animation).toBe('ice');
+    expect(screen.getByRole('button', { name: 'Play ICE STRIKE for Knife' })).toBeTruthy();
+    await userEvent.selectOptions(box(), 'AS RANGED STARTS: SHOT');
+    expect(last().items.list[0]).not.toHaveProperty('animation');
+  });
+
+  it('on an item: AS ITS TYPE, or its own', async () => {
+    const last = open(game({ attacks: 'ranged' })) as unknown as Kept;
+    await userEvent.click(screen.getByRole('tab', { name: 'ITEMS' }));
+    await userEvent.click(within(screen.getByRole('region', { name: 'Items' })).getByRole('button', { name: /^Knife/i }));
+    const box = screen.getByRole('combobox', { name: 'ATTACKS' }) as HTMLSelectElement;
+    expect([...box.options].map((o) => o.textContent)).toEqual(['AS ITS TYPE: RANGED', 'MELEE', 'RANGED']);
+    await userEvent.selectOptions(box, 'MELEE');
+    expect(last().items.list[0].attacks).toBe('melee');
+    await userEvent.selectOptions(box, 'AS ITS TYPE: RANGED');
+    expect(last().items.list[0]).not.toHaveProperty('attacks');
+  });
+});
+
 describe('TAKES (approved mockup actions-tab, section 2)', () => {
   const game = (more: object = {}) => ({ ...WORN, action_kinds: { list: [{ id: 'action', label: 'ACTION' }, { id: 'bonus', label: 'Bonus Action' }], ...more },
     items: { types: [{ id: 'arms', label: 'ARMS', one: 'Arm', columns: [] }], list: [{ id: 'knife', label: 'Knife', type: 'arms' }] } }) as unknown as Definition;

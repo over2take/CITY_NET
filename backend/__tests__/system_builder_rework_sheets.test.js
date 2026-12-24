@@ -113,7 +113,7 @@ describe('a version published', () => {
   it('the sheets that can\'t be listed: said, and publishing still answers', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     const gone = { all: (sql, args, cb) => cb(new Error('no such table')) };
-    expect(await new Promise((ok) => reworkSheets(gone, ID, ok))).toEqual({ players: [], npcs: 0 });
+    expect(await new Promise((ok) => reworkSheets(gone, ID, ok))).toEqual({ players: [], npcs: 0, away: 0 });
     expect(logged.mock.calls.flat().join(' ')).toContain('no such table');
   });
 });
