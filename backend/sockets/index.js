@@ -54,7 +54,7 @@ const { fieldRoll, fieldHeard, gearHeard, luckSpent, costsPaid } = require('../s
 const { hitsOn, mayApply, shownTo, appliedWords, dismissedWords, keepHit, rowWords, onLine, waitingOnLines, waitingTokens } = require('../tokens/waitingHits');
 const { healableGear, keepHealing, healingShown, healingsOf, healPreview, sendHealing } = require('../tokens/healing');
 const { sendableGear, sendableField, targetsOf, sentWords, sendShown, keepSendable, sendsOf, claimSend, nameSend, dropSend } = require('../tokens/sendTo');
-const { attackAsProblem, characterKey, createHitsWaiting, isToHit } = require('../tokens/attackAs');
+const { attackAsProblem, characterKey, createAttacksWaiting, createHitsWaiting, isToHit } = require('../tokens/attackAs');
 const { damageRulesOf, BUILT_IN_APPLY_SETTING } = require('../systemBuilder/damageTypes');
 const { notTakenTail } = require('../systemBuilder/damageTaken');
 const { healthView } = require('../systemBuilder/healthView');
@@ -183,12 +183,13 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     });
   }));
 
-  // Attack system: one pending attack per socket. Cleared on roll, cancel, or disconnect.
+  // Attack system: one pending attack per window (socket). Cleared on roll, cancel, or disconnect; a sheet in its own tab rolls for
+  // the one its person picked on the map (2026-12-23, tokens/attackAs.js).
   // { targetId, attackType: 'melee' | 'ranged', ac }
-  const pendingAttacks = new Map();
+  const pendingAttacks = createAttacksWaiting();
   // A HIT in a game made in the builder, waiting a minute for its attacker's DAMAGE from a line of gear (8b5c), one per
-  // character (8b6a, tokens/attackAs.js): socket id -> 'self' or 'npc:<token>' -> { targetId, until }. Taken by that
-  // character's damage, or let go by its next attack, a MISS, CANCEL or leaving.
+  // character (8b6a, tokens/attackAs.js): account -> 'self' or 'npc:<token>' -> { targetId, until }. Taken by that
+  // character's damage, from any window of theirs, or let go by its next attack, a MISS, CANCEL or their last window closing.
   const hitsWaiting = createHitsWaiting();
 
   // ── Radio Feed ────────────────────────────────────────────────────────────────
@@ -892,8 +893,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     // and HIT or MISS, what it was against the GM's alone. Gives what each line adds.
     const settleAttack = (attack, total) => {
       const hit = total >= attack.ac;
-      if (hit) hitsWaiting.set(socket.id, characterKey(attack.as), { targetId: attack.targetId, until: Date.now() + HIT_WAITS_MS });
-      else hitsWaiting.letGo(socket.id, characterKey(attack.as));
+      if (hit) hitsWaiting.set(attack.userName, characterKey(attack.as), { targetId: attack.targetId, until: Date.now() + HIT_WAITS_MS });
+      else hitsWaiting.letGo(attack.userName, characterKey(attack.as));
       const verdict = hit ? 'HIT' : 'MISS';
       const aimedAt = ` → ${String(attack.targetName || 'THE TARGET').toUpperCase()}`;
       return { hit, gmTail: `${aimedAt} · VS ${attack.defense || 'AC'} ${attack.ac} · ${verdict}`, playersTail: `${aimedAt} · ${verdict}`, board: boardOf('TO HIT', verdict) };
@@ -912,7 +913,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       db.get(attackerSql, attackerParams, (posErr, attackerRow) => {
         io.emit('attackResult', {
           hit,
-          attackerId: socket.id,
+          // The window it was picked in, whose ATTACK ROLL box this ends, wherever it was rolled.
+          attackerId: attack.window,
           attackerName: info ? info.userName : 'Unknown',
           targetId: attack.targetId,
           targetName: attack.targetName,
@@ -1516,7 +1518,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     const characters = {
       io, db, userSockets, isAdminSocket, getGameSystem,
       switched: (username) => {
-        for (const [id, who] of userSockets) if (who.userName === username) { pendingAttacks.delete(id); hitsWaiting.letGo(id, characterKey(null)); }
+        for (const [id, who] of userSockets) if (who.userName === username) pendingAttacks.delete(id);
+        hitsWaiting.letGo(username, characterKey(null));
         sendBankUpdate(username);
       },
     };
@@ -1901,6 +1904,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     socket.on('requestSheetRoll', (payload, ack) => {
       const info = rollerOf(payload);
       if (!info || !info.userName) return;
+      // Whose attacks and hits these are: the one asking, also where the GM rolls from a player's sheet.
+      const roller = userSockets.get(socket.id).userName;
       // A gear roll is answered once in the log (9d6c2): { ok, hit }, `hit` whether it settled a waiting attack (null for none),
       // so CAST rolls a spell's DAMAGE after its HIT only where it didn't miss; { ok: false, error } where nothing was rolled.
       const answer = (a) => { if (typeof ack === 'function') ack(a); };
@@ -1920,20 +1925,20 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             const made = rollGear(custom0, data, gear.line, gear.column, { rng: cryptoRng, who: identity.displayName(info.userName), forName, above });
             if (!made.ok) return answer({ ok: false, error: made.error });
             // A waiting attack's to-hit from the sheet (the user, 2026-12-01): a line's HIT, one d20 and what is added, rolled for
-            // the character attacking (their own sheet, or the NPC's they attack AS).
-            const waitingAttack = pendingAttacks.get(socket.id);
+            // the character attacking (their own sheet, or the NPC's they attack AS), from the map's window or the sheet's own tab.
+            const waitingAttack = pendingAttacks.answeredBy(socket.id, roller, characterKey(tokenId));
             // What it plays on the map: MELEE or RANGED, as the weapon or spell attacks (2026-12-22), whatever ⚔ ATTACK was sent as.
             const plays = linePlays(custom0, data, gear.line);
             // A spell cast with no HIT (9d6c3a; approved mockup save-spell-target): its DAMAGE, sent aimed, uses the attack as a HIT
             // would, with nothing rolled to hit, so it reaches the target; the attack ends there, the animation drawn.
-            const castAt = gear.aim === true && made.kind === 'damage' && waitingAttack && characterKey(waitingAttack.as) === characterKey(tokenId) ? waitingAttack : null;
+            const castAt = gear.aim === true && made.kind === 'damage' ? waitingAttack : null;
             if (castAt) {
-              pendingAttacks.delete(socket.id);
-              hitsWaiting.set(socket.id, characterKey(castAt.as), { targetId: castAt.targetId, until: Date.now() + HIT_WAITS_MS });
+              pendingAttacks.delete(castAt.window);
+              hitsWaiting.set(roller, characterKey(castAt.as), { targetId: castAt.targetId, until: Date.now() + HIT_WAITS_MS });
               announceAttack({ ...castAt, ...plays }, true, made.value);
             }
-            const aimed = waitingAttack && isToHit(made) && characterKey(waitingAttack.as) === characterKey(tokenId) ? waitingAttack : null;
-            if (aimed) pendingAttacks.delete(socket.id);
+            const aimed = isToHit(made) ? waitingAttack : null;
+            if (aimed) pendingAttacks.delete(aimed.window);
             const settled = aimed ? settleAttack(aimed, made.value) : null;
             const color = typeof payload.color === 'string' ? payload.color : '#00ff00';
             const heard = gearHeard(made);
@@ -1983,7 +1988,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
               );
             };
             // Only the hit of the character this sheet is (8b6a): one's own, or the NPC's it is rolled for.
-            const waiting = made.kind === 'damage' ? hitsWaiting.take(socket.id, characterKey(tokenId)) : null;
+            const waiting = made.kind === 'damage' ? hitsWaiting.take(roller, characterKey(tokenId)) : null;
             if (!waiting) return send(null);
             hitOnTarget(db, { system, definition: custom0, health: customSystems.health(system), targetId: waiting.targetId, made, from, save: made.save || null }, (hit) => {
               // Kept under CONFIRM (8b6b1): whoever shows the target's HEALTH reads it again.
@@ -3143,7 +3148,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       getGameSystem((sysErr, system) => {
         if (sysErr || !customSystems.partIn(system, 'combat')) return;
         // It starts as YOU (8b6a): your own last hit goes; an NPC's when its d20 is rolled, so the others' still wait.
-        hitsWaiting.letGo(socket.id, characterKey(null));
+        hitsWaiting.letGo(info.userName, characterKey(null));
         startAttack(data, system);
       });
     });
@@ -3162,18 +3167,20 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         let vehicle = null;
         try { vehicle = target.vehicle_state ? JSON.parse(target.vehicle_state) : null; } catch (e) { vehicle = null; }
         const ac = vehicle ? vehicle.ac : (data.attackType === 'ranged' ? rangedAc : meleeAc);
-        pendingAttacks.set(socket.id, { targetId: data.targetId, targetName: target.name, attackType: data.attackType, ac, defense: (vehicle ? null : DEFENSE_WORDS[system]) || 'AC', as: null, asName: null, targetX: target.x, targetZ: target.z, targetBattleMapId: target.battle_map_id, targetFloorIndex: target.floor_index });
+        const by = userSockets.get(socket.id);
+        if (!by) return;
+        pendingAttacks.set(socket.id, by.userName, { targetId: data.targetId, targetName: target.name, attackType: data.attackType, ac, defense: (vehicle ? null : DEFENSE_WORDS[system]) || 'AC', as: null, asName: null, targetX: target.x, targetZ: target.z, targetBattleMapId: target.battle_map_id, targetFloorIndex: target.floor_index });
         socket.emit('attackPending', { targetId: data.targetId, targetName: target.name, attackType: data.attackType, ac, vehicle });
         // Their sheet turns to ACTIONS, in this window and any other they have open (2026-12-17; approved mockup actions-tab, Q6 A).
-        const by = userSockets.get(socket.id);
-        if (by) emitToUser(by.userName, 'attackAimed', { targetId: data.targetId });
+        emitToUser(by.userName, 'attackAimed', { targetId: data.targetId });
       });
     };
 
     socket.on('cancelAttack', () => {
+      const info = userSockets.get(socket.id);
       const attack = pendingAttacks.get(socket.id);
       pendingAttacks.delete(socket.id);
-      hitsWaiting.letGo(socket.id, characterKey(attack ? attack.as : null));
+      if (info) hitsWaiting.letGo(info.userName, characterKey(attack ? attack.as : null));
     });
 
     // Hits waiting under APPLY DAMAGE CONFIRM (8b6b1; mockup waiting-hits, answered 2026-11-25, tokens/waitingHits.js).
@@ -4549,7 +4556,6 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     socket.on('disconnect', () => {
       connections.delete(socket.id);
       pendingAttacks.delete(socket.id);
-      hitsWaiting.drop(socket.id);
       if (socket.isSpectator) {
         console.log('Spectator disconnected:', socket.id);
         broadcastSpectatorCount();
@@ -4559,6 +4565,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       if (info) {
         console.log('User disconnected:', socket.id, 'Username:', info.userName);
         userSockets.delete(socket.id);
+        // Their hits go with their last window: closing the sheet's tab leaves the map's alone.
+        if (![...userSockets.values()].some((other) => other.userName === info.userName)) hitsWaiting.drop(info.userName);
         if (editRequests.has(info.userName)) tellEditRequests();
         // Emit rhombusFading first, then broadcastActiveUsers so clients start
         // the fade animation before isOnline flips to false in their useFrame loop.

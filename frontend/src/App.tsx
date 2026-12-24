@@ -1037,8 +1037,8 @@ function App() {
         rollFlash.arrived(data);
       }
     },
+    onAttackOver: () => setAttackPending(null),
     onAttackResult: (data) => {
-      setAttackPending(null);
       // Delay the animation until after the dice tray's 5-second roll display finishes
       setTimeout(() => {
         // Skip animation if the target rhombus isn't rendered in this client's current view
