@@ -76,3 +76,54 @@ test("a player answers their ATTACK with their weapon's HIT from ACTIONS: the at
   await page.getByRole('button', { name: 'Roll Cleaver DAMAGE' }).click();
   await expect.poll(hp, { timeout: 15_000 }).toBe(15);
 });
+
+// The same with the sheet in its own tab (2026-12-23, the user: "rolling a hit or attack from a standalone character sheet in another tab
+// doesn't hit the target"): the attack is picked on the map, its HIT and DAMAGE rolled in the tab, and the map's ATTACK ROLL box goes.
+test("the sheet in its own tab: its HIT answers the ATTACK picked on the map, its DAMAGE reaches the NPC", async ({ browser, request }, info) => {
+  test.setTimeout(180_000);
+  const again = info.retry ? `_${info.retry + 1}` : '';
+  const gm = await gmToken(request);
+  await runningSystem(request, gm, {
+    format: 1, name: `Tabcleave${again}`, core: { health: { model: 'pool' } },
+    stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }] }],
+    items: {
+      types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }] }],
+      list: [{ id: 'gaff', label: 'Gaff', type: 'weapons', values: { hit: '1d20 + 30', damage: '5' } }],
+    },
+    damage: { apply: 'auto' },
+  });
+  for (const key of SETTINGS) await asGm(request, gm, 'post', '/api/settings', { key, value: '' });
+  const player = { username: `e2e_gaffer${again}`, password: 'e2e-player-password' };
+  await approvedPlayer(request, gm, player);
+  const eel = `Lock Eel${again}`;
+  const token = { name: eel, description: 'An NPC', shape: 'friendly_rhombus', x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1 };
+  const id = (await asGm(request, gm, 'post', '/api/locations', { ...token, hp_current: 20, hp_max: 20, hp_temp: 0 })).data[0].id as number;
+  await asGm(request, gm, 'put', `/api/locations/${id}`, { ...token, melee_ac: 0, ranged_ac: 0 });
+  const hp = async () => (await asGm(request, gm, 'get', '/api/locations') as { id: number; hp_current: number }[]).find((l) => l.id === id)?.hp_current;
+
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 1280, height: 900 } });
+  const map = await context.newPage();
+  await signInAsPlayer(map, player);
+  await map.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
+  await map.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
+  const [tab] = await Promise.all([context.waitForEvent('page'), map.getByRole('button', { name: 'Open in new tab' }).click()]);
+  await tab.waitForLoadState();
+  await sheetTab(tab, 'GEAR');
+  const weapons = tab.getByRole('region', { name: 'WEAPONS gear' });
+  await tab.getByRole('group', { name: 'Add by hand' }).getByRole('button', { name: 'Add a Weapon by hand' }).click();
+  await weapons.getByLabel('Item 1 name', { exact: true }).fill('Gaff');
+  await expect.poll(async () => JSON.parse(String((await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data.inventory ?? '[]'))[0]?.name, { timeout: 15_000 }).toBe('Gaff');
+  await weapons.getByRole('button', { name: 'DONE', exact: true }).click();
+  await equipAndAct(tab, 'Gaff');
+
+  await openToken(map, eel);
+  await map.getByRole('button', { name: '⚔ ATTACK', exact: true }).click();
+  await expect(map.getByText(`ATTACK ROLL — vs ${eel}`)).toBeVisible({ timeout: 15_000 });
+  await tab.getByRole('button', { name: 'Roll Gaff HIT' }).click();
+  await expect(map.getByText(`ATTACK ROLL — vs ${eel}`)).toHaveCount(0, { timeout: 15_000 });
+  await expect(map.getByText(/AWAITING_ROLL/)).toHaveCount(0);
+  expect(await hp()).toBe(20);
+  await tab.getByRole('button', { name: 'Roll Gaff DAMAGE' }).click();
+  await expect.poll(hp, { timeout: 15_000 }).toBe(15);
+  await context.close();
+});

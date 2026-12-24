@@ -15,7 +15,7 @@ process.env.JWT_SECRET = 'test-secret';
 process.env.DICE_ANIM_MS = '0';
 const require_ = createRequire(import.meta.url);
 const runtime = require_('../systemBuilder/runtime');
-const { sameScene, attackAsProblem, characterKey, createHitsWaiting, isToHit } = require_('../tokens/attackAs');
+const { sameScene, attackAsProblem, characterKey, createAttacksWaiting, createHitsWaiting, isToHit } = require_('../tokens/attackAs');
 const socketsFactory = (await import('../sockets/index.js')).default;
 
 describe('the rules (tokens/attackAs.js)', () => {
@@ -58,7 +58,26 @@ describe('the rules (tokens/attackAs.js)', () => {
     expect(characterKey(undefined)).toBe('self');
     expect(characterKey(12)).toBe('npc:12');
   });
-  it('the hits waiting: one per character, taken once, a late one given back as none, a socket dropped whole', () => {
+  it('the attacks waiting: one per window, whose it is kept; a roll answers its window\'s own, else that person\'s newest for the character', () => {
+    const w = createAttacksWaiting();
+    expect(w.get('map')).toBeNull();
+    w.set('map', 'kes', { targetId: 1, as: null });
+    w.set('map2', 'kes', { targetId: 2, as: null });
+    w.set('ogre', 'kes', { targetId: 3, as: 12 });
+    w.set('other', 'mira', { targetId: 4, as: null });
+    expect(w.get('map')).toEqual({ targetId: 1, as: null, window: 'map', userName: 'kes' });
+    expect(w.answeredBy('map', 'kes', 'self').targetId).toBe(1);
+    expect(w.answeredBy('tab', 'kes', 'self').targetId).toBe(2);
+    expect(w.answeredBy('map', 'kes', 'npc:12').targetId).toBe(3);
+    expect(w.answeredBy('map', 'kes', 'npc:13')).toBeNull();
+    // Picked again in the first window: now the newest.
+    w.set('map', 'kes', { targetId: 5, as: null });
+    expect(w.answeredBy('tab', 'kes', 'self').targetId).toBe(5);
+    w.delete('map');
+    expect(w.answeredBy('tab', 'kes', 'self').targetId).toBe(2);
+    expect(w.answeredBy('tab', 'sam', 'self')).toBeNull();
+  });
+  it('the hits waiting: one per character, taken once, a late one given back as none, a person dropped whole', () => {
     const w = createHitsWaiting();
     w.set('s', 'npc:1', { targetId: 10, until: 100 });
     w.set('s', 'npc:2', { targetId: 20, until: 100 });
@@ -211,7 +230,7 @@ describe('a hit per character (the GM running two NPCs, mockup section 2)', () =
     expect(await t.hp(t.ogre)).toBe(17);
   });
 
-  it('CANCEL lets the picked character\'s go, the others\' still waiting; leaving lets them all go', async () => {
+  it('CANCEL lets the picked character\'s go, the others\' still waiting', async () => {
     const t = await setUp();
     const gm = await t.join('gm', { userName: 'gm', isAdmin: true, token: GM });
     await t.attack(gm, t.kes, t.ogre);
@@ -224,10 +243,6 @@ describe('a hit per character (the GM running two NPCs, mockup section 2)', () =
     gm.handlers.cancelAttack();
     expect(await t.damage(gm, t.ogre)).not.toMatch(/→/);
     expect(await t.damage(gm, t.goblin)).toMatch(/→ MIRA · TAKES 3$/);
-    await t.attack(gm, t.kes, t.ogre);
-    gm.handlers.disconnect();
-    const back = await t.join('gm2', { userName: 'gm', isAdmin: true, token: GM });
-    expect(await t.damage(back, t.ogre)).not.toMatch(/→/);
     expect(await t.hp(t.kes)).toBe(20);
   });
 });
@@ -409,5 +424,164 @@ describe('the to-hit from the sheet', () => {
     expect(await new Promise((resolve) => kes.handlers.requestSheetRoll({ gear: { line: 0, column: 'hit' } }, resolve))).toEqual({ ok: true, hit: false });
     await until(() => results(t).length > 0, { label: 'the attack resolved' });
     expect(results(t).at(-1)).toMatchObject({ hit: false, targetId: t.ogre });
+  });
+});
+
+// The sheet in its own tab (2026-12-23, the user: "rolling a hit or attack from a standalone character sheet in another tab doesn't hit
+// the target"): a connection of its own, with no map to pick an attack on. Its rolls answer the attack picked in that person's map
+// window, and a HIT rolled in either waits for the DAMAGE rolled in either.
+describe('the sheet in its own tab', () => {
+  const results = (t) => t.shared.filter((e) => e.event === 'attackResult').map((e) => e.data);
+  /** `by` attacks `targetId` from this window, as the NPC `as` where given, and leaves it waiting. */
+  const aim = async (by, targetId, as) => {
+    const before = by.heard.filter((e) => e.event === 'attackPending').length;
+    by.handlers.initiateAttack({ targetId, attackType: 'melee' });
+    await until(() => by.heard.filter((e) => e.event === 'attackPending').length > before, { label: 'the attack waiting for its roll' });
+    if (as !== undefined) by.handlers.attackAs({ locationId: as });
+    await drain(db);
+  };
+  const ask = (by, gear, as) => new Promise((resolve) => by.handlers.requestSheetRoll({ gear, ...(as !== undefined ? { location_id: as } : {}) }, resolve));
+  const HIT = { line: 0, column: 'hit' };
+  /** Kes at the map and with her sheet in its own tab, the Ogre one her Shortbow always hits. */
+  const kesTwice = async () => {
+    const t = await setUp();
+    await run(db, 'UPDATE locations SET melee_ac = -99 WHERE id = ?', [t.ogre]);
+    return { ...t, map: await t.join('kes', 'kes'), tab: await t.join('kes-tab', 'kes') };
+  };
+
+  it('its HIT answers the attack picked on the map, said to the window it was picked in; its DAMAGE reaches the target', async () => {
+    const t = await kesTwice();
+    await aim(t.map, t.ogre);
+    expect(await ask(t.tab, HIT)).toEqual({ ok: true, hit: true });
+    expect(t.lines().at(-1)).toMatch(/Shortbow HIT .* → OGRE · VS AC -99 · HIT$/);
+    await until(() => results(t).length > 0, { label: 'the attack resolved' });
+    expect(results(t)).toHaveLength(1);
+    expect(results(t)[0]).toMatchObject({ hit: true, targetId: t.ogre, attackerId: 'as-kes', attackerName: 'kes', attackerPos: { x: 3, z: 4 } });
+    expect(await t.damage(t.tab)).toMatch(/→ OGRE · (.+ · )?TAKES 3$/);
+    expect(await t.hp(t.ogre)).toBe(17);
+    // Answered: the next HIT, from either, is only a roll.
+    expect(await ask(t.tab, HIT)).toEqual({ ok: true, hit: null });
+    expect(await ask(t.map, HIT)).toEqual({ ok: true, hit: null });
+  });
+
+  it('a HIT in one window waits for the DAMAGE in the other, both ways, and is taken once', async () => {
+    const t = await kesTwice();
+    await aim(t.map, t.ogre);
+    await ask(t.tab, HIT);
+    expect(await t.damage(t.map)).toMatch(/→ OGRE · (.+ · )?TAKES 3$/);
+    expect(await t.damage(t.tab)).not.toMatch(/→/);
+    await aim(t.map, t.ogre);
+    await ask(t.map, HIT);
+    expect(await t.damage(t.tab)).toMatch(/→ OGRE · (.+ · )?TAKES 3$/);
+    expect(await t.damage(t.map)).not.toMatch(/→/);
+    expect(await t.hp(t.ogre)).toBe(14);
+  });
+
+  it('a new attack picked on the map lets the last HIT go, rolled in the tab or not: its DAMAGE is not the old target\'s', async () => {
+    const t = await kesTwice();
+    await aim(t.map, t.ogre);
+    await ask(t.tab, HIT);
+    await aim(t.map, t.goblin);
+    expect(await t.damage(t.tab)).not.toMatch(/→/);
+    expect(await t.hp(t.ogre)).toBe(20);
+    // The new one still waits for its own to-hit.
+    expect(await ask(t.tab, HIT)).toEqual({ ok: true, hit: false });
+  });
+
+  it('a spell with no HIT cast there: its DAMAGE, sent aimed, reaches the target and ends the attack', async () => {
+    const t = await kesTwice();
+    await aim(t.map, t.ogre);
+    await ask(t.tab, { line: 0, column: 'damage', aim: true });
+    expect(t.lines().at(-1)).toMatch(/→ OGRE · (.+ · )?TAKES 3$/);
+    await until(() => results(t).length > 0, { label: 'the attack resolved' });
+    expect(results(t)[0]).toMatchObject({ hit: true, attackerId: 'as-kes' });
+    expect(await ask(t.map, HIT)).toEqual({ ok: true, hit: null });
+  });
+
+  it('a MISS there ends the attack and lets the last hit go; so does CANCEL on the map', async () => {
+    const t = await kesTwice();
+    await aim(t.map, t.goblin);
+    expect(await ask(t.tab, HIT)).toEqual({ ok: true, hit: false });
+    expect(await ask(t.map, HIT)).toEqual({ ok: true, hit: null });
+    await aim(t.map, t.ogre);
+    await ask(t.tab, HIT);
+    await aim(t.map, t.ogre);
+    t.map.handlers.cancelAttack();
+    expect(await ask(t.tab, HIT)).toEqual({ ok: true, hit: null });
+    expect(await t.damage(t.tab)).not.toMatch(/→/);
+    expect(await t.hp(t.ogre)).toBe(20);
+  });
+
+  it('never someone else\'s attack, and a d20 from DICE_ROLLER answers only its own window\'s', async () => {
+    const t = await kesTwice();
+    const gm = await t.join('gm', { userName: 'gm', isAdmin: true, token: GM });
+    await aim(gm, t.mira);
+    expect(await ask(t.tab, HIT)).toEqual({ ok: true, hit: null });
+    expect(results(t)).toHaveLength(0);
+    await aim(t.map, t.ogre);
+    const n = t.lines().length;
+    t.tab.handlers.requestDiceRoll({ userName: 'kes', diceCounts: { 20: 1 }, modifiers: [], color: '#0f0' });
+    await until(() => t.lines().length > n, { label: 'the d20' });
+    expect(t.lines().at(-1)).not.toMatch(/→/);
+    expect(await ask(t.tab, HIT)).toEqual({ ok: true, hit: true });
+  });
+
+  it('the GM rolling from a player\'s sheet answers the GM\'s own attack, never the player\'s', async () => {
+    const t = await kesTwice();
+    const gm = await t.join('gm', { userName: 'gm', isAdmin: true, token: GM });
+    const asKes = (gear) => new Promise((resolve) => gm.handlers.requestSheetRoll({ gear, username: 'kes' }, resolve));
+    await aim(t.map, t.ogre);
+    expect(await asKes(HIT)).toEqual({ ok: true, hit: null });
+    await aim(gm, t.mira);
+    expect(await asKes(HIT)).toEqual({ ok: true, hit: false });
+    expect(t.lines().at(-1)).toMatch(/→ MIRA · /);
+    expect(await ask(t.tab, HIT)).toEqual({ ok: true, hit: true });
+  });
+
+  it('two map windows, an attack in each: a window\'s own first, else the last picked for the character rolling', async () => {
+    const t = await setUp();
+    const gm = (who) => t.join(who, { userName: 'gm', isAdmin: true, token: GM });
+    const [one, two, tab] = [await gm('one'), await gm('two'), await gm('tab')];
+    await aim(one, t.kes, t.ogre);
+    await aim(two, t.mira, t.ogre);
+    await ask(one, HIT, t.ogre);
+    expect(t.lines().at(-1)).toMatch(/→ KES · /);
+    await aim(one, t.kes, t.ogre);
+    await ask(tab, HIT, t.ogre);
+    expect(t.lines().at(-1)).toMatch(/→ KES · /);
+    // Only the second window's is left; then one as the Goblin, which the Ogre's HIT is not for.
+    await aim(one, t.kes, t.goblin);
+    await ask(tab, HIT, t.ogre);
+    expect(t.lines().at(-1)).toMatch(/→ MIRA · /);
+    expect(await ask(tab, HIT, t.ogre)).toEqual({ ok: true, hit: null });
+    await until(() => results(t).length === 3, { label: 'the three resolved' });
+    expect(results(t).map((r) => r.attackerId)).toEqual(['as-one', 'as-one', 'as-two']);
+  });
+
+  it('closing the tab leaves the attack; closing the map window ends it; a HIT waits while a window is open', async () => {
+    const t = await kesTwice();
+    await aim(t.map, t.ogre);
+    t.tab.handlers.disconnect();
+    expect(await ask(t.map, HIT)).toEqual({ ok: true, hit: true });
+    // The map window closed with a new attack waiting: the attack is gone, the tab's HIT on its own again.
+    const tab = await t.join('kes-tab-2', 'kes');
+    await aim(t.map, t.ogre);
+    t.map.handlers.disconnect();
+    expect(await ask(tab, HIT)).toEqual({ ok: true, hit: null });
+    // A HIT made on the map still waits for the tab's DAMAGE, the map closed.
+    const map = await t.join('kes-map-2', 'kes');
+    await aim(map, t.ogre);
+    await ask(map, HIT);
+    map.handlers.disconnect();
+    expect(await t.damage(tab)).toMatch(/→ OGRE · (.+ · )?TAKES 3$/);
+    // With the last window closed it goes.
+    const last = await t.join('kes-map-3', 'kes');
+    await aim(last, t.ogre);
+    await ask(last, HIT);
+    last.handlers.disconnect();
+    tab.handlers.disconnect();
+    const back = await t.join('kes-back', 'kes');
+    expect(await t.damage(back)).not.toMatch(/→/);
+    expect(await t.hp(t.ogre)).toBe(17);
   });
 });
