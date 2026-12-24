@@ -1,55 +1,48 @@
 import React, { useRef, useEffect } from 'react';
 import * as THREE from 'three';
+import { battleSpeed, CITY_CAMERA, citySpeed, FARTHEST, grabHeight, groundUnder, keyMove, lookPoint, LOWEST, mapControls, MOVE_KEYS, NEAREST } from '../utils/cameraMoves';
 import { useFrame, useThree } from '@react-three/fiber';
 import { typingIn } from '../utils/keyboardPan';
 
 import type { CameraTarget } from '../types';
 
-const PAN_SPEED = 1.6;
-const FORWARD_SPEED = 2.0;
-
-const PAN_KEYS: Record<string, [number, number]> = {
-  KeyW: [0, -1],
-  KeyS: [0,  1],
-  KeyA: [-1, 0], ArrowLeft: [-1, 0],
-  KeyD: [1,  0], ArrowRight: [1,  0],
-};
-
-const FORWARD_KEYS: Record<string, number> = {
-  ArrowUp: -1,
-  ArrowDown: 1,
-};
-
-const ALL_HANDLED = new Set([...Object.keys(PAN_KEYS), ...Object.keys(FORWARD_KEYS)]);
-
-export function KeyboardPan({ active }: { active: boolean }) {
-  const { controls } = useThree();
+/** WASD and the arrow keys: across the ground of the city, or of a battle map. `onTakeOver` when a key takes the camera from a ZOOM TO. */
+export function KeyboardPan({ active, onTakeOver }: { active: boolean; onTakeOver?: () => void }) {
   const keys = useRef<Set<string>>(new Set());
+  const takeOver = useRef(onTakeOver);
+  useEffect(() => { takeOver.current = onTakeOver; });
 
   useEffect(() => {
-    if (!active) { keys.current.clear(); return; }
+    const held = keys.current;
+    if (!active) { held.clear(); return; }
     const isTyping = () => typingIn(document.activeElement);
-    const down = (e: KeyboardEvent) => { if (ALL_HANDLED.has(e.code) && !isTyping()) { e.preventDefault(); keys.current.add(e.code); } };
-    const up    = (e: KeyboardEvent) => keys.current.delete(e.code);
-    const blur  = () => keys.current.clear();
+    // With Ctrl, Alt or the Windows key it is the browser's: Ctrl+S, Ctrl+D.
+    const down = (e: KeyboardEvent) => { if (MOVE_KEYS[e.code] && !e.ctrlKey && !e.altKey && !e.metaKey && !isTyping()) { e.preventDefault(); if (!held.has(e.code)) takeOver.current?.(); held.add(e.code); } };
+    const up    = (e: KeyboardEvent) => held.delete(e.code);
+    const blur  = () => held.clear();
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('focusin', blur);
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('focusin', blur); keys.current.clear(); };
+    // A key let go in another window is never told here, and moved the map for good.
+    window.addEventListener('blur', blur);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('focusin', blur); window.removeEventListener('blur', blur); held.clear(); };
   }, [active]);
 
-  useFrame(() => {
-    if (!active || !controls || keys.current.size === 0) return;
-
-    let dx = 0, dy = 0, fwd = 0;
-    keys.current.forEach(code => {
-      const p = PAN_KEYS[code]; if (p) { dx += p[0]; dy += p[1]; }
-      const f = FORWARD_KEYS[code]; if (f) fwd += f;
-    });
-
-    const len = Math.hypot(dx, dy);
-    if (len > 0) (controls as any).truck((dx / len) * PAN_SPEED, (dy / len) * PAN_SPEED, true);
-    if (fwd !== 0) (controls as any).forward(-(fwd / Math.abs(fwd)) * FORWARD_SPEED, true);
+  useFrame(({ camera, size, controls }, delta) => {
+    const c = mapControls(controls);
+    if (!active || !c) return;
+    const move = keyMove(keys.current);
+    if (!move) return;
+    // By the time that passed, not by the frame, or a faster screen moves faster.
+    const time = Math.min(delta, 0.1);
+    if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
+      const step = battleSpeed(size, camera.zoom) * time;
+      c.truck(move.right * step, -move.forward * step, true);
+    } else {
+      const step = citySpeed(camera.position.y) * time;
+      if (move.right) c.truck(move.right * step, 0, true);
+      if (move.forward) c.forward(move.forward * step, true);
+    }
   });
 
   return null;
@@ -63,28 +56,168 @@ export const GlobalCameraCapture = () => {
   return null;
 };
 
-export function CursorPivotControls() {
-  const { camera, controls, raycaster, pointer, scene } = useThree();
+const GROUND = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+/** How long the map glides on once let go, as the time its speed takes to fall to about a third. */
+const GLIDE = 0.12;
+
+/**
+ * The mouse on the city map. What is under it is what a drag moves, a turn turns around and the wheel goes toward.
+ *
+ * Only a press on the map itself: a button or a window in front of it is not the map (until 2026-12-24 it was, so pressing ◎ made the camera
+ * turn around whatever was behind the button, and the zoom then missed by the width of the screen or more).
+ */
+export function CursorPivotControls({ onTakeOver }: { onTakeOver?: () => void }) {
+  const { camera, controls, raycaster, scene, gl } = useThree();
+  /** The place on the map being dragged, and where the mouse has it now. */
+  const held = useRef<{ at: THREE.Vector3; x: number; y: number } | null>(null);
+  const speed = useRef(new THREE.Vector3());
+  const takeOver = useRef(onTakeOver);
+  useEffect(() => { takeOver.current = onTakeOver; });
 
   useEffect(() => {
-    const handlePointerDown = (e: PointerEvent) => {
-      // Rotate on left or right click
-      if ((e.button === 0 || e.button === 2) && controls && (controls as any).setOrbitPoint) {
-        const x = (e.clientX / window.innerWidth) * 2 - 1;
-        const y = -(e.clientY / window.innerHeight) * 2 + 1;
-        const mouse = new THREE.Vector2(x, y);
-        raycaster.setFromCamera(mouse, camera);
-        const intersects = raycaster.intersectObjects(scene.children, true);
-        if (intersects.length > 0) {
-          const point = intersects[0].point;
-          (controls as any).setOrbitPoint(point.x, point.y, point.z);
-        }
-      }
-    };
-    window.addEventListener('pointerdown', handlePointerDown);
-    return () => window.removeEventListener('pointerdown', handlePointerDown);
-  }, [camera, pointer, raycaster, scene, controls]);
+    const canvas = gl.domElement;
+    const c = mapControls(controls);
+    if (!c) return;
+    let wheeled = -Infinity;
 
+    const under = (e: MouseEvent) => {
+      aim(raycaster, camera, canvas, e.clientX, e.clientY);
+      const hit = raycaster.intersectObjects(scene.children, true).find(({ object }) => object.visible && (object as THREE.Mesh).isMesh);
+      return hit?.point ?? raycaster.ray.intersectPlane(GROUND, new THREE.Vector3());
+    };
+    /** Too near or too far for the controls, which would jump. */
+    const inReach = (far: number) => far > NEAREST && far < FARTHEST;
+    /** Turn around what is under the mouse. Nothing moves on the screen. */
+    const pivot = (e: MouseEvent) => {
+      const point = under(e);
+      if (point && inReach(point.distanceTo(camera.position))) c.setOrbitPoint(point.x, point.y, point.z);
+      return point;
+    };
+    /**
+     * Zoom by the way to what is under the mouse, or the wheel crept beside something near clicked before. Set straight ahead of the
+     * camera, as deep as that place: the wheel then comes to rest right over it, where a point off to the side let it by, under the ground.
+     */
+    const reach = (e: MouseEvent) => {
+      const point = under(e);
+      if (!point) return;
+      const { x, y, z } = camera.position;
+      const deep = point.sub(camera.position).dot(camera.getWorldDirection(new THREE.Vector3()));
+      if (!inReach(deep)) return;
+      const ahead = lookPoint(camera, deep);
+      c.setFocalOffset(0, 0, 0, false);
+      c.setLookAt(x, y, z, ahead.x, ahead.y, ahead.z, false);
+      // Settled now, or the change of distance is taken for part of the zoom.
+      c.update(0);
+    };
+    const down = (e: PointerEvent) => {
+      if (!c.enabled) return;
+      takeOver.current?.();
+      speed.current.set(0, 0, 0);
+      // The middle button zooms, as the wheel does.
+      if (e.button === 1) { reach(e); return; }
+      const point = pivot(e);
+      if (e.button !== 0 || e.pointerType === 'touch') return;
+      aim(raycaster, camera, canvas, e.clientX, e.clientY);
+      held.current = { at: groundUnder(raycaster.ray, grabHeight(point?.y ?? 0, camera.position.y)), x: e.clientX, y: e.clientY };
+    };
+    const move = (e: PointerEvent) => {
+      if (!held.current) return;
+      if (e.buttons & 1) { held.current.x = e.clientX; held.current.y = e.clientY; } else held.current = null;
+    };
+    const up = (e: PointerEvent) => { if (e.button === 0) held.current = null; };
+    const stop = () => { held.current = null; speed.current.set(0, 0, 0); };
+    const wheel = (e: WheelEvent) => {
+      if (!c.enabled) return;
+      // A pinch on a trackpad comes as a scroll with Ctrl, which the controls take for a zoom of the lens: nothing could undo it, and neither
+      // ZOOM TO nor the stream knew of it. Sent on as a scroll.
+      if (e.ctrlKey) {
+        e.preventDefault(); e.stopPropagation();
+        const pinch = Math.abs(e.deltaY) < 50 ? 6 : 1;
+        canvas.dispatchEvent(new WheelEvent('wheel', { clientX: e.clientX, clientY: e.clientY, deltaY: e.deltaY * pinch, deltaMode: e.deltaMode, bubbles: true, cancelable: true }));
+        return;
+      }
+      takeOver.current?.();
+      speed.current.set(0, 0, 0);
+      const now = performance.now();
+      if (now - wheeled > 250) reach(e);
+      wheeled = now;
+    };
+    canvas.addEventListener('pointerdown', down);
+    canvas.addEventListener('wheel', wheel, { passive: false });
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', stop);
+    window.addEventListener('blur', stop);
+    return () => {
+      canvas.removeEventListener('pointerdown', down);
+      canvas.removeEventListener('wheel', wheel);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', stop);
+      window.removeEventListener('blur', stop);
+      stop();
+    };
+  }, [camera, raycaster, scene, controls, gl]);
+
+  // Before the controls work the camera out (they run at -1), so the map is under the mouse in the very next picture.
+  useFrame(({ camera, controls, raycaster, gl }, delta) => {
+    const c = mapControls(controls);
+    const drag = held.current;
+    if (!drag && speed.current.lengthSq() < 0.01) return;
+    // A token, a gizmo or a street being drawn has the mouse.
+    if (!c?.enabled) { held.current = null; speed.current.set(0, 0, 0); return; }
+    const step = new THREE.Vector3();
+    if (drag) {
+      camera.updateMatrixWorld();
+      aim(raycaster, camera, gl.domElement, drag.x, drag.y);
+      step.subVectors(drag.at, groundUnder(raycaster.ray, drag.at.y));
+      if (delta > 0) speed.current.lerp(step.clone().divideScalar(delta), 0.5);
+    } else {
+      step.copy(speed.current).multiplyScalar(delta);
+      speed.current.multiplyScalar(Math.exp(-delta / GLIDE));
+    }
+    const target = c.getTarget(new THREE.Vector3());
+    c.moveTo(target.x + step.x, target.y, target.z + step.z, false);
+  }, -2);
+
+  return null;
+}
+
+/** Point the raycaster at what is under a place in the window. */
+const aim = (raycaster: THREE.Raycaster, camera: THREE.Camera, canvas: HTMLElement, x: number, y: number) => {
+  const box = canvas.getBoundingClientRect();
+  raycaster.setFromCamera(new THREE.Vector2(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2), camera);
+};
+
+/** Keeps the city's camera out of the ground, however it was turned, dragged or zoomed. */
+export function AboveGround() {
+  useFrame(({ camera, controls }) => {
+    const c = mapControls(controls);
+    const under = LOWEST - camera.position.y;
+    if (under <= 0 || !c) return;
+    const target = c.getTarget(new THREE.Vector3());
+    c.moveTo(target.x, target.y + under, target.z, false);
+    c.update(0);
+  });
+  return null;
+}
+
+/** Where the city's camera was: kept while on a battle map, whose own camera takes the city's away. */
+export type KeptView = { from: THREE.Vector3; to: THREE.Vector3 } | null;
+
+/** Back from a battle map, the city is seen from where it was left, not from the start. */
+export function KeepView({ keptRef }: { keptRef: React.RefObject<KeptView> }) {
+  /** The controls put back already. A camera of its own makes them anew. */
+  const back = useRef<unknown>(null);
+  useFrame(({ camera, controls }) => {
+    const c = mapControls(controls);
+    if (camera.name !== CITY_CAMERA || c?.camera !== camera) return;
+    if (back.current !== c) {
+      back.current = c;
+      if (keptRef.current) { const { from, to } = keptRef.current; c.setLookAt(from.x, from.y, from.z, to.x, to.y, to.z, false); c.update(0); }
+    }
+    keptRef.current = { from: camera.position.clone(), to: lookPoint(camera, c.distance) };
+  });
   return null;
 }
 
@@ -117,11 +250,9 @@ export function CameraController({ target, onComplete }: { target: CameraTarget 
             
             // 1. Store initial state
             initialPos.current.copy(camera.position);
-            if (typeof (controls as any).getTarget === 'function') {
-                (controls as any).getTarget(initialTarget.current);
-            } else if ((controls as any).target) {
-                initialTarget.current.copy((controls as any).target);
-            }
+            initialTarget.current.copy(lookPoint(camera, (controls as any).distance ?? 100));
+            // After a click on the map the camera stands off to the side of what it turns around. Kept, the flight ended that far off the place.
+            (controls as any).setFocalOffset?.(0, 0, 0, false);
 
             // 2. Compute exact mathematical framing distance
             const [tx, ty, tz] = target.pos;

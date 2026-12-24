@@ -2,7 +2,7 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NavControlsMenu, SystemInfoMenu, DiceMenu, QuickAccessMenu, CharacterControlsMenu } from '../Sidebar';
 
@@ -19,21 +19,25 @@ beforeEach(() => vi.clearAllMocks());
 
 describe('NavControlsMenu', () => {
   it('renders NAV_CONTROLS header', () => {
-    render(<NavControlsMenu onToggleHelp={vi.fn()} />);
+    render(<NavControlsMenu onToggleHelp={vi.fn()} view="map" />);
     expect(screen.getByText('NAV_CONTROLS')).toBeInTheDocument();
   });
 
-  it('renders all four control entries', () => {
-    render(<NavControlsMenu onToggleHelp={vi.fn()} />);
-    expect(screen.getByText('GIMBALL / ROTATE')).toBeInTheDocument();
+  it('says how to move on the map being looked at', () => {
+    render(<NavControlsMenu onToggleHelp={vi.fn()} view="map" />);
+    expect(screen.getByText('ROTATE / TILT VIEW')).toBeInTheDocument();
     expect(screen.getByText('PAN / MOVE VIEW')).toBeInTheDocument();
     expect(screen.getByText('ZOOM IN/OUT')).toBeInTheDocument();
     expect(screen.getByText('SPOT / PING LOCATION')).toBeInTheDocument();
+    cleanup();
+    render(<NavControlsMenu onToggleHelp={vi.fn()} view="battle_map" />);
+    expect(screen.getByText('PAN / MOVE VIEW')).toBeInTheDocument();
+    expect(screen.queryByText('ROTATE / TILT VIEW')).toBeNull();
   });
 
   it('calls onToggleHelp(false) on back button click', async () => {
     const onToggleHelp = vi.fn();
-    render(<NavControlsMenu onToggleHelp={onToggleHelp} />);
+    render(<NavControlsMenu onToggleHelp={onToggleHelp} view="map" />);
     await userEvent.click(screen.getByText('◀'));
     expect(onToggleHelp).toHaveBeenCalledWith(false);
   });
@@ -254,6 +258,16 @@ const makeLocation = (overrides = {}): any => ({
 });
 
 describe('QuickAccessMenu', () => {
+  it('◎ aims at the whole building, every part of it: the middle of a tower on a wide base, not its foot (2026-12-24)', () => {
+    const onZoom = vi.fn();
+    const box = (id: number, more: object) => ({ id, name: '', shape: 'box', x: 10, y: 0, z: 20, width: 8, height: 4, depth: 6, ...more });
+    const locations = [box(1, { name: 'Kanda Tower' }), box(2, { parent_id: 1, y: 4, height: 60, x: 13, width: 4, depth: 4 }), box(3, { name: 'Shed', x: 90, height: null })];
+    render(<QuickAccessMenu locations={locations} onSelect={vi.fn()} onZoom={onZoom} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[]} />);
+    fireEvent.click(screen.getByText(/DEFINED_STRUCTURES/));
+    for (const b of screen.getAllByText('◎')) fireEvent.click(b);
+    expect(onZoom.mock.calls).toEqual([[{ pos: [10.5, 32, 20], size: 64 }], [{ pos: [90, 1, 20], size: 8 }]]);
+  });
+
   it('a row pressed is still there when the app redraws before the release, so the click counts (2026-12-22)', () => {
     const onSelect = vi.fn();
     const loc = (id: number, name: string, more: object = {}) => ({ id, name, description: 'x', shape: 'box', x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1, ...more });

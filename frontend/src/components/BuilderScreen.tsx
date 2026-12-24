@@ -311,7 +311,8 @@ export function BuilderScreen({ token, systemId, startPage = 'setup', running, o
   // A catalogue's new lines made items in this system's draft (8a7a4a): taken into the draft as edited here, so the next
   // autosave keeps them rather than saving over them. Only items it hasn't already, by id; nothing else it has changes.
   const draftNow = useRef<Definition | null>(null);
-  useEffect(() => { draftNow.current = definition; }, [definition]);
+  // As the page is drawn, not a moment after: items sent in between would be missed.
+  useLayoutEffect(() => { draftNow.current = definition; }, [definition]);
   useEffect(() => {
     if (!systemId) return undefined;
     const takeIn = (e: Event) => {

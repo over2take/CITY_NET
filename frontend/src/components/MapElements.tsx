@@ -4,6 +4,7 @@ import React, { useRef, useState, useEffect, useMemo, useContext } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
+import { mapControls } from '../utils/cameraMoves';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
 import { approachTraffic, bridgeLandings, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
 import { DRAW_ORDER } from '../utils/drawOrder';
@@ -90,6 +91,8 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
     if ((view === 'district' || view === 'draw_roads' || view === 'draw_water' || view === 'city_gen' || isBatchSelecting) && controls) {
       if ((controls as any).setLookAt) {
           if (typeof (controls as any).stop === 'function') (controls as any).stop();
+          // Straight over the middle, whatever was clicked before (Camera.tsx).
+          mapControls(controls)?.setFocalOffset(0, 0, 0, false);
           (controls as any).setLookAt(0, 100, 0.1, 0, 0, 0, false);
       } else {
           camera.position.set(0, 100, 0.1);
