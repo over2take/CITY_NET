@@ -5,9 +5,9 @@ import { streetSurfaces } from '../../utils/junctions';
 import { metropolisTurns } from '../metropolis';
 import { seededRng } from '../rng';
 import type { GenerateCityContext, RoadSegment } from '../types';
-import { distance, streetGraph } from '../v2/roads/network';
+import { distance, streetGraph, withoutStreets } from '../v2/roads/network';
 import { segmentCrossing } from '../water';
-import { dropTwins, meetEnds, oneStreet, withoutStreets } from '../v2/roads/twins';
+import { dropTwins } from '../v2/roads/twins';
 
 const road = (x1: number, z1: number, x2: number, z2: number, width = 5): RoadSegment => ({ x1, z1, x2, z2, width });
 const path = (width: number, ...points: [number, number][]) =>
@@ -251,74 +251,6 @@ describe('streets that touch without meeting', () => {
   });
 });
 
-describe('streets that stop short', () => {
-  const street = road(0, -100, 0, 100, 7);
-
-  it('carries one on to the street ahead, along its own line', () => {
-    const short = road(-60, -20, -5, 2, 5);
-    const { roads, added } = meetEnds([street, short], [], rules);
-    expect(added).toHaveLength(1);
-    expect(added[0]).toMatchObject({ x1: -5, z1: 2, width: 5 });
-    expect(added[0].x2).toBeCloseTo(0);
-    expect(added[0].z2).toBeCloseTo(4);
-    expect(roads).toContain(short);
-    expect(deadEnds(roads)).toHaveLength(3);
-  });
-
-  it('takes the closest point when it would only just miss', () => {
-    const corner = path(7, [0, -100], [0, 0], [60, -60]);
-    const { roads, added } = meetEnds([...corner, road(-60, .5, -.4, .5, 5)], [], rules);
-    expect(added).toEqual([road(-.4, .5, 0, 0, 5)]);
-    expect(deadEnds(roads)).toHaveLength(3);
-  });
-
-  it('takes the closest point when its own line would meet the street far ahead', () => {
-    const { added } = meetEnds([street, road(-6.5, -60, -.5, 0, 5)], [], rules);
-    expect(added).toEqual([road(-.5, 0, 0, 0, 5)]);
-  });
-
-  it('joins an end that lies on top of the street beside it', () => {
-    expect(meetEnds([street, road(-60, 0, -.5, 0, 5), road(-.5, 0, -.5, 20, 5)], [], rules).added)
-      .toEqual([road(-.5, 20, 0, 20, 5)]);
-  });
-
-  it('goes to the first street ahead, not the one behind it', () => {
-    const { added } = meetEnds([street, road(3, -100, 3, 100, 7), road(-60, 0, -5, 0, 5)], [], rules);
-    expect(added).toEqual([road(-5, 0, 0, 0, 5)]);
-  });
-
-  it('lays one piece between two ends, and none back along its own street', () => {
-    expect(meetEnds([road(-60, 0, -2, 0, 5), road(2, 0, 60, 0, 5)], [], rules).added).toHaveLength(1);
-    // This one runs half a unit past the street it meets.
-    expect(meetEnds([street, road(-60, 0, .5, 0, 5)], [], rules).added).toEqual([]);
-  });
-
-  it('does not turn into a street that runs beside it', () => {
-    const roads = [street, road(-6, -90, -6, 20, 5)];
-    expect(meetEnds(roads, [], rules)).toEqual({ roads, added: [] });
-  });
-
-  it('stops for a building, and for a street out of reach', () => {
-    const near = [street, road(-60, 0, -5, 0, 5)], away = [street, road(-60, 0, -12, 0, 5)];
-    expect(meetEnds(near, [], { ...rules, blocked: () => true }).roads).toBe(near);
-    expect(meetEnds(away, [], rules).roads).toBe(away);
-  });
-
-  it('leaves the foot of a bridge, and never runs onto one', () => {
-    const link = road(-60, 0, -5, 0, 5);
-    expect(meetEnds([street], [link], rules).added).toEqual([]);
-    const roads = [road(-60, 0, -5, 0, 5)];
-    expect(meetEnds(roads, [street], rules).roads).toBe(roads);
-  });
-});
-
-it('reports the ends it carried on along with the twins', () => {
-  const short = road(-60, 60, -5, 60, 5);
-  const { added, gone } = oneStreet([straight, ...around, road(0, 40, 0, 100, 7), short], [], rules);
-  expect(gone).toHaveLength(2);
-  expect(added).toEqual([road(-5, 60, 0, 60, 5), road(-30, 0, 30, 0, 6)]);
-});
-
 it('takes the pieces that went out of a street that runs on past them', () => {
   const long = { ...road(0, 0, 100, 0), id: 7 } as RoadSegment, other = road(0, 5, 100, 5);
   expect(withoutStreets([long, other], [road(60, 0, 100, 0), road(40, 0, 20, 0)])).toEqual([
@@ -365,7 +297,7 @@ describe('whole cities', () => {
     const feet = result.overpasses.flatMap(o => [o.points[0], o.points[o.points.length - 1]]);
     const isLink = (r: RoadSegment) => feet.some(p => distance(p, { x: r.x1, z: r.z1 }) < .01 || distance(p, { x: r.x2, z: r.z2 }) < .01);
     const links = result.roads.filter(isLink), roads = result.roads.filter(r => !isLink(r));
-    const again = oneStreet(roads, links, frame(w, h));
+    const again = dropTwins(roads, links, frame(w, h));
     expect(again.gone).toEqual([]);
     expect(links).toHaveLength(feet.length);
     // Every bridge still comes down on a street that goes on and one across it.
@@ -384,6 +316,6 @@ describe('whole cities', () => {
   it('changes nothing where there is no water', () => {
     const { roads } = city('NONE', 'normal', 731, 560, 460);
     const plain = roads.map(({ x1, z1, x2, z2, width }) => ({ x1, z1, x2, z2, width }));
-    expect(oneStreet(plain, [], frame(560, 460))).toEqual({ roads: plain, gone: [], added: [] });
+    expect(dropTwins(plain, [], frame(560, 460))).toEqual({ roads: plain, gone: [], added: [] });
   });
 });
