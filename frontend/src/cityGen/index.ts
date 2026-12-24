@@ -24,7 +24,7 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, metropolisBridges, metropolisFlyover, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisShore, metropolisTurns, metropolisWaterBridges, metropolisWithSites } from './metropolis';
+import { BOULEVARD_WIDTH, metropolisBridges, metropolisFlyover, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisShore, metropolisTurns, metropolisWaterBridges, metropolisWithSites } from './metropolis';
 import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { planDistricts } from './v2/blocks/districts';
 import { planStreets } from './streetPlan';
@@ -563,6 +563,7 @@ function* citySteps(
     ...bridges.filter(b => overpasses.includes(b.deck)).flatMap(b => b.links)] : pavement);
   // The shore gives way to the final streets. Everything was placed clear of the original.
   const shores = layout === 'METROPOLIS' ? metropolisShore(generatedWater, paved, SIDEWALK_WIDTH, bounds) : generatedWater;
+  const standing = layout === 'METROPOLIS' && !excludeRoads ? metropolisFronts(placed, paved, context.roads, SIDEWALK_WIDTH, bounds) : placed;
   const result: GenerateCityResult = {
     blocks,
     ...(service ? { alleyCounts: service.counts } : {}),
@@ -573,9 +574,9 @@ function* citySteps(
     ...(plazas.length ? { plazas } : {}),
     // The saved mark that tells the map which roads are 2.0's.
     roads: layout === 'METROPOLIS' ? paved.map(r => ({ ...r, joined: 1 })) : paved,
-    buildings: placed,
+    buildings: standing,
     overpasses: layout === 'METROPOLIS' ? metropolisLooks(overpasses, {
-      streets: [...context.roads, ...paved], buildings: [...context.locations, ...placed], water: [...localWater, ...shores],
+      streets: [...context.roads, ...paved], buildings: [...context.locations, ...standing], water: [...localWater, ...shores],
     }, SIDEWALK_WIDTH) : overpasses,
     waterBodies: [...shores, ...pondPolys],
   };

@@ -16,8 +16,9 @@ import { planCorridor, planLocalStreets } from '../roads/corridor';
 import { normalizeBounds } from '../../bsp';
 import type { LayoutFn } from '../../layouts';
 import type { SiteGroup } from '../blocks/plazas';
+import { clearSidewalks } from '../blocks/clearSidewalks';
 import { perimeterLots } from '../../lots';
-import { LOCAL_STREET_WIDTH, type Bounds, type Block, type GenerateCityContext, type OverpassSpec, type Rng, type RoadSegment } from '../../types';
+import { LOCAL_STREET_WIDTH, type Bounds, type Block, type GenerateCityContext, type OverpassSpec, type RawBuilding, type Rng, type RoadSegment } from '../../types';
 import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon } from '../../water';
 
 export const BOULEVARD_WIDTH = 9;
@@ -100,6 +101,14 @@ export function metropolisShore(water: Polygon[], roads: RoadSegment[], sidewalk
     sidewalk, bank: 1, give: 1, radius: 12, puddle: 400,
     edge: ({ x, z }) => x <= minX + .01 || x >= maxX - .01 || z <= minZ + .01 || z >= maxZ - .01,
   });
+}
+
+/** The buildings stand clear of the sidewalks the map draws, also those of an earlier city's streets nearby. */
+export function metropolisFronts(parts: RawBuilding[], roads: RoadSegment[], existing: RoadSegment[], sidewalk: number, bounds: Bounds) {
+  const { minX, maxX, minZ, maxZ } = normalizeBounds(bounds), near = 20;
+  return clearSidewalks(parts, [...roads, ...existing.filter(r =>
+    Math.max(r.x1, r.x2) > minX - near && Math.min(r.x1, r.x2) < maxX + near &&
+    Math.max(r.z1, r.z2) > minZ - near && Math.min(r.z1, r.z2) < maxZ + near)], sidewalk);
 }
 
 const bridgeDimensions = { maxGrade: 0.18, rise: 3, pillarSpacing: 16 };

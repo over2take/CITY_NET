@@ -925,6 +925,7 @@ CITY_NET/
 │   │   │   │   │   └── styles.ts      # The dimensions of gates and towers, shared by the planner, the drawing and the map export
 │   │   │   │   ├── blocks/
 │   │   │   │   │   ├── alignFrontages.ts # Rotate and validate grouped frontage buildings along the boulevard
+│   │   │   │   │   ├── clearSidewalks.ts # Pull back building walls that stand on a sidewalk, with everything on them
 │   │   │   │   │   ├── alleyDetails.ts # Seeded service markings and grouped props and their positions on clear rear parcels
 │   │   │   │   │   ├── alleys.ts # Split deep through lots into two staggered street-facing rows with clear service lanes
 │   │   │   │   │   ├── districts.ts # Scores sites by centrality, main road access, waterfront and proximity to a freight hub before assigning zones
@@ -995,6 +996,7 @@ CITY_NET/
 │   │   │       ├── corridor.test.ts # Approach fit, pavement edges and junction selection
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
 │   │   │       ├── frontage.test.ts # Diagonal alignment, assembly transforms, setbacks, clearance and repeatability
+│   │   │       ├── clearSidewalks.test.ts # Walls at the edge of the sidewalk, roofs and turned parts kept in place, corners, and whole cities with nothing on their sidewalks
 │   │   │       ├── streetRows.test.ts # Street row spacing, boulevard alignment and high-density garage clearance
 │   │   │       ├── alleys.test.ts # Service lanes, sidewalk clearance, obstacle checks and lot grouping
 │   │   │       ├── placementReport.test.ts # Seed stability, planner counts, disabled options and zero placements
