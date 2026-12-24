@@ -4,6 +4,7 @@ import { seededRng } from '../../cityGen/rng';
 import type { CityGenParams } from '../../cityGen/types';
 import { curbLines, fillLoops, joinDrawn, joinStreets, mapStreets } from '../joinedStreets';
 import { streetSurfaces } from '../junctions';
+import { bridgeLandings } from '../overpassHelpers';
 import type { RoadSegment } from '../roadHelpers';
 import { sidewalkEdges, streetSidewalks } from '../streetSidewalks';
 
@@ -62,6 +63,23 @@ describe('mapStreets', () => {
     // Beside the bridge, then across its own end, on the left and on the right.
     for (const edge of ['50,4 51.5,4', '51.5,4 51.5,5.5']) expect(past.filter(line => line === edge)).toHaveLength(2);
   });
+
+  it('stops the sidewalk in line with the street where the bridge has one', () => {
+    const { joined } = mapStreets([main], [{ x: 50, z: 0, walk: true }]);
+    expect(curbLines(joined!, 3).filter(line => line.some(p => p.x > 50.01))).toEqual([]);
+    expect(Math.max(...joined!.strips.flatMap(l => l.points).map(p => p.x))).toBeCloseTo(50);
+    expect(mapStreets([main], [{ x: 50, z: 0, walk: false }])).toEqual(mapStreets([main], [{ x: 50, z: 0 }]));
+  });
+
+  it('draws no seam between slabs across the end of a bridge', () => {
+    // A bank street at a slant, whose sidewalk runs into the side of the bridge.
+    const roads = [road(-40, -14, 0, 0, 6), road(0, 0, 40, 14, 6), road(0, 0, 0, 7, 7), road(0, 0, 0, -40, 7)];
+    const seams = (landings: Parameters<typeof mapStreets>[1]) => curbLines(mapStreets(roads, landings).joined!, .1)
+      .filter(([a, b]) => Math.abs(apart(a, b) - 1.5) < .001 && a.z < 6.99 !== b.z < 6.99)
+      .filter(([a, b]) => Math.abs(a.x + (b.x - a.x) * (6.99 - a.z) / (b.z - a.z)) < 4.99);
+    expect(seams([])).not.toEqual([]);
+    expect(seams([{ x: 0, z: 7, walk: true }])).toEqual([]);
+  });
 });
 
 describe('the surface', () => {
@@ -87,9 +105,13 @@ describe('the surface', () => {
     const params = { layout: 'METROPOLIS', sectionType: 'MIXED', water, overpassDensity: 'heavy' } as unknown as CityGenParams;
     const bounds = { min: { x: -210, z: -180 }, max: { x: 210, z: 180 } } as Parameters<typeof generateCity>[0];
     const city = generateCity(bounds, params, { locations: [], roads: [] } as unknown as Parameters<typeof generateCity>[2], seededRng(seed));
-    const { chains, joined } = mapStreets(city.roads, city.overpasses.flatMap(o => o.points));
-    expect(chains).toEqual([]);
-    for (const loops of [joined!.curbs, joined!.strips]) expect(Math.abs(fillArea(fillLoops(loops)) - loopArea(loops))).toBeLessThan(.05);
+    const landings = city.overpasses.flatMap(o => bridgeLandings(o.points));
+    expect(landings.some(l => l.walk)).toBe(water !== 'COAST');
+    for (const walk of [true, false]) {
+      const { chains, joined } = mapStreets(city.roads, landings.map(l => ({ ...l, walk })));
+      expect(chains).toEqual([]);
+      for (const loops of [joined!.curbs, joined!.strips]) expect(Math.abs(fillArea(fillLoops(loops)) - loopArea(loops))).toBeLessThan(.05);
+    }
   });
 });
 

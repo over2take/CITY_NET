@@ -248,16 +248,19 @@ describe('POST /api/maps/save', () => {
 });
 
 describe('a map saved and loaded again', () => {
-  it('keeps the mark on 2.0 roads and knows its generated river from a drawn lake', async () => {
+  it('keeps the mark on 2.0 roads, the look of a 2.0 bridge, and knows its generated river from a drawn lake', async () => {
     await run(db, `INSERT INTO roads (x1, z1, x2, z2, width, joined) VALUES (0, 0, 10, 0, 9, 1), (10, 0, 20, 0, 4, 0)`);
     await run(db, `INSERT INTO water_bodies (points_json, generated) VALUES ('[{"x":5,"z":5}]', 1), ('[{"x":9,"z":9}]', 0)`);
-    const world = async () => [await all(db, 'SELECT * FROM roads ORDER BY id'), await all(db, 'SELECT * FROM water_bodies ORDER BY id')];
+    await run(db, `INSERT INTO overpasses (points, height, width, ramp_length) VALUES ('[{"x":0,"z":0,"eased":true,"look":{"style":"needle","sky":80.5,"banks":[3,6],"walk":true}},{"x":9,"z":0}]', 3, 6, 3)`);
+    const world = async () => [await all(db, 'SELECT * FROM roads ORDER BY id'), await all(db, 'SELECT * FROM water_bodies ORDER BY id'),
+      await all(db, 'SELECT * FROM overpasses ORDER BY id')];
     const before = await world();
     const post = (url, body) => request(app).post(url).set('Authorization', `Bearer ${ADMIN_TOKEN}`).send(body);
 
     await post('/api/maps/save', { name: 'river_city' });
     await run(db, 'DELETE FROM roads');
     await run(db, 'DELETE FROM water_bodies');
+    await run(db, 'DELETE FROM overpasses');
     expect((await post('/api/maps/load/river_city')).status).toBe(200);
     expect(await world()).toEqual(before);
 

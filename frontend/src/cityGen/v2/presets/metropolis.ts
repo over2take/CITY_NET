@@ -10,6 +10,7 @@ import { bridgeAccess, fitBridges, planBridges } from '../crossings/bridge';
 import type { OverpassDensity } from '../../types';
 import type { Polygon } from '../../water';
 import { clearCrossings } from '../crossings/clearance';
+import { planLooks } from '../crossings/looks';
 import { planFlyover, surfaceTails } from '../crossings/flyover';
 import { planCorridor, planLocalStreets } from '../roads/corridor';
 import { normalizeBounds } from '../../bsp';
@@ -120,6 +121,11 @@ export function metropolisWaterBridges(roads: RoadSegment[], water: Polygon[],
 // Reserve half a unit for the vehicle and its tilt on approaches.
 export function metropolisBridges(spans: OverpassSpec[], roads: RoadSegment[]) {
   return spans.length < 2 ? spans : clearCrossings(spans, roads, 0.5);
+}
+
+/** A needle tower on the longest bridge, neon gates on short ones and a cable tower on the rest. */
+export function metropolisLooks(spans: OverpassSpec[], around: Parameters<typeof planLooks>[1], sidewalk: number) {
+  return planLooks(spans, around, { sidewalk, gatesUnder: 50, near: 45, give: 12 });
 }
 
 export function metropolisFlyover(roads: RoadSegment[], existing: GenerateCityContext) {

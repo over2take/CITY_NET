@@ -189,7 +189,7 @@ describe('POST /api/admin/undo — what was removed comes back whole', () => {
 
   it('restores all a cleared area held', async () => {
     await run(db, `INSERT INTO locations (name, x, y, z, shape, building_type) VALUES ('CORPO', 5, 0, 5, 'box', 'bank')`);
-    await run(db, `INSERT INTO overpasses (points, height, width, ramp_length, ramp_length_start) VALUES ('[{"x":0,"z":0},{"x":9,"z":0}]', 8, 4, 20, 7)`);
+    await run(db, `INSERT INTO overpasses (points, height, width, ramp_length, ramp_length_start) VALUES ('[{"x":0,"z":0,"eased":true,"look":{"style":"needle","sky":80.5,"banks":[3,6],"walk":true}},{"x":9,"z":0}]', 8, 4, 20, 7)`);
     await run(db, `INSERT INTO water_bodies (points_json, generated) VALUES ('[{"x":0,"z":0},{"x":9,"z":0},{"x":9,"z":9}]', 1)`);
     const world = async () => Object.fromEntries(await Promise.all(['locations', 'roads', 'overpasses', 'water_bodies']
       .map(async t => [t, await all(db, `SELECT * FROM ${t} ORDER BY id`)])));

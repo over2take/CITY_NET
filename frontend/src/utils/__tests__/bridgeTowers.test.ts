@@ -1,0 +1,123 @@
+// @vitest-environment node
+import { Color } from 'three';
+import { describe, expect, it } from 'vitest';
+import { bridgeFrame } from '../../cityGen/v2/crossings/styles';
+import { THEMES } from '../../theme/themes';
+import { bridgeTowers } from '../bridgeTowers';
+import { sampleOverpassPath, type BridgeLook } from '../overpassHelpers';
+
+const WIDTH = 6;
+/** A bridge along x, and what stands on it. */
+const build = (style: BridgeLook['style'], length = 60, more: Partial<BridgeLook> = {}, spots = [8, 24, 40, 52]) => {
+  const look: BridgeLook = { style, sky: 50, banks: [3, length - 3], walk: true, ...more };
+  const path = sampleOverpassPath([{ x: 0, z: 0, eased: true }, { x: length, z: 0 }], { height: 3, rampLength: length * .4 });
+  const deckAt = (x: number) => { const f = Math.max(0, Math.min(1, x / length)) * (path.length - 1), i = Math.min(path.length - 2, Math.floor(f)); return path[i].y + (path[i + 1].y - path[i].y) * (f - i); };
+  const pillars = spots.map(x => ({ x, z: 0, height: deckAt(x) }));
+  const { solid, lines } = bridgeTowers({ path, width: WIDTH, pillars, look }, THEMES.classic);
+  const read = (g: typeof solid) => { const at = g.getAttribute('position'); return Array.from({ length: at.count }, (_, i) => ({ x: at.getX(i), y: at.getY(i), z: at.getZ(i) })); };
+  const frame = bridgeFrame(look, length, WIDTH, 1.5), all = read(lines);
+  // Lines that come down to the side of the deck from a tower. The rest are edges.
+  const wires = all.flatMap((p, i) => {
+    if (i % 2) return [];
+    const [low, high] = [p, all[i + 1]].sort((q, r) => q.y - r.y);
+    return Math.abs(Math.abs(low.z) - frame.outer) < .01 && Math.abs(low.y - deckAt(low.x) - .15) < .01 && high.y > low.y + 3 ? [low, high] : [];
+  });
+  return { look, frame, deckAt, solid: read(solid), lines: all, wires };
+};
+
+describe.each(['gates', 'cable', 'needle'] as const)('%s', style => {
+  it('is as tall as planned, standing on the ground and no wider than its place', () => {
+    const { solid, lines, frame, deckAt } = build(style, 60, {}, []);
+    const all = [...solid, ...lines];
+    expect(all.every(p => [p.x, p.y, p.z].every(Number.isFinite))).toBe(true);
+    const top = Math.max(...all.map(p => p.y - deckAt(p.x)));
+    expect(top).toBeGreaterThan(frame.tall - .1);
+    expect(top).toBeLessThan(frame.tall + 1);
+    expect(Math.min(...all.map(p => p.y))).toBeGreaterThan(-.5);
+    expect(Math.min(...solid.map(p => p.y))).toBeLessThan(.3);
+    expect(Math.max(...all.map(p => Math.abs(p.z)))).toBeLessThanOrEqual(frame.reach);
+    // The part on the ground is where the planner looked for room.
+    const low = solid.filter(p => p.y < 1.5);
+    expect(low.filter(p => !frame.feet.some(s => Math.abs(p.x - s) <= frame.depth + .01))).toEqual([]);
+  });
+
+  it.each([[4, true], [9, false]])('leaves the road open to traffic and tokens, %s wide', (_, walk) => {
+    const { solid, lines, deckAt } = build(style, 60, { walk }, []);
+    const open = (p: { x: number; y: number; z: number }) => Math.abs(p.z) < WIDTH / 2 && p.y > deckAt(p.x) + .1 && p.y < deckAt(p.x) + 3.2;
+    expect(solid.filter(open)).toEqual([]);
+    expect(lines.filter(open)).toEqual([]);
+  });
+
+  it('is the same from both ends', () => {
+    const { solid } = build(style, 60, {}, []);
+    const key = (p: { x: number; y: number; z: number }) => [p.x, p.y, p.z].map(v => Math.round(v * 100) + 0).join();
+    const seen = new Set(solid.map(key));
+    const near = (p: { x: number; y: number; z: number }) => [-1, 0, 1].some(a => [-1, 0, 1].some(b => [-1, 0, 1].some(c =>
+      seen.has([Math.round(p.x * 100) + a, Math.round(p.y * 100) + b, Math.round(p.z * 100) + c].map(v => v + 0).join()))));
+    expect(solid.filter(p => !near({ x: 60 - p.x, y: p.y, z: p.z }) || !near({ x: p.x, y: p.y, z: -p.z }))).toEqual([]);
+  });
+
+  it('carries the deck, so pillars stand only outside its banks', () => {
+    const pillars = (banks: [number, number]) => build(style, 60, { banks }).solid.length - build(style, 60, { banks }, []).solid.length;
+    expect(pillars([3, 57])).toBe(0);
+    expect(pillars([10, 57])).toBe(pillars([3, 50]));
+    expect(pillars([10, 50])).toBe(2 * pillars([10, 57]));
+    expect(pillars([10, 57])).toBeGreaterThan(0);
+  });
+});
+
+describe('towers', () => {
+  it('hang the deck on cables, more of them on a longer reach', () => {
+    // Two ends each, on both sides of the road and of the tower.
+    expect(build('cable').wires).toHaveLength(2 * 2 * 2 * 5);
+    expect(build('cable', 88).wires).toHaveLength(2 * 2 * 2 * 7);
+    expect(build('needle').wires).toHaveLength(2 * 2 * 2 * 4);
+    // Every cable stays on the bridge.
+    for (const style of ['cable', 'needle'] as const) for (const length of [30, 88, 140]) {
+      expect(build(style, length).wires.filter(p => p.x < 1 || p.x > length - 1)).toEqual([]);
+    }
+  });
+
+  it('that are gates hold a beam on each side, as high as they are and on posts beside the walk', () => {
+    const { solid, deckAt, frame } = build('gates', 60, {}, []);
+    const between = solid.filter(p => p.x > 8 && p.x < 52).map(p => ({ side: Math.abs(p.z), up: p.y - deckAt(p.x) }));
+    expect(Math.max(...between.map(p => p.up))).toBeCloseTo(frame.tall - .75, 0);
+    expect(Math.min(...between.filter(p => p.side > frame.outer + .8).map(p => p.up))).toBeGreaterThan(frame.tall - 2);
+    expect(Math.min(...between.map(p => p.side))).toBeGreaterThan(frame.outer);
+    expect(Math.max(...between.map(p => p.side))).toBeLessThanOrEqual(frame.side);
+  });
+
+  it('come in pairs on a long cable bridge', () => {
+    const tops = (length: number) => {
+      const { solid, frame, deckAt } = build('cable', length, {}, []);
+      return new Set(solid.filter(p => p.y > deckAt(frame.feet[0]) + frame.tall - .1).map(p => Math.round(p.x / 10))).size;
+    };
+    expect([tops(80), tops(160)]).toEqual([1, 2]);
+  });
+});
+
+it.each(Object.values(THEMES))('has the shades of the buildings in $id, and lit strips', theme => {
+  const look: BridgeLook = { style: 'needle', sky: 50, banks: [3, 57], walk: true };
+  const path = sampleOverpassPath([{ x: 0, z: 0, eased: true }, { x: 60, z: 0 }], { height: 3, rampLength: 24 });
+  const { solid, lines } = bridgeTowers({ path, width: WIDTH, pillars: [], look }, theme);
+  const shades = (g: typeof solid) => {
+    const c = g.getAttribute('color');
+    return [...new Set(Array.from({ length: c.count }, (_, i) => new Color(c.getX(i), c.getY(i), c.getZ(i)).getHexString()))];
+  };
+  // A building is the ground color tinted with its edge color.
+  const edge = new Color(theme.primary), face = new Color(theme.background).multiply(edge);
+  expect(shades(solid).sort()).toEqual([face, new Color(theme.highlight)].map(c => c.getHexString()).sort());
+  expect(shades(lines)).toEqual([edge.getHexString()]);
+});
+
+it('draws only pillars on a plain bridge, from the ground to the deck', () => {
+  const { solid, lines, deckAt } = build('plain', 60, { banks: [0, 60] });
+  expect(build('plain', 60, {}, []).solid).toEqual([]);
+  for (const x of [8, 24, 40, 52]) {
+    const one = solid.filter(p => Math.abs(p.x - x) < 2);
+    expect(Math.min(...one.map(p => p.y))).toBe(0);
+    expect(Math.max(...one.map(p => p.y))).toBeCloseTo(deckAt(x) - .06);
+    expect(Math.max(...one.map(p => Math.abs(p.z)))).toBeLessThan(WIDTH / 2);
+  }
+  expect(lines.length).toBeGreaterThan(0);
+});

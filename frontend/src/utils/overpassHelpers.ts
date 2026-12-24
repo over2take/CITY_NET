@@ -1,4 +1,22 @@
-export interface OverpassPoint { x: number; z: number; eased?: boolean; }
+export type BridgeStyle = 'plain' | 'gates' | 'cable' | 'needle';
+
+/** How a City Gen 2.0 bridge looks: the generator's own choice, saved with the bridge's first point.
+ * A bridge without one is drawn as it always was. */
+export interface BridgeLook {
+  style: BridgeStyle;
+  /** The tallest building nearby. Its towers go by it. */
+  sky: number;
+  /** The first and last place along the deck where a gate stands clear of streets and buildings. */
+  banks: [number, number];
+  /** The sidewalk carries on over the bridge. */
+  walk: boolean;
+}
+
+export interface OverpassPoint { x: number; z: number; eased?: boolean; look?: BridgeLook; }
+
+/** Where a bridge meets its streets, and whether the sidewalk goes on over it. */
+export const bridgeLandings = (points: OverpassPoint[]) =>
+  points[0]?.eased ? points.map(({ x, z }) => ({ x, z, walk: !!points[0].look?.walk })) : [];
 
 export interface OverpassParams {
   height: number;        // target deck elevation

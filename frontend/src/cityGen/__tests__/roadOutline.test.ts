@@ -9,7 +9,7 @@ import type { Loop } from '../v2/roads/regions';
 type Point = { x: number; z: number };
 const SIDEWALK = 1.5;
 const road = (x1: number, z1: number, x2: number, z2: number, width = 4): RoadSegment => ({ x1, z1, x2, z2, width });
-const outline = (roads: RoadSegment[], open?: (p: Point) => boolean) => outlineRoads(roads, { sidewalk: SIDEWALK, open });
+const outline = (roads: RoadSegment[], open?: (p: Point) => boolean | 'walk') => outlineRoads(roads, { sidewalk: SIDEWALK, open });
 const area = (loops: Loop[]) => loops.reduce((sum, { points }) => sum + points.reduce((s, p, i) => {
   const q = points[(i + 1) % points.length];
   return s + (p.x * q.z - q.x * p.z) / 2;
@@ -36,13 +36,14 @@ const along = (roads: RoadSegment[], past: number) => roads.flatMap(r => {
   }
   return out;
 });
-const sharpest = (loops: Loop[]) => Math.max(0, ...loops.flatMap(({ points }) => points.map((p, i) => {
+const sharpest = (loops: Loop[], but: (p: Point) => boolean = () => false) => Math.max(0, ...loops.flatMap(({ points }) => points.map((p, i) => {
+  if (but(p)) return 0;
   const a = points[(i + points.length - 1) % points.length], b = points[(i + 1) % points.length];
   const ux = p.x - a.x, uz = p.z - a.z, vx = b.x - p.x, vz = b.z - p.z;
   return Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz));
 })));
 
-function sound(roads: RoadSegment[], name: string, { curbs, walks } = outline(roads), mouths: Point[] = []) {
+function sound(roads: RoadSegment[], name: string, { curbs, walks } = outline(roads), mouths: Point[] = [], over = false) {
   // The whole street is paved, with its sidewalk beside it, and little else is.
   expect(along(roads, -.15).filter(p => !within(curbs, p)), name + ': unpaved').toEqual([]);
   // Nothing runs across the mouth of a bridge, not even the sidewalk of the next street.
@@ -52,7 +53,26 @@ function sound(roads: RoadSegment[], name: string, { curbs, walks } = outline(ro
   expect(curb.filter(p => off(roads, p) > 3.5), name + ': paved too far').toEqual([]);
   expect(curb.filter((p, i) => i % 3 === 0 && !within(walks, p) && off(roads, p) > .1 && !crossed(p)), name + ': curb past the sidewalk').toEqual([]);
   // A folded or crossed curb turns nearly all the way back.
-  expect(sharpest([...curbs, ...walks]), name + ': folded').toBeLessThan(2.2);
+  expect(sharpest(curbs), name + ': folded').toBeLessThan(2.2);
+  // Beside a bridge with a sidewalk, the street's own comes to a point where it curves into it.
+  expect(sharpest(walks, p => over && crossed(p)), name + ': folded sidewalk').toBeLessThan(2.2);
+}
+
+/** A bridge with a sidewalk meets the street's own on both sides, in line with the end of the street. */
+function carriesOn(roads: RoadSegment[], name: string, { walks }: ReturnType<typeof outline>, ends: Point[]) {
+  let count = 0;
+  for (const r of roads) for (const [x, z, fromX, fromZ] of [[r.x1, r.z1, r.x2, r.z2], [r.x2, r.z2, r.x1, r.z1]]) {
+    if (!ends.some(e => Math.hypot(e.x - x, e.z - z) < .01)) continue;
+    count++;
+    const at = `${name}, sidewalk at ${x.toFixed(1)}, ${z.toFixed(1)}`, half = r.width! / 2;
+    const length = Math.hypot(x - fromX, z - fromZ), dx = (x - fromX) / length, dz = (z - fromZ) / length;
+    const spot = (past: number, left: number) => ({ x: x + past * dx - left * dz, z: z + past * dz + left * dx });
+    const across = [0, .5, 1].map(t => t * half).concat([.05, .7, SIDEWALK - .05].map(d => half + d)).flatMap(d => [spot(0, d), spot(0, -d)]);
+    const moved = (past: number) => across.map(p => ({ x: p.x + past * dx, z: p.z + past * dz }));
+    expect(moved(-.05).filter(p => !within(walks, p)), at + ': stops short').toEqual([]);
+    for (const past of [.05, .7, SIDEWALK - .05]) expect(moved(past).filter(p => within(walks, p)), at + ': goes on under it').toEqual([]);
+  }
+  return count;
 }
 
 /** Each bridge carries on from an opening as wide as its street. The sidewalk goes around the
@@ -303,6 +323,25 @@ describe('how streets meet', () => {
     for (const link of [5, 7, 9, 14, 30]) for (const angle of [0, .3, -.3, .6, -.6]) {
       const roads = bank(angle, link), end = { x: 0, z: link };
       expect(meets(roads, `link ${link} at ${angle}`, outline(roads, p => p.x === 0 && p.z === link), [end])).toBe(1);
+      expect(carriesOn(roads, `link ${link} at ${angle}`, outline(roads, p => p.x === 0 && p.z === link && 'walk'), [end])).toBe(1);
+    }
+  });
+
+  it('leaves the next sidewalk alone right beside a bridge that has its own', () => {
+    // The bank street slants past the end of the link, close by on both sides.
+    const roads = [road(-40, -12, 0, 0, 6), road(0, 0, 40, 12, 6), road(0, 0, 0, 5, 7)], end = (p: Point) => p.x === 0 && p.z === 5;
+    const closed = outline(roads).walks, over = outline(roads, p => end(p) && 'walk').walks, half = 3.5 + SIDEWALK;
+    const beside = [.05, .15, .25, .35].flatMap(d => [.1, .5, .9, 1.3].flatMap(past => [1, -1].map(s => ({ x: s * (half + d), z: 5 + past })))).filter(p => within(closed, p));
+    expect(beside.length).toBeGreaterThan(4);
+    expect(beside.filter(p => !within(over, p))).toEqual([]);
+  });
+
+  it('ends square where the sidewalk goes on over the bridge', () => {
+    const { curbs, walks } = outline([road(0, 0, 30, 0)], p => p.x === 30 && 'walk');
+    expect([curbs, walks].map(loops => Math.max(...loops[0].points.map(p => p.x)))).toEqual([30, 30].map(n => expect.closeTo(n)));
+    for (const [{ points, open }, half] of [[curbs[0], 2], [walks[0], 2 + SIDEWALK]] as const) {
+      const ends = points.flatMap((p, i) => open[i] ? [p, points[(i + 1) % points.length]] : []);
+      expect(ends.map(p => Math.abs(p.z))).toEqual([half, half].map(n => expect.closeTo(n)));
     }
   });
 
@@ -328,6 +367,9 @@ describe('generated cities', () => {
       sound(roads, `${water} ${seed}`, streets, landings);
       const bridges = meets(roads, `${water} ${seed}`, streets, landings);
       if (water === 'RIVER') expect(bridges).toBeGreaterThan(0);
+      const over = outline(roads, p => open(p) && 'walk');
+      sound(roads, `${water} ${seed} with sidewalks over`, over, landings, true);
+      expect(carriesOn(roads, `${water} ${seed}`, over, landings)).toBe(bridges);
     });
   }
 });

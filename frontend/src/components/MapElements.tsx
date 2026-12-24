@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
-import { approachTraffic, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
+import { approachTraffic, bridgeLandings, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
 import { DRAW_ORDER } from '../utils/drawOrder';
 import { fillLoops, type Streets } from '../utils/joinedStreets';
 import { alleyRibbons, type PavedLane, buildRoadRibbonGeometry } from '../utils/roadHelpers';
@@ -543,7 +543,7 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
     });
     const surface: TrafficRoute[] = [];
     // Chain contiguous segments into whole streets so cars don't fade at every segment
-    const landings = allOverpassPaths.flatMap(path => path[0]?.eased ? path : []);
+    const landings = allOverpassPaths.flatMap(bridgeLandings);
     trafficStreets(roads.filter(r => remaining.has(r)), roads, landings).forEach(chain => {
       surface.push({
         // y=0.18 — road surface is at 0.05, car half-height is 0.11, sit above it

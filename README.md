@@ -920,7 +920,9 @@ CITY_NET/
 │   │   │   │   ├── crossings/
 │   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing
 │   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers
-│   │   │   │   │   └── flyover.ts     # Ramp footprints, local obstacles and deck planning
+│   │   │   │   │   ├── flyover.ts     # Ramp footprints, local obstacles and deck planning
+│   │   │   │   │   ├── looks.ts       # Picks each finished bridge's look: a needle tower on the longest, gates on short ones, cable towers on the rest, plain where they don't fit; skyline height, where gates stand, sidewalk
+│   │   │   │   │   └── styles.ts      # The dimensions of gates and towers, shared by the planner, the drawing and the map export
 │   │   │   │   ├── blocks/
 │   │   │   │   │   ├── alignFrontages.ts # Rotate and validate grouped frontage buildings along the boulevard
 │   │   │   │   │   ├── alleyDetails.ts # Seeded service markings and grouped props and their positions on clear rear parcels
@@ -988,6 +990,7 @@ CITY_NET/
 │   │   │       ├── v2Boundary.test.ts # V2 module placement and import boundaries
 │   │   │       ├── clearance.test.ts # Deck edges, diagonal ramps, pier conflicts and the seed 731 river regression
 │   │   │       ├── crossingSweep.test.ts # Check rendered geometry and seeded generation across water types and bridge densities
+│   │   │       ├── bridgeLooks.test.ts # Which bridge gets which look, room beside streets and buildings, gates by the water, heights by the skyline, sidewalks, and every tower clear in random cities
 │   │   │       ├── flyover.test.ts # World context, ramp clearance, surface joins and pier placement across seeded crossings
 │   │   │       ├── corridor.test.ts # Approach fit, pavement edges and junction selection
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
@@ -1079,7 +1082,7 @@ CITY_NET/
 │   │   │   ├── Sidewalks.tsx           # Street sidewalks and neon curbs following the shared junction plan
 │   │   │   ├── MapExportController.tsx # R3F bridge — renders null, lifts the export API out of the Canvas so AdminPanel buttons can drive it
 │   │   │   ├── Rhombuses.tsx           # Player, enemy and friendly token meshes with smooth placement and removal, carries the vehicle badge, drawn always rather than on hover — cover you have to hover to discover is cover nobody accounts for; and the token's conditions as up to four icons above it, then +N, for everyone; a player's token's health bar, vehicle and conditions only while its owner is online, as the token itself; a blinking ! first in a token's condition icons while a hit waits that the viewer may apply, clicked to open its HEALTH (8w2)
-│   │   │   ├── Overpasses.tsx          # Elevated road meshes (deck tiles, ramps, pillars) + ghost OverpassPreview
+│   │   │   ├── Overpasses.tsx          # Elevated road meshes: City Gen 2.0's bridges with their gates or towers, the rest as deck tiles, ramps and pillars, + ghost OverpassPreview
 │   │   │   ├── GroundGrid.tsx          # The grid lines on the city ground, drawn first so they never break through water or streets
 │   │   │   ├── MapElements.tsx         # Roads, water, overlays; RoadEraser (segment/path delete with hover highlight)
 │   │   │   ├── ArmorClassBox.tsx       # The token's armor class on the vitals strip, typed in place (2026-12-22): a click opens melee and, where the game has one, ranged; Enter or leaving it sets them, Escape doesn't; read only for a player where the field is the GM's
@@ -1307,6 +1310,7 @@ CITY_NET/
 │   │   │       ├── HealthModelPanels.test.tsx       # Each model's editor sending what the server expects and reporting it (spills, boxes turning heavier, harm moving up, out, refusals), the GM-only SET rows, other players seeing no numbers or notes, and the built-in systems' folder untouched and never asking; the DYING box in HEALTH, none under the strip, the word in anyone else's look (8c3); wound dots past 20 as one bar (8t3c)
 │   │   │       ├── healthBands.test.tsx             # The bands' thresholds and colors, each rhythm's beats (the steady one unchanged, beats inside their stretch, weak ones drawn smaller), reduced motion, and the same band in the editing panel, the review panel and the stream
 │   │   │       ├── GroundGrid.test.tsx    # The ground grid is drawn first, hides nothing, keeps the theme colors and the name the map export looks for
+│   │   │       ├── Overpasses.test.tsx    # New bridges against older ones, one map with both, sidewalks on and off, theme colors
 │   │   │       ├── drawOrder.test.tsx     # Grid, bridge decks, pillars, old and 2.0 streets, water and sidewalks drawn in one fixed order
 │   │   │       ├── MapElements.test.tsx
 │   │   │       ├── MeasurementTool.test.tsx
@@ -1969,6 +1973,8 @@ CITY_NET/
 │   │       ├── buildingEdges.ts   # Batched structural outlines for the CITY mesh lines toggle
 │   │       ├── threeHelpers.tsx    # Three.js scene utilities
 │   │       ├── buildingParts.ts    # A building's root and child parts in the root's own frame, centered and measured, so a preview can draw the building alone and fit it to a box - the same arithmetic Buildings.tsx places them with
+│   │       ├── bridgeTowers.ts    # The gates, towers, cables and pillars of a City Gen 2.0 bridge, in straight pieces and the shades of the buildings
+│   │       ├── continuousDeck.ts  # Its smooth deck in the streets' own colors: road, sidewalks with slab seams, rails and the line down the middle
 │   │       ├── joinedStreets.ts   # Draws City Gen 2.0's streets (roads marked `joined`) from one outline: pavement, sidewalks, curbs, and center lines that stop at each junction. Other roads go to junctions.ts as before. A road drawn onto a 2.0 street gets the mark
 │   │       ├── streetSidewalks.ts # Shared pavement, curved curb and slab seam geometry, the 2.0 streets' too
 │   │       ├── drawOrder.ts       # The order the city's flat, partly see-through surfaces are drawn in: grid, decks, pillars, streets, then water, so none of it changes as the camera turns
@@ -1976,7 +1982,7 @@ CITY_NET/
 │   │       ├── campusLibrary.ts # Read saved custom models and browser-local role assignments
 │   │       ├── roadHelpers.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry, getClosestPointOnRoads
 │   │       ├── trafficLanes.ts     # The streets cars follow, and how far each lane keeps from the center line
-│   │       ├── overpassHelpers.ts  # Elevation profile, deck tile subdivision, pillar placement avoiding roads and lower decks
+│   │       ├── overpassHelpers.ts  # Elevation profile, deck tile subdivision, pillar placement avoiding roads and lower decks, a 2.0 bridge's look and where it meets its streets
 │   │       ├── fontLoader.ts       # FontFace loader for remote fonts (cached by URL); BUILTIN_FONTS list
 │   │       ├── mapExportBounds.ts  # City framing math — rotation-safe circumradius, road width, water, overpasses; tokens excluded; resolution presets and GPU-aware size resolution
 │   │       ├── mapExportWatermark.ts # CITY_NET watermark plus repo URL drawn in 2D canvas space; per-frame composite loop for video; exportFilename from the live map name
@@ -2004,6 +2010,8 @@ CITY_NET/
 │   │           ├── trayWaiting.test.ts      # One picture a wait in order, READY_ first and round again, never changing within a wait; every picture in the field and drawing something for minutes; half an hour of SNAKE and PIPES drawn promptly (the board once froze); a frame ten hours on drawn at once; the snake growing and never crossing itself; PONG scoring every few seconds to a minute and starting over after a 9, its paddles playing apart, the net and the score, and playing the same however often it is drawn; BREAKOUT breaking bricks, missing now and then and building its wall again; BLOCKS' own shapes (three or five dots, none a Tetris piece, each in one piece), playing across the whole width, a full five-dot strip of a character cell flashing then going with the dots above it coming down a row, emptying a full board, its score top right; the BREAKOUT bat keeping under a rising ball; STARFIELD moving; TUMBLING DICE tumbling in on faces and edges to rest on a face each, rolls differing
 │   │           ├── rotation.test.ts         # A rotation survives a save, swept across the whole angle range rather than sampled. Keeps the old behaviour beside the fix so the bug stays legible: 22 degrees out on two axes, and exactly right on a plain Y spin, which is why it went unnoticed for so long
 │   │           ├── locationHelpers.test.ts  # Unit tests for isUserDefinedName and getStructLabel
+│   │           ├── bridgeTowers.test.ts     # Planned height and reach, open road, both ends alike, pillars only where nothing else carries the deck, the buildings' shades in every theme
+│   │           ├── continuousDeck.test.ts   # The deck under the traffic, flush with the street at both ends, painted as the streets are, seams and center line
 │   │           ├── joinedStreets.test.ts    # The 2.0 streets: older roads untouched, no gap or overlap in whole cities, slab seams, open bridge ends and the sidewalk beside them, where center lines stop, and which drawn roads join
 │   │           ├── junctions.test.ts        # Junction seams, setbacks and clipped roads
 │   │           ├── roadHelpers.test.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry
@@ -2021,7 +2029,7 @@ CITY_NET/
 │   │           ├── rhombusHelpers.test.ts   # A token's health read from the database when deployed, never reset to full on leaving a battle map
 │   │           ├── threeHelpers.test.tsx    # The scene helpers' geometry, checked as elements with no WebGL needed
 │   │           ├── tokenControl.test.ts     # The browser's copy of the movement rule walked through the same rows as the server's, so the two can't disagree
-│   │           └── overpassHelpers.test.ts  # Elevation, geometry, and path-sampling tests
+│   │           └── overpassHelpers.test.ts  # Elevation, geometry, path-sampling and bridge landing tests
 │   └── public/
 │       ├── signs/              # Preset neon SVG sign images (motel, bar, cyber-clinic, etc.)
 │       └── ...                 # Audio, icons, kofi.png

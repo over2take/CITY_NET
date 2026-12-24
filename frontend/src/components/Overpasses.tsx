@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useContext } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { buildOverpassGeometry, parseOverpassPoints } from '../utils/overpassHelpers';
-import type { DeckTile, OverpassPillar, OverpassPoint } from '../utils/overpassHelpers';
+import { buildOverpassGeometry, parseOverpassPoints, sampleOverpassPath } from '../utils/overpassHelpers';
+import type { BridgeLook, DeckTile, OverpassPillar, OverpassPoint } from '../utils/overpassHelpers';
+import { bridgeTowers } from '../utils/bridgeTowers';
+import { continuousDeck, deckLine, deckSeams } from '../utils/continuousDeck';
 import { ThemeContext } from '../theme/themes';
 import { DRAW_ORDER } from '../utils/drawOrder';
 
@@ -36,8 +38,64 @@ const applyPillarMatrix = (obj: THREE.Object3D, p: OverpassPillar) => {
   obj.updateMatrix();
 };
 
-/** Saved overpasses from the DB, rendered as instanced decks + pillars. */
-export const Overpasses = React.memo(({ overpasses, roads }: { overpasses: OverpassRow[]; roads: any[] }) => {
+interface Bridge {
+  id: number;
+  path: { x: number; y: number; z: number }[];
+  width: number;
+  pillars: OverpassPillar[];
+  look: BridgeLook;
+}
+
+/** A bridge with a City Gen 2.0 look: one smooth deck, and the gates or towers on it. */
+const BridgeModel = React.memo(({ bridge, sidewalks }: { bridge: Bridge; sidewalks: boolean }) => {
+  const theme = useContext(ThemeContext);
+  const lineRef = useRef<THREE.MeshBasicMaterial>(null);
+  const { deck, line, seams, solid, lines } = useMemo(() => {
+    const look = { ...bridge.look, walk: bridge.look.walk && sidewalks };
+    return {
+      deck: continuousDeck(bridge.path, bridge.width, look.walk, theme), line: deckLine(bridge.path, bridge.width),
+      seams: look.walk ? deckSeams(bridge.path, bridge.width) : null,
+      ...bridgeTowers({ ...bridge, look }, theme),
+    };
+  }, [bridge, sidewalks, theme]);
+  useEffect(() => () => [deck, line, seams, solid, lines].forEach(g => g?.dispose()), [deck, line, seams, solid, lines]);
+  useFrame(({ clock }) => {
+    // In step with the line down the middle of the streets.
+    if (lineRef.current) lineRef.current.opacity = 0.5 + Math.sin(clock.elapsedTime * 1.5) * 0.4;
+  });
+  return (
+    <group name="bridge">
+      {/* Solid ground, then the streets' own see-through paint on it. A single solid color comes out darker than the
+          streets, as the renderer adjusts it after mixing rather than before. */}
+      <mesh geometry={deck} renderOrder={DRAW_ORDER.deck}>
+        <meshBasicMaterial color={theme.background} side={THREE.DoubleSide} toneMapped={false} />
+      </mesh>
+      <mesh geometry={deck} renderOrder={DRAW_ORDER.deck} raycast={() => null}>
+        <meshBasicMaterial vertexColors transparent side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+      <mesh geometry={solid} renderOrder={DRAW_ORDER.pillar}>
+        <meshBasicMaterial vertexColors side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
+      </mesh>
+      <lineSegments geometry={lines} raycast={() => null}>
+        <lineBasicMaterial vertexColors />
+      </lineSegments>
+      {seams && (
+        <lineSegments geometry={seams} raycast={() => null} renderOrder={1}>
+          <lineBasicMaterial color={theme.primary} transparent opacity={0.55} depthWrite={false} />
+        </lineSegments>
+      )}
+      <mesh geometry={line} raycast={() => null} renderOrder={1}>
+        <meshBasicMaterial ref={lineRef} color={theme.highlight} transparent opacity={0.9} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} depthWrite={false}
+          polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-4} />
+      </mesh>
+    </group>
+  );
+});
+
+/** Saved overpasses from the DB. One with a City Gen 2.0 look is a model of its own, the rest are instanced decks + pillars. */
+export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true }: {
+  overpasses: OverpassRow[]; roads: any[]; sidewalks?: boolean;
+}) => {
   const theme = useContext(ThemeContext);
   const deckRef = useRef<THREE.InstancedMesh>(null);
   const edgeRef = useRef<THREE.InstancedMesh>(null);
@@ -46,6 +104,7 @@ export const Overpasses = React.memo(({ overpasses, roads }: { overpasses: Overp
   const geometry = useMemo(() => {
     const tiles: Array<DeckTile & { width: number }> = [];
     const pillars: OverpassPillar[] = [];
+    const bridges: Bridge[] = [];
     // Height travels with each parsed path so pillar placement can tell a deck
     // it would spear from one that merely passes overhead.
     const allParsed = (overpasses || []).map(o => ({ points: parsePoints(o.points), width: o.width || 4, height: o.height }));
@@ -53,17 +112,23 @@ export const Overpasses = React.memo(({ overpasses, roads }: { overpasses: Overp
       const pts = allParsed[idx].points;
       if (pts.length < 2) return;
       const otherOverpasses = allParsed.filter((_, i) => i !== idx);
-      const g = buildOverpassGeometry(pts, {
+      const params = {
         height: o.height, width: o.width,
         rampLength: o.ramp_length,
         rampLengthStart: o.ramp_length_start ?? undefined,
         rampLengthEnd: o.ramp_length_end ?? undefined,
         pillarSpacing: o.pillar_spacing,
-      }, roads || [], { otherOverpasses });
+      };
+      const g = buildOverpassGeometry(pts, params, roads || [], { otherOverpasses });
+      const { look } = pts[0];
+      if (look && pts.length === 2 && g.tiles.length) {
+        bridges.push({ id: o.id, path: sampleOverpassPath(pts, params), width: o.width, pillars: g.pillars, look });
+        return;
+      }
       g.tiles.forEach(t => tiles.push({ ...t, width: o.width }));
       pillars.push(...g.pillars);
     });
-    return { tiles, pillars };
+    return { tiles, pillars, bridges };
   }, [overpasses, roads]);
 
   useFrame((state) => {
@@ -104,10 +169,12 @@ export const Overpasses = React.memo(({ overpasses, roads }: { overpasses: Overp
   const MAX_TILES = 2000;
   const MAX_PILLARS = 500;
 
-  if (geometry.tiles.length === 0) return null;
+  const bridges = geometry.bridges.map(bridge => <BridgeModel key={bridge.id} bridge={bridge} sidewalks={sidewalks} />);
+  if (geometry.tiles.length === 0) return bridges.length ? <group>{bridges}</group> : null;
 
   return (
     <group>
+      {bridges}
       <instancedMesh ref={deckRef} args={[null as any, null as any, MAX_TILES]} frustumCulled={false} renderOrder={DRAW_ORDER.deck}>
         <boxGeometry args={[1, 1, 1]} />
         <meshBasicMaterial color={theme.border} transparent opacity={0.7} />

@@ -7,6 +7,8 @@ import { pointToSegmentDist } from './overpassHelpers';
 import { chainRoadPolylines, type RoadSegment, type StreetChain } from './roadHelpers';
 
 type Point = { x: number; z: number };
+/** The end of a bridge, and whether the sidewalk carries on over it. */
+type Landing = Point & { walk?: boolean };
 
 /** City Gen 2.0's streets: one outline around them all, however many meet and at any angle. */
 export type JoinedStreets = {
@@ -112,15 +114,19 @@ function centerLines(roads: RoadSegment[]): StreetChain[] {
 }
 
 /** `landings` are the ends of bridges, where a street runs on without a curb across it. */
-export function joinStreets(roads: RoadSegment[], landings: Point[] = []): JoinedStreets {
+export function joinStreets(roads: RoadSegment[], landings: Landing[] = []): JoinedStreets {
   const { curbs, walks } = outlineRoads(roads, {
-    sidewalk: SIDEWALK_WIDTH, open: p => landings.some(l => apart(l, p) < .01),
+    sidewalk: SIDEWALK_WIDTH,
+    open: p => {
+      const landing = landings.find(l => apart(l, p) < .01);
+      return landing?.walk ? 'walk' : !!landing;
+    },
   });
   return { curbs, walks, strips: combine([...walks, ...curbs.map(l => ({ ...l, cut: true }))]), lanes: centerLines(roads) };
 }
 
 /** Everything the map draws as streets. Roads without the 2.0 mark are drawn as they always were. */
-export function mapStreets(roads: RoadSegment[], landings: Point[] = []): Streets {
+export function mapStreets(roads: RoadSegment[], landings: Landing[] = []): Streets {
   const joined = roads.filter(r => r.joined);
   if (!joined.length) return streetSurfaces(roads, landings);
   return { ...streetSurfaces(roads.filter(r => !r.joined), landings), joined: joinStreets(joined, landings) };
@@ -165,6 +171,8 @@ export function fillLoops(loops: Loop[]): { positions: number[]; indices: number
 /** The curbs' own lines, and the seams between the slabs of the sidewalk. */
 export function curbLines({ curbs, walks }: JoinedStreets, spacing: number): [Point, Point][] {
   const lines: [Point, Point][] = [];
+  const asRoad = (a: Point, b: Point) => ({ x1: a.x, z1: a.z, x2: b.x, z2: b.z });
+  const mouths = walks.flatMap(({ points, open }) => points.flatMap((p, i) => open[i] ? [asRoad(p, points[(i + 1) % points.length])] : []));
   for (const { points, open } of [...curbs, ...walks]) {
     points.forEach((p, i) => { if (!open[i]) lines.push([p, points[(i + 1) % points.length]]); });
   }
@@ -174,8 +182,10 @@ export function curbLines({ curbs, walks }: JoinedStreets, spacing: number): [Po
       const q = points[(i + 1) % points.length], length = apart(p, q), dx = (q.x - p.x) / length, dz = (q.z - p.z) / length;
       for (; next < length; next += spacing) {
         const x = p.x + next * dx, z = p.z + next * dz;
-        // The sidewalk is on the right, the same width all along.
-        if (!open[i]) lines.push([{ x, z }, { x: x + SIDEWALK_WIDTH * dz, z: z - SIDEWALK_WIDTH * dx }]);
+        if (open[i]) continue;
+        // The sidewalk is on the right, the same width all along. A seam stops short of a bridge's own.
+        const outside = { x: x + SIDEWALK_WIDTH * dz, z: z - SIDEWALK_WIDTH * dx };
+        if (!mouths.some(m => segmentCrossing(asRoad({ x, z }, outside), m))) lines.push([{ x, z }, outside]);
       }
       next -= length;
     });

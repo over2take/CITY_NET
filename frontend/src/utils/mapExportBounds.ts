@@ -1,3 +1,5 @@
+import { bridgeFrame } from '../cityGen/v2/crossings/styles';
+import { SIDEWALK_WIDTH } from './junctions';
 import { parseOverpassPoints } from './overpassHelpers';
 
 /**
@@ -120,12 +122,15 @@ export function computeCityBounds(
   }
 
   for (const o of overpasses) {
-    const hw = (o.width ?? 0) / 2;
-    for (const p of parseOverpassPoints(o.points)) {
+    const points = parseOverpassPoints(o.points), [a, b] = points, width = o.width ?? 0;
+    // Gates and towers stand wider and taller than the deck they're on.
+    const frame = a?.look && b ? bridgeFrame(a.look, Math.hypot(b.x - a.x, b.z - a.z), width, SIDEWALK_WIDTH) : undefined;
+    const hw = frame?.reach ?? width / 2;
+    for (const p of points) {
       xs.push(p.x - hw, p.x + hw);
       zs.push(p.z - hw, p.z + hw);
     }
-    maxY = Math.max(maxY, o.height ?? 0);
+    maxY = Math.max(maxY, (o.height ?? 0) + (frame?.tall ?? 0));
   }
 
   if (xs.length === 0) {

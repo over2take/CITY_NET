@@ -60,15 +60,17 @@ const strips = (roads: RoadSegment[], margin: number): Strip[] =>
     .filter(({ a, b }) => distance(a, b) >= TOUCH);
 
 /** What a bridge takes away where its street ends: its own width, and nothing beside it. The
- * sidewalk goes around the end as it does at any other, and stops at the side of the bridge. */
-function mouths(roads: RoadSegment[], margin: number, open: (p: Point) => boolean): Shape[] {
+ * sidewalk goes around the end as it does at any other, and stops at the side of the bridge.
+ * If the bridge has a sidewalk, the street's own ends square against it. */
+function mouths(roads: RoadSegment[], margin: number, open: (p: Point) => boolean | 'walk'): Shape[] {
   const all = strips(roads, 0);
   return all.flatMap(s => {
     const d = heading(s.a, s.b), back = { x: -d.x, z: -d.z };
-    return ([[s.a, d], [s.b, back]] as const).filter(([p, out]) => open(p) && !armsAt(p, out, s, all).length).map(([p, out]) => ({
-      points: [from(p, out, BITE, s.half), from(p, out, -margin, s.half), from(p, out, -margin, -s.half), from(p, out, BITE, -s.half)],
-      open: [false, false, false, true], cut: true,
-    }));
+    return ([[s.a, d], [s.b, back]] as const).filter(([p, out]) => open(p) && !armsAt(p, out, s, all).length).map(([p, out]) => {
+      const half = open(p) === 'walk' ? s.half + margin - SPARE : s.half;
+      return { points: [from(p, out, BITE, half), from(p, out, -margin, half), from(p, out, -margin, -half), from(p, out, BITE, -half)],
+        open: [false, false, false, true], cut: true };
+    });
   });
 }
 
@@ -144,9 +146,10 @@ function inset(loops: Loop[], depth: number, bridges: Shape[]): Loop[] {
 }
 
 /** One outline around all the streets, however many meet and at any angle. `curbs` surrounds
- * the pavement and `walks` the sidewalks outside it. A bridge carries on from an `open` end. */
+ * the pavement and `walks` the sidewalks outside it. A bridge carries on from an `open` end,
+ * with its own sidewalks if that says so. */
 export function outlineRoads(roads: RoadSegment[], { sidewalk, open = () => false }: {
-  sidewalk: number; open?: (p: Point) => boolean;
+  sidewalk: number; open?: (p: Point) => boolean | 'walk';
 }): { curbs: Loop[]; walks: Loop[] } {
   const margin = sidewalk + SPARE, bridges = mouths(roads, margin, open);
   const joined = combine(widened(roads, margin)).flatMap(loop => smooth(loop, .002) ?? []);
