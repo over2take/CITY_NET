@@ -385,9 +385,10 @@ function tangle(seed: number) {
   return { roads, blocked: () => random() < .3 };
 }
 
-it('leaves no end to see in any tangle of streets, and always finishes', () => {
-  // The first few went around forever, or left an end open, while this was written.
-  for (const seed of [468, 528, 771, 894, 1092, 9087, ...Array.from({ length: 150 }, (_, i) => i)]) {
+// The first few went around forever, or left an end open, while this was written.
+const seeds = [468, 528, 771, 894, 1092, 9087, ...Array.from({ length: 150 }, (_, i) => i)];
+for (let from = 0; from < seeds.length; from += 39) it(`leaves no end to see in any tangle of streets, and always finishes (from ${from})`, () => {
+  for (const seed of seeds.slice(from, from + 39)) {
     const { roads, blocked } = tangle(seed), { edges } = streetGraph(joinEnds(roads, [], { ...rules, blocked }).roads);
     const seen = [...new Set(edges.flatMap(e => [e.a, e.b]))].filter(p => p.arms.length === 1 &&
       edges.every(e => e.id === p.arms[0] || gap(p, segment(e.a, e.b, 0)) > .5));
@@ -456,10 +457,8 @@ describe('whole METROPOLIS cities', () => {
     expect(city('COAST', 'off', 3035501594, 829.47, 650.91).roads.some(r => gap({ x: 401.5, z: -94.2 }, r) < 1)).toBe(true);
   });
 
-  it('have none with an older city still standing either', () => {
+  for (const [seed, w, h] of [[4081924705, 343.33, 432.67], [2576183953, 678.05, 566.31]]) it(`have none with an older city still standing either (seed ${seed})`, () => {
     const old = city('LAKE', 'sparse', 3014551171, 642.39, 671.23).buildings.map((b, i) => ({ ...b, id: i + 1 })) as GenerateCityContext['locations'];
-    for (const [seed, w, h] of [[4081924705, 343.33, 432.67], [2576183953, 678.05, 566.31]]) {
-      expect(loose(city('RIVER', 'heavy', seed, w, h, { locations: old })).map(({ x, z }) => [x, z])).toEqual([]);
-    }
+    expect(loose(city('RIVER', 'heavy', seed, w, h, { locations: old })).map(({ x, z }) => [x, z])).toEqual([]);
   });
 });
