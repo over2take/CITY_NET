@@ -685,7 +685,7 @@ CITY_NET/
 │       ├── own_shops_per_game.test.js # A game's own shops per game (8a7b3c1): a building's type in a game; set, read and taken off per game; kept through a delete and an undone delete; the old ones moved once, the systems not read when none; a Magican in one game, a Mechanic in another, the shared type in a third; an app type picked; saved maps carrying them, junk skipped; sold at only in the game it is set in
 │       ├── own_shops_features.test.js # The game's own shops on FEATURES at the server (8a7b3b): how many buildings each is in its game, by the route; published without one, its buildings let go in that game alone, every screen told only when any did
 │       ├── districts.test.js           # Assigning buildings to districts by adding and removing, never by replacing the whole list, and a recolor reaching every building
-│       ├── purge_region.test.js        # Reloading grouped garage ramps and clearing generated regions while keeping GM names
+│       ├── purge_region.test.js        # Reloading grouped garage ramps and clearing generated regions while keeping GM names; a tree goes whole, its trunk with its canopy
 │       ├── initiative.reorder.endcombat.test.js # Moving the turn marker and ending a combat from the nav list, through the real initiative handlers; a combat JOINed across two scenes, each counting its own ROUND, in D&D style, group style and Shadowrun's PASSes, a scene joined later at 1, the list saying each (8a8)
 │       ├── cpr_cyberware_roll.test.js  # Chrome reaching a Cyberpunk RED sheet roll through the real socket handler, the wiring nothing else exercised
 │       ├── cyberware_effects.test.js   # What chrome does to the numbers, chiefly name matching between the two vocabularies that write modifiers, since a modifier matching nothing looks like a piece that does nothing
@@ -2088,6 +2088,8 @@ CITY_NET/
 │       ├── health-conditions.spec.ts # ID.EXE's conditions folded away (8a6d): a player's three as chips, one clicked open, another taking its place, taken off from there
 │       ├── condition-number-shown.spec.ts # A condition's number at the table (8d3a): EXH 2 on a player's chip, opened with its words at 2, and the numbers on the map's icons, a friendly NPC's too
 │       ├── condition-number-changed.spec.ts # A condition's number changed at the table (8d3b): + on the chip, HOW MANY when put on, − to 0 taking it off, each in the dice tray's history
+│       ├── city-editor.spec.ts     # The city editor's roads drawn with the mouse: FREE_DRAW, STRAIGHT and an OVERPASS, then PURGE_ROADS' ERASER, its SELECTOR and PURGE_ALL_OVERPASSES
+│       ├── city-generator.spec.ts  # CITY_GENERATOR as a GM uses it, on a laptop's short window: an area dragged and sized, a METROPOLIS city from a seed, sent to a watching player, REGENERATE giving the same one, UNDO, and SAVE, NEW_MAP and LOAD
 │       ├── condition-drawn.spec.ts   # A condition drawn on the pad, at the table (8b1b): the drawing on the chips and the map
 │       ├── health-models.spec.ts  # Every health model at the table: a player hurts and heals their token from HIT_POINTS under each of the seven, the GM sets a second track's maximum, another player watches from GLOBAL_CHAT and is sent no number or note (coverage family 2)
 │       ├── health-resistances.spec.ts # RESISTANCES and VULNERABILITIES at the table (8b3c2b): a player adds IMMUNE FIRE, sees SOAKED's VULNERABLE LIGHTNING and has no + VULNERABILITY; the GM adds VULNERABLE COLD from their view of the sheet

@@ -119,7 +119,7 @@ function BattleAdminPanel({
   });
 
   return (
-    <div className="panel admin-panel" style={{ width: '300px', maxHeight: '90vh', overflowY: 'auto', pointerEvents: 'auto' }}>
+    <div className="panel admin-panel" style={{ width: '300px', overflowY: 'auto', pointerEvents: 'auto' }}>
       <h3 style={{ textShadow: 'var(--glow)', margin: '0 0 10px 0' }}>BATTLE ADMIN</h3>
 
       <div style={{ display: 'flex', borderBottom: '1px solid var(--dark-green)', marginBottom: '12px' }}>
@@ -900,7 +900,7 @@ function CityAdminPanel({
   const resolvedDeleteTarget = deleteTarget?.parent_id ? locations.find((l: any) => l.id === deleteTarget.parent_id) || deleteTarget : deleteTarget;
 
   return (
-    <div className="panel admin-panel" style={{ maxHeight: view === 'city_gen' ? 'calc(100dvh - 140px)' : '90vh', overflowY: 'auto' }}>
+    <div className="panel admin-panel" style={{ overflowY: 'auto' }}>
       {adminAlert && createPortal(
         <div className="modal-overlay" style={{ zIndex: 10000 }}>
           <div className={`panel critical-alert admin-notice${adminAlert.startsWith('CITY GENERATED:') ? ' city-complete' : ''}`}>

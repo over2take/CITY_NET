@@ -33,7 +33,7 @@ const { resistancesShown } = require('../systemBuilder/resistancesShown');
 const refuse = (res, caller, message = 'You can only change your own token') =>
   res.status(caller.editor || caller.player ? 403 : 401).json({ error: message });
 
-const ZONE_TYPE_NAMES = new Set(['CORPO', 'URBAN', 'SLUMS', 'INDUSTRIAL', 'PARK', 'HOLOTREE_CANOPY', 'LANDMARK', 'MARKETS', 'CUSTOM']);
+const ZONE_TYPE_NAMES = new Set(['CORPO', 'URBAN', 'SLUMS', 'INDUSTRIAL', 'PARK', 'HOLOTREE_TRUNK', 'HOLOTREE_CANOPY', 'LANDMARK', 'MARKETS', 'CUSTOM']);
 const isUserDefinedName = (name) => !!name && name.trim() !== '' && !ZONE_TYPE_NAMES.has(name.trim());
 
 /** Player, enemy and friendly tokens. Map content is everything that is not one. */

@@ -1336,7 +1336,8 @@ select option {
   zoom: var(--text-size, 1);
   top: calc(80px / var(--text-size, 1)) !important;
   right: calc(20px / var(--text-size, 1)) !important;
-  max-height: calc(90vh / var(--text-size, 1)) !important;
+  /* What the window has left: 80px above it and 18px below, then its own padding and borders, which grow with the text. */
+  max-height: calc((100dvh - 98px) / var(--text-size, 1) - 42px) !important;
 }
 .crt-container > .modal-overlay > .panel { zoom: var(--text-size, 1); }
 

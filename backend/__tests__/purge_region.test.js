@@ -103,6 +103,15 @@ describe('POST /api/locations/purge-region', () => {
     expect(res.status).toBe(400);
   });
 
+  it('takes a tree whole, where its park reaches in from outside the region: no trunk left bare', async () => {
+    const { lastID: park } = await addLocation(db, { name: 'PARK', x: 60 });
+    await addLocation(db, { name: 'HOLOTREE_TRUNK', x: 45, parent_id: park });
+    await addLocation(db, { name: 'HOLOTREE_CANOPY', x: 45, parent_id: park });
+    const res = await purge(app);
+    expect(res.status).toBe(200);
+    expect((await all(db, 'SELECT name FROM locations')).map((l) => l.name)).toEqual(['PARK']);
+  });
+
   it('removes generated structures inside the region', async () => {
     await addLocation(db, { name: 'CORPO', x: 10, z: 10 });
     await addLocation(db, { name: 'SLUMS', x: -20, z: 5 });

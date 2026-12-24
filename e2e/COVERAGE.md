@@ -258,6 +258,8 @@ panel), so a control that looks fine but does nothing is caught for all of them.
 
 | Option | Variants | Component tests | Browser test | Status |
 |---|---|---|---|---|
+| A city from start to finish | METROPOLIS, RIVER, a typed seed and size; generate, regenerate, undo, save and load, a player watching | AdminPanel.test.tsx, purge_region.test.js | `city-generator` | **AT THE TABLE** |
+| DRAW_ROADS and PURGE_ROADS | FREE_DRAW, STRAIGHT, OVERPASS; ERASER, SELECTOR, PURGE_ALL_OVERPASSES | AdminPanel.test.tsx | `city-editor` | **AT THE TABLE** |
 | Layout groups and generator theme | Legacy, 2.0 and all seven themes | AdminPanel.test.tsx | Local panel and 3D renderer | Simulated saves |
 | Architecture 2.0 | 42 plans in the premade selector and eligible mixed METROPOLIS plots | architecture.test.ts, architecturePlacement.test.ts, AdminPanel.test.tsx | Local browser preview | Live save and selection pending |
 | Metropolis street rows | Balanced and open frontages, custom residential, storefront and workshop assignments, fallback and sloped alley clearance | streetRows.test.ts, alleys.test.ts, AdminPanel.test.tsx | Local preview | Live map review pending |
