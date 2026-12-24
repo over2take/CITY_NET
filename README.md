@@ -910,7 +910,7 @@ CITY_NET/
 │   │   │   │   │   ├── deadEnds.ts    # Streets kept off the water, and every dead end carried on to the street that makes the most sense
 │   │   │   │   │   ├── junctions.ts   # Fit local approaches to waterfront bends
 │   │   │   │   │   ├── network.ts     # Surface segment adjacency, recent approaches and width through bends
-│   │   │   │   │   ├── outline.ts     # One curb and sidewalk outline around all streets, for any number of roads at any angle
+│   │   │   │   │   ├── outline.ts     # One curb and sidewalk outline around all streets, for any number of roads at any angle. The sidewalk closes against the side of a bridge
 │   │   │   │   │   ├── overlap.ts     # Merge duplicate waterfront streets between connected junctions
 │   │   │   │   │   ├── regions.ts     # Joins and cuts flat shapes on a whole-number grid, so every outline closes
 │   │   │   │   │   ├── retry.ts       # Retry failed curb fits without moving open junctions
@@ -1022,7 +1022,7 @@ CITY_NET/
 │   │   │       ├── monuments.test.ts  # Scale against the island and against a landmark, nothing floating, one root per monument, and the three app-wide conventions a generator must not override — the `#00ff00` theme sentinel, `polyCount` 5, and never the token-reserved `rhombus`
 │   │   │       ├── civic.test.ts # Civic geometry, grouping, unique selection and random stream preservation
 │   │   │       ├── roadDeadEnds.test.ts # River mouths, which street a dead end goes on to, near misses, what is cut back, bridges, whole cities
-│   │   │       ├── roadOutline.test.ts # 3 to 12 streets at any angle, dead ends, bridge mouths, blocks, parallel streets and random cities
+│   │   │       ├── roadOutline.test.ts # 3 to 12 streets at any angle, dead ends, sidewalks that close against a bridge, blocks, parallel streets and random cities
 │   │   │       ├── roadRegions.test.ts # Joined, cut, touching and repeated shapes, holes, near misses at every angle
 │   │   │       ├── roadShore.test.ts # Banks beside streets, curves, puddles, the edge of the map, short bridges, whole cities
 │   │   │       ├── roadTwins.test.ts # Which of two streets stays, bridge landings, avenues and map edges, touching streets, whole cities
@@ -2002,7 +2002,7 @@ CITY_NET/
 │   │           ├── trayWaiting.test.ts      # One picture a wait in order, READY_ first and round again, never changing within a wait; every picture in the field and drawing something for minutes; half an hour of SNAKE and PIPES drawn promptly (the board once froze); a frame ten hours on drawn at once; the snake growing and never crossing itself; PONG scoring every few seconds to a minute and starting over after a 9, its paddles playing apart, the net and the score, and playing the same however often it is drawn; BREAKOUT breaking bricks, missing now and then and building its wall again; BLOCKS' own shapes (three or five dots, none a Tetris piece, each in one piece), playing across the whole width, a full five-dot strip of a character cell flashing then going with the dots above it coming down a row, emptying a full board, its score top right; the BREAKOUT bat keeping under a rising ball; STARFIELD moving; TUMBLING DICE tumbling in on faces and edges to rest on a face each, rolls differing
 │   │           ├── rotation.test.ts         # A rotation survives a save, swept across the whole angle range rather than sampled. Keeps the old behaviour beside the fix so the bug stays legible: 22 degrees out on two axes, and exactly right on a plain Y spin, which is why it went unnoticed for so long
 │   │           ├── locationHelpers.test.ts  # Unit tests for isUserDefinedName and getStructLabel
-│   │           ├── joinedStreets.test.ts    # The 2.0 streets: older roads untouched, no gap or overlap in whole cities, slab seams, open bridge ends, where center lines stop, and which drawn roads join
+│   │           ├── joinedStreets.test.ts    # The 2.0 streets: older roads untouched, no gap or overlap in whole cities, slab seams, open bridge ends and the sidewalk beside them, where center lines stop, and which drawn roads join
 │   │           ├── junctions.test.ts        # Junction seams, setbacks and clipped roads
 │   │           ├── roadHelpers.test.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry
 │   │           ├── trafficLanes.test.ts     # Cars stay on the pavement where a street changes width, and anywhere in whole cities

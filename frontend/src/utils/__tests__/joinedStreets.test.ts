@@ -47,12 +47,20 @@ describe('mapStreets', () => {
   });
 
   it('leaves the curb open where a bridge lands', () => {
-    // The curb itself, or a slab seam that starts from it.
+    // Lines on the end of the street or past it, as far in from its sides as the bridge goes.
     const atEnd = (landings: Point[]) => curbLines(mapStreets([main], landings).joined!, 3)
-      .filter(([a, b]) => Math.abs(a.x - 50) < .1 && (Math.abs(a.z - b.z) > 6 || b.x > 51)).length;
+      .filter(line => line.every(p => p.x > 49.9) && line.some(p => Math.abs(p.z) < 3.9)
+        || line.every(p => p.x > 49.9 && Math.abs(p.z) < 4.1) && line[0].z * line[1].z < 0).length;
     expect(atEnd([{ x: 50, z: 0 }])).toBe(0);
     expect(atEnd([])).toBeGreaterThan(2);
     expect(atEnd([{ x: 51, z: 0 }])).toBe(atEnd([]));
+  });
+
+  it('runs the sidewalk past the end of the street on both sides of a bridge', () => {
+    const { joined } = mapStreets([main], [{ x: 50, z: 0 }]);
+    const past = curbLines(joined!, 3).filter(line => line.every(p => p.x > 49.9)).map(line => line.map(p => [+p.x.toFixed(1), Math.abs(+p.z.toFixed(1))]).sort().join(' '));
+    // Beside the bridge, then across its own end, on the left and on the right.
+    for (const edge of ['50,4 51.5,4', '51.5,4 51.5,5.5']) expect(past.filter(line => line === edge)).toHaveLength(2);
   });
 });
 

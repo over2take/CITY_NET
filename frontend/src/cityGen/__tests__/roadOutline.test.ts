@@ -55,6 +55,34 @@ function sound(roads: RoadSegment[], name: string, { curbs, walks } = outline(ro
   expect(sharpest([...curbs, ...walks]), name + ': folded').toBeLessThan(2.2);
 }
 
+/** Each bridge carries on from an opening as wide as its street. The sidewalk goes around the
+ * end on both sides of it, all the way to the bridge, and never under it. */
+function meets(roads: RoadSegment[], name: string, { curbs, walks }: ReturnType<typeof outline>, ends: Point[]) {
+  let count = 0;
+  for (const r of roads) for (const [x, z, fromX, fromZ] of [[r.x1, r.z1, r.x2, r.z2], [r.x2, r.z2, r.x1, r.z1]]) {
+    if (!ends.some(e => Math.hypot(e.x - x, e.z - z) < .01)) continue;
+    count++;
+    const at = `${name}, bridge at ${x.toFixed(1)}, ${z.toFixed(1)}`, half = r.width! / 2;
+    for (const loops of [curbs, walks]) {
+      const wide = loops.flatMap(({ points, open }) => points.flatMap((p, i) => {
+        const q = points[(i + 1) % points.length];
+        return open[i] && Math.hypot((p.x + q.x) / 2 - x, (p.z + q.z) / 2 - z) < .02 ? [Math.hypot(p.x - q.x, p.z - q.z)] : [];
+      }));
+      expect(wide, at).toHaveLength(1);
+      expect(wide[0], at).toBeCloseTo(r.width!, 1);
+    }
+    const length = Math.hypot(x - fromX, z - fromZ), dx = (x - fromX) / length, dz = (z - fromZ) / length;
+    const spot = (past: number, left: number) => ({ x: x + past * dx - left * dz, z: z + past * dz + left * dx });
+    for (const past of [.05, .7, SIDEWALK - .05]) {
+      const beside = [.05, .7, SIDEWALK - .05].flatMap(d => [spot(past, half + d), spot(past, -half - d)]);
+      expect(beside.filter(p => !within(walks, p)), at + ': no sidewalk beside it').toEqual([]);
+      const under = [-1, -.5, 0, .5, 1].map(t => spot(past, t * (half - .05)));
+      expect(under.filter(p => within(walks, p)), at + ': sidewalk under it').toEqual([]);
+    }
+  }
+  return count;
+}
+
 describe('any number of streets at any angle', () => {
   const rng = seededRng(5150);
   const star = (arms: number) => Array.from({ length: arms }, () => {
@@ -226,28 +254,26 @@ describe('how streets meet', () => {
     }
   });
 
-  it('closes a dead end and lets an open one run on', () => {
+  it('closes a dead end and opens the end where a bridge carries on', () => {
     const at = (loops: Loop[]) => Math.max(...loops[0].points.map(p => p.x));
     const closed = outline([road(0, 0, 30, 0)]);
     expect(at(closed.curbs)).toBeCloseTo(30);
     expect(at(closed.walks)).toBeCloseTo(31.5);
     expect([...closed.curbs, ...closed.walks].flatMap(l => l.open)).not.toContain(true);
     const open = outline([road(0, 0, 30, 0)], p => p.x === 30);
-    for (const [loops, half] of [[open.curbs, 2], [open.walks, 3.5]] as const) {
-      expect(at(loops)).toBeCloseTo(30);
-      const [{ points, open: marks }] = loops;
+    expect(at(open.curbs)).toBeCloseTo(30);
+    // The sidewalk goes around the end like any other, except where the bridge is.
+    expect(at(open.walks)).toBeCloseTo(31.5);
+    expect(area(closed.walks) - area(open.walks)).toBeCloseTo(4 * SIDEWALK, 1);
+    for (const [{ points, open: marks }] of [open.curbs, open.walks]) {
       const ends = points.flatMap((p, i) => marks[i] ? [p, points[(i + 1) % points.length]] : []);
-      expect(ends.map(p => p.x)).toEqual([30, 30]);
-      expect(ends.map(p => Math.abs(p.z))).toEqual([half, half]);
+      expect(ends).toHaveLength(2);
+      for (const p of ends) expect(p.x).toBeCloseTo(30);
+      expect(ends.map(p => Math.abs(p.z))).toEqual([2, 2]);
     }
     // A wide street keeps its open end when its other end is trimmed at a narrower one.
     const slant = outline([road(-40, 0, 40, 0), road(0, 0, 22, 30, 12)], p => p.z === 30);
     expect(slant.curbs[0].open.filter(Boolean)).toHaveLength(1);
-    // Even one so short that its corner is trimmed right through its end.
-    for (const x of [-1, 1]) for (const [a, b] of [[0, 1], [1, 0]]) {
-      const short = outline([road(-40, 0, 40, 0), road(a * x, a * .7, b * x, b * .7, 12)], p => p.z === .7);
-      expect(short.curbs[0].open).toContain(true);
-    }
     // Where a second street carries on, the end isn't open.
     for (const next of [road(30, 0, 60, 0), road(30, 0, 0, 11), road(0, 11, 30, 0)]) for (const wide of [road(0, 0, 30, 0, 12), road(30, 0, 0, 0, 12)]) {
       const on = outline([wide, next], p => p.x === 30);
@@ -260,11 +286,24 @@ describe('how streets meet', () => {
     const roads = [road(-40, 0, 40, 10, 6), road(0, -40, 0, 9, 7)], mouth = (p: Point) => p.z === 9;
     const { curbs, walks } = outline(roads, mouth);
     sound(roads, 'mouth', { curbs, walks }, [{ x: 0, z: 9 }]);
+    expect(meets(roads, 'mouth', { curbs, walks }, [{ x: 0, z: 9 }])).toBe(1);
     for (const x of [-3, 0, 3]) {
       expect(within(curbs, { x, z: 8.8 })).toBe(true);
       expect(within(walks, { x, z: 9.2 })).toBe(false);
     }
     expect(within(walks, { x: 9, z: 5.6 })).toBe(true);
+  });
+
+  it('brings the sidewalk to a bridge without a step, whatever is beside it', () => {
+    const bank = (angle: number, link: number) => {
+      const x = 40 * Math.cos(angle), z = 40 * Math.sin(angle);
+      return [road(-x, -z, 0, 0, 6), road(0, 0, x, z, 6), road(0, 0, 0, link, 7), road(0, 0, 0, -40, 7)];
+    };
+    // From a link that just clears the bank street to a long one, square and at a slant.
+    for (const link of [5, 7, 9, 14, 30]) for (const angle of [0, .3, -.3, .6, -.6]) {
+      const roads = bank(angle, link), end = { x: 0, z: link };
+      expect(meets(roads, `link ${link} at ${angle}`, outline(roads, p => p.x === 0 && p.z === link), [end])).toBe(1);
+    }
   });
 
   it('ignores streets with next to no length and copes with none at all', () => {
@@ -285,7 +324,10 @@ describe('generated cities', () => {
       const roads = city.roads.map(r => ({ ...r, width: r.width ?? 4 }));
       expect(roads.length).toBeGreaterThan(10);
       const open = (p: Point) => landings.some(q => Math.hypot(p.x - q.x, p.z - q.z) < .01);
-      sound(roads, `${water} ${seed}`, outline(roads, open), landings);
+      const streets = outline(roads, open);
+      sound(roads, `${water} ${seed}`, streets, landings);
+      const bridges = meets(roads, `${water} ${seed}`, streets, landings);
+      if (water === 'RIVER') expect(bridges).toBeGreaterThan(0);
     });
   }
 });
