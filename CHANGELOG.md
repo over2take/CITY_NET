@@ -9,9 +9,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Bridges are solid from every side.** Turn the camera and the same bridge went from solid to see-through, with the water, or the street below, showing through it. It is now always solid, on every map. A street under water you drew yourself used to vanish from some sides, and now always shows through the water.
 - **The ADMIN panel fits the window.** In a window under about 810 pixels tall, a laptop's for example, the panel ran off the bottom of the screen, and with it CITY_GENERATOR's own GENERATE_CITY_GRID and REGENERATE. It now always ends above the bottom, at every TEXT SIZE, and scrolls inside.
 - **REGENERATE no longer says it's keeping structures you never named.** It counted the trunks of the city's own trees as named by you ("4 named structures will be kept"). They go with the rest, and a park reaching in from outside the area no longer leaves bare trunks behind.
-- **Bridges are solid from every side.** Turn the camera and the same bridge went from solid to see-through, with the water, or the street below, showing through it. It is now always solid, on every map. A street under water you drew yourself used to vanish from some sides, and now always shows through the water.
 - **Generating a METROPOLIS lake city can no longer freeze the page.** With a few rare seeds, two short connecting streets could each take the other's place, over and over, and the city never finished.
 - **Cars keep to the road where a street gets narrower.** In a METROPOLIS city, a wide street can run on into a narrow one. Cars went by the wide part all the way along, so they drove on the sidewalk of the narrow part. They now go by the width of the road under them. This works on every City Gen 2.0 map as soon as you update, with no need to generate it again.
 - **A street's center line keeps its brightness as you turn the camera.** On every map it could sink under the pavement from one side and go dim, or shimmer from far out.
@@ -1282,8 +1282,8 @@ New METROPOLIS cities with MIXED zoning group industry near a freight hub and fa
 
 ### Under the hood
 
-- **Browser journeys for the city editor and the generator.** One draws roads and an overpass on the map with the mouse and takes them away again. The other makes a METROPOLIS city from a seed as a GM does, with a player watching: made again the same, undone, saved and loaded.
 - City Gen 2.0's streets are drawn with the new road outline (`joinedStreets.ts`), and the outline is about a quarter faster in a usual city and over a third faster in the largest. The map no longer rebuilds its streets on every token move: the same roads and bridges, asked for again, are kept as they are.
+- **Browser journeys for the city editor and the generator.** One draws roads and an overpass on the map with the mouse and takes them away again. The other makes a METROPOLIS city from a seed as a GM does, with a player watching: made again the same, undone, saved and loaded.
 - **City Gen 2.0: new streets are saved with a mark.** It tells the map which roads are 2.0's, so a later piece can draw their junctions in one outline while every older city and hand-drawn road keeps
   its look. It is kept through saving and loading a map and through undo. Saved roads and water now come back with every column, as buildings do.
 - **City Gen 2.0: one outline for every road junction.** New pure code works out the curbs and sidewalks of a whole street
