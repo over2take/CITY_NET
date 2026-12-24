@@ -9,6 +9,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A METROPOLIS city fits around water you draw by hand.** The road along it copied every shake of the hand, streets and sidewalks ran out over the water, and some ended in nothing. The road now follows
+  the bank in long straight stretches with clean bends, and nothing hangs over the edge. What you drew stays exactly as you drew it. A lake can overlap another, reach past the area, or go around an island:
+  an island with room on it gets streets and buildings of its own. A pond up to about 28 across has no road around it, and the street beside it runs straight past.
+- **Water drawn with a line that crosses itself fills in every part it goes around.** Half of a figure eight used to stay empty. A ring drawn in one go keeps the land in its middle.
 - **New bridges and overpasses go around the buildings already on the map.** Generating a METROPOLIS city over an
   older one could now and then run a bridge through a building that stood at an angle. The check now follows how each
   building is turned. Cities made on empty ground come out exactly as before.
@@ -233,6 +237,8 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **SMOOTH water in DRAW_WATER.** DRAWING_MODE has two choices: SMOOTH, the default, takes the shakes of your hand out of the line when you let go, and AS_DRAWN saves it exactly as you drew it, as before. SMOOTH works on ponds and large lakes alike,
+  and keeps rivers and narrow creeks open. Water already on the map stays as it is.
 - **New bridges in METROPOLIS.** The longest bridge in each new city is its landmark, a tall needle with cables down to the road. Short ones pass between neon gates, and the rest hang from a cable tower, or two on a very long one. They stand about half as tall as the buildings around them, so a bridge downtown rises higher than one out by the edge, and have the buildings' colors.
   The deck is one smooth curve in the colors of the streets, and the sidewalk now goes on over the bridge from both banks. Where a tower has no room beside a street or building, the bridge stays plain. Overpasses on dry land get the smooth deck and sidewalks too. Cities you already have, bridges you draw yourself and every other layout look as they did.
 - **HELP for everything new in the System Builder.** Two new topics: MAGIC, START TO FINISH, five steps from a class's casting pool to a spell cast at the table, and CHARACTERS AND NPCS, who plays whom. The page topics, the tour and A HIT, START TO FINISH now cover kinds of action, animations, healing, shared spell slots, conditions that stop actions, and numbers in descriptions.
@@ -1104,6 +1110,8 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **Roads along the water are crisper in METROPOLIS cities.** LAKE, COAST and RIVER now have longer straight banks and cleaner bends, and the street beside them follows. A street that ran along another and hopped onto it
+  at the last moment now joins it at a slant. The same seed gives a slightly different shore, and streets near it, than before. Cities with no water keep their layout but for a few of those joins, and maps you saved stay as they are.
 - **ROUNDABOUTS belong to the streets of a METROPOLIS city.** They are truly round now, as wide as the widest street that
   meets there, and every street leads straight in with a stretch of road before the next junction. Two junctions that sit
   almost on top of each other become one roundabout. Turning them on no longer undoes the waterfront streets: the city stays

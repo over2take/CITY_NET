@@ -31,6 +31,8 @@ interface BridgeProfile extends Dimensions {
   minSpan?: number;
   bankReach: number;
   spacing: number;
+  /** Whether a point is this far in from the edge of the map. A deck never hangs off it. */
+  inside?: (p: { x: number; z: number }, margin: number) => boolean;
 }
 
 interface Dimensions {
@@ -132,6 +134,7 @@ export function planBridges(roads: RoadSegment[], water: Polygon[], profile: Bri
     const b = ends[j], x = b.x - a.x, z = b.z - a.z;
     const length = Math.hypot(x, z), width = Math.min(a.width, b.width);
     if (length > profile.maxSpan || length < 3 * width) continue;
+    if (profile.inside && ![a, b].every(p => profile.inside!(p, width / 2 + profile.sidewalk))) continue;
     const alignment = Math.min(a.dx * x + a.dz * z, -b.dx * x - b.dz * z) / length;
     if (alignment < 0.94) continue;
     const axis = { x1: a.x, z1: a.z, x2: b.x, z2: b.z, width };

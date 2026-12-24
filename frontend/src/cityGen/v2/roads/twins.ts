@@ -80,7 +80,9 @@ function touches(graph: Graph, links: RoadSegment[], { sidewalk, blocked }: Twin
     });
     if (!hit || hit.away < .001) continue;
     const part = segment(p, hit.at, Math.min(own, width(hit.edge)));
-    if (!blocked(part)) found.push(part);
+    // Two bends can face each other. One street between them is enough.
+    const twice = found.some(r => distance(p, { x: r.x2, z: r.z2 }) < .001 && distance(hit.at, { x: r.x1, z: r.z1 }) < .001);
+    if (!twice && !blocked(part)) found.push(part);
   }
   return found;
 }
@@ -174,6 +176,9 @@ export function dropTwins(roads: RoadSegment[], links: RoadSegment[], rules: Twi
       for (const e of stay) if (width(e) < widest(drop) &&
         !rules.blocked(segment(e.a, e.b, widest(drop)))) wide.set(e, widest(drop));
     }
+    // Both streets that met at the end of a short one can go, a round apart. Then it goes too.
+    const loose = (p: Node) => p.arms.length === 1;
+    if (!cut.size) for (const e of graph.edges) if (laid.has(e.road) && (loose(e.a) || loose(e.b))) cut.add(e);
     if (!cut.size || round === ROUNDS) return { roads: network, gone, added };
     network = network.flatMap(road => {
       const run = graph.runs.get(road);

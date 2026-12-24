@@ -9,6 +9,7 @@ import { resolveDeployHealth } from '../utils/rhombusHelpers';
 import { approachTraffic, bridgeLandings, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
 import { DRAW_ORDER } from '../utils/drawOrder';
 import { fillLoops, type Streets } from '../utils/joinedStreets';
+import { waterShapes } from '../utils/waterShapes';
 import { alleyRibbons, type PavedLane, buildRoadRibbonGeometry } from '../utils/roadHelpers';
 import { laneOffset, trafficStreets } from '../utils/trafficLanes';
 import { ThemeContext } from '../theme/themes';
@@ -330,13 +331,12 @@ export const WaterBody = ({ body, crossed = false }: { body: any; crossed?: bool
     try {
       const points = JSON.parse(body.points_json);
       if (!points || points.length < 3) return null;
-      const s = new THREE.Shape();
-      s.moveTo(points[0].x, -points[0].z);
-      for (let i = 1; i < points.length; i++) {
-        s.lineTo(points[i].x, -points[i].z);
-      }
-      s.lineTo(points[0].x, -points[0].z);
-      return s;
+      const path = (loop: { x: number; z: number }[]) => loop.map(p => new THREE.Vector2(p.x, -p.z));
+      return waterShapes(points).map(({ points: outer, holes }) => {
+        const s = new THREE.Shape(path(outer));
+        s.holes = holes.map(hole => new THREE.Path(path(hole)));
+        return s;
+      });
     } catch (e) {
       return null;
     }

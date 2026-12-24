@@ -24,7 +24,7 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, metropolisBridges, metropolisFlyover, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWaterBridges, metropolisWithSites } from './metropolis';
+import { BOULEVARD_WIDTH, metropolisBridges, metropolisFlyover, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWater, metropolisWaterBridges, metropolisWithSites } from './metropolis';
 import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { layRoundabouts } from './v2/roads/roundabouts';
 import { planDistricts } from './v2/blocks/districts';
@@ -190,7 +190,8 @@ function* citySteps(
       points.every(p => p.x < centerX - width / 2) || points.every(p => p.x > centerX + width / 2)
       || points.every(p => p.z < centerZ - depth / 2) || points.every(p => p.z > centerZ + depth / 2)
     )) : worldWater;
-  const water = [...localWater, ...generatedWater];
+  const cityWater = layout === 'METROPOLIS' ? metropolisWater(localWater, generatedWater, bounds) : undefined;
+  const water = cityWater?.water ?? [...localWater, ...generatedWater];
 
   // Sector angles are drawn before anything else so the district layout is
   // stable regardless of how many blocks the split produces.
@@ -207,7 +208,7 @@ function* citySteps(
     fitJunctions: layout === 'METROPOLIS'
       ? metropolisJunctions(SIDEWALK_WIDTH, water, context, options.overpassDensity, boundary) : undefined,
     bounds, deferBridges: layout === 'METROPOLIS', layout: streetLayout ?? LAYOUTS.BSP, existingRoads: context.roads,
-    water, boundary, excludeRoads, overpassDensity: options.overpassDensity,
+    water, waterfront: cityWater?.waterfront, boundary, excludeRoads, overpassDensity: options.overpassDensity,
     // METROPOLIS plans its own, once its streets are final.
     roundabouts: layout === 'METROPOLIS' ? 'off' : options.roundabouts,
   }, rng);
@@ -217,10 +218,10 @@ function* citySteps(
   const flyover = reserveApproaches && !boundary && !water.length
     ? metropolisFlyover(originalStreets, context) : undefined;
   const routes = layout === 'METROPOLIS' && !excludeRoads
-    ? metropolisWaterBridges(originalStreets, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary)
+    ? metropolisWaterBridges(originalStreets, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary, bounds)
     : [];
   const connections = layout === 'METROPOLIS' && !boundary
-    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, water, context, routes, bounds, flyover?.route, streetSurfaces, blocks) : undefined;
+    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, water, context, routes, bounds, flyover?.route, streetSurfaces, blocks, cityWater?.firm) : undefined;
   const plannedStreets = connections?.streets ?? originalStreets;
   const bridges = routes.length ? metropolisLandings(routes, plannedStreets, water, SIDEWALK_WIDTH) : [];
   const surface = connections?.pavement ?? plannedStreets;
@@ -571,7 +572,7 @@ function* citySteps(
   const paved = flyover?.pave(pavement) ?? (bridges.length ? [...pavement,
     ...bridges.filter(b => overpasses.includes(b.deck)).flatMap(b => b.links)] : pavement);
   // The shore gives way to the final streets. Everything was placed clear of the original.
-  const shores = layout === 'METROPOLIS' ? metropolisShore(generatedWater, paved, SIDEWALK_WIDTH, bounds) : generatedWater;
+  const shores = cityWater ? metropolisShore(cityWater.generated, paved, SIDEWALK_WIDTH, bounds) : generatedWater;
   const standing = layout === 'METROPOLIS' && !excludeRoads ? metropolisFronts(placed, paved, context.roads, SIDEWALK_WIDTH, bounds) : placed;
   const result: GenerateCityResult = {
     blocks,

@@ -9,8 +9,11 @@ type Row = Record<string, unknown> & { id: number };
 type City = { locations: Row[]; roads: Row[]; overpasses: Row[]; water: Row[] };
 const PARTS = ['locations', 'roads', 'overpasses', 'water'] as const;
 
+/** The city's own rows. The players' tokens are in the same list as the buildings, and stay whatever becomes of the city:
+ * a journey run before this one can have left some. */
+const cityRows = (rows: Row[]) => rows.filter((row) => row.shape !== 'rhombus');
 const cityOf = async (request: APIRequestContext, gm: string): Promise<City> => Object.fromEntries(
-  await Promise.all(PARTS.map(async (part) => [part, await asGm(request, gm, 'get', `/api/${part}`)]))) as City;
+  await Promise.all(PARTS.map(async (part) => [part, cityRows(await asGm(request, gm, 'get', `/api/${part}`))]))) as City;
 const sizeOf = (city: City) => PARTS.map((part) => city[part].length);
 /** The city itself, whatever numbers its rows were given. */
 const plan = (city: City) => JSON.stringify([
@@ -50,9 +53,15 @@ test('a METROPOLIS city from a seed: made, made again the same, seen by a player
   const given: Record<string, number> = {};
   watching.on('response', async (res: Response) => {
     const part = PARTS.find((p) => new URL(res.url()).pathname === `/api/${p}`);
-    if (part && res.ok()) given[part] = await res.json().then((rows) => rows.length, () => given[part]);
+    if (part && res.ok()) given[part] = await res.json().then((rows) => cityRows(rows).length, () => given[part]);
   });
   await signInAsPlayer(watching, player);
+  // Their token stands in the middle of where the city goes, and is still there after each step.
+  const token = await asGm(request, gm, 'post', '/api/locations', {
+    name: player.username, description: '', shape: 'rhombus', owner: player.username, x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1,
+  });
+  const tokenStays = async (after: string) => expect(((await asGm(request, gm, 'get', '/api/locations')) as Row[])
+    .filter((row) => row.owner === player.username).map((row) => row.id), after).toEqual([token.data[0].id]);
 
   // On a laptop's short window the panel's own buttons are all on the screen (they were past its bottom until 2026-12-24).
   await page.getByRole('button', { name: '+ CITY_GEN', exact: true }).click();
@@ -92,6 +101,7 @@ test('a METROPOLIS city from a seed: made, made again the same, seen by a player
   const again = await cityOf(request, gm);
   expect(again.locations[0].id).not.toBe(first.locations[0].id);
   expect(plan(again)).toBe(plan(first));
+  await tokenStays('REGENERATE');
 
   // UNDO, a part of the city at a time, back to the one there was: its own rows, not a likeness.
   for (let i = 0; i < 12 && (await cityOf(request, gm)).locations[0]?.id !== first.locations[0].id; i++) {
@@ -102,6 +112,7 @@ test('a METROPOLIS city from a seed: made, made again the same, seen by a player
   const back = await cityOf(request, gm);
   expect(plan(back)).toBe(plan(first));
   expect(back.locations.map((l) => l.id)).toEqual(first.locations.map((l) => l.id));
+  await tokenStays('UNDO');
 
   // SAVE, NEW_MAP, LOAD: an empty map between, then the same city, bridges' looks and all.
   const name = `RIVER_CITY_${info.retry + 1}`;
@@ -113,9 +124,11 @@ test('a METROPOLIS city from a seed: made, made again the same, seen by a player
   await page.getByRole('button', { name: 'PURGE_MAP', exact: true }).click();
   await expect.poll(async () => sizeOf(await cityOf(request, gm))).toEqual([0, 0, 0, 0]);
   await expect.poll(() => PARTS.map((part) => given[part]), { timeout: 30_000 }).toEqual([0, 0, 0, 0]);
+  await tokenStays('NEW_MAP');
   await page.getByTitle('Populate Map Designation').filter({ hasText: name }).locator('..').getByRole('button', { name: 'LOAD', exact: true }).click();
   await expect.poll(async () => plan(await cityOf(request, gm)), { timeout: 30_000 }).toBe(plan(first));
   await expect.poll(() => PARTS.map((part) => given[part]), { timeout: 30_000 }).toEqual(sizeOf(first));
+  await tokenStays('LOAD');
 
   expect(errors).toEqual([]);
   await context.close();

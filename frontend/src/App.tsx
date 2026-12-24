@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useEffectEvent } from 'react';
 import { infoWindowAt } from './utils/infoWindowAt';
+import { smoothWater } from './utils/waterShapes';
 import { LIVE_THEME_KEY } from './utils/liveTheme';
 import { useTheme } from './hooks/useTheme';
 import { useFont } from './hooks/useFont';
@@ -505,6 +506,7 @@ function App() {
   const [roadSelectionBounds, setRoadSelectionBounds] = useState<{ min: THREE.Vector3, max: THREE.Vector3 } | null>(null);
   const [roadTrail, setRoadTrail] = useState<THREE.Vector3[][]>([]);
   const [waterTrail, setWaterTrail] = useState<THREE.Vector3[]>([]);
+  const [waterSmooth, setWaterSmooth] = useState(true);
   const [roadDrawMode, setRoadDrawMode] = useState<'free' | 'straight'>('free');
   const [snapToGrid, setSnapToGrid] = useState(false);
     const [snapRotation, setSnapRotation] = useState(false);
@@ -1576,7 +1578,7 @@ function App() {
           const res = await fetch('/api/water', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-              body: JSON.stringify({ points })
+              body: JSON.stringify({ points: waterSmooth ? smoothWater(points) : points })
           });
           if (res.ok) {
               fetchWaterBodies();
@@ -2170,6 +2172,8 @@ function App() {
                 setRoadTrail={setRoadTrail} 
                 waterTrail={waterTrail}
                 setWaterTrail={setWaterTrail}
+                waterSmooth={waterSmooth}
+                setWaterSmooth={setWaterSmooth}
                 fetchWaterBodies={fetchWaterBodies}
                 roadDrawMode={roadDrawMode} 
                 setRoadDrawMode={setRoadDrawMode} 

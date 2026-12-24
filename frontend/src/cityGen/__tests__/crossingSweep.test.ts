@@ -112,6 +112,13 @@ it.each([1, 1.5])('starts at the river-facing edge of a %i sidewalk on both bank
 
 it('never carries a low bridge over a closer road or through an occupied crossing', () => {
   expect(planBridges([...banks, street(5, 3)], river, profile)).toEqual([]);
+  // The deck and its sidewalks stay on the map, at both ends.
+  const room = profile.sidewalk + planBridges(banks, river, profile)[0].deck.width / 2, seen: number[] = [];
+  expect(planBridges(banks, river, { ...profile, inside: (_, margin) => { seen.push(margin); return true; } })).toHaveLength(1);
+  expect(seen).toEqual([room, room]);
+  for (const hangs of [(x: number) => x < 30, (x: number) => x > 30]) {
+    expect(planBridges(banks, river, { ...profile, inside: p => !hangs(p.x) })).toEqual([]);
+  }
   expect(planBridges(banks.slice(1), river, profile)).toEqual([]);
   expect(planBridges(banks, river, { ...profile, maxSpan: 59 })).toEqual([]);
   expect(planBridges(banks, river, profile, undefined, { roads: [street(30, 4)], locations: [] })).toEqual([]);
@@ -153,13 +160,13 @@ it('bypasses legacy siting and fits the seed 731 landings on dry banks', () => {
     const empty = { roads: [], locations: [] };
     const city = generateCity(bounds, { ...options, layout: 'METROPOLIS' }, empty, seededRng(731));
     expect(spy).not.toHaveBeenCalled();
-    expect(city.overpasses.map(s => s.width)).toEqual([7, 4, 4, 4, 4, 4, 4]);
+    expect(city.overpasses.map(s => s.width)).toEqual([7, 4, 4, 4, 4]);
     // The second sidewalk rotates during street fitting. Measure the final curb.
     const avenue = city.overpasses[0];
-    expect(avenue.points[0].z).toBeCloseTo(47.893, 2);
-    expect(avenue.points[1].z).toBeCloseTo(98.619, 2);
+    expect(avenue.points[0].z).toBeCloseTo(46.415, 2);
+    expect(avenue.points[1].z).toBeCloseTo(99.679, 2);
     const { patches } = streetSurfaces(city.roads, avenue.points);
-    expect(patches.some(({ center }) => Math.hypot(center.x - 25.094, center.z - 43.1) < 0.01)).toBe(true);
+    expect(patches.some(({ center }) => Math.hypot(center.x - 28.13, center.z - 105.24) < 0.01)).toBe(true);
     generateCity(bounds, { ...options, layout: 'GRID' }, empty, seededRng(731));
     expect(spy).toHaveBeenCalledOnce();
   } finally { spy.mockRestore(); }

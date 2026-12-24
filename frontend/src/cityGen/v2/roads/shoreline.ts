@@ -63,12 +63,15 @@ function slopes(shore: Loop, radius: number): Shape[] {
       [{ cut: true, points: [toward(p, a, Math.min(back, radius)), p, toward(p, b, Math.min(ahead, radius))] }]);
 }
 
-/** Curve every corner of the shore. Where that adds water, it adds no more than `give`. */
-function curved(shore: Loop, radius: number, give: number): Point[] {
+/** Curve every corner of the shore. Where that adds water, it adds no more than `give`.
+ * `step` is the shortest piece worth having in a curve of more than two. */
+export function curved(shore: Loop, radius: number, give: number, step = 0): Point[] {
   return corners(shore).flatMap(({ a, p, b, back, ahead, bend, stays }) => {
     if (stays) return [p];
     const run = Math.min(radius, back / 2, ahead / 2, bend < 0 ? 2 * give / Math.sin(-bend / 2) : Infinity);
-    const from = toward(p, a, run), to = toward(p, b, run), count = Math.max(1, Math.ceil(Math.abs(bend) / TURN));
+    const from = toward(p, a, run), to = toward(p, b, run), fine = Math.ceil(Math.abs(bend) / TURN);
+    // One piece alone would cut the corner by twice as much.
+    const count = step ? Math.max(2, Math.min(fine, Math.floor(2 * run / step))) : Math.max(1, fine);
     return Array.from({ length: count + 1 }, (_, k) => {
       const t = k / count, s = 1 - t;
       return { x: s * s * from.x + 2 * s * t * p.x + t * t * to.x, z: s * s * from.z + 2 * s * t * p.z + t * t * to.z };

@@ -103,3 +103,47 @@ test('roads drawn on the map: FREE_DRAW and STRAIGHT, an OVERPASS, then the ERAS
   await alertSays(page, /ALL OVERPASSES PURGED/);
   await expect.poll(async () => (await overpassesOf(request, gm)).length).toBe(0);
 });
+
+test('water drawn on the map: DRAWING_MODE saves the line SMOOTH or AS_DRAWN, and UNDO takes each back', async ({ page, request }) => {
+  type P = { x: number; z: number };
+  const gm = await gmToken(request);
+  const waterOf = async () => (await asGm(request, gm, 'get', '/api/water')) as { id: number; points_json: string }[];
+  const known = (await waterOf()).map((w) => w.id);
+  const area = (p: P[]) => Math.abs(p.reduce((sum, a, i) => sum + a.x * p[(i + 1) % p.length].z - p[(i + 1) % p.length].x * a.z, 0)) / 2;
+  /** How far the line turns, all told: a full circle is one. */
+  const turns = (p: P[]) => p.reduce((sum, b, i) => {
+    const a = p[(i + p.length - 1) % p.length], c = p[(i + 1) % p.length];
+    return sum + Math.abs(Math.atan2((b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z)));
+  }, 0) / (2 * Math.PI);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAsGm(page);
+  await page.getByRole('button', { name: '+ DRAW_WATER', exact: true }).click();
+  // SMOOTH unless the GM picks otherwise.
+  await expect(page.getByRole('button', { name: 'SMOOTH', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  // The same lake twice, by a hand that shakes: every other point is 8 pixels farther out. It's saved when the button is let go.
+  const saved: P[][] = [];
+  for (const mode of ['AS_DRAWN', 'SMOOTH']) {
+    await page.getByRole('button', { name: mode, exact: true }).click();
+    await expect(page.getByRole('button', { name: mode, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    const at = (i: number): [number, number] => {
+      const out = 120 + (i % 2) * 8, t = (i / 60) * 2 * Math.PI;
+      return [420 + out * Math.cos(t), 420 + out * Math.sin(t)];
+    };
+    await page.mouse.move(...at(0));
+    await page.mouse.down();
+    for (let i = 1; i < 60; i++) await page.mouse.move(...at(i));
+    await page.mouse.up();
+    const fresh = async () => (await waterOf()).filter((w) => !known.includes(w.id));
+    await expect.poll(async () => (await fresh()).length, { message: mode }).toBe(1);
+    saved.push(JSON.parse((await fresh())[0].points_json) as P[]);
+    await page.getByRole('button', { name: '⟲ UNDO', exact: true }).click();
+    await expect.poll(async () => (await fresh()).length, { message: `${mode} undone` }).toBe(0);
+  }
+  const [drawn, smooth] = saved;
+  expect(turns(drawn)).toBeGreaterThan(3);
+  expect(turns(smooth)).toBeLessThan(1.5);
+  expect(area(smooth) / area(drawn)).toBeGreaterThan(0.95);
+  expect(area(smooth) / area(drawn)).toBeLessThan(1.05);
+});
