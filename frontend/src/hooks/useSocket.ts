@@ -49,6 +49,8 @@ interface UseSocketOptions {
   onNpcLinkChanged?: (data: { location_id: number; sheet_id: number | null }) => void;
   /** Fires whenever diceRollBroadcast is received for the local user — used to pop the dice tray from the standalone sheet tab. */
   onDiceRollBroadcast?: (data: { userName: string; account?: string; quiet?: boolean }) => void;
+  /** The attack picked in this window is over: answered, from here or from the sheet's own tab, or lost with the connection. */
+  onAttackOver?: () => void;
   onAttackResult?: (data: { hit: boolean; attackerId: string; attackerName: string; targetId: number; targetName: string; attackType: 'melee' | 'ranged'; animation?: string | null; damageType?: string | null; roll: number; ac: number; attackerPos: { x: number; z: number } | null; attackerToken?: number | null; targetPos: { x: number; z: number } }) => void;
   onMusicState?: (state: any) => void;
   onMusicLoad?: (data: { trackId: number; src: string; name: string }) => void;
@@ -68,7 +70,7 @@ export function useSocket({
   onRegistrationPending, onRegistrationUpdated,
   onPasswordResetRequested, onPasswordResetResolved,
   onDirectorUpdate, onSpectatorCount,
-  onAttackPending, onAttackResult, onGameSystemChanged, onCustomDiceUpdated, onNpcSheetGenerated, onNpcLinkChanged, onDiceRollBroadcast,
+  onAttackPending, onAttackOver, onAttackResult, onGameSystemChanged, onCustomDiceUpdated, onNpcSheetGenerated, onNpcLinkChanged, onDiceRollBroadcast,
   onMusicState, onMusicLoad, onMusicPlay, onMusicPause, onMusicSeek,
   onMusicNext, onMusicPrev, onMusicShuffle, onMusicLoop,
 }: UseSocketOptions) {
@@ -245,7 +247,13 @@ export function useSocket({
     newSocket.on('diceRollBroadcast', (data: { userName: string; account?: string; quiet?: boolean }) => onDiceRollBroadcast?.(data));
     newSocket.on('sheetAttackError', (data: { message: string }) => onNotification(data.message));
 
-    newSocket.on('attackResult', (data: any) => onAttackResult?.(data));
+    // Everyone hears every result; only the window the attack was picked in had it waiting (2026-12-23: anyone's used to end it).
+    newSocket.on('attackResult', (data: any) => {
+      if (data.attackerId === newSocket.id) onAttackOver?.();
+      onAttackResult?.(data);
+    });
+    // The server lets a window's attack go with its connection.
+    newSocket.on('disconnect', () => onAttackOver?.());
 
     newSocket.on('musicState', (data: any) => onMusicState?.(data));
     newSocket.on('musicLoad', (data: any) => onMusicLoad?.(data));
