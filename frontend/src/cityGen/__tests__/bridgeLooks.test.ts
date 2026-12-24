@@ -200,6 +200,15 @@ describe('generated cities', () => {
     const c = Math.cos(b.rotation ?? 0), s = -Math.sin(b.rotation ?? 0), x = p[0] - b.x, z = p[2] - b.z;
     return Math.abs(x * c + z * s) < b.width / 2 + margin && Math.abs(z * c - x * s) < b.depth / 2 + margin;
   };
+  /** Those near enough to hold any of the points. A city has thousands of buildings, and trying each one ran out of time on CI. */
+  const beside = <T extends { x: number; z: number; width: number; depth: number }>(points: number[][], things: T[]) => {
+    const [x0, x1, z0, z1] = points.reduce(([a, b, c, d], [x, , z]) => [Math.min(a, x), Math.max(b, x), Math.min(c, z), Math.max(d, z)],
+      [Infinity, -Infinity, Infinity, -Infinity]);
+    return things.filter(({ x, z, width, depth }) => {
+      const r = Math.hypot(width, depth) / 2;
+      return x + r > x0 && x - r < x1 && z + r > z0 && z - r < z1;
+    });
+  };
   // A test for each city, so they don't run out of time on CI.
   for (const [i, water] of (['RIVER', 'LAKE', 'COAST'] as const).entries()) for (let k = 0; k < 3; k++) {
     const seed = 6100 + 104729 * (3 * i + k), size = [240, 330, 420][k];
@@ -214,10 +223,11 @@ describe('generated cities', () => {
         const look = lookOf(o);
         if (look.style !== 'plain') expect(length(o)).toBeLessThanOrEqual(length(needles[0]));
         const points = drawn(city, o);
-        const streets = city.roads.map(r => ({ x: (r.x1 + r.x2) / 2, z: (r.z1 + r.z2) / 2, width: Math.hypot(r.x2 - r.x1, r.z2 - r.z1),
-          depth: (r.width ?? 4) + 3, rotation: -Math.atan2(r.z2 - r.z1, r.x2 - r.x1) }));
+        const streets = beside(points, city.roads.map(r => ({ x: (r.x1 + r.x2) / 2, z: (r.z1 + r.z2) / 2, width: Math.hypot(r.x2 - r.x1, r.z2 - r.z1),
+          depth: (r.width ?? 4) + 3, rotation: -Math.atan2(r.z2 - r.z1, r.x2 - r.x1) })));
+        const buildings = beside(points, city.buildings);
         expect(points.filter(p => p[1] < 2 && streets.some(r => inside(p, r))), `${look.style} on a street`).toEqual([]);
-        expect(points.filter(p => city.buildings.some(b => p[1] > b.y && p[1] < b.y + b.height - .02 && inside(p, b))), `${look.style} in a building`).toEqual([]);
+        expect(points.filter(p => buildings.some(b => p[1] > b.y && p[1] < b.y + b.height - .02 && inside(p, b))), `${look.style} in a building`).toEqual([]);
       }
     });
   }
