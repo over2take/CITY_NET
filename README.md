@@ -918,6 +918,7 @@ CITY_NET/
 │   │   │   │   │   ├── overlap.ts     # Merge duplicate waterfront streets between connected junctions
 │   │   │   │   │   ├── regions.ts     # Joins and cuts flat shapes on a whole-number grid, so every outline closes
 │   │   │   │   │   ├── retry.ts       # Retry failed curb fits without moving open junctions
+│   │   │   │   │   ├── roundabouts.ts # Where roundabouts fit on finished streets, sized to the streets that meet there, and the round road with its streets stopped at it
 │   │   │   │   │   ├── stitching.ts   # Join offset streets and close short surface gaps
 │   │   │   │   │   ├── shoreline.ts   # Generated water pulled back from the final streets, with a curved bank
 │   │   │   │   │   └── twins.ts       # One street where two do the same job
@@ -985,7 +986,7 @@ CITY_NET/
 │   │   │   ├── waterGen.ts     # Generated rivers, coastlines and lakes; runs before the split so the grid stops at the banks and bridges get sited. NONE is both the default and the off switch
 │   │   │   ├── shoreline.ts    # Waterfront roads offset onto land; snaps approach ends onto them
 │   │   │   ├── bridges.ts      # Shore-stub pairing, span/grade limits, deck levelling by graph colouring, OVERPASS_DENSITY
-│   │   │   ├── roundabouts.ts  # Overlay on a finished network, so it works with every layout — junction finding (shared endpoints and true crossings), siting by width/spacing/density, and approach trimming via the water clipper
+│   │   │   ├── roundabouts.ts  # Overlay on a finished network, for every layout but METROPOLIS, which plans its own in v2/roads — junction finding (shared endpoints and true crossings), siting by width/spacing/density, and approach trimming via the water clipper
 │   │   │   ├── rng.ts          # seededRng (mulberry32), stageRng for independent streams, randomSeed, and seedFrom — hashes any typed seed into range instead of truncating it
 │   │   │   ├── region.ts       # Region membership test and generated-content count, shared by the panel and REGENERATE
 │   │   │   └── __tests__/
@@ -1033,6 +1034,7 @@ CITY_NET/
 │   │   │       ├── roadDeadEnds.test.ts # River mouths, which street a dead end goes on to, near misses, what is cut back, bridges, whole cities
 │   │   │       ├── roadOutline.test.ts # 3 to 12 streets at any angle, dead ends, sidewalks that close against a bridge, blocks, parallel streets and random cities
 │   │   │       ├── roadRegions.test.ts # Joined, cut, touching and repeated shapes, holes, near misses at every angle
+│   │   │       ├── roadRoundabouts.test.ts # Size, room around, bends, sharp angles, two junctions in one, bridges, share and spacing, round roads, whole cities
 │   │   │       ├── roadShore.test.ts # Banks beside streets, curves, puddles, the edge of the map, short bridges, whole cities
 │   │   │       ├── roadTwins.test.ts # Which of two streets stays, bridge landings, avenues and map edges, touching streets, whole cities
 │   │   │       ├── roundabouts.test.ts # Crossings with no shared endpoint, arterial-only siting, spacing, water and boundary exclusion, approaches cut back to the ring but still reaching it, closed ring, and every layout
