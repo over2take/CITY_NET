@@ -77,6 +77,9 @@ export function useSocket({
   onMusicNext, onMusicPrev, onMusicShuffle, onMusicLoop,
 }: UseSocketOptions) {
   const socketRef = useRef<ReturnType<typeof io> | null>(null);
+  // The same, once connected, for an effect or a hook that listens on it. Keyed on socketRef.current they can miss it for good: React
+  // may run a component and drop that pass as changing nothing, with the ref's new value already counted as seen (the map's !, 2026-12-24).
+  const [socket, setSocket] = useState<ReturnType<typeof io> | null>(null);
   const tokenRef = useRef(token);
   const playerTokenRef = useRef(playerToken);
   const userNameRef = useRef(userName);
@@ -110,6 +113,7 @@ export function useSocket({
     socketRef.current = newSocket;
 
     newSocket.on('connect', () => {
+      setSocket(newSocket);
       if (isSpectator) {
         newSocket.emit('identify', { spectator: true, userName: 'SPECTATOR' });
         return;
@@ -339,7 +343,7 @@ export function useSocket({
   }, []);
 
   return {
-    socket: socketRef.current,
+    socket,
     socketRef,
     tokenRef,
     userNameRef,

@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **The GM's page always hears about a waiting hit.** Depending on what the page was busy with as it connected, it could miss them for
+  the whole session, so no ! showed over the token. After a reload, the ! for a hit already waiting now comes back at once.
 - **◎ and RETURN_TO_ORIGIN end right on the place.** Once you had clicked the map, a zoom from QUICK_ACCESS could end far to the side of the building, or off the screen: pressing the button also counted as a
   click on the map behind it. Only the map itself takes a press now. ◎ also aims at the whole building; one made of several parts was aimed at by its first part alone, the foot of a tower.
 - **On MIRROR, the stream shows exactly what the GM sees.** Its camera was off to the side once the GM had clicked the map, spun all the way around when they turned past the back of it, and showed more or less

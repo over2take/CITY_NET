@@ -951,7 +951,7 @@ function App() {
   }, []);
 
   const {
-    socketRef, tokenRef, userNameRef, wasGrantedForEditRef,
+    socket, socketRef, tokenRef, userNameRef, wasGrantedForEditRef,
     activeUsers, chatMessages, setChatMessages,
     activePings, battleMapPositions, setBattleMapPositions,
     activeBattleMapData, setActiveBattleMapData,
@@ -1123,11 +1123,10 @@ function App() {
 
   // Re-fetch global settings whenever the game system changes so initiativeSystem stays current
   useEffect(() => {
-    if (!socketRef.current) return;
-    const s = socketRef.current;
-    s.on('gameSystemChanged', fetchGlobalSettings);
-    return () => { s.off('gameSystemChanged', fetchGlobalSettings); };
-  }, [socketRef.current]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!socket) return;
+    socket.on('gameSystemChanged', fetchGlobalSettings);
+    return () => { socket.off('gameSystemChanged', fetchGlobalSettings); };
+  }, [socket]);
 
   /**
    * Catalogues a GM uploaded, kept in step with the server.
@@ -1159,7 +1158,7 @@ function App() {
   // The guided new character (7c2): where this user stands, and what CHARACTER_SHEET opens for it.
   const newCharacter = useNewCharacter(socketRef, isLoggedIn && !IS_SPECTATOR ? userName : null, gameSystem);
   // The tokens a hit waits on that this person may apply: the map's blinking ! (8w2).
-  const waitingTokens = useWaitingTokens(socketRef.current, isCustomSystem(gameSystem) && !IS_SPECTATOR);
+  const waitingTokens = useWaitingTokens(socket, isCustomSystem(gameSystem) && !IS_SPECTATOR);
   const levelReady = useLevelReady(socketRef, isLoggedIn && !IS_SPECTATOR ? userName : null, gameSystem);
   const openNewCharacter = () => {
     socketRef.current?.emit('creationAction', { kind: 'open' });

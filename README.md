@@ -1461,12 +1461,12 @@ CITY_NET/
 │   │   │   ├── useShopTrade.ts          # What this shopper may buy and sell of the game's own items (9d3e), asked of the server as the shop opens and as their sheet changes
 │   │   │   ├── useHealTo.ts             # HEAL ▾'s socket asks (2026-12-15): who may be healed, and the send
 │   │   │   ├── useWaitingLines.ts  # The tray's waiting lines (8w1): which of its lines' hits this person may APPLY (sockets waitingOnLines), asked again on waitingHitsChanged; APPLY and DISMISS through waitingHitAct
-│   │   │   ├── useWaitingTokens.ts # The map's ! (8w2): the tokens a hit waits on that this person may APPLY (sockets waitingTokens), asked again as hits and the map change; none for a built-in game or a spectator
+│   │   │   ├── useWaitingTokens.ts # The map's ! (8w2): the tokens a hit waits on that this person may APPLY (sockets waitingTokens), asked again as hits and the map change and once the server knows who this is; none for a built-in game or a spectator
 │   │   │   └── __tests__/
 │   │   │       ├── useSectionFolds.test.ts  # A sheet's closed sections kept by game, and read again once the game is known (2026-12-16)
 │   │   │       ├── useApi.test.ts                        # Fetch helper unit tests
 │   │   │       ├── useAttackShowsActions.test.tsx        # Nothing until an attack; then ACTIONS, asked again each attack; let go when the sheet is
-│   │   │       ├── useWaitingTokens.test.ts  # The map's ! (8w2): asked once and again as hits and the map change; none when off, at once when switched off; unmounted, nothing heard
+│   │   │       ├── useWaitingTokens.test.ts  # The map's ! (8w2): asked once and again as hits and the map change and once signed in; none when off, at once when switched off; unmounted, nothing heard
 │   │   │       ├── useBuildingClick.test.ts # Building clicks, token drops, movement and shared hit targets
 │   │   │       ├── tokenAnimation.test.ts # Drop, removal, interrupted placement, delayed refresh and undo
 │   │   │       ├── useMapData.test.ts                    # The location list asks anonymously until the GM signs in, then with their token, and again without after sign-out
@@ -1492,6 +1492,7 @@ CITY_NET/
 │   │   │       ├── useSocket.catalogues.test.ts          # The shops' catalogues kept as soon as the server sends them, the uploaded only, the shops redrawn; asked again on a GM's save or a new game; uploadedOf (8n1)
 │   │   │       ├── useSocket.conditions.test.ts          # The server saying conditions changed (a built-in game's own, or a published system) telling every window that shows them
 │   │   │       ├── useSocket.attackOver.test.ts # When the ATTACK ROLL box goes: with the attack picked in this window, or its connection, never for someone else's result
+│   │   │       ├── useSocket.connected.test.ts           # The connection handed on as state once there is one, so an effect keyed on it always starts, whatever redraw came first
 │   │   │       ├── useSocket.identified.test.ts          # Being known to the server passed on each time, what a GM re-sends the stream's settings on
 │   │   │       └── useSocket.pendingRequests.test.ts     # Pending edit-request state; regression for stale requests on newly-promoted temp admins
 │   │   ├── data/
