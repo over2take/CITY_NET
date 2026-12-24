@@ -56,7 +56,12 @@ describe('a smooth deck', () => {
     const paint = (hex: string) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255].map(v => { const c = v / 255; return c < .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }); };
     // As see-through as the pavement, which the map draws at .7 and the sidewalk at .28.
     expect([0, 1, 2, 3].map(k => color.getComponent(0, k))).toEqual([...paint(theme.border), .7].map(n => expect.closeTo(n, 3)));
-    expect(Array.from({ length: color.count }, (_, i) => color.getW(i)).filter(a => Math.abs(a - .28) < .001).length).toBeGreaterThan(4 * path.length);
+    const points = Array.from({ length: color.count }, (_, i) => [0, 1, 2, 3].map(k => color.getComponent(i, k)));
+    expect(points.filter(p => Math.abs(p[3] - .28) < .001).length).toBeGreaterThan(4 * path.length);
+    // Rails, posts and curb lines are lit as the edges of the buildings are.
+    const lit = points.filter(p => p[3] === 1);
+    expect(lit.length).toBeGreaterThan(4 * path.length);
+    for (const p of lit) expect(p.slice(0, 3)).toEqual(paint(theme.primary).map(n => expect.closeTo(n, 3)));
   });
 });
 

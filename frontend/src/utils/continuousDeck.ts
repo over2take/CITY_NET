@@ -45,7 +45,8 @@ function strips(path: Station[]) {
 export function continuousDeck(path: Station[], width: number, sidewalks: boolean, theme: ThemeColors) {
   const { dx, dz, strip, geometry } = strips(path);
   const pavement = paint(theme.border, .7), concrete = paint(theme.border, .28), shadow = paint(theme.border, .15);
-  const edge = paint(theme.primary), rail = paint(theme.highlight);
+  // As lit as the edges of the buildings.
+  const edge = paint(theme.primary);
 
   function girder(left: number, right: number, bottom: number, top: number, color: Paint, stations = path, taper = false) {
     strip(left, top, right, top, color, stations, taper);
@@ -71,7 +72,7 @@ export function continuousDeck(path: Station[], width: number, sidewalks: boolea
       const post = [-.05, .05].map(s => ({ x: p.x + dx * s, z: p.z + dz * s, y: p.y }));
       girder(rim, rim - sign * .08, .42, .88, edge, post);
     }
-    girder(rim, rim - sign * .08, .86, .93, rail, path, true);
+    girder(rim, rim - sign * .08, .86, .93, edge, path, true);
   }
   return geometry();
 }

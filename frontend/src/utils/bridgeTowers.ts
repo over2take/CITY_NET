@@ -20,17 +20,16 @@ export function bridgeTowers({ path, width, pillars, look }: {
   const a = path[0], b = path[path.length - 1], length = Math.hypot(b.x - a.x, b.z - a.z);
   const along: Way = { x: (b.x - a.x) / length, z: (b.z - a.z) / length }, across: Way = { x: -along.z, z: along.x };
   const { outer, feet, tall, stays } = bridgeFrame(look, length, width, SIDEWALK_WIDTH);
-  // Nearly black in every theme, as the buildings are. Some have a dark border color and some a bright one.
-  const border = new Color(theme.border), brightest = Math.max(border.r, border.g, border.b);
-  const dark = new Color(theme.background).lerp(border, Math.min(.3, .012 / brightest));
+  // The shades of the buildings: InstancedShape in Buildings.tsx tints the ground color with the color of the edges.
   const edge = new Color(theme.primary), light = new Color(theme.highlight);
+  const dark = new Color(theme.background).multiply(edge);
   const solid = { at: [] as number[], in: [] as number[] }, lines = { at: [] as number[], in: [] as number[] };
 
   const put = (to: typeof solid, color: Color, ...points: number[][]) => {
     for (const p of points) { to.at.push(...p); to.in.push(color.r, color.g, color.b); }
   };
   const quad = (color: Color, p: number[], q: number[], r: number[], s: number[]) => put(solid, color, p, q, r, p, r, s);
-  const wire = (p: Point, q: Point) => put(lines, light, [p.x, p.y, p.z], [q.x, q.y, q.z]);
+  const wire = (p: Point, q: Point) => put(lines, edge, [p.x, p.y, p.z], [q.x, q.y, q.z]);
 
   const deckAt = (s: number) => {
     const f = Math.max(0, Math.min(1, s / length)) * (path.length - 1), i = Math.min(path.length - 2, Math.floor(f));

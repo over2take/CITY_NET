@@ -15,8 +15,14 @@ const build = (style: BridgeLook['style'], length = 60, more: Partial<BridgeLook
   const pillars = spots.map(x => ({ x, z: 0, height: deckAt(x) }));
   const { solid, lines } = bridgeTowers({ path, width: WIDTH, pillars, look }, THEMES.classic);
   const read = (g: typeof solid) => { const at = g.getAttribute('position'); return Array.from({ length: at.count }, (_, i) => ({ x: at.getX(i), y: at.getY(i), z: at.getZ(i) })); };
-  const color = lines.getAttribute('color'), wires = read(lines).filter((_, i) => color.getZ(i) > .1);
-  return { look, frame: bridgeFrame(look, length, WIDTH, 1.5), deckAt, solid: read(solid), lines: read(lines), wires };
+  const frame = bridgeFrame(look, length, WIDTH, 1.5), all = read(lines);
+  // Lines that come down to the side of the deck from a tower. The rest are edges.
+  const wires = all.flatMap((p, i) => {
+    if (i % 2) return [];
+    const [low, high] = [p, all[i + 1]].sort((q, r) => q.y - r.y);
+    return Math.abs(Math.abs(low.z) - frame.outer) < .01 && Math.abs(low.y - deckAt(low.x) - .15) < .01 && high.y > low.y + 3 ? [low, high] : [];
+  });
+  return { look, frame, deckAt, solid: read(solid), lines: all, wires };
 };
 
 describe.each(['gates', 'cable', 'needle'] as const)('%s', style => {
@@ -36,10 +42,10 @@ describe.each(['gates', 'cable', 'needle'] as const)('%s', style => {
   });
 
   it.each([[4, true], [9, false]])('leaves the road open to traffic and tokens, %s wide', (_, walk) => {
-    const { solid, wires, deckAt } = build(style, 60, { walk }, []);
+    const { solid, lines, deckAt } = build(style, 60, { walk }, []);
     const open = (p: { x: number; y: number; z: number }) => Math.abs(p.z) < WIDTH / 2 && p.y > deckAt(p.x) + .1 && p.y < deckAt(p.x) + 3.2;
     expect(solid.filter(open)).toEqual([]);
-    expect(wires.filter(open)).toEqual([]);
+    expect(lines.filter(open)).toEqual([]);
   });
 
   it('is the same from both ends', () => {
@@ -62,11 +68,9 @@ describe.each(['gates', 'cable', 'needle'] as const)('%s', style => {
 
 describe('towers', () => {
   it('hang the deck on cables, more of them on a longer reach', () => {
-    const { wires, deckAt, frame } = build('cable');
-    const ends = wires.filter(p => p.y < deckAt(p.x) + .5);
-    expect(ends).toHaveLength(wires.length / 2);
-    for (const p of ends) expect(Math.abs(p.z)).toBeCloseTo(frame.outer);
-    expect(build('cable', 88).wires.length).toBeGreaterThan(wires.length);
+    // Two ends each, on both sides of the road and of the tower.
+    expect(build('cable').wires).toHaveLength(2 * 2 * 2 * 5);
+    expect(build('cable', 88).wires).toHaveLength(2 * 2 * 2 * 7);
     expect(build('needle').wires).toHaveLength(2 * 2 * 2 * 4);
     // Every cable stays on the bridge.
     for (const style of ['cable', 'needle'] as const) for (const length of [30, 88, 140]) {
@@ -92,7 +96,7 @@ describe('towers', () => {
   });
 });
 
-it.each(Object.values(THEMES))('is nearly black with lit strips and edges in $id', theme => {
+it.each(Object.values(THEMES))('has the shades of the buildings in $id, and lit strips', theme => {
   const look: BridgeLook = { style: 'needle', sky: 50, banks: [3, 57], walk: true };
   const path = sampleOverpassPath([{ x: 0, z: 0, eased: true }, { x: 60, z: 0 }], { height: 3, rampLength: 24 });
   const { solid, lines } = bridgeTowers({ path, width: WIDTH, pillars: [], look }, theme);
@@ -100,12 +104,10 @@ it.each(Object.values(THEMES))('is nearly black with lit strips and edges in $id
     const c = g.getAttribute('color');
     return [...new Set(Array.from({ length: c.count }, (_, i) => new Color(c.getX(i), c.getY(i), c.getZ(i)).getHexString()))];
   };
-  const light = new Color(theme.highlight).getHexString(), edge = new Color(theme.primary).getHexString();
-  const [dark, ...rest] = shades(solid).sort((a, b) => Number(a === light) - Number(b === light));
-  expect(rest).toEqual([light]);
-  expect(new Color('#' + dark).getHSL({ h: 0, s: 0, l: 0 }).l).toBeLessThan(.09);
-  expect(dark).not.toBe(new Color(theme.background).getHexString());
-  expect(shades(lines).sort()).toEqual([...new Set([light, edge])].sort());
+  // A building is the ground color tinted with its edge color.
+  const edge = new Color(theme.primary), face = new Color(theme.background).multiply(edge);
+  expect(shades(solid).sort()).toEqual([face, new Color(theme.highlight)].map(c => c.getHexString()).sort());
+  expect(shades(lines)).toEqual([edge.getHexString()]);
 });
 
 it('draws only pillars on a plain bridge, from the ground to the deck', () => {
