@@ -506,7 +506,7 @@ function App() {
   const [roadSelectionBounds, setRoadSelectionBounds] = useState<{ min: THREE.Vector3, max: THREE.Vector3 } | null>(null);
   const [roadTrail, setRoadTrail] = useState<THREE.Vector3[][]>([]);
   const [waterTrail, setWaterTrail] = useState<THREE.Vector3[]>([]);
-  const [waterSmooth, setWaterSmooth] = useState(false);
+  const [waterSmooth, setWaterSmooth] = useState(true);
   const [roadDrawMode, setRoadDrawMode] = useState<'free' | 'straight'>('free');
   const [snapToGrid, setSnapToGrid] = useState(false);
     const [snapRotation, setSnapRotation] = useState(false);

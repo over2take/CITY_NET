@@ -104,7 +104,7 @@ test('roads drawn on the map: FREE_DRAW and STRAIGHT, an OVERPASS, then the ERAS
   await expect.poll(async () => (await overpassesOf(request, gm)).length).toBe(0);
 });
 
-test('water drawn on the map: DRAWING_MODE saves the line AS_DRAWN or SMOOTH, and UNDO takes each back', async ({ page, request }) => {
+test('water drawn on the map: DRAWING_MODE saves the line SMOOTH or AS_DRAWN, and UNDO takes each back', async ({ page, request }) => {
   type P = { x: number; z: number };
   const gm = await gmToken(request);
   const waterOf = async () => (await asGm(request, gm, 'get', '/api/water')) as { id: number; points_json: string }[];
@@ -119,7 +119,8 @@ test('water drawn on the map: DRAWING_MODE saves the line AS_DRAWN or SMOOTH, an
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAsGm(page);
   await page.getByRole('button', { name: '+ DRAW_WATER', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'AS_DRAWN', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // SMOOTH unless the GM picks otherwise.
+  await expect(page.getByRole('button', { name: 'SMOOTH', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
   // The same lake twice, by a hand that shakes: every other point is 8 pixels farther out. It's saved when the button is let go.
   const saved: P[][] = [];

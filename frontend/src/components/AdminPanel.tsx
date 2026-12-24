@@ -1519,8 +1519,8 @@ function CityAdminPanel({
           <div className="editor-controls">
               <label id="water-line" style={{fontSize: '0.7rem'}}>DRAWING_MODE</label>
               <div className="button-group" role="group" aria-labelledby="water-line" style={{marginTop: '5px'}}>
-                  <button className={waterSmooth ? '' : 'active'} aria-pressed={!waterSmooth} onClick={() => setWaterSmooth?.(false)}>AS_DRAWN</button>
                   <button className={waterSmooth ? 'active' : ''} aria-pressed={!!waterSmooth} onClick={() => setWaterSmooth?.(true)} title="Take the shakes of your hand out of the line when it is saved. Water already on the map stays as it is.">SMOOTH</button>
+                  <button className={waterSmooth ? '' : 'active'} aria-pressed={!waterSmooth} onClick={() => setWaterSmooth?.(false)}>AS_DRAWN</button>
               </div>
           </div>
           <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px'}}><p>WATER_POINTS: {waterTrail.length}</p><p style={{opacity: 0.7, marginTop: '5px'}}>HOLD LEFT-CLICK TO TRACE BOUNDARY</p><button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => setWaterTrail([])}>CLEAR_DRAWING</button></div>

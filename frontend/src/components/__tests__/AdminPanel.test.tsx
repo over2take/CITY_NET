@@ -2,7 +2,7 @@ import { standaloneGarage } from '../../cityGen/v2/parking/garageCatalog';
 import type { GarageDesign } from '../../cityGen/v2/parking/garageSites';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, cleanup, within } from '@testing-library/react';
 import * as THREE from 'three';
 import userEvent from '@testing-library/user-event';
 
@@ -595,17 +595,17 @@ describe('AdminPanel recording countdown', () => {
 
 describe('AdminPanel draw_water DRAWING_MODE', () => {
   const props = (more = {}) => ({ ...baseProps(), view: 'draw_water', waterTrail: [], setWaterTrail: vi.fn(), waterSmooth: false, setWaterSmooth: vi.fn(), fetchWaterBodies: vi.fn(), ...more });
-  const pressed = () => ['AS_DRAWN', 'SMOOTH'].map(name => screen.getByRole('button', { name }).getAttribute('aria-pressed'));
+  const pressed = () => ['SMOOTH', 'AS_DRAWN'].map(name => screen.getByRole('button', { name }).getAttribute('aria-pressed'));
 
-  it('keeps the line as drawn until SMOOTH is picked, and can go back', async () => {
+  it('shows which one is picked, SMOOTH first, and changes it', async () => {
     const p = props();
     const { rerender } = render(<AdminPanel {...p} />);
-    expect(screen.getByRole('group', { name: 'DRAWING_MODE' })).toBeInTheDocument();
-    expect(pressed()).toEqual(['true', 'false']);
+    expect(within(screen.getByRole('group', { name: 'DRAWING_MODE' })).getAllByRole('button').map(b => b.textContent)).toEqual(['SMOOTH', 'AS_DRAWN']);
+    expect(pressed()).toEqual(['false', 'true']);
     await userEvent.click(screen.getByRole('button', { name: 'SMOOTH' }));
     expect(p.setWaterSmooth).toHaveBeenLastCalledWith(true);
     rerender(<AdminPanel {...p} waterSmooth />);
-    expect(pressed()).toEqual(['false', 'true']);
+    expect(pressed()).toEqual(['true', 'false']);
     await userEvent.click(screen.getByRole('button', { name: 'AS_DRAWN' }));
     expect(p.setWaterSmooth).toHaveBeenLastCalledWith(false);
   });
