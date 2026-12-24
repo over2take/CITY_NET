@@ -1,8 +1,10 @@
-// What people can say and change about a bridge: a name, a description, who's there, its photo, and how it looks.
+// What people can say and change about a bridge: a name, a description, who's there, its photo, the star and danger
+// marks a building has, and how it looks.
 //
-// Every bridge and overpass can have these, however it was made: by the generator, drawn by hand, or on an older map.
-// The generator's own choice of look stays in the bridge's points. These columns hold only what someone picked
-// instead, so an empty one means AUTOMATIC, and clearing it brings the generator's choice back.
+// A bridge works like a building, however it was made: by the generator, drawn by hand, or on an older map. An overpass
+// over dry land is only a piece of street. Both are rows of `overpasses`; the map tells them apart by the water below.
+// The generator's own choice of look stays in the bridge's points. The columns for its look hold only what someone
+// picked instead, so an empty one means AUTOMATIC, and clearing it brings the generator's choice back.
 
 /** The looks a bridge can be given. */
 const STYLES = ['needle', 'gates', 'cable', 'arches', 'suspension', 'plain'];
@@ -18,6 +20,9 @@ const SCHEMA = [
   'ALTER TABLE overpasses ADD COLUMN style TEXT',
   'ALTER TABLE overpasses ADD COLUMN tower_height REAL',
   'ALTER TABLE overpasses ADD COLUMN has_sidewalk INTEGER',
+  // Named as a building's are, so the map and QUICK_ACCESS can treat both alike.
+  'ALTER TABLE overpasses ADD COLUMN isFavorite INTEGER DEFAULT 0',
+  'ALTER TABLE overpasses ADD COLUMN isDanger INTEGER DEFAULT 0',
   // What only the GM reads, in a table of its own: everyone downloads the bridges themselves (buildings/gmNotes.js).
   `CREATE TABLE IF NOT EXISTS overpass_gm_notes (
     overpass_id INTEGER PRIMARY KEY,
@@ -33,6 +38,9 @@ const text = (label) => (value) => {
   return { value: value.trim() ? value : null };
 };
 
+const mark = (label) => (value) => (typeof value === 'boolean'
+  ? { value: Number(value) } : { error: `${label} must be true or false` });
+
 const READ = {
   name: (value) => {
     const read = text('name')(value);
@@ -40,6 +48,8 @@ const READ = {
   },
   description: text('description'),
   npcs: text('npcs'),
+  isFavorite: mark('isFavorite'),
+  isDanger: mark('isDanger'),
   style: (value) => (value === null || STYLES.includes(value)
     ? { value } : { error: `style must be one of ${STYLES.join(', ')}, or empty for automatic` }),
   tower_height: (value) => (value === null || (typeof value === 'number' && value >= HEIGHT.min && value <= HEIGHT.max)

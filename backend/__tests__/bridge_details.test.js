@@ -69,9 +69,9 @@ const recorded = (type) => until(async () => !!(await get(db, 'SELECT id FROM ac
 
 const story = {
   name: 'Mercy Crossing', description: 'Where the last tram stopped.', npcs: 'Old Pike, toll taker',
-  style: 'cable', tower_height: 28.5, has_sidewalk: false,
+  style: 'cable', tower_height: 28.5, has_sidewalk: false, isFavorite: false, isDanger: true,
 };
-const kept = { ...story, has_sidewalk: 0 };
+const kept = { ...story, has_sidewalk: 0, isFavorite: 0, isDanger: 1 };
 
 beforeEach(async () => {
   elevatedUsers.add('ghost');
@@ -126,6 +126,16 @@ describe('changing a bridge', () => {
     expect((await row()).style).toBe(style);
   });
 
+  it('takes the star and the danger mark, and takes them off again', async () => {
+    expect(await row()).toMatchObject({ isFavorite: 0, isDanger: 0 });
+    expect((await change({ isFavorite: true })).body).toEqual({ id: bridge, isFavorite: 1 });
+    expect(await row()).toMatchObject({ isFavorite: 1, isDanger: 0 });
+    await change({ isFavorite: false, isDanger: true });
+    expect(await row()).toMatchObject({ isFavorite: 0, isDanger: 1 });
+    await change({ name: 'Mercy Crossing' });
+    expect((await row()).isDanger).toBe(1);
+  });
+
   it.each([5, 60])('takes towers %i high', async (tower_height) => {
     expect((await change({ tower_height })).status).toBe(200);
     expect((await row()).tower_height).toBe(tower_height);
@@ -137,6 +147,8 @@ describe('changing a bridge', () => {
     [{ tower_height: 60.1 }, 'tower_height must be from 5 to 60, or empty for automatic'],
     [{ tower_height: '20' }, 'tower_height must be from 5 to 60, or empty for automatic'],
     [{ has_sidewalk: 'no' }, 'has_sidewalk must be true or false, or empty for automatic'],
+    [{ isFavorite: 1 }, 'isFavorite must be true or false'],
+    [{ isDanger: null }, 'isDanger must be true or false'],
     [{ name: 7 }, 'name must be text'],
     [{ description: ['x'] }, 'description must be text'],
     [{ npcs: {} }, 'npcs must be text'],
@@ -214,7 +226,7 @@ describe('what brings a bridge back brings its story back', () => {
 
   it('UNDO of a change', async () => {
     const before = await row();
-    await change({ name: 'Renamed', tower_height: null });
+    await change({ name: 'Renamed', tower_height: null, isFavorite: true, isDanger: false });
     await recorded('overpass_update');
     // Something else changed since then stays changed.
     await run(db, `UPDATE overpasses SET description = 'Closed.'`);
@@ -276,6 +288,7 @@ describe('what brings a bridge back brings its story back', () => {
     expect(await all(db, 'SELECT * FROM overpasses')).toEqual([{
       ...old, ramp_length_start: null, ramp_length_end: null, pillar_spacing: 12,
       name: null, description: null, npcs: null, photo_url: null, style: null, tower_height: null, has_sidewalk: null,
+      isFavorite: 0, isDanger: 0,
     }]);
     expect(await all(db, 'SELECT * FROM overpass_gm_notes')).toEqual([]);
   });

@@ -347,7 +347,7 @@ CITY_NET/
 │   │   ├── currencies.js       # A player's money in each of a custom system's currencies: the first, main one is the account above (nothing moves), further ones keep their own balance and debt in `bank_balances`; a currency the system lacks is refused; built-ins have none here
 │   │   └── moneyRules.js       # What the bank allows in one currency (withdraw, borrow, pay debt, the GM's edit), worked out before anything is written: built-ins keep today's bank, a custom currency borrows only with debt on and overdraws only with negative on
 │   ├── bridges/
-│   │   └── details.js          # What a bridge or overpass can be given: a name, a description, who's there, a style, a tower height and a sidewalk, empty for the generator's own choice. Its columns, the GM's notes table, and the checks on a change
+│   │   └── details.js          # What a bridge can be given: a name, a description, who's there, the star and danger marks, and a style, a tower height and a sidewalk, empty for the generator's own choice. Its columns, the GM's notes table, and the checks on a change
 │   ├── buildings/
 │   │   ├── gmNotes.js          # The GM's notes on a building or a bridge, each in their own table rather than a column every player downloads. Kept through a single delete so undo brings them back; pruned on a map clear and replaced on a map load, the two places location ids are reused
 │   │   ├── locationRows.js     # Putting whole rows back (buildings, roads, overpasses, water) - a saved map loading, a delete or a cleared area being undone - with every column the table has, read from the table. The hand-kept lists it replaced had fallen behind and dropped building types, buy-back rates, AC and more
@@ -608,7 +608,7 @@ CITY_NET/
 │       ├── music.test.js               # Radio Feed library endpoints; in a folder of its own, never uploads/music, and what upload and delete do on disk (8z4a); foreign keys left off, as the server leaves them (8z4b)
 │       ├── fonts.test.js               # The signs' fonts (8z4a): listed for anyone, kept as sent, a name made safe, the same name replacing, a format or a size refused in the shared words and nothing kept, a delete only in its own folder; in a folder of its own
 │       ├── overpasses.test.js          # Overpass API (GET / POST / DELETE :id, 400 validation)
-│       ├── bridge_details.test.js      # A bridge's name, story, look, photo and GM notes: who may change and read them, and all of it coming back with UNDO, a cleared area and a saved map
+│       ├── bridge_details.test.js      # A bridge's name, story, marks, look, photo and GM notes: who may change and read them, and all of it coming back with UNDO, a cleared area and a saved map
 │       ├── player.test.js              # Player auth (register, login, forgot/reset, registration flow); a temporary password readable aloud, different each time, stored only as its hash, and from crypto, never Math.random
 │       ├── roads.test.js               # Road API (GET / POST / DELETE / DELETE :id), the mark on City Gen 2.0 roads, and an older database getting its column
 │       ├── custom_dice.test.js         # Custom dice API (public read, admin-only writes, validation, duplicate-name 409)
