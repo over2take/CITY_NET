@@ -299,6 +299,8 @@ db.serialize(() => {
   db.run(`ALTER TABLE roads ADD COLUMN joined INTEGER DEFAULT 0`, () => {});
   db.run(`ALTER TABLE overpasses ADD COLUMN ramp_length_start REAL`, () => {});
   db.run(`ALTER TABLE overpasses ADD COLUMN ramp_length_end REAL`, () => {});
+  // A bridge's name, story and chosen look, and the GM's notes on it.
+  for (const sql of require('./bridges/details').SCHEMA) db.run(sql, () => {});
 
   db.run(`CREATE TABLE IF NOT EXISTS structure_prefabs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

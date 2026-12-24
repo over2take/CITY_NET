@@ -11,7 +11,7 @@ const gmNotes = require('../buildings/gmNotes');
 const { PHOTO_EXT } = require('../buildings/photoTypes');
 
 // The parts of a building's info window that are not plain location fields: its photo,
-// which everyone sees, and the GM's notes, which only the GM does.
+// which everyone sees, and the GM's notes, which only the GM does. A bridge has both too.
 //
 // Both are main-admin only to change, and the notes are main-admin only to read. "Main
 // admin" rather than anyone past `authenticate`: a player the GM has granted editing
@@ -27,7 +27,14 @@ const mainAdminOnly = (req, res, next) => {
   next();
 };
 
-module.exports = (db, io, { emitUpdate }) => {
+/** What has a photo and GM notes. The tables are named here, never by a request. */
+const PLACES = {
+  building: { table: 'locations', notes: gmNotes },
+  bridge: { table: 'overpasses', notes: gmNotes.bridges },
+};
+
+module.exports = (db, io, { emitUpdate }, kind = 'building') => {
+  const place = PLACES[kind];
   const router = express.Router({ mergeParams: true });
 
   const photosDir = uploadsPath('building_photos');
@@ -43,9 +50,9 @@ module.exports = (db, io, { emitUpdate }) => {
   });
   const photoUploadErrors = uploadErrors({ allowed: [...PHOTO_EXT], maxBytes: LIMITS.building_photo });
 
-  /** The building, or a 404 already sent. */
-  const withLocation = (req, res, next) => {
-    db.get('SELECT id FROM locations WHERE id = ?', [req.params.id], (err, row) => {
+  /** The building or bridge, or a 404 already sent. */
+  const withPlace = (req, res, next) => {
+    db.get(`SELECT id FROM ${place.table} WHERE id = ?`, [req.params.id], (err, row) => {
       if (err) return res.status(500).json({ error: err.message });
       if (!row) return res.status(404).json({ error: 'Not found' });
       next();
@@ -68,7 +75,7 @@ module.exports = (db, io, { emitUpdate }) => {
       return rejectFormat(res, { file: req.file, allowed: [...PHOTO_EXT], maxBytes: LIMITS.building_photo });
     }
 
-    withLocation(req, res, () => {
+    withPlace(req, res, () => {
       const filename = crypto.createHash('sha256').update(req.file.buffer).digest('hex') + ext;
       const filepath = path.join(photosDir, filename);
       try {
@@ -78,7 +85,7 @@ module.exports = (db, io, { emitUpdate }) => {
       }
 
       const photoUrl = `/uploads/building_photos/${filename}`;
-      db.run('UPDATE locations SET photo_url = ? WHERE id = ?', [photoUrl, req.params.id], (err) => {
+      db.run(`UPDATE ${place.table} SET photo_url = ? WHERE id = ?`, [photoUrl, req.params.id], (err) => {
         if (err) return res.status(500).json({ error: err.message });
         emitUpdate();
         res.json({ id: Number(req.params.id), photo_url: photoUrl });
@@ -93,8 +100,8 @@ module.exports = (db, io, { emitUpdate }) => {
    * back with the building rather than a broken image. Photos are small and deduplicated,
    * so keeping them costs little.
    */
-  router.delete('/photo', authenticate, mainAdminOnly, withLocation, (req, res) => {
-    db.run('UPDATE locations SET photo_url = NULL WHERE id = ?', [req.params.id], (err) => {
+  router.delete('/photo', authenticate, mainAdminOnly, withPlace, (req, res) => {
+    db.run(`UPDATE ${place.table} SET photo_url = NULL WHERE id = ?`, [req.params.id], (err) => {
       if (err) return res.status(500).json({ error: err.message });
       emitUpdate();
       res.json({ id: Number(req.params.id), photo_url: null });
@@ -102,8 +109,8 @@ module.exports = (db, io, { emitUpdate }) => {
   });
 
   /** The GM's notes on a building. Main admin only - never part of the public list. */
-  router.get('/gm-notes', authenticate, mainAdminOnly, withLocation, (req, res) => {
-    gmNotes.get(db, req.params.id, (err, notes) => {
+  router.get('/gm-notes', authenticate, mainAdminOnly, withPlace, (req, res) => {
+    place.notes.get(db, req.params.id, (err, notes) => {
       if (err) return res.status(500).json({ error: err.message });
       res.json({ id: Number(req.params.id), notes });
     });
@@ -115,13 +122,13 @@ module.exports = (db, io, { emitUpdate }) => {
    * Not broadcast: nobody but the GM holds a copy, and telling every client that a
    * building changed would only make them all refetch a list the notes are not in.
    */
-  router.put('/gm-notes', authenticate, mainAdminOnly, jsonBody('100kb'), withLocation, (req, res) => {
+  router.put('/gm-notes', authenticate, mainAdminOnly, jsonBody('100kb'), withPlace, (req, res) => {
     const notes = req.body && typeof req.body.notes === 'string' ? req.body.notes : null;
     if (notes === null) return res.status(400).json({ error: 'notes must be text' });
     if (notes.length > gmNotes.MAX_LENGTH) {
       return res.status(413).json({ error: `Notes are limited to ${gmNotes.MAX_LENGTH.toLocaleString()} characters.` });
     }
-    gmNotes.set(db, req.params.id, notes, (err) => {
+    place.notes.set(db, req.params.id, notes, (err) => {
       if (err) return res.status(500).json({ error: err.message });
       res.json({ id: Number(req.params.id), notes: notes.trim() ? notes : '' });
     });

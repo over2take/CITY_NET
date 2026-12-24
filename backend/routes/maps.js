@@ -64,9 +64,12 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
                     // Which of a game's own shops each building is, per game (8a7b3c1), with the buildings, as the notes.
                     locationShops.all(db, (err8, shops) => {
                     if (err8) return res.status(500).json({ error: err8.message });
+                    // And the GM's notes on the bridges.
+                    gmNotes.bridges.all(db, (err9, bridgeNotes) => {
+                    if (err9) return res.status(500).json({ error: err9.message });
 
-                    const sql = `INSERT INTO saved_maps (name, locations_data, districts_data, roads_data, overpasses_data, water_bodies_data, signs_data, gm_notes_data, shops_data)
-                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    const sql = `INSERT INTO saved_maps (name, locations_data, districts_data, roads_data, overpasses_data, water_bodies_data, signs_data, gm_notes_data, shops_data, overpass_gm_notes_data)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                                  ON CONFLICT(name) DO UPDATE SET
                                    locations_data=excluded.locations_data,
                                    districts_data=excluded.districts_data,
@@ -76,10 +79,12 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
                                    signs_data=excluded.signs_data,
                                    gm_notes_data=excluded.gm_notes_data,
                                    shops_data=excluded.shops_data,
+                                   overpass_gm_notes_data=excluded.overpass_gm_notes_data,
                                    timestamp=CURRENT_TIMESTAMP`;
-                    db.run(sql, [name, JSON.stringify(locations), JSON.stringify(districts), JSON.stringify(roads), JSON.stringify(overpasses), JSON.stringify(waterBodies), JSON.stringify(signs), JSON.stringify(notes), JSON.stringify(shops)], function(err) {
+                    db.run(sql, [name, JSON.stringify(locations), JSON.stringify(districts), JSON.stringify(roads), JSON.stringify(overpasses), JSON.stringify(waterBodies), JSON.stringify(signs), JSON.stringify(notes), JSON.stringify(shops), JSON.stringify(bridgeNotes)], function(err) {
                       if (err) return res.status(500).json({ error: err.message });
                       res.json({ message: 'Map saved successfully' });
+                    });
                     });
                     });
                   });
@@ -109,10 +114,11 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       const notes = JSON.parse(row.gm_notes_data || '[]');
       // Likewise the game's own shops per building (8a7b3c1); none for a map saved before they traveled.
       const shops = JSON.parse(row.shops_data || '[]');
+      const bridgeNotes = JSON.parse(row.overpass_gm_notes_data || '[]');
 
       // The tables' columns, looked up before anything is queued so the inserts below keep
       // their place in the serialized order - the id sequence is reset after them.
-      columnsOfAll(db, ['locations', 'roads', 'water_bodies'], (colErr, columns) => {
+      columnsOfAll(db, ['locations', 'roads', 'overpasses', 'water_bodies'], (colErr, columns) => {
         if (colErr) return res.status(500).json({ error: colErr.message });
 
         db.serialize(() => {
@@ -142,11 +148,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
 
           queueInserts(db, columns.roads, roads, { table: 'roads' });
 
-          if (overpasses.length > 0) {
-            const stmtO = db.prepare(`INSERT INTO overpasses (id, points, height, width, ramp_length, ramp_length_start, ramp_length_end, pillar_spacing) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
-            overpasses.forEach(o => stmtO.run([o.id, o.points, o.height, o.width, o.ramp_length, o.ramp_length_start ?? null, o.ramp_length_end ?? null, o.pillar_spacing]));
-            stmtO.finalize();
-          }
+          queueInserts(db, columns.overpasses, overpasses, { table: 'overpasses' });
 
           db.run('UPDATE sqlite_sequence SET seq = (SELECT MAX(id) FROM locations) WHERE name="locations"');
           db.run('UPDATE sqlite_sequence SET seq = (SELECT MAX(id) FROM districts) WHERE name="districts"');
@@ -168,10 +170,12 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
             // actually has.
             gmNotes.replaceAll(db, notes, () => {
               locationShops.replaceAll(db, shops, () => {
+              gmNotes.bridges.replaceAll(db, bridgeNotes, () => {
               // The loaded tokens are new here: no other system has seen them.
               tokenVitals.pruneAfterMapChange(db, () => {
                 emitUpdate();
                 res.json({ message: 'Map loaded successfully' });
+              });
               });
               });
             });
@@ -205,6 +209,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       // The id sequence was just wound back, so the next building made gets an id a
       // cleared one had. Its notes must not be waiting for it.
       gmNotes.pruneOrphans(db);
+      gmNotes.bridges.pruneOrphans(db);
       // And which of a game's own shops they were (8a7b3c1).
       locationShops.pruneOrphans(db);
       // Likewise a token's health saved under other systems.
