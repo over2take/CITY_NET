@@ -14,10 +14,22 @@ const area = (loops: Loop[]) => loops.reduce((sum, { points }) => sum + points.r
   const q = points[(i + 1) % points.length];
   return s + (p.x * q.z - q.x * p.z) / 2;
 }, 0), 0);
-const within = (loops: Loop[], { x, z }: Point) => loops.reduce((n, { points }) => n + points.filter((p, i) => {
-  const q = points[(i + 1) % points.length];
-  return p.z > z !== q.z > z && x < p.x + (z - p.z) / (q.z - p.z) * (q.x - p.x);
-}).length, 0) % 2 === 1;
+/** The edges in each row of the map, one unit high. A point only meets those in its own: trying a whole city's ran out of time on CI. */
+const rows = new WeakMap<Loop[], Map<number, [Point, Point][]>>();
+const rowsOf = (loops: Loop[]) => {
+  const made = new Map<number, [Point, Point][]>();
+  for (const { points } of loops) for (const [i, p] of points.entries()) {
+    const q = points[(i + 1) % points.length];
+    for (let row = Math.floor(Math.min(p.z, q.z)); row <= Math.max(p.z, q.z); row++) {
+      const edges = made.get(row);
+      if (edges) edges.push([p, q]); else made.set(row, [[p, q]]);
+    }
+  }
+  rows.set(loops, made);
+  return made;
+};
+const within = (loops: Loop[], { x, z }: Point) => ((rows.get(loops) ?? rowsOf(loops)).get(Math.floor(z)) ?? []).filter(([p, q]) =>
+  p.z > z !== q.z > z && x < p.x + (z - p.z) / (q.z - p.z) * (q.x - p.x)).length % 2 === 1;
 /** Distance to the pavement. Below zero is on it. */
 const off = (roads: RoadSegment[], { x, z }: Point) => Math.min(...roads.map(r => {
   const dx = r.x2 - r.x1, dz = r.z2 - r.z1, t = ((x - r.x1) * dx + (z - r.z1) * dz) / (dx * dx + dz * dz || 1);
