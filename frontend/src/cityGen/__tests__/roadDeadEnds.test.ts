@@ -122,6 +122,36 @@ describe('a dead end goes on', () => {
     expect(added).toEqual([road(60, 0, 100, 0)]);
   });
 
+  it('to a corner cut in two short bends, which is no crowding', () => {
+    // The street that leaves the corner starts 7 on. The next one ahead is out of reach.
+    const corner = [...path(6, [0, 100], [0, 0], [7, 0], [60, 40]), road(60, 40, 60, 100, 6)];
+    const { added } = joinEnds([...block, ...corner, road(-100, -20, -12, -20)], [], rules);
+    expect(added).toHaveLength(1);
+    expect([added[0].x2, added[0].z2]).toEqual([0, 0]);
+    // One that runs beside the way there is.
+    const beside = path(6, [-100, -60], [-14, -8], [-14, 100]);
+    for (const part of joinEnds([...block, ...corner, ...beside, road(-100, -20, -60, -20)], [], rules).added) {
+      expect(beside.every(r => segmentCrossing(part, r) === null || gap({ x: part.x2, z: part.z2 }, r) < .01)).toBe(true);
+    }
+  });
+
+  it('when a scrap of street lies on top of it, and as one street', () => {
+    for (const width of [4, 6, 7]) {
+      const { roads, added } = joinEnds([...block, road(-100, 0, 60, 0, 6), road(60, 0, 54, 0, width)], [], rules);
+      expect(added).toEqual([road(60, 0, 100, 0, Math.max(6, width))]);
+      expect(open(roads)).toEqual([]);
+      expect(length(roads)).toBeCloseTo(1000);
+    }
+    // Or beside it, all the way on its pavement, and goes on from there.
+    const askew = [...block, road(-100, 0, 60, 0, 4), ...path(6, [60, 0], [40, 1.6], [0, 100])];
+    const { roads } = joinEnds(askew, [], rules);
+    expect(open(roads)).toEqual([]);
+    expect(gap({ x: 80, z: 0 }, roads.find(r => Math.max(r.x1, r.x2) === 100 && r.width === 4) ?? road(0, 0, 0, 1))).toBeLessThan(1);
+    // Two streets that part and meet again are two.
+    const ring = [...block, ...path(5, [-100, 0], [0, 40], [100, 0]), road(-100, 0, 100, 0)];
+    expect(joinEnds(ring, [], rules).roads).toBe(ring);
+  });
+
   it('but not to another dead end where the two would double back', () => {
     const { roads } = joinEnds([...block, road(-100, 0, 0, 0), road(-1.4, 100, 30, 0)], [], rules);
     expect(arms(roads, 30, 0)).toBeUndefined();
@@ -177,6 +207,11 @@ describe('a dead end goes on', () => {
     }
   });
 
+  it('nor one that comes close just before the end', () => {
+    const link = road(86, 100, 86, 4);
+    for (const part of joinEnds([...block, road(-100, 0, 40, 0)], [link], rules).added) expect(gap({ x: 86, z: 4 }, part)).toBeGreaterThan(8);
+  });
+
   it('with room for its own junction', () => {
     // A side street comes in 8 away from the spot straight ahead.
     const { added } = joinEnds([...block, road(100, 8, 160, 8), road(160, 8, 160, 100), road(160, 100, 100, 100), road(-100, 0, 40, 0)], [], rules);
@@ -209,6 +244,13 @@ describe('a street that stops just short', () => {
   it('meets it right beside another junction', () => {
     expect(joinEnds([...near(0, 95), road(100, 5, 180, 5), road(180, 5, 180, 100), road(180, 100, 100, 100)], [], rules).added)
       .toEqual([road(95, 0, 100, 0)]);
+  });
+
+  it('meets it clear of the lead onto a bridge, or right where the lead comes down', () => {
+    // The lead comes down on the street at x = 100, a little before or after the spot straight ahead.
+    const at = (z: number) => joinEnds(near(0, 95), [road(100, z, 130, z)], rules).added;
+    expect(at(0)).toEqual([road(95, 0, 100, 0)]);
+    for (const z of [4, -4]) expect(at(z)).toEqual([road(95, 0, 100, z)]);
   });
 
   it('meets it on the bank, but never over the water', () => {
@@ -278,6 +320,21 @@ describe('what joining dead ends leaves alone', () => {
     expect(joinEnds(block, [], rules).roads).toBe(block);
   });
 
+  it('a narrow corner between two real streets', () => {
+    const roads = [...block, ...path(5, [-100, 0], [60, 0], [-100, 50])];
+    expect(joinEnds(roads, [], rules).roads).toBe(roads);
+  });
+
+  it('a corner with a short leg', () => {
+    const roads = [...block, ...path(6, [-100, 0], [60, 0], [60, 3], [100, 3])];
+    expect(joinEnds(roads, [], rules).roads).toBe(roads);
+  });
+
+  it('a street that turns back under the lead onto a bridge', () => {
+    const link = road(60, 0, 0, 3), roads = [...block, ...path(5, [60, 0], [44, 0], [44, 100])];
+    expect(joinEnds(roads, [link], { ...rules, reserved: [link] }).roads).toBe(roads);
+  });
+
   it('an end that meets a road already on the map', () => {
     const roads = [...block, road(100, 0, 140, 0)];
     expect(joinEnds(roads, [], { ...rules, met: p => p.x === 140 }).roads).toBe(roads);
@@ -301,6 +358,41 @@ describe('what joining dead ends leaves alone', () => {
     // Two streets that cross and stop a few thousandths past each other.
     expect(open(joinEnds([...block, road(-100, 0, 40, 0), road(60, -100, 39.997, .004)], [], rules).roads)).toEqual([]);
   });
+});
+
+/** Streets that branch, cross and stop anywhere, some of them missing each other by a hair. */
+function tangle(seed: number) {
+  const random = seededRng(seed), miss = [0, .0005, .0015, .02, .5][seed % 5], off = () => (random() - .5) * 2 * miss;
+  const spots: Point[] = [], roads: RoadSegment[] = [];
+  const spot = (): Point => {
+    const kind = random();
+    if (spots.length && kind < .3) {
+      const p = spots[Math.floor(random() * spots.length)];
+      return { x: p.x + off(), z: p.z + off() };
+    }
+    if (roads.length && kind < .75) {
+      const r = roads[Math.floor(random() * roads.length)], t = random();
+      return { x: r.x1 + t * (r.x2 - r.x1) + off(), z: r.z1 + t * (r.z2 - r.z1) + off() };
+    }
+    return { x: Math.round((random() - .5) * 20) * 10, z: Math.round((random() - .5) * 20) * 10 };
+  };
+  for (let left = 5 + Math.floor(random() * 9); left > 0; left--) {
+    const a = spot(), b = spot();
+    if (distance(a, b) < 3) continue;
+    spots.push(a, b);
+    roads.push(segment(a, b, [3, 4, 5, 6, 7][Math.floor(random() * 5)]));
+  }
+  return { roads, blocked: () => random() < .3 };
+}
+
+it('leaves no end to see in any tangle of streets, and always finishes', () => {
+  // The first few went around forever, or left an end open, while this was written.
+  for (const seed of [468, 528, 771, 894, 1092, 9087, ...Array.from({ length: 150 }, (_, i) => i)]) {
+    const { roads, blocked } = tangle(seed), { edges } = streetGraph(joinEnds(roads, [], { ...rules, blocked }).roads);
+    const seen = [...new Set(edges.flatMap(e => [e.a, e.b]))].filter(p => p.arms.length === 1 &&
+      edges.every(e => e.id === p.arms[0] || gap(p, segment(e.a, e.b, 0)) > .5));
+    expect(seen, `tangle ${seed}`).toEqual([]);
+  }
 });
 
 it('tells the planner about the streets it carries on and cuts back', () => {
@@ -327,17 +419,23 @@ describe('whole METROPOLIS cities', () => {
   const city = (water: 'LAKE' | 'COAST' | 'RIVER', density: 'off' | 'sparse' | 'normal' | 'heavy', seed: number, w: number, h: number,
     context: Partial<GenerateCityContext> = {}) => generateCity({ min: { x: -w / 2, z: -h / 2 }, max: { x: w / 2, z: h / 2 } },
     { layout: 'METROPOLIS', sectionType: 'MIXED', water, overpassDensity: density }, { locations: [], roads: [], ...context }, seededRng(seed));
-  /** Ends you could see: not the foot of a bridge, and not within half a unit of the next street. */
+  /** Ends you could see: not the foot of a bridge, and not within half a unit of the next street.
+   * Two streets that leave the same way, one on top of the other, look like one that ends. */
   const loose = ({ roads, overpasses }: ReturnType<typeof city>) => {
     const { edges } = streetGraph(roads), feet = overpasses.flatMap(o => [o.points[0], o.points[o.points.length - 1]]);
-    return [...new Set(edges.flatMap(e => [e.a, e.b]))].filter(p => p.arms.length === 1 && feet.every(f => distance(f, p) > .05) &&
-      edges.every(e => e.id === p.arms[0] || gap(p, segment(e.a, e.b, 0)) > .5));
+    return [...new Set(edges.flatMap(e => [e.a, e.b]))].filter(p => {
+      const ways = p.arms.map(id => Math.atan2(...(({ a, b }) => (q => [q.z - p.z, q.x - p.x] as const)(a === p ? b : a))(edges[id])));
+      return ways.every(way => Math.cos(way - ways[0]) > .9) && feet.every(f => distance(f, p) > .05) &&
+        edges.every(e => p.arms.includes(e.id) || gap(p, segment(e.a, e.b, 0)) > .5);
+    });
   };
 
   it.each([
     ['RIVER', 'sparse', 2349039984, 660.08, 665.07], ['RIVER', 'normal', 3365655589, 475.13, 766.12], ['RIVER', 'off', 4120851264, 501.31, 584.82],
     ['RIVER', 'normal', 3577711367, 622.92, 366.95], ['RIVER', 'heavy', 1106131024, 586.5, 414.67], ['COAST', 'heavy', 1970240453, 862.04, 694.04],
     ['COAST', 'off', 3035501594, 829.47, 650.91], ['LAKE', 'sparse', 2349039984, 480.56, 461.69], ['LAKE', 'off', 1547936863, 340.47, 734.16],
+    // Where a scrap of street lay on top of the end.
+    ['RIVER', 'sparse', 1502504684, 812.39, 691.01], ['RIVER', 'normal', 1226188979, 701.79, 803.64], ['COAST', 'heavy', 2912165329, 315.66, 870.8],
   ] as const)('have no dead end in a %s %s city, and no street in the water (seed %i)', (water, density, seed, w, h) => {
     const result = city(water, density, seed, w, h);
     expect(loose(result).map(({ x, z }) => [x, z])).toEqual([]);
@@ -349,10 +447,13 @@ describe('whole METROPOLIS cities', () => {
     }
   });
 
-  it('carry a street on for a whole block where the next one is that far', () => {
-    // It stopped at the river, along the edge of the map. It now turns inland, 63 to the next street.
-    const { roads } = city('RIVER', 'sparse', 2349039984, 660.08, 665.07);
-    expect(roads.some(r => gap({ x: -30.5, z: -300 }, r) < 1)).toBe(true);
+  it('carry a street on to the corner that makes sense, near or far', () => {
+    // Along the edge of the map to the river, then to the corner right beside it, not a block inland.
+    const near = city('RIVER', 'sparse', 2349039984, 660.08, 665.07).roads;
+    expect(near.some(r => gap({ x: -16.5, z: -321.8 }, r) < 1.5)).toBe(true);
+    expect(near.some(r => gap({ x: -30.5, z: -300 }, r) < 5)).toBe(false);
+    // Along the coast to the edge of the map, 30 on.
+    expect(city('COAST', 'off', 3035501594, 829.47, 650.91).roads.some(r => gap({ x: 401.5, z: -94.2 }, r) < 1)).toBe(true);
   });
 
   it('have none with an older city still standing either', () => {

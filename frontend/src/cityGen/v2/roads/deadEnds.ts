@@ -63,6 +63,21 @@ export function dryStreets(roads: RoadSegment[], water: Polygon[]) {
   });
 }
 
+/** Take whole pieces out of the network. By place, a street a hair away would stay. */
+const without = (roads: RoadSegment[], graph: Graph, cut: Edge[]) => !cut.length ? roads : roads.flatMap(road => {
+  const run = graph.runs.get(road);
+  return run?.some(e => cut.includes(e)) ? run.filter(e => !cut.includes(e)).map(piece) : road;
+});
+
+/** The pieces of street that lie on the end of another. The end counts as a corner where
+ * two streets meet, but on the map it is a dead end. */
+function onTop(p: Node, graph: Graph, links: RoadSegment[]) {
+  const arms = p.arms.map(id => graph.edges[id]), size = (e: Edge) => distance(e.a, e.b);
+  const [longest, ...others] = arms.sort((e, f) => size(f) - size(e) || width(f) - width(e));
+  return !arms.some(e => links.includes(e.road)) && others.every(e => size(e) > 1 && dot(heading(p, far(p, e)), heading(p, far(p, longest))) > .9 &&
+    gap(far(p, e), piece(longest)) < (width(e) + width(longest)) / 2) ? others : [];
+}
+
 /** Every way a dead end could go on, best first: short, straight ahead, and at no sharper
  * a corner with the street it meets than 60 degrees. */
 function ways(p: Node, graph: Graph, links: RoadSegment[], { reach, minSpacing, sidewalk }: EndRules) {
@@ -103,20 +118,28 @@ export function joinEnds(roads: RoadSegment[], links: RoadSegment[], rules: EndR
   const { sidewalk, minSpacing, water, clear, blocked, met } = rules;
   const reserved = rules.reserved.filter(r => !links.includes(r));
   const gone: RoadSegment[] = [], added: RoadSegment[] = [];
-  // No end is taken care of twice, so this can't go around forever.
+  // An end gets a second turn if its join is gone again later, and never a third, so this always finishes.
   const done: Point[] = [];
   let network = roads;
   for (;;) {
     const graph = streetGraph([...network, ...links], reserved);
-    const tips = [...new Set(graph.edges.flatMap(e => [e.a, e.b]))].filter(p => p.arms.length === 1 &&
-      !links.includes(graph.edges[p.arms[0]].road) && !met(p) && !done.some(q => distance(p, q) < .001));
+    const nodes = [...new Set(graph.edges.flatMap(e => [e.a, e.b]))], scraps = nodes.flatMap(p => onTop(p, graph, links));
+    if (scraps.length) {
+      network = without(network, graph, scraps);
+      continue;
+    }
+    const tips = nodes.filter(p => p.arms.length === 1 &&
+      !links.includes(graph.edges[p.arms[0]].road) && !met(p) && done.filter(q => distance(p, q) < .001).length < 2);
     if (!tips.length) return { roads: network, gone, added };
     const fits = (own: Edge, { start, node, touching }: Way) => {
       const part = segment(start, node, width(own));
-      // Two sidewalks that meet already only have to stay dry. The bank gives way to them.
-      if (touching) return dryStreets([part], water)[0] === part;
+      // Two sidewalks that meet already only have to stay dry, and off the lead onto a bridge. The bank gives way to them.
+      if (touching) return dryStreets([part], water)[0] === part && links.every(r => gap(node, r) < .001 || !overlaps(part, r, 0));
+      // The room right at both ends belongs to the junctions there, with every bend beside them.
+      const u = heading(start, node), room = Math.min(minSpacing / 2, distance(start, node) / 3);
+      const open = segment(along(start, u, room), along(node, u, -room), width(own));
       return clear(part) && !blocked(part) && graph.edges.every(e =>
-        e === own || gap(node, piece(e)) < .001 || !overlaps(part, piece(e), sidewalk));
+        e === own || gap(node, piece(e)) < .001 || !overlaps(open, piece(e), sidewalk));
     };
     const found = tips.map(p => {
       // The way back to the last junction, or to the foot of a bridge.
@@ -140,11 +163,7 @@ export function joinEnds(roads: RoadSegment[], links: RoadSegment[], rules: EndR
     done.push(p);
     // A bridge always comes down on a street, even one that leads nowhere.
     const cut = way ? early ? [tail[0]] : [] : bridge ? [] : tail;
-    // Take out whole pieces of the network. By place, a street a hair away would stay.
-    if (cut.length) network = network.flatMap(road => {
-      const run = graph.runs.get(road);
-      return run?.some(e => cut.includes(e)) ? run.filter(e => !cut.includes(e)).map(piece) : road;
-    });
+    network = without(network, graph, cut);
     if (!way) gone.push(...cut.map(piece));
     else {
       const own = width(tail[0]), part = segment(way.start, way.node, own);
