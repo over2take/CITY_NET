@@ -1092,6 +1092,11 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **ROUNDABOUTS belong to the streets of a METROPOLIS city.** They are truly round now, as wide as the widest street that
+  meets there, and every street leads straight in with a stretch of road before the next junction. Two junctions that sit
+  almost on top of each other become one roundabout. Turning them on no longer undoes the waterfront streets: the city stays
+  as its seed makes it without them, and only the places with a roundabout change. Each island has its monument or trees, and
+  nothing else is built on one. Other layouts keep the roundabouts they had.
 - **Loading a large saved map takes a fraction of a second.** A METROPOLIS city of 3,800 buildings took 7 seconds to load, and as long again to come back with UNDO, because each building was written to the disk by itself. Both now take under a quarter of a second, with every building exactly as it was saved.
 - **Sidewalks end neatly at a bridge in METROPOLIS.** Beside a bridge the sidewalk was cut off in line with the end of the street, which often left a small notch or a loose corner next to it. It now goes around the end of the street on both sides and closes against the side of the bridge. It shows on every city with the joined streets as soon as you update, with no need to generate it again. Older maps look as they did.
 - **No more dead ends in METROPOLIS.** Beside a river or coast, the waterfront road stopped short of the edge of the map and the street along the edge stopped at the bank. Each now goes on to the street that makes the most sense, mostly the two together in a proper corner, and is cut back to its last junction only if there is no way on. Older buildings left on the map are never built over. A street along the edge also no longer runs across a river's mouth without a bridge. Existing maps are unchanged: generate again to get it.

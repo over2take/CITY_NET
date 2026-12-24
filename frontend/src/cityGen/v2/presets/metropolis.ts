@@ -1,9 +1,10 @@
-import { continuousWidths, distance, gap, pruneExtraArms, withoutStreets } from '../roads/network';
+import { continuousWidths, distance, gap, pruneExtraArms, segment, withoutStreets } from '../roads/network';
 import { retryJunctions, type JunctionFit } from '../roads/retry';
 import { stitchStreets, streetClearance } from '../roads/stitching';
 import { dropTwins } from '../roads/twins';
 import { fitShore } from '../roads/shoreline';
 import { dryStreets, joinEnds } from '../roads/deadEnds';
+import { planRoundabouts } from '../roads/roundabouts';
 import { footprintOnRoad } from '../../collision';
 import { overlaps, finishLocalEnds, fitLandingSpurs, fitLandingStreets, fitBankJunctions, fitSurfaceTurns } from '../roads/junctions';
 import { bridgeAccess, fitBridges, planBridges } from '../crossings/bridge';
@@ -18,7 +19,7 @@ import type { LayoutFn } from '../../layouts';
 import type { SiteGroup } from '../blocks/plazas';
 import { clearSidewalks } from '../blocks/clearSidewalks';
 import { perimeterLots } from '../../lots';
-import { LOCAL_STREET_WIDTH, type Bounds, type Block, type GenerateCityContext, type OverpassSpec, type RawBuilding, type Rng, type RoadSegment } from '../../types';
+import { LOCAL_STREET_WIDTH, type Bounds, type Block, type GenerateCityContext, type GenerateCityOptions, type OverpassSpec, type RawBuilding, type Rng, type RoadSegment } from '../../types';
 import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon } from '../../water';
 
 export const BOULEVARD_WIDTH = 9;
@@ -92,6 +93,24 @@ export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: P
   const fitted = fitSurfaceTurns(spurs, [], profile, water, mouths);
   const landed = fitLandingStreets(fitted, links, profile.bankWidth, profile, water);
   return plan(landed);
+}
+
+/** Roundabouts where the wide streets meet, on the final streets and clear of everything else. */
+export function metropolisRoundabouts(roads: RoadSegment[], density: GenerateCityOptions['roundabouts'], sidewalk: number,
+  water: Polygon[], existing: GenerateCityContext, bridges: ReturnType<typeof metropolisWaterBridges>, bounds: Bounds,
+  elevated?: RoadSegment, boundary?: Polygon) {
+  const { minX, maxX, minZ, maxZ } = normalizeBounds(bounds);
+  const taken = [...existing.roads, ...bridgeAccess(bridges).reserved, ...elevated ? [elevated] : []];
+  const edges = [...water, ...boundary ? [boundary] : []].flatMap(({ points }) =>
+    points.map((p, i) => segment(p, points[(i + 1) % points.length], 0)));
+  return planRoundabouts(roads, {
+    share: { off: 0, sparse: .25, normal: .6 }[density ?? 'off'],
+    minRoad: 5, maxWidth: AVENUE_WIDTH, scale: 2.6, minRadius: 12, maxRadius: 22, spacing: 4, sidewalk, room: 8, elevated,
+    clear: ({ x, z }, reach) => x - reach >= minX && x + reach <= maxX && z - reach >= minZ && z + reach <= maxZ
+      && edges.every(e => gap({ x, z }, e) > reach)
+      && taken.every(r => gap({ x, z }, r) > reach + (r.width ?? 4) / 2 + 2 * sidewalk)
+      && !existing.locations.some(o => Math.hypot(o.x - x, o.z - z) < reach + Math.hypot(Number(o.width) || 0, Number(o.depth) || 0) / 2),
+  });
 }
 
 /** Generated water only. What a GM drew stays as it was drawn. */

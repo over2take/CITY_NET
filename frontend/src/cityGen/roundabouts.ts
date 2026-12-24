@@ -29,6 +29,8 @@ export interface Roundabout {
   z: number;
   /** Radius of the ring road's centreline. */
   radius: number;
+  /** Width of the ring road, when it isn't the usual one. */
+  width?: number;
 }
 
 /** Roads narrower than this do not warrant a roundabout — it is a junction of arterials. */
