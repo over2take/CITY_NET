@@ -9,6 +9,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **No more spikes where a very wide road runs into a narrow one.** A road much wider than the usual 10 that led into a short, narrower street shot two points of asphalt past the next crossing. It now narrows within that street.
+- **An overpass no longer stands on itself.** One drawn so that it crosses over its own ramp put pillars down through the road below. That applies to the ones on your maps too, as soon as you update.
+- **Campuses keep clear of an overpass.** They went for the blocks beside its ramps first, where they never fit, so a city with an overpass often got none. They now go to the next best blocks.
 - **A battle map's picture stays while something still uses it.** Deleting a building also deleted the pictures of its battle maps, even when another building used the same one, which then showed nothing.
 - **MAP SCALE in BATTLE ADMIN is what the ruler goes by.** A level nobody had set a scale for said 5, while the ruler measured it by the first level's scale.
 - **A player's edit form opens in front.** When the GM approved an edit, the form opened behind the building's window and had to be dug out. It now opens on top.
@@ -256,6 +259,11 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Overpasses in cities with water.** In a METROPOLIS city, one of the two widest streets goes over the other where they cross. Until now that took a dry map with OVERPASS_DENSITY on HEAVY. Now it works beside a river, a
+  coast or a lake, inside an area you draw by hand, and around what an earlier city left standing. If the widest street has no room for its ramps, the other one goes over. There is room in about half of all river cities, nearly
+  all coast cities and few lake cities, where the crossing is mostly under water. The CITY_GENERATED list in the panel has an Overpass row that takes you to it, or says what it needs.
+- **BRIDGES and OVERPASSES are set apart.** OVERPASS_DENSITY is now BRIDGES and only sets how many roads cross the water. OVERPASSES: ON/OFF is new, for METROPOLIS, and starts ON. A seed with room for one gives a different
+  city than before; turn it OFF to get the old one back. The line after generating counts both, where it used to call an overpass a bridge.
 - **Battle maps on bridges.** A bridge can have battle maps of its own, on as many levels as you like, and they work just like a building's. Pick the bridge, press EDIT, then BATTLE MAPS. The GM goes onto them with ENTER_BATTLE_MAP
   in the ADMIN panel, players with ENTER BATTLE MAP in BRIDGE.EXE. Tokens, start positions, MAP SCALE for each level, fights, JUMP TO SCENE and the stream all work there, and ⚔️ hangs over the bridge while someone is on it.
   They come back with UNDO and are saved with the city. It works on every bridge over water, also those drawn by hand and on the maps you already have.

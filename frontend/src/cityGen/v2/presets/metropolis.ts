@@ -13,24 +13,18 @@ import type { OverpassDensity } from '../../types';
 import type { Polygon } from '../../water';
 import { clearCrossings } from '../crossings/clearance';
 import { planLooks } from '../crossings/looks';
-import { planFlyover, surfaceTails } from '../crossings/flyover';
-import { planCorridor, planLocalStreets } from '../roads/corridor';
+import { besideFlyover, planFlyover, type Flyover } from '../crossings/flyover';
+import { planCorridor, planCrossStreets, planLocalStreets } from '../roads/corridor';
 import { normalizeBounds } from '../../bsp';
 import type { LayoutFn } from '../../layouts';
 import type { SiteGroup } from '../blocks/plazas';
 import { clearSidewalks } from '../blocks/clearSidewalks';
 import { perimeterLots } from '../../lots';
 import { LOCAL_STREET_WIDTH, type Bounds, type Block, type GenerateCityContext, type GenerateCityOptions, type OverpassSpec, type RawBuilding, type Rng, type RoadSegment } from '../../types';
-import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon } from '../../water';
+import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon, segmentCrossing } from '../../water';
 
 export const BOULEVARD_WIDTH = 9;
 const AVENUE_WIDTH = 7;
-// Keep 20 units of surface road on either side. Compact corridors
-// lower the deck instead of steepening the peak grade past 18%.
-function approachRun(start: number, end: number, crossing: number) {
-  const available = Math.min(crossing - start, end - crossing);
-  return available >= 101 ? Math.min(120, available) : 0;
-}
 
 export function metropolisJunctions(sidewalk: number, water: Polygon[], existing: GenerateCityContext,
   density?: OverpassDensity, boundary?: Polygon, closed = water) {
@@ -46,8 +40,10 @@ export function metropolisJunctions(sidewalk: number, water: Polygon[], existing
 
 export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: Polygon[],
   existing: GenerateCityContext, bridges: ReturnType<typeof metropolisWaterBridges>, bounds: Bounds,
-  elevated?: RoadSegment, fit?: JunctionFit, lots: Block[] = [], firm: Polygon[] = []) {
-  const { mouths, links, reserved } = bridgeAccess(bridges);
+  flyover?: Flyover, fit?: JunctionFit, lots: Block[] = [], firm: Polygon[] = []) {
+  // A street over a street stands on the ground like a bridge between two banks: its links and
+  // its deck stay clear, and the streets lead up to it.
+  const { mouths, links, reserved } = bridgeAccess([...bridges, ...flyover ? [flyover] : []]);
   const { minX, maxX, minZ, maxZ } = normalizeBounds(bounds);
   const nearby = (lo: number, hi: number, min: number, max: number) => lo <= max + 10 && hi >= min - 10;
   const obstacles = existing.locations.filter(p =>
@@ -60,10 +56,7 @@ export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: P
     footprintOnRoad([part], p.x, p.z, p.width + 2 * sidewalk, p.depth + 2 * sidewalk)) ||
     fixed.some(r => overlaps(part, r, sidewalk));
   const inside = within(bounds);
-  const profile = { history: 25, sidewalk, bankWidth: 6, maxLocalWidth: 5, minSpacing: 16, maxGap: 26, inside, reserved, blocked };
-  // An elevated route reserves its whole corridor, including both ramps.
-  // Only independent surface junctions are eligible for stitching.
-  const rules = elevated ? { ...profile, reserved: [elevated] } : profile;
+  const rules = { history: 25, sidewalk, bankWidth: 6, maxLocalWidth: 5, minSpacing: 16, maxGap: 26, inside, reserved, blocked };
   // Value districts against the original frontage. Reserve the joined roads
   // for buildings before trimming local pavement within that space.
   function plan(districtRoads: RoadSegment[]) {
@@ -92,25 +85,26 @@ export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: P
     return { districtRoads, pavement: merged.roads,
       streets: withoutStreets([...streets, ...joined.added, ...tidy.added, ...merged.added], [...joined.gone, ...tidy.gone, ...merged.gone]) };
   }
-  if (elevated) return plan(roads);
-  const connected = finishLocalEnds(roads, profile, water, mouths, streetClearance(profile, water).clear);
-  const spurs = fitLandingSpurs(connected, links, profile, water);
-  const fitted = fitSurfaceTurns(spurs, [], profile, water, mouths);
-  const landed = fitLandingStreets(fitted, links, profile.bankWidth, profile, water);
-  return plan(landed);
+  // Its links are in place while the streets along the water move for a bridge, so none moves away from one.
+  const placed = flyover ? [...besideFlyover(roads, flyover), ...flyover.links] : roads;
+  const connected = finishLocalEnds(placed, rules, water, mouths, streetClearance(rules, water).clear);
+  const spurs = fitLandingSpurs(connected, links, rules, water);
+  const fitted = fitSurfaceTurns(spurs, [], rules, water, mouths);
+  const landed = fitLandingStreets(fitted, links, rules.bankWidth, rules, water);
+  return plan(flyover ? landed.filter(r => !flyover.links.includes(r)) : landed);
 }
 
 /** Roundabouts where the wide streets meet, on the final streets and clear of everything else. */
 export function metropolisRoundabouts(roads: RoadSegment[], density: GenerateCityOptions['roundabouts'], sidewalk: number,
   water: Polygon[], existing: GenerateCityContext, bridges: ReturnType<typeof metropolisWaterBridges>, bounds: Bounds,
-  elevated?: RoadSegment, boundary?: Polygon) {
+  flyover?: Flyover, boundary?: Polygon) {
   const { minX, maxX, minZ, maxZ } = normalizeBounds(bounds);
-  const taken = [...existing.roads, ...bridgeAccess(bridges).reserved, ...elevated ? [elevated] : []];
+  const taken = [...existing.roads, ...bridgeAccess([...bridges, ...flyover ? [flyover] : []]).reserved];
   const edges = [...water, ...boundary ? [boundary] : []].flatMap(({ points }) =>
     points.map((p, i) => segment(p, points[(i + 1) % points.length], 0)));
   return planRoundabouts(roads, {
     share: { off: 0, sparse: .25, normal: .6 }[density ?? 'off'],
-    minRoad: 5, maxWidth: AVENUE_WIDTH, scale: 2.6, minRadius: 12, maxRadius: 22, spacing: 4, sidewalk, room: 8, elevated,
+    minRoad: 5, maxWidth: AVENUE_WIDTH, scale: 2.6, minRadius: 12, maxRadius: 22, spacing: 4, sidewalk, room: 8,
     clear: ({ x, z }, reach) => x - reach >= minX && x + reach <= maxX && z - reach >= minZ && z + reach <= maxZ
       && edges.every(e => gap({ x, z }, e) > reach)
       && taken.every(r => gap({ x, z }, r) > reach + (r.width ?? 4) / 2 + 2 * sidewalk)
@@ -207,21 +201,24 @@ export function metropolisLooks(spans: OverpassSpec[], around: Parameters<typeof
   return planLooks(spans, around, { sidewalk, gatesUnder: 50, near: 45, give: 12 });
 }
 
-export function metropolisFlyover(roads: RoadSegment[], existing: GenerateCityContext) {
-  const route = roads.find(r => r.width === BOULEVARD_WIDTH);
-  const avenue = roads.find(r => r.width === AVENUE_WIDTH);
-  if (!route || !avenue || avenue.z2 - avenue.z1 < 240) return;
-  const crossing = avenue.x1;
-  const run = approachRun(route.x1, route.x2, crossing);
-  if (!run) return;
-  const ramp = run - 40;
-  const result = planFlyover(roads, route, avenue, {
-    halfSpan: run - 20, ramp, height: Math.min(9, ramp * 0.12 - 0.2), minimumHeight: 6, pillarSpacing: 16,
-  }, existing);
-  if (result) {
-    const start = { ...result.deck.points[0], eased: true };
-    result.deck.points[0] = start;
-    return { deck: result.deck, route, pave: (streets: RoadSegment[]) => surfaceTails(streets, route, result.deck.points) };
+/** Where the two wide streets cross, one goes over the other. The boulevard if it can, or else the avenue.
+ * Plain street stays between its ramps and the next streets, and a shorter one stands lower instead of
+ * steepening the peak grade past 18%. */
+export function metropolisFlyover(roads: RoadSegment[], existing: GenerateCityContext, bounds: Bounds): Flyover | undefined {
+  const { width, depth } = normalizeBounds(bounds);
+  const wide = (w: number) => roads.filter(r => r.width === w);
+  const pairs = wide(BOULEVARD_WIDTH).flatMap(b => wide(AVENUE_WIDTH).map(a => [b, a] as const));
+  for (const [route, under] of [...depth >= 240 ? pairs : [], ...width >= 240 ? pairs.map(([b, a]) => [a, b] as const) : []]) {
+    const p = segmentCrossing(route, under), [from, to, at] = route.width === BOULEVARD_WIDTH ? [route.x1, route.x2, p?.x] : [route.z1, route.z2, p?.z];
+    if (at === undefined) continue;
+    // From the longest there is room for down to the shortest that still clears the traffic.
+    for (let halfSpan = Math.min(100, at - from - 20, to - at - 20); halfSpan >= 62; halfSpan = halfSpan > 62 ? Math.max(62, halfSpan - 4) : 0) {
+      const ramp = Math.max(52, halfSpan - 20);
+      const found = planFlyover(roads, route, under, { halfSpan, ramp, height: Math.min(9, ramp * .12 - .2), minimumHeight: 6, pillarSpacing: 16, tail: 12 }, existing);
+      if (!found) continue;
+      const [foot, end] = found.deck.points, start = { ...foot, eased: true };
+      return { ...found, deck: { ...found.deck, points: [start, end] } };
+    }
   }
 }
 
@@ -237,7 +234,7 @@ function streets(start: number, end: number, spacing: number, rng: Rng) {
 
 /** Two street grids meet at a straight or diagonal boulevard. The east side reserves
  * longer blocks for large sites while smaller blocks use street-facing lots. */
-export const metropolisWithSites = (groups?: SiteGroup[], reserveApproaches = false): LayoutFn => (bounds, excludeRoads, rng, water = [], boundary) => {
+export const metropolisWithSites = (groups?: SiteGroup[], raise?: (wide: RoadSegment[]) => Flyover | undefined): LayoutFn => (bounds, excludeRoads, rng, water = [], boundary) => {
   const { minX, maxX, minZ, maxZ, width, depth, centerX } = normalizeBounds(bounds);
   const roads: RoadSegment[] = [];
   const blocks: Block[] = [];
@@ -260,15 +257,14 @@ export const metropolisWithSites = (groups?: SiteGroup[], reserveApproaches = fa
   const avenue = minX + width * (.43 + rng() * .14);
   road(avenue, minZ, avenue, maxZ, AVENUE_WIDTH);
 
-  // The seeded boulevard is the through route. Protect one approach on each
-  // side of the avenue only where both fit on uninterrupted land. Keep the
-  // surface network connected until a grade-separated deck can replace it.
-  const reserve = reserveApproaches && !excludeRoads && !boundary && !water.length && depth >= 240;
-  const corridor = {
-    start: minX, end: maxX, crossing: avenue, setback: 6,
-    approach: reserve ? { run: approachRun(minX, maxX, avenue), extraWidth: 12 } : undefined,
-  };
-  const setback = planCorridor(corridor);
+  // One wide street may go over the other. Keep an approach clear on each side of the crossing, as
+  // long as its ramps, and leave the surface network connected around it.
+  const raised = raise?.(roads.slice());
+  const high = raised?.route.width === BOULEVARD_WIDTH;
+  const beside = (start: number, end: number, crossing: number, setback: number, over: boolean) => ({ start, end, crossing, setback,
+    approach: raised && over ? { run: Math.min(raised.halfSpan + 20, crossing - start, end - crossing), extraWidth: 12 } : undefined });
+  const corridor = beside(minX, maxX, avenue, 6, high), side = beside(minZ, maxZ, boulevard(avenue), 0, !high);
+  const setback = planCorridor(corridor), sideSetback = planCorridor(side);
 
   for (const east of [false, true]) {
     const left = east ? avenue : minX;
@@ -302,9 +298,12 @@ export const metropolisWithSites = (groups?: SiteGroup[], reserveApproaches = fa
         for (let j = 1; j < cuts.length; j++) {
           const start = cuts[j - 1] + 4;
           const end = Math.min(frontageLimit, cuts[j] - 4);
-          const w = x1 - x0 - 10;
+          // The setback is widest at the place nearest the crossing.
+          const near = edge + sign * Math.max(start, Math.min(sign * (side.crossing - edge), end));
+          const inset = x0 === avenue || x1 === avenue ? sideSetback(near) : 0;
+          const w = x1 - x0 - 10 - inset;
           if (w < 10 || end - start < 10) continue;
-          const site = { x: (x0 + x1) / 2, z: edge + sign * (start + end) / 2, w, d: end - start };
+          const site = { x: (x0 + x1) / 2 + (x0 === avenue ? inset : -inset) / 2, z: edge + sign * (start + end) / 2, w, d: end - start };
           const large = east && north && j % 2 === 1;
           const first = blocks.length;
           for (const plot of large ? [site] : perimeterLots(site, rng)) {
@@ -319,7 +318,8 @@ export const metropolisWithSites = (groups?: SiteGroup[], reserveApproaches = fa
   }
   const isLocal = (r: RoadSegment) => r.x1 === r.x2 && r.width === LOCAL_STREET_WIDTH
     && r.x1 > minX && r.x1 < maxX;
-  return { roads: reserve ? planLocalStreets(roads, corridor, boulevard, isLocal) : roads, blocks };
+  const isRow = (r: RoadSegment) => r.z1 === r.z2 && r.width !== BOULEVARD_WIDTH && r.z1 > minZ && r.z1 < maxZ;
+  return { roads: high ? planLocalStreets(roads, corridor, boulevard, isLocal) : raised ? planCrossStreets(roads, side, avenue, isRow) : roads, blocks };
 };
 
 export const metropolisLayout = metropolisWithSites();

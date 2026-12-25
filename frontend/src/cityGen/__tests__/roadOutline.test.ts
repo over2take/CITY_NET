@@ -266,6 +266,24 @@ describe('how streets meet', () => {
     }
   });
 
+  it('stops the taper of a very wide street where the narrow one ends', () => {
+    // 30 wide into 9 wide, which ends after 18 at a street across.
+    for (const length of [6, 18, 40]) {
+      const roads = [road(-80, 0, 0, 0, 30), road(0, 0, length, 0, 9), road(length, -60, length, 60, 5)], { curbs, walks } = outline(roads);
+      expect(curbs.flatMap(l => l.points).filter(p => p.x > length + 2.6), 'past ' + length).toEqual([]);
+      expect(walks.flatMap(l => l.points).filter(p => p.x > length + 2.5 + SIDEWALK + .1), 'sidewalk past ' + length).toEqual([]);
+      expect(sharpest(curbs), 'folded at ' + length).toBeLessThan(2.2);
+    }
+    // It goes on along the pieces of one straight street, and not around a bend.
+    const reach = (...more: RoadSegment[]) => {
+      const { curbs } = outline([road(-80, 0, 0, 0, 30), road(0, 0, 10, 0, 9), ...more]);
+      // Where the edge comes down to that of the narrow street.
+      return Math.max(...curbs.flatMap(l => l.points).filter(p => Math.abs(p.z) > 4.6 && Math.abs(p.z) < 14.9 && p.x < 60).map(p => p.x));
+    };
+    const whole = Math.max(...outline([road(-80, 0, 0, 0, 30), road(0, 0, 90, 0, 9)]).curbs.flatMap(l => l.points).filter(p => Math.abs(p.z) > 4.6 && Math.abs(p.z) < 14.9).map(p => p.x));
+    expect(reach(road(10, 0, 20, 0, 9), road(90, 0, 20, 0, 9))).toBeCloseTo(whole, 1);
+  });
+
   it('fills a bend where two streets lie on top of each other', () => {
     for (const [a, b] of [[4, 6], [6, 4], [9, 6]]) {
       const roads = [road(-13, 18, 0, 0, 6), road(0, 0, 9, -19, a), road(0, 0, 9, -19, b)], { curbs, walks } = outline(roads);

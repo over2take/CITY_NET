@@ -310,7 +310,7 @@ describe('V2 surface stitching', () => {
 
   it('keeps flyover traffic paths independent while joining surface streets away from the ramps', () => {
     const city = generateCity({ min: { x: -280, z: -230 }, max: { x: 280, z: 230 } },
-      { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy', water: 'NONE', excludeRoads: false },
+      { layout: 'METROPOLIS', sectionType: 'MIXED', overpasses: true, water: 'NONE', excludeRoads: false },
       { roads: [], locations: [] }, seededRng(731));
     expect(city.overpasses).toHaveLength(1);
     const { points } = city.overpasses[0];

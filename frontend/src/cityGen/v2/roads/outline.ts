@@ -46,6 +46,20 @@ function armsAt(p: Point, out: Point, own: Strip, all: Strip[]): Arm[] {
   });
 }
 
+/** How far the street goes on from p in a straight line, piece by piece. */
+function onward(p: Point, d: Point, all: Strip[]): number {
+  let far = 0, step = Infinity;
+  while (step >= TOUCH) {
+    const q = from(p, d, far, 0);
+    step = Math.max(0, ...all.flatMap(s => [[s.a, s.b], [s.b, s.a]]).map(([a, b]) => {
+      const h = heading(a, b), along = (q.x - a.x) * h.x + (q.z - a.z) * h.z, off = (q.z - a.z) * h.x - (q.x - a.x) * h.z;
+      return Math.abs(turn(d, h)) < SAME && Math.abs(off) < TOUCH && along > -TOUCH ? h.length - along : 0;
+    }));
+    far += step;
+  }
+  return far;
+}
+
 /** Keep the part of a shape on the left of a line. */
 function trim(points: Point[], p: Point, d: Point): Point[] {
   const left = (q: Point) => d.x * (q.z - p.z) - d.z * (q.x - p.x);
@@ -102,7 +116,7 @@ function widened(roads: RoadSegment[], margin: number): Shape[] {
         // Ease a wide street into a narrower one ahead, along its own edge if that soon meets the other.
         if (Math.cos(gap) < 0 && s.half > arm.half) {
           const run = gap < Math.PI ? (-s.half * Math.cos(gap) - arm.half) / Math.sin(gap) : Infinity;
-          const meet = run <= s.half ? from(corner, out, -run, 0) : from(p, arm, TAPER * (s.half - arm.half), -hand * arm.half);
+          const meet = run <= s.half ? from(corner, out, -run, 0) : from(p, arm, Math.min(TAPER * (s.half - arm.half), onward(p, arm, all)), -hand * arm.half);
           if (run > 0) fills.push({ points: hand > 0 ? [p, corner, meet] : [p, meet, corner] });
         }
         // With no street in the half circle ahead, fill the outside of the bend.

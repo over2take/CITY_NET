@@ -102,11 +102,11 @@ describe('the surface', () => {
   });
 
   it.each([['RIVER', 5137], ['COAST', 7], ['NONE', 731]] as const)('leaves no gap or overlap in a whole city, %s %i', (water, seed) => {
-    const params = { layout: 'METROPOLIS', sectionType: 'MIXED', water, overpassDensity: 'heavy' } as unknown as CityGenParams;
+    const params = { layout: 'METROPOLIS', sectionType: 'MIXED', water, overpassDensity: 'heavy', overpasses: true } as unknown as CityGenParams;
     const bounds = { min: { x: -210, z: -180 }, max: { x: 210, z: 180 } } as Parameters<typeof generateCity>[0];
     const city = generateCity(bounds, params, { locations: [], roads: [] } as unknown as Parameters<typeof generateCity>[2], seededRng(seed));
     const landings = city.overpasses.flatMap(o => bridgeLandings(o.points));
-    expect(landings.some(l => l.walk)).toBe(water !== 'COAST');
+    expect(landings.some(l => l.walk)).toBe(true);
     for (const walk of [true, false]) {
       const { chains, joined } = mapStreets(city.roads, landings.map(l => ({ ...l, walk })));
       expect(chains).toEqual([]);

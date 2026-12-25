@@ -81,7 +81,7 @@ import { TableConditionsPanel } from './TableConditionsPanel';
 import { BridgeEditor } from './BridgeEditor';
 import { BattleMapsButton } from './BattleMarks';
 import { battlePlace, battlePlaceOf, mapScale, withMapScale } from '../utils/battlePlaces';
-import { findBridge, knownBridgesIn, type Bridge, type PickedBridge } from '../utils/bridges';
+import { findBridge, knownBridgesIn, raisedNote, type Bridge, type PickedBridge } from '../utils/bridges';
 import { siteOf, type LookColumns } from '../utils/bridgeLook';
 import { GameRestsPanel } from './GameRestsPanel';
 import { RefillLuck, RefillPools } from './RefillLuck';
@@ -282,12 +282,13 @@ function CityAdminPanel({
   const updateDetails = (change: CityDetails) => setDetails(prev => ({ ...prev, ...change }));
   const [density, setDensity] = useState(8);
   const [overpassDensity, setOverpassDensity] = useState<OverpassDensity>('normal');
+  const [raiseStreets, setRaiseStreets] = useState(true);
   const [report, setReport] = useState<{ rows: PlacementRow[]; seed: number }>();
   const [lastPlan, setLastPlan] = useState<string>();
   const planKey = view === 'city_gen' ? JSON.stringify([
     // An inactive standalone preference cannot change the generated map.
     { ...generation, garageDensity: active.designs.length ? active.garageDensity : undefined },
-    overpassDensity, modelRoles, citySeed, cityGenDrawMode,
+    overpassDensity, metropolis && raiseStreets, modelRoles, citySeed, cityGenDrawMode,
     cityGenDrawMode === 'draw' ? genBoundaryTrail : roadSelectionBounds,
   ]) : undefined;
   const [allowedShapes, setAllowedShapes] = useState<string[]>(['box', 'cylinder', 'sphere']);
@@ -740,7 +741,7 @@ function CityAdminPanel({
                 const { report: rows, blocks, campusLayouts: layouts = [], openCourts: courts = [], alleys = [], alleyCounts, parkingAreas, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = await generateCityChunked(
                   genBounds,
                   {
-                    ...generation, overpassDensity, modelRoles, includeReport: true,
+                    ...generation, overpassDensity, overpasses: raiseStreets, modelRoles, includeReport: true,
                     boundary: drawing ? { points: tracedPoints } : undefined,
                   },
                   { locations: worldLocations, roads: worldRoads, waterBodies: worldWater, library },
@@ -821,7 +822,7 @@ function CityAdminPanel({
                   await uploadCityLocations(children, token, 'Child building');
                 }
 
-                const bridgeNote = newOverpasses.length > 0 ? ` / ${newOverpasses.length} BRIDGE${newOverpasses.length > 1 ? 'S' : ''}` : '';
+                const bridgeNote = raisedNote(newOverpasses, [...worldWater, ...newWater]);
                 const campusNote = detailsEnabled && campusLayouts ? ' / CAMPUSES · ' + layouts.length : '';
                 const courtNote = detailsEnabled && openCourts ? ' / OPEN COURTS · ' + courts.length : '';
                 const alleyNote = !detailsEnabled ? '' : alleysEnabled ? ' / PAVED ALLEYS · ' + alleys.length : ' / ALLEYS OFF';
@@ -1765,7 +1766,7 @@ function CityAdminPanel({
                 <summary>ROADS &amp; WATER <span>{genExcludeRoads ? 'NO ROADS' : 'ROADS ON'} · {cityWater === 'NONE' || !cityWater ? 'DRY' : cityWater}</span></summary>
                 <button className={`utility-btn ${genExcludeRoads ? 'active' : ''}`} style={{marginTop: '10px', width: '100%'}} onClick={() => setGenExcludeRoads(!genExcludeRoads)}>{genExcludeRoads ? 'EXCLUDE_ROADS: ON' : 'EXCLUDE_ROADS: OFF'}</button>
 
-                <label style={{fontSize: '0.7rem', marginTop: '10px', display: 'block'}}>OVERPASS_DENSITY</label>
+                <label style={{fontSize: '0.7rem', marginTop: '10px', display: 'block'}}>BRIDGES</label>
                 <div className="button-group" style={{marginTop: '5px', display: 'flex', flexWrap: 'wrap', gap: '4px'}}>
                   {(['off', 'sparse', 'normal', 'heavy'] as OverpassDensity[]).map(d => (
                     <button
@@ -1780,6 +1781,14 @@ function CityAdminPanel({
                     </button>
                   ))}
                 </div>
+                {metropolis && <button
+                  className={`utility-btn ${raiseStreets ? 'active' : ''}`}
+                  style={{marginTop: '10px', width: '100%'}}
+                  aria-pressed={raiseStreets}
+                  disabled={genExcludeRoads}
+                  title="Where the two widest streets cross, one goes over the other. Needs room for its ramps on dry land, so not every city gets one."
+                  onClick={() => setRaiseStreets(on => !on)}
+                >{raiseStreets ? 'OVERPASSES: ON' : 'OVERPASSES: OFF'}</button>}
                 <label style={{fontSize: '0.7rem', display: 'block', marginTop: '10px', marginBottom: '4px'}}>ROUNDABOUTS</label>
                 <div className="button-group" style={{display: 'flex', flexWrap: 'wrap', gap: '4px'}}>
                   {(['off', 'sparse', 'normal'] as RoundaboutDensity[]).map(d => (

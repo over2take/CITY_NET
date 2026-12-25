@@ -11,7 +11,7 @@ const courtNames = { market: 'Market Court', garden: 'Garden Court', garage: 'Ga
 /** Snapshot only coordinates, so inspecting the last run never retains the city meshes. */
 export function placementReport(
   city: GenerateCityResult, active: ReturnType<typeof resolveDetails>, bays: RawBuilding[],
-  props: (Point & { kind: AlleyKind })[] = [], models = 0, assigned = false,
+  props: (Point & { kind: AlleyKind })[] = [], models = 0, assigned = false, raised?: Point[],
 ) {
   const rows: PlacementRow[] = [];
   const { alleys = [], openCourts = [], campusLayouts = [], buildings } = city;
@@ -22,6 +22,7 @@ export function placementReport(
     rows.push({ label, sites, hint: sites.length ? undefined : reason });
   }
 
+  if (raised) add('Overpass', raised, 'The two widest streets must cross on dry land, with room on both sides for the ramps.');
   const noLane = 'No alley was placed. Try a larger area with eligible blocks.';
   if (active.alleys) {
     add('Alleys', alleys, 'No eligible lane fit. Try a larger area or another seed.');

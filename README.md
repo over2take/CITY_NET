@@ -914,7 +914,7 @@ CITY_NET/
 │   │   │   ├── layouts.ts      # LayoutFn registry — BSP (default), GRID (avenues every 4th line), SUPERBLOCK (large floor), RING (beltways with elevated spokes filling a disc), VORONOI (organic cells, streets on the cell boundaries), PERIMETER (elongated blocks cut into street-facing lots), METROPOLIS (straight or diagonal boulevard and mixed blocks)
 │   │   │   ├── v2/             # City Gen 2.0. New generation logic lives here. Presets compose pure stages.
 │   │   │   │   ├── roads/
-│   │   │   │   │   ├── corridor.ts    # Tapered setbacks and full-width local street clearance
+│   │   │   │   │   ├── corridor.ts    # Tapered setbacks beside the ramps of an overpass, along either wide street, and where local streets end before them
 │   │   │   │   │   ├── deadEnds.ts    # Streets kept off the water, and every dead end carried on to the street that makes the most sense. A street that hops onto the one beside it merges at a slant
 │   │   │   │   │   ├── junctions.ts   # Fit local approaches to waterfront bends. A street that runs up to a bank ends on the road along it, as straight as it was laid
 │   │   │   │   │   ├── network.ts     # Surface segment adjacency, recent approaches and width through bends
@@ -930,7 +930,7 @@ CITY_NET/
 │   │   │   │   ├── crossings/
 │   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing; none where the way around is hardly longer
 │   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers, and with buildings however they are turned
-│   │   │   │   │   ├── flyover.ts     # Ramp footprints, local obstacles and deck planning
+│   │   │   │   │   ├── flyover.ts     # One street raised over another: room for its ramps, the flat link from each ramp to the last junction, the ground it takes, and the finished streets joined to it
 │   │   │   │   │   ├── looks.ts       # What fits on one bridge and what is in the way, asked by the generator and by EDIT_BRIDGE; and each finished bridge's look: a needle tower on the longest, gates on short ones, cable towers on the rest, plain where they don't fit; skyline height, where gates stand, sidewalk
 │   │   │   │   │   └── styles.ts      # The dimensions of gates, towers, arches and suspension bridges, shared by the planner, the drawing and the map export
 │   │   │   │   ├── blocks/
@@ -967,7 +967,7 @@ CITY_NET/
 │   │   │   │   │   ├── detailSettings.ts # ParkingPreset defaults, layout capabilities, available standalone models and active generator and panel settings
 │   │   │   │   │   └── placementReport.ts # Per-run site coordinates and zero-placement guidance including standalone garages
 │   │   │   │   └── presets/
-│   │   │   │       └── metropolis.ts  # Seeded street layout, site groups and boulevard crossing dimensions
+│   │   │   │       └── metropolis.ts  # Seeded street layout, site groups, and which of the two wide streets goes over the other, as long and as high as there is room for
 │   │   │   ├── metropolis.ts   # Compatibility exports for existing layout callers
 │   │   │   ├── frontage.ts # Shared rotated footprints and polygon edge geometry
 │   │   │   ├── corporate.ts    # Podium, stepped and linked corporate tower assemblies
@@ -990,7 +990,7 @@ CITY_NET/
 │   │   │   ├── water.ts        # Water polygon parsing, point/footprint tests, submerged spans, and one clipper shared by water and drawn bounds (keepInside flips which side survives)
 │   │   │   ├── waterGen.ts     # Generated rivers, coastlines and lakes; runs before the split so the grid stops at the banks and bridges get sited. NONE is both the default and the off switch
 │   │   │   ├── shoreline.ts    # Waterfront roads offset onto land; snaps approach ends onto them
-│   │   │   ├── bridges.ts      # Shore-stub pairing, span/grade limits, deck levelling by graph colouring, OVERPASS_DENSITY
+│   │   │   ├── bridges.ts      # Shore-stub pairing, span/grade limits, deck levelling by graph colouring, BRIDGES (`overpassDensity`)
 │   │   │   ├── roundabouts.ts  # Overlay on a finished network, for every layout but METROPOLIS, which plans its own in v2/roads — junction finding (shared endpoints and true crossings), siting by width/spacing/density, and approach trimming via the water clipper
 │   │   │   ├── rng.ts          # seededRng (mulberry32), stageRng for independent streams, randomSeed, and seedFrom — hashes any typed seed into range instead of truncating it
 │   │   │   ├── region.ts       # Region membership test and generated-content count, shared by the panel and REGENERATE
@@ -1002,8 +1002,8 @@ CITY_NET/
 │   │   │       ├── clearance.test.ts # Deck edges, diagonal ramps, turned buildings, pier conflicts and the seed 731 river regression
 │   │   │       ├── crossingSweep.test.ts # Check rendered geometry and seeded generation across water types and bridge densities
 │   │   │       ├── bridgeLooks.test.ts # Which bridge gets which look, room beside streets and buildings, gates by the water, heights by the skyline, sidewalks, and every tower clear in random cities; one bridge asked for any look, and what is in its way
-│   │   │       ├── flyover.test.ts # World context, ramp clearance, surface joins and pier placement across seeded crossings
-│   │   │       ├── corridor.test.ts # Approach fit, pavement edges and junction selection
+│   │   │       ├── flyover.test.ts # World context, ramp clearance, links to the streets, piers, and overpasses in river, coast, lake and hand-drawn cities and around an earlier one
+│   │   │       ├── corridor.test.ts # Approach fit, pavement edges, junction selection both ways and streets that end at water
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
 │   │   │       ├── frontage.test.ts # Diagonal alignment, assembly transforms, setbacks, clearance and repeatability
 │   │   │       ├── clearSidewalks.test.ts # Walls at the edge of the sidewalk, roofs and turned parts kept in place, corners, and whole cities with nothing on their sidewalks
@@ -2010,7 +2010,7 @@ CITY_NET/
 │   │       ├── threeHelpers.tsx    # Three.js scene utilities
 │   │       ├── buildingParts.ts    # A building's root and child parts in the root's own frame, centered and measured, so a preview can draw the building alone and fit it to a box - the same arithmetic Buildings.tsx places them with
 │   │       ├── battlePlaces.ts    # Whose a battle map is, a building's or a bridge's, by its number: its name, its address, the scale of each floor, who is there and what a fight on it is called
-│   │       ├── bridges.ts         # Which raised roads are bridges, by the water below or what is said about them: their names or numbers, where they are, how long and tall, and the one picked
+│   │       ├── bridges.ts         # Which raised roads are bridges, by the water below or what is said about them: their names or numbers, where they are, how long and tall, the one picked, and how many of each a new city got
 │   │       ├── bridgeLook.ts      # What EDIT_BRIDGE offers for a bridge: what stands around it, the look with what is picked, the room for it in words, and what is saved
 │   │       ├── editRequests.ts    # A player asking the GM to edit a building or a bridge, and what APPROVE opens for them; nothing once it is gone from the map
 │   │       ├── placeMarks.ts      # The color that sets a building or a bridge apart: danger, ★, or the purple of one with something about it

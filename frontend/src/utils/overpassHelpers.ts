@@ -207,7 +207,7 @@ export const buildOverpassGeometry = (
   existingRoads: Array<{ x1: number; z1: number; x2: number; z2: number; width?: number }> = [],
   opts: { connectedStart?: boolean; connectedEnd?: boolean; tileLength?: number; otherOverpasses?: Array<{ points: OverpassPoint[]; width: number; height?: number }> } = {}
 ): OverpassGeometry => {
-  const { height, rampLength, rampLengthStart, rampLengthEnd, pillarSpacing } = params;
+  const { height, width, rampLength, rampLengthStart, rampLengthEnd, pillarSpacing } = params;
   const tileLength = opts.tileLength ?? 3;
   const otherOverpasses = opts.otherOverpasses ?? [];
   const otherPaths = otherOverpasses.map(o => o.points);
@@ -296,6 +296,15 @@ export const buildOverpassGeometry = (
       return false;
     });
     if (piercesOther) continue;
+
+    // The same goes for its own lower stretches, where a path passes over itself.
+    const piercesItself = Array.from({ length: tileCount }, (_, i) => i * step).some(from => {
+      const middle = from + step / 2;
+      if (Math.abs(middle - s) < width * 1.5 || elev(middle) > y - DECK_THICKNESS) return false;
+      const a = posAt(from), b = posAt(from + step);
+      return pointToSegmentDist(p.x, p.z, a.x, a.z, b.x, b.z) < width / 2 + PILLAR_RADIUS + PILLAR_CLEARANCE;
+    });
+    if (piercesItself) continue;
 
     pillars.push({ x: p.x, z: p.z, height: y });
   }

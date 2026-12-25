@@ -80,12 +80,6 @@ describe('planRoundabouts', () => {
     expect(asked[0]).toEqual([0, 0, 18.2 + 3.5 + 1.5]);
   });
 
-  it('sees no junction where one street passes over another', () => {
-    const over = road(-100, 0, 100, 0, 9);
-    expect(plan([avenue, over])).toHaveLength(1);
-    expect(plan([avenue, over], { elevated: over })).toEqual([]);
-  });
-
   it('takes a share of the places, and at least one', () => {
     const roads = [avenue, ...[-300, -200, -100, 0, 100, 200, 300].map(z => road(-100, z, 100, z))];
     roads[0] = road(0, -400, 0, 400, 7);
@@ -154,10 +148,12 @@ describe('metropolisRoundabouts', () => {
   // The ring, its sidewalk, and for a street the two sidewalks between and half its width.
   const reach = 18.2 + 3.5 + 1.5, street = reach + 3 + 2.5;
   type Args = Parameters<typeof metropolisRoundabouts>;
-  const count = ({ sides = [], water = [], roads = [], locations = [], bridges = [], elevated, boundary, density = 'normal' }: {
-    sides?: number[]; water?: Args[3]; roads?: RoadSegment[]; locations?: object[]; bridges?: Args[5]; elevated?: RoadSegment; boundary?: Args[8]; density?: Args[1];
+  const count = ({ sides = [], water = [], roads = [], locations = [], bridges = [], flyover, boundary, density = 'normal' }: {
+    sides?: number[]; water?: Args[3]; roads?: RoadSegment[]; locations?: object[]; bridges?: Args[5]; flyover?: Args[7]; boundary?: Args[8]; density?: Args[1];
   } = {}) => metropolisRoundabouts([road(0, -300, 0, 300, 7), road(-300, 0, 300, 0)], density, 1.5, water,
-    { roads, locations } as Args[4], bridges, { min: { x: -(sides[0] ?? 200), z: -(sides[1] ?? 200) }, max: { x: sides[2] ?? 200, z: sides[3] ?? 200 } }, elevated, boundary).length;
+    { roads, locations } as Args[4], bridges, { min: { x: -(sides[0] ?? 200), z: -(sides[1] ?? 200) }, max: { x: sides[2] ?? 200, z: sides[3] ?? 200 } }, flyover, boundary).length;
+  /** A raised road, 100 long, with flat links. */
+  const raised = (at: number) => ({ links: [road(at, 90, at, 100), road(at, -100, at, -90)], deck: { points: [{ x: at, z: -90 }, { x: at, z: 90 }], width: 5 } });
   const box = (x: number, x2 = 400) => ({ points: [{ x, z: -400 }, { x: x2, z: -400 }, { x: x2, z: 400 }, { x, z: 400 }] });
 
   it.each([
@@ -166,9 +162,8 @@ describe('metropolisRoundabouts', () => {
     ['the water', reach, (at: number) => ({ water: [box(at)] })],
     ['the edge of a drawn area', reach, (at: number) => ({ boundary: box(-400, at) })],
     ['a street of an earlier city', street, (at: number) => ({ roads: [road(at, -400, at, 400)] })],
-    ['a street that is raised', street, (at: number) => ({ elevated: road(at, -400, at, 400) })],
-    ['a bridge', street, (at: number) => ({ bridges: [{ links: [road(at, 90, at, 100), road(at, -100, at, -90)],
-      deck: { points: [{ x: at, z: -90 }, { x: at, z: 90 }], width: 5 } }] as unknown as Args[5] })],
+    ['a street that is raised', street, (at: number) => ({ flyover: raised(at) as unknown as Args[7] })],
+    ['a bridge', street, (at: number) => ({ bridges: [raised(at)] as unknown as Args[5] })],
     ['an old building', reach + Math.SQRT2 * 5, (at: number) => ({ locations: [{ x: at, z: 0, width: 10, depth: 10 }] })],
   ])('keeps clear of %s', (_, nearest, near) => {
     expect(count(near(nearest - .1))).toBe(0);
@@ -265,7 +260,7 @@ describe('METROPOLIS roundabouts', () => {
     const boundary = { points: [{ x: -half, z: -half }, { x: first.x + 10, z: -half }, { x: first.x + 10, z: half }, { x: -half, z: half }] };
     const shaped = city('NONE', 731, 'normal', { boundary });
     expect(ringsOf(shaped).every(r => r.x + r.radius < first.x + 10)).toBe(true);
-    const raised = city('NONE', 731, 'normal', { overpassDensity: 'heavy' });
+    const raised = city('NONE', 731, 'normal', { overpasses: true });
     expect(raised.overpasses).toHaveLength(1);
     const [a, b] = raised.overpasses[0].points;
     expect(ringsOf(raised).length).toBeGreaterThan(0);

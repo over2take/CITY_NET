@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { bridgeFrame } from '../../cityGen/v2/crossings/styles';
-import { bridgeKind, bridgePing, bridgeShot, findBridge, knownBridgesIn, mapBridges, type BridgeRow } from '../bridges';
+import { bridgeKind, bridgePing, bridgeShot, findBridge, knownBridgesIn, mapBridges, raisedNote, type BridgeRow } from '../bridges';
 import type { BridgeLook, OverpassPoint } from '../overpassHelpers';
 
 /** A river from top to bottom, 20 wide, as the server sends it. */
@@ -18,6 +18,13 @@ describe('which raised roads are bridges', () => {
     const found = mapBridges([dry(3), wet(4), wet(9)], [river]);
     expect(found.map(b => [b.id, b.label])).toEqual([[4, 'BRIDGE 1'], [9, 'BRIDGE 2']]);
     expect(mapBridges([wet(4)], [])).toEqual([]);
+  });
+
+  it('says how many of each a new city has', () => {
+    const over = { points: [{ x: -30, z: 4 }, { x: 30, z: 4 }] }, land = { points: [{ x: 40, z: 0 }, { x: 90, z: 0 }] };
+    const note = (...paths: typeof over[]) => raisedNote(paths, [river]);
+    expect([note(), note(over), note(land), note(land, over, over), note(land, over, land)]).toEqual(
+      ['', ' / 1 BRIDGE', ' / 1 OVERPASS', ' / 2 BRIDGES / 1 OVERPASS', ' / 1 BRIDGE / 2 OVERPASSES']);
   });
 
   it('one that bends counts by every stretch of it', () => {

@@ -1164,6 +1164,36 @@ describe('AdminPanel stays on the generator after generating', () => {
     vi.unstubAllGlobals();
   });
 
+  it('has bridges and overpasses each on their own, and says which of them a city got', async () => {
+    const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '731', cityWater: 'NONE',
+      roadSelectionBounds: { min: { x: -210, z: -180 }, max: { x: 210, z: 180 } } });
+    const { rerender } = render(<AdminPanel {...props} />);
+    expect(screen.getByText('BRIDGES')).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: 'OVERPASSES: ON' });
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    const done = async () => (await screen.findByText(/CITY GENERATED:/)).textContent;
+    // As many bridges as you like make no overpass, and the other way around.
+    await userEvent.click(within(screen.getByText('BRIDGES').nextElementSibling as HTMLElement).getByRole('button', { name: 'OFF' }));
+    await runCityAction('GENERATE_CITY_GRID');
+    expect(await done()).toMatch(/SECTORS \/ 1 OVERPASS( \/|$)/);
+    expect(await done()).not.toContain('BRIDGE');
+    await userEvent.click(screen.getByText('ACKNOWLEDGE'));
+    expect(screen.queryByText(/CHANGES PENDING/)).toBeNull();
+    await userEvent.click(button);
+    expect(button).toHaveTextContent('OVERPASSES: OFF');
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText(/CHANGES PENDING/)).toBeInTheDocument();
+    await runCityAction('GENERATE_CITY_GRID');
+    expect(await done()).not.toContain('OVERPASS');
+    // Without roads there is nothing to raise, and the older layouts have none.
+    rerender(<AdminPanel {...props} genExcludeRoads />);
+    expect(screen.getByRole('button', { name: 'OVERPASSES: OFF' })).toBeDisabled();
+    rerender(<AdminPanel {...props} cityLayout="GRID" />);
+    expect(screen.getByText('BRIDGES')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /OVERPASSES/ })).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it('shows layout before dependent options and explains missing detail controls', async () => {
     const props = genProps({ cityLayout: 'METROPOLIS' });
     const { rerender } = render(<AdminPanel {...props} />);
@@ -1407,6 +1437,8 @@ describe('AdminPanel stays on the generator after generating', () => {
     const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '2026',
       roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     render(<AdminPanel {...props} />);
+    // The block of this city's garage court is beside its overpass.
+    await userEvent.click(screen.getByText('OVERPASSES: ON'));
     expect(screen.queryByLabelText('MARKET COURT')).toBeNull();
     await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
     const garage = screen.getByLabelText('GARAGE COURT');

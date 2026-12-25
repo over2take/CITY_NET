@@ -31,6 +31,14 @@ it('explains zero density, missing sites and missing models separately', () => {
   expect(report).toContainEqual({ label: 'Custom structures', sites: [], hint: expect.stringContaining('No compatible') });
 });
 
+it('says where the overpass is, or what it needs', () => {
+  const row = (extra: Partial<GenerateCityOptions>, radius?: number) => run(extra, radius).report!.find(r => r.label === 'Overpass');
+  const [{ x, z }] = row({ overpasses: true })!.sites, [{ points: [a, b] }] = run({ overpasses: true }).overpasses;
+  expect([x, z]).toEqual([expect.closeTo((a.x + b.x) / 2), expect.closeTo((a.z + b.z) / 2)]);
+  expect(row({ overpasses: true }, 60)).toEqual({ label: 'Overpass', sites: [], hint: expect.stringContaining('dry land') });
+  expect(row({})).toBeUndefined();
+});
+
 it('omits paused choices and leaves legacy layouts untouched', () => {
   expect(run({ layout: 'GRID' }).report).toBeUndefined();
   expect(run({ excludeRoads: true }).report).toBeUndefined();

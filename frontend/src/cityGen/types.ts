@@ -137,6 +137,8 @@ export interface GenerateCityOptions {
   excludeRoads: boolean;
   /** How freely roads bridge the water they cross. Defaults to 'normal'. */
   overpassDensity?: OverpassDensity;
+  /** Raise one wide street over the other where they cross, if there is room. METROPOLIS only. Off when omitted. */
+  overpasses?: boolean;
 }
 
 export interface GenerateCityContext {
