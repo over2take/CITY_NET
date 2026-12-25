@@ -14,6 +14,7 @@ import { architectureParts } from '../cityGen/architecture';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { themeRoot } from '../utils/themeRoot';
 import { viewCenterOf } from '../utils/viewCenter';
+import { areaPoints } from '../utils/cityArea';
 import { BUILDING_TYPES, shopsAvailable, cataloguesAvailable, giveAvailable, isShopIn, typeLabel, typeOn, ownShopsIn, buildingTypeIn } from '../data/buildingTypes';
 import { EmptyShopSteps } from './EmptyShopSteps';
 import { SystemPicker } from './SystemPicker';
@@ -250,7 +251,7 @@ function CityAdminPanel({
     activeUsers, onGrantAccess, onRevokeAccess, onOpenNpcLibrary, onOpenSystems, onToggleHidden,
     onExportPng, onStartRecording, onStopRecording, isRecording, isExporting, recordSecondsLeft,
     gameSystem,
-    onLocateCity, cityGenDrawMode, setCityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail,
+    onLocateCity, cityGenDrawMode, setCityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, lookingAround, setLookingAround,
     cityDetailState, cityLayout, setCityLayout, citySeed, setCitySeed, lastCitySeed, setLastCitySeed, cityWater, setCityWater, cityParkPonds, setCityParkPonds, cityRoundabouts, setCityRoundabouts,
   }: any) {
   // A custom system's own words for the GAME tab; today's text otherwise.
@@ -655,7 +656,8 @@ function CityAdminPanel({
               setCityBusy(true);
               setFailure(undefined);
               setSteps([]);
-              const start = (label: string) => setSteps(previous => [...previous, label]);
+              // From the first step the map is free to look around, and no drag or click on it loses the area, made or failed.
+              const start = (label: string) => { setLookingAround?.(true); setSteps(previous => [...previous, label]); };
               try {
                 const drawing = cityGenDrawMode === 'draw';
                 const trail = (genBoundaryTrail ?? []).map((p: any) => ({ x: p.x, z: p.z }));
@@ -1043,7 +1045,7 @@ function CityAdminPanel({
                 setTargetObject({ position: new THREE.Vector3(tx, 0, tz), rotation: new THREE.Euler(), scale: new THREE.Vector3(1,1,1) });
                 setView('generator'); generateBlock(); 
               }}>+ BLOCK_GEN</button>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setRoadSelectionBounds(null); setView('city_gen'); }}>+ CITY_GEN</button>
+              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setRoadSelectionBounds(null); setLookingAround?.(false); setView('city_gen'); }}>+ CITY_GEN</button>
           </div>
           <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
               <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setRoadTrail([]); setView('draw_roads'); }}>+ DRAW_ROADS</button>
@@ -1851,17 +1853,17 @@ function CityAdminPanel({
                 <p className="city-hint">SAME SEED + SAME AREA + SAME OPTIONS = SAME CITY</p>
                 <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
                   <button className={`utility-btn ${cityGenDrawMode !== 'draw' ? 'active' : ''}`} style={{flex: 1}}
-                    aria-pressed={cityGenDrawMode !== 'draw'} onClick={() => setCityGenDrawMode?.('rect')}>DRAG_RECT</button>
+                    aria-pressed={cityGenDrawMode !== 'draw'} onClick={() => { setCityGenDrawMode?.('rect'); setLookingAround?.(false); }}>DRAG_RECT</button>
                   <button className={`utility-btn ${cityGenDrawMode === 'draw' ? 'active' : ''}`} style={{flex: 1}}
-                    aria-pressed={cityGenDrawMode === 'draw'} onClick={() => setCityGenDrawMode?.('draw')}>DRAW_AREA</button>
+                    aria-pressed={cityGenDrawMode === 'draw'} onClick={() => { setCityGenDrawMode?.('draw'); setLookingAround?.(false); }}>DRAW_AREA</button>
                 </div>
                 <div className="city-review">{cityGenDrawMode === 'draw'
                   ? (genBoundaryTrail?.length > 2
-                      ? <><p>BOUNDARY_TRACED: {genBoundaryTrail.length} POINTS</p><button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => setGenBoundaryTrail?.([])}>CLEAR_BOUNDARY</button></>
+                      ? <><p>BOUNDARY_TRACED: {genBoundaryTrail.length} POINTS</p><button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => { setGenBoundaryTrail?.([]); setLookingAround?.(false); }}>CLEAR_BOUNDARY</button></>
                       : <p>HOLD LEFT-CLICK TO TRACE GENERATION AREA</p>)
                   : (roadSelectionBounds ? <p>AREA_SELECTED: {Math.round(Math.abs(roadSelectionBounds.max.x - roadSelectionBounds.min.x))}x{Math.round(Math.abs(roadSelectionBounds.max.z - roadSelectionBounds.min.z))} units</p> : <p>DRAG ON MAP TO SELECT GENERATION AREA</p>)}
                   {cityGenDrawMode !== 'draw' && roadSelectionBounds &&
-                    <RectangleSize bounds={roadSelectionBounds} onChange={setRoadSelectionBounds} />}
+                    <RectangleSize bounds={roadSelectionBounds} onChange={setRoadSelectionBounds} lookingAround={lookingAround} />}
                   <p>{cityLayout ?? 'BSP'} · {citySectionType} · {genExcludeRoads ? 'BUILDINGS ONLY' : 'ROADS ON'}</p>
                   <CityDetailReview active={active} details={details} />
                 </div>
@@ -1883,6 +1885,11 @@ function CityAdminPanel({
               )}
               {lastPlan && lastPlan !== planKey && <p className="city-status" role="status">CHANGES PENDING · Regenerate to update existing blocks.</p>}
               <p className="city-hint">Generate fills open space. Regenerate replaces generated structures in the area.</p>
+              {/* Here rather than under GENERATION AREA, which the results push out of sight once a city is made. */}
+              {areaPoints(cityGenDrawMode, roadSelectionBounds, genBoundaryTrail) && (
+                <button className="utility-btn" style={{width: '100%', marginTop: '6px'}} onClick={() => setLookingAround?.(!lookingAround)}
+                  title={lookingAround ? 'LOOK STRAIGHT DOWN AGAIN AND PICK ANOTHER AREA' : 'MOVE AND TURN THE MAP, WITH THE AREA KEPT'}>{lookingAround ? 'NEW_AREA' : 'LOOK_AROUND'}</button>
+              )}
               <div style={{display: 'flex', gap: '8px', marginTop: '6px'}}>
                 <button className="upload-btn" style={{flex: 1, marginTop: 0}}
                   disabled={cityBusy} onClick={() => runGeneration(false)}>GENERATE_CITY_GRID</button>

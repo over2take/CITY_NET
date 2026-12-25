@@ -259,6 +259,7 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Look around a city you just made.** Once CITY_GENERATOR starts on a city, the camera is yours: drag to move, right-drag to turn, the wheel to zoom, and a click picks out a building or a bridge, ready to EDIT when you close the generator. The area stays picked, with a thin line around it, so REGENERATE and every setting still work on the same place. NEW_AREA, over GENERATE, looks straight down over it again to pick another, and LOOK_AROUND goes back. A click while picking an area no longer throws away the one you had.
 - **Overpasses look the part.** The overpass in a new METROPOLIS city has four lanes with dashes between them and a low wall down the middle, which carries the street's light line over. A wall with a lit line runs
   along each side, lamps stand over the lanes, and its low ends are solid ground. Its legs stand in pairs, the first ones at the edge of the sidewalk of the street below, never in a street or on a sidewalk. Cars keep
   to their lanes on it. Cities you already have keep the overpass they were made with; the same seed gives the same city with the new one.

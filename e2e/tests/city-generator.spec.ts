@@ -2,8 +2,8 @@ import { test, expect, type Page, type APIRequestContext, type Response } from '
 import { signInAsGm, signInAsPlayer, gmToken, asGm, approvedPlayer } from './helpers';
 
 // City Gen 2.0 from the GM's side (CG/city-journey): an area dragged out on the map and given an exact size, a METROPOLIS
-// city with a river made from a seed and sent to a player who is watching, made again the same from the same seed, brought
-// back with UNDO, and kept through SAVE, NEW_MAP and LOAD. What stands on the map is read from the server each time.
+// city with a river made from a seed and sent to a player who is watching, looked around with the area kept, made again the
+// same from the same seed, brought back with UNDO, and kept through SAVE, NEW_MAP and LOAD. What stands on the map is read from the server each time.
 
 type Row = Record<string, unknown> & { id: number };
 type City = { locations: Row[]; roads: Row[]; overpasses: Row[]; water: Row[] };
@@ -36,7 +36,7 @@ test.afterEach(async ({ request }) => {
   await asGm(request, await gmToken(request), 'post', '/api/maps/clear');
 });
 
-test('a METROPOLIS city from a seed: made, made again the same, seen by a player, undone, saved and loaded', async ({ page, browser, request }, info) => {
+test('a METROPOLIS city from a seed: made, looked around, made again the same, seen by a player, undone, saved and loaded', async ({ page, browser, request }, info) => {
   test.setTimeout(240_000);
   const gm = await gmToken(request);
   await asGm(request, gm, 'post', '/api/maps/clear');
@@ -91,6 +91,31 @@ test('a METROPOLIS city from a seed: made, made again the same, seen by a player
   const first = await cityOf(request, gm);
   for (const [i, part] of PARTS.entries()) expect(sizeOf(first)[i], part).toBeGreaterThan(0);
   await expect.poll(() => PARTS.map((part) => given[part]), { timeout: 30_000 }).toEqual(sizeOf(first));
+
+  // With the results, the steps and one button more, all of them are still on the short screen.
+  for (const name of ['NEW_AREA', 'GENERATE_CITY_GRID', 'REGENERATE']) await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+  // The map is free to look around, a drag and a click on it both, and the area is still the one picked.
+  const lookedFrom = () => page.evaluate(() => {
+    const { position, quaternion } = (window as unknown as { globalCamera: { position: { x: number; z: number }; quaternion: { x: number } } }).globalCamera;
+    return [position.x, position.z, quaternion.x].map((v) => Math.round(v * 100) / 100);
+  });
+  const above = await lookedFrom();
+  await page.mouse.move(650, 400);
+  await page.mouse.down();
+  await page.mouse.move(450, 300, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => { const at = await lookedFrom(); return Math.hypot(at[0] - above[0], at[1] - above[1]); }).toBeGreaterThan(10);
+  await page.mouse.move(600, 300);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(600, 150, { steps: 6 });
+  await page.mouse.up({ button: 'right' });
+  await expect.poll(async () => Math.abs((await lookedFrom())[2] - above[2])).toBeGreaterThan(0.05);
+  await expect(page.getByText('AREA_SELECTED: 200x180 units', { exact: true })).toBeVisible();
+  // NEW_AREA looks straight down again to pick another, and LOOK_AROUND goes back with the same one.
+  await page.getByRole('button', { name: 'NEW_AREA', exact: true }).click();
+  await expect.poll(async () => Math.abs((await lookedFrom())[2] - above[2])).toBeLessThan(0.02);
+  await page.getByRole('button', { name: 'LOOK_AROUND', exact: true }).click();
+  await expect(page.getByText('AREA_SELECTED: 200x180 units', { exact: true })).toBeVisible();
 
   // REGENERATE asks first, with how many it takes; the same seed gives the same city, down to the last building.
   const asked: string[] = [];
