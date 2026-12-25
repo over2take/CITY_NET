@@ -12,6 +12,7 @@ import {
   sampleOverpassPath,
   bridgeLandings,
   parseOverpassPoints,
+  wholeDecks,
 } from '../overpassHelpers';
 
 // ─── pointToSegmentDist ───────────────────────────────────────────────────────
@@ -626,6 +627,32 @@ describe('straightEnds', () => {
   });
 });
 
+describe('wholeDecks', () => {
+  const piece = (id: number, a: [number, number], b: [number, number], more: object = {}) =>
+    ({ id, points: JSON.stringify([{ x: a[0], z: a[1], look: { style: 'plain', id } }, { x: b[0], z: b[1] }]), ramp_length: 0, ...more });
+  const ends = (rows: ReturnType<typeof piece>[]) => wholeDecks(rows).map(r => {
+    const p = parseOverpassPoints(r.points);
+    return [r.id, p[0].x, p[p.length - 1].x];
+  });
+
+  it('puts a highway that is saved in pieces together, in whatever order they come', () => {
+    const [a, b, c] = [piece(1, [0, 0], [40, 10]), piece(2, [40, 10], [80, 20]), piece(3, [80, 20], [200, 50])];
+    expect(ends([a, b, c])).toEqual([[1, 0, 200]]);
+    expect(ends([c, a, b])).toEqual([[1, 0, 200]]);
+    // It goes by the look of the first.
+    expect(wholeDecks([b, a])[0].points[0]).toMatchObject({ x: 0, z: 0, look: { id: 1 } });
+    expect(ends([a, c])).toEqual([[1, 0, 40], [3, 80, 200]]);
+  });
+
+  it('leaves alone what does not go on in a line, and anything with ramps', () => {
+    const a = piece(1, [0, 0], [40, 0]), rest = [piece(2, [40, 0], [40, 60]), piece(3, [40, 0], [90, 0], { ramp_length: 20 }), piece(4, [40, 5], [90, 5]), piece(5, [40, 0], [10, 0])];
+    for (const other of rest) expect(wholeDecks([a, other])).toEqual([a, other]);
+    const bent = { ...a, id: 6, points: '[{"x":40,"z":0},{"x":60,"z":9},{"x":90,"z":0}]' };
+    expect(wholeDecks([a, bent])).toEqual([a, bent]);
+    expect(wholeDecks([])).toEqual([]);
+  });
+});
+
 describe('bridgePoints', () => {
   const look = { style: 'needle' as const, sky: 50, banks: [6, 54] as [number, number], walk: true };
   const made = JSON.stringify([{ x: 0, z: 0, eased: true, look }, { x: 60, z: 0 }]), byHand = JSON.stringify([{ x: 0, z: 0 }, { x: 20, z: .2 }, { x: 60, z: 0 }]);
@@ -643,6 +670,13 @@ describe('bridgePoints', () => {
     // A place left behind by a style that was taken back is not the generator's.
     expect(lookOf({ points: made, stands })).toEqual(look);
     expect(lookOf({ points: made, style: 'gates', stands: '{broken' })).toEqual({ ...look, style: 'gates' });
+  });
+
+  it('has the lanes of its road, whatever was picked for it', () => {
+    const lanes = JSON.stringify([{ x: 0, z: 0, look: { ...look, lanes: 4 } }, { x: 60, z: 0 }]);
+    expect(lookOf({ points: lanes, style: 'arches', stands })?.lanes).toBe(4);
+    expect(lookOf({ points: lanes, tower_height: 20 })?.lanes).toBe(4);
+    expect(lookOf({ points: made, style: 'arches', stands })).not.toHaveProperty('lanes');
   });
 
   it('leaves an older bridge as it was until it has a style, and then draws it from end to end', () => {

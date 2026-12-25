@@ -12,7 +12,7 @@ export interface BridgeLook {
   walk: boolean;
   /** How high it stands above the road, if someone set it. */
   tall?: number;
-  /** An overpass has lanes, both ways counted together: a wall between the two and one along each side, and lamps. A bridge has none. */
+  /** An overpass has lanes, both ways counted together: a wall between the two and one along each side, and lamps. Of the bridges only a highway's has. */
   lanes?: number;
 }
 
@@ -352,8 +352,29 @@ export const bridgePoints = (row: Pick<OverpassRow, 'points' | 'style' | 'tower_
   const points = parseOverpassPoints(row.points), ends = straightEnds(points), own = points[0]?.look;
   const place = (row.style && parseStand(row.stands)) || own, style = row.style ?? own?.style;
   if (!ends || !place || !style) return points;
-  const look: BridgeLook = { ...place, style, walk: row.has_sidewalk == null ? place.walk : !!row.has_sidewalk, ...(row.tower_height ? { tall: row.tower_height } : {}) };
+  // A style that was picked says nothing about lanes. A highway keeps its own.
+  const look: BridgeLook = { ...place, style, walk: row.has_sidewalk == null ? place.walk : !!row.has_sidewalk, ...(own?.lanes ? { lanes: own.lanes } : {}),
+    ...(row.tower_height ? { tall: row.tower_height } : {}) };
   return [{ ...ends[0], look }, ends[1]];
+};
+
+/** Each highway as one road from end to end. It is saved in pieces, as each stretch of it over water is a bridge, but the cars drive on, and there is only one. */
+export const wholeDecks = <T extends { points: string | OverpassPoint[]; ramp_length?: number }>(rows: T[]): T[] => {
+  const level = rows.flatMap(row => {
+    const ends = row.ramp_length === 0 && straightEnds(parseOverpassPoints(row.points));
+    return ends ? [{ row, a: ends[0], b: ends[1] }] : [];
+  });
+  type Piece = (typeof level)[number];
+  const next = (p: Piece) => level.find(q => Math.hypot(q.a.x - p.b.x, q.a.z - p.b.z) < .01 && pointToSegmentDist(p.b.x, p.b.z, p.a.x, p.a.z, q.b.x, q.b.z) < .01);
+  const later = new Set(level.map(next));
+  return rows.flatMap(row => {
+    const first = level.find(p => p.row === row);
+    if (!first) return [row];
+    if (later.has(first)) return [];
+    let last = first;
+    for (let after = next(last); after; after = next(last)) last = after;
+    return [last === first ? row : { ...row, points: [first.a, last.b] }];
+  });
 };
 
 /** The middle of a deck from one end to the other, by the very tiles tokens stand on. */

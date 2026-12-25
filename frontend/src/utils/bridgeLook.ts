@@ -1,5 +1,5 @@
 import { bridgeSite, type BridgeSite, type InTheWay } from '../cityGen/v2/crossings/looks';
-import { bridgeFrame, LEAST } from '../cityGen/v2/crossings/styles';
+import { bridgeFrame, HIGHEST, LEAST } from '../cityGen/v2/crossings/styles';
 import { parseWaterBodies } from '../cityGen/water';
 import { STYLES, type Bridge, type BridgeRow } from './bridges';
 import { SIDEWALK_WIDTH } from './junctions';
@@ -22,7 +22,7 @@ export const siteOf = ({ id, row }: Bridge, map: { roads: RoadSegment[]; locatio
   }));
   const span = { ...row, points: ends, ramp_length_start: row.ramp_length_start ?? row.ramp_length, ramp_length_end: row.ramp_length_end ?? row.ramp_length };
   return bridgeSite(span, { streets: map.roads, buildings: map.locations.filter(l => !isTokenShape(l.shape)), water: parseWaterBodies(map.waterBodies), raised },
-    { sidewalk: SIDEWALK_WIDTH, near: 45, give: 12 });
+    { sidewalk: SIDEWALK_WIDTH, near: 45, give: 12, lanes: ends[0].eased ? undefined : ends[0].look?.lanes });
 };
 
 /** What the form has picked. Null is automatic. */
@@ -48,9 +48,6 @@ export interface LookForm {
   /** What is in its way. */
   problem?: InTheWay;
 }
-
-/** No tower is higher than this (HEIGHT in backend/bridges/details.js). */
-const HIGHEST = 120;
 
 /** What the form shows for what is picked. A style is given its place once, when it is picked: what is built around it later doesn't move it. */
 export function lookForm(row: BridgeRow, site: BridgeSite, { style, tall, walk }: PickedLook): LookForm {

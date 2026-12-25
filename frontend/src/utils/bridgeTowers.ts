@@ -4,14 +4,9 @@ import { deckParts, type Station } from './deckParts';
 import { SIDEWALK_WIDTH } from './junctions';
 import type { BridgeLook, OverpassPillar } from './overpassHelpers';
 
-/** What stands on a City Gen 2.0 bridge: pillars, and its gates or towers. `solid` is the dark structure
- * with its lit strips, and `lines` its edges and cables. Straight pieces only, to sit with the buildings.
- * `mark` colors them in place of the theme, and the lit strips stay as they are. */
-export function bridgeTowers({ path, width, pillars, look }: {
-  /** The middle of the deck, evenly spaced from one end to the other. */
-  path: Station[]; width: number; pillars: OverpassPillar[]; look: BridgeLook;
-}, theme: ThemeColors, mark?: string) {
-  const parts = deckParts(path, theme, mark), { length, along, across, dark, light, deckAt, at, onDeck, wire, join, bar, neon, block } = parts;
+/** The gates or towers of a bridge, and the stretch between them that they carry, if it has any. */
+export function standTowers(parts: ReturnType<typeof deckParts>, width: number, look: BridgeLook) {
+  const { length, along, across, light, deckAt, at, onDeck, wire, bar, neon, block } = parts;
   const { outer, feet, tall, stays } = bridgeFrame(look, length, width, SIDEWALK_WIDTH);
 
   if (look.style === 'gates') {
@@ -116,7 +111,17 @@ export function bridgeTowers({ path, width, pillars, look }: {
   }
 
   // The gates or cables carry the deck between them, so only the rest needs pillars.
-  const carried = feet.length ? look.banks : undefined;
+  return feet.length ? look.banks : undefined;
+}
+
+/** What stands on a City Gen 2.0 bridge: pillars, and its gates or towers. `solid` is the dark structure
+ * with its lit strips, and `lines` its edges and cables. Straight pieces only, to sit with the buildings.
+ * `mark` colors them in place of the theme, and the lit strips stay as they are. */
+export function bridgeTowers({ path, width, pillars, look }: {
+  /** The middle of the deck, evenly spaced from one end to the other. */
+  path: Station[]; width: number; pillars: OverpassPillar[]; look: BridgeLook;
+}, theme: ThemeColors, mark?: string) {
+  const parts = deckParts(path, theme, mark), { along, dark, join, block } = parts, carried = standTowers(parts, width, look);
   for (const p of pillars) {
     const s = (p.x - path[0].x) * along.x + (p.z - path[0].z) * along.z;
     if (carried && s > carried[0] && s < carried[1]) continue;

@@ -51,7 +51,7 @@ function LookFields({ row, site, picked, onPick }: { row: BridgeRow; site: Bridg
         <span aria-hidden>SIDEWALK</span>
         <div style={choices}>
           {[true, false].map((on) => choice(on ? 'ON' : 'OFF', !none && form.walk === on, () => onPick({ walk: on === form.autoWalk ? null : on }),
-            { disabled: none || (on && !site.walk && !form.walk), title: on && !site.walk ? 'A building stands in its way' : undefined }))}
+            { disabled: none || (on && !site.walk && !form.walk), title: !on || site.walk ? undefined : site.high ? 'A highway has no sidewalk' : 'A building stands in its way' }))}
         </div>
       </div>
     </>

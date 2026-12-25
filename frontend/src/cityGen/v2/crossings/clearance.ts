@@ -85,8 +85,9 @@ export function clipsStreet(deck: RoadSegment, roads: RoadSegment[], sidewalk: n
 
 // Generated bridges have explicit end runs. Other spans can only suppress
 // supports, so testing pairs independently is conservative. Preserve rank.
-export function clearCrossings(spans: OverpassSpec[], roads: RoadSegment[], headroom: number) {
-  const kept: OverpassSpec[] = [];
+// What is `standing` already comes first, and isn't tested against itself.
+export function clearCrossings(spans: OverpassSpec[], roads: RoadSegment[], headroom: number, standing: OverpassSpec[] = []) {
+  const kept = [...standing];
   for (const span of spans) {
     const conflict = kept.some(previous => {
       const a = geometry(span, roads, [previous]);

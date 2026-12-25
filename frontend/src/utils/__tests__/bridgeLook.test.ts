@@ -37,6 +37,16 @@ describe('what is around a bridge', () => {
     for (const style of ['needle', 'gates', 'arches'] as const) expect(site(made())!.stand({ style })).toEqual(planned.stand({ style }));
   });
 
+  it('is a highway if that is up in the air at both ends, and an overpass is none, though it has lanes too', () => {
+    const lanes: BridgeLook = { ...look, style: 'plain', lanes: 4, walk: false }, up = (eased?: boolean) => row(1, [{ x: -30, z: 0, ...(eased ? { eased } : {}), look: lanes }, { x: 30, z: 0 }], { height: 9, ramp_length: eased ? 24 : 0 });
+    expect(site(up())).toMatchObject({ high: true, walk: false });
+    expect(site(up(true))).toMatchObject({ high: false, walk: true });
+    // It keeps its lanes in any style, on the map as in the form.
+    const { columns, look: shown } = form(up(), { style: 'arches' });
+    expect(shown).toMatchObject({ style: 'arches', lanes: 4, walk: false });
+    expect(bridgePoints({ ...up(), ...columns })[0].look).toEqual(shown);
+  });
+
   it('is its streets, buildings and other raised roads, and not the tokens on it', () => {
     const why = (more: Partial<Map>) => site(made(), more)!.stand({ style: 'gates' }).problem;
     expect(why({})).toBeUndefined();

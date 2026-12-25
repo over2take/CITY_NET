@@ -17,6 +17,17 @@ it('checks parallel edges even when centerlines never cross', () => {
   expect(clearCrossings([a, deck(6, 6.1, 8)], [], 0.5)).toHaveLength(2);
 });
 
+it('leaves what is standing already, and has the rest give way to it', () => {
+  const [a, b] = [deck(6), deck(6, 3)], beside = deck(6, 30);
+  // Two that would be in each other's way, as the pieces of one highway are where they meet.
+  expect(clearCrossings([deck(6, 5), beside], [], .5, [a, b])).toEqual([a, b, beside]);
+  expect(clearCrossings([], [], .5, [a, b])).toEqual([a, b]);
+  const highway = { center: { x: 0, z: 0 }, decks: [a, b], strip: { x1: -50, z1: 0, x2: 50, z2: 0, width: 4 } };
+  expect(metropolisBridges([deck(6, 5), beside], [], { highway })).toEqual([a, b, beside]);
+  expect(metropolisBridges([], [], { highway: { ...highway, decks: [a] } })).toEqual([a]);
+  expect(metropolisBridges([beside], [])).toEqual([beside]);
+});
+
 it('sees a building the way it is turned on the map', () => {
   const road = { x1: -30, z1: 0, x2: 30, z2: 0, width: 7 };
   const slab = { x: 0, z: 12, width: 30, depth: 4 };

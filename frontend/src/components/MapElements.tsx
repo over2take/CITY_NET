@@ -7,7 +7,7 @@ import { Line } from '@react-three/drei';
 import { mapControls, viewFromAbove } from '../utils/cameraMoves';
 import { SMALLEST_DRAG, type Spot } from '../utils/cityArea';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
-import { approachTraffic, bridgeLandings, bridgePoints, DECK_THICKNESS, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
+import { approachTraffic, bridgeLandings, bridgePoints, DECK_THICKNESS, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry, wholeDecks } from '../utils/overpassHelpers';
 import { DRAW_ORDER } from '../utils/drawOrder';
 import { fillLoops, type Streets } from '../utils/joinedStreets';
 import { waterShapes } from '../utils/waterShapes';
@@ -545,8 +545,9 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
   const { routes, weights, totalLength } = useMemo(() => {
     const routes: TrafficRoute[] = [];
     const remaining = new Set(roads);
-    const allOverpassPaths = overpasses.map(bridgePoints);
-    overpasses.forEach((o, idx) => {
+    // Nobody stops where a highway goes out over water.
+    const decks = wholeDecks(overpasses), allOverpassPaths = decks.map(bridgePoints);
+    decks.forEach((o, idx) => {
       const pts = allOverpassPaths[idx];
       if (pts.length < 2) return;
       const otherOverpassPaths = allOverpassPaths.filter((_, i) => i !== idx);

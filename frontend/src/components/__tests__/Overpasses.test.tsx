@@ -81,19 +81,30 @@ describe('Overpasses', () => {
       expect(container.querySelectorAll('group[name="bridge"]')).toHaveLength(rows.length);
       return structure.mock.calls.map(([parts]) => parts);
     };
-    const [{ legs, lamps, walk }] = show([over(1, 0)]);
+    const [{ legs, lamps, look: shown }] = show([over(1, 0)]);
     expect(towers).not.toHaveBeenCalled();
     expect([deck.mock.calls[0][5], line.mock.calls[0][2]]).toEqual([4, 4]);
     // Half of the street, its sidewalk and a leg, from the middle at 30.
     expect(legs.at).toEqual([25, 35].map(n => expect.closeTo(n, 0)));
     expect(lamps).toEqual([17, 43]);
-    expect(walk).toBe(true);
-    expect(show([over(1, 0)], false)[0].walk).toBe(false);
+    expect(shown).toMatchObject({ style: 'plain', walk: true });
+    expect(show([over(1, 0)], false)[0].look.walk).toBe(false);
     // Another road above it leaves no room for its lamps, and that one keeps its own.
     const [low, high] = show([over(1, 0), over(2, 1, { height: 14 })]);
     expect([low.lamps, high.lamps]).toEqual([[], [17, 43]]);
     // One further down would be under its legs.
     expect([low.legs.at.length, high.legs.at]).toEqual([2, []]);
+  });
+
+  it('draws a highway that crosses water in one go, with the towers of its bridge', () => {
+    const piece = (id: number, from: number, to: number, style = 'plain') => ({ ...row(id), height: 9, width: 14.8, ramp_length: 0, ramp_length_start: 0, ramp_length_end: 0,
+      points: JSON.stringify([{ x: from, z: 0, look: { style, sky: 0, banks: [4, to - from - 4], walk: false, lanes: 4 } }, { x: to, z: 0 }]) });
+    towers.mockClear(); structure.mockClear();
+    render(<Overpasses overpasses={[piece(1, 0, 90), piece(2, 90, 150, 'cable'), piece(3, 150, 300)]} roads={[]} />);
+    expect(towers).not.toHaveBeenCalled();
+    const parts = structure.mock.calls.map(([p]) => p);
+    expect(parts.map(p => p.joined)).toEqual([[false, true], [true, true], [true, false]]);
+    expect(parts.map(p => p.look.style)).toEqual(['plain', 'cable', 'plain']);
   });
 
   it('has no sidewalk where the map shows none, or the bridge has none', () => {

@@ -218,7 +218,7 @@ function* citySteps(
   const { highway, flyover } = raised;
   const ground = flyover ? flyoverGround(flyover) : [];
   const routes = layout === 'METROPOLIS' && !excludeRoads
-    ? metropolisWaterBridges(originalStreets, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary, bounds)
+    ? metropolisWaterBridges(originalStreets, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary, bounds, raised)
     : [];
   const connections = joined
     ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, closed, context, routes, bounds, raised, streetSurfaces, blocks, cityWater?.firm) : undefined;
@@ -499,12 +499,12 @@ function* citySteps(
   // Keep approach reservations stable during seeded placement. Only surviving
   // crossings can lower buildings or be emitted to the map.
   const overpasses = layout === 'METROPOLIS'
-    ? metropolisBridges([...highway ? [highway.deck] : [], ...reservedSpans], roadsWithRoundabouts) : reservedSpans;
+    ? metropolisBridges(reservedSpans, roadsWithRoundabouts, raised) : reservedSpans;
   // Placement ignores overpasses so the ground beneath stays buildable; nothing there
   // stops a tower rising through a deck, so anything under one is capped just below it.
   // Applies to water bridges too, which pierce buildings for the same reason.
   // Not to a highway: nothing is under one, and the towers beside it stay as tall as they are.
-  const placed = clampBuildingsUnderDecks(buildings, overpasses.filter(o => o !== highway?.deck));
+  const placed = clampBuildingsUnderDecks(buildings, overpasses.filter(o => !highway?.decks.includes(o)));
   // Alley sites already exclude decks. Append only after deck grouping so
   // the optional details cannot change the order or height of any building.
   let strips: RawBuilding[] = [];
