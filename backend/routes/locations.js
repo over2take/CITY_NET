@@ -332,7 +332,8 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
             let points;
             try { points = JSON.parse(o.points); } catch { return false; }
             if (!Array.isArray(points) || points.length === 0) return false;
-            const mid = points[Math.floor(points.length / 2)];
+            // A straight one has only its ends, and those of a highway are on the edge of the region.
+            const [a, b] = points, mid = points.length === 2 ? { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } : points[Math.floor(points.length / 2)];
             return mid && inRegion(mid.x, mid.z);
           });
 

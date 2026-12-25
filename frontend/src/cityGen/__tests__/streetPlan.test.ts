@@ -311,7 +311,9 @@ describe('V2 surface stitching', () => {
   it('keeps flyover traffic paths independent while joining surface streets away from the ramps', () => {
     const city = generateCity({ min: { x: -280, z: -230 }, max: { x: 280, z: 230 } },
       { layout: 'METROPOLIS', sectionType: 'MIXED', overpasses: true, water: 'NONE', excludeRoads: false },
-      { roads: [], locations: [] }, seededRng(731));
+      // A shed beside the boulevard, too close to it for a highway.
+      { roads: [], locations: [{ x: -240, z: 79.6, width: 4, depth: 1 }] }, seededRng(731));
+    expect(city.overpasses[0].ramp_length).toBeGreaterThan(0);
     expect(city.overpasses).toHaveLength(1);
     const { points } = city.overpasses[0];
     expect(approachTraffic(points, city.roads).used).toHaveLength(2);

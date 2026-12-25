@@ -9,7 +9,7 @@ type Station = { x: number; y: number; z: number };
 
 /** The low wall between the two directions. */
 export const BARRIER = { wide: .4, tall: .85 };
-/** A leg is square, and two of them stand under the road, this far out toward its edges. */
+/** A leg is square, and two of them stand under the road, this far out toward its edges if no street runs along below. */
 export const LEG = { size: 1.3, out: .72 };
 /** From one pair of legs or one lamp to the next. */
 const LEG_GAP = 20, LAMP_GAP = 26;
@@ -42,20 +42,34 @@ const along = (path: Station[]) => {
       return path[i].y + (path[i + 1].y - path[i].y) * (f - i) + DECK_THICKNESS / 2;
     },
     at: (s: number, side: number) => ({ x: a.x + x * s - z * side, z: a.z + z * s + x * side }),
+    /** How far along it a place on the map is, and how far to its side. */
+    seen: (px: number, pz: number) => ({ s: (px - a.x) * x + (pz - a.z) * z, side: (pz - a.z) * x - (px - a.x) * z }),
   };
 };
+
+/** Where the legs of a raised road stand: how far out from its middle on both sides, and the places along it. */
+export interface Legs { side: number; at: number[] }
 
 /** The tops of other raised roads, each this much wider than it is. */
 const around = (others: OverpassRow[], margin: number) => others.map(o => mapDecks([{ ...o, width: o.width + 2 * margin }]));
 
 /** Where a pair of legs stands along the deck. From the middle out, each as near as the last one lets it: so the first stand on both
- * sides of the street that passes under it, at the edge of its sidewalk. None in a street, on a sidewalk or down through a lower road. */
-export function overpassLegs(path: Station[], width: number, streets: RoadSegment[], others: OverpassRow[]): number[] {
-  const { length, top, at } = along(path), middle = length / 2, legs: number[] = [];
-  const corner = LEG.size * Math.SQRT1_2, below = around(others, corner);
+ * sides of the street that passes under it, at the edge of its sidewalk. None in a street, on a sidewalk or down through a lower road.
+ * A street that runs along under it stays open: they stand on both sides of that one, at the edges of its sidewalk. */
+export function overpassLegs(path: Station[], width: number, streets: RoadSegment[], others: OverpassRow[]): Legs {
+  const { length, top, at, seen } = along(path), middle = length / 2, legs: number[] = [];
+  const corner = LEG.size * Math.SQRT1_2, below = around(others, corner), half = (r: RoadSegment) => (r.width ?? 4) / 2 + SIDEWALK_WIDTH;
+  let side = width / 2 * LEG.out;
+  const across = streets.filter(r => {
+    const a = seen(r.x1, r.z1), b = seen(r.x2, r.z2), run = Math.abs(b.s - a.s), out = Math.max(Math.abs(a.side), Math.abs(b.side));
+    const under = Math.min(length, Math.max(a.s, b.s)) - Math.max(0, Math.min(a.s, b.s));
+    if (under < .5 || out + (r.width ?? 4) / 2 > width / 2 || Math.abs(b.side - a.side) > run * .1) return true;
+    side = Math.max(side, out + half(r) + LEG.size / 2);
+    return false;
+  });
   const free = (s: number) => [-1, 1].every(way => {
-    const { x, z } = at(s, way * width / 2 * LEG.out);
-    return streets.every(r => pointToSegmentDist(x, z, r.x1, r.z1, r.x2, r.z2) >= (r.width ?? 4) / 2 + SIDEWALK_WIDTH + corner)
+    const { x, z } = at(s, way * side);
+    return across.every(r => pointToSegmentDist(x, z, r.x1, r.z1, r.x2, r.z2) >= half(r) + corner)
       && below.every(road => (deckAt(road, x, z) ?? Infinity) > top(s));
   });
   for (const way of [-1, 1]) {
@@ -66,7 +80,7 @@ export function overpassLegs(path: Station[], width: number, streets: RoadSegmen
       last = out;
     }
   }
-  return legs.sort((a, b) => a - b);
+  return { side, at: legs.sort((a, b) => a - b) };
 }
 
 /** Where a lamp stands along the deck, on the wall in its middle. None that would stick up into another road passing over it. */

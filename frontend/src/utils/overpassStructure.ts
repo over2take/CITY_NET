@@ -1,7 +1,7 @@
 import type { ThemeColors } from '../theme/themes';
 import { deckParts, type Station } from './deckParts';
 import { SIDEWALK_WIDTH } from './junctions';
-import { BARRIER, LAMP_TALL, LEG, lampReach, risen } from './overpassLook';
+import { BARRIER, LAMP_TALL, LEG, lampReach, risen, type Legs } from './overpassLook';
 import { DECK_THICKNESS } from './overpassHelpers';
 
 /** From the middle of the deck's thickness to its top. */
@@ -11,13 +11,14 @@ const WALL = { wide: .32, tall: 1.05, lit: [.3, .46] };
 /** The ends stand on solid ground up to here. */
 const SOLID_TO = 3;
 
-/** What stands on and under an overpass of City Gen 2.0: a wall along each side and one down its middle, legs, lamps, and solid ends.
+/** What stands on and under an overpass of City Gen 2.0: a wall along each side and one down its middle, legs, lamps, and its ends, solid
+ * down to the street or, where they stay up in the air, closed.
  * `solid` is the dark structure with its lit strips, and `lines` its edges. */
 export function overpassStructure({ path, width, walk, legs, lamps }: {
   /** The middle of the deck, evenly spaced from one end to the other. */
   path: Station[]; width: number; walk: boolean;
   /** Where they stand along it. */
-  legs: number[]; lamps: number[];
+  legs: Legs; lamps: number[];
 }, theme: ThemeColors, mark?: string) {
   const { length, along, light, deckAt, at, onDeck, bar, neon, block, wall, geometry } = deckParts(path, theme, mark);
   const outer = width / 2 + (walk ? SIDEWALK_WIDTH : 0), places = path.map((_, i) => length * i / (path.length - 1));
@@ -34,18 +35,19 @@ export function overpassStructure({ path, width, walk, legs, lamps }: {
     wall(stand(0, BARRIER.tall), -BARRIER.wide / 2, BARRIER.wide / 2);
   }
 
-  // Low ends stand on the ground, closed on all sides.
+  // Low ends stand on the ground, closed on all sides. One up in the air shows how thick the road is.
   const under = (s: number) => deckAt(s) - TOP;
   for (const end of [places, [...places].reverse()]) {
     const low = end.slice(0, end.findIndex(s => under(s) > SOLID_TO));
+    if (!low.length) block(Math.abs(end[0] - .15), 0, under(end[0]) + .01, under(end[0]) + DECK_THICKNESS - .01, 2 * outer, .3);
     if (low.length > 1) wall(low.map(s => ({ s, low: 0, high: Math.max(0, under(s) - .01) })), .15 - outer, outer - .15);
   }
 
   // Two legs, and a beam across them that widens to carry the road.
-  for (const s of legs) {
-    const top = under(s);
-    for (const side of [-1, 1]) block(s, side * width / 2 * LEG.out, 0, top - .8, LEG.size, LEG.size);
-    block(s, 0, top - .8, top, width * LEG.out + LEG.size + .2, 1.5, 2 * outer - .5, 1.9);
+  for (const s of legs.at) {
+    const top = under(s), foot = 2 * legs.side + LEG.size + .2;
+    for (const side of [-1, 1]) block(s, side * legs.side, 0, top - .8, LEG.size, LEG.size);
+    block(s, 0, top - .8, top, foot, 1.5, Math.max(foot, 2 * outer - .5), 1.9);
   }
 
   const reach = lampReach(width);

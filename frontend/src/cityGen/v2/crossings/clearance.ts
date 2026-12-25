@@ -40,6 +40,12 @@ export function footprintOf({ x1, z1, x2, z2, width }: RoadSegment, margin: numb
     axes: [{ x, z, radius: length / 2 }, { x: -z, z: x, radius: (width ?? 4) / 2 + margin }] };
 }
 
+/** The ground a building stands on, whichever way it is turned. */
+export function standingOn(o: Obstacle): Footprint {
+  const turn = Number(o.rotation) || 0, x = Math.cos(turn), z = -Math.sin(turn);
+  return { x: o.x, z: o.z, axes: [{ x, z, radius: (Number(o.width) || 0) / 2 }, { x: -z, z: x, radius: (Number(o.depth) || 0) / 2 }] };
+}
+
 /** Whether a straight piece of road runs into something already on the map, whichever way that is turned.
  * It is seen from the building, so one that isn't turned gives the same answer as the shared check. */
 export function hitsStructure({ x1, z1, x2, z2, width }: RoadSegment, o: Obstacle) {

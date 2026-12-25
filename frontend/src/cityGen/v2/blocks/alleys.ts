@@ -1,7 +1,7 @@
 import { ALLEY_PAVEMENT_WIDTH } from '../../types';
 import type { BuildingModel } from '../../buildingSelection';
 import { chooseCourt, planOpenCourt } from '../sites/openCourts';
-import { boulevardEdge, laneBounds, streetRow } from './streetRows';
+import { boulevardEdge, frontReach, laneBounds, streetRow } from './streetRows';
 import { createIsBlocked, footprintOnRoad, SpatialGrid } from '../../collision';
 import { commercialPool } from '../buildings/commercial';
 import { envelope, polygonEdges } from '../../frontage';
@@ -46,7 +46,7 @@ function curb(site: Block, roads: RoadSegment[], alongX: boolean, side: number) 
     const [a, b, c, d] = alongX ? [x1, x2, z1, z2] : [z1, z2, x1, x2];
     if (c !== d || Math.min(a, b) > axis - half || Math.max(a, b) < axis + half) continue;
     const distance = (c - edge) * side;
-    if (distance < depth || distance > depth + 8) continue;
+    if (distance < depth || distance > depth + frontReach(road)) continue;
     const limit = Math.min(depth, distance - (road.width ?? 0) / 2 - SIDEWALK);
     return { road, distance, limit };
   }

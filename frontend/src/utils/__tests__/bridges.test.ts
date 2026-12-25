@@ -22,7 +22,9 @@ describe('which raised roads are bridges', () => {
 
   it('says how many of each a new city has', () => {
     const over = { points: [{ x: -30, z: 4 }, { x: 30, z: 4 }] }, land = { points: [{ x: 40, z: 0 }, { x: 90, z: 0 }] };
-    const note = (...paths: typeof over[]) => raisedNote(paths, [river]);
+    const note = (...paths: { points: typeof over.points; ramp_length?: number }[]) => raisedNote(paths, [river]);
+    const high = { ...land, ramp_length: 0 }, low = { ...land, ramp_length: 60 };
+    expect([note(high), note(high, over), note(low, high, high)]).toEqual([' / 1 HIGHWAY', ' / 1 BRIDGE / 1 HIGHWAY', ' / 2 HIGHWAYS / 1 OVERPASS']);
     expect([note(), note(over), note(land), note(land, over, over), note(land, over, land)]).toEqual(
       ['', ' / 1 BRIDGE', ' / 1 OVERPASS', ' / 2 BRIDGES / 1 OVERPASS', ' / 1 BRIDGE / 2 OVERPASSES']);
   });
@@ -81,10 +83,13 @@ describe('where a bridge is', () => {
 
 it('counts those a REGENERATE would take down that someone named or wrote about, by the place in their path the server goes by', () => {
   const found = mapBridges([wet(1, { name: 'Span' }), wet(2), wet(3, { description: 'Old.' }), dry(4, { npcs: 'A gang' }), wet(5, { isDanger: 1 })], [river]);
-  // The end of a straight one: the second of its two places.
-  expect(knownBridgesIn(found, x => x === 30)).toBe(2);
+  // The middle of a straight one, wherever its ends are.
+  expect(knownBridgesIn(found, x => x === 0)).toBe(2);
   expect(knownBridgesIn(found, () => true)).toBe(3);
-  expect(knownBridgesIn(found, x => x === -30)).toBe(0);
+  expect(knownBridgesIn(found, x => Math.abs(x) === 30)).toBe(0);
+  // The middle one of the places a bent one goes by.
+  const bent = mapBridges([row(6, [{ x: -30, z: 0 }, { x: 2, z: 9 }, { x: 30, z: 0 }], { name: 'Bend' })], [river]);
+  expect(knownBridgesIn(bent, (x, z) => x === 2 && z === 9)).toBe(1);
 });
 
 describe('the one that is picked', () => {

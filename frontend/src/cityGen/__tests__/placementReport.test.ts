@@ -31,10 +31,16 @@ it('explains zero density, missing sites and missing models separately', () => {
   expect(report).toContainEqual({ label: 'Custom structures', sites: [], hint: expect.stringContaining('No compatible') });
 });
 
-it('says where the overpass is, or what it needs', () => {
-  const row = (extra: Partial<GenerateCityOptions>, radius?: number) => run(extra, radius).report!.find(r => r.label === 'Overpass');
-  const [{ x, z }] = row({ overpasses: true })!.sites, [{ points: [a, b] }] = run({ overpasses: true }).overpasses;
+it('says where the highway or the overpass is, or what one needs', () => {
+  const rows = (extra: Partial<GenerateCityOptions>, radius?: number) => run(extra, radius).report!.filter(r => ['Highway', 'Overpass'].includes(r.label));
+  const row = (...args: Parameters<typeof rows>) => { const all = rows(...args); expect(all.length).toBeLessThan(2); return all[0]; };
+  const [{ x, z }] = row({ overpasses: true }, 140).sites, [{ points: [a, b] }] = run({ overpasses: true }, 140).overpasses;
+  expect(row({ overpasses: true }, 140).label).toBe('Overpass');
   expect([x, z]).toEqual([expect.closeTo((a.x + b.x) / 2), expect.closeTo((a.z + b.z) / 2)]);
+  // Where it passes over the avenue.
+  const { roads, overpasses: [{ points: [from] }] } = run({ overpasses: true }), avenue = roads.find(r => r.width === 7)!;
+  expect(row({ overpasses: true })).toEqual({ label: 'Highway', sites: [{ x: expect.closeTo(avenue.x1), z: expect.any(Number) }] });
+  expect(Math.abs(row({ overpasses: true }).sites[0].z - from.z)).toBeLessThan(80);
   expect(row({ overpasses: true }, 60)).toEqual({ label: 'Overpass', sites: [], hint: expect.stringContaining('dry land') });
   expect(row({})).toBeUndefined();
 });

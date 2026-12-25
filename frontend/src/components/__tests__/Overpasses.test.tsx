@@ -85,7 +85,7 @@ describe('Overpasses', () => {
     expect(towers).not.toHaveBeenCalled();
     expect([deck.mock.calls[0][5], line.mock.calls[0][2]]).toEqual([4, 4]);
     // Half of the street, its sidewalk and a leg, from the middle at 30.
-    expect(legs).toEqual([25, 35].map(n => expect.closeTo(n, 0)));
+    expect(legs.at).toEqual([25, 35].map(n => expect.closeTo(n, 0)));
     expect(lamps).toEqual([17, 43]);
     expect(walk).toBe(true);
     expect(show([over(1, 0)], false)[0].walk).toBe(false);
@@ -93,7 +93,7 @@ describe('Overpasses', () => {
     const [low, high] = show([over(1, 0), over(2, 1, { height: 14 })]);
     expect([low.lamps, high.lamps]).toEqual([[], [17, 43]]);
     // One further down would be under its legs.
-    expect([low.legs.length, high.legs]).toEqual([2, []]);
+    expect([low.legs.at.length, high.legs.at]).toEqual([2, []]);
   });
 
   it('has no sidewalk where the map shows none, or the bridge has none', () => {

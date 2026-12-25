@@ -52,11 +52,12 @@ const measure = (points: OverpassPoint[]) => {
   return { length, middle: { x: half.a.x + (half.b.x - half.a.x) * t, z: half.a.z + (half.b.z - half.a.z) * t } };
 };
 
-/** What a new city's raised roads are, for the line that says it is done. */
-export function raisedNote(paths: Array<{ points: OverpassPoint[] }>, waterBodies: unknown[]): string {
-  const water = parseWaterBodies(waterBodies), bridges = paths.filter(({ points }) => crossesWater(points, water)).length;
-  return [[bridges, 'BRIDGE'], [paths.length - bridges, 'OVERPASS']]
-    .map(([n, name]) => !n ? '' : ` / ${n} ${name}${n === 1 ? '' : name === 'BRIDGE' ? 'S' : 'ES'}`).join('');
+/** What a new city's raised roads are, for the line that says it is done. One without ramps, up all the way, is a highway. */
+export function raisedNote(paths: Array<{ points: OverpassPoint[]; ramp_length?: number }>, waterBodies: unknown[]): string {
+  const water = parseWaterBodies(waterBodies), dry = paths.filter(({ points }) => !crossesWater(points, water));
+  const high = dry.filter(o => o.ramp_length === 0).length;
+  return ([[paths.length - dry.length, 'BRIDGE', 'S'], [high, 'HIGHWAY', 'S'], [dry.length - high, 'OVERPASS', 'ES']] as const)
+    .map(([n, name, more]) => !n ? '' : ` / ${n} ${name}${n === 1 ? '' : more}`).join('');
 }
 
 const isKnown = (row: BridgeRow) => !!row.name || isDescribed(row);
@@ -94,7 +95,8 @@ export const findBridge = (bridges: Bridge[], picked: PickedBridge | null): Brid
 /** How many bridges with something about them a REGENERATE takes down: with its streets and river gone, a bridge goes by the same rule as they do
  * (backend/routes/locations.js, purge-region). */
 export const knownBridgesIn = (bridges: Bridge[], inside: (x: number, z: number) => boolean) => bridges.filter(({ known, row }) => {
-  const points = parseOverpassPoints(row.points), mid = points[Math.floor(points.length / 2)];
+  const points = parseOverpassPoints(row.points), [a, b] = points;
+  const mid = points.length === 2 ? { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } : points[Math.floor(points.length / 2)];
   return known && inside(mid.x, mid.z);
 }).length;
 

@@ -1,7 +1,7 @@
 import { elevationAt, type BridgeLook, type BridgeStyle, type OverpassPoint } from '../../../utils/overpassHelpers';
 import type { OverpassSpec, RoadSegment } from '../../types';
 import { submergedSpans, type Polygon } from '../../water';
-import { apart, footprintOf, type Footprint } from './clearance';
+import { apart, footprintOf, standingOn, type Footprint } from './clearance';
 import { bridgeFrame } from './styles';
 
 interface Structure { x: number; z: number; width: number; depth: number; y?: number; height?: number; rotation?: number }
@@ -49,10 +49,6 @@ export interface BridgeSite {
 const HALF_DEPTH = .25;
 const STEP = .5;
 
-const boxOf = (o: Structure): Footprint => {
-  const turn = Number(o.rotation) || 0, x = Math.cos(turn), z = -Math.sin(turn);
-  return { x: o.x, z: o.z, axes: [{ x, z, radius: (Number(o.width) || 0) / 2 }, { x: -z, z: x, radius: (Number(o.depth) || 0) / 2 }] };
-};
 const topOf = (o: Structure) => (Number(o.y) || 0) + (Number(o.height) || 0);
 
 /** Look at one bridge and what is around it. The generator asks this for each of its own, and EDIT_BRIDGE for the one in the form;
@@ -69,7 +65,7 @@ export function bridgeSite(span: OverpassSpec, { streets, buildings, water, rais
   // The sidewalk goes over unless something stands in its way. What fits under the deck doesn't.
   const wide = footprintOf(line, sidewalk);
   const walk = !around.some(o => {
-    const box = boxOf(o);
+    const box = standingOn(o);
     if (apart(wide, box)) return false;
     const at = (o.x - a.x) * dx + (o.z - a.z) * dz;
     const half = box.axes.reduce((sum, axis) => sum + axis.radius * Math.abs(axis.x * dx + axis.z * dz), 0);
@@ -78,7 +74,7 @@ export function bridgeSite(span: OverpassSpec, { streets, buildings, water, rais
   const long = (r: RoadSegment) => r.x1 !== r.x2 || r.z1 !== r.z2;
   const obstacles: [InTheWay, Footprint[]][] = [
     ['street', streets.filter(long).map(r => footprintOf(r, sidewalk))],
-    ['building', around.map(boxOf)],
+    ['building', around.map(standingOn)],
     ['raised', raised.filter(long).map(r => footprintOf(r, sidewalk))],
   ];
   /** What stands within `depth` along the deck and `reach` to either side of a place on it. */
@@ -119,6 +115,7 @@ export function bridgeSite(span: OverpassSpec, { streets, buildings, water, rais
 }
 
 /** Choose how each finished bridge looks. The longest that has room for a needle tower is the city's landmark.
+ * A sidewalk needs a street to come from, so a road whose ends stay up in the air has none.
  * Runs last, draws no random numbers and moves nothing, so a seed gives the same city whatever its bridges look like. */
 export function planLooks(spans: OverpassSpec[], around: Omit<Surroundings, 'raised'>, { gatesUnder, lanes, ...room }: LookProfile): OverpassSpec[] {
   const lines = spans.map(({ points: [a, b], width }) => ({ x1: a.x, z1: a.z, x2: b.x, z2: b.z, width }));
@@ -132,8 +129,9 @@ export function planLooks(spans: OverpassSpec[], around: Omit<Surroundings, 'rai
   return all.map(bridge => {
     const { span, site, as } = bridge;
     const chosen = as(bridge === landmark ? ['needle'] : site.length < gatesUnder ? ['gates', 'cable'] : ['cable', 'gates']);
-    const plain = () => ({ ...site.stand({ style: 'plain' }).look, ...(site.wet ? {} : { lanes }) });
-    const start: OverpassPoint = { ...span.points[0], look: chosen ?? plain() };
+    const [first]: OverpassPoint[] = span.points, walk = first.eased ? undefined : false;
+    const plain = () => ({ ...site.stand({ style: 'plain', walk }).look, ...(site.wet ? {} : { lanes }) });
+    const start: OverpassPoint = { ...first, look: chosen ?? plain() };
     return { ...span, points: [start, ...span.points.slice(1)] };
   });
 }

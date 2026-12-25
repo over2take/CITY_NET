@@ -27,7 +27,7 @@ it('keeps shared stages independent of presets and limits outward imports to rev
   const helpers = new Set([
     'architecture', 'architectureCatalog', 'bsp', 'buildingSelection', 'collision', 'corporatePool',
     'frontage', 'lots', 'monuments', 'rng', 'streetBuilding', 'stylePool', 'types', 'water', 'zoning',
-    '../utils/overpassHelpers',
+    '../utils/overpassHelpers', '../utils/overpassLook',
   ]);
   const violations: string[] = [];
   for (const [path, source] of Object.entries(files)) {

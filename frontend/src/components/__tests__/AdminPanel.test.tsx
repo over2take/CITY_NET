@@ -1235,7 +1235,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     // As many bridges as you like make no overpass, and the other way around.
     await userEvent.click(within(screen.getByText('BRIDGES').nextElementSibling as HTMLElement).getByRole('button', { name: 'OFF' }));
     await runCityAction('GENERATE_CITY_GRID');
-    expect(await done()).toMatch(/SECTORS \/ 1 OVERPASS( \/|$)/);
+    expect(await done()).toMatch(/SECTORS \/ 1 HIGHWAY( \/|$)/);
     expect(await done()).not.toContain('BRIDGE');
     await userEvent.click(screen.getByText('ACKNOWLEDGE'));
     expect(screen.queryByText(/CHANGES PENDING/)).toBeNull();
@@ -1244,7 +1244,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     expect(button).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText(/CHANGES PENDING/)).toBeInTheDocument();
     await runCityAction('GENERATE_CITY_GRID');
-    expect(await done()).not.toContain('OVERPASS');
+    expect(await done()).not.toMatch(/OVERPASS|HIGHWAY/);
     // Without roads there is nothing to raise, and the older layouts have none.
     rerender(<AdminPanel {...props} genExcludeRoads />);
     expect(screen.getByRole('button', { name: 'OVERPASSES: OFF' })).toBeDisabled();
@@ -1359,7 +1359,7 @@ describe('AdminPanel stays on the generator after generating', () => {
 
   it.each([
     ['residential', '42', /^gen_row_/],
-    ['civic', '2026', /^gen_open_.*_anchor1$/],
+    ['civic', '2052', /^gen_open_.*_anchor1$/],
   ] as const)('uses saved %s models with campuses off', async (role, citySeed, plot) => {
     const props = genProps({ cityLayout: 'METROPOLIS', userName: 'row-test', citySeed,
       roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
