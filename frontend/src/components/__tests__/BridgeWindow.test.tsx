@@ -77,6 +77,14 @@ describe('what it can do', () => {
     expect(onBroadcast).toHaveBeenCalledTimes(1);
   });
 
+  it('whoever may ask the GM to let them write about it, can', async () => {
+    const onRequestEdit = vi.fn();
+    show({ onRequestEdit });
+    expect(buttons()).toEqual(['BROADCAST PING', 'REQUEST_EDITING_RIGHTS']);
+    await userEvent.click(screen.getByRole('button', { name: 'REQUEST_EDITING_RIGHTS' }));
+    expect(onRequestEdit).toHaveBeenCalledTimes(1);
+  });
+
   it("the GM's notes are the main admin's, read and saved as this bridge's own", async () => {
     const { unmount } = show({ token: 't' });
     expect(screen.queryByRole('tab', { name: 'GM NOTES' })).toBeNull();

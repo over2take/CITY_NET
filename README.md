@@ -1627,7 +1627,7 @@ CITY_NET/
 │   │   │       ├── useSocket.attackOver.test.ts # When the ATTACK ROLL box goes: with the attack picked in this window, or its connection, never for someone else's result
 │   │   │       ├── useSocket.connected.test.ts           # The connection handed on as state once there is one, so an effect keyed on it always starts, whatever redraw came first
 │   │   │       ├── useSocket.identified.test.ts          # Being known to the server passed on each time, what a GM re-sends the stream's settings on
-│   │   │       └── useSocket.pendingRequests.test.ts     # Pending edit-request state; regression for stale requests on newly-promoted temp admins
+│   │   │       └── useSocket.pendingRequests.test.ts     # Pending edit-request state; regression for stale requests on newly-promoted temp admins; the building or bridge a player was let into, and KICK_EDITOR making them a player again
 │   │   ├── data/
 │   │   │   ├── buildingTypes.ts # What a building is for and which catalogues it sells, mirrored from the server, plus which systems have shops, GIVE ITEM (giveAvailable) and the catalogue upload (cataloguesAvailable: shops or GIVE ITEM) (every one with a sheet, held equal to the server's gate by a test) and what each game calls a storefront - same ids everywhere, so a Ripperdoc becomes a Street Doc when the system changes rather than disappearing. A custom system's item types are shelves too (`type:<id>`, 8a7a2), at the kinds of shop their SOLD AT says (shelvedIn, itemTypeOfShelf), named as the type; a shop's own shelf a type is named like (a GEAR type, the gear shelf) left off while nothing is on it (typeNamedLike); buysIn and boughtIn, what a shop buys back, the server's list (8a7b1b); the game's own shops from the render copy (ownShopsIn, ownShopIn, buildingTypeIn), shops while on, by their names, onlyBuysIn (8a7b3a)
 │   │   │   └── shopRules.ts     # The overdraft house rule, the buy-back rate and how it resolves, and the words for every refusal (refusalText, in a custom system's own words for shops, money and characters). Mirrored from backend/shops and compared against it value for value, since the window quoting one price and the server paying another is the failure worth fearing; a sale refused for an installed item (7e4a)
@@ -2004,6 +2004,7 @@ CITY_NET/
 │   │       ├── buildingParts.ts    # A building's root and child parts in the root's own frame, centered and measured, so a preview can draw the building alone and fit it to a box - the same arithmetic Buildings.tsx places them with
 │   │       ├── bridges.ts         # Which raised roads are bridges, by the water below or what is said about them: their names or numbers, where they are, how long and tall, and the one picked
 │   │       ├── bridgeLook.ts      # What EDIT_BRIDGE offers for a bridge: what stands around it, the look with what is picked, the room for it in words, and what is saved
+│   │       ├── editRequests.ts    # A player asking the GM to edit a building or a bridge, and what APPROVE opens for them; nothing once it is gone from the map
 │   │       ├── placeMarks.ts      # The color that sets a building or a bridge apart: danger, ★, or the purple of one with something about it
 │   │       ├── deckOutline.ts     # The lit edges and the glow of a bridge drawn as tiles and pillars
 │   │       ├── bridgeTowers.ts    # The gates, towers, arches, cables and pillars of a City Gen 2.0 bridge, in straight pieces and the shades of the buildings
@@ -2050,6 +2051,7 @@ CITY_NET/
 │   │           ├── locationHelpers.test.ts  # Unit tests for isUserDefinedName and getStructLabel
 │   │           ├── bridges.test.ts          # Bridges against overpasses, bends, numbers and names, what keeps one a bridge without its water, its room and middle, the picked one on another map
 │   │           ├── bridgeLook.test.ts       # What is in the way of a style, the place it keeps, its heights and sidewalk, the same look saved as shown, and only changes sent
+│   │           ├── editRequests.test.ts     # A bridge and a building with the same number are not mixed up, and one gone from the map opens nothing
 │   │           ├── placeMarks.test.ts       # Danger before ★ before purple, and blanks that say nothing
 │   │           ├── deckOutline.test.ts      # Edges along both sides and across the ends, a glow over the whole road and every pillar
 │   │           ├── bridgeTowers.test.ts     # Planned height and reach, open road, both ends alike, pillars only where nothing else carries the deck, the buildings' shades in every theme

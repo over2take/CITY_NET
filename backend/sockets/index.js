@@ -245,7 +245,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     });
   };
 
-  // Players asking to edit a building, by name, until the GM or an editor answers: a request used to be passed on once, so a GM away,
+  // Players asking to edit a building or a bridge, by name, until the GM or an editor answers: a request used to be passed on once, so a GM away,
   // reloading or reconnecting just then never had it. In memory, like the grants themselves: a restart forgets both.
   const editRequests = new Map();
   const isHere = (username) => [...userSockets.values()].some((info) => info.userName === username);
@@ -387,12 +387,16 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
 
     // An edit request sent while the player's connection was down arrives as they reconnect, before this says who they are: it waits here.
     let askedEarly = null;
-    /** Ask to edit a building, as whoever this connection is signed in as, never a name in the message. One each: the last asked for. */
+    /**
+     * Ask to edit a building or a bridge, as whoever this connection is signed in as, never a name in the message. One each: the last asked for.
+     * The two are numbered apart, so the request says which it is.
+     */
     const askToEdit = (data) => {
-      if (!data || data.locationId === undefined || data.locationId === null) return;
+      const kind = ['bridgeId', 'locationId'].find((key) => data?.[key] !== undefined && data[key] !== null);
+      if (!kind) return;
       const userName = userSockets.get(socket.id)?.userName;
       if (!userName) { askedEarly = data; return; }
-      editRequests.set(userName, { userId: userName, userName, locationId: data.locationId, locationName: data.locationName });
+      editRequests.set(userName, { userId: userName, userName, [kind]: data[kind], locationName: data.locationName });
       tellEditRequests();
     };
 

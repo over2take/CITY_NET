@@ -124,6 +124,8 @@ import type { LookColumns } from './utils/bridgeLook';
 import { mapDecks } from './utils/decks';
 import { bridgePing, bridgeShot, findBridge, mapBridges, type Bridge, type PickedBridge } from './utils/bridges';
 import { BridgeWindow } from './components/BridgeWindow';
+import { BridgeEditor } from './components/BridgeEditor';
+import { askToEdit } from './utils/editRequests';
 import { TokenPreview } from './components/TokenPreview';
 import { mapStreets } from './utils/joinedStreets';
 import { GroundGrid } from './components/GroundGrid';
@@ -157,6 +159,8 @@ import { IS_SPECTATOR } from './streamerMode';
 import { isDirecting, keepDirector, keptDirector } from './utils/directorKeep';
 import { answerMainWindowAsks, askOfLink, type MainWindowAsk } from './utils/mainWindow';
 
+/** The form for whoever the GM let in: in front of every window, the one it was asked for in included, and behind what the page tells them. */
+const EDIT_FORM = { zIndex: 9500 };
 function App() {
   const controlsRef = useRef<any>(null);
   /** Where the city was seen from, for the way back out of a battle map. */
@@ -991,6 +995,7 @@ function App() {
     isSomeoneEditing, setIsSomeoneEditing,
     isEditModalOpen, setIsEditModalOpen,
     activeEditLocation, setActiveEditLocation,
+    activeEditBridge,
     emit,
   } = useSocket({
     userName, token, playerToken, isLoggedIn, isSpectator: IS_SPECTATOR,
@@ -1940,7 +1945,13 @@ function App() {
       )}
             {notification && <div className="modal-overlay" onClick={() => setNotification(null)} style={{cursor: 'pointer', zIndex: 10000}}><div className="panel" style={{color: 'var(--danger)', borderColor: 'var(--danger)'}}><h2 style={{fontSize: '2rem'}}>{notification}</h2></div></div>}
             {isEditModalOpen && activeEditLocation && (
-              <div className="modal-overlay"><div className="panel"><h2>EDIT_DATA_POINT</h2><form onSubmit={async (e) => { e.preventDefault(); const res = await fetch(`/api/locations/${activeEditLocation.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(editData) }); if (res.ok) { setNotification("DATA_POINT_UPDATED"); cleanupEditModal(); } }} style={{display: 'flex', flexDirection: 'column', gap: '10px'}}><label>NAME</label><input placeholder="Name" value={editData.name} onChange={e => setEditData({...editData, name: e.target.value})} style={{width: '100%'}} /><div style={{display: 'flex', gap: '10px', width: '100%'}}><div style={{flex: 1}}><label>DESCRIPTION</label><textarea placeholder="Description" value={editData.description} onChange={e => setEditData({...editData, description: e.target.value})} style={{width: '100%', height: '100px'}} /></div><div style={{flex: 1}}><label>RESIDENTS</label><textarea placeholder="NPCs" value={editData.npcs} onChange={e => setEditData({...editData, npcs: e.target.value})} style={{width: '100%', height: '100px'}} /></div></div><div style={{display: 'flex', gap: '10px', marginTop: '10px'}}><button type="button" className={`utility-btn star-btn ${editData.isFavorite ? 'active' : ''}`} onClick={() => setEditData({...editData, isFavorite: !editData.isFavorite, isDanger: false})}><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg></button><button type="button" className={`utility-btn priority-danger-btn ${editData.isDanger ? 'active' : ''}`} onClick={() => setEditData({...editData, isDanger: !editData.isDanger, isFavorite: false})}>!</button></div>{isAdmin && isPrimaryAdmin && editData.shape !== 'enemy_rhombus' && <button type="button" className="upload-btn" style={{backgroundColor: '#5500ff'}} onClick={() => setShowBattleMapManager(true)}>BATTLE MAPS</button>}<button type="submit" className="upload-btn">SAVE</button><button type="button" className="utility-btn" onClick={() => { cleanupEditModal(); }}>CLOSE</button></form></div></div>
+              <div className="modal-overlay" style={EDIT_FORM}><div className="panel"><h2>EDIT_DATA_POINT</h2><form onSubmit={async (e) => { e.preventDefault(); const res = await fetch(`/api/locations/${activeEditLocation.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(editData) }); if (res.ok) { setNotification("DATA_POINT_UPDATED"); cleanupEditModal(); } }} style={{display: 'flex', flexDirection: 'column', gap: '10px'}}><label>NAME</label><input placeholder="Name" value={editData.name} onChange={e => setEditData({...editData, name: e.target.value})} style={{width: '100%'}} /><div style={{display: 'flex', gap: '10px', width: '100%'}}><div style={{flex: 1}}><label>DESCRIPTION</label><textarea placeholder="Description" value={editData.description} onChange={e => setEditData({...editData, description: e.target.value})} style={{width: '100%', height: '100px'}} /></div><div style={{flex: 1}}><label>RESIDENTS</label><textarea placeholder="NPCs" value={editData.npcs} onChange={e => setEditData({...editData, npcs: e.target.value})} style={{width: '100%', height: '100px'}} /></div></div><div style={{display: 'flex', gap: '10px', marginTop: '10px'}}><button type="button" className={`utility-btn star-btn ${editData.isFavorite ? 'active' : ''}`} onClick={() => setEditData({...editData, isFavorite: !editData.isFavorite, isDanger: false})}><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg></button><button type="button" className={`utility-btn priority-danger-btn ${editData.isDanger ? 'active' : ''}`} onClick={() => setEditData({...editData, isDanger: !editData.isDanger, isFavorite: false})}>!</button></div>{isAdmin && isPrimaryAdmin && editData.shape !== 'enemy_rhombus' && <button type="button" className="upload-btn" style={{backgroundColor: '#5500ff'}} onClick={() => setShowBattleMapManager(true)}>BATTLE MAPS</button>}<button type="submit" className="upload-btn">SAVE</button><button type="button" className="utility-btn" onClick={() => { cleanupEditModal(); }}>CLOSE</button></form></div></div>
+            )}
+            {isEditModalOpen && activeEditBridge && (
+              <div className="modal-overlay" style={EDIT_FORM}><div className="panel" style={{ width: 'min(420px, 92vw)', boxSizing: 'border-box' }}>
+                <BridgeEditor key={activeEditBridge.id} bridge={activeEditBridge} token={token} photoAndNotes={false}
+                  onClose={cleanupEditModal} onSaved={() => { setNotification('DATA_POINT_UPDATED'); cleanupEditModal(); }} />
+              </div></div>
             )}
             <Sidebar
               decks={decks}
@@ -2869,6 +2880,10 @@ function App() {
                     onClose={() => setSelectedBridge(null)}
                     onPing={() => socketRef.current?.emit('ping_location', { ...bridgePing(selectedBridge), color: rhombusState.color || '#00ccff', battle_map_id: null, floor_index: null })}
                     onBroadcast={isAdmin ? () => updateDirector({ cameraMode: 'director', target: computeBroadcastFraming(bridgeShot(selectedBridge)) }) : undefined}
+                    onRequestEdit={isAdmin ? undefined : () => askToEdit({
+                      userName, someoneEditing: isSomeoneEditing, notify: setNotification,
+                      emit: (event, payload) => socketRef.current?.emit(event, payload),
+                    }, { bridgeId: selectedBridge.id }, selectedBridge.label)}
                     isPrimaryAdmin={isAdmin && isPrimaryAdmin}
                     token={token}
                   />

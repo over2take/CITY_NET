@@ -24,6 +24,7 @@ import { xpAvailable } from './XpWindow';
 import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { isUserDefinedName, getStructLabel } from '../utils/locationHelpers';
+import { requestedPlace } from '../utils/editRequests';
 import { storedRotationOf } from '../utils/rotation';
 import { consolidateRoads } from '../utils/roadHelpers';
 import { joinDrawn } from '../utils/joinedStreets';
@@ -336,9 +337,11 @@ function CityAdminPanel({
   useEffect(() => {
     const socket = socketRef.current;
     if (!socket) return;
-    socket.on('editingStarted', (data: any) => setActiveUserEditing(data));
-    socket.on('editingStopped', () => setActiveUserEditing(null));
-    return () => { socket.off('editingStarted'); socket.off('editingStopped'); };
+    const started = (data: any) => setActiveUserEditing(data), stopped = () => setActiveUserEditing(null);
+    socket.on('editingStarted', started);
+    socket.on('editingStopped', stopped);
+    // These two alone: without naming them, closing the dashboard also took away useSocket's, which open the form for whoever is let in.
+    return () => { socket.off('editingStarted', started); socket.off('editingStopped', stopped); };
   }, [socketRef.current]);
 
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
@@ -1277,13 +1280,15 @@ function CityAdminPanel({
           {/* ── PLAYERS TAB ── */}
           {adminTab === 'players' && (
             <>
-              {pendingRequests.length > 0 && pendingRequests.map((req: any, i: number) => (
+              {pendingRequests.map((req: any, i: number) => {
+                const { name, opens } = requestedPlace(req, locations, bridges);
+                return (
                 <div key={i} className="panel" style={{marginBottom: '10px', borderColor: 'var(--green)'}}>
                   <h4>EDIT_REQUEST: {req.userName}</h4>
-                  <p style={{fontSize: '0.7rem'}}>TARGET: {isUserDefinedName(req.locationName) ? req.locationName : `STRUCT_${req.locationId}`}</p>
+                  <p style={{fontSize: '0.7rem'}}>TARGET: {name}{!opens && ' · NO LONGER ON THE MAP'}</p>
                   <div className="button-group" style={{marginTop: '10px'}}>
-                    <button className="upload-btn" onClick={() => {
-                      socketRef.current.emit('approveEditing', { userId: req.userId, location: locations.find((l: any) => String(l.id) === String(req.locationId)) });
+                    <button className="upload-btn" disabled={!opens} onClick={() => {
+                      socketRef.current.emit('approveEditing', { userId: req.userId, ...opens });
                       setPendingRequests((prev: any[]) => prev.filter(r => r.userId !== req.userId));
                     }}>APPROVE</button>
                     <button className="upload-btn danger-btn" onClick={() => {
@@ -1292,7 +1297,8 @@ function CityAdminPanel({
                     }}>DENY</button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
               {activeUserEditing && (
                 <div className="panel" style={{marginBottom: '10px', borderColor: 'var(--danger)'}}>
                   <h4>EDITING_NOW: {activeUserEditing.userName || activeUserEditing.userId}</h4>

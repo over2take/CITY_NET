@@ -373,6 +373,25 @@ describe('sockets: sign-in, chat and editor rights', () => {
       expect(asked(s, back)).toEqual([]);
     });
 
+    it('for a bridge it says so: a bridge and a building can have the same number', async () => {
+      const s = server();
+      const gm = await s.connect({ userName: 'gm', isAdmin: true, token: GM });
+      const vex = await s.connect('vex');
+      vex.handlers.requestEditing({ userId: 'vex', userName: 'vex', bridgeId: 1, locationName: 'OLD SPAN' });
+      expect(asked(s, gm)).toEqual([{ userId: 'vex', userName: 'vex', bridgeId: 1, locationName: 'OLD SPAN' }]);
+      // Still one each, whichever kind it was.
+      vex.handlers.requestEditing({ locationId: 1, locationName: 'BAR' });
+      expect(asked(s, gm)).toEqual([{ userId: 'vex', userName: 'vex', locationId: 1, locationName: 'BAR' }]);
+      vex.handlers.requestEditing({ bridgeId: 0, locationId: null, locationName: 'FIRST' });
+      expect(asked(s, gm)).toEqual([{ userId: 'vex', userName: 'vex', bridgeId: 0, locationName: 'FIRST' }]);
+      vex.handlers.requestEditing({ bridgeId: null, locationId: 2, locationName: 'DOCKS' });
+      expect(asked(s, gm)).toEqual([{ userId: 'vex', userName: 'vex', locationId: 2, locationName: 'DOCKS' }]);
+      const bridge = { id: 0, label: 'FIRST' };
+      gm.handlers.approveEditing({ userId: 'vex', bridge });
+      expect(events(s.sent, 'editingStarted').pop().data).toEqual({ userId: 'vex', bridge });
+      expect(elevatedUsers.has('vex')).toBe(true);
+    });
+
     it('shown only while its player is here, and not granted while they are away', async () => {
       // A name no other test signs in: who is signed in outlives each test.
       const s = server();
