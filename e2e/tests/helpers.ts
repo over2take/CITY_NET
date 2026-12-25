@@ -18,6 +18,8 @@ export const skipBoot = (page: Page) => page.addInitScript(() => {
 const signIn = async (page: Page, who: { username: string; password: string }) => {
   await skipBoot(page);
   await page.goto('/');
+  // Until the server says it asks for passwords, the page has a box for a name alone. A name typed in that one is gone.
+  await expect(page.getByPlaceholder('PASSWORD')).toBeVisible({ timeout: 30_000 });
   await page.getByPlaceholder('OPERATOR_ID').fill(who.username);
   await page.getByPlaceholder('PASSWORD').fill(who.password);
   await page.getByRole('button', { name: 'LOGIN', exact: true }).click();

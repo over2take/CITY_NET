@@ -250,6 +250,10 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **The GM picks how a bridge looks.** EDIT_BRIDGE has three new settings, and the map shows each pick at once, before you save. **STYLE:** NEEDLE TOWER, NEON GATES, CABLE TOWER, PLAIN, and two new ones, ARCHES
+  and SUSPENSION. A style that doesn't fit is off, with what is in its way: a street, a building, another raised road, or a bridge that is too short. **TOWER HEIGHT** goes from just above the traffic up to well over
+  the city's own pick. **SIDEWALK** is on or off. AUTOMATIC gives each one back to the city. It works on any straight bridge, drawn by hand or from an older map too: those keep the look they have until you pick a style.
+  What you build beside a bridge later never moves its towers. UNDO, saved maps, the stream, BRIDGE.EXE and the map export all go by the new look.
 - **Bridges work like buildings.** Click a bridge on the city map and it lights up and opens BRIDGE.EXE: what it is and how long, its description, WHO'S HERE, a photo or the bridge itself turning, and GM NOTES that only the GM
   sees. In the ADMIN panel, EDIT gives it a name, a description, who is there, a ★ or a !, a photo and GM notes, and DEL takes it down after asking. A bridge someone named or wrote about turns purple as a named building does,
   and is listed in QUICK_ACCESS, where ◎ flies to it. BROADCAST PING shows everyone where it is, and the stream shows its card while the GM has it picked. Until someone names it, it's BRIDGE 1, 2, 3 and so on.

@@ -6,7 +6,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import { mapControls } from '../utils/cameraMoves';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
-import { approachTraffic, bridgeLandings, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
+import { approachTraffic, bridgeLandings, bridgePoints, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
 import { DRAW_ORDER } from '../utils/drawOrder';
 import { fillLoops, type Streets } from '../utils/joinedStreets';
 import { waterShapes } from '../utils/waterShapes';
@@ -527,7 +527,7 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
   const { routes, weights, totalLength } = useMemo(() => {
     const routes: TrafficRoute[] = [];
     const remaining = new Set(roads);
-    const allOverpassPaths = overpasses.map(o => parseOverpassPoints(o.points));
+    const allOverpassPaths = overpasses.map(bridgePoints);
     overpasses.forEach((o, idx) => {
       const pts = allOverpassPaths[idx];
       if (pts.length < 2) return;

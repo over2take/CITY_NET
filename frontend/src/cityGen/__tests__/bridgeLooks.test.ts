@@ -7,7 +7,7 @@ import { generateCity } from '../index';
 import { metropolisLooks } from '../metropolis';
 import { seededRng } from '../rng';
 import type { GenerateCityResult, OverpassSpec, RoadSegment } from '../types';
-import { planLooks } from '../v2/crossings/looks';
+import { bridgeSite, planLooks } from '../v2/crossings/looks';
 import { bridgeFrame } from '../v2/crossings/styles';
 
 const PROFILE = { sidewalk: 1.5, gatesUnder: 50, near: 45, give: 12 };
@@ -166,6 +166,67 @@ describe('the sidewalk over it', () => {
     expect(walk(block(0, 7, 1, { y: 2 }))).toBe(false);
     // A long one goes by the lower end of the deck over it, not by the middle.
     expect([walk(block(10, 7, 1.7)), walk(block(10, 7, 1.7, { width: 34 }))]).toEqual([true, false]);
+  });
+});
+
+describe('one bridge and the look asked for', () => {
+  const ROOM = { sidewalk: 1.5, near: 45, give: 12 };
+  const site = (more: Partial<Parameters<typeof bridgeSite>[1]> = {}, length = 60) => bridgeSite(bridge(length), { streets: [], buildings: [], water: [under(length)], raised: [], ...more }, ROOM);
+
+  it('says how long it is, whether it crosses water and whether a sidewalk fits', () => {
+    expect(site()).toMatchObject({ length: 60, wet: true, walk: true });
+    expect(site({ water: [], buildings: [block(0, 8.4, 20)] })).toMatchObject({ wet: false, walk: false });
+  });
+
+  it('stands on the bridge as it is asked, between the banks', () => {
+    for (const style of ['needle', 'gates', 'cable', 'arches', 'suspension'] as const) {
+      expect(site().stand({ style })).toEqual({ look: { style, sky: 0, banks: [2.3, 57.7], walk: true }, problem: undefined });
+    }
+    expect(site().stand({ style: 'arches', tall: 22, walk: false }).look).toEqual({ style: 'arches', sky: 0, banks: [2.3, 57.7], walk: false, tall: 22 });
+    expect(site().stand({ style: 'plain' })).toEqual({ look: { style: 'plain', sky: 0, banks: [0, 60], walk: true }, problem: undefined });
+  });
+
+  it('is looked at where it already stands, if it does', () => {
+    // A post beside the deck, where the legs of a needle farther along would come down.
+    const post = { buildings: [block(9, 7.2, 20, { width: 1, depth: 1 })] }, banks: [number, number] = [20, 57.7];
+    expect(site(post).stand({ style: 'needle' })).toMatchObject({ look: { banks: [2.3, 57.7] }, problem: undefined });
+    expect(site(post).stand({ style: 'needle', banks })).toMatchObject({ look: { banks }, problem: 'building' });
+    expect(site().stand({ style: 'needle', banks })).toMatchObject({ look: { banks }, problem: undefined });
+  });
+
+  it('stands at the ends of one whose water is gone', () => {
+    expect(site({ water: [] }).stand({ style: 'gates' })).toEqual({ look: { style: 'gates', sky: 0, banks: [2.3, 57.7], walk: true }, problem: undefined });
+  });
+
+  it('says what is in the way, a street before a building before another raised road', () => {
+    const line = road(-30, 9, 30, 9), house = block(0, 9, 20, { width: 60, depth: 4 });
+    const why = (more: Parameters<typeof site>[0], style: BridgeLook['style'] = 'gates') => site(more).stand({ style }).problem;
+    expect(why({ streets: [line], buildings: [house], raised: [line] })).toBe('street');
+    expect(why({ buildings: [house], raised: [line] })).toBe('building');
+    expect(why({ raised: [line] })).toBe('raised');
+    // A road with no length is nothing to be in the way of.
+    expect(why({ streets: [road(0, 0, 0, 0)], raised: [road(0, 0, 0, 0)] })).toBeUndefined();
+    // Two thirds of the way along, clear of every tower: only in the way of what runs all along the deck.
+    const post = { buildings: [block(12, 5.9, 3, { width: 1, depth: 1 })] };
+    expect((['gates', 'arches', 'suspension', 'needle', 'plain'] as const).map(style => why(post, style))).toEqual(['building', 'building', undefined, undefined, undefined]);
+    expect(site({}, 11).stand({ style: 'arches' }).problem).toBe('short');
+    expect(site({}, 11).stand({ style: 'plain' }).problem).toBeUndefined();
+  });
+
+  it('has no sidewalk pushed through a building, whatever its style', () => {
+    const narrow = site({ buildings: [block(0, 8.4, 20)] });
+    expect(narrow.stand({ style: 'plain' })).toMatchObject({ look: { walk: false }, problem: undefined });
+    expect(narrow.stand({ style: 'plain', walk: true })).toMatchObject({ look: { walk: true }, problem: 'building' });
+    expect(narrow.stand({ style: 'needle', walk: true }).problem).toBe('building');
+  });
+
+  it('is as tall as it is asked to be, or by the skyline and its length, and never too low', () => {
+    const tall = (style: BridgeLook['style'], sky: number, asked?: number, banks: [number, number] = [5, 65]) => bridgeFrame({ style, sky, banks, walk: true, tall: asked }, 70, 6, 1.5).tall;
+    expect((['gates', 'cable', 'needle', 'arches', 'suspension'] as const).map(style => [tall(style, 60, 33), tall(style, 60, 2)])).toEqual([[33, 5], [33, 7], [33, 9], [33, 5], [33, 6]]);
+    expect(tall('plain', 60, 33)).toBe(0);
+    // An arch is a fifth as high as it is long, a suspension bridge at least 8.
+    expect([tall('arches', 24), tall('arches', 0), tall('arches', 1000)]).toEqual([12, 8.4, 24].map(n => expect.closeTo(n)));
+    expect([tall('suspension', 1000), tall('suspension', 0, undefined, [0, 180])]).toEqual([16, .7 * 36 * 2.7 / 5].map(n => expect.closeTo(n)));
   });
 });
 

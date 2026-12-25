@@ -70,7 +70,7 @@ export function useMapData() {
   }, []);
 
   const fetchOverpasses = useCallback(() => {
-    fetch(`/api/overpasses?_t=${Date.now()}`)
+    return fetch(`/api/overpasses?_t=${Date.now()}`)
       .then(res => res.json())
       .then(data => setOverpasses(keepSame(data)))
       .catch(err => console.error('Error fetching overpasses:', err));

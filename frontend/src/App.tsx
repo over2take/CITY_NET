@@ -119,7 +119,8 @@ import { mergeRhombusHealthFromLocation, resolveDeployHealth } from './utils/rho
 import { Building, InstancedBuildings, generateThemedBuildingsForPlot } from './components/Buildings';
 import { DistrictInteractions, WaterBody, WaterBodies, Roads, GhostTraffic, RoadEraser } from './components/MapElements';
 import { Overpasses, OverpassPreview } from './components/Overpasses';
-import { bridgeLandings, parseOverpassPoints } from './utils/overpassHelpers';
+import { bridgeLandings, bridgePoints } from './utils/overpassHelpers';
+import type { LookColumns } from './utils/bridgeLook';
 import { mapDecks } from './utils/decks';
 import { bridgePing, bridgeShot, findBridge, mapBridges, type Bridge, type PickedBridge } from './utils/bridges';
 import { BridgeWindow } from './components/BridgeWindow';
@@ -163,7 +164,12 @@ function App() {
   // NPCs dragged from the library onto the map (Phase 9).
   const npcMapDrop = useNpcMapDrop();
   const { locations, setLocations, districts, setDistricts, roads, setRoads, waterBodies, setWaterBodies, overpasses, signs, fetchLocations, fetchDistricts, fetchRoads, fetchWaterBodies, fetchOverpasses, fetchSigns, fetchAll, setMapAuthToken } = useMapData();
-  const streets = useMemo(() => mapStreets(roads, overpasses.flatMap(o => bridgeLandings(parseOverpassPoints(o.points)))), [roads, overpasses]);
+  /** The bridge in EDIT_BRIDGE with the look that is picked there, on this map alone until it is saved. */
+  const [bridgeLook, setBridgeLook] = useState<{ id: number; columns: LookColumns } | null>(null);
+  const shownOverpasses = useMemo(() => (bridgeLook ? overpasses.map(o => (o.id === bridgeLook.id ? { ...o, ...bridgeLook.columns } : o)) : overpasses), [overpasses, bridgeLook]);
+  // The streets change only where a bridge's sidewalk comes or goes, not with its towers.
+  const landings = useMemo(() => JSON.stringify(shownOverpasses.flatMap(o => bridgeLandings(bridgePoints(o)))), [shownOverpasses]);
+  const streets = useMemo(() => mapStreets(roads, JSON.parse(landings)), [roads, landings]);
   const tokenRows = useTokenRows(locations);
   const [editingDistrict, setEditingDistrict] = useState<District | null>(null);
   // Picking buildings is its own mode now, not a side effect of having a district open.
@@ -2179,6 +2185,7 @@ function App() {
                 bridges={bridges}
                 selectedBridge={selectedBridge}
                 setSelectedBridge={setSelectedBridge}
+                setBridgeLook={setBridgeLook}
                 setTargetObject={setTargetObject} 
                 view={view} 
                 setView={setView} 
@@ -3214,7 +3221,7 @@ function App() {
                   : <Roads streets={streets} alleys={groupedLocations.alleys} />
                 }
                 <GhostTraffic roads={roads} overpasses={overpasses} />
-                <Overpasses overpasses={overpasses} roads={roads} sidewalks={renderSidewalks}
+                <Overpasses overpasses={shownOverpasses} roads={roads} sidewalks={renderSidewalks}
                   bridges={bridges} selectedId={selectedBridge?.id} onSelect={bridgesClickable ? handleBridgeClick : undefined} isDragging={isDragging} />
                 {renderSidewalks && <Sidewalks streets={streets} />}
                 {renderSignage && <AutoSignage locations={locations} density={signageDensity} />}

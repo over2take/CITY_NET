@@ -129,6 +129,12 @@ describe('computeCityBounds', () => {
       expect([point.maxX, point.maxY]).toEqual([10 + BOUNDS_PAD, 3]);
     });
 
+    it('goes by the look and height a bridge was given', () => {
+      const own = { points: [{ x: 0, z: 0 }, { x: 60, z: 0 }], width: 10, height: 3 };
+      expect(computeCityBounds([], [], [], [own]).maxY).toBe(3);
+      expect(computeCityBounds([], [], [], [{ ...own, style: 'needle', tower_height: 44, stands: '{"sky":0,"banks":[3,57],"walk":true}' }]).maxY).toBe(47);
+    });
+
     it('parses overpass points supplied as a JSON string', () => {
       const b = computeCityBounds([], [], [], [
         { points: JSON.stringify([{ x: 400, z: 0 }]), width: 0, height: 0 },
