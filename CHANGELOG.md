@@ -250,6 +250,11 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Bridges work like buildings.** Click a bridge on the city map and it lights up and opens BRIDGE.EXE: what it is and how long, its description, WHO'S HERE, a photo or the bridge itself turning, and GM NOTES that only the GM
+  sees. In the ADMIN panel, EDIT gives it a name, a description, who is there, a ★ or a !, a photo and GM notes, and DEL takes it down after asking. A bridge someone named or wrote about turns purple as a named building does,
+  and is listed in QUICK_ACCESS, where ◎ flies to it. BROADCAST PING shows everyone where it is, and the stream shows its card while the GM has it picked. Until someone names it, it's BRIDGE 1, 2, 3 and so on.
+  This works on every bridge over water, also those drawn by hand and on the maps you already have. A road raised over dry land is a piece of street, so a click on it does nothing. REGENERATE takes a bridge down
+  with its river, a named one too, and now says how many of those go before it starts.
 - **SMOOTH water in DRAW_WATER.** DRAWING_MODE has two choices: SMOOTH, the default, takes the shakes of your hand out of the line when you let go, and AS_DRAWN saves it exactly as you drew it, as before. SMOOTH works on ponds and large lakes alike,
   and keeps rivers and narrow creeks open. Water already on the map stays as it is.
 - **New bridges in METROPOLIS.** The longest bridge in each new city is its landmark, a tall needle with cables down to the road. Short ones pass between neon gates, and the rest hang from a cable tower, or two on a very long one. They stand about half as tall as the buildings around them, so a bridge downtown rises higher than one out by the edge, and have the buildings' colors.

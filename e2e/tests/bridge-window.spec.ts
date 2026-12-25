@@ -1,0 +1,157 @@
+import { test, expect, type Page, type Locator } from '@playwright/test';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, approvedPlayer } from './helpers';
+
+// A bridge works like a building (CG/bridge-window; owner, 2026-12-24): clicked on the map it opens BRIDGE.EXE, the GM names it and writes about it in
+// the admin panel, and it is then in everyone's QUICK_ACCESS and on the stream while picked. A road raised over dry land is a piece of street, so a click on it does nothing.
+
+/** A place on the map as a point on the screen, by the map's own camera. */
+const seen = (page: Page, at: [number, number, number]) => page.evaluate(([x, y, z]) => {
+  type M = { elements: number[] };
+  const camera = (window as unknown as { globalCamera: { matrixWorldInverse: M; projectionMatrix: M } }).globalCamera;
+  const by = ({ elements: e }: M, v: number[]) => [0, 1, 2, 3].map((r) => v.reduce((sum, n, c) => sum + n * e[c * 4 + r], 0));
+  const [a, b, , w] = by(camera.projectionMatrix, by(camera.matrixWorldInverse, [x, y, z, 1]));
+  const box = document.querySelector('canvas')!.getBoundingClientRect();
+  return { x: box.left + ((a / w + 1) / 2) * box.width, y: box.top + ((1 - b / w) / 2) * box.height };
+}, at);
+const clickMap = async (page: Page, at: [number, number, number]) => {
+  const { x, y } = await seen(page, at);
+  await page.mouse.click(x, y);
+};
+/** Where the one token on the map is drawn, once it is. */
+const tokenAt = (page: Page) => page.evaluate(() => {
+  type Place = { x: number; y: number; z: number };
+  const [at] = Object.values((window as unknown as { activeRhombuses?: Record<number, Place> }).activeRhombuses ?? {});
+  return at && [at.x, at.y, at.z] as [number, number, number];
+});
+/** Clicked until it answers: a slow machine can still be putting the map up. */
+const clickUntil = (page: Page, at: [number, number, number], what: Locator) => expect(async () => {
+  await clickMap(page, at);
+  await expect(what).toBeVisible({ timeout: 2_000 });
+}).toPass({ timeout: 40_000 });
+
+const title = (page: Page, name: string) => page.getByText(`BRIDGE.EXE · ${name}`, { exact: true });
+const anyWindow = (page: Page) => page.getByText(/^BRIDGE\.EXE/);
+const close = (page: Page) => page.locator('.win95-window').filter({ hasText: 'BRIDGE.EXE' }).locator('.win95-close-btn', { hasText: '×' }).click();
+/** Two pictures on, by when a click that opens something has opened it. */
+const settled = (page: Page) => page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
+
+/** From left to right, 6 up, with its middle at that z. */
+const across = (z: number, from: number, to: number, look?: object) => ({
+  points: [{ x: from, z, ...(look ? { eased: true, look } : {}) }, { x: to, z }], height: 6, width: 8, ramp_length: 12, pillar_spacing: 12,
+});
+/** Up on the road, a little off the middle, clear of a tower. */
+const NEW: [number, number, number] = [-8, 6.3, 10];
+const OLD: [number, number, number] = [-8, 6.3, -22];
+const DRY: [number, number, number] = [52, 6.3, 24];
+
+// Also when it fails: a bridge left here would be under another journey's clicks.
+test.afterEach(async ({ request }) => { await asGm(request, await gmToken(request), 'post', '/api/maps/clear'); });
+
+test('a bridge is clicked, named and found like a building, and an overpass is not (2026-12-24)', async ({ page, browser, request }, info) => {
+  test.setTimeout(150_000);
+  const gm = await gmToken(request);
+  await asGm(request, gm, 'post', '/api/maps/clear');
+  // Alone on the map: another test's token could be in front of it.
+  for (const l of await asGm(request, gm, 'get', '/api/locations') as { id: number }[]) await request.delete(`/api/locations/${l.id}`, { headers: { Authorization: `Bearer ${gm}` } });
+  const river = [{ x: -18, z: -70 }, { x: 18, z: -70 }, { x: 18, z: 70 }, { x: -18, z: 70 }];
+  await asGm(request, gm, 'post', '/api/water', { points: river });
+  // One of City Gen 2.0's, one drawn by hand, and one over dry land.
+  const look = { style: 'needle', sky: 40, banks: [4, 52], walk: true };
+  await asGm(request, gm, 'post', '/api/overpasses', across(10, -28, 28, look));
+  const { id: old } = await asGm(request, gm, 'post', '/api/overpasses', across(-22, -30, 30));
+  await asGm(request, gm, 'post', '/api/overpasses', across(24, 34, 70));
+  await asGm(request, gm, 'post', '/api/locations', { name: 'Tollhouse', description: 'Shut.', shape: 'box', x: -60, y: 0, z: 30, width: 8, height: 10, depth: 8, color: '', owner: '' });
+  type Saved = { id: number; name: string | null; description: string | null; npcs: string | null; isDanger: number };
+  const saved = async () => (await asGm(request, gm, 'get', '/api/overpasses') as Saved[]).find((o) => o.id === old);
+
+  page.setDefaultTimeout(30_000);
+  await page.setViewportSize({ width: 1100, height: 760 });
+  await signInAsGm(page);
+  await page.getByRole('button', { name: 'HIDE_DASHBOARD', exact: true }).click();
+
+  // The one from the generator, by a click on its road.
+  await clickUntil(page, NEW, title(page, 'BRIDGE 1'));
+  await expect(page.getByText(/^NEEDLE TOWER · [\d.]+ FT LONG/)).toBeVisible();
+  await close(page);
+  await expect(anyWindow(page)).toHaveCount(0);
+  // The road over dry land is no bridge.
+  await clickMap(page, DRY);
+  await settled(page);
+  await expect(anyWindow(page)).toHaveCount(0);
+
+  // The hand-drawn one, named in the admin panel.
+  await page.getByRole('button', { name: 'SHOW_DASHBOARD', exact: true }).click();
+  await clickUntil(page, OLD, page.getByText('BRIDGE 2', { exact: true }));
+  await page.getByRole('button', { name: 'EDIT', exact: true }).click();
+  const form = page.getByRole('form', { name: 'Edit bridge' });
+  await form.getByLabel('NAME', { exact: true }).fill('Rustwater Span');
+  await form.getByLabel('DESCRIPTION', { exact: true }).fill('Half its lamps are out.');
+  await form.getByLabel("WHO'S HERE", { exact: true }).fill('A toll gang');
+  await form.getByRole('button', { name: 'Critical', exact: true }).click();
+  await expect(form.getByLabel('GM NOTES')).toBeEnabled();
+  await form.getByLabel('GM NOTES').fill('The gang works for the mayor.');
+  await form.getByRole('button', { name: 'UPDATE_BRIDGE', exact: true }).click();
+  await expect(page.getByText('CHANGES_SAVED', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'ACKNOWLEDGE', exact: true }).click();
+  await expect(page.getByText('Rustwater Span', { exact: true })).toBeVisible();
+  expect(await saved()).toMatchObject({ name: 'Rustwater Span', description: 'Half its lamps are out.', npcs: 'A toll gang', isDanger: 1 });
+  expect(await asGm(request, gm, 'get', `/api/overpasses/${old}/gm-notes`)).toMatchObject({ notes: 'The gang works for the mayor.' });
+
+  // Still picked, so the stream says what it is.
+  const feedContext = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 640, height: 360 } });
+  const feed = await feedContext.newPage();
+  await feed.goto('/?streamer=true');
+  await expect(feed.getByText('Half its lamps are out.', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(feed.getByText('Rustwater Span', { exact: true })).toBeInViewport();
+  await feedContext.close();
+
+  // A player finds it in QUICK_ACCESS and reads about it, without the GM's part.
+  const player = { username: `e2e_bridgewindow${info.retry ? `_${info.retry + 1}` : ''}`, password: 'e2e-player-password' };
+  await approvedPlayer(request, gm, player);
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 1100, height: 760 } });
+  const theirs = await context.newPage();
+  theirs.setDefaultTimeout(30_000);
+  await signInAsPlayer(theirs, player);
+  await theirs.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
+  await theirs.getByText('CRITICAL_SITES (1)').click();
+  // Its row has the ! of a dangerous place before the name.
+  await theirs.getByText('!Rustwater Span', { exact: true }).click();
+  await expect(title(theirs, 'Rustwater Span')).toBeVisible();
+  await expect(theirs.getByRole('tabpanel')).toHaveText('Half its lamps are out.');
+  await theirs.getByRole('tab', { name: "WHO'S HERE" }).click();
+  await expect(theirs.getByRole('tabpanel')).toHaveText('A toll gang');
+  await expect(theirs.getByRole('tab', { name: 'GM NOTES' })).toHaveCount(0);
+  await expect(theirs.getByRole('button', { name: 'BROADCAST_THIS' })).toHaveCount(0);
+  // One thing is picked at a time, a bridge or a building.
+  await theirs.getByText('DEFINED_STRUCTURES (1)').click();
+  await theirs.getByText('Tollhouse', { exact: true }).click();
+  await expect(theirs.getByText('SITE.EXE · Tollhouse', { exact: true })).toBeVisible();
+  await expect(anyWindow(theirs)).toHaveCount(0);
+  await theirs.getByText('!Rustwater Span', { exact: true }).click();
+  await expect(title(theirs, 'Rustwater Span')).toBeVisible();
+  await expect(theirs.getByText(/^SITE\.EXE/)).toHaveCount(0);
+  await close(theirs);
+
+  // Putting their token on a bridge with a click is not a click on the bridge.
+  await theirs.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
+  await theirs.getByRole('button', { name: 'PLACE_MY_TOKEN' }).click();
+  await clickMap(theirs, NEW);
+  await expect(theirs.getByRole('button', { name: 'TOKEN_PLACED' })).toBeVisible();
+  await settled(theirs);
+  await expect(anyWindow(theirs)).toHaveCount(0);
+  // Nor is one on the token that now stands there: that opens the token.
+  await expect.poll(() => tokenAt(theirs)).toBeTruthy();
+  await clickMap(theirs, (await tokenAt(theirs))!);
+  await expect(theirs.getByText(/^ID\.EXE/)).toBeVisible();
+  await expect(anyWindow(theirs)).toHaveCount(0);
+
+  // Taken down, it's gone for everyone.
+  await page.getByRole('button', { name: 'DEL', exact: true }).click();
+  await expect(page.getByText('DELETE BRIDGE [Rustwater Span]?')).toBeVisible();
+  await page.getByRole('button', { name: 'CONFIRM', exact: true }).click();
+  await expect.poll(saved).toBeUndefined();
+  await theirs.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
+  await expect(theirs.getByText(/CRITICAL_SITES/)).toHaveCount(0);
+
+  await context.close();
+});

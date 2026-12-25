@@ -12,6 +12,7 @@ import { CityDataBaseMenu } from './CityDatabase';
 import type { CustomDie, AttackVehicle } from '../types';
 import { InitiativeWindow } from '../modules/initiative';
 import { InitiativeNavPanel } from '../modules/initiative/components/InitiativeNavPanel';
+import type { Bridge } from '../utils/bridges';
 import { isUserDefinedName, getStructLabel, zoomTo } from '../utils/locationHelpers';
 import { isToken } from '../utils/tokenControl';
 import { standAt, type Decks } from '../utils/decks';
@@ -994,9 +995,18 @@ interface QuickAccessMenuProps {
   activeUsers: any[];
   /** The map's raised roads: a token on one is found up there. */
   decks?: Decks;
+  /** The map's bridges, listed as its buildings are once someone has said something about them. */
+  bridges?: Bridge[];
+  selectedBridge?: Bridge;
+  onSelectBridge?: (bridge: Bridge) => void;
 }
 
-export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation, isOpen, setIsOpen, view, activeUsers, decks = null }: QuickAccessMenuProps) {
+/** What a row of QUICK_ACCESS says and does. */
+interface QuickRow { key: React.Key; name: string; isDanger: unknown; isFavorite: unknown; selected: boolean; select: () => void; zoom: () => void }
+
+export function QuickAccessMenu({
+  locations, onSelect, onZoom, selectedLocation, isOpen, setIsOpen, view, activeUsers, decks = null, bridges = [], selectedBridge, onSelectBridge,
+}: QuickAccessMenuProps) {
   const [showDanger, setShowDanger] = useState(false);
   const [showStarred, setShowStarred] = useState(false);
   const [showDistricts, setShowDistricts] = useState(false);
@@ -1029,21 +1039,36 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
   const danger = definedLocations.filter((l: any) => l.isDanger);
   const starred = definedLocations.filter((l: any) => l.isFavorite);
   const others = definedLocations.filter((l: any) => !l.isDanger && !l.isFavorite && !l.district_name);
+  // After the buildings, by the same rule: a name or a description puts one here.
+  const definedBridges = bridges.filter(({ row }) => row.name || row.description);
+  const dangerBridges = definedBridges.filter(({ row }) => row.isDanger);
+  const starredBridges = definedBridges.filter(({ row }) => row.isFavorite && !row.isDanger);
+  const otherBridges = definedBridges.filter(({ row }) => !row.isDanger && !row.isFavorite);
 
   // Rows drawn by a function, not a component made here: that was a new one at each render, so its rows were replaced, and a click with
   // a render between press and release was lost (2026-12-22, seen on CI).
-  const listItem = (loc: any) => (
-    <div key={loc.id} className={`list-item ${selectedLocation?.id === loc.id ? 'selected' : ''}`} onClick={() => onSelect(loc)} style={{ cursor: 'pointer', paddingLeft: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+  const row = (r: QuickRow) => (
+    <div key={r.key} className={`list-item ${r.selected ? 'selected' : ''}`} onClick={r.select} style={{ cursor: 'pointer', paddingLeft: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
       <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {!!loc.isDanger && <span style={{ color: 'var(--danger)', marginRight: '5px' }}>!</span>}
-        {!!loc.isFavorite && <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="#ff7b00" style={{marginRight:'5px',verticalAlign:'middle',flexShrink:0}}><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg>}
-        {isUserDefinedName(loc.name) ? loc.name : getStructLabel(loc)}
+        {!!r.isDanger && <span style={{ color: 'var(--danger)', marginRight: '5px' }}>!</span>}
+        {!!r.isFavorite && <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="#ff7b00" style={{marginRight:'5px',verticalAlign:'middle',flexShrink:0}}><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg>}
+        {r.name}
       </span>
       {view !== 'battle_map' && (
-        <button className="utility-btn" onClick={(e) => { e.stopPropagation(); onZoom(zoomTo(isToken(loc) ? [{ ...loc, y: standAt(decks, loc.y || 0, loc.x, loc.z) }] : [loc, ...locations.filter((l: any) => l.parent_id === loc.id)])); }} style={{ padding: '4px 10px', fontSize: '0.7rem', cursor: 'pointer', marginLeft: '5px' }}>◎</button>
+        <button className="utility-btn" onClick={(e) => { e.stopPropagation(); r.zoom(); }} style={{ padding: '4px 10px', fontSize: '0.7rem', cursor: 'pointer', marginLeft: '5px' }}>◎</button>
       )}
     </div>
   );
+  const listItem = (loc: any) => row({
+    key: loc.id, name: isUserDefinedName(loc.name) ? loc.name : getStructLabel(loc), isDanger: loc.isDanger, isFavorite: loc.isFavorite,
+    selected: selectedLocation?.id === loc.id, select: () => onSelect(loc),
+    zoom: () => onZoom(zoomTo(isToken(loc) ? [{ ...loc, y: standAt(decks, loc.y || 0, loc.x, loc.z) }] : [loc, ...locations.filter((l: any) => l.parent_id === loc.id)])),
+  });
+  // A bridge can have the id of a building, so its rows go by both.
+  const bridgeItem = (b: Bridge) => row({
+    key: `bridge-${b.id}`, name: b.label, isDanger: b.row.isDanger, isFavorite: b.row.isFavorite,
+    selected: selectedBridge?.id === b.id, select: () => onSelectBridge?.(b), zoom: () => onZoom(zoomTo([b.box])),
+  });
 
   return (
     <div className="panel quick-access-panel">
@@ -1057,20 +1082,20 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
         onClick={() => onZoom({ pos: [0, 0, 0], size: 80 })}
       >⌂ {view === 'battle_map' ? 'SHOW_WHOLE_MAP' : 'RETURN_TO_ORIGIN'}</button>
       <div className="location-list" style={{ maxHeight: 'calc(100vh - 250px)' }}>
-        {danger.length > 0 && (
+        {danger.length + dangerBridges.length > 0 && (
           <>
             <h4 className="category-header danger-text" onClick={() => setShowDanger(!showDanger)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
-              <span style={{ width: '20px', display: 'inline-block' }}>{showDanger ? '▼' : '▶'}</span>!! CRITICAL_SITES ({danger.length})
+              <span style={{ width: '20px', display: 'inline-block' }}>{showDanger ? '▼' : '▶'}</span>!! CRITICAL_SITES ({danger.length + dangerBridges.length})
             </h4>
-            {showDanger && danger.map((loc: any) => listItem(loc))}
+            {showDanger && [...danger.map(listItem), ...dangerBridges.map(bridgeItem)]}
           </>
         )}
-        {starred.length > 0 && (
+        {starred.length + starredBridges.length > 0 && (
           <>
             <h4 className="category-header starred-text" onClick={() => setShowStarred(!showStarred)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
-              <span style={{ width: '20px', display: 'inline-block' }}>{showStarred ? '▼' : '▶'}</span><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" style={{marginRight:'5px',verticalAlign:'middle'}}><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg> PRIORITY_NODES ({starred.length})
+              <span style={{ width: '20px', display: 'inline-block' }}>{showStarred ? '▼' : '▶'}</span><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" style={{marginRight:'5px',verticalAlign:'middle'}}><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg> PRIORITY_NODES ({starred.length + starredBridges.length})
             </h4>
-            {showStarred && starred.map((loc: any) => listItem(loc))}
+            {showStarred && [...starred.map(listItem), ...starredBridges.map(bridgeItem)]}
           </>
         )}
         {Object.keys(districts).length > 0 && (
@@ -1091,15 +1116,15 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
             ))}
           </>
         )}
-        {others.length > 0 && (
+        {others.length + otherBridges.length > 0 && (
           <>
             <h4 className="category-header" onClick={() => setShowOthers(!showOthers)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
-              <span style={{ width: '20px', display: 'inline-block' }}>{showOthers ? '▼' : '▶'}</span>DEFINED_STRUCTURES ({others.length})
+              <span style={{ width: '20px', display: 'inline-block' }}>{showOthers ? '▼' : '▶'}</span>DEFINED_STRUCTURES ({others.length + otherBridges.length})
             </h4>
-            {showOthers && others.map((loc: any) => listItem(loc))}
+            {showOthers && [...others.map(listItem), ...otherBridges.map(bridgeItem)]}
           </>
         )}
-        {definedLocations.length === 0 && Object.keys(districts).length === 0 && (
+        {definedLocations.length + definedBridges.length === 0 && Object.keys(districts).length === 0 && (
           <p style={{ fontSize: '0.7rem', opacity: 0.5 }}>NO_DEFINED_DATA_POINTS</p>
         )}
       </div>
@@ -1117,6 +1142,10 @@ interface SidebarProps {
   onZoom: (target: any) => void;
   /** The map's raised roads, to find a token on one. */
   decks?: Decks;
+  /** The map's bridges, for QUICK_ACCESS, and the one that's picked. */
+  bridges?: Bridge[];
+  selectedBridge?: Bridge;
+  onSelectBridge?: (bridge: Bridge) => void;
   selectedLocation: any;
   userName: string;
   token: string;
@@ -1193,7 +1222,7 @@ interface SidebarProps {
   onDeleteCustomDie?: (id: number | string) => void;
 }
 
-export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom, decks, selectedLocation, userName, token, writeToken, onLogout, audioEnabled, setAudioEnabled, masterVolume, setMasterVolume, musicVolume, setMusicVolume, rhombusState, setRhombusState, refreshLocations, socketRef, isChatOpen, setIsChatOpen, hasUnreadChat, hasUnseenRoll = false, syncRhombusToDB, view, activeBattleMapData, isHitPointsOpen, setIsHitPointsOpen, activeUsers, setIsDiceTrayOpen, setNotification, measureMode, setMeasureMode, isBankOpen, setIsBankOpen, isSheetOpen, setIsSheetOpen, newCharacterWaiting, isMyCharactersOpen, setIsMyCharactersOpen, isVehiclesOpen, setIsVehiclesOpen, gameSystem, attackPending, onCancelAttack, isRadioOpen, onToggleRadio, musicPlaying, currencyIcon, currentTheme, onThemeChange, font, onFontChange, textSize, onTextSizeChange, isInitiativeOpen, onToggleInitiative, initiativeActive, initiativeNeedsRoll, onRollEnemies, onRollFriendlies, activeCombats, onListCombats, onJumpToScene, onEndCombat, customDice, onOpenCustomDieBuilder, onDeleteCustomDie, attackFight }: SidebarProps) {
+export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom, decks, bridges, selectedBridge, onSelectBridge, selectedLocation, userName, token, writeToken, onLogout, audioEnabled, setAudioEnabled, masterVolume, setMasterVolume, musicVolume, setMusicVolume, rhombusState, setRhombusState, refreshLocations, socketRef, isChatOpen, setIsChatOpen, hasUnreadChat, hasUnseenRoll = false, syncRhombusToDB, view, activeBattleMapData, isHitPointsOpen, setIsHitPointsOpen, activeUsers, setIsDiceTrayOpen, setNotification, measureMode, setMeasureMode, isBankOpen, setIsBankOpen, isSheetOpen, setIsSheetOpen, newCharacterWaiting, isMyCharactersOpen, setIsMyCharactersOpen, isVehiclesOpen, setIsVehiclesOpen, gameSystem, attackPending, onCancelAttack, isRadioOpen, onToggleRadio, musicPlaying, currencyIcon, currentTheme, onThemeChange, font, onFontChange, textSize, onTextSizeChange, isInitiativeOpen, onToggleInitiative, initiativeActive, initiativeNeedsRoll, onRollEnemies, onRollFriendlies, activeCombats, onListCombats, onJumpToScene, onEndCombat, customDice, onOpenCustomDieBuilder, onDeleteCustomDie, attackFight }: SidebarProps) {
   /** The rail label under the pointer, positioned from the button it belongs to. */
   const [railTip, setRailTip] = useState<{ label: string; x: number; y: number } | null>(null);
   // A custom system's own words for the rail's labels; today's text otherwise.
@@ -1450,7 +1479,7 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
       <div className="menu-container">
         <div className="menu-content">
           {activeMenu === 'system_info' && <SystemInfoMenu userName={userName} token={token} currentTheme={currentTheme} onThemeChange={onThemeChange} font={font} onFontChange={onFontChange} textSize={textSize} onTextSizeChange={onTextSizeChange} />}
-          {activeMenu === 'quick_access' && <QuickAccessMenu decks={decks} locations={locations} onSelect={onSelect} onZoom={onZoom} selectedLocation={selectedLocation} isOpen={true} setIsOpen={() => setActiveMenu('none')} view={view} activeUsers={activeUsers} />}
+          {activeMenu === 'quick_access' && <QuickAccessMenu decks={decks} bridges={bridges} selectedBridge={selectedBridge} onSelectBridge={onSelectBridge} locations={locations} onSelect={onSelect} onZoom={onZoom} selectedLocation={selectedLocation} isOpen={true} setIsOpen={() => setActiveMenu('none')} view={view} activeUsers={activeUsers} />}
           {activeMenu === 'nav_controls' && <NavControlsMenu onToggleHelp={() => setActiveMenu('none')} view={view} />}
           {activeMenu === 'character_controls' && <CharacterControlsMenu rhombusState={rhombusState} setRhombusState={setRhombusState} selectedLocation={selectedLocation} setSelectedLocation={onSelect} refreshLocations={refreshLocations} token={token} userName={userName} locations={locations} socketRef={socketRef} syncRhombusToDB={syncRhombusToDB} view={view} activeBattleMapData={activeBattleMapData} measureMode={measureMode} setMeasureMode={setMeasureMode} isSheetOpen={isSheetOpen} setIsSheetOpen={setIsSheetOpen} newCharacterWaiting={newCharacterWaiting} isMyCharactersOpen={isMyCharactersOpen} setIsMyCharactersOpen={setIsMyCharactersOpen} isVehiclesOpen={isVehiclesOpen} setIsVehiclesOpen={setIsVehiclesOpen} gameSystem={gameSystem} />}
           {activeMenu === 'city_data_base' && <CityDataBaseMenu token={token} emitUpdate={() => {}} />}

@@ -8,6 +8,7 @@ import { syncBuildingEdges } from '../utils/buildingEdges';
 import { Html, Bvh, Edges } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { isUserDefinedName } from '../utils/locationHelpers';
+import { isDescribed, markColor } from '../utils/placeMarks';
 import { renderBaseGeometry } from '../utils/threeHelpers';
 import { ThemeContext } from '../theme/themes';
 
@@ -27,16 +28,7 @@ export const Building = React.memo(({ meshLines = true, location, children, onCl
   const currentZ = (minZ + maxZ) / 2;
   const groupPos: [number, number, number] = [currentX, minY, currentZ];
   
-  const hasData = isUserDefinedName(location.name) || 
-                  (location.description && location.description.trim() !== "") ||
-                  (location.npcs && location.npcs.trim() !== "");
-  let baseColor = location.color || "#00aa33";
-  if (location.district_color) baseColor = location.district_color;
-  if (hasData) {
-    baseColor = "#8800ff";
-  } else {
-    baseColor = "#00ff00"; // Neon green if it has no name, description, and residence
-  }
+  const mark = markColor(location, isUserDefinedName(location.name) || isDescribed(location), theme);
 
   let maxY = -Infinity;
   parts.forEach(p => {
@@ -74,7 +66,7 @@ export const Building = React.memo(({ meshLines = true, location, children, onCl
         )}
       {parts.map((p, idx) => {
         const isRoot = idx === 0;
-        const lineColor = isHidden ? '#555555' : isBatchSelected ? theme.highlight : location.isDanger ? theme.danger : location.isFavorite ? theme.friendly : hasData ? "#8800ff" : ((p.color && p.color !== "#00ff00") ? p.color : location.district_color ? location.district_color : theme.primary);
+        const lineColor = isHidden ? '#555555' : isBatchSelected ? theme.highlight : mark ?? ((p.color && p.color !== "#00ff00") ? p.color : location.district_color ? location.district_color : theme.primary);
         const rootQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(location.rotation_x || 0, location.rotation || 0, location.rotation_z || 0, 'YXZ'));
           const rootQuatInv = rootQuat.clone().invert();
           
@@ -110,7 +102,7 @@ export const Building = React.memo(({ meshLines = true, location, children, onCl
               <mesh raycast={() => null}>
                 {renderBaseGeometry(p.shape, p.polyCount || 5)}
                 <meshBasicMaterial
-                  color={isHidden ? '#333333' : location.isDanger ? theme.danger : location.isFavorite ? theme.friendly : hasData ? "#8800ff" : ((p.color && p.color !== "#00ff00") ? p.color : location.district_color ? location.district_color : theme.primary)}
+                  color={isHidden ? '#333333' : mark ?? ((p.color && p.color !== "#00ff00") ? p.color : location.district_color ? location.district_color : theme.primary)}
                   transparent={true}
                   opacity={isHidden ? 0.18 : (isOverlapped || isSelected || isBatchSelected) ? 0.3 : 0.05}
                   depthTest={!isOverlapped}
@@ -162,16 +154,10 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
             fillMeshRef.current!.setMatrixAt(i, tempObj.matrix);
             
             const parentLoc = el.rootLoc || el;
-            const hasData = isUserDefinedName(parentLoc.name) || 
-                            (parentLoc.description && parentLoc.description.trim() !== "") || 
-                            (parentLoc.npcs && parentLoc.npcs.trim() !== "");
-            
             let color = theme.primary;
             if (parentLoc.district_color) color = parentLoc.district_color;
             if (el.color && el.color !== "#00ff00") color = el.color;
-            if (hasData) color = "#8800ff";
-            if (parentLoc.isFavorite) color = theme.friendly;
-            if (parentLoc.isDanger) color = theme.danger;
+            color = markColor(parentLoc, isUserDefinedName(parentLoc.name) || isDescribed(parentLoc), theme) ?? color;
             
             const threeColor = new THREE.Color(color);
             wireframeMeshRef.current?.setColorAt(i, threeColor);

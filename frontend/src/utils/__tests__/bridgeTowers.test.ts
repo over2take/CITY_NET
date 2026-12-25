@@ -121,3 +121,13 @@ it('draws only pillars on a plain bridge, from the ground to the deck', () => {
   }
   expect(lines.length).toBeGreaterThan(0);
 });
+
+it('takes the color of a marked bridge on its faces and lines, and keeps the lit strips', () => {
+  const theme = THEMES.ocean, look: BridgeLook = { style: 'gates', sky: 50, banks: [3, 57], walk: true };
+  const path = sampleOverpassPath([{ x: 0, z: 0, eased: true }, { x: 60, z: 0 }], { height: 3, rampLength: 24 });
+  const { solid, lines } = bridgeTowers({ path, width: WIDTH, pillars: [], look }, theme, '#8800ff');
+  const shades = (g: typeof solid) => { const c = g.getAttribute('color'); return new Set(Array.from({ length: c.count }, (_, i) => new Color(c.getX(i), c.getY(i), c.getZ(i)).getHexString())); };
+  const mark = new Color('#8800ff');
+  expect(shades(lines)).toEqual(new Set([mark.getHexString()]));
+  expect(shades(solid)).toEqual(new Set([new Color(theme.background).multiply(mark), new Color(theme.highlight)].map(c => c.getHexString())));
+});

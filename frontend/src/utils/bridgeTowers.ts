@@ -12,16 +12,17 @@ const geometryOf = (positions: number[], colors: number[]) => new BufferGeometry
   .setAttribute('color', new Float32BufferAttribute(colors, 3));
 
 /** What stands on a City Gen 2.0 bridge: pillars, and its gates or towers. `solid` is the dark structure
- * with its lit strips, and `lines` its edges and cables. Straight pieces only, to sit with the buildings. */
+ * with its lit strips, and `lines` its edges and cables. Straight pieces only, to sit with the buildings.
+ * `mark` colors them in place of the theme, and the lit strips stay as they are. */
 export function bridgeTowers({ path, width, pillars, look }: {
   /** The middle of the deck, evenly spaced from one end to the other. */
   path: Point[]; width: number; pillars: OverpassPillar[]; look: BridgeLook;
-}, theme: ThemeColors) {
+}, theme: ThemeColors, mark?: string) {
   const a = path[0], b = path[path.length - 1], length = Math.hypot(b.x - a.x, b.z - a.z);
   const along: Way = { x: (b.x - a.x) / length, z: (b.z - a.z) / length }, across: Way = { x: -along.z, z: along.x };
   const { outer, feet, tall, stays } = bridgeFrame(look, length, width, SIDEWALK_WIDTH);
   // The shades of the buildings: InstancedShape in Buildings.tsx tints the ground color with the color of the edges.
-  const edge = new Color(theme.primary), light = new Color(theme.highlight);
+  const edge = new Color(mark ?? theme.primary), light = new Color(theme.highlight);
   const dark = new Color(theme.background).multiply(edge);
   const solid = { at: [] as number[], in: [] as number[] }, lines = { at: [] as number[], in: [] as number[] };
 

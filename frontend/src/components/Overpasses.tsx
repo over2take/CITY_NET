@@ -3,6 +3,10 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { buildOverpassGeometry, DECK_THICKNESS, sampleOverpassPath, savedOverpasses } from '../utils/overpassHelpers';
 import type { BridgeLook, DeckTile, OverpassPillar, OverpassRow } from '../utils/overpassHelpers';
+import { useBuildingClick } from '../hooks/useBuildingClick';
+import { deckEdges, deckFill, PILLAR_SHAPE } from '../utils/deckOutline';
+import { markColor } from '../utils/placeMarks';
+import type { Bridge as MapBridge } from '../utils/bridges';
 import { bridgeTowers } from '../utils/bridgeTowers';
 import { continuousDeck, deckLine, deckSeams } from '../utils/continuousDeck';
 import { ThemeContext } from '../theme/themes';
@@ -23,6 +27,12 @@ const applyPillarMatrix = (obj: THREE.Object3D, p: OverpassPillar) => {
   obj.updateMatrix();
 };
 
+/** The whole of a picked bridge in the color of its edges, as a picked building is. */
+const GLOW = 0.3;
+
+/** Picking a bridge by a click. Dragging the map or a token over one isn't one. */
+interface Picking { onSelect?: (id: number) => void; isDragging?: boolean }
+
 interface Bridge {
   id: number;
   path: { x: number; y: number; z: number }[];
@@ -32,24 +42,30 @@ interface Bridge {
 }
 
 /** A bridge with a City Gen 2.0 look: one smooth deck, and the gates or towers on it. */
-const BridgeModel = React.memo(({ bridge, sidewalks }: { bridge: Bridge; sidewalks: boolean }) => {
+const BridgeModel = React.memo(({ bridge, sidewalks, mark, selected, onSelect, isDragging }: {
+  bridge: Bridge; sidewalks: boolean;
+  /** The color of a named, starred or dangerous one, on all but its road. */
+  mark?: string;
+  selected?: boolean;
+} & Picking) => {
   const theme = useContext(ThemeContext);
+  const click = useBuildingClick(isDragging, () => bridge, ({ id }) => onSelect?.(id));
   const lineRef = useRef<THREE.MeshBasicMaterial>(null);
   const { deck, line, seams, solid, lines } = useMemo(() => {
     const look = { ...bridge.look, walk: bridge.look.walk && sidewalks };
     return {
-      deck: continuousDeck(bridge.path, bridge.width, look.walk, theme), line: deckLine(bridge.path, bridge.width),
+      deck: continuousDeck(bridge.path, bridge.width, look.walk, theme, mark), line: deckLine(bridge.path, bridge.width),
       seams: look.walk ? deckSeams(bridge.path, bridge.width) : null,
-      ...bridgeTowers({ ...bridge, look }, theme),
+      ...bridgeTowers({ ...bridge, look }, theme, mark),
     };
-  }, [bridge, sidewalks, theme]);
+  }, [bridge, sidewalks, theme, mark]);
   useEffect(() => () => [deck, line, seams, solid, lines].forEach(g => g?.dispose()), [deck, line, seams, solid, lines]);
   useFrame(({ clock }) => {
     // In step with the line down the middle of the streets.
     if (lineRef.current) lineRef.current.opacity = 0.5 + Math.sin(clock.elapsedTime * 1.5) * 0.4;
   });
   return (
-    <group name="bridge">
+    <group name="bridge" {...(onSelect ? click : {})}>
       {/* Solid ground, then the streets' own see-through paint on it. A single solid color comes out darker than the
           streets, as the renderer adjusts it after mixing rather than before. */}
       <mesh geometry={deck} renderOrder={DRAW_ORDER.deck}>
@@ -66,40 +82,79 @@ const BridgeModel = React.memo(({ bridge, sidewalks }: { bridge: Bridge; sidewal
       </lineSegments>
       {seams && (
         <lineSegments geometry={seams} raycast={() => null} renderOrder={1}>
-          <lineBasicMaterial color={theme.primary} transparent opacity={0.55} depthWrite={false} />
+          <lineBasicMaterial color={mark ?? theme.primary} transparent opacity={0.55} depthWrite={false} />
         </lineSegments>
       )}
       <mesh geometry={line} raycast={() => null} renderOrder={1}>
         <meshBasicMaterial ref={lineRef} color={theme.highlight} transparent opacity={0.9} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} depthWrite={false}
           polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-4} />
       </mesh>
+      {selected && [deck, solid].map((shape, i) => (
+        <mesh key={i} name="bridge-glow" geometry={shape} raycast={() => null} renderOrder={1}>
+          <meshBasicMaterial color={mark ?? theme.primary} transparent opacity={GLOW} side={THREE.DoubleSide} depthWrite={false}
+            polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
+        </mesh>
+      ))}
+    </group>
+  );
+});
+
+interface OlderBridge { id: number; tiles: DeckTile[]; pillars: OverpassPillar[]; width: number }
+
+/** What sets apart a bridge drawn as tiles and pillars: its edges lit in the color of its mark, and the glow of a picked one. */
+const OlderBridgeMarks = React.memo(({ bridge, mark, selected }: { bridge: OlderBridge; mark?: string; selected: boolean }) => {
+  const theme = useContext(ThemeContext);
+  const edges = useMemo(() => (mark ? deckEdges(bridge) : null), [bridge, mark]);
+  const fill = useMemo(() => (selected ? deckFill(bridge) : null), [bridge, selected]);
+  useEffect(() => () => edges?.dispose(), [edges]);
+  useEffect(() => () => fill?.dispose(), [fill]);
+  return (
+    <group name="bridge-marks">
+      {edges && <lineSegments geometry={edges} raycast={() => null} renderOrder={1}><lineBasicMaterial color={mark} /></lineSegments>}
+      {fill && (
+        <mesh name="bridge-glow" geometry={fill} raycast={() => null} renderOrder={1}>
+          <meshBasicMaterial color={mark ?? theme.primary} transparent opacity={GLOW} depthWrite={false} />
+        </mesh>
+      )}
     </group>
   );
 });
 
 /** Saved overpasses from the DB. One with a City Gen 2.0 look is a model of its own, the rest are instanced decks + pillars. */
-export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true }: {
+export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true, bridges: known, selectedId, onSelect, isDragging }: {
   overpasses: OverpassRow[]; roads: any[]; sidewalks?: boolean;
-}) => {
+  /** Those that are bridges: they take a click and the colors of their marks. The rest are pieces of street. */
+  bridges?: MapBridge[];
+  selectedId?: number | null;
+} & Picking) => {
   const theme = useContext(ThemeContext);
   const deckRef = useRef<THREE.InstancedMesh>(null);
   const edgeRef = useRef<THREE.InstancedMesh>(null);
   const pillarRef = useRef<THREE.InstancedMesh>(null);
 
   const geometry = useMemo(() => {
-    const tiles: Array<DeckTile & { width: number }> = [];
-    const pillars: OverpassPillar[] = [];
+    const tiles: Array<DeckTile & { id: number; width: number }> = [];
+    const pillars: Array<OverpassPillar & { id: number }> = [];
     const bridges: Bridge[] = [];
+    const older: OlderBridge[] = [];
     savedOverpasses(overpasses, roads || []).forEach(o => {
       if (o.look) {
         bridges.push({ id: o.row.id, path: sampleOverpassPath(o.points, o.params), width: o.row.width, pillars: o.pillars, look: o.look });
         return;
       }
-      o.tiles.forEach(t => tiles.push({ ...t, width: o.row.width }));
-      pillars.push(...o.pillars);
+      const { id, width } = o.row;
+      o.tiles.forEach(t => tiles.push({ ...t, id, width }));
+      o.pillars.forEach(p => pillars.push({ ...p, id }));
+      older.push({ id, tiles: o.tiles, pillars: o.pillars, width });
     });
-    return { tiles, pillars, bridges };
+    return { tiles, pillars, bridges, older };
   }, [overpasses, roads]);
+
+  /** The color of each bridge's marks, by id. An overpass isn't in it at all. */
+  const marks = useMemo(() => new Map((known ?? []).map(b => [b.id, markColor(b.row, b.known, theme)])), [known, theme]);
+  const bridgeOf = (piece?: { id: number }) => (piece && marks.has(piece.id) ? piece : undefined);
+  const onDeck = useBuildingClick(isDragging, i => bridgeOf(geometry.tiles[i ?? -1]), ({ id }) => onSelect?.(id));
+  const onPillar = useBuildingClick(isDragging, i => bridgeOf(geometry.pillars[i ?? -1]), ({ id }) => onSelect?.(id));
 
   useFrame((state) => {
     if (edgeRef.current?.material) {
@@ -113,6 +168,8 @@ export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true }: {
       geometry.tiles.forEach((t, i) => { applyTileMatrix(tmp, t, t.width); deckRef.current!.setMatrixAt(i, tmp.matrix); });
       deckRef.current.count = geometry.tiles.length;
       deckRef.current.instanceMatrix.needsUpdate = true;
+      // Kept from the first click on: without a new one, a road built later is never found under the pointer.
+      deckRef.current.computeBoundingSphere();
     }
     if (edgeRef.current?.setMatrixAt) {
       geometry.tiles.forEach((t, i) => {
@@ -130,8 +187,16 @@ export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true }: {
       geometry.pillars.forEach((p, i) => { applyPillarMatrix(tmp, p); pillarRef.current!.setMatrixAt(i, tmp.matrix); });
       pillarRef.current.count = geometry.pillars.length;
       pillarRef.current.instanceMatrix.needsUpdate = true;
+      pillarRef.current.computeBoundingSphere();
     }
   }, [geometry]);
+
+  useEffect(() => {
+    const pillars = pillarRef.current;
+    if (!pillars?.setColorAt) return;
+    geometry.pillars.forEach((p, i) => pillars.setColorAt(i, new THREE.Color(marks.get(p.id) ?? theme.border)));
+    if (pillars.instanceColor) pillars.instanceColor.needsUpdate = true;
+  }, [geometry, marks, theme]);
 
   // Fixed buffer size — instancedMesh allocates its WebGL buffer at mount and
   // cannot grow. Map switches recompute geometry but keep the same mesh alive,
@@ -139,13 +204,19 @@ export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true }: {
   const MAX_TILES = 2000;
   const MAX_PILLARS = 500;
 
-  const bridges = geometry.bridges.map(bridge => <BridgeModel key={bridge.id} bridge={bridge} sidewalks={sidewalks} />);
+  const bridges = geometry.bridges.map(bridge => (
+    <BridgeModel key={bridge.id} bridge={bridge} sidewalks={sidewalks} mark={marks.get(bridge.id)} selected={bridge.id === selectedId}
+      onSelect={marks.has(bridge.id) ? onSelect : undefined} isDragging={isDragging} />
+  ));
   if (geometry.tiles.length === 0) return bridges.length ? <group>{bridges}</group> : null;
 
   return (
     <group>
       {bridges}
-      <instancedMesh ref={deckRef} args={[null as any, null as any, MAX_TILES]} frustumCulled={false} renderOrder={DRAW_ORDER.deck}>
+      {geometry.older.filter(b => marks.get(b.id) || b.id === selectedId).map(b => (
+        <OlderBridgeMarks key={b.id} bridge={b} mark={marks.get(b.id)} selected={b.id === selectedId} />
+      ))}
+      <instancedMesh ref={deckRef} args={[null as any, null as any, MAX_TILES]} frustumCulled={false} renderOrder={DRAW_ORDER.deck} {...(onSelect ? onDeck : {})}>
         <boxGeometry args={[1, 1, 1]} />
         <meshBasicMaterial color={theme.border} transparent opacity={0.7} />
       </instancedMesh>
@@ -153,9 +224,10 @@ export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true }: {
         <boxGeometry args={[1, 1, 1]} />
         <meshBasicMaterial color={theme.highlight} transparent opacity={0.8} blending={THREE.AdditiveBlending} depthWrite={false} />
       </instancedMesh>
-      <instancedMesh ref={pillarRef} args={[null as any, null as any, MAX_PILLARS]} frustumCulled={false} renderOrder={DRAW_ORDER.pillar}>
-        <cylinderGeometry args={[0.5, 0.8, 1, 8]} />
-        <meshBasicMaterial color={theme.border} transparent opacity={0.7} />
+      <instancedMesh ref={pillarRef} args={[null as any, null as any, MAX_PILLARS]} frustumCulled={false} renderOrder={DRAW_ORDER.pillar} {...(onSelect ? onPillar : {})}>
+        <cylinderGeometry args={PILLAR_SHAPE} />
+        {/* Each pillar has a color of its own, set above. */}
+        <meshBasicMaterial transparent opacity={0.7} />
       </instancedMesh>
     </group>
   );

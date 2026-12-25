@@ -28,7 +28,7 @@ import { storedRotationOf } from '../utils/rotation';
 import { consolidateRoads } from '../utils/roadHelpers';
 import { joinDrawn } from '../utils/joinedStreets';
 import { generateThemedBuildingsForPlot } from './Buildings';
-import { generateCityChunked, SpatialGrid, seededRng, seedFrom, countGeneratedInRegion, type CityDetails, type SectionType, type OverpassDensity, type LayoutType, type WaterType, type RoundaboutDensity } from '../cityGen';
+import { generateCityChunked, SpatialGrid, seededRng, seedFrom, countGeneratedInRegion, makeRegionTest, type CityDetails, type SectionType, type OverpassDensity, type LayoutType, type WaterType, type RoundaboutDensity } from '../cityGen';
 
 /** Street layouts offered in the generator, with what each one reads as. */
 const LAYOUT_GROUPS: { label: string; options: { value: LayoutType; label: string }[] }[] = [
@@ -77,6 +77,8 @@ import { useHouseRules, changedRules } from '../sheets/houseRules';
 import { systemsApi } from '../sheets/systemsApi';
 import type { HouseRuleState } from '../sheets/types';
 import { TableConditionsPanel } from './TableConditionsPanel';
+import { BridgeEditor } from './BridgeEditor';
+import { findBridge, knownBridgesIn, type Bridge, type PickedBridge } from '../utils/bridges';
 import { GameRestsPanel } from './GameRestsPanel';
 import { RefillLuck, RefillPools } from './RefillLuck';
 import { GameFolder } from './GameFolder';
@@ -250,7 +252,7 @@ function CityAdminPanel({
   drawingRoadWidth, setDrawingRoadWidth, isGeneratingMap, setIsGeneratingMap, citySectionType, setCitySectionType,
   roadLayerMode, setRoadLayerMode, overpassHeight, setOverpassHeight, overpassRampLength, setOverpassRampLength,
   overpassSplitRamps, setOverpassSplitRamps, overpassRampLengthStart, setOverpassRampLengthStart, overpassRampLengthEnd, setOverpassRampLengthEnd,
-  refreshOverpasses, overpasses, decks = null, waterBodies,
+  refreshOverpasses, overpasses, decks = null, waterBodies, bridges = [], selectedBridge, setSelectedBridge,
   renderSidewalks, setRenderSidewalks, renderMeshLines, setRenderMeshLines,
   renderSignage, setRenderSignage,
   signageDensity, setSignageDensity,
@@ -341,6 +343,16 @@ function CityAdminPanel({
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
   /** The building photo and GM notes below the edit form; UPDATE_DATA_POINT commits them. */
   const extrasRef = React.useRef<BuildingExtrasHandle>(null);
+  /** The bridge in the form. Kept apart from what's picked, so picking something else doesn't lose what was typed. */
+  const [bridgeInForm, setBridgeInForm] = useState<PickedBridge | null>(null);
+  const editedBridge = view === 'bridge_editor' ? findBridge(bridges, bridgeInForm) : undefined;
+  // Gone while its form was open: deleted by someone else, or another map was loaded.
+  useEffect(() => { if (view === 'bridge_editor' && !editedBridge) setView('list'); }, [view, editedBridge, setView]);
+  const deleteBridge = async ({ id }: Bridge) => {
+    const res = await fetch(`/api/overpasses/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+    if (res.ok) refreshOverpasses?.();
+    else setAdminAlert('THE BRIDGE WAS NOT DELETED');
+  };
   const [purgeConfirm, setPurgeConfirm] = useState<{ label: string; onConfirm: () => void } | null>(null);
   const [adminAlert, setAdminAlert] = useState<string | null>(null);
   const [adminTab, setAdminTab] = useState<'city' | 'export' | 'game' | 'players'>(pendingRequests?.length ? 'players' : 'city');
@@ -681,12 +693,17 @@ function CityAdminPanel({
                 let worldWater = waterBodies;
                 if (purgeFirst) {
                   const doomed = countGeneratedInRegion(locations, genBounds, drawing ? tracedPoints : null);
-                  if (doomed.removed > 0) {
+                  const lost = knownBridgesIn(bridges, makeRegionTest(genBounds, drawing ? tracedPoints : null));
+                  if (doomed.removed + lost > 0) {
                     const kept = doomed.kept > 0
                       ? ` ${doomed.kept} named structure${doomed.kept > 1 ? 's' : ''} will be kept.`
                       : '';
                     // Leads with the count: "regenerate?" invites a reflexive yes.
-                    if (!confirm(`This removes ${doomed.removed} generated structures.${kept}`)) {
+                    const goes = [
+                      doomed.removed > 0 && `${doomed.removed} generated structures`,
+                      lost > 0 && `${lost} bridge${lost > 1 ? 's' : ''} you named or described`,
+                    ].filter(Boolean).join(' and ');
+                    if (!confirm(`This removes ${goes}.${kept}`)) {
                       setSteps([]);
                       return;
                     }
@@ -1011,6 +1028,17 @@ function CityAdminPanel({
                   </button>
                 </div>
               )}
+            </div>
+          )}
+          {!isBatchSelecting && selectedBridge && (
+            <div className="panel selection-panel" style={{marginBottom: '10px'}}>
+              <button className="close-btn" onClick={() => setSelectedBridge(null)}>X</button>
+              <h4>CURRENT_SELECTION:</h4>
+              <p className="highlight">{selectedBridge.label}</p>
+              <div className="button-group">
+                <button className="upload-btn" onClick={() => { setBridgeInForm({ id: selectedBridge.id, points: selectedBridge.row.points }); setView('bridge_editor'); }}>EDIT</button>
+                <button className="upload-btn danger-btn" onClick={() => setPurgeConfirm({ label: `DELETE BRIDGE [${selectedBridge.label}]?`, onConfirm: () => deleteBridge(selectedBridge) })}>DEL</button>
+              </div>
             </div>
           )}
           <button className="upload-btn" onClick={startNew}>+ ADD_NEW_STRUCTURE</button>
@@ -1902,6 +1930,10 @@ function CityAdminPanel({
         </>
       )}
 
+      {editedBridge && (
+        <BridgeEditor key={editedBridge.id} bridge={editedBridge} token={token} photoAndNotes={isAdmin && isPrimaryAdmin} gameSystem={gameSystem}
+          onClose={() => setView('list')} onSaved={() => { setAdminAlert('CHANGES_SAVED'); refreshOverpasses?.(); setView('list'); }} />
+      )}
       {view === 'editor' && (
         <>
           <header style={{marginBottom: '10px'}}><h3>{editData.shape === 'enemy_rhombus' ? (editId ? 'EDIT_ENEMY_DATA_POINT' : 'New_ENEMY_DATA_POINT') : (editData.shape === 'friendly_rhombus' ? (editId ? 'EDIT_FRIENDLY_NPC' : 'NEW_FRIENDLY_NPC') : (editId ? 'EDIT_DATA_POINT' : 'NEW_DATA_POINT'))}</h3><button onClick={() => setView('list')} className="close-btn" style={{position: 'static'}}>X</button></header>

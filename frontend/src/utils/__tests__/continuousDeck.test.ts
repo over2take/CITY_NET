@@ -82,3 +82,15 @@ describe('the lines on it', () => {
     for (const p of points) expect(p.up).toBeGreaterThan(p.s < .01 || p.s > 59.99 ? .23 : .32);
   });
 });
+
+it('has only its edges in the color of a marked bridge, and the road stays the street it is', () => {
+  const theme = THEMES.ocean, colors = (mark?: string) => { const c = continuousDeck(path, 6, true, theme, mark).getAttribute('color'); return Array.from({ length: c.count }, (_, i) => [c.getX(i), c.getY(i), c.getZ(i), c.getW(i)].join()); };
+  const [plain, marked] = [colors(), colors('#8800ff')], changed = plain.map((c, i) => c !== marked[i]);
+  expect(changed.some(Boolean)).toBe(true);
+  // Every place that changed is one the theme's edge color was on.
+  const edge = new Set(plain.filter((_, i) => changed[i]));
+  expect(edge.size).toBe(1);
+  expect(plain.filter(c => edge.has(c))).toHaveLength(changed.filter(Boolean).length);
+  // The road is the first two of every station.
+  expect(changed.slice(0, 2 * path.length).some(Boolean)).toBe(false);
+});

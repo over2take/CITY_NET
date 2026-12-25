@@ -15,6 +15,7 @@ import { AdminPanel } from '../AdminPanel';
 import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/customTemplates';
 import { smoothWater } from '../../utils/waterShapes';
 import { pointInPolygon } from '../../cityGen';
+import { mapBridges, type BridgeRow } from '../../utils/bridges';
 
 const makeSocketRef = () => ({ current: { emit: vi.fn(), on: vi.fn(), off: vi.fn() } });
 
@@ -1739,6 +1740,27 @@ describe('AdminPanel regenerate', () => {
     vi.unstubAllGlobals();
   });
 
+  it.each([
+    [2, 0, 'This removes 1 generated structures and 2 bridges you named or described.'],
+    [1, 0, 'This removes 1 generated structures and 1 bridge you named or described.'],
+    [1, 9999, 'This removes 1 bridge you named or described.'],
+    [0, 0, 'This removes 1 generated structures.'],
+  ])('says when %i bridges someone named go too (2026-12-24)', async (count, at, words) => {
+    const mock = stubFetch();
+    const confirmSpy = vi.fn((message: string) => message === '');
+    vi.stubGlobal('confirm', confirmSpy);
+    const bridge = (id: number, x: number, more: object) => ({ id, points: [{ x: x - 20, z: 0 }, { x, z: 0 }], height: 4, width: 6, ramp_length: 9, pillar_spacing: 12, ...more });
+    render(<AdminPanel {...genProps({
+      locations: [generated(at, 0)],
+      // One past the area, and one nobody named, are not in the count.
+      bridges: mapBridges([...Array.from({ length: count }, (_, i) => bridge(i + 1, i * 10, { name: `Span ${i}` })), bridge(8, 900, { name: 'Far' }), bridge(9, 0, { photo_url: '/a.png' })], []),
+    })} />);
+    await runCityAction('REGENERATE');
+    expect(confirmSpy.mock.calls).toEqual([[words]]);
+    expect(mock.mock.calls.filter(([u]) => String(u).includes('purge-region'))).toHaveLength(0);
+    vi.unstubAllGlobals();
+  });
+
   it('does nothing when the confirm is declined', async () => {
     const mock = stubFetch();
     vi.stubGlobal('confirm', vi.fn(() => false));
@@ -2103,5 +2125,93 @@ describe('the building type control', () => {
   it('can be cleared back to none', () => {
     editView({ editData: { building_type: '' } });
     expect((screen.getByLabelText('Building type') as HTMLSelectElement).value).toBe('');
+  });
+});
+
+describe('a picked bridge (2026-12-24)', () => {
+  const rows: BridgeRow[] = [1, 2].map((id) => ({
+    id, points: JSON.stringify([{ x: 0, z: id * 20 }, { x: 60, z: id * 20 }]), height: 4, width: 6, ramp_length: 9, pillar_spacing: 12, photo_url: '/a.png',
+  }));
+  let answers = true;
+  beforeEach(() => {
+    answers = true;
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: answers, json: async () => ({ notes: '' }) })));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  /** The panel as the app holds it: what is picked and which page is open are the app's. */
+  function Held({ first = rows, ...more }: { first?: BridgeRow[]; [prop: string]: unknown }) {
+    const [view, setView] = React.useState('list');
+    const [left, setLeft] = React.useState(first);
+    const [id, setId] = React.useState<number | undefined>(1);
+    const bridges = mapBridges(left, []);
+    return (<>
+      <button onClick={() => setId(2)}>PICK_OTHER</button>
+      <button onClick={() => setLeft([rows[1]])}>GONE</button>
+      <AdminPanel {...baseProps()} view={view} setView={setView} bridges={bridges} selectedBridge={bridges.find((b) => b.id === id)} setSelectedBridge={() => setId(undefined)} {...more} />
+    </>);
+  }
+  const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+
+  it('is named in CURRENT_SELECTION, and let go by its X', async () => {
+    render(<Held />);
+    const box = screen.getByText('CURRENT_SELECTION:').parentElement!;
+    expect(within(box).getByText('BRIDGE 1')).toBeInTheDocument();
+    // What a building has besides, a bridge doesn't.
+    expect(within(box).getAllByRole('button').map((b) => b.textContent)).toEqual(['X', 'EDIT', 'DEL']);
+    await userEvent.click(within(box).getByRole('button', { name: 'X' }));
+    expect(screen.queryByText('CURRENT_SELECTION:')).toBeNull();
+  });
+
+  it('is not shown while structures are picked by the batch', () => {
+    render(<Held isBatchSelecting />);
+    expect(screen.queryByText('BRIDGE 1')).toBeNull();
+  });
+
+  it('opens in its form, keeps it when something else is picked, and is back at the list once saved', async () => {
+    const refreshOverpasses = vi.fn();
+    render(<Held refreshOverpasses={refreshOverpasses} />);
+    await press('EDIT');
+    await userEvent.type(screen.getByLabelText('NAME'), 'Toll Span');
+    await press('PICK_OTHER');
+    expect(screen.getByLabelText('NAME')).toHaveValue('Toll Span');
+    await press('UPDATE_BRIDGE');
+    expect(await screen.findByText('CHANGES_SAVED')).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Edit bridge' })).toBeNull();
+    expect(refreshOverpasses).toHaveBeenCalled();
+    expect(vi.mocked(fetch).mock.calls.filter(([, i]) => i?.method).map(([url, i]) => [i!.method, url, i!.body])).toEqual([['PUT', '/api/overpasses/1', '{"name":"Toll Span"}']]);
+  });
+
+  it.each([[true, 1], [false, 0]])('shows the photo and the notes when the main admin is %s', async (isPrimaryAdmin, count) => {
+    render(<Held isPrimaryAdmin={isPrimaryAdmin} />);
+    await press('EDIT');
+    expect(screen.queryAllByText('BRIDGE PHOTO')).toHaveLength(count);
+  });
+
+  it('closes its form when the bridge is gone', async () => {
+    render(<Held />);
+    await press('EDIT');
+    expect(screen.getByRole('form', { name: 'Edit bridge' })).toBeInTheDocument();
+    await press('GONE');
+    await waitFor(() => expect(screen.getByRole('button', { name: '+ ADD_NEW_STRUCTURE' })).toBeInTheDocument());
+    expect(screen.queryByRole('form', { name: 'Edit bridge' })).toBeNull();
+  });
+
+  it('is taken down only after a yes, and says so when it was not', async () => {
+    const refreshOverpasses = vi.fn();
+    render(<Held refreshOverpasses={refreshOverpasses} />);
+    const deletes = () => vi.mocked(fetch).mock.calls.filter(([, i]) => i?.method === 'DELETE').map(([url, i]) => [url, (i!.headers as Record<string, string>).Authorization]);
+    await press('DEL');
+    expect(screen.getByText('DELETE BRIDGE [BRIDGE 1]?')).toBeInTheDocument();
+    await press('CANCEL');
+    expect(deletes()).toEqual([]);
+    await press('DEL');
+    await press('CONFIRM');
+    await waitFor(() => expect(refreshOverpasses).toHaveBeenCalledTimes(1));
+    expect(deletes()).toEqual([['/api/overpasses/1', 'Bearer admintoken']]);
+    answers = false;
+    await press('DEL');
+    await press('CONFIRM');
+    expect(await screen.findByText('THE BRIDGE WAS NOT DELETED')).toBeInTheDocument();
+    expect(refreshOverpasses).toHaveBeenCalledTimes(1);
   });
 });

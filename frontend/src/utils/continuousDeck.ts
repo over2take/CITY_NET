@@ -41,12 +41,12 @@ function strips(path: Station[]) {
 
 /** One smooth deck with curbs, rails and, if the street has one, a sidewalk on each side. The traffic follows
  * the same stations, so a car never leaves the road. Its colors are the streets' own, partly see-through as
- * theirs are, to be painted over the same shape in the color of the ground. */
-export function continuousDeck(path: Station[], width: number, sidewalks: boolean, theme: ThemeColors) {
+ * theirs are, to be painted over the same shape in the color of the ground. `mark` is for the edges alone. */
+export function continuousDeck(path: Station[], width: number, sidewalks: boolean, theme: ThemeColors, mark?: string) {
   const { dx, dz, strip, geometry } = strips(path);
   const pavement = paint(theme.border, .7), concrete = paint(theme.border, .28), shadow = paint(theme.border, .15);
   // As lit as the edges of the buildings.
-  const edge = paint(theme.primary);
+  const edge = paint(mark ?? theme.primary);
 
   function girder(left: number, right: number, bottom: number, top: number, color: Paint, stations = path, taper = false) {
     strip(left, top, right, top, color, stations, taper);

@@ -121,6 +121,8 @@ import { DistrictInteractions, WaterBody, WaterBodies, Roads, GhostTraffic, Road
 import { Overpasses, OverpassPreview } from './components/Overpasses';
 import { bridgeLandings, parseOverpassPoints } from './utils/overpassHelpers';
 import { mapDecks } from './utils/decks';
+import { bridgePing, bridgeShot, findBridge, mapBridges, type Bridge, type PickedBridge } from './utils/bridges';
+import { BridgeWindow } from './components/BridgeWindow';
 import { TokenPreview } from './components/TokenPreview';
 import { mapStreets } from './utils/joinedStreets';
 import { GroundGrid } from './components/GroundGrid';
@@ -172,7 +174,14 @@ function App() {
   // building up on the map so they can see what REMOVE is about to take out.
   const [hoveredStructureId, setHoveredStructureId] = useState<number | null>(null);
   const [overlapIds, setOverlapIds] = useState<number[]>([]);
-  const [selectedLocation, setSelectedLocation] = useState<Location | null>(null);
+  const [selectedLocation, setLocation] = useState<Location | null>(null);
+  /** The bridge that's picked instead (utils/bridges.ts). One thing is picked at a time, whichever kind it is. */
+  const [pickedBridge, setPickedBridge] = useState<PickedBridge | null>(null);
+  const setSelectedLocation: typeof setLocation = useCallback((next) => { setPickedBridge(null); setLocation(next); }, []);
+  const setSelectedBridge = useCallback((bridge: Bridge | null) => {
+    setLocation(null);
+    setPickedBridge(bridge && { id: bridge.id, points: bridge.row.points });
+  }, []);
   /** The building whose shop is open, or null. Its own state so closing the info panel
       does not take the shop with it. */
   const [shopLocation, setShopLocation] = useState<Location | null>(null);
@@ -847,7 +856,7 @@ function App() {
         setIsCopyingSize(false);
         return;
     }
-    if (view === 'editor' || view === 'generator') return;
+    if (view === 'editor' || view === 'bridge_editor' || view === 'generator') return;
     if (isBatchSelecting) {
       toggleSelection(loc.id);
     } else if (view === 'district' && assigningDistrict) {
@@ -948,6 +957,9 @@ function App() {
   // The raised roads tokens stand on: none on a battle map, nor where a stream hides the roads.
   const onRoads = view !== 'battle_map' && (!IS_SPECTATOR || directorState.visibility.showRoads);
   const decks = useMemo(() => (onRoads ? mapDecks(overpasses, renderSidewalks) : null), [onRoads, overpasses, renderSidewalks]);
+  const bridges = useMemo(() => mapBridges(overpasses, waterBodies), [overpasses, waterBodies]);
+  // The stream has the GM's pick, everyone else their own.
+  const selectedBridge = IS_SPECTATOR ? bridges.find(b => b.id === directorState.selectedBridgeId) : findBridge(bridges, pickedBridge);
   const directorRef = useRef(directorState);
   useEffect(() => { directorRef.current = directorState; }, [directorState]);
   const [spectatorCount, setSpectatorCount] = useState(0);
@@ -1291,11 +1303,12 @@ function App() {
 
   // Admin: mirror the current selection to spectators (info card + highlight).
   useEffect(() => {
-    const picked = selectedLocation?.id ?? null;
-    if (IS_SPECTATOR || !token || directorRef.current.selectedLocationId === picked) return;
-    updateDirector({ selectedLocationId: picked });
+    const picked = { selectedLocationId: selectedLocation?.id ?? null, selectedBridgeId: selectedBridge?.id ?? null };
+    const told = directorRef.current;
+    if (IS_SPECTATOR || !token || (told.selectedLocationId === picked.selectedLocationId && told.selectedBridgeId === picked.selectedBridgeId)) return;
+    updateDirector(picked);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedLocation?.id, token]);
+  }, [selectedLocation?.id, selectedBridge?.id, token]);
 
   // Spectator: follow the admin's selection.
   useEffect(() => {
@@ -1451,6 +1464,12 @@ function App() {
   const [editorStyleIndex, setEditorStyleIndex] = useState(0);
   const [isCopyingSize, setIsCopyingSize] = useState(false);
   const [isPlantingTrees, setIsPlantingTrees] = useState(false);
+  // Only while a click on the map picks something, not while it draws, measures, plants, copies a size or puts a token there.
+  const bridgesClickable = view === 'list' && !measureMode && !isBatchSelecting && !isCopyingSize && !isPlantingTrees && !rhombusState.active;
+  const handleBridgeClick = useCallback((id: number) => {
+    const bridge = bridges.find(b => b.id === id);
+    setSelectedBridge(bridge && bridge.id !== selectedBridge?.id ? bridge : null);
+  }, [bridges, selectedBridge, setSelectedBridge]);
   const [isDeployingEnemy, setIsDeployingEnemy] = useState(false);
   const [isDeployingFriendly, setIsDeployingFriendly] = useState(false);
   const [treeBatchSize, setTreeBatchSize] = useState(5);
@@ -1937,6 +1956,9 @@ function App() {
               onSelect={setSelectedLocation}
               onZoom={setCameraTarget}
               selectedLocation={selectedLocation}
+              bridges={bridges}
+              selectedBridge={selectedBridge}
+              onSelectBridge={setSelectedBridge}
               userName={userName}
               token={token}
               writeToken={token || playerToken}
@@ -2154,6 +2176,9 @@ function App() {
                 setBlockBuildings={setBlockBuildings} 
                 selectedLocation={selectedLocation} 
                 setSelectedLocation={setSelectedLocation} 
+                bridges={bridges}
+                selectedBridge={selectedBridge}
+                setSelectedBridge={setSelectedBridge}
                 setTargetObject={setTargetObject} 
                 view={view} 
                 setView={setView} 
@@ -2826,6 +2851,23 @@ function App() {
                 );
               }
 
+              if (selectedBridge && (!token || !showAdminPanel)) {
+                return (
+                  <BridgeWindow
+                    bridge={selectedBridge}
+                    feetPerSquare={Number(globalSettings?.map_scale_multiplier) || 5}
+                    gameSystem={gameSystem}
+                    pos={infoMoved ?? infoWindowAt({ width: window.innerWidth, height: window.innerHeight }, !!token && showAdminPanel)}
+                    setPos={setInfoPanelPos}
+                    onClose={() => setSelectedBridge(null)}
+                    onPing={() => socketRef.current?.emit('ping_location', { ...bridgePing(selectedBridge), color: rhombusState.color || '#00ccff', battle_map_id: null, floor_index: null })}
+                    onBroadcast={isAdmin ? () => updateDirector({ cameraMode: 'director', target: computeBroadcastFraming(bridgeShot(selectedBridge)) }) : undefined}
+                    isPrimaryAdmin={isAdmin && isPrimaryAdmin}
+                    token={token}
+                  />
+                );
+              }
+
               if (selectedLocation && (!token || !showAdminPanel || canManage)) {
                 /**
                  * Player and NPC tokens get the terminal window too. Every button below
@@ -3172,7 +3214,8 @@ function App() {
                   : <Roads streets={streets} alleys={groupedLocations.alleys} />
                 }
                 <GhostTraffic roads={roads} overpasses={overpasses} />
-                <Overpasses overpasses={overpasses} roads={roads} sidewalks={renderSidewalks} />
+                <Overpasses overpasses={overpasses} roads={roads} sidewalks={renderSidewalks}
+                  bridges={bridges} selectedId={selectedBridge?.id} onSelect={bridgesClickable ? handleBridgeClick : undefined} isDragging={isDragging} />
                 {renderSidewalks && <Sidewalks streets={streets} />}
                 {renderSignage && <AutoSignage locations={locations} density={signageDensity} />}
               </>
@@ -3313,7 +3356,7 @@ function App() {
             <ambientLight intensity={0.5} />
               </StreamerVisibilityContext.Provider>
             </Canvas>
-        {IS_SPECTATOR && <StreamerOverlay socket={socketRef.current} directorState={directorState} selectedLocation={selectedLocation} gameSystem={gameSystem} battleMapLabel={view === 'battle_map' && activeBattleMapData ? activeBattleMapData.maps[activeBattleMapData.currentFloorIndex]?.designation : null} />}
+        {IS_SPECTATOR && <StreamerOverlay socket={socketRef.current} directorState={directorState} selectedLocation={selectedLocation} bridge={selectedBridge} gameSystem={gameSystem} battleMapLabel={view === 'battle_map' && activeBattleMapData ? activeBattleMapData.maps[activeBattleMapData.currentFloorIndex]?.designation : null} />}
         </>
       )}
     </div>
