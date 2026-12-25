@@ -101,9 +101,3 @@ export const bridgeKind = (row: BridgeRow): string => {
   const look = parseOverpassPoints(row.points)[0]?.look;
   return look ? LOOKS[look.style] : 'BRIDGE';
 };
-
-/** What an edit request says it is about. A bridge and a building can have the same id, so a bridge's says that it is one. */
-const REQUEST = 'bridge:';
-export const bridgeRequestId = (id: number) => `${REQUEST}${id}`;
-export const requestedBridge = (target: unknown): number | null =>
-  (typeof target === 'string' && target.startsWith(REQUEST) ? Number(target.slice(REQUEST.length)) : null);
