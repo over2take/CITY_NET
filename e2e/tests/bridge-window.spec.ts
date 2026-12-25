@@ -155,3 +155,92 @@ test('a bridge is clicked, named and found like a building, and an overpass is n
 
   await context.close();
 });
+
+/** How much of the map is lit around a place on it, in pixels: the lines of a building or a bridge, not the ground or the water. */
+const litAround = async (page: Page, at: [number, number, number]) => {
+  const { x, y } = await seen(page, at), size = 60;
+  const shot = await page.screenshot({ clip: { x: x - size / 2, y: y - size / 2, width: size, height: size } });
+  return page.evaluate(async (data) => {
+    const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const on = new OffscreenCanvas(picture.width, picture.height).getContext('2d')!;
+    on.drawImage(picture, 0, 0);
+    const { data: px } = on.getImageData(0, 0, picture.width, picture.height);
+    let lit = 0;
+    for (let i = 0; i < px.length; i += 4) if (px[i + 1] > 170 && px[i] < 120) lit++;
+    return lit;
+  }, shot.toString('base64'));
+};
+
+test('a bridge drawn by hand is given arches, seen before it is saved, and goes back to how it was (2026-12-24)', async ({ page, browser, request }, info) => {
+  test.setTimeout(150_000);
+  const gm = await gmToken(request);
+  await asGm(request, gm, 'post', '/api/maps/clear');
+  for (const l of await asGm(request, gm, 'get', '/api/locations') as { id: number }[]) await request.delete(`/api/locations/${l.id}`, { headers: { Authorization: `Bearer ${gm}` } });
+  await asGm(request, gm, 'post', '/api/water', { points: [{ x: -18, z: -70 }, { x: 18, z: -70 }, { x: 18, z: 70 }, { x: -18, z: 70 }] });
+  // Drawn in the app, a straight line has a point every few steps.
+  const { id } = await asGm(request, gm, 'post', '/api/overpasses', { ...across(0, -30, 30), points: [-30, -12, 4, 19, 30].map((x) => ({ x, z: 0 })) });
+  await asGm(request, gm, 'post', '/api/overpasses', { ...across(40, -30, 30), points: [{ x: -30, z: 40 }, { x: 0, z: 46 }, { x: 30, z: 40 }] });
+  // A long wall close beside it: room for arches, and none for gates.
+  await asGm(request, gm, 'post', '/api/locations', { name: '', description: '', shape: 'box', x: 0, y: 0, z: -11, width: 60, height: 8, depth: 8, color: '', owner: '' });
+  type Saved = { id: number; style: string | null; tower_height: number | null; has_sidewalk: number | null; stands: string | null };
+  const saved = async () => (await asGm(request, gm, 'get', '/api/overpasses') as Saved[]).find((o) => o.id === id);
+
+  page.setDefaultTimeout(30_000);
+  await page.setViewportSize({ width: 1100, height: 760 });
+  await signInAsGm(page);
+  const edit = page.getByRole('button', { name: 'EDIT', exact: true }), form = page.getByRole('form', { name: 'Edit bridge' });
+  // A bent one has no styles.
+  await clickUntil(page, [15, 6.3, 43], page.getByText('BRIDGE 2', { exact: true }));
+  await edit.click();
+  await expect(form.getByText('STYLES ARE FOR STRAIGHT BRIDGES. THIS ONE BENDS.')).toBeVisible();
+  await expect(form.getByRole('group', { name: 'STYLE' })).toHaveCount(0);
+  await form.getByRole('button', { name: 'CANCEL' }).click();
+
+  await clickUntil(page, [-8, 6.3, 0], page.getByText('BRIDGE 1', { exact: true }));
+  await edit.click();
+  const style = form.getByRole('group', { name: 'STYLE' }), height = form.getByRole('slider', { name: 'TOWER HEIGHT' });
+  await expect(style.getByRole('button', { name: 'AUTOMATIC (AS IT WAS)' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(height).toBeDisabled();
+  await expect(style.getByRole('button', { name: 'NEON GATES' })).toBeDisabled();
+  await expect(style.getByText('NEON GATES: A BUILDING IS IN THE WAY', { exact: true })).toBeVisible();
+  // The top of an arch, where there is nothing yet.
+  const crown: [number, number, number] = [0, 6.25 + 11.4, 5.95], before = await litAround(page, crown);
+  await style.getByRole('button', { name: 'ARCHES' }).click();
+  await expect.poll(() => litAround(page, crown)).toBeGreaterThan(before + 60);
+  expect(await saved()).toMatchObject({ style: null, stands: null });
+  // Left alone, it is as it was.
+  await form.getByRole('button', { name: 'CANCEL' }).click();
+  await expect.poll(() => litAround(page, crown)).toBeLessThan(before + 20);
+
+  await edit.click();
+  await style.getByRole('button', { name: 'ARCHES' }).click();
+  await expect(form.getByText(/^TOWER HEIGHT: \d+ · AUTOMATIC$/)).toBeVisible();
+  await height.focus();
+  await height.press('End');
+  await expect(form.getByText(/^TOWER HEIGHT: 40$/)).toBeVisible();
+  await form.getByRole('group', { name: 'SIDEWALK' }).getByRole('button', { name: 'OFF' }).click();
+  await form.getByRole('button', { name: 'UPDATE_BRIDGE', exact: true }).click();
+  await expect(page.getByText('CHANGES_SAVED', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'ACKNOWLEDGE', exact: true }).click();
+  expect(await saved()).toMatchObject({ style: 'arches', tower_height: 40, has_sidewalk: 0 });
+
+  // Everyone reads what it is now.
+  const player = { username: `e2e_bridgestyle${info.retry ? `_${info.retry + 1}` : ''}`, password: 'e2e-player-password' };
+  await approvedPlayer(request, gm, player);
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 1100, height: 760 } });
+  const theirs = await context.newPage();
+  theirs.setDefaultTimeout(30_000);
+  await signInAsPlayer(theirs, player);
+  await clickUntil(theirs, [-8, 6.3, 0], title(theirs, 'BRIDGE 1'));
+  await expect(theirs.getByText(/^ARCHES · [\d.]+ FT LONG · [\d.]+ FT HIGH$/)).toBeVisible();
+
+  // Back to how it was drawn.
+  await edit.click();
+  await expect(style.getByRole('button', { name: 'ARCHES' })).toHaveAttribute('aria-pressed', 'true');
+  await style.getByRole('button', { name: 'AUTOMATIC (AS IT WAS)' }).click();
+  await form.getByRole('button', { name: 'UPDATE_BRIDGE', exact: true }).click();
+  await expect(page.getByText('CHANGES_SAVED', { exact: true })).toBeVisible();
+  expect(await saved()).toMatchObject({ style: null, tower_height: null, has_sidewalk: null, stands: null });
+  await expect(theirs.getByText(/^BRIDGE · [\d.]+ FT LONG$/)).toBeVisible();
+  await context.close();
+});

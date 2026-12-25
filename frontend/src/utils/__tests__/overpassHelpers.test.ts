@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
+  bridgePoints,
+  savedOverpasses,
+  straightEnds,
   elevationAt,
   buildOverpassGeometry,
   isEndpointConnected,
@@ -588,5 +591,67 @@ describe('sampleOverpassPath — overpass connectivity', () => {
     );
     // Explicit rampLengthStart means connectedStart is false — starts at ground
     expect(samples[0].y).toBeCloseTo(0);
+  });
+});
+
+describe('straightEnds', () => {
+  const line = (...at: [number, number][]) => at.map(([x, z]) => ({ x, z }));
+  it('is the two ends of a line a hand drew straight, and none of a bent one', () => {
+    const drawn = line([0, 0], [12, .5], [30, -.4], [60, 0]);
+    expect(straightEnds(drawn)).toEqual([drawn[0], drawn[3]]);
+    expect(straightEnds(line([0, 0], [12, .51], [60, 0]))).toBeNull();
+    // Past its own end and back is no straight line.
+    expect(straightEnds(line([0, 0], [70, 0], [60, 0]))).toBeNull();
+  });
+
+  it('is none of a path that goes nowhere', () => {
+    expect([[], line([1, 1]), line([1, 1], [1, 1]), line([1, 1], [9, 1], [1, 1])].map(p => straightEnds(p))).toEqual([null, null, null, null]);
+  });
+});
+
+describe('bridgePoints', () => {
+  const look = { style: 'needle' as const, sky: 50, banks: [6, 54] as [number, number], walk: true };
+  const made = JSON.stringify([{ x: 0, z: 0, eased: true, look }, { x: 60, z: 0 }]), byHand = JSON.stringify([{ x: 0, z: 0 }, { x: 20, z: .2 }, { x: 60, z: 0 }]);
+  const stands = JSON.stringify({ sky: 80, banks: [10, 50], walk: false });
+  const lookOf = (row: Parameters<typeof bridgePoints>[0]) => bridgePoints(row)[0].look;
+
+  it('has the look of the generator, and over it what someone picked', () => {
+    expect(bridgePoints({ points: made })).toEqual(JSON.parse(made));
+    expect(lookOf({ points: made, style: null, tower_height: null, has_sidewalk: null, stands: null })).toEqual(look);
+    expect(lookOf({ points: made, tower_height: 33, has_sidewalk: 0 })).toEqual({ ...look, tall: 33, walk: false });
+    expect(lookOf({ points: made, style: 'arches', stands })).toEqual({ style: 'arches', sky: 80, banks: [10, 50], walk: false });
+    expect(lookOf({ points: made, style: 'arches', stands, has_sidewalk: 1 })?.walk).toBe(true);
+    // Without a place of its own, a style stands where the generator's does.
+    expect(lookOf({ points: made, style: 'gates' })).toEqual({ ...look, style: 'gates' });
+    // A place left behind by a style that was taken back is not the generator's.
+    expect(lookOf({ points: made, stands })).toEqual(look);
+    expect(lookOf({ points: made, style: 'gates', stands: '{broken' })).toEqual({ ...look, style: 'gates' });
+  });
+
+  it('leaves an older bridge as it was until it has a style, and then draws it from end to end', () => {
+    expect(bridgePoints({ points: byHand, tower_height: 30, has_sidewalk: 1 })).toEqual(JSON.parse(byHand));
+    expect(bridgePoints({ points: byHand, style: 'arches' })).toEqual(JSON.parse(byHand));
+    expect(bridgePoints({ points: byHand, style: 'arches', stands })).toEqual([{ x: 0, z: 0, look: { style: 'arches', sky: 80, banks: [10, 50], walk: false } }, { x: 60, z: 0 }]);
+    // Its inclines stay straight.
+    expect(bridgePoints({ points: byHand, style: 'arches', stands })[0].eased).toBeUndefined();
+  });
+
+  it('has no style on a bent one', () => {
+    const bent = JSON.stringify([{ x: 0, z: 0 }, { x: 30, z: 9 }, { x: 60, z: 0 }]);
+    expect(bridgePoints({ points: bent, style: 'arches', stands })).toEqual(JSON.parse(bent));
+    expect([bridgePoints({ points: '[]', style: 'arches', stands }), bridgePoints({ points: 'x' })]).toEqual([[], []]);
+  });
+
+  it('is what is drawn: the path its towers stand along is the one tokens stand on', () => {
+    const row = { id: 1, height: 5, width: 8, ramp_length: 20, ramp_length_start: 20, ramp_length_end: 8, pillar_spacing: 12 };
+    const [plain, dressed] = [{ ...row, points: byHand }, { ...row, points: byHand, style: 'arches' as const, stands }].map(r => savedOverpasses([r], [])[0]);
+    expect([plain.look, plain.path]).toEqual([undefined, []]);
+    expect(dressed.look).toMatchObject({ style: 'arches' });
+    expect(dressed.path[0]).toMatchObject({ x: expect.closeTo(0), z: expect.closeTo(0) });
+    expect(dressed.path[dressed.path.length - 1]).toMatchObject({ x: expect.closeTo(60), z: expect.closeTo(0) });
+    for (const [i, t] of dressed.tiles.entries()) {
+      const [a, b] = [dressed.path[i], dressed.path[i + 1]];
+      expect([(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2].map((v, k) => Math.abs(v - [t.x, t.y, t.z][k]) < .02)).toEqual([true, true, true]);
+    }
   });
 });

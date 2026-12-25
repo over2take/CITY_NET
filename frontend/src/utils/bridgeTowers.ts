@@ -136,6 +136,45 @@ export function bridgeTowers({ path, width, pillars, look }: {
     }
   }
 
+  if (look.style === 'arches') {
+    // One arch along each side, from bank to bank, with a lit line on its outside. The deck hangs from it on a few cables.
+    const [from, to] = feet, span = to - from, pieces = Math.max(8, 2 * Math.round(span / 6)), hangers = Math.max(3, Math.round(span / 6));
+    const rise = (part: number) => (tall - .35) * (1 - (2 * part - 1) ** 2);
+    for (const side of [-1, 1]) {
+      const run = (out: number) => Array.from({ length: pieces + 1 }, (_, i) => onDeck(from + span * i / pieces, side * out, rise(i / pieces)));
+      bar(run(outer), .55, .7, across);
+      bar(run(outer + .34), .16, .16, across, [], light);
+      for (const s of feet) block(s, side * outer, 0, deckAt(s) + .4, .9, 1.3);
+      for (let i = 1; i < hangers; i++) if (rise(i / hangers) > .8) wire(onDeck(from + span * i / hangers, side * outer, .15), onDeck(from + span * i / hangers, side * outer, rise(i / hangers)));
+    }
+  }
+
+  if (look.style === 'suspension') {
+    // Two towers, a cable along each side that hangs between them and comes down at the banks, and hangers from it to the deck.
+    const [from, to] = look.banks, [near, far] = feet, middle = (from + to) / 2, top = tall - .5, low = 1.4;
+    const cable = (s: number) => {
+      const out = Math.abs(s - middle), half = (far - near) / 2;
+      return out <= half ? low + (top - low) * (out / half) ** 2 : .2 + (top - .2) * Math.max(0, ((to - from) / 2 - out) / ((to - from) / 2 - half)) ** 1.35;
+    };
+    const stretch = (a: number, b: number, side: number, pieces: number) =>
+      bar(Array.from({ length: pieces + 1 }, (_, i) => a + (b - a) * i / pieces).map(s => onDeck(s, side * outer, cable(s))), .28, .28, across);
+    const main = Math.max(8, 2 * Math.round((far - near) / 6)), ends = Math.max(3, Math.round((near - from) / 3)), hangers = Math.max(4, 2 * Math.round((to - from) / 10));
+    for (const side of [-1, 1]) {
+      stretch(from, near, side, ends); stretch(near, far, side, main); stretch(far, to, side, ends);
+      for (const s of feet) {
+        const y = deckAt(s);
+        block(s, side * (outer + .3), 0, y + tall, 1.1, 1.4, 1, 1.1);
+        neon(at(s, side * (outer + .87), y + .4), at(s, side * (outer + .82), y + tall - .3), along, .16);
+      }
+      for (let i = 1; i < hangers; i++) {
+        const s = from + (to - from) * i / hangers;
+        if (cable(s) > .9 && feet.every(foot => Math.abs(s - foot) > 1.2)) wire(onDeck(s, side * outer, .15), onDeck(s, side * outer, cable(s)));
+      }
+    }
+    // Each pair of towers is tied at the top, over the traffic and under the deck.
+    for (const s of feet) for (const y of [deckAt(s) + tall - .45, deckAt(s) + Math.max(3.8, tall * .62), deckAt(s) - .7]) bar([at(s, -outer - .3, y), at(s, outer + .3, y)], .9, .8, along);
+  }
+
   // The gates or cables carry the deck between them, so only the rest needs pillars.
   const carried = feet.length ? look.banks : undefined;
   for (const p of pillars) {

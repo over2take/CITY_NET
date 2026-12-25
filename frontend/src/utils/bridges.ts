@@ -1,6 +1,6 @@
 import { bridgeFrame } from '../cityGen/v2/crossings/styles';
 import { parseWaterBodies, submergedSpans, type WaterPolygon } from '../cityGen/water';
-import { parseOverpassPoints, type BridgeStyle, type OverpassPoint, type OverpassRow } from './overpassHelpers';
+import { bridgePoints, parseOverpassPoints, type BridgeStyle, type OverpassPoint, type OverpassRow } from './overpassHelpers';
 import { SIDEWALK_WIDTH } from './junctions';
 import { isDescribed } from './placeMarks';
 
@@ -59,7 +59,7 @@ export function mapBridges(overpasses: BridgeRow[], waterBodies: unknown[]): Bri
   const water = parseWaterBodies(waterBodies);
   const found: Bridge[] = [];
   for (const row of overpasses) {
-    const points = parseOverpassPoints(row.points);
+    const points = bridgePoints(row);
     if (points.length < 2) continue;
     const known = isKnown(row);
     if (!known && !row.photo_url && !row.isDanger && !row.isFavorite && !crossesWater(points, water)) continue;
@@ -94,10 +94,12 @@ export const bridgePing = ({ middle, row }: Bridge) => ({ ...middle, y: row.heig
 /** What the stream camera frames. It backs off by a building's longest side, which for a bridge is far too much. */
 export const bridgeShot = ({ box, length }: Bridge) => ({ ...box, width: length / 4, depth: length / 4 });
 
-const LOOKS: Record<BridgeStyle, string> = { needle: 'NEEDLE TOWER', gates: 'NEON GATES', cable: 'CABLE TOWER', plain: 'PLAIN' };
+export const STYLES: Record<BridgeStyle, string> = {
+  needle: 'NEEDLE TOWER', gates: 'NEON GATES', cable: 'CABLE TOWER', arches: 'ARCHES', suspension: 'SUSPENSION', plain: 'PLAIN',
+};
 
 /** What kind of bridge it is, in words. An older or hand-drawn one has no look of its own. */
 export const bridgeKind = (row: BridgeRow): string => {
-  const look = parseOverpassPoints(row.points)[0]?.look;
-  return look ? LOOKS[look.style] : 'BRIDGE';
+  const look = bridgePoints(row)[0]?.look;
+  return look ? STYLES[look.style] : 'BRIDGE';
 };

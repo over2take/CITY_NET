@@ -1,8 +1,9 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mapBridges, type BridgeRow } from '../../utils/bridges';
+import { siteOf } from '../../utils/bridgeLook';
 import { BridgeEditor } from '../BridgeEditor';
 
 // The GM's form for a bridge (2026-12-24): one save, which sends only what was changed, and nothing typed is lost to a failure.
@@ -27,7 +28,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const show = (over: Partial<React.ComponentProps<typeof BridgeEditor>> = {}) => {
   const [onClose, onSaved] = [vi.fn(), vi.fn()];
-  const view = render(<BridgeEditor bridge={bridge()} token="t" photoAndNotes={false} onClose={onClose} onSaved={onSaved} {...over} />);
+  const view = render(<BridgeEditor bridge={bridge()} site={null} token="t" photoAndNotes={false} onClose={onClose} onSaved={onSaved} {...over} />);
   return { onClose, onSaved, ...view };
 };
 /** What was sent to change something: the method and address, and the words. */
@@ -140,5 +141,147 @@ describe('EDIT_BRIDGE', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(2);
     expect([onSaved.mock.calls.length, sent().length]).toEqual([0, 0]);
+  });
+});
+
+describe('STYLE, TOWER HEIGHT and SIDEWALK in EDIT_BRIDGE', () => {
+  const river = { points: [{ x: -26, z: -90 }, { x: 26, z: -90 }, { x: 26, z: 90 }, { x: -26, z: 90 }] };
+  const look = { style: 'needle', sky: 50, banks: [6, 54], walk: true };
+  const made = JSON.stringify([{ x: -30, z: 0, eased: true, look }, { x: 30, z: 0 }]);
+  const block = (z: number, more = {}) => ({ x: 0, y: 0, z, width: 60, height: 8, depth: 8, shape: 'box', ...more });
+  const open = (more: Partial<BridgeRow> = {}, locations: ReturnType<typeof block>[] = [], over: Partial<React.ComponentProps<typeof BridgeEditor>> = {}) => {
+    const onLook = vi.fn(), it = bridge({ height: 3, width: 6, ramp_length: 24, ...more });
+    const site = siteOf(it, { roads: [], locations, waterBodies: [river], overpasses: [it.row] });
+    return { onLook, bridge: it, site, ...show({ bridge: it, site, onLook, ...over }) };
+  };
+  const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
+  const on = () => screen.getAllByRole('button', { pressed: true }).map((b) => b.textContent);
+  const slider = () => screen.getByRole('slider', { name: 'TOWER HEIGHT' }) as HTMLInputElement;
+  const slide = (value: number) => fireEvent.change(slider(), { target: { value } });
+  const lastLook = (onLook: ReturnType<typeof vi.fn>) => onLook.mock.calls[onLook.mock.calls.length - 1][0];
+
+  it('starts as the generator made it, and has nothing to show the map', () => {
+    const { onLook } = open({ points: made, isFavorite: 0 });
+    expect(on()).toEqual(['AUTOMATIC (NEEDLE TOWER)', 'ON']);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(expect.arrayContaining(['NEEDLE TOWER', 'NEON GATES', 'CABLE TOWER', 'ARCHES', 'SUSPENSION', 'PLAIN']));
+    expect(screen.getByText('TOWER HEIGHT: 25 · AUTOMATIC')).toBeInTheDocument();
+    expect([slider().min, slider().max, slider().value]).toEqual(['9', '63', '25']);
+    expect(screen.getByRole('button', { name: 'AUTOMATIC HEIGHT' })).toBeDisabled();
+    expect(onLook.mock.calls).toEqual([[null]]);
+  });
+
+  it('shows the map each pick at once, and saves them together', async () => {
+    const { onLook, onSaved, unmount } = open({ points: made });
+    await press('SUSPENSION');
+    expect(lastLook(onLook)).toMatchObject({ style: 'suspension', tower_height: null, has_sidewalk: null, stands: expect.stringContaining('banks') });
+    slide(18);
+    expect(screen.getByText('TOWER HEIGHT: 18')).toBeInTheDocument();
+    await press('OFF');
+    expect(lastLook(onLook)).toMatchObject({ style: 'suspension', tower_height: 18, has_sidewalk: false });
+    expect(sent()).toEqual([]);
+    await save();
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(sent()).toEqual([['PUT /api/overpasses/12', { style: 'suspension', tower_height: 18, has_sidewalk: false, stands: { sky: 0, banks: expect.any(Array), walk: true } }]]);
+    // What was not saved is gone from the map with the form.
+    unmount();
+    expect(lastLook(onLook)).toBeNull();
+  });
+
+  it('goes back to automatic one by one', async () => {
+    const stands = JSON.stringify({ sky: 0, banks: [6, 54], walk: true });
+    const { onLook } = open({ points: made, isFavorite: 0, style: 'arches', stands, tower_height: 30, has_sidewalk: 0 });
+    expect(on()).toEqual(['ARCHES', 'OFF']);
+    expect(onLook.mock.calls).toEqual([[null]]);
+    // As it would be by itself: nothing is kept.
+    await press('ON');
+    expect(lastLook(onLook)).toMatchObject({ has_sidewalk: null });
+    await press('AUTOMATIC HEIGHT');
+    expect(screen.getByText('TOWER HEIGHT: 7 · AUTOMATIC')).toBeInTheDocument();
+    await press('AUTOMATIC (NEEDLE TOWER)');
+    expect(on()).toEqual(['AUTOMATIC (NEEDLE TOWER)', 'ON']);
+    await save();
+    expect(sent()).toEqual([['PUT /api/overpasses/12', { style: null, stands: null, tower_height: null, has_sidewalk: null }]]);
+  });
+
+  it('starts each style at its own height', async () => {
+    open({ points: made });
+    slide(50);
+    await press('NEON GATES');
+    expect(screen.getByText(/^TOWER HEIGHT: \d+ · AUTOMATIC$/)).toBeInTheDocument();
+    slide(12);
+    await press(/^AUTOMATIC \(/);
+    expect(screen.getByText('TOWER HEIGHT: 25 · AUTOMATIC')).toBeInTheDocument();
+  });
+
+  it('has no towers to set on a plain one', async () => {
+    open({ points: made });
+    await press('PLAIN');
+    expect(screen.getByText('TOWER HEIGHT: NONE')).toBeInTheDocument();
+    expect(slider()).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'OFF' })).toBeEnabled();
+  });
+
+  it('leaves an older one as it was until a style is picked, and gives that back', async () => {
+    const { onLook } = open({ isFavorite: 0 });
+    expect(on()).toEqual(['AUTOMATIC (AS IT WAS)']);
+    expect(slider()).toBeDisabled();
+    expect(['ON', 'OFF'].map((name) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled)).toEqual([true, true]);
+    await press('ARCHES');
+    await press('OFF');
+    slide(20);
+    // Its own look has neither a height nor a sidewalk of its own.
+    await press('AUTOMATIC (AS IT WAS)');
+    expect(lastLook(onLook)).toBeNull();
+    await save();
+    expect(sent()).toEqual([]);
+  });
+
+  it('offers only what fits, and says what is in the way of the rest', async () => {
+    open({ points: made }, [block(-11)]);
+    expect(screen.getByRole('button', { name: 'NEON GATES' })).toBeDisabled();
+    expect(screen.getByText('NEON GATES: A BUILDING IS IN THE WAY')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ARCHES' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'PLAIN' })).toBeEnabled();
+  });
+
+  it('has no sidewalk where a building stands, unless it has one already', async () => {
+    const { unmount } = open({ points: made, has_sidewalk: 0 }, [block(8.4)]);
+    expect(screen.getByRole('button', { name: 'ON' })).toBeDisabled();
+    unmount();
+    open({ points: made }, [block(8.4)]);
+    expect(screen.getByRole('button', { name: 'ON' })).toBeEnabled();
+  });
+
+  it('is not saved into something, with what is typed kept', async () => {
+    // Room for the legs as they are, but they reach farther out the lower they are.
+    const { onSaved } = open({ points: made }, [block(11.6)]);
+    expect(screen.queryByRole('status')).toBeNull();
+    slide(9);
+    expect(screen.getByRole('status')).toHaveTextContent('NEEDLE TOWER: A BUILDING IS IN THE WAY');
+    await userEvent.type(screen.getByLabelText('NAME'), ' II');
+    await save();
+    expect(await screen.findByRole('alert')).toHaveTextContent('NEEDLE TOWER: A BUILDING IS IN THE WAY.');
+    expect(sent()).toEqual([]);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('NAME')).toHaveValue('Old Span II');
+    slide(25);
+    await save();
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  });
+
+  it('can still be changed when something was built into it before', async () => {
+    const { onSaved } = open({ points: made }, [block(8.4)]);
+    expect(screen.getByRole('status')).toHaveTextContent('NEEDLE TOWER: A BUILDING IS IN THE WAY');
+    slide(30);
+    await save();
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(sent()).toEqual([['PUT /api/overpasses/12', { tower_height: 30 }]]);
+  });
+
+  it('is for straight bridges', () => {
+    const { onLook } = open({ points: JSON.stringify([{ x: -30, z: 0 }, { x: 0, z: 9 }, { x: 30, z: 0 }]) });
+    expect(screen.getByText('STYLES ARE FOR STRAIGHT BRIDGES. THIS ONE BENDS.')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'STYLE' })).toBeNull();
+    expect(onLook.mock.calls).toEqual([[null]]);
   });
 });

@@ -47,6 +47,17 @@ describe('Overpasses', () => {
     expect(drawn([bent])).toEqual({ bridges: 0, tiles: 3 });
   });
 
+  it('draws one from before looks as a model once it is given a style, with its own inclines', () => {
+    const stands = JSON.stringify({ sky: 0, banks: [6, 54], walk: true }), byHand = { ...row(1), points: JSON.stringify([{ x: 0, z: 0 }, { x: 25, z: .3 }, { x: 60, z: 0 }]) };
+    expect(drawn([byHand])).toEqual({ bridges: 0, tiles: 3 });
+    expect(drawn([{ ...byHand, style: 'arches', stands, tower_height: 17, has_sidewalk: 0 } as typeof byHand])).toEqual({ bridges: 1, tiles: 0 });
+    const [{ look: shown, path }] = towers.mock.calls[0];
+    expect(shown).toEqual({ style: 'arches', sky: 0, banks: [6, 54], walk: false, tall: 17 });
+    // Halfway up a straight incline it is half as high.
+    const half = path.reduce((a: { x: number }, b: { x: number }) => (Math.abs(b.x - 12) < Math.abs(a.x - 12) ? b : a));
+    expect(half.y).toBeCloseTo(3 * half.x / 24, 1);
+  });
+
   it('puts the deck under the traffic, with the look it was saved with', () => {
     drawn([row(1, { eased: true, look })]);
     const [path, width, walks] = deck.mock.calls[0];

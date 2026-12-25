@@ -67,6 +67,8 @@ describe('where a bridge is', () => {
     expect(tall).toBeGreaterThan(9);
     expect(b.tall).toBe(tall);
     expect(b.box.height).toBe(5 + tall);
+    const [set] = mapBridges([row(1, [{ x: -30, z: 0, eased: true, look }, { x: 30, z: 0 }], { tower_height: 44 })], [river]);
+    expect([set.tall, set.box.height]).toEqual([44, 49]);
   });
 });
 
@@ -94,6 +96,8 @@ describe('the one that is picked', () => {
 
 it('says what kind of bridge it is', () => {
   const kind = (style: BridgeLook['style']) => bridgeKind(row(1, [{ x: 0, z: 0, look: { style, sky: 0, banks: [0, 9], walk: false } }, { x: 9, z: 0 }]));
-  expect((['needle', 'gates', 'cable', 'plain'] as const).map(kind)).toEqual(['NEEDLE TOWER', 'NEON GATES', 'CABLE TOWER', 'PLAIN']);
+  expect((['needle', 'gates', 'cable', 'arches', 'suspension', 'plain'] as const).map(kind)).toEqual(['NEEDLE TOWER', 'NEON GATES', 'CABLE TOWER', 'ARCHES', 'SUSPENSION', 'PLAIN']);
   expect(bridgeKind(wet(1))).toBe('BRIDGE');
+  // As it is now, not as the generator made it.
+  expect(bridgeKind(wet(1, { style: 'arches', stands: '{"sky":0,"banks":[20,40],"walk":true}' }))).toBe('ARCHES');
 });

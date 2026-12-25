@@ -70,8 +70,9 @@ const recorded = (type) => until(async () => !!(await get(db, 'SELECT id FROM ac
 const story = {
   name: 'Mercy Crossing', description: 'Where the last tram stopped.', npcs: 'Old Pike, toll taker',
   style: 'cable', tower_height: 28.5, has_sidewalk: false, isFavorite: false, isDanger: true,
+  stands: { sky: 40, banks: [10, 50.5], walk: true },
 };
-const kept = { ...story, has_sidewalk: 0, isFavorite: 0, isDanger: 1 };
+const kept = { ...story, has_sidewalk: 0, isFavorite: 0, isDanger: 1, stands: '{"sky":40,"banks":[10,50.5],"walk":true}' };
 
 beforeEach(async () => {
   elevatedUsers.add('ghost');
@@ -115,7 +116,7 @@ describe('changing a bridge', () => {
     expect(await row()).toMatchObject({ ...kept, name: 'Pike Street Bridge' });
     await change({ name: '   ', description: '', style: null, tower_height: null, has_sidewalk: null });
     expect(await row()).toMatchObject({
-      name: null, description: null, npcs: story.npcs, style: null, tower_height: null, has_sidewalk: null,
+      name: null, description: null, npcs: story.npcs, style: null, tower_height: null, has_sidewalk: null, stands: null,
     });
     // The generator's own choice was never touched.
     expect(JSON.parse((await row()).points)[0].look).toEqual(look);
@@ -124,6 +125,17 @@ describe('changing a bridge', () => {
   it.each(['needle', 'gates', 'cable', 'arches', 'suspension', 'plain'])('takes the %s style', async (style) => {
     expect((await change({ style })).status).toBe(200);
     expect((await row()).style).toBe(style);
+  });
+
+  it('forgets where the last style stood when it is given another, and only then', async () => {
+    await change(story);
+    await change({ tower_height: 40, has_sidewalk: true });
+    expect((await row()).stands).toBe(kept.stands);
+    expect((await change({ style: 'arches' })).body).toEqual({ id: bridge, style: 'arches', stands: null });
+    expect((await row()).stands).toBe(null);
+    // Only what is asked for is kept of it.
+    await change({ style: 'gates', stands: { sky: 0, banks: [0, 7], walk: false, more: 'x' } });
+    expect(await row()).toMatchObject({ style: 'gates', stands: '{"sky":0,"banks":[0,7],"walk":false}' });
   });
 
   it('takes the star and the danger mark, and takes them off again', async () => {
@@ -136,16 +148,19 @@ describe('changing a bridge', () => {
     expect((await row()).isDanger).toBe(1);
   });
 
-  it.each([5, 60])('takes towers %i high', async (tower_height) => {
+  it.each([5, 120])('takes towers %i high', async (tower_height) => {
     expect((await change({ tower_height })).status).toBe(200);
     expect((await row()).tower_height).toBe(tower_height);
   });
 
   it.each([
     [{ style: 'rainbow' }, 'style must be one of needle, gates, cable, arches, suspension, plain, or empty for automatic'],
-    [{ tower_height: 4.9 }, 'tower_height must be from 5 to 60, or empty for automatic'],
-    [{ tower_height: 60.1 }, 'tower_height must be from 5 to 60, or empty for automatic'],
-    [{ tower_height: '20' }, 'tower_height must be from 5 to 60, or empty for automatic'],
+    [{ tower_height: 4.9 }, 'tower_height must be from 5 to 120, or empty for automatic'],
+    [{ tower_height: 120.1 }, 'tower_height must be from 5 to 120, or empty for automatic'],
+    [{ tower_height: '20' }, 'tower_height must be from 5 to 120, or empty for automatic'],
+    ...[7, 'here', {}, { ...story.stands, sky: -1 }, { ...story.stands, sky: '40' }, { ...story.stands, banks: [10] }, { ...story.stands, banks: [10, 20, 30] }, { ...story.stands, banks: ['a', 50] },
+      { ...story.stands, banks: [-1, 50] }, { ...story.stands, banks: [50, 50] }, { ...story.stands, banks: 'ab' }, { ...story.stands, walk: 1 }]
+      .map((stands) => [{ stands }, 'stands must say where the style stands']),
     [{ has_sidewalk: 'no' }, 'has_sidewalk must be true or false, or empty for automatic'],
     [{ isFavorite: 1 }, 'isFavorite must be true or false'],
     [{ isDanger: null }, 'isDanger must be true or false'],
@@ -288,7 +303,7 @@ describe('what brings a bridge back brings its story back', () => {
     expect(await all(db, 'SELECT * FROM overpasses')).toEqual([{
       ...old, ramp_length_start: null, ramp_length_end: null, pillar_spacing: 12,
       name: null, description: null, npcs: null, photo_url: null, style: null, tower_height: null, has_sidewalk: null,
-      isFavorite: 0, isDanger: 0,
+      isFavorite: 0, isDanger: 0, stands: null,
     }]);
     expect(await all(db, 'SELECT * FROM overpass_gm_notes')).toEqual([]);
   });

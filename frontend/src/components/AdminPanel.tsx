@@ -11,7 +11,7 @@ import { CampusModels, StructureRegistration } from './CampusModels';
 import { alleyPavement, pavedPassage } from '../cityGen/v2/blocks/alleys';
 import { architectureCatalog } from '../cityGen/architectureCatalog';
 import { architectureParts } from '../cityGen/architecture';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { themeRoot } from '../utils/themeRoot';
 import { viewCenterOf } from '../utils/viewCenter';
 import { BUILDING_TYPES, shopsAvailable, cataloguesAvailable, giveAvailable, isShopIn, typeLabel, typeOn, ownShopsIn, buildingTypeIn } from '../data/buildingTypes';
@@ -79,6 +79,7 @@ import type { HouseRuleState } from '../sheets/types';
 import { TableConditionsPanel } from './TableConditionsPanel';
 import { BridgeEditor } from './BridgeEditor';
 import { findBridge, knownBridgesIn, type Bridge, type PickedBridge } from '../utils/bridges';
+import { siteOf, type LookColumns } from '../utils/bridgeLook';
 import { GameRestsPanel } from './GameRestsPanel';
 import { RefillLuck, RefillPools } from './RefillLuck';
 import { GameFolder } from './GameFolder';
@@ -252,7 +253,7 @@ function CityAdminPanel({
   drawingRoadWidth, setDrawingRoadWidth, isGeneratingMap, setIsGeneratingMap, citySectionType, setCitySectionType,
   roadLayerMode, setRoadLayerMode, overpassHeight, setOverpassHeight, overpassRampLength, setOverpassRampLength,
   overpassSplitRamps, setOverpassSplitRamps, overpassRampLengthStart, setOverpassRampLengthStart, overpassRampLengthEnd, setOverpassRampLengthEnd,
-  refreshOverpasses, overpasses, decks = null, waterBodies, bridges = [], selectedBridge, setSelectedBridge,
+  refreshOverpasses, overpasses, decks = null, waterBodies, bridges = [], selectedBridge, setSelectedBridge, setBridgeLook,
   renderSidewalks, setRenderSidewalks, renderMeshLines, setRenderMeshLines,
   renderSignage, setRenderSignage,
   signageDensity, setSignageDensity,
@@ -346,6 +347,9 @@ function CityAdminPanel({
   /** The bridge in the form. Kept apart from what's picked, so picking something else doesn't lose what was typed. */
   const [bridgeInForm, setBridgeInForm] = useState<PickedBridge | null>(null);
   const editedBridge = view === 'bridge_editor' ? findBridge(bridges, bridgeInForm) : undefined;
+  const bridgeRoom = useMemo(() => (editedBridge ? siteOf(editedBridge, { roads, locations, waterBodies: waterBodies ?? [], overpasses: overpasses ?? [] }) : null),
+    [editedBridge, roads, locations, waterBodies, overpasses]);
+  const showBridgeLook = useCallback((columns: LookColumns | null) => setBridgeLook?.(columns && bridgeInForm ? { id: bridgeInForm.id, columns } : null), [setBridgeLook, bridgeInForm]);
   // Gone while its form was open: deleted by someone else, or another map was loaded.
   useEffect(() => { if (view === 'bridge_editor' && !editedBridge) setView('list'); }, [view, editedBridge, setView]);
   const deleteBridge = async ({ id }: Bridge) => {
@@ -1931,8 +1935,8 @@ function CityAdminPanel({
       )}
 
       {editedBridge && (
-        <BridgeEditor key={editedBridge.id} bridge={editedBridge} token={token} photoAndNotes={isAdmin && isPrimaryAdmin} gameSystem={gameSystem}
-          onClose={() => setView('list')} onSaved={() => { setAdminAlert('CHANGES_SAVED'); refreshOverpasses?.(); setView('list'); }} />
+        <BridgeEditor key={editedBridge.id} bridge={editedBridge} site={bridgeRoom} token={token} photoAndNotes={isAdmin && isPrimaryAdmin} gameSystem={gameSystem} onLook={showBridgeLook}
+          onClose={() => setView('list')} onSaved={async () => { setAdminAlert('CHANGES_SAVED'); /* Until the map has it: the form shows it meanwhile. */ await refreshOverpasses?.(); setView('list'); }} />
       )}
       {view === 'editor' && (
         <>

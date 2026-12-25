@@ -4,12 +4,13 @@
 // A bridge works like a building, however it was made: by the generator, drawn by hand, or on an older map. An overpass
 // over dry land is only a piece of street. Both are rows of `overpasses`; the map tells them apart by the water below.
 // The generator's own choice of look stays in the bridge's points. The columns for its look hold only what someone
-// picked instead, so an empty one means AUTOMATIC, and clearing it brings the generator's choice back.
+// picked instead, so an empty one means AUTOMATIC, and clearing it brings the generator's choice back. `stands` goes with
+// a picked style: where on the bridge it stands, as the map worked it out when it was picked.
 
 /** The looks a bridge can be given. */
 const STYLES = ['needle', 'gates', 'cable', 'arches', 'suspension', 'plain'];
 /** Towers, from the road up. */
-const HEIGHT = { min: 5, max: 60 };
+const HEIGHT = { min: 5, max: 120 };
 
 /** Run by db.js and by the tests' database. A column that's already there makes its statement fail, which is fine. */
 const SCHEMA = [
@@ -30,6 +31,7 @@ const SCHEMA = [
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`,
   'ALTER TABLE saved_maps ADD COLUMN overpass_gm_notes_data TEXT',
+  'ALTER TABLE overpasses ADD COLUMN stands TEXT',
 ];
 
 const text = (label) => (value) => {
@@ -40,6 +42,17 @@ const text = (label) => (value) => {
 
 const mark = (label) => (value) => (typeof value === 'boolean'
   ? { value: Number(value) } : { error: `${label} must be true or false` });
+
+const number = (value) => typeof value === 'number' && Number.isFinite(value);
+/** The tallest building near it, the first and last place along it where it stands, and whether the sidewalk goes over. */
+const stands = (value) => {
+  if (value === null) return { value: null };
+  const { sky, banks, walk } = value ?? {};
+  if (!number(sky) || sky < 0 || !Array.isArray(banks) || banks.length !== 2 || !banks.every(number) || banks[0] < 0 || banks[0] >= banks[1] || typeof walk !== 'boolean') {
+    return { error: 'stands must say where the style stands' };
+  }
+  return { value: JSON.stringify({ sky, banks, walk }) };
+};
 
 const READ = {
   name: (value) => {
@@ -56,6 +69,7 @@ const READ = {
     ? { value } : { error: `tower_height must be from ${HEIGHT.min} to ${HEIGHT.max}, or empty for automatic` }),
   has_sidewalk: (value) => (value === null || typeof value === 'boolean'
     ? { value: value === null ? null : Number(value) } : { error: 'has_sidewalk must be true or false, or empty for automatic' }),
+  stands,
 };
 
 /** The changes a request asks for: { changes } with only the fields it named, or { error }. */
@@ -67,6 +81,8 @@ const readChanges = (body) => {
     if (error) return { error };
     changes[field] = value;
   }
+  // Another style doesn't stand where the last one did.
+  if (changes.style !== undefined && changes.stands === undefined) changes.stands = null;
   return Object.keys(changes).length ? { changes } : { error: 'Nothing to change' };
 };
 

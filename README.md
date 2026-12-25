@@ -347,7 +347,7 @@ CITY_NET/
 │   │   ├── currencies.js       # A player's money in each of a custom system's currencies: the first, main one is the account above (nothing moves), further ones keep their own balance and debt in `bank_balances`; a currency the system lacks is refused; built-ins have none here
 │   │   └── moneyRules.js       # What the bank allows in one currency (withdraw, borrow, pay debt, the GM's edit), worked out before anything is written: built-ins keep today's bank, a custom currency borrows only with debt on and overdraws only with negative on
 │   ├── bridges/
-│   │   └── details.js          # What a bridge can be given: a name, a description, who's there, the star and danger marks, and a style, a tower height and a sidewalk, empty for the generator's own choice. Its columns, the GM's notes table, and the checks on a change
+│   │   └── details.js          # What a bridge can be given: a name, a description, who's there, the star and danger marks, and a style, a tower height and a sidewalk, empty for the generator's own choice. Its columns, the GM's notes table, and the checks on a change, and where a picked style stands
 │   ├── buildings/
 │   │   ├── gmNotes.js          # The GM's notes on a building or a bridge, each in their own table rather than a column every player downloads. Kept through a single delete so undo brings them back; pruned on a map clear and replaced on a map load, the two places location ids are reused
 │   │   ├── locationRows.js     # Putting whole rows back (buildings, roads, overpasses, water) - a saved map loading, a delete or a cleared area being undone - with every column the table has, read from the table. The hand-kept lists it replaced had fallen behind and dropped building types, buy-back rates, AC and more
@@ -928,8 +928,8 @@ CITY_NET/
 │   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing; none where the way around is hardly longer
 │   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers, and with buildings however they are turned
 │   │   │   │   │   ├── flyover.ts     # Ramp footprints, local obstacles and deck planning
-│   │   │   │   │   ├── looks.ts       # Picks each finished bridge's look: a needle tower on the longest, gates on short ones, cable towers on the rest, plain where they don't fit; skyline height, where gates stand, sidewalk
-│   │   │   │   │   └── styles.ts      # The dimensions of gates and towers, shared by the planner, the drawing and the map export
+│   │   │   │   │   ├── looks.ts       # What fits on one bridge and what is in the way, asked by the generator and by EDIT_BRIDGE; and each finished bridge's look: a needle tower on the longest, gates on short ones, cable towers on the rest, plain where they don't fit; skyline height, where gates stand, sidewalk
+│   │   │   │   │   └── styles.ts      # The dimensions of gates, towers, arches and suspension bridges, shared by the planner, the drawing and the map export
 │   │   │   │   ├── blocks/
 │   │   │   │   │   ├── alignFrontages.ts # Rotate and validate grouped frontage buildings along the boulevard
 │   │   │   │   │   ├── clearSidewalks.ts # Pull back building walls that stand on a sidewalk, with everything on them
@@ -998,7 +998,7 @@ CITY_NET/
 │   │   │       ├── v2Boundary.test.ts # V2 module placement and import boundaries
 │   │   │       ├── clearance.test.ts # Deck edges, diagonal ramps, turned buildings, pier conflicts and the seed 731 river regression
 │   │   │       ├── crossingSweep.test.ts # Check rendered geometry and seeded generation across water types and bridge densities
-│   │   │       ├── bridgeLooks.test.ts # Which bridge gets which look, room beside streets and buildings, gates by the water, heights by the skyline, sidewalks, and every tower clear in random cities
+│   │   │       ├── bridgeLooks.test.ts # Which bridge gets which look, room beside streets and buildings, gates by the water, heights by the skyline, sidewalks, and every tower clear in random cities; one bridge asked for any look, and what is in its way
 │   │   │       ├── flyover.test.ts # World context, ramp clearance, surface joins and pier placement across seeded crossings
 │   │   │       ├── corridor.test.ts # Approach fit, pavement edges and junction selection
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
@@ -1190,7 +1190,7 @@ CITY_NET/
 │   │   │   ├── QuickActions.tsx        # Your own token's QUICK ACTIONS: your AC or DV, a button per save or stat, and a skill picker, each rolled through the sheet's own roll path
 │   │   │   ├── GmNotes.tsx             # The GM NOTES folder, shared by buildings, bridges and NPC tokens; fetched with the main admin's token only
 │   │   │   ├── BridgeWindow.tsx        # BRIDGE.EXE, a bridge's info window on a building's layout: INFO with what it is and how long, WHO'S HERE, GM NOTES for the main admin, its photo or the bridge turning
-│   │   │   ├── BridgeEditor.tsx        # EDIT_BRIDGE in the admin panel: name, description, who's here, ★ or !, photo and GM notes in one save that sends only what changed and stays open if any of it fails
+│   │   │   ├── BridgeEditor.tsx        # EDIT_BRIDGE in the admin panel: name, description, who's here, ★ or !, style, tower height and sidewalk shown on the map at once, photo and GM notes in one save that sends only what changed and stays open if any of it fails
 │   │   │   ├── BuildingWindow.tsx      # A building's info window as a terminal: folders down the left (INFO, RESIDENTS, and GM NOTES for the main admin only), the open one's text on the right, the building in the corner. Up and down arrows or a click switch folders; the caller hands over the buttons that apply. Reads exactly the fields the old window did; one of the game's own shops by its name (8a7b3a)
 │   │   │   ├── BracketPortrait.tsx      # The sheet's targeting-bracket portrait frame, with its upload: on the sheet's head and NEW_CHARACTER.EXE's WHO THEY ARE
 │   │   │   ├── BuyNumbers.tsx          # A point buy in NEW_CHARACTER.EXE (7c3d): the points left, each stat's number, what it cost and what the next costs, a button either way; a stat the GM typed in SET BY GM, costing nothing
@@ -1443,7 +1443,7 @@ CITY_NET/
 │   │   │       ├── TokenSwitches.test.tsx  # Each ticked until switched off, kept for the table; no health bars offered where tokens have no health
 │   │   │       ├── MyCharactersWindow.test.tsx # MY_CHARACTERS.EXE: what each card says and does, held or refused in words, read again after a change, backdrops; VIEW of one's own; and the GAME tab's setting for when players may switch
 │   │   │       ├── BridgeWindow.test.tsx            # BRIDGE.EXE: what everyone reads, its photo, the GM's notes for the main admin only, the stream camera for the GM; its card on the stream
-│   │   │       ├── BridgeEditor.test.tsx            # EDIT_BRIDGE sending only what changed, ★ or ! but not both, photo and notes in the same save, and nothing typed lost when one fails
+│   │   │       ├── BridgeEditor.test.tsx            # EDIT_BRIDGE sending only what changed, ★ or ! but not both, photo and notes in the same save, and nothing typed lost when one fails; styles that fit, each setting back to automatic, and nothing saved into a building
 │   │   │       ├── BuildingWindow.test.tsx          # A building's terminal window showing every player what it did before, the GM's notes offered to and fetched for the main admin only
 │   │   │       ├── BuildingExtrasEditor.test.tsx    # The photo and GM notes staged until UPDATE_DATA_POINT, sending exactly what was staged, reporting every failure, never overwriting notes it couldn't load
 │   │   │       ├── CatalogueWindow.test.tsx         # Adding to the shops: SAVE only ever stores text that was previewed; DOWNLOAD ITEMS and the item lines and near misses in a preview, none on a game without items (7e3c); a type's section by its name, its problem, a blank noted, the save (8a7a1); the file held against the game's items: the count, overrules, left out (8a7a3c1)
@@ -2003,9 +2003,10 @@ CITY_NET/
 │   │       ├── threeHelpers.tsx    # Three.js scene utilities
 │   │       ├── buildingParts.ts    # A building's root and child parts in the root's own frame, centered and measured, so a preview can draw the building alone and fit it to a box - the same arithmetic Buildings.tsx places them with
 │   │       ├── bridges.ts         # Which raised roads are bridges, by the water below or what is said about them: their names or numbers, where they are, how long and tall, and the one picked
+│   │       ├── bridgeLook.ts      # What EDIT_BRIDGE offers for a bridge: what stands around it, the look with what is picked, the room for it in words, and what is saved
 │   │       ├── placeMarks.ts      # The color that sets a building or a bridge apart: danger, ★, or the purple of one with something about it
 │   │       ├── deckOutline.ts     # The lit edges and the glow of a bridge drawn as tiles and pillars
-│   │       ├── bridgeTowers.ts    # The gates, towers, cables and pillars of a City Gen 2.0 bridge, in straight pieces and the shades of the buildings
+│   │       ├── bridgeTowers.ts    # The gates, towers, arches, cables and pillars of a City Gen 2.0 bridge, in straight pieces and the shades of the buildings
 │   │       ├── continuousDeck.ts  # Its smooth deck in the streets' own colors: road, sidewalks with slab seams, rails and the line down the middle
 │   │       ├── joinedStreets.ts   # Draws City Gen 2.0's streets (roads marked `joined`) from one outline: pavement, sidewalks, curbs, and center lines that stop at each junction. Other roads go to junctions.ts as before. A road drawn onto a 2.0 street gets the mark
 │   │       ├── streetSidewalks.ts # Shared pavement, curved curb and slab seam geometry, the 2.0 streets' too
@@ -2014,7 +2015,7 @@ CITY_NET/
 │   │       ├── campusLibrary.ts # Read saved custom models and browser-local role assignments
 │   │       ├── roadHelpers.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry, getClosestPointOnRoads
 │   │       ├── trafficLanes.ts     # The streets cars follow, and how far each lane keeps from the center line
-│   │       ├── overpassHelpers.ts  # Elevation profile, saved rows into what is drawn, deck tile subdivision, pillar placement avoiding roads and lower decks, a 2.0 bridge's look and where it meets its streets
+│   │       ├── overpassHelpers.ts  # Elevation profile, saved rows into what is drawn, deck tile subdivision, pillar placement avoiding roads and lower decks, a 2.0 bridge's look and where it meets its streets, by the generator or picked
 │   │       ├── decks.ts            # Standing on the raised roads: the height of the road above a spot, the higher one where two cross, and where on the map the pointer is, a road's top before the street behind it. Every token on the city map goes by it
 │   │       ├── fontLoader.ts       # FontFace loader for remote fonts (cached by URL); BUILTIN_FONTS list
 │   │       ├── mapExportBounds.ts  # City framing math — rotation-safe circumradius, road width, water, overpasses; tokens excluded; resolution presets and GPU-aware size resolution
@@ -2048,6 +2049,7 @@ CITY_NET/
 │   │           ├── rotation.test.ts         # A rotation survives a save, swept across the whole angle range rather than sampled. Keeps the old behaviour beside the fix so the bug stays legible: 22 degrees out on two axes, and exactly right on a plain Y spin, which is why it went unnoticed for so long
 │   │           ├── locationHelpers.test.ts  # Unit tests for isUserDefinedName and getStructLabel
 │   │           ├── bridges.test.ts          # Bridges against overpasses, bends, numbers and names, what keeps one a bridge without its water, its room and middle, the picked one on another map
+│   │           ├── bridgeLook.test.ts       # What is in the way of a style, the place it keeps, its heights and sidewalk, the same look saved as shown, and only changes sent
 │   │           ├── placeMarks.test.ts       # Danger before ★ before purple, and blanks that say nothing
 │   │           ├── deckOutline.test.ts      # Edges along both sides and across the ends, a glow over the whole road and every pillar
 │   │           ├── bridgeTowers.test.ts     # Planned height and reach, open road, both ends alike, pillars only where nothing else carries the deck, the buildings' shades in every theme
@@ -2071,7 +2073,7 @@ CITY_NET/
 │   │           ├── tokenControl.test.ts     # The browser's copy of the movement rule walked through the same rows as the server's, so the two can't disagree
 │   │           ├── waterShapes.test.ts      # A plain line as it is, both halves of a figure eight, the land inside a ring drawn in one go; SMOOTH on ponds, large lakes and narrow creeks
 │   │           ├── decks.test.ts            # The road above a spot: ramps, any width, bends, crossings, joined roads, a 2.0 bridge's sidewalks; the spot pointed at; a token's height on its way
-│   │           └── overpassHelpers.test.ts  # Elevation, geometry, path-sampling and bridge landing tests
+│   │           └── overpassHelpers.test.ts  # Elevation, geometry, path-sampling and bridge landing tests, straight lines drawn by hand, and a picked look over the generator's
 │   └── public/
 │       ├── signs/              # Preset neon SVG sign images (motel, bar, cyber-clinic, etc.)
 │       └── ...                 # Audio, icons, kofi.png
@@ -2131,7 +2133,7 @@ CITY_NET/
 │       ├── condition-number-changed.spec.ts # A condition's number changed at the table (8d3b): + on the chip, HOW MANY when put on, − to 0 taking it off, each in the dice tray's history
 │       ├── city-editor.spec.ts     # The city editor's roads drawn with the mouse: FREE_DRAW, STRAIGHT and an OVERPASS, then PURGE_ROADS' ERASER, its SELECTOR and PURGE_ALL_OVERPASSES; water drawn AS_DRAWN and SMOOTH
 │       ├── city-generator.spec.ts  # CITY_GENERATOR as a GM uses it, on a laptop's short window: an area dragged and sized, a METROPOLIS city from a seed, sent to a watching player, REGENERATE giving the same one, UNDO, and SAVE, NEW_MAP and LOAD
-│       ├── bridge-window.spec.ts   # A bridge clicked, named, on the stream and in a player's QUICK_ACCESS, then taken down; an overpass that isn't one, and a token put on a bridge
+│       ├── bridge-window.spec.ts   # A bridge clicked, named, on the stream and in a player's QUICK_ACCESS, then taken down; an overpass that isn't one, and a token put on a bridge; a hand-drawn bridge given arches and set back
 │       ├── token-on-bridge.spec.ts # A token dragged onto an overpass, up its ramp and off it again: its height on the GM's map and a player's
 │       ├── condition-drawn.spec.ts   # A condition drawn on the pad, at the table (8b1b): the drawing on the chips and the map
 │       ├── health-models.spec.ts  # Every health model at the table: a player hurts and heals their token from HIT_POINTS under each of the seven, the GM sets a second track's maximum, another player watches from GLOBAL_CHAT and is sent no number or note (coverage family 2)

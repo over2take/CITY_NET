@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useContext } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { buildOverpassGeometry, DECK_THICKNESS, sampleOverpassPath, savedOverpasses } from '../utils/overpassHelpers';
+import { buildOverpassGeometry, DECK_THICKNESS, savedOverpasses } from '../utils/overpassHelpers';
 import type { BridgeLook, DeckTile, OverpassPillar, OverpassRow } from '../utils/overpassHelpers';
 import { useBuildingClick } from '../hooks/useBuildingClick';
 import { deckEdges, deckFill, PILLAR_SHAPE } from '../utils/deckOutline';
@@ -139,7 +139,7 @@ export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true, bri
     const older: OlderBridge[] = [];
     savedOverpasses(overpasses, roads || []).forEach(o => {
       if (o.look) {
-        bridges.push({ id: o.row.id, path: sampleOverpassPath(o.points, o.params), width: o.row.width, pillars: o.pillars, look: o.look });
+        bridges.push({ id: o.row.id, path: o.path, width: o.row.width, pillars: o.pillars, look: o.look });
         return;
       }
       const { id, width } = o.row;

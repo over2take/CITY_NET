@@ -1,7 +1,7 @@
-export type BridgeStyle = 'plain' | 'gates' | 'cable' | 'needle';
+export type BridgeStyle = 'plain' | 'gates' | 'cable' | 'needle' | 'arches' | 'suspension';
 
-/** How a City Gen 2.0 bridge looks: the generator's own choice, saved with the bridge's first point.
- * A bridge without one is drawn as it always was. */
+/** How a City Gen 2.0 bridge looks. The generator's own choice is saved with the bridge's first point, and what
+ * someone picked instead beside it. A bridge without either is drawn as it always was. */
 export interface BridgeLook {
   style: BridgeStyle;
   /** The tallest building nearby. Its towers go by it. */
@@ -10,6 +10,8 @@ export interface BridgeLook {
   banks: [number, number];
   /** The sidewalk carries on over the bridge. */
   walk: boolean;
+  /** How high it stands above the road, if someone set it. */
+  tall?: number;
 }
 
 export interface OverpassPoint { x: number; z: number; eased?: boolean; look?: BridgeLook; }
@@ -311,15 +313,52 @@ export interface OverpassRow {
   ramp_length_start?: number | null;
   ramp_length_end?: number | null;
   pillar_spacing: number;
+  /** What someone picked in place of the generator's choice. Empty is automatic. */
+  style?: BridgeStyle | null;
+  tower_height?: number | null;
+  has_sidewalk?: number | boolean | null;
+  /** Where the picked style stands, found when it was picked: the rest of its look, as JSON. */
+  stands?: string | null;
 }
 
 export const DECK_THICKNESS = 0.5;
 
-/** The geometry of every saved bridge and overpass, each joined to the others as it is drawn. `look` for one that is a model of its own. */
+/** How far a hand's line may stray and still be straight. */
+const STRAY = 0.5;
+/** The two ends of a straight path, or null for a bent one. A straight line drawn by hand has a point every few steps. */
+export const straightEnds = (points: OverpassPoint[]): [OverpassPoint, OverpassPoint] | null => {
+  const a = points[0], b = points[points.length - 1];
+  if (points.length < 2 || (a.x === b.x && a.z === b.z)) return null;
+  return points.every(p => pointToSegmentDist(p.x, p.z, a.x, a.z, b.x, b.z) <= STRAY) ? [a, b] : null;
+};
+
+const parseStand = (raw?: string | null): Omit<BridgeLook, 'style'> | undefined => {
+  try { return JSON.parse(raw || 'null') ?? undefined; } catch { return undefined; }
+};
+
+/** The path of a saved bridge or overpass, with how it looks on its first point: the generator's choice, and over it what someone picked. */
+export const bridgePoints = (row: Pick<OverpassRow, 'points' | 'style' | 'tower_height' | 'has_sidewalk' | 'stands'>): OverpassPoint[] => {
+  const points = parseOverpassPoints(row.points), ends = straightEnds(points), own = points[0]?.look;
+  const place = (row.style && parseStand(row.stands)) || own, style = row.style ?? own?.style;
+  if (!ends || !place || !style) return points;
+  const look: BridgeLook = { ...place, style, walk: row.has_sidewalk == null ? place.walk : !!row.has_sidewalk, ...(row.tower_height ? { tall: row.tower_height } : {}) };
+  return [{ ...ends[0], look }, ends[1]];
+};
+
+/** The middle of a deck from one end to the other, by the very tiles tokens stand on. */
+const tilePath = (tiles: DeckTile[]) => {
+  const end = (t: DeckTile, way: 1 | -1) => {
+    const flat = way * Math.cos(t.pitch) * t.length / 2;
+    return { x: t.x + flat * Math.cos(t.yaw), y: t.y + way * Math.sin(t.pitch) * t.length / 2, z: t.z - flat * Math.sin(t.yaw) };
+  };
+  return [...tiles.map(t => end(t, -1)), end(tiles[tiles.length - 1], 1)];
+};
+
+/** The geometry of every saved bridge and overpass, each joined to the others as it is drawn. One that is a model of its own has a `look`, and its `path`. */
 export const savedOverpasses = (rows: OverpassRow[], roads: Parameters<typeof buildOverpassGeometry>[2]) => {
   // Height travels with each parsed path so pillar placement can tell a deck
   // it would spear from one that merely passes overhead.
-  const all = (rows || []).map(o => ({ points: parseOverpassPoints(o.points), width: o.width || 4, height: o.height }));
+  const all = (rows || []).map(o => ({ points: bridgePoints(o), width: o.width || 4, height: o.height }));
   return (rows || []).flatMap((row, idx) => {
     const { points } = all[idx];
     if (points.length < 2) return [];
@@ -332,7 +371,7 @@ export const savedOverpasses = (rows: OverpassRow[], roads: Parameters<typeof bu
     };
     const built = buildOverpassGeometry(points, params, roads, { otherOverpasses: all.filter((_, i) => i !== idx) });
     const look = points.length === 2 && built.tiles.length ? points[0].look : undefined;
-    return [{ row, points, params, look, ...built }];
+    return [{ row, points, params, look, path: look ? tilePath(built.tiles) : [], ...built }];
   });
 };
 

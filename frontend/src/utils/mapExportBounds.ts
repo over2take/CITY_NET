@@ -1,6 +1,6 @@
 import { bridgeFrame } from '../cityGen/v2/crossings/styles';
 import { SIDEWALK_WIDTH } from './junctions';
-import { parseOverpassPoints } from './overpassHelpers';
+import { bridgePoints, type OverpassRow } from './overpassHelpers';
 
 /**
  * Framing math for map export.
@@ -36,7 +36,7 @@ export interface BoundsWaterBody {
   points?: BoundsPoint[];
 }
 
-export interface BoundsOverpass {
+export interface BoundsOverpass extends Pick<OverpassRow, 'style' | 'tower_height' | 'has_sidewalk' | 'stands'> {
   points: string | BoundsPoint[];
   width: number;
   height: number;
@@ -122,7 +122,7 @@ export function computeCityBounds(
   }
 
   for (const o of overpasses) {
-    const points = parseOverpassPoints(o.points), [a, b] = points, width = o.width ?? 0;
+    const points = bridgePoints(o), [a, b] = points, width = o.width ?? 0;
     // Gates and towers stand wider and taller than the deck they're on.
     const frame = a?.look && b ? bridgeFrame(a.look, Math.hypot(b.x - a.x, b.z - a.z), width, SIDEWALK_WIDTH) : undefined;
     const hw = frame?.reach ?? width / 2;
