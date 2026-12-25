@@ -20,6 +20,9 @@ export function rowProfile(value: number) {
     : { open: false, front: 22, rear: 27, gap: 4, scale: .79 };
 }
 
+/** How far a block may stand from the middle of a street it still faces: farther beside a wide one. */
+export const frontReach = (road: RoadSegment) => Math.max(8, (road.width ?? 0) - 2);
+
 /** The side streets still have to be continuous alongside the whole block.
  * Use the shallow end for planning, then fit the front row to the true curb. */
 export function boulevardEdge(site: Block, side: number, roads: RoadSegment[]) {
@@ -30,7 +33,7 @@ export function boulevardEdge(site: Block, side: number, roads: RoadSegment[]) {
     const slope = (road.z2 - road.z1) / (road.x2 - road.x1);
     const z = road.z1 + ((side * slope > 0 ? left : right) - road.x1) * slope;
     const gap = side * (z - site.z) - site.d / 2;
-    if (gap >= 5 && gap <= 8) return { road, projected: { ...road, z1: z, z2: z } };
+    if (gap >= 5 && gap <= frontReach(road)) return { road, projected: { ...road, z1: z, z2: z } };
   }
 }
 

@@ -4,7 +4,7 @@ import { pointToSegmentDist, type OverpassPoint } from '../../utils/overpassHelp
 import { generateCity } from '../index';
 import { metropolisRaised, metropolisWithSites } from '../metropolis';
 import { seededRng } from '../rng';
-import type { GenerateCityContext, GenerateCityOptions, GenerateCityResult, Obstacle, RoadSegment } from '../types';
+import type { Block, GenerateCityContext, GenerateCityOptions, GenerateCityResult, Obstacle, RoadSegment } from '../types';
 import type { SiteGroup } from '../v2/blocks/plazas';
 import { apart, footprintOf, standingOn } from '../v2/crossings/clearance';
 import { planHighway } from '../v2/crossings/highway';
@@ -107,6 +107,21 @@ it('leaves what stands beside it as tall as it is', () => {
   // What is under a deck is cut down below it, going by its longest side, so a wide building next to this one would be too.
   const wide = buildings.filter(p => !p.parent_name && pointToSegmentDist(p.x, p.z, a.x, a.z, b.x, b.z) < (width + Math.max(p.width, p.depth)) / 2);
   expect(Math.max(...wide.map(p => p.y + p.height))).toBeGreaterThan(height);
+});
+
+// Straight across, and at a slant. The blocks beside it are farther from the street than any other.
+it.each([[55, [2, 2, 2]], [42, [2, 0, 4]], [27, [0, 1, 1]]] as const)('has campuses, courts and rows of buildings facing it, seed %i', (seed, beside) => {
+  const city = generateCity(area(700, 700), { ...options, campusLayouts: true, openCourts: true, alleysEnabled: true }, empty, seededRng(seed));
+  const [a, b] = stands(city, 'seed ' + seed).points, grade = (b.z - a.z) / (b.x - a.x), off = (x: number, z: number) => Math.abs(a.z + (x - a.x) * grade - z);
+  const near = (sites: { site: Block }[] = []) => sites.filter(({ site: q }) => Math.min(...[-1, 1].map(s => off(q.x + s * q.w / 2, q.z) - q.d / 2)) < 11).length;
+  const facing = city.buildings.filter(p => /^gen_(row|open|campus)_/.test(p.temp_block_id ?? ''));
+  const rows = new Set(facing.filter(p => p.temp_block_id!.startsWith('gen_row_') && off(p.x, p.z) < 40).map(p => p.temp_block_id!.split('_')[2]));
+  expect([near(city.campusLayouts), near(city.openCourts), rows.size]).toEqual(beside);
+  // Their fronts stand at the edge of the blocks, 9 from its middle and 1.6 from the road above.
+  const turn = Math.hypot(1, grade), closest = Math.min(...facing.map(standingOn).map(({ x, z, axes }) =>
+    off(x, z) / turn - axes.reduce((sum, p) => sum + p.radius * Math.abs(p.z - p.x * grade) / turn, 0)));
+  expect(closest).toBeGreaterThan(8.99);
+  expect(closest).toBeLessThan(10);
 });
 
 it('is there only with OVERPASSES on, in a city with streets', () => {

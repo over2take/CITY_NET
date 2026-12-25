@@ -24,7 +24,7 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, metropolisBridges, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisRaised, metropolisRim, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWater, metropolisWaterBridges, metropolisWithSites } from './metropolis';
+import { BOULEVARD_WIDTH, metropolisBridges, metropolisFacing, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisRaised, metropolisRim, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWater, metropolisWaterBridges, metropolisWithSites } from './metropolis';
 import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { layRoundabouts } from './v2/roads/roundabouts';
 import { besideRamps, flyoverGround, joinFlyover } from './v2/crossings/flyover';
@@ -468,12 +468,13 @@ function* citySteps(
   const customModels = groups.length || options.includeReport ? libraryModels(context.library ?? [], options.modelRoles ?? {}) : [];
   const openCourts: OpenCourt[] = [];
   const choices = active.courts;
+  const fronts = [...context.roads, ...metropolisFacing(roadsWithRoundabouts, raised)];
   const alleys = (active.alleys || choices.length) && groups.length && districts ? addAlleys({
     rowModels: streetModels(customModels),
     alleysEnabled: active.alleys,
     courts: choices.length ? { choices, placed: openCourts, models: courtModels(customModels) } : undefined,
     urbanPlots: new Set([...architectureSites].filter(([, site]) => site.zone === ZONE.URBAN && !site.campus).map(([id]) => id)),
-    groups, blocks, buildings, values: districts.map(d => d.value), roads: roadsToCheck, decks,
+    groups, blocks, buildings, values: districts.map(d => d.value), roads: fronts, decks,
     existing: context.locations, water: [...water, ...pondPolys], boundary, plazas: protectedSites,
   }) : [];
 
@@ -483,7 +484,7 @@ function* citySteps(
   if (active.campuses.length && campuses.length) {
     const result = placeCampusLayouts({
       models: [...buildingModels(deps.fillPlot, ORIGINAL_CORPORATE_COUNT), ...customModels],
-      campuses, choices: active.campuses, buildings, existing: context.locations, roads: streets, decks,
+      campuses, choices: active.campuses, buildings, existing: context.locations, roads: excludeRoads ? [] : fronts, decks,
       water: [...water, ...pondPolys], boundary, level: active.courtDetail,
     });
     buildings = result.buildings;

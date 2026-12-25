@@ -261,7 +261,8 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 ### Added
 
 - **A highway above the city.** A new METROPOLIS city with room for it has a highway from one edge to the other, high above its widest street: four lanes with cars in them, walls with a lit line, and lamps. The street
-  below stays open all the way, with the highway's legs at the edges of its sidewalks and never in a street that crosses it. It takes the place of the short overpass and goes by the same OVERPASSES: ON/OFF. Nearly every dry
+  below stays open all the way, with the highway's legs at the edges of its sidewalks and never in a street that crosses it.
+  Campuses, courts and rows of buildings still face that street, clear of the road above. It takes the place of the short overpass and goes by the same OVERPASSES: ON/OFF. Nearly every dry
   city from about 350 wide gets one, in an area you drew by hand too. Where water comes close to that street, as in most RIVER and LAKE cities, the short overpass stays, if it fits. The highway has no ramps yet: those come
   next. The CITY_GENERATED list has a Highway row that takes you to it, and the line after generating counts it. Cities you already have don't change, but the same seed with OVERPASSES on now gives a different city wherever
   a highway fits.

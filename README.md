@@ -1004,7 +1004,7 @@ CITY_NET/
 │   │   │       ├── crossingSweep.test.ts # Check rendered geometry and seeded generation across water types and bridge densities
 │   │   │       ├── bridgeLooks.test.ts # Which bridge gets which look, room beside streets and buildings, gates by the water, heights by the skyline, sidewalks, and every tower clear in random cities; one bridge asked for any look, and what is in its way
 │   │   │       ├── flyover.test.ts # World context, ramp clearance, links to the streets, piers, and overpasses in river, coast, lake and hand-drawn cities and around an earlier one
-│   │   │       ├── highway.test.ts # Where a highway fits, nothing built under it, the open street right below it in dry, coast, lake and hand-drawn cities and beside an earlier one, and its legs
+│   │   │       ├── highway.test.ts # Where a highway fits, nothing built under it, campuses, courts and rows facing it, the open street right below it in dry, coast, lake and hand-drawn cities and beside an earlier one, and its legs
 │   │   │       ├── corridor.test.ts # Approach fit, pavement edges, junction selection both ways and streets that end at water
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
 │   │   │       ├── frontage.test.ts # Diagonal alignment, assembly transforms, setbacks, clearance and repeatability

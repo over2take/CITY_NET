@@ -28,6 +28,8 @@ export const BOULEVARD_WIDTH = 9;
 const AVENUE_WIDTH = 7;
 /** Four lanes, and wide enough for its legs to stand at the edges of the boulevard's sidewalks. */
 const HIGHWAY_WIDTH = 14.8;
+/** From the middle of a highway to the blocks beside it, clear of the road above the street. */
+const HIGHWAY_SETBACK = HIGHWAY_WIDTH / 2 + 1.6;
 
 export function metropolisJunctions(sidewalk: number, water: Polygon[], existing: GenerateCityContext,
   density?: OverpassDensity, boundary?: Polygon, closed = water) {
@@ -247,6 +249,11 @@ export function metropolisRaised(roads: RoadSegment[], existing: GenerateCityCon
   return { flyover: metropolisFlyover(roads, existing, bounds) };
 }
 
+/** The streets as the blocks face them. Under a highway the boulevard counts as so wide that a front,
+ * which stands 2.5 back from its street, is at the edge of the blocks there. */
+export const metropolisFacing = (roads: RoadSegment[], { highway }: Raised) => highway
+  ? roads.map(r => r.width === BOULEVARD_WIDTH ? { ...r, width: 2 * (HIGHWAY_SETBACK - 2.5) } : r) : roads;
+
 // Keep the outer streets fixed. Jitter interior streets by less than a fifth
 // of the spacing so adjacent streets never trade places.
 function streets(start: number, end: number, spacing: number, rng: Rng) {
@@ -289,7 +296,7 @@ export const metropolisWithSites = (groups?: SiteGroup[], raise?: (wide: RoadSeg
   const high = raised?.route.width === BOULEVARD_WIDTH;
   const beside = (start: number, end: number, crossing: number, setback: number, over: boolean) => ({ start, end, crossing, setback,
     approach: raised && over ? { run: Math.min(raised.halfSpan + 20, crossing - start, end - crossing), extraWidth: 12 } : undefined });
-  const corridor = beside(minX, maxX, avenue, highway ? HIGHWAY_WIDTH / 2 + 1.6 : 6, high), side = beside(minZ, maxZ, boulevard(avenue), 0, !high);
+  const corridor = beside(minX, maxX, avenue, highway ? HIGHWAY_SETBACK : 6, high), side = beside(minZ, maxZ, boulevard(avenue), 0, !high);
   const setback = planCorridor(corridor), sideSetback = planCorridor(side);
 
   for (const east of [false, true]) {
