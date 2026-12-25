@@ -242,6 +242,21 @@ describe('GhostTraffic', () => {
     expect(Math.max(...down.map(c => c.y))).toBeCloseTo(.18);
   });
 
+  it('drives on where a highway goes out over water on a bridge of its own', () => {
+    const look = { style: 'plain', sky: 0, banks: [0, 100], walk: false, lanes: 4 }, ends = [-150, -50, 50, 150];
+    const cars = drive([makeRoad({ x1: 0, z1: 400, x2: 40, z2: 400 })], [0, 1, 2].map(i => ({ id: i, points: JSON.stringify([{ x: ends[i], z: 0, look }, { x: ends[i + 1], z: 0 }]),
+      width: 14.8, height: 9, ramp_length: 0, ramp_length_start: 0, ramp_length_end: 0 })));
+    // Each frame gives every car its place, in the same order.
+    const count = cars.length / 200, trips: number[] = [];
+    for (let car = 0; car < count; car++) for (let i = 1, from = cars[car].x; i <= 200; i++) {
+      const [last, at] = [cars[car + (i - 1) * count], cars[car + i * count]];
+      if (at && last.y > 5 && at.y > 5 && Math.abs(at.x - last.x) < 60) continue;
+      if (last.y > 5) trips.push(Math.abs(last.x - from));
+      from = at?.x;
+    }
+    expect(Math.max(...trips)).toBeGreaterThan(200);
+  });
+
   it('keeps cars off the sidewalk where a 2.0 street gets narrower', () => {
     const cars = drive([makeRoad({ x2: 200, width: 6, joined: 1 }), makeRoad({ id: 2, x1: 200, x2: 400, width: 4, joined: 1 })]);
     // A car is 0.3 wide, so its middle has to stay 0.15 inside the curb.

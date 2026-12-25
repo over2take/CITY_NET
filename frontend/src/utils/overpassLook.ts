@@ -1,6 +1,6 @@
 import { deckAt, mapDecks } from './decks';
 import { SIDEWALK_WIDTH } from './junctions';
-import { DECK_THICKNESS, pointToSegmentDist, type OverpassRow } from './overpassHelpers';
+import { DECK_THICKNESS, parseOverpassPoints, pointToSegmentDist, type OverpassRow } from './overpassHelpers';
 import type { RoadSegment } from './roadHelpers';
 
 // An overpass of City Gen 2.0: its lanes, and where its legs and lamps stand. A straight one, for as many lanes as it's given.
@@ -79,9 +79,19 @@ export function overpassLegs(path: Station[], width: number, streets: RoadSegmen
       legs.push(middle + way * out);
       last = out;
     }
+    // An end up in the air rests on a last pair as near to it as one can stand.
+    if (top(middle + way * middle) < LEG_FROM) continue;
+    const least = Math.max(0, last + LEG_GAP / 2);
+    let end = middle - LEG.size;
+    while (end >= least && !free(middle + way * end)) end -= .25;
+    if (end >= least) legs.push(middle + way * end);
   }
   return { side, at: legs.sort((a, b) => a - b) };
 }
+
+/** Whether another raised road goes on from its start and from its end, as high as it is there. */
+export const goesOn = (path: Station[], others: OverpassRow[]) => [path[0], path[path.length - 1]].map(p => others.some(o =>
+  Math.abs(o.height - p.y) < .01 && parseOverpassPoints(o.points).some(q => Math.hypot(q.x - p.x, q.z - p.z) < .01)));
 
 /** Where a lamp stands along the deck, on the wall in its middle. None that would stick up into another road passing over it. */
 export function overpassLamps(path: Station[], width: number, others: OverpassRow[]): number[] {

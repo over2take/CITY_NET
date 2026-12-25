@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { laneCenter, laneLines, overpassLamps, overpassLegs, risen } from '../overpassLook';
+import { goesOn, laneCenter, laneLines, overpassLamps, overpassLegs, risen } from '../overpassLook';
 import { savedOverpasses, type OverpassRow } from '../overpassHelpers';
 import type { RoadSegment } from '../roadHelpers';
 
@@ -58,6 +58,21 @@ describe('the legs of an overpass', () => {
     for (const streets of [[along(0, 0, -200, -90)], [along(-20, 40)], [along(-4, 8, 0, 6, 4)], []]) expect(side(...streets)).toBeCloseTo(5.33, 2);
   });
 
+  it('stand near an end up in the air too, as near as there is room', () => {
+    const level = (length: number, ...streets: RoadSegment[]) => overpassLegs([{ x: 0, y: 9, z: 0 }, { x: length, y: 9, z: 0 }], 14.8, streets, []).at.map(s => +s.toFixed(2));
+    // Ten or more from the last pair, or it does without.
+    expect(level(60)).toEqual([10, 30, 50]);
+    expect(level(64)).toEqual([1.3, 12, 32, 52, 62.7]);
+    expect(level(63)).toEqual([1.3, 11.5, 31.5, 51.5, 61.7]);
+    expect(level(62)).toEqual([11, 31, 51]);
+    // Past a street that crosses there, or before one with no room behind it.
+    expect([171, 176].map(x => level(180, street(x)).slice(-1)[0])).toEqual([expect.closeTo(171 + 6, 0), expect.closeTo(176 - 6, 0)]);
+    // With no room at all on one half, that half has none, and not one more on the other.
+    expect(level(100, ...[54, 64, 74, 84, 94].map(x => street(x)))).toEqual([8, 28, 48]);
+    // Only a middle pair on a short one.
+    expect([level(20), level(10)]).toEqual([[10], [5]]);
+  });
+
   it('never go down through a lower road, and may stand under a higher one', () => {
     const across = (height: number) => raised({ id: 2, turn: Math.PI / 2, height, half: 60 });
     expect(legs([], { others: [across(5)] })).toEqual([-47, -27, -7, 7, 27, 47]);
@@ -81,6 +96,14 @@ describe('the lamps of an overpass', () => {
     // One that passes below is in nobody's way.
     expect(lamps([over(13, 5)])).toEqual([-65, -39, -13, 13, 39, 65]);
   });
+});
+
+it('goes on where another raised road is as high at the same place', () => {
+  const at = (x: number, half: number, height = 9) => raised({ id: 2, x, half, height }), path = [{ x: -30, y: 9, z: 0 }, { x: 30, y: 9, z: 0 }];
+  expect(goesOn(path, [at(-60, 30)])).toEqual([true, false]);
+  expect(goesOn(path, [at(-60, 30), at(60, 30)])).toEqual([true, true]);
+  expect(goesOn(path, [at(60, 30, 6), at(60, 29), at(0, 60)])).toEqual([false, false]);
+  expect(goesOn(path, [])).toEqual([false, false]);
 });
 
 describe('its lanes', () => {

@@ -1,8 +1,10 @@
+import { bridgeFrame } from '../cityGen/v2/crossings/styles';
 import type { ThemeColors } from '../theme/themes';
+import { standTowers } from './bridgeTowers';
 import { deckParts, type Station } from './deckParts';
 import { SIDEWALK_WIDTH } from './junctions';
 import { BARRIER, LAMP_TALL, LEG, lampReach, risen, type Legs } from './overpassLook';
-import { DECK_THICKNESS } from './overpassHelpers';
+import { DECK_THICKNESS, type BridgeLook } from './overpassHelpers';
 
 /** From the middle of the deck's thickness to its top. */
 const TOP = DECK_THICKNESS / 2;
@@ -12,16 +14,19 @@ const WALL = { wide: .32, tall: 1.05, lit: [.3, .46] };
 const SOLID_TO = 3;
 
 /** What stands on and under an overpass of City Gen 2.0: a wall along each side and one down its middle, legs, lamps, and its ends, solid
- * down to the street or, where they stay up in the air, closed.
+ * down to the street or, where they stay up in the air, closed. Over water a highway is a bridge, and can have gates or towers too.
  * `solid` is the dark structure with its lit strips, and `lines` its edges. */
-export function overpassStructure({ path, width, walk, legs, lamps }: {
+export function overpassStructure({ path, width, look, legs, lamps, joined = [] }: {
   /** The middle of the deck, evenly spaced from one end to the other. */
-  path: Station[]; width: number; walk: boolean;
+  path: Station[]; width: number; look: BridgeLook;
   /** Where they stand along it. */
   legs: Legs; lamps: number[];
+  /** Whether another raised road goes on from its start and from its end. */
+  joined?: boolean[];
 }, theme: ThemeColors, mark?: string) {
-  const { length, along, light, deckAt, at, onDeck, bar, neon, block, wall, geometry } = deckParts(path, theme, mark);
-  const outer = width / 2 + (walk ? SIDEWALK_WIDTH : 0), places = path.map((_, i) => length * i / (path.length - 1));
+  const parts = deckParts(path, theme, mark), { length, along, light, deckAt, at, onDeck, bar, neon, block, wall, geometry } = parts;
+  const carried = standTowers(parts, width, look), towers = bridgeFrame(look, length, width, SIDEWALK_WIDTH);
+  const outer = width / 2 + (look.walk ? SIDEWALK_WIDTH : 0), places = path.map((_, i) => length * i / (path.length - 1));
 
   // The walls rise out of the road at its ends, and are left out where there is nothing of them yet.
   const size = (s: number) => risen(deckAt(s) + TOP);
@@ -35,16 +40,17 @@ export function overpassStructure({ path, width, walk, legs, lamps }: {
     wall(stand(0, BARRIER.tall), -BARRIER.wide / 2, BARRIER.wide / 2);
   }
 
-  // Low ends stand on the ground, closed on all sides. One up in the air shows how thick the road is.
+  // Low ends stand on the ground, closed on all sides. One up in the air shows how thick the road is, unless the road goes on.
   const under = (s: number) => deckAt(s) - TOP;
-  for (const end of [places, [...places].reverse()]) {
+  for (const [i, end] of [places, [...places].reverse()].entries()) {
     const low = end.slice(0, end.findIndex(s => under(s) > SOLID_TO));
-    if (!low.length) block(Math.abs(end[0] - .15), 0, under(end[0]) + .01, under(end[0]) + DECK_THICKNESS - .01, 2 * outer, .3);
+    if (!low.length && !joined[i]) block(Math.abs(end[0] - .15), 0, under(end[0]) + .01, under(end[0]) + DECK_THICKNESS - .01, 2 * outer, .3);
     if (low.length > 1) wall(low.map(s => ({ s, low: 0, high: Math.max(0, under(s) - .01) })), .15 - outer, outer - .15);
   }
 
-  // Two legs, and a beam across them that widens to carry the road.
+  // Two legs, and a beam across them that widens to carry the road. None where gates or cables carry it.
   for (const s of legs.at) {
+    if (carried && s > carried[0] && s < carried[1]) continue;
     const top = under(s), foot = 2 * legs.side + LEG.size + .2;
     for (const side of [-1, 1]) block(s, side * legs.side, 0, top - .8, LEG.size, LEG.size);
     block(s, 0, top - .8, top, foot, 1.5, Math.max(foot, 2 * outer - .5), 1.9);
@@ -52,6 +58,7 @@ export function overpassStructure({ path, width, walk, legs, lamps }: {
 
   const reach = lampReach(width);
   for (const s of lamps) {
+    if (towers.feet.some(foot => Math.abs(foot - s) < towers.depth + 1)) continue;
     const y = deckAt(s) + TOP;
     block(s, 0, y + BARRIER.tall, y + LAMP_TALL, .22, .22);
     bar([at(s, -reach, y + LAMP_TALL), at(s, reach, y + LAMP_TALL)], .18, .16, along);

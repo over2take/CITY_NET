@@ -237,6 +237,19 @@ describe('STYLE, TOWER HEIGHT and SIDEWALK in EDIT_BRIDGE', () => {
     expect(screen.getByText('TOWER HEIGHT: 25 · AUTOMATIC')).toBeInTheDocument();
   });
 
+  it('keeps a sidewalk off a highway, and says why', async () => {
+    const lanes = JSON.stringify([{ x: -30, z: 0, look: { ...look, walk: false, lanes: 4 } }, { x: 30, z: 0 }]);
+    const { onLook, unmount } = open({ points: lanes, height: 9, width: 14.8, ramp_length: 0 });
+    expect(on()).toContain('OFF');
+    expect(screen.getByRole('button', { name: 'ON' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'ON' })).toHaveAttribute('title', 'A highway has no sidewalk');
+    await press('ARCHES');
+    expect(lastLook(onLook)).toMatchObject({ style: 'arches', has_sidewalk: null });
+    unmount();
+    open({ points: made }, [block(8.4)]);
+    expect(screen.getByRole('button', { name: 'ON' })).not.toHaveAttribute('title', 'A highway has no sidewalk');
+  });
+
   it('has no towers to set on a plain one', async () => {
     open({ points: made });
     await press('PLAIN');

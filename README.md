@@ -931,8 +931,8 @@ CITY_NET/
 │   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing; none where the way around is hardly longer
 │   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers, and with buildings however they are turned
 │   │   │   │   │   ├── flyover.ts     # One street raised over another: room for its ramps, the flat link from each ramp to the last junction, the ground it takes, and the finished streets joined to it
-│   │   │   │   │   ├── highway.ts     # A highway above a street that runs from edge to edge: room for its ramps, the ground it takes, and older streets that may pass under it
-│   │   │   │   │   ├── looks.ts       # What fits on one bridge and what is in the way, asked by the generator and by EDIT_BRIDGE; and each finished bridge's look: a needle tower on the longest, gates on short ones, cable towers on the rest, plain where they don't fit, lanes for an overpass; skyline height, where gates stand, sidewalk
+│   │   │   │   │   ├── highway.ts     # A highway above a street that runs from edge to edge: room for its ramps, the ground it takes, older streets that may pass under it, and a bridge of its own over each water
+│   │   │   │   │   ├── looks.ts       # What fits on one bridge and what is in the way, asked by the generator and by EDIT_BRIDGE; and each finished bridge's look: a needle tower on the highway's or else the longest, gates on short ones, cable towers on the rest, plain where they don't fit, lanes for an overpass; skyline height, where gates stand, sidewalk
 │   │   │   │   │   └── styles.ts      # The dimensions of gates, towers, arches and suspension bridges, shared by the planner, the drawing and the map export
 │   │   │   │   ├── blocks/
 │   │   │   │   │   ├── alignFrontages.ts # Rotate and validate grouped frontage buildings along the boulevard
@@ -1004,7 +1004,7 @@ CITY_NET/
 │   │   │       ├── crossingSweep.test.ts # Check rendered geometry and seeded generation across water types and bridge densities
 │   │   │       ├── bridgeLooks.test.ts # Which bridge gets which look, room beside streets and buildings, gates by the water, heights by the skyline, sidewalks, and every tower clear in random cities; one bridge asked for any look, and what is in its way
 │   │   │       ├── flyover.test.ts # World context, ramp clearance, links to the streets, piers, and overpasses in river, coast, lake and hand-drawn cities and around an earlier one
-│   │   │       ├── highway.test.ts # Where a highway fits, nothing built under it, campuses, courts and rows facing it, the open street right below it in dry, coast, lake and hand-drawn cities and beside an earlier one, and its legs
+│   │   │       ├── highway.test.ts # Where a highway fits, nothing built under it, campuses, courts and rows facing it, the open street right below it in dry, coast, lake and hand-drawn cities and beside an earlier one, its legs, and its bridges over rivers and lakes with nothing under them
 │   │   │       ├── corridor.test.ts # Approach fit, pavement edges, junction selection both ways and streets that end at water
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
 │   │   │       ├── frontage.test.ts # Diagonal alignment, assembly transforms, setbacks, clearance and repeatability
@@ -2024,8 +2024,8 @@ CITY_NET/
 │   │       ├── deckParts.ts       # What the things on and under a straight deck are made of: bars, blocks, walls and lit strips, for bridges and overpasses
 │   │       ├── bridgeTowers.ts    # The gates, towers, arches, cables and pillars of a City Gen 2.0 bridge, in straight pieces and the shades of the buildings
 │   │       ├── continuousDeck.ts  # Its smooth deck in the streets' own colors: road, sidewalks with slab seams, rails and the line down the middle; an overpass's has lines between its lanes and no rails
-│   │       ├── overpassLook.ts    # An overpass's lanes, and where its legs and lamps stand: beside the street it crosses, or on both sides of the one a highway runs along, clear of other raised roads
-│   │       ├── overpassStructure.ts # Its walls with a lit line, the one down the middle, legs, lamps, and its ends: solid down to the street, or closed up in the air
+│   │       ├── overpassLook.ts    # An overpass's lanes, where its legs and lamps stand: beside the street it crosses, or on both sides of the one a highway runs along, clear of other raised roads; and whether another goes on from its end
+│   │       ├── overpassStructure.ts # Its walls with a lit line, the one down the middle, legs, lamps, and its ends: solid down to the street, or closed up in the air. The towers too where a highway is a bridge
 │   │       ├── joinedStreets.ts   # Draws City Gen 2.0's streets (roads marked `joined`) from one outline: pavement, sidewalks, curbs, and center lines that stop at each junction. Other roads go to junctions.ts as before. A road drawn onto a 2.0 street gets the mark
 │   │       ├── streetSidewalks.ts # Shared pavement, curved curb and slab seam geometry, the 2.0 streets' too
 │   │       ├── drawOrder.ts       # The order the city's flat, partly see-through surfaces are drawn in: grid, decks, pillars, streets, then water, so none of it changes as the camera turns
@@ -2033,7 +2033,7 @@ CITY_NET/
 │   │       ├── campusLibrary.ts # Read saved custom models and browser-local role assignments
 │   │       ├── roadHelpers.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry, getClosestPointOnRoads
 │   │       ├── trafficLanes.ts     # The streets cars follow, and how far each lane keeps from the center line; on an overpass, the middle of a marked lane
-│   │       ├── overpassHelpers.ts  # Elevation profile, saved rows into what is drawn, deck tile subdivision, pillar placement avoiding roads and lower decks, a 2.0 bridge's look and where it meets its streets, by the generator or picked
+│   │       ├── overpassHelpers.ts  # Elevation profile, saved rows into what is drawn, deck tile subdivision, pillar placement avoiding roads and lower decks, a 2.0 bridge's look and where it meets its streets, by the generator or picked, and a highway saved in pieces as one road
 │   │       ├── decks.ts            # Standing on the raised roads: the height of the road above a spot, the higher one where two cross, and where on the map the pointer is, a road's top before the street behind it. Every token on the city map goes by it
 │   │       ├── fontLoader.ts       # FontFace loader for remote fonts (cached by URL); BUILTIN_FONTS list
 │   │       ├── mapExportBounds.ts  # City framing math — rotation-safe circumradius, road width, water, overpasses; tokens excluded; resolution presets and GPU-aware size resolution

@@ -10,7 +10,7 @@ import type { GenerateCityResult, OverpassSpec, RoadSegment } from '../types';
 import { bridgeSite, planLooks } from '../v2/crossings/looks';
 import { bridgeFrame } from '../v2/crossings/styles';
 
-const PROFILE = { sidewalk: 1.5, gatesUnder: 50, near: 45, give: 12, lanes: 4 };
+const PROFILE = { sidewalk: 1.5, gatesUnder: 50, plainFrom: 170, near: 45, give: 12, lanes: 4 };
 /** A bridge along x at z, with its middle at 0. */
 const bridge = (length: number, z = 0, width = 6): OverpassSpec => {
   const start: OverpassPoint = { x: -length / 2, z, eased: true };
@@ -94,6 +94,37 @@ describe('which bridge gets which look', () => {
   });
 });
 
+describe('a highway over water', () => {
+  /** Up in the air at both ends, and wider than any other. */
+  const high = (length: number, z = 0): OverpassSpec =>
+    ({ ...bridge(length, z, 14.8), points: [{ x: -length / 2, z }, { x: length / 2, z }], height: 9, ramp_length: 0, ramp_length_start: 0, ramp_length_end: 0 });
+
+  it('is a bridge with its lanes, and never a sidewalk', () => {
+    expect(plan([high(60)])[0]).toMatchObject({ style: 'needle', walk: false, lanes: 4 });
+    expect(plan([high(60)], {}, { ...PROFILE, lanes: 6 })[0].lanes).toBe(6);
+    const beside = plan([bridge(60, 100), high(60)]);
+    expect(beside.map(l => l.lanes)).toEqual([undefined, 4]);
+    expect(beside.map(l => l.walk)).toEqual([true, false]);
+  });
+
+  it('is the landmark before any longer one, if a needle has room there', () => {
+    expect(styles(plan([bridge(110, 100), high(60)]))).toEqual(['cable', 'needle']);
+    expect(styles(plan([bridge(110, 100), high(60)], { streets: [road(-20, 13, 20, 13)] }))).toEqual(['needle', 'plain']);
+  });
+
+  it('stands on its legs over more water than a tower carries', () => {
+    expect(styles(plan([high(169), bridge(60, 100)]))).toEqual(['needle', 'cable']);
+    expect(plan([high(170), bridge(60, 100)]).map(l => [l.style, l.lanes])).toEqual([['plain', 4], ['needle', undefined]]);
+  });
+
+  it('says so to who asks for a sidewalk', () => {
+    const at = (lanes?: number) => bridgeSite(high(60), { streets: [], buildings: [], water: [under(60)], raised: [] }, { sidewalk: 1.5, near: 45, give: 12, lanes });
+    expect([at(4), at()].map(({ high: up, walk }) => [up, walk])).toEqual([[true, false], [false, true]]);
+    expect(at(4).stand({ style: 'arches' }).look).toEqual({ style: 'arches', sky: 0, banks: [2.3, 57.7], walk: false, lanes: 4 });
+    expect(at().stand({ style: 'arches' }).look).not.toHaveProperty('lanes');
+  });
+});
+
 describe('where gates stand', () => {
   it('is by the water, or as far out over it as the street needs', () => {
     expect(plan([bridge(80), bridge(40, 100)])[1].banks).toEqual([2.3, 37.7]);
@@ -147,6 +178,9 @@ describe('the skyline around it', () => {
     expect(tall('gates', 1000)).toBeCloseTo(7 * 2 ** .6);
     expect(tall('gates', 0)).toBeCloseTo(7 * .7 ** .6);
     expect([tall('needle', 0, 20), tall('cable', 0, 20), tall('plain', 100)]).toEqual([9.1, 7, 0].map(n => expect.closeTo(n)));
+    // No higher than one can be set to by hand, on the longest bridges.
+    expect([tall('needle', 1000, 169), tall('cable', 1000, 169)].every(n => n <= 120)).toBe(true);
+    expect(tall('needle', 1000, 300)).toBe(120);
   });
 
   it('puts two towers on a long cable bridge and one on the rest', () => {

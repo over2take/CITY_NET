@@ -22,7 +22,7 @@ import type { SiteGroup } from '../blocks/plazas';
 import { clearSidewalks } from '../blocks/clearSidewalks';
 import { perimeterLots } from '../../lots';
 import { LOCAL_STREET_WIDTH, type Bounds, type Block, type GenerateCityContext, type GenerateCityOptions, type OverpassSpec, type RawBuilding, type Rng, type RoadSegment } from '../../types';
-import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon, segmentCrossing } from '../../water';
+import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon, segmentCrossing, submergedSpans } from '../../water';
 
 export const BOULEVARD_WIDTH = 9;
 const AVENUE_WIDTH = 7;
@@ -189,23 +189,26 @@ export function metropolisLandings(routes: ReturnType<typeof planBridges>, roads
   return fitBridges(routes, roads, water, { ...bridgeDimensions, sidewalk });
 }
 
+/** The streets' own bridges. None below a highway: where that crosses the water it is the bridge there, and the boulevard ends at the banks. */
 export function metropolisWaterBridges(roads: RoadSegment[], water: Polygon[],
-  sidewalk: number, existing: GenerateCityContext, density: OverpassDensity = 'normal', boundary?: Polygon, bounds?: Bounds) {
+  sidewalk: number, existing: GenerateCityContext, density: OverpassDensity = 'normal', boundary?: Polygon, bounds?: Bounds, { highway }: Raised = {}) {
   const spacing = { off: 0, sparse: 150, normal: 85, heavy: 38 }[density];
   return spacing ? planBridges(roads, water, {
     ...bridgeDimensions, sidewalk, maxSpan: 160, minSpan: 20, minSaving: 15, bankReach: 18, spacing, inside: bounds && within(bounds),
-  }, boundary, existing) : [];
+  }, boundary, highway ? { ...existing, roads: [...existing.roads, highway.strip] } : existing) : [];
 }
 
 // Traffic sits 0.08 above the surface with a 0.11 half-height.
 // Reserve half a unit for the vehicle and its tilt on approaches.
-export function metropolisBridges(spans: OverpassSpec[], roads: RoadSegment[]) {
-  return spans.length < 2 ? spans : clearCrossings(spans, roads, 0.5);
+export function metropolisBridges(spans: OverpassSpec[], roads: RoadSegment[], { highway }: Raised = {}) {
+  const decks = highway?.decks ?? [];
+  return decks.length + spans.length < 2 ? [...decks, ...spans] : clearCrossings(spans, roads, 0.5, decks);
 }
 
-/** A needle tower on the longest bridge, neon gates on short ones and a cable tower on the rest. An overpass has four lanes. */
+/** A needle tower on the highway's bridge or else the longest, neon gates on short ones and a cable tower on the rest. An overpass and a highway have four lanes. Only a
+ * highway goes over more water than any other bridge can, and there it stands on its legs. */
 export function metropolisLooks(spans: OverpassSpec[], around: Parameters<typeof planLooks>[1], sidewalk: number) {
-  return planLooks(spans, around, { sidewalk, gatesUnder: 50, near: 45, give: 12, lanes: 4 });
+  return planLooks(spans, around, { sidewalk, gatesUnder: 50, plainFrom: 170, near: 45, give: 12, lanes: 4 });
 }
 
 /** Where the two wide streets cross, one goes over the other. The boulevard if it can, or else the avenue.
@@ -241,9 +244,18 @@ export function metropolisRaised(roads: RoadSegment[], existing: GenerateCityCon
   // The street along the edge of a drawn area runs 7 in from it, and the boulevard ends there.
   const atEdge = (p: { x: number; z: number }) => !inside(p, 4) || rim.some(r => gap(p, r) < 10);
   // Close to water the boulevard gives way to the street along the bank, and would no longer run under it.
-  const dry = (r: RoadSegment) => !shores.some(shore => overlaps({ ...r, width: 60 }, shore, 0));
-  for (const boulevard of wide(BOULEVARD_WIDTH).filter(dry)) for (const avenue of wide(AVENUE_WIDTH)) {
-    const highway = planHighway(boulevard, avenue, { width: HIGHWAY_WIDTH, height: 9, reach: 150, maxSpan: 50, atEdge }, existing);
+  const clear = (strip: RoadSegment) => !shores.some(shore => overlaps(strip, shore, 0));
+  // It stops at water and goes on across. The highway doesn't stop, but it can't leave an area drawn by hand.
+  const around = waterWithin(city?.outside ?? []);
+  const routes = wide(BOULEVARD_WIDTH).sort((a, b) => a.x1 - b.x1).reduce<RoadSegment[]>((runs, next) => {
+    const last = runs[runs.length - 1];
+    if (last && !submergedSpans(around, { x1: last.x2, z1: last.z2, x2: next.x1, z2: next.z1, width: 0 }).length) Object.assign(last, { x2: next.x2, z2: next.z2 });
+    else runs.push({ ...next });
+    return runs;
+  }, []);
+  for (const route of routes) {
+    const highway = planHighway(route, wide(AVENUE_WIDTH).find(avenue => segmentCrossing(route, avenue)), { width: HIGHWAY_WIDTH, height: 9, reach: 150, maxSpan: 50, atEdge,
+      water: city?.water ?? [], bank: 2, island: 24, turn: 40, room: 60, clear }, existing);
     if (highway) return { highway };
   }
   return { flyover: metropolisFlyover(roads, existing, bounds) };

@@ -8,6 +8,8 @@ const RISE = 1 / 5;
 const TWO_TOWERS = 90;
 /** No style stands lower than this above its road, whatever is asked: traffic passes under all of it. */
 export const LEAST: Record<BridgeStyle, number> = { gates: 5, cable: 7, needle: 9, arches: 5, suspension: 6, plain: 0 };
+/** And no tower is higher (HEIGHT in backend/bridges/details.js). */
+export const HIGHEST = 120;
 
 export interface BridgeFrame {
   /** From the middle of the road to the cables. */
@@ -30,7 +32,7 @@ export function bridgeFrame({ style, sky, banks: [from, to], walk, tall: asked }
   const outer = width / 2 + (walk ? sidewalk : 0) + RIM, span = to - from - 3, middle = (from + to) / 2;
   // What was asked for, or else half as tall as the tallest building around, within reason. Gates give less, or they'd stop looking like gates.
   const tallness = (base: number, give = 1) =>
-    Math.max(LEAST[style], asked ?? base * Math.max(.7, Math.min(2, sky / 2 / base)) ** give);
+    Math.min(HIGHEST, Math.max(LEAST[style], asked ?? base * Math.max(.7, Math.min(2, sky / 2 / base)) ** give));
   if (style === 'gates') {
     return { outer, feet: [from, to], tall: tallness(7, .6), reach: outer + 2.5, depth: 2.3, side: outer + 1.1, stays: 0 };
   }

@@ -8,7 +8,7 @@ import { deckEdges, deckFill, PILLAR_SHAPE } from '../utils/deckOutline';
 import { markColor } from '../utils/placeMarks';
 import type { Bridge as MapBridge } from '../utils/bridges';
 import { bridgeTowers } from '../utils/bridgeTowers';
-import { overpassLamps, overpassLegs, type Legs } from '../utils/overpassLook';
+import { goesOn, overpassLamps, overpassLegs, type Legs } from '../utils/overpassLook';
 import { overpassStructure } from '../utils/overpassStructure';
 import { continuousDeck, deckLine, deckSeams } from '../utils/continuousDeck';
 import { ThemeContext } from '../theme/themes';
@@ -44,6 +44,8 @@ interface Bridge {
   /** Where the legs and lamps of an overpass stand along it. */
   legs: Legs;
   lamps: number[];
+  /** Whether another raised road goes on from its start and from its end. */
+  joined: boolean[];
 }
 
 /** A bridge or overpass with a City Gen 2.0 look: one smooth deck, and what stands on and under it. */
@@ -61,7 +63,7 @@ const BridgeModel = React.memo(({ bridge, sidewalks, mark, selected, onSelect, i
     return {
       deck: continuousDeck(path, width, look.walk, theme, mark, look.lanes), line: deckLine(path, width, look.lanes),
       seams: look.walk ? deckSeams(path, width) : null,
-      ...(look.lanes ? overpassStructure({ ...bridge, walk: look.walk }, theme, mark) : bridgeTowers({ ...bridge, look }, theme, mark)),
+      ...(look.lanes ? overpassStructure({ ...bridge, look }, theme, mark) : bridgeTowers({ ...bridge, look }, theme, mark)),
     };
   }, [bridge, sidewalks, theme, mark]);
   useEffect(() => () => [deck, line, seams, solid, lines].forEach(g => g?.dispose()), [deck, line, seams, solid, lines]);
@@ -146,7 +148,7 @@ export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true, bri
       if (o.look) {
         const { path, pillars, look } = o, { id, width } = o.row, others = look.lanes ? overpasses.filter(other => other.id !== id) : [];
         bridges.push({ id, path, width, pillars, look, legs: look.lanes ? overpassLegs(path, width, roads || [], others) : { side: 0, at: [] },
-          lamps: look.lanes ? overpassLamps(path, width, others) : [] });
+          lamps: look.lanes ? overpassLamps(path, width, others) : [], joined: goesOn(path, others) });
         return;
       }
       const { id, width } = o.row;
