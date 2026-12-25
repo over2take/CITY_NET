@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BattleMapsButton } from './BattleMarks';
 import { BuildingExtrasEditor, type BuildingExtrasHandle } from './BuildingExtrasEditor';
 import type { BridgeSite } from '../cityGen/v2/crossings/looks';
 import { lookChanges, lookForm, pickedLook, whyNot, type LookColumns, type PickedLook } from '../utils/bridgeLook';
@@ -57,7 +58,7 @@ function LookFields({ row, site, picked, onPick }: { row: BridgeRow; site: Bridg
   );
 }
 
-export function BridgeEditor({ bridge, site, token, photoAndNotes, gameSystem, onLook, onClose, onSaved }: {
+export function BridgeEditor({ bridge, site, token, photoAndNotes, gameSystem, onLook, onBattleMaps, onClose, onSaved }: {
   bridge: Bridge;
   /** What fits on it. Null for a bent bridge, which has no styles. Left out for a player the GM let in: they write about it, as with a
    * building, and its looks stay the GM's. */
@@ -68,6 +69,8 @@ export function BridgeEditor({ bridge, site, token, photoAndNotes, gameSystem, o
   gameSystem?: string;
   /** How the bridge looks with what is picked, for the map to show before it is saved. Null once the form is gone. */
   onLook?: (columns: LookColumns | null) => void;
+  /** Opens its battle maps. The main admin alone, as for a building. */
+  onBattleMaps?: () => void;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -149,6 +152,7 @@ export function BridgeEditor({ bridge, site, token, photoAndNotes, gameSystem, o
           <button type="submit" className="upload-btn" disabled={saving}>{saving ? 'SAVING…' : 'UPDATE_BRIDGE'}</button>
           <button type="button" className="utility-btn" disabled={saving} onClick={onClose}>CANCEL</button>
         </div>
+        {onBattleMaps && <BattleMapsButton style={{ marginTop: 10 }} onClick={onBattleMaps}>BATTLE MAPS</BattleMapsButton>}
       </form>
     </>
   );

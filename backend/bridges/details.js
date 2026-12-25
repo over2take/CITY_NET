@@ -32,6 +32,9 @@ const SCHEMA = [
   )`,
   'ALTER TABLE saved_maps ADD COLUMN overpass_gm_notes_data TEXT',
   'ALTER TABLE overpasses ADD COLUMN stands TEXT',
+  // The scale of each of its battle maps, as a building keeps them, and a saved map's copy of them all (bridges/battleMaps.js).
+  'ALTER TABLE overpasses ADD COLUMN map_scale_multiplier TEXT',
+  'ALTER TABLE saved_maps ADD COLUMN overpass_battle_maps_data TEXT',
 ];
 
 const text = (label) => (value) => {
@@ -54,6 +57,14 @@ const stands = (value) => {
   return { value: JSON.stringify({ sky, banks, walk }) };
 };
 
+/** The feet in a unit of each of its battle maps, by floor: '[5,null,10]', as a building's (utils/battlePlaces.ts). */
+const mapScales = (value) => {
+  let scales;
+  try { scales = JSON.parse(value); } catch { /* not a list, refused below */ }
+  return Array.isArray(scales) && scales.every((scale) => scale === null || (number(scale) && scale > 0))
+    ? { value: JSON.stringify(scales) } : { error: 'map_scale_multiplier must be a list of numbers over 0' };
+};
+
 const READ = {
   name: (value) => {
     const read = text('name')(value);
@@ -70,6 +81,7 @@ const READ = {
   has_sidewalk: (value) => (value === null || typeof value === 'boolean'
     ? { value: value === null ? null : Number(value) } : { error: 'has_sidewalk must be true or false, or empty for automatic' }),
   stands,
+  map_scale_multiplier: mapScales,
 };
 
 /** The changes a request asks for: { changes } with only the fields it named, or { error }. */

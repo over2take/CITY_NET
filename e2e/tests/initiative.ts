@@ -17,7 +17,8 @@ export const gmTracker = async (page: Page) => {
   await expect(tracker(page)).toBeVisible();
   const end = tracker(page).getByRole('button', { name: /^END / });
   if (await end.isVisible()) {
-    await end.click();
+    // One ended a moment ago can still be on its way out: its END goes by itself, and only START below says it is over.
+    await end.click({ timeout: 5_000 }).catch(() => {});
     await expect(tracker(page).getByRole('button', { name: /^START / })).toBeVisible({ timeout: 15_000 });
   }
 };

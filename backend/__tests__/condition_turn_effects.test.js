@@ -391,7 +391,6 @@ describe('a roll asked of the player, or the GM for an NPC (8a9a2)', () => {
       sides TEXT NOT NULL DEFAULT '[]', turn_index INTEGER DEFAULT 0, turn_counter INTEGER DEFAULT 1, pass_counter INTEGER DEFAULT 1, begun INTEGER DEFAULT 0, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`);
     await run(db, `CREATE TABLE IF NOT EXISTS dice_rolls (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, total INTEGER, results TEXT, color TEXT, historyString TEXT,
       timestamp DATETIME DEFAULT CURRENT_TIMESTAMP)`);
-    await run(db, 'CREATE TABLE IF NOT EXISTS battle_maps (id INTEGER PRIMARY KEY AUTOINCREMENT, location_id INTEGER, designation TEXT, order_index INTEGER, image_url TEXT)');
     const def = JSON.stringify(ASKS);
     await run(db, 'INSERT INTO custom_systems (id, name, draft, published, version) VALUES (?, ?, ?, ?, 1)', [ID, 'Asks', def, def]);
     await new Promise((resolve) => runtime.load(db, resolve));
@@ -549,7 +548,7 @@ describe('a roll asked of the player, or the GM for an NPC (8a9a2)', () => {
 
   it('a token in two fights: the log says which scene, by name', async () => {
     const plaza = (await run(db, "INSERT INTO locations (name, x, y, z, shape) VALUES ('Neon Plaza', 0, 0, 0, 'box')")).lastID;
-    await run(db, "INSERT INTO battle_maps (location_id, designation, order_index) VALUES (?, 'Ground', 0), (?, 'Roof', 1)", [plaza, plaza]);
+    await run(db, "INSERT INTO battle_maps (location_id, designation, image_url, order_index) VALUES (?, 'Ground', '', 0), (?, 'Roof', '', 1)", [plaza, plaza]);
     await token('KES', 'rhombus', 'kes', [{ id: 'cursed' }]);
     await scene('city:0', [{ id: 'player:kes' }, { id: 'player:vex' }]);
     await scene(`${plaza}:1`, [{ id: 'player:kes' }]);

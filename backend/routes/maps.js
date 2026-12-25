@@ -1,6 +1,7 @@
 const express = require('express');
 const { authenticate } = require('../middleware/auth');
 const gmNotes = require('../buildings/gmNotes');
+const bridgeMaps = require('../bridges/battleMaps');
 const locationShops = require('../shops/locationShops');
 const tokenVitals = require('../tokens/vitals');
 const { columnsOfAll, queueInserts } = require('../buildings/locationRows');
@@ -67,9 +68,12 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
                     // And the GM's notes on the bridges.
                     gmNotes.bridges.all(db, (err9, bridgeNotes) => {
                     if (err9) return res.status(500).json({ error: err9.message });
+                    // And the bridges' battle maps.
+                    bridgeMaps.all(db, (err10, battleMaps) => {
+                    if (err10) return res.status(500).json({ error: err10.message });
 
-                    const sql = `INSERT INTO saved_maps (name, locations_data, districts_data, roads_data, overpasses_data, water_bodies_data, signs_data, gm_notes_data, shops_data, overpass_gm_notes_data)
-                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    const sql = `INSERT INTO saved_maps (name, locations_data, districts_data, roads_data, overpasses_data, water_bodies_data, signs_data, gm_notes_data, shops_data, overpass_gm_notes_data, overpass_battle_maps_data)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                                  ON CONFLICT(name) DO UPDATE SET
                                    locations_data=excluded.locations_data,
                                    districts_data=excluded.districts_data,
@@ -80,10 +84,12 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
                                    gm_notes_data=excluded.gm_notes_data,
                                    shops_data=excluded.shops_data,
                                    overpass_gm_notes_data=excluded.overpass_gm_notes_data,
+                                   overpass_battle_maps_data=excluded.overpass_battle_maps_data,
                                    timestamp=CURRENT_TIMESTAMP`;
-                    db.run(sql, [name, JSON.stringify(locations), JSON.stringify(districts), JSON.stringify(roads), JSON.stringify(overpasses), JSON.stringify(waterBodies), JSON.stringify(signs), JSON.stringify(notes), JSON.stringify(shops), JSON.stringify(bridgeNotes)], function(err) {
+                    db.run(sql, [name, JSON.stringify(locations), JSON.stringify(districts), JSON.stringify(roads), JSON.stringify(overpasses), JSON.stringify(waterBodies), JSON.stringify(signs), JSON.stringify(notes), JSON.stringify(shops), JSON.stringify(bridgeNotes), JSON.stringify(battleMaps)], function(err) {
                       if (err) return res.status(500).json({ error: err.message });
                       res.json({ message: 'Map saved successfully' });
+                    });
                     });
                     });
                     });
@@ -115,6 +121,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       // Likewise the game's own shops per building (8a7b3c1); none for a map saved before they traveled.
       const shops = JSON.parse(row.shops_data || '[]');
       const bridgeNotes = JSON.parse(row.overpass_gm_notes_data || '[]');
+      const battleMaps = JSON.parse(row.overpass_battle_maps_data || 'null');
 
       // The tables' columns, looked up before anything is queued so the inserts below keep
       // their place in the serialized order - the id sequence is reset after them.
@@ -171,10 +178,12 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
             gmNotes.replaceAll(db, notes, () => {
               locationShops.replaceAll(db, shops, () => {
               gmNotes.bridges.replaceAll(db, bridgeNotes, () => {
+              bridgeMaps.replaceAll(db, battleMaps, () => {
               // The loaded tokens are new here: no other system has seen them.
               tokenVitals.pruneAfterMapChange(db, () => {
                 emitUpdate();
                 res.json({ message: 'Map loaded successfully' });
+              });
               });
               });
               });
@@ -210,6 +219,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       // cleared one had. Its notes must not be waiting for it.
       gmNotes.pruneOrphans(db);
       gmNotes.bridges.pruneOrphans(db);
+      bridgeMaps.removeAll(db);
       // And which of a game's own shops they were (8a7b3c1).
       locationShops.pruneOrphans(db);
       // Likewise a token's health saved under other systems.

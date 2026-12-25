@@ -1490,6 +1490,7 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
               initiativeActive={!!initiativeActive}
               activeCombats={activeCombats || []}
               locations={locations}
+              bridges={bridges}
               onRollEnemies={onRollEnemies}
               onRollFriendlies={onRollFriendlies}
               onToggleTracker={onToggleInitiative}

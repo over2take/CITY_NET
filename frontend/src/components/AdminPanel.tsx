@@ -79,6 +79,8 @@ import { systemsApi } from '../sheets/systemsApi';
 import type { HouseRuleState } from '../sheets/types';
 import { TableConditionsPanel } from './TableConditionsPanel';
 import { BridgeEditor } from './BridgeEditor';
+import { BattleMapsButton } from './BattleMarks';
+import { battlePlace, battlePlaceOf, mapScale, withMapScale } from '../utils/battlePlaces';
 import { findBridge, knownBridgesIn, type Bridge, type PickedBridge } from '../utils/bridges';
 import { siteOf, type LookColumns } from '../utils/bridgeLook';
 import { GameRestsPanel } from './GameRestsPanel';
@@ -93,7 +95,7 @@ import { SYSTEMS_CHANGED_EVENT } from '../sheets/systemsLibrary';
 
 function BattleAdminPanel({
   token, isDeployingEnemy, setIsDeployingEnemy, isDeployingFriendly, setIsDeployingFriendly,
-  tempBattleMapScale, setTempBattleMapScale, activeBattleMapData, locations, refreshLocations,
+  tempBattleMapScale, setTempBattleMapScale, activeBattleMapData, locations, refreshLocations, bridges = [], refreshOverpasses,
   handleSaveDefault, handleLoadDefault, setIsAdminPayOpen, setIsAdminXpOpen, setIsCatalogueOpen, setIsGiveOpen, secureModeEnabled, onLogout,
   globalSettings, fetchGlobalSettings, onOpenNpcLibrary, onOpenSystems, activeUsers, isPrimaryAdmin, socket,
 }: any) {
@@ -102,19 +104,10 @@ function BattleAdminPanel({
   const bankOn = useParts(globalSettings?.game_system)('bank');
   const bankWord = asLabel(useWords(globalSettings?.game_system)('bank', 'singular', 'BANK'));
 
-  const resolvedBattleMapScale = (() => {
-    if (tempBattleMapScale !== null) return tempBattleMapScale;
-    const loc = locations.find((l: any) => l.id === activeBattleMapData?.locationId);
-    if (!loc) return 5;
-    const idx = activeBattleMapData?.currentFloorIndex || 0;
-    if (typeof loc.map_scale_multiplier === 'string' && loc.map_scale_multiplier.startsWith('[')) {
-      try {
-        const arr = JSON.parse(loc.map_scale_multiplier);
-        return arr[idx] ?? 5;
-      } catch { return 5; }
-    }
-    return parseFloat(loc.map_scale_multiplier) || 5;
-  })();
+  /** The building or bridge whose map this is, and which of its floors. */
+  const place = battlePlace(activeBattleMapData?.locationId, locations, bridges);
+  const floor = activeBattleMapData?.currentFloorIndex || 0;
+  const resolvedBattleMapScale = tempBattleMapScale ?? mapScale(place?.scales, floor);
 
   const tabStyle = (active: boolean): React.CSSProperties => ({
     flex: 1, padding: '6px 4px', fontSize: '0.65rem', letterSpacing: '1px',
@@ -150,24 +143,12 @@ function BattleAdminPanel({
               value={resolvedBattleMapScale}
               onChange={(e) => setTempBattleMapScale(e.target.value)} style={{ width: '60px', backgroundColor: '#222', color: 'var(--green)', border: '1px solid var(--green)', padding: '5px' }} />
             <button className="utility-btn" onClick={() => {
-              if (tempBattleMapScale === null) return;
-              const loc = locations.find((l: any) => l.id === activeBattleMapData.locationId);
-              if (loc) {
-                let currentArr: any[] = [];
-                if (typeof loc.map_scale_multiplier === 'string' && loc.map_scale_multiplier.startsWith('[')) {
-                  try { currentArr = JSON.parse(loc.map_scale_multiplier); } catch (e) {}
-                } else {
-                  currentArr = [parseFloat(loc.map_scale_multiplier) || 5];
-                }
-                const idx = activeBattleMapData?.currentFloorIndex || 0;
-                const parsedScale = parseFloat(tempBattleMapScale.toString());
-                currentArr[idx] = !isNaN(parsedScale) ? parsedScale : 5;
-                fetch(`/api/locations/${loc.id}`, {
-                  method: 'PUT',
-                  headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                  body: JSON.stringify({ ...loc, map_scale_multiplier: JSON.stringify(currentArr) }),
-                }).then(() => { setTempBattleMapScale(null); refreshLocations(); });
-              }
+              if (tempBattleMapScale === null || !place) return;
+              fetch(place.url, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify(place.change(withMapScale(place.scales, floor, parseFloat(String(tempBattleMapScale))))),
+              }).then(() => { setTempBattleMapScale(null); refreshLocations(); refreshOverpasses?.(); });
             }}>APPLY</button>
           </div>
         </div>
@@ -223,7 +204,7 @@ export function AdminPanel(props: any) {
     token, isDeployingEnemy, setIsDeployingEnemy, isDeployingFriendly, setIsDeployingFriendly, tempBattleMapScale, setTempBattleMapScale,
     activeBattleMapData, locations, refreshLocations, handleSaveDefault, handleLoadDefault, setIsAdminPayOpen, setIsAdminXpOpen,
     setIsCatalogueOpen, setIsGiveOpen, secureModeEnabled, onLogout, globalSettings, fetchGlobalSettings, onOpenNpcLibrary, onOpenSystems,
-    activeUsers, isPrimaryAdmin, socketRef,
+    activeUsers, isPrimaryAdmin, socketRef, bridges, refreshOverpasses,
   } = props;
   return (
     <BattleAdminPanel
@@ -231,7 +212,7 @@ export function AdminPanel(props: any) {
       isDeployingEnemy={isDeployingEnemy} setIsDeployingEnemy={setIsDeployingEnemy}
       isDeployingFriendly={isDeployingFriendly} setIsDeployingFriendly={setIsDeployingFriendly}
       tempBattleMapScale={tempBattleMapScale} setTempBattleMapScale={setTempBattleMapScale}
-      activeBattleMapData={activeBattleMapData} locations={locations} refreshLocations={refreshLocations}
+      activeBattleMapData={activeBattleMapData} locations={locations} refreshLocations={refreshLocations} bridges={bridges} refreshOverpasses={refreshOverpasses}
       handleSaveDefault={handleSaveDefault} handleLoadDefault={handleLoadDefault}
       setIsAdminPayOpen={setIsAdminPayOpen} setIsAdminXpOpen={setIsAdminXpOpen} setIsCatalogueOpen={setIsCatalogueOpen} setIsGiveOpen={setIsGiveOpen} secureModeEnabled={secureModeEnabled} onLogout={onLogout}
       globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings}
@@ -261,7 +242,7 @@ function CityAdminPanel({
   onRoadEraseModeChange,
   genExcludeRoads, setGenExcludeRoads, setRhombusState, setActiveSidebarMenu,
   editorGenParts, setEditorGenParts, editorGenType, setEditorGenType, editorStyleIndex, setEditorStyleIndex,
-  isCopyingSize, setIsCopyingSize, isAdmin, isPrimaryAdmin, setShowBattleMapManager,
+  isCopyingSize, setIsCopyingSize, isAdmin, isPrimaryAdmin, openBattleMaps,
   isPlantingTrees, setIsPlantingTrees, treeBatchSize, setTreeBatchSize, userName,
     tempCityMapScale, setTempCityMapScale, globalSettings, fetchGlobalSettings, activeBattleMapData, setIsAdminPayOpen, setIsAdminXpOpen, setIsCatalogueOpen, setIsGiveOpen,
     secureModeEnabled, currentLocBattleMaps, enterBattleMap,
@@ -389,6 +370,11 @@ function CityAdminPanel({
     if (adminTab === 'export') fetchGlobalSettings?.();
   }, [adminTab, fetchGlobalSettings]);
 
+
+  /** Onto the battle maps of the building or bridge that's picked, when it has any. */
+  const enterMapOf = (place: number) => currentLocBattleMaps?.length > 0 && (
+    <BattleMapsButton style={{ width: '100%', marginTop: '8px' }} onClick={() => enterBattleMap(place)}>ENTER_BATTLE_MAP ({currentLocBattleMaps.length})</BattleMapsButton>
+  );
 
   // The middle of the view, shared with the NPC library's PLACE (utils/viewCenter.ts).
   const getCenterGroundTarget = () => viewCenterOf(controlsRef.current);
@@ -1017,15 +1003,7 @@ function CityAdminPanel({
                   >
                     {selectedLocation.is_hidden ? 'REVEAL_STRUCTURE' : 'HIDE_STRUCTURE'}
                   </button>
-                  {currentLocBattleMaps?.length > 0 && (
-                    <button
-                      className="upload-btn"
-                      style={{ width: '100%', marginTop: '8px', backgroundColor: '#5500ff' }}
-                      onClick={() => enterBattleMap(selectedLocation.id)}
-                    >
-                      ENTER_BATTLE_MAP ({currentLocBattleMaps.length})
-                    </button>
-                  )}
+                  {enterMapOf(selectedLocation.id)}
                 </>
               )}
               {copyBuffer && (
@@ -1046,6 +1024,7 @@ function CityAdminPanel({
                 <button className="upload-btn" onClick={() => { setBridgeInForm({ id: selectedBridge.id, points: selectedBridge.row.points }); setView('bridge_editor'); }}>EDIT</button>
                 <button className="upload-btn danger-btn" onClick={() => setPurgeConfirm({ label: `DELETE BRIDGE [${selectedBridge.label}]?`, onConfirm: () => deleteBridge(selectedBridge) })}>DEL</button>
               </div>
+              {enterMapOf(battlePlaceOf(selectedBridge.id))}
             </div>
           )}
           <button className="upload-btn" onClick={startNew}>+ ADD_NEW_STRUCTURE</button>
@@ -1942,6 +1921,7 @@ function CityAdminPanel({
 
       {editedBridge && (
         <BridgeEditor key={editedBridge.id} bridge={editedBridge} site={bridgeRoom} token={token} photoAndNotes={isAdmin && isPrimaryAdmin} gameSystem={gameSystem} onLook={showBridgeLook}
+          onBattleMaps={isAdmin && isPrimaryAdmin ? () => openBattleMaps(battlePlaceOf(editedBridge.id)) : undefined}
           onClose={() => setView('list')} onSaved={async () => { setAdminAlert('CHANGES_SAVED'); /* Until the map has it: the form shows it meanwhile. */ await refreshOverpasses?.(); setView('list'); }} />
       )}
       {view === 'editor' && (
@@ -2338,7 +2318,7 @@ function CityAdminPanel({
                 {editData.shape === 'enemy_rhombus' ? (editId ? 'UPDATE_ENEMY_DATA' : 'UPLOAD_NEW_ENEMY') : (editData.shape === 'friendly_rhombus' ? (editId ? 'UPDATE_FRIENDLY_NPC' : 'UPLOAD_NEW_FRIENDLY') : (editId ? 'UPDATE_DATA_POINT' : 'UPLOAD_NEW'))}
             </button>
             {isAdmin && isPrimaryAdmin && editId && editData.shape !== 'enemy_rhombus' && editData.shape !== 'friendly_rhombus' && (
-                <button type="button" className="upload-btn" style={{backgroundColor: '#5500ff', marginTop: '10px'}} onClick={() => setShowBattleMapManager(true)}>BATTLE MAPS</button>
+                <BattleMapsButton style={{ marginTop: '10px' }} onClick={() => openBattleMaps(editId)}>BATTLE MAPS</BattleMapsButton>
             )}
           </form>
         </>

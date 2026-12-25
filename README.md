@@ -347,8 +347,10 @@ CITY_NET/
 │   │   ├── currencies.js       # A player's money in each of a custom system's currencies: the first, main one is the account above (nothing moves), further ones keep their own balance and debt in `bank_balances`; a currency the system lacks is refused; built-ins have none here
 │   │   └── moneyRules.js       # What the bank allows in one currency (withdraw, borrow, pay debt, the GM's edit), worked out before anything is written: built-ins keep today's bank, a custom currency borrows only with debt on and overdraws only with negative on
 │   ├── bridges/
+│   │   ├── battleMaps.js       # A bridge's battle maps: the number they go by, below zero where no building's is, and keeping them with a saved map. Bridge ids are given out again after a clear, so they go with their bridges then
 │   │   └── details.js          # What a bridge can be given: a name, a description, who's there, the star and danger marks, and a style, a tower height and a sidewalk, empty for the generator's own choice. Its columns, the GM's notes table, and the checks on a change, and where a picked style stands
 │   ├── buildings/
+│   │   ├── battleMapFiles.js   # Deletes a battle map's picture once nothing uses it: no building, no bridge, no bridge in a saved map
 │   │   ├── gmNotes.js          # The GM's notes on a building or a bridge, each in their own table rather than a column every player downloads. Kept through a single delete so undo brings them back; pruned on a map clear and replaced on a map load, the two places location ids are reused
 │   │   ├── locationRows.js     # Putting whole rows back (buildings, roads, overpasses, water) - a saved map loading, a delete or a cleared area being undone - with every column the table has, read from the table. The hand-kept lists it replaced had fallen behind and dropped building types, buy-back rates, AC and more
 │   │   └── photoTypes.js       # What a building photo may be. Requires nothing, so the frontend test holds the file picker's accept list to it
@@ -609,6 +611,7 @@ CITY_NET/
 │       ├── music.test.js               # Radio Feed library endpoints; in a folder of its own, never uploads/music, and what upload and delete do on disk (8z4a); foreign keys left off, as the server leaves them (8z4b)
 │       ├── fonts.test.js               # The signs' fonts (8z4a): listed for anyone, kept as sent, a name made safe, the same name replacing, a format or a size refused in the shared words and nothing kept, a delete only in its own folder; in a folder of its own
 │       ├── overpasses.test.js          # Overpass API (GET / POST / DELETE :id, 400 validation)
+│       ├── bridge_battle_maps.test.js  # A bridge's battle maps apart from a building's with the same number, their scales, the picture kept while anything uses it, and all of it coming back with UNDO, a cleared area and a saved map
 │       ├── bridge_details.test.js      # A bridge's name, story, marks, look, photo and GM notes: who may change and read them, and all of it coming back with UNDO, a cleared area and a saved map
 │       ├── player.test.js              # Player auth (register, login, forgot/reset, registration flow); a temporary password readable aloud, different each time, stored only as its hash, and from crypto, never Math.random
 │       ├── roads.test.js               # Road API (GET / POST / DELETE / DELETE :id), the mark on City Gen 2.0 roads, and an older database getting its column
@@ -1189,6 +1192,7 @@ CITY_NET/
 │   │   │   ├── buildingActions.ts      # The same for the building window's buttons
 │   │   │   ├── QuickActions.tsx        # Your own token's QUICK ACTIONS: your AC or DV, a button per save or stat, and a skill picker, each rolled through the sheet's own roll path
 │   │   │   ├── GmNotes.tsx             # The GM NOTES folder, shared by buildings, bridges and NPC tokens; fetched with the main admin's token only
+│   │   │   ├── BattleMarks.tsx         # The swords over a building or a bridge someone is fighting on, and the admin panel's button for battle maps
 │   │   │   ├── BridgeWindow.tsx        # BRIDGE.EXE, a bridge's info window on a building's layout: INFO with what it is and how long, WHO'S HERE, GM NOTES for the main admin, its photo or the bridge turning
 │   │   │   ├── BridgeEditor.tsx        # EDIT_BRIDGE in the admin panel: name, description, who's here, ★ or !, style, tower height and sidewalk shown on the map at once, photo and GM notes in one save that sends only what changed and stays open if any of it fails
 │   │   │   ├── BuildingWindow.tsx      # A building's info window as a terminal: folders down the left (INFO, RESIDENTS, and GM NOTES for the main admin only), the open one's text on the right, the building in the corner. Up and down arrows or a click switch folders; the caller hands over the buttons that apply. Reads exactly the fields the old window did; one of the game's own shops by its name (8a7b3a)
@@ -1547,6 +1551,7 @@ CITY_NET/
 │   │   │   ├── useConditionList.ts # The running game's conditions (GET /api/systems/conditions/:system, modifiers only with the GM's login), one request shared by every window and token, asked again when a published system or a built-in game's own change, or a request failed; and a token's rounds left and modifiers for whoever may see them (requestTokenConditions)
 │   │   │   ├── useHealthView.ts    # A token's health under a custom model, as the server lets this viewer see it: asked over the socket (requestHealthView), again on every sheet or map change
 │   │   │   ├── useTokenResistances.ts # What a token's character resists (8b3c2b): GET /api/locations/:id/resistances, asked again on a sheet or map change, its conditions changing, or reload
+│   │   │   ├── useBattleMaps.ts    # The battle maps of the building or bridge that's picked, and reading them again; never another's, however late an answer is
 │   │   │   ├── useBuildingClick.ts # Require a matching press before a building can consume a pointer release
 │   │   │   ├── useTokenAnimation.ts # Start and reverse token transitions on placement, removal and reconnect
 │   │   │   ├── useTokenRows.ts # Retain deleted token drawings until their exit animation finishes
@@ -1600,6 +1605,7 @@ CITY_NET/
 │   │   │       ├── useApi.test.ts                        # Fetch helper unit tests
 │   │   │       ├── useAttackShowsActions.test.tsx        # Nothing until an attack; then ACTIONS, asked again each attack; let go when the sheet is
 │   │   │       ├── useWaitingTokens.test.ts  # The map's ! (8w2): asked once and again as hits and the map change and once signed in; none when off, at once when switched off; unmounted, nothing heard
+│   │   │       ├── useBattleMaps.test.ts    # A building's and a bridge's, late answers left out, and none when the server has nothing to say
 │   │   │       ├── useBuildingClick.test.ts # Building clicks, token drops, movement and shared hit targets
 │   │   │       ├── tokenAnimation.test.ts # Drop, removal, interrupted placement, delayed refresh and undo
 │   │   │       ├── useMapData.test.ts                    # City refresh timing, stale responses and sign-in changes. Unchanged roads and overpasses keep their list. The location list asks anonymously until the GM signs in, then with their token, and again without after sign-out
@@ -1945,7 +1951,7 @@ CITY_NET/
 │   │   ├── HealthBar.tsx           # 3D health bar beside a token, or round it on a battle map: always over the token, still behind a building in front, and as large as the token at any zoom
 │   │   ├── main.tsx            # The entry point: the app, or with ?sheet=true the standalone character sheet tab
 │   │   ├── types.ts            # The map's shared data shapes: optional overhead camera targets, Location (with what a building is for, its buy-back rate and photo), districts, roads, overpasses, water and the rest
-│   │   ├── BattleMapManager.tsx # A location's battle maps: upload (stills and loops, refused by name and reason when the server says no), list and delete
+│   │   ├── BattleMapManager.tsx # A building's or a bridge's battle maps: upload (stills and loops, refused by name and reason when the server says no), list and delete
 │   │   ├── PingEffect.tsx      # The bouncing arrow a ping draws over its target on the map
 │   │   ├── headshots.ts        # The stock NPC headshot pools, mirrored in backend/sheets/headshots.js for random assignment and checking a URL; keep the two in step when adding art
 │   │   ├── vite-env.d.ts       # Vite's client types
@@ -1965,6 +1971,7 @@ CITY_NET/
 │   │   │   ├── App.smoke.test.tsx       # The app mounts without throwing and draws the sidebar and canvas area, so a broken import or a crash on first render fails here; says its theme where an open sheet tab hears it (8s1a)
 │   │   │   ├── viteLogger.test.ts       # The dev and preview servers' logger (8n4, vite.config.ts): a closed browser's EPIPE and ECONNRESET on the socket's proxy dropped, every other error still said
 │   │   │   ├── SheetSurfaces.test.tsx       # The standalone tab and SHEET.EXE are one sheet (8s1a): the same play props (those still to come named with their piece), each action on the tab sent as the window's, refusals and recovery reaching it, in the theme and following it, signed in after a refresh, CONNECTION LOST, only own rolls; IMPORT where the system can import on both and IMPORT.EXE from the tab, what the GM gives said on the tab (8s1b); LEVEL_UP.EXE and NEW_CHARACTER.EXE opening on the tab (8s1c); every prop the window gives, the tab gives too, none left to come, the asks of the main window and the vehicle badge on the tab (8s1d); the vitals strip on both, each with its own sign-in (8s3b); FIRE (onGearCount) on both (8a4b)
+│   │   │   ├── BattleMapManager.test.tsx # BATTLE MAPS for a building and for a bridge: listed, uploaded, picked from the server and deleted, each at its own address
 │   │   │   ├── BattleMapScene.test.tsx  # Which loader a map goes to — the whole of the animated-map change, and previously uncovered since the app smoke test mocks the scene away. A loop must not reach `useLoader`, which suspends with nothing above it to catch that
 │   │   │   ├── BattleMapMoves.test.tsx  # Moving around a battle map on the real controls: whole in view on entering and when asked, dragged, scrolled and moved with the keys, never turned
 │   │   │   ├── battleMapMedia.test.ts   # Still or loop, including the trap where the last dot is in the query string rather than the filename
@@ -2002,6 +2009,7 @@ CITY_NET/
 │   │       ├── buildingEdges.ts   # Batched structural outlines for the CITY mesh lines toggle
 │   │       ├── threeHelpers.tsx    # Three.js scene utilities
 │   │       ├── buildingParts.ts    # A building's root and child parts in the root's own frame, centered and measured, so a preview can draw the building alone and fit it to a box - the same arithmetic Buildings.tsx places them with
+│   │       ├── battlePlaces.ts    # Whose a battle map is, a building's or a bridge's, by its number: its name, its address, the scale of each floor, who is there and what a fight on it is called
 │   │       ├── bridges.ts         # Which raised roads are bridges, by the water below or what is said about them: their names or numbers, where they are, how long and tall, and the one picked
 │   │       ├── bridgeLook.ts      # What EDIT_BRIDGE offers for a bridge: what stands around it, the look with what is picked, the room for it in words, and what is saved
 │   │       ├── editRequests.ts    # A player asking the GM to edit a building or a bridge, and what APPROVE opens for them; nothing once it is gone from the map
@@ -2049,6 +2057,7 @@ CITY_NET/
 │   │           ├── trayWaiting.test.ts      # One picture a wait in order, READY_ first and round again, never changing within a wait; every picture in the field and drawing something for minutes; half an hour of SNAKE and PIPES drawn promptly (the board once froze); a frame ten hours on drawn at once; the snake growing and never crossing itself; PONG scoring every few seconds to a minute and starting over after a 9, its paddles playing apart, the net and the score, and playing the same however often it is drawn; BREAKOUT breaking bricks, missing now and then and building its wall again; BLOCKS' own shapes (three or five dots, none a Tetris piece, each in one piece), playing across the whole width, a full five-dot strip of a character cell flashing then going with the dots above it coming down a row, emptying a full board, its score top right; the BREAKOUT bat keeping under a rising ball; STARFIELD moving; TUMBLING DICE tumbling in on faces and edges to rest on a face each, rolls differing
 │   │           ├── rotation.test.ts         # A rotation survives a save, swept across the whole angle range rather than sampled. Keeps the old behaviour beside the fix so the bug stays legible: 22 degrees out on two axes, and exactly right on a plain Y spin, which is why it went unnoticed for so long
 │   │           ├── locationHelpers.test.ts  # Unit tests for isUserDefinedName and getStructLabel
+│   │           ├── battlePlaces.test.ts     # The same numbers as the server's, never the other kind with the same id, scales by floor, and bridges nobody named in the list of fights
 │   │           ├── bridges.test.ts          # Bridges against overpasses, bends, numbers and names, what keeps one a bridge without its water, its room and middle, the picked one on another map
 │   │           ├── bridgeLook.test.ts       # What is in the way of a style, the place it keeps, its heights and sidewalk, the same look saved as shown, and only changes sent
 │   │           ├── editRequests.test.ts     # A bridge and a building with the same number are not mixed up, and one gone from the map opens nothing
@@ -2136,6 +2145,7 @@ CITY_NET/
 │       ├── city-editor.spec.ts     # The city editor's roads drawn with the mouse: FREE_DRAW, STRAIGHT and an OVERPASS, then PURGE_ROADS' ERASER, its SELECTOR and PURGE_ALL_OVERPASSES; water drawn AS_DRAWN and SMOOTH
 │       ├── city-generator.spec.ts  # CITY_GENERATOR as a GM uses it, on a laptop's short window: an area dragged and sized, a METROPOLIS city from a seed, sent to a watching player, REGENERATE giving the same one, UNDO, and SAVE, NEW_MAP and LOAD
 │       ├── bridge-window.spec.ts   # A bridge clicked, named, on the stream and in a player's QUICK_ACCESS, then taken down; an overpass that isn't one, and a token put on a bridge; a hand-drawn bridge given arches and set back
+│       ├── bridge-battle-maps.spec.ts # Two battle maps put on a bridge, used by the GM, a player and the stream: floors, a token, the scale, a fight and the way back to it; the building beside it has none
 │       ├── token-on-bridge.spec.ts # A token dragged onto an overpass, up its ramp and off it again: its height on the GM's map and a player's
 │       ├── condition-drawn.spec.ts   # A condition drawn on the pad, at the table (8b1b): the drawing on the chips and the map
 │       ├── health-models.spec.ts  # Every health model at the table: a player hurts and heals their token from HIT_POINTS under each of the seven, the GM sets a second track's maximum, another player watches from GLOBAL_CHAT and is sent no number or note (coverage family 2)

@@ -16,6 +16,7 @@ import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/custo
 import { smoothWater } from '../../utils/waterShapes';
 import { pointInPolygon } from '../../cityGen';
 import { mapBridges, type BridgeRow } from '../../utils/bridges';
+import { battlePlaceOf } from '../../utils/battlePlaces';
 
 const makeSocketRef = () => ({ current: { emit: vi.fn(), on: vi.fn(), off: vi.fn() } });
 
@@ -97,7 +98,7 @@ const baseProps = (): any => ({
   setIsCopyingSize: vi.fn(),
   isAdmin: true,
   isPrimaryAdmin: false,
-  setShowBattleMapManager: vi.fn(),
+  openBattleMaps: vi.fn(),
   isPlantingTrees: false,
   setIsPlantingTrees: vi.fn(),
   treeBatchSize: 5,
@@ -283,6 +284,35 @@ describe('AdminPanel battle_map view', () => {
   it('shows MAP SCALE label', () => {
     render(<AdminPanel {...baseProps()} view="battle_map" />);
     expect(screen.getByText(/MAP SCALE/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a building', 4, '/api/locations/4', { id: 4, name: 'Bank', map_scale_multiplier: '[8,3]' }],
+    ['a bridge', battlePlaceOf(4), '/api/overpasses/4', {}],
+  ])('shows and changes the scale of the floor of %s, whichever has the same number (2026-12-24)', async (_, locationId, url, whole) => {
+    const fetched = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
+    vi.stubGlobal('fetch', fetched);
+    const refreshOverpasses = vi.fn();
+    const props = {
+      ...baseProps(), view: 'battle_map', refreshOverpasses,
+      locations: [{ id: 4, name: 'Bank', map_scale_multiplier: '[8]' }],
+      bridges: mapBridges([{ id: 4, points: [{ x: 0, z: 0 }, { x: 60, z: 0 }], height: 4, width: 6, ramp_length: 9, pillar_spacing: 12, name: 'Span', map_scale_multiplier: '[2,null]' }], []),
+    };
+    const { rerender } = render(<AdminPanel {...props} activeBattleMapData={{ locationId, currentFloorIndex: 1, maps: [] }} />);
+    // Nobody set this floor's, so it is measured by the first one's.
+    expect(screen.getByText(`MAP SCALE (FT/UNIT): ${locationId === 4 ? 8 : 2}`)).toBeInTheDocument();
+    rerender(<AdminPanel {...props} activeBattleMapData={{ locationId, currentFloorIndex: 1, maps: [] }} tempBattleMapScale="3" />);
+    await userEvent.click(screen.getByRole('button', { name: 'APPLY' }));
+    const [[to, init]] = fetched.mock.calls.filter(([, i]: any) => i?.method === 'PUT') as any;
+    expect([to, JSON.parse(init.body)]).toEqual([url, { ...whole, map_scale_multiplier: locationId === 4 ? '[8,3]' : '[2,3]' }]);
+    await waitFor(() => expect(refreshOverpasses).toHaveBeenCalled());
+    expect(props.refreshLocations).toHaveBeenCalled();
+    expect(props.setTempBattleMapScale).toHaveBeenCalledWith(null);
+    // Once it has its own, by that.
+    const scales = { map_scale_multiplier: '[8,3]' };
+    rerender(<AdminPanel {...props} activeBattleMapData={{ locationId, currentFloorIndex: 1, maps: [] }} locations={[{ id: 4, name: 'Bank', ...scales }]} bridges={props.bridges.map((b) => ({ ...b, row: { ...b.row, ...scales } }))} />);
+    expect(screen.getByText('MAP SCALE (FT/UNIT): 3')).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 });
 
@@ -2184,13 +2214,29 @@ describe('a picked bridge (2026-12-24)', () => {
   const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
 
   it('is named in CURRENT_SELECTION, and let go by its X', async () => {
-    render(<Held />);
+    render(<Held currentLocBattleMaps={[]} />);
     const box = screen.getByText('CURRENT_SELECTION:').parentElement!;
     expect(within(box).getByText('BRIDGE 1')).toBeInTheDocument();
     // What a building has besides, a bridge doesn't.
     expect(within(box).getAllByRole('button').map((b) => b.textContent)).toEqual(['X', 'EDIT', 'DEL']);
     await userEvent.click(within(box).getByRole('button', { name: 'X' }));
     expect(screen.queryByText('CURRENT_SELECTION:')).toBeNull();
+  });
+
+  it('has the way onto its battle maps, and to change them for the main admin (2026-12-24)', async () => {
+    const [enterBattleMap, openBattleMaps] = [vi.fn(), vi.fn()];
+    const { unmount } = render(<Held enterBattleMap={enterBattleMap} openBattleMaps={openBattleMaps} currentLocBattleMaps={[{ id: 1 }, { id: 2 }]} isPrimaryAdmin />);
+    await press('ENTER_BATTLE_MAP (2)');
+    expect(enterBattleMap).toHaveBeenCalledExactlyOnceWith(battlePlaceOf(1));
+    await press('EDIT');
+    // The one in the form, also when another is picked meanwhile.
+    await press('PICK_OTHER');
+    await press('BATTLE MAPS');
+    expect(openBattleMaps).toHaveBeenCalledExactlyOnceWith(battlePlaceOf(1));
+    unmount();
+    render(<Held openBattleMaps={openBattleMaps} isPrimaryAdmin={false} />);
+    await press('EDIT');
+    expect(screen.queryByRole('button', { name: 'BATTLE MAPS' })).toBeNull();
   });
 
   it('is not shown while structures are picked by the batch', () => {

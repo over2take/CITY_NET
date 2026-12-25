@@ -77,6 +77,14 @@ describe('what it can do', () => {
     expect(onBroadcast).toHaveBeenCalledTimes(1);
   });
 
+  it('anyone can go onto its battle maps, when it has some', async () => {
+    const onEnterBattleMap = vi.fn();
+    show({ onEnterBattleMap });
+    expect(buttons()).toEqual(['ENTER BATTLE MAP', 'BROADCAST PING']);
+    await userEvent.click(screen.getByRole('button', { name: 'ENTER BATTLE MAP' }));
+    expect(onEnterBattleMap).toHaveBeenCalledTimes(1);
+  });
+
   it('whoever may ask the GM to let them write about it, can', async () => {
     const onRequestEdit = vi.fn();
     show({ onRequestEdit });

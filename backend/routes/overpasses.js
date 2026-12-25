@@ -6,7 +6,8 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
   const router = express.Router();
 
   router.get('/', (req, res) => {
-    db.all('SELECT * FROM overpasses ORDER BY id ASC', [], (err, rows) => {
+    // How many battle maps each has: one with any is still a bridge once its water is gone (utils/bridges.ts).
+    db.all(`SELECT o.*, (SELECT COUNT(*) FROM battle_maps WHERE location_id = -1 - o.id) AS battle_maps FROM overpasses o ORDER BY o.id ASC`, [], (err, rows) => {
       if (err) return res.status(500).json({ error: err.message });
       res.json(rows);
     });

@@ -31,14 +31,14 @@ describe('which raised roads are bridges', () => {
   });
 
   it.each([['a name', { name: 'Span' }], ['a description', { description: 'Old.' }], ['someone there', { npcs: 'A gang' }],
-    ['a photo', { photo_url: '/a.png' }], ['a star', { isFavorite: 1 }], ['a danger mark', { isDanger: 1 }]])('one with %s stays a bridge without its water', (_, more) => {
-    expect(mapBridges([dry(1, more)], [])).toHaveLength(1);
+    ['a photo', { photo_url: '/a.png' }], ['a star', { isFavorite: 1 }], ['a danger mark', { isDanger: 1 }], ['a battle map', { battle_maps: 1 }]])('one with %s stays a bridge without its water', (_, more) => {
+    expect(mapBridges([dry(1, more), dry(2, { battle_maps: 0 })], [])).toHaveLength(1);
   });
 
   it('is known once it is named or described, not by its photo or its marks', () => {
     const known = (more: Partial<BridgeRow>) => mapBridges([wet(1, more)], [river])[0].known;
     expect([{ name: 'Span' }, { description: 'Old.' }, { npcs: 'A gang' }].map(known)).toEqual([true, true, true]);
-    expect([{}, { photo_url: '/a.png' }, { isFavorite: 1 }, { isDanger: 1 }, { description: '  ' }].map(known)).toEqual([false, false, false, false, false]);
+    expect([{}, { photo_url: '/a.png' }, { isFavorite: 1 }, { isDanger: 1 }, { battle_maps: 2 }, { description: '  ' }].map(known)).toEqual([false, false, false, false, false, false]);
   });
 
   it('leaves out a road that goes nowhere', () => {
