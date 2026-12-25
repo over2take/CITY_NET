@@ -1059,6 +1059,7 @@ CITY_NET/
 │   │   ├── components/
 │   │   │   ├── CampusModels.tsx # Opt custom structures into generation by role
 │   │   │   ├── CityResults.tsx # Last run counts and overhead Locate controls
+│   │   │   ├── CityAreaOutline.tsx    # The area a city was made in, as a thin line around it while the GM looks around
 │   │   │   ├── CityDetailControls.tsx # Metropolis settings, street lot and early garage reservation density controls, role guidance, dependencies and selection dimensions
 │   │   │   ├── AdminPanel.tsx          # GM dashboard with shared Mesh Lines and single-run city generation and regeneration — CITY / EXPORT / GAME / PLAYERS tabs (GAME has GIVE_ITEM beside PAY_PLAYERS, and SHOP_CATALOGUES wherever there are shops or GIVE ITEM); CITY_GENERATOR groups layouts under Legacy and 2.0, shows zoning first, groups road options before water, uses collapsible sections and court presets, shows a generation and save checklist, pins both generation actions, retains details across dashboard toggles, reports generated placements and supports overhead Locate, delegates to cityGen/ and exposes LAYOUT (including METROPOLIS), DRAG_RECT/DRAW_AREA bounds, OVERPASS_DENSITY, WATER, PARK_PONDS, PARKING, STREET LOT DENSITY, GARAGE DENSITY and separate standalone garage counts, CORPORATE COURTS, CAMPUS INFILL, an optional SEED and REGENERATE; CUSTOM type integrates into NEXT_STYLE cycle using cross-map custom_structure_library; data-driven HouseRulesPanel for CP:R, CWN, and SR6; SR6 Edge replenishment (reset all / give 1 to player); a built-in game's own CONDITIONS for the main admin (TableConditionsPanel); a custom game's RESTS for the GM and editors (GameRestsPanel), with the NPCs on the map being viewed; a custom game's own house rules beside the shared ones in HOUSE RULES, one APPLY for all, following the game when it changes. The GAME tab's RESTS and BANK are folders of its own (R2b, GameFolder.tsx), RESTS out of TTRPG_SYSTEM, a line before what the GM hands out; AWARD_EXPERIENCE where XP is spent (7f2c2); AdminPanel itself only picks the battle map's panel or the city's (CityAdminPanel), two components so their hooks never mix; HOUSE RULES offers a custom system's SHOW ENCUMBRANCE, BAND CONDITIONS and APPLY CONDITION MODIFIERS where it has what each switches (8a6b); BUILDING TYPE grouped as FEATURES groups them: the game's own shops first under THIS GAME'S SHOPS, then SHOPS and OTHER BUILDINGS, and shows a type the game hasn't got as it is so saving keeps it (8a7b3a); HOUSE RULES' choices (8b5b): APPLY DAMAGE and WORK OUT RESISTANCES picked from a few, the system's marked and kept as following it
 │   │   │   ├── TokenSwitches.tsx       # TOKEN_HEALTH_BARS and TOKEN_CONDITIONS on the GAME tab, the city's and a battle map's: what tokens have around them on the map, for the whole table
@@ -1301,6 +1302,8 @@ CITY_NET/
 │   │   │       ├── BuildingOverlap.test.tsx # Occupied fill and shared mesh positions as a token enters and leaves a building
 │   │   │       ├── Buildings.test.tsx
 │   │   │       ├── Camera.test.tsx # Overhead and isometric camera framing
+│   │   │       ├── CityAreaOutline.test.tsx # The line around a made city's area goes through every point of it
+│   │   │       ├── CityAreaPicking.test.tsx # CITY_GENERATOR's mouse and camera on the real controls: straight down to pick, let go once a city is made with the area kept, over it to pick again
 │   │   │       ├── CameraMoves.test.tsx     # The city's camera on the real controls, frame by frame: zooms end on the place, the ground stays under the mouse, the wheel, the keys, back from a battle map
 │   │   │       ├── StreamerMoves.test.tsx   # The stream's camera beside the GM's on the real controls: the same picture, in a window of any size, the short way round
 │   │   │       ├── ChatWindow.test.tsx
@@ -2000,7 +2003,8 @@ CITY_NET/
 │   │       ├── trayBoard.ts        # What DICE_TRAY.EXE's board shows (6c4e; mockup tray-scoreboard v3): a lone plain total in big digits across both lines, otherwise centered lines of 16 (each roll's name and value, symbols left or faces rolled wrapped greedily, a single roll's outcome on its own line, a group's beside each roll where it fits), pages of two lines, the 5 by 7 letters, rolling noise, the left-to-right decode and READY_
 │   │       ├── trayBeside.ts      # Where the tray opens when a roll opens it over NEW_CHARACTER.EXE (7c3c): beside it, as far as the screen allows
 │   │       ├── keyboardPan.ts     # Who moves the city's camera with WASD and the arrows (everyone at the map, never the streamer's view), and when a key is someone typing
-│   │       ├── cameraMoves.ts     # How the cameras move, math only: the point looked at, the ground under the mouse, the keys and their speed, a whole battle map, and what the stream needs to show all the GM sees; what the controls are set to
+│   │       ├── cityArea.ts        # The area picked for CITY_GENERATOR, dragged or drawn, as the points around it; what is too small a drag to be one
+│   │       ├── cameraMoves.ts     # How the cameras move, math only: the point looked at, an area seen whole from above, the ground under the mouse, the keys and their speed, a whole battle map, and what the stream needs to show all the GM sees; what the controls are set to
 │   │       ├── navControls.ts     # What NAV_CONTROLS says, for the city and for a battle map
 │   │       ├── directorKeep.ts    # What the GM set for the stream (camera mode, letterbox, title, what shows), kept through a reload of their page
 │   │       ├── infoWindowAt.ts    # Where ID.EXE and SITE.EXE open until they are moved: clear of the sidebar's dice and the dashboard's EDIT, else in the middle
@@ -2051,6 +2055,7 @@ CITY_NET/
 │   │           ├── tokenDash.test.ts        # The dash: there, the strike, all the way back; short of the target
 │   │           ├── trayBeside.test.ts       # The tray beside the new character window, as far as the screen allows; left where it is when it isn't over it
 │   │           ├── keyboardPan.test.ts      # WASD for every player and the GM, never the streamer; a key in a box, pick list or slider moves nothing
+│   │           ├── cityArea.test.ts         # An area as the points around it, dragged or drawn, and none until there is one
 │   │           ├── cameraMoves.test.ts      # The cameras' math: rays near the horizon, one speed on a diagonal, a whole map in any window, all the GM sees in any feed
 │   │           ├── navControls.test.ts      # NAV_CONTROLS against what the mouse, keys and fingers are really set to
 │   │           ├── directorKeep.test.ts     # The stream's settings back after a reload, the usual where they make no sense
@@ -2148,7 +2153,7 @@ CITY_NET/
 │       ├── condition-number-shown.spec.ts # A condition's number at the table (8d3a): EXH 2 on a player's chip, opened with its words at 2, and the numbers on the map's icons, a friendly NPC's too
 │       ├── condition-number-changed.spec.ts # A condition's number changed at the table (8d3b): + on the chip, HOW MANY when put on, − to 0 taking it off, each in the dice tray's history
 │       ├── city-editor.spec.ts     # The city editor's roads drawn with the mouse: FREE_DRAW, STRAIGHT and an OVERPASS, then PURGE_ROADS' ERASER, its SELECTOR and PURGE_ALL_OVERPASSES; water drawn AS_DRAWN and SMOOTH
-│       ├── city-generator.spec.ts  # CITY_GENERATOR as a GM uses it, on a laptop's short window: an area dragged and sized, a METROPOLIS city from a seed, sent to a watching player, REGENERATE giving the same one, UNDO, and SAVE, NEW_MAP and LOAD
+│       ├── city-generator.spec.ts  # CITY_GENERATOR as a GM uses it, on a laptop's short window: an area dragged and sized, a METROPOLIS city from a seed, sent to a watching player, looked around with its area kept, REGENERATE giving the same one, UNDO, and SAVE, NEW_MAP and LOAD
 │       ├── bridge-window.spec.ts   # A bridge clicked, named, on the stream and in a player's QUICK_ACCESS, then taken down; an overpass that isn't one, and a token put on a bridge; a hand-drawn bridge given arches and set back
 │       ├── bridge-battle-maps.spec.ts # Two battle maps put on a bridge, used by the GM, a player and the stream: floors, a token, the scale, a fight and the way back to it; the building beside it has none
 │       ├── token-on-bridge.spec.ts # A token dragged onto an overpass, up its ramp and off it again: its height on the GM's map and a player's

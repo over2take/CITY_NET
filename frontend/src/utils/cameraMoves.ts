@@ -45,6 +45,15 @@ export const groundUnder = ({ origin, direction }: { origin: THREE.Vector3; dire
 /** The level the map is dragged at: that of what was grabbed, but well under the camera, or a roof beside it would throw the map about. */
 export const grabHeight = (grabbed: number, camera: number) => Math.min(grabbed, camera / 2);
 
+/** Straight over some places on the ground, high enough to see all of them with room around, and never nearer than the generator's own view. */
+export const viewFromAbove = (places: { x: number; z: number }[], { fov, aspect }: { fov: number; aspect: number }) => {
+  const xs = places.map((p) => p.x), zs = places.map((p) => p.z);
+  const [left, right, back, front] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  const slope = Math.tan(THREE.MathUtils.degToRad(fov) / 2);
+  const height = 1.3 * Math.max((front - back) / 2 / slope, (right - left) / 2 / (slope * aspect));
+  return { x: (left + right) / 2, z: (back + front) / 2, height: THREE.MathUtils.clamp(height, 100, FARTHEST) };
+};
+
 /** Every key that moves the camera, as [right, forward]. W and the up arrow do the same. */
 export const MOVE_KEYS: Record<string, readonly [number, number]> = {
   KeyW: [0, 1], ArrowUp: [0, 1],

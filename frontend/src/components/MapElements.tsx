@@ -4,7 +4,8 @@ import React, { useRef, useState, useEffect, useMemo, useContext } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
-import { mapControls } from '../utils/cameraMoves';
+import { mapControls, viewFromAbove } from '../utils/cameraMoves';
+import { SMALLEST_DRAG, type Spot } from '../utils/cityArea';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
 import { approachTraffic, bridgeLandings, bridgePoints, DECK_THICKNESS, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
 import { DRAW_ORDER } from '../utils/drawOrder';
@@ -16,7 +17,7 @@ import { risen } from '../utils/overpassLook';
 import { ThemeContext } from '../theme/themes';
 import { landing, type Decks } from '../utils/decks';
 
-export const DistrictInteractions = React.memo(({ view, locations, onSelectionChange, roadTrail, setRoadTrail, waterTrail, setWaterTrail, onWaterDrawEnd, roadDrawMode, snapToGrid, drawingRoadWidth, isBatchSelecting, setSelectedIds, rhombusState, setRhombusState, userName, refreshLocations, token, roadLayerMode, cityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, onBoundaryDrawEnd, decks = null }: any) => {
+export const DistrictInteractions = React.memo(({ view, locations, onSelectionChange, roadTrail, setRoadTrail, waterTrail, setWaterTrail, onWaterDrawEnd, roadDrawMode, snapToGrid, drawingRoadWidth, isBatchSelecting, setSelectedIds, rhombusState, setRhombusState, userName, refreshLocations, token, roadLayerMode, cityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, onBoundaryDrawEnd, lookingAround = false, cityArea = null, decks = null }: any) => {
   const theme = useContext(ThemeContext);
   const { camera, gl, controls } = useThree();
   const [dragStart, setDragStart] = useState<THREE.Vector3 | null>(null);
@@ -28,10 +29,17 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
 
   // city_gen can either drag a rectangle or trace a boundary. Tracing reuses the water
   // path exactly — same pointer handling, same feel — writing to a different trail.
-  const tracingBoundary = view === 'city_gen' && cityGenDrawMode === 'draw';
+  // Once a city is made the map is the GM's to look around, and the area stays picked (2026-12-25): only `picking` holds the camera and takes the mouse.
+  const picking = view === 'city_gen' && !lookingAround;
+  const tracingBoundary = picking && cityGenDrawMode === 'draw';
   const isTracing = view === 'draw_water' || tracingBoundary;
   const setTrail = tracingBoundary ? setGenBoundaryTrail : setWaterTrail;
   const activeTrail = tracingBoundary ? genBoundaryTrail : waterTrail;
+  /** The last area there was and the line as it is now, for what runs later. */
+  const now = useRef({ area: cityArea, line: genBoundaryTrail });
+  useEffect(() => { now.current = { area: cityArea ?? now.current.area, line: genBoundaryTrail }; });
+  const lineBefore = useRef<Spot[]>([]);
+  const looked = useRef(false);
 
   useFrame((state, delta) => {
     if (view === 'draw_roads' && isPainting && mouseScreenPos.current && controls) {
@@ -91,12 +99,16 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
   });
 
   useEffect(() => {
-    if ((view === 'district' || view === 'draw_roads' || view === 'draw_water' || view === 'city_gen' || isBatchSelecting) && controls) {
+    // Back to picking after looking around: over the area there is, not the middle of the map.
+    const area = picking && looked.current ? now.current.area : null;
+    looked.current = view === 'city_gen' && lookingAround;
+    if ((view === 'district' || view === 'draw_roads' || view === 'draw_water' || picking || isBatchSelecting) && controls) {
       if ((controls as any).setLookAt) {
+          const { x, z, height } = area ? viewFromAbove(area, camera as THREE.PerspectiveCamera) : { x: 0, z: 0, height: 100 };
           if (typeof (controls as any).stop === 'function') (controls as any).stop();
           // Straight over the middle, whatever was clicked before (Camera.tsx).
           mapControls(controls)?.setFocalOffset(0, 0, 0, false);
-          (controls as any).setLookAt(0, 100, 0.1, 0, 0, 0, false);
+          (controls as any).setLookAt(x, height, z + 0.1, x, 0, z, false);
       } else {
           camera.position.set(0, 100, 0.1);
           (controls as any).target.set(0, 0, 0);
@@ -109,10 +121,10 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
       (controls as any).minPolarAngle = 0;
       (controls as any).maxPolarAngle = Math.PI;
     }
-  }, [view, controls, camera, roadLayerMode]);
+  }, [view, controls, camera, roadLayerMode, picking, lookingAround]);
 
   useEffect(() => {
-    if (view !== 'district' && view !== 'draw_roads' && view !== 'draw_water' && view !== 'city_gen' && !isBatchSelecting && !rhombusState?.active) return;
+    if (view !== 'district' && view !== 'draw_roads' && view !== 'draw_water' && !picking && !isBatchSelecting && !rhombusState?.active) return;
 
     /** The ground under the pointer. With `on`, for a token, a raised road counts as ground. */
     const getMouseWorldPos = (e: MouseEvent, on: Decks = null) => {
@@ -183,9 +195,10 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
             if (controls) (controls as any).enabled = false;
             setIsPainting(true);
             const initialPath = [pos.clone()];
+            lineBefore.current = now.current.line ?? [];
             setTrail(initialPath);
             waterTrailRef.current = initialPath;
-        } else if (view === 'district' || view === 'city_gen' || isBatchSelecting) {
+        } else if (view === 'district' || picking || isBatchSelecting) {
             if (controls) (controls as any).enabled = false;
             setDragStart(pos.clone()); setDragEnd(pos.clone());
         }
@@ -229,7 +242,9 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
             if (tracingBoundary) {
                 // The boundary stays on screen until GENERATE, so the GM can see the
                 // area they drew. Water clears instead, because it saves immediately.
-                if (onBoundaryDrawEnd && traced.length > 2) onBoundaryDrawEnd(traced);
+                // A click draws nothing, and leaves the line there was. Nothing traced: the mouse was let go of on the panel.
+                if (traced.length > 2) onBoundaryDrawEnd?.(traced);
+                else if (traced.length) setTrail?.(lineBefore.current);
                 waterTrailRef.current = [];
                 return;
             }
@@ -242,8 +257,9 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
         const minX = Math.min(dragStart.x, dragEnd.x); const maxX = Math.max(dragStart.x, dragEnd.x);
         const minZ = Math.min(dragStart.z, dragEnd.z); const maxZ = Math.max(dragStart.z, dragEnd.z);
 
-        if (view === 'city_gen') {
-            onSelectionChange({ min: new THREE.Vector3(minX, 0, minZ), max: new THREE.Vector3(maxX, 0, maxZ) });
+        if (picking) {
+            // A click picks nothing, and leaves the area there was.
+            if (maxX - minX >= SMALLEST_DRAG && maxZ - minZ >= SMALLEST_DRAG) onSelectionChange({ min: new THREE.Vector3(minX, 0, minZ), max: new THREE.Vector3(maxX, 0, maxZ) });
         } else {
             const selectedIds: number[] = [];
             locations.forEach(loc => { if (loc.x >= minX && loc.x <= maxX && loc.z >= minZ && loc.z <= maxZ) selectedIds.push(loc.id); });
@@ -260,7 +276,7 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
         window.removeEventListener('pointermove', handlePointerMove);
         window.removeEventListener('pointerup', handlePointerUp);
     };
-  }, [view, dragStart, dragEnd, isPainting, gl, camera, locations, onSelectionChange, controls, setRoadTrail, setWaterTrail, roadDrawMode, snapToGrid, rhombusState, setRhombusState, isBatchSelecting, userName, refreshLocations, decks]);
+  }, [view, dragStart, dragEnd, isPainting, gl, camera, locations, onSelectionChange, controls, setRoadTrail, setWaterTrail, roadDrawMode, snapToGrid, rhombusState, setRhombusState, isBatchSelecting, userName, refreshLocations, decks, picking]);
 
   return (
     <>

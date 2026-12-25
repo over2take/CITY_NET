@@ -1052,6 +1052,66 @@ describe('AdminPanel stays on the generator after generating', () => {
     if (!whole) expect(polygon).toEqual(trail);
   });
 
+  it.each([['rect', 'made'], ['draw', 'made'], ['rect', 'failed']])('lets the map go once a city is started, area kept (%s, %s)', async (cityGenDrawMode, how) => {
+    if (how === 'failed') vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => [] })));
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const genBoundaryTrail = [{ x: 0, z: 0 }, { x: 80, z: 0 }, { x: 80, z: 80 }];
+    const props = genProps({ cityGenDrawMode, genBoundaryTrail, setLookingAround: vi.fn() });
+    render(<AdminPanel {...props} />);
+    expect(props.setLookingAround).not.toHaveBeenCalled();
+    await runCityAction('GENERATE_CITY_GRID');
+    if (how === 'failed') expect(screen.getByRole('alert', { name: 'City generation' })).toBeInTheDocument();
+    expect(new Set(vi.mocked(props.setLookingAround).mock.calls.map(([on]: boolean[]) => on))).toEqual(new Set([true]));
+    expect(props.setRoadSelectionBounds).not.toHaveBeenCalled();
+    expect(props.setGenBoundaryTrail).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
+  it('keeps picking when nothing was made: no area yet, or REGENERATE called off', async () => {
+    const setLookingAround = vi.fn();
+    const { unmount } = render(<AdminPanel {...genProps({ roadSelectionBounds: null, setLookingAround })} />);
+    await runCityAction('GENERATE_CITY_GRID');
+    unmount();
+    vi.stubGlobal('confirm', vi.fn(() => false));
+    const standing = { id: 1, name: '', x: 0, z: 0, width: 5, depth: 5, height: 5, shape: 'box', temp_block_id: 'gen_1', generated: 1 };
+    render(<AdminPanel {...genProps({ locations: [standing], setLookingAround })} />);
+    await runCityAction('REGENERATE');
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(setLookingAround).not.toHaveBeenCalled();
+  });
+
+  it('goes between looking around and picking another area with one button, there once there is an area', async () => {
+    const setLookingAround = vi.fn();
+    const { rerender } = render(<AdminPanel {...genProps({ roadSelectionBounds: null, setLookingAround })} />);
+    expect(screen.queryByRole('button', { name: /LOOK_AROUND|NEW_AREA/ })).toBeNull();
+    rerender(<AdminPanel {...genProps({ setLookingAround })} />);
+    expect(screen.getByText(/Drag again to move the rectangle/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'LOOK_AROUND' }));
+    expect(setLookingAround).toHaveBeenLastCalledWith(true);
+    rerender(<AdminPanel {...genProps({ lookingAround: true, setLookingAround })} />);
+    expect(screen.queryByRole('button', { name: 'LOOK_AROUND' })).toBeNull();
+    expect(screen.getByText(/NEW_AREA picks another place/)).toBeInTheDocument();
+    expect(screen.queryByText(/Drag again to move the rectangle/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'NEW_AREA' }));
+    expect(setLookingAround).toHaveBeenLastCalledWith(false);
+  });
+
+  it.each(['DRAG_RECT', 'DRAW_AREA', 'CLEAR_BOUNDARY'])('%s goes back to picking', async (name) => {
+    const setLookingAround = vi.fn();
+    const genBoundaryTrail = [{ x: 0, z: 0 }, { x: 80, z: 0 }, { x: 80, z: 80 }];
+    render(<AdminPanel {...genProps({ cityGenDrawMode: 'draw', genBoundaryTrail, lookingAround: true, setLookingAround })} />);
+    await userEvent.click(screen.getByText(name));
+    expect(setLookingAround).toHaveBeenCalledWith(false);
+  });
+
+  it('opens on picking an area, wherever it was left', async () => {
+    const setLookingAround = vi.fn(), setView = vi.fn();
+    render(<AdminPanel {...genProps({ view: 'list', setView, setLookingAround, lookingAround: true })} />);
+    await userEvent.click(screen.getByText('+ CITY_GEN'));
+    expect(setView).toHaveBeenCalledWith('city_gen');
+    expect(setLookingAround).toHaveBeenCalledWith(false);
+  });
+
   it('prevents overlapping generation and regeneration until the save finishes', async () => {
     let release!: () => void;
     const pending = new Promise<void>(resolve => { release = resolve; });

@@ -79,6 +79,8 @@ import { useVehicleRoster } from './hooks/useVehicleRoster';
 import { useEnemyVehicles } from './hooks/useEnemyVehicles';
 import { hasVehicles } from './sheets/vehicleSystems';
 import { viewCenterOf } from './utils/viewCenter';
+import { areaPoints } from './utils/cityArea';
+import { CityAreaOutline } from './components/CityAreaOutline';
 import { useNpcMapDrop } from './hooks/useNpcMapDrop';
 import { MapDrawnRef, NpcDropWords } from './components/NpcMapDrop';
 import { placeNpc } from './utils/placeNpc';
@@ -545,6 +547,9 @@ function App() {
   // City generator: drag a rectangle, or trace a boundary polygon to generate inside.
   const [cityGenDrawMode, setCityGenDrawMode] = useState<'rect' | 'draw'>('rect');
   const [genBoundaryTrail, setGenBoundaryTrail] = useState<any[]>([]);
+  // The generator lets go of the camera once a city is made, with its area still picked (2026-12-25).
+  const [lookingAround, setLookingAround] = useState(false);
+  const cityArea = useMemo(() => areaPoints(cityGenDrawMode, roadSelectionBounds, genBoundaryTrail), [cityGenDrawMode, roadSelectionBounds, genBoundaryTrail]);
   // BSP is what generation has always produced, so it stays the default.
   // Hiding the dashboard unmounts the panel. Keep generation settings with the seed.
   const cityDetailState = useState<CityDetails>({});
@@ -1467,7 +1472,7 @@ function App() {
   const [isCopyingSize, setIsCopyingSize] = useState(false);
   const [isPlantingTrees, setIsPlantingTrees] = useState(false);
   // Only while a click on the map picks something, not while it draws, measures, plants, copies a size or puts a token there.
-  const bridgesClickable = view === 'list' && !measureMode && !isBatchSelecting && !isCopyingSize && !isPlantingTrees && !rhombusState.active;
+  const bridgesClickable = (view === 'list' || (view === 'city_gen' && lookingAround)) && !measureMode && !isBatchSelecting && !isCopyingSize && !isPlantingTrees && !rhombusState.active;
   const handleBridgeClick = useCallback((id: number) => {
     const bridge = bridges.find(b => b.id === id);
     setSelectedBridge(bridge && bridge.id !== selectedBridge?.id ? bridge : null);
@@ -2081,7 +2086,7 @@ function App() {
 
                 {cameraTarget && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: 'var(--green)', fontSize: '0.8rem', fontWeight: 'bold', textShadow: 'var(--glow)', padding: '5px 15px', background: 'color-mix(in srgb, var(--black) 40%, transparent)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300 }}>{`SYSTEM_ACTION: ZOOM TO POI IN PROGRESS `}<span style={{ width: '10px', display: 'inline-block' }}>{['|', '/', '-', '\\'][Math.floor(Date.now() / 150) % 4]}</span></div>}
                 {showZoomComplete && !cameraTarget && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: 'var(--green)', fontSize: '0.8rem', fontWeight: 'bold', textShadow: 'var(--glow)', padding: '5px 15px', background: 'color-mix(in srgb, var(--black) 40%, transparent)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300 }}>{`SYSTEM_STATUS: ZOOM COMPLETE`}</div>}
-                {view === 'city_gen' && !roadSelectionBounds && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: 'var(--green)', fontSize: '0.8rem', fontWeight: 'bold', textShadow: 'var(--glow)', padding: '5px 15px', background: 'color-mix(in srgb, var(--black) 40%, transparent)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300 }}>{`SYSTEM_PROMPT: LEFT-CLICK + DRAG TO SELECT GENERATION AREA`}</div>}
+                {view === 'city_gen' && !lookingAround && !cityArea && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: 'var(--green)', fontSize: '0.8rem', fontWeight: 'bold', textShadow: 'var(--glow)', padding: '5px 15px', background: 'color-mix(in srgb, var(--black) 40%, transparent)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300 }}>{`SYSTEM_PROMPT: LEFT-CLICK + DRAG TO SELECT GENERATION AREA`}</div>}
                 {view === 'draw_roads' && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: 'var(--green)', fontSize: '0.8rem', fontWeight: 'bold', textShadow: 'var(--glow)', padding: '5px 15px', background: 'color-mix(in srgb, var(--black) 40%, transparent)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300 }}>{`SYSTEM_PROMPT: HOLD LEFT-CLICK + DRAG TO DRAW PATH`}</div>}
                 {view === 'purge_roads' && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: '#ff3300', fontSize: '0.8rem', fontWeight: 'bold', textShadow: '0 0 8px #ff3300', padding: '5px 15px', background: 'rgba(20, 0, 0, 0.6)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300, border: '1px solid #ff3300' }}>{roadEraseMode === 'segment' ? 'ERASER MODE: CLICK SEGMENT TO DELETE' : 'SELECTOR MODE: CLICK SEGMENT TO DELETE PATH'}</div>}
                 {measureMode && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: view === 'battle_map' ? '140px' : '20px', color: '#ff4444', fontSize: '0.8rem', fontWeight: 'bold', textShadow: '0 0 5px var(--danger)', padding: '5px 15px', background: 'rgba(20, 0, 0, 0.6)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300, border: '1px solid #ff4444' }}>{`SYSTEM_ALERT: MAP CAMERA LOCKED // MEASUREMENT ACTIVE`}</div>}
@@ -2260,6 +2265,8 @@ function App() {
                 onLocateCity={setCameraTarget}
                 genBoundaryTrail={genBoundaryTrail}
                 setGenBoundaryTrail={setGenBoundaryTrail}
+                lookingAround={lookingAround}
+                setLookingAround={setLookingAround}
                 renderMeshLines={renderMeshLines}
                 setRenderMeshLines={(val: boolean) => { setRenderMeshLines(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines: val }); }}
                 renderSidewalks={renderSidewalks}
@@ -3249,8 +3256,9 @@ function App() {
                 onReady={setMapExportApi}
               />
             )}
-            <DistrictInteractions decks={decks} view={view} locations={locations} onSelectionChange={(data: any) => { if (view === 'city_gen') { setRoadSelectionBounds(data); } else if (view === 'district' && assigningDistrict) { setDistrictSelection(prev => [...new Set([...prev, ...data])]); } else if (isBatchSelecting) { setSelectedIds(prev => [...new Set([...prev, ...data])]); } }} roadTrail={roadTrail} setRoadTrail={setRoadTrail} waterTrail={waterTrail} setWaterTrail={setWaterTrail} onWaterDrawEnd={handleWaterDrawn} roadDrawMode={roadDrawMode} snapToGrid={snapToGrid} drawingRoadWidth={drawingRoadWidth} isBatchSelecting={isBatchSelecting} setSelectedIds={setSelectedIds} rhombusState={rhombusState} setRhombusState={setRhombusState} userName={userName} refreshLocations={fetchLocations} token={token || playerToken} roadLayerMode={roadLayerMode} cityGenDrawMode={cityGenDrawMode} genBoundaryTrail={genBoundaryTrail} setGenBoundaryTrail={setGenBoundaryTrail} onBoundaryDrawEnd={(pts: any[]) => setGenBoundaryTrail(pts)} />
-            {roadSelectionBounds && view === 'city_gen' && cityGenDrawMode !== 'draw' && (
+            <DistrictInteractions decks={decks} view={view} locations={locations} onSelectionChange={(data: any) => { if (view === 'city_gen') { setRoadSelectionBounds(data); } else if (view === 'district' && assigningDistrict) { setDistrictSelection(prev => [...new Set([...prev, ...data])]); } else if (isBatchSelecting) { setSelectedIds(prev => [...new Set([...prev, ...data])]); } }} roadTrail={roadTrail} setRoadTrail={setRoadTrail} waterTrail={waterTrail} setWaterTrail={setWaterTrail} onWaterDrawEnd={handleWaterDrawn} roadDrawMode={roadDrawMode} snapToGrid={snapToGrid} drawingRoadWidth={drawingRoadWidth} isBatchSelecting={isBatchSelecting} setSelectedIds={setSelectedIds} rhombusState={rhombusState} setRhombusState={setRhombusState} userName={userName} refreshLocations={fetchLocations} token={token || playerToken} roadLayerMode={roadLayerMode} cityGenDrawMode={cityGenDrawMode} genBoundaryTrail={genBoundaryTrail} setGenBoundaryTrail={setGenBoundaryTrail} onBoundaryDrawEnd={(pts: any[]) => setGenBoundaryTrail(pts)} lookingAround={lookingAround} cityArea={cityArea} />
+            {view === 'city_gen' && lookingAround && cityArea && <CityAreaOutline points={cityArea} />}
+            {roadSelectionBounds && view === 'city_gen' && !lookingAround && cityGenDrawMode !== 'draw' && (
               <mesh position={[(roadSelectionBounds.min.x + roadSelectionBounds.max.x) / 2, 0.02, (roadSelectionBounds.min.z + roadSelectionBounds.max.z) / 2]}>
                 <boxGeometry args={[Math.abs(roadSelectionBounds.max.x - roadSelectionBounds.min.x), 0.05, Math.abs(roadSelectionBounds.max.z - roadSelectionBounds.min.z)]} />
                 <meshBasicMaterial color={THEMES[currentTheme].highlight} wireframe transparent opacity={0.3} />

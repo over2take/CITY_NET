@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { battleSpeed, citySpeed, feedFov, feedZoom, grabHeight, groundUnder, keyMove, lookPoint, wholeMapZoom } from '../cameraMoves';
+import { battleSpeed, citySpeed, feedFov, feedZoom, grabHeight, groundUnder, keyMove, lookPoint, viewFromAbove, wholeMapZoom } from '../cameraMoves';
 
 /** How the cameras move, and how the stream's matches the GM's (the user, 2026-12-24). */
 
@@ -40,6 +40,24 @@ describe('dragging the map', () => {
 
   it('goes by a roof only when it is well under the camera', () => {
     expect([grabHeight(0, 200), grabHeight(60, 200), grabHeight(190, 200), grabHeight(400, 200)]).toEqual([0, 60, 100, 100]);
+  });
+});
+
+describe('an area seen from above', () => {
+  it.each([['wide', 900, 120, 16 / 9], ['deep', 120, 900, 16 / 9], ['in a narrow window', 600, 600, 0.6]] as const)('is all on the screen, and most of it: %s', (_, width, depth, aspect) => {
+    const camera = new THREE.PerspectiveCamera(50, aspect, 0.1, 4000);
+    const { x, z, height } = viewFromAbove([{ x: 50, z: -30 }, { x: 50 + width, z: -30 + depth }], camera);
+    camera.position.set(x, height, z + 0.1);
+    camera.lookAt(x, 0, z);
+    camera.updateMatrixWorld();
+    const seen = [[50, -30], [50 + width, -30 + depth]].map(([a, b]) => new THREE.Vector3(a, 0, b).project(camera));
+    const far = Math.max(...seen.flatMap((p) => [Math.abs(p.x), Math.abs(p.y)]));
+    expect(far).toBeGreaterThan(0.7);
+    expect(far).toBeLessThan(0.8);
+  });
+  it('is never nearer than the generator starts, nor farther than the map is drawn', () => {
+    expect(viewFromAbove([{ x: 0, z: 0 }, { x: 8, z: 4 }], { fov: 50, aspect: 1.5 })).toEqual({ x: 4, z: 2, height: 100 });
+    expect(viewFromAbove([{ x: 0, z: 0 }, { x: 9000, z: 4 }], { fov: 50, aspect: 1.5 }).height).toBe(1800);
   });
 });
 

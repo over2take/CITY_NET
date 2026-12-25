@@ -202,7 +202,9 @@ export function CityDetailControls({ details, active, updateDetails, genExcludeR
 
 /** Keep the map bounds as the only committed selection. A draft allows
  * clearing the number while typing without losing the other dimension. */
-export function RectangleSize({ bounds, onChange }: {
+export function RectangleSize({ bounds, onChange, lookingAround = false }: {
+  /** The map is being looked around, so a drag moves it. */
+  lookingAround?: boolean;
   bounds: Bounds; onChange: (next: { min: Vector3; max: Vector3 }) => void;
 }) {
   const [draft, setDraft] = useState<{ axis: 'x' | 'z'; text: string }>();
@@ -228,6 +230,6 @@ export function RectangleSize({ bounds, onChange }: {
     ))}
     <span className="city-hint" role={invalid ? 'alert' : undefined}>{invalid
       ? 'Enter 1–1,000 units. The map keeps the last valid size.'
-      : 'Editing keeps the center fixed. Drag again to move the rectangle.'}</span>
+      : 'Editing keeps the center fixed. ' + (lookingAround ? 'NEW_AREA picks another place.' : 'Drag again to move the rectangle.')}</span>
   </div>;
 }
