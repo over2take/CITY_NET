@@ -3,11 +3,14 @@ import { LAYOUTS, type LayoutType } from '../layouts';
 import type { WaterType } from '../waterGen';
 import { expect, it } from 'vitest';
 import type { SiteGroup } from '../v2/blocks/plazas';
-import { metropolisLayout, metropolisWithSites } from '../metropolis';
+import { metropolisFlyover, metropolisLayout, metropolisWithSites } from '../metropolis';
 import { seededRng } from '../rng';
+import type { Bounds, RoadSegment } from '../types';
 
 const bounds = { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } };
 const city = (seed: number) => metropolisLayout(bounds, false, seededRng(seed));
+/** Raises one of the wide streets, if there is room in the area. */
+const raise = (area: Bounds) => (wide: RoadSegment[]) => metropolisFlyover(wide, { roads: [], locations: [] }, area);
 
 it('repeats a seed, including backwards drags, and varies the streets between seeds', () => {
   const reverse = { min: bounds.max, max: bounds.min };
@@ -58,7 +61,7 @@ it.each([42, 731])('cuts the boulevard at both river banks for seed %i', seed =>
 
 it('tapers the reserved strip away from the avenue on both banks of the boulevard', () => {
   const groups: SiteGroup[] = [];
-  metropolisWithSites(groups, true)(bounds, false, () => .5);
+  metropolisWithSites(groups, raise(bounds))(bounds, false, () => .5);
   const gap = (x: number, north: boolean) => Math.min(...groups.map(({ site: s }) =>
     Math.abs(s.x - x) <= s.w / 2 && (s.z < 42) === north ? Math.abs(s.z - 42) - s.d / 2 : Infinity));
   for (const north of [true, false]) {
@@ -68,30 +71,51 @@ it('tapers the reserved strip away from the avenue on both banks of the boulevar
   }
 });
 
-it('keeps surface lots when roads are excluded, clipped, wet or too short', () => {
-  const surface = metropolisWithSites(undefined, false);
-  const river = [{ points: [{ x: 0, z: -400 }, { x: 10, z: -400 }, { x: 10, z: 400 }, { x: 0, z: 400 }] }];
-  const small = { min: bounds.min, max: { x: -150, z: 300 } };
-  for (const args of [[bounds, true], [bounds, false, river], [bounds, false, [], river[0]],
+it('tapers the same strip along the avenue when that one goes over, and ends the streets that reach it', () => {
+  // The boulevard has no room for its ramps between two rivers. The avenue is at 0, the boulevard at 42.
+  const rivers = [-130, 130].map(x => ({ points: [{ x: x - 50, z: -400 }, { x: x + 50, z: -400 }, { x: x + 50, z: 400 }, { x: x - 50, z: 400 }] }));
+  const groups: SiteGroup[] = [], run = (over: boolean, into: SiteGroup[] = []) => metropolisWithSites(into, over ? raise(bounds) : undefined)(bounds, false, () => .5, rivers);
+  const { roads } = run(true, groups), plain = run(false).roads;
+  // How far the nearest lot stands from the avenue.
+  const gap = (z: number, east: boolean) => Math.min(...groups.map(({ site: s }) =>
+    Math.abs(s.z - z) <= s.d / 2 && (s.x > 0) === east ? Math.abs(s.x) - s.w / 2 : Infinity));
+  for (const east of [true, false]) {
+    // The lots next to the boulevard start 6 from its middle, and the strip is 12 wide there and gone after 120.
+    for (const z of [20, 60]) expect(gap(z, east)).toBeCloseTo(5 + 12 * (1 - 6 / 120));
+    expect(gap(-290, east)).toBeCloseTo(5);
+  }
+  const reaching = (all: RoadSegment[]) => all.filter(r => r.z1 === r.z2 && r.width !== 9 && r.x1 <= 0 && r.x2 >= 0 && Math.abs(r.z1 - 42) < 122);
+  expect(reaching(plain).length).toBeGreaterThan(3);
+  expect(reaching(roads)).toEqual([]);
+});
+
+it('keeps surface lots when roads are excluded, or there is no room', () => {
+  const surface = metropolisWithSites(undefined);
+  const river = [{ points: [{ x: -60, z: -400 }, { x: 60, z: -400 }, { x: 60, z: 400 }, { x: -60, z: 400 }] }];
+  const strip = { points: [{ x: -80, z: -400 }, { x: 80, z: -400 }, { x: 80, z: 100 }, { x: -80, z: 100 }] };
+  const small = { min: bounds.min, max: { x: -150, z: -80 } };
+  for (const args of [[bounds, true], [bounds, false, river], [bounds, false, [], strip],
     [small, false]] as const) {
     const [area, excluded, water, boundary] = args;
     const run = (layout: typeof surface) => layout(area, excluded, seededRng(42), water && [...water], boundary);
-    expect(run(metropolisWithSites(undefined, true))).toEqual(run(surface));
+    expect(run(metropolisWithSites(undefined, excluded ? undefined : raise(area)))).toEqual(run(surface));
   }
 });
 
-it.each([42, 731, 2026])('reserves approaches only for heavy overpasses with seed %i', seed => {
-  const plots = (overpassDensity?: 'off' | 'normal' | 'heavy') => generateCity(bounds,
-    { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity },
+it.each([42, 731, 2026])('reserves approaches only for an overpass, however many bridges are asked for, with seed %i', seed => {
+  const plots = (overpasses: boolean, overpassDensity?: 'off' | 'normal' | 'heavy') => generateCity(bounds,
+    { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity, overpasses },
     { roads: [], locations: [] }, seededRng(seed)).blocks;
-  const surface = plots();
-  expect(plots('off')).toEqual(surface);
-  expect(plots('normal')).toEqual(surface);
-  expect(plots('heavy')).not.toEqual(surface);
+  const surface = plots(false), raised = plots(true);
+  expect(raised).not.toEqual(surface);
+  for (const density of ['off', 'normal', 'heavy'] as const) {
+    expect(plots(false, density)).toEqual(surface);
+    expect(plots(true, density)).toEqual(raised);
+  }
 });
 
 it.each([42, 731, 2026])('ends local streets at connected junctions before both approaches for %i', seed => {
-  const { roads } = generateCity(bounds, { layout: 'METROPOLIS', sectionType: 'MIXED', overpassDensity: 'heavy' },
+  const { roads } = generateCity(bounds, { layout: 'METROPOLIS', sectionType: 'MIXED', overpasses: true },
     { roads: [], locations: [] }, seededRng(seed));
   const b = roads.find(r => r.width === 9)!;
   const avenue = roads.find(r => r.width === 7)!;

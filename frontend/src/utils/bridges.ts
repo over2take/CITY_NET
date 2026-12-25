@@ -52,6 +52,13 @@ const measure = (points: OverpassPoint[]) => {
   return { length, middle: { x: half.a.x + (half.b.x - half.a.x) * t, z: half.a.z + (half.b.z - half.a.z) * t } };
 };
 
+/** What a new city's raised roads are, for the line that says it is done. */
+export function raisedNote(paths: Array<{ points: OverpassPoint[] }>, waterBodies: unknown[]): string {
+  const water = parseWaterBodies(waterBodies), bridges = paths.filter(({ points }) => crossesWater(points, water)).length;
+  return [[bridges, 'BRIDGE'], [paths.length - bridges, 'OVERPASS']]
+    .map(([n, name]) => !n ? '' : ` / ${n} ${name}${n === 1 ? '' : name === 'BRIDGE' ? 'S' : 'ES'}`).join('');
+}
+
 const isKnown = (row: BridgeRow) => !!row.name || isDescribed(row);
 
 /**

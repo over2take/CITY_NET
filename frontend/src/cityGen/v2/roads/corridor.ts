@@ -46,6 +46,8 @@ export function planLocalStreets(
     if (Math.abs(x - input.crossing) < width / 2) samples.push(input.crossing);
     const low = Math.min(...samples.map(p => center(p) - setback(p))) - width / 2;
     const high = Math.max(...samples.map(p => center(p) + setback(p))) + width / 2;
+    // Beside water a street can end before it gets there.
+    if (road.z2 <= low || road.z1 >= high) return [road];
     let north = road.z1, south = road.z2;
     for (const row of rows) {
       if (x < row.x1 || x > row.x2) continue;
@@ -58,3 +60,8 @@ export function planLocalStreets(
     ];
   });
 }
+
+const turned = (r: RoadSegment): RoadSegment => ({ ...r, x1: r.z1, z1: r.x1, x2: r.z2, z2: r.x2 });
+/** The same for a through route that runs north to south, and the eastbound streets that reach it. */
+export const planCrossStreets = (roads: readonly RoadSegment[], input: CorridorInput, center: number, isLocal: (road: RoadSegment) => boolean) =>
+  planLocalStreets(roads.map(turned), input, () => center, r => isLocal(turned(r))).map(turned);

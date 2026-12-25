@@ -21,8 +21,6 @@ interface Profile {
   sidewalk: number;
   /** Straight street between a roundabout and the next junction. */
   room: number;
-  /** A street that passes overhead. */
-  elevated?: RoadSegment;
   /** Whether nothing else stands within `reach` of the middle. */
   clear: (center: Point, reach: number) => boolean;
 }
@@ -80,9 +78,9 @@ function fits(ring: Ring, { edges }: Graph, { sidewalk, room }: Profile): boolea
 
 /** Roundabouts for streets that are final. The same streets always get the same ones. */
 export function planRoundabouts(roads: RoadSegment[], profile: Profile): Ring[] {
-  const { share, minRoad, maxWidth, scale, minRadius, maxRadius, spacing, sidewalk, elevated, clear } = profile;
+  const { share, minRoad, maxWidth, scale, minRadius, maxRadius, spacing, sidewalk, clear } = profile;
   if (share <= 0) return [];
-  const graph = streetGraph(roads, elevated ? [elevated] : []);
+  const graph = streetGraph(roads);
   // Where wide streets meet, and halfway between two such places that are too close together for one each.
   const wide = new Map([...new Set(graph.edges.flatMap(({ a, b }) => [a, b]))].flatMap(p => {
     const widths = p.arms.map(id => widthOf(graph.edges[id].road)).filter(w => w >= minRoad);

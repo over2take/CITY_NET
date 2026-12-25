@@ -184,6 +184,23 @@ describe('buildOverpassGeometry — pillars', () => {
     expect(withOther.pillars.length).toBeLessThan(without.pillars.length);
   });
 
+  it('skips pillars that would stand on its own lower stretch', () => {
+    // It climbs west to east, turns back, and crosses over its own ramp at (20, 0).
+    const loop = [{ x: 0, z: 0 }, { x: 120, z: 0 }, { x: 120, z: 60 }, { x: 20, z: 60 }, { x: 20, z: -60 }];
+    const build = (more: object = {}) => buildOverpassGeometry(loop, { height: 9, width: 6, rampLength: 80, pillarSpacing: 2, ...more }, []).pillars;
+    // On the way down beside the crossing, and on the ramp under it.
+    const over = (pillars: ReturnType<typeof build>) => pillars.filter(p => Math.abs(p.x - 20) < .1 && Math.abs(p.z) < 58);
+    const near = (pillars: ReturnType<typeof build>) => over(pillars).map(p => Math.abs(p.z)).sort((a, b) => a - b)[0];
+    // Half the road, the pillar and some space.
+    expect(near(build())).toBeGreaterThan(3.5);
+    expect(near(build())).toBeLessThan(6.5);
+    expect(near(build({ width: 10 }))).toBeGreaterThan(5.5);
+    // The ramp underneath keeps its own, also right below the crossing.
+    expect(build().some(p => p.z === 0 && Math.abs(p.x - 20) < 2.5)).toBe(true);
+    // A road that doesn't cross itself keeps all of them.
+    expect(buildOverpassGeometry([{ x: 0, z: 0 }, { x: 200, z: 0 }], { height: 9, width: 6, rampLength: 80, pillarSpacing: 2 }, []).pillars.length).toBeGreaterThan(80);
+  });
+
   it('does not place stubby pillars near ground level on ramps', () => {
     const pts = [{ x: 0, z: 0 }, { x: 100, z: 0 }];
     const { pillars } = buildOverpassGeometry(pts, { ...params, pillarSpacing: 2 }, []);

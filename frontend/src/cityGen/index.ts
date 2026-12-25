@@ -27,6 +27,7 @@ import { envelope, polygonEdges } from './frontage';
 import { BOULEVARD_WIDTH, metropolisBridges, metropolisFlyover, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisRim, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWater, metropolisWaterBridges, metropolisWithSites } from './metropolis';
 import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { layRoundabouts } from './v2/roads/roundabouts';
+import { besideRamps, flyoverGround, joinFlyover } from './v2/crossings/flyover';
 import { planDistricts } from './v2/blocks/districts';
 import { planStreets } from './streetPlan';
 import { generateThemedBuildingsForPlot } from '../components/Buildings';
@@ -182,14 +183,7 @@ function* citySteps(
   // the grid then stops at the banks of its own accord and bridges get sited. Doing it
   // afterwards would mean cutting finished roads.
   const generatedWater = generateWater(waterType, bounds, rng);
-  const worldWater = parseWaterBodies(context.waterBodies ?? []);
-  // The admin panel supplies the whole world. Only discard polygons proven
-  // outside the rectangle, including when a long bank crosses the area.
-  const localWater = layout === 'METROPOLIS' && options.overpassDensity === 'heavy'
-    ? worldWater.filter(({ points }) => !(
-      points.every(p => p.x < centerX - width / 2) || points.every(p => p.x > centerX + width / 2)
-      || points.every(p => p.z < centerZ - depth / 2) || points.every(p => p.z > centerZ + depth / 2)
-    )) : worldWater;
+  const localWater = parseWaterBodies(context.waterBodies ?? []);
   const cityWater = layout === 'METROPOLIS' ? metropolisWater(localWater, generatedWater, bounds, drawn) : undefined;
   const boundary = cityWater?.area ?? drawn;
   const water = cityWater?.water ?? [...localWater, ...generatedWater];
@@ -202,9 +196,12 @@ function* citySteps(
   const mixedCity = layout === 'METROPOLIS' && sectionType === 'MIXED';
   const active = resolveDetails(options, deps.parkingPreset);
   const groups: SiteGroup[] = [];
-  const reserveApproaches = layout === 'METROPOLIS' && options.overpassDensity === 'heavy';
-  const streetLayout = active.enabled || reserveApproaches
-    ? metropolisWithSites(active.enabled ? groups : undefined, reserveApproaches)
+  // An area too small for a street along its edge only has the others cut off there.
+  const joined = layout === 'METROPOLIS' && (!drawn || !!cityWater?.area);
+  const raises = joined && !!options.overpasses;
+  const streetLayout = active.enabled || raises
+    ? metropolisWithSites(active.enabled ? groups : undefined, raises
+      ? wide => metropolisFlyover([...wide, ...cityWater?.waterfront ?? []], context, bounds) : undefined)
     : LAYOUTS[layout];
   const { blocks, roads: originalStreets, overpasses: plannedSpans, roundabouts: overlaid } = planStreets({
     fitJunctions: layout === 'METROPOLIS'
@@ -217,23 +214,22 @@ function* citySteps(
 
   // Retain the continuous road footprint for district access and placement.
   // Only the emitted pavement is split at the two ramp feet.
-  const flyover = reserveApproaches && !boundary && !water.length
-    ? metropolisFlyover(originalStreets, context) : undefined;
+  const flyover = raises ? metropolisFlyover(originalStreets, context, bounds) : undefined;
+  const ground = flyover ? flyoverGround(flyover) : [];
   const routes = layout === 'METROPOLIS' && !excludeRoads
     ? metropolisWaterBridges(originalStreets, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary, bounds)
     : [];
-  // An area too small for a street along its edge only has the others cut off there.
-  const connections = layout === 'METROPOLIS' && (!drawn || cityWater?.area)
-    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, closed, context, routes, bounds, flyover?.route, streetSurfaces, blocks, cityWater?.firm) : undefined;
-  const plannedStreets = connections?.streets ?? originalStreets;
+  const connections = joined
+    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, closed, context, routes, bounds, flyover, streetSurfaces, blocks, cityWater?.firm) : undefined;
+  const plannedStreets = connections ? [...connections.streets, ...ground] : originalStreets;
   const bridges = routes.length ? metropolisLandings(routes, plannedStreets, water, SIDEWALK_WIDTH) : [];
   const surface = connections?.pavement ?? plannedStreets;
   const rings = layout === 'METROPOLIS'
-    ? metropolisRoundabouts(surface, options.roundabouts, SIDEWALK_WIDTH, water, context, bridges, bounds, flyover?.route, boundary) : [];
+    ? metropolisRoundabouts(surface, options.roundabouts, SIDEWALK_WIDTH, water, context, bridges, bounds, flyover, boundary) : [];
   const roundabouts: Roundabout[] = rings.length ? rings : overlaid;
   // Nothing but its own monument or trees belongs on an island.
   const roadsWithRoundabouts = layRoundabouts(plannedStreets, rings, true);
-  const reservedSpans = flyover ? [flyover.deck] : [...plannedSpans, ...bridges.map(b => b.deck)];
+  const reservedSpans = [...flyover ? [flyover.deck] : [], ...plannedSpans, ...bridges.map(b => b.deck)];
   const grid = new SpatialGrid(context.locations);
   // Test against the roads that will actually exist. Consolidation snaps
   // endpoints onto existing roads and onto each other, so the pre-consolidation
@@ -241,7 +237,7 @@ function* citySteps(
   // buildings land on roads that moved underneath them.
   const roadsToCheck = [...context.roads, ...roadsWithRoundabouts];
   // Value lots against the original frontages. Local cuts must not reroll the district.
-  const districtRoads = connections ? [...context.roads, ...connections.districtRoads] : roadsToCheck;
+  const districtRoads = connections ? [...context.roads, ...connections.districtRoads, ...ground] : roadsToCheck;
   const districts = mixedCity
     ? planDistricts({ bounds, blocks, roads: excludeRoads ? [] : districtRoads, water, sectors })
     : undefined;
@@ -264,8 +260,10 @@ function* citySteps(
     points.slice(1).map((p, i) => ({
       x1: points[i].x, z1: points[i].z, x2: p.x, z2: p.z, width,
     }))) : [];
+  // A campus layout needs a street on all four sides, and a block beside an overpass has lost one to its ramps.
+  const open = flyover && active.campuses.length ? groups.filter(({ site }) => !besideRamps(flyover, site)) : groups;
   const campuses = districts && groups.length ? planCampuses({
-    groups, districts, roads: roadsWithRoundabouts,
+    groups: open, districts, roads: roadsWithRoundabouts,
     isBlocked: (x, z, w, d, margin) => isBlocked(x, z, w, d, margin) ||
       footprintOnRoad(decks, x, z, Math.max(w, d), Math.max(w, d)),
     obstructed: createIsBlocked(grid, [], false, water, boundary), limit: 4,
@@ -572,8 +570,8 @@ function* citySteps(
   }, active.alleyDetails) : undefined;
   if (service) for (const part of service.parts) placed.push(part);
   const pavement = layRoundabouts(surface, rings);
-  const paved = flyover?.pave(pavement) ?? (bridges.length ? [...pavement,
-    ...bridges.filter(b => overpasses.includes(b.deck)).flatMap(b => b.links)] : pavement);
+  const paved = [...flyover ? joinFlyover(pavement, flyover) : pavement,
+    ...bridges.filter(b => overpasses.includes(b.deck)).flatMap(b => b.links)];
   // The shore gives way to the final streets. Everything was placed clear of the original.
   const shores = cityWater ? metropolisShore(cityWater, paved, SIDEWALK_WIDTH, bounds) : generatedWater;
   const standing = layout === 'METROPOLIS' && !excludeRoads ? metropolisFronts(placed, paved, context.roads, SIDEWALK_WIDTH, bounds) : placed;
@@ -596,7 +594,8 @@ function* citySteps(
   if (options.includeReport && active.enabled) {
     result.report = placementReport(result, active, strips, service?.sites,
       customModels.filter(model => active.usesRole(model.role)).length,
-      Object.values(options.modelRoles ?? {}).some(active.usesRole));
+      Object.values(options.modelRoles ?? {}).some(active.usesRole),
+      raises ? flyover ? [flyover.center] : [] : undefined);
   }
   return result;
 }

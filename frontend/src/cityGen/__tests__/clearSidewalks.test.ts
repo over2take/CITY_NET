@@ -141,9 +141,9 @@ function onSidewalk({ roads, buildings }: ReturnType<typeof city>) {
   }).length;
 }
 
-it.each([['RIVER', 'normal', 3014551171], ['NONE', 'heavy', 731]] as const)(
-  'builds a %s city with nothing on its sidewalks', (water, overpassDensity, seed) => {
-    const made = city({ layout: 'METROPOLIS', water, overpassDensity }, seed, 240, 230);
+it.each([['RIVER', false, 3014551171], ['NONE', true, 731]] as const)(
+  'builds a %s city with nothing on its sidewalks, with an overpass: %s', (water, overpasses, seed) => {
+    const made = city({ layout: 'METROPOLIS', water, overpasses }, seed, 240, 230);
     expect(made.buildings.length).toBeGreaterThan(1000);
     expect(onSidewalk(made)).toBe(0);
   });
