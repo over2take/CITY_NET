@@ -360,13 +360,44 @@ describe('AdminPanel pending requests', () => {
     expect(screen.getByText('PLAYERS')).toHaveTextContent('PLAYERS [2]');
   });
 
-  it('emits approveEditing on APPROVE click', async () => {
+  it('emits approveEditing on APPROVE click, with the building asked for', async () => {
     const props = baseProps();
+    const location = { id: 42, name: 'Bank', shape: 'box' };
     props.pendingRequests = [makePendingRequest()];
-    render(<AdminPanel {...props} />);
+    render(<AdminPanel {...props} locations={[location]} />);
     await userEvent.click(screen.getByText('PLAYERS'));
+    expect(screen.getByText('TARGET: STRUCT_42')).toBeInTheDocument();
     await userEvent.click(screen.getByText('APPROVE'));
-    expect(props.socketRef.current.emit).toHaveBeenCalledWith('approveEditing', expect.objectContaining({ userId: 'user-99' }));
+    expect(props.socketRef.current.emit).toHaveBeenCalledWith('approveEditing', { userId: 'user-99', location });
+  });
+
+  it('a bridge asked for goes by its name, and is what APPROVE opens', async () => {
+    const props = baseProps();
+    const bridges = mapBridges([{ id: 42, points: JSON.stringify([{ x: 0, z: 0 }, { x: 40, z: 0 }]), height: 4, width: 6, ramp_length: 9, pillar_spacing: 12, name: 'Old Span' }], []);
+    props.pendingRequests = [{ userId: 'user-99', userName: 'GHOST', bridgeId: 42, locationName: 'OLD NAME' }];
+    render(<AdminPanel {...props} bridges={bridges} locations={[{ id: 42, name: 'Bank', shape: 'box' }]} />);
+    expect(screen.getByText(`TARGET: ${bridges[0].label}`)).toBeInTheDocument();
+    await userEvent.click(screen.getByText('APPROVE'));
+    expect(props.socketRef.current.emit).toHaveBeenCalledWith('approveEditing', { userId: 'user-99', bridge: bridges[0] });
+  });
+
+  it('for something no longer on the map there is only DENY: approved, nothing would open and nobody else could ask', async () => {
+    const props = baseProps();
+    props.pendingRequests = [{ userId: 'user-99', userName: 'GHOST', bridgeId: 42, locationName: 'Old Span' }];
+    render(<AdminPanel {...props} />);
+    expect(screen.getByText('TARGET: Old Span · NO LONGER ON THE MAP')).toBeInTheDocument();
+    expect(screen.getByText('APPROVE')).toBeDisabled();
+    await userEvent.click(screen.getByText('DENY'));
+    expect(props.socketRef.current.emit).toHaveBeenCalledWith('denyEditing', { userId: 'user-99' });
+  });
+
+  it('closing the dashboard stops only its own listening: the page still hears who is let in', () => {
+    const { socketRef, ...props } = baseProps();
+    const { unmount } = render(<AdminPanel {...props} socketRef={socketRef} />);
+    unmount();
+    const [on, off] = (['on', 'off'] as const).map((way) => vi.mocked(socketRef.current[way]).mock.calls.filter(([event]: unknown[]) => /^editingSt/.test(String(event))));
+    expect(off.length).toBeGreaterThan(0);
+    for (const [event, fn] of off) expect(on).toContainEqual([event, fn]);
   });
 
   it('emits denyEditing on DENY click', async () => {

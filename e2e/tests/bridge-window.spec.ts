@@ -156,7 +156,8 @@ test('a bridge is clicked, named and found like a building, and an overpass is n
   await context.close();
 });
 
-/** How much of the map is lit around a place on it, in pixels: the lines of a building or a bridge, not the ground or the water. */
+/** How much of the map is lit around a place on it, in pixels: the lines of a building or a bridge, not the ground or the water.
+ *  A selected one is lime, so red counts too. Measured with and without a graphics card (CI has none): arches add 500 or more. */
 const litAround = async (page: Page, at: [number, number, number]) => {
   const { x, y } = await seen(page, at), size = 60;
   const shot = await page.screenshot({ clip: { x: x - size / 2, y: y - size / 2, width: size, height: size } });
@@ -166,7 +167,7 @@ const litAround = async (page: Page, at: [number, number, number]) => {
     on.drawImage(picture, 0, 0);
     const { data: px } = on.getImageData(0, 0, picture.width, picture.height);
     let lit = 0;
-    for (let i = 0; i < px.length; i += 4) if (px[i + 1] > 170 && px[i] < 120) lit++;
+    for (let i = 0; i < px.length; i += 4) if (px[i + 1] > 150 && px[i + 1] > px[i] + 40) lit++;
     return lit;
   }, shot.toString('base64'));
 };
@@ -206,11 +207,11 @@ test('a bridge drawn by hand is given arches, seen before it is saved, and goes 
   // The top of an arch, where there is nothing yet.
   const crown: [number, number, number] = [0, 6.25 + 11.4, 5.95], before = await litAround(page, crown);
   await style.getByRole('button', { name: 'ARCHES' }).click();
-  await expect.poll(() => litAround(page, crown)).toBeGreaterThan(before + 60);
+  await expect.poll(() => litAround(page, crown)).toBeGreaterThan(before + 300);
   expect(await saved()).toMatchObject({ style: null, stands: null });
   // Left alone, it is as it was.
   await form.getByRole('button', { name: 'CANCEL' }).click();
-  await expect.poll(() => litAround(page, crown)).toBeLessThan(before + 20);
+  await expect.poll(() => litAround(page, crown)).toBeLessThan(before + 100);
 
   await edit.click();
   await style.getByRole('button', { name: 'ARCHES' }).click();

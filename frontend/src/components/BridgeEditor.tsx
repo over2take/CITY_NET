@@ -59,8 +59,9 @@ function LookFields({ row, site, picked, onPick }: { row: BridgeRow; site: Bridg
 
 export function BridgeEditor({ bridge, site, token, photoAndNotes, gameSystem, onLook, onClose, onSaved }: {
   bridge: Bridge;
-  /** What fits on it. Null for a bent bridge, which has no styles. */
-  site: BridgeSite | null;
+  /** What fits on it. Null for a bent bridge, which has no styles. Left out for a player the GM let in: they write about it, as with a
+   * building, and its looks stay the GM's. */
+  site?: BridgeSite | null;
   token: string;
   /** The main admin alone: the server refuses anyone else both. */
   photoAndNotes: boolean;
@@ -141,7 +142,7 @@ export function BridgeEditor({ bridge, site, token, photoAndNotes, gameSystem, o
             onClick={() => change({ isDanger: !draft.isDanger, isFavorite: false })}>!</button>
         </div>
         {site ? <LookFields row={first} site={site} picked={picked} onPick={(part) => setPicked((p) => ({ ...p, ...part }))} />
-          : <p style={{ ...field, display: 'block' }}>STYLES ARE FOR STRAIGHT BRIDGES. THIS ONE BENDS.</p>}
+          : site === null && <p style={{ ...field, display: 'block' }}>STYLES ARE FOR STRAIGHT BRIDGES. THIS ONE BENDS.</p>}
         {photoAndNotes && <BuildingExtrasEditor kind="bridge" ref={extras} locationId={bridge.id} token={token} photoUrl={row.photo_url} gameSystem={gameSystem} />}
         {problems.length > 0 && <p role="alert" style={{ color: 'var(--danger)', fontSize: '0.75rem' }}>{problems.join(' ')}</p>}
         <div className="button-group" style={{ marginTop: 10 }}>

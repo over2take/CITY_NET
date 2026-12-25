@@ -9,6 +9,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A player's edit form opens in front.** When the GM approved an edit, the form opened behind the building's window and had to be dug out. It now opens on top.
+- **KICK_EDITOR makes the player a player again.** Their page kept the GM's buttons, none of which worked, and they couldn't ask to edit again without a reload.
+- **An edit request for something that is gone can only be denied.** Approving it gave the player rights with no form to finish, so nobody else could ask. The request now says NO LONGER ON THE MAP.
+- **An approved edit always opens its form.** A player who had been a temporary admin and closed the dashboard could be approved later and see nothing open.
 - **Tokens stand on bridges and overpasses.** A token on the city map stayed down at street level, so on a bridge it ended up under the road. Now it stands on the road above its spot, on every screen:
   up a ramp, along the top, on a bridge's sidewalk, and on the higher road where two cross. It works on any width, and on the maps and bridges you already have, since the height comes from where the token
   stands. A dragged token lands on the road under the pointer, and so do a player's own token, a new enemy or friendly, and an NPC dropped from NPC_LIBRARY.EXE. The ◎ in QUICK_ACCESS finds it up there.
@@ -250,6 +254,7 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Players can ask to write about a bridge.** BRIDGE.EXE has the same REQUEST_EDITING_RIGHTS button a building has. The GM sees the bridge's name on the PLAYERS tab, with APPROVE and DENY. Once approved, the player can change its name, its description, who's here, and ★ or !. Its style, tower height, sidewalk, photo and notes stay the GM's.
 - **The GM picks how a bridge looks.** EDIT_BRIDGE has three new settings, and the map shows each pick at once, before you save. **STYLE:** NEEDLE TOWER, NEON GATES, CABLE TOWER, PLAIN, and two new ones, ARCHES
   and SUSPENSION. A style that doesn't fit is off, with what is in its way: a street, a building, another raised road, or a bridge that is too short. **TOWER HEIGHT** goes from just above the traffic up to well over
   the city's own pick. **SIDEWALK** is on or off. AUTOMATIC gives each one back to the city. It works on any straight bridge, drawn by hand or from an older map too: those keep the look they have until you pick a style.

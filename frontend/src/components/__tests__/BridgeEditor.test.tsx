@@ -47,6 +47,18 @@ describe('EDIT_BRIDGE', () => {
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer t');
   });
 
+  it('for a player the GM let in it is the words, ★ and !: no looks, photo or notes, and no word on why', async () => {
+    const { onSaved } = show({ site: undefined });
+    expect(screen.queryByText(/STYLE/)).toBeNull();
+    expect(screen.queryByRole('slider')).toBeNull();
+    expect(screen.queryByLabelText('GM NOTES')).toBeNull();
+    await userEvent.type(screen.getByLabelText('DESCRIPTION'), 'We hid here.');
+    await userEvent.click(screen.getByRole('button', { name: 'Critical' }));
+    await save();
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(sent()).toEqual([['PUT /api/overpasses/12', { description: 'We hid here.', isDanger: true, isFavorite: false }]]);
+  });
+
   it('can take a name away, and says what the bridge is called without one', async () => {
     const { unmount } = show();
     await userEvent.clear(screen.getByLabelText('NAME'));

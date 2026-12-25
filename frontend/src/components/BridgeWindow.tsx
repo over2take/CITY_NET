@@ -29,7 +29,7 @@ function Picture({ bridge }: { bridge: Bridge }) {
   );
 }
 
-export function BridgeWindow({ bridge, feetPerSquare, gameSystem, pos, setPos, onClose, onPing, onBroadcast, isPrimaryAdmin, token }: {
+export function BridgeWindow({ bridge, feetPerSquare, gameSystem, pos, setPos, onClose, onPing, onBroadcast, onRequestEdit, isPrimaryAdmin, token }: {
   bridge: Bridge;
   /** The map's scale, to say how long the bridge is as the ruler would. */
   feetPerSquare: number;
@@ -40,6 +40,8 @@ export function BridgeWindow({ bridge, feetPerSquare, gameSystem, pos, setPos, o
   onPing: () => void;
   /** Points the stream camera at it. The GM's alone. */
   onBroadcast?: () => void;
+  /** Asks the GM to let this player write about it. The GM already can, in the admin panel. */
+  onRequestEdit?: () => void;
   /** The main admin, who alone may read the GM's notes (BuildingWindow). */
   isPrimaryAdmin: boolean;
   token: string;
@@ -61,6 +63,7 @@ export function BridgeWindow({ bridge, feetPerSquare, gameSystem, pos, setPos, o
   const actions: TerminalAction[] = [
     { key: 'ping', label: 'BROADCAST PING', title: 'Show everyone where this is', onClick: onPing },
     ...(onBroadcast ? [{ key: 'broadcast', label: 'BROADCAST_THIS', title: 'Point the stream camera at this bridge', onClick: onBroadcast }] : []),
+    ...(onRequestEdit ? [{ key: 'request-edit', label: 'REQUEST_EDITING_RIGHTS', onClick: onRequestEdit }] : []),
   ];
 
   return (

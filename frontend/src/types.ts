@@ -133,9 +133,13 @@ export interface ActiveUser {
   currentFloorIndex?: number | null;
 }
 
+/** A player asking to edit a building or a bridge: one of the two numbers, and its name when they asked. */
 export interface PendingRequest {
   userId: string;
-  locationId: number;
+  userName: string;
+  locationId?: number;
+  bridgeId?: number;
+  locationName: string;
 }
 
 // ─── Chat & Messaging ─────────────────────────────────────────────────────────

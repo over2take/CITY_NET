@@ -6,6 +6,7 @@ import type {
   Location, PendingRequest, DirectorState,
 } from '../types';
 import type { BankCurrencyAccount } from '../sheets/currencies';
+import type { Bridge } from '../utils/bridges';
 import { refreshCustomTemplate } from '../sheets/customTemplates';
 import { CONDITIONS_CHANGED_EVENT } from './useConditionList';
 
@@ -97,7 +98,9 @@ export function useSocket({
   // Bumped when the shops' catalogues arrive, so App redraws the shops with them (8n1).
   const [, setCatalogueRevision] = useState(0);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  // What the GM let this player edit: a building or a bridge.
   const [activeEditLocation, setActiveEditLocation] = useState<Location | null>(null);
+  const [activeEditBridge, setActiveEditBridge] = useState<Bridge | null>(null);
 
   // Keep refs in sync for use inside stable socket callbacks
   useEffect(() => { tokenRef.current = token; }, [token]);
@@ -299,10 +302,11 @@ export function useSocket({
     // Every edit request still waiting, as the server keeps them: at sign-in and whenever they change.
     newSocket.on('editingRequests', (list: PendingRequest[]) => setPendingRequests(list));
 
-    newSocket.on('editingStarted', (data: { userId: string; location: Location }) => {
+    newSocket.on('editingStarted', (data: { userId: string; location?: Location; bridge?: Bridge }) => {
       setIsSomeoneEditing(true);
       if (data.userId === userNameRef.current) {
-        setActiveEditLocation(data.location);
+        setActiveEditLocation(data.location ?? null);
+        setActiveEditBridge(data.bridge ?? null);
         setIsEditModalOpen(true);
       }
     });
@@ -316,8 +320,16 @@ export function useSocket({
     newSocket.on('editingRevoked', (data: { userId: string }) => {
       setIsEditModalOpen(false);
       setActiveEditLocation(null);
+      setActiveEditBridge(null);
       setIsSomeoneEditing(false);
-      if (data.userId === userNameRef.current) onNotification('ACCESS_TO_DATA_POINT_REVOKED');
+      if (data.userId === userNameRef.current) {
+        // The server has taken the rights back. Kept here, their page went on as an editor's: buttons that did nothing, and no way to ask again.
+        tokenRef.current = '';
+        wasGrantedForEditRef.current = false;
+        onTokenUpdate('');
+        onIsAdminUpdate(false);
+        onNotification('ACCESS_TO_DATA_POINT_REVOKED');
+      }
     });
 
     newSocket.on('location_pinged', (pingData: { owner?: string; x: number; y: number; z: number; color: string }) => {
@@ -361,6 +373,7 @@ export function useSocket({
     isSomeoneEditing, setIsSomeoneEditing,
     isEditModalOpen, setIsEditModalOpen,
     activeEditLocation, setActiveEditLocation,
+    activeEditBridge,
     emit,
   };
 }
