@@ -125,6 +125,9 @@ import { mapDecks } from './utils/decks';
 import { bridgePing, bridgeShot, findBridge, mapBridges, type Bridge, type PickedBridge } from './utils/bridges';
 import { BridgeWindow } from './components/BridgeWindow';
 import { BridgeEditor } from './components/BridgeEditor';
+import { BattleMapsButton, BattleSwords } from './components/BattleMarks';
+import { useBattleMaps } from './hooks/useBattleMaps';
+import { battleMapsUrl, battlePlace, battlePlaceOf, isFightingAt, mapScale } from './utils/battlePlaces';
 import { askToEdit } from './utils/editRequests';
 import { TokenPreview } from './components/TokenPreview';
 import { mapStreets } from './utils/joinedStreets';
@@ -195,7 +198,8 @@ function App() {
   /** The building whose shop is open, or null. Its own state so closing the info panel
       does not take the shop with it. */
   const [shopLocation, setShopLocation] = useState<Location | null>(null);
-  const [showBattleMapManager, setShowBattleMapManager] = useState(false);
+  /** The building or bridge whose BATTLE MAPS are open (utils/battlePlaces.ts), or null. */
+  const [battleMapsOf, setBattleMapsOf] = useState<number | null>(null);
   const [tempBattleMapScale, setTempBattleMapScale] = useState<number | string | null>(null);
   const [tempCityMapScale, setTempCityMapScale] = useState<number | string | null>(null);
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>({});
@@ -216,7 +220,6 @@ function App() {
       fetchGlobalSettings();
   }, []);
 
-  const [currentLocBattleMaps, setCurrentLocBattleMaps] = useState<BattleMap[]>([]);
   const [cameraTarget, setCameraTarget] = useState<CameraTarget | null>(null);
   /** The camera is the person's again: they moved it themselves, or it is there. */
   const stopZoom = useCallback(() => setCameraTarget(null), []);
@@ -634,29 +637,17 @@ function App() {
 
   const toggleSelection = (id: number) => { setSelectedIds(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]); };
 
-  const fetchCurrentLocBattleMaps = useCallback(() => {
-    if (selectedLocation && selectedLocation.shape !== 'rhombus' && selectedLocation.shape !== 'enemy_rhombus') {
-      fetch(`/api/locations/${selectedLocation.id}/battle_maps`)
-        .then(res => res.json())
-        .then(data => setCurrentLocBattleMaps(Array.isArray(data) ? data : []))
-        .catch(() => setCurrentLocBattleMaps([]));
-    }
-  }, [selectedLocation?.id]);
+  // Those of the building or bridge that's picked. A token has none.
+  const pickedPlace = pickedBridge ? battlePlaceOf(pickedBridge.id)
+    : selectedLocation && selectedLocation.shape !== 'rhombus' && selectedLocation.shape !== 'enemy_rhombus' ? selectedLocation.id : null;
+  const [currentLocBattleMaps, fetchCurrentLocBattleMaps] = useBattleMaps(pickedPlace);
 
-  useEffect(() => {
-    if (selectedLocation && selectedLocation.shape !== 'rhombus' && selectedLocation.shape !== 'enemy_rhombus') {
-      fetchCurrentLocBattleMaps();
-    } else {
-      setCurrentLocBattleMaps([]);
-    }
-  }, [selectedLocation?.id]);
-
-
+  /** Onto the battle map of a building or a bridge, by its number (utils/battlePlaces.ts). */
   const enterBattleMap = (locId: number) => {
     if (currentLocBattleMaps.length === 0) return;
     
     let targetFloor = 0;
-    const userInMap = activeUsers.find((u: any) => u.isAdmin && u.currentBattleMapId && Number(u.currentBattleMapId) === Number(locId)) || activeUsers.find((u: any) => u.currentBattleMapId && Number(u.currentBattleMapId) === Number(locId));
+    const userInMap = activeUsers.find(u => u.isAdmin && isFightingAt([u], locId)) || activeUsers.find(u => isFightingAt([u], locId));
     if (userInMap && userInMap.currentFloorIndex !== undefined) {
       targetFloor = Number(userInMap.currentFloorIndex);
     }
@@ -1233,12 +1224,12 @@ function App() {
 
   const initiativeSceneLabel = view === 'battle_map' && activeBattleMapData
     ? (() => {
-        const loc = locations.find((l: any) => l.id === activeBattleMapData.locationId);
+        const place = battlePlace(activeBattleMapData.locationId, locations, bridges);
         if (sharedBuildingInit) {
-          return loc ? loc.name.toUpperCase() : `BUILDING ${activeBattleMapData.locationId}`;
+          return place ? place.label.toUpperCase() : `BUILDING ${activeBattleMapData.locationId}`;
         }
         const floor = activeBattleMapData.maps[activeBattleMapData.currentFloorIndex]?.designation ?? `LV ${activeBattleMapData.currentFloorIndex}`;
-        return loc ? `${loc.name.toUpperCase()} — ${floor}` : `SCENE ${activeBattleMapData.locationId}`;
+        return place ? `${place.label.toUpperCase()} — ${floor}` : `SCENE ${activeBattleMapData.locationId}`;
       })()
     : 'CITY MAP';
 
@@ -1334,7 +1325,7 @@ function App() {
     if (!IS_SPECTATOR) return;
     const bm = directorState.battleMap;
     if (bm) {
-      fetch(`/api/locations/${bm.locationId}/battle_maps`)
+      fetch(battleMapsUrl(bm.locationId))
         .then(res => res.json())
         .then(maps => {
           if (Array.isArray(maps) && maps.length > 0) {
@@ -1385,7 +1376,7 @@ function App() {
       const isSelected = !isBatchSelecting && view !== 'district' && view !== 'join' && selectedLocation?.id === loc.id;
       const isBatchSelected = selectedIds.includes(loc.id) || districtSelection.includes(loc.id) || joinSelection.includes(loc.id) || hoveredStructureId === loc.id;
       const isOverlapped = overlapIds.includes(loc.id) || children.some((c: any) => overlapIds.includes(c.id));
-      const isBattleActive = activeUsers && activeUsers.some((user: any) => user.currentBattleMapId && Number(user.currentBattleMapId) === Number(loc.id));
+      const isBattleActive = isFightingAt(activeUsers, loc.id);
 
       if (!isSelected && !isBatchSelected && !isOverlapped && !isBattleActive && !loc.is_hidden) {
         const pushSimple = (p: any) => {
@@ -1765,7 +1756,7 @@ function App() {
     setIsCustomDieBuilderOpen(false);
     setShowAdminPanel(false);
     setShowPendingPanel(false);
-    setShowBattleMapManager(false);
+    setBattleMapsOf(null);
     setShowDirectorPanel(false);
     setIsBankOpen(false);
     setIsAdminPayOpen(false);
@@ -1896,8 +1887,8 @@ function App() {
       {isLoggedIn && (
         <>
           {!IS_SPECTATOR && <div className="ui-overlay">
-      {showBattleMapManager && (selectedLocation || activeEditLocation || editId) && (
-        <BattleMapManager locationId={selectedLocation ? selectedLocation.id : (activeEditLocation ? activeEditLocation.id : (editId as number))} token={token} onClose={() => setShowBattleMapManager(false)} onMapsChanged={fetchCurrentLocBattleMaps} />
+      {battleMapsOf !== null && (
+        <BattleMapManager place={battleMapsOf} token={token} onClose={() => setBattleMapsOf(null)} onMapsChanged={fetchCurrentLocBattleMaps} />
       )}
       {/* The floor's name and EXIT, at the windows' height: gone while the builder takes over the screen. */}
       {view === 'battle_map' && activeBattleMapData && !builder && (
@@ -1945,7 +1936,7 @@ function App() {
       )}
             {notification && <div className="modal-overlay" onClick={() => setNotification(null)} style={{cursor: 'pointer', zIndex: 10000}}><div className="panel" style={{color: 'var(--danger)', borderColor: 'var(--danger)'}}><h2 style={{fontSize: '2rem'}}>{notification}</h2></div></div>}
             {isEditModalOpen && activeEditLocation && (
-              <div className="modal-overlay" style={EDIT_FORM}><div className="panel"><h2>EDIT_DATA_POINT</h2><form onSubmit={async (e) => { e.preventDefault(); const res = await fetch(`/api/locations/${activeEditLocation.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(editData) }); if (res.ok) { setNotification("DATA_POINT_UPDATED"); cleanupEditModal(); } }} style={{display: 'flex', flexDirection: 'column', gap: '10px'}}><label>NAME</label><input placeholder="Name" value={editData.name} onChange={e => setEditData({...editData, name: e.target.value})} style={{width: '100%'}} /><div style={{display: 'flex', gap: '10px', width: '100%'}}><div style={{flex: 1}}><label>DESCRIPTION</label><textarea placeholder="Description" value={editData.description} onChange={e => setEditData({...editData, description: e.target.value})} style={{width: '100%', height: '100px'}} /></div><div style={{flex: 1}}><label>RESIDENTS</label><textarea placeholder="NPCs" value={editData.npcs} onChange={e => setEditData({...editData, npcs: e.target.value})} style={{width: '100%', height: '100px'}} /></div></div><div style={{display: 'flex', gap: '10px', marginTop: '10px'}}><button type="button" className={`utility-btn star-btn ${editData.isFavorite ? 'active' : ''}`} onClick={() => setEditData({...editData, isFavorite: !editData.isFavorite, isDanger: false})}><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg></button><button type="button" className={`utility-btn priority-danger-btn ${editData.isDanger ? 'active' : ''}`} onClick={() => setEditData({...editData, isDanger: !editData.isDanger, isFavorite: false})}>!</button></div>{isAdmin && isPrimaryAdmin && editData.shape !== 'enemy_rhombus' && <button type="button" className="upload-btn" style={{backgroundColor: '#5500ff'}} onClick={() => setShowBattleMapManager(true)}>BATTLE MAPS</button>}<button type="submit" className="upload-btn">SAVE</button><button type="button" className="utility-btn" onClick={() => { cleanupEditModal(); }}>CLOSE</button></form></div></div>
+              <div className="modal-overlay" style={EDIT_FORM}><div className="panel"><h2>EDIT_DATA_POINT</h2><form onSubmit={async (e) => { e.preventDefault(); const res = await fetch(`/api/locations/${activeEditLocation.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(editData) }); if (res.ok) { setNotification("DATA_POINT_UPDATED"); cleanupEditModal(); } }} style={{display: 'flex', flexDirection: 'column', gap: '10px'}}><label>NAME</label><input placeholder="Name" value={editData.name} onChange={e => setEditData({...editData, name: e.target.value})} style={{width: '100%'}} /><div style={{display: 'flex', gap: '10px', width: '100%'}}><div style={{flex: 1}}><label>DESCRIPTION</label><textarea placeholder="Description" value={editData.description} onChange={e => setEditData({...editData, description: e.target.value})} style={{width: '100%', height: '100px'}} /></div><div style={{flex: 1}}><label>RESIDENTS</label><textarea placeholder="NPCs" value={editData.npcs} onChange={e => setEditData({...editData, npcs: e.target.value})} style={{width: '100%', height: '100px'}} /></div></div><div style={{display: 'flex', gap: '10px', marginTop: '10px'}}><button type="button" className={`utility-btn star-btn ${editData.isFavorite ? 'active' : ''}`} onClick={() => setEditData({...editData, isFavorite: !editData.isFavorite, isDanger: false})}><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg></button><button type="button" className={`utility-btn priority-danger-btn ${editData.isDanger ? 'active' : ''}`} onClick={() => setEditData({...editData, isDanger: !editData.isDanger, isFavorite: false})}>!</button></div>{isAdmin && isPrimaryAdmin && editData.shape !== 'enemy_rhombus' && <BattleMapsButton onClick={() => setBattleMapsOf(activeEditLocation.id)}>BATTLE MAPS</BattleMapsButton>}<button type="submit" className="upload-btn">SAVE</button><button type="button" className="utility-btn" onClick={() => { cleanupEditModal(); }}>CLOSE</button></form></div></div>
             )}
             {isEditModalOpen && activeEditBridge && (
               <div className="modal-overlay" style={EDIT_FORM}><div className="panel" style={{ width: 'min(420px, 92vw)', boxSizing: 'border-box' }}>
@@ -2049,7 +2040,7 @@ function App() {
                     ? Number(sceneKey.split(':')[1])
                     : Number(sceneKey.split(':')[0]);
                   const floorIndex = isBuilding ? 0 : Number(sceneKey.split(':')[1]);
-                  fetch(`/api/locations/${locId}/battle_maps`)
+                  fetch(battleMapsUrl(locId))
                     .then((r) => r.json())
                     .then((maps) => {
                       // Said, not a silent click (8i2): a fight whose building lost its battle maps has nowhere to go.
@@ -2150,7 +2141,7 @@ function App() {
                 setIsGiveOpen={(open: boolean) => { setGiveFor([]); setIsGiveOpen(open); }}
                 setIsCatalogueOpen={setIsCatalogueOpen}
                 isPrimaryAdmin={isPrimaryAdmin}
-                setShowBattleMapManager={setShowBattleMapManager}
+                openBattleMaps={setBattleMapsOf}
                 isPlantingTrees={isPlantingTrees} setIsPlantingTrees={setIsPlantingTrees}
                   treeBatchSize={treeBatchSize} setTreeBatchSize={setTreeBatchSize}
                   isDeployingEnemy={isDeployingEnemy} setIsDeployingEnemy={setIsDeployingEnemy}
@@ -2878,6 +2869,7 @@ function App() {
                     pos={infoMoved ?? infoWindowAt({ width: window.innerWidth, height: window.innerHeight }, !!token && showAdminPanel)}
                     setPos={setInfoPanelPos}
                     onClose={() => setSelectedBridge(null)}
+                    onEnterBattleMap={currentLocBattleMaps.length > 0 ? () => enterBattleMap(battlePlaceOf(selectedBridge.id)) : undefined}
                     onPing={() => socketRef.current?.emit('ping_location', { ...bridgePing(selectedBridge), color: rhombusState.color || '#00ccff', battle_map_id: null, floor_index: null })}
                     onBroadcast={isAdmin ? () => updateDirector({ cameraMode: 'director', target: computeBroadcastFraming(bridgeShot(selectedBridge)) }) : undefined}
                     onRequestEdit={isAdmin ? undefined : () => askToEdit({
@@ -3067,23 +3059,9 @@ function App() {
             <Canvas shadows frameloop="always" {...npcMapDrop.zone} onPointerDown={() => { if (!rhombusState.active) setActiveSidebarMenu('none'); }} onPointerMissed={() => {}}>
               <StreamerVisibilityContext.Provider value={IS_SPECTATOR ? directorState.visibility : ALL_VISIBLE}>
             <CursorPingListener socket={socketRef.current} view={view} activeBattleMapData={activeBattleMapData} pingColor={rhombusState.color || '#00ccff'} />
-            <MeasurementTool measureMode={measureMode} socket={socketRef.current} view={view} activeBattleMapData={activeBattleMapData} mapScaleMultiplier={view === 'battle_map' ? (() => {
-                const loc = locations.find((l:any) => l.id === activeBattleMapData?.locationId);
-                if (!loc) return 5;
-                let scaleData: any = loc.map_scale_multiplier;
-                let finalScale = 5;
-                if (typeof scaleData === 'string' && scaleData.startsWith('[')) {
-                    try {
-                        const arr = JSON.parse(scaleData);
-                        const idx = activeBattleMapData?.currentFloorIndex || 0;
-                        if (arr[idx] !== undefined && arr[idx] !== null) finalScale = arr[idx];
-                        else finalScale = arr[0] || 5;
-                    } catch(e) {}
-                } else {
-                    finalScale = parseFloat(scaleData) || 5;
-                }
-                return finalScale;
-            })() : (globalSettings?.map_scale_multiplier || 5)} color={rhombusState.color || '#00ff00'} userName={userName} system={gameSystem} />
+            <MeasurementTool measureMode={measureMode} socket={socketRef.current} view={view} activeBattleMapData={activeBattleMapData} mapScaleMultiplier={view === 'battle_map'
+              ? mapScale(activeBattleMapData && battlePlace(activeBattleMapData.locationId, locations, bridges)?.scales, activeBattleMapData?.currentFloorIndex || 0)
+              : (globalSettings?.map_scale_multiplier || 5)} color={rhombusState.color || '#00ff00'} userName={userName} system={gameSystem} />
             <MeasurementVisualizer socket={socketRef.current} view={view} activeBattleMapData={activeBattleMapData} userName={userName} system={gameSystem} />
             {view === 'battle_map' && IS_SPECTATOR && (
               <SpectatorBattleMapRig socket={socketRef.current} cameraMode={directorState.cameraMode} letterbox={directorState.letterbox} />
@@ -3238,6 +3216,7 @@ function App() {
                 <GhostTraffic roads={roads} overpasses={overpasses} />
                 <Overpasses overpasses={shownOverpasses} roads={roads} sidewalks={renderSidewalks}
                   bridges={bridges} selectedId={selectedBridge?.id} onSelect={bridgesClickable ? handleBridgeClick : undefined} isDragging={isDragging} />
+                {bridges.filter(b => isFightingAt(activeUsers, battlePlaceOf(b.id))).map(b => <BattleSwords key={b.id} position={[b.middle.x, b.box.height + 2, b.middle.z]} />)}
                 {renderSidewalks && <Sidewalks streets={streets} />}
                 {renderSignage && <AutoSignage locations={locations} density={signageDensity} />}
               </>

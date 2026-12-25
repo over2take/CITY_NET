@@ -1,7 +1,5 @@
 const express = require('express');
-const fs = require('fs');
-const path = require('path');
-const { uploadedFile } = require('../uploadsRoot');
+const { deleteUnused } = require('../buildings/battleMapFiles');
 const { authenticate, optionalAuthenticate, verifyHeader, isMainAdmin } = require('../middleware/auth');
 const identity = require('../sheets/identity');
 const { mutateSheet, patchSheet } = require('../sheets/mutate');
@@ -1138,21 +1136,15 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       if (!row) return res.status(404).json({ error: 'Not found' });
 
       db.all('SELECT image_url FROM battle_maps WHERE location_id = ?', [req.params.id], (errMaps, mapRows) => {
-        if (mapRows && mapRows.length > 0) {
-          mapRows.forEach(map => {
-            // Under the uploads (2026-12-07: it looked two folders up from routes/, at the repository's root, so a
-            // building's battle map images were never deleted with it).
-            const filePath = uploadedFile(map.image_url);
-            if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath);
-          });
-        }
         db.run('DELETE FROM battle_maps WHERE location_id = ?', [req.params.id], (errDelMaps) => {
           if (errDelMaps) console.error('Error deleting battle maps:', errDelMaps.message);
           db.run('DELETE FROM locations WHERE id = ?', req.params.id, (errDelLoc) => {
             if (errDelLoc) return res.status(500).json({ error: errDelLoc.message });
-            recordAction('location_delete', { data: [row] });
-            emitUpdate();
-            res.json({ message: 'Deleted' });
+            deleteUnused(db, (mapRows || []).map((map) => map.image_url), () => {
+              recordAction('location_delete', { data: [row] });
+              emitUpdate();
+              res.json({ message: 'Deleted' });
+            });
           });
         });
       });

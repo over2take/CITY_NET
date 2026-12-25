@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { MAP_ACCEPT, MAX_MAP_BYTES, MAX_MAP_MB, isVideoMap } from './battleMapMedia';
+import { battleMapsUrl } from './utils/battlePlaces';
 
 interface ConfirmModal { message: string; onConfirm: () => void; }
 
-export const BattleMapManager = ({ locationId, onClose, token, onMapsChanged }: { locationId: number; onClose: () => void; token: string; onMapsChanged?: () => void }) => {
+/** `place` is a building's or a bridge's number (utils/battlePlaces.ts). */
+export const BattleMapManager = ({ place, onClose, token, onMapsChanged }: { place: number; onClose: () => void; token: string; onMapsChanged?: () => void }) => {
   const [maps, setMaps] = useState<any[]>([]);
   const [tab, setTab] = useState<'upload' | 'existing'>('upload');
   const [allImages, setAllImages] = useState<{ filename: string; url: string }[]>([]);
@@ -16,7 +18,7 @@ export const BattleMapManager = ({ locationId, onClose, token, onMapsChanged }: 
   const [loading, setLoading] = useState(false);
   const [confirmModal, setConfirmModal] = useState<ConfirmModal | null>(null);
 
-  useEffect(() => { fetchMaps(); }, [locationId]);
+  useEffect(() => { fetchMaps(); }, [place]);
 
   useEffect(() => {
     if (tab === 'existing' && allImages.length === 0) fetchAllImages();
@@ -24,7 +26,7 @@ export const BattleMapManager = ({ locationId, onClose, token, onMapsChanged }: 
 
   const fetchMaps = async () => {
     try {
-      const res = await fetch(`/api/locations/${locationId}/battle_maps`);
+      const res = await fetch(battleMapsUrl(place));
       if (res.ok) setMaps(await res.json());
     } catch (err) { console.error(err); }
   };
@@ -57,7 +59,7 @@ export const BattleMapManager = ({ locationId, onClose, token, onMapsChanged }: 
     formData.append('image', selectedFile);
     formData.append('designation', getDesignation());
     try {
-      const res = await fetch(`/api/locations/${locationId}/battle_maps`, {
+      const res = await fetch(battleMapsUrl(place), {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: formData,
@@ -80,7 +82,7 @@ export const BattleMapManager = ({ locationId, onClose, token, onMapsChanged }: 
     if (!selectedExistingUrl) return;
     setLoading(true); setError('');
     try {
-      const res = await fetch(`/api/locations/${locationId}/battle_maps/use-existing`, {
+      const res = await fetch(`${battleMapsUrl(place)}/use-existing`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ designation, imageUrl: selectedExistingUrl }),
@@ -98,7 +100,7 @@ export const BattleMapManager = ({ locationId, onClose, token, onMapsChanged }: 
 
   const doDelete = async (mapId: number) => {
     try {
-      const res = await fetch(`/api/locations/${locationId}/battle_maps/${mapId}`, {
+      const res = await fetch(`${battleMapsUrl(place)}/${mapId}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });

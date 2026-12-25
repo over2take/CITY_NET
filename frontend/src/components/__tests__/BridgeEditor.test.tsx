@@ -146,6 +146,18 @@ describe('EDIT_BRIDGE', () => {
     expect(screen.getByRole('button', { name: 'UPDATE_BRIDGE' })).toBeEnabled();
   });
 
+  it('opens its battle maps for whoever may change them, without saving or closing', async () => {
+    const onBattleMaps = vi.fn();
+    const { unmount } = show();
+    expect(screen.queryByRole('button', { name: 'BATTLE MAPS' })).toBeNull();
+    unmount();
+    const { onSaved, onClose } = show({ onBattleMaps });
+    await userEvent.click(screen.getByRole('button', { name: 'BATTLE MAPS' }));
+    expect(onBattleMaps).toHaveBeenCalledTimes(1);
+    expect(sent()).toEqual([]);
+    expect([onSaved, onClose].map((f) => f.mock.calls.length)).toEqual([0, 0]);
+  });
+
   it('closes by CANCEL or X without saving', async () => {
     const { onClose, onSaved } = show();
     await userEvent.type(screen.getByLabelText('NAME'), '!');

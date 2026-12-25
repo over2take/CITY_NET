@@ -15,6 +15,9 @@ export interface BridgeRow extends OverpassRow {
   photo_url?: string | null;
   isFavorite?: number | boolean | null;
   isDanger?: number | boolean | null;
+  /** How many battle maps it has, and the scale of each (utils/battlePlaces.ts). */
+  battle_maps?: number;
+  map_scale_multiplier?: string | null;
 }
 
 export interface Bridge {
@@ -62,7 +65,7 @@ export function mapBridges(overpasses: BridgeRow[], waterBodies: unknown[]): Bri
     const points = bridgePoints(row);
     if (points.length < 2) continue;
     const known = isKnown(row);
-    if (!known && !row.photo_url && !row.isDanger && !row.isFavorite && !crossesWater(points, water)) continue;
+    if (!known && !row.photo_url && !row.isDanger && !row.isFavorite && !row.battle_maps && !crossesWater(points, water)) continue;
     const [xs, zs] = [points.map(p => p.x), points.map(p => p.z)];
     const [west, east, north, south] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
     const { length, middle } = measure(points);

@@ -9,6 +9,8 @@ import { Html, Bvh, Edges } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { isUserDefinedName } from '../utils/locationHelpers';
 import { isDescribed, markColor } from '../utils/placeMarks';
+import { isFightingAt } from '../utils/battlePlaces';
+import { BattleSwords } from './BattleMarks';
 import { renderBaseGeometry } from '../utils/threeHelpers';
 import { ThemeContext } from '../theme/themes';
 
@@ -35,8 +37,6 @@ export const Building = React.memo(({ meshLines = true, location, children, onCl
     maxY = Math.max(maxY, p.y + p.height / 2);
   });
 
-  const isBattleActive = activeUsers && activeUsers.some((user: any) => user.currentBattleMapId && Number(user.currentBattleMapId) === Number(location.id));
-
   const click = useBuildingClick(isDragging, () => location, () => onClick());
 
   return (
@@ -52,18 +52,7 @@ export const Building = React.memo(({ meshLines = true, location, children, onCl
           </div>
         </Html>
       )}
-      {isBattleActive && (
-          <Html position={[0, maxY - minY + 2, 0]} center wrapperClass="battle-indicator" style={{ pointerEvents: 'none' }}>
-            <div style={{
-                fontSize: '24px', 
-                filter: 'drop-shadow(0 0 10px var(--danger))',
-                animation: 'pulse 1.5s infinite',
-                pointerEvents: 'none'
-            }}>
-                ⚔️
-            </div>
-          </Html>
-        )}
+      {isFightingAt(activeUsers, location.id) && <BattleSwords position={[0, maxY - minY + 2, 0]} />}
       {parts.map((p, idx) => {
         const isRoot = idx === 0;
         const lineColor = isHidden ? '#555555' : isBatchSelected ? theme.highlight : mark ?? ((p.color && p.color !== "#00ff00") ? p.color : location.district_color ? location.district_color : theme.primary);

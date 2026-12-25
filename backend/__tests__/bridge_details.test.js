@@ -303,7 +303,7 @@ describe('what brings a bridge back brings its story back', () => {
     expect(await all(db, 'SELECT * FROM overpasses')).toEqual([{
       ...old, ramp_length_start: null, ramp_length_end: null, pillar_spacing: 12,
       name: null, description: null, npcs: null, photo_url: null, style: null, tower_height: null, has_sidewalk: null,
-      isFavorite: 0, isDanger: 0, stands: null,
+      isFavorite: 0, isDanger: 0, stands: null, map_scale_multiplier: null,
     }]);
     expect(await all(db, 'SELECT * FROM overpass_gm_notes')).toEqual([]);
   });

@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A battle map's picture stays while something still uses it.** Deleting a building also deleted the pictures of its battle maps, even when another building used the same one, which then showed nothing.
+- **MAP SCALE in BATTLE ADMIN is what the ruler goes by.** A level nobody had set a scale for said 5, while the ruler measured it by the first level's scale.
 - **A player's edit form opens in front.** When the GM approved an edit, the form opened behind the building's window and had to be dug out. It now opens on top.
 - **KICK_EDITOR makes the player a player again.** Their page kept the GM's buttons, none of which worked, and they couldn't ask to edit again without a reload.
 - **An edit request for something that is gone can only be denied.** Approving it gave the player rights with no form to finish, so nobody else could ask. The request now says NO LONGER ON THE MAP.
@@ -254,6 +256,9 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Battle maps on bridges.** A bridge can have battle maps of its own, on as many levels as you like, and they work just like a building's. Pick the bridge, press EDIT, then BATTLE MAPS. The GM goes onto them with ENTER_BATTLE_MAP
+  in the ADMIN panel, players with ENTER BATTLE MAP in BRIDGE.EXE. Tokens, start positions, MAP SCALE for each level, fights, JUMP TO SCENE and the stream all work there, and ⚔️ hangs over the bridge while someone is on it.
+  They come back with UNDO and are saved with the city. It works on every bridge over water, also those drawn by hand and on the maps you already have.
 - **Players can ask to write about a bridge.** BRIDGE.EXE has the same REQUEST_EDITING_RIGHTS button a building has. The GM sees the bridge's name on the PLAYERS tab, with APPROVE and DENY. Once approved, the player can change its name, its description, who's here, and ★ or !. Its style, tower height, sidewalk, photo and notes stay the GM's.
 - **The GM picks how a bridge looks.** EDIT_BRIDGE has three new settings, and the map shows each pick at once, before you save. **STYLE:** NEEDLE TOWER, NEON GATES, CABLE TOWER, PLAIN, and two new ones, ARCHES
   and SUSPENSION. A style that doesn't fit is off, with what is in its way: a street, a building, another raised road, or a bridge that is too short. **TOWER HEIGHT** goes from just above the traffic up to well over

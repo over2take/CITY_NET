@@ -29,7 +29,7 @@ function Picture({ bridge }: { bridge: Bridge }) {
   );
 }
 
-export function BridgeWindow({ bridge, feetPerSquare, gameSystem, pos, setPos, onClose, onPing, onBroadcast, onRequestEdit, isPrimaryAdmin, token }: {
+export function BridgeWindow({ bridge, feetPerSquare, gameSystem, pos, setPos, onClose, onEnterBattleMap, onPing, onBroadcast, onRequestEdit, isPrimaryAdmin, token }: {
   bridge: Bridge;
   /** The map's scale, to say how long the bridge is as the ruler would. */
   feetPerSquare: number;
@@ -37,6 +37,8 @@ export function BridgeWindow({ bridge, feetPerSquare, gameSystem, pos, setPos, o
   pos: { x: number; y: number };
   setPos: (p: { x: number; y: number }) => void;
   onClose: () => void;
+  /** Onto its battle maps, when it has any. */
+  onEnterBattleMap?: () => void;
   onPing: () => void;
   /** Points the stream camera at it. The GM's alone. */
   onBroadcast?: () => void;
@@ -61,6 +63,7 @@ export function BridgeWindow({ bridge, feetPerSquare, gameSystem, pos, setPos, o
   const facts = [bridgeKind(bridge.row), ...size.flatMap(([squares, way]) => (squares && reading(squares) ? [`${reading(squares)} ${way}`] : []))];
 
   const actions: TerminalAction[] = [
+    ...(onEnterBattleMap ? [{ key: 'battle', label: 'ENTER BATTLE MAP', tone: 'accent' as const, onClick: onEnterBattleMap }] : []),
     { key: 'ping', label: 'BROADCAST PING', title: 'Show everyone where this is', onClick: onPing },
     ...(onBroadcast ? [{ key: 'broadcast', label: 'BROADCAST_THIS', title: 'Point the stream camera at this bridge', onClick: onBroadcast }] : []),
     ...(onRequestEdit ? [{ key: 'request-edit', label: 'REQUEST_EDITING_RIGHTS', onClick: onRequestEdit }] : []),

@@ -3,6 +3,7 @@ import { useThree } from '@react-three/fiber';
 import { Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import type { BattleMapSessionData, MeasurementData } from '../types';
+import { mapScale } from '../utils/battlePlaces';
 import { useCustomTemplate } from '../sheets/customTemplates';
 import { distanceUnitFor, rulerReading } from '../sheets/distance';
 
@@ -39,16 +40,6 @@ function Reading({ start, end, feetPerSquare, color, system }: {
       </div>
     </Html>
   );
-}
-
-function resolveScale(mapScaleMultiplier: string | number, floorIndex: number): number {
-  if (typeof mapScaleMultiplier === 'string' && mapScaleMultiplier.startsWith('[')) {
-    try {
-      const arr = JSON.parse(mapScaleMultiplier);
-      return arr[floorIndex] ?? arr[0] ?? 5;
-    } catch { return 5; }
-  }
-  return parseFloat(String(mapScaleMultiplier)) || 5;
 }
 
 export function MeasurementTool({ measureMode, socket, view, activeBattleMapData, mapScaleMultiplier, color, userName, system }: MeasurementToolProps) {
@@ -120,7 +111,7 @@ export function MeasurementTool({ measureMode, socket, view, activeBattleMapData
   if (!startPoint || !currentPoint) return null;
 
   const floorIndex = activeBattleMapData?.currentFloorIndex ?? 0;
-  const scaleNum = resolveScale(mapScaleMultiplier, floorIndex);
+  const scaleNum = mapScale(mapScaleMultiplier, floorIndex);
 
   return (
     <group>
@@ -166,7 +157,7 @@ export function MeasurementVisualizer({ socket, view, activeBattleMapData, userN
     <>
       {measurements.map(m => {
         const floorIndex = activeBattleMapData?.currentFloorIndex ?? 0;
-        const scaleNum = resolveScale(m.map_scale_multiplier, floorIndex);
+        const scaleNum = mapScale(m.map_scale_multiplier, floorIndex);
         return (
           <group key={m.owner}>
             <Line points={[new THREE.Vector3(m.start.x, 0.2, m.start.z), new THREE.Vector3(m.end.x, 0.2, m.end.z)]} color={m.color} lineWidth={3} />

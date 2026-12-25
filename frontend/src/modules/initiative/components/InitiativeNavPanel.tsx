@@ -2,11 +2,15 @@ import React from 'react';
 import type { ActiveCombat } from '../hooks/useInitiative';
 import { useWords } from '../../../sheets/words';
 import { getInitiativeSystem } from '../systems';
+import { withBridgeNumber } from '../../../utils/battlePlaces';
+import type { Bridge } from '../../../utils/bridges';
 
 interface Props {
   initiativeActive: boolean;
   activeCombats: ActiveCombat[];
   locations: any[];
+  /** The map's bridges, for the number of one nobody named. */
+  bridges?: Bridge[];
   onRollEnemies?: () => void;
   onRollFriendlies?: () => void;
   onToggleTracker?: () => void;
@@ -32,7 +36,7 @@ export function sceneLabel(sceneKey: string, locations: any[]): string {
 }
 
 export function InitiativeNavPanel({
-  initiativeActive, activeCombats, locations,
+  initiativeActive, activeCombats, locations, bridges = [],
   onRollEnemies, onRollFriendlies, onToggleTracker, onJumpToScene, onEndCombat, onClose, system,
 }: Props) {
   const word = useWords(system);
@@ -92,7 +96,7 @@ export function InitiativeNavPanel({
                   style={{ width: '100%', textAlign: 'left', marginBottom: '3px', fontSize: '0.65rem' }}
                   onClick={() => onJumpToScene?.(sk)}
                 >
-                  ▶ {combat.scene_labels?.[sk] || sceneLabel(sk, locations)}
+                  ▶ {withBridgeNumber(combat.scene_labels?.[sk] || sceneLabel(sk, locations), sk, bridges)}
                   {combat.scene_counters?.[sk] !== undefined ? ` · ${COUNTER} ${combat.scene_counters[sk]}` : ''}
                 </button>
               ))}
