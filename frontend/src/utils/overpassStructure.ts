@@ -1,0 +1,59 @@
+import type { ThemeColors } from '../theme/themes';
+import { deckParts, type Station } from './deckParts';
+import { SIDEWALK_WIDTH } from './junctions';
+import { BARRIER, LAMP_TALL, LEG, lampReach, risen } from './overpassLook';
+import { DECK_THICKNESS } from './overpassHelpers';
+
+/** From the middle of the deck's thickness to its top. */
+const TOP = DECK_THICKNESS / 2;
+/** A low wall along each side, with a lit line on its outside. */
+const WALL = { wide: .32, tall: 1.05, lit: [.3, .46] };
+/** The ends stand on solid ground up to here. */
+const SOLID_TO = 3;
+
+/** What stands on and under an overpass of City Gen 2.0: a wall along each side and one down its middle, legs, lamps, and solid ends.
+ * `solid` is the dark structure with its lit strips, and `lines` its edges. */
+export function overpassStructure({ path, width, walk, legs, lamps }: {
+  /** The middle of the deck, evenly spaced from one end to the other. */
+  path: Station[]; width: number; walk: boolean;
+  /** Where they stand along it. */
+  legs: number[]; lamps: number[];
+}, theme: ThemeColors, mark?: string) {
+  const { length, along, light, deckAt, at, onDeck, bar, neon, block, wall, geometry } = deckParts(path, theme, mark);
+  const outer = width / 2 + (walk ? SIDEWALK_WIDTH : 0), places = path.map((_, i) => length * i / (path.length - 1));
+
+  // The walls rise out of the road at its ends, and are left out where there is nothing of them yet.
+  const size = (s: number) => risen(deckAt(s) + TOP);
+  const run = places.filter((s, i) => [s, places[i - 1], places[i + 1]].some(p => p !== undefined && size(p) > 0));
+  const stand = (low: number, high: number) => run.map(s => ({ s, low: deckAt(s) + TOP + low * size(s), high: deckAt(s) + TOP + high * size(s) }));
+  if (run.length > 1) {
+    for (const side of [-1, 1]) {
+      wall(stand(0, WALL.tall), side * (outer - WALL.wide), side * outer);
+      wall(stand(...WALL.lit as [number, number]), side * outer, side * (outer + .05), light);
+    }
+    wall(stand(0, BARRIER.tall), -BARRIER.wide / 2, BARRIER.wide / 2);
+  }
+
+  // Low ends stand on the ground, closed on all sides.
+  const under = (s: number) => deckAt(s) - TOP;
+  for (const end of [places, [...places].reverse()]) {
+    const low = end.slice(0, end.findIndex(s => under(s) > SOLID_TO));
+    if (low.length > 1) wall(low.map(s => ({ s, low: 0, high: Math.max(0, under(s) - .01) })), .15 - outer, outer - .15);
+  }
+
+  // Two legs, and a beam across them that widens to carry the road.
+  for (const s of legs) {
+    const top = under(s);
+    for (const side of [-1, 1]) block(s, side * width / 2 * LEG.out, 0, top - .8, LEG.size, LEG.size);
+    block(s, 0, top - .8, top, width * LEG.out + LEG.size + .2, 1.5, 2 * outer - .5, 1.9);
+  }
+
+  const reach = lampReach(width);
+  for (const s of lamps) {
+    const y = deckAt(s) + TOP;
+    block(s, 0, y + BARRIER.tall, y + LAMP_TALL, .22, .22);
+    bar([at(s, -reach, y + LAMP_TALL), at(s, reach, y + LAMP_TALL)], .18, .16, along);
+    for (const side of [-1, 1]) neon(onDeck(s - .75, side * reach, TOP + LAMP_TALL - .16), onDeck(s + .75, side * reach, TOP + LAMP_TALL - .16), { x: -along.z, z: along.x }, .3);
+  }
+  return geometry();
+}

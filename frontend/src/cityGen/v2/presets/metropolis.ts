@@ -196,9 +196,9 @@ export function metropolisBridges(spans: OverpassSpec[], roads: RoadSegment[]) {
   return spans.length < 2 ? spans : clearCrossings(spans, roads, 0.5);
 }
 
-/** A needle tower on the longest bridge, neon gates on short ones and a cable tower on the rest. */
+/** A needle tower on the longest bridge, neon gates on short ones and a cable tower on the rest. An overpass has four lanes. */
 export function metropolisLooks(spans: OverpassSpec[], around: Parameters<typeof planLooks>[1], sidewalk: number) {
-  return planLooks(spans, around, { sidewalk, gatesUnder: 50, near: 45, give: 12 });
+  return planLooks(spans, around, { sidewalk, gatesUnder: 50, near: 45, give: 12, lanes: 4 });
 }
 
 /** Where the two wide streets cross, one goes over the other. The boulevard if it can, or else the avenue.

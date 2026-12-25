@@ -1,0 +1,80 @@
+import { deckAt, mapDecks } from './decks';
+import { SIDEWALK_WIDTH } from './junctions';
+import { DECK_THICKNESS, pointToSegmentDist, type OverpassRow } from './overpassHelpers';
+import type { RoadSegment } from './roadHelpers';
+
+// An overpass of City Gen 2.0: its lanes, and where its legs and lamps stand. A straight one, for as many lanes as it's given.
+
+type Station = { x: number; y: number; z: number };
+
+/** The low wall between the two directions. */
+export const BARRIER = { wide: .4, tall: .85 };
+/** A leg is square, and two of them stand under the road, this far out toward its edges. */
+export const LEG = { size: 1.3, out: .72 };
+/** From one pair of legs or one lamp to the next. */
+const LEG_GAP = 20, LAMP_GAP = 26;
+/** No legs or lamps where the road is lower than this. Under it are its solid ends. */
+const LEG_FROM = 4.5, LAMP_FROM = 2.4;
+export const LAMP_TALL = 6.4;
+
+/** How much of the walls along a raised road stands where its top is this high: none at the street, all of it a little way up. */
+export const risen = (top: number) => Math.max(0, Math.min(1, (top - .35) / 1.3));
+
+/** The width of one lane. */
+export const laneWidth = (width: number, lanes: number) => (width - BARRIER.wide) / lanes;
+/** How far from the middle the lines between the lanes of one direction are. */
+export const laneLines = (width: number, lanes: number) =>
+  Array.from({ length: Math.max(0, lanes / 2 - 1) }, (_, i) => BARRIER.wide / 2 + laneWidth(width, lanes) * (i + 1));
+/** How far from the middle a car keeps. `slot` is 0, 1 or 2, from the inside out: cars know three places on any street. */
+export const laneCenter = (width: number, lanes: number, slot: number) =>
+  BARRIER.wide / 2 + laneWidth(width, lanes) * (Math.round(slot * (lanes / 2 - 1) / 2) + .5);
+/** How far a lamp reaches to each side: over the middle of the lanes on that side. */
+export const lampReach = (width: number) => (width + BARRIER.wide) / 4;
+
+const along = (path: Station[]) => {
+  const a = path[0], b = path[path.length - 1], length = Math.hypot(b.x - a.x, b.z - a.z);
+  const x = (b.x - a.x) / length, z = (b.z - a.z) / length;
+  return {
+    length,
+    /** The top of the road there. */
+    top: (s: number) => {
+      const f = s / length * (path.length - 1), i = Math.min(path.length - 2, Math.floor(f));
+      return path[i].y + (path[i + 1].y - path[i].y) * (f - i) + DECK_THICKNESS / 2;
+    },
+    at: (s: number, side: number) => ({ x: a.x + x * s - z * side, z: a.z + z * s + x * side }),
+  };
+};
+
+/** The tops of other raised roads, each this much wider than it is. */
+const around = (others: OverpassRow[], margin: number) => others.map(o => mapDecks([{ ...o, width: o.width + 2 * margin }]));
+
+/** Where a pair of legs stands along the deck. From the middle out, each as near as the last one lets it: so the first stand on both
+ * sides of the street that passes under it, at the edge of its sidewalk. None in a street, on a sidewalk or down through a lower road. */
+export function overpassLegs(path: Station[], width: number, streets: RoadSegment[], others: OverpassRow[]): number[] {
+  const { length, top, at } = along(path), middle = length / 2, legs: number[] = [];
+  const corner = LEG.size * Math.SQRT1_2, below = around(others, corner);
+  const free = (s: number) => [-1, 1].every(way => {
+    const { x, z } = at(s, way * width / 2 * LEG.out);
+    return streets.every(r => pointToSegmentDist(x, z, r.x1, r.z1, r.x2, r.z2) >= (r.width ?? 4) / 2 + SIDEWALK_WIDTH + corner)
+      && below.every(road => (deckAt(road, x, z) ?? Infinity) > top(s));
+  });
+  for (const way of [-1, 1]) {
+    let last = legs.includes(middle) ? 0 : -LEG_GAP;
+    for (let out = 0; out < middle && top(middle + way * out) >= LEG_FROM; out += .25) {
+      if (out - last < LEG_GAP || !free(middle + way * out)) continue;
+      legs.push(middle + way * out);
+      last = out;
+    }
+  }
+  return legs.sort((a, b) => a - b);
+}
+
+/** Where a lamp stands along the deck, on the wall in its middle. None that would stick up into another road passing over it. */
+export function overpassLamps(path: Station[], width: number, others: OverpassRow[]): number[] {
+  const { length, top, at } = along(path), above = around(others, lampReach(width) + .5), lamps: number[] = [];
+  for (let out = LAMP_GAP / 2; out < length / 2; out += LAMP_GAP) for (const s of [length / 2 - out, length / 2 + out]) {
+    const { x, z } = at(s, 0);
+    if (top(s) >= LAMP_FROM && above.every(road => (deckAt(road, x, z) ?? -Infinity) < top(s))) lamps.push(s);
+  }
+  return lamps.sort((a, b) => a - b);
+}

@@ -1,0 +1,89 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { laneCenter, laneLines, overpassLamps, overpassLegs, risen } from '../overpassLook';
+import { savedOverpasses, type OverpassRow } from '../overpassHelpers';
+import type { RoadSegment } from '../roadHelpers';
+
+/** A raised street 180 long, its middle at 0 on the x axis, turned by `turn` around it. */
+const raised = ({ id = 1, turn = 0, height = 9, width = 9, half = 90, x = 0 } = {}): OverpassRow => ({
+  id, points: [{ x: x - half * Math.cos(turn), z: -half * Math.sin(turn), eased: true, look: { style: 'plain', sky: 0, banks: [0, 2 * half], walk: true, lanes: 4 } },
+    { x: x + half * Math.cos(turn), z: half * Math.sin(turn) }], height, width,
+  ramp_length: half * .8, ramp_length_start: half * .8, ramp_length_end: half * .8, pillar_spacing: 16,
+});
+const street = (x: number, width = 7, slant = 0): RoadSegment => ({ x1: x - slant * 60, z1: -60, x2: x + slant * 60, z2: 60, width });
+const pathOf = (row: OverpassRow) => savedOverpasses([row], [])[0].path;
+/** Where its legs stand, from its middle. */
+const legs = (streets: RoadSegment[], { row = raised(), others = [] }: { row?: OverpassRow; others?: OverpassRow[] } = {}) => {
+  const path = pathOf(row), half = Math.hypot(path[0].x - path[path.length - 1].x, path[0].z - path[path.length - 1].z) / 2;
+  return overpassLegs(path, row.width, streets, others).map(s => Math.round((s - half) * 100) / 100);
+};
+const lamps = (others: OverpassRow[] = [], row = raised()) => overpassLamps(pathOf(row), row.width, others).map(s => Math.round(s - 90));
+
+describe('the legs of an overpass', () => {
+  it('stand on both sides of the street under it, at the edge of its sidewalk, and every 20 from there', () => {
+    // Half of a 7 wide street, its sidewalk of 1.5, and a leg.
+    expect(legs([street(0)])).toEqual([-46, -26, -6, 6, 26, 46]);
+    expect(legs([street(0, 9)])).toEqual([-47, -27, -7, 7, 27, 47]);
+  });
+
+  it('go from its middle where nothing passes under it, with one pair there', () => {
+    expect(legs([])).toEqual([-40, -20, 0, 20, 40]);
+  });
+
+  it('step over another street, and stand past it', () => {
+    expect(legs([street(0), street(26)])).toEqual([-46, -26, -6, 6, 32, 52]);
+    // Clear of it with both, where it runs at a slant.
+    const slanted = legs([street(0, 7, .8)]), nearest = Math.min(...slanted.map(Math.abs));
+    expect(nearest).toBeGreaterThan(9);
+    expect(nearest).toBeLessThan(12);
+  });
+
+  it('none where the road is low, whichever way it runs', () => {
+    expect(legs([street(0)], { row: raised({ height: 3 }) })).toEqual([]);
+    expect(legs([], { row: raised({ height: 5.5 }) })).toEqual([-20, 0, 20]);
+    expect(legs([], { row: raised({ height: 5.5, turn: .7 }) })).toEqual([-20, 0, 20]);
+  });
+
+  it('never go down through a lower road, and may stand under a higher one', () => {
+    const across = (height: number) => raised({ id: 2, turn: Math.PI / 2, height, half: 60 });
+    expect(legs([], { others: [across(5)] })).toEqual([-47, -27, -7, 7, 27, 47]);
+    expect(legs([], { others: [across(18)] })).toEqual([-40, -20, 0, 20, 40]);
+  });
+});
+
+describe('the lamps of an overpass', () => {
+  it('stand 26 apart, the same on both sides of its middle, and not where it is low', () => {
+    expect(lamps()).toEqual([-65, -39, -13, 13, 39, 65]);
+    expect(lamps([], raised({ height: 4 }))).toEqual([-39, -13, 13, 39]);
+    expect(lamps([], raised({ height: 2 }))).toEqual([]);
+  });
+
+  it('are left out where they would reach up into another road, also by an arm', () => {
+    const over = (x: number, height = 18) => raised({ id: 2, turn: Math.PI / 2, height, half: 60, x });
+    expect(lamps([over(13)])).toEqual([-65, -39, -13, 39, 65]);
+    // Half of its 9 with the sidewalk is 6, and an arm reaches 2.35.
+    expect(lamps([over(13 + 8.5)])).toEqual([-65, -39, -13, 39, 65]);
+    expect(lamps([over(13 + 9.5)])).toEqual([-65, -39, -13, 13, 39, 65]);
+    // One that passes below is in nobody's way.
+    expect(lamps([over(13, 5)])).toEqual([-65, -39, -13, 13, 39, 65]);
+  });
+});
+
+describe('its lanes', () => {
+  it('are as wide as the road allows, on both sides of the wall in the middle', () => {
+    expect(laneLines(9, 4)).toEqual([expect.closeTo(2.35)]);
+    expect(laneLines(9, 2)).toEqual([]);
+    expect(laneLines(16, 8)).toEqual([2.15, 4.1, 6.05].map(n => expect.closeTo(n)));
+  });
+
+  it('have a car in the middle of one, the outer one of two for most', () => {
+    const slots = (lanes: number) => [0, 1, 2].map(slot => laneCenter(12.4, lanes, slot));
+    expect(slots(2)).toEqual([3.2, 3.2, 3.2].map(n => expect.closeTo(n)));
+    expect(slots(4)).toEqual([1.7, 4.7, 4.7].map(n => expect.closeTo(n)));
+    expect(slots(6)).toEqual([1.2, 3.2, 5.2].map(n => expect.closeTo(n)));
+  });
+
+  it('get their walls a little way up', () => {
+    expect([0, .05, .35, 1, 1.65, 9].map(risen)).toEqual([0, 0, 0, .5, 1, 1].map(n => expect.closeTo(n)));
+  });
+});

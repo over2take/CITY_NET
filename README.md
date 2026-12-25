@@ -931,7 +931,7 @@ CITY_NET/
 │   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing; none where the way around is hardly longer
 │   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers, and with buildings however they are turned
 │   │   │   │   │   ├── flyover.ts     # One street raised over another: room for its ramps, the flat link from each ramp to the last junction, the ground it takes, and the finished streets joined to it
-│   │   │   │   │   ├── looks.ts       # What fits on one bridge and what is in the way, asked by the generator and by EDIT_BRIDGE; and each finished bridge's look: a needle tower on the longest, gates on short ones, cable towers on the rest, plain where they don't fit; skyline height, where gates stand, sidewalk
+│   │   │   │   │   ├── looks.ts       # What fits on one bridge and what is in the way, asked by the generator and by EDIT_BRIDGE; and each finished bridge's look: a needle tower on the longest, gates on short ones, cable towers on the rest, plain where they don't fit, lanes for an overpass; skyline height, where gates stand, sidewalk
 │   │   │   │   │   └── styles.ts      # The dimensions of gates, towers, arches and suspension bridges, shared by the planner, the drawing and the map export
 │   │   │   │   ├── blocks/
 │   │   │   │   │   ├── alignFrontages.ts # Rotate and validate grouped frontage buildings along the boulevard
@@ -1097,7 +1097,7 @@ CITY_NET/
 │   │   │   ├── Sidewalks.tsx           # Street sidewalks and neon curbs following the shared junction plan
 │   │   │   ├── MapExportController.tsx # R3F bridge — renders null, lifts the export API out of the Canvas so AdminPanel buttons can drive it
 │   │   │   ├── Rhombuses.tsx           # Player, enemy and friendly token meshes with smooth placement and removal, carries the vehicle badge, drawn always rather than on hover — cover you have to hover to discover is cover nobody accounts for; and the token's conditions as up to four icons above it, then +N, for everyone; a player's token's health bar, vehicle and conditions only while its owner is online, as the token itself; a blinking ! first in a token's condition icons while a hit waits that the viewer may apply, clicked to open its HEALTH (8w2)
-│   │   │   ├── Overpasses.tsx          # Elevated road meshes: City Gen 2.0's bridges with their gates or towers, the rest as deck tiles, ramps and pillars, + ghost OverpassPreview. A bridge takes a click, glows while picked and has the color of its marks; a road over dry land doesn't
+│   │   │   ├── Overpasses.tsx          # Elevated road meshes: City Gen 2.0's bridges with their gates or towers and its overpasses with walls and lamps, the rest as deck tiles, ramps and pillars, + ghost OverpassPreview. A bridge takes a click, glows while picked and has the color of its marks; a road over dry land doesn't
 │   │   │   ├── TokenPreview.tsx        # A new enemy or friendly token's outline while the GM places it, on the road above the spot
 │   │   │   ├── GroundGrid.tsx          # The grid lines on the city ground, drawn first so they never break through water or streets
 │   │   │   ├── MapElements.tsx         # Roads, water, overlays; RoadEraser (segment/path delete with hover highlight)
@@ -2015,15 +2015,18 @@ CITY_NET/
 │   │       ├── editRequests.ts    # A player asking the GM to edit a building or a bridge, and what APPROVE opens for them; nothing once it is gone from the map
 │   │       ├── placeMarks.ts      # The color that sets a building or a bridge apart: danger, ★, or the purple of one with something about it
 │   │       ├── deckOutline.ts     # The lit edges and the glow of a bridge drawn as tiles and pillars
+│   │       ├── deckParts.ts       # What the things on and under a straight deck are made of: bars, blocks, walls and lit strips, for bridges and overpasses
 │   │       ├── bridgeTowers.ts    # The gates, towers, arches, cables and pillars of a City Gen 2.0 bridge, in straight pieces and the shades of the buildings
-│   │       ├── continuousDeck.ts  # Its smooth deck in the streets' own colors: road, sidewalks with slab seams, rails and the line down the middle
+│   │       ├── continuousDeck.ts  # Its smooth deck in the streets' own colors: road, sidewalks with slab seams, rails and the line down the middle; an overpass's has lines between its lanes and no rails
+│   │       ├── overpassLook.ts    # An overpass's lanes, and where its legs and lamps stand: beside the street below, clear of other raised roads
+│   │       ├── overpassStructure.ts # Its walls with a lit line, the one down the middle, legs, lamps and solid ends
 │   │       ├── joinedStreets.ts   # Draws City Gen 2.0's streets (roads marked `joined`) from one outline: pavement, sidewalks, curbs, and center lines that stop at each junction. Other roads go to junctions.ts as before. A road drawn onto a 2.0 street gets the mark
 │   │       ├── streetSidewalks.ts # Shared pavement, curved curb and slab seam geometry, the 2.0 streets' too
 │   │       ├── drawOrder.ts       # The order the city's flat, partly see-through surfaces are drawn in: grid, decks, pillars, streets, then water, so none of it changes as the camera turns
 │   │       ├── junctions.ts        # Street approach cuts and curved junction surfaces
 │   │       ├── campusLibrary.ts # Read saved custom models and browser-local role assignments
 │   │       ├── roadHelpers.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry, getClosestPointOnRoads
-│   │       ├── trafficLanes.ts     # The streets cars follow, and how far each lane keeps from the center line
+│   │       ├── trafficLanes.ts     # The streets cars follow, and how far each lane keeps from the center line; on an overpass, the middle of a marked lane
 │   │       ├── overpassHelpers.ts  # Elevation profile, saved rows into what is drawn, deck tile subdivision, pillar placement avoiding roads and lower decks, a 2.0 bridge's look and where it meets its streets, by the generator or picked
 │   │       ├── decks.ts            # Standing on the raised roads: the height of the road above a spot, the higher one where two cross, and where on the map the pointer is, a road's top before the street behind it. Every token on the city map goes by it
 │   │       ├── fontLoader.ts       # FontFace loader for remote fonts (cached by URL); BUILTIN_FONTS list
@@ -2064,11 +2067,13 @@ CITY_NET/
 │   │           ├── placeMarks.test.ts       # Danger before ★ before purple, and blanks that say nothing
 │   │           ├── deckOutline.test.ts      # Edges along both sides and across the ends, a glow over the whole road and every pillar
 │   │           ├── bridgeTowers.test.ts     # Planned height and reach, open road, both ends alike, pillars only where nothing else carries the deck, the buildings' shades in every theme
-│   │           ├── continuousDeck.test.ts   # The deck under the traffic, flush with the street at both ends, painted as the streets are, seams and center line
+│   │           ├── continuousDeck.test.ts   # The deck under the traffic, flush with the street at both ends, painted as the streets are, seams and center line; an overpass's dashes, and its line up on the wall
+│   │           ├── overpassLook.test.ts     # Legs at the edge of the sidewalk below, past other streets and never through a lower road, lamps clear of a higher one, lanes for any number of them
+│   │           ├── overpassStructure.test.ts # Walls that grow out of the road, the lit lines, solid ends, legs that reach the road, lamps over the lanes, the color of a mark
 │   │           ├── joinedStreets.test.ts    # The 2.0 streets: older roads untouched, no gap or overlap in whole cities, slab seams, open bridge ends and the sidewalk beside them, where center lines stop, and which drawn roads join
 │   │           ├── junctions.test.ts        # Junction seams, setbacks and clipped roads
 │   │           ├── roadHelpers.test.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry
-│   │           ├── trafficLanes.test.ts     # Cars stay on the pavement where a street changes width, and anywhere in whole cities
+│   │           ├── trafficLanes.test.ts     # Cars stay on the pavement where a street changes width, and anywhere in whole cities, and keep to the lanes of an overpass
 │   │           ├── npcLibrary.test.ts        # FIND, folders and headers, sorting, picking, what deleting asks, the token PLACE makes and where, and PLACE made, linked and said where it goes wrong
 │   │           ├── npcMenu.test.ts           # What each right-click menu offers, and what is left out when it can't be done
 │   │           ├── aboveToken.test.ts      # A token's labels right above its edge from the side, from above and from far out; hidden by a building, never by a token

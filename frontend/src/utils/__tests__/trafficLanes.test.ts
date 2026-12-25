@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { generateCity } from '../../cityGen';
 import { seededRng } from '../../cityGen/rng';
 import { approachTraffic, pointToSegmentDist } from '../overpassHelpers';
+import { laneLines } from '../overpassLook';
 import type { RoadSegment } from '../roadHelpers';
 import { laneOffset, trafficStreets } from '../trafficLanes';
 
@@ -27,6 +28,23 @@ function strays(roads: RoadSegment[], pavement: RoadSegment[], landings: { x: nu
   expect(spots).toBeGreaterThan(0);
   return found;
 }
+
+describe('cars on an overpass', () => {
+  it('move over from the street into the middle of a marked lane as its walls come up', () => {
+    const over = { width: 9, marked: { lanes: 4, walls: [0, 1, 1] } }, at = (piece: number, along: number) => [0, 1, 2].map(lane => laneOffset(over, piece, along, lane));
+    // On the street as on any other.
+    expect(at(0, 0)).toEqual([0, 1, 2].map(lane => laneOffset({ width: 9 }, 0, 0, lane)));
+    expect(at(1, .5)).toEqual([1.275, 3.425, 3.425].map(n => expect.closeTo(n)));
+    expect(at(0, .5)).toEqual([1.3125, 2.9275, 3.4675].map(n => expect.closeTo(n)));
+  });
+
+  it.each([7, 9])('keep off its walls, its lines and its sidewalks at %s wide', width => {
+    for (const lane of [0, 1, 2]) {
+      const off = laneOffset({ width, marked: { lanes: 4, walls: [1, 1] } }, 0, .5, lane);
+      for (const line of [.2, ...laneLines(width, 4), width / 2]) expect(Math.abs(off - line)).toBeGreaterThan(side + .5);
+    }
+  });
+});
 
 describe('cars on a street that changes width', () => {
   it.each([[6, 4], [4, 6], [9, 5]])('stay on the pavement from %s to %s wide', (first, then) => {

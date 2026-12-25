@@ -10,7 +10,7 @@ import type { GenerateCityResult, OverpassSpec, RoadSegment } from '../types';
 import { bridgeSite, planLooks } from '../v2/crossings/looks';
 import { bridgeFrame } from '../v2/crossings/styles';
 
-const PROFILE = { sidewalk: 1.5, gatesUnder: 50, near: 45, give: 12 };
+const PROFILE = { sidewalk: 1.5, gatesUnder: 50, near: 45, give: 12, lanes: 4 };
 /** A bridge along x at z, with its middle at 0. */
 const bridge = (length: number, z = 0, width = 6): OverpassSpec => {
   const start: OverpassPoint = { x: -length / 2, z, eased: true };
@@ -43,9 +43,10 @@ describe('which bridge gets which look', () => {
     expect(plan([])).toEqual([]);
   });
 
-  it('leaves an overpass on dry land plain, and out of the count', () => {
+  it('gives an overpass on dry land its lanes, and leaves it out of the count', () => {
     const [dry, wet] = plan([bridge(200), bridge(60, 100)], { water: [under(60, 100)] });
-    expect(dry).toEqual({ style: 'plain', sky: 0, banks: [0, 200], walk: true });
+    expect(dry).toEqual({ style: 'plain', sky: 0, banks: [0, 200], walk: true, lanes: 4 });
+    expect(plan([bridge(200)], { water: [] }, { ...PROFILE, lanes: 6 })[0].lanes).toBe(6);
     expect(wet.style).toBe('needle');
   });
 
@@ -57,6 +58,8 @@ describe('which bridge gets which look', () => {
     expect(styles(beside(9.5))).toEqual(['needle', 'cable']);
     // With no room anywhere, it stays plain.
     expect(styles(beside(9.5, 60))).toEqual(['needle', 'plain']);
+    // It is a bridge all the same, and has no lanes.
+    for (const look of beside(9.5, 60)) expect(look).not.toHaveProperty('lanes');
   });
 
   it('gives a short bridge a cable tower where its gates or their beams have no room', () => {

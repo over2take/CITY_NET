@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { Color } from 'three';
 import { THEMES } from '../../theme/themes';
 import { continuousDeck, deckLine, deckSeams } from '../continuousDeck';
 import { sampleOverpassPath } from '../overpassHelpers';
@@ -62,6 +63,43 @@ describe('a smooth deck', () => {
     const lit = points.filter(p => p[3] === 1);
     expect(lit.length).toBeGreaterThan(4 * path.length);
     for (const p of lit) expect(p.slice(0, 3)).toEqual(paint(theme.primary).map(n => expect.closeTo(n, 3)));
+  });
+});
+
+describe('the deck of an overpass', () => {
+  const high = (g: ReturnType<typeof deckLine>) => Math.max(...pointsOf(g).map(p => p.up));
+
+  it('has no rails, as walls stand along it, and is the same road otherwise', () => {
+    const [bridge, over] = [0, 4].map(lanes => continuousDeck(path, 6, true, THEMES.classic, undefined, lanes));
+    expect(high(bridge)).toBeCloseTo(.93, 1);
+    // The curb is the highest part left.
+    expect(high(over)).toBeCloseTo(.52, 1);
+    expect(pointsOf(over).slice(0, 2 * path.length)).toEqual(pointsOf(bridge).slice(0, 2 * path.length));
+  });
+
+  it('has dashes between its lanes, every other stretch, where its walls stand', () => {
+    const { r, g, b } = new Color(THEMES.classic.highlight), dashes = (lanes: number) => {
+      const deck = continuousDeck(path, 6, true, THEMES.classic, undefined, lanes), color = deck.getAttribute('color');
+      return pointsOf(deck).filter((_, i) => [r, g, b, .75].every((n, k) => Math.abs(color.getComponent(i, k) - n) < .001));
+    };
+    expect(dashes(0)).toEqual([]);
+    expect(dashes(2)).toEqual([]);
+    const four = dashes(4), step = 60 / (path.length - 1), starts = [...new Set(four.map(p => Math.round(p.s / step)))].sort((a, b) => a - b);
+    // Four corners to a dash, one on each side of the road.
+    expect([...new Set(four.map(p => Math.abs(p.side).toFixed(2)))].sort()).toEqual(['1.53', '1.67']);
+    for (const p of four) expect(p.up).toBeCloseTo(.265);
+    expect(four.length / 8).toBe(starts.length / 2);
+    for (let i = 0; i < starts.length; i += 2) expect([starts[i] % 2, starts[i + 1] - starts[i]]).toEqual([1, 1]);
+    expect(Math.min(...four.map(p => p.y))).toBeGreaterThan(1.6);
+    expect(new Set(dashes(8).map(p => Math.abs(p.side).toFixed(1))).size).toBe(6);
+  });
+
+  it('carries the line down its middle up onto the wall there', () => {
+    const line = pointsOf(deckLine(path, 6, 4)), ends = line.filter(p => p.s < .01 || p.s > 59.99), middle = line.filter(p => p.y > 3);
+    for (const p of ends) expect([Math.abs(p.side), p.up]).toEqual([.24, .265].map(n => expect.closeTo(n, 3)));
+    expect(middle.length).toBeGreaterThan(0);
+    // On top of it, and no wider than it is.
+    for (const p of middle) expect([Math.abs(p.side), p.up]).toEqual([.144, 1.115].map(n => expect.closeTo(n, 2)));
   });
 });
 

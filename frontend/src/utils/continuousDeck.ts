@@ -1,8 +1,9 @@
 import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
 import type { ThemeColors } from '../theme/themes';
+import type { Station } from './deckParts';
 import { SIDEWALK_WIDTH } from './junctions';
-
-type Station = { x: number; y: number; z: number };
+import { DECK_THICKNESS } from './overpassHelpers';
+import { BARRIER, laneLines, risen } from './overpassLook';
 
 /** A color and how much of it shows. */
 type Paint = [red: number, green: number, blue: number, opacity: number];
@@ -10,6 +11,12 @@ const paint = (color: string, opacity = 1): Paint => {
   const { r, g, b } = new Color(color);
   return [r, g, b, opacity];
 };
+
+/** An offset or a height, the same all along or its own at each station. */
+type Across = number | ((i: number) => number);
+
+/** How much of an overpass's walls stands at a station. */
+const standing = (p: Station) => risen(p.y + DECK_THICKNESS / 2);
 
 /** Strips along a straight deck. Offsets are across it and heights are from the middle of its thickness. */
 function strips(path: Station[]) {
@@ -19,10 +26,10 @@ function strips(path: Station[]) {
   return {
     dx, dz,
     // Two shared vertices at each station, so the deck has no steps where its grade changes.
-    strip(left: number, low: number, right: number, high: number, color: Paint, stations = path, taper = false) {
+    strip(left: Across, low: Across, right: Across, high: Across, color: Paint, stations = path, taper = false) {
       stations.forEach((p, i) => {
         const k = vertices.length / 3, scale = taper ? Math.min(1, i, stations.length - 1 - i) : 1;
-        for (const [offset, height] of [[left, low], [right, high]]) {
+        for (const [offset, height] of [[left, low], [right, high]].map(corner => corner.map(v => (typeof v === 'number' ? v : v(i))))) {
           vertices.push(p.x - dz * offset, p.y + .25 + (height - .25) * scale, p.z + dx * offset);
           colors.push(...color);
         }
@@ -41,8 +48,9 @@ function strips(path: Station[]) {
 
 /** One smooth deck with curbs, rails and, if the street has one, a sidewalk on each side. The traffic follows
  * the same stations, so a car never leaves the road. Its colors are the streets' own, partly see-through as
- * theirs are, to be painted over the same shape in the color of the ground. `mark` is for the edges alone. */
-export function continuousDeck(path: Station[], width: number, sidewalks: boolean, theme: ThemeColors, mark?: string) {
+ * theirs are, to be painted over the same shape in the color of the ground. `mark` is for the edges alone.
+ * With `lanes` it is an overpass: lines between them, and no rails, as walls stand along it (overpassStructure.ts). */
+export function continuousDeck(path: Station[], width: number, sidewalks: boolean, theme: ThemeColors, mark?: string, lanes = 0) {
   const { dx, dz, strip, geometry } = strips(path);
   const pavement = paint(theme.border, .7), concrete = paint(theme.border, .28), shadow = paint(theme.border, .15);
   // As lit as the edges of the buildings.
@@ -67,6 +75,14 @@ export function continuousDeck(path: Station[], width: number, sidewalks: boolea
     }
     girder(rim, rim - sign * .24, -.25, -.05, concrete);
     strip(rim + sign * .002, -.23, rim + sign * .002, -.16, edge);
+    if (lanes) {
+      // Dashes, one stretch of the deck in two, between the walls.
+      for (const line of laneLines(width, lanes)) path.forEach((p, i) => {
+        const next = path[i + 1];
+        if (i % 2 && next && standing(p) === 1 && standing(next) === 1) strip(sign * line - .07, .265, sign * line + .07, .265, paint(theme.highlight, .75), [p, next]);
+      });
+      continue;
+    }
     girder(rim, rim - sign * .08, sidewalks ? .31 : .24, .43, concrete, path, true);
     for (const p of path.slice(1, -1)) {
       const post = [-.05, .05].map(s => ({ x: p.x + dx * s, z: p.z + dz * s, y: p.y }));
@@ -77,10 +93,12 @@ export function continuousDeck(path: Station[], width: number, sidewalks: boolea
   return geometry();
 }
 
-/** The line down the middle of the road, as wide as the streets' own. */
-export function deckLine(path: Station[], width: number) {
+/** The line down the middle of the road, as wide as the streets' own. Where an overpass has a wall there, it runs on top of it. */
+export function deckLine(path: Station[], width: number, lanes = 0) {
   const { strip, geometry } = strips(path);
-  strip(-width * .04, .265, width * .04, .265, paint('#ffffff'));
+  const up = path.map(p => (lanes ? standing(p) : 0));
+  const half = up.map(u => width * .04 + (BARRIER.wide * .36 - width * .04) * u), high = up.map(u => .265 + BARRIER.tall * u);
+  strip(i => -half[i], i => high[i], i => half[i], i => high[i], paint('#ffffff'));
   return geometry();
 }
 
