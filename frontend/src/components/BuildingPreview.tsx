@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { ThemeContext } from '../theme/themes';
@@ -6,12 +6,11 @@ import { renderBaseGeometry } from '../utils/threeHelpers';
 import { buildingParts } from '../utils/buildingParts';
 import { CityNetIcon } from './CityNetIcon';
 
-// The picture in the top left of a building's info window.
+// The picture in the top left of a building's info window, and a bridge's.
 //
 // Three answers, best first:
 //   1. the photo the GM uploaded, which everyone sees;
-//   2. the building itself, drawn from its own parts and turning slowly, the same wireframe
-//      the city draws;
+//   2. the building or bridge itself, turning slowly, drawn as the city draws it;
 //   3. the CITY_NET badge, for a machine that cannot draw in 3D.
 //
 // The render is its own small canvas rather than a view into the city's, which would mean a
@@ -42,31 +41,47 @@ interface Props {
   height?: number;
 }
 
-/** The building, turning. Scaled so its longest side fills most of the view. */
-function Spinning({ location, parts, color }: { location: any; parts: any[]; color: string }) {
+/** What is shown, turning about its middle, at the scale that fits it in the view. */
+export function Turning({ fit, center, children }: { fit: number; center: number[]; children: ReactNode }) {
   const group = useRef<THREE.Group>(null);
-  const built = useMemo(() => buildingParts(location, parts), [location, parts]);
   // A slow turn: a full circle in about twenty seconds reads as alive without drawing the
   // eye away from the text beside it.
   useFrame((_, delta) => { if (group.current) group.current.rotation.y += delta * 0.3; });
-
-  // Leaves a margin all round, so a building turning its long side to the camera still fits.
-  const fit = 2.1 / built.size;
   return (
     <group ref={group} scale={[fit, fit, fit]}>
-      <group position={[-built.center[0], -built.center[1], -built.center[2]]}>
-        {built.parts.map((p) => (
-          <mesh key={p.key} position={p.position} rotation={new THREE.Euler(...p.rotation, 'YXZ')} scale={p.scale}>
-            {renderBaseGeometry(p.shape, p.polyCount)}
-            <meshBasicMaterial color={color} wireframe />
-          </mesh>
-        ))}
-      </group>
+      <group position={[-center[0], -center[1], -center[2]]}>{children}</group>
     </group>
   );
 }
 
-export function BuildingPreview({ location, parts = [], width = 180, height = 150 }: Props) {
+function Building({ location, parts, color }: { location: any; parts: any[]; color: string }) {
+  const built = useMemo(() => buildingParts(location, parts), [location, parts]);
+  return (
+    // Leaves a margin all round, so a building turning its long side to the camera still fits.
+    <Turning fit={2.1 / built.size} center={built.center}>
+      {built.parts.map((p) => (
+        <mesh key={p.key} position={p.position} rotation={new THREE.Euler(...p.rotation, 'YXZ')} scale={p.scale}>
+          {renderBaseGeometry(p.shape, p.polyCount)}
+          <meshBasicMaterial color={color} wireframe />
+        </mesh>
+      ))}
+    </Turning>
+  );
+}
+
+export function BuildingPreview({ location, parts = [], width, height }: Props) {
+  return (
+    <PlacePreview noun="Building" name={location?.name} photoUrl={location?.photo_url} width={width} height={height}>
+      {location ? (color) => <Building location={location} parts={parts} color={color} /> : null}
+    </PlacePreview>
+  );
+}
+
+/** Its photo, else what `children` draws in the theme's color, else the badge. */
+export function PlacePreview({ noun, name, photoUrl, width = 180, height = 150, children }: {
+  noun: 'Building' | 'Bridge'; name?: string | null; photoUrl?: string | null; width?: number; height?: number;
+  children: ((color: string) => ReactNode) | null;
+}) {
   const theme = useContext(ThemeContext);
   /**
    * The wireframe's color, read from the theme's CSS variable where the preview sits.
@@ -85,7 +100,8 @@ export function BuildingPreview({ location, parts = [], width = 180, height = 15
   });
   /** Set when the photo fails to load, so a dead link falls through to the render. */
   const [photoFailed, setPhotoFailed] = useState<string | null>(null);
-  const photo = location?.photo_url && photoFailed !== location.photo_url ? location.photo_url : null;
+  const photo = photoUrl && photoFailed !== photoUrl ? photoUrl : null;
+  const testId = `${noun.toLowerCase()}-preview`;
 
   const frame: React.CSSProperties = {
     width, height, flexShrink: 0, overflow: 'hidden', position: 'relative',
@@ -95,10 +111,10 @@ export function BuildingPreview({ location, parts = [], width = 180, height = 15
 
   if (photo) {
     return (
-      <div style={frame} data-testid="building-preview" data-kind="photo">
+      <div style={frame} data-testid={testId} data-kind="photo">
         <img
           src={photo}
-          alt={`${location.name || 'Building'} photo`}
+          alt={`${name || noun} photo`}
           onError={() => setPhotoFailed(photo)}
           style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
         />
@@ -106,16 +122,16 @@ export function BuildingPreview({ location, parts = [], width = 180, height = 15
     );
   }
 
-  if (!location || !canRender3d()) {
+  if (!children || !canRender3d()) {
     return (
-      <div style={frame} data-testid="building-preview" data-kind="icon">
+      <div style={frame} data-testid={testId} data-kind="icon">
         <CityNetIcon size={Math.min(width, height) - 16} />
       </div>
     );
   }
 
   return (
-    <div ref={frameRef} style={frame} data-testid="building-preview" data-kind="render" aria-label={`${location.name || 'Building'}, turning`} role="img">
+    <div ref={frameRef} style={frame} data-testid={testId} data-kind="render" aria-label={`${name || noun}, turning`} role="img">
       {/* `flat`: no tone mapping, so the lines are the theme's color exactly rather than
           the washed-out version the default mapping makes of a bright unlit color. */}
       <Canvas
@@ -125,7 +141,7 @@ export function BuildingPreview({ location, parts = [], width = 180, height = 15
         style={{ width: '100%', height: '100%' }}
         onCreated={({ camera }) => camera.lookAt(0, 0, 0)}
       >
-        <Spinning location={location} parts={parts} color={cssColor || theme.primary} />
+        {children(cssColor || theme.primary)}
       </Canvas>
     </div>
   );

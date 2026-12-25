@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 
 vi.mock('@react-three/fiber', () => ({ useFrame: vi.fn() }));
-const { deck, towers } = vi.hoisted(() => ({ deck: vi.fn(), towers: vi.fn() }));
+const { deck, towers, clicks } = vi.hoisted(() => ({ deck: vi.fn(), towers: vi.fn(), clicks: vi.fn() }));
+vi.mock('../../hooks/useBuildingClick', async load => {
+  const real = await load<typeof import('../../hooks/useBuildingClick')>();
+  return { useBuildingClick: clicks.mockImplementation(real.useBuildingClick) };
+});
 vi.mock('../../utils/continuousDeck', async load => {
   const real = await load<typeof import('../../utils/continuousDeck')>();
   return { ...real, continuousDeck: deck.mockImplementation(real.continuousDeck) };
@@ -12,6 +16,7 @@ vi.mock('../../utils/bridgeTowers', async load => {
   return { ...real, bridgeTowers: towers.mockImplementation(real.bridgeTowers) };
 });
 import { ThemeContext, THEMES } from '../../theme/themes';
+import { mapBridges, type BridgeRow } from '../../utils/bridges';
 import { Overpasses } from '../Overpasses';
 
 const look = { style: 'needle', sky: 80, banks: [3, 57], walk: true };
@@ -77,5 +82,91 @@ describe('Overpasses', () => {
     expect(towers.mock.calls[0][1]).toBe(theme);
     const colors = [...container.querySelectorAll('meshbasicmaterial, linebasicmaterial')].map(m => m.getAttribute('color')).filter(Boolean);
     expect(colors).toEqual([theme.background, theme.primary, theme.highlight]);
+  });
+});
+
+describe('a bridge as something to pick', () => {
+  const river = { points: [{ x: 20, z: -900 }, { x: 40, z: -900 }, { x: 40, z: 900 }, { x: 20, z: 900 }] };
+  const water = [{ ...river, points_json: JSON.stringify(river.points) }];
+  const theme = THEMES.crimson;
+  type Show = { selectedId?: number; onSelect?: (id: number) => void; isDragging?: boolean; over?: unknown[] };
+  const show = (rows: BridgeRow[], { over = water, ...more }: Show = {}) => {
+    deck.mockClear(); towers.mockClear(); clicks.mockClear();
+    return render(<ThemeContext.Provider value={theme}><Overpasses overpasses={rows} roads={[]} bridges={mapBridges(rows, over)} {...more} /></ThemeContext.Provider>).container;
+  };
+  const generated = (id: number, more: Partial<BridgeRow> = {}) => ({ ...row(id, { eased: true, look }, id * 40), ...more });
+  const drawnByHand = (id: number, more: Partial<BridgeRow> = {}) => ({ ...row(id, {}, id * 40), ...more });
+  const colorsOf = (box: Element, what: string) => [...box.querySelectorAll(what)].map(m => m.getAttribute('color'));
+
+  it('has the purple of a named building on its edges and towers, and its road stays as it was', () => {
+    const box = show([generated(1, { name: 'Span' })]);
+    expect([deck.mock.calls[0][4], towers.mock.calls[0][2]]).toEqual(['#8800ff', '#8800ff']);
+    expect(colorsOf(box, 'linebasicmaterial').filter(Boolean)).toEqual(['#8800ff']);
+    expect(colorsOf(box, 'meshbasicmaterial').filter(Boolean)).toEqual([theme.background, theme.highlight]);
+  });
+
+  it.each([[{ isDanger: 1, name: 'Span' }, theme.danger], [{ isFavorite: 1, name: 'Span' }, theme.friendly], [{ photo_url: '/a.png' }, undefined], [{}, undefined]])('%o is marked %s', (more, color) => {
+    show([generated(1, more)]);
+    expect([deck.mock.calls[0][4], towers.mock.calls[0][2]]).toEqual([color, color]);
+    const box = show([drawnByHand(1, more)]);
+    expect(colorsOf(box, 'group[name="bridge-marks"] linebasicmaterial')).toEqual(color ? [color] : []);
+  });
+
+  it('glows whole when it is picked, in the color of its edges, and only that one', () => {
+    const rows = [generated(1), generated(2, { name: 'Span' }), drawnByHand(3), drawnByHand(4, { isDanger: 1 })];
+    const glow = (selectedId?: number) => colorsOf(show(rows, { selectedId }), 'mesh[name="bridge-glow"] meshbasicmaterial');
+    expect(glow()).toEqual([]);
+    // Its deck and what stands on it, or an older one as a single shape.
+    expect(glow(1)).toEqual([theme.primary, theme.primary]);
+    expect(glow(2)).toEqual(['#8800ff', '#8800ff']);
+    expect(glow(3)).toEqual([theme.primary]);
+    expect(glow(4)).toEqual([theme.danger]);
+    // Nobody said anything about it, so it has the glow and no lines.
+    expect(show([drawnByHand(3)], { selectedId: 3 }).querySelectorAll('group[name="bridge-marks"] linesegments')).toHaveLength(0);
+  });
+
+  it('is picked by a click on it, and an overpass is not', () => {
+    const onSelect = vi.fn(), click = (box: Element) => { const it = box.querySelector('group[name="bridge"]')!; fireEvent.pointerDown(it); fireEvent.pointerUp(it); };
+    click(show([generated(7)], { onSelect }));
+    expect(onSelect.mock.calls).toEqual([[7]]);
+    // While the map is dragged, over dry land, and while a click on the map is for something else.
+    click(show([generated(7)], { onSelect, isDragging: true }));
+    click(show([generated(7)], { onSelect, over: [] }));
+    click(show([generated(7)]));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('knows which older bridge a tile or a pillar is part of, and which are only an overpass', () => {
+    const onSelect = vi.fn(), overpass = { ...row(1, {}, 0), points: JSON.stringify([{ x: 60, z: 0 }, { x: 120, z: 0 }]) };
+    show([drawnByHand(5), overpass, drawnByHand(8)], { onSelect });
+    // The tiles' and the pillars', in that order.
+    const counts = clicks.mock.calls.slice(0, 2).map(([, target, select]) => {
+      const owners = Array.from({ length: 200 }, (_, i) => target(i)?.id);
+      expect([...new Set(owners)]).toEqual([5, undefined, 8]);
+      expect(target(undefined)).toBeUndefined();
+      select(target(owners.indexOf(8)));
+      expect(onSelect).toHaveBeenLastCalledWith(8);
+      return owners.filter(Boolean).length;
+    });
+    // Far fewer pillars than tiles, so neither goes by the other's.
+    expect(counts[1]).toBeLessThan(counts[0] / 2);
+  });
+
+  it('colors each pillar of an older one by its marks, and finds roads built later under the pointer', () => {
+    const mesh = { setMatrixAt: vi.fn(), setColorAt: vi.fn(), computeBoundingSphere: vi.fn(), instanceMatrix: {}, instanceColor: { needsUpdate: false } };
+    const had = Object.keys(mesh).filter(k => k in HTMLElement.prototype);
+    expect(had).toEqual([]);
+    Object.assign(HTMLElement.prototype, mesh);
+    try {
+      const pillars = (rows: BridgeRow[]) => { mesh.setColorAt.mockClear(); show(rows); return new Set(mesh.setColorAt.mock.calls.map(([, c]) => `#${c.getHexString()}`)); };
+      expect(pillars([drawnByHand(1), drawnByHand(2, { name: 'Span' })])).toEqual(new Set([theme.border, '#8800ff']));
+      expect(mesh.instanceColor.needsUpdate).toBe(true);
+      expect(pillars([drawnByHand(1)])).toEqual(new Set([theme.border]));
+      const rows = [drawnByHand(1)], view = render(<Overpasses overpasses={rows} roads={[]} />);
+      mesh.computeBoundingSphere.mockClear();
+      view.rerender(<Overpasses overpasses={[...rows, drawnByHand(2)]} roads={[]} />);
+      // The road's and the pillars'.
+      expect(mesh.computeBoundingSphere).toHaveBeenCalledTimes(2);
+    } finally { for (const k of Object.keys(mesh)) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k]; }
   });
 });

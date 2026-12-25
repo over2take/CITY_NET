@@ -214,6 +214,7 @@ export type AnimState = 'none' | 'appearing' | 'fading';
 export type ViewMode =
   | 'list'
   | 'editor'
+  | 'bridge_editor'
   | 'generator'
   | 'district'
   | 'join'
@@ -313,6 +314,8 @@ export interface DirectorState {
   letterbox: boolean;
   battleMap: { locationId: number; floorIndex: number } | null;
   selectedLocationId: number | null;
+  /** A picked bridge: its ids are its own, so it can share one with a building. */
+  selectedBridgeId: number | null;
 }
 
 export const ALL_VISIBLE: StreamerVisibility = {
@@ -329,4 +332,5 @@ export const DEFAULT_DIRECTOR_STATE: DirectorState = {
   letterbox: false,
   battleMap: null,
   selectedLocationId: null,
+  selectedBridgeId: null,
 };
