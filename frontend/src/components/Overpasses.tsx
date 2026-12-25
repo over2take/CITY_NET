@@ -8,6 +8,8 @@ import { deckEdges, deckFill, PILLAR_SHAPE } from '../utils/deckOutline';
 import { markColor } from '../utils/placeMarks';
 import type { Bridge as MapBridge } from '../utils/bridges';
 import { bridgeTowers } from '../utils/bridgeTowers';
+import { overpassLamps, overpassLegs } from '../utils/overpassLook';
+import { overpassStructure } from '../utils/overpassStructure';
 import { continuousDeck, deckLine, deckSeams } from '../utils/continuousDeck';
 import { ThemeContext } from '../theme/themes';
 import { DRAW_ORDER } from '../utils/drawOrder';
@@ -39,9 +41,12 @@ interface Bridge {
   width: number;
   pillars: OverpassPillar[];
   look: BridgeLook;
+  /** Where the legs and lamps of an overpass stand along it. */
+  legs: number[];
+  lamps: number[];
 }
 
-/** A bridge with a City Gen 2.0 look: one smooth deck, and the gates or towers on it. */
+/** A bridge or overpass with a City Gen 2.0 look: one smooth deck, and what stands on and under it. */
 const BridgeModel = React.memo(({ bridge, sidewalks, mark, selected, onSelect, isDragging }: {
   bridge: Bridge; sidewalks: boolean;
   /** The color of a named, starred or dangerous one, on all but its road. */
@@ -52,11 +57,11 @@ const BridgeModel = React.memo(({ bridge, sidewalks, mark, selected, onSelect, i
   const click = useBuildingClick(isDragging, () => bridge, ({ id }) => onSelect?.(id));
   const lineRef = useRef<THREE.MeshBasicMaterial>(null);
   const { deck, line, seams, solid, lines } = useMemo(() => {
-    const look = { ...bridge.look, walk: bridge.look.walk && sidewalks };
+    const look = { ...bridge.look, walk: bridge.look.walk && sidewalks }, { path, width } = bridge;
     return {
-      deck: continuousDeck(bridge.path, bridge.width, look.walk, theme, mark), line: deckLine(bridge.path, bridge.width),
-      seams: look.walk ? deckSeams(bridge.path, bridge.width) : null,
-      ...bridgeTowers({ ...bridge, look }, theme, mark),
+      deck: continuousDeck(path, width, look.walk, theme, mark, look.lanes), line: deckLine(path, width, look.lanes),
+      seams: look.walk ? deckSeams(path, width) : null,
+      ...(look.lanes ? overpassStructure({ ...bridge, walk: look.walk }, theme, mark) : bridgeTowers({ ...bridge, look }, theme, mark)),
     };
   }, [bridge, sidewalks, theme, mark]);
   useEffect(() => () => [deck, line, seams, solid, lines].forEach(g => g?.dispose()), [deck, line, seams, solid, lines]);
@@ -139,7 +144,9 @@ export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true, bri
     const older: OlderBridge[] = [];
     savedOverpasses(overpasses, roads || []).forEach(o => {
       if (o.look) {
-        bridges.push({ id: o.row.id, path: o.path, width: o.row.width, pillars: o.pillars, look: o.look });
+        const { path, pillars, look } = o, { id, width } = o.row, others = look.lanes ? overpasses.filter(other => other.id !== id) : [];
+        bridges.push({ id, path, width, pillars, look, legs: look.lanes ? overpassLegs(path, width, roads || [], others) : [],
+          lamps: look.lanes ? overpassLamps(path, width, others) : [] });
         return;
       }
       const { id, width } = o.row;

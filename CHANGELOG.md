@@ -259,6 +259,9 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Overpasses look the part.** The overpass in a new METROPOLIS city has four lanes with dashes between them and a low wall down the middle, which carries the street's light line over. A wall with a lit line runs
+  along each side, lamps stand over the lanes, and its low ends are solid ground. Its legs stand in pairs, the first ones at the edge of the sidewalk of the street below, never in a street or on a sidewalk. Cars keep
+  to their lanes on it. Cities you already have keep the overpass they were made with; the same seed gives the same city with the new one.
 - **Overpasses in cities with water.** In a METROPOLIS city, one of the two widest streets goes over the other where they cross. Until now that took a dry map with OVERPASS_DENSITY on HEAVY. Now it works beside a river, a
   coast or a lake, inside an area you draw by hand, and around what an earlier city left standing. If the widest street has no room for its ramps, the other one goes over. There is room in about half of all river cities, nearly
   all coast cities and few lake cities, where the crossing is mostly under water. The CITY_GENERATED list in the panel has an Overpass row that takes you to it, or says what it needs.

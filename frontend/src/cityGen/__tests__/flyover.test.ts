@@ -115,7 +115,7 @@ it.each([42, 731, 2026])('connects both boulevard ends and keeps pillars off the
   const [{ look, ...start }, end] = deck.points as OverpassPoint[];
   expect([start, end]).toEqual([{ eased: true, x: tails[0].x2, z: tails[0].z2 }, { x: tails[1].x1, z: tails[1].z1 }]);
   // An overpass on dry land has a smooth deck and sidewalks, and no towers.
-  expect(look).toMatchObject({ style: 'plain', walk: true });
+  expect(look).toMatchObject({ style: 'plain', walk: true, lanes: 4 });
   const avenue = roads.find(r => r.width === 7)!;
   const geometry = buildOverpassGeometry(deck.points, {
     height: deck.height, width: deck.width, rampLength: deck.ramp_length, pillarSpacing: deck.pillar_spacing,

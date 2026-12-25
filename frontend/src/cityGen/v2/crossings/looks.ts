@@ -24,6 +24,8 @@ interface Room {
 interface LookProfile extends Room {
   /** A shorter bridge gets gates, a longer one a cable tower. */
   gatesUnder: number;
+  /** An overpass has this many lanes, both ways counted together. */
+  lanes: number;
 }
 
 /** What a bridge is asked to look like. Without a height it goes by the skyline, without a word on the sidewalk by the room there is, and
@@ -118,11 +120,11 @@ export function bridgeSite(span: OverpassSpec, { streets, buildings, water, rais
 
 /** Choose how each finished bridge looks. The longest that has room for a needle tower is the city's landmark.
  * Runs last, draws no random numbers and moves nothing, so a seed gives the same city whatever its bridges look like. */
-export function planLooks(spans: OverpassSpec[], around: Omit<Surroundings, 'raised'>, { gatesUnder, ...room }: LookProfile): OverpassSpec[] {
+export function planLooks(spans: OverpassSpec[], around: Omit<Surroundings, 'raised'>, { gatesUnder, lanes, ...room }: LookProfile): OverpassSpec[] {
   const lines = spans.map(({ points: [a, b], width }) => ({ x1: a.x, z1: a.z, x2: b.x, z2: b.z, width }));
   const all = spans.map((span, i) => {
     const site = bridgeSite(span, { ...around, raised: lines.filter((_, k) => k !== i) }, room);
-    /** The first of these that fits. An overpass on dry land stays plain. */
+    /** The first of these that fits. An overpass on dry land gets lanes instead. */
     const as = (styles: BridgeStyle[]) => site.wet ? styles.map(style => site.stand({ style })).find(({ problem }) => !problem)?.look : undefined;
     return { span, site, as };
   });
@@ -130,7 +132,8 @@ export function planLooks(spans: OverpassSpec[], around: Omit<Surroundings, 'rai
   return all.map(bridge => {
     const { span, site, as } = bridge;
     const chosen = as(bridge === landmark ? ['needle'] : site.length < gatesUnder ? ['gates', 'cable'] : ['cable', 'gates']);
-    const start: OverpassPoint = { ...span.points[0], look: chosen ?? site.stand({ style: 'plain' }).look };
+    const plain = () => ({ ...site.stand({ style: 'plain' }).look, ...(site.wet ? {} : { lanes }) });
+    const start: OverpassPoint = { ...span.points[0], look: chosen ?? plain() };
     return { ...span, points: [start, ...span.points.slice(1)] };
   });
 }

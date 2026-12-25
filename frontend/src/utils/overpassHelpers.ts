@@ -12,6 +12,8 @@ export interface BridgeLook {
   walk: boolean;
   /** How high it stands above the road, if someone set it. */
   tall?: number;
+  /** An overpass has lanes, both ways counted together: a wall between the two and one along each side, and lamps. A bridge has none. */
+  lanes?: number;
 }
 
 export interface OverpassPoint { x: number; z: number; eased?: boolean; look?: BridgeLook; }

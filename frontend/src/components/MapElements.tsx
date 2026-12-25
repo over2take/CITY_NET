@@ -6,12 +6,13 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import { mapControls } from '../utils/cameraMoves';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
-import { approachTraffic, bridgeLandings, bridgePoints, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
+import { approachTraffic, bridgeLandings, bridgePoints, DECK_THICKNESS, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
 import { DRAW_ORDER } from '../utils/drawOrder';
 import { fillLoops, type Streets } from '../utils/joinedStreets';
 import { waterShapes } from '../utils/waterShapes';
 import { alleyRibbons, type PavedLane, buildRoadRibbonGeometry } from '../utils/roadHelpers';
-import { laneOffset, trafficStreets } from '../utils/trafficLanes';
+import { laneOffset, trafficStreets, type MarkedLanes } from '../utils/trafficLanes';
+import { risen } from '../utils/overpassLook';
 import { ThemeContext } from '../theme/themes';
 import { landing, type Decks } from '../utils/decks';
 
@@ -516,6 +517,7 @@ interface TrafficRoute {
   length: number;
   width: number;
   widths?: number[];
+  marked?: MarkedLanes;
 }
 
 const TRAFFIC_COLORS = [new THREE.Color('#00ffaa'), new THREE.Color('#ff7744'), new THREE.Color('#ffe566')];
@@ -541,9 +543,11 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
       const path = sampled.map(s => new THREE.Vector3(s.x, s.y + lift, s.z));
       path.unshift(...start.map(p => new THREE.Vector3(p.x, p.y, p.z)));
       path.push(...end.map(p => new THREE.Vector3(p.x, p.y, p.z)));
+      const lanes = pts[0].look?.lanes, tops = sampled.map(s => s.y + DECK_THICKNESS / 2);
       routes.push({
         pts: path,
         cum: [], length: 0, width: o.width || 4,
+        marked: lanes ? { lanes, walls: [...start.map(() => 0), ...tops.map(risen), ...end.map(() => 0)] } : undefined,
       });
     });
     const surface: TrafficRoute[] = [];

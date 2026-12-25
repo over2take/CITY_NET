@@ -2,14 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render } from '@testing-library/react';
 
 vi.mock('@react-three/fiber', () => ({ useFrame: vi.fn() }));
-const { deck, towers, clicks } = vi.hoisted(() => ({ deck: vi.fn(), towers: vi.fn(), clicks: vi.fn() }));
+const { deck, line, towers, structure, clicks } = vi.hoisted(() => ({ deck: vi.fn(), line: vi.fn(), towers: vi.fn(), structure: vi.fn(), clicks: vi.fn() }));
+vi.mock('../../utils/overpassStructure', async load => {
+  const real = await load<typeof import('../../utils/overpassStructure')>();
+  return { ...real, overpassStructure: structure.mockImplementation(real.overpassStructure) };
+});
 vi.mock('../../hooks/useBuildingClick', async load => {
   const real = await load<typeof import('../../hooks/useBuildingClick')>();
   return { useBuildingClick: clicks.mockImplementation(real.useBuildingClick) };
 });
 vi.mock('../../utils/continuousDeck', async load => {
   const real = await load<typeof import('../../utils/continuousDeck')>();
-  return { ...real, continuousDeck: deck.mockImplementation(real.continuousDeck) };
+  return { ...real, continuousDeck: deck.mockImplementation(real.continuousDeck), deckLine: line.mockImplementation(real.deckLine) };
 });
 vi.mock('../../utils/bridgeTowers', async load => {
   const real = await load<typeof import('../../utils/bridgeTowers')>();
@@ -66,6 +70,30 @@ describe('Overpasses', () => {
     expect(towers.mock.calls[0][0]).toMatchObject({ width: 6, look, path });
     // The pillars that hold up the rest of the deck come along.
     expect(towers.mock.calls[0][0].pillars.length).toBeGreaterThan(0);
+  });
+
+  it('draws an overpass with lanes as what it is: walls, legs beside the street under it, and lamps', () => {
+    const over = (id: number, z: number, more = {}) => ({ ...row(id, { eased: true, look: { ...look, style: 'plain', lanes: 4 } }, z), height: 6, ...more });
+    const show = (rows: ReturnType<typeof over>[], sidewalks?: boolean) => {
+      deck.mockClear(); line.mockClear(); towers.mockClear(); structure.mockClear();
+      const roads = [{ x1: 30, z1: -20, x2: 30, z2: 20, width: 5 }];
+      const { container } = render(<Overpasses overpasses={rows} roads={roads} sidewalks={sidewalks} />);
+      expect(container.querySelectorAll('group[name="bridge"]')).toHaveLength(rows.length);
+      return structure.mock.calls.map(([parts]) => parts);
+    };
+    const [{ legs, lamps, walk }] = show([over(1, 0)]);
+    expect(towers).not.toHaveBeenCalled();
+    expect([deck.mock.calls[0][5], line.mock.calls[0][2]]).toEqual([4, 4]);
+    // Half of the street, its sidewalk and a leg, from the middle at 30.
+    expect(legs).toEqual([25, 35].map(n => expect.closeTo(n, 0)));
+    expect(lamps).toEqual([17, 43]);
+    expect(walk).toBe(true);
+    expect(show([over(1, 0)], false)[0].walk).toBe(false);
+    // Another road above it leaves no room for its lamps, and that one keeps its own.
+    const [low, high] = show([over(1, 0), over(2, 1, { height: 14 })]);
+    expect([low.lamps, high.lamps]).toEqual([[], [17, 43]]);
+    // One further down would be under its legs.
+    expect([low.legs.length, high.legs]).toEqual([2, []]);
   });
 
   it('has no sidewalk where the map shows none, or the bridge has none', () => {
