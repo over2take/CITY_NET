@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { NPC_TOKEN, spotAt } from '../mapDrop';
+import { viewCenterOf } from '../viewCenter';
+import { mapDecks } from '../decks';
 
 /** Where an NPC dragged from the library is let go on the map (Phase 9): the ground under the pointer, and the token there. */
 
@@ -43,6 +45,24 @@ describe('spotAt', () => {
       expect(spot.at.tz).toBeCloseTo(z, 4);
       expect(spot.token).toBeNull();
     }
+  });
+
+  it('the top of a raised road before the street behind it, for an NPC let go and for one placed in the middle of the view', () => {
+    const decks = mapDecks([{ id: 1, points: [{ x: -40, z: 0 }, { x: 40, z: 0 }], height: 8, width: 6, ramp_length: 20, pillar_spacing: 12 }]);
+    const camera = from(0, 40, 30);
+    const { at } = spotAt({ camera, scene: scene(), decks }, BOX, ...seen(camera, 7, 8.25, -1))!;
+    expect([at.tx, at.tz]).toEqual([expect.closeTo(7, 4), expect.closeTo(-1, 4)]);
+    // The middle of the view: 0, 0 on the ground, and on the road the view meets on the way there.
+    expect(viewCenterOf({ camera })).toEqual({ tx: expect.closeTo(0, 4), tz: expect.closeTo(0, 4) });
+    camera.position.z -= 6;
+    camera.updateMatrixWorld();
+    expect(viewCenterOf({ camera }).tz).toBeCloseTo(-6, 4);
+    expect(viewCenterOf({ camera }, decks).tz).toBeCloseTo(-6 + 8.25 * 30 / 40, 4);
+    // Looking up at the sky there is no such place.
+    camera.lookAt(0, 90, 0);
+    camera.updateMatrixWorld();
+    expect(viewCenterOf({ camera }, decks)).toEqual({ tx: 0, tz: 0 });
+    expect(viewCenterOf(null, decks)).toEqual({ tx: 0, tz: 0 });
   });
 
   it('the token let go on, the nearest of two; not one hidden, nor anything else', () => {

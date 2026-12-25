@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { landing, type Decks } from './decks';
 
 // An NPC dragged from NPC_LIBRARY.EXE onto the map (Phase 9; approved mockup docs/mockups/dead-characters.html, 2026-12-22): where on the
-// ground it was let go, and the enemy or friendly token it was let go on, if any. Each such token's group says which it is (Rhombuses.tsx).
+// ground or a raised road it was let go, and the enemy or friendly token it was let go on, if any. Each such token's group says which it is (Rhombuses.tsx).
 
 /** As much of what draws the map as this reads. */
-export interface MapDrawn { camera: THREE.Camera; scene: THREE.Object3D }
+export interface MapDrawn { camera: THREE.Camera; scene: THREE.Object3D; decks?: Decks }
 export interface MapSpot { at: { tx: number; tz: number }; token: number | null }
 
 /** The key in a token's group's userData. */
@@ -20,7 +21,7 @@ const tokensIn = (scene: THREE.Object3D) => {
 const tokenOf = (o: THREE.Object3D | null): number | null => (!o ? null : typeof o.userData[NPC_TOKEN] === 'number' ? o.userData[NPC_TOKEN] as number : tokenOf(o.parent));
 
 /** Where `x`, `y` on the screen is, the map drawn in `box`; null where the ground isn't under it, as above the horizon. */
-export const spotAt = ({ camera, scene }: MapDrawn, box: { left: number; top: number; width: number; height: number }, x: number, y: number): MapSpot | null => {
+export const spotAt = ({ camera, scene, decks = null }: MapDrawn, box: { left: number; top: number; width: number; height: number }, x: number, y: number): MapSpot | null => {
   const rc = new THREE.Raycaster();
   rc.setFromCamera(new THREE.Vector2(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2), camera);
   const tokens = tokensIn(scene);
@@ -34,7 +35,7 @@ export const spotAt = ({ camera, scene }: MapDrawn, box: { left: number; top: nu
       if (p.z < 1 && far <= best) { best = far; token = tokenOf(o); }
     }
   }
-  const ground = rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+  const ground = landing(decks, rc.ray);
   // On a token with no ground behind it, where the token stands.
   const at = ground ?? tokens.find((o) => tokenOf(o) === token)?.getWorldPosition(new THREE.Vector3());
   return at ? { at: { tx: at.x, tz: at.z }, token } : null;

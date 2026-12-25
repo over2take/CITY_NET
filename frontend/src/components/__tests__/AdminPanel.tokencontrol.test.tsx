@@ -2,6 +2,8 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import * as THREE from 'three';
+import { mapDecks } from '../../utils/decks';
 
 vi.mock('../../utils/locationHelpers', () => ({
   isUserDefinedName: (name: string) => !!name && name.trim() !== '',
@@ -324,5 +326,47 @@ describe('the staged grant survives the save', () => {
   it('does not grant on a shape that cannot carry one', async () => {
     await place({ shape: 'enemy_rhombus', name: 'GOON', controllers: JSON.stringify({ all: true, users: [] }) });
     expect(controlEmits()).toHaveLength(0);
+  });
+});
+
+describe('where a token is saved', () => {
+  const [scale, rotation] = [{ x: 1, y: 1, z: 1, set: vi.fn() }, { x: 0, y: 0, z: 0, set: vi.fn() }];
+  /** Saved from the form, drawn at a height of its own: what goes to the server. */
+  const saved = async (editData: any, button: string) => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    vi.stubGlobal('fetch', fetchMock);
+    const targetObject = { position: { x: 30, y: 8.75, z: 2 }, scale, rotation, quaternion: new THREE.Quaternion(), traverse: vi.fn() };
+    open({ id: 42, x: 1, y: 0.1, z: 1, width: 2, height: 2, depth: 2, ...editData }, { targetObject });
+    await userEvent.click(screen.getByText(button));
+    const put = fetchMock.mock.calls.find(([url, init]: any) => url === '/api/locations/42' && init.method === 'PUT')!;
+    const { x, y, z } = JSON.parse(put[1].body);
+    return { x, y, z };
+  };
+
+  it('keeps the height it was put at, not the height it is drawn at: half its size up, and up on a bridge (2026-12-24)', async () => {
+    // Each save used to lift it by a quarter of its size.
+    expect(await saved(friendly(), 'UPDATE_FRIENDLY_NPC')).toEqual({ x: 30, y: 0.1, z: 2 });
+  });
+
+  it('the same for an enemy', async () => {
+    expect(await saved({ shape: 'enemy_rhombus', name: 'GOON' }, 'UPDATE_ENEMY_DATA')).toEqual({ x: 30, y: 0.1, z: 2 });
+  });
+
+  it('a building is saved at the height it was moved to', async () => {
+    expect((await saved({ shape: 'box', name: 'Pier' }, 'UPDATE_DATA_POINT')).y).toBe(8.75);
+  });
+
+  it('a new one starts on the raised road in the middle of the view', async () => {
+    const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000);
+    camera.position.set(30, 40, 32);
+    camera.lookAt(30, 8.25, 0);
+    camera.updateMatrixWorld();
+    const decks = mapDecks([{ id: 1, points: [{ x: 0, z: 0 }, { x: 60, z: 0 }], height: 8, width: 6, ramp_length: 20, pillar_spacing: 12 }]);
+    for (const label of ['+ ADD_ENEMY', '+ ADD_FRIENDLY']) {
+      const props = open({}, { view: 'list', editId: null, controlsRef: { current: { camera } }, decks });
+      await userEvent.click(screen.getAllByText(label).at(-1)!);
+      const put = props.setEditData.mock.calls[0][0];
+      expect([put.x, put.y, put.z]).toEqual([expect.closeTo(30, 4), 0, expect.closeTo(0, 4)]);
+    }
   });
 });

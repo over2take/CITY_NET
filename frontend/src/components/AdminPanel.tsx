@@ -64,7 +64,7 @@ import { BUILTIN_FONTS, type RemoteFont } from '../utils/fontLoader';
 
 import { PNG_EXPORT_PRESETS, DEFAULT_PNG_EXPORT_WIDTH } from '../utils/mapExportBounds';
 import { RECORD_DURATIONS, MAX_RECORD_SECONDS } from '../hooks/useMapExport';
-import { parseGrant, describeGrant } from '../utils/tokenControl';
+import { parseGrant, describeGrant, isToken } from '../utils/tokenControl';
 import { useWords, asLabel, type WordLookup } from '../sheets/words';
 import { useParts, partOn, type PartLookup } from '../sheets/parts';
 import { currenciesFor, isUploadedIcon, BUILT_IN_ICONS, type Currency } from '../sheets/currencies';
@@ -250,7 +250,7 @@ function CityAdminPanel({
   drawingRoadWidth, setDrawingRoadWidth, isGeneratingMap, setIsGeneratingMap, citySectionType, setCitySectionType,
   roadLayerMode, setRoadLayerMode, overpassHeight, setOverpassHeight, overpassRampLength, setOverpassRampLength,
   overpassSplitRamps, setOverpassSplitRamps, overpassRampLengthStart, setOverpassRampLengthStart, overpassRampLengthEnd, setOverpassRampLengthEnd,
-  refreshOverpasses, overpasses, waterBodies,
+  refreshOverpasses, overpasses, decks = null, waterBodies,
   renderSidewalks, setRenderSidewalks, renderMeshLines, setRenderMeshLines,
   renderSignage, setRenderSignage,
   signageDensity, setSignageDensity,
@@ -384,7 +384,7 @@ function CityAdminPanel({
 
   const startNewEnemy = () => {
     setEditId(null); setSelectedLocation(null);
-    const { tx, tz } = getCenterGroundTarget();
+    const { tx, tz } = viewCenterOf(controlsRef.current, decks);
     setTargetObject({ position: new THREE.Vector3(tx, 0, tz), rotation: new THREE.Euler(), scale: new THREE.Vector3(1,1,1) });
     setEditData({
         name: '', description: '', npcs: '', x: tx, y: 0, z: tz,
@@ -399,7 +399,7 @@ function CityAdminPanel({
 
   const startNewFriendly = () => {
     setEditId(null); setSelectedLocation(null);
-    const { tx, tz } = getCenterGroundTarget();
+    const { tx, tz } = viewCenterOf(controlsRef.current, decks);
     setTargetObject({ position: new THREE.Vector3(tx, 0, tz), rotation: new THREE.Euler(), scale: new THREE.Vector3(1,1,1) });
     setEditData({
         name: '', description: '', npcs: '', x: tx, y: 0, z: tz,
@@ -571,7 +571,9 @@ function CityAdminPanel({
             const r = Math.min(finalW, finalD);
             finalW = r; finalH = r; finalD = r;
         }
-        updates.push({ ...editData, x: targetObject.position.x, z: targetObject.position.z, y: targetObject.position.y, width: finalW, height: finalH, depth: finalD, ...storedRotationOf(targetObject) });
+        // A token is drawn above where it was put, by its own size and by the road it stands on.
+        const y = isToken(editData) ? editData.y : targetObject.position.y;
+        updates.push({ ...editData, x: targetObject.position.x, z: targetObject.position.z, y, width: finalW, height: finalH, depth: finalD, ...storedRotationOf(targetObject) });
     }
     const finalRoot = updates.find(u => u.id === editId) || updates[0];
     const res = await fetch(`/api/locations/${editId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(finalRoot) });

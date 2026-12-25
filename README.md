@@ -1095,6 +1095,7 @@ CITY_NET/
 │   │   │   ├── MapExportController.tsx # R3F bridge — renders null, lifts the export API out of the Canvas so AdminPanel buttons can drive it
 │   │   │   ├── Rhombuses.tsx           # Player, enemy and friendly token meshes with smooth placement and removal, carries the vehicle badge, drawn always rather than on hover — cover you have to hover to discover is cover nobody accounts for; and the token's conditions as up to four icons above it, then +N, for everyone; a player's token's health bar, vehicle and conditions only while its owner is online, as the token itself; a blinking ! first in a token's condition icons while a hit waits that the viewer may apply, clicked to open its HEALTH (8w2)
 │   │   │   ├── Overpasses.tsx          # Elevated road meshes: City Gen 2.0's bridges with their gates or towers, the rest as deck tiles, ramps and pillars, + ghost OverpassPreview
+│   │   │   ├── TokenPreview.tsx        # A new enemy or friendly token's outline while the GM places it, on the road above the spot
 │   │   │   ├── GroundGrid.tsx          # The grid lines on the city ground, drawn first so they never break through water or streets
 │   │   │   ├── MapElements.tsx         # Roads, water, overlays; RoadEraser (segment/path delete with hover highlight)
 │   │   │   ├── ArmorClassBox.tsx       # The token's armor class on the vitals strip, typed in place (2026-12-22): a click opens melee and, where the game has one, ranged; Enter or leaving it sets them, Escape doesn't; read only for a player where the field is the GM's
@@ -1169,7 +1170,7 @@ CITY_NET/
 │   │   │   ├── OptionGifts.tsx          # What an option gives in NEW_CHARACTER.EXE (7c4e2): said beside it before picking, and under the picked one with its money to roll, made once and kept
 │   │   │   ├── PlaceNumbers.tsx         # A pool of numbers placed on stats in NEW_CHARACTER.EXE (7c3b): pick a number, then the stat; a stat clicked with none held gives its number back. Fixed, it only shows what the stats hold: before a roll, and after one in order (7c3c). A stat the GM typed in shows SET BY GM and takes no number (9d2a fix)
 │   │   │   ├── NpcLibrary.tsx           # NPC_LIBRARY.EXE on TerminalWindow (2026-12-22): its folders down the left, ALL and UNFILED first; FIND across them all; one NPC or several picked and opened, placed (AS ENEMY or FRIENDLY, HOW MANY of each, up to ten at once, in the middle of the view, or dragged onto the map), attached to the token selected, moved or deleted, and one made, all asked in the window; its folders made, renamed, dragged into order and deleted, NPCs dragged onto them, and UNDO; a folder's headers the same, in the list and under it on the left; COPY, right-click menus and the usual keys; PLAYER CHARACTERS first (Phase 9), a header each player: OPEN, PLAY, BRING BACK, TURN INTO AN NPC and REMOVE, + for a new one
-│   │   │   ├── NpcMapDrop.tsx          # Its two drawn parts: the map's camera handed out, and the words beside the pointer
+│   │   │   ├── NpcMapDrop.tsx          # Its two drawn parts: the map's camera and raised roads handed out, and the words beside the pointer
 │   │   │   ├── NpcList.tsx              # The library's list: rows under columns that sort (NAME, HP, FOLDER, ON THE MAP) or pictures; picked by click, Ctrl, Shift, its box or the keyboard, opened by a double-click or Enter; a folder's headers, each with its bar, + and ✎; players' characters the same, with their player and state
 │   │   │   ├── PutAwaySheetWindow.tsx   # A player's character that is put away, opened by the GM, or by their player from MY_CHARACTERS.EXE (Phase 9): the whole sheet to look at and EXPORT, nothing on it to change
 │   │   │   ├── MyCharactersWindow.tsx   # MY_CHARACTERS.EXE (Phase 9): a player's characters as cards with a portrait and their own backdrop, each played, looked at, EXPORTed or DELETEd (their name typed exactly); NEW CHARACTER, and IMPORT of a saved one
@@ -1331,6 +1332,7 @@ CITY_NET/
 │   │   │       ├── RadioFeed.test.tsx # What the server refused, said in the window: an upload, a folder, a delete, the server out of reach (8z4b)
 │   │   │       ├── RadioPlayer.test.tsx
 │   │   │       ├── Rhombuses.test.tsx
+│   │   │       ├── tokensOnRoads.test.tsx # Each kind of token on a raised road, dragged onto one and along it, clicked without moving; a new one's outline; a player's own put there
 │   │   │       ├── SecureLogin.test.tsx  # Login, register, approval polling, password reset, deny flows
 │   │   │       ├── CarryingBlock.test.tsx    # CARRYING drawn on GEAR (8a6a): the count, band, meter, bands, words and condition above INVENTORY; green in the first band; no token said; the number alone without CAN CARRY; nothing without encumbrance or on another tab
 │   │   │       ├── CharacterSheet.test.tsx   # Template registry, renderer, sheet window, weapon rows, death saves
@@ -1435,7 +1437,7 @@ CITY_NET/
 │   │   │       ├── SheetAttackPanel.attackAs.test.tsx # ATTACK AS: a player with a friendly NPC given to them, the GM with an NPC near the target, its weapons and LUCK, firing as it; on a builder game's attack box (8b6a): the groups, the pick told to the server, a new attack as YOU
 │   │   │       ├── SheetAttackPanel.cyber.test.tsx  # Attacking with body weaponry, the only way a player reaches the server's cyberIndex
 │   │   │       ├── AdminPanel.districts.test.tsx    # Districts in three views: ASSIGN only adds, EDIT changes the color and removes one at a time, and nothing empties a district by accident
-│   │   │       ├── AdminPanel.tokencontrol.test.tsx # Handing a friendly NPC to the players running it: what the panel offers, what it sends, and never a grant on a token that can't carry one
+│   │   │       ├── AdminPanel.tokencontrol.test.tsx # Handing a friendly NPC to the players running it: what the panel offers, what it sends, and never a grant on a token that can't carry one. The height a token is saved at, and where a new one starts
 │   │   │       ├── TokenSwitches.test.tsx  # Each ticked until switched off, kept for the table; no health bars offered where tokens have no health
 │   │   │       ├── MyCharactersWindow.test.tsx # MY_CHARACTERS.EXE: what each card says and does, held or refused in words, read again after a change, backdrops; VIEW of one's own; and the GAME tab's setting for when players may switch
 │   │   │       ├── BuildingWindow.test.tsx          # A building's terminal window showing every player what it did before, the GM's notes offered to and fetched for the main admin only
@@ -2005,16 +2007,17 @@ CITY_NET/
 │   │       ├── campusLibrary.ts # Read saved custom models and browser-local role assignments
 │   │       ├── roadHelpers.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry, getClosestPointOnRoads
 │   │       ├── trafficLanes.ts     # The streets cars follow, and how far each lane keeps from the center line
-│   │       ├── overpassHelpers.ts  # Elevation profile, deck tile subdivision, pillar placement avoiding roads and lower decks, a 2.0 bridge's look and where it meets its streets
+│   │       ├── overpassHelpers.ts  # Elevation profile, saved rows into what is drawn, deck tile subdivision, pillar placement avoiding roads and lower decks, a 2.0 bridge's look and where it meets its streets
+│   │       ├── decks.ts            # Standing on the raised roads: the height of the road above a spot, the higher one where two cross, and where on the map the pointer is, a road's top before the street behind it. Every token on the city map goes by it
 │   │       ├── fontLoader.ts       # FontFace loader for remote fonts (cached by URL); BUILTIN_FONTS list
 │   │       ├── mapExportBounds.ts  # City framing math — rotation-safe circumradius, road width, water, overpasses; tokens excluded; resolution presets and GPU-aware size resolution
 │   │       ├── mapExportWatermark.ts # CITY_NET watermark plus repo URL drawn in 2D canvas space; per-frame composite loop for video; exportFilename from the live map name
-│   │       ├── viewCenter.ts      # Where the middle of the view meets the ground: for a paste, a new token, an NPC placed from the library
+│   │       ├── viewCenter.ts      # Where the middle of the view meets the ground, or for a token a raised road: for a paste, a new token, an NPC placed from the library
 │   │       ├── waterShapes.ts     # What a drawn water body fills in: every part a line goes around when it crosses itself. DRAW_WATER's SMOOTH: the same line without the shakes of the hand
 │   │       ├── npcLibrary.ts      # NPC_LIBRARY.EXE's rules: FIND (every word in the name, folder or header), its folders (two spellings of a name are one) and the headers in them, sorting, what a click picks, what deleting asks, the token PLACE makes and where each of several goes; the folders' order
 │   │       ├── npcMenu.ts         # What each right-click menu of NPC_LIBRARY.EXE offers: on an NPC, a player's character, a folder, a header or the empty space (2026-12-22)
 │   │       ├── aboveToken.ts           # Where a token's conditions, vehicle and name are drawn: right above its edge on the screen, at any distance and angle; and what can hide them (a building, never another token)
-│   │       ├── mapDrop.ts              # NPCs dragged from the library onto the map: where on the ground they were let go, and the token there if any
+│   │       ├── mapDrop.ts              # NPCs dragged from the library onto the map: where on the ground or a raised road they were let go, and the token there if any
 │   │       ├── playerCharacters.ts # PLAYER CHARACTERS as the library's rows and headers, and the words on them (Phase 9)
 │   │       ├── placeNpc.ts        # PLACE: the token made, then linked to the NPC's sheet, and the map asked again; what went wrong in words
 │   │       └── __tests__/
@@ -2046,7 +2049,7 @@ CITY_NET/
 │   │           ├── npcLibrary.test.ts        # FIND, folders and headers, sorting, picking, what deleting asks, the token PLACE makes and where, and PLACE made, linked and said where it goes wrong
 │   │           ├── npcMenu.test.ts           # What each right-click menu offers, and what is left out when it can't be done
 │   │           ├── aboveToken.test.ts      # A token's labels right above its edge from the side, from above and from far out; hidden by a building, never by a token
-│   │           ├── mapDrop.test.ts         # Where an NPC is let go on the map, near and far, and which token is there
+│   │           ├── mapDrop.test.ts         # Where an NPC is let go on the map, near and far, on a raised road, and which token is there; the middle of the view
 │   │           ├── playerCharacters.test.ts  # A header each player whose id stays, state and health in words, what REMOVE asks
 │   │           ├── mapExportBounds.test.ts  # Bounds coverage; GPU clamping on both axes, aspect preserved when scaling down
 │   │           ├── mapExportWatermark.test.ts # Watermark anchor and stacking, scaling floor, filename slugging, download link cleanup
@@ -2057,6 +2060,7 @@ CITY_NET/
 │   │           ├── threeHelpers.test.tsx    # The scene helpers' geometry, checked as elements with no WebGL needed
 │   │           ├── tokenControl.test.ts     # The browser's copy of the movement rule walked through the same rows as the server's, so the two can't disagree
 │   │           ├── waterShapes.test.ts      # A plain line as it is, both halves of a figure eight, the land inside a ring drawn in one go; SMOOTH on ponds, large lakes and narrow creeks
+│   │           ├── decks.test.ts            # The road above a spot: ramps, any width, bends, crossings, joined roads, a 2.0 bridge's sidewalks; the spot pointed at; a token's height on its way
 │   │           └── overpassHelpers.test.ts  # Elevation, geometry, path-sampling and bridge landing tests
 │   └── public/
 │       ├── signs/              # Preset neon SVG sign images (motel, bar, cyber-clinic, etc.)
@@ -2117,6 +2121,7 @@ CITY_NET/
 │       ├── condition-number-changed.spec.ts # A condition's number changed at the table (8d3b): + on the chip, HOW MANY when put on, − to 0 taking it off, each in the dice tray's history
 │       ├── city-editor.spec.ts     # The city editor's roads drawn with the mouse: FREE_DRAW, STRAIGHT and an OVERPASS, then PURGE_ROADS' ERASER, its SELECTOR and PURGE_ALL_OVERPASSES; water drawn AS_DRAWN and SMOOTH
 │       ├── city-generator.spec.ts  # CITY_GENERATOR as a GM uses it, on a laptop's short window: an area dragged and sized, a METROPOLIS city from a seed, sent to a watching player, REGENERATE giving the same one, UNDO, and SAVE, NEW_MAP and LOAD
+│       ├── token-on-bridge.spec.ts # A token dragged onto an overpass, up its ramp and off it again: its height on the GM's map and a player's
 │       ├── condition-drawn.spec.ts   # A condition drawn on the pad, at the table (8b1b): the drawing on the chips and the map
 │       ├── health-models.spec.ts  # Every health model at the table: a player hurts and heals their token from HIT_POINTS under each of the seven, the GM sets a second track's maximum, another player watches from GLOBAL_CHAT and is sent no number or note (coverage family 2)
 │       ├── health-resistances.spec.ts # RESISTANCES and VULNERABILITIES at the table (8b3c2b): a player adds IMMUNE FIRE, sees SOAKED's VULNERABLE LIGHTNING and has no + VULNERABILITY; the GM adds VULNERABLE COLD from their view of the sheet

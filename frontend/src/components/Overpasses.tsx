@@ -1,27 +1,12 @@
 import React, { useEffect, useMemo, useRef, useContext } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { buildOverpassGeometry, parseOverpassPoints, sampleOverpassPath } from '../utils/overpassHelpers';
-import type { BridgeLook, DeckTile, OverpassPillar, OverpassPoint } from '../utils/overpassHelpers';
+import { buildOverpassGeometry, DECK_THICKNESS, sampleOverpassPath, savedOverpasses } from '../utils/overpassHelpers';
+import type { BridgeLook, DeckTile, OverpassPillar, OverpassRow } from '../utils/overpassHelpers';
 import { bridgeTowers } from '../utils/bridgeTowers';
 import { continuousDeck, deckLine, deckSeams } from '../utils/continuousDeck';
 import { ThemeContext } from '../theme/themes';
 import { DRAW_ORDER } from '../utils/drawOrder';
-
-const DECK_THICKNESS = 0.5;
-
-interface OverpassRow {
-  id: number;
-  points: string | OverpassPoint[]; // JSON array of {x, z}
-  height: number;
-  width: number;
-  ramp_length: number;
-  ramp_length_start?: number | null;
-  ramp_length_end?: number | null;
-  pillar_spacing: number;
-}
-
-const parsePoints = parseOverpassPoints;
 
 /** Set an instance matrix for one deck tile (Euler 'YZX': pitch in the local frame, then yaw). */
 const applyTileMatrix = (obj: THREE.Object3D, t: DeckTile, width: number) => {
@@ -105,28 +90,13 @@ export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true }: {
     const tiles: Array<DeckTile & { width: number }> = [];
     const pillars: OverpassPillar[] = [];
     const bridges: Bridge[] = [];
-    // Height travels with each parsed path so pillar placement can tell a deck
-    // it would spear from one that merely passes overhead.
-    const allParsed = (overpasses || []).map(o => ({ points: parsePoints(o.points), width: o.width || 4, height: o.height }));
-    (overpasses || []).forEach((o, idx) => {
-      const pts = allParsed[idx].points;
-      if (pts.length < 2) return;
-      const otherOverpasses = allParsed.filter((_, i) => i !== idx);
-      const params = {
-        height: o.height, width: o.width,
-        rampLength: o.ramp_length,
-        rampLengthStart: o.ramp_length_start ?? undefined,
-        rampLengthEnd: o.ramp_length_end ?? undefined,
-        pillarSpacing: o.pillar_spacing,
-      };
-      const g = buildOverpassGeometry(pts, params, roads || [], { otherOverpasses });
-      const { look } = pts[0];
-      if (look && pts.length === 2 && g.tiles.length) {
-        bridges.push({ id: o.id, path: sampleOverpassPath(pts, params), width: o.width, pillars: g.pillars, look });
+    savedOverpasses(overpasses, roads || []).forEach(o => {
+      if (o.look) {
+        bridges.push({ id: o.row.id, path: sampleOverpassPath(o.points, o.params), width: o.row.width, pillars: o.pillars, look: o.look });
         return;
       }
-      g.tiles.forEach(t => tiles.push({ ...t, width: o.width }));
-      pillars.push(...g.pillars);
+      o.tiles.forEach(t => tiles.push({ ...t, width: o.row.width }));
+      pillars.push(...o.pillars);
     });
     return { tiles, pillars, bridges };
   }, [overpasses, roads]);
