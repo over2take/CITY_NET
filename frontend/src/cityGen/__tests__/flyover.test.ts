@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { buildOverpassGeometry, type OverpassPoint } from '../../utils/overpassHelpers';
 import { besideFlyover, besideRamps, flyoverGround, joinFlyover, planFlyover, type Flyover } from '../v2/crossings/flyover';
 import { distance, ends, overlaps, streetGraph } from '../v2/roads/network';
@@ -8,6 +8,9 @@ import { metropolisFlyover } from '../metropolis';
 import { seededRng } from '../rng';
 import { pointInPolygon, pointInWater } from '../water';
 import type { GenerateCityContext, GenerateCityOptions, GenerateCityResult, Obstacle, RoadSegment } from '../types';
+
+// Where a highway fits there is one instead. These cities are about the short overpass (highway.test.ts has the choice between them).
+vi.mock('../v2/crossings/highway', () => ({ planHighway: () => undefined }));
 
 const road = (x1: number, z1: number, x2: number, z2: number, width = 5): RoadSegment => ({ x1, z1, x2, z2, width });
 

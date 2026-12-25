@@ -24,7 +24,7 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, metropolisBridges, metropolisFlyover, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisRim, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWater, metropolisWaterBridges, metropolisWithSites } from './metropolis';
+import { BOULEVARD_WIDTH, metropolisBridges, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisRaised, metropolisRim, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWater, metropolisWaterBridges, metropolisWithSites } from './metropolis';
 import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { layRoundabouts } from './v2/roads/roundabouts';
 import { besideRamps, flyoverGround, joinFlyover } from './v2/crossings/flyover';
@@ -201,7 +201,7 @@ function* citySteps(
   const raises = joined && !!options.overpasses;
   const streetLayout = active.enabled || raises
     ? metropolisWithSites(active.enabled ? groups : undefined, raises
-      ? wide => metropolisFlyover([...wide, ...cityWater?.waterfront ?? []], context, bounds) : undefined)
+      ? wide => metropolisRaised([...wide, ...cityWater?.waterfront ?? []], context, bounds, cityWater) : undefined)
     : LAYOUTS[layout];
   const { blocks, roads: originalStreets, overpasses: plannedSpans, roundabouts: overlaid } = planStreets({
     fitJunctions: layout === 'METROPOLIS'
@@ -214,18 +214,19 @@ function* citySteps(
 
   // Retain the continuous road footprint for district access and placement.
   // Only the emitted pavement is split at the two ramp feet.
-  const flyover = raises ? metropolisFlyover(originalStreets, context, bounds) : undefined;
+  const raised = raises ? metropolisRaised(originalStreets, context, bounds, cityWater) : {};
+  const { highway, flyover } = raised;
   const ground = flyover ? flyoverGround(flyover) : [];
   const routes = layout === 'METROPOLIS' && !excludeRoads
     ? metropolisWaterBridges(originalStreets, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary, bounds)
     : [];
   const connections = joined
-    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, closed, context, routes, bounds, flyover, streetSurfaces, blocks, cityWater?.firm) : undefined;
+    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, closed, context, routes, bounds, raised, streetSurfaces, blocks, cityWater?.firm) : undefined;
   const plannedStreets = connections ? [...connections.streets, ...ground] : originalStreets;
   const bridges = routes.length ? metropolisLandings(routes, plannedStreets, water, SIDEWALK_WIDTH) : [];
   const surface = connections?.pavement ?? plannedStreets;
   const rings = layout === 'METROPOLIS'
-    ? metropolisRoundabouts(surface, options.roundabouts, SIDEWALK_WIDTH, water, context, bridges, bounds, flyover, boundary) : [];
+    ? metropolisRoundabouts(surface, options.roundabouts, SIDEWALK_WIDTH, water, context, bridges, bounds, raised, boundary) : [];
   const roundabouts: Roundabout[] = rings.length ? rings : overlaid;
   // Nothing but its own monument or trees belongs on an island.
   const roadsWithRoundabouts = layRoundabouts(plannedStreets, rings, true);
@@ -460,7 +461,7 @@ function* citySteps(
   });
 
   if (groups.length) alignFrontages({
-    groups, blocks, buildings, towers, streets: roadsWithRoundabouts.filter(r => r.width === BOULEVARD_WIDTH),
+    groups, blocks, buildings, towers, streets: highway ? [highway.strip] : roadsWithRoundabouts.filter(r => r.width === BOULEVARD_WIDTH),
     roads: roadsToCheck, decks, plazas: protectedSites, existing: context.locations, water: [...water, ...pondPolys], boundary,
   });
 
@@ -497,11 +498,12 @@ function* citySteps(
   // Keep approach reservations stable during seeded placement. Only surviving
   // crossings can lower buildings or be emitted to the map.
   const overpasses = layout === 'METROPOLIS'
-    ? metropolisBridges(reservedSpans, roadsWithRoundabouts) : reservedSpans;
+    ? metropolisBridges([...highway ? [highway.deck] : [], ...reservedSpans], roadsWithRoundabouts) : reservedSpans;
   // Placement ignores overpasses so the ground beneath stays buildable; nothing there
   // stops a tower rising through a deck, so anything under one is capped just below it.
   // Applies to water bridges too, which pierce buildings for the same reason.
-  const placed = clampBuildingsUnderDecks(buildings, overpasses);
+  // Not to a highway: nothing is under one, and the towers beside it stay as tall as they are.
+  const placed = clampBuildingsUnderDecks(buildings, overpasses.filter(o => o !== highway?.deck));
   // Alley sites already exclude decks. Append only after deck grouping so
   // the optional details cannot change the order or height of any building.
   let strips: RawBuilding[] = [];
@@ -595,7 +597,7 @@ function* citySteps(
     result.report = placementReport(result, active, strips, service?.sites,
       customModels.filter(model => active.usesRole(model.role)).length,
       Object.values(options.modelRoles ?? {}).some(active.usesRole),
-      raises ? flyover ? [flyover.center] : [] : undefined);
+      raises ? raised : undefined);
   }
   return result;
 }

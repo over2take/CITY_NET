@@ -11,7 +11,7 @@ const { path } = savedOverpasses([{ id: 1, points: [{ x: -90, z: 0, eased: true,
   height: 9, width: 9, ramp_length: 70, ramp_length_start: 70, ramp_length_end: 70, pillar_spacing: 16 }], [])[0];
 const top = (x: number) => { const f = (x + 90) / 180 * (path.length - 1), i = Math.min(path.length - 2, Math.floor(f)); return path[i].y + (path[i + 1].y - path[i].y) * (f - i) + .25; };
 const build = (more: Partial<Parameters<typeof overpassStructure>[0]> = {}, mark?: string) =>
-  overpassStructure({ path, width: 9, walk: true, legs: [], lamps: [], ...more }, theme, mark);
+  overpassStructure({ path, width: 9, walk: true, legs: { side: 0, at: [] }, lamps: [], ...more }, theme, mark);
 const spots = (g: BufferGeometry) => {
   const at = g.getAttribute('position'), color = g.getAttribute('color');
   return Array.from({ length: at.count }, (_, i) => ({ x: at.getX(i), y: at.getY(i), z: at.getZ(i), up: at.getY(i) - top(at.getX(i)), color: new Color(color.getX(i), color.getY(i), color.getZ(i)).getHexString() }));
@@ -67,7 +67,7 @@ describe('what stands on and under an overpass', () => {
   });
 
   it('has two legs under it at each place, and a beam that carries the road from side to side', () => {
-    const at = 90 - 6, legs = spots(build({ legs: [at] }).solid).filter(p => Math.abs(p.x + 6) < 1 && p.up < -.3);
+    const at = 90 - 6, legs = spots(build({ legs: { side: 3.24, at: [at] } }).solid).filter(p => Math.abs(p.x + 6) < 1 && p.up < -.3);
     const feet = legs.filter(p => p.y === 0);
     expect([...new Set(feet.map(p => p.z.toFixed(2)))].sort()).toEqual(['-2.59', '-3.89', '2.59', '3.89']);
     expect(span(feet.map(p => p.x))).toEqual([-6.65, -5.35]);
@@ -75,6 +75,22 @@ describe('what stands on and under an overpass', () => {
     expect(span(head.map(p => p.z))).toEqual([-5.75, 5.75]);
     expect(Math.max(...legs.map(p => p.up))).toBeCloseTo(-.5, 1);
     expect(spots(build().solid).filter(p => Math.abs(p.x + 6) < 1 && p.up < -.3)).toEqual([]);
+  });
+
+  it('stands wider on the legs of a road above a street, and is closed at an end up in the air', () => {
+    const high = Array.from({ length: 61 }, (_, i) => ({ x: i * 3 - 90, y: 9, z: 0 }));
+    const all = spots(overpassStructure({ path: high, width: 14.8, walk: false, legs: { side: 6.65, at: [90] }, lamps: [] }, theme).solid);
+    expect([...new Set(all.filter(p => p.y === 0).map(p => p.z.toFixed(2)))].sort()).toEqual(['-6.00', '-7.30', '6.00', '7.30']);
+    // Its beam reaches over both, and no farther than the road.
+    expect(span(all.filter(p => p.y > 7 && p.y < 8.76 && Math.abs(p.x) < 1).map(p => p.z))).toEqual([-7.4, 7.4]);
+    // As thick as the road and as wide, at both ends, and nothing down to the street.
+    for (const end of [-90, 90]) {
+      const face = all.filter(p => Math.abs(p.x - end) < .001 && p.y < 9.249);
+      expect(span(face.map(p => p.z))).toEqual([-7.4, 7.4]);
+      expect(span(face.map(p => p.y))).toEqual([8.76, 9.24]);
+    }
+    // A road that comes down to the street has no such face.
+    expect(spots(build().solid).filter(p => Math.abs(p.x) > 89.9 && p.y > .3)).toEqual([]);
   });
 
   it('has lamps on the wall in its middle, with a light over the lanes on each side', () => {

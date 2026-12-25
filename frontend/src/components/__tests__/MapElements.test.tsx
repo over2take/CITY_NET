@@ -226,6 +226,22 @@ describe('GhostTraffic', () => {
   }
   const farthest = (cars: THREE.Vector3[]) => Math.max(...cars.map(c => Math.abs(c.z)));
 
+  it('drives on top of a highway from one end to the other, in its lanes, while the street below stays in use', () => {
+    const look = { style: 'plain', sky: 0, banks: [0, 400], walk: false, lanes: 4 };
+    const cars = drive([makeRoad({ x1: -200, x2: 200, width: 9, joined: 1 })],
+      [{ points: [{ x: -200, z: 0, look }, { x: 200, z: 0 }], width: 14.8, height: 9, ramp_length: 0, ramp_length_start: 0, ramp_length_end: 0 }]);
+    const [up, down] = [cars.filter(c => c.y > 5), cars.filter(c => c.y <= 5)];
+    // A car is .22 tall and the road's top is at 9.25.
+    expect([...new Set(up.map(c => (c.y - .11).toFixed(2)))]).toEqual(['9.27']);
+    expect([...new Set(up.map(c => Math.abs(c.z).toFixed(1)))].sort()).toEqual(['2.0', '5.6']);
+    for (const list of [up, down]) {
+      expect(list.length).toBeGreaterThan(1000);
+      expect(Math.min(...list.map(c => c.x))).toBeLessThan(-190);
+      expect(Math.max(...list.map(c => c.x))).toBeGreaterThan(190);
+    }
+    expect(Math.max(...down.map(c => c.y))).toBeCloseTo(.18);
+  });
+
   it('keeps cars off the sidewalk where a 2.0 street gets narrower', () => {
     const cars = drive([makeRoad({ x2: 200, width: 6, joined: 1 }), makeRoad({ id: 2, x1: 200, x2: 400, width: 4, joined: 1 })]);
     // A car is 0.3 wide, so its middle has to stay 0.15 inside the curb.

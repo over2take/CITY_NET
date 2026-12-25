@@ -271,7 +271,7 @@ export function retryJunctions(roads: RoadSegment[], profile: Profile, water: Po
 
   // Each original end gets one bounded search. New bends never spawn work.
   for (const original of roads) {
-    if (!original.width || !network.includes(original) || profile.reserved?.includes(original)) continue;
+    if (!original.width || !network.includes(original) || profile.reserved?.includes(original) || profile.still?.(original)) continue;
     const width = original.width;
     let road = original;
     end: for (const start of [true, false]) {

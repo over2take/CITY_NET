@@ -30,6 +30,13 @@ describe('deckAt', () => {
     expect(deckAt(uneven, 45, 0)).toBeCloseTo(4.25, 5);
   });
 
+  it('is as high at both ends of a highway as along the way', () => {
+    const look = { style: 'plain' as const, sky: 0, banks: [0, 60] as [number, number], walk: false, lanes: 4 };
+    const high = mapDecks([row([{ x: 0, z: 0, look }, { x: 60, z: 0 }], { height: 9, width: 14.8, ramp_length: 0, ramp_length_start: 0, ramp_length_end: 0 })]);
+    for (const x of [.1, 30, 59.9]) for (const z of [-7.3, 0, 7.3]) expect(deckAt(high, x, z)).toBeCloseTo(9.25, 5);
+    for (const [x, z] of [[-.1, 0], [60.1, 0], [30, 7.5]]) expect(deckAt(high, x, z)).toBeNull();
+  });
+
   it('is nothing beside it, before it and past its end', () => {
     for (const [x, z] of [[30, 3.01], [30, -3.01], [-0.1, 0], [60.1, 0]]) expect(deckAt(decks, x, z)).toBeNull();
     for (const z of [2.99, -2.99]) expect(deckAt(decks, 30, z)).toBeCloseTo(8.25, 5);

@@ -175,6 +175,20 @@ describe('POST /api/locations/purge-region', () => {
     expect(await all(db, 'SELECT * FROM roads')).toHaveLength(1);
   });
 
+  it('removes a raised road by where its middle is, wherever its ends are', async () => {
+    const add = (...points) => run(db, 'INSERT INTO overpasses (points, height, width, ramp_length, pillar_spacing) VALUES (?, 9, 14.8, 0, 20)',
+      [JSON.stringify(points.map(([x, z]) => ({ x, z })))]);
+    // A highway from edge to edge, a hair past the edge, and a bent one with its middle place inside.
+    await add([-50, 0], [50.001, 10]);
+    await add([-90, 0], [10, 0], [90, 0]);
+    // One of the city next to it that ends on this one's edge, and a bent one with its middle place outside.
+    await add([-650, 0], [-50, 0]);
+    await add([0, 0], [70, 0], [0, 20]);
+
+    await purge(app);
+    expect((await all(db, 'SELECT id FROM overpasses')).map(o => o.id)).toEqual([3, 4]);
+  });
+
   it('never touches hand-drawn water or signs', async () => {
     // A lake the GM drew is hand-placed work and survives exactly as a named
     // structure does.

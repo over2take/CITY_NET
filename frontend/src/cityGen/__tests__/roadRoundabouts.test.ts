@@ -148,10 +148,10 @@ describe('metropolisRoundabouts', () => {
   // The ring, its sidewalk, and for a street the two sidewalks between and half its width.
   const reach = 18.2 + 3.5 + 1.5, street = reach + 3 + 2.5;
   type Args = Parameters<typeof metropolisRoundabouts>;
-  const count = ({ sides = [], water = [], roads = [], locations = [], bridges = [], flyover, boundary, density = 'normal' }: {
-    sides?: number[]; water?: Args[3]; roads?: RoadSegment[]; locations?: object[]; bridges?: Args[5]; flyover?: Args[7]; boundary?: Args[8]; density?: Args[1];
+  const count = ({ sides = [], water = [], roads = [], locations = [], bridges = [], over, boundary, density = 'normal' }: {
+    sides?: number[]; water?: Args[3]; roads?: RoadSegment[]; locations?: object[]; bridges?: Args[5]; over?: Args[7]; boundary?: Args[8]; density?: Args[1];
   } = {}) => metropolisRoundabouts([road(0, -300, 0, 300, 7), road(-300, 0, 300, 0)], density, 1.5, water,
-    { roads, locations } as Args[4], bridges, { min: { x: -(sides[0] ?? 200), z: -(sides[1] ?? 200) }, max: { x: sides[2] ?? 200, z: sides[3] ?? 200 } }, flyover, boundary).length;
+    { roads, locations } as Args[4], bridges, { min: { x: -(sides[0] ?? 200), z: -(sides[1] ?? 200) }, max: { x: sides[2] ?? 200, z: sides[3] ?? 200 } }, over, boundary).length;
   /** A raised road, 100 long, with flat links. */
   const raised = (at: number) => ({ links: [road(at, 90, at, 100), road(at, -100, at, -90)], deck: { points: [{ x: at, z: -90 }, { x: at, z: 90 }], width: 5 } });
   const box = (x: number, x2 = 400) => ({ points: [{ x, z: -400 }, { x: x2, z: -400 }, { x: x2, z: 400 }, { x, z: 400 }] });
@@ -162,7 +162,8 @@ describe('metropolisRoundabouts', () => {
     ['the water', reach, (at: number) => ({ water: [box(at)] })],
     ['the edge of a drawn area', reach, (at: number) => ({ boundary: box(-400, at) })],
     ['a street of an earlier city', street, (at: number) => ({ roads: [road(at, -400, at, 400)] })],
-    ['a street that is raised', street, (at: number) => ({ flyover: raised(at) as unknown as Args[7] })],
+    ['a street that is raised', street, (at: number) => ({ over: { flyover: raised(at) } as unknown as Args[7] })],
+    ['a highway', reach + 3 + 7.4, (at: number) => ({ over: { highway: { strip: road(at, -200, at, 200, 14.8) } } as unknown as Args[7] })],
     ['a bridge', street, (at: number) => ({ bridges: [raised(at)] as unknown as Args[5] })],
     ['an old building', reach + Math.SQRT2 * 5, (at: number) => ({ locations: [{ x: at, z: 0, width: 10, depth: 10 }] })],
   ])('keeps clear of %s', (_, nearest, near) => {
@@ -253,7 +254,7 @@ describe('METROPOLIS roundabouts', () => {
     expect(buildings.some(b => Math.abs(b.x + 44) < 30 && Math.abs(b.z - 97) < 30 && b.height > 20)).toBe(true);
   });
 
-  it('stays out of the way of an earlier city, a drawn boundary and a flyover', () => {
+  it('stays out of the way of an earlier city, a drawn boundary and a highway', () => {
     const [first] = ringsOf(city('NONE', 731, 'normal'));
     const kept = { id: 1, x: first.x + 12, z: first.z + 12, width: 4, depth: 4, height: 10, rotation: 0 };
     expect(ringsOf(city('NONE', 731, 'normal', {}, [kept])).some(r => distance(r, first) < 1)).toBe(false);
@@ -264,6 +265,7 @@ describe('METROPOLIS roundabouts', () => {
     expect(raised.overpasses).toHaveLength(1);
     const [a, b] = raised.overpasses[0].points;
     expect(ringsOf(raised).length).toBeGreaterThan(0);
+    expect(raised.overpasses[0].ramp_length).toBe(0);
     for (const r of ringsOf(raised)) expect(gap(r, segment(a, b, 0))).toBeGreaterThan(r.radius + 9);
   });
 });

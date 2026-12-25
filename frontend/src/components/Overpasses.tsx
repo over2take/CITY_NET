@@ -8,7 +8,7 @@ import { deckEdges, deckFill, PILLAR_SHAPE } from '../utils/deckOutline';
 import { markColor } from '../utils/placeMarks';
 import type { Bridge as MapBridge } from '../utils/bridges';
 import { bridgeTowers } from '../utils/bridgeTowers';
-import { overpassLamps, overpassLegs } from '../utils/overpassLook';
+import { overpassLamps, overpassLegs, type Legs } from '../utils/overpassLook';
 import { overpassStructure } from '../utils/overpassStructure';
 import { continuousDeck, deckLine, deckSeams } from '../utils/continuousDeck';
 import { ThemeContext } from '../theme/themes';
@@ -42,7 +42,7 @@ interface Bridge {
   pillars: OverpassPillar[];
   look: BridgeLook;
   /** Where the legs and lamps of an overpass stand along it. */
-  legs: number[];
+  legs: Legs;
   lamps: number[];
 }
 
@@ -145,7 +145,7 @@ export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true, bri
     savedOverpasses(overpasses, roads || []).forEach(o => {
       if (o.look) {
         const { path, pillars, look } = o, { id, width } = o.row, others = look.lanes ? overpasses.filter(other => other.id !== id) : [];
-        bridges.push({ id, path, width, pillars, look, legs: look.lanes ? overpassLegs(path, width, roads || [], others) : [],
+        bridges.push({ id, path, width, pillars, look, legs: look.lanes ? overpassLegs(path, width, roads || [], others) : { side: 0, at: [] },
           lamps: look.lanes ? overpassLamps(path, width, others) : [] });
         return;
       }

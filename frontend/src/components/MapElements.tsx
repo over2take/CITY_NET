@@ -554,8 +554,8 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
       if (sampled.length < 2) return;
       const { start, end, used } = approachTraffic(pts, roads);
       used.forEach(r => remaining.delete(r));
-      // Match the road car center (0.18) at a buried deck center of -0.2.
-      const lift = pts[0].eased ? 0.38 : 0.33;
+      // Match the road car center (0.18) at a buried deck center of -0.2. On a highway too, which has no buried end.
+      const lift = pts[0].eased || pts[0].look ? 0.38 : 0.33;
       const path = sampled.map(s => new THREE.Vector3(s.x, s.y + lift, s.z));
       path.unshift(...start.map(p => new THREE.Vector3(p.x, p.y, p.z)));
       path.push(...end.map(p => new THREE.Vector3(p.x, p.y, p.z)));

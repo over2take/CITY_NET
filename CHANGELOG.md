@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **REGENERATE and straight bridges.** A straight bridge or overpass counted as being where one of its ends is. At the edge of the area it could stay behind when the city was made again, or one of the city next door could go. It now goes by its middle.
 - **No more spikes where a very wide road runs into a narrow one.** A road much wider than the usual 10 that led into a short, narrower street shot two points of asphalt past the next crossing. It now narrows within that street.
 - **An overpass no longer stands on itself.** One drawn so that it crosses over its own ramp put pillars down through the road below. That applies to the ones on your maps too, as soon as you update.
 - **Campuses keep clear of an overpass.** They went for the blocks beside its ramps first, where they never fit, so a city with an overpass often got none. They now go to the next best blocks.
@@ -259,6 +260,11 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **A highway above the city.** A new METROPOLIS city with room for it has a highway from one edge to the other, high above its widest street: four lanes with cars in them, walls with a lit line, and lamps. The street
+  below stays open all the way, with the highway's legs at the edges of its sidewalks and never in a street that crosses it. It takes the place of the short overpass and goes by the same OVERPASSES: ON/OFF. Nearly every dry
+  city from about 350 wide gets one, in an area you drew by hand too. Where water comes close to that street, as in most RIVER and LAKE cities, the short overpass stays, if it fits. The highway has no ramps yet: those come
+  next. The CITY_GENERATED list has a Highway row that takes you to it, and the line after generating counts it. Cities you already have don't change, but the same seed with OVERPASSES on now gives a different city wherever
+  a highway fits.
 - **Look around a city you just made.** Once CITY_GENERATOR starts on a city, the camera is yours: drag to move, right-drag to turn, the wheel to zoom, and a click picks out a building or a bridge, ready to EDIT when you close the generator. The area stays picked, with a thin line around it, so REGENERATE and every setting still work on the same place. NEW_AREA, over GENERATE, looks straight down over it again to pick another, and LOOK_AROUND goes back. A click while picking an area no longer throws away the one you had.
 - **Overpasses look the part.** The overpass in a new METROPOLIS city has four lanes with dashes between them and a low wall down the middle, which carries the street's light line over. A wall with a lit line runs
   along each side, lamps stand over the lanes, and its low ends are solid ground. Its legs stand in pairs, the first ones at the edge of the sidewalk of the street below, never in a street or on a sidewalk. Cars keep

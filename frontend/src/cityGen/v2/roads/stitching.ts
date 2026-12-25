@@ -3,7 +3,9 @@ import type { RoadSegment } from '../../types';
 import { segmentCrossing, submergedSpans, type Polygon } from '../../water';
 import { distance, ends, gap, overlaps, segment, type JunctionProfile, type Point } from './junctions';
 
-export type StitchProfile = JunctionProfile & { maxGap: number; bankWidth: number };
+export type StitchProfile = JunctionProfile & { maxGap: number; bankWidth: number;
+  /** A street that stays on its line: no end of it moves for a better corner. */
+  still?: (road: RoadSegment) => boolean };
 type Arm = { road: RoadSegment; tip: Point; far: Point; start: boolean };
 
 const epsilon = .001;
@@ -139,7 +141,7 @@ export function stitchStreets(roads: RoadSegment[], profile: StitchProfile, wate
   // separate bank arms leave no straight back for a T. Replace only a
   // shallow, unobstructed bend and aim the last approach at its chord.
   for (const road of network.slice()) {
-    if (!road.width || road.width === bankWidth || !network.includes(road)) continue;
+    if (!road.width || road.width === bankWidth || !network.includes(road) || profile.still?.(road)) continue;
     for (const arm of arms(road)) {
       const { tip, far, start } = arm;
       if (fixed(tip) || distance(tip, far) < 3 * minSpacing) continue;

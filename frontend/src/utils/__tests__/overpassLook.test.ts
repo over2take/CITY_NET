@@ -15,7 +15,7 @@ const pathOf = (row: OverpassRow) => savedOverpasses([row], [])[0].path;
 /** Where its legs stand, from its middle. */
 const legs = (streets: RoadSegment[], { row = raised(), others = [] }: { row?: OverpassRow; others?: OverpassRow[] } = {}) => {
   const path = pathOf(row), half = Math.hypot(path[0].x - path[path.length - 1].x, path[0].z - path[path.length - 1].z) / 2;
-  return overpassLegs(path, row.width, streets, others).map(s => Math.round((s - half) * 100) / 100);
+  return overpassLegs(path, row.width, streets, others).at.map(s => Math.round((s - half) * 100) / 100);
 };
 const lamps = (others: OverpassRow[] = [], row = raised()) => overpassLamps(pathOf(row), row.width, others).map(s => Math.round(s - 90));
 
@@ -42,6 +42,20 @@ describe('the legs of an overpass', () => {
     expect(legs([street(0)], { row: raised({ height: 3 }) })).toEqual([]);
     expect(legs([], { row: raised({ height: 5.5 }) })).toEqual([-20, 0, 20]);
     expect(legs([], { row: raised({ height: 5.5, turn: .7 }) })).toEqual([-20, 0, 20]);
+  });
+
+  it('stand on both sides of a street that runs along under it, at the edges of its sidewalk', () => {
+    const wide = { ...raised({ width: 14.8 }), points: [{ x: -90, z: 0 }, { x: 90, z: 0 }], ramp_length: 0, ramp_length_start: 0, ramp_length_end: 0 };
+    const path = [{ x: -90, y: 9, z: 0 }, { x: 90, y: 9, z: 0 }], along = (z = 0, slant = 0, from = -200, to = 200, width = 9) => ({ x1: from, z1: z, x2: to, z2: z + slant, width });
+    const side = (...streets: RoadSegment[]) => +overpassLegs(path, wide.width, streets, []).side.toFixed(2);
+    // Half of its 9, the sidewalk of 1.5 and half a leg. In pieces it is the same street.
+    expect([side(along()), side(along(0, 0, -200, 10), along(0, 0, 10, 200)), side(along(.3))]).toEqual([6.65, 6.65, 6.95]);
+    expect(overpassLegs(path, wide.width, [along()], []).at.map(s => s - 90)).toEqual([-80, -60, -40, -20, 0, 20, 40, 60, 80]);
+    // The street that crosses stays free, and so does one along its edge, where no leg can stand.
+    expect(overpassLegs(path, wide.width, [along(), street(0)], []).at.map(s => s - 90)).toEqual([-86, -66, -46, -26, -6, 6, 26, 46, 66, 86]);
+    expect(overpassLegs(path, wide.width, [along(5)], []).at).toEqual([]);
+    // Nothing runs under this: a street past its end, one that crosses it at a slant, a short one at a slant all under it, and none at all.
+    for (const streets of [[along(0, 0, -200, -90)], [along(-20, 40)], [along(-4, 8, 0, 6, 4)], []]) expect(side(...streets)).toBeCloseTo(5.33, 2);
   });
 
   it('never go down through a lower road, and may stand under a higher one', () => {

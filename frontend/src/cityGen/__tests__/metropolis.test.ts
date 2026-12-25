@@ -5,12 +5,12 @@ import { expect, it } from 'vitest';
 import type { SiteGroup } from '../v2/blocks/plazas';
 import { metropolisFlyover, metropolisLayout, metropolisWithSites } from '../metropolis';
 import { seededRng } from '../rng';
-import type { Bounds, RoadSegment } from '../types';
+import type { Bounds, Obstacle, RoadSegment } from '../types';
 
 const bounds = { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } };
 const city = (seed: number) => metropolisLayout(bounds, false, seededRng(seed));
 /** Raises one of the wide streets, if there is room in the area. */
-const raise = (area: Bounds) => (wide: RoadSegment[]) => metropolisFlyover(wide, { roads: [], locations: [] }, area);
+const raise = (area: Bounds) => (wide: RoadSegment[]) => ({ flyover: metropolisFlyover(wide, { roads: [], locations: [] }, area) });
 
 it('repeats a seed, including backwards drags, and varies the streets between seeds', () => {
   const reverse = { min: bounds.max, max: bounds.min };
@@ -115,8 +115,11 @@ it.each([42, 731, 2026])('reserves approaches only for an overpass, however many
 });
 
 it.each([42, 731, 2026])('ends local streets at connected junctions before both approaches for %i', seed => {
-  const { roads } = generateCity(bounds, { layout: 'METROPOLIS', sectionType: 'MIXED', overpasses: true },
-    { roads: [], locations: [] }, seededRng(seed));
+  const run = (locations: Obstacle[]) => generateCity(bounds, { layout: 'METROPOLIS', sectionType: 'MIXED', overpasses: true }, { roads: [], locations }, seededRng(seed));
+  // A shed right beside the boulevard leaves no room for a highway, so one street goes over the other.
+  const [from, to] = run([]).overpasses[0].points, beside = (x: number) => from.z + (to.z - from.z) * (x + 350) / 700;
+  const { roads, overpasses } = run([{ x: -330, z: beside(-330) + 8.5, width: 4, depth: 1 }]);
+  expect(overpasses.map(o => o.ramp_length > 0)).toEqual([true]);
   const b = roads.find(r => r.width === 9)!;
   const avenue = roads.find(r => r.width === 7)!;
   const locals = roads.filter(r => r.width === 4 && Math.abs(r.x1 - avenue.x1) <= 122);
