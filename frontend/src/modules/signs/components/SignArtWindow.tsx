@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DraggableWindow } from '../../../components/DraggableWindow';
 import { asFile, cutPicture, keepPicture, openPicture } from '../generated/cutPicture';
 import { cellOf, SHEET } from '../generated/sheet';
@@ -38,6 +38,14 @@ export function SignArtWindow({ art, token, pos, setPos, onClose, onShow }: Prop
   const mine = new Map(art.map(a => [artKey(a), a])), label = (i: number) => `${one} ${i + 1}`;
   const open = fitting === null ? undefined : mine.get(artKey(places[fitting])), how = open && { fit: open.fit, across: open.across, ...wish };
   useEffect(() => () => clearTimeout(settle.current), []);
+  // The window grows by how a picture fits, so the signs keep their room. It is put on the screen again if that took it past the edge, and
+  // the sign's own buttons are in sight.
+  const chosen = useRef<HTMLDivElement>(null), shows = how ? `${artKey(places[fitting!])} ${how.fit === 'tile'}` : '';
+  useLayoutEffect(() => {
+    if (!shows) return;
+    setPos({ ...pos });
+    chosen.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [shows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const send = async (path: string, init: RequestInit) => {
     const res = await fetch(`/api/sign-art${path}`, { ...init, headers: { Authorization: `Bearer ${token}` } });
@@ -98,8 +106,8 @@ export function SignArtWindow({ art, token, pos, setPos, onClose, onShow }: Prop
 
   return (
     <DraggableWindow title="SIGN_ART.EXE" pos={pos} setPos={setPos} onClose={onClose}
-      windowStyle={{ width: 'min(430px, 96vw)', height: 'min(640px, 88vh)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
-      contentStyle={{ flex: 1, minHeight: 0, maxHeight: 'none', display: 'flex', flexDirection: 'column', gap: 8, padding: 10, textAlign: 'left', fontSize: '0.7rem' }}>
+      windowStyle={{ width: 'min(430px, 96vw)', maxHeight: '96vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+      contentStyle={{ flex: '0 1 auto', minHeight: 0, maxHeight: 'none', display: 'flex', flexDirection: 'column', gap: 8, padding: 10, textAlign: 'left', fontSize: '0.7rem' }}>
       <div role="tablist" aria-label="Kinds of signs" style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
         {ART_TABS.map((t, i) => (
           <button key={t.name} type="button" role="tab" aria-selected={i === tab} className={`utility-btn ${i === tab ? 'active' : ''}`} style={{ ...small, width: 'auto', flex: '1 1 auto', padding: '4px 7px' }}
@@ -121,11 +129,11 @@ export function SignArtWindow({ art, token, pos, setPos, onClose, onShow }: Prop
           )}
         </div>
       )}
-      <div role="tabpanel" aria-label={ART_TABS[tab].name} style={{ flex: 1, minHeight: 0, overflowY: 'auto', scrollbarWidth: 'thin', scrollbarColor: 'var(--dark-green) var(--black)', display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${wide ? 170 : 86}px, 1fr))`, gap: '12px 10px', alignContent: 'start' }}>
+      <div role="tabpanel" aria-label={ART_TABS[tab].name} style={{ flex: '0 1 400px', minHeight: 0, overflowY: 'auto', scrollbarWidth: 'thin', scrollbarColor: 'var(--dark-green) var(--black)', display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${wide ? 170 : 86}px, 1fr))`, gap: '12px 10px', alignContent: 'start' }}>
         {places.map((place, i) => {
           const own = mine.get(artKey(place)), { width, height } = cellOf(place.kind, place.cell);
           return (
-            <div key={artKey(place)} style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
+            <div key={artKey(place)} ref={fitting === i ? chosen : undefined} style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
               <div role="img" aria-label={label(i) + (own ? ', yours' : '')} style={{ aspectRatio: `${width} / ${height}`, width: `min(100%, ${Math.round(190 * width / height)}px)`, alignSelf: 'center', boxSizing: 'border-box', backgroundColor: 'var(--black)', border: `1px solid ${own ? 'var(--green)' : 'var(--dark-green)'}`,
                 ...(own ? { backgroundImage: `url(${own.url})`, backgroundSize: '100% 100%' } : appPicture(place)) }} />
               <div>{i + 1}{own && <b style={{ color: 'var(--cyan)', marginLeft: 6 }}>YOURS</b>}</div>

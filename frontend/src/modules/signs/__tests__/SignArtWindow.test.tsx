@@ -33,10 +33,10 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const close = vi.fn();
 /** The window, and a way for the server to say what there is now. */
-function open(first: SignArt[] = []) {
+function open(first: SignArt[] = [], at = { x: 0, y: 0 }) {
   let say: (art: SignArt[]) => void = () => {};
   function Shown() {
-    const [art, setArt] = useState(first), [pos, setPos] = useState({ x: 0, y: 0 });
+    const [art, setArt] = useState(first), [pos, setPos] = useState(at);
     say = setArt;
     return <SignArtWindow art={art} token="gm" pos={pos} setPos={setPos} onClose={close} onShow={onShow} />;
   }
@@ -68,6 +68,23 @@ describe('SIGN_ART.EXE', () => {
     say([own()]);
     expect(within(screen.getByRole('group', { name: 'How BANNER 3 fits' })).getByRole('button', { name: 'ZOOM TO FIT' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('img', { name: 'BANNER 3, yours' }).style.backgroundImage).toContain('cut.webp');
+  });
+
+  it('stays on the screen as it grows by how the picture fits, and the sign\'s buttons are in sight', async () => {
+    const seen = vi.fn(), tall = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => (screen.queryByRole('slider') ? 700 : screen.queryByRole('group', { name: /fits$/ }) ? 600 : 400));
+    Element.prototype.scrollIntoView = seen;
+    open([own()], { x: 10, y: window.innerHeight - 450 });
+    const top = () => parseFloat((screen.getByText('SIGN_ART.EXE').closest('.win95-window') as HTMLElement).style.top);
+    expect(top()).toBe(window.innerHeight - 450);
+    expect(seen).not.toHaveBeenCalled();
+    await userEvent.click(button('How BANNER 3 fits'));
+    expect(top()).toBe(window.innerHeight - 600);
+    expect(seen.mock.contexts[0]).toContainElement(button('Put back BANNER 3'));
+    expect(seen).toHaveBeenCalledWith({ block: 'nearest' });
+    await userEvent.click(button('TILE'));
+    expect(top()).toBe(window.innerHeight - 700);
+    tall.mockRestore();
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
   it('another picture for the same sign keeps how the last one fit, and it says when no sign here has it', async () => {
