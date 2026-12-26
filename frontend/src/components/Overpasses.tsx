@@ -89,7 +89,7 @@ const BridgeModel = React.memo(({ bridge, sidewalks, mark, selected, onSelect, i
         <meshBasicMaterial vertexColors side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
       </mesh>
       <lineSegments geometry={lines} raycast={() => null}>
-        <lineBasicMaterial vertexColors />
+        <lineBasicMaterial vertexColors transparent />
       </lineSegments>
       {seams && (
         <lineSegments geometry={seams} raycast={() => null} renderOrder={1}>

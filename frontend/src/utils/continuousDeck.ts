@@ -1,6 +1,6 @@
 import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
 import type { ThemeColors } from '../theme/themes';
-import type { Station } from './deckParts';
+import { FAINT, type Station } from './deckParts';
 import { SIDEWALK_WIDTH } from './junctions';
 import { DECK_THICKNESS } from './overpassHelpers';
 import { BARRIER, laneLines, risen } from './overpassLook';
@@ -74,8 +74,8 @@ export function continuousDeck(path: Station[], width: number, sidewalks: boolea
   const { dx, dz, mesh, strip, face, at, geometry } = strips(path);
   const length = Math.hypot(path[path.length - 1].x - path[0].x, path[path.length - 1].z - path[0].z), places = path.map((_, i) => length * i / (path.length - 1));
   const pavement = paint(theme.border, .7), concrete = paint(theme.border, .28), shadow = paint(theme.border, .15);
-  // As lit as the edges of the buildings.
-  const edge = paint(mark ?? theme.primary), line = paint(theme.highlight, .75);
+  // As dim as the edges of the sidewalks, but for a mark.
+  const edge = paint(mark ?? theme.primary, mark ? 1 : FAINT), line = paint(theme.highlight, .75);
 
   function girder(left: number, right: number, bottom: number, top: number, color: Paint, stations = path, taper = false) {
     strip(left, top, right, top, color, stations, taper);

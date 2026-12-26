@@ -60,10 +60,11 @@ describe('a smooth deck', () => {
     expect([0, 1, 2, 3].map(k => color.getComponent(0, k))).toEqual([...paint(theme.border), .7].map(n => expect.closeTo(n, 3)));
     const points = Array.from({ length: color.count }, (_, i) => [0, 1, 2, 3].map(k => color.getComponent(i, k)));
     expect(points.filter(p => Math.abs(p[3] - .28) < .001).length).toBeGreaterThan(4 * path.length);
-    // Rails, posts and curb lines are lit as the edges of the buildings are.
-    const lit = points.filter(p => p[3] === 1);
+    // Rails, posts and curb lines are as dim as the edges of the street's sidewalks.
+    const lit = points.filter(p => Math.abs(p[3] - .55) < .001);
     expect(lit.length).toBeGreaterThan(4 * path.length);
     for (const p of lit) expect(p.slice(0, 3)).toEqual(paint(theme.primary).map(n => expect.closeTo(n, 3)));
+    expect(points.filter(p => p[3] > .701)).toEqual([]);
   });
 });
 
@@ -102,7 +103,7 @@ describe('the deck of an overpass', () => {
 
   it('has dashes instead of its edge where it is open for a ramp', () => {
     const { primary, highlight } = THEMES.classic, build = (open?: { from: number; to: number; side: number }[]) => continuousDeck(path, 6, false, THEMES.classic, undefined, 2, { open });
-    const edge = (g: ReturnType<typeof deckLine>, side: number) => lit(g, primary, 1).filter(p => Math.abs(p.side * side - 2.87) < .04 && Math.abs(p.up - .265) < .001).map(p => p.s);
+    const edge = (g: ReturnType<typeof deckLine>, side: number) => lit(g, primary, .55).filter(p => Math.abs(p.side * side - 2.87) < .04 && Math.abs(p.up - .265) < .001).map(p => p.s);
     const open = build([{ from: 21, to: 31, side: 1 }]), inside = (s: number) => s > 21.01 && s < 30.99;
     expect(edge(open, 1).filter(inside)).toEqual([]);
     for (const end of [0, 21, 31, 60]) expect(edge(open, 1).some(s => Math.abs(s - end) < .01)).toBe(true);
@@ -183,6 +184,8 @@ it('has only its edges in the color of a marked bridge, and the road stays the s
   const theme = THEMES.ocean, colors = (mark?: string) => { const c = continuousDeck(path, 6, true, theme, mark).getAttribute('color'); return Array.from({ length: c.count }, (_, i) => [c.getX(i), c.getY(i), c.getZ(i), c.getW(i)].join()); };
   const [plain, marked] = [colors(), colors('#8800ff')], changed = plain.map((c, i) => c !== marked[i]);
   expect(changed.some(Boolean)).toBe(true);
+  // At full strength, unlike those of any other.
+  expect(new Set(marked.filter((_, i) => changed[i]).map(c => c.split(',')[3]))).toEqual(new Set(['1']));
   // Every place that changed is one the theme's edge color was on.
   const edge = new Set(plain.filter((_, i) => changed[i]));
   expect(edge.size).toBe(1);

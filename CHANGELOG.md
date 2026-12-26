@@ -1171,6 +1171,8 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **Bridges and overpasses blend in with the streets.** The lines of everything that belongs to a raised road are now as dim as those of the sidewalks: its edges, walls, rails, legs, pillars, lamps and cables. They were as bright as the buildings, and so many
+  of them close together that a highway outshone the city around it. The towers, gates and arches of a bridge are still as bright as the buildings, and a bridge that has turned purple keeps its color at full strength.
 - **Roads along the water are crisper in METROPOLIS cities.** LAKE, COAST and RIVER now have longer straight banks and cleaner bends, and the street beside them follows. A street that ran along another and hopped onto it
   at the last moment now joins it at a slant. The same seed gives a slightly different shore, and streets near it, than before. Cities with no water keep their layout but for a few of those joins, and maps you saved stay as they are.
 - **ROUNDABOUTS belong to the streets of a METROPOLIS city.** They are truly round now, as wide as the widest street that

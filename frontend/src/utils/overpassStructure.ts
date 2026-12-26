@@ -29,7 +29,7 @@ export function overpassStructure({ path, width, look, legs, lamps, joined = [],
   /** Where it leaves another road itself. */
   join?: RampJoin;
 }, theme: ThemeColors, mark?: string) {
-  const parts = deckParts(path, theme, mark), { length, along, light, deckAt, at, onDeck, bar, neon, block, wall, geometry } = parts;
+  const parts = deckParts(path, theme, mark), { length, along, light, deckAt, at, onDeck, bar, neon, block, wall, geometry } = deckParts(path, theme, mark, { onto: parts, road: true });
   const carried = standTowers(parts, width, look), towers = bridgeFrame(look, length, width, SIDEWALK_WIDTH);
   const outer = width / 2 + (look.walk ? SIDEWALK_WIDTH : 0), places = path.map((_, i) => length * i / (path.length - 1));
 
@@ -47,7 +47,7 @@ export function overpassStructure({ path, width, look, legs, lamps, joined = [],
   }
   if (join) {
     // On along its outer side to where it starts to widen.
-    const y = path[0].y, side = join.off ? 1 : -1, wedge = deckParts([{ ...join.tip, y }, { ...join.outer, y }], theme, mark, parts);
+    const y = path[0].y, side = join.off ? 1 : -1, wedge = deckParts([{ ...join.tip, y }, { ...join.outer, y }], theme, mark, { onto: parts, road: true });
     const ends = (low: number, high: number) => [0, wedge.length].map(s => ({ s, low: y + TOP + low, high: y + TOP + high }));
     wedge.wall(ends(0, WALL.tall), side * -WALL.wide, 0);
     wedge.wall(ends(...WALL.lit), 0, side * .05, light);

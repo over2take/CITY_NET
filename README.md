@@ -2023,7 +2023,7 @@ CITY_NET/
 │   │       ├── editRequests.ts    # A player asking the GM to edit a building or a bridge, and what APPROVE opens for them; nothing once it is gone from the map
 │   │       ├── placeMarks.ts      # The color that sets a building or a bridge apart: danger, ★, or the purple of one with something about it
 │   │       ├── deckOutline.ts     # The lit edges and the glow of a bridge drawn as tiles and pillars
-│   │       ├── deckParts.ts       # What the things on and under a straight deck are made of: bars, blocks, walls and lit strips, for bridges and overpasses
+│   │       ├── deckParts.ts       # What the things on and under a straight deck are made of: bars, blocks, walls and lit strips, for bridges and overpasses; and how lit they are, a road as the sidewalks and a tower as the buildings
 │   │       ├── bridgeTowers.ts    # The gates, towers, arches, cables and pillars of a City Gen 2.0 bridge, in straight pieces and the shades of the buildings
 │   │       ├── continuousDeck.ts  # Its smooth deck in the streets' own colors: road, sidewalks with slab seams, rails and the line down the middle; an overpass's has lines between its lanes and no rails, and a ramp arrows
 │   │       ├── ramps.ts           # The ramps of a highway: which road each leaves and where, the open side of that road, and which way its cars go, all by where the ramp is
@@ -2076,11 +2076,11 @@ CITY_NET/
 │   │           ├── editRequests.test.ts     # A bridge and a building with the same number are not mixed up, and one gone from the map opens nothing
 │   │           ├── placeMarks.test.ts       # Danger before ★ before purple, and blanks that say nothing
 │   │           ├── deckOutline.test.ts      # Edges along both sides and across the ends, a glow over the whole road and every pillar
-│   │           ├── bridgeTowers.test.ts     # Planned height and reach, open road, both ends alike, pillars only where nothing else carries the deck, the buildings' shades in every theme
+│   │           ├── bridgeTowers.test.ts     # Planned height and reach, open road, both ends alike, pillars only where nothing else carries the deck, the buildings' shades in every theme, cables and pillars as dim as the streets
 │   │           ├── continuousDeck.test.ts   # The deck under the traffic, flush with the street at both ends, painted as the streets are, seams and center line; an overpass's dashes, its line up on the wall, and a ramp's arrows and where it widens
 │   │           ├── ramps.test.ts           # Which road a ramp leaves, on both sides and at any slant, where that is open in one piece or three, and that its cars keep right
 │   │           ├── overpassLook.test.ts     # Legs at the edge of the sidewalk below, past other streets and never through a lower road, lamps clear of a higher one, lanes for any number of them
-│   │           ├── overpassStructure.test.ts # Walls that grow out of the road, the lit lines, solid ends, legs that reach the road, lamps over the lanes, the color of a mark, no wall where a ramp leaves, and a ramp's own
+│   │           ├── overpassStructure.test.ts # Walls that grow out of the road, the lit lines, solid ends, legs that reach the road, lamps over the lanes, the color of a mark, how dim all of it is, no wall where a ramp leaves, and a ramp's own
 │   │           ├── joinedStreets.test.ts    # The 2.0 streets: older roads untouched, no gap or overlap in whole cities, slab seams, open bridge ends and the sidewalk beside them, where center lines stop, and which drawn roads join
 │   │           ├── junctions.test.ts        # Junction seams, setbacks and clipped roads
 │   │           ├── roadHelpers.test.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry

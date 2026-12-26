@@ -262,10 +262,9 @@ describe('METROPOLIS roundabouts', () => {
     const shaped = city('NONE', 731, 'normal', { boundary });
     expect(ringsOf(shaped).every(r => r.x + r.radius < first.x + 10)).toBe(true);
     const raised = city('NONE', 731, 'normal', { overpasses: true });
-    expect(raised.overpasses).toHaveLength(1);
-    const [a, b] = raised.overpasses[0].points;
+    // The highway, 14.8 wide, and its four ramps, 4.4 wide.
+    expect(raised.overpasses.map(o => o.ramp_length === 0)).toEqual([true, false, false, false, false]);
     expect(ringsOf(raised).length).toBeGreaterThan(0);
-    expect(raised.overpasses[0].ramp_length).toBe(0);
-    for (const r of ringsOf(raised)) expect(gap(r, segment(a, b, 0))).toBeGreaterThan(r.radius + 9);
+    for (const { points: [a, b], width } of raised.overpasses) for (const r of ringsOf(raised)) expect(gap(r, segment(a, b, 0))).toBeGreaterThan(r.radius + width / 2 + 1.5);
   });
 });

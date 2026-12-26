@@ -18,7 +18,14 @@ const spots = (g: BufferGeometry) => {
   const at = g.getAttribute('position'), color = g.getAttribute('color');
   return Array.from({ length: at.count }, (_, i) => ({ x: at.getX(i), y: at.getY(i), z: at.getZ(i), up: at.getY(i) - top(at.getX(i)), color: new Color(color.getX(i), color.getY(i), color.getZ(i)).getHexString() }));
 };
-const light = new Color(theme.highlight).getHexString();
+/** A color on the ground of the map, as see-through as the edges of the sidewalks. */
+const faint = (hex: string) => [1, 3, 5].map(i => [theme.background, hex].map(h => parseInt(h.slice(i, i + 2), 16))).map(([low, high]) => Math.round(low + (high - low) * .55).toString(16).padStart(2, '0')).join('');
+const light = faint(theme.highlight);
+/** How see-through the lines are, of those that pass. */
+const seen = (g: BufferGeometry, pass: (p: { x: number; y: number; z: number }) => boolean = () => true) => {
+  const at = g.getAttribute('position'), color = g.getAttribute('color');
+  return [...new Set(Array.from({ length: at.count }, (_, i) => i).filter(i => pass({ x: at.getX(i), y: at.getY(i), z: at.getZ(i) })).map(i => +color.getW(i).toFixed(2)))].sort();
+};
 const span = (list: number[]) => [Math.min(...list), Math.max(...list)].map(n => expect.closeTo(n, 2));
 /** What stands on the road from here to there. */
 const along = (all: ReturnType<typeof spots>, from: number, to: number) => all.filter(p => p.x >= from && p.x <= to && p.up > -.01);
@@ -49,7 +56,8 @@ describe('what stands on and under an overpass', () => {
     const high = Array.from({ length: 26 }, (_, i) => ({ x: i * 3, y: 9, z: 0 })), look = { ...plain(false), lanes: 1 };
     for (const side of [1, -1]) {
       const join = { off: side > 0, tip: { x: -30, z: -2.2 * side }, inner: { x: 0, z: -2.2 * side }, outer: { x: 0, z: 2.2 * side } } as RampJoin<OverpassRow>;
-      const { solid } = overpassStructure({ path: high, width: 4.4, look, legs: { side: 0, at: [40] }, lamps: [], joined: [true, true], join }, theme), all = spots(solid);
+      const { solid, lines } = overpassStructure({ path: high, width: 4.4, look, legs: { side: 0, at: [40] }, lamps: [], joined: [true, true], join }, theme), all = spots(solid);
+      expect(seen(lines)).toEqual([.55]);
       const feet = all.filter(p => p.y === 0);
       expect([...new Set(feet.map(p => p.z.toFixed(2)))].sort()).toEqual(['-0.65', '0.65']);
       // One, where wider roads have a pair.
@@ -174,5 +182,16 @@ describe('what stands on and under an overpass', () => {
     expect(colors(marked.lines)).toEqual(['8800ff']);
     expect(colors(build().lines)).toEqual([new Color(theme.primary).getHexString()]);
     expect(colors(marked.solid)).toContain(light);
+  });
+
+  it('is as dim as the streets, legs and lamps too, but for a mark and the towers on it', () => {
+    const all = { legs: { side: 6.65, at: [60, 120] }, lamps: [70, 110], open: [{ from: 77, to: 107, side: 1 }] };
+    expect(seen(build(all).lines)).toEqual([.55]);
+    expect(seen(build(all, '#8800ff').lines)).toEqual([1]);
+    // Over water, with a needle that is far higher than any of it.
+    const { lines, solid } = build({ ...all, look: { ...plain(false), style: 'needle', sky: 50 } });
+    expect(seen(lines)).toEqual([.55, 1]);
+    expect(seen(lines, p => Math.abs(p.x) > 60)).toEqual([.55]);
+    expect([light, new Color(theme.highlight).getHexString()].every(c => spots(solid).some(p => p.color === c))).toBe(true);
   });
 });
