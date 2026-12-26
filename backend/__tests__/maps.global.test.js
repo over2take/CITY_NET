@@ -269,6 +269,15 @@ describe('a map saved and loaded again', () => {
     expect(lastID).toBe(before[0][1].id + 1);
   });
 
+  it('keeps which kind of structure each one is, a renamed one too (2026-12-26)', async () => {
+    await run(db, `INSERT INTO locations (id, name, x, y, z, shape, structure_type) VALUES (70, 'NOODLE BAR', 0, 0, 0, 'box', 'MARKETS'), (71, 'My shed', 9, 0, 9, 'box', NULL)`);
+    const post = (url, body) => request(app).post(url).set('Authorization', `Bearer ${ADMIN_TOKEN}`).send(body);
+    await post('/api/maps/save', { name: 'typed_city' });
+    await post('/api/maps/clear', {});
+    expect((await post('/api/maps/load/typed_city')).status).toBe(200);
+    expect(await all(db, 'SELECT id, structure_type FROM locations WHERE id > 60 ORDER BY id')).toEqual([{ id: 70, structure_type: 'MARKETS' }, { id: 71, structure_type: null }]);
+  });
+
   it('gives no mark to the roads of a map saved before there was one', async () => {
     await seedSavedMap(db, 'old_city', { roads: [{ id: 4, x1: 0, z1: 0, x2: 10, z2: 0, width: 6 }] });
     await request(app).post('/api/maps/load/old_city').set('Authorization', `Bearer ${ADMIN_TOKEN}`);

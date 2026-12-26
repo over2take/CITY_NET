@@ -26,6 +26,7 @@ const { poolAfter } = require('../tokens/poolHealth');
 const { withMaxSet } = require('../systemBuilder/tokenMax');
 const { HAND_KEY, REVEALED_KEY, handProblem, handAfter, revealedProblem } = require('../systemBuilder/resistances');
 const { resistancesShown } = require('../systemBuilder/resistancesShown');
+const { structureTypeOf } = require('../buildings/structureTypes');
 
 /** A change to a token refused (tokens/tokenAccess.js): 401 when nobody said who they are. */
 const refuse = (res, caller, message = 'You can only change your own token') =>
@@ -434,10 +435,11 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       loc.hp_max !== undefined ? loc.hp_max : null,
       loc.hp_temp !== undefined ? loc.hp_temp : null,
       loc.map_scale_multiplier !== undefined ? loc.map_scale_multiplier : 5,
-      loc.has_signage !== undefined ? loc.has_signage : 1
+      loc.has_signage !== undefined ? loc.has_signage : 1,
+      structureTypeOf(loc)
     ]);
     const fields = rows[0].map((_, i) => `json_extract(value, '$[${i}]')`);
-    const sql = `INSERT OR ABORT INTO locations (name, description, npcs, x, y, z, width, height, depth, shape, color, district_name, district_color, parent_id, isFavorite, isDanger, owner, rotation, rotation_x, rotation_z, classification, polyCount, battle_map_id, floor_index, hp_current, hp_max, hp_temp, map_scale_multiplier, has_signage)
+    const sql = `INSERT OR ABORT INTO locations (name, description, npcs, x, y, z, width, height, depth, shape, color, district_name, district_color, parent_id, isFavorite, isDanger, owner, rotation, rotation_x, rotation_z, classification, polyCount, battle_map_id, floor_index, hp_current, hp_max, hp_temp, map_scale_multiplier, has_signage, structure_type)
                  SELECT ${fields.join(', ')} FROM json_each(?) ORDER BY key RETURNING id`;
     db.all(sql, [JSON.stringify(rows)], (err, inserted) => {
       if (err) return res.status(500).json({ error: 'All insertions failed', details: [err.message] });
@@ -619,12 +621,14 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       const problem = tokenAccess.updateProblem(oldRow, req.body, caller);
       if (problem) return refuse(res, caller, problem);
 
-      const sql = `UPDATE locations SET name=?, description=?, npcs=?, x=?, y=?, z=?, width=?, height=?, depth=?, shape=?, color=?, district_name=?, district_color=?, parent_id=?, isFavorite=?, isDanger=?, owner=?, rotation=?, rotation_x=?, rotation_z=?, classification=?, polyCount=?, battle_map_id=?, floor_index=?, map_scale_multiplier=?, melee_ac=?, ranged_ac=?, has_sidewalk=?, has_signage=? WHERE id=?`;
+      const sql = `UPDATE locations SET name=?, description=?, npcs=?, x=?, y=?, z=?, width=?, height=?, depth=?, shape=?, color=?, district_name=?, district_color=?, parent_id=?, isFavorite=?, isDanger=?, owner=?, rotation=?, rotation_x=?, rotation_z=?, classification=?, polyCount=?, battle_map_id=?, floor_index=?, map_scale_multiplier=?, melee_ac=?, ranged_ac=?, has_sidewalk=?, has_signage=?, structure_type=? WHERE id=?`;
       const meleAcVal = melee_ac !== undefined ? (melee_ac === '' || melee_ac === null ? null : parseInt(melee_ac, 10)) : oldRow.melee_ac;
       const rangedAcVal = ranged_ac !== undefined ? (ranged_ac === '' || ranged_ac === null ? null : parseInt(ranged_ac, 10)) : oldRow.ranged_ac;
       const hasSidewalkVal = has_sidewalk !== undefined ? (has_sidewalk ? 1 : 0) : (oldRow.has_sidewalk ?? 1);
       const hasSignageVal = has_signage !== undefined ? (has_signage ? 1 : 0) : (oldRow.has_signage ?? 1);
-      const params = [name, description, npcs, x, y, z, width, height, depth, shape || 'box', color, district_name || null, district_color || null, parent_id || null, isFavorite ? 1 : 0, isDanger ? 1 : 0, owner || null, rotation || 0, rotation_x || 0, rotation_z || 0, classification || null, polyCount || 5, battle_map_id || null, floor_index !== undefined ? floor_index : null, map_scale_multiplier !== undefined ? map_scale_multiplier : oldRow.map_scale_multiplier, meleAcVal, rangedAcVal, hasSidewalkVal, hasSignageVal, req.params.id];
+      const params = [name, description, npcs, x, y, z, width, height, depth, shape || 'box', color, district_name || null, district_color || null, parent_id || null, isFavorite ? 1 : 0, isDanger ? 1 : 0, owner || null, rotation || 0, rotation_x || 0, rotation_z || 0, classification || null, polyCount || 5, battle_map_id || null, floor_index !== undefined ? floor_index : null, map_scale_multiplier !== undefined ? map_scale_multiplier : oldRow.map_scale_multiplier, meleAcVal, rangedAcVal, hasSidewalkVal, hasSignageVal,
+        // Renamed, a building from before it had a type would lose what its name said.
+        structureTypeOf(oldRow), req.params.id];
 
       db.run(sql, params, function(err) {
         if (err) return res.status(500).json({ error: err.message });

@@ -120,6 +120,7 @@ import './App.css';
 
 
 import { ZONE_TYPE_NAMES, isUserDefinedName, getStructLabel } from './utils/locationHelpers';
+import { structureColor } from './utils/structureColor';
 import { renderBaseGeometry } from './utils/threeHelpers';
 import { mergeRhombusHealthFromLocation, resolveDeployHealth } from './utils/rhombusHelpers';
 import { Building, InstancedBuildings, generateThemedBuildingsForPlot } from './components/Buildings';
@@ -3326,7 +3327,7 @@ function App() {
                       return (
                         <mesh key={i} userData={{ id: b.id }} position={[b.x, b.y + (b.height / 2), b.z]} scale={[b.width, b.height, b.depth]} rotation={new THREE.Euler(b.rotation_x || 0, b.rotation || 0, b.rotation_z || 0, 'YXZ')}>
                           {renderGenGeometry()}
-                          <meshBasicMaterial color={b.color || THEMES[currentTheme].primary} wireframe />
+                          <meshBasicMaterial color={structureColor(b.color, null, THEMES[currentTheme].primary)} wireframe />
                         </mesh>
                       );
                     })}

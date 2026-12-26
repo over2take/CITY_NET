@@ -30,6 +30,8 @@ export interface Location {
    * which is the mesh a custom structure is drawn from. See data/buildingTypes.
    */
   building_type?: string | null;
+  /** Which of the PREMADE STRUCTURES it is, or the kind of block it was generated on; its name stops saying so once it is renamed. */
+  structure_type?: string | null;
   /** What this shop pays for second-hand goods. Null means "use the global rate". */
   buyback_pct?: number | null;
   /** A building's photo, which everyone sees in its info window. Null means none. */

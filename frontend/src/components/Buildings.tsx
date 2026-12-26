@@ -8,6 +8,7 @@ import { syncBuildingEdges } from '../utils/buildingEdges';
 import { Html, Bvh, Edges } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { isUserDefinedName } from '../utils/locationHelpers';
+import { structureColor } from '../utils/structureColor';
 import { isDescribed, markColor } from '../utils/placeMarks';
 import { isFightingAt } from '../utils/battlePlaces';
 import { BattleSwords } from './BattleMarks';
@@ -55,7 +56,7 @@ export const Building = React.memo(({ meshLines = true, location, children, onCl
       {isFightingAt(activeUsers, location.id) && <BattleSwords position={[0, maxY - minY + 2, 0]} />}
       {parts.map((p, idx) => {
         const isRoot = idx === 0;
-        const lineColor = isHidden ? '#555555' : isBatchSelected ? theme.highlight : mark ?? ((p.color && p.color !== "#00ff00") ? p.color : location.district_color ? location.district_color : theme.primary);
+        const lineColor = isHidden ? '#555555' : isBatchSelected ? theme.highlight : mark ?? structureColor(p.color, location.district_color, theme.primary);
         const rootQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(location.rotation_x || 0, location.rotation || 0, location.rotation_z || 0, 'YXZ'));
           const rootQuatInv = rootQuat.clone().invert();
           
@@ -91,7 +92,7 @@ export const Building = React.memo(({ meshLines = true, location, children, onCl
               <mesh raycast={() => null}>
                 {renderBaseGeometry(p.shape, p.polyCount || 5)}
                 <meshBasicMaterial
-                  color={isHidden ? '#333333' : mark ?? ((p.color && p.color !== "#00ff00") ? p.color : location.district_color ? location.district_color : theme.primary)}
+                  color={isHidden ? '#333333' : mark ?? structureColor(p.color, location.district_color, theme.primary)}
                   transparent={true}
                   opacity={isHidden ? 0.18 : (isOverlapped || isSelected || isBatchSelected) ? 0.3 : 0.05}
                   depthTest={!isOverlapped}
@@ -143,10 +144,7 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
             fillMeshRef.current!.setMatrixAt(i, tempObj.matrix);
             
             const parentLoc = el.rootLoc || el;
-            let color = theme.primary;
-            if (parentLoc.district_color) color = parentLoc.district_color;
-            if (el.color && el.color !== "#00ff00") color = el.color;
-            color = markColor(parentLoc, isUserDefinedName(parentLoc.name) || isDescribed(parentLoc), theme) ?? color;
+            const color = markColor(parentLoc, isUserDefinedName(parentLoc.name) || isDescribed(parentLoc), theme) ?? structureColor(el.color, parentLoc.district_color, theme.primary);
             
             const threeColor = new THREE.Color(color);
             wireframeMeshRef.current?.setColorAt(i, threeColor);

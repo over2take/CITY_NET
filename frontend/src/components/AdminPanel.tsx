@@ -10,7 +10,7 @@ import { smoothWater } from '../utils/waterShapes';
 import { CampusModels, StructureRegistration } from './CampusModels';
 import { alleyPavement, pavedPassage } from '../cityGen/v2/blocks/alleys';
 import { architectureCatalog } from '../cityGen/architectureCatalog';
-import { siteCatalog } from '../cityGen/v2/sites/siteCatalog';
+import { designType, siteCatalog } from '../cityGen/v2/sites/siteCatalog';
 import { boundsOf, stretched } from '../cityGen/v2/sites/partSizes';
 import { architectureParts } from '../cityGen/architecture';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -486,6 +486,7 @@ function CityAdminPanel({
                     parent_name: part.parent_name,
                     isFavorite: isRoot ? editData.isFavorite : false,
                     isDanger: isRoot ? editData.isDanger : false,
+                    structure_type: !isRoot ? null : editorGenType === 'ARCHITECTURE' ? designType(editorStyleIndex) : editorGenType || null,
                 };
             });
             const rootParts = finalDataArray.filter(p => !p.parent_name);

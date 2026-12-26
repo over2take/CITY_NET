@@ -1,3 +1,4 @@
+import { architectureCatalog } from '../../architectureCatalog';
 import { seededRng } from '../../rng';
 import type { RawBuilding } from '../../types';
 import { areaOf, openGround, type Point } from './blockGround';
@@ -10,6 +11,8 @@ import { cornerBuilding, dock, overlook, quayside } from './waterside';
 export interface SiteDesign {
   family: string;
   name: string;
+  /** Which kind of structure it counts as: what the generator calls it. */
+  type: string;
   parts: () => RawBuilding[];
 }
 
@@ -35,15 +38,24 @@ function standalone(parts: RawBuilding[]): RawBuilding[] {
 }
 
 export const siteCatalog: SiteDesign[] = [
-  { family: 'Waterside', name: 'Corner Building', parts: () => cornerBuilding(site(block([-26, -20], [26, -20], [26, 0], [-6, 20], [-26, 20]), 3), 24) },
-  { family: 'Waterside', name: 'Overlook', parts: () => overlook(site(block([-26, -9], [26, -9], [26, 15], [-26, 15]), 4), WATER.map(w => w.points)) },
-  { family: 'Waterside', name: 'Shipping Dock', parts: () => {
+  { family: 'Waterside', name: 'Corner Building', type: 'URBAN', parts: () => cornerBuilding(site(block([-26, -20], [26, -20], [26, 0], [-6, 20], [-26, 20]), 3), 24) },
+  { family: 'Waterside', name: 'Overlook', type: 'PARK', parts: () => overlook(site(block([-26, -9], [26, -9], [26, 15], [-26, 15]), 4), WATER.map(w => w.points)) },
+  { family: 'Waterside', name: 'Shipping Dock', type: 'INDUSTRIAL', parts: () => {
     const ring = block([-34, -18], [34, -18], [34, 15], [-34, 15]), quay = quayside({ x: 0, z: 0 }, WATER.map(w => w.points));
     return quay ? dock(site(ring, 5), quay) : [];
   } },
-  { family: 'Open spots', name: 'Plaza', parts: () => plazas([{ points: block([-30, -26], [30, -26], [30, 26], [-30, 26]) }], { room: 14, margin: 2 }, { buildings: [], decks: [], reserved: [], water: [], within: () => true }).flat() },
-  ...(Object.keys(FILLERS) as FillerKind[]).flatMap(kind => FILLERS[kind].looks.map(({ name }, look) => ({ family: 'Open spots', name, parts: () => {
+  { family: 'Open spots', name: 'Plaza', type: 'PARK', parts: () => plazas([{ points: block([-30, -26], [30, -26], [30, 26], [-30, 26]) }], { room: 14, margin: 2 }, { buildings: [], decks: [], reserved: [], water: [], within: () => true }).flat() },
+  ...(Object.keys(FILLERS) as FillerKind[]).flatMap(kind => FILLERS[kind].looks.map(({ name }, look) => ({ family: 'Open spots', name, type: FILLERS[kind].name, parts: () => {
     const [w, d] = BY_HAND[kind];
     return filler(kind, look, { w, d, rng: seededRng(7), tall: 40, ends: [0, 0], swing: () => ({ turn: .4, reach: 22 }) }, { x: 0, z: 0 }, { x: 1, z: 0 }, '');
   } }))),
 ].map(d => ({ ...d, parts: () => standalone(d.parts()) }));
+
+/** The kind of structure each family of designs counts as; the rest are URBAN. The generator goes by the block it builds on. */
+const FAMILY_TYPES: Record<string, string> = { Megastructures: 'CORPO', Infrastructure: 'INDUSTRIAL', 'Low-cost housing': 'SLUMS', Entertainment: 'MARKETS' };
+
+/** The kind of structure a design placed by hand is, by its place in the ARCHITECTURE 2.0 list: the architecture catalog, then this one. */
+export function designType(index: number): string {
+  const plan = architectureCatalog[index];
+  return plan ? FAMILY_TYPES[plan.family] ?? 'URBAN' : siteCatalog[index - architectureCatalog.length]?.type ?? 'URBAN';
+}
