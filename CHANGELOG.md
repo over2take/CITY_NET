@@ -10,7 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 
 - **No full-size block is left empty by accident.** In METROPOLIS about 1 block in 100 was meant for one large complex, and when a single part of it came too close to a street or the water, the whole block stayed bare. Such
-  a block is now built up in lots like the ones around it, inside areas you drew by hand too. The same seed gives the same streets; saved cities stay as they are.
+  a block is now built up in lots like the ones around it, inside areas you drew by hand too. So is a large block that got one small building in the middle of nothing: it stays, with others around it. The same seed gives the same streets; saved cities stay as they are.
 - **Small cities are tidier by the water.** In METROPOLIS a short piece of the riverside road could loop off the boulevard and right back, with no land inside it, only bumps and extra curbs. It is now one road. This
   mostly showed in small cities, and in some large ones.
 - **A narrow river gets a bridge too.** A small METROPOLIS city with a river almost never had one, because a bridge had to be at least 20 long. Where nothing else crosses, there is now a short one if it fits.

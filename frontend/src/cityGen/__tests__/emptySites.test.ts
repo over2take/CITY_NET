@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { generateCity } from '../index';
 import { seededRng } from '../rng';
 import type { Block, GenerateCityOptions, RawBuilding } from '../types';
-import { emptySites, siteLots } from '../v2/blocks/emptySites';
+import { emptySites, fillsPlot, siteLots } from '../v2/blocks/emptySites';
 import { outlineRoads } from '../v2/roads/outline';
 import { pointInPolygon } from '../water';
 
@@ -41,6 +41,29 @@ describe('the lots of a site that stayed empty', () => {
   });
 });
 
+describe('a plot is made use of', () => {
+  const part = (x: number, z: number, width: number, depth: number, more: Partial<RawBuilding> = {}) => ({ x, z, y: 0, width, depth, height: 9, color: '', shape: 'box', polyCount: 5, name: 'CORPO', ...more }) as RawBuilding;
+  const plot = { x: 40, z: -20, w: 100, d: 50 };
+
+  it('with a fifth of it built on, by all its parts together', () => {
+    expect(fillsPlot([], plot)).toBe(false);
+    expect(fillsPlot([part(40, -20, 40, 26)], plot)).toBe(true);
+    expect(fillsPlot([part(40, -20, 40, 24)], plot)).toBe(false);
+    // Two wings with a yard between them.
+    expect(fillsPlot([part(20, -20, 8, 26), part(60, -20, 8, 26)], plot)).toBe(true);
+    expect(fillsPlot([part(40, -35, 25, 6), part(40, -5, 25, 6)], plot)).toBe(false);
+    // By the room it takes up as it is turned.
+    expect(fillsPlot([part(40, -20, 40, 26, { rotation: Math.PI / 2 }), part(40, -20, 5, 5)], plot)).toBe(true);
+    expect(fillsPlot([part(40, -20, 2, 60, { rotation: Math.PI / 4 })], plot)).toBe(true);
+  });
+
+  it('by a park, a landmark, or anything on an ordinary lot', () => {
+    for (const name of ['PARK', 'LANDMARK']) expect(fillsPlot([part(40, -20, 4, 4), part(44, -20, 4, 4, { name })], plot)).toBe(true);
+    expect(fillsPlot([part(40, -20, 4, 4)], { ...plot, lot: true })).toBe(true);
+    expect(fillsPlot([], { ...plot, lot: true })).toBe(false);
+  });
+});
+
 const city = (w: number, d: number, seed: number, more: Partial<GenerateCityOptions> = {}) => {
   const rng = seededRng(seed);
   return generateCity({ min: { x: -w / 2, z: -d / 2 }, max: { x: w / 2, z: d / 2 } },
@@ -64,6 +87,22 @@ describe('a full-size block', () => {
     // Buildings, not a square.
     expect(plots(at(blocks, x, z).on.filter(b => !b.temp_block_id!.startsWith('gen_plaza_'))).size).toBeGreaterThan(4);
     for (const b of blocks) expect(b.on.length).toBeGreaterThan(0);
+  });
+
+  it('is built up around a small building that stands alone on it, which stays', () => {
+    // Found by the owner, 2026-12-26: a block of 64 by 88 with one building of 10 by 14, and one of 70 by 100.
+    const blocks = fullBlocks(city(600, 600, 1144281908, { water: 'RIVER', overpassDensity: 'normal' }));
+    for (const [x, z, id] of [[100, -90, 'gen_248'], [174, -83, 'gen_272']] as const) {
+      const on = plots(at(blocks, x, z).on);
+      expect(on.size).toBeGreaterThan(7);
+      expect(on.has(id)).toBe(true);
+    }
+    // Where the large one fitted, with all its wings, it has the block to itself.
+    for (const [x, z] of [[25, -260], [174, -260]]) expect(plots(at(blocks, x, z).on).size).toBe(1);
+  });
+
+  it('keeps the plaza of a campus with a slim tower', () => {
+    expect(city(600, 600, 2312, { campusLayouts: true }).plazas).toHaveLength(3);
   });
 
   it('is built up in lots, not left open for a square, where a drawn line runs through the middle of a whole one', () => {

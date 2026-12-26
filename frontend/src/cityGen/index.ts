@@ -29,7 +29,7 @@ import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { layRoundabouts } from './v2/roads/roundabouts';
 import { besideRamps } from './v2/crossings/flyover';
 import { planDistricts } from './v2/blocks/districts';
-import { emptySites, siteRng } from './v2/blocks/emptySites';
+import { emptySites, fillsPlot, siteRng } from './v2/blocks/emptySites';
 import { planStreets } from './streetPlan';
 import { generateThemedBuildingsForPlot } from '../components/Buildings';
 import { LAYOUTS } from './layouts';
@@ -460,9 +460,15 @@ function* citySteps(
     }
   });
 
-  // What was meant to stand whole and doesn't is built up in lots, last, so nothing around it changes.
-  const standingIds = new Set(buildings.map(b => b.temp_block_id));
-  const empty = emptySites(groups, blocks, i => standingIds.has('gen_' + i), reserved)
+  // What was meant to stand whole and doesn't is built up in lots, last, so nothing around it changes. A small building
+  // that came instead stays, with the lots around it. A campus's tower has its plaza.
+  const plots = new Map<string | undefined, RawBuilding[]>();
+  for (const b of buildings) {
+    const parts = plots.get(b.temp_block_id);
+    if (parts) parts.push(b); else plots.set(b.temp_block_id, [b]);
+  }
+  const stands = (i: number) => { const parts = plots.get('gen_' + i) ?? []; return towers.has(i) ? parts.length > 0 : fillsPlot(parts, blocks[i]); };
+  const empty = emptySites(groups, blocks, stands, reserved)
     .filter(({ group }) => !garageSpace.some(g => overlapsReservation(group.site, [g])));
   if (empty.length) {
     const left = new Set(empty.map(e => e.group));
