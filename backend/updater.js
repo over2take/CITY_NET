@@ -82,6 +82,12 @@ function parseVersion(v) {
   };
 }
 
+/** The version this server is: what its image was built as, or the repository's own number; '' where neither is there. */
+function runningVersion() {
+  if (process.env.APP_VERSION) return process.env.APP_VERSION;
+  try { return require('../package.json').version; } catch { return ''; }
+}
+
 /** True when this tag is one the given channel should consider at all. */
 function isVersionTag(tag, allowDev) {
   const parsed = parseVersion(tag);
@@ -574,6 +580,7 @@ module.exports = {
   BOOT_ID,
   isDockerAvailable,
   parseVersion,
+  runningVersion,
   compareVersions,
   isVersionTag,
   imageTag,

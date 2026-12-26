@@ -1,8 +1,8 @@
 // Every request this app makes to a host it does not own goes through here.
 //
-// There are only two such callers — the Docker Hub version check and the Cyberpunk RED
-// Companion import — and before this module they had independently grown two different
-// sets of holes. That is the argument for one door rather than two: the constraints below
+// It began with two such callers — the Docker Hub version check and the Cyberpunk RED
+// Companion import — which before this module had independently grown two different
+// sets of holes. (An update's notes, read from GitHub, are the third: releaseNotes.js.) That is the argument for one door rather than two: the constraints below
 // are easy to get right once and easy to forget twice, and the next outbound feature
 // inherits them instead of re-deriving them.
 //
@@ -96,15 +96,13 @@ async function readCapped(res, maxBytes, controller) {
 }
 
 /**
- * One GET, JSON out, under every constraint above.
+ * One GET, text out, under every constraint above.
  *
- * Resolves to `{ doc }` or `{ error }` — never both, and never a partial document, since
- * half of a parsed response is worse to act on than none of it. Throwing is left to
- * callers that want it, because the two we have want opposite things.
+ * Resolves to `{ text }` or `{ error }` — never both, and never part of a body.
  */
-async function getJson(url, { allowHosts, fetchImpl = globalThis.fetch, timeoutMs = TIMEOUT_MS, maxBytes = MAX_BYTES } = {}) {
+async function getText(url, { allowHosts, fetchImpl = globalThis.fetch, timeoutMs = TIMEOUT_MS, maxBytes = MAX_BYTES, accept = 'text/plain' } = {}) {
   if (!Array.isArray(allowHosts) || allowHosts.length === 0) {
-    throw new Error('outbound.getJson requires allowHosts');
+    throw new Error('outbound requires allowHosts');
   }
   // Not a network failure — a bug or an attempted redirect. Checked before anything opens.
   const blocked = checkUrl(url, allowHosts);
@@ -120,7 +118,7 @@ async function getJson(url, { allowHosts, fetchImpl = globalThis.fetch, timeoutM
   try {
     const res = await fetchImpl(url, {
       signal: controller.signal,
-      headers: { accept: 'application/json' },
+      headers: { accept },
       // Their payload does not get to choose our next hop. `fetch` follows redirects by
       // default, and following one leaves the allowlist behind entirely.
       redirect: 'manual',
@@ -129,14 +127,7 @@ async function getJson(url, { allowHosts, fetchImpl = globalThis.fetch, timeoutM
     if (res.status === 404) return { error: REASONS.NOT_FOUND };
     if (!res.ok) return { error: REASONS.SERVICE_ERROR };
 
-    const body = await readCapped(res, maxBytes, controller);
-    if (body.error) return { error: body.error };
-
-    try {
-      return { doc: JSON.parse(body.text) };
-    } catch {
-      return { error: REASONS.BAD_RESPONSE };
-    }
+    return await readCapped(res, maxBytes, controller);
   } catch (e) {
     // An abort and a refused connection are the same thing to whoever is waiting: it did
     // not answer. Only the reason differs, and only the reason is reported.
@@ -146,4 +137,19 @@ async function getJson(url, { allowHosts, fetchImpl = globalThis.fetch, timeoutM
   }
 }
 
-module.exports = { getJson, REASONS, MAX_BYTES, TIMEOUT_MS, checkUrl };
+/**
+ * The same GET, JSON out: `{ doc }` or `{ error }`, never a partial document, since half of
+ * a parsed response is worse to act on than none of it. Throwing is left to callers that
+ * want it, because the ones we have want opposite things.
+ */
+async function getJson(url, opts = {}) {
+  const { text, error } = await getText(url, { ...opts, accept: 'application/json' });
+  if (error) return { error };
+  try {
+    return { doc: JSON.parse(text) };
+  } catch {
+    return { error: REASONS.BAD_RESPONSE };
+  }
+}
+
+module.exports = { getJson, getText, REASONS, MAX_BYTES, TIMEOUT_MS, checkUrl };

@@ -15,7 +15,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
-const { getJson, REASONS } = require('../net/outbound.js');
+const { getJson, getText, REASONS } = require('../net/outbound.js');
 
 const HOSTS = ['registry.example.com'];
 const URL_OK = 'https://registry.example.com/v2/tags';
@@ -200,5 +200,27 @@ describe('outbound.getJson — how much, and for how long', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('outbound.getText', () => {
+  it('gives the words as they came, asked for as text, and no JSON read into them', async () => {
+    const fetchImpl = vi.fn(async () => streaming([enc('# Not '), enc('JSON')]));
+    expect(await getText(URL_OK, { allowHosts: HOSTS, fetchImpl })).toEqual({ text: '# Not JSON' });
+    expect(fetchImpl.mock.calls[0][1].headers.accept).toBe('text/plain');
+  });
+
+  it('keeps every guard getJson has', async () => {
+    const never = vi.fn();
+    expect(await getText('https://elsewhere.example.com/x', { allowHosts: HOSTS, fetchImpl: never })).toEqual({ error: REASONS.BLOCKED_HOST });
+    expect(never).not.toHaveBeenCalled();
+    expect(await getText(URL_OK, { allowHosts: HOSTS, fetchImpl: async () => plain('x', { status: 404 }) })).toEqual({ error: REASONS.NOT_FOUND });
+    expect(await getText(URL_OK, { allowHosts: HOSTS, maxBytes: 3, fetchImpl: async () => streaming([enc('four')]) })).toEqual({ error: REASONS.TOO_LARGE });
+  });
+
+  it('getJson still asks for JSON', async () => {
+    const fetchImpl = vi.fn(async () => ok({ a: 1 }));
+    expect(await getJson(URL_OK, { allowHosts: HOSTS, fetchImpl })).toEqual({ doc: { a: 1 } });
+    expect(fetchImpl.mock.calls[0][1].headers.accept).toBe('application/json');
   });
 });
