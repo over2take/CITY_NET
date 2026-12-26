@@ -77,6 +77,44 @@ describe('the sample', () => {
   });
 });
 
+describe('a skill held as a rank (2026-12-25)', () => {
+  const RANKED: Definition = { ...H, ranks: [{ id: 'prof', label: 'PROF', list: [{ name: 'UNTRAINED', worth: '0' }, { name: 'TRAINED', worth: '3' }, { name: 'EXPERT', worth: '5' }] }],
+    stats: [...(H.stats as object[]), { id: 'skills', label: 'SKILLS', stats: [{ id: 'climb', label: 'Climb', rank: 'prof' }, { id: 'swim', label: 'Swim', rank: 'prof' }] }],
+    samples: { level: 3, str: 2, climb: 1 } };
+  const PICK = { id: 'climb_rank', type: 'select' as const };
+  /** As the server hands the sheet back: what each rank is worth beside its step. */
+  const worked = { ...sampleCharacter(RANKED), climb: 3, swim: 0 };
+
+  it('starts at the sample\'s rank, in the field a sheet keeps it in', () => {
+    expect(sampleCharacter(RANKED)).toEqual({ name: SAMPLE_NAME, level: 3, str: 2, climb_rank: 1 });
+    // Its list deleted, it holds a number again.
+    expect(sampleCharacter({ ...RANKED, ranks: [] })).toMatchObject({ climb: 1 });
+  });
+
+  it('is no different from the sample until another is picked', () => {
+    expect(differsFromSample(RANKED, sampleCharacter(RANKED))).toBe(false);
+    expect(differsFromSample(RANKED, worked)).toBe(false);
+    expect(differsFromSample(RANKED, withTyped(worked, PICK, '2'))).toBe(true);
+    // The lowest picked, where the sample has none, is the same.
+    expect(differsFromSample(RANKED, withTyped(worked, { ...PICK, id: 'swim_rank' }, '0'))).toBe(false);
+  });
+
+  it('is saved as its rank, never as what that is worth', () => {
+    expect(withCharacterAsSample(RANKED, worked).samples).toEqual({ level: 3, str: 2, climb: 1 });
+    const saved = withCharacterAsSample(RANKED, withTyped(worked, PICK, '2'));
+    expect(saved.samples).toEqual({ level: 3, str: 2, climb: 2 });
+    expect(checkDefinition(saved).problems).toEqual([]);
+    expect(withCharacterAsSample(RANKED, withTyped(worked, PICK, '')).samples).toEqual({ level: 3, str: 2 });
+  });
+
+  it('goes to the server as its rank to have its formulas worked out', () => {
+    expect(withCharacterAsData(RANKED, worked).samples).toMatchObject({ level: 3, str: 2, climb: 1, swim: 0 });
+    expect(withCharacterAsData(RANKED, withTyped(worked, PICK, '2')).samples).toEqual({ level: 3, str: 2, climb: 2, swim: 0 });
+    // None picked goes as the lowest.
+    expect(withCharacterAsData(RANKED, { level: 3 }).samples).toEqual({ level: 3, climb: 0, swim: 0 });
+  });
+});
+
 describe('the pretend token', () => {
   it('starts full at 10, or at the wound count where wounds are the token', () => {
     expect(startingToken(H)).toEqual({ current: 10, max: 10, temp: 0 });

@@ -111,6 +111,24 @@ const RESTED: Definition = { ...H, rests: {
 } };
 const restBox = () => within(screen.getByRole('region', { name: 'A rest' }));
 
+describe('the sample\'s skill ranks (2026-12-25)', () => {
+  const RANKED: Definition = { ...H, ranks: [{ id: 'prof', label: 'PROF', list: [{ name: 'UNTRAINED', worth: '0' }, { name: 'TRAINED', worth: '2' }, { name: 'EXPERT', worth: '4' }] }],
+    stats: [...(H.stats as object[]), { id: 'skills', label: 'SKILLS', stats: [{ id: 'climb', label: 'Climb', rank: 'prof' }] }], samples: { level: 3, str: 2, climb: 1 } };
+
+  it('are on its sheet, nothing offered for saving until one is picked, and saved as the rank picked', async () => {
+    const { last } = open(RANKED);
+    const climb = await waitFor(() => character().getByLabelText('Climb') as HTMLSelectElement);
+    expect(climb.selectedOptions[0].textContent).toBe('TRAINED');
+    // Once the server has worked it out, still so.
+    await waitFor(() => expect(climb.closest('div')!.parentElement!.textContent).toContain('= 2'));
+    expect(climb.selectedOptions[0].textContent).toBe('TRAINED');
+    expect(screen.queryByRole('button', { name: 'SAVE AS THE SAMPLE CHARACTER' })).toBeNull();
+    await userEvent.selectOptions(climb, 'EXPERT');
+    await userEvent.click(await screen.findByRole('button', { name: 'SAVE AS THE SAMPLE CHARACTER' }));
+    expect(last().samples).toEqual({ level: 3, str: 2, climb: 2 });
+  });
+});
+
 describe('stress, sanity and the like (2026-12-23)', () => {
   it('+ moves it, its point\'s words in the log and its condition on the character; a rest eases it, said beside its line', async () => {
     open({ ...RESTED, conditions: { rattled: { name: 'Rattled' } }, gauges: { list: [{

@@ -48,6 +48,17 @@ describe('NavControlsMenu', () => {
 // ─── SystemInfoMenu ───────────────────────────────────────────────────────────
 
 describe('SystemInfoMenu', () => {
+  it('says what an update brings once Check for update finds one', async () => {
+    const asked = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => ({ ok: true, json: async () => ({ read: true, versions: [{ version: '1.2.0', lines: [{ lead: 'Boats.', text: 'They float.' }] }] }) } as Response));
+    render(<SystemInfoMenu userName="GM" token={`a.${btoa(JSON.stringify({ isTemporary: false }))}.b`} />);
+    expect(screen.queryByRole('region', { name: "What's new" })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Check for update' }));
+    // A development page pretends to find 1.2.0, a second later.
+    expect(await screen.findByText('Boats.', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(asked).toHaveBeenCalledWith('/api/update/notes?to=1.2.0', expect.anything());
+    asked.mockRestore();
+  });
+
   it('renders operator name', () => {
     render(<SystemInfoMenu userName="GHOST" token="" />);
     expect(screen.getByText('GHOST')).toBeInTheDocument();

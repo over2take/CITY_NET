@@ -57,3 +57,13 @@ describe('the armor class on the preview (2026-12-22)', () => {
     expect(await screen.findByRole('button', { name: 'GUARD 12' })).toBeTruthy();
   });
 });
+
+describe('a skill held as a rank on the preview (2026-12-25)', () => {
+  it('stands at the sample\'s rank', () => {
+    const definition: Definition = { format: 1, name: 'Seen', ranks: [{ id: 'prof', label: 'PROF', list: [{ name: 'UNTRAINED', worth: '0' }, { name: 'TRAINED', worth: '2' }] }],
+      stats: [{ id: 'skills', label: 'SKILLS', stats: [{ id: 'climb', label: 'Climb', rank: 'prof' }] }], samples: { climb: 1 } };
+    const drawn = renderOf('sys_0000000000000000', definition);
+    render(<SheetPreview definition={definition} sheet={drawn.sheet as CustomRenderSheet} render={drawn} values={{ climb: 2 }} />);
+    expect((screen.getByLabelText('Climb') as HTMLSelectElement).selectedOptions[0].textContent).toBe('TRAINED');
+  });
+});

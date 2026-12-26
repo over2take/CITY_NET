@@ -375,6 +375,19 @@ describe('the PROBLEMS box itself', () => {
   });
 });
 
+describe('a stat held as a rank (2026-12-25)', () => {
+  it('shows what the sample\'s rank is worth once worked out, not its step, on its node and in the line below', async () => {
+    const ranked: Definition = { ...HEARTH, ranks: [{ id: 'dots', label: 'DOTS', list: [{ name: 'NONE', worth: '0' }, { name: 'SOME', worth: '21' }] }], samples: { ...HEARTH.samples, wit: 1 },
+      stats: (HEARTH.stats as { stats: object[] }[]).map((g) => ({ ...g, stats: g.stats.map((s) => ((s as { id: string }).id === 'wit' ? { id: 'wit', label: 'Wits', rank: 'dots' } : s)) })) };
+    const worked = { previewValues: vi.fn(async () => ({ ok: true as const, value: { values: { wit: 21, str_mod: 1 }, problems: [] } })) } as never;
+    render(<div style={{ width: 1200, height: 800 }}><GraphView definition={ranked} edit={() => {}} api={worked} /></div>);
+    await waitFor(() => expect(screen.getByTestId('graph-status').textContent).toContain('WIT 21'), { timeout: 2000 });
+    // A stat holding a number reads as it was typed.
+    expect(screen.getByTestId('graph-status').textContent).toContain('STR 16');
+    expect(within(node('abilities')).getByText(/^\+?21$/)).toBeTruthy();
+  });
+});
+
 describe('TRY ON THE MAP (5b6c)', () => {
   const req = createRequire(import.meta.url);
   const { previewDerived } = req('../../../../backend/systemBuilder/derived.js');

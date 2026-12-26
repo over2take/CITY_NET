@@ -58,6 +58,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Water and streets no longer flicker on the map.** The lines of the ground grid were breaking through them, most of all from a high camera or by a bridge: dark streaks in the water, speckled sidewalks.
 - **Items taken from a shop catalogue always reach the builder.** Added in the instant the builder was still opening that
   system, they were left out of its draft, and its next save could drop them.
+- **The update notice is dark on every computer.** In a browser set to light mode it had a white background, hard to read
+  in most themes.
+- **TRY IT starts from the sample character's skill ranks.** In a game whose skills are ranks (UNTRAINED, TRAINED, EXPERT), every one of them stood at the lowest, whatever the sample had, and SAVE AS THE SAMPLE CHARACTER
+  would then have saved them that way. The sample's ranks are now also read for what they are worth in TEST ROLL, in the value shown beside a formula box, on the map, on the CHARACTER SHEET page and in what PUBLISH says will change.
 - **The GM's page always hears about a waiting hit.** Depending on what the page was busy with as it connected, it could miss them for
   the whole session, so no ! showed over the token. After a reload, the ! for a hit already waiting now comes back at once.
 - **◎ and RETURN_TO_ORIGIN end right on the place.** Once you had clicked the map, a zoom from QUICK_ACCESS could end far to the side of the building, or off the screen: pressing the button also counted as a
@@ -308,6 +312,10 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
   and keeps rivers and narrow creeks open. Water already on the map stays as it is.
 - **New bridges in METROPOLIS.** The longest bridge in each new city is its landmark, a tall needle with cables down to the road. Short ones pass between neon gates, and the rest hang from a cable tower, or two on a very long one. They stand about half as tall as the buildings around them, so a bridge downtown rises higher than one out by the edge, and have the buildings' colors.
   The deck is one smooth curve in the colors of the streets, and the sidewalk now goes on over the bridge from both banks. Where a tower has no room beside a street or building, the bridge stays plain. Overpasses on dry land get the smooth deck and sidewalks too. Cities you already have, bridges you draw yourself and every other layout look as they did.
+- **See what an update brings before you take it.** The update notice now has a WHAT'S NEW box, a few plain lines for
+  each version since yours, and a link to the full changelog. **Check for update** in SYSTEM_INFO shows it too. If the
+  notes can't be read, it says so and you can still update. After a big update, like 1.14 to 2.0, the same notes open in
+  a window at the GM's first sign-in, until it is closed.
 - **HELP for everything new in the System Builder.** Two new topics: MAGIC, START TO FINISH, five steps from a class's casting pool to a spell cast at the table, and CHARACTERS AND NPCS, who plays whom. The page topics, the tour and A HIT, START TO FINISH now cover kinds of action, animations, healing, shared spell slots, conditions that stop actions, and numbers in descriptions.
 - **Stress, sanity, humanity, corruption.** The System Builder's RULE LIBRARY has a card for numbers that build up or wear down, up to three in a game. Start from a preset and change anything: which way it goes, its most (a number or a formula), what happens at each point, and what a rest gives back. At a point it reaches, or when it moves far enough at once, a condition goes on the character's token, your own words are said, or both.
   Each shows at the top of the character sheet with its points marked on the bar, and − and + by a number or dice such as 1d6. Only the player and the GM read how it changed; a condition it puts on shows to everyone. Formulas and rolls read it by name, and NPCs can have it too.

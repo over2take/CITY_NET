@@ -34,6 +34,7 @@ const { damageParts, typed } = require('./damageText');
 const { effectiveSheet, fieldsOf } = require('./sheet');
 const { improvingStats } = require('./improveByUse');
 const { derivedOf } = require('./encumbrance');
+const { rankedOf, sampleSheetOf } = require('./ranks');
 
 /** What every level name reads for the sample character. */
 const SAMPLE_LEVEL = 3;
@@ -96,10 +97,10 @@ const valuesWith = (definition, system, data) => {
 };
 
 const sampleOf = (definition) => {
-  const samples = isPlainObject(definition.samples) ? definition.samples : {};
+  const samples = sampleSheetOf(definition);
   // CAN CARRY among them (8a5c), so a box reading @capacity shows what the sample can carry; @carried reads 0, a sample
   // carrying nothing.
-  const { values, gauges = {} } = valuesWith(definition, { lookups: definition.lookups, derived: derivedOf(definition) }, samples);
+  const { values, gauges = {} } = valuesWith(definition, { lookups: definition.lookups, derived: derivedOf(definition), ranked: rankedOf(definition) }, samples);
   const levels = Object.fromEntries([...levelNamesOf(definition)].map((n) => [n, SAMPLE_LEVEL]));
   return { ...samples, ...values, ...levels, ...Object.fromEntries(Object.entries(gauges).map(([id, g]) => [id, g.current])) };
 };
