@@ -270,6 +270,7 @@ panel), so a control that looks fine but does nothing is caught for all of them.
 | Metropolis street rows | Balanced and open frontages, custom residential, storefront and workshop assignments, fallback and sloped alley clearance | streetRows.test.ts, alleys.test.ts, AdminPanel.test.tsx | Local preview | Live map review pending |
 | Street junctions | Rounded crossings and T intersections with curved sidewalks | junctions.test.ts and MapElements.test.tsx | Local preview | Live map review pending |
 | MESH LINES | Defaults on, off retains structural edges | AdminPanel.test.tsx, buildingEdges.test.ts and sockets.identify.secure.test.js | Local WebGL preview | Live multiplayer pending |
+| TRAFFIC | OFF, QUIET, NORMAL, BUSY; for everyone, saved with the map | TrafficSwitch.test.tsx, GhostTraffic.test.tsx, drive.test.ts, view_settings.test.js and maps.global.test.js | `map-view` | **AT THE TABLE** (QUIET and NORMAL) |
 | CAMPUS INFILL | Off to three satellite buildings per campus | AdminPanel.test.tsx and campusInfill.test.ts | Local preview | Live editing pending |
 | Generator sections | Collapse details, roads and water, or area independently. Keep both actions visible | AdminPanel.test.tsx | Local browser at 360, 400 and 500 px | Verify with a real map |
 | CORPORATE COURTS | Radio choices for open, lights, garden and gatehouse | AdminPanel.test.tsx and courts.test.ts | Local preview | Live save and token movement pending |

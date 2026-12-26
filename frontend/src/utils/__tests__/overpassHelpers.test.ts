@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import {
-  approachTraffic,
   bridgePoints,
   savedOverpasses,
   straightEnds,
@@ -387,24 +386,6 @@ describe('sampleOverpassPath — multi-segment', () => {
     const fine   = sampleOverpassPath(pts, { height: 10, rampLength: 20 }, [], 2);
     expect(fine.length).toBeGreaterThan(coarse.length);
   });
-});
-
-describe('approachTraffic at a road that comes down at one end', () => {
-  const points = [{ x: 0, z: 0, eased: true }, { x: 100, z: 0 }], west = { x1: -30, z1: 0, x2: 0, z2: 0 }, east = { x1: 100, z1: 0, x2: 130, z2: 0 };
-  it('leads up to that end only, and leaves the street at the other to its own cars', () => {
-    const at = (ends?: boolean[]) => { const { start, end, used } = approachTraffic(points, [west, east], ends); return [start.length > 0, end.length > 0, used]; };
-    expect(at()).toEqual([true, true, [west, east]]);
-    expect(at([true, false])).toEqual([true, false, [west]]);
-    expect(at([false, true])).toEqual([false, true, [east]]);
-    expect(at([false, false])).toEqual([false, false, []]);
-  });
-});
-
-it('ends a ramp at its street, and leaves what is across from it to other cars', () => {
-  const points = [{ x: 0, z: 0, eased: true }, { x: 75, z: 0 }], link = { x1: 83, z1: 0, x2: 75, z2: 0 }, across = { x1: 83, z1: 0, x2: 91, z2: 0 };
-  const end = (goesOn?: boolean) => { const found = approachTraffic(points, [across, link], [false, true], goesOn); return [found.end.map(p => p.x), found.used]; };
-  expect([end(), end(true)]).toEqual([[[83, 91], [link, across]], [[83, 91], [link, across]]]);
-  expect(end(false)).toEqual([[83], [link]]);
 });
 
 describe('elevationAt — an eased road that comes down at one end', () => {

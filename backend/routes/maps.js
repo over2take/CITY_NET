@@ -5,6 +5,7 @@ const bridgeMaps = require('../bridges/battleMaps');
 const locationShops = require('../shops/locationShops');
 const tokenVitals = require('../tokens/vitals');
 const { columnsOfAll, queueInserts } = require('../buildings/locationRows');
+const viewSettings = require('../viewSettings');
 
 /**
  * Remember which saved map is live, so exports can name their files after it.
@@ -72,8 +73,9 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
                     bridgeMaps.all(db, (err10, battleMaps) => {
                     if (err10) return res.status(500).json({ error: err10.message });
 
-                    const sql = `INSERT INTO saved_maps (name, locations_data, districts_data, roads_data, overpasses_data, water_bodies_data, signs_data, gm_notes_data, shops_data, overpass_gm_notes_data, overpass_battle_maps_data)
-                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    viewSettings.read(db, ({ traffic }) => {
+                    const sql = `INSERT INTO saved_maps (name, locations_data, districts_data, roads_data, overpasses_data, water_bodies_data, signs_data, gm_notes_data, shops_data, overpass_gm_notes_data, overpass_battle_maps_data, traffic)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                                  ON CONFLICT(name) DO UPDATE SET
                                    locations_data=excluded.locations_data,
                                    districts_data=excluded.districts_data,
@@ -85,10 +87,12 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
                                    shops_data=excluded.shops_data,
                                    overpass_gm_notes_data=excluded.overpass_gm_notes_data,
                                    overpass_battle_maps_data=excluded.overpass_battle_maps_data,
+                                   traffic=excluded.traffic,
                                    timestamp=CURRENT_TIMESTAMP`;
-                    db.run(sql, [name, JSON.stringify(locations), JSON.stringify(districts), JSON.stringify(roads), JSON.stringify(overpasses), JSON.stringify(waterBodies), JSON.stringify(signs), JSON.stringify(notes), JSON.stringify(shops), JSON.stringify(bridgeNotes), JSON.stringify(battleMaps)], function(err) {
+                    db.run(sql, [name, JSON.stringify(locations), JSON.stringify(districts), JSON.stringify(roads), JSON.stringify(overpasses), JSON.stringify(waterBodies), JSON.stringify(signs), JSON.stringify(notes), JSON.stringify(shops), JSON.stringify(bridgeNotes), JSON.stringify(battleMaps), traffic], function(err) {
                       if (err) return res.status(500).json({ error: err.message });
                       res.json({ message: 'Map saved successfully' });
+                    });
                     });
                     });
                     });
@@ -182,6 +186,8 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
               // The loaded tokens are new here: no other system has seen them.
               tokenVitals.pruneAfterMapChange(db, () => {
                 emitUpdate();
+                viewSettings.loadTraffic(db, row.traffic);
+                viewSettings.read(db, (settings) => io.emit('viewSettingsUpdated', settings));
                 res.json({ message: 'Map loaded successfully' });
               });
               });

@@ -1,8 +1,11 @@
-// The city map's look, the GM's for everyone: SIDEWALKS, SIGNAGE, SIGN_DENSITY and MESH LINES (2026-12-17). Kept in global_settings as one value, so
+// The city map's look, the GM's for everyone: SIDEWALKS, SIGNAGE, SIGN_DENSITY and MESH LINES (2026-12-17), and TRAFFIC (2026-12-26). Kept in global_settings as one value, so
 // whoever signs in later, or after a restart, sees what the GM set; signs are off until a GM turns them on.
 
 const KEY = 'map_view';
-const DEFAULTS = { renderSignage: false, signageDensity: 1, renderSidewalks: true, renderMeshLines: false };
+const DEFAULTS = { renderSignage: false, signageDensity: 1, renderSidewalks: true, renderMeshLines: false, traffic: 'NORMAL' };
+/** How much traffic there is on the streets. The browser knows the same four (frontend/src/traffic/levels.ts). */
+const TRAFFIC = ['OFF', 'QUIET', 'NORMAL', 'BUSY'];
+const trafficOf = (level) => (TRAFFIC.includes(level) ? level : DEFAULTS.traffic);
 
 /** Whatever was sent, as settings: on or off, the density held to the slider's own 0.5 to 5. */
 const clean = (data) => ({
@@ -10,6 +13,7 @@ const clean = (data) => ({
   signageDensity: Math.min(5, Math.max(0.5, Number(data.signageDensity) || 1)),
   renderSidewalks: !!data.renderSidewalks,
   renderMeshLines: data.renderMeshLines === true,
+  traffic: trafficOf(data.traffic),
 });
 
 /** The settings kept, or the defaults where there are none to read. */
@@ -20,11 +24,8 @@ const read = (db, cb) => db.get('SELECT value FROM global_settings WHERE key = ?
   cb(kept);
 });
 
-/** Keep what the GM set, and give it back at once, to tell everyone without waiting on the database. */
-const save = (db, data) => {
-  const settings = clean(data);
-  // Older clients omit mesh lines. Leave the saved choice and live clients' state alone.
-  if (typeof data.renderMeshLines !== 'boolean') delete settings.renderMeshLines;
+/** Keep these beside whatever else is kept. */
+const keep = (db, settings) => {
   db.run(`INSERT INTO global_settings (key, value) VALUES (?, ?)
     ON CONFLICT(key) DO UPDATE SET value = json_patch(
       CASE WHEN json_valid(global_settings.value) THEN global_settings.value ELSE '{}' END,
@@ -35,4 +36,16 @@ const save = (db, data) => {
   return settings;
 };
 
-module.exports = { read, save };
+/** Keep what the GM set, and give it back at once, to tell everyone without waiting on the database. */
+const save = (db, data) => {
+  const settings = clean(data);
+  // Older clients omit mesh lines and traffic. Leave the saved choice and live clients' state alone.
+  if (typeof data.renderMeshLines !== 'boolean') delete settings.renderMeshLines;
+  if (data.traffic === undefined) delete settings.traffic;
+  return keep(db, settings);
+};
+
+/** The traffic is saved with the map: a loaded one brings its own, NORMAL if it was saved before there was a choice. */
+const loadTraffic = (db, level) => keep(db, { traffic: trafficOf(level) });
+
+module.exports = { read, save, loadTraffic };

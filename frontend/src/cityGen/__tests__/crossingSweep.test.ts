@@ -2,7 +2,8 @@
 import { Euler, Matrix3, Matrix4, Vector3 } from 'three';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
 import { expect, it, vi } from 'vitest';
-import { approachTraffic, buildOverpassGeometry, pointToSegmentDist, sampleOverpassPath } from '../../utils/overpassHelpers';
+import { approachTraffic } from './bridgeApproach';
+import { buildOverpassGeometry, pointToSegmentDist, sampleOverpassPath } from '../../utils/overpassHelpers';
 import { streetSurfaces } from '../../utils/junctions';
 import { generateCity } from '../index';
 import * as legacy from '../bridges';

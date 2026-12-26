@@ -14,7 +14,7 @@ const socketsFactory = createRequire(import.meta.url)('../sockets/index.js');
 const GM = jwt.sign({ id: 1, username: 'gm', role: 'admin', isTemporary: false }, 'test-secret');
 // Made anew each time: signing in takes the token out of what it is given.
 const asGm = () => ({ userName: 'gm', isAdmin: true, token: GM });
-const DEFAULTS = { renderSignage: false, signageDensity: 1, renderSidewalks: true, renderMeshLines: false };
+const DEFAULTS = { renderSignage: false, signageDensity: 1, renderSidewalks: true, renderMeshLines: false, traffic: 'NORMAL' };
 
 let db;
 beforeEach(async () => { db = await makeTestDb(); vi.spyOn(console, 'log').mockImplementation(() => {}); });
@@ -43,12 +43,12 @@ describe('shared city view settings', () => {
     await run(db, "INSERT INTO global_settings (key, value) VALUES ('map_view', ?)", [JSON.stringify(legacy)]);
     const s = server();
     const gm = await s.connect(asGm());
-    expect(gm.views()).toEqual([{ ...legacy, renderMeshLines: false }]);
+    expect(gm.views()).toEqual([{ ...legacy, renderMeshLines: false, traffic: 'NORMAL' }]);
     gm.handlers.updateViewSettings({ ...legacy, renderMeshLines: true });
     await drain(db);
     gm.handlers.updateViewSettings({ ...legacy, signageDensity: 3 });
     await drain(db);
-    expect((await server().connect(asGm())).views()).toEqual([{ ...legacy, signageDensity: 3, renderMeshLines: true }]);
+    expect((await server().connect(asGm())).views()).toEqual([{ ...legacy, signageDensity: 3, renderMeshLines: true, traffic: 'NORMAL' }]);
   });
 
   it('never set: signs off, sidewalks on, told to whoever signs in', async () => {
@@ -58,7 +58,7 @@ describe('shared city view settings', () => {
   it('set by the GM: told to everyone there, to a player and a broadcast signing in later, and after a restart', async () => {
     const s = server();
     const gm = await s.connect(asGm());
-    const set = { renderSignage: true, signageDensity: 2.5, renderSidewalks: false, renderMeshLines: true };
+    const set = { renderSignage: true, signageDensity: 2.5, renderSidewalks: false, renderMeshLines: true, traffic: 'BUSY' };
     gm.handlers.updateViewSettings(set);
     await drain(db);
     expect(s.all()).toEqual([set]);
@@ -69,6 +69,15 @@ describe('shared city view settings', () => {
     gm.handlers.updateViewSettings({ ...set, renderSignage: false, renderMeshLines: false });
     await drain(db);
     expect((await s.connect('rook')).views()).toEqual([{ ...set, renderSignage: false, renderMeshLines: false }]);
+  });
+
+  it('keeps the TRAFFIC the GM picked, one of the four, across an update that says nothing of it (2026-12-26)', async () => {
+    const s = server(), gm = await s.connect(asGm()), { traffic, ...others } = DEFAULTS;
+    for (const more of [{ traffic: 'QUIET' }, {}, { traffic: 'RUSH HOUR' }, { traffic: 'OFF' }]) gm.handlers.updateViewSettings({ ...others, ...more });
+    await drain(db);
+    expect(traffic).toBe('NORMAL');
+    expect(s.all().map((v) => v.traffic)).toEqual(['QUIET', undefined, 'NORMAL', 'OFF']);
+    expect((await server().connect('wren')).views()).toEqual([{ ...others, traffic: 'OFF' }]);
   });
 
   it('the GM\'s alone to set, the density held to 0.5 to 5', async () => {

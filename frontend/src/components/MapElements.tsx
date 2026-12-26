@@ -3,19 +3,15 @@ import { sidewalkEdges } from '../utils/streetSidewalks';
 import React, { useRef, useState, useEffect, useMemo, useContext } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Line } from '@react-three/drei';
 import { mapControls, viewFromAbove } from '../utils/cameraMoves';
 import { SMALLEST_DRAG, type Spot } from '../utils/cityArea';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
-import { approachTraffic, bridgeLandings, bridgePoints, comesDown, DECK_THICKNESS, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry, wholeDecks } from '../utils/overpassHelpers';
+import { parseOverpassPoints, buildOverpassGeometry } from '../utils/overpassHelpers';
 import { DRAW_ORDER } from '../utils/drawOrder';
 import { fillLoops, type Streets } from '../utils/joinedStreets';
 import { waterShapes } from '../utils/waterShapes';
 import { standsLowIn } from '../utils/standsLow';
 import { alleyRibbons, type PavedLane, buildRoadRibbonGeometry } from '../utils/roadHelpers';
-import { rampJoins } from '../utils/ramps';
-import { laneOffset, rampTraffic, trafficStreets, type MarkedLanes } from '../utils/trafficLanes';
-import { risen } from '../utils/overpassLook';
 import { ThemeContext } from '../theme/themes';
 import { landing, type Decks } from '../utils/decks';
 
@@ -534,166 +530,6 @@ export const Roads = React.memo(({ streets, alleys }: {
           polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-4} />
       </mesh>
     </group>
-  );
-});
-
-interface TrafficRoute {
-  pts: THREE.Vector3[];   // polyline the cars follow (roads: 2 pts, overpasses: sampled deck path)
-  cum: number[];          // cumulative arclength at each point
-  length: number;
-  width: number;
-  widths?: number[];
-  marked?: MarkedLanes;
-  /** All of its cars go this way, in the middle of it. */
-  oneWay?: number;
-}
-
-const TRAFFIC_COLORS = [new THREE.Color('#00ffaa'), new THREE.Color('#ff7744'), new THREE.Color('#ffe566')];
-
-export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any[]; overpasses?: any[] }) => {
-  const meshRef = useRef<THREE.InstancedMesh>(null);
-
-  // Flat roads + elevated overpass decks unified into arclength-parameterised routes
-  const { routes, weights, totalLength } = useMemo(() => {
-    const routes: TrafficRoute[] = [];
-    const remaining = new Set(roads);
-    // Nobody stops where a highway goes out over water.
-    const decks = wholeDecks(overpasses), allOverpassPaths = decks.map(bridgePoints), joins = rampJoins(overpasses);
-    decks.forEach((o, idx) => {
-      const pts = allOverpassPaths[idx];
-      if (pts.length < 2) return;
-      const otherOverpassPaths = allOverpassPaths.filter((_, i) => i !== idx);
-      const sampled = sampleOverpassPath(pts, { height: o.height, rampLength: o.ramp_length, rampLengthStart: o.ramp_length_start ?? undefined, rampLengthEnd: o.ramp_length_end ?? undefined }, roads, 4, otherOverpassPaths);
-      if (sampled.length < 2) return;
-      const join = joins.find(({ ramp }) => ramp === o), ramp = join && rampTraffic(join);
-      const { start, end, used } = approachTraffic(pts, roads, comesDown(o), !ramp);
-      used.forEach(r => remaining.delete(r));
-      // Match the road car center (0.18) at a buried deck center of -0.2.
-      const lift = pts[0].eased || pts[0].look ? 0.38 : 0.33;
-      const path = sampled.map(s => new THREE.Vector3(s.x, s.y + lift, s.z));
-      path.unshift(...start.map(p => new THREE.Vector3(p.x, p.y, p.z)));
-      path.push(...end.map(p => new THREE.Vector3(p.x, p.y, p.z)));
-      if (ramp) {
-        path.unshift(...ramp.lane.map(p => new THREE.Vector3(p.x, o.height + lift, p.z)));
-        routes.push({ pts: path, cum: [], length: 0, width: o.width, oneWay: ramp.way });
-        return;
-      }
-      const lanes = pts[0].look?.lanes, tops = sampled.map(s => s.y + DECK_THICKNESS / 2);
-      routes.push({
-        pts: path,
-        cum: [], length: 0, width: o.width || 4,
-        marked: lanes ? { lanes, walls: [...start.map(() => 0), ...tops.map(risen), ...end.map(() => 0)] } : undefined,
-      });
-    });
-    const surface: TrafficRoute[] = [];
-    // Chain contiguous segments into whole streets so cars don't fade at every segment
-    const landings = decks.flatMap(bridgeLandings);
-    trafficStreets(roads.filter(r => remaining.has(r)), roads, landings).forEach(chain => {
-      surface.push({
-        // y=0.18 — road surface is at 0.05, car half-height is 0.11, sit above it
-        pts: chain.points.map(p => new THREE.Vector3(p.x, 0.18, p.z)),
-        cum: [], length: 0, width: chain.width, widths: chain.widths,
-      });
-    });
-    routes.unshift(...surface);
-    const weights: number[] = [];
-    let totalLength = 0;
-    routes.forEach(rt => {
-      rt.cum = [0];
-      for (let i = 1; i < rt.pts.length; i++) rt.cum.push(rt.cum[i - 1] + rt.pts[i].distanceTo(rt.pts[i - 1]));
-      rt.length = rt.cum[rt.cum.length - 1];
-      totalLength += rt.length;
-      weights.push(totalLength);
-    });
-    return { routes, weights, totalLength };
-  }, [roads, overpasses]);
-
-  const packetCount = Math.min(Math.floor(totalLength * 0.4), 600); // Density-based count
-  const tempObj = new THREE.Object3D();
-  const tempColor = new THREE.Color();
-
-  // Keep weights/totalLength in a ref so useFrame and packet-looping always read
-  // the current values without triggering memo/packet regeneration.
-  const routeDataRef = useRef({ weights, totalLength });
-  routeDataRef.current = { weights, totalLength };
-
-  const getRandomRouteIndex = () => {
-    const { weights: w, totalLength: tl } = routeDataRef.current;
-    const r = Math.random() * tl;
-    return w.findIndex(ww => ww >= r);
-  };
-
-  const packets = useMemo(() => {
-    return Array.from({ length: packetCount }, () => ({
-      routeIndex: getRandomRouteIndex(),
-      progress: Math.random(),
-      speed: 0.12 + Math.random() * 0.15,
-      side: Math.random() > 0.5 ? 1 : -1,
-      laneSlot: Math.floor(Math.random() * 3),
-      carLength: 0.55 + Math.random() * 0.35,
-      colorIndex: Math.floor(Math.random() * TRAFFIC_COLORS.length),
-    }));
-  // Only regenerate packets when route count or car count changes, not when road
-  // geometry shifts slightly (which would teleport all cars at once).
-  }, [routes.length, packetCount]);
-
-  useFrame((state, delta) => {
-    if (!meshRef.current || routes.length === 0) return;
-
-    packets.forEach((p, i) => {
-      const rt = routes[p.routeIndex];
-      if (!rt) { p.routeIndex = getRandomRouteIndex(); return; }
-
-      p.progress += delta * (p.speed / Math.max(1, rt.length) * 50);
-      const t = p.progress % 1;
-      // side === -1 drives the polyline in reverse. A ramp has one way for all.
-      const side = rt.oneWay ?? p.side, s = (side === 1 ? t : 1 - t) * rt.length;
-
-      // Locate the segment containing arclength s
-      let seg = 1;
-      while (seg < rt.cum.length - 1 && rt.cum[seg] < s) seg++;
-      const segLen = Math.max(rt.cum[seg] - rt.cum[seg - 1], 0.001);
-      const local = (s - rt.cum[seg - 1]) / segLen;
-      const pos = rt.pts[seg - 1].clone().lerp(rt.pts[seg], local);
-
-      const segDir = rt.pts[seg].clone().sub(rt.pts[seg - 1]).normalize();
-      const travelDir = side === 1 ? segDir : segDir.clone().negate();
-      // Lane offset uses the horizontal normal so cars keep right on slopes too
-      const flatDir = new THREE.Vector3(segDir.x, 0, segDir.z).normalize();
-      const roadNormal = new THREE.Vector3(-flatDir.z, 0, flatDir.x);
-
-      if (!rt.oneWay) pos.add(roadNormal.multiplyScalar(laneOffset(rt, seg - 1, local, p.laneSlot) * side));
-
-      tempObj.position.copy(pos);
-      tempObj.scale.set(p.carLength, 0.22, 0.3);
-      tempObj.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), travelDir);
-
-      tempObj.updateMatrix();
-      meshRef.current!.setMatrixAt(i, tempObj.matrix);
-
-      // Fade over a fixed world distance at the ends so long and short routes match
-      const fadeDist = Math.min(6, rt.length * 0.4);
-      const distIn = t * rt.length;
-      const distOut = (1 - t) * rt.length;
-      const opacity = Math.max(0, Math.min(1, distIn / fadeDist, distOut / fadeDist));
-      tempColor.copy(TRAFFIC_COLORS[p.colorIndex]).multiplyScalar(opacity);
-      meshRef.current!.setColorAt(i, tempColor);
-
-      if (p.progress >= 1) {
-        p.progress = 0;
-        p.routeIndex = getRandomRouteIndex();
-      }
-    });
-
-    meshRef.current.instanceMatrix.needsUpdate = true;
-    if (meshRef.current.instanceColor) meshRef.current.instanceColor.needsUpdate = true;
-  });
-
-  return (
-    <instancedMesh ref={meshRef} args={[null as any, null as any, packetCount]} frustumCulled={false} renderOrder={2}>
-      <boxGeometry args={[1, 1, 1]} />
-      <meshBasicMaterial transparent blending={THREE.AdditiveBlending} depthWrite={false} />
-    </instancedMesh>
   );
 });
 

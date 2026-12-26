@@ -1,7 +1,8 @@
 import { continuousWidths, pivotEnds, pruneExtraArms, streetGraph } from '../v2/roads/network';
 import { streetSurfaces } from '../../utils/junctions';
 import { describe, expect, it } from 'vitest';
-import { approachTraffic, pointToSegmentDist } from '../../utils/overpassHelpers';
+import { approachTraffic } from './bridgeApproach';
+import { pointToSegmentDist } from '../../utils/overpassHelpers';
 import { metropolisTurns } from '../metropolis';
 import { retryJunctions } from '../v2/roads/retry';
 import { stitchStreets } from '../v2/roads/stitching';

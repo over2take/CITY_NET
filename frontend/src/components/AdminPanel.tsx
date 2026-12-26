@@ -74,6 +74,7 @@ import { useParts, partOn, type PartLookup } from '../sheets/parts';
 import { currenciesFor, isUploadedIcon, BUILT_IN_ICONS, type Currency } from '../sheets/currencies';
 import { useCustomTemplate, refreshCustomTemplate, isCustomSystem, customTemplate } from '../sheets/customTemplates';
 import { TokenSwitches } from './TokenSwitches';
+import { TrafficSwitch } from './TrafficSwitch';
 import { CharacterSwitching } from './CharacterSwitching';
 import { switchRules, choiceRules, builtInChoiceRules, type ChoiceRule } from '../sheets/tableSwitches';
 import { getTemplate } from '../sheets';
@@ -241,7 +242,7 @@ function CityAdminPanel({
   refreshOverpasses, overpasses, decks = null, waterBodies, bridges = [], selectedBridge, setSelectedBridge, setBridgeLook,
   renderSidewalks, setRenderSidewalks, renderMeshLines, setRenderMeshLines,
   renderSignage, setRenderSignage,
-  signageDensity, setSignageDensity,
+  signageDensity, setSignageDensity, traffic, setTraffic,
   onRoadEraseModeChange,
   genExcludeRoads, setGenExcludeRoads, setRhombusState, setActiveSidebarMenu,
   editorGenParts, setEditorGenParts, editorGenType, setEditorGenType, editorStyleIndex, setEditorStyleIndex,
@@ -1111,6 +1112,7 @@ function CityAdminPanel({
               <input type="range" min="0.5" max="5" step="0.5" value={signageDensity ?? 1} onChange={e => setSignageDensity(parseFloat(e.target.value))} style={{width: '100%'}} />
             </div>
           )}
+          <TrafficSwitch level={traffic} onChange={setTraffic} />
 
           <button className={`utility-btn ${isBatchSelecting ? 'active' : ''}`} style={{marginTop: '10px', width: '100%'}} onClick={() => { if (isBatchSelecting) setSelectedIds([]); setIsBatchSelecting(!isBatchSelecting); }}>{isBatchSelecting ? 'CANCEL_SELECTION' : 'BATCH_SELECT_DELETE'}</button>
           {isBatchSelecting && <button className="upload-btn danger-btn" style={{marginTop: '10px'}} onClick={batchDelete}>DELETE_SELECTED ({selectedIds.length})</button>}

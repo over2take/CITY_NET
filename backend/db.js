@@ -298,6 +298,8 @@ db.serialize(() => {
   // is loaded, so notes left behind in their own table would land on whatever building of
   // the next map happened to get the same id.
   db.run(`ALTER TABLE saved_maps ADD COLUMN gm_notes_data TEXT`, () => {});
+  // How much traffic the map has (2026-12-26).
+  db.run(`ALTER TABLE saved_maps ADD COLUMN traffic TEXT`, () => {});
   // And which of a game's own shops each building is, per game (8a7b3c1), for the same reason.
   db.run(`ALTER TABLE saved_maps ADD COLUMN shops_data TEXT`, () => {});
   // Which roads join their neighbors in one outline: City Gen 2.0's. Every road already on a map
