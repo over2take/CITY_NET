@@ -301,9 +301,9 @@ describe('whole METROPOLIS cities', () => {
     const feet = overpasses.flatMap(o => o.points), approach = (r: RoadSegment) => feet.some(p => Math.min(Math.hypot(p.x - r.x1, p.z - r.z1), Math.hypot(p.x - r.x2, p.z - r.z2)) < .01);
     expect(room(waterBodies, roads.filter(r => !approach(r)), feet)).toBeGreaterThanOrEqual(1);
     expect(room(waterBodies, roads, feet)).toBeGreaterThan(0);
-    // There is still water under each bridge, and none under a building.
+    // There is still water under each bridge, and none under a building but a dock.
     for (const { points: [a, b] } of overpasses) expect(pointInWater(waterBodies, (a.x + b.x) / 2, (a.z + b.z) / 2)).toBe(true);
-    expect(buildings.filter(b => pointInWater(waterBodies, b.x, b.z))).toEqual([]);
+    expect(buildings.filter(b => !b.temp_block_id?.startsWith('gen_waterside_') && pointInWater(waterBodies, b.x, b.z))).toEqual([]);
     // The seed's own water on its calmer line, less a little. The grid that shapes are cut on moves a long shore by a hair.
     const [first] = calm(water, seed, bounds);
     expect(covered([first, ...waterBodies]) - area([first])).toBeLessThan(1.5);

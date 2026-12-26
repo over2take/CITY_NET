@@ -144,13 +144,29 @@ describe('AdminPanel list view', () => {
     render(<AdminPanel {...props} />);
     const select = screen.getByRole('combobox', { name: 'Architecture 2.0' }) as HTMLSelectElement;
     expect(select.options[0].text).toBe('ARCHITECTURE 2.0 · SELECT DESIGN');
-    expect(select.options).toHaveLength(43);
+    expect(select.options).toHaveLength(47);
     expect(screen.queryByRole('option', { name: 'Switchback' })).toBeNull();
     await userEvent.selectOptions(select, 'Flatiron');
     expect(props.setEditorGenType).toHaveBeenCalledWith('ARCHITECTURE');
     expect(props.setEditorGenParts.mock.calls[0][0][0]).toMatchObject({ shape: 'cylinder', polyCount: 3 });
     expect(props.setEditData).toHaveBeenCalledWith(expect.objectContaining({ name: 'HQ', width: 32, depth: 38 }));
     expect(screen.getByText('CUSTOM')).toBeInTheDocument();
+  });
+
+  it('offers what the generator puts on whole blocks in the same list, at its own size', async () => {
+    const props = { ...baseProps(), view: 'editor', editId: null, editData: { name: 'PIER', shape: 'box' },
+      editorGenType: '', editorGenParts: [], targetObject: new THREE.Group() };
+    render(<AdminPanel {...props} />);
+    const select = screen.getByRole('combobox', { name: 'Architecture 2.0' }) as HTMLSelectElement;
+    expect([...select.querySelectorAll('optgroup')].map(g => g.label).slice(-2)).toEqual(['Waterside', 'Open spots']);
+    await userEvent.selectOptions(select, 'Shipping Dock');
+    expect(props.setEditorGenType).toHaveBeenCalledWith('ARCHITECTURE');
+    const parts = props.setEditorGenParts.mock.calls[0][0] as { x: number; width: number; y: number; height: number; polyCount?: number }[];
+    expect(parts.some(p => p.polyCount === 3)).toBe(true);
+    const { width, height, baseWidth } = props.setEditData.mock.calls[0][0];
+    expect(width).toBeCloseTo(Math.max(...parts.map(p => p.x + p.width / 2)) * 2);
+    expect(baseWidth).toBe(width);
+    expect(height).toBe(Math.max(...parts.map(p => p.y + p.height)));
   });
 
   it('uploads Architecture 2.0 polygon counts and connects each wing to the saved root', async () => {

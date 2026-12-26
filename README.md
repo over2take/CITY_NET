@@ -961,7 +961,10 @@ CITY_NET/
 │   │   │   │   │   ├── campusLayouts.ts # Corporate site templates, street-facing shops and reserved pedestrian walks
 │   │   │   │   │   ├── courts.ts # Optional entrance terraces, light posts, trees, gatehouses and shelters
 │   │   │   │   │   ├── openCourts.ts # Market, Garden and Garage Court plans, pedestrian access and deck placement with resolved garage eligibility
+│   │   │   │   │   ├── blockGround.ts # A block as the map outlines it: its middle, its straight sides, what is still open in it and what fits there
 │   │   │   │   │   ├── plaza.ts # The square on a roomy block that is still empty: a monument, a path straight to each side, benches, lamps, planters and stands
+│   │   │   │   │   ├── siteCatalog.ts # What the generator puts on whole blocks, for the premade list: corner building, overlook, shipping dock, plaza
+│   │   │   │   │   ├── waterside.ts # Docks, corner buildings and overlooks on the blocks by the water that are bare or have a wide open part
 │   │   │   │   │   └── rampMarket.ts # The market between a highway and each of its ramps: a row of stalls clear of legs, ramps, streets, water and buildings
 │   │   │   │   ├── parking/
 │   │   │   │   │   ├── garageCatalog.ts # Shared West Deck and grouped curb placement for all 15 garage designs
@@ -1016,6 +1019,7 @@ CITY_NET/
 │   │   │       ├── ramp.test.ts # Where a ramp fits beside a street, its foot, slope and low end, which streets move for it or keep it away, the blocks that stand back for it, and every ramp of whole cities: dry, slanted, coast, river, lake and hand-drawn
 │   │   │       ├── rampMarket.test.ts # Its row at any turn, awnings and counters, what keeps a stall away, gaps, and the markets of whole cities
 │   │   │       ├── plaza.test.ts # Paths square to each side and never at a corner, what stands kept off the sidewalk and each other, which blocks get one, names and ids, and whole cities
+│   │   │       ├── waterside.test.ts # Wings, benches, quays and ships where they belong, which block gets what, blocks of any shape, whole cities, and the premade designs
 │   │   │       ├── corridor.test.ts # Approach fit, pavement edges, junction selection both ways, streets that end at water and streets that end beside a road too low to pass under
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
 │   │   │       ├── frontage.test.ts # Diagonal alignment, assembly transforms, setbacks, clearance and repeatability

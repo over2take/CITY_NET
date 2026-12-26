@@ -26,6 +26,7 @@ import { perimeterLots } from '../../lots';
 import { siteLots } from '../blocks/emptySites';
 import { outlineRoads } from '../roads/outline';
 import { plazas } from '../sites/plaza';
+import { waterside } from '../sites/waterside';
 import { LOCAL_STREET_WIDTH, type Bounds, type Block, type GenerateCityContext, type GenerateCityOptions, type OverpassSpec, type RawBuilding, type Rng, type RoadSegment } from '../../types';
 import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon, segmentCrossing, submergedSpans } from '../../water';
 
@@ -318,10 +319,20 @@ export function metropolisMarkets({ highway, ramps = [] }: Raised, sidewalk: num
   return highway ? rampMarkets(ramps, highway.strip, { from: 26, to: 56, pitch: 5, rows: [9.8, 9.6, 9.4, 9.2], share: .85, least: 3, sidewalk, headroom: 4 }, around) : [];
 }
 
+/** From the middle of a block to its edge, for a plaza. */
+const PLAZA_ROOM = 14;
+const underDecks = (spans: OverpassSpec[]) => spans.flatMap(({ points, width }) => points.slice(1).map((p, i) => ({ x1: points[i].x, z1: points[i].z, x2: p.x, z2: p.z, width })));
+
+/** Docks, corner buildings and overlooks on the blocks by the water that are bare or have a wide open part. */
+export function metropolisWaterside({ walks }: Walks, bounds: Bounds, spans: OverpassSpec[], around: Omit<Parameters<typeof waterside>[2], 'within' | 'decks'>) {
+  const inside = within(bounds);
+  return waterside(walks, { near: 22, small: 600, room: 12, plaza: PLAZA_ROOM, dock: { area: 1000, across: 34, bend: 9, bridge: 40 } }, { ...around, decks: underDecks(spans), within: p => inside(p, 0) });
+}
+
 /** A square on each block of the city that nothing stands on, where there is room for one. */
 export function metropolisPlazas({ walks }: Walks, bounds: Bounds, spans: OverpassSpec[], around: Omit<Parameters<typeof plazas>[2], 'within' | 'decks'>) {
-  const inside = within(bounds), decks = spans.flatMap(({ points, width }) => points.slice(1).map((p, i) => ({ x1: points[i].x, z1: points[i].z, x2: p.x, z2: p.z, width })));
-  return plazas(walks, { room: 14, margin: 2 }, { ...around, decks, within: p => inside(p, 0) });
+  const inside = within(bounds);
+  return plazas(walks, { room: PLAZA_ROOM, margin: 2 }, { ...around, decks: underDecks(spans), within: p => inside(p, 0) });
 }
 
 /** The boulevard under a highway as buildings face it, which stand 2.5 back from the edge of a street. */

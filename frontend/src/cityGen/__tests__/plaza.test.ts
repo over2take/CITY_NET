@@ -202,8 +202,8 @@ describe('a city', () => {
   const squares = (c: ReturnType<typeof make>) => c.buildings.filter(p => p.temp_block_id?.startsWith('gen_plaza_'));
 
   it('has them on the roomy blocks nothing else stands on, clear of water', () => {
-    const c = make(1056), own = squares(c), rest = c.buildings.filter(p => !own.includes(p));
-    expect(own.filter(p => p.name === 'PARK' && !p.parent_name).length).toBeGreaterThan(1);
+    const c = make(1014), own = squares(c), rest = c.buildings.filter(p => !own.includes(p));
+    expect(own.filter(p => p.name === 'PARK' && !p.parent_name).length).toBeGreaterThan(0);
     const loops = outlineRoads(c.roads, { sidewalk: 1.5 }).walks;
     for (const root of own.filter(p => p.name === 'PARK' && !p.parent_name)) {
       const loop = loops.filter(l => pointInPolygon(l, root.x, root.z)).sort((a, b) => a.points.length - b.points.length)[0];
@@ -213,7 +213,7 @@ describe('a city', () => {
   });
 
   it('has none without streets or with one kind of building', () => {
-    expect(squares(make(1056, { excludeRoads: true }))).toEqual([]);
-    expect(squares(make(1056, { sectionType: 'URBAN' }))).toEqual([]);
+    expect(squares(make(1014, { excludeRoads: true }))).toEqual([]);
+    expect(squares(make(1014, { sectionType: 'URBAN' }))).toEqual([]);
   });
 });

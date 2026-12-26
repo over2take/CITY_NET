@@ -4,11 +4,10 @@ import { envelope, polygonEdges } from '../../frontage';
 import { generateMonument } from '../../monuments';
 import { seedFrom, stageRng } from '../../rng';
 import { ALLEY_PAVEMENT_WIDTH, type Block, type Obstacle, type RawBuilding, type RoadSegment } from '../../types';
-import { pointInPolygon, type Polygon } from '../../water';
+import type { Polygon } from '../../water';
 import { apart, standingOn, type Footprint } from '../crossings/clearance';
 import type { Loop } from '../roads/regions';
-
-type Point = { x: number; z: number };
+import { areaOf, frame, gap, heart, holoTree, inside, sidesOf, type Point } from './blockGround';
 
 /** Half the width of a path, the same as a court's, and where its benches and lamps stand beside it. */
 const half = ALLEY_PAVEMENT_WIDTH / 2;
@@ -21,15 +20,11 @@ const ONTO = 1.4;
 /** Two paths point at least 55 degrees apart, and meet a side at 45 or more. */
 const SPREAD = Math.cos(55 * Math.PI / 180);
 const SQUARE = Math.SQRT1_2;
-/** A side may bend this little, in radians, and still be one. */
-const STRAIGHT = .05;
 const BENCH = { wide: 2.4, deep: .7, tall: .55 };
 const LAMP = { post: .2, tall: 4.4, head: { wide: 1.1, deep: .4, tall: .22 } };
 /** Up to this size, from the middle. */
 const PLANTER = { wide: 7, deep: 3.2, tall: .7 };
 const STAND = { wide: 6, deep: 3.4, tall: 2.7, roof: .3, over: .7 };
-/** The generator's own holo tree. */
-const TREE = { color: '#00ff66', trunk: .4 };
 /** The step the monument stands on. */
 const STEP = .3;
 
@@ -51,40 +46,6 @@ interface PlazaSurroundings {
   /** The area the city is made in. */
   within: (p: Point) => boolean;
   boundary?: Polygon;
-}
-
-const inside = (points: Point[], p: Point) => pointInPolygon({ points }, p.x, p.z);
-const edgesOf = (ring: Point[]) => ring.map((a, i) => [a, ring[(i + 1) % ring.length]]);
-const gap = (ring: Point[], p: Point) => Math.min(...edgesOf(ring).map(([a, b]) => pointToSegmentDist(p.x, p.z, a.x, a.z, b.x, b.z)));
-
-/** The place in a block farthest from its edge, and how far that is. */
-function heart(ring: Point[]) {
-  const xs = ring.map(p => p.x), zs = ring.map(p => p.z), x0 = Math.min(...xs), z0 = Math.min(...zs), w = Math.max(...xs) - x0, d = Math.max(...zs) - z0, steps = 24;
-  let best = { x: 0, z: 0, room: 0 };
-  if (Math.min(w, d) <= 0) return best;
-  for (let i = 1; i < steps; i++) for (let j = 1; j < steps; j++) {
-    const p = { x: x0 + w * i / steps, z: z0 + d * j / steps };
-    if (!inside(ring, p)) continue;
-    const room = gap(ring, p);
-    if (room > best.room) best = { ...p, room };
-  }
-  return best;
-}
-
-/** The straight sides of a block, longest first. The short pieces a corner is rounded with are none. */
-function sidesOf(ring: Point[]) {
-  const edges = edgesOf(ring).filter(([a, b]) => Math.hypot(b.x - a.x, b.z - a.z) > .01).map(([a, b]) => ({ a, b, way: Math.atan2(b.z - a.z, b.x - a.x) }));
-  const bend = (p: number, q: number) => Math.abs(Math.atan2(Math.sin(p - q), Math.cos(p - q)));
-  // From a corner on, so no side is counted as two.
-  const first = Math.max(0, edges.findIndex((e, i) => bend(e.way, edges[(i + edges.length - 1) % edges.length].way) > STRAIGHT)), sides: typeof edges = [];
-  for (let i = 0; i < edges.length; i++) {
-    const e = edges[(first + i) % edges.length], last = sides[sides.length - 1];
-    if (last && bend(last.way, e.way) <= STRAIGHT) last.b = e.b; else sides.push({ ...e });
-  }
-  return sides.map(({ a, b }) => {
-    const long = Math.hypot(b.x - a.x, b.z - a.z);
-    return { a, long, way: { x: (b.x - a.x) / long, z: (b.z - a.z) / long } };
-  }).sort((p, q) => q.long - p.long);
 }
 
 /** A path from the middle straight to a side, as one of a few well apart. It meets the sidewalk square, or nearly, and never at a corner. */
@@ -111,7 +72,7 @@ function plaza(ring: Point[], middle: ReturnType<typeof heart>, margin: number, 
   const used: Footprint[] = [];
   /** Places as seen from one, looking along a direction. */
   const from = (o: Point, way: Point) => {
-    const turn = Math.atan2(-way.z, way.x), at = (u: number, v: number) => ({ x: o.x + way.x * u - way.z * v, z: o.z + way.z * u + way.x * v });
+    const { turn, at } = frame(o, way);
     return {
       turn, at,
       /** All of it but the monument is one structure, so a click finds the whole square. */
@@ -173,9 +134,7 @@ function plaza(ring: Point[], middle: ReturnType<typeof heart>, margin: number, 
     if (!fits(0, 0, w * 2, d * 2)) return;
     put(0, 0, w * 2, d * 2, 0, PLANTER.tall);
     for (const [k, size] of w > 3 ? [[-.5, 1.5], [.5, 1.3]] : [[0, 1.3]]) {
-      const tall = (2 + rng() * 2.5) * size, wide = (1.5 + rng()) * size, crown = (2 + rng() * 1.5) * size, shape = rng() > .5 ? 'pyramid' : 'box';
-      put(k * w, 0, TREE.trunk, TREE.trunk, PLANTER.tall, tall, { shape: 'cylinder', color: TREE.color });
-      put(k * w, 0, wide, wide, PLANTER.tall + tall, crown, { shape, color: TREE.color, name: 'HOLOTREE_CANOPY' });
+      for (const { y, width, depth, height, ...looks } of holoTree(PLANTER.tall, size, rng)) put(k * w, 0, width, depth, y, height, looks);
     }
     const { wide, deep, tall, roof, over } = STAND, back = d + over + deep / 2 + 1.5, stand = n < 2 && room > 7 && [1, -1].find(k => fits(0, k * back, wide + over * 2, deep + over * 2));
     if (stand) {
@@ -192,7 +151,7 @@ function plaza(ring: Point[], middle: ReturnType<typeof heart>, margin: number, 
 
 /** A square on every block that is still empty and has the room, one list for each. From the edge of the block as the map draws
  * it, which is a loop of the sidewalks: on a bent block a shape made from its corners would cut across the street. */
-export function plazas(walks: Loop[], { room, margin }: PlazaProfile, { buildings, decks, reserved, water, within, boundary }: PlazaSurroundings): RawBuilding[][] {
+export function plazas(walks: Pick<Loop, 'points'>[], { room, margin }: PlazaProfile, { buildings, decks, reserved, water, within, boundary }: PlazaSurroundings): RawBuilding[][] {
   const taken = new SpatialGrid(buildings.map(envelope));
   for (const { x, z, w, d } of reserved) taken.add({ x, z, width: w, depth: d });
   const blocked = createIsBlocked(taken, [...decks, ...polygonEdges(water, boundary)], true, water, boundary);
@@ -200,10 +159,9 @@ export function plazas(walks: Loop[], { room, margin }: PlazaProfile, { building
     const box = envelope(o);
     return !blocked(box.x, box.z, box.width, box.depth, .3);
   };
-  const area = (ring: Point[]) => edgesOf(ring).reduce((sum, [a, b]) => sum + a.x * b.z - b.x * a.z, 0) / 2;
   return walks.map(l => l.points).filter(ring => {
     // Around a block the streets are on the outside. No smaller one has the room, however it is shaped.
-    if (area(ring) > -Math.PI * room ** 2) return false;
+    if (areaOf(ring) > -Math.PI * room ** 2) return false;
     const xs = ring.map(p => p.x), zs = ring.map(p => p.z), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
     return !buildings.some(b => b.x > x0 && b.x < x1 && b.z > z0 && b.z < z1 && inside(ring, b));
   }).flatMap((ring, i) => {

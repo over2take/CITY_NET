@@ -343,7 +343,8 @@ describe('a METROPOLIS city around water the GM drew', () => {
       }
     });
     expect(over).toBe(0);
-    expect(buildings.filter(b => pointInWater(wet, b.x, b.z))).toEqual([]);
+    // A dock has its quay and its ship there.
+    expect(buildings.filter(b => !b.temp_block_id?.startsWith('gen_waterside_') && pointInWater(wet, b.x, b.z))).toEqual([]);
     const { edges } = streetGraph(roads), loose = [...new Set(edges.flatMap(e => [e.a, e.b]))].filter(p => p.arms.length === 1 &&
       feet.every(f => distance(f, p) > .05) && edges.every(e => p.arms.includes(e.id) || gap(p, segment(e.a, e.b, 0)) > .5));
     expect(loose.map(({ x, z }) => [x, z])).toEqual([]);

@@ -10,6 +10,7 @@ import { smoothWater } from '../utils/waterShapes';
 import { CampusModels, StructureRegistration } from './CampusModels';
 import { alleyPavement, pavedPassage } from '../cityGen/v2/blocks/alleys';
 import { architectureCatalog } from '../cityGen/architectureCatalog';
+import { siteCatalog } from '../cityGen/v2/sites/siteCatalog';
 import { architectureParts } from '../cityGen/architecture';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { themeRoot } from '../utils/themeRoot';
@@ -2057,10 +2058,11 @@ function CityAdminPanel({
                         value={editorGenType === 'ARCHITECTURE' ? editorStyleIndex : ''}
                         onChange={e => {
                           const index = Number(e.target.value);
-                          const plan = architectureCatalog[index];
-                          if (!plan) return;
-                          const { width, depth } = plan;
-                          const parts = architectureParts(plan, { x: 0, z: 0, w: width, d: depth }, 'south');
+                          const plan = architectureCatalog[index], whole = siteCatalog[index - architectureCatalog.length];
+                          if (!plan && !whole) return;
+                          const parts = plan ? architectureParts(plan, { x: 0, z: 0, w: plan.width, d: plan.depth }, 'south') : whole.parts();
+                          const across = (at: 'x' | 'z', size: 'width' | 'depth') => Math.max(...parts.map(part => part[at] + part[size] / 2)) - Math.min(...parts.map(part => part[at] - part[size] / 2));
+                          const { width, depth } = plan ?? { width: across('x', 'width'), depth: across('z', 'depth') };
                           const height = Math.max(...parts.map(part => part.y + part.height));
                           setEditorGenType('ARCHITECTURE');
                           setEditorStyleIndex(index);
@@ -2069,9 +2071,9 @@ function CityAdminPanel({
                           targetObject?.scale.set(1, 1, 1);
                         }}>
                         <option value="" disabled>ARCHITECTURE 2.0 · SELECT DESIGN</option>
-                        {Array.from(new Set(architectureCatalog.map(plan => plan.family))).map(family =>
+                        {Array.from(new Set([...architectureCatalog, ...siteCatalog].map(plan => plan.family))).map(family =>
                           <optgroup key={family} label={family}>
-                            {architectureCatalog.map((plan, index) => plan.family === family &&
+                            {[...architectureCatalog, ...siteCatalog].map((plan, index) => plan.family === family &&
                               <option key={plan.name} value={index}>{plan.name}</option>)}
                           </optgroup>)}
                       </select>}

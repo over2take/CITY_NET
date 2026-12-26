@@ -270,8 +270,12 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Something on every block by the water.** Beside a river, lake or coast, METROPOLIS left the corners between its streets and the bank bare, and many blocks there had one building and a lot of nothing. They now
+  get a building with a wing along each side of the corner, an overlook with benches and lamps facing the water, or, on up to a third of the bare corners, a shipping dock: containers and a shed on the block, and across the street
+  a quay with two cranes and a ship. A large block can get two or three of them. Plazas stay rare, about one city in ten. The same seed gives the same streets and buildings, with these added; saved cities stay as they are.
+- **Four more structures to place by hand.** ARCHITECTURE 2.0, under PREMADE STRUCTURES, has a Corner Building, an Overlook, a Shipping Dock and a Plaza at the end of its list.
 - **Plazas in METROPOLIS.** A roomy block that nothing fits on gets a square: a monument, a path straight to each street around it, benches and lamps, holo trees in planters and sometimes a stand or two. About 1 city in
-  10 has one, mostly by the water or in an area you drew by hand. The smaller corners by the water come next.
+  10 has one, mostly by the water or in an area you drew by hand.
 - **A market under the ramps.** Between the highway and each of its ramps there is now a row of market stalls with awnings, some with a counter, facing the street below. They are real buildings like any other: click one to name it, write notes or give it a battle map.
   A stall is left out where something else stands, and a ramp with room for fewer than three has no market. They come with OVERPASSES in a METROPOLIS that has a highway. The rest of the city stays the same for the same seed, and cities you already have don't change.
 - **Ramps on and off the highway.** Where the highway passes over the avenue it now has four ramps: on each side of the road one comes down just before the avenue and one goes up just after it, so every way on and off is there. Each is one lane,

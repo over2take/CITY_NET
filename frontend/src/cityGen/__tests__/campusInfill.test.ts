@@ -65,8 +65,8 @@ it.each(['NONE', 'RIVER'] as const)('adds only clear annexes after parking and c
     { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
     { layout: 'METROPOLIS', sectionType: 'MIXED', water, excludeRoads, alleyParking: true, courtDetail: 3, campusInfill },
     { locations: [], roads: [] }, seededRng(42));
-  // The squares on empty blocks come last of all.
-  const own = (c: ReturnType<typeof run>) => ({ ...c, buildings: c.buildings.filter(p => !p.temp_block_id?.startsWith('gen_plaza_')) });
+  // What stands by the water and the squares on empty blocks come last of all.
+  const own = (c: ReturnType<typeof run>) => ({ ...c, buildings: c.buildings.filter(p => !/^gen_(plaza|waterside)_/.test(p.temp_block_id ?? '')) });
   const base = own(run());
   const city = own(run(3));
   const n = base.buildings.length;

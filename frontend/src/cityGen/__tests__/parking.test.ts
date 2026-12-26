@@ -73,8 +73,10 @@ it('preserves building order when bridge clearance groups the parts of each lot'
     { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
     { layout: 'METROPOLIS', sectionType: 'MIXED', water: 'LAKE', excludeRoads: false, alleyParking, garageDensity: 0 },
     { locations: [], roads: [] }, seededRng(45));
-  const a = run(false);
-  const b = run(true);
+  // What stands by the water comes after it.
+  const own = (c: ReturnType<typeof run>) => ({ ...c, buildings: c.buildings.filter(p => !/^gen_(plaza|waterside)_/.test(p.temp_block_id ?? '')) });
+  const a = own(run(false));
+  const b = own(run(true));
   expect(a.overpasses.length).toBeGreaterThan(0);
   expect(b.overpasses).toEqual(a.overpasses);
   expect(b.buildings.length).toBeGreaterThan(a.buildings.length);
@@ -110,9 +112,11 @@ it('adds street lots without alleys and keeps existing lots identical as density
     { layout: 'METROPOLIS', sectionType: 'MIXED', water: 'RIVER', excludeRoads: false,
       alleysEnabled: false, alleyParking: true, garageDensity: 0, surfaceParkingDensity },
     { locations: [], roads: [] }, seededRng(43));
-  const base = run(0);
-  const mid = run(50);
-  const full = run(100);
+  // What stands by the water comes after it.
+  const own = (c: ReturnType<typeof run>) => ({ ...c, buildings: c.buildings.filter(p => !/^gen_(plaza|waterside)_/.test(p.temp_block_id ?? '')) });
+  const base = own(run(0));
+  const mid = own(run(50));
+  const full = own(run(100));
   expect(base.alleys).toBeUndefined();
   expect(base.buildings.some(p => p.temp_block_id?.startsWith('gen_parking_'))).toBe(false);
   const ids = new Set(mid.buildings.slice(base.buildings.length).map(p => p.temp_block_id));
