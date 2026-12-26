@@ -32,6 +32,7 @@ vi.mock('three', async () => {
 });
 
 import { Roads, WaterBody, WaterBodies, GhostTraffic, DistrictInteractions } from '../MapElements';
+import { siteCatalog } from '../../cityGen/v2/sites/siteCatalog';
 import { Sidewalks } from '../Sidewalks';
 import { streetSurfaces } from '../../utils/junctions';
 import { mapStreets } from '../../utils/joinedStreets';
@@ -187,6 +188,16 @@ describe('WaterBodies', () => {
     const materials = Array.from(container.querySelectorAll('shaderMaterial'));
     expect(materials.map(m => m.getAttribute('polygonOffsetFactor'))).toEqual(['0', '-4']);
     expect(materials.map(m => m.getAttribute('polygonOffsetUnits'))).toEqual(['0', '-4']);
+  });
+
+  it('keeps water behind a dock standing in it, whose quay it would cover, and changes no other water', () => {
+    const bodies = [-60, 60].map(x => ({ id: x, points_json: JSON.stringify([
+      { x: x - 40, z: -40 }, { x: x + 40, z: -40 }, { x: x + 40, z: 40 }, { x: x - 40, z: 40 },
+    ]) }));
+    const dock = siteCatalog.find(d => d.name === 'Shipping Dock')!.parts().map(p => ({ ...p, x: p.x + 60 }));
+    const factors = (locations: typeof dock) => [...render(<WaterBodies waterBodies={bodies} locations={locations} />).container.querySelectorAll('shaderMaterial')].map(m => m.getAttribute('polygonOffsetFactor'));
+    expect(factors(dock)).toEqual(['-4', '0']);
+    expect(factors([])).toEqual(['-4', '-4']);
   });
 
   it('renders without crashing with empty array', () => {

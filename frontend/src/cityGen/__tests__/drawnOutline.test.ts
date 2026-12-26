@@ -198,7 +198,7 @@ describe('a METROPOLIS city inside a drawn outline', () => {
   it('stays clear of water the GM drew inside it', () => {
     const lake = traced(round(60)), result = city(traced(round(230)), 731, {}, { waterBodies: [{ id: 1, points_json: JSON.stringify(lake) }] });
     expect(loose(result)).toEqual([]);
-    expect(result.buildings.filter(b => within(lake, b.x, b.z))).toEqual([]);
+    expect(result.buildings.filter(b => !b.temp_block_id?.startsWith('gen_waterside_') && within(lake, b.x, b.z))).toEqual([]);
     for (const r of result.roads) for (const t of [0, .5, 1]) expect(within(lake, r.x1 + (r.x2 - r.x1) * t, r.z1 + (r.z2 - r.z1) * t)).toBe(false);
   });
 

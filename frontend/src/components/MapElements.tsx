@@ -11,6 +11,7 @@ import { approachTraffic, bridgeLandings, bridgePoints, comesDown, DECK_THICKNES
 import { DRAW_ORDER } from '../utils/drawOrder';
 import { fillLoops, type Streets } from '../utils/joinedStreets';
 import { waterShapes } from '../utils/waterShapes';
+import { standsLowIn } from '../utils/standsLow';
 import { alleyRibbons, type PavedLane, buildRoadRibbonGeometry } from '../utils/roadHelpers';
 import { rampJoins } from '../utils/ramps';
 import { laneOffset, rampTraffic, trafficStreets, type MarkedLanes } from '../utils/trafficLanes';
@@ -437,12 +438,13 @@ export const WaterBody = ({ body, crossed = false }: { body: any; crossed?: bool
   );
 };
 
-export const WaterBodies = React.memo(({ waterBodies, overpasses }: {
+export const WaterBodies = React.memo(({ waterBodies, overpasses, locations }: {
   waterBodies: any[];
+  locations?: Parameters<typeof standsLowIn>[1];
   overpasses?: { points: string }[];
 }) => {
   // A slope-dependent depth bias can pull the water in front of a low
-  // ramp in an oblique view. Keep the old bias on unrelated water bodies.
+  // ramp or a quay in an oblique view. Keep the old bias on unrelated water bodies.
   const crossed = useMemo(() => {
     const spans = (overpasses ?? []).flatMap(row => {
       const [a, b] = parseOverpassPoints(row.points);
@@ -450,9 +452,9 @@ export const WaterBodies = React.memo(({ waterBodies, overpasses }: {
     });
     return waterBodies.map(body => {
       const polygons = parseWaterBodies([body]);
-      return spans.some(span => submergedSpans(polygons, span).length > 0);
+      return spans.some(span => submergedSpans(polygons, span).length > 0) || standsLowIn(polygons, locations ?? []);
     });
-  }, [waterBodies, overpasses]);
+  }, [waterBodies, overpasses, locations]);
   return (
     <group>
       {waterBodies.map((body, i) => <WaterBody key={body.id} body={body} crossed={crossed[i]} />)}

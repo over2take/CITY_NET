@@ -961,7 +961,10 @@ CITY_NET/
 │   │   │   │   │   ├── campusLayouts.ts # Corporate site templates, street-facing shops and reserved pedestrian walks
 │   │   │   │   │   ├── courts.ts # Optional entrance terraces, light posts, trees, gatehouses and shelters
 │   │   │   │   │   ├── openCourts.ts # Market, Garden and Garage Court plans, pedestrian access and deck placement with resolved garage eligibility
+│   │   │   │   │   ├── blockGround.ts # A block as the map outlines it: its middle, its straight sides, what is still open in it and what fits there
 │   │   │   │   │   ├── plaza.ts # The square on a roomy block that is still empty: a monument, a path straight to each side, benches, lamps, planters and stands
+│   │   │   │   │   ├── siteCatalog.ts # What the generator puts on whole blocks, for the premade list: corner building, overlook, shipping dock, plaza
+│   │   │   │   │   ├── waterside.ts # Docks, corner buildings and overlooks on the blocks by the water that are bare or have a wide open part
 │   │   │   │   │   └── rampMarket.ts # The market between a highway and each of its ramps: a row of stalls clear of legs, ramps, streets, water and buildings
 │   │   │   │   ├── parking/
 │   │   │   │   │   ├── garageCatalog.ts # Shared West Deck and grouped curb placement for all 15 garage designs
@@ -1016,6 +1019,7 @@ CITY_NET/
 │   │   │       ├── ramp.test.ts # Where a ramp fits beside a street, its foot, slope and low end, which streets move for it or keep it away, the blocks that stand back for it, and every ramp of whole cities: dry, slanted, coast, river, lake and hand-drawn
 │   │   │       ├── rampMarket.test.ts # Its row at any turn, awnings and counters, what keeps a stall away, gaps, and the markets of whole cities
 │   │   │       ├── plaza.test.ts # Paths square to each side and never at a corner, what stands kept off the sidewalk and each other, which blocks get one, names and ids, and whole cities
+│   │   │       ├── waterside.test.ts # Wings, benches, quays and ships where they belong, which block gets what, blocks of any shape, whole cities, and the premade designs
 │   │   │       ├── corridor.test.ts # Approach fit, pavement edges, junction selection both ways, streets that end at water and streets that end beside a road too low to pass under
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
 │   │   │       ├── frontage.test.ts # Diagonal alignment, assembly transforms, setbacks, clearance and repeatability
@@ -2057,6 +2061,7 @@ CITY_NET/
 │   │       ├── mapExportBounds.ts  # City framing math — rotation-safe circumradius, road width, water, overpasses; tokens excluded; resolution presets and GPU-aware size resolution
 │   │       ├── mapExportWatermark.ts # CITY_NET watermark plus repo URL drawn in 2D canvas space; per-frame composite loop for video; exportFilename from the live map name
 │   │       ├── viewCenter.ts      # Where the middle of the view meets the ground, or for a token a raised road: for a paste, a new token, an NPC placed from the library
+│   │       ├── standsLow.ts # Whether a low part of a structure, like a dock's quay, stands in a water body, which then isn't drawn over it
 │   │       ├── waterShapes.ts     # What a drawn water body fills in: every part a line goes around when it crosses itself. DRAW_WATER's SMOOTH: the same line without the shakes of the hand
 │   │       ├── npcLibrary.ts      # NPC_LIBRARY.EXE's rules: FIND (every word in the name, folder or header), its folders (two spellings of a name are one) and the headers in them, sorting, what a click picks, what deleting asks, the token PLACE makes and where each of several goes; the folders' order
 │   │       ├── npcMenu.ts         # What each right-click menu of NPC_LIBRARY.EXE offers: on an NPC, a player's character, a folder, a header or the empty space (2026-12-22)
@@ -2113,6 +2118,7 @@ CITY_NET/
 │   │           ├── rhombusHelpers.test.ts   # A token's health read from the database when deployed, never reset to full on leaving a battle map
 │   │           ├── threeHelpers.test.tsx    # The scene helpers' geometry, checked as elements with no WebGL needed
 │   │           ├── tokenControl.test.ts     # The browser's copy of the movement rule walked through the same rows as the server's, so the two can't disagree
+│   │           ├── standsLow.test.ts # Which parts count as low and in the water; never a token
 │   │           ├── waterShapes.test.ts      # A plain line as it is, both halves of a figure eight, the land inside a ring drawn in one go; SMOOTH on ponds, large lakes and narrow creeks
 │   │           ├── decks.test.ts            # The road above a spot: ramps, any width, bends, crossings, joined roads, a 2.0 bridge's sidewalks; the spot pointed at; a token's height on its way
 │   │           └── overpassHelpers.test.ts  # Elevation, geometry, path-sampling and bridge landing tests, straight lines drawn by hand, and a picked look over the generator's
