@@ -9,7 +9,7 @@ export const mapControls = (controls: unknown) => ((controls as CameraControlsIm
 
 /** The camera never comes nearer the ground than this. */
 export const LOWEST = 2;
-/** Nor farther than this from what it turns around: the map isn't drawn beyond 2000, so scrolling on only lost it. */
+/** Nor farther than this from what it turns around, and nearer still with a RENDER DISTANCE (renderDistance.ts zoomOut). */
 export const FARTHEST = 1800;
 /** Nor nearer than this. */
 export const NEAREST = 3;
@@ -46,12 +46,12 @@ export const groundUnder = ({ origin, direction }: { origin: THREE.Vector3; dire
 export const grabHeight = (grabbed: number, camera: number) => Math.min(grabbed, camera / 2);
 
 /** Straight over some places on the ground, high enough to see all of them with room around, and never nearer than the generator's own view. */
-export const viewFromAbove = (places: { x: number; z: number }[], { fov, aspect }: { fov: number; aspect: number }) => {
+export const viewFromAbove = (places: { x: number; z: number }[], { fov, aspect }: { fov: number; aspect: number }, farthest = FARTHEST) => {
   const xs = places.map((p) => p.x), zs = places.map((p) => p.z);
   const [left, right, back, front] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
   const slope = Math.tan(THREE.MathUtils.degToRad(fov) / 2);
   const height = 1.3 * Math.max((front - back) / 2 / slope, (right - left) / 2 / (slope * aspect));
-  return { x: (left + right) / 2, z: (back + front) / 2, height: THREE.MathUtils.clamp(height, 100, FARTHEST) };
+  return { x: (left + right) / 2, z: (back + front) / 2, height: THREE.MathUtils.clamp(height, 100, farthest) };
 };
 
 /** Every key that moves the camera, as [right, forward]. W and the up arrow do the same. */

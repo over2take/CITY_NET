@@ -41,6 +41,22 @@ it('tints an occupied building without selecting it or hiding the token, then re
   }
 });
 
+it('never draws the boxes that are clicked, and a click still finds the right building', async () => {
+  const { root, scene } = await setupScene();
+  const boxes = [11, 22, 33].map((x, id) => ({ id, x, y: 0, z: 5, width: 3, height: 5, depth: 4, name: '', rootLoc: { id } }));
+  try {
+    await act(async () => { root.render(<InstancedBuildings buildings={boxes} onSelect={() => {}} />); });
+    const unseen: THREE.InstancedMesh[] = [];
+    scene.traverse(obj => { if (obj instanceof THREE.InstancedMesh && !(obj.material as THREE.Material).visible) unseen.push(obj); });
+    expect(unseen).toHaveLength(1);
+    scene.updateMatrixWorld();
+    const down = new THREE.Raycaster(new THREE.Vector3(22, 50, 5), new THREE.Vector3(0, -1, 0));
+    expect(down.intersectObject(unseen[0]).map(hit => hit.instanceId)).toContain(1);
+  } finally {
+    await act(async () => { root.unmount(); });
+  }
+});
+
 it('positions every shared mesh before a frame can draw when a token enters or leaves a building', async () => {
   const { root } = await setupScene();
   const snapshots: number[][][] = [];

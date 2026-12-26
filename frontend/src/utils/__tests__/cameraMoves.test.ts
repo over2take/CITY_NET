@@ -58,6 +58,8 @@ describe('an area seen from above', () => {
   it('is never nearer than the generator starts, nor farther than the map is drawn', () => {
     expect(viewFromAbove([{ x: 0, z: 0 }, { x: 8, z: 4 }], { fov: 50, aspect: 1.5 })).toEqual({ x: 4, z: 2, height: 100 });
     expect(viewFromAbove([{ x: 0, z: 0 }, { x: 9000, z: 4 }], { fov: 50, aspect: 1.5 }).height).toBe(1800);
+    // Nor farther than this person's RENDER DISTANCE lets them zoom out.
+    expect(viewFromAbove([{ x: 0, z: 0 }, { x: 9000, z: 4 }], { fov: 50, aspect: 1.5 }, 400).height).toBe(400);
   });
 });
 

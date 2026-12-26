@@ -20,6 +20,8 @@ import { CurrencyIcon } from './BankWindows';
 import { THEMES } from '../theme/themes';
 import { MapSlowHelp } from './MapSlowHelp';
 import { FontPicker, TextSizePicker } from './FontPicker';
+import { RenderDistancePicker } from './RenderDistance';
+import type { RenderDistance } from '../utils/renderDistance';
 import type { ThemeName } from '../theme/themes';
 import { getTemplate } from '../sheets';
 import { useWords, asLabel } from '../sheets/words';
@@ -366,9 +368,12 @@ interface SystemInfoMenuProps {
   /** The person's TEXT SIZE (2026-12-18, sheets/textSize.ts), under FONT. */
   textSize?: string;
   onTextSizeChange?: (size: string) => void;
+  /** How far their city map is drawn (utils/renderDistance.ts), over MAP SLOW?. */
+  renderDistance?: RenderDistance;
+  onRenderDistanceChange?: (distance: RenderDistance) => void;
 }
 
-export function SystemInfoMenu({ userName, token, currentTheme, onThemeChange, font, onFontChange, textSize, onTextSizeChange }: SystemInfoMenuProps) {
+export function SystemInfoMenu({ userName, token, currentTheme, onThemeChange, font, onFontChange, textSize, onTextSizeChange, renderDistance, onRenderDistanceChange }: SystemInfoMenuProps) {
   let isPrimaryAdmin = false;
   if (token) { try { isPrimaryAdmin = !JSON.parse(atob(token.split('.')[1])).isTemporary; } catch { } }
 
@@ -411,6 +416,7 @@ export function SystemInfoMenu({ userName, token, currentTheme, onThemeChange, f
         </div>
         {onFontChange && font && <FontPicker font={font} onChange={onFontChange} />}
         {onTextSizeChange && textSize && <TextSizePicker size={textSize} onChange={onTextSizeChange} />}
+        {onRenderDistanceChange && renderDistance && <RenderDistancePicker distance={renderDistance} onChange={onRenderDistanceChange} />}
         {/* A slow map's likely cause and its fix, and the warning's setting (2026-10-31). */}
         <MapSlowHelp />
         <div style={{ borderTop: '1px solid var(--dark-green)', paddingTop: '15px', fontSize: '0.7rem' }}>
@@ -1222,12 +1228,15 @@ interface SidebarProps {
   onFontChange?: (font: string) => void;
   textSize?: string;
   onTextSizeChange?: (size: string) => void;
+  /** How far their city map is drawn (utils/renderDistance.ts), over MAP SLOW?. */
+  renderDistance?: RenderDistance;
+  onRenderDistanceChange?: (distance: RenderDistance) => void;
   customDice?: CustomDie[];
   onOpenCustomDieBuilder?: (die?: CustomDie) => void;
   onDeleteCustomDie?: (id: number | string) => void;
 }
 
-export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom, decks, bridges, selectedBridge, onSelectBridge, selectedLocation, userName, token, writeToken, onLogout, audioEnabled, setAudioEnabled, masterVolume, setMasterVolume, musicVolume, setMusicVolume, rhombusState, setRhombusState, refreshLocations, socketRef, isChatOpen, setIsChatOpen, hasUnreadChat, hasUnseenRoll = false, syncRhombusToDB, view, activeBattleMapData, isHitPointsOpen, setIsHitPointsOpen, activeUsers, setIsDiceTrayOpen, setNotification, measureMode, setMeasureMode, isBankOpen, setIsBankOpen, isSheetOpen, setIsSheetOpen, newCharacterWaiting, isMyCharactersOpen, setIsMyCharactersOpen, isVehiclesOpen, setIsVehiclesOpen, gameSystem, attackPending, onCancelAttack, isRadioOpen, onToggleRadio, musicPlaying, currencyIcon, currentTheme, onThemeChange, font, onFontChange, textSize, onTextSizeChange, isInitiativeOpen, onToggleInitiative, initiativeActive, initiativeNeedsRoll, onRollEnemies, onRollFriendlies, activeCombats, onListCombats, onJumpToScene, onEndCombat, customDice, onOpenCustomDieBuilder, onDeleteCustomDie, attackFight }: SidebarProps) {
+export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom, decks, bridges, selectedBridge, onSelectBridge, selectedLocation, userName, token, writeToken, onLogout, audioEnabled, setAudioEnabled, masterVolume, setMasterVolume, musicVolume, setMusicVolume, rhombusState, setRhombusState, refreshLocations, socketRef, isChatOpen, setIsChatOpen, hasUnreadChat, hasUnseenRoll = false, syncRhombusToDB, view, activeBattleMapData, isHitPointsOpen, setIsHitPointsOpen, activeUsers, setIsDiceTrayOpen, setNotification, measureMode, setMeasureMode, isBankOpen, setIsBankOpen, isSheetOpen, setIsSheetOpen, newCharacterWaiting, isMyCharactersOpen, setIsMyCharactersOpen, isVehiclesOpen, setIsVehiclesOpen, gameSystem, attackPending, onCancelAttack, isRadioOpen, onToggleRadio, musicPlaying, currencyIcon, currentTheme, onThemeChange, font, onFontChange, textSize, onTextSizeChange, renderDistance, onRenderDistanceChange, isInitiativeOpen, onToggleInitiative, initiativeActive, initiativeNeedsRoll, onRollEnemies, onRollFriendlies, activeCombats, onListCombats, onJumpToScene, onEndCombat, customDice, onOpenCustomDieBuilder, onDeleteCustomDie, attackFight }: SidebarProps) {
   /** The rail label under the pointer, positioned from the button it belongs to. */
   const [railTip, setRailTip] = useState<{ label: string; x: number; y: number } | null>(null);
   // A custom system's own words for the rail's labels; today's text otherwise.
@@ -1483,7 +1492,7 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
       </div>
       <div className="menu-container">
         <div className="menu-content">
-          {activeMenu === 'system_info' && <SystemInfoMenu userName={userName} token={token} currentTheme={currentTheme} onThemeChange={onThemeChange} font={font} onFontChange={onFontChange} textSize={textSize} onTextSizeChange={onTextSizeChange} />}
+          {activeMenu === 'system_info' && <SystemInfoMenu userName={userName} token={token} currentTheme={currentTheme} onThemeChange={onThemeChange} font={font} onFontChange={onFontChange} textSize={textSize} onTextSizeChange={onTextSizeChange} renderDistance={renderDistance} onRenderDistanceChange={onRenderDistanceChange} />}
           {activeMenu === 'quick_access' && <QuickAccessMenu decks={decks} bridges={bridges} selectedBridge={selectedBridge} onSelectBridge={onSelectBridge} locations={locations} onSelect={onSelect} onZoom={onZoom} selectedLocation={selectedLocation} isOpen={true} setIsOpen={() => setActiveMenu('none')} view={view} activeUsers={activeUsers} />}
           {activeMenu === 'nav_controls' && <NavControlsMenu onToggleHelp={() => setActiveMenu('none')} view={view} />}
           {activeMenu === 'character_controls' && <CharacterControlsMenu rhombusState={rhombusState} setRhombusState={setRhombusState} selectedLocation={selectedLocation} setSelectedLocation={onSelect} refreshLocations={refreshLocations} token={token} userName={userName} locations={locations} socketRef={socketRef} syncRhombusToDB={syncRhombusToDB} view={view} activeBattleMapData={activeBattleMapData} measureMode={measureMode} setMeasureMode={setMeasureMode} isSheetOpen={isSheetOpen} setIsSheetOpen={setIsSheetOpen} newCharacterWaiting={newCharacterWaiting} isMyCharactersOpen={isMyCharactersOpen} setIsMyCharactersOpen={setIsMyCharactersOpen} isVehiclesOpen={isVehiclesOpen} setIsVehiclesOpen={setIsVehiclesOpen} gameSystem={gameSystem} />}

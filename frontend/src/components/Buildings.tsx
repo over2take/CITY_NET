@@ -205,7 +205,8 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
                 <meshBasicMaterial color={theme.background} />
             </instancedMesh>
 
-            {/* Solid Hitbox - Low opacity is more reliable for R3F raycasting than colorWrite=false */}
+            {/* Solid hitbox: clicked, never drawn. Drawn nearly see-through (until 2026-12-26), it was every building a second time:
+                a fifth or more of the work of a machine without a graphics card. */}
             <Bvh>
                 <instancedMesh 
                     ref={hitMeshRef} 
@@ -214,7 +215,7 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
                     args={hitMeshArgs as any}
                     {...click}
                 >
-                    <meshBasicMaterial transparent opacity={0.01} depthWrite={false} />
+                    <meshBasicMaterial visible={false} />
                 </instancedMesh>
             </Bvh>
         </group>

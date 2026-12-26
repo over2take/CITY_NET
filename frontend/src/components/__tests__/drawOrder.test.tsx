@@ -3,11 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 
 vi.mock('@react-three/fiber', () => ({ useFrame: vi.fn(), useThree: () => ({}) }));
-const grid = vi.hoisted(() => ({ order: 0 }));
-vi.mock('@react-three/drei', () => ({
-  Line: () => null,
-  Grid: React.forwardRef((props: { renderOrder: number }) => { grid.order = props.renderOrder; return null; }),
-}));
+vi.mock('@react-three/drei', () => ({ Line: () => null }));
 import { GroundGrid } from '../GroundGrid';
 import { Roads, WaterBodies } from '../MapElements';
 import { Overpasses } from '../Overpasses';
@@ -25,14 +21,14 @@ const orders = (ui: React.ReactElement) => [...render(ui).container.querySelecto
 describe('the order the ground is drawn in', () => {
   it('is the grid, bridges, streets, then water, however the camera is turned', () => {
     // Equal orders are left to the renderer, which goes by the camera.
-    render(<GroundGrid sectionColor="#111111" cellColor="#222222" />);
+    const [grid] = orders(<GroundGrid sectionColor="#111111" cellColor="#222222" />);
     const [deck, pillar, ...more] = orders(<Overpasses overpasses={[bridge]} roads={[]} />);
     const water = orders(<WaterBodies waterBodies={[{ id: 1, points_json: '[{"x":-9,"z":-9},{"x":9,"z":-9},{"x":9,"z":9}]' }]} />);
     expect([more, water]).toEqual([[], [0]]);
     for (const joined of [0, 1]) {
       const streets = orders(<Roads streets={mapStreets([road(joined)])} />);
       expect(streets.length).toBeGreaterThan(0);
-      const order = [grid.order, deck, pillar, Math.min(...streets)];
+      const order = [grid, deck, pillar, Math.min(...streets)];
       expect(order).toEqual([...new Set(order)].sort((a, b) => a - b));
       expect(Math.max(...streets)).toBeLessThan(water[0]);
     }

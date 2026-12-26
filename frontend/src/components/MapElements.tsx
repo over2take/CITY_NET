@@ -106,7 +106,7 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
     looked.current = view === 'city_gen' && lookingAround;
     if ((view === 'district' || view === 'draw_roads' || view === 'draw_water' || picking || isBatchSelecting) && controls) {
       if ((controls as any).setLookAt) {
-          const { x, z, height } = area ? viewFromAbove(area, camera as THREE.PerspectiveCamera) : { x: 0, z: 0, height: 100 };
+          const { x, z, height } = area ? viewFromAbove(area, camera as THREE.PerspectiveCamera, mapControls(controls)?.maxDistance) : { x: 0, z: 0, height: 100 };
           if (typeof (controls as any).stop === 'function') (controls as any).stop();
           // Straight over the middle, whatever was clicked before (Camera.tsx).
           mapControls(controls)?.setFocalOffset(0, 0, 0, false);
@@ -367,6 +367,7 @@ export const WaterBody = ({ body, crossed = false }: { body: any; crossed?: bool
     time: { value: 0 },
     baseColor: { value: new THREE.Color("#0055aa") },
     waveColor: { value: new THREE.Color("#33aaff") },
+    ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
   }), []);
 
   const phaseOffset = useMemo(() => Math.random() * Math.PI * 2, []);
@@ -388,6 +389,7 @@ export const WaterBody = ({ body, crossed = false }: { body: any; crossed?: bool
       <shapeGeometry args={[shape]} />
       <shaderMaterial
         ref={materialRef}
+        fog
         transparent={true}
         side={THREE.DoubleSide}
         depthWrite={true}
@@ -398,10 +400,13 @@ export const WaterBody = ({ body, crossed = false }: { body: any; crossed?: bool
         vertexShader={`
           varying vec2 vUv;
           varying vec3 vPos;
+          #include <fog_pars_vertex>
           void main() {
             vUv = uv;
             vPos = position;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+            gl_Position = projectionMatrix * mvPosition;
+            #include <fog_vertex>
           }
         `}
         fragmentShader={`
@@ -410,6 +415,7 @@ export const WaterBody = ({ body, crossed = false }: { body: any; crossed?: bool
           uniform vec3 waveColor;
           varying vec2 vUv;
           varying vec3 vPos;
+          #include <fog_pars_fragment>
           
           void main() {
             // Organic, broken-up wavy lines traveling left to right
@@ -431,6 +437,7 @@ export const WaterBody = ({ body, crossed = false }: { body: any; crossed?: bool
             float alpha = 0.5 + lines * 0.5;
             
             gl_FragColor = vec4(finalColor, alpha);
+            #include <fog_fragment>
           }
         `}
       />
