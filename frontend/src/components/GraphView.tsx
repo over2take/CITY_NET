@@ -505,9 +505,9 @@ function Toolbar({ edits }: { edits?: { onTidy: () => void; onUndo: () => void; 
 }
 
 /** Under the map, as the builder design's: how much is on it, the grid, and the sample character it is worked out on. */
-function StatusLine({ graph, definition, trying }: { graph: Graph; definition: Definition; trying: Set<string> }) {
+function StatusLine({ graph, samples, trying }: { graph: Graph; samples: Values['samples']; trying: Set<string> }) {
   const sample = graph.nodes.filter((n) => n.kind === 'list').flatMap((n) => n.rows ?? [])
-    .map((r) => `${r.short ?? r.label} ${show(sampleOf(definition, r.stat) ?? 0)}`).join(' · ');
+    .map((r) => `${r.short ?? r.label} ${show(samples(r.stat))}`).join(' · ');
   return (
     <div data-testid="graph-status" style={{
       position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 5, height: 24, padding: '0 12px', display: 'flex', alignItems: 'center', gap: 16,
@@ -590,7 +590,8 @@ function GraphMap({ definition, edit, api, readOnly = false, onGoTo, startWith, 
   const values: Values = useMemo(() => ({
     values: preview?.values ?? {},
     problems: preview?.problems ?? {},
-    samples: (id: string) => sampleOf(definition, id) ?? 0,
+    // A ranked stat's sample is its step: what it is worth is worked out.
+    samples: (id: string) => preview?.values[id] ?? sampleOf(definition, id) ?? 0,
     stats: new Set(graph.nodes.flatMap((n) => (n.rows ?? []).map((r) => r.stat))),
     editable: !readOnly,
     used: new Set(graph.wires.map((w) => `${w.from}:${w.fromHandle}`)),
@@ -872,7 +873,7 @@ function GraphMap({ definition, edit, api, readOnly = false, onGoTo, startWith, 
           maskColor="rgba(0, 0, 0, 0.55)" style={{ background: GROUND.base, border: '1px solid var(--dark-green)', bottom: 24 }} />
         <Toolbar edits={readOnly ? undefined : { onTidy: tidy, onUndo: undo, onRedo: redo, onAdd: () => setAdding(true), canUndo: history.past.length > 0, canRedo: history.future.length > 0 }} />
       </ReactFlow>
-      <StatusLine graph={graph} definition={definition} trying={tryingSet} />
+      <StatusLine graph={graph} samples={values.samples} trying={tryingSet} />
       <GraphProblems problems={listed} onPick={goToProblem} />
       {adding && !readOnly && <GraphAddPalette choices={addChoices(definition)} onAdd={add} onClose={() => setAdding(false)} />}
       {said && (

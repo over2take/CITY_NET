@@ -16,7 +16,7 @@ const runtime = require('../systemBuilder/runtime');
 const catalogueDb = require('../shops/catalogueDb');
 const shopPrices = require('../shops/catalogueStore');
 const { checkDefinition, NEW_SYSTEM_SEEN } = require('../systemBuilder/definition');
-const { rankedOf } = require('../systemBuilder/ranks');
+const { rankedOf, sampleSheetOf } = require('../systemBuilder/ranks');
 const { previewFormulas, valuesWith, SAMPLE_LEVEL } = require('../systemBuilder/formulaPreview');
 const tableRolls = require('../systemBuilder/tableRolls');
 const { conditionsOf } = require('../systemBuilder/conditions');
@@ -330,11 +330,7 @@ module.exports = (db, io = null) => {
     const definition = req.body && req.body.definition;
     const checked = checkDefinition(definition);
     if (checked.fatal) return res.status(400).json({ error: checked.fatal });
-    const samples = definition.samples && typeof definition.samples === 'object' && !Array.isArray(definition.samples) ? definition.samples : {};
-    // A ranked stat's sample is its step (7f1b).
-    const ranked = rankedOf(definition);
-    const data = { ...samples, ...Object.fromEntries(ranked.map((r) => [r.step, samples[r.id] ?? 0])) };
-    res.json(valuesWith(definition, { lookups: definition.lookups, derived: definition.derived, ranked }, data));
+    res.json(valuesWith(definition, { lookups: definition.lookups, derived: definition.derived, ranked: rankedOf(definition) }, sampleSheetOf(definition)));
   });
 
   /**
@@ -374,8 +370,8 @@ module.exports = (db, io = null) => {
     if (!roll || typeof rollId !== 'string') return res.status(400).json({ error: 'No such roll' });
     const own = checked.problems.find((p) => p.where === `roll ${rollId}` || p.where.startsWith(`roll ${rollId},`));
     if (own) return res.status(400).json({ error: `${own.where}: ${own.message}` });
-    const samples = definition.samples && typeof definition.samples === 'object' && !Array.isArray(definition.samples) ? definition.samples : {};
-    const { values } = valuesWith(definition, { lookups: definition.lookups, derived: definition.derived }, samples);
+    const samples = sampleSheetOf(definition);
+    const { values } = valuesWith(definition, { lookups: definition.lookups, derived: definition.derived, ranked: rankedOf(definition) }, samples);
     // The field: the one asked, if the roll is rolled by it; else the first it is rolled by (a
     // group's first stat); else none, @this reading 0.
     const fields = tableRolls.fieldsRolledBy(definition, roll);

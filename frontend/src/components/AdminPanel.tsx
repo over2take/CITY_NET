@@ -2740,7 +2740,7 @@ function TTRPGSystemPanel({ token, mainAdmin, onOpenNpcLibrary, onOpenSystems, a
                     <select
                       value={edgeGrantTarget}
                       onChange={e => setEdgeGrantTarget(e.target.value)}
-                      style={{ flex: 1, fontSize: '0.65rem', background: 'var(--bg)', color: 'var(--green)', border: '1px solid var(--green)', padding: '3px 4px' }}
+                      style={{ flex: 1, fontSize: '0.65rem', background: 'var(--black)', color: 'var(--green)', border: '1px solid var(--green)', padding: '3px 4px' }}
                     >
                       <option value="">— PLAYER —</option>
                       {onlinePlayers.map((name: string) => (

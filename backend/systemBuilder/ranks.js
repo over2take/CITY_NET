@@ -47,6 +47,15 @@ const rankedOf = (definition) => rankedStatsOf(definition).map(({ stat, ranks })
   id: stat.id, step: stepFieldOf(stat.id), worths: ranks.list.map((k) => (typeof k.worth === 'string' && k.worth.trim() ? k.worth : '0')),
 }));
 
+/**
+ * The draft's sample character as a sheet holds it: a ranked stat's sample is its step (7f1b), so it goes in the step's own
+ * field, for the stat itself to be worked out as its worth. None set is the lowest.
+ */
+const sampleSheetOf = (definition) => {
+  const samples = isPlainObject(definition && definition.samples) ? definition.samples : {};
+  return { ...samples, ...Object.fromEntries(rankedOf(definition).map((r) => [r.step, samples[r.id] ?? 0])) };
+};
+
 /** Each ranked stat's step field, by the stat: a modifier or INCREASE on the stat moves its step. */
 const stepFieldsOf = (definition) => new Map(rankedStatsOf(definition).map(({ stat }) => [stat.id, stepFieldOf(stat.id)]));
 
@@ -130,4 +139,4 @@ const rankNameAt = (ranks, step) => {
   return names[Math.min(names.length - 1, Math.max(0, n))];
 };
 
-module.exports = { LIMITS, STEP_SUFFIX, stepFieldOf, rankListsOf, rankedStatsOf, rankedOf, stepFieldsOf, checkRanks, rankNameAt, withRankFields };
+module.exports = { LIMITS, STEP_SUFFIX, stepFieldOf, rankListsOf, rankedStatsOf, rankedOf, sampleSheetOf, stepFieldsOf, checkRanks, rankNameAt, withRankFields };

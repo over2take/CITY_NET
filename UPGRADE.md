@@ -10,6 +10,8 @@ How to update CITY_NET to the latest version.
 
 Log in as admin, open the nav panel, and click **CLICK TO UPDATE (docker only)**. The app will pull the latest image, restart all containers, and reload automatically.
 
+The notice says what the update brings, under **WHAT'S NEW**: a few lines for each version since yours. The server reads them from GitHub (`raw.githubusercontent.com`), so a server that can't reach it says so there and updates all the same. A server on 1.14 or older has no such box, so the first time the GM signs in on 2.0 the notes open in a window of their own.
+
 If it cannot update, it now says why rather than waiting — the commonest reason being a container started before `docker-compose.yml` mounted itself into the backend, which is to say a long-running one. Recreating the stack once with the manual steps below fixes that permanently. Details of any failure are appended to `backend/data/update.log`.
 
 **The in-app update pulls images, not files.** `docker-compose.yml`, `nginx.conf` and the rest come from the repository, so a release that changes one of them needs a `git pull` as well. Everything keeps working without it; only the new capability is missing.

@@ -11,7 +11,9 @@ import { makeTestDb, run } from './helpers/testDb.js';
 const require_ = createRequire(import.meta.url);
 const { checkDefinition } = require_('../systemBuilder/definition');
 const { compileSystem } = require_('../systemBuilder/derived');
-const { rankedOf, rankedStatsOf, stepFieldsOf, rankNameAt, rankListsOf } = require_('../systemBuilder/ranks');
+const { rankedOf, rankedStatsOf, stepFieldsOf, rankNameAt, rankListsOf, sampleSheetOf } = require_('../systemBuilder/ranks');
+const { previewFormulas } = require_('../systemBuilder/formulaPreview');
+const { sampleChanges } = require_('../systemBuilder/versionDiff');
 const { overlayOf, valueOn } = require_('../systemBuilder/choices');
 const { buildFile, readFile } = require_('../systemBuilder/citysys');
 const runtime = require_('../systemBuilder/runtime');
@@ -205,5 +207,26 @@ describe('the system file, and a sheet saved', () => {
     templates.applyDerived(ID, data);
     expect(data).toMatchObject({ athletics: 8, stealth: 0, climb: 9 });
     expect(valueOn(RANKED, data, '@athletics >= 8')).toBe(1);
+  });
+});
+
+describe('the sample character\'s ranks (2026-12-25)', () => {
+  const SAMPLED = { ...RANKED, samples: { level: 3, athletics: 2 } };
+
+  it('are steps, each in the field a sheet keeps it in; none set is the lowest', () => {
+    expect(sampleSheetOf(SAMPLED)).toEqual({ level: 3, athletics: 2, athletics_rank: 2, stealth_rank: 0 });
+    expect(sampleSheetOf({ ...RANKED, samples: 'x' })).toEqual({ athletics_rank: 0, stealth_rank: 0 });
+    expect(sampleSheetOf(null)).toEqual({});
+  });
+
+  it('are read as what they are worth in a formula box, and by the formulas that read them', () => {
+    // EXPERT is worth 4 + @level, at level 3.
+    const [plain, through] = previewFormulas(SAMPLED, [{ text: '@athletics', kind: 'amount' }, { text: '@climb', kind: 'requires' }]);
+    expect([plain.value, through.value]).toEqual([7, 8]);
+  });
+
+  it('are read as what they are worth in what PUBLISH would change on the sample', () => {
+    const after = { ...SAMPLED, derived: [{ id: 'climb', label: 'Climb', formula: '@athletics + 3' }] };
+    expect(sampleChanges(SAMPLED, after)).toEqual([{ kind: 'formula', change: 'value', id: 'climb', label: 'Climb', from: 8, to: 10 }]);
   });
 });
