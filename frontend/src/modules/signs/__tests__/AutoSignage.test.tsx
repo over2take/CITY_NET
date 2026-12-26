@@ -11,7 +11,7 @@ vi.mock('@react-three/fiber', () => ({ useFrame: vi.fn() }));
 const ROADS = [{ x1: -200, z1: 0, x2: 200, z2: 0, width: 6 }];
 const BUILDINGS: SignRow[] = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, x: i * 34 - 150, y: 0, z: -15, width: 14, height: 12, depth: 14, shape: 'box', name: i ? 'MARKETS' : 'Mama Lo\'s', structure_type: 'MARKETS' }));
 const TOKEN: SignRow = { id: 99, x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1, shape: 'rhombus', name: 'Wren' };
-const props = { locations: [...BUILDINGS, TOKEN], roads: ROADS, density: 2, banners: 'SOME' as const, moving: true, glow: true };
+const props = { locations: [...BUILDINGS, TOKEN], roads: ROADS, density: 2, banners: 'SOME' as const, moving: true, glow: true, lines: true };
 
 let AutoSignage: typeof import('../components/AutoSignage').AutoSignage, load: ReturnType<typeof vi.spyOn>, made: ReturnType<typeof vi.spyOn>;
 beforeEach(async () => {
@@ -58,6 +58,16 @@ describe('the city\'s own signs on the map', () => {
     expect(all.some(s => s.down)).toBe(true);
     rerender(<AutoSignage {...props} glow={false} />);
     expect(last().signs).toEqual(all.filter(s => !s.down));
+  });
+
+  it('LIGHT LINES off takes only the lines of light off the towers', async () => {
+    const towers = BUILDINGS.map(b => ({ ...b, height: 60, name: 'CORPO', structure_type: 'CORPO' }));
+    const { rerender } = render(<AutoSignage {...props} locations={towers} />);
+    await settle();
+    const all = last().signs;
+    expect(all.some(s => s.kind === 'line')).toBe(true);
+    rerender(<AutoSignage {...props} locations={towers} lines={false} />);
+    expect(last().signs).toEqual(all.filter(s => s.kind !== 'line'));
   });
 
   it('they move with MOVING SIGNS on, and stand still with it off or for someone who asked for less motion', async () => {

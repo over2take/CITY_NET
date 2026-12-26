@@ -556,6 +556,7 @@ function App() {
   const [bigBanners, setBigBanners] = useState<SignRules['banners']>('SOME');
   const [movingSigns, setMovingSigns] = useState(true);
   const [groundGlow, setGroundGlow] = useState(true);
+  const [lightLines, setLightLines] = useState(true);
   const [traffic, setTraffic] = useState<TrafficLevel>('NORMAL');
   // Map export: drops is_hidden structures for the duration of a capture.
   const [exportSuppressHidden, setExportSuppressHidden] = useState(false);
@@ -1009,10 +1010,11 @@ function App() {
     onFetchDistricts: fetchDistricts,
     onFetchWaterBodies: fetchWaterBodies,
     onFetchBattleMaps: fetchCurrentLocBattleMaps,
-    onViewSettingsUpdate: ({ renderSignage: rs, signageDensity: sd, renderSidewalks: rw, renderMeshLines: lines, traffic: cars, bigBanners: banners, movingSigns: moving, groundGlow: glow }) => {
+    onViewSettingsUpdate: ({ renderSignage: rs, signageDensity: sd, renderSidewalks: rw, renderMeshLines: lines, traffic: cars, bigBanners: banners, movingSigns: moving, groundGlow: glow, lightLines: tubes }) => {
       if (banners) setBigBanners(banners);
       if (moving !== undefined) setMovingSigns(moving);
       if (glow !== undefined) setGroundGlow(glow);
+      if (tubes !== undefined) setLightLines(tubes);
       if (cars) setTraffic(cars);
       if (lines !== undefined) setRenderMeshLines(lines);
       setRenderSignage(rs);
@@ -2290,6 +2292,8 @@ function App() {
                 setBigBanners={(val: SignRules['banners']) => { setBigBanners(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, bigBanners: val }); }}
                 movingSigns={movingSigns}
                 setMovingSigns={(val: boolean) => { setMovingSigns(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, movingSigns: val }); }}
+                lightLines={lightLines}
+                setLightLines={(val: boolean) => { setLightLines(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, lightLines: val }); }}
                 groundGlow={groundGlow}
                 setGroundGlow={(val: boolean) => { setGroundGlow(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, groundGlow: val }); }}
                 traffic={traffic}
@@ -3245,7 +3249,7 @@ function App() {
                   bridges={bridges} selectedId={selectedBridge?.id} onSelect={bridgesClickable ? handleBridgeClick : undefined} isDragging={isDragging} />
                 {bridges.filter(b => isFightingAt(activeUsers, battlePlaceOf(b.id))).map(b => <BattleSwords key={b.id} position={[b.middle.x, b.box.height + 2, b.middle.z]} />)}
                 {renderSidewalks && <Sidewalks streets={streets} />}
-                {renderSignage && <AutoSignage locations={locations} roads={roads} density={signageDensity} banners={bigBanners} moving={movingSigns} glow={groundGlow} />}
+                {renderSignage && <AutoSignage locations={locations} roads={roads} density={signageDensity} banners={bigBanners} moving={movingSigns} glow={groundGlow} lines={lightLines} />}
               </>
             )}
             <Signs

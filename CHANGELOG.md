@@ -279,7 +279,7 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 - **New building signs.** Big banners up the sides of tall buildings, screens, neon, posters, company signs out from the corners, letters on roofs, names over doors, and tubes of light on some towers. They light up the wall and the ground around them, a few move or
   glitch now and then, and they only go on walls that can be seen. A building you gave a name has it in lights over its door. They go on every map you already have, and SIGNAGE and SIGN_DENSITY work as before.
-- **BIG BANNERS, MOVING SIGNS and GROUND GLOW under SIGN_DENSITY.** Banners on SOME tall buildings or on EVERY TOWER, movement on or off, and the light on the ground on or off. For everyone at the table. Nothing moves for someone whose
+- **BIG BANNERS, MOVING SIGNS, LIGHT LINES and GROUND GLOW under SIGN_DENSITY**, in a SIGN SETTINGS folder you can shut. Banners on SOME tall buildings or on EVERY TOWER, and movement, the lines of light and the light on the ground on or off. For everyone at the table. Nothing moves for someone whose
   device asks for less motion.
 - **Traffic that drives like traffic.** Cars used to run from one end of a street to the other and vanish. They now turn at corners, follow each other, give way to the wider street and to whoever came first, and go one way
   around a roundabout, on both of its lanes: a car on the inside merges to the outer lane before it turns off. They are twice as big as before, and one on a corner brakes for whoever is in its way. They use bridges, highways and ramps too. A car only fades out at a real dead end or the edge of the map. Works on every map, old ones and the ones you made by hand.

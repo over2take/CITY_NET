@@ -25,7 +25,7 @@ const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').mat
 
 /** The signs the city makes for itself, on every map: where they go is in generated/, and this only draws them. One mesh for all of them, one for
  * the boxes they hang on and one for the lines around those, however many there are. */
-export const AutoSignage = React.memo(({ locations, roads, density, banners, moving, glow }: { locations: SignRow[]; roads: Street[]; density: number; banners: SignRules['banners']; moving: boolean; glow: boolean }) => {
+export const AutoSignage = React.memo(({ locations, roads, density, banners, moving, glow, lines }: { locations: SignRow[]; roads: Street[]; density: number; banners: SignRules['banners']; moving: boolean; glow: boolean; lines: boolean }) => {
   const theme = useContext(ThemeContext), [picture, setPicture] = useState<THREE.Texture | null>(null);
   useEffect(() => {
     let here = true;
@@ -39,8 +39,8 @@ export const AutoSignage = React.memo(({ locations, roads, density, banners, mov
   const shown = useMemo(() => {
     const uniforms = signUniforms(), names = nameCells(placed.signs.flatMap(s => s.name ?? []));
     if (names.cells.size) uniforms.names.value = asSigns(new THREE.CanvasTexture(drawNames(names)));
-    return { uniforms, signs: signMesh(glow ? placed.signs : placed.signs.filter(s => !s.down), names, uniforms), ...frameMeshes(placed.frames) };
-  }, [placed, glow]);
+    return { uniforms, signs: signMesh(placed.signs.filter(s => (glow || !s.down) && (lines || s.kind !== 'line')), names, uniforms), ...frameMeshes(placed.frames) };
+  }, [placed, glow, lines]);
   useEffect(() => () => {
     shown.uniforms.names.value?.dispose();
     for (const one of [shown.signs, shown.boxes, shown.edges]) {

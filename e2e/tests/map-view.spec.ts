@@ -31,6 +31,7 @@ test('SIDEWALKS, SIGNAGE, MESH LINES and TRAFFIC hold for a player who signs in 
   await signage.check();
   await pick('BIG BANNERS', 'EVERY TOWER').click();
   await pick('MOVING SIGNS', 'OFF').click();
+  await pick('LIGHT LINES', 'OFF').click();
   await pick('GROUND GLOW', 'OFF').click();
   await sidewalks.uncheck();
   await signage.uncheck();
@@ -45,7 +46,7 @@ test('SIDEWALKS, SIGNAGE, MESH LINES and TRAFFIC hold for a player who signs in 
   const mine = await theirs.newPage();
   listen(mine);
   await signInAsPlayer(mine, player);
-  await expect.poll(() => told.join('\n'), { timeout: 15_000 }).toContain('["viewSettingsUpdated",{"renderSignage":false,"signageDensity":1,"renderSidewalks":false,"renderMeshLines":true,"traffic":"QUIET","bigBanners":"ALL","movingSigns":false,"groundGlow":false}]');
+  await expect.poll(() => told.join('\n'), { timeout: 15_000 }).toContain('["viewSettingsUpdated",{"renderSignage":false,"signageDensity":1,"renderSidewalks":false,"renderMeshLines":true,"traffic":"QUIET","bigBanners":"ALL","movingSigns":false,"groundGlow":false,"lightLines":false}]');
 
   await page.reload();
   await dashboard();
@@ -61,6 +62,7 @@ test('SIDEWALKS, SIGNAGE, MESH LINES and TRAFFIC hold for a player who signs in 
   await expect(pick('BIG BANNERS', 'EVERY TOWER')).toHaveAttribute('aria-pressed', 'true');
   await pick('BIG BANNERS', 'SOME').click();
   await pick('MOVING SIGNS', 'ON').click();
+  await pick('LIGHT LINES', 'ON').click();
   await pick('GROUND GLOW', 'ON').click();
   await signage.uncheck();
   await sidewalks.check();
