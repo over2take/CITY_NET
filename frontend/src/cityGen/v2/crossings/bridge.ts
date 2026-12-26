@@ -31,6 +31,8 @@ interface BridgeProfile extends Dimensions {
   maxSpan: number;
   /** A shorter deck only cuts the corner of a road that goes around the water. */
   minSpan?: number;
+  /** Water that nothing longer crosses still gets one way over it. The shortest deck for that. */
+  shortest?: number;
   /** The least a bridge saves on the way around, along the bank. Less only cuts off the tip of a lake. */
   minSaving?: number;
   bankReach: number;
@@ -40,6 +42,8 @@ interface BridgeProfile extends Dimensions {
 }
 
 interface Dimensions {
+  /** How far an approach may reach into water whose bank gives way to it afterward. */
+  give?: number;
   sidewalk: number;
   maxGrade: number;
   rise: number;
@@ -102,6 +106,10 @@ function buildBridge({ axis, start, end, length }: Candidate, profile: Dimension
   return { deck, links };
 }
 
+/** Whether both approaches end on land, give or take. */
+const dry = (near: number, far: number, wet: { t0: number; t1: number }, length: number, give = 0) =>
+  near <= wet.t0 * length + give && far <= (1 - wet.t1) * length + give;
+
 /** Bank fitting can change a sidewalk's angle. Hold both junctions and the
  * selected route fixed, then size the flat links and ramps on the final streets.
  * Never emit an orphan approach when a crossing no longer fits. */
@@ -119,7 +127,7 @@ export function fitBridges(bridges: Bridge[], roads: RoadSegment[], water: Polyg
     if (!a || !b) return [];
     const [near, far] = setbacks(a, b, width, profile);
     const [wet] = submergedSpans(water, axis);
-    if (!wet || near > wet.t0 * length || far > (1 - wet.t1) * length) return [];
+    if (!wet || !dry(near, far, wet, length, profile.give)) return [];
     const start = { x: x1 + (x2 - x1) * near / length, z: z1 + (z2 - z1) * near / length, eased: true };
     const end = { x: x2 - (x2 - x1) * far / length, z: z2 - (z2 - z1) * far / length };
     if (clipsStreet({ x1: start.x, z1: start.z, x2: end.x, z2: end.z, width }, roads, profile.sidewalk)) return [];
@@ -150,7 +158,8 @@ export function planBridges(roads: RoadSegment[], water: Polygon[], profile: Bri
   boundary?: Polygon, existing?: GenerateCityContext): Bridge[] {
   if (!water.length || profile.maxSpan <= 0) return [];
   const ends = junctions(roads, water);
-  const candidates: (Candidate & { alignment: number })[] = [];
+  // `last` is only for water that nothing else crosses.
+  const candidates: (Candidate & { alignment: number; last: boolean })[] = [];
   for (const [i, a] of ends.entries()) for (let j = i + 1; j < ends.length; j++) {
     const b = ends[j], x = b.x - a.x, z = b.z - a.z;
     const length = Math.hypot(x, z), width = Math.min(a.width, b.width);
@@ -167,8 +176,8 @@ export function planBridges(roads: RoadSegment[], water: Polygon[], profile: Bri
         parts[0].z2 - parts[0].z1) < length - 0.001) continue;
     }
     const [near, far] = setbacks(a, b, width, profile);
-    if (near > wet.t0 * length || far > (1 - wet.t1) * length) continue;
-    if (length - near - far < (profile.minSpan ?? 0)) continue;
+    const last = !dry(near, far, wet, length) || length - near - far < (profile.minSpan ?? 0);
+    if (last && (!profile.shortest || !dry(near, far, wet, length, profile.give) || length - near - far < profile.shortest)) continue;
     if (profile.minSaving && wayAround(water, pointAt(axis, wet.t0), pointAt(axis, wet.t1)) - (wet.t1 - wet.t0) * length < profile.minSaving) continue;
     // A low bridge may never skip a nearer road. That requires a flyover.
     if (roads.some(r => {
@@ -180,18 +189,21 @@ export function planBridges(roads: RoadSegment[], water: Polygon[], profile: Bri
       existing?.locations.some(o => hitsStructure(axis, o))) continue;
     const start: OverpassPoint = { x: a.x + x * near / length, z: a.z + z * near / length, eased: true };
     const end = { x: b.x - x * far / length, z: b.z - z * far / length };
-    candidates.push({ axis, length: length - near - far, alignment, start, end });
+    candidates.push({ axis, length: length - near - far, alignment, start, end, last });
   }
   candidates.sort((a, b) => b.axis.width - a.axis.width || b.alignment - a.alignment || a.length - b.length);
   const selected: RoadSegment[] = [];
   const spans: Bridge[] = [];
   for (const candidate of candidates) {
     const { axis } = candidate;
+    if (candidate.last) continue;
     if (selected.some(s => overlaps({ ...s, width: profile.spacing }, { ...axis, width: profile.spacing }))) continue;
     const bridge = buildBridge(candidate, profile);
     if (!bridge) continue;
     selected.push(axis);
     spans.push(bridge);
   }
-  return spans;
+  if (spans.length) return spans;
+  const only = candidates.find(c => c.last), bridge = only && buildBridge(only, profile);
+  return bridge ? [bridge] : [];
 }

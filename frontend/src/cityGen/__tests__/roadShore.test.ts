@@ -5,7 +5,7 @@ import { joinStreets } from '../../utils/joinedStreets';
 import { pointToSegmentDist } from '../../utils/overpassHelpers';
 import { metropolisWater } from '../metropolis';
 import { seededRng } from '../rng';
-import { planBridges, wayAround } from '../v2/crossings/bridge';
+import { fitBridges, planBridges, wayAround } from '../v2/crossings/bridge';
 import type { Point } from '../v2/roads/network';
 import { combine } from '../v2/roads/regions';
 import { fitShore } from '../v2/roads/shoreline';
@@ -222,6 +222,31 @@ describe('a bridge that crosses next to nothing', () => {
     expect(count(12, 16.1)).toBe(0);
   });
 
+  it('gets one that is shorter where nothing else crosses, down to the shortest', () => {
+    const once = (w: number, shortest?: number) => planBridges(wide(w), [box(-60, -4, 120, 8)], { ...profile, minSpan: 20, shortest });
+    expect([once(12).length, once(12, 15.9).length, once(12, 16.1).length]).toEqual([0, 1, 0]);
+    // Of two short ones the river gets one, on the wider street. Beside a longer bridge there is none.
+    const more = (x: number, width: number) => [road(x, -60, x, -12, width), road(x, 12, x, 60, width)];
+    const river = [box(-300, -4, 600, 8)], banks = [road(-300, -12, 300, -12), road(-300, 12, 300, 12)];
+    const [only, ...rest] = planBridges([...banks, ...more(-200, 5), ...more(200, 6)], river, { ...profile, minSpan: 20, shortest: 12 });
+    expect([only.deck.points[0].x, only.deck.width, rest.length]).toEqual([200, 6, 0]);
+    const long = [road(-300, -12, -100, -12), road(-300, 12, -100, 12), ...more(-200, 7), road(100, -20, 300, -20), road(100, 20, 300, 20), road(200, -60, 200, -20), road(200, 20, 200, 60)];
+    expect(planBridges(long, river, { ...profile, minSpan: 20, shortest: 12 }).map(b => b.deck.points[0].x)).toEqual([200]);
+  });
+
+  it('may reach into water that gives way, and only then', () => {
+    // The sidewalk ends 4 past the middle of the street, and the water starts 3 past it.
+    const near = (give?: number, shortest: number | undefined = 12) => planBridges(wide(12), [box(-60, -9, 120, 18)], { ...profile, minSpan: 20, shortest, give });
+    expect([near().length, near(.9).length, near(1.1).length]).toEqual([0, 0, 1]);
+    const roads = wide(12), water = [box(-60, -9, 120, 18)], route = near(1.1);
+    expect(fitBridges(route, roads, water, { ...profile, give: 1.1 })).toHaveLength(1);
+    expect(fitBridges(route, roads, water, profile)).toEqual([]);
+    // It is only for water that nothing else crosses, however long it is itself.
+    const two = [road(-300, -12, -100, -12), road(-300, 12, -100, 12), road(-200, -60, -200, -12, 7), road(-200, 12, -200, 60, 7),
+      road(100, -20, 300, -20), road(100, 20, 300, 20), road(200, -60, 200, -20), road(200, 20, 200, 60)];
+    expect(planBridges(two, [box(-300, -9, 600, 18)], { ...profile, minSpan: 5, shortest: 5, give: 1.1 }).map(b => b.deck.points[0].x)).toEqual([200]);
+  });
+
   it('is left out where the way around the water is hardly longer', () => {
     // The tip of a lake: 24 across, and 26 or 44 along the bank.
     const tip = (deep: number) => [{ points: [{ x: -12, z: 0 }, { x: 0, z: -deep }, { x: 12, z: 0 }, { x: 200, z: 300 }, { x: -200, z: 300 }] }];
@@ -251,6 +276,19 @@ function city(water: GenerateCityOptions['water'], seed: number, w: number, h: n
     { layout: 'METROPOLIS', sectionType: 'MIXED', water, overpassDensity: 'normal', ...options }, { locations: [], roads: [], waterBodies }, seededRng(seed));
 }
 
+describe('the bank at a bridge', () => {
+  it('comes up to the approach, and stays back from every other street', () => {
+    const river = box(-200, -10, 400, 20), streets = [road(-200, 16, 200, 16), road(-200, -16, 200, -16)], landings = [road(0, 16, 0, 11.5), road(0, -16, 0, -11.5)];
+    const middle = (water: Water[]) => { let wet = 0; for (let z = -12; z < 12; z += .05) if (pointInWater(water, 0, z)) wet += .05; return wet; };
+    const as = (parts: RoadSegment[], decks?: RoadSegment[]) => fitShore([river], parts, { ...rules, landings: decks });
+    expect(middle(as([...streets, ...landings]))).toBeLessThan(17);
+    expect(middle(as(streets, landings))).toBeGreaterThan(17.5);
+    expect(room(as(streets, landings), landings)).toBeGreaterThan(0);
+    // Water with nothing but an approach beside it gives way to it too.
+    expect(room(as([], [road(0, 40, 0, 5)]), [road(0, 40, 0, 5)])).toBeGreaterThan(0);
+  });
+});
+
 describe('whole METROPOLIS cities', () => {
   it.each([
     ['LAKE', 2349039984, 480.56, 461.69], ['LAKE', 1867777636, 332.30, 877.08], ['COAST', 3058693638, 387.21, 343.23], ['COAST', 440745231, 576.50, 844.34],
@@ -259,7 +297,10 @@ describe('whole METROPOLIS cities', () => {
     const { roads, overpasses, waterBodies, buildings } = city(water, seed, w, h);
     const bounds = { min: { x: -w / 2, z: -h / 2 }, max: { x: w / 2, z: h / 2 } };
     expect(waterBodies).toHaveLength(1);
-    expect(room(waterBodies, roads, overpasses.flatMap(o => o.points))).toBeGreaterThanOrEqual(1);
+    // The approach to a bridge stands closer to the water than any other street.
+    const feet = overpasses.flatMap(o => o.points), approach = (r: RoadSegment) => feet.some(p => Math.min(Math.hypot(p.x - r.x1, p.z - r.z1), Math.hypot(p.x - r.x2, p.z - r.z2)) < .01);
+    expect(room(waterBodies, roads.filter(r => !approach(r)), feet)).toBeGreaterThanOrEqual(1);
+    expect(room(waterBodies, roads, feet)).toBeGreaterThan(0);
     // There is still water under each bridge, and none under a building.
     for (const { points: [a, b] } of overpasses) expect(pointInWater(waterBodies, (a.x + b.x) / 2, (a.z + b.z) / 2)).toBe(true);
     expect(buildings.filter(b => pointInWater(waterBodies, b.x, b.z))).toEqual([]);

@@ -9,6 +9,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Small cities are tidier by the water.** In METROPOLIS a short piece of the riverside road could loop off the boulevard and right back, with no land inside it, only bumps and extra curbs. It is now one road. This
+  mostly showed in small cities, and in some large ones.
+- **A narrow river gets a bridge too.** A small METROPOLIS city with a river almost never had one, because a bridge had to be at least 20 long. Where nothing else crosses, there is now a short one if it fits.
+  Beside every bridge the water comes right up to the bank, so a river no longer pinches in there.
 - **REGENERATE and straight bridges.** A straight bridge or overpass counted as being where one of its ends is. At the edge of the area it could stay behind when the city was made again, or one of the city next door could go. It now goes by its middle.
 - **No more spikes where a very wide road runs into a narrow one.** A road much wider than the usual 10 that led into a short, narrower street shot two points of asphalt past the next crossing. It now narrows within that street.
 - **An overpass no longer stands on itself.** One drawn so that it crosses over its own ramp put pillars down through the road below. That applies to the ones on your maps too, as soon as you update.

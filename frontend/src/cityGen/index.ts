@@ -226,7 +226,7 @@ function* citySteps(
   const connections = joined
     ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, closed, context, routes, bounds, raised, streetSurfaces, blocks, cityWater?.firm) : undefined;
   const plannedStreets = connections ? [...connections.streets, ...ground] : originalStreets;
-  const bridges = routes.length ? metropolisLandings(routes, plannedStreets, water, SIDEWALK_WIDTH) : [];
+  const bridges = routes.length ? metropolisLandings(routes, plannedStreets, water, SIDEWALK_WIDTH, context) : [];
   const surface = connections?.pavement ?? plannedStreets;
   const rings = layout === 'METROPOLIS'
     ? metropolisRoundabouts(surface, options.roundabouts, SIDEWALK_WIDTH, water, context, bridges, bounds, raised, boundary) : [];
@@ -576,10 +576,10 @@ function* citySteps(
   }, active.alleyDetails) : undefined;
   if (service) for (const part of service.parts) placed.push(part);
   const pavement = layRoundabouts(surface, rings);
-  const paved = [...joinRaised(pavement, raised),
-    ...bridges.filter(b => overpasses.includes(b.deck)).flatMap(b => b.links)];
+  const landings = bridges.filter(b => overpasses.includes(b.deck)).flatMap(b => b.links);
+  const grounded = joinRaised(pavement, raised), paved = [...grounded, ...landings];
   // The shore gives way to the final streets. Everything was placed clear of the original.
-  const shores = cityWater ? metropolisShore(cityWater, paved, SIDEWALK_WIDTH, bounds) : generatedWater;
+  const shores = cityWater ? metropolisShore(cityWater, grounded, SIDEWALK_WIDTH, bounds, landings) : generatedWater;
   const standing = layout === 'METROPOLIS' && !excludeRoads ? metropolisFronts(placed, paved, context.roads, SIDEWALK_WIDTH, bounds) : placed;
   const spans = layout === 'METROPOLIS' ? metropolisLooks(overpasses, {
     streets: [...context.roads, ...paved], buildings: [...context.locations, ...standing], water: [...localWater, ...shores],
