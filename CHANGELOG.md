@@ -260,6 +260,8 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **A market under the ramps.** Between the highway and each of its ramps there is now a row of market stalls with awnings, some with a counter, facing the street below. They are real buildings like any other: click one to name it, write notes or give it a battle map.
+  A stall is left out where something else stands, and a ramp with room for fewer than three has no market. They come with OVERPASSES in a METROPOLIS that has a highway. The rest of the city stays the same for the same seed, and cities you already have don't change.
 - **Ramps on and off the highway.** Where the highway passes over the avenue it now has four ramps: on each side of the road one comes down just before the avenue and one goes up just after it, so every way on and off is there. Each is one lane,
   with arrows the way it goes, and the highway's wall is open with a dashed line where the ramp leaves it. Cars use them: they move out of the outer lane and down to the street, or up from the street and in. The street next to the avenue passes under
   the ramps, and the blocks beside them stand a little farther back. Beside water the avenue is often not under the highway. There the ramps are at another street, on each side of the water that has the room, so you can get on and off the

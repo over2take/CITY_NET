@@ -5,7 +5,7 @@ import { isRamp, rampJoins } from '../../utils/ramps';
 import { generateCity } from '../index';
 import { metropolisFacing, metropolisRaised, metropolisWithSites } from '../metropolis';
 import { seededRng } from '../rng';
-import type { GenerateCityContext, GenerateCityOptions, GenerateCityResult, Obstacle, RoadSegment } from '../types';
+import type { GenerateCityContext, GenerateCityOptions, GenerateCityResult, Obstacle, RawBuilding, RoadSegment } from '../types';
 import { submergedSpans, type Polygon } from '../water';
 import type { SiteGroup } from '../v2/blocks/plazas';
 import { bridgeAccess } from '../v2/crossings/bridge';
@@ -151,6 +151,8 @@ it('has its street end as any other that comes down, its foot on the far side of
   expect(access.reserved).toEqual([ramp.link, ramp.low]);
 });
 
+/** The market under a ramp stands clear of it (rampMarket.test.ts). */
+const isStall = (p: RawBuilding) => !!p.temp_block_id?.startsWith('gen_stall_');
 const empty: GenerateCityContext = { roads: [], locations: [] };
 const area = (w: number, d: number) => ({ min: { x: -w / 2, z: -d / 2 }, max: { x: w / 2, z: d / 2 } });
 
@@ -231,7 +233,7 @@ function rampsStand(city: GenerateCityResult, name: string) {
     expect(submergedSpans(city.waterBodies, { x1: mouth.x, z1: mouth.z, x2: low.x, z2: low.z, width: 4.4 }), name + ': water').toEqual([]);
     // No building under it, or where it widens.
     const grounds = [footprintOf(road(mouth.x, mouth.z, top.x, top.z, 4.4), 0), { ...footprintOf(road((tip.x + inner.x) / 2, (tip.z + inner.z) / 2, (tip.x + outer.x) / 2, (tip.z + outer.z) / 2, .1), 0) }];
-    for (const ground of grounds) expect(city.buildings.filter(p => !apart(ground, standingOn(p))).map(p => p.name), name + ': under it').toEqual([]);
+    for (const ground of grounds) expect(city.buildings.filter(p => !isStall(p) && !apart(ground, standingOn(p))).map(p => p.name), name + ': under it').toEqual([]);
     // One leg at each place, never far apart.
     const legs = overpassLegs(sampleOverpassPath(ramp.points as OverpassPoint[], { height: 9, rampLength: 0, rampLengthStart: 0, rampLengthEnd: LONG }), 4.4, city.roads, rows.filter(r => r !== ramp), 1), stood = [0, ...legs.at, long - 38];
     expect(legs.side, name).toBe(0);

@@ -16,6 +16,7 @@ import { planLooks } from '../crossings/looks';
 import { besideFlyover, flyoverGround, joinFlyover, planFlyover, type Flyover } from '../crossings/flyover';
 import { planHighway, underHighway, type Highway } from '../crossings/highway';
 import { makeWay, planRamp, rampEdge, type Ramp } from '../crossings/ramp';
+import { rampMarkets } from '../sites/rampMarket';
 import { planCorridor, planCrossStreets, planLocalStreets, planLowStreets } from '../roads/corridor';
 import { normalizeBounds } from '../../bsp';
 import type { LayoutFn } from '../../layouts';
@@ -299,6 +300,11 @@ export function metropolisRaised(roads: RoadSegment[], sidewalk: number, existin
     return { highway, rampsAt, ramps: placed ? placed.filter(stays) : wide(AVENUE_WIDTH).flatMap(rampsAt) };
   }
   return { flyover: metropolisFlyover(roads, existing, bounds) };
+}
+
+/** The markets between a highway and its ramps, clear of the corner at the street. Their awnings reach to the sidewalk at most. */
+export function metropolisMarkets({ highway, ramps = [] }: Raised, sidewalk: number, around: Parameters<typeof rampMarkets>[3]) {
+  return highway ? rampMarkets(ramps, highway.strip, { from: 26, to: 56, pitch: 5, rows: [9.8, 9.6, 9.4, 9.2], share: .85, least: 3, sidewalk, headroom: 4 }, around) : [];
 }
 
 /** The boulevard under a highway as buildings face it, which stand 2.5 back from the edge of a street. */
