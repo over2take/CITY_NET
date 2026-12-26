@@ -8,7 +8,7 @@ import type { NameSheet } from './names';
 
 /** What kind of thing a sign is to the shader: a plain picture, neon that gets its color here, a soft light, or a screen with scan lines. */
 const PICTURE = 0, LIT = 1, LIGHT = 2, SCREEN = 3;
-const LOOK: Record<CellKind, number> = { banner: SCREEN, screen: SCREEN, shop: PICTURE, corp: PICTURE, poster: PICTURE, neon: LIT, door: LIT, blade: LIT, line: LIT, halo: LIGHT };
+const LOOK: Record<CellKind, number> = { banner: SCREEN, screen: SCREEN, shop: PICTURE, corp: PICTURE, poster: PICTURE, neon: LIT, door: LIT, blade: LIT, halo: LIGHT };
 const MOTION = { still: 0, flicker: 1, change: 2 };
 /** How far on the picture is that a banner or a screen changes to. */
 const NEXT: Partial<Record<CellKind, number>> = { banner: 3, screen: 1 };

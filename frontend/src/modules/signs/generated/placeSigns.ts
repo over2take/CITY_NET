@@ -4,7 +4,7 @@ import { CELLS, NEON, type CellKind } from './sheet';
 // by hand gets its signs the same way, and the same map always gets the same ones.
 //
 // A sign only goes on a wall that can be seen, and the small ones only on a wall that faces a street. A big building gets a banner up its side, its
-// name near the top, a sign out from the corner and lines of light. The others get small ones near the street.
+// name near the top and a sign out from the corner. The others get small ones near the street.
 
 export interface Part { x: number; y: number; z: number; width: number; height: number; depth: number; rotation: number; /** Straight walls that stand upright, so it can carry a sign. */ flat: boolean }
 export interface SignedBuilding { /** Its largest part first. */ parts: Part[]; /** What it counts as: CORPO, MARKETS, URBAN and so on. */ zone: string; signs: boolean; /** What someone called it, for the sign over its door. */ name?: string }
@@ -240,7 +240,7 @@ class Hanging {
     if (wall.bottom < .6 && y - height / 2 < 9) this.light(wall, u, .13, width * 1.5, deep, tint, deep / 2 + .1, { down: true });
   }
 
-  /** Banners up the sides of a big building, on the walls seen from farthest, and two thin lines of light on another one. */
+  /** Banners up the sides of a big building, on the walls seen from farthest. */
   private banners(more: number) {
     const { long, count } = CELLS.banner, good = this.walls.filter(w => w.top - w.bottom > 10 && w.width > 4.4 && w.top > 17).map(wall => {
       const y = wall.bottom + (wall.top - wall.bottom) * .45, free = Math.min(...[0, .3, -.3].map(k => this.open(wall, wall.width * k, y, 46)));
@@ -259,12 +259,6 @@ class Hanging {
       this.hang(wall, 'banner', banner, 0, y, width, height, .34, 0, 'change');
       used.push(wall);
     });
-    if (!good.length || this.random() >= .55 * more) return;
-    const wall = good.find(w => !used.includes(w)) ?? good[0], tall = wall.top - wall.bottom, side = this.random() < .5 ? -1 : 1, tint = this.pick(NEON.length), width = clamp(wall.width * .014, .1, .24);
-    for (const [k, from, to] of [[0, .12, .94], [1, .34, .97]]) {
-      const u = side * (wall.width / 2 - .3 - k * width * 3.4), y = wall.bottom + tall * (from + to) / 2, height = tall * (to - from);
-      if (this.room(wall, u, y, width, height) && this.clean(wall, u, y, width + .1, height, 1.6)) this.hang(wall, 'line', 0, u, y, width, height, .1, tint);
-    }
   }
 
   /** The name of a tower near its top, on two sides. */

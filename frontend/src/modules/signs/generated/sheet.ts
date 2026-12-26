@@ -20,8 +20,7 @@ export const CELLS = {
   /** White on the image, these get their color on the map. */
   neon: row(0, 3296, 512, 256, 8, 16),
   door: row(0, 3808, 512, 128, 8, 16),
-  /** All white, for lines of light, and a soft round light. */
-  line: row(2312, 2224, 48, 48, 1, 1),
+  /** A soft round light. */
   halo: row(2400, 2224, 124, 124, 1, 1),
 };
 export type CellKind = keyof typeof CELLS;

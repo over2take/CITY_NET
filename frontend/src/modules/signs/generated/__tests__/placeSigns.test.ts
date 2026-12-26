@@ -97,7 +97,7 @@ describe('which signs a building gets', () => {
 
   it('smaller signs for the others: no banner, name on top or company on a building under 20', () => {
     const { signs } = placeSigns(row('MARKETS', 60, 24, 12), STREET, FULL);
-    expect(count(signs, 'banner', 'line')).toBe(0);
+    expect(count(signs, 'banner')).toBe(0);
     for (const kind of ['neon', 'shop', 'poster', 'door', 'blade']) expect(count(signs, kind), kind).toBeGreaterThan(5);
     expect(Math.max(...signs.filter(s => s.kind === 'neon' || s.kind === 'shop').map(s => s.y))).toBeLessThan(11);
   });
@@ -178,14 +178,11 @@ describe('which signs a building gets', () => {
     expect(placeSigns([...under, ...over], STREET, RULES).signs.filter(s => s.kind === 'door' && s.y > 9)).toEqual([]);
   });
 
-  it('neon in many colors, a few that flicker, and lines of light on some towers', () => {
-    const { signs } = placeSigns([...row('MARKETS', 60, 12, 12), ...row('CORPO', 60, 16, 50).map(b => ({ ...b, parts: b.parts.map(p => ({ ...p, z: 15 })) }))], STREET, FULL), neon = signs.filter(s => s.kind === 'neon');
+  it('neon in many colors, and a few that flicker', () => {
+    const { signs } = placeSigns(row('MARKETS', 60, 12, 12), STREET, FULL), neon = signs.filter(s => s.kind === 'neon');
     expect(new Set(neon.map(s => s.tint))).toEqual(new Set(NEON.keys()));
     const flicker = neon.filter(s => s.motion === 'flicker').length / neon.length;
     expect(flicker).toBeGreaterThan(.05);
     expect(flicker).toBeLessThan(.25);
-    const lines = signs.filter(s => s.kind === 'line');
-    expect(lines.length).toBeGreaterThan(10);
-    for (const l of lines) expect(l.width).toBeLessThan(.3);
   });
 });
