@@ -139,6 +139,9 @@ export const withStatAtStart = (def: Definition, statId: string, step: number | 
 export const rankListOf = (def: Definition, stat: RankedStat): RankList | null =>
   (stat.rank ? rankLists(def).find((l) => l.id === stat.rank) ?? null : null);
 
+/** The field a stat's step is kept in on a sheet (backend systemBuilder/ranks.js), or null for a stat that holds a number. */
+export const stepFieldOf = (def: Definition, stat: RankedStat): string | null => (rankListOf(def, stat)?.list.length ? `${stat.id}_rank` : null);
+
 /** The stats holding a list, by name, for the page to say who uses it. */
 export const statsHolding = (def: Definition, listId: string): string[] =>
   statGroups(def).flatMap((g) => g.stats).filter((s) => isObject(s) && (s as RankedStat).rank === listId).map((s) => s.label || s.id);

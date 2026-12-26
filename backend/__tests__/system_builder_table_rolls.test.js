@@ -379,6 +379,14 @@ describe('TEST ROLL, the builder route (6b1a)', () => {
     expect(res.body.historyText).toMatch(/^The sample rolled Skill check \(Fight\) \[/);
   });
 
+  it('rolls a skill held as a rank for what the sample\'s rank is worth (2026-12-25)', async () => {
+    const ranked = { ...DRAFT, ranks: [{ id: 'prof', label: 'PROF', list: [{ name: 'NONE', worth: '0' }, { name: 'TRAINED', worth: '@str - 9' }] }],
+      stats: DRAFT.stats.map((g) => ({ ...g, stats: g.stats.map((s) => (s.id === 'fight' ? { id: 'fight', label: s.label, rank: 'prof', tie: s.tie } : s)) })), samples: { ...DRAFT.samples, fight: 1 } };
+    const res = await post({ definition: ranked, rollId: 'skill' });
+    // Worth 7 with Strength at 16, and its modifier +1.
+    expect(res.body.result.add).toBe(8);
+  });
+
   it('rolls for the field asked, with changes, even ones that cost something', async () => {
     const res = await post({ definition: DRAFT, rollId: 'skill', fieldId: 'lore', changes: ['push', 'forward'] });
     expect(res.status).toBe(200);

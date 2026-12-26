@@ -27,7 +27,7 @@
 
 const { effectiveSheet, fieldsOf } = require('./sheet');
 const { compileSystem } = require('./derived');
-const { rankedOf } = require('./ranks');
+const { rankedOf, sampleSheetOf } = require('./ranks');
 const { overlayOf } = require('./choices');
 const { derivedLabel } = require('./stats');
 const { conditionsOf } = require('./conditions');
@@ -240,6 +240,6 @@ const characterChanges = (before, after, data) => {
 };
 
 /** The worked-out values that change, on the draft's SAMPLE values: for a system nobody plays yet. */
-const sampleChanges = (before, after) => valueChanges(before, after, isPlainObject((after || {}).samples) ? after.samples : {});
+const sampleChanges = (before, after) => valueChanges(before, after, sampleSheetOf(after || {}));
 
 module.exports = { OTHER, versionChanges, characterChanges, sampleChanges };

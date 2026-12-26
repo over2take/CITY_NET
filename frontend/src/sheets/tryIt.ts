@@ -7,7 +7,8 @@
 
 import type { Definition, TriedRest } from './systemsApi';
 import type { CustomRenderField } from './customTemplates';
-import { allStats, sampleOf, withSample, formulaList } from './statsRules';
+import { allStats, sampleOf, withSample, formulaList, type Stat } from './statsRules';
+import { stepFieldOf } from './ranks';
 
 /** A made-up character: field id to what is in it. */
 export type Character = Record<string, string | number>;
@@ -15,14 +16,20 @@ export type Character = Record<string, string | number>;
 /** The name a made-up character starts with. */
 export const SAMPLE_NAME = 'Sample character';
 
-/** The character TRY IT starts from, and RESET goes back to: the sample, with a name. */
+/** The character TRY IT starts from, and RESET goes back to: the sample, with a name. A ranked stat's sample is its step. */
 export const sampleCharacter = (def: Definition): Character => {
   const out: Character = { name: SAMPLE_NAME };
   for (const s of allStats(def)) {
     const v = sampleOf(def, s.id);
-    if (v !== null) out[s.id] = v;
+    if (v !== null) out[stepFieldOf(def, s) ?? s.id] = v;
   }
   return out;
+};
+
+/** What a character holds of a stat, as a sample keeps it: its number, or the step of a ranked one (a list picks it as text). None: null. */
+const heldOf = (def: Definition, character: Character, s: Stat): number | null => {
+  const v = character[stepFieldOf(def, s) ?? s.id];
+  return v !== undefined && Number.isFinite(Number(v)) ? Number(v) : null;
 };
 
 /** What was typed into a field: a number field's number (blank as nothing), text as written. */
@@ -37,22 +44,22 @@ export const withTyped = (character: Character, field: Pick<CustomRenderField, '
   return next;
 };
 
-/** The draft with the character's numbers as its sample, for the server to work formulas out from. */
-export const withCharacterAsData = (def: Definition, character: Character): Definition => ({
-  ...def,
-  samples: Object.fromEntries(Object.entries(character).filter(([, v]) => typeof v === 'number' && Number.isFinite(v))),
-});
+/** The draft with the character's numbers as its sample, for the server to work formulas out from; a ranked stat's is its step. */
+export const withCharacterAsData = (def: Definition, character: Character): Definition => {
+  const samples = Object.fromEntries(Object.entries(character).filter(([, v]) => typeof v === 'number' && Number.isFinite(v)));
+  for (const s of allStats(def)) {
+    if (stepFieldOf(def, s)) samples[s.id] = heldOf(def, character, s) ?? 0;
+  }
+  return { ...def, samples };
+};
 
-/** Whether the character's stats differ from the sample's: SAVE AS THE SAMPLE CHARACTER is offered then. */
+/** Whether the character's stats differ from the sample's (none reads as 0): SAVE AS THE SAMPLE CHARACTER is offered then. */
 export const differsFromSample = (def: Definition, character: Character): boolean =>
-  allStats(def).some((s) => {
-    const typed = typeof character[s.id] === 'number' ? character[s.id] as number : null;
-    return typed !== sampleOf(def, s.id);
-  });
+  allStats(def).some((s) => (heldOf(def, character, s) ?? 0) !== (sampleOf(def, s.id) ?? 0));
 
 /** The draft with the character's stats saved as its sample: SAVE AS THE SAMPLE CHARACTER. */
 export const withCharacterAsSample = (def: Definition, character: Character): Definition =>
-  allStats(def).reduce((d, s) => withSample(d, s.id, typeof character[s.id] === 'number' ? character[s.id] as number : null), def);
+  allStats(def).reduce((d, s) => withSample(d, s.id, heldOf(def, character, s)), def);
 
 /** A pretend token's health. */
 export interface PretendToken { current: number; max: number; temp: number }

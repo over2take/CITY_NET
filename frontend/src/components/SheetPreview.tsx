@@ -2,9 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { SheetRenderer } from './SheetRenderer';
 import { templateFromRender, type CustomRender, type CustomRenderSheet } from '../sheets/customTemplates';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
-import { formulaList, sampleOf, allStats } from '../sheets/statsRules';
+import { formulaList } from '../sheets/statsRules';
 import { othersSee } from '../sheets/publicLines';
-import { asLocation } from '../sheets/tryIt';
+import { asLocation, sampleCharacter } from '../sheets/tryIt';
 import { armorFieldOf, gameConditionsOf, pretendToken, shownData } from '../sheets/trySheet';
 import type { Armor, SheetVitals } from '../sheets/vitals';
 import type { HealthView } from '../hooks/useHealthView';
@@ -66,8 +66,7 @@ export function SheetPreview({ definition, sheet, render = null, api, values, ga
     sheet,
   } as unknown as CustomRender), [definition, sheet, render]);
 
-  const samples = Object.fromEntries(allStats(definition).map((s) => [s.id, sampleOf(definition, s.id)]).filter(([, v]) => v !== null));
-  const typed: Record<string, unknown> = { name: SAMPLE_NAME, ...samples, ...values, ...tried, ...(gauges ? { [WORKED_KEY]: { gauges } } : {}) };
+  const typed: Record<string, unknown> = { ...sampleCharacter(definition), ...values, ...tried, ...(gauges ? { [WORKED_KEY]: { gauges } } : {}) };
   // An NPC's window has no health box, and its HP stays as it was here.
   const data = gmOnly ? typed : shownData(typed, health.token, health.sheet);
   const armorField = armorFieldOf(template);

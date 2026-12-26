@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **TRY IT starts from the sample character's skill ranks.** In a game whose skills are ranks (UNTRAINED, TRAINED, EXPERT), every one of them stood at the lowest, whatever the sample had, and SAVE AS THE SAMPLE CHARACTER
+  would then have saved them that way. The sample's ranks are now also read for what they are worth in TEST ROLL, in the value shown beside a formula box, on the map, on the CHARACTER SHEET page and in what PUBLISH says will change.
 - **The GM's page always hears about a waiting hit.** Depending on what the page was busy with as it connected, it could miss them for
   the whole session, so no ! showed over the token. After a reload, the ! for a hit already waiting now comes back at once.
 - **◎ and RETURN_TO_ORIGIN end right on the place.** Once you had clicked the map, a zoom from QUICK_ACCESS could end far to the side of the building, or off the screen: pressing the button also counted as a
