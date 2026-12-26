@@ -14,6 +14,8 @@ const fs = require('fs');
 const path = require('path');
 const updater = require('../updater');
 const updateChannel = require('../updateChannel');
+const { notesFor } = require('../releaseNotes');
+const { whatIsNew, readSeen, keepSeen } = require('../whatsNew');
 
 module.exports = (db, io, { emitUpdate, recordAction }) => {
   const router = express.Router();
@@ -312,7 +314,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
   router.post('/check-update', authenticate, (req, res) => {
     if (req.user.isTemporary) return res.status(403).json({ error: 'Primary admin only' });
 
-    const currentVersion = process.env.APP_VERSION || require('../../package.json').version;
+    const currentVersion = updater.runningVersion();
 
     updater.fetchVersionTags({ allowDev: updater.allowsDevBuilds() })
       .then((versionTags) => {
@@ -338,6 +340,34 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         // carry detail we did not choose to publish, and none of it helps here.
         res.status(502).json({ error: err.message });
       });
+  });
+
+  // What the update to `to` brings, for the notice (releaseNotes.js). Asked for on its own, after the notice is up, so a slow
+  // GitHub never delays being told there is an update.
+  router.get('/update/notes', authenticate, async (req, res) => {
+    if (req.user.isTemporary) return res.status(403).json({ error: 'Primary admin only' });
+    const latest = String(req.query.to ?? '');
+    if (!updater.parseVersion(latest)) return res.status(400).json({ error: 'Which version?' });
+    res.json(await notesFor({ current: updater.runningVersion(), latest, allowDev: updater.allowsDevBuilds() }));
+  });
+
+  // The first time on a new major version, what it brings (whatsNew.js): due until the GM closes it. Any other update was told
+  // of in its own notice, so its version is only kept.
+  router.get('/update/whats-new', authenticate, (req, res) => {
+    if (req.user.isTemporary) return res.status(403).json({ error: 'Primary admin only' });
+    readSeen(db, async (err, seen) => {
+      if (err) return res.status(500).json({ error: err.message });
+      const version = updater.runningVersion();
+      const due = whatIsNew(seen, version);
+      if (due) return res.json({ show: true, version, ...await notesFor({ current: due.from, latest: version, allowDev: updater.allowsDevBuilds() }) });
+      if (seen === version) return res.json({ show: false });
+      keepSeen(db, () => res.json({ show: false }));
+    });
+  });
+
+  router.post('/update/whats-new/seen', authenticate, (req, res) => {
+    if (req.user.isTemporary) return res.status(403).json({ error: 'Primary admin only' });
+    keepSeen(db, (err) => (err ? res.status(500).json({ error: err.message }) : res.json({ ok: true })));
   });
 
   router.post('/update', authenticate, (req, res) => {

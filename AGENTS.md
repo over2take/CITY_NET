@@ -63,6 +63,9 @@ for tests. The journeys start their own servers on ports 5055 and 5174.
   back. On Windows, don't pass quoted code to `node -e` from PowerShell: write a script file.
 - **Lint:** react-refresh allows no hooks or other exports beside an exported component, so hooks go
   in `frontend/src/hooks/`.
+- **`RELEASE_NOTES.md`:** what the update notice shows. When a change is something a GM or player would
+  notice and tell a friend about, add or reword a line under the coming version, in plain words, 12 lines at
+  most. A new version number needs its own heading there (`releaseNotes.test.js`).
 - **New libraries:** ask first, and add each to the README's Tech stack table in the same PR.
 - **Frontend tests and backend code:** a frontend test may load a backend module only if that
   module needs no third-party package (CI's frontend job has none).

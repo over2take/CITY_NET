@@ -81,6 +81,8 @@ db.serialize(() => {
         if (!err) {
           if (row && row.count === 0) {
             db.run('INSERT INTO admin (username, password) VALUES (?, ?)', [adminUser, hash]);
+            // A new server has no older version to be told the news since.
+            require('./whatsNew').keepSeen(db);
             console.log(`[SYSTEM] Initial admin user '${adminUser}' created.`);
           } else {
             // Update the existing admin user to match .env

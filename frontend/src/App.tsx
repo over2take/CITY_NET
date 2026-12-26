@@ -38,6 +38,7 @@ import { DraggableWindow } from './components/DraggableWindow';
 import { BuildingWindow, type BuildingAction } from './components/BuildingWindow';
 import { TokenWindow, type TokenFolder } from './components/TokenWindow';
 import { BootScreen } from './components/BootScreen';
+import { WhatsNewWindow } from './components/WhatsNewWindow';
 import { createBootSounds, type BootSounds } from './sounds/bootSounds';
 import { useAmbientHum } from './sounds/useAmbientHum';
 import { buildTokenActions, fightTokens, createPlayerTokenRow, hitPointsTarget, linkedHealthTarget, isTokenShape, tokenView, stabilizeHelpers, type TokenViewer } from './components/tokenActions';
@@ -1805,6 +1806,7 @@ function App() {
     <TextSizeContext.Provider value={windowZoom}>
     <div className={`crt-container theme-${currentTheme}${fontOn.className}`} style={{ ...fontOn.style, '--text-size': windowZoom } as React.CSSProperties}>
       <div className="scanlines"></div>
+      {token && isAdmin && <WhatsNewWindow token={token} />}
       {updateInfo && (
         <UpdateModal
           current={updateInfo.current}

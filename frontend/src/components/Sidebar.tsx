@@ -27,6 +27,7 @@ import { hasVehicles } from '../sheets/vehicleSystems';
 import { startUpdate, waitForRestart, currentBootId } from '../utils/updateClient';
 import { cyberWeaponsOf } from '../sheets/cwnCyberWeapons';
 import { DevBuildsBox } from './DevBuildsBox';
+import { UpdateNotes } from './UpdateNotes';
 
 // Token defense config for the active game system; default is D&D-style AC
 const getTokenDefense = (gameSystem?: string) =>
@@ -37,11 +38,13 @@ const getTokenDefense = (gameSystem?: string) =>
 function CheckUpdateButton({ token }: { token: string }) {
   const [status, setStatus] = useState<'idle' | 'checking' | 'update-available' | 'updating' | 'up-to-date' | 'error'>('idle');
   const [versionMessage, setVersionMessage] = useState('');
+  const [latest, setLatest] = useState('');
   const check = async () => {
     setStatus('checking');
     setVersionMessage('');
     if (import.meta.env.DEV) {
       await new Promise(r => setTimeout(r, 1000));
+      setLatest('1.2.0');
       setStatus('update-available');
       setVersionMessage('DEV: Update available: 1.1.9 → 1.2.0');
       return;
@@ -55,6 +58,7 @@ function CheckUpdateButton({ token }: { token: string }) {
       if (res.ok) {
         if (data.hasUpdate) {
           setVersionMessage(data.message);
+          setLatest(data.latest);
           setStatus('update-available');
         } else {
           setVersionMessage(data.message || "You're up to date");
@@ -126,6 +130,7 @@ function CheckUpdateButton({ token }: { token: string }) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', marginTop: '4px' }}>
         <span style={{ color: 'var(--green)', fontSize: '0.6rem', opacity: 0.7, letterSpacing: '1px', textAlign: 'center' }}>{versionMessage}</span>
+        <UpdateNotes token={token} latest={latest} />
         <button onClick={applyUpdate} style={{ ...btnStyle, marginTop: 0, textDecoration: 'underline' }}>
           UPDATE NOW (DOCKER ONLY)
         </button>
