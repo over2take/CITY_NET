@@ -10,7 +10,7 @@ import { smoothWater } from '../utils/waterShapes';
 import { CampusModels, StructureRegistration } from './CampusModels';
 import { alleyPavement, pavedPassage } from '../cityGen/v2/blocks/alleys';
 import { architectureCatalog } from '../cityGen/architectureCatalog';
-import { siteCatalog } from '../cityGen/v2/sites/siteCatalog';
+import { designType, siteCatalog } from '../cityGen/v2/sites/siteCatalog';
 import { boundsOf, stretched } from '../cityGen/v2/sites/partSizes';
 import { architectureParts } from '../cityGen/architecture';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -486,6 +486,7 @@ function CityAdminPanel({
                     parent_name: part.parent_name,
                     isFavorite: isRoot ? editData.isFavorite : false,
                     isDanger: isRoot ? editData.isDanger : false,
+                    structure_type: !isRoot ? null : editorGenType === 'ARCHITECTURE' ? designType(editorStyleIndex) : editorGenType || null,
                 };
             });
             const rootParts = finalDataArray.filter(p => !p.parent_name);
@@ -1037,8 +1038,8 @@ function CityAdminPanel({
           <button className="upload-btn" onClick={startNew}>+ ADD_NEW_STRUCTURE</button>
           <button className={`utility-btn ${isPlantingTrees ? 'active' : ''}`} onClick={() => setIsPlantingTrees(!isPlantingTrees)} style={{marginTop: '10px', width: '100%'}}>{isPlantingTrees ? 'PLANTING_TREES: ON' : 'PLANTING_TREES: OFF'}</button>
           {isPlantingTrees && (
-              <div style={{marginTop: '10px', padding: '10px', border: '1px solid #00ff66', background: 'rgba(0, 255, 102, 0.1)'}}>
-                  <label style={{fontSize: '0.7rem', color: '#00ff66'}}>TREES_PER_CLICK: {treeBatchSize}</label>
+              <div style={{marginTop: '10px', padding: '10px', border: '1px solid var(--green)', background: 'color-mix(in srgb, var(--green) 10%, transparent)'}}>
+                  <label style={{fontSize: '0.7rem', color: 'var(--green)'}}>TREES_PER_CLICK: {treeBatchSize}</label>
                   <input type="range" min="1" max="20" value={treeBatchSize} onChange={e => setTreeBatchSize(parseInt(e.target.value))} style={{width: '100%'}} />
               </div>
           )}

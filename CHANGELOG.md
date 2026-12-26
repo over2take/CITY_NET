@@ -1202,6 +1202,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **Structures and trees are drawn in one color.** The older building styles had red and yellow crates, white balconies, blue windows and gray lots, and every tree was the same green, whatever the theme. They now take the theme's color, or their district's, on the maps you already have too.
 - **The map is lighter to draw.** Every building was drawn a second time, almost see-through, as the box that is clicked. The box is no longer drawn and is still clicked: a fifth to a quarter less work for each frame on a computer without a graphics card, about a tenth on one with.
 - **Bridges and overpasses blend in with the streets.** The lines of everything that belongs to a raised road are now as dim as those of the sidewalks: its edges, walls, rails, legs, pillars, lamps and cables. They were as bright as the buildings, and so many
   of them close together that a highway outshone the city around it. The towers, gates and arches of a bridge are still as bright as the buildings, and a bridge that has turned purple keeps its color at full strength.
@@ -1415,6 +1416,7 @@ New METROPOLIS cities with MIXED zoning group industry near a freight hub and fa
 
 ### Under the hood
 
+- **A building remembers which kind it is.** CORPO, MARKETS and the other PREMADE STRUCTURES are now saved with a building when it is placed or generated, and stay when it is renamed. Nothing shows it yet: it is for the traffic, which will be busier near some kinds than others.
 - **Bridges can hold what buildings hold (server half).** A bridge now has room for a name, a description,
   who's there, a photo, the ★ and ! marks, a chosen style, tower height and sidewalk, and the GM's private notes. The GM and players with
   editing rights can change them. Notes and photos are the GM's alone, and notes are never sent to players. UNDO and

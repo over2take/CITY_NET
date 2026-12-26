@@ -355,6 +355,7 @@ CITY_NET/
 │   │   ├── battleMapFiles.js   # Deletes a battle map's picture once nothing uses it: no building, no bridge, no bridge in a saved map
 │   │   ├── gmNotes.js          # The GM's notes on a building or a bridge, each in their own table rather than a column every player downloads. Kept through a single delete so undo brings them back; pruned on a map clear and replaced on a map load, the two places location ids are reused
 │   │   ├── locationRows.js     # Putting whole rows back (buildings, roads, overpasses, water) - a saved map loading, a delete or a cleared area being undone - with every column the table has, read from the table. The hand-kept lists it replaced had fallen behind and dropped building types, buy-back rates, AC and more
+│   │   ├── structureTypes.js   # Which of the PREMADE STRUCTURES a building is (structure_type): what it was picked from, else what its generated name says; kept when it is renamed
 │   │   └── photoTypes.js       # What a building photo may be. Requires nothing, so the frontend test holds the file picker's accept list to it
 │   ├── net/
 │   │   └── outbound.js         # Every request to a host we do not own goes through here. A named destination (exact hostname, never a suffix test), HTTPS, a deadline covering the body as well as the connection, a byte cap, and no redirect following — none of which a caller can opt out of. Two callers, one auditable surface
@@ -590,6 +591,7 @@ CITY_NET/
 │       │   └── until.js                # Wait for a condition rather than a fixed number of milliseconds: socket handlers return before their database work lands, and a fixed sleep is a bet that loses under load; drain waits on the database itself, on a serialized connection, and only for work that stays on it; drain waits for the database to go quiet, not a fixed eight rounds
 │       ├── admin.test.js               # Admin endpoints (auth, settings, undo access); update routes — 409 with a reason rather than a false success, unauthenticated status, boot id on /version; check-update against a stubbed registry — upgrades only, dev tags per channel, and a prerelease not hiding a stable release
 │       ├── location_rows.test.js       # Rows put back hundreds a statement: every value to the last digit, rows with other columns apart, an id already taken left alone, and one bad row costing only itself
+│       ├── structure_types.test.js     # A building's kind kept when placed by hand, generated, pasted and renamed; none for parts, tokens and a GM's own buildings
 │       ├── large_deletes.test.js       # A map-sized city (40,000 buildings, past SQLite's bound-value limit) deleted, purged and undone; a failed delete rolling back whole; the history capped, oversized entries marked too large to undo, and a failed history write logged rather than crashing
 │       ├── gm_route_auth.test.js       # Walks a player's real login token against every route behind the GM check (all refused), and holds what must keep working: GM login, granted editors (grant, use, revoke, surrender), a player's own sheet and portrait, chat, and a player unable to become a socket admin, grant rights, approve their own edit request or set a bank balance; editor grants reach only the player promoted
 │       ├── view_settings.test.js       # SIDEWALKS, SIGNAGE and MESH LINES kept, told at every sign-in and after a restart; the GM's alone to set
@@ -1024,6 +1026,7 @@ CITY_NET/
 │   │   │       ├── plaza.test.ts # Paths square to each side and never at a corner, what stands kept off the sidewalk and each other, which blocks get one, names and ids, and whole cities
 │   │   │       ├── waterside.test.ts # Wings, benches, quays and ships where they belong, which block gets what, blocks of any shape, whole cities, and the premade designs
 │   │   │       ├── openSpots.test.ts # Every filler within its spot at any size, what each type of block gets, where a spot is, cranes and pipes, shares that only leave some out, and whole cities
+│   │   │       ├── designType.test.ts # Which kind of structure each ARCHITECTURE 2.0 design placed by hand counts as
 │   │   │       ├── partSizes.test.ts # Turned and stretched parts against what three.js draws
 │   │   │       ├── corridor.test.ts # Approach fit, pavement edges, junction selection both ways, streets that end at water and streets that end beside a road too low to pass under
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
@@ -2036,6 +2039,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │       ├── keyboardPan.ts     # Who moves the city's camera with WASD and the arrows (everyone at the map, never the streamer's view), and when a key is someone typing
 │   │       ├── cityArea.ts        # The area picked for CITY_GENERATOR, dragged or drawn, as the points around it; what is too small a drag to be one
 │   │       ├── cameraMoves.ts     # How the cameras move, math only: the point looked at, an area seen whole from above, the ground under the mouse, the keys and their speed, a whole battle map, and what the stream needs to show all the GM sees; what the controls are set to
+│   │       ├── structureColor.ts  # What a part of a structure is drawn in: its own color, its district's or the theme's; the details' colors of the first building styles and the trees' green are left out
 │   │       ├── renderDistance.ts  # RENDER DISTANCE: how far NEAR, FAR and NO LIMIT see, fade and zoom out on the city map
 │   │       ├── navControls.ts     # What NAV_CONTROLS says, for the city and for a battle map
 │   │       ├── directorKeep.ts    # What the GM set for the stream (camera mode, letterbox, title, what shows), kept through a reload of their page
@@ -2091,6 +2095,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │           ├── keyboardPan.test.ts      # WASD for every player and the GM, never the streamer; a key in a box, pick list or slider moves nothing
 │   │           ├── cityArea.test.ts         # An area as the points around it, dragged or drawn, and none until there is one
 │   │           ├── cameraMoves.test.ts      # The cameras' math: rays near the horizon, one speed on a diagonal, a whole map in any window, all the GM sees in any feed
+│   │           ├── structureColor.test.ts   # Every style of the first buildings and every tree drawn in the theme's or the district's color
 │   │           ├── navControls.test.ts      # NAV_CONTROLS against what the mouse, keys and fingers are really set to
 │   │           ├── directorKeep.test.ts     # The stream's settings back after a reload, the usual where they make no sense
 │   │           ├── infoWindowAt.test.ts     # ID.EXE and SITE.EXE clear of the sidebar and the dashboard's EDIT, never off a small screen
@@ -2237,6 +2242,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │       ├── sheet-standalone-tab.spec.ts # The sheet in a new tab (8s1a): opened with ⧉, in the theme, WEAR there works and SHEET.EXE says so, a weapon's DAMAGE rolled from it; the roll from the tab opening the main app's dice tray (8s1b); a character being made: CREATING · CONTINUE on the tab opening NEW_CHARACTER.EXE there (8s1c); Cash on the tab opening BANK.EXE in the main window, and with that window closed the tab saying to open it (8s1d); gear added from the row of + at the top of GEAR (G2)
 │       ├── map-keys.spec.ts     # A player moves the city map with WASD; a D typed in a box moves nothing (2026-12-17)
 │       ├── camera.spec.ts       # The camera for real: a zoom from QUICK_ACCESS ends on the place, a battle map is whole and leaves the city as it was, the stream matches the GM's view (2026-12-24)
+│       ├── structure-type.spec.ts # A MARKETS placed by hand is still one once it is renamed (2026-12-26)
 │       ├── sheet-rename-item.spec.ts # A Cutlass renamed Glimmer and Spark renamed Spark D stay what they are, UNIQUE by their name, rolled and cast (2026-12-17)
 │       ├── sheet-this-turn.spec.ts # A player joins the GM's fight: THIS TURN's pips under each kind on ACTIONS, ticked, given back by NEXT, gone at END (2026-12-17)
 │       ├── sheet-npc-stopped.spec.ts # The same on an NPC's sheet, off the token it was opened from: the GM's window and a player's given it

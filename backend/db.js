@@ -208,6 +208,10 @@ db.serialize(() => {
   // recognises would put a SHOP button on a building that cannot sell anything.
   db.run(`ALTER TABLE locations ADD COLUMN building_type TEXT`, (err) => {});
 
+  // Which of the PREMADE STRUCTURES it is, or the kind of block it was generated on (buildings/structureTypes.js).
+  // NULL is a building of the GM's own, or one from before this, whose name still says it.
+  db.run(`ALTER TABLE locations ADD COLUMN structure_type TEXT`, (err) => {});
+
   // What this shop pays for something sold back to it, as a percentage of the book price.
   //
   // NULL means "no opinion, use the global rate" - which is why it is nullable and has no

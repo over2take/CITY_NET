@@ -87,3 +87,23 @@ it('positions every shared mesh before a frame can draw when a token enters or l
     await act(async () => { root.unmount(); });
   }
 });
+
+it('draws a red crate of an old building in the theme\'s color, in a city and on its own (2026-12-26)', async () => {
+  const { root, scene } = await setupScene();
+  const crate = { id: 7, x: 0, y: 0, z: 5, width: 1, height: 1, depth: 1, name: '', color: '#cc3333' };
+  const primary = new THREE.Color(THEMES.classic.primary);
+  try {
+    await act(async () => { root.render(<InstancedBuildings buildings={[{ ...crate, rootLoc: { id: 7 } }]} onSelect={() => {}} />); });
+    const seen: THREE.Color[] = [];
+    scene.traverse(obj => { if (obj instanceof THREE.InstancedMesh && obj.instanceColor) { const c = new THREE.Color(); obj.getColorAt(0, c); seen.push(c); } });
+    expect(seen.length).toBeGreaterThan(0);
+    for (const c of seen) expect(c.getHexString()).toBe(primary.getHexString());
+    await act(async () => { root.render(<Building location={crate} />); });
+    const own: string[] = [];
+    scene.traverse(obj => { if (obj instanceof THREE.Mesh && !(obj instanceof THREE.InstancedMesh) && obj.material.opacity !== 0.01) own.push(new THREE.Color(obj.material.color).getHexString()); });
+    expect(own.length).toBeGreaterThan(0);
+    expect(new Set(own)).toEqual(new Set([primary.getHexString()]));
+  } finally {
+    await act(async () => { root.unmount(); });
+  }
+});
