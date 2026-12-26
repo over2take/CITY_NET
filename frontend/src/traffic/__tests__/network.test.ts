@@ -53,15 +53,23 @@ describe('the streets as the cars see them', () => {
     expect(meets([road(-50, 0, 50, 0), road(-15, 0, -15, 50), road(15, 0, 15, -50)])).toEqual([3, 3, 1, 1, 1, 1]);
   });
 
-  it('go one way around a roundabout, against the clock from above', () => {
+  it('go one way around a roundabout, against the clock from above, in both of its lanes', () => {
     const net = network(ring(), []), around = net.streets.filter(s => s.ring >= 0);
     expect([net.rings, around.length]).toEqual([1, 4]);
     for (const { lanes } of around) {
-      expect(lanes).toHaveLength(1);
-      const p = lanes[0].line[1], way = heading(lanes[0].line.slice(1), false);
-      // On the map x goes right and z goes down.
-      expect(p.x * way.z - p.z * way.x).toBeLessThan(0);
+      expect(lanes).toHaveLength(2);
+      for (const { line } of lanes) {
+        const p = line[1], way = heading(line.slice(1), false);
+        // On the map x goes right and z goes down.
+        expect(p.x * way.z - p.z * way.x).toBeLessThan(0);
+      }
+      // One on each side of the line in the middle, the first inside. The road is 5 wide.
+      const [inner, outer] = lanes.map(({ line }) => Math.hypot(line[1].x, line[1].z));
+      expect([inner, outer]).toEqual([12.85, 15.15].map(r => expect.closeTo(r, 0)));
+      expect(outer - inner).toBeCloseTo(2.3, 1);
     }
+    // A narrow one has one.
+    expect(network(ring(14, 3), []).streets.filter(s => s.ring >= 0).map(s => s.lanes.length)).toEqual([1, 1, 1, 1]);
     // Half of one is a bend like any other.
     expect(network(ring().slice(0, 6), []).rings).toBe(0);
   });

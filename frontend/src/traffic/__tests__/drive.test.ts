@@ -34,7 +34,8 @@ describe('a car', () => {
       for (const id of [...last.keys()]) if (!shown.some(c => c.id === id)) last.delete(id);
       for (const car of shown) {
         const p = place(cars, car), before = last.get(car.id);
-        if (before) expect(Math.hypot(p.x - before.x, p.z - before.z)).toBeLessThan(1);
+        // At most 13.5 a second.
+        if (before) expect(Math.hypot(p.x - before.x, p.z - before.z)).toBeLessThan(.7);
         last.set(car.id, p);
         been.set(car.id, (been.get(car.id) ?? new Set()).add(car.lane.street.id));
       }
@@ -92,8 +93,29 @@ describe('a car', () => {
     expect(cars.stuck).toBe(0);
   });
 
-  it('keeps off the others, on the street and over a corner', () => {
-    const cars = traffic(cross(8, 5), 26);
+  it('goes around on the inside and merges to the outer lane before it leaves, from the lane of its street that fits', () => {
+    // Every street to it comes from another one, where a car picks its lane.
+    const out = [road(120, -70, 120, 70), road(-120, -70, -120, 70), road(-70, 120, 70, 120), road(-70, -120, 70, -120)], cars = traffic([...ring, ...out], 40), way = new Map<number, string[]>(), done: string[] = [];
+    drive(cars, 180, shown => {
+      for (const id of [...way.keys()]) if (!shown.some(c => c.id === id)) way.delete(id);
+      for (const car of shown) {
+        if (car.turn) continue;
+        const { street, slot } = car.lane, been = way.get(car.id), now = `${street.id}:${slot}`;
+        if (street.ring < 0) { if (been && been.length > 1) done.push(been.map(b => b.split(':')[1]).join('')); way.set(car.id, [now]); } else if (been && been[been.length - 1] !== now) been.push(now);
+      }
+    });
+    // The lane it comes from, then its lane on each quarter: one quarter on the outside, or the inside up to the last one.
+    const kinds = new Set(done);
+    expect(done.length).toBeGreaterThan(60);
+    for (const kind of kinds) expect(kind.slice(1)).toMatch(/^0{0,3}1$/);
+    expect([...kinds].filter(k => k.startsWith('0') && k.length > 2)).not.toEqual([]);
+    const fits = done.filter(k => (k.length === 2) === (k[0] === '1')).length;
+    expect(fits / done.length).toBeGreaterThan(.9);
+    expect(cars.stuck).toBe(0);
+  });
+
+  it.each([['on the street and over a corner', cross(8, 5), 26], ['on a full roundabout', ring, 40]] as const)('keeps off the others, %s', (_, roads, count) => {
+    const cars = traffic([...roads], count);
     let close = 9;
     drive(cars, 90, shown => {
       shown.forEach((a, i) => shown.slice(i + 1).forEach(b => {

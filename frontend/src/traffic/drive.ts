@@ -39,6 +39,8 @@ export interface Car {
 const BRAKE = 13, SPEED_UP = 8, GAP = .55, ON_RING = 7;
 /** What a car is worth more in its turn when the one before it from the same lane is just going. */
 const STREAM = 1.5;
+/** How many seconds a car leaves between itself and the next one it lets by, at a corner and as it joins a roundabout, where all go one way. */
+const MARGIN = 1.5, RING_MARGIN = .3;
 /** Nobody waits longer than this before they come first, or stands longer than this at all. */
 const PATIENCE = 4, STUCK = 14;
 /** What a car takes up of a street with the space it keeps, when they stand close. */
@@ -181,21 +183,24 @@ export class Traffic {
     return list[all.findIndex(w => (at -= w) <= 0)] ?? last(list);
   }
 
-  /** The lane to take on the next street: the outer one to turn right after it, the inner one to turn left, and its own to go straight on. */
-  private laneFor({ street, dir }: Way, after: Way | null, from: Lane): Lane {
+  /** The lane to take on the next street: the outer one to turn right after it, the inner one to turn left, and its own to go straight on.
+   * On a roundabout, and on the way to one, the outer lane is for whoever leaves it by the first street and the inner one for all others. */
+  private laneFor({ street, dir }: Way, after: Way | null, from: Lane, exit: number): Lane {
     const lanes = street.lanes.filter(l => l.dir === dir), outer = last(lanes)!, own = lanes[Math.min(from.slot, lanes.length - 1)];
     // Up a ramp it comes in on the outside.
     if (from.hub.high) return from.street.way ? outer : own;
     if (!after) return own;
+    if (street.ring >= 0) return after.street.ring >= 0 ? lanes[0] : outer;
+    if (after.street.ring >= 0) return after.street.lanes[0].hub.arms.some(a => a.id === exit) ? outer : lanes[0];
     const a = heading(outer.line, true), b = heading(after.street.lanes.find(l => l.dir === after.dir)!.line, false), side = a.x * b.z - a.z * b.x;
-    return after.street.ring >= 0 || after.street.way || side > .45 ? outer : side < -.45 ? lanes[0] : own;
+    return after.street.way || side > .45 ? outer : side < -.45 ? lanes[0] : own;
   }
 
   private plan(car: Car) {
     const next = car.after && this.canTake(car.lane, car.after) ? car.after : this.pick(car, car.lane);
     const outer = next && last(next.street.lanes.filter(l => l.dir === next.dir))!;
     car.after = outer && this.pick(car, outer);
-    car.next = next && this.turnTo(car.lane, this.laneFor(next, car.after, car.lane));
+    car.next = next && this.turnTo(car.lane, this.laneFor(next, car.after, car.lane, car.exit));
     car.granted = car.blocked = false;
     car.since = -1;
   }
@@ -257,7 +262,7 @@ export class Traffic {
     for (const lane of hub.lanes) {
       const o = lane !== car.lane && this.on(lane).find(c => !c.granted);
       if (!o || !o.next || o.leaving || o.blocked || !this.clash(o.next, turn)) continue;
-      if ((lane.length - o.s) / Math.max(2.5, o.v) >= away / Math.max(3, car.v) + 1.5) continue;
+      if ((lane.length - o.s) / Math.max(2.5, o.v) >= away / Math.max(3, car.v) + (lane.street.ring >= 0 ? RING_MARGIN : MARGIN)) continue;
       const theirs = this.rank(o), first = o.since >= 0 && (o.since < car.since || (o.since === car.since && o.id < car.id));
       if (theirs > mine + .01 || (Math.abs(theirs - mine) <= .01 && first)) return;
     }
@@ -367,8 +372,9 @@ export class Traffic {
   }
 
   /** Where a car is: its middle, half of its length behind its nose, and the way it goes there. */
-  where({ turn, lane, s, length }: Car) {
-    const { line, cum } = turn ?? lane;
-    return spot(line, cum, s - length / 2);
+  where({ turn, over, lane, s, length }: Car) {
+    const now = turn ?? lane, middle = s - length / 2, before = middle >= 0 ? null : turn ? turn.from : over?.to === lane ? over : null;
+    // Its nose is over the line and its middle isn't yet.
+    return before ? spot(before.line, before.cum, before.length + middle) : spot(now.line, now.cum, middle);
   }
 }

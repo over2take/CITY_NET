@@ -41,7 +41,7 @@ export interface Street {
   lanes: Lane[];
 }
 
-/** One lane of a street, one way. Its slots count from the middle of the road out. */
+/** One lane of a street, one way. Its slots count from the middle of the road out, and on a roundabout from its inside out. */
 export interface Lane {
   id: number;
   street: Street;
@@ -171,7 +171,8 @@ export function laneOffset({ width, lanes, wall }: Pick<Station, 'width' | 'lane
 
 const laneCount = (street: Street) => {
   const marked = Math.min(...street.line.map(p => p.lanes ?? Infinity));
-  if (street.way || street.ring >= 0) return 1;
+  if (street.way) return 1;
+  if (street.ring >= 0) return street.width < 3.5 ? 1 : 2;
   return marked < Infinity ? Math.max(1, marked / 2) : street.width < 4.6 ? 1 : street.width < 8.4 ? 2 : 3;
 };
 
@@ -246,7 +247,7 @@ export function network(roads: Road[], decks: Deck[]): Network {
       for (let slot = 0; slot < count; slot++) {
         const lane = stations.map((s, i) => {
           const a = stations[Math.max(0, i - 1)], b = stations[Math.min(stations.length - 1, i + 1)], length = flat(a, b) || 1;
-          const off = street.way ? 0 : ring ? .08 * s.width : laneOffset(s, slot, count);
+          const off = street.way ? 0 : ring ? (count > 1 ? (slot - .5) * .46 : .08) * s.width : laneOffset(s, slot, count);
           return { x: s.x - (b.z - a.z) / length * off, y: s.y, z: s.z + (b.x - a.x) / length * off };
         }), along = lengths(lane), [from, hub] = dir === 1 ? hubs : [hubs[1], hubs[0]];
         street.lanes.push({ id: id++, street, dir, slot, line: lane, cum: along, length: along[along.length - 1], hub, from });
