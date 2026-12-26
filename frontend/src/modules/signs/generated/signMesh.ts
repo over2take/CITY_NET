@@ -6,9 +6,10 @@ import type { NameSheet } from './names';
 // Every generated sign on the map is one mesh with one image, so a city full of them goes to the screen in one go. Each sign tells the shader
 // where its picture is, its color and how it moves.
 
-/** What kind of thing a sign is to the shader: a plain picture, neon that gets its color here, a soft light, or a screen with scan lines. */
-const PICTURE = 0, LIT = 1, LIGHT = 2, SCREEN = 3;
-const LOOK: Record<CellKind, number> = { banner: SCREEN, screen: SCREEN, shop: PICTURE, corp: PICTURE, poster: PICTURE, neon: LIT, door: LIT, blade: LIT, halo: LIGHT };
+/** What kind of thing a sign is to the shader: a plain picture, neon that gets its color here, a soft light, a screen with scan lines, or a tube
+ * of light. */
+const PICTURE = 0, LIT = 1, LIGHT = 2, SCREEN = 3, TUBE = 4;
+const LOOK: Record<CellKind, number> = { banner: SCREEN, screen: SCREEN, shop: PICTURE, corp: PICTURE, poster: PICTURE, neon: LIT, door: LIT, blade: LIT, line: TUBE, halo: LIGHT };
 const MOTION = { still: 0, flicker: 1, change: 2 };
 /** How far on the picture is that a banner or a screen changes to. */
 const NEXT: Partial<Record<CellKind, number>> = { banner: 3, screen: 1 };
@@ -59,7 +60,7 @@ vec4 look(vec2 at, vec2 dx, vec2 dy) { return vWay.w > .5 ? textureGrad(names, a
 void main() {
   #include <logdepthbuf_fragment>
   float own = vWay.y, kind = vWay.z;
-  bool lit = kind > .5 && kind < 1.5, light = kind > 1.5 && kind < 2.5, screen = kind > 2.5;
+  bool lit = kind > .5 && kind < 1.5, light = kind > 1.5 && kind < 2.5, screen = kind > 2.5 && kind < 3.5, tube = kind > 3.5;
   vec2 p = vAt, dx = dFdx(vAt) * vCell.zw, dy = dFdy(vAt) * vCell.zw;
   vec4 c = vCell;
   // The next picture comes in slices, every 13 seconds.
@@ -72,7 +73,7 @@ void main() {
   // A glitch, for each sign about once in three minutes: for under a second the picture slips sideways in slices and its colors come apart.
   // It never flashes.
   float torn = 0., slip = clamp(vSize.y / vSize.x, .3, 1.);
-  if (moving > .5 && !light) {
+  if (moving > .5 && !light && !tube) {
     float t = time / 8. + own * 13., f = fract(t) * 8.;
     if (f < .8 && hash(floor(t) * .37 + own * 5.) < .05) torn = 1. + floor(f * 7.);
   }
@@ -93,6 +94,11 @@ void main() {
     k.rgb = (vTint * white * 1.08 + smoothstep(vec3(.72), vec3(1.), white) * .62) * mix(.22, 1., on);
   } else if (light) {
     k = vec4(vTint * k.r * .62, 0.);
+  } else if (tube) {
+    // A thin bright line in a soft glow. Farther off it gets fainter, never narrower than a dot of the screen, so it doesn't break up.
+    float d = abs(vAt.x - .5) * vSize.x, dot1 = fwidth(vAt.x) * vSize.x, wide = max(.07, dot1 * .75), core = (1. - smoothstep(wide - dot1 * .5, wide + dot1 * .5, d)) * .07 / wide;
+    float end = smoothstep(0., .5, min(vAt.y, 1. - vAt.y) * vSize.y), soft = pow(max(0., 1. - d / (vSize.x * .5)), 2.);
+    k = vec4((vTint * .9 + .3) * max(core, .35 * step(d, wide)) + vTint * soft * .3, 0.) * end;
   }
   // Scan lines, at least four dots of the screen apart however far away it is, and a soft band of light that rolls down slowly.
   if (screen) {

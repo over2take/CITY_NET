@@ -97,7 +97,7 @@ describe('which signs a building gets', () => {
 
   it('smaller signs for the others: no banner, name on top or company on a building under 20', () => {
     const { signs } = placeSigns(row('MARKETS', 60, 24, 12), STREET, FULL);
-    expect(count(signs, 'banner')).toBe(0);
+    expect(count(signs, 'banner', 'line')).toBe(0);
     for (const kind of ['neon', 'shop', 'poster', 'door', 'blade']) expect(count(signs, kind), kind).toBeGreaterThan(5);
     expect(Math.max(...signs.filter(s => s.kind === 'neon' || s.kind === 'shop').map(s => s.y))).toBeLessThan(11);
   });
@@ -176,6 +176,26 @@ describe('which signs a building gets', () => {
     // Another building hangs over the front of the roof.
     const under = row('MARKETS', 40, 12, 9), over = under.map(b => building('PARK', [part(b.parts[0].x, -9, 12, 4, 4, { y: 9.6 })]));
     expect(placeSigns([...under, ...over], STREET, RULES).signs.filter(s => s.kind === 'door' && s.y > 9)).toEqual([]);
+  });
+
+  it('tubes of light on some towers: one to three on one wall in one color, along its edges, not all to the full height, clear of everything else', () => {
+    const buildings = row('CORPO', 160, 16, 50), { signs } = placeSigns(buildings, STREET, FULL), ways = new Set<string>();
+    for (const { parts: [p] } of buildings) {
+      const near = signs.filter(s => Math.abs(s.x - p.x) < 11), tubes = near.filter(s => s.kind === 'line');
+      if (!tubes.length) continue;
+      const { yaw, tint } = tubes[0], along = (s: PlacedSign) => (s.x - p.x) * Math.cos(yaw) - (s.z - p.z) * Math.sin(yaw), half = Math.abs(Math.cos(yaw)) > .5 ? 8 : 7;
+      ways.add(tubes.map(s => `${Math.round((s.y - s.height / 2) / 5)}-${Math.round((s.y + s.height / 2) / 5)}`).sort().join(' '));
+      expect(tubes.length).toBeLessThan(4);
+      for (const s of tubes) {
+        expect([s.yaw, s.tint, s.motion]).toEqual([yaw, tint, 'still']);
+        expect(s.y - s.height / 2).toBeGreaterThan(.4);
+        expect(s.y + s.height / 2).toBeLessThan(49.8);
+        // At an edge, or one or two places in from it.
+        expect([.6, 1.9, 3.2].some(d => Math.abs(half - d - Math.abs(along(s))) < .01), `${along(s)}`).toBe(true);
+        for (const o of near.filter(o => SOLID(o) && o.kind !== 'line')) expect(Math.hypot(o.x - s.x, o.z - s.z) > o.width / 2 + .4 || Math.abs(o.y - s.y) > (o.height + s.height) / 2).toBe(true);
+      }
+    }
+    expect(ways.size).toBe(6);
   });
 
   it('neon in many colors, and a few that flicker', () => {

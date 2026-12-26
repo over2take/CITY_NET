@@ -277,7 +277,7 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
-- **New building signs.** Big banners up the sides of tall buildings, screens, neon, posters, company signs out from the corners, letters on roofs and names over doors. They light up the wall and the ground around them, a few move or
+- **New building signs.** Big banners up the sides of tall buildings, screens, neon, posters, company signs out from the corners, letters on roofs, names over doors, and tubes of light on some towers. They light up the wall and the ground around them, a few move or
   glitch now and then, and they only go on walls that can be seen. A building you gave a name has it in lights over its door. They go on every map you already have, and SIGNAGE and SIGN_DENSITY work as before.
 - **BIG BANNERS, MOVING SIGNS and GROUND GLOW under SIGN_DENSITY.** Banners on SOME tall buildings or on EVERY TOWER, movement on or off, and the light on the ground on or off. For everyone at the table. Nothing moves for someone whose
   device asks for less motion.

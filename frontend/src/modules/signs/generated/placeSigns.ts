@@ -4,7 +4,7 @@ import { CELLS, NEON, type CellKind } from './sheet';
 // by hand gets its signs the same way, and the same map always gets the same ones.
 //
 // A sign only goes on a wall that can be seen, and the small ones only on a wall that faces a street. A big building gets a banner up its side, its
-// name near the top and a sign out from the corner. The others get small ones near the street.
+// name near the top, a sign out from the corner and tubes of light. The others get small ones near the street.
 
 export interface Part { x: number; y: number; z: number; width: number; height: number; depth: number; rotation: number; /** Straight walls that stand upright, so it can carry a sign. */ flat: boolean }
 export interface SignedBuilding { /** Its largest part first. */ parts: Part[]; /** What it counts as: CORPO, MARKETS, URBAN and so on. */ zone: string; signs: boolean; /** What someone called it, for the sign over its door. */ name?: string }
@@ -49,6 +49,16 @@ const CHANCE: Record<'banner' | 'title' | 'screen' | 'corner' | 'door' | 'roof' 
   /** How many on a wall 8 wide. */
   small: { MARKETS: 5, URBAN: 2.7, SLUMS: 1.2, CORPO: .8, other: .6 },
 };
+/** The arrangements of the tubes of light on a tower. Each tube: at one edge (1) or the other (-1), how many places in from it, and from where to
+ * where up the wall. */
+const TUBES: [edge: 1 | -1, step: number, from: number, to: number][][] = [
+  [[1, 0, 0, 1], [-1, 0, 0, 1]],
+  [[1, 0, .3, 1], [-1, 0, 0, .7]],
+  [[1, 0, .1, 1], [1, 1, .4, 1], [1, 2, .65, 1]],
+  [[1, 0, 0, .8], [1, 1, .25, 1]],
+  [[1, 0, 0, .45], [1, 1, 0, .7], [1, 2, 0, .25]],
+  [[1, 0, .45, 1]],
+];
 const chance = (kind: keyof typeof CHANCE, zone: string) => CHANCE[kind][zone] ?? CHANCE[kind].other;
 
 const clamp = (value: number, least: number, most: number) => Math.max(least, Math.min(most, value));
@@ -156,10 +166,11 @@ class Hanging {
     const { density } = this.rules, more = Math.sqrt(density), { name } = this.building;
     // Its own name comes before anything else that could take the place.
     if (name) this.door(density);
-    if (this.top > 20) this.banners(more);
+    const tall = this.top > 20 ? this.banners(more) : [];
     if (this.top > 24 && this.happens(chance('title', this.building.zone) * more, .9)) this.title();
     if (this.happens(chance('screen', this.building.zone) * density, .9)) this.screen();
     if (this.top > 8 && this.front.length && this.happens(chance('corner', this.building.zone) * density, .95)) this.corner();
+    if (tall.length && this.happens(.4 * more, .8)) this.tubes(tall);
     if (!name) this.door(density);
     for (const wall of this.front) this.small(wall, density);
     if (this.top > 4 && this.top < 22 && this.front.length && this.happens(chance('roof', this.building.zone) * density, .8)) this.roof();
@@ -240,8 +251,8 @@ class Hanging {
     if (wall.bottom < .6 && y - height / 2 < 9) this.light(wall, u, .13, width * 1.5, deep, tint, deep / 2 + .1, { down: true });
   }
 
-  /** Banners up the sides of a big building, on the walls seen from farthest. */
-  private banners(more: number) {
+  /** Banners up the sides of a big building, on the walls seen from farthest. Gives those walls. */
+  private banners(more: number): Wall[] {
     const { long, count } = CELLS.banner, good = this.walls.filter(w => w.top - w.bottom > 10 && w.width > 4.4 && w.top > 17).map(wall => {
       const y = wall.bottom + (wall.top - wall.bottom) * .45, free = Math.min(...[0, .3, -.3].map(k => this.open(wall, wall.width * k, y, 46)));
       return { wall, free, worth: free + (this.faces(wall) ? 16 : 0) + Math.min(24, wall.width * (wall.top - wall.bottom) * .03) + this.random() * 6 };
@@ -259,6 +270,25 @@ class Hanging {
       this.hang(wall, 'banner', banner, 0, y, width, height, .34, 0, 'change');
       used.push(wall);
     });
+    return good;
+  }
+
+  /** Tubes of light on the first tall wall with room for them, in one of the arrangements. All of its tubes or none. */
+  private tubes(walls: Wall[]) {
+    const width = .9, tint = this.pick(NEON.length), side = this.random() < .5 ? -1 : 1, first = this.pick(TUBES.length);
+    const ways = TUBES.map((_, i) => TUBES[(first + i) % TUBES.length]);
+    for (const wall of walls) for (const way of ways) {
+      const foot = wall.bottom + .5, tall = wall.top - .3 - foot;
+      const all = way.map(([edge, step, from, to]) => ({ u: side * edge * (wall.width / 2 - .6 - step * 1.3), y: foot + tall * (from + to) / 2, height: tall * (to - from) }));
+      const fits = all.every(({ u, y, height }) => {
+        const { x, z } = spot(wall, u, 0);
+        return this.room(wall, u, y, width, height) && this.clean(wall, u, y, width, height, 1.6)
+          && !this.mine.some(s => Math.hypot(s.x - x, s.z - z) < (s.width + width) / 2 && Math.abs(s.y - y) < (s.height + height) / 2);
+      });
+      if (!fits) continue;
+      for (const { u, y, height } of all) this.hang(wall, 'line', 0, u, y, width, height, .1, tint);
+      return;
+    }
   }
 
   /** The name of a tower near its top, on two sides. */

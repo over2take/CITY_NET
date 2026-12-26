@@ -41,9 +41,9 @@ describe('what each sign tells the shader', () => {
   });
 
   it('its color, how it moves, what it is and its own number', () => {
-    const { tint, way } = signData([sign('neon', { tint: 1, motion: 'flicker' }), sign('banner', { motion: 'change' }), sign('poster')], NONE);
+    const { tint, way } = signData([sign('neon', { tint: 1, motion: 'flicker' }), sign('banner', { motion: 'change' }), sign('poster'), sign('line')], NONE);
     expect([...tint.slice(0, 3)].map(v => Math.round(v * 255))).toEqual([0x5d, 0xf2, 0xff]);
-    expect([...way]).toEqual([1, .25, 1, 0, 2, .25, 3, 0, 0, .25, 0, 0]);
+    expect([...way]).toEqual([1, .25, 1, 0, 2, .25, 3, 0, 0, .25, 0, 0, 0, .25, 4, 0]);
     const light = signData([sign('halo', { banner: 1 })], NONE).tint;
     expect([...light].map(v => Math.round(v * 255))).toEqual([0xff, 0x9e, 0x37]);
   });
