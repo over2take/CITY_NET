@@ -33,15 +33,16 @@ export function NotesBox({ notes, unread }: { notes: Notes; unread: string }) {
     <section aria-label="What's new" style={{ width: '100%', marginTop: '12px', textAlign: 'left', boxSizing: 'border-box' }}>
       <div style={{ ...small, fontWeight: 'bold', marginBottom: '4px' }}>WHAT'S NEW</div>
       {versions.length > 0 ? (
-        // Focusable, so the keyboard can scroll it.
+        // Focusable, so the keyboard can scroll it. True black in every theme, not the theme's own --black, which is tinted: this is
+        // more to read than any other window has (the owner's word, 2026-12-25).
         <div className="crt-scroll" tabIndex={0} role="group" aria-label="Update notes" style={{
-          background: 'var(--black)', border: '1px solid var(--dark-green)', padding: '8px 10px', maxHeight: 'min(240px, 35vh)', overflowY: 'auto',
-          fontSize: '0.7rem', lineHeight: 1.5, letterSpacing: 0, overflowWrap: 'anywhere',
+          background: '#000', border: '1px solid var(--dark-green)', padding: '10px 12px', maxHeight: 'min(280px, 40vh)', overflowY: 'auto',
+          fontSize: '0.8rem', lineHeight: 1.55, letterSpacing: 0, overflowWrap: 'anywhere',
         }}>
           {versions.map((v, i) => (
             <div key={v.version} style={{ marginTop: i ? '10px' : 0 }}>
               {versions.length > 1 && <div style={{ fontWeight: 'bold' }}>{v.version}</div>}
-              <ul style={{ margin: 0, paddingLeft: '1.2em', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+              <ul style={{ margin: 0, paddingLeft: '1.2em', display: 'flex', flexDirection: 'column', gap: '7px' }}>
                 {v.lines.map((l, n) => <li key={n}>{l.lead && <b>{l.lead}</b>}{l.lead && l.text && ' '}{l.text}</li>)}
               </ul>
             </div>

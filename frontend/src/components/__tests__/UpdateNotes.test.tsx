@@ -17,7 +17,8 @@ describe('UpdateNotes', () => {
     const box = await screen.findByRole('group', { name: 'Update notes' });
     expect(within(box).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Make any game. Yours.', 'Plain.']);
     expect(within(box).getByText('Make any game.').tagName).toBe('B');
-    expect(box.style.background).toBe('var(--black)');
+    // True black, whatever the theme.
+    expect(box).toHaveStyle({ background: '#000' });
     // One version: the notice says which already.
     expect(within(box).queryByText('2.0.0')).toBeNull();
     expect(asked).toHaveBeenCalledWith('/api/update/notes?to=2.0.0', { headers: { Authorization: 'Bearer t' } });
