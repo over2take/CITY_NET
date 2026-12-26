@@ -94,6 +94,14 @@ describe('which bridge gets which look', () => {
   });
 });
 
+it('leaves a ramp as it came, and never makes it the landmark, however far over water', () => {
+  const look: BridgeLook = { style: 'plain', sky: 0, banks: [0, 77], walk: false, lanes: 1 }, ramp = bridge(77, 100, 4.4), [start, end] = ramp.points;
+  const spans = [{ ...ramp, points: [{ ...start, look }, end] }, bridge(60)];
+  const planned = planLooks(spans, { streets: [], buildings: [], water: [under(77, 100), under(60)] }, PROFILE);
+  expect(planned[0]).toEqual(spans[0]);
+  expect(styles(planned.map(lookOf))).toEqual(['plain', 'needle']);
+});
+
 describe('a highway over water', () => {
   /** Up in the air at both ends, and wider than any other. */
   const high = (length: number, z = 0): OverpassSpec =>

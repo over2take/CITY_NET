@@ -400,6 +400,13 @@ describe('approachTraffic at a road that comes down at one end', () => {
   });
 });
 
+it('ends a ramp at its street, and leaves what is across from it to other cars', () => {
+  const points = [{ x: 0, z: 0, eased: true }, { x: 75, z: 0 }], link = { x1: 83, z1: 0, x2: 75, z2: 0 }, across = { x1: 83, z1: 0, x2: 91, z2: 0 };
+  const end = (goesOn?: boolean) => { const found = approachTraffic(points, [across, link], [false, true], goesOn); return [found.end.map(p => p.x), found.used]; };
+  expect([end(), end(true)]).toEqual([[[83, 91], [link, across]], [[83, 91], [link, across]]]);
+  expect(end(false)).toEqual([[83], [link]]);
+});
+
 describe('elevationAt — an eased road that comes down at one end', () => {
   const at = (start: number, end: number) => [0, 20, 40, 60, 80, 100].map(s => +elevationAt(s, 100, 9, 0, false, false, start, end, true).toFixed(2));
   it('stays up at the other', () => {

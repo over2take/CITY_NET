@@ -3,6 +3,8 @@ import type { ThemeColors } from '../theme/themes';
 
 export type Station = { x: number; y: number; z: number };
 type Way = { x: number; z: number };
+/** Corners, and the color of each. */
+interface Pieces { at: number[]; in: number[] }
 
 const geometryOf = (positions: number[], colors: number[]) => new BufferGeometry()
   .setAttribute('position', new Float32BufferAttribute(positions, 3))
@@ -10,16 +12,16 @@ const geometryOf = (positions: number[], colors: number[]) => new BufferGeometry
 
 /** What the things that stand on or under a straight deck are made of: straight pieces only, to sit with the buildings.
  * A place is `s` along the deck and `side` out from its middle. `mark` colors the edges in place of the theme, and the lit
- * strips stay as they are. */
-export function deckParts(path: Station[], theme: ThemeColors, mark?: string) {
+ * strips stay as they are. With `onto` its pieces are added to those of another deck. */
+export function deckParts(path: Station[], theme: ThemeColors, mark?: string, onto?: { solid: Pieces; lines: Pieces }) {
   const a = path[0], b = path[path.length - 1], length = Math.hypot(b.x - a.x, b.z - a.z);
   const along: Way = { x: (b.x - a.x) / length, z: (b.z - a.z) / length }, across: Way = { x: -along.z, z: along.x };
   // The shades of the buildings: InstancedShape in Buildings.tsx tints the ground color with the color of the edges.
   const edge = new Color(mark ?? theme.primary), light = new Color(theme.highlight);
   const dark = new Color(theme.background).multiply(edge);
-  const solid = { at: [] as number[], in: [] as number[] }, lines = { at: [] as number[], in: [] as number[] };
+  const { solid, lines } = onto ?? { solid: { at: [], in: [] }, lines: { at: [], in: [] } };
 
-  const put = (to: typeof solid, color: Color, ...points: number[][]) => {
+  const put = (to: Pieces, color: Color, ...points: number[][]) => {
     for (const p of points) { to.at.push(...p); to.in.push(color.r, color.g, color.b); }
   };
   const quad = (color: Color, p: number[], q: number[], r: number[], s: number[]) => put(solid, color, p, q, r, p, r, s);
@@ -74,7 +76,7 @@ export function deckParts(path: Station[], theme: ThemeColors, mark?: string) {
     })), color, color === dark);
 
   return {
-    length, along, across, dark, light, deckAt, at, onDeck, wire, join, bar, neon, block, wall,
+    length, along, across, dark, light, solid, lines, deckAt, at, onDeck, wire, join, bar, neon, block, wall,
     /** `solid` is the dark structure with its lit strips, and `lines` its edges and cables. */
     geometry: () => ({ solid: geometryOf(solid.at, solid.in), lines: geometryOf(lines.at, lines.in) }),
   };

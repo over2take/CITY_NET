@@ -24,7 +24,7 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, joinRaised, metropolisBridges, metropolisFacing, metropolisFlyover, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisRaised, metropolisRim, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWater, metropolisWaterBridges, metropolisWithSites, raisedGround, type Raised } from './metropolis';
+import { BOULEVARD_WIDTH, highwayDecks, joinRaised, metropolisBridges, metropolisFacing, metropolisFlyover, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisRaised, metropolisRim, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWater, metropolisWaterBridges, metropolisWithSites, raisedGround, type Raised } from './metropolis';
 import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { layRoundabouts } from './v2/roads/roundabouts';
 import { besideRamps } from './v2/crossings/flyover';
@@ -199,15 +199,11 @@ function* citySteps(
   // An area too small for a street along its edge only has the others cut off there.
   const joined = layout === 'METROPOLIS' && (!drawn || !!cityWater?.area);
   const raises = joined && !!options.overpasses;
-  /** Whether the blocks stand back for a highway. */
-  let highwayPlanned = false;
+  /** What the blocks stand back for. */
+  let planned: Raised = {};
   const streetLayout = active.enabled || raises
     ? metropolisWithSites(active.enabled ? groups : undefined, raises
-      ? wide => {
-        const plan = metropolisRaised([...wide, ...cityWater?.waterfront ?? []], SIDEWALK_WIDTH, context, bounds, cityWater);
-        highwayPlanned = !!plan.highway;
-        return plan;
-      } : undefined, SIDEWALK_WIDTH)
+      ? wide => planned = metropolisRaised([...wide, ...cityWater?.waterfront ?? []], SIDEWALK_WIDTH, context, bounds, cityWater) : undefined, SIDEWALK_WIDTH)
     : LAYOUTS[layout];
   const { blocks, roads: originalStreets, overpasses: plannedSpans, roundabouts: overlaid } = planStreets({
     fitJunctions: layout === 'METROPOLIS'
@@ -221,7 +217,7 @@ function* citySteps(
   // Retain the continuous road footprint for district access and placement.
   // Only the emitted pavement is split at the two ramp feet.
   // Once more, on the streets as they are now: in a drawn area the boulevard ends at the street along the edge.
-  const raised = highwayPlanned ? metropolisRaised(originalStreets, SIDEWALK_WIDTH, context, bounds, cityWater) : raises ? { flyover: metropolisFlyover(originalStreets, context, bounds) } : {};
+  const raised = planned.highway ? metropolisRaised(originalStreets, SIDEWALK_WIDTH, context, bounds, cityWater, planned.ramps) : raises ? { flyover: metropolisFlyover(originalStreets, context, bounds) } : {};
   const { highway, flyover }: Raised = raised;
   const ground = raisedGround(originalStreets, raised);
   const routes = layout === 'METROPOLIS' && !excludeRoads
@@ -475,7 +471,7 @@ function* citySteps(
   const customModels = groups.length || options.includeReport ? libraryModels(context.library ?? [], options.modelRoles ?? {}) : [];
   const openCourts: OpenCourt[] = [];
   const choices = active.courts;
-  const fronts = [...context.roads, ...metropolisFacing(roadsWithRoundabouts, raised)];
+  const fronts = metropolisFacing(context.roads, roadsWithRoundabouts, raised);
   const alleys = (active.alleys || choices.length) && groups.length && districts ? addAlleys({
     rowModels: streetModels(customModels),
     alleysEnabled: active.alleys,
@@ -491,7 +487,7 @@ function* citySteps(
   if (active.campuses.length && campuses.length) {
     const result = placeCampusLayouts({
       models: [...buildingModels(deps.fillPlot, ORIGINAL_CORPORATE_COUNT), ...customModels],
-      campuses, choices: active.campuses, buildings, existing: context.locations, roads: excludeRoads ? [] : fronts, decks,
+      campuses, choices: active.campuses, buildings, existing: context.locations, roads: excludeRoads ? () => [] : fronts, decks,
       water: [...water, ...pondPolys], boundary, level: active.courtDetail,
     });
     buildings = result.buildings;
@@ -511,7 +507,7 @@ function* citySteps(
   // stops a tower rising through a deck, so anything under one is capped just below it.
   // Applies to water bridges too, which pierce buildings for the same reason.
   // Not to a highway: nothing is under one, and the towers beside it stay as tall as they are.
-  const placed = clampBuildingsUnderDecks(buildings, overpasses.filter(o => !highway?.decks.includes(o)));
+  const placed = clampBuildingsUnderDecks(buildings, overpasses.filter(o => !highwayDecks(raised).includes(o)));
   // Alley sites already exclude decks. Append only after deck grouping so
   // the optional details cannot change the order or height of any building.
   let strips: RawBuilding[] = [];

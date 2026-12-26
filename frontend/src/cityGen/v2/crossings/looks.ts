@@ -125,15 +125,18 @@ export function bridgeSite(span: OverpassSpec, { streets, buildings, water, rais
  * Runs last, draws no random numbers and moves nothing, so a seed gives the same city whatever its bridges look like. */
 export function planLooks(spans: OverpassSpec[], around: Omit<Surroundings, 'raised'>, { gatesUnder, plainFrom, lanes, ...room }: LookProfile): OverpassSpec[] {
   const lines = spans.map(({ points: [a, b], width }) => ({ x1: a.x, z1: a.z, x2: b.x, z2: b.z, width }));
+  // A ramp is a part of the road it leaves, and comes with the look it has.
+  const own = ({ points: [first] }: { points: OverpassPoint[] }) => !!first.look;
   const all = spans.map((span, i) => {
     const site = bridgeSite(span, { ...around, raised: lines.filter((_, k) => k !== i) }, { ...room, ...(span.ramp_length ? {} : { lanes }) });
     /** The first of these that fits. An overpass on dry land gets lanes instead. */
     const as = (styles: BridgeStyle[]) => site.wet && site.length < plainFrom ? styles.map(style => site.stand({ style })).find(({ problem }) => !problem)?.look : undefined;
     return { span, site, as };
   });
-  const landmark = [...all].sort((p, q) => Number(q.site.high) - Number(p.site.high) || q.site.length - p.site.length).find(bridge => bridge.as(['needle']));
+  const landmark = all.filter(({ span }) => !own(span)).sort((p, q) => Number(q.site.high) - Number(p.site.high) || q.site.length - p.site.length).find(bridge => bridge.as(['needle']));
   return all.map(bridge => {
     const { span, site, as } = bridge;
+    if (own(span)) return span;
     const chosen = as(bridge === landmark ? ['needle'] : site.length < gatesUnder ? ['gates', 'cable'] : ['cable', 'gates']);
     const plain = () => ({ ...site.stand({ style: 'plain' }).look, ...(site.wet ? {} : { lanes }) });
     const start: OverpassPoint = { ...span.points[0], look: chosen ?? plain() };

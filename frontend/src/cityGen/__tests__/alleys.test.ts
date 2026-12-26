@@ -23,6 +23,8 @@ function input(): Parameters<typeof addAlleys>[0] {
   };
 }
 
+const lay = (data: ReturnType<typeof input>) => addAlleys({ ...data, roads: () => data.roads });
+
 function clear(lane: Block & { slope?: number }, buildings: RawBuilding[]) {
   const slope = lane.slope ?? 0;
   const half = lane.d * Math.hypot(1, slope) / 2;
@@ -64,7 +66,7 @@ describe('through lots and service alleys', () => {
   it('staggered rows keep their gaps, grouped heights and distinct IDs', () => {
     const data = input();
     const base = structuredClone(data.blocks);
-    const [lane] = addAlleys(data);
+    const [lane] = lay(data);
     expect(clear(lane, data.buildings)).toBe(true);
     expect(data.blocks).toEqual(base);
     expect(lane.lots).toHaveLength(10);
@@ -85,7 +87,7 @@ describe('through lots and service alleys', () => {
       expect(lot.x - lot.w / 2 - left.x - left.w / 2).toBeCloseTo(.6);
     }
     const again = input();
-    addAlleys(again);
+    lay(again);
     expect(again).toEqual(data);
   });
 
@@ -108,7 +110,7 @@ describe('through lots and service alleys', () => {
       const data = input();
       change(data);
       const before = structuredClone(data);
-      expect(addAlleys(data)).toEqual([]);
+      expect(lay(data)).toEqual([]);
       expect(data).toEqual(before);
     }
   });

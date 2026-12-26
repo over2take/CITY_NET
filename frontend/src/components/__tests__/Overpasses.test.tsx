@@ -107,6 +107,27 @@ describe('Overpasses', () => {
     expect(parts.map(p => p.look.style)).toEqual(['plain', 'cable', 'plain']);
   });
 
+  it('draws a ramp as a part of the highway it leaves', () => {
+    const lanes = (n: number) => ({ look: { style: 'plain', sky: 0, banks: [0, 75], walk: false, lanes: n } });
+    const highway = { ...row(1), height: 9, width: 14.8, ramp_length: 0, ramp_length_start: 0, ramp_length_end: 0, points: JSON.stringify([{ x: -200, z: 0, ...lanes(4) }, { x: 200, z: 0 }]) };
+    const ramp = { ...row(2), height: 9, width: 4.4, ramp_length: 75, ramp_length_start: 0, ramp_length_end: 75, points: JSON.stringify([{ x: -.616, z: 9.512, eased: true, ...lanes(1) }, { x: 71.384, z: 30.512 }]) };
+    const show = (...rows: (typeof ramp)[]) => {
+      deck.mockClear(); line.mockClear(); structure.mockClear();
+      render(<Overpasses overpasses={rows} roads={[]} />);
+      return structure.mock.calls.map(([parts], i) => ({ ...parts, deck: deck.mock.calls[i][6] }));
+    };
+    const [high, own] = show(highway, ramp), open = [{ from: expect.closeTo(170), to: expect.closeTo(200), side: 1 }];
+    expect([high.open, high.deck.open, high.join, high.joined]).toEqual([open, open, undefined, [false, false]]);
+    expect(own).toMatchObject({ open: [], join: { off: true }, joined: [true, false], lamps: [], legs: { side: 0 } });
+    expect(own.deck.join).toBe(own.join);
+    expect(high.lamps.length).toBeGreaterThan(3);
+    // One lane has no line down its middle.
+    expect(line.mock.calls.map(call => call[2])).toEqual([4]);
+    // Without its road it is closed there, and the road is whole without it.
+    expect(show(ramp)[0]).toMatchObject({ open: [], join: undefined, joined: [false, false] });
+    expect(show(highway)[0].open).toEqual([]);
+  });
+
   it('has no sidewalk where the map shows none, or the bridge has none', () => {
     const walks = (own: boolean, shown?: boolean) => {
       drawn([row(1, { eased: true, look: { ...look, walk: own } })], shown);

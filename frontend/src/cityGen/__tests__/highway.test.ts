@@ -27,6 +27,7 @@ it('runs above the street from one end to the other, and comes down to the stree
   expect(plan()).toEqual({
     center: { x: 20, z: 0 }, strip: road(-300, 0, 300, 0, 14.8),
     links: [road(-300, 0, -294, 0, 14.8), road(294, 0, 300, 0, 14.8)], low: [road(-294, 0, -252, 0, 14.8), road(252, 0, 294, 0, 14.8)],
+    land: [[0, 600]], level: [expect.closeTo(6 + 1.5 * 9.2 / .18), expect.closeTo(594 - 1.5 * 9.2 / .18)],
     decks: [{ points: [{ x: -294, z: 0, eased: true }, { x: 294, z: 0 }], width: 14.8, height: 9, pillar_spacing: 20, ramp_length: 0, ramp_length_start: ramp, ramp_length_end: ramp }],
   });
   // Where its low end stops a street fits under it, and no sooner.
@@ -151,6 +152,7 @@ it('goes above the boulevard of a city with room for it, and else one street goe
   // The boulevard stops at water, and the highway goes on over it.
   const river = { outside: [], water: [pool(-150, -60)] }, parts = [road(35, 0, 300, 0, 9), road(-300, 0, -165, 0, 9)];
   const over = metropolisRaised([...parts, road(120, -300, 120, 300, 7)], 1.5, empty, area(600, 600), river).highway;
+  expect(over?.land).toEqual([[0, 148], [242, 600]]);
   expect(over?.decks.map(({ points: [a, b] }) => [a.x, b.x])).toEqual([[-294, -152], [-152, -58], [-58, 294]]);
   expect(over?.strip).toEqual(road(-300, 0, 300, 0, 14.8));
   expect(over?.center).toEqual({ x: 120, z: 0 });
@@ -175,7 +177,8 @@ it('has the blocks stand back from it all along', () => {
       Math.abs(s.x - x) <= s.w / 2 && (s.z < 42) === north ? Math.abs(s.z - 42) - s.d / 2 : Infinity)).toFixed(2)));
   };
   expect(near(false)).toEqual(Array(5).fill([6, 6]));
-  expect(near(true)).toEqual(Array(5).fill([9, 9]));
+  // Farther beside the ramps of the avenue at 0, and the more so the nearer to that.
+  expect(near(true)).toEqual([9, 15.12, 19.9, 9, 9].map(n => [n, n]));
 });
 
 it('has the first street in from each edge pass under it, whole', () => {
@@ -314,14 +317,14 @@ it('leaves what stands beside it as tall as it is', () => {
 });
 
 // Straight across, and at a slant. The blocks beside it are farther from the street than any other.
-it.each([[55, [2, 2, 2]], [42, [2, 0, 4]], [27, [0, 0, 1]]] as const)('has campuses, courts and rows of buildings facing it, seed %i', (seed, beside) => {
+it.each([[55, [2, 3, 3]], [151, [1, 1, 1]], [42, [0, 0, 4]]] as const)('has campuses, courts and rows of buildings facing it, seed %i', (seed, beside) => {
   const city = generateCity(area(700, 700), { ...options, campusLayouts: true, openCourts: true, alleysEnabled: true }, empty, seededRng(seed));
   const [a, b] = stands(city, 'seed ' + seed).points, grade = (b.z - a.z) / (b.x - a.x), off = (x: number, z: number) => Math.abs(a.z + (x - a.x) * grade - z);
-  const near = (sites: { site: Block }[] = []) => sites.filter(({ site: q }) => Math.min(...[-1, 1].map(s => off(q.x + s * q.w / 2, q.z) - q.d / 2)) < 11).length;
+  const near = (sites: { site: Block }[] = []) => sites.filter(({ site: q }) => Math.min(...[-1, 1].map(s => off(q.x + s * q.w / 2, q.z) - q.d / 2)) < 22).length;
   const facing = city.buildings.filter(p => /^gen_(row|open|campus)_/.test(p.temp_block_id ?? ''));
   const rows = new Set(facing.filter(p => p.temp_block_id!.startsWith('gen_row_') && off(p.x, p.z) < 40).map(p => p.temp_block_id!.split('_')[2]));
   expect([near(city.campusLayouts), near(city.openCourts), rows.size]).toEqual(beside);
-  // Their fronts stand at the edge of the blocks, 9 from its middle and 1.6 from the road above.
+  // Their fronts stand at the edge of the blocks, 9 from its middle and 1.6 from the road above, or farther beside a ramp.
   const turn = Math.hypot(1, grade), closest = Math.min(...facing.map(standingOn).map(({ x, z, axes }) =>
     off(x, z) / turn - axes.reduce((sum, p) => sum + p.radius * Math.abs(p.z - p.x * grade) / turn, 0)));
   expect(closest).toBeGreaterThan(8.99);
@@ -352,7 +355,7 @@ it('has campuses in the blocks along it, but none where it comes down, as one ne
     return along.length;
   });
   // In the first two they are right beside the block it comes down in.
-  expect(campuses.slice(0, 2)).toEqual([1, 2]);
+  expect(campuses.slice(0, 2)).toEqual([1, 3]);
 });
 
 it('stands inside an area drawn by hand', () => {

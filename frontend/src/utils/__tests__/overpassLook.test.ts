@@ -30,6 +30,13 @@ describe('the legs of an overpass', () => {
     expect(legs([])).toEqual([-40, -20, 0, 20, 40]);
   });
 
+  it('are one at each place under a single lane, where two would stand under more', () => {
+    const row = raised({ width: 4.4 }), of = (lanes?: number) => overpassLegs(pathOf(row), 4.4, [], [], lanes);
+    expect(of(1)).toEqual({ ...of(4), side: 0 });
+    expect(of()).toEqual(of(4));
+    expect(of(4).side).toBeGreaterThan(1);
+  });
+
   it('step over another street, and stand past it', () => {
     expect(legs([street(0), street(26)])).toEqual([-46, -26, -6, 6, 32, 52]);
     // Clear of it with both, where it runs at a slant.

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { Color } from 'three';
 import { THEMES } from '../../theme/themes';
 import { continuousDeck, deckLine, deckSeams } from '../continuousDeck';
-import { sampleOverpassPath } from '../overpassHelpers';
+import { sampleOverpassPath, type OverpassRow } from '../overpassHelpers';
+import type { RampJoin } from '../ramps';
 
 const PARAMS = { height: 3, rampLength: 24 };
 /** A deck at a slant, 60 long. */
@@ -92,6 +93,63 @@ describe('the deck of an overpass', () => {
     for (let i = 0; i < starts.length; i += 2) expect([starts[i] % 2, starts[i + 1] - starts[i]]).toEqual([1, 1]);
     expect(Math.min(...four.map(p => p.y))).toBeGreaterThan(1.6);
     expect(new Set(dashes(8).map(p => Math.abs(p.side).toFixed(1))).size).toBe(6);
+  });
+
+  const lit = (g: ReturnType<typeof deckLine>, hex: string, alpha: number) => {
+    const { r, g: green, b } = new Color(hex), color = g.getAttribute('color');
+    return pointsOf(g).filter((_, i) => [r, green, b, alpha].every((n, k) => Math.abs(color.getComponent(i, k) - n) < .001));
+  };
+
+  it('has dashes instead of its edge where it is open for a ramp', () => {
+    const { primary, highlight } = THEMES.classic, build = (open?: { from: number; to: number; side: number }[]) => continuousDeck(path, 6, false, THEMES.classic, undefined, 2, { open });
+    const edge = (g: ReturnType<typeof deckLine>, side: number) => lit(g, primary, 1).filter(p => Math.abs(p.side * side - 2.87) < .04 && Math.abs(p.up - .265) < .001).map(p => p.s);
+    const open = build([{ from: 21, to: 31, side: 1 }]), inside = (s: number) => s > 21.01 && s < 30.99;
+    expect(edge(open, 1).filter(inside)).toEqual([]);
+    for (const end of [0, 21, 31, 60]) expect(edge(open, 1).some(s => Math.abs(s - end) < .01)).toBe(true);
+    expect(edge(open, -1)).toEqual(edge(build(), -1));
+    expect(edge(open, -1).some(inside)).toBe(true);
+    // 1.5 long and as far apart, along the edge. The last one stops where the wall is again.
+    const dashes = lit(open, highlight, .75);
+    expect([...new Set(dashes.map(p => p.s.toFixed(1)))].sort()).toEqual(['21.0', '22.5', '24.0', '25.5', '27.0', '28.5', '30.0', '31.0']);
+    expect([...new Set(dashes.map(p => p.side.toFixed(2)))].sort()).toEqual(['2.93', '3.07']);
+    expect(lit(build(), highlight, .75)).toEqual([]);
+  });
+
+  it('is a ramp with one lane: arrows the way its cars go, down it or up', () => {
+    const join = (off: boolean) => ({ off, tip: { x: -8, z: -44 }, inner: { x: 10, z: -20 }, outer: { x: 10, z: -20 } }) as RampJoin<OverpassRow>;
+    /** The points of the arrows, each with how far it is ahead of the two corners behind it. */
+    const arrows = (off?: boolean) => {
+      const all = lit(continuousDeck(path, 4.4, false, THEMES.classic, undefined, 1, off === undefined ? {} : { join: join(off) }), THEMES.classic.highlight, .75);
+      const on = all.filter(p => Math.abs(p.side) < .01), back = all.filter(p => Math.abs(Math.abs(p.side) - .75) < .01);
+      return on.map((p, i) => [+p.s.toFixed(1), +(p.s - back[2 * i].s).toFixed(1)]);
+    };
+    expect(arrows(true)).toEqual([[10.9, 1.6], [28.9, 1.6], [46.9, 1.6]]);
+    expect(arrows(false)).toEqual([[7.1, -1.6], [25.1, -1.6], [43.1, -1.6]]);
+    // One that has lost its road goes down.
+    expect(arrows()).toEqual(arrows(true));
+  });
+
+  it('widens beside the road it leaves, with its edge along the outside', () => {
+    // From 30 before it, on both sides of it in turn.
+    const flat = Array.from({ length: 5 }, (_, i) => ({ x: 10 + 9 * i, y: 9, z: -20 + 12 * i })), at = (s: number, side: number) => ({ x: 10 + .6 * s - .8 * side, z: -20 + .8 * s + .6 * side });
+    for (const side of [1, -1]) {
+      const join = { off: side > 0, tip: at(-30, -2.2 * side), inner: at(0, -2.2 * side), outer: at(0, 2.2 * side) } as RampJoin<OverpassRow>;
+      const g = continuousDeck(flat, 4.4, false, THEMES.classic, undefined, 1, { join }), all = g.getAttribute('position'), before = Array.from({ length: all.count }, (_, i) => i)
+        .map(i => ({ s: (all.getX(i) - 10) * .6 + (all.getZ(i) + 20) * .8, side: (all.getZ(i) + 20) * .6 - (all.getX(i) - 10) * .8, up: all.getY(i) - 9 })).filter(p => p.s < -.1);
+      const paint = g.getAttribute('color'), { r, g: green, b } = new Color(THEMES.classic.primary), isEdge = (i: number) => [r, green, b].every((n, k) => Math.abs(paint.getComponent(i, k) - n) < .001);
+      expect(before.some(p => Math.abs(p.s + 30) < .01 && Math.abs(p.side + 2.2 * side) < .01 && Math.abs(p.up - .25) < .001)).toBe(true);
+      // Nothing of it reaches over the road it leaves.
+      expect(Math.min(...before.map(p => p.side * side))).toBeGreaterThan(-2.45);
+      const edges = Array.from({ length: all.count }, (_, i) => i).filter(isEdge).map(i => ({ s: (all.getX(i) - 10) * .6 + (all.getZ(i) + 20) * .8, up: all.getY(i) - 9 }));
+      expect(edges.some(p => Math.abs(p.s + 30) < .3 && Math.abs(p.up - .265) < .001)).toBe(true);
+      // The lit line is on the road, just inside that edge.
+      const outside = before.filter(p => p.s < -20 && Math.abs(p.up - .265) < .001).map(p => (p.side * side - 2.2 - p.s * 4.4 / 30) / Math.hypot(1, 4.4 / 30));
+      expect([Math.min(...outside), Math.max(...outside)]).toEqual([-.16, -.1].map(n => expect.closeTo(n, 2)));
+      // Paved, 30 long and as wide as the ramp at the end of it.
+      const paved = Array.from({ length: g.getIndex()!.count / 3 }, (_, i) => [0, 1, 2].map(k => g.getIndex()!.getX(3 * i + k)).map(n => ({ x: all.getX(n), z: all.getZ(n), up: all.getY(n) - 9 })))
+        .filter(t => t.every(p => Math.abs(p.up - .25) < .001 && (p.x - 10) * .6 + (p.z + 20) * .8 < .01));
+      expect(paved.reduce((sum, [a, b, c]) => sum + Math.abs((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)) / 2, 0)).toBeCloseTo(66, 1);
+    }
   });
 
   it('carries the line down its middle up onto the wall there', () => {

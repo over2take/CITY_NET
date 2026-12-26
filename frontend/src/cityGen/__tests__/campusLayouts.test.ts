@@ -99,7 +99,7 @@ describe('corporate campus layouts', () => {
   it('retains the existing tower when another structure occupies the site', () => {
     const buildings = [{ ...root, x: -10, z: 0, temp_block_id: 'gen_1' }];
     const result = placeCampusLayouts({ choices: ['twin'], level: 0, campuses: [campus], models, buildings,
-      existing: [{ x: -22, z: 12, width: 3, depth: 3 }], roads, decks: [], water: [] });
+      existing: [{ x: -22, z: 12, width: 3, depth: 3 }], roads: () => roads, decks: [], water: [] });
     expect(result.placed).toEqual([]);
     expect(result.buildings).toEqual(buildings);
   });

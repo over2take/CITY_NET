@@ -1,8 +1,9 @@
-import { elevationAt, pointToSegmentDist, sampleOverpassPath, type OverpassPoint } from '../../../utils/overpassHelpers';
+import { pointToSegmentDist, sampleOverpassPath, type OverpassPoint } from '../../../utils/overpassHelpers';
 import { overpassLegs } from '../../../utils/overpassLook';
 import type { Obstacle, OverpassSpec, RoadSegment } from '../../types';
 import { segmentCrossing, submergedSpans, type Polygon } from '../../water';
 import { apart, footprintOf, standingOn } from './clearance';
+import { descent } from './ramp';
 
 type Point = { x: number; z: number };
 
@@ -49,6 +50,10 @@ export interface Highway {
   links: [RoadSegment, RoadSegment];
   /** The ground under its two ends, from there to where a street can pass below. */
   low: [RoadSegment, RoadSegment];
+  /** Along the strip, each stretch of it over land. */
+  land: [number, number][];
+  /** Along the strip, the part between its two ends that is at its full height. */
+  level: [number, number];
 }
 
 /** How far along a straight road a place is. */
@@ -108,9 +113,7 @@ export function planHighway(
   if (existing.locations.some(o => !apart(ground, standingOn(o)))) return;
 
   // Down on one eased slope. Its foot stands clear of the street it comes down to, however that one runs.
-  const ramp = 1.5 * (height + .2) / maxGrade;
-  let climb = 0;
-  while (elevationAt(climb, 2 * ramp, height, ramp, false, false, ramp, ramp, true) < headroom) climb += .5;
+  const { ramp, climb } = descent(height, maxGrade, headroom);
   const around = [...rim, ...existing.roads].map(r => footprintOf(r, sidewalk));
   const down = [0, 1].map(i => {
     const back = (s: number) => at(i ? length - s : s);
@@ -138,5 +141,6 @@ export function planHighway(
     // Without a ramp length of its own it is known as a highway.
     decks.push({ points, width, height, pillar_spacing: 20, ramp_length: 0, ramp_length_start: ramps[0], ramp_length_end: ramps[1] });
   }
-  return { center, strip, decks, links: [up.link, off.link], low: [up.low, off.low] };
+  const land = cuts.flatMap((s, i): [number, number][] => i % 2 ? [[cuts[i - 1], s]] : []);
+  return { center, strip, decks, links: [up.link, off.link], low: [up.low, off.low], land, level: [up.s + ramp, length - off.s - ramp] };
 }

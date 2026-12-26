@@ -2,10 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import { generateCity } from '../../cityGen';
 import { seededRng } from '../../cityGen/rng';
-import { approachTraffic, pointToSegmentDist } from '../overpassHelpers';
+import { approachTraffic, pointToSegmentDist, type OverpassRow } from '../overpassHelpers';
 import { laneLines } from '../overpassLook';
 import type { RoadSegment } from '../roadHelpers';
-import { laneOffset, trafficStreets } from '../trafficLanes';
+import { rampJoins } from '../ramps';
+import { laneOffset, rampTraffic, trafficStreets } from '../trafficLanes';
 
 const road = (x1: number, z1: number, x2: number, z2: number, width: number, joined = 1): RoadSegment =>
   ({ x1, z1, x2, z2, width, joined });
@@ -44,6 +45,21 @@ describe('cars on an overpass', () => {
       for (const line of [.2, ...laneLines(width, 4), width / 2]) expect(Math.abs(off - line)).toBeGreaterThan(side + .5);
     }
   });
+});
+
+it('has the cars of a ramp go one way, down from the lane beside it or up into that', () => {
+  const row = (from: number[], to: number[], lanes: number | undefined, width: number): OverpassRow => ({ id: width, height: 9, width, pillar_spacing: 20, ramp_length: 0, ramp_length_start: 0, ramp_length_end: 0,
+    points: [{ x: from[0], z: from[1], ...(lanes ? { look: { style: 'plain', sky: 0, banks: [0, 75], walk: false, lanes } } : {}) }, { x: to[0], z: to[1] }] });
+  // They part from it at 0, and start to widen 30 before that.
+  const cars = (x: number, z: number, lanes?: number) => rampTraffic(rampJoins([row([-200, 0], [200, 0], lanes, 14.8), row([x * -.616, z * 9.512], [x * 71.384, z * 30.512], 1, 4.4)])[0]);
+  const outer = laneOffset({ width: 14.8, marked: { lanes: 4, walls: [1, 1] } }, 0, .5, 2), at = (px: number, pz: number) => ({ x: expect.closeTo(px), z: expect.closeTo(pz) });
+  expect(outer).toBeCloseTo(5.6);
+  expect(cars(1, 1, 4)).toEqual({ way: 1, lane: [at(-60, outer), at(-30, outer)] });
+  expect(cars(-1, -1, 4)).toEqual({ way: 1, lane: [at(60, -outer), at(30, -outer)] });
+  expect(cars(1, -1, 4)).toEqual({ way: -1, lane: [at(-60, -outer), at(-30, -outer)] });
+  expect(cars(-1, 1, 4)).toEqual({ way: -1, lane: [at(60, outer), at(30, outer)] });
+  // From a road with one lane each way.
+  expect(cars(1, 1)).toEqual({ way: 1, lane: [at(-60, 3.8), at(-30, 3.8)] });
 });
 
 describe('cars on a street that changes width', () => {

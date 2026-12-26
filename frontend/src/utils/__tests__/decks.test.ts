@@ -14,6 +14,21 @@ const ray = (from: number[], to: number[]) => ({
   direction: { x: to[0] - from[0], y: to[1] - from[1], z: to[2] - from[2] },
 });
 
+it('has the place where a ramp widens beside its road, from a point to as wide as the ramp', () => {
+  const look = (lanes: number) => ({ style: 'plain' as const, sky: 0, banks: [0, 75] as [number, number], walk: false, lanes });
+  const highway = row([{ x: -200, z: 0, look: look(4) }, { x: 200, z: 0 }], { height: 9, width: 14.8, ramp_length: 0, ramp_length_start: 0, ramp_length_end: 0 });
+  // It parts from the road's edge at 0, and is 4.4 wide there.
+  const ramp = row([{ x: -.616, z: 9.512, eased: true, look: look(1) }, { x: 71.384, z: 30.512 }], { id: 2, height: 9, width: 4.4, ramp_length: 75, ramp_length_start: 0, ramp_length_end: 75 });
+  const both = mapDecks([highway, ramp]), alone = mapDecks([ramp]);
+  const spots = [[-29, 7.5], [-25, 7.8], [-15, 9.3], [-5, 10.9], [-1.5, 11.4]], outside = [[-31, 7.5], [-25, 8.4], [-15, 9.9], [-5, 11.4]];
+  for (const [x, z] of spots) expect([deckAt(both, x, z), deckAt(alone, x, z)], x + ',' + z).toEqual([expect.closeTo(9.25, 5), null]);
+  for (const [x, z] of outside) expect(deckAt(both, x, z), x + ',' + z).toBeNull();
+  // From there on it is the ramp, going down.
+  const on = [7.064, 11.752] as const;
+  expect(deckAt(both, ...on)).toBe(deckAt(alone, ...on));
+  expect(deckAt(both, ...on)).toBeLessThan(9.24);
+});
+
 describe('deckAt', () => {
   const decks = mapDecks([straight]);
 

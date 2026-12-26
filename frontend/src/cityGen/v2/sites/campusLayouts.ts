@@ -5,7 +5,7 @@ import { createIsBlocked, footprintOnRoad, SpatialGrid } from '../../collision';
 import { courtDetails } from './courts';
 import { faceStreet } from '../blocks/alignFrontages';
 import { envelope, polygonEdges } from '../../frontage';
-import type { Campus } from '../blocks/plazas';
+import type { Campus, StreetsAround } from '../blocks/plazas';
 import { seedFrom, stageRng } from '../../rng';
 import { boulevardEdge } from '../blocks/streetRows';
 import type { CampusKind, CampusLayout, Block, Obstacle, RawBuilding, RoadSegment } from '../../types';
@@ -20,7 +20,7 @@ type Input = {
   choices: CampusKind[];
   buildings: RawBuilding[];
   existing: Obstacle[];
-  roads: RoadSegment[];
+  roads: StreetsAround;
   decks: RoadSegment[];
   water: Polygon[];
   boundary?: Polygon;
@@ -114,7 +114,7 @@ export function designCampus(campus: Campus, kind: CampusKind, roads: RoadSegmen
 
 /** Commit an entire campus or leave its original tower and forecourt intact. */
 export function placeCampusLayouts(input: Input) {
-  const { buildings, campuses, choices, roads, decks, water, boundary, models, level } = input;
+  const { buildings, campuses, choices, decks, water, boundary, models, level } = input;
   const placed: CampusLayout[] = [];
   const recent = new Set<string>();
   const occupied = new SpatialGrid(input.existing.map(envelope));
@@ -134,7 +134,7 @@ export function placeCampusLayouts(input: Input) {
     const id = 'gen_' + campus.anchor;
     const ignore = own.get(id);
     if (!ignore) continue;
-    const { site } = campus.group;
+    const { site } = campus.group, roads = input.roads(campus.group);
     const clear = (b: Block) => !occupied.overlapsBlock(b, ignore) && !blocked(b.x, b.z, b.w, b.d, 0);
     if (!clear(site) || footprintOnRoad(roads, site.x, site.z, site.w, site.d)) continue;
     const roll = stageRng(seedFrom([site.x, site.z].join('/')), 'campus-layout');

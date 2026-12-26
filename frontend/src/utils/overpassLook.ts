@@ -9,7 +9,7 @@ type Station = { x: number; y: number; z: number };
 
 /** The low wall between the two directions. */
 export const BARRIER = { wide: .4, tall: .85 };
-/** A leg is square, and two of them stand under the road, this far out toward its edges if no street runs along below. */
+/** A leg is square, and two of them stand under the road, this far out toward its edges if no street runs along below. A single lane needs only one. */
 export const LEG = { size: 1.3, out: .72 };
 /** From one pair of legs or one lamp to the next. */
 const LEG_GAP = 20, LAMP_GAP = 26;
@@ -55,11 +55,11 @@ const around = (others: OverpassRow[], margin: number) => others.map(o => mapDec
 
 /** Where a pair of legs stands along the deck. From the middle out, each as near as the last one lets it: so the first stand on both
  * sides of the street that passes under it, at the edge of its sidewalk. None in a street, on a sidewalk or down through a lower road.
- * A street that runs along under it stays open: they stand on both sides of that one, at the edges of its sidewalk. */
-export function overpassLegs(path: Station[], width: number, streets: RoadSegment[], others: OverpassRow[]): Legs {
+ * A street that runs along under it stays open: they stand on both sides of that one, at the edges of its sidewalk. A ramp has one leg at each place. */
+export function overpassLegs(path: Station[], width: number, streets: RoadSegment[], others: OverpassRow[], lanes?: number): Legs {
   const { length, top, at, seen } = along(path), middle = length / 2, legs: number[] = [];
   const corner = LEG.size * Math.SQRT1_2, below = around(others, corner), half = (r: RoadSegment) => (r.width ?? 4) / 2 + SIDEWALK_WIDTH;
-  let side = width / 2 * LEG.out;
+  let side = lanes === 1 ? 0 : width / 2 * LEG.out;
   const across = streets.filter(r => {
     const a = seen(r.x1, r.z1), b = seen(r.x2, r.z2), run = Math.abs(b.s - a.s), out = Math.max(Math.abs(a.side), Math.abs(b.side));
     const under = Math.min(length, Math.max(a.s, b.s)) - Math.max(0, Math.min(a.s, b.s));

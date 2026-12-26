@@ -2,6 +2,7 @@ import { bridgeFrame } from '../cityGen/v2/crossings/styles';
 import { parseWaterBodies, submergedSpans, type WaterPolygon } from '../cityGen/water';
 import { bridgePoints, parseOverpassPoints, wholeDecks, type BridgeStyle, type OverpassPoint, type OverpassRow } from './overpassHelpers';
 import { SIDEWALK_WIDTH } from './junctions';
+import { isRamp } from './ramps';
 import { isDescribed } from './placeMarks';
 
 // A bridge works like a building: it has a name, a story, a photo and GM notes, it is clicked and it is found in QUICK_ACCESS. A raised road
@@ -52,11 +53,12 @@ const measure = (points: OverpassPoint[]) => {
   return { length, middle: { x: half.a.x + (half.b.x - half.a.x) * t, z: half.a.z + (half.b.z - half.a.z) * t } };
 };
 
-/** What a new city's raised roads are, for the line that says it is done. One without ramps, up all the way, is a highway, and where it crosses water a bridge as well. */
+/** What a new city's raised roads are, for the line that says it is done. One without a slope of its own is a highway, and where it crosses water a bridge as well. */
 export function raisedNote(paths: Array<{ points: OverpassPoint[]; ramp_length?: number }>, waterBodies: unknown[]): string {
-  const water = parseWaterBodies(waterBodies), dry = paths.filter(({ points }) => !crossesWater(points, water));
-  const high = wholeDecks(paths.filter(o => o.ramp_length === 0)).length;
-  return ([[paths.length - dry.length, 'BRIDGE', 'S'], [high, 'HIGHWAY', 'S'], [dry.filter(o => o.ramp_length !== 0).length, 'OVERPASS', 'ES']] as const)
+  const roads = paths.filter(o => !isRamp(o)), water = parseWaterBodies(waterBodies), dry = roads.filter(({ points }) => !crossesWater(points, water));
+  const high = wholeDecks(roads.filter(o => o.ramp_length === 0)).length;
+  return ([[roads.length - dry.length, 'BRIDGE', 'S'], [high, 'HIGHWAY', 'S'], [paths.length - roads.length, 'RAMP', 'S'],
+    [dry.filter(o => o.ramp_length !== 0).length, 'OVERPASS', 'ES']] as const)
     .map(([n, name, more]) => !n ? '' : ` / ${n} ${name}${n === 1 ? '' : more}`).join('');
 }
 
@@ -64,14 +66,14 @@ const isKnown = (row: BridgeRow) => !!row.name || isDescribed(row);
 
 /**
  * The bridges among a map's raised roads, in the order they were built. One that has been given something stays a bridge even if its water is
- * taken away. Named ones count too, so naming one doesn't change the number of the next.
+ * taken away. Named ones count too, so naming one doesn't change the number of the next. A ramp belongs to its highway, over water too.
  */
 export function mapBridges(overpasses: BridgeRow[], waterBodies: unknown[]): Bridge[] {
   const water = parseWaterBodies(waterBodies);
   const found: Bridge[] = [];
   for (const row of overpasses) {
     const points = bridgePoints(row);
-    if (points.length < 2) continue;
+    if (points.length < 2 || isRamp(row)) continue;
     const known = isKnown(row);
     if (!known && !row.photo_url && !row.isDanger && !row.isFavorite && !row.battle_maps && !crossesWater(points, water)) continue;
     const [xs, zs] = [points.map(p => p.x), points.map(p => p.z)];

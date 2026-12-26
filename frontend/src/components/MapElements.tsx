@@ -12,7 +12,8 @@ import { DRAW_ORDER } from '../utils/drawOrder';
 import { fillLoops, type Streets } from '../utils/joinedStreets';
 import { waterShapes } from '../utils/waterShapes';
 import { alleyRibbons, type PavedLane, buildRoadRibbonGeometry } from '../utils/roadHelpers';
-import { laneOffset, trafficStreets, type MarkedLanes } from '../utils/trafficLanes';
+import { rampJoins } from '../utils/ramps';
+import { laneOffset, rampTraffic, trafficStreets, type MarkedLanes } from '../utils/trafficLanes';
 import { risen } from '../utils/overpassLook';
 import { ThemeContext } from '../theme/themes';
 import { landing, type Decks } from '../utils/decks';
@@ -534,6 +535,8 @@ interface TrafficRoute {
   width: number;
   widths?: number[];
   marked?: MarkedLanes;
+  /** All of its cars go this way, in the middle of it. */
+  oneWay?: number;
 }
 
 const TRAFFIC_COLORS = [new THREE.Color('#00ffaa'), new THREE.Color('#ff7744'), new THREE.Color('#ffe566')];
@@ -546,20 +549,26 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
     const routes: TrafficRoute[] = [];
     const remaining = new Set(roads);
     // Nobody stops where a highway goes out over water.
-    const decks = wholeDecks(overpasses), allOverpassPaths = decks.map(bridgePoints);
+    const decks = wholeDecks(overpasses), allOverpassPaths = decks.map(bridgePoints), joins = rampJoins(overpasses);
     decks.forEach((o, idx) => {
       const pts = allOverpassPaths[idx];
       if (pts.length < 2) return;
       const otherOverpassPaths = allOverpassPaths.filter((_, i) => i !== idx);
       const sampled = sampleOverpassPath(pts, { height: o.height, rampLength: o.ramp_length, rampLengthStart: o.ramp_length_start ?? undefined, rampLengthEnd: o.ramp_length_end ?? undefined }, roads, 4, otherOverpassPaths);
       if (sampled.length < 2) return;
-      const { start, end, used } = approachTraffic(pts, roads, comesDown(o));
+      const join = joins.find(({ ramp }) => ramp === o), ramp = join && rampTraffic(join);
+      const { start, end, used } = approachTraffic(pts, roads, comesDown(o), !ramp);
       used.forEach(r => remaining.delete(r));
       // Match the road car center (0.18) at a buried deck center of -0.2.
       const lift = pts[0].eased || pts[0].look ? 0.38 : 0.33;
       const path = sampled.map(s => new THREE.Vector3(s.x, s.y + lift, s.z));
       path.unshift(...start.map(p => new THREE.Vector3(p.x, p.y, p.z)));
       path.push(...end.map(p => new THREE.Vector3(p.x, p.y, p.z)));
+      if (ramp) {
+        path.unshift(...ramp.lane.map(p => new THREE.Vector3(p.x, o.height + lift, p.z)));
+        routes.push({ pts: path, cum: [], length: 0, width: o.width, oneWay: ramp.way });
+        return;
+      }
       const lanes = pts[0].look?.lanes, tops = sampled.map(s => s.y + DECK_THICKNESS / 2);
       routes.push({
         pts: path,
@@ -628,8 +637,8 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
 
       p.progress += delta * (p.speed / Math.max(1, rt.length) * 50);
       const t = p.progress % 1;
-      // side === -1 drives the polyline in reverse
-      const s = (p.side === 1 ? t : 1 - t) * rt.length;
+      // side === -1 drives the polyline in reverse. A ramp has one way for all.
+      const side = rt.oneWay ?? p.side, s = (side === 1 ? t : 1 - t) * rt.length;
 
       // Locate the segment containing arclength s
       let seg = 1;
@@ -639,12 +648,12 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
       const pos = rt.pts[seg - 1].clone().lerp(rt.pts[seg], local);
 
       const segDir = rt.pts[seg].clone().sub(rt.pts[seg - 1]).normalize();
-      const travelDir = p.side === 1 ? segDir : segDir.clone().negate();
+      const travelDir = side === 1 ? segDir : segDir.clone().negate();
       // Lane offset uses the horizontal normal so cars keep right on slopes too
       const flatDir = new THREE.Vector3(segDir.x, 0, segDir.z).normalize();
       const roadNormal = new THREE.Vector3(-flatDir.z, 0, flatDir.x);
 
-      pos.add(roadNormal.multiplyScalar(laneOffset(rt, seg - 1, local, p.laneSlot) * p.side));
+      if (!rt.oneWay) pos.add(roadNormal.multiplyScalar(laneOffset(rt, seg - 1, local, p.laneSlot) * side));
 
       tempObj.position.copy(pos);
       tempObj.scale.set(p.carLength, 0.22, 0.3);

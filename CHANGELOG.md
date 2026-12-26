@@ -260,14 +260,18 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Ramps on and off the highway.** Where the highway passes over the avenue it now has four ramps: on each side of the road one comes down just before the avenue and one goes up just after it, so every way on and off is there. Each is one lane,
+  with arrows the way it goes, and the highway's wall is open with a dashed line where the ramp leaves it. Cars use them: they move out of the outer lane and down to the street, or up from the street and in. The street next to the avenue passes under
+  the ramps, and the blocks beside them stand a little farther back. Beside water the avenue is often not under the highway. There the ramps are at another street, on each side of the water that has the room, so you can get on and off the
+  bridge. Where a stretch is too short for ramps, the highway's own end is the way on. Tokens stand on a ramp as on any road, and the line after generating counts them. A ramp is a part of its highway, so it has no window or name of its own. Cities you
+  already have don't change; the same seed with OVERPASSES on gives a different city where it has a highway.
 - **The highway comes down to the street.** At both ends of the city the highway now eases down to the street along the edge, where it used to stop in mid-air, and cars drive up and down there. Its low ends are solid ground, like
   the short overpass has. The first street in from each edge still passes under it, and the wide street below ends at that one. So both sides of the water are joined for cars wherever a highway crosses it. Cities you already have
   keep the highway they were made with; the same seed gives a slightly different city near the two ends.
 - **A highway above the city.** A new METROPOLIS city with room for it has a highway from one edge to the other, high above its widest street: four lanes with cars in them, walls with a lit line, and lamps. The street
   below stays open all the way, with the highway's legs at the edges of its sidewalks and never in a street that crosses it.
   Campuses, courts and rows of buildings still face that street, clear of the road above. It takes the place of the short overpass and goes by the same OVERPASSES: ON/OFF. Nearly every dry
-  city from about 350 wide gets one, in an area you drew by hand too. Where water runs close along that street, the short overpass stays, if it fits. It has no ramps along the
-  way yet: those come next. The CITY_GENERATED list has a Highway row that takes you to it, and the line after generating counts it. Cities you already have don't change, but the same seed with OVERPASSES on now gives a different city wherever
+  city from about 350 wide gets one, in an area you drew by hand too. Where water runs close along that street, the short overpass stays, if it fits. The CITY_GENERATED list has a Highway row that takes you to it, and the line after generating counts it. Cities you already have don't change, but the same seed with OVERPASSES on now gives a different city wherever
   a highway fits.
 - **The highway crosses water.** About half of all RIVER cities and most LAKE cities now have one too. From bank to bank it is a bridge, and it works like any other: click it, name it, put battle maps on it, and pick its style and
   tower height with EDIT. It keeps its four lanes, walls and lamps in every style, and has no sidewalk. It is the only way across there: the street below ends at the road along each bank. The city's needle tower stands on the

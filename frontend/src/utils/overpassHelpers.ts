@@ -12,9 +12,13 @@ export interface BridgeLook {
   walk: boolean;
   /** How high it stands above the road, if someone set it. */
   tall?: number;
-  /** An overpass has lanes, both ways counted together: a wall between the two and one along each side, and lamps. Of the bridges only a highway's has. */
+  /** An overpass has lanes, both ways counted together: a wall between the two and one along each side, and lamps. Of the bridges only a highway's has.
+   * With one it is a ramp, one way, beside the road it leaves (ramps.ts). */
   lanes?: number;
 }
+
+/** A ramp widens beside the road it leaves over this length. */
+export const RAMP_TAPER = 30;
 
 export interface OverpassPoint { x: number; z: number; eased?: boolean; look?: BridgeLook; }
 
@@ -414,13 +418,13 @@ export const savedOverpasses = (rows: OverpassRow[], roads: Parameters<typeof bu
 };
 
 /** Join an eased crossing to its two straight surface leads, one at each end that comes down. Return the
- * consumed segments so traffic won't run a second route under the ramp. */
+ * consumed segments so traffic won't run a second route under the ramp. Past a street it goes on to the lead across from it, unless it ends there. */
 export function approachTraffic<T extends { x1: number; z1: number; x2: number; z2: number }>(
-  points: OverpassPoint[], roads: T[], [first, last]: boolean[] = [true, true],
+  points: OverpassPoint[], roads: T[], [first, last]: boolean[] = [true, true], across = true,
 ) {
   const used: T[] = [];
   type Sample = { x: number; y: number; z: number };
-  function tail(foot: OverpassPoint, inside: OverpassPoint, extend = true): Sample[] {
+  function tail(foot: OverpassPoint, inside: OverpassPoint, extend = across): Sample[] {
     const dx = foot.x - inside.x, dz = foot.z - inside.z;
     const length = Math.hypot(dx, dz);
     for (const r of roads) {

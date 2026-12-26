@@ -59,14 +59,14 @@ export function alignFrontages(input: FrontageInput): void {
   const { groups, buildings, blocks, towers, roads, decks, plazas, existing, water, boundary } = input;
   const streets = input.streets.filter(r => r.x1 !== r.x2 && r.z1 !== r.z2);
   if (!streets.length) return;
-  const lots = new Map<string, { lot: Block; side: number }>();
-  for (const { site, first, end, frontage } of groups) {
+  const lots = new Map<string, { lot: Block; side: number; facing?: RoadSegment }>();
+  for (const { site, first, end, frontage, facing } of groups) {
     if (!frontage) continue;
     for (let i = first; i < end; i++) {
       const lot = blocks[i];
       if (towers.has(i)) continue;
       const gap = (site.z - lot.z) * frontage + (site.d - lot.d) / 2;
-      if (Math.abs(gap) < 1) lots.set('gen_' + i, { lot, side: frontage });
+      if (Math.abs(gap) < 1) lots.set('gen_' + i, { lot, side: frontage, facing });
     }
   }
   if (!lots.size) return;
@@ -90,9 +90,9 @@ export function alignFrontages(input: FrontageInput): void {
   // A world-axis box would falsely clip it. Check all other roads as usual.
   const segments = streets.map(road => ({ road, others: roads.filter(r => r !== road) }));
   for (const [id, parts] of rows) {
-    const { lot, side } = lots.get(id)!;
+    const { lot, side, facing } = lots.get(id)!;
     if (parts.some(b => b.name === 'PARK' || b.name === 'HOLOTREE_CANOPY')) continue;
-    for (const { road, others } of segments) {
+    for (const { road, others } of facing ? [{ road: facing, others: roads }] : segments) {
       const moved = faceStreet(parts, lot, road, side);
       if (!moved) continue;
       const boxes = moved.map(envelope);
