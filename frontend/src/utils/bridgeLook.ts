@@ -22,7 +22,7 @@ export const siteOf = ({ id, row }: Bridge, map: { roads: RoadSegment[]; locatio
   }));
   const span = { ...row, points: ends, ramp_length_start: row.ramp_length_start ?? row.ramp_length, ramp_length_end: row.ramp_length_end ?? row.ramp_length };
   return bridgeSite(span, { streets: map.roads, buildings: map.locations.filter(l => !isTokenShape(l.shape)), water: parseWaterBodies(map.waterBodies), raised },
-    { sidewalk: SIDEWALK_WIDTH, near: 45, give: 12, lanes: ends[0].eased ? undefined : ends[0].look?.lanes });
+    { sidewalk: SIDEWALK_WIDTH, near: 45, give: 12, lanes: row.ramp_length ? undefined : ends[0].look?.lanes });
 };
 
 /** What the form has picked. Null is automatic. */

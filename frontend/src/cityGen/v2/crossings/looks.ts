@@ -126,8 +126,7 @@ export function bridgeSite(span: OverpassSpec, { streets, buildings, water, rais
 export function planLooks(spans: OverpassSpec[], around: Omit<Surroundings, 'raised'>, { gatesUnder, plainFrom, lanes, ...room }: LookProfile): OverpassSpec[] {
   const lines = spans.map(({ points: [a, b], width }) => ({ x1: a.x, z1: a.z, x2: b.x, z2: b.z, width }));
   const all = spans.map((span, i) => {
-    const [first]: OverpassPoint[] = span.points;
-    const site = bridgeSite(span, { ...around, raised: lines.filter((_, k) => k !== i) }, { ...room, ...(first.eased ? {} : { lanes }) });
+    const site = bridgeSite(span, { ...around, raised: lines.filter((_, k) => k !== i) }, { ...room, ...(span.ramp_length ? {} : { lanes }) });
     /** The first of these that fits. An overpass on dry land gets lanes instead. */
     const as = (styles: BridgeStyle[]) => site.wet && site.length < plainFrom ? styles.map(style => site.stand({ style })).find(({ problem }) => !problem)?.look : undefined;
     return { span, site, as };

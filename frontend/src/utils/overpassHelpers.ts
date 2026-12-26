@@ -18,9 +18,15 @@ export interface BridgeLook {
 
 export interface OverpassPoint { x: number; z: number; eased?: boolean; look?: BridgeLook; }
 
+/** Whether a raised road comes down to the street at its start and at its end. A highway's pieces stay up at one or both. */
+export const comesDown = ({ ramp_length, ramp_length_start, ramp_length_end }: { ramp_length?: number; ramp_length_start?: number | null; ramp_length_end?: number | null }) =>
+  [ramp_length_start ?? ramp_length, ramp_length_end ?? ramp_length].map(ramp => ramp !== 0);
+
 /** Where a bridge meets its streets, and whether the sidewalk goes on over it. */
-export const bridgeLandings = (points: OverpassPoint[]) =>
-  points[0]?.eased ? points.map(({ x, z }) => ({ x, z, walk: !!points[0].look?.walk })) : [];
+export const bridgeLandings = (row: Parameters<typeof bridgePoints>[0] & Parameters<typeof comesDown>[0]) => {
+  const points = bridgePoints(row), down = comesDown(row);
+  return points[0]?.eased ? points.filter((_, i) => down[i ? 1 : 0]).map(({ x, z }) => ({ x, z, walk: !!points[0].look?.walk })) : [];
+};
 
 export interface OverpassParams {
   height: number;        // target deck elevation
@@ -140,9 +146,9 @@ export const elevationAt = (
 ): number => {
   const rl0 = rampLengthStart ?? rampLength;
   const rl1 = rampLengthEnd   ?? rampLength;
-  if (eased && rl0 > 0 && rl1 > 0) {
-    // Road top 0.05 minus half the deck thickness. Horizontal tangents at both joins.
-    const t = Math.max(0, Math.min(1, s / rl0, (totalLength - s) / rl1));
+  if (eased) {
+    // Road top 0.05 minus half the deck thickness. Horizontal tangents at both joins. An end without a ramp stays up.
+    const t = Math.max(0, Math.min(1, rl0 > 0 ? s / rl0 : 1, rl1 > 0 ? (totalLength - s) / rl1 : 1));
     return -0.2 + (height + 0.2) * t * t * (3 - 2 * t);
   }
   const elevStart = rl0 === 0 || connectedStart ? height : Math.min(height, (height / rl0) * s);
@@ -359,7 +365,7 @@ export const bridgePoints = (row: Pick<OverpassRow, 'points' | 'style' | 'tower_
 };
 
 /** Each highway as one road from end to end. It is saved in pieces, as each stretch of it over water is a bridge, but the cars drive on, and there is only one. */
-export const wholeDecks = <T extends { points: string | OverpassPoint[]; ramp_length?: number }>(rows: T[]): T[] => {
+export const wholeDecks = <T extends { points: string | OverpassPoint[]; ramp_length?: number; ramp_length_end?: number | null }>(rows: T[]): T[] => {
   const level = rows.flatMap(row => {
     const ends = row.ramp_length === 0 && straightEnds(parseOverpassPoints(row.points));
     return ends ? [{ row, a: ends[0], b: ends[1] }] : [];
@@ -373,7 +379,7 @@ export const wholeDecks = <T extends { points: string | OverpassPoint[]; ramp_le
     if (later.has(first)) return [];
     let last = first;
     for (let after = next(last); after; after = next(last)) last = after;
-    return [last === first ? row : { ...row, points: [first.a, last.b] }];
+    return [last === first ? row : { ...row, points: [first.a, last.b], ramp_length_end: last.row.ramp_length_end }];
   });
 };
 
@@ -407,10 +413,10 @@ export const savedOverpasses = (rows: OverpassRow[], roads: Parameters<typeof bu
   });
 };
 
-/** Join an eased crossing to its two straight surface leads. Return the
+/** Join an eased crossing to its two straight surface leads, one at each end that comes down. Return the
  * consumed segments so traffic won't run a second route under the ramp. */
 export function approachTraffic<T extends { x1: number; z1: number; x2: number; z2: number }>(
-  points: OverpassPoint[], roads: T[],
+  points: OverpassPoint[], roads: T[], [first, last]: boolean[] = [true, true],
 ) {
   const used: T[] = [];
   type Sample = { x: number; y: number; z: number };
@@ -433,7 +439,7 @@ export function approachTraffic<T extends { x1: number; z1: number; x2: number; 
     return [];
   }
   if (!points[0]?.eased || points.length !== 2) return { used, start: [], end: [] };
-  const start = tail(points[0], points[1]).reverse();
-  const end = tail(points[1], points[0]);
+  const start = first ? tail(points[0], points[1]).reverse() : [];
+  const end = last ? tail(points[1], points[0]) : [];
   return { start, end, used };
 }

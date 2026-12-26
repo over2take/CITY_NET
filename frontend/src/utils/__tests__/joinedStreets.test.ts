@@ -103,12 +103,12 @@ describe('the surface', () => {
 
   it.each([['RIVER', 5137], ['COAST', 7], ['NONE', 731]] as const)('leaves no gap or overlap in a whole city, %s %i', (water, seed) => {
     const params = { layout: 'METROPOLIS', sectionType: 'MIXED', water, overpassDensity: 'heavy', overpasses: true } as unknown as CityGenParams;
-    // Too narrow for a highway, which doesn't come down to the streets.
-    const bounds = { min: { x: -145, z: -180 }, max: { x: 145, z: 180 } } as Parameters<typeof generateCity>[0];
-    const city = generateCity(bounds, params, { locations: [], roads: [] } as unknown as Parameters<typeof generateCity>[2], seededRng(seed));
-    const landings = city.overpasses.flatMap(o => bridgeLandings(o.points));
-    expect(landings.some(l => l.walk)).toBe(true);
-    for (const walk of [true, false]) {
+    // One too narrow for a highway, and one where it comes down to the streets at both ends.
+    const cities = [145, 170].map(x => generateCity({ min: { x: -x, z: -180 }, max: { x, z: 180 } } as Parameters<typeof generateCity>[0], params, { locations: [], roads: [] } as unknown as Parameters<typeof generateCity>[2], seededRng(seed)));
+    expect(cities.map(city => city.overpasses.some(o => o.ramp_length === 0))).toEqual([false, true]);
+    for (const city of cities) for (const walk of [true, false]) {
+      const landings = city.overpasses.flatMap(bridgeLandings);
+      expect(landings.length).toBeGreaterThan(1);
       const { chains, joined } = mapStreets(city.roads, landings.map(l => ({ ...l, walk })));
       expect(chains).toEqual([]);
       for (const loops of [joined!.curbs, joined!.strips]) expect(Math.abs(fillArea(fillLoops(loops)) - loopArea(loops))).toBeLessThan(.05);

@@ -117,7 +117,7 @@ it.each([42, 731, 2026])('reserves approaches only for an overpass, however many
 it.each([42, 731, 2026])('ends local streets at connected junctions before both approaches for %i', seed => {
   const run = (locations: Obstacle[]) => generateCity(bounds, { layout: 'METROPOLIS', sectionType: 'MIXED', overpasses: true }, { roads: [], locations }, seededRng(seed));
   // A shed right beside the boulevard leaves no room for a highway, so one street goes over the other.
-  const [from, to] = run([]).overpasses[0].points, beside = (x: number) => from.z + (to.z - from.z) * (x + 350) / 700;
+  const [from, to] = run([]).overpasses[0].points, beside = (x: number) => from.z + (to.z - from.z) * (x - from.x) / (to.x - from.x);
   const { roads, overpasses } = run([{ x: -330, z: beside(-330) + 8.5, width: 4, depth: 1 }]);
   expect(overpasses.map(o => o.ramp_length > 0)).toEqual([true]);
   const b = roads.find(r => r.width === 9)!;
