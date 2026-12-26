@@ -3,7 +3,7 @@ import { campusLabels, type CampusKind } from '../sites/campusLayouts';
 import { campusRoles, rowRoles } from '../buildings/modelSelection';
 import { type BuildingRole } from '../../buildingSelection';
 import { courtChoices, usesCourtRole } from '../sites/openCourts';
-import type { CityDetails, GenerateCityOptions } from '../../types';
+import type { CityDetails, GenerateCityOptions, OpenSpots } from '../../types';
 import type { GarageDesign } from '../parking/garageSites';
 
 export interface ParkingPreset {
@@ -17,6 +17,9 @@ export interface ParkingPreset {
 type DetailPreset = ParkingPreset & { supported?: boolean };
 
 type Settings = Pick<GenerateCityOptions, 'layout' | 'sectionType' | 'excludeRoads'> & CityDetails;
+export const OPEN_SPOTS: Record<OpenSpots, number> = { off: 0, half: .5, most: .75, all: 1 };
+/** What the generator does with the open spots until the GM picks something. */
+export const spotsChosen = (details: CityDetails): OpenSpots => details.openSpots ?? 'most';
 export const campusKeys = Object.keys(campusLabels) as CampusKind[];
 
 /** A preset opts into the shared planners explicitly. Keep stored choices intact
@@ -47,5 +50,7 @@ export function resolveDetails(settings: Settings, preset: DetailPreset = {
     alleyDetails: alleys ? settings.alleyDetails : undefined,
     courtDetail: enabled ? settings.courtDetail ?? 0 : 0,
     infill: enabled ? settings.campusInfill ?? 0 : 0,
+    /** The share of them that gets something. */
+    openSpots: enabled ? OPEN_SPOTS[settings.openSpots ?? 'off'] : 0,
   };
 }

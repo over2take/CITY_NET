@@ -27,6 +27,7 @@ import { siteLots } from '../blocks/emptySites';
 import { outlineRoads } from '../roads/outline';
 import { plazas } from '../sites/plaza';
 import { waterside } from '../sites/waterside';
+import { openSpots } from '../sites/openSpots';
 import { LOCAL_STREET_WIDTH, type Bounds, type Block, type GenerateCityContext, type GenerateCityOptions, type OverpassSpec, type RawBuilding, type Rng, type RoadSegment } from '../../types';
 import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon, segmentCrossing, submergedSpans } from '../../water';
 
@@ -333,6 +334,12 @@ export function metropolisWaterside({ walks }: Walks, bounds: Bounds, spans: Ove
 export function metropolisPlazas({ walks }: Walks, bounds: Bounds, spans: OverpassSpec[], around: Omit<Parameters<typeof plazas>[2], 'within' | 'decks'>) {
   const inside = within(bounds);
   return plazas(walks, { room: PLAZA_ROOM, margin: 2 }, { ...around, decks: underDecks(spans), within: p => inside(p, 0) });
+}
+
+/** Something for the open spots of a finished city, for a share of them. */
+export function metropolisOpenSpots({ walks }: Walks, bounds: Bounds, spans: OverpassSpec[], share: number, around: Omit<Parameters<typeof openSpots>[2], 'within' | 'decks'>) {
+  const inside = within(bounds);
+  return openSpots(walks, share, { ...around, decks: underDecks(spans), within: p => inside(p, 0) });
 }
 
 /** The boulevard under a highway as buildings face it, which stand 2.5 back from the edge of a street. */

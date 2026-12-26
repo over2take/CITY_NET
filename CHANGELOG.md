@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A stretched structure keeps its shape.** Parts of an ARCHITECTURE 2.0 design that are turned or lie down, such as a pipe, now stretch with it the way the preview shows, and the size it says it has is the size it takes.
 - **Low structures in the water show.** Water was drawn over anything under about 10 feet tall that stood in it, such as a pier placed by hand, so it looked sunk, more so from far out. It now stays on top.
 - **No full-size block is left empty by accident.** In METROPOLIS about 1 block in 100 was meant for one large complex, and when a single part of it came too close to a street or the water, the whole block stayed bare. Such
   a block is now built up in lots like the ones around it, inside areas you drew by hand too. So is a large block that got one small building in the middle of nothing: it stays, with others around it. The same seed gives the same streets; saved cities stay as they are.
@@ -271,6 +272,10 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Something on the open spots of a city.** A new METROPOLIS city still had empty ground between its buildings. Now what suits the block goes there: landing pads, holo globes and unfinished towers with a crane on corporate and high-end blocks,
+  food courts and ball courts in the rest of the city, tanks with pipes to the building next door in industrial areas, and stacked container homes in the slums. OPEN SPOTS, under METROPOLIS DETAILS, sets how much: OFF, HALF,
+  MOST (three in four, where it starts) or ALL. Another setting changes only these spots and nothing else in the city. Cities you already have stay as they are.
+- **Eleven more structures to place by hand.** Three landing pads, two food courts, two ball courts, an unfinished tower, tanks and pipes, container homes and a holo globe are at the end of ARCHITECTURE 2.0, under PREMADE STRUCTURES.
 - **Something on every block by the water.** Beside a river, lake or coast, METROPOLIS left the corners between its streets and the bank bare, and many blocks there had one building and a lot of nothing. They now
   get a building with a wing along each side of the corner, an overlook with benches and lamps facing the water, or, on up to a third of the bare corners, a shipping dock: containers and a shed on the block, and across the street
   a quay with two cranes and a ship. A large block can get two or three of them. Plazas stay rare, about one city in ten. The same seed gives the same streets and buildings, with these added; saved cities stay as they are.

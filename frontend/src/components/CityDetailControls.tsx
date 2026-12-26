@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Vector3 } from 'three';
 import { alleyDefaults, alleyLabels, type AlleyKind } from '../cityGen/v2/blocks/alleyDetails';
 import { campusLabels } from '../cityGen/v2/sites/campusLayouts';
-import { campusKeys, type resolveDetails } from '../cityGen/v2/details/detailSettings';
+import { campusKeys, OPEN_SPOTS, spotsChosen, type resolveDetails } from '../cityGen/v2/details/detailSettings';
 import { OPEN_COURT_KINDS } from '../cityGen/v2/sites/openCourts';
-import type { Bounds, CityDetails } from '../cityGen/types';
+import type { Bounds, CityDetails, OpenSpots } from '../cityGen/types';
 
 type Active = ReturnType<typeof resolveDetails>;
 const furnishing = ['OPEN', 'LIGHTS', 'LIGHTS + TREES', 'LIGHTS + TREES + GATEHOUSE'];
@@ -37,6 +37,7 @@ export function CityDetailReview({ active, details }: { active: Active; details:
     {details.openCourts && <p className="city-status">OPEN COURTS · {courtSummary}</p>}
     <p className="city-status">ALLEYS {active.alleys ? 'ON' : 'OFF'}</p>
     <p className="city-status">PARKING {parkingSummary(active)}</p>
+    <p className="city-status">OPEN SPOTS {spotsChosen(details).toUpperCase()}</p>
   </>;
 }
 
@@ -194,6 +195,14 @@ export function CityDetailControls({ details, active, updateDetails, genExcludeR
             Standard corporate sites only. Campus layouts can reduce available space.
           </label>
         </details>
+        <div id="open-spots" style={{fontSize: '0.7rem', marginTop: '10px'}}>OPEN SPOTS</div>
+        <div className="button-group" role="group" aria-labelledby="open-spots" style={{marginTop: '5px', display: 'flex', flexWrap: 'wrap', gap: '4px'}}>
+          {(Object.keys(OPEN_SPOTS) as OpenSpots[]).map(share => (
+            <button key={share} type="button" className={spotsChosen(details) === share ? 'active' : ''} style={{flex: '1 1 60px', minWidth: '60px'}}
+              aria-pressed={spotsChosen(details) === share} onClick={() => updateDetails({ openSpots: share })}>{share.toUpperCase()}</button>
+          ))}
+        </div>
+        <p className="city-hint">What is left empty on the blocks gets landing pads, food courts, ball courts, container homes, tanks, holo globes and unfinished towers, by the type of block.</p>
         <p className="city-hint">Assign roles in + CUSTOM_STRUCT. Placement depends on fit. Density controls attempts.</p>
       </> : <p className="city-hint">Metropolis details require MIXED zoning and roads. Your choices are retained. {genExcludeRoads && 'Turn off EXCLUDE_ROADS below.'}</p>}
     </details>

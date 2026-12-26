@@ -1,5 +1,7 @@
 import { standaloneGarage } from '../../cityGen/v2/parking/garageCatalog';
 import type { GarageDesign } from '../../cityGen/v2/parking/garageSites';
+import type { RawBuilding } from '../../cityGen/types';
+import { boundsOf } from '../../cityGen/v2/sites/partSizes';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, cleanup, within } from '@testing-library/react';
@@ -144,7 +146,7 @@ describe('AdminPanel list view', () => {
     render(<AdminPanel {...props} />);
     const select = screen.getByRole('combobox', { name: 'Architecture 2.0' }) as HTMLSelectElement;
     expect(select.options[0].text).toBe('ARCHITECTURE 2.0 · SELECT DESIGN');
-    expect(select.options).toHaveLength(47);
+    expect(select.options).toHaveLength(58);
     expect(screen.queryByRole('option', { name: 'Switchback' })).toBeNull();
     await userEvent.selectOptions(select, 'Flatiron');
     expect(props.setEditorGenType).toHaveBeenCalledWith('ARCHITECTURE');
@@ -159,14 +161,39 @@ describe('AdminPanel list view', () => {
     render(<AdminPanel {...props} />);
     const select = screen.getByRole('combobox', { name: 'Architecture 2.0' }) as HTMLSelectElement;
     expect([...select.querySelectorAll('optgroup')].map(g => g.label).slice(-2)).toEqual(['Waterside', 'Open spots']);
+    expect([...select.querySelectorAll('optgroup')].at(-1)!.querySelectorAll('option')).toHaveLength(12);
     await userEvent.selectOptions(select, 'Shipping Dock');
     expect(props.setEditorGenType).toHaveBeenCalledWith('ARCHITECTURE');
-    const parts = props.setEditorGenParts.mock.calls[0][0] as { x: number; width: number; y: number; height: number; polyCount?: number }[];
+    const parts = props.setEditorGenParts.mock.calls[0][0] as RawBuilding[], room = boundsOf(parts);
     expect(parts.some(p => p.polyCount === 3)).toBe(true);
     const { width, height, baseWidth } = props.setEditData.mock.calls[0][0];
-    expect(width).toBeCloseTo(Math.max(...parts.map(p => p.x + p.width / 2)) * 2);
+    expect(width).toBeCloseTo(room.x.max * 2);
     expect(baseWidth).toBe(width);
-    expect(height).toBe(Math.max(...parts.map(p => p.y + p.height)));
+    expect(height).toBe(room.y.max);
+    // As high as its tanks, not as its longest pipe set upright.
+    await userEvent.selectOptions(select, 'Tanks and Pipes');
+    expect(props.setEditData.mock.calls[1][0].height).toBeLessThan(13);
+  });
+
+  it('a premade structure stretched before it is placed takes its pipes along', async () => {
+    const pipe = { shape: 'cylinder', polyCount: 8, width: 1, depth: 1, height: 20, x: 0, y: -6, z: 0, rotation_z: Math.PI / 2, parent_name: 'ROOT' }, target = new THREE.Group();
+    target.scale.set(2, 1, 1);
+    const saved: { y: number; width: number; height: number; rotation_z: number }[][] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      if (url === '/api/locations') saved.push(JSON.parse(init.body));
+      return { ok: true, json: async () => ({ data: [{ id: 71 }] }) };
+    }));
+    try {
+      render(<AdminPanel {...baseProps()} view="editor" editId={null} editData={{ name: 'WORKS', shape: 'box' }}
+        editorGenType="ARCHITECTURE" editorGenParts={[{ shape: 'box', width: 20, depth: 9, height: 6, x: 0, y: 0, z: 0 }, pipe]} targetObject={target} />);
+      await userEvent.click(screen.getByText('UPLOAD_NEW'));
+      await waitFor(() => expect(saved).toHaveLength(2));
+      expect(saved[0][0]).toMatchObject({ y: 0, width: 40, height: 6 });
+      const [long] = saved[1];
+      expect([long.height, long.width, long.y + long.height / 2, long.rotation_z]).toEqual([40, 1, 4, Math.PI / 2].map(v => expect.closeTo(v, 5)));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('uploads Architecture 2.0 polygon counts and connects each wing to the saved root', async () => {
@@ -1286,6 +1313,36 @@ describe('AdminPanel stays on the generator after generating', () => {
     rerender(<AdminPanel {...props} citySectionType="CORPO" />);
     expect(screen.getByText(/require MIXED zoning/)).toBeInTheDocument();
     vi.unstubAllGlobals();
+  });
+
+  it('fills three in four open spots until another share is picked, and says how many it filled', async () => {
+    const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '731', cityWater: 'NONE', roadSelectionBounds: { min: { x: -200, z: -200 }, max: { x: 200, z: 200 } } });
+    const saved: { temp_block_id?: string; parent_name?: string }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      const rows = init?.body && url === '/api/locations' ? JSON.parse(init.body) : [];
+      if (Array.isArray(rows)) saved.push(...rows);
+      return { ok: true, json: async () => ({ data: (Array.isArray(rows) ? rows : []).map((row: object, i: number) => ({ ...row, id: saved.length + i })) }) };
+    }));
+    try {
+      render(<AdminPanel {...props} />);
+      const choice = within(screen.getByRole('group', { name: 'OPEN SPOTS' }));
+      expect(choice.getAllByRole('button').map(b => b.textContent)).toEqual(['OFF', 'HALF', 'MOST', 'ALL']);
+      expect(choice.getByRole('button', { name: 'MOST' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByText('OPEN SPOTS MOST')).toBeInTheDocument();
+      await runCityAction('GENERATE_CITY_GRID');
+      await screen.findByText(/CITY GENERATED/);
+      expect(saved.some(b => b.temp_block_id?.startsWith('gen_open_'))).toBe(true);
+      saved.length = 0;
+      await userEvent.click(choice.getByRole('button', { name: 'OFF' }));
+      expect(choice.getByRole('button', { name: 'OFF' })).toHaveAttribute('aria-pressed', 'true');
+      expect(choice.getByRole('button', { name: 'MOST' })).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByText('OPEN SPOTS OFF')).toBeInTheDocument();
+      await runCityAction('REGENERATE');
+      await waitFor(() => expect(saved.length).toBeGreaterThan(100));
+      expect(saved.some(b => b.temp_block_id?.startsWith('gen_open_'))).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('keeps parking and campus settings when the dashboard is hidden and reopened', async () => {

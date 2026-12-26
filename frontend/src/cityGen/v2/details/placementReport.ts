@@ -52,6 +52,7 @@ export function placementReport(
     city.plazas?.length || campusLayouts.length ? 'Check site size, clear approaches and competing layouts.' : 'No eligible corporate site.');
   if (active.courtDetail) add('Corporate terraces', plots('gen_court_'), 'Terraces need clear space beside a corporate entrance.');
   if (active.infill) add('Campus infill', plots('gen_annex_'), 'Infill needs free frontage on standard corporate sites.');
+  if (active.openSpots) add('Open spots', plots('gen_open_'), 'Every block is built up.');
   if (assigned) add('Custom structures', roots.filter(p => typeof p.design === 'string' && p.design.startsWith('custom-')),
     models ? 'Check role, footprint and available sites.' : 'No compatible models loaded. Check + CUSTOM_STRUCT.');
   return rows;

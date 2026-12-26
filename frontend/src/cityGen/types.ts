@@ -126,6 +126,8 @@ export interface GenerateCityOptions {
   surfaceParkingDensity?: number;
   /** 0 open, 1 lit, 2 landscaped, 3 gatehouse and shelter. */
   courtDetail?: number;
+  /** How many of the open spots left in a finished city get something. Off when omitted. */
+  openSpots?: OpenSpots;
   /** Maximum satellite buildings per reserved corporate site, from 0 to 3. */
   campusInfill?: number;
   /**
@@ -172,7 +174,8 @@ export interface ServiceAlley extends Block {
 export type OpenCourtKind = 'market' | 'garden' | 'garage';
 export interface OpenCourt { kind: OpenCourtKind; site: Block; passage: Block; plotPrefix: string }
 
-export type CityDetails = Pick<GenerateCityOptions, 'campusLayouts' | 'campusKinds' | 'openCourts' | 'courtKinds' | 'alleyDetails' | 'alleysEnabled' | 'parkingEnabled' | 'garageDensity' | 'alleyParking' | 'streetLots' | 'alleyBays' | 'parkingGarages' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill'>;
+export type CityDetails = Pick<GenerateCityOptions, 'campusLayouts' | 'campusKinds' | 'openCourts' | 'courtKinds' | 'alleyDetails' | 'alleysEnabled' | 'parkingEnabled' | 'garageDensity' | 'alleyParking' | 'streetLots' | 'alleyBays' | 'parkingGarages' | 'surfaceParkingDensity' | 'courtDetail' | 'campusInfill' | 'openSpots'>;
+export type OpenSpots = 'off' | 'half' | 'most' | 'all';
 
 export interface GenerateCityResult {
   report?: PlacementRow[];

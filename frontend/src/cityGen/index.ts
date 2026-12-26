@@ -24,7 +24,7 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, highwayDecks, joinRaised, metropolisBridges, metropolisFacing, metropolisFlyover, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisMarkets, metropolisPlazas, metropolisRaised, metropolisRim, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWalks, metropolisWater, metropolisWaterBridges, metropolisWaterside, metropolisWithSites, raisedGround, type Raised } from './metropolis';
+import { BOULEVARD_WIDTH, highwayDecks, joinRaised, metropolisBridges, metropolisFacing, metropolisFlyover, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisMarkets, metropolisPlazas, metropolisRaised, metropolisRim, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWalks, metropolisWater, metropolisWaterBridges, metropolisWaterside, metropolisOpenSpots, metropolisWithSites, raisedGround, type Raised } from './metropolis';
 import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { layRoundabouts } from './v2/roads/roundabouts';
 import { besideRamps } from './v2/crossings/flyover';
@@ -628,6 +628,10 @@ function* citySteps(
   };
   const banks = mixedCity && walks ? metropolisWaterside(walks, bounds, spans, around).flatMap(s => s.parts) : [];
   const squares = mixedCity && walks ? metropolisPlazas(walks, bounds, spans, { ...around, buildings: [...around.buildings, ...banks], boundary }) : [];
+  const parkLots = new Set(standing.filter(b => b.name === 'PARK').map(b => b.temp_block_id));
+  const fills = mixedCity && walks ? metropolisOpenSpots(walks, bounds, spans, active.openSpots, {
+    ...around, buildings: [...around.buildings, ...banks, ...squares.flat()], parks: blocks.filter((_, i) => parkLots.has('gen_' + i)),
+  }) : [];
   const result: GenerateCityResult = {
     blocks,
     ...(service ? { alleyCounts: service.counts } : {}),
@@ -638,7 +642,7 @@ function* citySteps(
     ...(plazas.length ? { plazas } : {}),
     // The saved mark that tells the map which roads are 2.0's.
     roads: layout === 'METROPOLIS' ? paved.map(r => ({ ...r, joined: 1 })) : paved,
-    buildings: markets.length || banks.length || squares.length ? [...standing, ...markets.flat(), ...banks, ...squares.flat()] : standing,
+    buildings: markets.length || banks.length || squares.length || fills.length ? [...standing, ...markets.flat(), ...banks, ...squares.flat(), ...fills.flatMap(f => f.parts)] : standing,
     overpasses: spans,
     waterBodies: [...shores, ...pondPolys],
   };

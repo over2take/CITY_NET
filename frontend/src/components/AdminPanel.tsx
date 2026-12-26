@@ -1,6 +1,6 @@
 import { uploadCityLocations } from '../cityGen/uploadCityLocations';
 import { alleyDefaults } from '../cityGen/v2/blocks/alleyDetails';
-import { resolveDetails } from '../cityGen/v2/details/detailSettings';
+import { resolveDetails, spotsChosen } from '../cityGen/v2/details/detailSettings';
 import { areaAround } from '../cityGen/v2/roads/waterfront';
 import { CityResults } from './CityResults';
 import type { PlacementRow } from '../cityGen/v2/details/placementReport';
@@ -11,6 +11,7 @@ import { CampusModels, StructureRegistration } from './CampusModels';
 import { alleyPavement, pavedPassage } from '../cityGen/v2/blocks/alleys';
 import { architectureCatalog } from '../cityGen/architectureCatalog';
 import { siteCatalog } from '../cityGen/v2/sites/siteCatalog';
+import { boundsOf, stretched } from '../cityGen/v2/sites/partSizes';
 import { architectureParts } from '../cityGen/architecture';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { themeRoot } from '../utils/themeRoot';
@@ -273,7 +274,7 @@ function CityAdminPanel({
   const [modelRoles, setModelRoles] = useState(() => savedRoles(roleKey));
   const metropolis = cityLayout === 'METROPOLIS';
   const generation = {
-    ...details, alleyDetails: details.alleyDetails ?? alleyDefaults,
+    ...details, alleyDetails: details.alleyDetails ?? alleyDefaults, openSpots: spotsChosen(details),
     sectionType: citySectionType as SectionType, excludeRoads: !!genExcludeRoads,
     layout: (cityLayout ?? 'BSP') as LayoutType, water: (cityWater ?? 'NONE') as WaterType,
     parkPonds: !!cityParkPonds, roundabouts: (cityRoundabouts ?? 'off') as RoundaboutDensity,
@@ -455,6 +456,8 @@ function CityAdminPanel({
                 const isRoot = !part.parent_name;
                 const pos = new THREE.Vector3(part.x, part.y, part.z);
                 pos.multiply(targetObject.scale);
+                const size = editorGenType === 'ARCHITECTURE' ? stretched(part, targetObject.scale) : undefined;
+                if (size) pos.y = size.y;
                 pos.applyEuler(new THREE.Euler(targetObject.rotation.x, targetObject.rotation.y, targetObject.rotation.z, 'YXZ'));
                   pos.add(targetObject.position);
                   
@@ -471,9 +474,9 @@ function CityAdminPanel({
                       x: pos.x,
                       y: pos.y,
                       z: pos.z,
-                      width: part.shape === 'sphere' && editorGenType !== 'ARCHITECTURE' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.width * targetObject.scale.x,
-                      height: part.shape === 'sphere' && editorGenType !== 'ARCHITECTURE' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.height * targetObject.scale.y,
-                      depth: part.shape === 'sphere' && editorGenType !== 'ARCHITECTURE' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.depth * targetObject.scale.z,
+                      width: size ? size.width : part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.width * targetObject.scale.x,
+                      height: size ? size.height : part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.height * targetObject.scale.y,
+                      depth: size ? size.depth : part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.depth * targetObject.scale.z,
                       rotation: finalEuler.y,
                       rotation_x: finalEuler.x,
                       rotation_z: finalEuler.z,
@@ -2061,9 +2064,7 @@ function CityAdminPanel({
                           const plan = architectureCatalog[index], whole = siteCatalog[index - architectureCatalog.length];
                           if (!plan && !whole) return;
                           const parts = plan ? architectureParts(plan, { x: 0, z: 0, w: plan.width, d: plan.depth }, 'south') : whole.parts();
-                          const across = (at: 'x' | 'z', size: 'width' | 'depth') => Math.max(...parts.map(part => part[at] + part[size] / 2)) - Math.min(...parts.map(part => part[at] - part[size] / 2));
-                          const { width, depth } = plan ?? { width: across('x', 'width'), depth: across('z', 'depth') };
-                          const height = Math.max(...parts.map(part => part.y + part.height));
+                          const room = boundsOf(parts), { width, depth } = plan ?? { width: room.x.size, depth: room.z.size }, height = room.y.max;
                           setEditorGenType('ARCHITECTURE');
                           setEditorStyleIndex(index);
                           setEditorGenParts(parts);

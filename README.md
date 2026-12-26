@@ -962,8 +962,11 @@ CITY_NET/
 │   │   │   │   │   ├── courts.ts # Optional entrance terraces, light posts, trees, gatehouses and shelters
 │   │   │   │   │   ├── openCourts.ts # Market, Garden and Garage Court plans, pedestrian access and deck placement with resolved garage eligibility
 │   │   │   │   │   ├── blockGround.ts # A block as the map outlines it: its middle, its straight sides, what is still open in it and what fits there
+│   │   │   │   │   ├── openSpots.ts # The free places left on the blocks of a finished city, what suits each block, and where a crane can turn
+│   │   │   │   │   ├── fillers.ts # What stands on them: landing pads, food and ball courts, an unfinished tower, tanks, container homes and a holo globe
+│   │   │   │   │   ├── partSizes.ts # The room turned parts take, and their size when a structure is stretched
 │   │   │   │   │   ├── plaza.ts # The square on a roomy block that is still empty: a monument, a path straight to each side, benches, lamps, planters and stands
-│   │   │   │   │   ├── siteCatalog.ts # What the generator puts on whole blocks, for the premade list: corner building, overlook, shipping dock, plaza
+│   │   │   │   │   ├── siteCatalog.ts # What the generator puts on whole blocks, for the premade list: corner building, overlook, shipping dock, plaza, and every look of the fillers
 │   │   │   │   │   ├── waterside.ts # Docks, corner buildings and overlooks on the blocks by the water that are bare or have a wide open part
 │   │   │   │   │   └── rampMarket.ts # The market between a highway and each of its ramps: a row of stalls clear of legs, ramps, streets, water and buildings
 │   │   │   │   ├── parking/
@@ -1020,6 +1023,8 @@ CITY_NET/
 │   │   │       ├── rampMarket.test.ts # Its row at any turn, awnings and counters, what keeps a stall away, gaps, and the markets of whole cities
 │   │   │       ├── plaza.test.ts # Paths square to each side and never at a corner, what stands kept off the sidewalk and each other, which blocks get one, names and ids, and whole cities
 │   │   │       ├── waterside.test.ts # Wings, benches, quays and ships where they belong, which block gets what, blocks of any shape, whole cities, and the premade designs
+│   │   │       ├── openSpots.test.ts # Every filler within its spot at any size, what each type of block gets, where a spot is, cranes and pipes, shares that only leave some out, and whole cities
+│   │   │       ├── partSizes.test.ts # Turned and stretched parts against what three.js draws
 │   │   │       ├── corridor.test.ts # Approach fit, pavement edges, junction selection both ways, streets that end at water and streets that end beside a road too low to pass under
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
 │   │   │       ├── frontage.test.ts # Diagonal alignment, assembly transforms, setbacks, clearance and repeatability
