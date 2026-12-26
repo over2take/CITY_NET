@@ -242,6 +242,25 @@ describe('GhostTraffic', () => {
     expect(Math.max(...down.map(c => c.y))).toBeCloseTo(.18);
   });
 
+  it('drives down to the street where a highway comes to its end', () => {
+    const look = { style: 'plain', sky: 0, banks: [0, 100], walk: false, lanes: 4 }, piece = (from: number, to: number, start: number, end: number) =>
+      ({ points: JSON.stringify([{ x: from, z: 0, look, ...(start || end ? { eased: true } : {}) }, { x: to, z: 0 }]), width: 14.8, height: 9, ramp_length: 0, ramp_length_start: start, ramp_length_end: end });
+    const links = [makeRoad({ x1: -206, x2: -200, width: 14.8, joined: 1 }), makeRoad({ id: 2, x1: 200, x2: 206, width: 14.8, joined: 1 })];
+    const seen = (overpasses: object[]) => {
+      const cars = drive(links, overpasses), height = (from: number, to: number) => cars.filter(c => c.x >= from && c.x < to).map(c => c.y);
+      return { flat: height(-300, -200).concat(height(200.01, 300)), low: height(-200, -180), high: height(-90, 90) };
+    };
+    const whole = seen([piece(-200, -60, 76, 0), piece(-60, 60, 0, 0), piece(60, 200, 0, 76)]);
+    // On the level of the street over the last bit to it, from there up the slope, and level all the way between them.
+    expect([Math.min(...whole.flat), Math.max(...whole.flat)]).toEqual([expect.closeTo(.18), expect.closeTo(.18)]);
+    expect(Math.max(...whole.low)).toBeLessThan(2);
+    expect(Math.min(...whole.high)).toBeCloseTo(9.38);
+    // With one that stays up it is the end of the road, and the street there has cars of its own.
+    const half = seen([piece(-200, 200, 76, 0)]);
+    expect(half.flat.length).toBeGreaterThan(0);
+    expect(Math.max(...half.flat)).toBeCloseTo(.18);
+  });
+
   it('drives on where a highway goes out over water on a bridge of its own', () => {
     const look = { style: 'plain', sky: 0, banks: [0, 100], walk: false, lanes: 4 }, ends = [-150, -50, 50, 150];
     const cars = drive([makeRoad({ x1: 0, z1: 400, x2: 40, z2: 400 })], [0, 1, 2].map(i => ({ id: i, points: JSON.stringify([{ x: ends[i], z: 0, look }, { x: ends[i + 1], z: 0 }]),

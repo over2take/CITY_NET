@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { planCorridor, planCrossStreets, planLocalStreets } from '../v2/roads/corridor';
+import { planCorridor, planCrossStreets, planLocalStreets, planLowStreets } from '../v2/roads/corridor';
 
 it.each([{ run: 120, extraWidth: 12 }, { run: 60, extraWidth: 8 }])(
   'fits a symmetric approach of length $run at an offset crossing', approach => {
@@ -42,6 +42,24 @@ it('leaves a street alone that stops before it gets there, as one does beside wa
   expect(plan(stub(-100, 0))).toEqual([row, stub(-100, -40)]);
   // With no street to end at, nothing is left of it on that side.
   expect(plan(stub(0, 100))).toEqual([row]);
+});
+
+it('ends a street on both sides of the ground where a raised road is too low for it', () => {
+  const row = (z: number) => ({ x1: -200, x2: 200, z1: z, z2: z, width: 5 }), rows = [-60, -30, 30, 60].map(row), local = (x: number, more = {}) => ({ x1: x, x2: x, z1: -100, z2: 100, width: 4, ...more });
+  const plan = (street: ReturnType<typeof local>, low: { x1: number; z1: number; x2: number; z2: number; width: number }[], all = rows) =>
+    planLowStreets([...all, street], low, 1.5, r => r.width === 4).slice(all.length).map(r => [r.x1, r.z1, r.z2]);
+  const west = { x1: -150, z1: 0, x2: -100, z2: 0, width: 14 }, east = { x1: 100, z1: 0, x2: 150, z2: 0, width: 14 };
+  expect(plan(local(-120), [west, east])).toEqual([[-120, -100, -30], [-120, 30, 100]]);
+  expect(plan(local(120), [west, east])).toEqual([[120, -100, -30], [120, 30, 100]]);
+  // Past either end by half its width and its sidewalk it goes on through, and so does any that isn't a local one.
+  expect([-153.4, -153.6, -96.6, -96.4].map(x => plan(local(x), [west, east]).length)).toEqual([2, 1, 2, 1]);
+  expect(plan(local(-120, { width: 7 }), [west, east])).toEqual([[-120, -100, 100]]);
+  // The nearest row that is clear of the ground, its sidewalk with it: 8.5 from the middle, or farther at a slant.
+  expect(plan(local(-120), [west], [row(-8.4), row(-8.6), row(9)])).toEqual([[-120, -100, -8.6], [-120, 9, 100]]);
+  const slant = { x1: -150, z1: -30, x2: -100, z2: 0, width: 14 };
+  expect(plan(local(-120), [slant], [row(-23), row(-22.8), row(-1.3), row(-1)])).toEqual([[-120, -100, -23], [-120, -1, 100]]);
+  // With no street to end at, nothing is left of it on that side.
+  expect(plan(local(-120), [west], [row(30)])).toEqual([[-120, 30, 100]]);
 });
 
 it('ends eastbound streets at the last junction beside a route that runs north to south', () => {

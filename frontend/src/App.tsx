@@ -121,7 +121,7 @@ import { mergeRhombusHealthFromLocation, resolveDeployHealth } from './utils/rho
 import { Building, InstancedBuildings, generateThemedBuildingsForPlot } from './components/Buildings';
 import { DistrictInteractions, WaterBody, WaterBodies, Roads, GhostTraffic, RoadEraser } from './components/MapElements';
 import { Overpasses, OverpassPreview } from './components/Overpasses';
-import { bridgeLandings, bridgePoints } from './utils/overpassHelpers';
+import { bridgeLandings } from './utils/overpassHelpers';
 import type { LookColumns } from './utils/bridgeLook';
 import { mapDecks } from './utils/decks';
 import { bridgePing, bridgeShot, findBridge, mapBridges, type Bridge, type PickedBridge } from './utils/bridges';
@@ -177,7 +177,7 @@ function App() {
   const [bridgeLook, setBridgeLook] = useState<{ id: number; columns: LookColumns } | null>(null);
   const shownOverpasses = useMemo(() => (bridgeLook ? overpasses.map(o => (o.id === bridgeLook.id ? { ...o, ...bridgeLook.columns } : o)) : overpasses), [overpasses, bridgeLook]);
   // The streets change only where a bridge's sidewalk comes or goes, not with its towers.
-  const landings = useMemo(() => JSON.stringify(shownOverpasses.flatMap(o => bridgeLandings(bridgePoints(o)))), [shownOverpasses]);
+  const landings = useMemo(() => JSON.stringify(shownOverpasses.flatMap(bridgeLandings)), [shownOverpasses]);
   const streets = useMemo(() => mapStreets(roads, JSON.parse(landings)), [roads, landings]);
   const tokenRows = useTokenRows(locations);
   const [editingDistrict, setEditingDistrict] = useState<District | null>(null);

@@ -24,10 +24,10 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, metropolisBridges, metropolisFacing, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisRaised, metropolisRim, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWater, metropolisWaterBridges, metropolisWithSites } from './metropolis';
+import { BOULEVARD_WIDTH, joinRaised, metropolisBridges, metropolisFacing, metropolisFlyover, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisRaised, metropolisRim, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWater, metropolisWaterBridges, metropolisWithSites, raisedGround, type Raised } from './metropolis';
 import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { layRoundabouts } from './v2/roads/roundabouts';
-import { besideRamps, flyoverGround, joinFlyover } from './v2/crossings/flyover';
+import { besideRamps } from './v2/crossings/flyover';
 import { planDistricts } from './v2/blocks/districts';
 import { planStreets } from './streetPlan';
 import { generateThemedBuildingsForPlot } from '../components/Buildings';
@@ -199,9 +199,15 @@ function* citySteps(
   // An area too small for a street along its edge only has the others cut off there.
   const joined = layout === 'METROPOLIS' && (!drawn || !!cityWater?.area);
   const raises = joined && !!options.overpasses;
+  /** Whether the blocks stand back for a highway. */
+  let highwayPlanned = false;
   const streetLayout = active.enabled || raises
     ? metropolisWithSites(active.enabled ? groups : undefined, raises
-      ? wide => metropolisRaised([...wide, ...cityWater?.waterfront ?? []], context, bounds, cityWater) : undefined)
+      ? wide => {
+        const plan = metropolisRaised([...wide, ...cityWater?.waterfront ?? []], SIDEWALK_WIDTH, context, bounds, cityWater);
+        highwayPlanned = !!plan.highway;
+        return plan;
+      } : undefined, SIDEWALK_WIDTH)
     : LAYOUTS[layout];
   const { blocks, roads: originalStreets, overpasses: plannedSpans, roundabouts: overlaid } = planStreets({
     fitJunctions: layout === 'METROPOLIS'
@@ -214,9 +220,10 @@ function* citySteps(
 
   // Retain the continuous road footprint for district access and placement.
   // Only the emitted pavement is split at the two ramp feet.
-  const raised = raises ? metropolisRaised(originalStreets, context, bounds, cityWater) : {};
-  const { highway, flyover } = raised;
-  const ground = flyover ? flyoverGround(flyover) : [];
+  // Once more, on the streets as they are now: in a drawn area the boulevard ends at the street along the edge.
+  const raised = highwayPlanned ? metropolisRaised(originalStreets, SIDEWALK_WIDTH, context, bounds, cityWater) : raises ? { flyover: metropolisFlyover(originalStreets, context, bounds) } : {};
+  const { highway, flyover }: Raised = raised;
+  const ground = raisedGround(originalStreets, raised);
   const routes = layout === 'METROPOLIS' && !excludeRoads
     ? metropolisWaterBridges(originalStreets, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary, bounds, raised)
     : [];
@@ -573,7 +580,7 @@ function* citySteps(
   }, active.alleyDetails) : undefined;
   if (service) for (const part of service.parts) placed.push(part);
   const pavement = layRoundabouts(surface, rings);
-  const paved = [...flyover ? joinFlyover(pavement, flyover) : pavement,
+  const paved = [...joinRaised(pavement, raised),
     ...bridges.filter(b => overpasses.includes(b.deck)).flatMap(b => b.links)];
   // The shore gives way to the final streets. Everything was placed clear of the original.
   const shores = cityWater ? metropolisShore(cityWater, paved, SIDEWALK_WIDTH, bounds) : generatedWater;

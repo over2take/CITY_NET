@@ -914,7 +914,7 @@ CITY_NET/
 │   │   │   ├── layouts.ts      # LayoutFn registry — BSP (default), GRID (avenues every 4th line), SUPERBLOCK (large floor), RING (beltways with elevated spokes filling a disc), VORONOI (organic cells, streets on the cell boundaries), PERIMETER (elongated blocks cut into street-facing lots), METROPOLIS (straight or diagonal boulevard and mixed blocks)
 │   │   │   ├── v2/             # City Gen 2.0. New generation logic lives here. Presets compose pure stages.
 │   │   │   │   ├── roads/
-│   │   │   │   │   ├── corridor.ts    # Tapered setbacks beside the ramps of an overpass, along either wide street, and where local streets end before them
+│   │   │   │   │   ├── corridor.ts    # Tapered setbacks beside the ramps of an overpass, along either wide street, and where local streets end before them or beside the low ends of a highway
 │   │   │   │   │   ├── deadEnds.ts    # Streets kept off the water, and every dead end carried on to the street that makes the most sense. A street that hops onto the one beside it merges at a slant
 │   │   │   │   │   ├── junctions.ts   # Fit local approaches to waterfront bends. A street that runs up to a bank ends on the road along it, as straight as it was laid
 │   │   │   │   │   ├── network.ts     # Surface segment adjacency, recent approaches and width through bends
@@ -931,7 +931,7 @@ CITY_NET/
 │   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing; none where the way around is hardly longer
 │   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers, and with buildings however they are turned
 │   │   │   │   │   ├── flyover.ts     # One street raised over another: room for its ramps, the flat link from each ramp to the last junction, the ground it takes, and the finished streets joined to it
-│   │   │   │   │   ├── highway.ts     # A highway above a street that runs from edge to edge: room for its ramps, the ground it takes, older streets that may pass under it, and a bridge of its own over each water
+│   │   │   │   │   ├── highway.ts     # A highway above a street that runs from edge to edge: where it comes down to the street at both ends, room for its ramps, the ground it takes, where the street under it stops, older streets that may pass below, and a bridge of its own over each water
 │   │   │   │   │   ├── looks.ts       # What fits on one bridge and what is in the way, asked by the generator and by EDIT_BRIDGE; and each finished bridge's look: a needle tower on the highway's or else the longest, gates on short ones, cable towers on the rest, plain where they don't fit, lanes for an overpass; skyline height, where gates stand, sidewalk
 │   │   │   │   │   └── styles.ts      # The dimensions of gates, towers, arches and suspension bridges, shared by the planner, the drawing and the map export
 │   │   │   │   ├── blocks/
@@ -1004,8 +1004,8 @@ CITY_NET/
 │   │   │       ├── crossingSweep.test.ts # Check rendered geometry and seeded generation across water types and bridge densities
 │   │   │       ├── bridgeLooks.test.ts # Which bridge gets which look, room beside streets and buildings, gates by the water, heights by the skyline, sidewalks, and every tower clear in random cities; one bridge asked for any look, and what is in its way
 │   │   │       ├── flyover.test.ts # World context, ramp clearance, links to the streets, piers, and overpasses in river, coast, lake and hand-drawn cities and around an earlier one
-│   │   │       ├── highway.test.ts # Where a highway fits, nothing built under it, campuses, courts and rows facing it, the open street right below it in dry, coast, lake and hand-drawn cities and beside an earlier one, its legs, and its bridges over rivers and lakes with nothing under them
-│   │   │       ├── corridor.test.ts # Approach fit, pavement edges, junction selection both ways and streets that end at water
+│   │   │       ├── highway.test.ts # Where a highway fits, its way down to the street at both ends, nothing built under it, campuses, courts and rows facing it, the open street right below it in dry, coast, lake and hand-drawn cities and beside an earlier one, its legs, and its bridges over rivers and lakes with nothing under them
+│   │   │       ├── corridor.test.ts # Approach fit, pavement edges, junction selection both ways, streets that end at water and streets that end beside a road too low to pass under
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
 │   │   │       ├── frontage.test.ts # Diagonal alignment, assembly transforms, setbacks, clearance and repeatability
 │   │   │       ├── clearSidewalks.test.ts # Walls at the edge of the sidewalk, roofs and turned parts kept in place, corners, and whole cities with nothing on their sidewalks

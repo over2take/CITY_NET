@@ -7,7 +7,7 @@ import { Line } from '@react-three/drei';
 import { mapControls, viewFromAbove } from '../utils/cameraMoves';
 import { SMALLEST_DRAG, type Spot } from '../utils/cityArea';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
-import { approachTraffic, bridgeLandings, bridgePoints, DECK_THICKNESS, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry, wholeDecks } from '../utils/overpassHelpers';
+import { approachTraffic, bridgeLandings, bridgePoints, comesDown, DECK_THICKNESS, parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry, wholeDecks } from '../utils/overpassHelpers';
 import { DRAW_ORDER } from '../utils/drawOrder';
 import { fillLoops, type Streets } from '../utils/joinedStreets';
 import { waterShapes } from '../utils/waterShapes';
@@ -553,9 +553,9 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
       const otherOverpassPaths = allOverpassPaths.filter((_, i) => i !== idx);
       const sampled = sampleOverpassPath(pts, { height: o.height, rampLength: o.ramp_length, rampLengthStart: o.ramp_length_start ?? undefined, rampLengthEnd: o.ramp_length_end ?? undefined }, roads, 4, otherOverpassPaths);
       if (sampled.length < 2) return;
-      const { start, end, used } = approachTraffic(pts, roads);
+      const { start, end, used } = approachTraffic(pts, roads, comesDown(o));
       used.forEach(r => remaining.delete(r));
-      // Match the road car center (0.18) at a buried deck center of -0.2. On a highway too, which has no buried end.
+      // Match the road car center (0.18) at a buried deck center of -0.2.
       const lift = pts[0].eased || pts[0].look ? 0.38 : 0.33;
       const path = sampled.map(s => new THREE.Vector3(s.x, s.y + lift, s.z));
       path.unshift(...start.map(p => new THREE.Vector3(p.x, p.y, p.z)));
@@ -569,7 +569,7 @@ export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any
     });
     const surface: TrafficRoute[] = [];
     // Chain contiguous segments into whole streets so cars don't fade at every segment
-    const landings = allOverpassPaths.flatMap(bridgeLandings);
+    const landings = decks.flatMap(bridgeLandings);
     trafficStreets(roads.filter(r => remaining.has(r)), roads, landings).forEach(chain => {
       surface.push({
         // y=0.18 — road surface is at 0.05, car half-height is 0.11, sit above it

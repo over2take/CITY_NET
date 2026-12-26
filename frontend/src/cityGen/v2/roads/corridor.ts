@@ -35,19 +35,26 @@ export function planLocalStreets(
   const setback = planCorridor(input);
   const run = input.approach?.run;
   if (!run || setback(input.crossing) <= input.setback) return [...roads];
-  const rows = roads.filter(r => r.z1 === r.z2);
-  return roads.flatMap(road => {
+  return cutLocals(roads, road => {
     const { x1: x, width } = road;
-    if (!width || !isLocal(road) || Math.abs(x - input.crossing) > run + width / 2) return [road];
+    if (!width || !isLocal(road) || Math.abs(x - input.crossing) > run + width / 2) return;
 
     // Both corridor edges are piecewise linear. Include the peak if a
     // street straddles it, and allow for the pavement at each end cap.
     const samples = [x - width / 2, x + width / 2];
     if (Math.abs(x - input.crossing) < width / 2) samples.push(input.crossing);
-    const low = Math.min(...samples.map(p => center(p) - setback(p))) - width / 2;
-    const high = Math.max(...samples.map(p => center(p) + setback(p))) + width / 2;
+    return [Math.min(...samples.map(p => center(p) - setback(p))) - width / 2, Math.max(...samples.map(p => center(p) + setback(p))) + width / 2];
+  });
+}
+
+/** Keep southbound streets out of the ground they are given, from north to south. What is left on each side ends at its last junction. */
+function cutLocals(roads: readonly RoadSegment[], keepOut: (road: RoadSegment) => [number, number] | undefined): RoadSegment[] {
+  const rows = roads.filter(r => r.z1 === r.z2);
+  return roads.flatMap(road => {
+    const out = keepOut(road), x = road.x1;
     // Beside water a street can end before it gets there.
-    if (road.z2 <= low || road.z1 >= high) return [road];
+    if (!out || road.z2 <= out[0] || road.z1 >= out[1]) return [road];
+    const [low, high] = out;
     let north = road.z1, south = road.z2;
     for (const row of rows) {
       if (x < row.x1 || x > row.x2) continue;
@@ -60,6 +67,16 @@ export function planLocalStreets(
     ];
   });
 }
+
+/** No street crosses the ground under the ends of a raised road, too low there to pass below. */
+export const planLowStreets = (roads: readonly RoadSegment[], low: readonly RoadSegment[], sidewalk: number, isLocal: (road: RoadSegment) => boolean) =>
+  cutLocals(roads, road => {
+    const { x1: x, width = 4 } = road, under = isLocal(road) && low.find(r => x + width / 2 + sidewalk > Math.min(r.x1, r.x2) && x - width / 2 - sidewalk < Math.max(r.x1, r.x2));
+    if (!under) return;
+    const { x1, z1, x2, z2 } = under, grade = (z2 - z1) / (x2 - x1), z = z1 + grade * (x - x1);
+    const reach = (under.width ?? 4) / 2 * Math.hypot(1, grade) + Math.abs(grade) * width / 2 + sidewalk;
+    return [z - reach, z + reach];
+  });
 
 const turned = (r: RoadSegment): RoadSegment => ({ ...r, x1: r.z1, z1: r.x1, x2: r.z2, z2: r.x2 });
 /** The same for a through route that runs north to south, and the eastbound streets that reach it. */

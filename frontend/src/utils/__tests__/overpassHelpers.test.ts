@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  approachTraffic,
   bridgePoints,
   savedOverpasses,
   straightEnds,
@@ -243,15 +244,21 @@ describe('bridgeLandings', () => {
 
   it('is both ends of a City Gen 2.0 bridge, and whether its sidewalk goes over', () => {
     const start = { x: 1, z: 2, eased: true }, end = { x: 10, z: 2 };
-    const landings = (walk?: boolean) => bridgeLandings([walk === undefined ? start : { ...start, look: { ...look, banks: [0, 9], walk } }, end]);
+    const landings = (walk?: boolean) => bridgeLandings({ points: [walk === undefined ? start : { ...start, look: { ...look, banks: [0, 9], walk } }, end], ramp_length: 3 });
     expect(landings(true)).toEqual([{ x: 1, z: 2, walk: true }, { x: 10, z: 2, walk: true }]);
     // One made before bridges had looks has none.
     for (const walk of [false, undefined]) expect(landings(walk)).toEqual([{ x: 1, z: 2, walk: false }, { x: 10, z: 2, walk: false }]);
   });
 
   it('is nowhere on a bridge drawn by hand or by the older layouts', () => {
-    expect(bridgeLandings([{ x: 1, z: 2 }, { x: 10, z: 2 }])).toEqual([]);
-    expect(bridgeLandings([])).toEqual([]);
+    expect(bridgeLandings({ points: [{ x: 1, z: 2 }, { x: 10, z: 2 }], ramp_length: 3 })).toEqual([]);
+    expect(bridgeLandings({ points: '[]', ramp_length: 3 })).toEqual([]);
+  });
+
+  it('is only the end of a highway that comes down', () => {
+    const at = (ramp_length_start: number | null, ramp_length_end: number | null) =>
+      bridgeLandings({ points: JSON.stringify([{ x: 1, z: 2, eased: true }, { x: 10, z: 2 }]), ramp_length: 0, ramp_length_start, ramp_length_end }).map(p => p.x);
+    expect([at(3, 0), at(0, 3), at(3, 3), at(0, 0), at(null, 3)]).toEqual([[1], [10], [1, 10], [], [10]]);
   });
 });
 
@@ -379,6 +386,27 @@ describe('sampleOverpassPath — multi-segment', () => {
     const coarse = sampleOverpassPath(pts, { height: 10, rampLength: 20 }, [], 20);
     const fine   = sampleOverpassPath(pts, { height: 10, rampLength: 20 }, [], 2);
     expect(fine.length).toBeGreaterThan(coarse.length);
+  });
+});
+
+describe('approachTraffic at a road that comes down at one end', () => {
+  const points = [{ x: 0, z: 0, eased: true }, { x: 100, z: 0 }], west = { x1: -30, z1: 0, x2: 0, z2: 0 }, east = { x1: 100, z1: 0, x2: 130, z2: 0 };
+  it('leads up to that end only, and leaves the street at the other to its own cars', () => {
+    const at = (ends?: boolean[]) => { const { start, end, used } = approachTraffic(points, [west, east], ends); return [start.length > 0, end.length > 0, used]; };
+    expect(at()).toEqual([true, true, [west, east]]);
+    expect(at([true, false])).toEqual([true, false, [west]]);
+    expect(at([false, true])).toEqual([false, true, [east]]);
+    expect(at([false, false])).toEqual([false, false, []]);
+  });
+});
+
+describe('elevationAt — an eased road that comes down at one end', () => {
+  const at = (start: number, end: number) => [0, 20, 40, 60, 80, 100].map(s => +elevationAt(s, 100, 9, 0, false, false, start, end, true).toFixed(2));
+  it('stays up at the other', () => {
+    expect(at(40, 0)).toEqual([-.2, 4.4, 9, 9, 9, 9]);
+    expect(at(0, 40)).toEqual([9, 9, 9, 9, 4.4, -.2]);
+    expect(at(40, 40)).toEqual([-.2, 4.4, 9, 9, 4.4, -.2]);
+    expect(at(0, 0)).toEqual([9, 9, 9, 9, 9, 9]);
   });
 });
 
@@ -642,6 +670,12 @@ describe('wholeDecks', () => {
     // It goes by the look of the first.
     expect(wholeDecks([b, a])[0].points[0]).toMatchObject({ x: 0, z: 0, look: { id: 1 } });
     expect(ends([a, c])).toEqual([[1, 0, 40], [3, 80, 200]]);
+  });
+
+  it('comes down where its first and its last piece do', () => {
+    const [a, b, c] = [piece(1, [0, 0], [40, 10], { ramp_length_start: 30, ramp_length_end: 0 }), piece(2, [40, 10], [80, 20], { ramp_length_start: 0, ramp_length_end: 0 }),
+      piece(3, [80, 20], [200, 50], { ramp_length_start: 0, ramp_length_end: 25 })];
+    expect(wholeDecks([b, c, a])).toMatchObject([{ id: 1, ramp_length: 0, ramp_length_start: 30, ramp_length_end: 25 }]);
   });
 
   it('leaves alone what does not go on in a line, and anything with ramps', () => {
