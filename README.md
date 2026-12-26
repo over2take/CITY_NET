@@ -2039,7 +2039,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │       ├── keyboardPan.ts     # Who moves the city's camera with WASD and the arrows (everyone at the map, never the streamer's view), and when a key is someone typing
 │   │       ├── cityArea.ts        # The area picked for CITY_GENERATOR, dragged or drawn, as the points around it; what is too small a drag to be one
 │   │       ├── cameraMoves.ts     # How the cameras move, math only: the point looked at, an area seen whole from above, the ground under the mouse, the keys and their speed, a whole battle map, and what the stream needs to show all the GM sees; what the controls are set to
-│   │       ├── structureColor.ts  # What a part of a structure is drawn in: its own color, its district's or the theme's; the details' colors of the first building styles are left out
+│   │       ├── structureColor.ts  # What a part of a structure is drawn in: its own color, its district's or the theme's; the details' colors of the first building styles and the trees' green are left out
 │   │       ├── renderDistance.ts  # RENDER DISTANCE: how far NEAR, FAR and NO LIMIT see, fade and zoom out on the city map
 │   │       ├── navControls.ts     # What NAV_CONTROLS says, for the city and for a battle map
 │   │       ├── directorKeep.ts    # What the GM set for the stream (camera mode, letterbox, title, what shows), kept through a reload of their page
@@ -2095,7 +2095,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │           ├── keyboardPan.test.ts      # WASD for every player and the GM, never the streamer; a key in a box, pick list or slider moves nothing
 │   │           ├── cityArea.test.ts         # An area as the points around it, dragged or drawn, and none until there is one
 │   │           ├── cameraMoves.test.ts      # The cameras' math: rays near the horizon, one speed on a diagonal, a whole map in any window, all the GM sees in any feed
-│   │           ├── structureColor.test.ts   # Every style of the first buildings drawn in the theme's or the district's color, trees aside
+│   │           ├── structureColor.test.ts   # Every style of the first buildings and every tree drawn in the theme's or the district's color
 │   │           ├── navControls.test.ts      # NAV_CONTROLS against what the mouse, keys and fingers are really set to
 │   │           ├── directorKeep.test.ts     # The stream's settings back after a reload, the usual where they make no sense
 │   │           ├── infoWindowAt.test.ts     # ID.EXE and SITE.EXE clear of the sidebar and the dashboard's EDIT, never off a small screen

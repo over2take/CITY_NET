@@ -1202,7 +1202,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
-- **Structures are drawn in one color.** The older building styles had red and yellow crates, white balconies, blue windows and gray lots, whatever the theme. They now take the theme's color, or their district's, on the maps you already have too. Trees keep their green.
+- **Structures and trees are drawn in one color.** The older building styles had red and yellow crates, white balconies, blue windows and gray lots, and every tree was the same green, whatever the theme. They now take the theme's color, or their district's, on the maps you already have too.
 - **The map is lighter to draw.** Every building was drawn a second time, almost see-through, as the box that is clicked. The box is no longer drawn and is still clicked: a fifth to a quarter less work for each frame on a computer without a graphics card, about a tenth on one with.
 - **Bridges and overpasses blend in with the streets.** The lines of everything that belongs to a raised road are now as dim as those of the sidewalks: its edges, walls, rails, legs, pillars, lamps and cables. They were as bright as the buildings, and so many
   of them close together that a highway outshone the city around it. The towers, gates and arches of a bridge are still as bright as the buildings, and a bridge that has turned purple keeps its color at full strength.
