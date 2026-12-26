@@ -1372,6 +1372,8 @@ button.choice-off:disabled {
   box-shadow: var(--glow);
   border-style: solid;
 }
+/* Brighter under the mouse is for the others: on a pressed one it washed its thin letters out (2026-12-26). */
+.utility-btn.active:hover { filter: none; }
 
 .utility-btn.active.star-btn {
   background: #ff7b00;

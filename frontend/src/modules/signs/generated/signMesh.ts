@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Frame, PlacedSign } from './placeSigns';
 import { BANNER_LIGHT, CELLS, NEON, SHEET, cellOf, type Cell, type CellKind } from './sheet';
 import type { NameSheet } from './names';
+import { artKey, type SignArt } from './signArt';
 
 // Every generated sign on the map is one mesh with one image, so a city full of them goes to the screen in one go. Each sign tells the shader
 // where its picture is, its color and how it moves.
@@ -115,8 +116,10 @@ void main() {
 /** A color as the image has it, with nothing done to it. */
 const raw = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
 
-/** What each sign tells the shader, and where it stands. The lights come first, so none of them washes over a sign. */
-export function signData(signs: PlacedSign[], names: NameSheet) {
+/** What each sign tells the shader, and where it stands. The lights come first, so none of them washes over a sign. A picture of the GM's own keeps
+ * its colors, where the app's neon gets one here, and the light around a banner is the banner's. */
+export function signData(signs: PlacedSign[], names: NameSheet, art: SignArt[] = []) {
+  const mine = new Map(art.map(a => [artKey(a), a.light]));
   const list = [...signs.filter(s => s.kind === 'halo'), ...signs.filter(s => s.kind !== 'halo')], count = list.length;
   const cell = new Float32Array(count * 4), next = new Float32Array(count * 4), tint = new Float32Array(count * 3), way = new Float32Array(count * 4), place = new Float32Array(count * 16);
   // A little in from the edge, so a picture's neighbor never shows.
@@ -127,8 +130,8 @@ export function signData(signs: PlacedSign[], names: NameSheet) {
     const own = s.name === undefined ? undefined : names.cells.get(s.name), on = own ? NEXT.door : NEXT[s.kind];
     cell.set(own ? inside(own, names) : inside(cellOf(s.kind, s.cell), SHEET), i * 4);
     next.set(on ? inside(cellOf(s.kind, (s.cell + on) % CELLS[s.kind].count), SHEET) : cell.subarray(i * 4, i * 4 + 4), i * 4);
-    tint.set(raw(s.banner === undefined ? NEON[s.tint] : BANNER_LIGHT[s.banner]), i * 3);
-    way.set([MOTION[s.motion], s.seed, LOOK[s.kind], own ? 1 : 0], i * 4);
+    tint.set(raw(s.banner === undefined ? NEON[s.tint] : mine.get(artKey({ kind: 'banner', cell: s.banner })) ?? BANNER_LIGHT[s.banner]), i * 3);
+    way.set([MOTION[s.motion], s.seed, LOOK[s.kind] === LIT && !own && mine.has(artKey(s)) ? PICTURE : LOOK[s.kind], own ? 1 : 0], i * 4);
     at.position.set(s.x, s.y, s.z);
     at.rotation.set(s.down ? -Math.PI / 2 : 0, s.yaw, 0);
     at.scale.set(s.width, s.height, 1);
@@ -141,8 +144,8 @@ export function signData(signs: PlacedSign[], names: NameSheet) {
 export interface SignTextures { sheet: THREE.Texture; names: THREE.Texture | null }
 export const signUniforms = () => ({ ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), sheet: { value: null as THREE.Texture | null }, names: { value: null as THREE.Texture | null }, time: { value: 0 }, moving: { value: 0 } });
 
-export function signMesh(signs: PlacedSign[], names: NameSheet, uniforms: ReturnType<typeof signUniforms>): THREE.InstancedMesh {
-  const { count, cell, next, tint, way, place } = signData(signs, names), geometry = new THREE.PlaneGeometry(1, 1);
+export function signMesh(signs: PlacedSign[], names: NameSheet, uniforms: ReturnType<typeof signUniforms>, art: SignArt[] = []): THREE.InstancedMesh {
+  const { count, cell, next, tint, way, place } = signData(signs, names, art), geometry = new THREE.PlaneGeometry(1, 1);
   geometry.setAttribute('cell', new THREE.InstancedBufferAttribute(cell, 4));
   geometry.setAttribute('next', new THREE.InstancedBufferAttribute(next, 4));
   geometry.setAttribute('tint', new THREE.InstancedBufferAttribute(tint, 3));

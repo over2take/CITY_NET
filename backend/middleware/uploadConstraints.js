@@ -38,6 +38,8 @@ const LIMITS = {
   // phone picture; anything larger is a scan nobody needs at that size.
   building_photo: 10 * MB,
   font: 5 * MB,
+  // A picture for the city's own signs (SIGN_ART, 2026-12-26). The browser has made it smaller already.
+  sign_art: 10 * MB,
   // A currency's icon, drawn at the size of a letter beside an amount (3c2c2). A quarter of a
   // megabyte is generous for that; more is a photo, not an icon.
   currency_icon: MB / 4,

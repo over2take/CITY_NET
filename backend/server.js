@@ -73,6 +73,7 @@ app.use('/api/signs', require('./routes/signs')(db, io, helpers));
 app.use('/api/custom_dice', require('./routes/custom_dice')(db, io, helpers));
 app.use('/api/system_dice', require('./routes/system_dice')());
 app.use('/api/fonts', require('./routes/fonts')(db, io));
+app.use('/api/sign-art', require('./routes/sign_art')(db, io));
 app.use('/uploads/fonts', express.static(uploadsPath('fonts'), { setHeaders: uploadHeaders }));
 app.use('/api/player', require('./routes/player')(db, io));
 app.use('/api/me', require('./routes/me')(db));

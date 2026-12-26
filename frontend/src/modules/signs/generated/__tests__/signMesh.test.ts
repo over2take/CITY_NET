@@ -48,6 +48,14 @@ describe('what each sign tells the shader', () => {
     expect([...light].map(v => Math.round(v * 255))).toEqual([0xff, 0x9e, 0x37]);
   });
 
+  it('a picture of the GM\'s own keeps its colors, moves as the app\'s did, and lights the wall in its own', () => {
+    const own = (kind: 'neon' | 'banner', cell: number) => ({ kind, cell, url: '', fit: 'zoom' as const, across: 2, light: '#00ff80' });
+    const { way, tint } = signData([sign('halo', { banner: 1 }), sign('halo', { banner: 2 }), sign('neon'), sign('neon', { cell: 1 }), sign('banner', { cell: 1 }), sign('neon', { name: 'X' })], nameCells(['X']), [own('neon', 0), own('banner', 1)]);
+    expect([...way].filter((_, i) => i % 4 === 2)).toEqual([2, 2, 0, 1, 3, 1]);
+    expect([...tint.slice(0, 3)].map(v => Math.round(v * 255))).toEqual([0, 255, 128]);
+    expect([...tint.slice(3, 6)].map(v => Math.round(v * 255))).toEqual([0xff, 0x82, 0x81]);
+  });
+
   it('a name comes from the names\' image, and a picture stands in for one there was no room for', () => {
     const names = nameCells(['X', 'Mama Lo\'s']), { cell, next, way } = signData([sign('door', { name: 'Mama Lo\'s' }), sign('door', { cell: 3, name: 'Gone' })], names);
     expect([way[3], way[7]]).toEqual([1, 0]);

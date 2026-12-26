@@ -243,7 +243,7 @@ function CityAdminPanel({
   refreshOverpasses, overpasses, decks = null, waterBodies, bridges = [], selectedBridge, setSelectedBridge, setBridgeLook,
   renderSidewalks, setRenderSidewalks, renderMeshLines, setRenderMeshLines,
   renderSignage, setRenderSignage,
-  signageDensity, setSignageDensity, bigBanners, setBigBanners, movingSigns, setMovingSigns, groundGlow, setGroundGlow, lightLines, setLightLines, traffic, setTraffic,
+  signageDensity, setSignageDensity, bigBanners, setBigBanners, movingSigns, setMovingSigns, groundGlow, setGroundGlow, lightLines, setLightLines, onOpenSignArt, traffic, setTraffic,
   onRoadEraseModeChange,
   genExcludeRoads, setGenExcludeRoads, setRhombusState, setActiveSidebarMenu,
   editorGenParts, setEditorGenParts, editorGenType, setEditorGenType, editorStyleIndex, setEditorStyleIndex,
@@ -1111,7 +1111,7 @@ function CityAdminPanel({
             <GameFolder id="signs" name="SIGN SETTINGS">
               <label style={{fontSize: '0.7rem', opacity: 0.8}}>SIGN_DENSITY: {(signageDensity ?? 1).toFixed(1)}</label>
               <input type="range" min="0.5" max="5" step="0.5" value={signageDensity ?? 1} onChange={e => setSignageDensity(parseFloat(e.target.value))} style={{width: '100%', boxSizing: 'border-box', margin: 0}} />
-              <SignSwitches banners={bigBanners} onBanners={setBigBanners} moving={movingSigns} onMoving={setMovingSigns} glow={groundGlow} onGlow={setGroundGlow} lines={lightLines} onLines={setLightLines} />
+              <SignSwitches banners={bigBanners} onBanners={setBigBanners} moving={movingSigns} onMoving={setMovingSigns} glow={groundGlow} onGlow={setGroundGlow} lines={lightLines} onLines={setLightLines} onArt={onOpenSignArt} />
             </GameFolder>
           )}
           <TrafficSwitch level={traffic} onChange={setTraffic} />

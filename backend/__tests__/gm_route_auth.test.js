@@ -109,6 +109,7 @@ const MOUNTS = [
   ['/api/signs', '../routes/signs.js', 'full'],
   ['/api/custom_dice', '../routes/custom_dice.js', 'full'],
   ['/api/fonts', '../routes/fonts.js', 'io'],
+  ['/api/sign-art', '../routes/sign_art.js', 'io'],
   ['/api/player', '../routes/player.js', 'io'],
   ['/api', '../routes/admin.js', 'full'],
   ['/api/music', '../routes/music.js', 'io'],

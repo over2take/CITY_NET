@@ -226,6 +226,16 @@ function makeTestDb() {
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
       )`);
+      db.run(`CREATE TABLE sign_art (
+        kind TEXT NOT NULL,
+        cell INTEGER NOT NULL,
+        picture TEXT NOT NULL,
+        original TEXT NOT NULL,
+        fit TEXT NOT NULL,
+        across INTEGER NOT NULL,
+        light TEXT NOT NULL,
+        PRIMARY KEY (kind, cell)
+      )`);
       db.run(`CREATE TABLE account_settings (
         kind TEXT NOT NULL,
         username TEXT NOT NULL,
