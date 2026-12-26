@@ -340,7 +340,7 @@ CITY_NET/
 │   ├── dockerPath.js           # A host path as Docker accepts it in a mount made from inside a container: a Windows drive path (X:\CITY_NET, as Docker Desktop reports it) becomes /x/CITY_NET, anything else is left as it is; used by the update helper and the LOOK FOR DEV BUILDS helper
 │   ├── updateChannel.js        # The LOOK FOR DEV BUILDS box: IMAGE_TAG set to dev or latest in backend/.env and the .env beside docker-compose.yml, only that line touched (CRLF, comments and the rest kept; added when missing), written by a short-lived helper container running this file with the project mounted, since this container cannot write either; a copy of the database (VACUUM INTO, city.db.before-dev-builds-<time>.bak) before dev is turned on; this process follows the new channel at once; GO BACK TO STABLE from a dev build: a detached helper (the server is stopped part way) pulls stable, writes latest, stops the server, sets the dev database aside with its SQLite side files as city.db.dev-<time>.bak and puts the copy back, then starts everything, even when the swap failed; the host data folder read off this container's mounts, so the layout is not assumed; a docker-compose.yml from before 1.8.1 (images written :latest) has just its two CITY_NET image lines set to follow IMAGE_TAG when dev builds are on, the original kept as docker-compose.yml.before-dev-builds-<time>.bak
 │   ├── buildingTypes.js       # What a building is for, which catalogues it sells, and which of those a shelf can actually show. Distinct from `classification`, which is the mesh a custom structure is drawn from - a ripperdoc and a noodle bar can share a shape
-│   ├── viewSettings.js        # The city map's SIDEWALKS, SIGNAGE, SIGN_DENSITY, MESH LINES and TRAFFIC as the GM set them, kept and told to everyone at sign-in; signs and mesh lines off until turned on
+│   ├── viewSettings.js        # The city map's SIDEWALKS, SIGNAGE with its density and switches, MESH LINES and TRAFFIC as the GM set them, kept and told to everyone at sign-in; signs and mesh lines off until turned on
 │   ├── vitest.config.js        # The backend's test setup: an unstubbed outbound call fails the test that made it (__tests__/setup/noNetwork.js) rather than quietly reaching the real service
 │   ├── accounts/
 │   │   └── settings.js         # A person's own settings on their account (6c4b3a), a player's or the GM's, so they follow them to any computer: only the settings named in SETTINGS, each one of its choices (the dice tray's trayNotify bell, ON or OFF, starting ON (6c4g); the dice tray's trayMotion, ROLL or LANDED, starting on ROLL); whose a token is (the GM's own login, a player, or a granted editor as the player; never a password reset); and the theme (2026-12-12), none until picked, so the browser's stands; a player's login reads and saves it
@@ -594,7 +594,7 @@ CITY_NET/
 │       ├── structure_types.test.js     # A building's kind kept when placed by hand, generated, pasted and renamed; none for parts, tokens and a GM's own buildings
 │       ├── large_deletes.test.js       # A map-sized city (40,000 buildings, past SQLite's bound-value limit) deleted, purged and undone; a failed delete rolling back whole; the history capped, oversized entries marked too large to undo, and a failed history write logged rather than crashing
 │       ├── gm_route_auth.test.js       # Walks a player's real login token against every route behind the GM check (all refused), and holds what must keep working: GM login, granted editors (grant, use, revoke, surrender), a player's own sheet and portrait, chat, and a player unable to become a socket admin, grant rights, approve their own edit request or set a bank balance; editor grants reach only the player promoted
-│       ├── view_settings.test.js       # SIDEWALKS, SIGNAGE, MESH LINES and TRAFFIC kept, told at every sign-in and after a restart; the GM's alone to set
+│       ├── view_settings.test.js       # SIDEWALKS, SIGNAGE and its switches, MESH LINES and TRAFFIC kept, told at every sign-in and after a restart; the GM's alone to set
 │       ├── cpr_stats.test.js           # CP:R stat rolls — BODY rollable, MOVE and LUCK not, and every roll button in the template backed by a server-side roll
 │       ├── shop_checkout_sockets.test.js # The cart's checkout over the socket: totals in each direction, every way a line fails taking the whole checkout down with it, a changed total, overdraft asked once, and the payer from the socket
 │       ├── shop_server_places.test.js # What a checkout buys, placed by the server (8n6a): CWN's pistol on the first free row, no room refused before charging, a sale and a buy in one write, no sheet refused, not asked as before; a custom game's line of its type onto the game that took the money, the other's untouched, in currencies of its own too; line by line; a ring bought worked out on the sheet, sold no longer (8n6b)
@@ -1091,6 +1091,7 @@ CITY_NET/
 │   │   │   ├── CityDetailControls.tsx # Metropolis settings, street lot and early garage reservation density controls, role guidance, dependencies and selection dimensions
 │   │   │   ├── AdminPanel.tsx          # GM dashboard with shared Mesh Lines and single-run city generation and regeneration — CITY / EXPORT / GAME / PLAYERS tabs (GAME has GIVE_ITEM beside PAY_PLAYERS, and SHOP_CATALOGUES wherever there are shops or GIVE ITEM); CITY_GENERATOR groups layouts under Legacy and 2.0, shows zoning first, groups road options before water, uses collapsible sections and court presets, shows a generation and save checklist, pins both generation actions, retains details across dashboard toggles, reports generated placements and supports overhead Locate, delegates to cityGen/ and exposes LAYOUT (including METROPOLIS), DRAG_RECT/DRAW_AREA bounds, OVERPASS_DENSITY, WATER, PARK_PONDS, PARKING, STREET LOT DENSITY, GARAGE DENSITY and separate standalone garage counts, CORPORATE COURTS, CAMPUS INFILL, an optional SEED and REGENERATE; CUSTOM type integrates into NEXT_STYLE cycle using cross-map custom_structure_library; data-driven HouseRulesPanel for CP:R, CWN, and SR6; SR6 Edge replenishment (reset all / give 1 to player); a built-in game's own CONDITIONS for the main admin (TableConditionsPanel); a custom game's RESTS for the GM and editors (GameRestsPanel), with the NPCs on the map being viewed; a custom game's own house rules beside the shared ones in HOUSE RULES, one APPLY for all, following the game when it changes. The GAME tab's RESTS and BANK are folders of its own (R2b, GameFolder.tsx), RESTS out of TTRPG_SYSTEM, a line before what the GM hands out; AWARD_EXPERIENCE where XP is spent (7f2c2); AdminPanel itself only picks the battle map's panel or the city's (CityAdminPanel), two components so their hooks never mix; HOUSE RULES offers a custom system's SHOW ENCUMBRANCE, BAND CONDITIONS and APPLY CONDITION MODIFIERS where it has what each switches (8a6b); BUILDING TYPE grouped as FEATURES groups them: the game's own shops first under THIS GAME'S SHOPS, then SHOPS and OTHER BUILDINGS, and shows a type the game hasn't got as it is so saving keeps it (8a7b3a); HOUSE RULES' choices (8b5b): APPLY DAMAGE and WORK OUT RESISTANCES picked from a few, the system's marked and kept as following it
 │   │   │   ├── TokenSwitches.tsx       # TOKEN_HEALTH_BARS and TOKEN_CONDITIONS on the GAME tab, the city's and a battle map's: what tokens have around them on the map, for the whole table
+│   │   │   ├── SignSwitches.tsx        # BIG BANNERS, MOVING SIGNS, LIGHT LINES and GROUND GLOW under SIGN_DENSITY, for everyone
 │   │   │   ├── TrafficSwitch.tsx       # TRAFFIC on the CITY tab: OFF, QUIET, NORMAL or BUSY, for everyone and saved with the map
 │   │   │   ├── GhostTraffic.tsx        # The cars on the map, drawn as one mesh; how they drive is in traffic/
 │   │   │   ├── CharacterSwitching.tsx  # PLAYERS_SWITCH_CHARACTERS on the GAME tab (Phase 9): any time, once the one played is dead, or only the GM
@@ -1538,11 +1539,23 @@ CITY_NET/
 │   │   │   │   │   └── useSignEditing.ts       # Placing, selecting and repositioning: the six pieces of state that only make sense together, the effect that disarms the gizmo when the selection moves, and the save that converts the mesh centre back to the sign's base. Fetching signs is deliberately NOT here — that stays in useMapData beside the five other map resources it loads with
 │   │   │   │   ├── components/
 │   │   │   │   │   ├── Signs.tsx               # Custom sign meshes — canvas-texture renderer (text, image, multi-line), TV/CRT shader filter, free-transform gizmo; rotation on all three axes so signs can lie flat as ground labels. Only the selected sign reports its mesh: every sign used to write to the same slot and the last in the list won, so the gizmo only ever reached the newest
-│   │   │   │   │   ├── AutoSignage.tsx         # Procedural signs on building faces (seeded RNG, weighted type pool: text, preset SVG images, vertical neon; overlap check). Shares the module because it draws the same kind of object, not because it is the same feature — it is generated from where the buildings are and stored nowhere
+│   │   │   │   │   ├── AutoSignage.tsx         # The city's own signs: worked out from the buildings and streets, stored nowhere, and drawn as three meshes however many there are. A token that moves changes nothing
 │   │   │   │   │   └── SignEditor.tsx          # The editor: list, form, presets, placement and transform controls. Lifted out of AdminPanel unchanged, so App still owns the state and the API calls still go to the same routes
-│   │   │   │   ├── index.ts                    # Signs, AutoSignage, SignEditor, useSignEditing, and the SignData/SignLine types
+│   │   │   │   ├── generated/                  # The city's own signs, as plain rules
+│   │   │   │   │   ├── placeSigns.ts           # Where they go: banners, names, screens, corners, doors, neon, posters and roof letters, by what a building is and how tall, only on walls that can be seen
+│   │   │   │   │   ├── fromMap.ts              # The map's locations as buildings with parts, their kind, their own name, and no hidden ones
+│   │   │   │   │   ├── sheet.ts                # Where each picture is on the one image they share, and the neon colors
+│   │   │   │   │   ├── names.ts                # The small image with the names people gave their buildings
+│   │   │   │   │   ├── signMesh.ts             # One mesh for all of them: neon, glow, scan lines, changing pictures and glitches in its shader; the boxes they hang on
+│   │   │   │   │   └── __tests__/
+│   │   │   │   │       ├── placeSigns.test.ts  # Whole cities: none covered, over a street or on top of another; what each kind of building gets, density, names, and signs turned off
+│   │   │   │   │       ├── fromMap.test.ts     # Parts with their building, tokens and hidden ones out, which walls can carry a sign, whose name counts
+│   │   │   │   │       ├── names.test.ts       # Any number of names fits, long ones on two lines
+│   │   │   │   │       └── signMesh.test.ts    # The image is there and no two pictures share a place, what the shader is told, clicks go through
+│   │   │   │   ├── index.ts                    # Signs, AutoSignage, SignEditor, useSignEditing, and the SignData, SignLine and SignRules types
 │   │   │   │   └── __tests__/
 │   │   │   │       ├── SignSelection.test.tsx        # The gizmo attaching to the sign picked, not the last one in the list
+│   │   │   │       ├── AutoSignage.test.tsx    # Three things to draw, still for a moved token, GROUND GLOW, LIGHT LINES, movement and less motion, let go when turned off
 │   │   │   │       ├── SignEditingSelection.test.tsx # Only signs selectable while the signs editor is open, so aiming at a sign never picks the building behind it
 │   │   │   │       ├── useSignEditing.test.ts        # The gizmo disarming when the selection moves, and a save converting the mesh's centre back to the sign's base
 │   │   │   │       └── SignRotation.test.tsx   # LAY_FLAT / STAND_UP presets, per-axis sliders, all three axes reaching the PATCH body
@@ -2151,7 +2164,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │           ├── decks.test.ts            # The road above a spot: ramps, any width, bends, crossings, joined roads, a 2.0 bridge's sidewalks; the spot pointed at; a token's height on its way
 │   │           └── overpassHelpers.test.ts  # Elevation, geometry, path-sampling and bridge landing tests, straight lines drawn by hand, and a picked look over the generator's
 │   └── public/
-│       ├── signs/              # Preset neon SVG sign images (motel, bar, cyber-clinic, etc.)
+│       ├── signs/              # Preset neon SVG sign images (motel, bar, cyber-clinic, etc.), and sheet.webp, the one image the city's own signs share
 │       └── ...                 # Audio, icons, kofi.png
 │
 ├── docker-test/                # The updater on real Docker: updater-journey.mjs builds the real server image, starts a throwaway install from docker-compose.yml with a local registry, and drives the real in-app updater through the API (from a compose file older than 1.8.1: two updates in a row, an install turned to dev builds landing on one, dev builds on and off, GO BACK TO STABLE after a restart by hand, the data kept); CI runs it on Linux, and it is run by hand on Windows before an updater release. README.md says how
@@ -2353,6 +2366,12 @@ See [UPGRADE.md](UPGRADE.md) for step-by-step instructions when updating an exis
 2. `npm run dev` (frontend) + `node server.js` (backend) for local development
 3. Run tests: `cd frontend && npm test` / `cd backend && npm test`
 4. Open a PR against `main` — describe what changed and why
+
+---
+
+## Credits
+
+Ten of the banners on the city's own signs are NASA's space travel posters. Courtesy NASA/JPL-Caltech.
 
 ---
 

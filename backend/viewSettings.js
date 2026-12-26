@@ -1,8 +1,8 @@
-// The city map's look, the GM's for everyone: SIDEWALKS, SIGNAGE, SIGN_DENSITY and MESH LINES (2026-12-17), and TRAFFIC (2026-12-26). Kept in global_settings as one value, so
-// whoever signs in later, or after a restart, sees what the GM set; signs are off until a GM turns them on.
+// The city map's look, the GM's for everyone: SIDEWALKS, SIGNAGE, SIGN_DENSITY and MESH LINES (2026-12-17), TRAFFIC, BIG BANNERS, MOVING SIGNS, LIGHT LINES and GROUND GLOW (2026-12-26). Kept in
+// global_settings as one value, so whoever signs in later, or after a restart, sees what the GM set; signs are off until a GM turns them on.
 
 const KEY = 'map_view';
-const DEFAULTS = { renderSignage: false, signageDensity: 1, renderSidewalks: true, renderMeshLines: false, traffic: 'NORMAL' };
+const DEFAULTS = { renderSignage: false, signageDensity: 1, renderSidewalks: true, renderMeshLines: false, traffic: 'NORMAL', bigBanners: 'SOME', movingSigns: true, groundGlow: true, lightLines: true };
 /** How much traffic there is on the streets. The browser knows the same four (frontend/src/traffic/levels.ts). */
 const TRAFFIC = ['OFF', 'QUIET', 'NORMAL', 'BUSY'];
 const trafficOf = (level) => (TRAFFIC.includes(level) ? level : DEFAULTS.traffic);
@@ -14,6 +14,10 @@ const clean = (data) => ({
   renderSidewalks: !!data.renderSidewalks,
   renderMeshLines: data.renderMeshLines === true,
   traffic: trafficOf(data.traffic),
+  bigBanners: data.bigBanners === 'ALL' ? 'ALL' : 'SOME',
+  movingSigns: data.movingSigns !== false,
+  groundGlow: data.groundGlow !== false,
+  lightLines: data.lightLines !== false,
 });
 
 /** The settings kept, or the defaults where there are none to read. */
@@ -39,9 +43,9 @@ const keep = (db, settings) => {
 /** Keep what the GM set, and give it back at once, to tell everyone without waiting on the database. */
 const save = (db, data) => {
   const settings = clean(data);
-  // Older clients omit mesh lines and traffic. Leave the saved choice and live clients' state alone.
+  // A client says only what it changed of these, and an older one doesn't know them. Leave the saved choice and live clients' state alone.
   if (typeof data.renderMeshLines !== 'boolean') delete settings.renderMeshLines;
-  if (data.traffic === undefined) delete settings.traffic;
+  for (const one of ['traffic', 'bigBanners', 'movingSigns', 'groundGlow', 'lightLines']) if (data[one] === undefined) delete settings[one];
   return keep(db, settings);
 };
 

@@ -19,4 +19,4 @@ CHANGELOG.md has the full list.
 - **Attacks play on the map.** In games made in the builder, pick slashes, arrows, beams, fire and more for each weapon or spell.
 - **Your own look.** Pick your font and text size. Both follow you to another computer, and so does your theme.
 - **Move the map with WASD** or the arrow keys, players too.
-- **Building signs start off.** To show them, turn on SIGNAGE on the dashboard's CITY tab.
+- **New building signs.** Banners, neon and posters, and a building you name has it in lights over the door. They start off: turn on SIGNAGE on the dashboard's CITY tab.

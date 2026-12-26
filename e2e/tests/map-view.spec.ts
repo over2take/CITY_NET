@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { signInAsGm, signInAsPlayer, gmToken, approvedPlayer } from './helpers';
 
-// The city map's SIDEWALKS, SIGNAGE, MESH LINES and TRAFFIC (2026-12-26) are the GM's, for everyone (2026-12-17, the user: "if its off, it off for everyone no matter when
+// The city map's SIDEWALKS, SIGNAGE and its switches, MESH LINES and TRAFFIC (2026-12-26) are the GM's, for everyone (2026-12-17, the user: "if its off, it off for everyone no matter when
 // they log in"): set before a player signs in, the player's map is told the same; after a reload the GM finds them as they were left.
 test('SIDEWALKS, SIGNAGE, MESH LINES and TRAFFIC hold for a player who signs in later, and through a reload (2026-12-17)', async ({ browser, request }, info) => {
   test.setTimeout(120_000);
@@ -22,12 +22,17 @@ test('SIDEWALKS, SIGNAGE, MESH LINES and TRAFFIC hold for a player who signs in 
   const sidewalks = page.getByRole('checkbox', { name: 'SIDEWALKS' });
   const signage = page.getByRole('checkbox', { name: 'SIGNAGE' });
   const mesh = page.getByRole('checkbox', { name: 'MESH LINES' });
-  const traffic = (level: string) => page.getByRole('group', { name: 'TRAFFIC' }).getByRole('button', { name: level });
+  const pick = (group: string, name: string) => page.getByRole('group', { name: group }).getByRole('button', { name, exact: true });
+  const traffic = (level: string) => pick('TRAFFIC', level);
   await dashboard();
   await expect(mesh).not.toBeChecked();
   await traffic('QUIET').click();
   await mesh.check();
   await signage.check();
+  await pick('BIG BANNERS', 'EVERY TOWER').click();
+  await pick('MOVING SIGNS', 'OFF').click();
+  await pick('LIGHT LINES', 'OFF').click();
+  await pick('GROUND GLOW', 'OFF').click();
   await sidewalks.uncheck();
   await signage.uncheck();
 
@@ -41,7 +46,7 @@ test('SIDEWALKS, SIGNAGE, MESH LINES and TRAFFIC hold for a player who signs in 
   const mine = await theirs.newPage();
   listen(mine);
   await signInAsPlayer(mine, player);
-  await expect.poll(() => told.join('\n'), { timeout: 15_000 }).toContain('["viewSettingsUpdated",{"renderSignage":false,"signageDensity":1,"renderSidewalks":false,"renderMeshLines":true,"traffic":"QUIET"}]');
+  await expect.poll(() => told.join('\n'), { timeout: 15_000 }).toContain('["viewSettingsUpdated",{"renderSignage":false,"signageDensity":1,"renderSidewalks":false,"renderMeshLines":true,"traffic":"QUIET","bigBanners":"ALL","movingSigns":false,"groundGlow":false,"lightLines":false}]');
 
   await page.reload();
   await dashboard();
@@ -53,6 +58,13 @@ test('SIDEWALKS, SIGNAGE, MESH LINES and TRAFFIC hold for a player who signs in 
   await mesh.uncheck();
   await expect.poll(() => told.join('\n'), { timeout: 15_000 }).toContain('"renderMeshLines":false');
   // As it was, for whatever runs after.
+  await signage.check();
+  await expect(pick('BIG BANNERS', 'EVERY TOWER')).toHaveAttribute('aria-pressed', 'true');
+  await pick('BIG BANNERS', 'SOME').click();
+  await pick('MOVING SIGNS', 'ON').click();
+  await pick('LIGHT LINES', 'ON').click();
+  await pick('GROUND GLOW', 'ON').click();
+  await signage.uncheck();
   await sidewalks.check();
   await traffic('NORMAL').click();
   await expect.poll(() => told.join('\n'), { timeout: 15_000 }).toContain('"traffic":"NORMAL"');
