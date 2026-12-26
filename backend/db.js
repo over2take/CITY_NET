@@ -333,6 +333,18 @@ db.serialize(() => {
     value TEXT NOT NULL
   )`);
 
+  // The GM's own pictures on the city's generated signs (SIGN_ART, 2026-12-26): each cut to its sign, and as it was picked (signArt.js).
+  db.run(`CREATE TABLE IF NOT EXISTS sign_art (
+    kind TEXT NOT NULL,
+    cell INTEGER NOT NULL,
+    picture TEXT NOT NULL,
+    original TEXT NOT NULL,
+    fit TEXT NOT NULL,
+    across INTEGER NOT NULL,
+    light TEXT NOT NULL,
+    PRIMARY KEY (kind, cell)
+  )`);
+
   // A person's own settings (6c4b3a: the dice tray's ROLL or LANDED), on their account: kind is
   // 'player' or 'gm', as accounts/settings.js names them. Only its own settings go in.
   db.run(`CREATE TABLE IF NOT EXISTS account_settings (

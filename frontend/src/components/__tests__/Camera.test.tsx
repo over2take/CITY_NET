@@ -89,6 +89,13 @@ describe('CameraController', () => {
     expect(Math.hypot(x - 10, z - 20) < 0.1).toBe(overhead);
   });
 
+  it('goes right where it is told to look from (SIGN_ART, 2026-12-26)', () => {
+    render(<CameraController target={{ pos: [10, 5, 20], size: 1, from: [12, 3, 40] }} onComplete={vi.fn()} />);
+    const tick = vi.mocked(useFrame).mock.calls.at(-1)![0];
+    for (const elapsedTime of [0, 2]) tick({ clock: { elapsedTime } } as Parameters<typeof tick>[0], 0);
+    expect(setLookAt.mock.calls.at(-1)!.slice(0, 6).map((v: number) => Math.round(v * 1000) / 1000)).toEqual([12, 3, 40, 10, 5, 20]);
+  });
+
   it('renders null when target is null', () => {
     const { container } = render(<CameraController target={null} onComplete={vi.fn()} />);
     expect(container.firstChild).toBeNull();

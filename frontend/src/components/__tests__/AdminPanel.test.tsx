@@ -407,6 +407,13 @@ describe('AdminPanel SIDEWALKS and SIGNAGE', () => {
     expect(screen.getByText('SIGN_DENSITY: 2.0')).toBeInTheDocument();
   });
 
+  it('SIGN_ART is under the sign switches and opens its window (2026-12-26)', async () => {
+    const onOpenSignArt = vi.fn();
+    render(<AdminPanel {...baseProps()} renderSignage onOpenSignArt={onOpenSignArt} />);
+    await userEvent.click(screen.getByRole('button', { name: 'SIGN_ART' }));
+    expect(onOpenSignArt).toHaveBeenCalledTimes(1);
+  });
+
   it('BIG BANNERS, MOVING SIGNS, LIGHT LINES and GROUND GLOW show with SIGNAGE on, start at SOME and ON, and say what was picked (2026-12-26)', async () => {
     const set = { setBigBanners: vi.fn(), setMovingSigns: vi.fn(), setGroundGlow: vi.fn(), setLightLines: vi.fn() };
     const { rerender } = render(<AdminPanel {...baseProps()} {...set} view="list" />);

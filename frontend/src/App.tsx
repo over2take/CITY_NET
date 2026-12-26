@@ -143,7 +143,7 @@ import { mapStreets } from './utils/joinedStreets';
 import { GroundGrid } from './components/GroundGrid';
 import { Sidewalks } from './components/Sidewalks';
 import { healthBarsShown, tokenConditionsShown } from './sheets/tableSwitches';
-import { Signs, AutoSignage, useSignEditing, type SignData, type SignRules } from './modules/signs';
+import { Signs, AutoSignage, SignArtWindow, placeSigns, signedBuildings, standBefore, useSignArt, useSignEditing, type ArtPlace, type SignData, type SignRules } from './modules/signs';
 import { type RemoteFont } from './utils/fontLoader';
 import type { CityDetails, LayoutType, WaterType, RoundaboutDensity } from './cityGen';
 import { boundsOf } from './cityGen/v2/sites/partSizes';
@@ -477,6 +477,8 @@ function App() {
   const [adminXpPos, setAdminXpPos] = useState(() => ({ x: window.innerWidth / 2 - 150, y: window.innerHeight / 2 - 150 }));
   // Where a GM adds to what the shops sell. Opened from the GAME tab, under the buy-back rate.
   const [isCatalogueOpen, setIsCatalogueOpen] = useState(false);
+  const [isSignArtOpen, setIsSignArtOpen] = useState(false);
+  const [signArtPos, setSignArtPos] = useState(() => ({ x: 20, y: 80 }));
   const [cataloguePos, setCataloguePos] = useState(() => ({ x: window.innerWidth / 2 - 280, y: 80 }));
   const [adminPayPos, setAdminPayPos] = useState(() => ({ x: window.innerWidth / 2 - 150, y: window.innerHeight / 2 - 150 }));
   useEffect(() => {
@@ -1165,6 +1167,15 @@ function App() {
     },
   });
 
+  /** The GM's own pictures on the city's signs, and the way to one that is on the map. */
+  const signArt = useSignArt(socket, token);
+  const showSign = (place: ArtPlace): boolean => {
+    if (activeBattleMapData) return false;
+    const buildings = signedBuildings(locations), there = standBefore(place, placeSigns(buildings, roads, { density: signageDensity, banners: bigBanners }).signs, buildings, window.innerWidth / window.innerHeight);
+    if (there) setCameraTarget({ ...there, size: 1 });
+    return !!there;
+  };
+
   // Re-fetch global settings whenever the game system changes so initiativeSystem stays current
   useEffect(() => {
     if (!socket) return;
@@ -1780,6 +1791,7 @@ function App() {
     setIsGiveOpen(false);
     setGiveFor([]);
     setIsCatalogueOpen(false);
+    setIsSignArtOpen(false);
     setIsSheetOpen(false);
     setOpenNpcSheet(null);
     setOpenPutAway(null);
@@ -2294,6 +2306,7 @@ function App() {
                 setMovingSigns={(val: boolean) => { setMovingSigns(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, movingSigns: val }); }}
                 lightLines={lightLines}
                 setLightLines={(val: boolean) => { setLightLines(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, lightLines: val }); }}
+                onOpenSignArt={() => setIsSignArtOpen(true)}
                 groundGlow={groundGlow}
                 setGroundGlow={(val: boolean) => { setGroundGlow(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, groundGlow: val }); }}
                 traffic={traffic}
@@ -2365,6 +2378,9 @@ function App() {
                   socket={socketRef.current}
                   system={gameSystem}
               />
+            )}
+            {isSignArtOpen && isAdmin && token && (
+              <SignArtWindow art={signArt ?? []} token={token} pos={signArtPos} setPos={setSignArtPos} onClose={() => setIsSignArtOpen(false)} onShow={showSign} />
             )}
             {isGiveOpen && isAdmin && (
               <GiveItemWindow
@@ -3249,7 +3265,7 @@ function App() {
                   bridges={bridges} selectedId={selectedBridge?.id} onSelect={bridgesClickable ? handleBridgeClick : undefined} isDragging={isDragging} />
                 {bridges.filter(b => isFightingAt(activeUsers, battlePlaceOf(b.id))).map(b => <BattleSwords key={b.id} position={[b.middle.x, b.box.height + 2, b.middle.z]} />)}
                 {renderSidewalks && <Sidewalks streets={streets} />}
-                {renderSignage && <AutoSignage locations={locations} roads={roads} density={signageDensity} banners={bigBanners} moving={movingSigns} glow={groundGlow} lines={lightLines} />}
+                {renderSignage && <AutoSignage locations={locations} roads={roads} density={signageDensity} banners={bigBanners} moving={movingSigns && !isSignArtOpen} glow={groundGlow} lines={lightLines} art={signArt} />}
               </>
             )}
             <Signs

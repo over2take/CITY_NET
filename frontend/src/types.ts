@@ -248,6 +248,8 @@ export interface CameraTarget {
   overhead?: boolean;
   pos: [number, number, number];
   size: number;
+  /** Where to look from, in place of a spot off to the side worked out from the size. */
+  from?: [number, number, number];
 }
 
 export interface ConfirmDialog {

@@ -278,6 +278,7 @@ export function CameraController({ target, onComplete }: { target: CameraTarget 
             
             // Dest position is exactly the target center + offset direction * fitDistance
             destPos.current.copy(destTarget.current).add(direction.multiplyScalar(fitDistance));
+            if (target.from) destPos.current.set(...target.from);
 
             distanceRef.current = initialPos.current.distanceTo(destPos.current);
         }
