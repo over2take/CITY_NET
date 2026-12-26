@@ -289,7 +289,7 @@ describe('a map saved and loaded again', () => {
     for (const [name, traffic] of [['sleepy_town', 'QUIET'], ['before_traffic', 'NORMAL']]) {
       expect((await post(`/api/maps/load/${name}`)).status).toBe(200);
       // Told a moment after the answer.
-      await expect.poll(() => told.shift()).toEqual(['viewSettingsUpdated', { renderSignage: true, signageDensity: 2, renderSidewalks: false, renderMeshLines: true, traffic }]);
+      await expect.poll(() => told.shift()).toEqual(['viewSettingsUpdated', { renderSignage: true, signageDensity: 2, renderSidewalks: false, renderMeshLines: true, traffic, bigBanners: 'SOME', movingSigns: true, groundGlow: true }]);
     }
     // Saved again under its name, with what it has now.
     await look({ traffic: 'OFF' });

@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Many signs no longer slow the map to a crawl.** Each sign had a picture of its own, drawn again on every frame. All of them now share one picture and go to the screen together. In a 642 × 671 city at the highest SIGN_DENSITY that
+  went from 2 frames a second to 144 on the same computer.
 - **Cars stay where they are when the map changes.** Adding or removing one road made every car on the map start over. Those on the other streets now drive on.
 - **The far side of a big city is no longer cut off when you zoom out.** The map stopped 2,000 units from the camera, straight through whatever stood there: towers lost their feet and the ground behind them was gone.
 - **The ground grid no longer ends.** It was a square around the middle of the map, gone 750 units from the camera. It now goes with the camera, its lines staying put on the ground. From high up the small lines go before they run together, and a stronger line every 100 carries on. Map exports center it on the city too.
@@ -275,6 +277,10 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **New building signs.** Big banners up the sides of tall buildings, screens, neon, posters, company signs out from the corners, letters on roofs and names over doors. They light up the wall and the ground around them, a few move or
+  glitch now and then, and they only go on walls that can be seen. A building you gave a name has it in lights over its door. They go on every map you already have, and SIGNAGE and SIGN_DENSITY work as before.
+- **BIG BANNERS, MOVING SIGNS and GROUND GLOW under SIGN_DENSITY.** Banners on SOME tall buildings or on EVERY TOWER, movement on or off, and the light on the ground on or off. For everyone at the table. Nothing moves for someone whose
+  device asks for less motion.
 - **Traffic that drives like traffic.** Cars used to run from one end of a street to the other and vanish. They now turn at corners, follow each other, give way to the wider street and to whoever came first, and go one way
   around a roundabout, on both of its lanes: a car on the inside merges to the outer lane before it turns off. They are twice as big as before, and one on a corner brakes for whoever is in its way. They use bridges, highways and ramps too. A car only fades out at a real dead end or the edge of the map. Works on every map, old ones and the ones you made by hand.
 - **Busy streets and quiet ones.** More cars go where the buildings bring them: MARKETS and bars the most, then LANDMARK and CORPO, with fewer around SLUMS and INDUSTRIAL and none for a park. Large buildings bring more than small ones, and a

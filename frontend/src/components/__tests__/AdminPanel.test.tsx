@@ -406,6 +406,25 @@ describe('AdminPanel SIDEWALKS and SIGNAGE', () => {
     expect(screen.getByRole('checkbox', { name: 'SIGNAGE' })).toBeChecked();
     expect(screen.getByText('SIGN_DENSITY: 2.0')).toBeInTheDocument();
   });
+
+  it('BIG BANNERS, MOVING SIGNS and GROUND GLOW show with SIGNAGE on, start at SOME, ON and ON, and say what was picked (2026-12-26)', async () => {
+    const set = { setBigBanners: vi.fn(), setMovingSigns: vi.fn(), setGroundGlow: vi.fn() };
+    const { rerender } = render(<AdminPanel {...baseProps()} {...set} view="list" />);
+    const pick = (group: string, name: string) => within(screen.getByRole('group', { name: group })).getByRole('button', { name });
+    expect(screen.queryByRole('group', { name: 'BIG BANNERS' })).toBeNull();
+    rerender(<AdminPanel {...baseProps()} {...set} view="list" renderSignage />);
+    for (const [group, name] of [['BIG BANNERS', 'SOME'], ['MOVING SIGNS', 'ON'], ['GROUND GLOW', 'ON']]) expect(pick(group, name)).toHaveAttribute('aria-pressed', 'true');
+    for (const [group, name] of [['BIG BANNERS', 'EVERY TOWER'], ['MOVING SIGNS', 'OFF'], ['GROUND GLOW', 'OFF']]) expect(pick(group, name)).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(pick('BIG BANNERS', 'EVERY TOWER'));
+    await userEvent.click(pick('MOVING SIGNS', 'OFF'));
+    await userEvent.click(pick('GROUND GLOW', 'OFF'));
+    expect([set.setBigBanners, set.setMovingSigns, set.setGroundGlow].map(f => f.mock.calls)).toEqual([[['ALL']], [[false]], [[false]]]);
+    rerender(<AdminPanel {...baseProps()} {...set} view="list" renderSignage bigBanners="ALL" movingSigns={false} groundGlow={false} />);
+    for (const [group, name] of [['BIG BANNERS', 'EVERY TOWER'], ['MOVING SIGNS', 'OFF'], ['GROUND GLOW', 'OFF']]) expect(pick(group, name)).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(pick('BIG BANNERS', 'SOME'));
+    await userEvent.click(pick('MOVING SIGNS', 'ON'));
+    expect([set.setBigBanners.mock.lastCall, set.setMovingSigns.mock.lastCall]).toEqual([['SOME'], [true]]);
+  });
 });
 
 describe('AdminPanel pending requests', () => {

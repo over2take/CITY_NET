@@ -143,7 +143,7 @@ import { mapStreets } from './utils/joinedStreets';
 import { GroundGrid } from './components/GroundGrid';
 import { Sidewalks } from './components/Sidewalks';
 import { healthBarsShown, tokenConditionsShown } from './sheets/tableSwitches';
-import { Signs, AutoSignage, useSignEditing, type SignData } from './modules/signs';
+import { Signs, AutoSignage, useSignEditing, type SignData, type SignRules } from './modules/signs';
 import { type RemoteFont } from './utils/fontLoader';
 import type { CityDetails, LayoutType, WaterType, RoundaboutDensity } from './cityGen';
 import { boundsOf } from './cityGen/v2/sites/partSizes';
@@ -553,6 +553,9 @@ function App() {
   const [renderSidewalks, setRenderSidewalks] = useState(true);
   const [renderSignage, setRenderSignage] = useState(false); // the server says, at every sign-in
   const [signageDensity, setSignageDensity] = useState(1);
+  const [bigBanners, setBigBanners] = useState<SignRules['banners']>('SOME');
+  const [movingSigns, setMovingSigns] = useState(true);
+  const [groundGlow, setGroundGlow] = useState(true);
   const [traffic, setTraffic] = useState<TrafficLevel>('NORMAL');
   // Map export: drops is_hidden structures for the duration of a capture.
   const [exportSuppressHidden, setExportSuppressHidden] = useState(false);
@@ -1006,7 +1009,10 @@ function App() {
     onFetchDistricts: fetchDistricts,
     onFetchWaterBodies: fetchWaterBodies,
     onFetchBattleMaps: fetchCurrentLocBattleMaps,
-    onViewSettingsUpdate: ({ renderSignage: rs, signageDensity: sd, renderSidewalks: rw, renderMeshLines: lines, traffic: cars }) => {
+    onViewSettingsUpdate: ({ renderSignage: rs, signageDensity: sd, renderSidewalks: rw, renderMeshLines: lines, traffic: cars, bigBanners: banners, movingSigns: moving, groundGlow: glow }) => {
+      if (banners) setBigBanners(banners);
+      if (moving !== undefined) setMovingSigns(moving);
+      if (glow !== undefined) setGroundGlow(glow);
       if (cars) setTraffic(cars);
       if (lines !== undefined) setRenderMeshLines(lines);
       setRenderSignage(rs);
@@ -2280,6 +2286,12 @@ function App() {
                 setRenderSignage={(val: boolean) => { setRenderSignage(val); socketRef.current?.emit('updateViewSettings', { renderSignage: val, signageDensity, renderSidewalks, renderMeshLines }); }}
                 signageDensity={signageDensity}
                 setSignageDensity={(val: number) => { setSignageDensity(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity: val, renderSidewalks, renderMeshLines }); }}
+                bigBanners={bigBanners}
+                setBigBanners={(val: SignRules['banners']) => { setBigBanners(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, bigBanners: val }); }}
+                movingSigns={movingSigns}
+                setMovingSigns={(val: boolean) => { setMovingSigns(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, movingSigns: val }); }}
+                groundGlow={groundGlow}
+                setGroundGlow={(val: boolean) => { setGroundGlow(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, groundGlow: val }); }}
                 traffic={traffic}
                 setTraffic={(val: TrafficLevel) => { setTraffic(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, traffic: val }); }}
                 overpasses={overpasses}
@@ -3233,7 +3245,7 @@ function App() {
                   bridges={bridges} selectedId={selectedBridge?.id} onSelect={bridgesClickable ? handleBridgeClick : undefined} isDragging={isDragging} />
                 {bridges.filter(b => isFightingAt(activeUsers, battlePlaceOf(b.id))).map(b => <BattleSwords key={b.id} position={[b.middle.x, b.box.height + 2, b.middle.z]} />)}
                 {renderSidewalks && <Sidewalks streets={streets} />}
-                {renderSignage && <AutoSignage locations={locations} density={signageDensity} />}
+                {renderSignage && <AutoSignage locations={locations} roads={roads} density={signageDensity} banners={bigBanners} moving={movingSigns} glow={groundGlow} />}
               </>
             )}
             <Signs
