@@ -140,6 +140,7 @@ import { battleMapsUrl, battlePlace, battlePlaceOf, isFightingAt, mapScale } fro
 import { askToEdit } from './utils/editRequests';
 import { TokenPreview } from './components/TokenPreview';
 import { mapStreets } from './utils/joinedStreets';
+import { StreetLights } from './modules/lights/StreetLights';
 import { GroundGrid } from './components/GroundGrid';
 import { Sidewalks } from './components/Sidewalks';
 import { healthBarsShown, tokenConditionsShown } from './sheets/tableSwitches';
@@ -559,6 +560,8 @@ function App() {
   const [movingSigns, setMovingSigns] = useState(true);
   const [groundGlow, setGroundGlow] = useState(true);
   const [lightLines, setLightLines] = useState(true);
+  const [streetLights, setStreetLights] = useState(true);
+  const [lightDensity, setLightDensity] = useState(.5);
   const [traffic, setTraffic] = useState<TrafficLevel>('NORMAL');
   // Map export: drops is_hidden structures for the duration of a capture.
   const [exportSuppressHidden, setExportSuppressHidden] = useState(false);
@@ -1012,7 +1015,9 @@ function App() {
     onFetchDistricts: fetchDistricts,
     onFetchWaterBodies: fetchWaterBodies,
     onFetchBattleMaps: fetchCurrentLocBattleMaps,
-    onViewSettingsUpdate: ({ renderSignage: rs, signageDensity: sd, renderSidewalks: rw, renderMeshLines: lines, traffic: cars, bigBanners: banners, movingSigns: moving, groundGlow: glow, lightLines: tubes }) => {
+    onViewSettingsUpdate: ({ renderSignage: rs, signageDensity: sd, renderSidewalks: rw, renderMeshLines: lines, traffic: cars, bigBanners: banners, movingSigns: moving, groundGlow: glow, lightLines: tubes, streetLights: lights, lightDensity: many }) => {
+      if (lights !== undefined) setStreetLights(lights);
+      if (many !== undefined) setLightDensity(many);
       if (banners) setBigBanners(banners);
       if (moving !== undefined) setMovingSigns(moving);
       if (glow !== undefined) setGroundGlow(glow);
@@ -2306,6 +2311,10 @@ function App() {
                 setMovingSigns={(val: boolean) => { setMovingSigns(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, movingSigns: val }); }}
                 lightLines={lightLines}
                 setLightLines={(val: boolean) => { setLightLines(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, lightLines: val }); }}
+                streetLights={streetLights}
+                setStreetLights={(val: boolean) => { setStreetLights(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, streetLights: val }); }}
+                lightDensity={lightDensity}
+                setLightDensity={(val: number) => { setLightDensity(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, lightDensity: val }); }}
                 onOpenSignArt={() => setIsSignArtOpen(true)}
                 groundGlow={groundGlow}
                 setGroundGlow={(val: boolean) => { setGroundGlow(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, groundGlow: val }); }}
@@ -3265,6 +3274,7 @@ function App() {
                   bridges={bridges} selectedId={selectedBridge?.id} onSelect={bridgesClickable ? handleBridgeClick : undefined} isDragging={isDragging} />
                 {bridges.filter(b => isFightingAt(activeUsers, battlePlaceOf(b.id))).map(b => <BattleSwords key={b.id} position={[b.middle.x, b.box.height + 2, b.middle.z]} />)}
                 {renderSidewalks && <Sidewalks streets={streets} />}
+                {streetLights && <StreetLights roads={roads} streets={streets} overpasses={shownOverpasses} water={waterBodies} locations={locations} density={lightDensity} glow={groundGlow} />}
                 {renderSignage && <AutoSignage locations={locations} roads={roads} density={signageDensity} banners={bigBanners} moving={movingSigns && !isSignArtOpen} glow={groundGlow} lines={lightLines} art={signArt} />}
               </>
             )}

@@ -407,6 +407,24 @@ describe('AdminPanel SIDEWALKS and SIGNAGE', () => {
     expect(screen.getByText('SIGN_DENSITY: 2.0')).toBeInTheDocument();
   });
 
+  it('STREET LIGHTS starts ON with LIGHT_DENSITY at 50%, and GROUND GLOW is there for them or for the signs (2026-12-26)', async () => {
+    const set = { setStreetLights: vi.fn(), setLightDensity: vi.fn(), setGroundGlow: vi.fn() }, { rerender } = render(<AdminPanel {...baseProps()} {...set} />);
+    const lights = () => screen.getByRole('checkbox', { name: 'STREET LIGHTS' }), slider = () => screen.queryByRole('slider', { name: /LIGHT_DENSITY/ }), glow = () => screen.queryByRole('group', { name: 'GROUND GLOW' });
+    expect(lights()).toBeChecked();
+    expect(slider()).toHaveValue('50');
+    expect(screen.queryByRole('group', { name: 'BIG BANNERS' })).toBeNull();
+    await userEvent.click(within(glow()!).getByRole('button', { name: 'OFF' }));
+    fireEvent.change(slider()!, { target: { value: '80' } });
+    await userEvent.click(lights());
+    expect([set.setGroundGlow, set.setLightDensity, set.setStreetLights].map(f => f.mock.calls)).toEqual([[[false]], [[.8]], [[false]]]);
+    rerender(<AdminPanel {...baseProps()} {...set} lightDensity={.3} />);
+    expect(screen.getByText('LIGHT_DENSITY: 30%')).toBeInTheDocument();
+    rerender(<AdminPanel {...baseProps()} {...set} streetLights={false} />);
+    expect([lights().matches(':checked'), slider(), glow()]).toEqual([false, null, null]);
+    rerender(<AdminPanel {...baseProps()} {...set} streetLights={false} renderSignage />);
+    expect(glow()).not.toBeNull();
+  });
+
   it('SIGN_ART is under the sign switches and opens its window (2026-12-26)', async () => {
     const onOpenSignArt = vi.fn();
     render(<AdminPanel {...baseProps()} renderSignage onOpenSignArt={onOpenSignArt} />);

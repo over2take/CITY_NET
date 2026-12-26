@@ -95,7 +95,7 @@ it('shares mesh lines only from the GM and accepts older view settings', async (
   handlers.updateViewSettings({ ...settings, renderMeshLines: false });
   handlers.updateViewSettings(settings);
   // Signed in, the saved settings sent first (viewSettings.js, from the builder); then the GM's two, older updates omit mesh lines.
-  expect(updates()).toEqual([{ renderSignage: false, signageDensity: 1, renderSidewalks: true, renderMeshLines: false, traffic: 'NORMAL', bigBanners: 'SOME', movingSigns: true, groundGlow: true, lightLines: true }, { ...settings, renderMeshLines: false }, settings]);
+  expect(updates()).toEqual([{ renderSignage: false, signageDensity: 1, renderSidewalks: true, renderMeshLines: false, traffic: 'NORMAL', bigBanners: 'SOME', movingSigns: true, groundGlow: true, lightLines: true, streetLights: true, lightDensity: 0.5 }, { ...settings, renderMeshLines: false }, settings]);
 });
 
 describe('Secure Mode gate on identify', () => {

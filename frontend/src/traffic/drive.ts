@@ -1,3 +1,4 @@
+import { AMOUNTS } from './levels';
 import { heading, lengths, spot, type Hub, type Lane, type Network, type Point, type Street } from './network';
 
 // How the cars drive (2026-12-26, the owner: "let's see give way"). They keep right, follow each other, turn onto the next street at a corner,
@@ -52,7 +53,7 @@ const LOOK = .2;
 const TOP = 600, PER_UNIT = .07, SEATS = .12;
 
 /** The most cars there ever are, on BUSY. */
-export const MOST_CARS = TOP * 1.6;
+export const MOST_CARS = TOP * AMOUNTS.BUSY;
 
 /** How many cars a map gets: 7 for every 100 units of street and at most 600, times `much`. More than that jams a small map, as they wait for each other. */
 export function carCount({ streets }: Network, much = 1) {

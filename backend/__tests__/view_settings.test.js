@@ -14,7 +14,7 @@ const socketsFactory = createRequire(import.meta.url)('../sockets/index.js');
 const GM = jwt.sign({ id: 1, username: 'gm', role: 'admin', isTemporary: false }, 'test-secret');
 // Made anew each time: signing in takes the token out of what it is given.
 const asGm = () => ({ userName: 'gm', isAdmin: true, token: GM });
-const DEFAULTS = { renderSignage: false, signageDensity: 1, renderSidewalks: true, renderMeshLines: false, traffic: 'NORMAL', bigBanners: 'SOME', movingSigns: true, groundGlow: true, lightLines: true };
+const DEFAULTS = { renderSignage: false, signageDensity: 1, renderSidewalks: true, renderMeshLines: false, traffic: 'NORMAL', bigBanners: 'SOME', movingSigns: true, groundGlow: true, lightLines: true, streetLights: true, lightDensity: 0.5 };
 
 let db;
 beforeEach(async () => { db = await makeTestDb(); vi.spyOn(console, 'log').mockImplementation(() => {}); });
@@ -58,7 +58,7 @@ describe('shared city view settings', () => {
   it('set by the GM: told to everyone there, to a player and a broadcast signing in later, and after a restart', async () => {
     const s = server();
     const gm = await s.connect(asGm());
-    const set = { renderSignage: true, signageDensity: 2.5, renderSidewalks: false, renderMeshLines: true, traffic: 'BUSY', bigBanners: 'ALL', movingSigns: false, groundGlow: false, lightLines: false };
+    const set = { renderSignage: true, signageDensity: 2.5, renderSidewalks: false, renderMeshLines: true, traffic: 'BUSY', bigBanners: 'ALL', movingSigns: false, groundGlow: false, lightLines: false, streetLights: false, lightDensity: 0.8 };
     gm.handlers.updateViewSettings(set);
     await drain(db);
     expect(s.all()).toEqual([set]);
@@ -90,6 +90,18 @@ describe('shared city view settings', () => {
     gm.handlers.updateViewSettings({ ...others, bigBanners: 'HUGE' });
     await drain(db);
     expect(s.all().at(-1).bigBanners).toBe('SOME');
+  });
+
+  it('keeps STREET LIGHTS and LIGHT_DENSITY across an update that says nothing of them, the density held to 0.1 to 1 (2026-12-26)', async () => {
+    const s = server(), gm = await s.connect(asGm()), { streetLights, lightDensity, ...others } = DEFAULTS;
+    expect([streetLights, lightDensity]).toEqual([true, 0.5]);
+    for (const more of [{ streetLights: false }, { lightDensity: 0.7 }, {}]) gm.handlers.updateViewSettings({ ...others, ...more });
+    await drain(db);
+    expect(s.all()).toEqual([{ ...others, streetLights: false }, { ...others, lightDensity: 0.7 }, others]);
+    expect((await server().connect('wren')).views()).toEqual([{ ...others, streetLights: false, lightDensity: 0.7 }]);
+    for (const lightDensity of [9, -1, 'many']) gm.handlers.updateViewSettings({ ...others, lightDensity });
+    await drain(db);
+    expect(s.all().slice(-3).map((v) => v.lightDensity)).toEqual([1, 0.1, 0.5]);
   });
 
   it('the GM\'s alone to set, the density held to 0.5 to 5', async () => {

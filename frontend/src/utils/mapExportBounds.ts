@@ -67,7 +67,7 @@ export const TOKEN_SHAPES = new Set(['rhombus', 'enemy_rhombus', 'friendly_rhomb
 export const isTokenShape = (shape: string): boolean => TOKEN_SHAPES.has(shape);
 
 /** Water rows carry their polygon as JSON; tolerate either form. */
-const waterPoints = (body: BoundsWaterBody): BoundsPoint[] => {
+export const waterPoints = (body: BoundsWaterBody): BoundsPoint[] => {
   if (Array.isArray(body.points)) return body.points;
   if (typeof body.points_json !== 'string') return [];
   try {
