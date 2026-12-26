@@ -56,7 +56,7 @@ export function frame(o: Point, way: Point) {
 }
 
 /** How far places are from something that stands there, whichever way it is turned. */
-function toObstacle(o: Obstacle) {
+export function toObstacle(o: Obstacle) {
   const turn = o.rotation ?? 0, c = Math.cos(turn), s = Math.sin(turn);
   return (x: number, z: number) => {
     const dx = x - o.x, dz = z - o.z, u = Math.max(0, Math.abs(dx * c - dz * s) - o.width / 2), v = Math.max(0, Math.abs(dx * s + dz * c) - o.depth / 2);

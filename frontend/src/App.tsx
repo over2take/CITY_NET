@@ -140,6 +140,7 @@ import { healthBarsShown, tokenConditionsShown } from './sheets/tableSwitches';
 import { Signs, AutoSignage, useSignEditing, type SignData } from './modules/signs';
 import { type RemoteFont } from './utils/fontLoader';
 import type { CityDetails, LayoutType, WaterType, RoundaboutDensity } from './cityGen';
+import { boundsOf } from './cityGen/v2/sites/partSizes';
 import { AboveGround, GlobalCameraCapture, CursorPivotControls, CameraController, KeepView, KeyboardPan, type KeptView } from './components/Camera';
 import { CITY_CAMERA, CITY_CONTROLS } from './utils/cameraMoves';
 import { keyboardPanOn } from './utils/keyboardPan';
@@ -824,18 +825,7 @@ function App() {
             if (editorGenType) {
                 if ((editorGenType === 'CUSTOM' || editorGenType === 'ARCHITECTURE') && editorGenParts.length > 0) {
                     // Custom structures: scale the existing parts to fit the copied size
-                    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
-                    editorGenParts.forEach((p: any) => {
-                        if (p.x - p.width/2 < minX) minX = p.x - p.width/2;
-                        if (p.x + p.width/2 > maxX) maxX = p.x + p.width/2;
-                        if (p.y < minY) minY = p.y;
-                        if (p.y + p.height > maxY) maxY = p.y + p.height;
-                        if (p.z - p.depth/2 < minZ) minZ = p.z - p.depth/2;
-                        if (p.z + p.depth/2 > maxZ) maxZ = p.z + p.depth/2;
-                    });
-                    const curW = maxX - minX || 1;
-                    const curH = maxY - minY || 1;
-                    const curD = maxZ - minZ || 1;
+                    const room = boundsOf(editorGenParts), curW = room.x.size || 1, curH = room.y.size || 1, curD = room.z.size || 1;
                     if (targetObject) targetObject.scale.set(totalW / curW, totalH / curH, totalD / curD);
                 } else if (editorGenType !== 'CUSTOM') {
                     const raw: any[] = [];
