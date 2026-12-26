@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **The far side of a big city is no longer cut off when you zoom out.** The map stopped 2,000 units from the camera, straight through whatever stood there: towers lost their feet and the ground behind them was gone.
+- **The ground grid no longer ends.** It was a square around the middle of the map, gone 750 units from the camera. It now goes with the camera, its lines staying put on the ground. From high up the small lines go before they run together, and a stronger line every 100 carries on. Map exports center it on the city too.
 - **A stretched structure keeps its shape.** Parts of an ARCHITECTURE 2.0 design that are turned or lie down, such as a pipe, now stretch with it the way the preview shows, and the size it says it has is the size it takes.
 - **Low structures in the water show.** Water was drawn over anything under about 10 feet tall that stood in it, such as a pier placed by hand, so it looked sunk, more so from far out. It now stays on top.
 - **No full-size block is left empty by accident.** In METROPOLIS about 1 block in 100 was meant for one large complex, and when a single part of it came too close to a street or the water, the whole block stayed bare. Such
@@ -272,6 +274,7 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **RENDER DISTANCE.** Each person picks how far they see on the city map in SYSTEM_INFO: NEAR, FAR or NO LIMIT. It starts on NO LIMIT, which shows the whole city from any height. NEAR and FAR fade the far side into the dark and stop the zoom before the map is gone. Kept in the browser, so a laptop and a desktop can each have their own; the GM's choice changes nothing for the players or the stream.
 - **Something on the open spots of a city.** A new METROPOLIS city still had empty ground between its buildings. Now what suits the block goes there: landing pads, holo globes and unfinished towers with a crane on corporate and high-end blocks,
   food courts and ball courts in the rest of the city, tanks with pipes to the building next door in industrial areas, and stacked container homes in the slums. OPEN SPOTS, under METROPOLIS DETAILS, sets how much: OFF, HALF,
   MOST (three in four, where it starts) or ALL. Another setting changes only these spots and nothing else in the city. Cities you already have stay as they are.
@@ -1199,6 +1202,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **The map is lighter to draw.** Every building was drawn a second time, almost see-through, as the box that is clicked. The box is no longer drawn and is still clicked: a fifth to a quarter less work for each frame on a computer without a graphics card, about a tenth on one with.
 - **Bridges and overpasses blend in with the streets.** The lines of everything that belongs to a raised road are now as dim as those of the sidewalks: its edges, walls, rails, legs, pillars, lamps and cables. They were as bright as the buildings, and so many
   of them close together that a highway outshone the city around it. The towers, gates and arches of a bridge are still as bright as the buildings, and a bridge that has turned purple keeps its color at full strength.
 - **Roads along the water are crisper in METROPOLIS cities.** LAKE, COAST and RIVER now have longer straight banks and cleaner bends, and the street beside them follows. A street that ran along another and hopped onto it

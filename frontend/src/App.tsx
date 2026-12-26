@@ -7,6 +7,9 @@ import { useFont } from './hooks/useFont';
 import { fontOnContainer } from './sheets/userFonts';
 import { useTextSize, TextSizeContext } from './hooks/useTextSize';
 import { zoomOf } from './sheets/textSize';
+import { useRenderDistance } from './hooks/useRenderDistance';
+import { reachOf, START_DISTANCE } from './utils/renderDistance';
+import { RenderDistanceLimit } from './components/RenderDistance';
 import { createPortal } from 'react-dom';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls, CameraControls, PerspectiveCamera, TransformControls, Bvh, Html, OrthographicCamera } from '@react-three/drei';
@@ -299,6 +302,9 @@ function App() {
   // The person's TEXT SIZE (2026-12-18): every window and the sidebar's panels grown by it, not the map.
   const [textSize, setTextSize] = useTextSize(token || playerToken);
   const windowZoom = zoomOf(textSize);
+  // How far their city map is drawn (2026-12-26). The stream shows what the GM's camera sees, from as far as it may be.
+  const [renderDistance, setRenderDistance] = useRenderDistance();
+  const reach = reachOf(IS_SPECTATOR ? START_DISTANCE : renderDistance);
   // A theme picked on the login screen just before signing in is the account's from then on (the GM's too, whose sign-in
   // doesn't carry it): chosen again once signed in, saving it there over what the account had.
   const pickedOnLogin = useRef<ThemeName | null>(null);
@@ -2014,6 +2020,8 @@ function App() {
               onFontChange={setFont}
               textSize={textSize}
               onTextSizeChange={setTextSize}
+              renderDistance={renderDistance}
+              onRenderDistanceChange={setRenderDistance}
               isInitiativeOpen={isInitiativeOpen}
               onToggleInitiative={() => setIsInitiativeOpen((v) => !v)}
               initiativeActive={!!initiative.state}
@@ -3162,9 +3170,10 @@ function App() {
               )
             ) : (
               <>
-                <PerspectiveCamera makeDefault name={CITY_CAMERA} position={[0, 200, 250]} />
+                <PerspectiveCamera makeDefault name={CITY_CAMERA} position={[0, 200, 250]} far={reach.see} />
+            <RenderDistanceLimit reach={reach} background={THEMES[currentTheme].background} />
             <MapDrawnRef into={npcMapDrop.drawn} decks={decks} />
-            <CameraControls ref={controlsRef} makeDefault enabled={!isDragging && !measureMode && !IS_SPECTATOR} {...CITY_CONTROLS} />
+            <CameraControls ref={controlsRef} makeDefault enabled={!isDragging && !measureMode && !IS_SPECTATOR} {...CITY_CONTROLS} maxDistance={reach.zoomOut} />
             {!IS_SPECTATOR && <AboveGround />}
             {!IS_SPECTATOR && <KeepView keptRef={cityView} />}
             {IS_SPECTATOR && <SpectatorCameraRig socket={socketRef.current} controlsRef={controlsRef} directorState={directorState} />}
@@ -3181,26 +3190,26 @@ function App() {
                     <meshBasicMaterial visible={false} />
                 </mesh>
             )}
-            <GroundGrid sectionColor={THEMES[currentTheme].gridSection} cellColor={THEMES[currentTheme].gridCell} />
+            <GroundGrid sectionColor={THEMES[currentTheme].gridSection} cellColor={THEMES[currentTheme].gridCell} fade={reach.grid} />
             {token !== '' && (
               <group name="city-ref-lines" position={[0, 0.01, 0]}>
                 {/* Center Lines (Blue) */}
                 <mesh position={[0, 0, 0]} raycast={() => null}>
-                  <boxGeometry args={[0.2, 0.01, 2000]} />
+                  <boxGeometry args={[0.2, 0.01, 2 * reach.grid]} />
                   <meshBasicMaterial color="#0044ff" transparent opacity={0.6} />
                 </mesh>
                 <mesh position={[0, 0, 0]} raycast={() => null}>
-                  <boxGeometry args={[2000, 0.01, 0.2]} />
+                  <boxGeometry args={[2 * reach.grid, 0.01, 0.2]} />
                   <meshBasicMaterial color="#0044ff" transparent opacity={0.6} />
                 </mesh>
 
                 {/* Bifurcating Lines (White) */}
                 <mesh position={[0, 0, 0]} rotation={[0, Math.PI / 4, 0]} raycast={() => null}>
-                  <boxGeometry args={[0.1, 0.01, 2000]} />
+                  <boxGeometry args={[0.1, 0.01, 2 * reach.grid]} />
                   <meshBasicMaterial color="#ffffff" transparent opacity={0.4} />
                 </mesh>
                 <mesh position={[0, 0, 0]} rotation={[0, -Math.PI / 4, 0]} raycast={() => null}>
-                  <boxGeometry args={[0.1, 0.01, 2000]} />
+                  <boxGeometry args={[0.1, 0.01, 2 * reach.grid]} />
                   <meshBasicMaterial color="#ffffff" transparent opacity={0.4} />
                 </mesh>
               </group>

@@ -8,6 +8,7 @@ import { fiber } from '../../test/fakeFiber';
 
 vi.mock('@react-three/fiber', () => import('../../test/fakeFiber'));
 
+import { RenderDistanceLimit } from '../RenderDistance';
 import { AboveGround, CameraController, CursorPivotControls, KeepView, KeyboardPan, type KeptView } from '../Camera';
 
 let view: View;
@@ -18,6 +19,42 @@ afterEach(() => { cleanup(); document.body.innerHTML = ''; });
 const press = (type: string, x: number, y: number, init: object = {}, on: Element | Window = view.canvas) =>
   fireEvent(on, new PointerEvent(type, { clientX: x, clientY: y, button: 0, buttons: 1, pointerType: 'mouse', bubbles: true, cancelable: true, ...init }));
 const off = ([x, y]: number[]) => Math.hypot(x, y);
+
+describe('a nearer RENDER DISTANCE', () => {
+  const limit = (zoomOut: number) => <RenderDistanceLimit reach={{ see: 700, zoomOut, grid: 700 }} background="#000000" />;
+
+  it('brings a camera farther out back to where the map still shows, still looking at the same place', () => {
+    view = makeView();
+    view.controls.setLookAt(100, 900, 900, 100, 0, 0, false);
+    view.run(0.1);
+    render(limit(400));
+    view.run(3);
+    expect(view.controls.distance).toBeCloseTo(400, 0);
+    expect(off(view.seen([100, 0, 0]))).toBeLessThan(1);
+  });
+
+  it('leaves one near enough where it is', () => {
+    view = makeView();
+    view.run(0.1);
+    const from = view.camera.position.clone();
+    render(limit(400));
+    view.run(1);
+    expect(view.camera.position.distanceTo(from)).toBeLessThan(0.001);
+  });
+
+  it('turns around what is clicked only within how far the zoom goes, or the camera would jump', () => {
+    view = makeView();
+    view.controls.setLookAt(0, 30, 300, 0, 30, 0, false);
+    view.controls.maxDistance = 400;
+    view.run(0.1);
+    render(<CursorPivotControls />);
+    const turnsAround = (y: number) => { press('pointerdown', 800, y, { button: 2, buttons: 2 }); return view.controls.distance; };
+    // The ground there is some 1100 away, then 60.
+    expect(view.camera.position.distanceTo(view.under(800, 475))).toBeGreaterThan(400);
+    expect(turnsAround(475)).toBeCloseTo(300, 3);
+    expect(turnsAround(890)).toBeCloseTo(view.camera.position.distanceTo(view.under(800, 890)), 3);
+  });
+});
 
 describe('ZOOM TO and RETURN_TO_ORIGIN', () => {
   const fly = (target: { pos: [number, number, number]; size: number }) => {

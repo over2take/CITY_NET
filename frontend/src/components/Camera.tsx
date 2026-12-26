@@ -1,6 +1,6 @@
 import React, { useRef, useEffect } from 'react';
 import * as THREE from 'three';
-import { battleSpeed, CITY_CAMERA, citySpeed, FARTHEST, grabHeight, groundUnder, keyMove, lookPoint, LOWEST, mapControls, MOVE_KEYS, NEAREST } from '../utils/cameraMoves';
+import { battleSpeed, CITY_CAMERA, citySpeed, grabHeight, groundUnder, keyMove, lookPoint, LOWEST, mapControls, MOVE_KEYS, NEAREST } from '../utils/cameraMoves';
 import { useFrame, useThree } from '@react-three/fiber';
 import { typingIn } from '../utils/keyboardPan';
 
@@ -86,7 +86,7 @@ export function CursorPivotControls({ onTakeOver }: { onTakeOver?: () => void })
       return hit?.point ?? raycaster.ray.intersectPlane(GROUND, new THREE.Vector3());
     };
     /** Too near or too far for the controls, which would jump. */
-    const inReach = (far: number) => far > NEAREST && far < FARTHEST;
+    const inReach = (far: number) => far > NEAREST && far < c.maxDistance;
     /** Turn around what is under the mouse. Nothing moves on the screen. */
     const pivot = (e: MouseEvent) => {
       const point = under(e);
