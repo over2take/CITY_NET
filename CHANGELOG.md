@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Cars stay where they are when the map changes.** Adding or removing one road made every car on the map start over. Those on the other streets now drive on.
 - **The far side of a big city is no longer cut off when you zoom out.** The map stopped 2,000 units from the camera, straight through whatever stood there: towers lost their feet and the ground behind them was gone.
 - **The ground grid no longer ends.** It was a square around the middle of the map, gone 750 units from the camera. It now goes with the camera, its lines staying put on the ground. From high up the small lines go before they run together, and a stronger line every 100 carries on. Map exports center it on the city too.
 - **A stretched structure keeps its shape.** Parts of an ARCHITECTURE 2.0 design that are turned or lie down, such as a pipe, now stretch with it the way the preview shows, and the size it says it has is the size it takes.
@@ -274,6 +275,11 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Traffic that drives like traffic.** Cars used to run from one end of a street to the other and vanish. They now turn at corners, follow each other, give way to the wider street and to whoever came first, and go one way
+  around a roundabout. They use bridges, highways and ramps too. A car only fades out at a real dead end or the edge of the map. Works on every map, old ones and the ones you made by hand.
+- **Busy streets and quiet ones.** More cars go where the buildings bring them: MARKETS and bars the most, then LANDMARK and CORPO, with fewer around SLUMS and INDUSTRIAL and none for a park. Large buildings bring more than small ones, and a
+  BUILDING TYPE you set counts first.
+- **TRAFFIC on the dashboard's CITY tab.** OFF, QUIET, NORMAL or BUSY, for everyone at the table. It is saved with the map.
 - **RENDER DISTANCE.** Each person picks how far they see on the city map in SYSTEM_INFO: NEAR, FAR or NO LIMIT. It starts on NO LIMIT, which shows the whole city from any height. NEAR and FAR fade the far side into the dark and stop the zoom before the map is gone. Kept in the browser, so a laptop and a desktop can each have their own; the GM's choice changes nothing for the players or the stream.
 - **Something on the open spots of a city.** A new METROPOLIS city still had empty ground between its buildings. Now what suits the block goes there: landing pads, holo globes and unfinished towers with a crane on corporate and high-end blocks,
   food courts and ball courts in the rest of the city, tanks with pipes to the building next door in industrial areas, and stacked container homes in the slums. OPEN SPOTS, under METROPOLIS DETAILS, sets how much: OFF, HALF,

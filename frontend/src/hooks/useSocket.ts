@@ -9,6 +9,10 @@ import type { BankCurrencyAccount } from '../sheets/currencies';
 import type { Bridge } from '../utils/bridges';
 import { refreshCustomTemplate } from '../sheets/customTemplates';
 import { CONDITIONS_CHANGED_EVENT } from './useConditionList';
+import type { TrafficLevel } from '../traffic/levels';
+
+/** The map's look, the GM's for everyone (backend/viewSettings.js). A server or a GM's page from before one of the last two leaves it out. */
+interface ViewSettings { renderSignage: boolean; signageDensity: number; renderSidewalks: boolean; renderMeshLines?: boolean; traffic?: TrafficLevel }
 
 interface UseSocketOptions {
   userName: string;
@@ -27,7 +31,7 @@ interface UseSocketOptions {
   onFetchOverpasses?: () => void;
   onFetchSigns?: () => void;
   onFetchBattleMaps?: () => void;
-  onViewSettingsUpdate?: (settings: { renderSignage: boolean; signageDensity: number; renderSidewalks: boolean; renderMeshLines?: boolean }) => void;
+  onViewSettingsUpdate?: (settings: ViewSettings) => void;
   /** `currencies`: every currency's balance and debt, the main one first, under a custom system with currencies of its own (3c2b3). */
   onBankUpdate: (balance: number, debt: number, firstPayDone?: boolean, highRollerDone?: boolean, currencies?: BankCurrencyAccount[]) => void;
   onBalancePaid?: (balance: number, debt: number, firstPayDone?: boolean, highRollerDone?: boolean, currencies?: BankCurrencyAccount[]) => void;
@@ -177,7 +181,7 @@ export function useSocket({
       }
     });
 
-    newSocket.on('viewSettingsUpdated', (settings: { renderSignage: boolean; signageDensity: number; renderSidewalks: boolean; renderMeshLines?: boolean }) => {
+    newSocket.on('viewSettingsUpdated', (settings: ViewSettings) => {
       onViewSettingsUpdate?.(settings);
     });
 

@@ -99,6 +99,7 @@ function makeTestDb() {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT UNIQUE NOT NULL,
         locations_data TEXT,
+        traffic TEXT,
         districts_data TEXT,
         roads_data TEXT,
         overpasses_data TEXT,

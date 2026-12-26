@@ -278,6 +278,25 @@ describe('a map saved and loaded again', () => {
     expect(await all(db, 'SELECT id, structure_type FROM locations WHERE id > 60 ORDER BY id')).toEqual([{ id: 70, structure_type: 'MARKETS' }, { id: 71, structure_type: null }]);
   });
 
+  it('keeps how much TRAFFIC the map has, beside the rest of its look, and tells everyone (2026-12-26)', async () => {
+    const told = [], own = express().use(express.json()).use('/api/maps', mapsRouteFactory(db, { emit: (event, data) => told.push([event, data]) }, { emitUpdate: () => {}, recordAction: () => {} }));
+    const post = (url, body = {}) => request(own).post(url).set('Authorization', `Bearer ${ADMIN_TOKEN}`).send(body);
+    const look = (more) => run(db, "INSERT INTO global_settings (key, value) VALUES ('map_view', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [JSON.stringify({ renderSignage: true, signageDensity: 2, renderSidewalks: false, renderMeshLines: true, ...more })]);
+    await look({ traffic: 'QUIET' });
+    await post('/api/maps/save', { name: 'sleepy_town' });
+    await look({ traffic: 'BUSY' });
+    await seedSavedMap(db, 'before_traffic', {});
+    for (const [name, traffic] of [['sleepy_town', 'QUIET'], ['before_traffic', 'NORMAL']]) {
+      expect((await post(`/api/maps/load/${name}`)).status).toBe(200);
+      // Told a moment after the answer.
+      await expect.poll(() => told.shift()).toEqual(['viewSettingsUpdated', { renderSignage: true, signageDensity: 2, renderSidewalks: false, renderMeshLines: true, traffic }]);
+    }
+    // Saved again under its name, with what it has now.
+    await look({ traffic: 'OFF' });
+    await post('/api/maps/save', { name: 'sleepy_town' });
+    expect((await get(db, "SELECT traffic FROM saved_maps WHERE name = 'sleepy_town'")).traffic).toBe('OFF');
+  });
+
   it('gives no mark to the roads of a map saved before there was one', async () => {
     await seedSavedMap(db, 'old_city', { roads: [{ id: 4, x1: 0, z1: 0, x2: 10, z2: 0, width: 6 }] });
     await request(app).post('/api/maps/load/old_city').set('Authorization', `Bearer ${ADMIN_TOKEN}`);

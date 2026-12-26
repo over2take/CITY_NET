@@ -2,10 +2,8 @@ import { sidewalkEdges } from '../../utils/streetSidewalks';
 import { alleyPavement, pavedPassage } from '../../cityGen/v2/blocks/alleys';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, act } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import * as THREE from 'three';
-import { useFrame, type RootState } from '@react-three/fiber';
-import { seededRng } from '../../cityGen/rng';
 
 const mockDomElement = {
   getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
@@ -31,7 +29,7 @@ vi.mock('three', async () => {
   return { ...actual };
 });
 
-import { Roads, WaterBody, WaterBodies, GhostTraffic, DistrictInteractions } from '../MapElements';
+import { Roads, WaterBody, WaterBodies, DistrictInteractions } from '../MapElements';
 import { siteCatalog } from '../../cityGen/v2/sites/siteCatalog';
 import { Sidewalks } from '../Sidewalks';
 import { streetSurfaces } from '../../utils/junctions';
@@ -207,98 +205,6 @@ describe('WaterBodies', () => {
   it('renders without crashing with water bodies', () => {
     const bodies = [{ id: 1, trail: [{ x: 0, z: 0 }, { x: 5, z: 0 }], color: '#0044ff' }];
     expect(() => render(<WaterBodies waterBodies={bodies} />)).not.toThrow();
-  });
-});
-
-// ─── GhostTraffic ─────────────────────────────────────────────────────────────
-
-describe('GhostTraffic', () => {
-  it('renders without crashing with empty roads', () => {
-    expect(() => render(<GhostTraffic roads={[]} />)).not.toThrow();
-  });
-
-  it('renders without crashing with roads', () => {
-    expect(() => render(<GhostTraffic roads={[makeRoad(), makeRoad({ id: 2, x2: 20 })]} />)).not.toThrow();
-  });
-
-  /** Where every car is over a few minutes of driving. */
-  function drive(roads: ReturnType<typeof makeRoad>[], overpasses: object[] = []) {
-    const random = vi.spyOn(Math, 'random').mockImplementation(seededRng(7));
-    const { container } = render(<GhostTraffic roads={roads} overpasses={overpasses} />);
-    const cars: THREE.Vector3[] = [];
-    Object.assign(container.querySelector('instancedmesh')!, {
-      setMatrixAt: (_: number, m: THREE.Matrix4) => cars.push(new THREE.Vector3().setFromMatrixPosition(m)),
-      setColorAt: () => {}, instanceMatrix: {},
-    });
-    const frame = vi.mocked(useFrame).mock.lastCall![0];
-    for (let i = 0; i < 200; i++) frame({} as RootState, .5);
-    random.mockRestore();
-    return cars;
-  }
-  const farthest = (cars: THREE.Vector3[]) => Math.max(...cars.map(c => Math.abs(c.z)));
-
-  it('drives on top of a highway from one end to the other, in its lanes, while the street below stays in use', () => {
-    const look = { style: 'plain', sky: 0, banks: [0, 400], walk: false, lanes: 4 };
-    const cars = drive([makeRoad({ x1: -200, x2: 200, width: 9, joined: 1 })],
-      [{ points: [{ x: -200, z: 0, look }, { x: 200, z: 0 }], width: 14.8, height: 9, ramp_length: 0, ramp_length_start: 0, ramp_length_end: 0 }]);
-    const [up, down] = [cars.filter(c => c.y > 5), cars.filter(c => c.y <= 5)];
-    // A car is .22 tall and the road's top is at 9.25.
-    expect([...new Set(up.map(c => (c.y - .11).toFixed(2)))]).toEqual(['9.27']);
-    expect([...new Set(up.map(c => Math.abs(c.z).toFixed(1)))].sort()).toEqual(['2.0', '5.6']);
-    for (const list of [up, down]) {
-      expect(list.length).toBeGreaterThan(1000);
-      expect(Math.min(...list.map(c => c.x))).toBeLessThan(-190);
-      expect(Math.max(...list.map(c => c.x))).toBeGreaterThan(190);
-    }
-    expect(Math.max(...down.map(c => c.y))).toBeCloseTo(.18);
-  });
-
-  it('drives down to the street where a highway comes to its end', () => {
-    const look = { style: 'plain', sky: 0, banks: [0, 100], walk: false, lanes: 4 }, piece = (from: number, to: number, start: number, end: number) =>
-      ({ points: JSON.stringify([{ x: from, z: 0, look, ...(start || end ? { eased: true } : {}) }, { x: to, z: 0 }]), width: 14.8, height: 9, ramp_length: 0, ramp_length_start: start, ramp_length_end: end });
-    const links = [makeRoad({ x1: -206, x2: -200, width: 14.8, joined: 1 }), makeRoad({ id: 2, x1: 200, x2: 206, width: 14.8, joined: 1 })];
-    const seen = (overpasses: object[]) => {
-      const cars = drive(links, overpasses), height = (from: number, to: number) => cars.filter(c => c.x >= from && c.x < to).map(c => c.y);
-      return { flat: height(-300, -200).concat(height(200.01, 300)), low: height(-200, -180), high: height(-90, 90) };
-    };
-    const whole = seen([piece(-200, -60, 76, 0), piece(-60, 60, 0, 0), piece(60, 200, 0, 76)]);
-    // On the level of the street over the last bit to it, from there up the slope, and level all the way between them.
-    expect([Math.min(...whole.flat), Math.max(...whole.flat)]).toEqual([expect.closeTo(.18), expect.closeTo(.18)]);
-    expect(Math.max(...whole.low)).toBeLessThan(2);
-    expect(Math.min(...whole.high)).toBeCloseTo(9.38);
-    // With one that stays up it is the end of the road, and the street there has cars of its own.
-    const half = seen([piece(-200, 200, 76, 0)]);
-    expect(half.flat.length).toBeGreaterThan(0);
-    expect(Math.max(...half.flat)).toBeCloseTo(.18);
-  });
-
-  it('drives on where a highway goes out over water on a bridge of its own', () => {
-    const look = { style: 'plain', sky: 0, banks: [0, 100], walk: false, lanes: 4 }, ends = [-150, -50, 50, 150];
-    const cars = drive([makeRoad({ x1: 0, z1: 400, x2: 40, z2: 400 })], [0, 1, 2].map(i => ({ id: i, points: JSON.stringify([{ x: ends[i], z: 0, look }, { x: ends[i + 1], z: 0 }]),
-      width: 14.8, height: 9, ramp_length: 0, ramp_length_start: 0, ramp_length_end: 0 })));
-    // Each frame gives every car its place, in the same order.
-    const count = cars.length / 200, trips: number[] = [];
-    for (let car = 0; car < count; car++) for (let i = 1, from = cars[car].x; i <= 200; i++) {
-      const [last, at] = [cars[car + (i - 1) * count], cars[car + i * count]];
-      if (at && last.y > 5 && at.y > 5 && Math.abs(at.x - last.x) < 60) continue;
-      if (last.y > 5) trips.push(Math.abs(last.x - from));
-      from = at?.x;
-    }
-    expect(Math.max(...trips)).toBeGreaterThan(200);
-  });
-
-  it('keeps cars off the sidewalk where a 2.0 street gets narrower', () => {
-    const cars = drive([makeRoad({ x2: 200, width: 6, joined: 1 }), makeRoad({ id: 2, x1: 200, x2: 400, width: 4, joined: 1 })]);
-    // A car is 0.3 wide, so its middle has to stay 0.15 inside the curb.
-    expect(farthest(cars.filter(c => c.x > 200))).toBeLessThanOrEqual(1.85);
-    expect(farthest(cars.filter(c => c.x < 190))).toBeGreaterThan(2);
-  });
-
-  it('keeps cars off the sidewalk beside the foot of a bridge on an older map', () => {
-    const cars = drive([
-      makeRoad({ x1: 0, z1: 0, x2: 0, z2: 5, width: 5 }), makeRoad({ id: 2, x1: -200, x2: 0, width: 6 }), makeRoad({ id: 3, x1: -400, x2: -200, width: 4 }),
-    ], [{ points: [{ x: 0, z: 5, eased: true }, { x: 0, z: 90, eased: true }], width: 5, height: 9, ramp_length: 30 }]);
-    expect(farthest(cars.filter(c => c.x < -200))).toBeLessThanOrEqual(1.85);
   });
 });
 

@@ -124,7 +124,9 @@ import { structureColor } from './utils/structureColor';
 import { renderBaseGeometry } from './utils/threeHelpers';
 import { mergeRhombusHealthFromLocation, resolveDeployHealth } from './utils/rhombusHelpers';
 import { Building, InstancedBuildings, generateThemedBuildingsForPlot } from './components/Buildings';
-import { DistrictInteractions, WaterBody, WaterBodies, Roads, GhostTraffic, RoadEraser } from './components/MapElements';
+import { DistrictInteractions, WaterBody, WaterBodies, Roads, RoadEraser } from './components/MapElements';
+import { GhostTraffic } from './components/GhostTraffic';
+import type { TrafficLevel } from './traffic/levels';
 import { Overpasses, OverpassPreview } from './components/Overpasses';
 import { bridgeLandings } from './utils/overpassHelpers';
 import type { LookColumns } from './utils/bridgeLook';
@@ -551,6 +553,7 @@ function App() {
   const [renderSidewalks, setRenderSidewalks] = useState(true);
   const [renderSignage, setRenderSignage] = useState(false); // the server says, at every sign-in
   const [signageDensity, setSignageDensity] = useState(1);
+  const [traffic, setTraffic] = useState<TrafficLevel>('NORMAL');
   // Map export: drops is_hidden structures for the duration of a capture.
   const [exportSuppressHidden, setExportSuppressHidden] = useState(false);
   // City generator: drag a rectangle, or trace a boundary polygon to generate inside.
@@ -1003,7 +1006,8 @@ function App() {
     onFetchDistricts: fetchDistricts,
     onFetchWaterBodies: fetchWaterBodies,
     onFetchBattleMaps: fetchCurrentLocBattleMaps,
-    onViewSettingsUpdate: ({ renderSignage: rs, signageDensity: sd, renderSidewalks: rw, renderMeshLines: lines }) => {
+    onViewSettingsUpdate: ({ renderSignage: rs, signageDensity: sd, renderSidewalks: rw, renderMeshLines: lines, traffic: cars }) => {
+      if (cars) setTraffic(cars);
       if (lines !== undefined) setRenderMeshLines(lines);
       setRenderSignage(rs);
       setSignageDensity(sd);
@@ -2276,6 +2280,8 @@ function App() {
                 setRenderSignage={(val: boolean) => { setRenderSignage(val); socketRef.current?.emit('updateViewSettings', { renderSignage: val, signageDensity, renderSidewalks, renderMeshLines }); }}
                 signageDensity={signageDensity}
                 setSignageDensity={(val: number) => { setSignageDensity(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity: val, renderSidewalks, renderMeshLines }); }}
+                traffic={traffic}
+                setTraffic={(val: TrafficLevel) => { setTraffic(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, traffic: val }); }}
                 overpasses={overpasses}
                 refreshOverpasses={fetchOverpasses}
                 onRoadEraseModeChange={setRoadEraseMode}
@@ -3222,7 +3228,7 @@ function App() {
                   ? <RoadEraser roads={roads} overpasses={overpasses} token={token} eraseMode={roadEraseMode} refreshRoads={fetchRoads} refreshOverpasses={fetchOverpasses} />
                   : <Roads streets={streets} alleys={groupedLocations.alleys} />
                 }
-                <GhostTraffic roads={roads} overpasses={overpasses} />
+                {traffic !== 'OFF' && <GhostTraffic roads={roads} overpasses={overpasses} buildings={locations} level={traffic} />}
                 <Overpasses overpasses={shownOverpasses} roads={roads} sidewalks={renderSidewalks}
                   bridges={bridges} selectedId={selectedBridge?.id} onSelect={bridgesClickable ? handleBridgeClick : undefined} isDragging={isDragging} />
                 {bridges.filter(b => isFightingAt(activeUsers, battlePlaceOf(b.id))).map(b => <BattleSwords key={b.id} position={[b.middle.x, b.box.height + 2, b.middle.z]} />)}
