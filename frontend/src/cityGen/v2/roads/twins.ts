@@ -146,10 +146,8 @@ export function dropTwins(roads: RoadSegment[], links: RoadSegment[], rules: Twi
     const edge = (side: Edge[]) => side.some(({ a, b }) => !inside({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, 4)) ? 1 : 0;
     const small = loops(graph).map(l => ({ ...l,
       land: l.area - l.along.reduce((sum, e) => sum + length(e) * (width(e) / 2 + sidewalk), 0),
-      // Anything smaller is one junction already, unless a street added here closed it.
       // Streets that close nothing in come out at zero, give or take the rounding.
-    })).filter(l => l.area > 1 && l.land < scrap && (total(l.along) > 3 * (bankWidth + 2 * sidewalk) ||
-      l.along.some(e => added.includes(e.road))));
+    })).filter(l => l.area > 1 && l.land < scrap);
     const touched = new Set<Node>();
     const cut = new Set<Edge>(), wide = new Map<Edge, number>(), keep = new Set<RoadSegment>();
     for (const { at, along } of small) {

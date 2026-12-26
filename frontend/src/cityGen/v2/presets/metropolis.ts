@@ -189,8 +189,8 @@ export const metropolisRim = ({ outside }: CityWater): RoadSegment[] =>
   outside.flatMap(points => points.map((p, i) => segment(p, points[(i + 1) % points.length], 12)));
 
 /** Generated water only. What a GM drew stays as it was drawn. */
-export function metropolisShore({ generated, outside }: CityWater, roads: RoadSegment[], sidewalk: number, bounds: Bounds) {
-  const puddle = 400, inside = within(bounds), shore = fitShore(generated, roads, { sidewalk, bank: 1, give: 1, radius: 12, puddle, edge: onEdge(bounds) });
+export function metropolisShore({ generated, outside }: CityWater, roads: RoadSegment[], sidewalk: number, bounds: Bounds, landings: RoadSegment[] = []) {
+  const puddle = 400, inside = within(bounds), shore = fitShore(generated, roads, { sidewalk, bank: 1, give: 1, radius: 12, puddle, edge: onEdge(bounds), landings });
   // A river or a lake ends at the line of an area drawn by hand. The sea runs on, as it does past the edge of the map.
   const sea = ({ points }: Polygon) => points.some(p => !inside(p, -1));
   return [...shore.filter(sea), ...endAt(outside, shore.filter(body => !sea(body)), puddle)];
@@ -204,11 +204,14 @@ export function metropolisFronts(parts: RawBuilding[], roads: RoadSegment[], exi
     Math.max(r.z1, r.z2) > minZ - near && Math.min(r.z1, r.z2) < maxZ + near)], sidewalk);
 }
 
+/** The city's own water makes room for its streets once they are final. Water that was there stays as it is. */
+const bankGives = (existing?: GenerateCityContext) => existing && !existing.waterBodies?.length ? 1.5 : 0;
+
 const bridgeDimensions = { maxGrade: 0.18, rise: 3, pillarSpacing: 16 };
 
 export function metropolisLandings(routes: ReturnType<typeof planBridges>, roads: RoadSegment[],
-  water: Polygon[], sidewalk: number) {
-  return fitBridges(routes, roads, water, { ...bridgeDimensions, sidewalk });
+  water: Polygon[], sidewalk: number, existing?: GenerateCityContext) {
+  return fitBridges(routes, roads, water, { ...bridgeDimensions, give: bankGives(existing), sidewalk });
 }
 
 /** The streets' own bridges. None below a highway: where that crosses the water it is the bridge there, and the boulevard ends at the banks. */
@@ -216,7 +219,7 @@ export function metropolisWaterBridges(roads: RoadSegment[], water: Polygon[],
   sidewalk: number, existing: GenerateCityContext, density: OverpassDensity = 'normal', boundary?: Polygon, bounds?: Bounds, raised: Raised = {}) {
   const spacing = { off: 0, sparse: 150, normal: 85, heavy: 38 }[density];
   return spacing ? planBridges(roads, water, {
-    ...bridgeDimensions, sidewalk, maxSpan: 160, minSpan: 20, minSaving: 15, bankReach: 18, spacing, inside: bounds && within(bounds),
+    ...bridgeDimensions, sidewalk, maxSpan: 160, minSpan: 20, minSaving: 15, shortest: 12.5, give: bankGives(existing), bankReach: 18, spacing, inside: bounds && within(bounds),
   }, boundary, raised.highway ? { ...existing, roads: [...existing.roads, ...highwayGround(raised)] } : existing) : [];
 }
 

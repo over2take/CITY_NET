@@ -928,7 +928,7 @@ CITY_NET/
 │   │   │   │   │   ├── twins.ts       # One street where two do the same job
 │   │   │   │   │   └── waterfront.ts  # The road along all of a 2.0 city's water, drawn or generated: a calmer line than the bank, rounded bends, islands, and streets kept off drawn banks. The edge of an area drawn by hand gets its road the same way, also where the line crosses itself
 │   │   │   │   ├── crossings/
-│   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing; none where the way around is hardly longer
+│   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing; none where the way around is hardly longer, and a short one where nothing else crosses
 │   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers, and with buildings however they are turned
 │   │   │   │   │   ├── flyover.ts     # One street raised over another: room for its ramps, the flat link from each ramp to the last junction, the ground it takes, and the finished streets joined to it
 │   │   │   │   │   ├── highway.ts     # A highway above a street that runs from edge to edge: where it comes down to the street at both ends, room for its ramps, the ground it takes, where the street under it stops, older streets that may pass below, a bridge of its own over each water, and its stretches on land, for ramps
@@ -1046,7 +1046,8 @@ CITY_NET/
 │   │   │       ├── roadOutline.test.ts # 3 to 12 streets at any angle, dead ends, sidewalks that close against a bridge, blocks, parallel streets and random cities
 │   │   │       ├── roadRegions.test.ts # Joined, cut, touching and repeated shapes, holes, near misses at every angle
 │   │   │       ├── roadRoundabouts.test.ts # Size, room around, bends, sharp angles, two junctions in one, bridges, share and spacing, round roads, whole cities
-│   │   │       ├── roadShore.test.ts # Banks beside streets, curves, puddles, the edge of the map, short bridges, the way around a lake, whole cities
+│   │   │       ├── roadShore.test.ts # Banks beside streets, curves, puddles, the edge of the map, the bank at a bridge, short bridges, the way around a lake, whole cities
+│   │   │       ├── smallCities.test.ts # Small METROPOLIS cities: no loop without land in it, a short bridge with its river whole, water that was there
 │   │   │       ├── roadTwins.test.ts # Which of two streets stays, bridge landings, avenues and map edges, touching streets, whole cities
 │   │   │       ├── waterfront.test.ts # Lines that cross themselves, islands, how far a calmer shore may stray, the road along it, streets that run up to it, small ponds, whole cities around eight kinds of drawn water
 │   │   │       ├── drawnOutline.test.ts # What lies outside a drawn area, lines that cross themselves, water that ends at the line, a drawn area with water in it, whole cities in seven outlines, areas too small for a street along the edge

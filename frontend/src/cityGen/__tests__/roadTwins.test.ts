@@ -79,9 +79,12 @@ describe('one street where two do the same job', () => {
     expect(at(dropTwins([...edge, ...avenue], [], rules).roads, 15, -199)).toBeUndefined();
   });
 
-  it('leaves a loop that is all one junction', () => {
-    const roads = [road(-60, 0, 60, 0, 5), road(0, -60, 0, 0, 5), road(-4, 0, 0, -6, 5)];
-    expect(dropTwins(roads, [], rules).gone).toEqual([]);
+  it('takes a loop smaller than the streets around it', () => {
+    // It has no land in it at all, only more curbs.
+    const roads = [road(-60, 0, 60, 0, 7), road(0, -60, 0, 0, 7), road(-4, 0, 0, -6, 5)];
+    const { roads: kept, gone } = dropTwins(roads, [], rules);
+    expect(gone).toEqual([road(-4, 0, 0, -6, 5)]);
+    expect(kept).toEqual(roads.slice(0, 2));
   });
 
   it('walks around a dead end inside the scrap', () => {
@@ -227,8 +230,8 @@ describe('streets that touch without meeting', () => {
     // From a real city. Two short streets could each stand in for the other, and took turns forever.
     const roads = [road(-1.5, -55.3, 3.1, 117.1, 4), road(-306, 1.5, 26.9, 7.7), ...path(6, [31.7, 9.8], [8.3, -.3], [6.5, -27.3], [6.7, -47.8])];
     const { roads: kept, gone, added } = dropTwins(roads, [], { ...rules, inside: () => true });
-    expect(gone).toHaveLength(5);
-    expect(added).toHaveLength(4);
+    expect(gone).toHaveLength(6);
+    expect(added).toHaveLength(5);
     // The two long streets are still there.
     expect(at(kept, 2, 75.9)).toBe(4);
     expect(at(kept, -153.1, 4.35)).toBe(5);

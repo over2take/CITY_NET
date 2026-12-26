@@ -81,8 +81,8 @@ export function curved(shore: Loop, radius: number, give: number, step = 0): Poi
 }
 
 /** Pull water back from streets that are already final, sidewalks included, and leave a
- * bank between them. The water never grows, so whatever stood clear of it still does. */
-export function fitShore(water: Polygon[], roads: RoadSegment[], { sidewalk, bank, give, radius, puddle, edge }: {
+ * bank between them, or hardly any at a `landing`, where a bridge goes on over the water. The water never grows, so whatever stood clear of it still does. */
+export function fitShore(water: Polygon[], roads: RoadSegment[], { sidewalk, bank, give, radius, puddle, edge, landings = [] }: {
   sidewalk: number; bank: number;
   /** Land added all along the shore, which the curves can take back. */
   give: number;
@@ -92,17 +92,20 @@ export function fitShore(water: Polygon[], roads: RoadSegment[], { sidewalk, ban
   puddle: number;
   /** Whether a point is on the edge of the map, where the water runs on. */
   edge: (p: Point) => boolean;
+  landings?: RoadSegment[];
 }): Polygon[] {
   return water.flatMap(body => {
     const streets = beside(roads, body.points);
-    if (!streets.length) return [body];
+    const decks = beside(landings, body.points);
+    if (!streets.length && !decks.length) return [body];
     const points = areaOf(body.points) < 0 ? [...body.points].reverse() : body.points;
     const whole: Loop = { points, open: points.map((p, i) => {
       // A bank can run from one side of the map to the other, so look at its middle.
       const q = points[(i + 1) % points.length];
       return edge({ x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 });
     }) };
-    const land = outlineRoads(streets, { sidewalk: sidewalk + bank + give }).walks.map(({ points }) => ({ points, cut: true }));
+    const outline = (parts: RoadSegment[], by: number) => outlineRoads(parts, { sidewalk: by }).walks.map(({ points }) => ({ points, cut: true }));
+    const land = [...outline(streets, sidewalk + bank + give), ...outline(decks, sidewalk + give / 2)];
     const without = (shore: Loop[], cuts: Shape[]) => combine([...shore, ...cuts]).flatMap(loop => smooth(loop, SLACK) ?? []);
     let shore = without([whole], [...strip(whole, give), ...land]);
     // A slope can end in another step.
