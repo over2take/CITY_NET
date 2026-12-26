@@ -8,6 +8,7 @@ import { openGround } from '../v2/sites/blockGround';
 import { siteCatalog } from '../v2/sites/siteCatalog';
 import { waterside } from '../v2/sites/waterside';
 import { pointInPolygon } from '../water';
+import { standsLowIn } from '../../utils/standsLow';
 
 /** What stands on the blocks by the water: docks, buildings with the shape of their corner, and overlooks. */
 
@@ -138,6 +139,9 @@ describe('a dock', () => {
     // The quay from the shore on, the ship beside it and not on it.
     const quay = parts[0], hull = wet.filter(p => p.y === 0 && p.height === 3);
     expect(Math.min(...corners(quay).map(p => p.z))).toBeCloseTo(0);
+    // Well above the water, and low enough for the map to keep the water behind it.
+    expect(quay.height).toBe(1);
+    expect(standsLowIn([sea], parts)).toBe(true);
     expect(hull).toHaveLength(2);
     for (const p of hull) expect(p.z - 4).toBeGreaterThan(11);
     expect(hull.map(p => p.polyCount ?? 0).sort()).toEqual([0, 3]);
@@ -167,7 +171,7 @@ describe('a dock', () => {
   ] as [string, [number, number][]][])('fills the quay up to a shore that bends %s, without a gap', (_, shore) => {
     const bent = { points: block(...shore, [300, 200], [-300, 200]).points }, [{ kind, parts }] = plan([wedge], { water: [bent] });
     expect(kind).toBe('dock');
-    const flat = parts.filter(p => p.height === .15).map(p => ({ points: corners(p) })), [quay] = parts, c = Math.cos(quay.rotation!), s = Math.sin(quay.rotation!);
+    const flat = parts.filter(p => p.y === 0 && p.height === parts[0].height).map(p => ({ points: corners(p) })), [quay] = parts, c = Math.cos(quay.rotation!), s = Math.sin(quay.rotation!);
     expect(flat.length).toBeGreaterThan(5);
     let checked = 0;
     for (let u = -23.4; u < 24; u += .5) for (let v = -15.1; v < 5.4; v += .25) {

@@ -16,7 +16,7 @@ const BENCH = { wide: 2.4, deep: .7, tall: .55 };
 const LAMP = { post: .2, tall: 4.4, head: { wide: 1.1, deep: .4, tall: .22 } };
 const BOX = { wide: 7.6, deep: 2.1, tall: 2.1 };
 /** The quay and the ship beside it, half as long as the quay, and how far out all of it reaches from the shore. */
-const QUAY = { half: 24, out: 11, top: .15, ship: 5.6, beam: 8, reach: 21 };
+const QUAY = { half: 24, out: 11, top: 1, ship: 5.6, beam: 8, reach: 21 };
 
 interface WatersideProfile {
   /** A block is by the water when it comes at least this close. */
