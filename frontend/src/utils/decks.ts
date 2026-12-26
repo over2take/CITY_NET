@@ -1,4 +1,5 @@
 import { DECK_THICKNESS, savedOverpasses, type OverpassRow } from './overpassHelpers';
+import { rampJoins } from './ramps';
 import { SIDEWALK_WIDTH } from './junctions';
 import { glide } from './tokenMotion';
 
@@ -6,8 +7,9 @@ import { glide } from './tokenMotion';
 // below it. Made of the very tiles the roads are drawn from, so whatever stands on one stands on what is seen, however wide, steep or
 // bent it is. There is no "under": what is put where a road passes over is on that road (owner, 2026-12-24). Nothing of it is saved.
 
-/** One flat, sloped piece of a road's top: its middle, the way it runs, and how far it reaches along and to each side. */
-interface Strip { x: number; y: number; z: number; ux: number; uz: number; grade: number; back: number; ahead: number; half: number }
+/** One flat, sloped piece of a road's top: its middle, the way it runs, and how far it reaches along and to each side. A `pointed` one is that wide
+ * at its middle and comes to a point at its back. */
+interface Strip { x: number; y: number; z: number; ux: number; uz: number; grade: number; back: number; ahead: number; half: number; pointed?: boolean }
 /** The tops of the map's raised roads; null where there are none to stand on, as on a battle map. */
 export type Decks = Strip[] | null;
 
@@ -16,8 +18,8 @@ export interface Spot { x: number; z: number }
 interface Ray { origin: { x: number; y: number; z: number }; direction: { x: number; y: number; z: number } }
 
 /** The tops of saved bridges and overpasses. `sidewalks`: whether those with a sidewalk show it. */
-export const mapDecks = (overpasses: OverpassRow[], sidewalks = true): Strip[] =>
-  savedOverpasses(overpasses, []).flatMap(({ row, look, tiles }) => {
+export const mapDecks = (overpasses: OverpassRow[], sidewalks = true): Strip[] => [
+  ...savedOverpasses(overpasses, []).flatMap(({ row, look, tiles }) => {
     const half = row.width / 2 + (look?.walk && sidewalks ? SIDEWALK_WIDTH : 0);
     /** How far a tile reaches past its end: over the seam, where rounding can leave a hair's gap, and the gap on the outside of a bend. */
     const corner = (i: number) => {
@@ -32,13 +34,19 @@ export const mapDecks = (overpasses: OverpassRow[], sidewalks = true): Strip[] =
         back: reach + corner(i), ahead: reach + corner(i + 1), half,
       };
     });
-  });
+  }),
+  // Where a ramp widens beside the road it leaves.
+  ...rampJoins(overpasses).map(({ ramp, tip, inner, outer }) => {
+    const x = (inner.x + outer.x) / 2, z = (inner.z + outer.z) / 2, long = Math.hypot(x - tip.x, z - tip.z);
+    return { x, y: ramp.height + DECK_THICKNESS / 2, z, ux: (x - tip.x) / long, uz: (z - tip.z) / long, grade: 0, back: long, ahead: .01, half: ramp.width / 2 + .01, pointed: true };
+  }),
+];
 
 /** How far along a strip a spot is from its middle, or null if it isn't on it. */
 const along = (s: Strip, x: number, z: number): number | null => {
   const a = (x - s.x) * s.ux + (z - s.z) * s.uz;
   const across = (z - s.z) * s.ux - (x - s.x) * s.uz;
-  return a >= -s.back && a <= s.ahead && Math.abs(across) <= s.half ? a : null;
+  return a >= -s.back && a <= s.ahead && Math.abs(across) <= s.half * (s.pointed ? 1 + a / s.back : 1) ? a : null;
 };
 
 /** The top of the road above a spot, the higher one where two cross; null if there is none. */

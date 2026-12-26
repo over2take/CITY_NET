@@ -151,6 +151,20 @@ it.each(Object.values(THEMES))('has the shades of the buildings in $id, and lit 
   expect(shades(lines)).toEqual([edge.getHexString()]);
 });
 
+it('has towers as lit as the buildings, and cables and pillars as dim as the streets', () => {
+  const path = sampleOverpassPath([{ x: 0, z: 0, eased: true }, { x: 90, z: 0 }], { height: 3, rampLength: 36 });
+  /** The lines that pass and how see-through they are: those of a tower, its cables and the pillars at both ends. */
+  const seen = (style: BridgeLook['style'], pass: (p: number[], q: number[]) => boolean, mark?: string) => {
+    const { lines } = bridgeTowers({ path, width: WIDTH, pillars: [{ x: 4, z: 0, height: 1 }], look: { style, sky: 50, banks: [12, 78], walk: true } }, THEMES.classic, mark);
+    const at = lines.getAttribute('position'), color = lines.getAttribute('color'), point = (i: number) => [at.getX(i), at.getY(i), at.getZ(i)];
+    return [...new Set(Array.from({ length: at.count / 2 }, (_, i) => 2 * i).filter(i => pass(point(i), point(i + 1))).flatMap(i => [i, i + 1]).map(i => +color.getW(i).toFixed(2)))];
+  };
+  // Cables run far along the bridge as they come down.
+  const cable = (p: number[], q: number[]) => Math.abs(p[0] - q[0]) > 5 && Math.abs(p[1] - q[1]) > 3, pillar = (p: number[]) => p[0] < 6;
+  expect([seen('needle', cable), seen('needle', pillar), seen('needle', (p, q) => !cable(p, q) && !pillar(p))]).toEqual([[.55], [.55], [1]]);
+  expect(seen('needle', () => true, '#8800ff')).toEqual([1]);
+});
+
 it('draws only pillars on a plain bridge, from the ground to the deck', () => {
   const { solid, lines, deckAt } = build('plain', 60, { banks: [0, 60] });
   expect(build('plain', 60, {}, []).solid).toEqual([]);

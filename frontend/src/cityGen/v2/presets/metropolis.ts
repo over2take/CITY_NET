@@ -11,14 +11,15 @@ import { overlaps, finishLocalEnds, fitLandingSpurs, fitLandingStreets, fitBankJ
 import { bridgeAccess, fitBridges, planBridges } from '../crossings/bridge';
 import type { OverpassDensity } from '../../types';
 import type { Polygon } from '../../water';
-import { clearCrossings } from '../crossings/clearance';
+import { clearCrossings, clipsStreet } from '../crossings/clearance';
 import { planLooks } from '../crossings/looks';
 import { besideFlyover, flyoverGround, joinFlyover, planFlyover, type Flyover } from '../crossings/flyover';
 import { planHighway, underHighway, type Highway } from '../crossings/highway';
+import { makeWay, planRamp, rampEdge, type Ramp } from '../crossings/ramp';
 import { planCorridor, planCrossStreets, planLocalStreets, planLowStreets } from '../roads/corridor';
 import { normalizeBounds } from '../../bsp';
 import type { LayoutFn } from '../../layouts';
-import type { SiteGroup } from '../blocks/plazas';
+import type { SiteGroup, StreetsAround } from '../blocks/plazas';
 import { clearSidewalks } from '../blocks/clearSidewalks';
 import { perimeterLots } from '../../lots';
 import { LOCAL_STREET_WIDTH, type Bounds, type Block, type GenerateCityContext, type GenerateCityOptions, type OverpassSpec, type RawBuilding, type Rng, type RoadSegment } from '../../types';
@@ -28,8 +29,12 @@ export const BOULEVARD_WIDTH = 9;
 const AVENUE_WIDTH = 7;
 /** Four lanes, and wide enough for its legs to stand at the edges of the boulevard's sidewalks. */
 const HIGHWAY_WIDTH = 14.8;
+/** From the edge of a raised road to the blocks beside it. */
+const BESIDE = 1.6;
 /** From the middle of a highway to the blocks beside it, clear of the road above the street. */
-const HIGHWAY_SETBACK = HIGHWAY_WIDTH / 2 + 1.6;
+const HIGHWAY_SETBACK = HIGHWAY_WIDTH / 2 + BESIDE;
+/** One lane, and where it meets the avenue: far enough from the boulevard for a crossing of its own. */
+const RAMP_WIDTH = 4.4, RAMP_OUT = 16.5;
 
 export function metropolisJunctions(sidewalk: number, water: Polygon[], existing: GenerateCityContext,
   density?: OverpassDensity, boundary?: Polygon, closed = water) {
@@ -45,11 +50,11 @@ export function metropolisJunctions(sidewalk: number, water: Polygon[], existing
 
 export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: Polygon[],
   existing: GenerateCityContext, bridges: ReturnType<typeof metropolisWaterBridges>, bounds: Bounds,
-  { flyover, highway }: Raised = {}, fit?: JunctionFit, lots: Block[] = [], firm: Polygon[] = []) {
+  { flyover, highway, ramps = [] }: Raised = {}, fit?: JunctionFit, lots: Block[] = [], firm: Polygon[] = []) {
   // A street over a street stands on the ground like a bridge between two banks: its links and
-  // its deck stay clear, and the streets lead up to it. So do the two ends of a highway.
+  // its deck stay clear, and the streets lead up to it. So do the two ends of a highway, and its ramps.
   const raised = flyover ?? highway;
-  const { mouths, links, reserved } = bridgeAccess([...bridges, ...raised ? [raised] : []]);
+  const { mouths, links, reserved } = bridgeAccess([...bridges, ...raised ? [raised] : []], ramps);
   const { minX, maxX, minZ, maxZ } = normalizeBounds(bounds);
   const nearby = (lo: number, hi: number, min: number, max: number) => lo <= max + 10 && hi >= min - 10;
   const obstacles = existing.locations.filter(p =>
@@ -94,28 +99,35 @@ export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: P
       streets: withoutStreets([...streets, ...joined.added, ...tidy.added, ...merged.added], [...joined.gone, ...tidy.gone, ...merged.gone]) };
   }
   // Its links are in place while the streets along the water move for a bridge, so none moves away from one.
-  const placed = raised ? [...flyover ? besideFlyover(roads, flyover) : underHighway(roads, highway!, BOULEVARD_WIDTH).roads, ...raised.links] : roads;
+  const leads = raised ? [...raised.links, ...ramps.map(r => r.link)] : [];
+  const placed = raised ? [...flyover ? besideFlyover(roads, flyover) : underHighway(roads, highway!, BOULEVARD_WIDTH).roads, ...leads] : roads;
   const connected = finishLocalEnds(placed, rules, water, mouths, streetClearance(rules, water).clear);
   const spurs = fitLandingSpurs(connected, links, rules, water);
   const fitted = fitSurfaceTurns(spurs, [], rules, water, mouths);
   const landed = fitLandingStreets(fitted, links, rules.bankWidth, rules, water);
-  return plan(raised ? landed.filter(r => !raised.links.includes(r)) : landed);
+  return plan(raised ? landed.filter(r => !leads.includes(r)) : landed);
 }
 
 /** The ground a raised road takes from the streets. Under a highway that is only where it comes down. */
-export const raisedGround = (roads: RoadSegment[], { flyover, highway }: Raised): RoadSegment[] =>
-  flyover ? flyoverGround(flyover) : highway ? [...underHighway(roads, highway, BOULEVARD_WIDTH).gone, ...highway.links] : [];
+export const raisedGround = (roads: RoadSegment[], { flyover, highway, ramps = [] }: Raised): RoadSegment[] =>
+  flyover ? flyoverGround(flyover) : highway ? [...underHighway(roads, highway, BOULEVARD_WIDTH).gone, ...highway.links, ...ramps.map(r => r.link)] : [];
 
 /** The finished streets with the pieces that lead up to it. */
-export const joinRaised = (roads: RoadSegment[], { flyover, highway }: Raised): RoadSegment[] =>
-  flyover ? joinFlyover(roads, flyover) : highway ? [...roads, ...highway.links] : roads;
+export const joinRaised = (roads: RoadSegment[], { flyover, highway, ramps = [] }: Raised): RoadSegment[] =>
+  flyover ? joinFlyover(roads, flyover) : highway ? [...roads, ...highway.links, ...ramps.map(r => r.link)] : roads;
+
+/** All of a highway: its own pieces, then its ramps. */
+export const highwayDecks = ({ highway, ramps = [] }: Raised): OverpassSpec[] => [...highway?.decks ?? [], ...ramps.map(r => r.deck)];
+/** The ground under a highway and its ramps. */
+const highwayGround = ({ highway, ramps = [] }: Raised): RoadSegment[] => highway ? [highway.strip, ...ramps.map(r => r.ground)] : [];
 
 /** Roundabouts where the wide streets meet, on the final streets and clear of everything else. */
 export function metropolisRoundabouts(roads: RoadSegment[], density: GenerateCityOptions['roundabouts'], sidewalk: number,
   water: Polygon[], existing: GenerateCityContext, bridges: ReturnType<typeof metropolisWaterBridges>, bounds: Bounds,
-  { flyover, highway }: Raised = {}, boundary?: Polygon) {
+  raised: Raised = {}, boundary?: Polygon) {
+  const { flyover } = raised;
   const { minX, maxX, minZ, maxZ } = normalizeBounds(bounds);
-  const taken = [...existing.roads, ...bridgeAccess([...bridges, ...flyover ? [flyover] : []]).reserved, ...highway ? [highway.strip] : []];
+  const taken = [...existing.roads, ...bridgeAccess([...bridges, ...flyover ? [flyover] : []]).reserved, ...highwayGround(raised)];
   const edges = [...water, ...boundary ? [boundary] : []].flatMap(({ points }) =>
     points.map((p, i) => segment(p, points[(i + 1) % points.length], 0)));
   return planRoundabouts(roads, {
@@ -200,17 +212,17 @@ export function metropolisLandings(routes: ReturnType<typeof planBridges>, roads
 
 /** The streets' own bridges. None below a highway: where that crosses the water it is the bridge there, and the boulevard ends at the banks. */
 export function metropolisWaterBridges(roads: RoadSegment[], water: Polygon[],
-  sidewalk: number, existing: GenerateCityContext, density: OverpassDensity = 'normal', boundary?: Polygon, bounds?: Bounds, { highway }: Raised = {}) {
+  sidewalk: number, existing: GenerateCityContext, density: OverpassDensity = 'normal', boundary?: Polygon, bounds?: Bounds, raised: Raised = {}) {
   const spacing = { off: 0, sparse: 150, normal: 85, heavy: 38 }[density];
   return spacing ? planBridges(roads, water, {
     ...bridgeDimensions, sidewalk, maxSpan: 160, minSpan: 20, minSaving: 15, bankReach: 18, spacing, inside: bounds && within(bounds),
-  }, boundary, highway ? { ...existing, roads: [...existing.roads, highway.strip] } : existing) : [];
+  }, boundary, raised.highway ? { ...existing, roads: [...existing.roads, ...highwayGround(raised)] } : existing) : [];
 }
 
 // Traffic sits 0.08 above the surface with a 0.11 half-height.
 // Reserve half a unit for the vehicle and its tilt on approaches.
-export function metropolisBridges(spans: OverpassSpec[], roads: RoadSegment[], { highway }: Raised = {}) {
-  const decks = highway?.decks ?? [];
+export function metropolisBridges(spans: OverpassSpec[], roads: RoadSegment[], raised: Raised = {}) {
+  const decks = highwayDecks(raised);
   return decks.length + spans.length < 2 ? [...decks, ...spans] : clearCrossings(spans, roads, 0.5, decks);
 }
 
@@ -241,12 +253,17 @@ export function metropolisFlyover(roads: RoadSegment[], existing: GenerateCityCo
   }
 }
 
-/** What the two wide streets carry, if anything: a highway above one, or one of them over the other. */
-export interface Raised { highway?: Highway; flyover?: Flyover }
+/** What the two wide streets carry, if anything: a highway above one with its ramps, or one of them over the other. */
+export interface Raised {
+  highway?: Highway; ramps?: Ramp[]; flyover?: Flyover;
+  /** The ramps between the highway and a street that passes under it, one for each way on both of its sides. Each stands by itself, so where one
+   * doesn't fit the others stay. */
+  rampsAt?: (street: RoadSegment) => Ramp[];
+}
 
 /** In a city with room for it a highway above the boulevard, from edge to edge and with room for ramps on both sides of the avenue.
- * In any other the short overpass, where that fits. */
-export function metropolisRaised(roads: RoadSegment[], sidewalk: number, existing: GenerateCityContext, bounds: Bounds, city?: Pick<CityWater, 'water' | 'outside' | 'waterfront'>): Raised {
+ * In any other the short overpass, where that fits. Once the city is laid out its ramps are `placed`, and those that still fit among the streets stay. */
+export function metropolisRaised(roads: RoadSegment[], sidewalk: number, existing: GenerateCityContext, bounds: Bounds, city?: Pick<CityWater, 'water' | 'outside' | 'waterfront'>, placed?: Ramp[]): Raised {
   const inside = within(bounds), wide = (w: number) => roads.filter(r => r.width === w);
   const outline = (points: Polygon['points']) => points.map((p, i) => segment(p, points[(i + 1) % points.length], 0));
   const rim = (city?.outside ?? []).flatMap(outline), shores = (city?.water ?? []).flatMap(({ points }) => outline(points));
@@ -266,15 +283,40 @@ export function metropolisRaised(roads: RoadSegment[], sidewalk: number, existin
     const highway = planHighway(route, wide(AVENUE_WIDTH).find(avenue => segmentCrossing(route, avenue)), { width: HIGHWAY_WIDTH, height: 9, reach: 150, maxSpan: 50, atEdge,
       water: city?.water ?? [], bank: 2, island: 24, turn: 40, room: 60, clear,
       maxGrade: .18, headroom: 5, foot: [6, 40], rim: city?.waterfront ?? [], sidewalk }, existing);
-    if (highway) return { highway };
+    if (!highway) continue;
+    const { strip, land, level, decks: [{ height }] } = highway, ways = [-1, 1] as const;
+    const profile = { width: RAMP_WIDTH, out: RAMP_OUT, foot: [8, 20] as [number, number], maxGrade: .18, headroom: 5, sidewalk };
+    const surroundings = { streets: [...city?.waterfront ?? [], ...existing.roads], buildings: existing.locations, water: city?.water ?? [], outside: around };
+    const rampsAt = (street: RoadSegment) => land.flatMap(stretch => ways.flatMap(way => ways.flatMap(side =>
+      planRamp({ strip: { ...strip, width: HIGHWAY_WIDTH }, height, land: stretch, level }, street, side, way, profile, surroundings) ?? [])));
+    const stays = ({ link: { x1: x, z1: z }, low, ground }: Ramp) => {
+      const parts = ((ground.x2 - strip.x1) * (strip.x2 - strip.x1) + (ground.z2 - strip.z1) * (strip.z2 - strip.z1)) / Math.hypot(strip.x2 - strip.x1, strip.z2 - strip.z1);
+      const streets = roads.filter(r => r.width !== BOULEVARD_WIDTH), own = streets.filter(r => gap({ x, z }, r) < .01);
+      // Another street that meets its street almost where it does itself would run into it.
+      const beside = (r: RoadSegment) => [Math.hypot(r.x1 - x, r.z1 - z), Math.hypot(r.x2 - x, r.z2 - z)].some(d => d < ((r.width ?? 4) + RAMP_WIDTH) / 2 + 2 * sidewalk);
+      return own.length > 0 && !streets.some(beside) && parts > level[0] && parts < level[1] && !clipsStreet(low, streets.filter(r => !own.includes(r)), sidewalk);
+    };
+    return { highway, rampsAt, ramps: placed ? placed.filter(stays) : wide(AVENUE_WIDTH).flatMap(rampsAt) };
   }
   return { flyover: metropolisFlyover(roads, existing, bounds) };
 }
 
-/** The streets as the blocks face them. Under a highway the boulevard counts as so wide that a front,
- * which stands 2.5 back from its street, is at the edge of the blocks there. */
-export const metropolisFacing = (roads: RoadSegment[], { highway }: Raised) => highway
-  ? roads.map(r => r.width === BOULEVARD_WIDTH ? { ...r, width: 2 * (HIGHWAY_SETBACK - 2.5) } : r) : roads;
+/** The boulevard under a highway as buildings face it, which stand 2.5 back from the edge of a street. */
+const FACING_WIDTH = 2 * (HIGHWAY_SETBACK - 2.5);
+
+/** How far the blocks beside a highway stand back from its middle at each place along it, on one side: farther beside a ramp. */
+const highwaySetback = (ramps: Ramp[], road: (x: number) => number, side: number) => {
+  const beside = ramps.filter(({ ground }) => Math.sign(ground.z1 - road(ground.x1)) === side).map(({ ground }) => ({ way: ground.x2 - ground.x1, from: ground.x1, edge: rampEdge(ground, road) }));
+  return (x: number) => Math.max(HIGHWAY_SETBACK, ...beside.filter(({ way, from }) => (x - from) * way >= 0).map(({ edge }) => edge(x) + BESIDE));
+};
+
+/** The streets as each block faces them, with those that were there before. Under a highway the boulevard counts as so wide that a front is at the edge of
+ * the blocks there. One beside a ramp stands back farther, and has a piece of its own (`facing`) instead of it. */
+export function metropolisFacing(existing: RoadSegment[], roads: RoadSegment[], { highway }: Raised): StreetsAround {
+  const all = [...existing, ...highway ? roads.map(r => r.width === BOULEVARD_WIDTH ? { ...r, width: FACING_WIDTH } : r) : roads];
+  const others = [...existing, ...roads.filter(r => r.width !== BOULEVARD_WIDTH)];
+  return ({ facing }) => facing ? [...others, facing] : all;
+}
 
 // Keep the outer streets fixed. Jitter interior streets by less than a fifth
 // of the spacing so adjacent streets never trade places.
@@ -294,11 +336,9 @@ export const metropolisWithSites = (groups?: SiteGroup[], raise?: (wide: RoadSeg
   const blocks: Block[] = [];
   if (!width || !depth) return { roads, blocks };
 
+  const onLand = (street: RoadSegment) => clipSegmentToLand(street, water).flatMap(dry => clipSegmentToBoundary(dry, boundary));
   function road(x1: number, z1: number, x2: number, z2: number, width: number) {
-    if (excludeRoads) return;
-    for (const dry of clipSegmentToLand({ x1, z1, x2, z2, width }, water)) {
-      roads.push(...clipSegmentToBoundary(dry, boundary));
-    }
+    if (!excludeRoads) roads.push(...onLand({ x1, z1, x2, z2, width }));
   }
 
   // Reuse the direction roll so diagonal cities keep their original seed sequence.
@@ -313,28 +353,52 @@ export const metropolisWithSites = (groups?: SiteGroup[], raise?: (wide: RoadSeg
 
   // One wide street may go over the other. Keep an approach clear on each side of the crossing, as
   // long as its ramps, and leave the surface network connected around it. Beside a highway the blocks
-  // stand back all along, clear of the road above the street.
-  const { highway, flyover: raised } = raise?.(roads.slice()) ?? {};
+  // stand back all along, clear of the road above the street and farther still from a ramp.
+  const plan = raise?.(roads.slice()) ?? {}, { highway, rampsAt, flyover: raised } = plan;
+  const ramps = [...plan.ramps ?? []];
   const high = raised?.route.width === BOULEVARD_WIDTH;
   const beside = (start: number, end: number, crossing: number, setback: number, over: boolean) => ({ start, end, crossing, setback,
     approach: raised && over ? { run: Math.min(raised.halfSpan + 20, crossing - start, end - crossing), extraWidth: 12 } : undefined });
-  const corridor = beside(minX, maxX, avenue, highway ? HIGHWAY_SETBACK : 6, high), side = beside(minZ, maxZ, boulevard(avenue), 0, !high);
+  const corridor = beside(minX, maxX, avenue, 6, high), side = beside(minZ, maxZ, boulevard(avenue), 0, !high);
   const setback = planCorridor(corridor), sideSetback = planCorridor(side);
 
   for (const east of [false, true]) {
     const left = east ? avenue : minX;
     const right = east ? maxX : avenue;
-    const xs = streets(left, right, east ? 89 : 61, rng);
+    let xs = streets(left, right, east ? 89 : 61, rng);
     // The first street in from the west edge passes under a highway that comes down there, far enough in for that. In the
     // east the blocks are always long enough. An area drawn by hand has its edge anywhere, so there a street too close to it stops
     // on both sides instead.
-    if (highway && !boundary) xs[1] = Math.max(xs[1], highway.low[0].x2 + sidewalk + LOCAL_STREET_WIDTH / 2 + .01);
+    if (highway && rampsAt) {
+      const margin = sidewalk + LOCAL_STREET_WIDTH / 2 + .01, room: [number, number] = [highway.low[0].x2 + margin, highway.low[1].x1 - margin];
+      if (!boundary) xs[1] = Math.max(xs[1], room[0]);
+      const withRamps = (at: number, found: Ramp[]) => makeWay(xs, at, found, room, 24, margin);
+      // Those of the avenue first. The streets beside it pass under them. One without room for that goes once the streets are final.
+      xs = withRamps(east ? 0 : xs.length - 1, ramps.filter(ramp => ramp.low.x2 > avenue === east)).streets;
+      // A stretch of highway on land that has none yet gets them at one of the other streets: the one with room for the most, and of those the nearest to its water.
+      const { strip, land } = highway, long = Math.hypot(strip.x2 - strip.x1, strip.z2 - strip.z1), place = (x: number) => (x - strip.x1) / (strip.x2 - strip.x1) * long;
+      for (const [from, to] of land) {
+        const here = (x: number) => place(x) >= from && place(x) <= to;
+        if (ramps.some(ramp => here(ramp.link.x1))) continue;
+        const banks = [...from > 0 ? [from] : [], ...to < long ? [to] : []];
+        const best = xs.flatMap((x, at) => {
+          if (x === left || x === right || x < room[0] || x > room[1] || !here(x)) return [];
+          const found = onLand({ x1: x, z1: minZ, x2: x, z2: maxZ, width: LOCAL_STREET_WIDTH }).flatMap(rampsAt).filter(({ ground }) => Math.min(ground.x1, ground.x2) >= left && Math.max(ground.x1, ground.x2) <= right);
+          const choice = withRamps(at, found);
+          return choice.ramps.length ? [{ ...choice, away: Math.min(...(banks.length ? banks : [(from + to) / 2]).map(s => Math.abs(place(x) - s))) }] : [];
+        }).sort((a, b) => b.ramps.length - a.ramps.length || a.away - b.away)[0];
+        if (!best) continue;
+        xs = best.streets;
+        ramps.push(...best.ramps);
+      }
+      plan.ramps = ramps;
+    }
     for (const x of xs) {
       if (x !== avenue) road(x, minZ, x, maxZ, LOCAL_STREET_WIDTH);
     }
     for (const north of [true, false]) {
       const edge = north ? minZ : maxZ;
-      const sign = north ? 1 : -1;
+      const sign = north ? 1 : -1, standBack = highway && highwaySetback(ramps, boulevard, -sign);
       const run = Math.min(Math.abs(boulevard(left) - edge), Math.abs(boulevard(right) - edge));
       const rows = streets(0, run, east && north ? 98 : 64, rng).slice(0, -1);
       for (const offset of rows) road(left, edge + sign * offset, right, edge + sign * offset, 5);
@@ -351,8 +415,8 @@ export const metropolisWithSites = (groups?: SiteGroup[], raise?: (wide: RoadSeg
         }
         // Across each half of the route, the setback is the larger of
         // two linear distances. Checking both ends protects the whole site.
-        const clearance = (x: number) => Math.abs(boulevard(x) - edge) - setback(x);
-        const frontageLimit = Math.min(clearance(x0), clearance(x1));
+        const clearance = (x: number, inset: number) => Math.abs(boulevard(x) - edge) - (standBack ? standBack(x + inset) : setback(x));
+        const frontageLimit = Math.min(clearance(x0, 5), clearance(x1, -5));
         cuts.push(limit);
         for (let j = 1; j < cuts.length; j++) {
           const start = cuts[j - 1] + 4;
@@ -368,8 +432,12 @@ export const metropolisWithSites = (groups?: SiteGroup[], raise?: (wide: RoadSeg
           for (const plot of large ? [site] : perimeterLots(site, rng)) {
             if (!boundary || pointInPolygon(boundary, plot.x, plot.z)) blocks.push(plot);
           }
+          // Level where the highway is, and otherwise along the ramp. It ends short of the blocks across the side streets.
+          const last = j === cuts.length - 1, ends = [x0 + 4, x1 - 4], back = standBack && last ? ends.map(standBack) : [];
+          const [a, b] = ends.map((x, i) => (rise ? boulevard(x) - sign * back[i] : site.z + sign * site.d / 2) + sign * HIGHWAY_SETBACK);
           if (blocks.length > first) groups?.push({
-            site, first, end: blocks.length, frontage: rise !== 0 && j === cuts.length - 1 ? sign : undefined,
+            site, first, end: blocks.length, frontage: rise !== 0 && last ? sign : undefined,
+            ...(Math.max(...back) > HIGHWAY_SETBACK ? { facing: { x1: ends[0], z1: a, x2: ends[1], z2: b, width: FACING_WIDTH } } : {}),
           });
         }
       }

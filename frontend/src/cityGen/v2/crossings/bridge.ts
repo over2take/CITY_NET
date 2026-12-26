@@ -3,6 +3,7 @@ import type { GenerateCityContext, OverpassSpec, RoadSegment } from '../../types
 import { clipSegmentToBoundary, pointAt, pointInWater, segmentCrossing, submergedSpans, type Polygon } from '../../water';
 import { clipsStreet, hitsStructure } from './clearance';
 import { overlaps } from './flyover';
+import type { Ramp } from './ramp';
 
 interface Candidate {
   axis: RoadSegment & { width: number };
@@ -15,14 +16,14 @@ type Bridge = { deck: OverpassSpec; links: RoadSegment[] };
 
 /** Both links point from the surface junction toward the deck. Only the
  * surface mouths participate in street fitting. The ramps are reserved. */
-export function bridgeAccess(bridges: (Bridge | { links: [RoadSegment, RoadSegment]; low: RoadSegment[] })[]) {
-  const links = bridges.flatMap(({ links: [a, b] }) => [a,
-    { ...b, x1: b.x2, z1: b.z2, x2: b.x1, z2: b.z1 }]);
+export function bridgeAccess(bridges: (Bridge | { links: [RoadSegment, RoadSegment]; low: RoadSegment[] })[], ramps: Pick<Ramp, 'link' | 'low'>[] = []) {
+  const links = [...bridges.flatMap(({ links: [a, b] }) => [a,
+    { ...b, x1: b.x2, z1: b.z2, x2: b.x1, z2: b.z1 }]), ...ramps.map(r => r.link)];
   const mouths = links.map(({ x1: x, z1: z }) => ({ x, z }));
   // Streets pass under a raised road where it is high enough, and it says where it isn't. A bridge keeps all of its ground.
   const reserved = [...links, ...bridges.flatMap(b => 'low' in b ? b.low : b.deck.points.slice(1).map((p, i) => ({
     x1: b.deck.points[i].x, z1: b.deck.points[i].z, x2: p.x, z2: p.z, width: b.deck.width,
-  })))];
+  }))), ...ramps.map(r => r.low)];
   return { links, mouths, reserved };
 }
 

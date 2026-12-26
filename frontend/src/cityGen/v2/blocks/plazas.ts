@@ -10,7 +10,12 @@ export interface SiteGroup {
   end: number;
   /** Direction along Z toward an adjacent diagonal street, if present. */
   frontage?: number;
+  /** The street it faces there, if it isn't the one next to it: a ramp in between keeps it farther back. */
+  facing?: RoadSegment;
 }
+
+/** The streets a block has around it. */
+export type StreetsAround = (group: SiteGroup) => RoadSegment[];
 
 export interface Campus {
   group: SiteGroup;

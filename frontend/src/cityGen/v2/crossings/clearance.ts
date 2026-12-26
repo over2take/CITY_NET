@@ -40,6 +40,12 @@ export function footprintOf({ x1, z1, x2, z2, width }: RoadSegment, margin: numb
     axes: [{ x, z, radius: length / 2 }, { x: -z, z: x, radius: (width ?? 4) / 2 + margin }] };
 }
 
+/** The four corners of a straight piece of road. */
+export function cornersOf(road: RoadSegment) {
+  const { x, z, axes: [u, v] } = footprintOf(road, 0);
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => ({ x: x + a * u.x * u.radius + b * v.x * v.radius, z: z + a * u.z * u.radius + b * v.z * v.radius }));
+}
+
 /** The ground a building stands on, whichever way it is turned. */
 export function standingOn(o: Obstacle): Footprint {
   const turn = Number(o.rotation) || 0, x = Math.cos(turn), z = -Math.sin(turn);

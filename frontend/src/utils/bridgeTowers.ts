@@ -121,7 +121,7 @@ export function bridgeTowers({ path, width, pillars, look }: {
   /** The middle of the deck, evenly spaced from one end to the other. */
   path: Station[]; width: number; pillars: OverpassPillar[]; look: BridgeLook;
 }, theme: ThemeColors, mark?: string) {
-  const parts = deckParts(path, theme, mark), { along, dark, join, block } = parts, carried = standTowers(parts, width, look);
+  const parts = deckParts(path, theme, mark), { along, dark, join, block } = deckParts(path, theme, mark, { onto: parts, road: true }), carried = standTowers(parts, width, look);
   for (const p of pillars) {
     const s = (p.x - path[0].x) * along.x + (p.z - path[0].z) * along.z;
     if (carried && s > carried[0] && s < carried[1]) continue;

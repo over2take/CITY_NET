@@ -5,7 +5,7 @@ import { boulevardEdge, frontReach, laneBounds, streetRow } from './streetRows';
 import { createIsBlocked, footprintOnRoad, SpatialGrid } from '../../collision';
 import { commercialPool } from '../buildings/commercial';
 import { envelope, polygonEdges } from '../../frontage';
-import type { SiteGroup } from './plazas';
+import type { SiteGroup, StreetsAround } from './plazas';
 import { residentialPool } from '../buildings/residential';
 import { seededRng, seedFrom } from '../../rng';
 import { streetFront } from '../../streetBuilding';
@@ -26,7 +26,7 @@ interface AlleyInput {
   blocks: readonly Block[];
   buildings: RawBuilding[];
   values: number[];
-  roads: RoadSegment[];
+  roads: StreetsAround;
   decks: RoadSegment[];
   water: Polygon[];
   existing: Obstacle[];
@@ -114,7 +114,7 @@ function refit(parts: RawBuilding[], lot: Block) {
 /** Only split complete rows of through lots. Working after the normal fill
  * preserves parks, landmark choices and the seed stream outside the row. */
 export function addAlleys(input: AlleyInput): ServiceAlley[] {
-  const { groups, blocks, buildings, values, roads, decks, water, existing, plazas, boundary } = input;
+  const { groups, blocks, buildings, values, decks, water, existing, plazas, boundary } = input;
   const lanes: ServiceAlley[] = [];
   const rows = new Map<string, RawBuilding[]>();
   for (const p of buildings) {
@@ -134,7 +134,7 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
   const blocked = createIsBlocked(new SpatialGrid(), [...decks, ...polygonEdges(water, boundary)], true, water, boundary);
   const replaced = new Set<string>();
   let recent = new Set<string>();
-  function tryUrbanBlock({ site, first, end, frontage }: SiteGroup) {
+  function tryUrbanBlock({ site, first, end, frontage }: SiteGroup, roads: RoadSegment[]) {
     const { urbanPlots } = input;
     if (!urbanPlots || end - first < 2) return;
     const ids = Array.from({ length: end - first }, (_, i) => 'gen_' + (first + i));
@@ -177,7 +177,8 @@ export function addAlleys(input: AlleyInput): ServiceAlley[] {
   }
 
   for (const group of groups) {
-    if (tryUrbanBlock(group) || input.alleysEnabled === false) continue;
+    const roads = input.roads(group);
+    if (tryUrbanBlock(group, roads) || input.alleysEnabled === false) continue;
     const { site, first, end, frontage } = group;
     if (frontage || end - first < 2) continue;
     const plan = planAlley(site, roads);

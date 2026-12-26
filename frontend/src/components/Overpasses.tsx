@@ -10,6 +10,7 @@ import type { Bridge as MapBridge } from '../utils/bridges';
 import { bridgeTowers } from '../utils/bridgeTowers';
 import { goesOn, overpassLamps, overpassLegs, type Legs } from '../utils/overpassLook';
 import { overpassStructure } from '../utils/overpassStructure';
+import { openings, rampJoins, type Opening, type RampJoin } from '../utils/ramps';
 import { continuousDeck, deckLine, deckSeams } from '../utils/continuousDeck';
 import { ThemeContext } from '../theme/themes';
 import { DRAW_ORDER } from '../utils/drawOrder';
@@ -46,6 +47,9 @@ interface Bridge {
   lamps: number[];
   /** Whether another raised road goes on from its start and from its end. */
   joined: boolean[];
+  /** Where ramps leave it, and where it leaves another road as a ramp itself. */
+  open: Opening[];
+  join?: RampJoin;
 }
 
 /** A bridge or overpass with a City Gen 2.0 look: one smooth deck, and what stands on and under it. */
@@ -61,7 +65,7 @@ const BridgeModel = React.memo(({ bridge, sidewalks, mark, selected, onSelect, i
   const { deck, line, seams, solid, lines } = useMemo(() => {
     const look = { ...bridge.look, walk: bridge.look.walk && sidewalks }, { path, width } = bridge;
     return {
-      deck: continuousDeck(path, width, look.walk, theme, mark, look.lanes), line: deckLine(path, width, look.lanes),
+      deck: continuousDeck(path, width, look.walk, theme, mark, look.lanes, bridge), line: look.lanes === 1 ? null : deckLine(path, width, look.lanes),
       seams: look.walk ? deckSeams(path, width) : null,
       ...(look.lanes ? overpassStructure({ ...bridge, look }, theme, mark) : bridgeTowers({ ...bridge, look }, theme, mark)),
     };
@@ -85,17 +89,19 @@ const BridgeModel = React.memo(({ bridge, sidewalks, mark, selected, onSelect, i
         <meshBasicMaterial vertexColors side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
       </mesh>
       <lineSegments geometry={lines} raycast={() => null}>
-        <lineBasicMaterial vertexColors />
+        <lineBasicMaterial vertexColors transparent />
       </lineSegments>
       {seams && (
         <lineSegments geometry={seams} raycast={() => null} renderOrder={1}>
           <lineBasicMaterial color={mark ?? theme.primary} transparent opacity={0.55} depthWrite={false} />
         </lineSegments>
       )}
-      <mesh geometry={line} raycast={() => null} renderOrder={1}>
-        <meshBasicMaterial ref={lineRef} color={theme.highlight} transparent opacity={0.9} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} depthWrite={false}
-          polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-4} />
-      </mesh>
+      {line && (
+        <mesh geometry={line} raycast={() => null} renderOrder={1}>
+          <meshBasicMaterial ref={lineRef} color={theme.highlight} transparent opacity={0.9} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} depthWrite={false}
+            polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-4} />
+        </mesh>
+      )}
       {selected && [deck, solid].map((shape, i) => (
         <mesh key={i} name="bridge-glow" geometry={shape} raycast={() => null} renderOrder={1}>
           <meshBasicMaterial color={mark ?? theme.primary} transparent opacity={GLOW} side={THREE.DoubleSide} depthWrite={false}
@@ -144,11 +150,13 @@ export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true, bri
     const pillars: Array<OverpassPillar & { id: number }> = [];
     const bridges: Bridge[] = [];
     const older: OlderBridge[] = [];
+    const joins = rampJoins(overpasses);
     savedOverpasses(overpasses, roads || []).forEach(o => {
       if (o.look) {
         const { path, pillars, look } = o, { id, width } = o.row, others = look.lanes ? overpasses.filter(other => other.id !== id) : [];
-        bridges.push({ id, path, width, pillars, look, legs: look.lanes ? overpassLegs(path, width, roads || [], others) : { side: 0, at: [] },
-          lamps: look.lanes ? overpassLamps(path, width, others) : [], joined: goesOn(path, others) });
+        const join = joins.find(({ ramp }) => ramp === o.row), [start, end] = goesOn(path, others);
+        bridges.push({ id, path, width, pillars, look, legs: look.lanes ? overpassLegs(path, width, roads || [], others, look.lanes) : { side: 0, at: [] },
+          lamps: look.lanes && look.lanes > 1 ? overpassLamps(path, width, others) : [], joined: [start || !!join, end], open: openings(o.row, joins), join });
         return;
       }
       const { id, width } = o.row;
