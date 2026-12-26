@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { pullsOf, setBusy, type Building, type Pull } from '../traffic/busy';
-import { carCount, MOST_CARS, Traffic } from '../traffic/drive';
+import { CAR_HEIGHT, CAR_WIDTH, carCount, MOST_CARS, Traffic } from '../traffic/drive';
 import { trafficDecks } from '../traffic/fromMap';
 import { AMOUNTS, type TrafficLevel } from '../traffic/levels';
 import { network, type Road } from '../traffic/network';
@@ -42,7 +42,7 @@ export const GhostTraffic = React.memo(({ roads, overpasses = NO_DECKS, building
       if (!car.fade || count === MOST_CARS) continue;
       const { x, y, z, dx, dy, dz } = now.where(car);
       at.place.position.set(x, y, z);
-      at.place.scale.set(car.length, .22, .3);
+      at.place.scale.set(car.length, CAR_HEIGHT, CAR_WIDTH);
       at.place.quaternion.setFromUnitVectors(FORWARD, at.way.set(dx, dy, dz).normalize());
       at.place.updateMatrix();
       shown.setMatrixAt(count, at.place.matrix);

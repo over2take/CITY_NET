@@ -4,9 +4,9 @@ import { generateCity } from '../../cityGen';
 import { seededRng } from '../../cityGen/rng';
 import { pointToSegmentDist } from '../../utils/overpassHelpers';
 import { setBusy } from '../busy';
-import { carCount, MOST_CARS, Traffic, type Car } from '../drive';
+import { carCount, MOST_CARS, Traffic, type Car, CAR_WIDTH, touch } from '../drive';
 import { trafficDecks } from '../fromMap';
-import { network, ON_STREET, type Deck, type Road } from '../network';
+import { network, ON_STREET, type Deck, type Road, spot } from '../network';
 
 const road = (x1: number, z1: number, x2: number, z2: number, width = 6): Road => ({ x1, z1, x2, z2, width });
 const cross = (width = 6, other = 6) => [road(-90, 0, 90, 0, width), road(0, -90, 0, 90, other)];
@@ -50,7 +50,8 @@ describe('a car', () => {
       const cars = traffic(cross(), 12), out = [0, 0];
       for (const s of cars.net.streets) if (s.line.some(p => Math.abs(p.x) > 80)) s.weight = busy;
       let before = new Map<number, number>();
-      drive(cars, 240, shown => {
+      // Long enough for the share to come out the same each time.
+      drive(cars, 1200, shown => {
         const now = new Map(shown.map(c => [c.id, c.lane.street.id]));
         for (const c of shown) {
           const from = cars.net.streets.find(s => s.id === before.get(c.id));
@@ -116,15 +117,64 @@ describe('a car', () => {
 
   it.each([['on the street and over a corner', cross(8, 5), 26], ['on a full roundabout', ring, 40]] as const)('keeps off the others, %s', (_, roads, count) => {
     const cars = traffic([...roads], count);
-    let close = 9;
+    let close = 9, seen = 0, met = 0;
     drive(cars, 90, shown => {
+      seen += shown.length;
       shown.forEach((a, i) => shown.slice(i + 1).forEach(b => {
         const p = place(cars, a), q = place(cars, b);
         close = Math.min(close, Math.hypot(p.x - q.x, p.z - q.z));
+        if (touch(p, a.length, q, b.length, -.02)) met++;
       }));
     });
-    // They are .3 wide.
-    expect(close).toBeGreaterThan(.3);
+    expect(close).toBeGreaterThan(CAR_WIDTH);
+    // Their real shapes: a corner of one may brush another now and then.
+    expect(met / seen).toBeLessThan(.0005);
+  });
+
+  it('never waits on a corner for one that waits for it', () => {
+    const cars = traffic(cross(8, 5), 40), pair = () => cars.cars.flatMap(a => cars.cars.filter(b => a.turn && b.turn && a.turn !== b.turn && a.turn.from === b.turn.from).map(b => [a, b]))[0];
+    let tried = 0;
+    for (let i = 0; i < 2400 && tried < 5; i++) {
+      cars.step(.05);
+      const two = pair();
+      if (!two) continue;
+      tried++;
+      // Side by side on their way out of the same lane, so each is in the other's way.
+      const on = two.map(c => c.turn);
+      for (const c of two) Object.assign(c, { s: .6, v: 0 });
+      cars.step(.05);
+      expect(two.filter(c => c.v > 0).length).toBeLessThan(2);
+      drive(cars, 6);
+      expect(two.map((c, k) => c.turn === on[k])).toEqual([false, false]);
+    }
+    expect(tried).toBe(5);
+  });
+
+  it('knows where it will be around the corner', () => {
+    const cars = traffic(cross(), 12);
+    let looked = 0;
+    drive(cars, 20, shown => {
+      for (const c of shown) {
+        if (!c.turn || c.turn.length - c.s > .1) continue;
+        looked++;
+        // All of it past the corner: as far along the next street as is left after the turn.
+        const { to, length } = c.turn, far = c.length + 2, at = cars.where(c, far), on = spot(to.line, to.cum, c.s + far - c.length / 2 - length);
+        expect([at.x, at.z]).toEqual([expect.closeTo(on.x), expect.closeTo(on.z)]);
+      }
+    });
+    expect(looked).toBeGreaterThan(3);
+  });
+
+  it('touches another by its shape, however the two stand', () => {
+    const at = (x: number, z: number, angle = 0, y = 0) => ({ x, y, z, dx: Math.cos(angle), dz: Math.sin(angle) }), one = at(0, 0), meets = (b: ReturnType<typeof at>, gap = 0) => [touch(one, 1.4, b, 1.4, gap), touch(b, 1.4, one, 1.4, gap)];
+    // In a row, side by side, and across.
+    expect([meets(at(1.35, 0)), meets(at(1.45, 0)), meets(at(0, .55)), meets(at(0, .65)), meets(at(.95, 0, Math.PI / 2)), meets(at(1.05, 0, Math.PI / 2))]).toEqual([[true, true], [false, false], [true, true], [false, false], [true, true], [false, false]]);
+    // Turned by half of a right angle, its corner is what comes near.
+    expect([meets(at(1.1, .5, Math.PI / 4)), meets(at(1.1, -1.1, Math.PI / 4))]).toEqual([[true, true], [false, false]]);
+    // Here only the sides of the turned one keep them apart.
+    expect(meets(at(0.65, -0.9, Math.PI / 4))).toEqual([false, false]);
+    // The longer one of two, a gap that counts too, and one on a bridge above.
+    expect([touch(one, 1.8, at(1.55, 0), 1.4), touch(one, 1.4, at(1.55, 0), 1.4), ...meets(at(1.45, 0), .06), ...meets(at(0, 0, 0, 5))]).toEqual([true, false, true, true, false, false]);
   });
 
   it('gets its turn from a side street however busy the main one is', () => {
@@ -262,7 +312,7 @@ it.each([['RIVER', 3014551171, 642.39, 671.23, 'METROPOLIS'], ['LAKE', 234903998
         // Not those on a bridge or a ramp.
         if (p.y > ON_STREET + .005) continue;
         spots++;
-        // A car is .3 wide. The corners are rounded, so a turn may cut them a little.
+        // The corners are rounded, so a turn may cut them a little.
         if (!roads.some(r => pointToSegmentDist(p.x, p.z, r.x1, r.z1, r.x2, r.z2) <= r.width / 2 + (car.turn ? 1 : -.14))) off++;
       }
     });

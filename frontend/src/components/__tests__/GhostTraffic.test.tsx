@@ -54,7 +54,9 @@ describe('GhostTraffic', () => {
     for (const { at, size, way } of shown) {
       expect(Math.min(Math.abs(at.x), Math.abs(at.z))).toBeLessThan(3);
       expect(at.y).toBeCloseTo(.18);
-      expect([size.y, size.z]).toEqual([expect.closeTo(.22), expect.closeTo(.3)]);
+      expect([size.y, size.z]).toEqual([expect.closeTo(.44), expect.closeTo(.6)]);
+      expect(size.x).toBeGreaterThanOrEqual(1.1);
+      expect(size.x).toBeLessThanOrEqual(1.8);
       if (Math.abs(at.x) > 8) expect(Math.abs(way.x)).toBeCloseTo(1);
     }
   });

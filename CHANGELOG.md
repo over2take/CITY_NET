@@ -276,7 +276,7 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 ### Added
 
 - **Traffic that drives like traffic.** Cars used to run from one end of a street to the other and vanish. They now turn at corners, follow each other, give way to the wider street and to whoever came first, and go one way
-  around a roundabout, on both of its lanes: a car on the inside merges to the outer lane before it turns off. They use bridges, highways and ramps too. A car only fades out at a real dead end or the edge of the map. Works on every map, old ones and the ones you made by hand.
+  around a roundabout, on both of its lanes: a car on the inside merges to the outer lane before it turns off. They are twice as big as before, and one on a corner brakes for whoever is in its way. They use bridges, highways and ramps too. A car only fades out at a real dead end or the edge of the map. Works on every map, old ones and the ones you made by hand.
 - **Busy streets and quiet ones.** More cars go where the buildings bring them: MARKETS and bars the most, then LANDMARK and CORPO, with fewer around SLUMS and INDUSTRIAL and none for a park. Large buildings bring more than small ones, and a
   BUILDING TYPE you set counts first.
 - **TRAFFIC on the dashboard's CITY tab.** OFF, QUIET, NORMAL or BUSY, for everyone at the table. It is saved with the map.

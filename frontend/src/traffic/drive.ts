@@ -36,6 +36,8 @@ export interface Car {
   blocked: boolean;
 }
 
+/** How wide and high a car is. It is 1.1 to 1.8 long. */
+export const CAR_WIDTH = .6, CAR_HEIGHT = .44;
 const BRAKE = 13, SPEED_UP = 8, GAP = .55, ON_RING = 7;
 /** What a car is worth more in its turn when the one before it from the same lane is just going. */
 const STREAM = 1.5;
@@ -44,7 +46,9 @@ const MARGIN = 1.5, RING_MARGIN = .3;
 /** Nobody waits longer than this before they come first, or stands longer than this at all. */
 const PATIENCE = 4, STUCK = 14;
 /** What a car takes up of a street with the space it keeps, when they stand close. */
-const CAR_ROOM = 2;
+const CAR_ROOM = 2.8;
+/** The steps in which a car looks at the way before it. */
+const LOOK = .2;
 const TOP = 600, PER_UNIT = .07, SEATS = .12;
 
 /** The most cars there ever are, on BUSY. */
@@ -54,6 +58,17 @@ export const MOST_CARS = TOP * 1.6;
 export function carCount({ streets }: Network, much = 1) {
   const total = streets.reduce((sum, s) => sum + s.length, 0), lanes = streets.reduce((sum, s) => sum + s.lanes.reduce((l, lane) => l + lane.length, 0), 0);
   return Math.round(Math.min(Math.min(total * PER_UNIT, TOP) * much, lanes * SEATS));
+}
+
+interface Placed { x: number; y: number; z: number; dx: number; dz: number }
+/** Whether two cars of these lengths touch, or come closer than `gap`: their shapes as seen from above. */
+export function touch(a: Placed, long: number, b: Placed, other: number, gap = 0) {
+  if (Math.abs(a.y - b.y) > 1) return false;
+  const x = b.x - a.x, z = b.z - a.z, [p, q] = [a, b].map(({ dx, dz }) => { const l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; });
+  const cos = Math.abs(p[0] * q[0] + p[1] * q[1]), sin = Math.abs(p[0] * q[1] - p[1] * q[0]), half = CAR_WIDTH / 2;
+  // Along and across each of the two: apart one of these ways, they don't touch.
+  const near = ([u, v]: number[], own: number, its: number) => Math.abs(x * u + z * v) < own / 2 + its / 2 * cos + half * sin + gap && Math.abs(x * v - z * u) < half + its / 2 * sin + half * cos + gap;
+  return near(p, long, other) && near(q, other, long);
 }
 
 const last = <T>(list: T[]): T | undefined => list[list.length - 1];
@@ -126,7 +141,7 @@ export class Traffic {
       const street = (atEnd && this.anyStreet(true)) || this.anyStreet(false);
       if (!street) return false;
       const starts = street.lanes.filter(l => l.from.arms.length === 1), lanes = atEnd && starts.length ? starts : street.lanes, lane = lanes[Math.floor(this.random() * lanes.length)];
-      const length = old?.length ?? .55 + this.random() * .35, s = lanes === starts ? length : length + this.random() * Math.max(0, lane.length - length - .5);
+      const length = old?.length ?? 1.1 + this.random() * .7, s = lanes === starts ? length : length + this.random() * Math.max(0, lane.length - length - .5);
       const cars = this.on(lane), found = cars.findIndex(c => c.s < s), i = found < 0 ? cars.length : found, ahead = cars[i - 1], behind = cars[i];
       if ((ahead && ahead.s - ahead.length - s < 1.2) || (behind && s - length - behind.s < 1.2 + behind.v * .35)) continue;
       const wish = old?.wish ?? 6 + this.random() * 7.5;
@@ -227,7 +242,7 @@ export class Traffic {
     const had = a.clash.get(b.id);
     if (had !== undefined) return had;
     const [p, q] = [a, b].map(turn => Array.from({ length: 15 }, (_, i) => spot(turn.line, turn.cum, turn.length * i / 14)));
-    const near = (m: Point, n: Point) => Math.hypot(m.x - n.x, m.z - n.z) < .85;
+    const near = (m: Point, n: Point) => Math.hypot(m.x - n.x, m.z - n.z) < CAR_WIDTH + .55;
     const until = (one: Point[], other: Point[], { length }: Turn) => (a.to === b.to ? Infinity : (one.findLastIndex(m => other.some(n => near(m, n))) + 1) / 14 * length);
     b.clash.set(a.id, until(q, p, b));
     a.clash.set(b.id, until(p, q, a));
@@ -241,11 +256,26 @@ export class Traffic {
     return Math.round(car.lane.street.width) - (car.next!.left ? .5 : 0) + 20 * Math.floor(waited / PATIENCE);
   }
 
+  /** Whether a car is on a junction, may go onto it, or has its back still there. */
+  private isOn(hub: Hub, { turn, lane, granted, over, s, length }: Car) {
+    return turn ? turn.hub === hub : (lane.hub === hub && granted) || (over?.hub === hub && s - length < .2);
+  }
+
+  /** How far a car can go before it touches one that got onto the junction before it, whichever way either of them takes. Only the later one waits, so no two ever wait for each other. */
+  private clear(car: Car, { hub }: Turn) {
+    const inside = this.inside.get(hub)!, first = inside.slice(0, Math.max(0, inside.indexOf(car))).filter(o => this.isOn(hub, o)).map(o => ({ at: this.where(o), length: o.length }));
+    if (first.length) for (let way = LOOK; way < car.v * car.v / (2 * BRAKE) + 1; way += LOOK) {
+      const at = this.where(car, way);
+      if (first.some(o => touch(at, car.length, o.at, o.length, .06))) return way - LOOK;
+    }
+    return Infinity;
+  }
+
   /** Whether a car `away` from a junction can go over it now. */
   private grant(car: Car, away: number) {
     const turn = car.next!, { hub, to } = turn;
     if (car.since < 0) car.since = this.time;
-    const inside = this.inside.get(hub)!.filter(o => (o.turn ? o.turn.hub === hub : (o.lane.hub === hub && o.granted) || (o.over?.hub === hub && o.s - o.length < .2)));
+    const inside = this.inside.get(hub)!.filter(o => this.isOn(hub, o));
     this.inside.set(hub, inside);
     // Never onto a junction without room to leave it.
     const before = last(this.on(to)), taken = inside.reduce((sum, o) => sum + ((o.turn ?? (o.granted ? o.next : null))?.to === to ? o.length + 1 : 0), 0);
@@ -298,6 +328,8 @@ export class Traffic {
           wish = Math.min(wish, Math.sqrt(car.next.limit ** 2 + 14 * left));
           const other = ahead ? undefined : last(car.next.cars) ?? last(this.on(car.next.to));
           if (other) [room, lead] = [left + (other.turn ? 0 : car.next.length) + other.s - other.length - GAP, other.v];
+          const clear = left < 3 ? this.clear(car, car.next) : Infinity;
+          if (clear < room) [room, lead] = [clear, 0];
         } else {
           open = false;
           const stop = Math.max(0, left - .15);
@@ -313,11 +345,8 @@ export class Traffic {
     turn.cars.forEach((car, i) => {
       const ahead = turn.cars[i - 1], before = last(this.on(turn.to));
       let [room, lead] = ahead ? [ahead.s - ahead.length - car.s - GAP, ahead.v] : before ? [turn.length - car.s + before.s - before.length - GAP, before.v] : [Infinity, 0];
-      // The one before it may have gone another way out of the same lane.
-      for (const o of this.inside.get(turn.hub)!) {
-        const behind = o.s - o.length - car.s - .2;
-        if (o.turn && o.turn !== turn && o.turn.from === turn.from && o.s > car.s && o.s - o.length < 3.5 && behind < room) [room, lead] = [behind, o.v];
-      }
+      const clear = this.clear(car, turn);
+      if (clear < room) [room, lead] = [clear, 0];
       car.v = this.speed(car, Math.min(car.wish, turn.limit), room, lead, dt);
       car.s = Math.min(car.s + car.v * dt, ahead ? ahead.s - ahead.length - .1 : Infinity);
     });
@@ -371,9 +400,11 @@ export class Traffic {
     this.waiting.push(car);
   }
 
-  /** Where a car is: its middle, half of its length behind its nose, and the way it goes there. */
-  where({ turn, over, lane, s, length }: Car) {
-    const now = turn ?? lane, middle = s - length / 2, before = middle >= 0 ? null : turn ? turn.from : over?.to === lane ? over : null;
+  /** Where a car is, or will be so much further: its middle, half of its length behind its nose, and the way it goes there. */
+  where({ turn, over, next, granted, lane, s, length }: Car, further = 0) {
+    const now = turn ?? lane, middle = s - length / 2 + further, after = turn ? turn.to : granted ? next : null;
+    if (further && after && middle > now.length) return spot(after.line, after.cum, middle - now.length);
+    const before = middle >= 0 ? null : turn ? turn.from : over?.to === lane ? over : null;
     // Its nose is over the line and its middle isn't yet.
     return before ? spot(before.line, before.cum, before.length + middle) : spot(now.line, now.cum, middle);
   }
