@@ -24,11 +24,12 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, highwayDecks, joinRaised, metropolisBridges, metropolisFacing, metropolisFlyover, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisMarkets, metropolisRaised, metropolisRim, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWater, metropolisWaterBridges, metropolisWithSites, raisedGround, type Raised } from './metropolis';
+import { BOULEVARD_WIDTH, highwayDecks, joinRaised, metropolisBridges, metropolisFacing, metropolisFlyover, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisMarkets, metropolisPlazas, metropolisRaised, metropolisRim, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWalks, metropolisWater, metropolisWaterBridges, metropolisWithSites, raisedGround, type Raised } from './metropolis';
 import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { layRoundabouts } from './v2/roads/roundabouts';
 import { besideRamps } from './v2/crossings/flyover';
 import { planDistricts } from './v2/blocks/districts';
+import { emptySites, fillsPlot, siteRng } from './v2/blocks/emptySites';
 import { planStreets } from './streetPlan';
 import { generateThemedBuildingsForPlot } from '../components/Buildings';
 import { LAYOUTS } from './layouts';
@@ -48,7 +49,7 @@ import {
 import { generatePark } from './parks';
 import { shouldPlaceLandmark, generateLandmark } from './landmarks';
 import { generateMonument } from './monuments';
-import { parseWaterBodies, pointInWater, footprintInWater } from './water';
+import { pointInPolygon, parseWaterBodies, pointInWater, footprintInWater } from './water';
 import type { Polygon } from './water';
 import { RING_WIDTH, type Roundabout } from './roundabouts';
 import type {
@@ -292,7 +293,8 @@ function* citySteps(
   const selectIndustry = mixedCity ? industrialPool(streets, water) : undefined;
   const selectUrban = mixedCity ? commercialPool(streets, residentialPool(streets)) : undefined;
   const selectTower = mixedCity ? corporatePool() : undefined;
-  const fillPlot = (original: Block, index: number) => {
+  const cityRng = rng;
+  const fillPlot = (original: Block, index: number, rng: Rng = cityRng) => {
     if (reserved.has(index)) return;
     const tower = towers.get(index);
     const block = tower ?? original;
@@ -415,7 +417,7 @@ function* citySteps(
   // Water collision checks made yielding worthwhile sooner in the seeded benchmarks.
   // Small plans use the original loop, without per-plot timers or iterator steps.
   if (blocks.length < (minBlocks ?? (water.length ? 1536 : 2048))) {
-    blocks.forEach(fillPlot);
+    blocks.forEach((block, index) => fillPlot(block, index));
   } else {
     for (let index = 0; index < blocks.length; index++) {
       fillPlot(blocks[index], index);
@@ -457,6 +459,35 @@ function* citySteps(
       if (!buildings[k].name) buildings[k].name = monument ? 'LANDMARK' : 'PARK';
     }
   });
+
+  // What was meant to stand whole and doesn't is built up in lots, last, so nothing around it changes. A small building
+  // that came instead stays, with the lots around it. A campus's tower has its plaza.
+  const plots = new Map<string | undefined, RawBuilding[]>();
+  for (const b of buildings) {
+    const parts = plots.get(b.temp_block_id);
+    if (parts) parts.push(b); else plots.set(b.temp_block_id, [b]);
+  }
+  const stands = (i: number) => { const parts = plots.get('gen_' + i) ?? []; return towers.has(i) ? parts.length > 0 : fillsPlot(parts, blocks[i]); };
+  const empty = emptySites(groups, blocks, stands, reserved)
+    .filter(({ group }) => !garageSpace.some(g => overlapsReservation(group.site, [g])));
+  if (empty.length) {
+    const left = new Set(empty.map(e => e.group));
+    for (let i = campuses.length - 1; i >= 0; i--) if (left.has(campuses[i].group)) {
+      campuses.splice(i, 1);
+      plazas.splice(i, 1);
+    }
+    for (const { group, from, lots } of empty) {
+      const first = blocks.length, own = siteRng(group.site, 'fill');
+      for (const lot of lots) {
+        if (boundary && !pointInPolygon(boundary, lot.x, lot.z)) continue;
+        if (districts) districts.push(districts[from]);
+        blocks.push(lot);
+        fillPlot(lot, blocks.length - 1, own);
+      }
+      groups.splice(groups.indexOf(group), 1);
+      groups.push({ ...group, first, end: blocks.length });
+    }
+  }
 
   if (architectureSites.size) buildings = placeArchitecture({
     sites: architectureSites, buildings, existing: context.locations, streets, decks,
@@ -580,7 +611,8 @@ function* citySteps(
   const grounded = joinRaised(pavement, raised), paved = [...grounded, ...landings];
   // The shore gives way to the final streets. Everything was placed clear of the original.
   const shores = cityWater ? metropolisShore(cityWater, grounded, SIDEWALK_WIDTH, bounds, landings) : generatedWater;
-  const standing = layout === 'METROPOLIS' && !excludeRoads ? metropolisFronts(placed, paved, context.roads, SIDEWALK_WIDTH, bounds) : placed;
+  const walks = layout === 'METROPOLIS' && !excludeRoads && paved.length ? metropolisWalks(paved, context.roads, SIDEWALK_WIDTH, bounds) : undefined;
+  const standing = walks ? metropolisFronts(placed, walks) : placed;
   const spans = layout === 'METROPOLIS' ? metropolisLooks(overpasses, {
     streets: [...context.roads, ...paved], buildings: [...context.locations, ...standing], water: [...localWater, ...shores],
   }, SIDEWALK_WIDTH) : overpasses;
@@ -589,6 +621,11 @@ function* citySteps(
     streets: [...context.roads, ...paved], decks: spans, buildings: [...context.locations, ...standing],
     reserved: [...plazas, ...reservedSites, ...alleys.map(laneBounds)], water: [...localWater, ...shores, ...pondPolys], boundary,
   });
+  // On the blocks still empty, when all else is where it stays.
+  const squares = mixedCity && walks ? metropolisPlazas(walks, bounds, spans, {
+    buildings: [...context.locations, ...standing, ...markets.flat()],
+    reserved: [...plazas, ...reservedSites, ...alleys.map(laneBounds)], water: [...localWater, ...shores, ...pondPolys], boundary,
+  }) : [];
   const result: GenerateCityResult = {
     blocks,
     ...(service ? { alleyCounts: service.counts } : {}),
@@ -599,7 +636,7 @@ function* citySteps(
     ...(plazas.length ? { plazas } : {}),
     // The saved mark that tells the map which roads are 2.0's.
     roads: layout === 'METROPOLIS' ? paved.map(r => ({ ...r, joined: 1 })) : paved,
-    buildings: markets.length ? [...standing, ...markets.flat()] : standing,
+    buildings: markets.length || squares.length ? [...standing, ...markets.flat(), ...squares.flat()] : standing,
     overpasses: spans,
     waterBodies: [...shores, ...pondPolys],
   };

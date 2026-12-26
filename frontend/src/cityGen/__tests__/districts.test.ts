@@ -55,8 +55,9 @@ describe('district planning', () => {
     for (const sectionType of ['MIXED', 'URBAN'] as const) {
       const city = generateCity(bounds, { layout: 'METROPOLIS', sectionType, excludeRoads: false },
         { locations: [], roads: [] }, seededRng(42), {
-          fillPlot(x, z, _w, _d, zone, _blocked, _key, _grid, out) {
-            out.push({ name: 'probe', x, z, y: 2, width: 1, depth: 1, height: 10, color: '', shape: 'box', zone });
+          fillPlot(x, z, w, d, zone, _blocked, _key, _grid, out) {
+            // Large enough that no whole block counts as unused.
+            out.push({ name: 'probe', x, z, y: 2, width: w * .9, depth: d * .9, height: 10, color: '', shape: 'box', zone });
           },
         });
       // District access uses the reserved frontage before final corner widths.

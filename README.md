@@ -945,6 +945,7 @@ CITY_NET/
 │   │   │   │   │   ├── alleyDetails.ts # Seeded service markings and grouped props and their positions on clear rear parcels
 │   │   │   │   │   ├── alleys.ts # Split deep through lots into two staggered street-facing rows with clear service lanes
 │   │   │   │   │   ├── districts.ts # Scores sites by centrality, main road access, waterfront and proximity to a freight hub before assigning zones
+│   │   │   │   │   ├── emptySites.ts # Blocks where a large complex or a campus was meant to stand and nothing does, with the lots to fill instead
 │   │   │   │   │   ├── plazas.ts # Tracks frontage sides for lot groups, ranks corporate blocks and fits towers beside street-facing open courts; a block beside a ramp faces a street of its own
 │   │   │   │   │   └── streetRows.ts # Density-based urban frontages and rear housing along service lanes
 │   │   │   │   ├── buildings/
@@ -960,6 +961,7 @@ CITY_NET/
 │   │   │   │   │   ├── campusLayouts.ts # Corporate site templates, street-facing shops and reserved pedestrian walks
 │   │   │   │   │   ├── courts.ts # Optional entrance terraces, light posts, trees, gatehouses and shelters
 │   │   │   │   │   ├── openCourts.ts # Market, Garden and Garage Court plans, pedestrian access and deck placement with resolved garage eligibility
+│   │   │   │   │   ├── plaza.ts # The square on a roomy block that is still empty: a monument, a path straight to each side, benches, lamps, planters and stands
 │   │   │   │   │   └── rampMarket.ts # The market between a highway and each of its ramps: a row of stalls clear of legs, ramps, streets, water and buildings
 │   │   │   │   ├── parking/
 │   │   │   │   │   ├── garageCatalog.ts # Shared West Deck and grouped curb placement for all 15 garage designs
@@ -1013,6 +1015,7 @@ CITY_NET/
 │   │   │       ├── highway.test.ts # Where a highway fits, its way down to the street at both ends, nothing built under it, campuses, courts and rows facing it, the open street right below it in dry, coast, lake and hand-drawn cities and beside an earlier one, its legs, and its bridges over rivers and lakes with nothing under them
 │   │   │       ├── ramp.test.ts # Where a ramp fits beside a street, its foot, slope and low end, which streets move for it or keep it away, the blocks that stand back for it, and every ramp of whole cities: dry, slanted, coast, river, lake and hand-drawn
 │   │   │       ├── rampMarket.test.ts # Its row at any turn, awnings and counters, what keeps a stall away, gaps, and the markets of whole cities
+│   │   │       ├── plaza.test.ts # Paths square to each side and never at a corner, what stands kept off the sidewalk and each other, which blocks get one, names and ids, and whole cities
 │   │   │       ├── corridor.test.ts # Approach fit, pavement edges, junction selection both ways, streets that end at water and streets that end beside a road too low to pass under
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
 │   │   │       ├── frontage.test.ts # Diagonal alignment, assembly transforms, setbacks, clearance and repeatability
@@ -1055,6 +1058,7 @@ CITY_NET/
 │   │   │       ├── roadTwins.test.ts # Which of two streets stays, bridge landings, avenues and map edges, touching streets, whole cities
 │   │   │       ├── waterfront.test.ts # Lines that cross themselves, islands, how far a calmer shore may stray, the road along it, streets that run up to it, small ponds, whole cities around eight kinds of drawn water
 │   │   │       ├── drawnOutline.test.ts # What lies outside a drawn area, lines that cross themselves, water that ends at the line, a drawn area with water in it, whole cities in seven outlines, areas too small for a street along the edge
+│   │   │       ├── emptySites.test.ts # Blocks that lost their one large complex built up in lots, and no full-size block bare over many seeds, waters and outlines
 │   │   │       ├── roundabouts.test.ts # Crossings with no shared endpoint, arterial-only siting, spacing, water and boundary exclusion, approaches cut back to the ring but still reaching it, closed ring, and every layout
 │   │   │       ├── water.test.ts       # Polygon parsing, concave outlines, span detection, shoreline roads, bridge siting and levels
 │   │   │       ├── waterGen.test.ts    # River/coast/lake shape and seeding; water reaching the city before the split rather than after

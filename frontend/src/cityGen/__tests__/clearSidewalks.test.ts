@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { joinStreets } from '../../utils/joinedStreets';
 import { generateCity, type GenerateCityOptions } from '../index';
-import { metropolisFronts } from '../metropolis';
+import { metropolisFronts, metropolisWalks } from '../metropolis';
 import { seededRng } from '../rng';
 import type { RawBuilding, RoadSegment } from '../types';
 import { clearSidewalks } from '../v2/blocks/clearSidewalks';
@@ -120,7 +120,7 @@ describe('clearSidewalks', () => {
 
   it('minds the streets of an earlier city beside the new one', () => {
     const area = { min: { x: -30, z: 0 }, max: { x: 30, z: 40 } }, far = { ...street, z1: 30, z2: 30 };
-    close(sides(metropolisFronts([part({})], [far], [street], 1.5, area)[0]), [-6, 6, 4.5, 14.2]);
+    close(sides(metropolisFronts([part({})], metropolisWalks([far], [street], 1.5, area))[0]), [-6, 6, 4.5, 14.2]);
   });
 });
 

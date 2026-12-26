@@ -14,12 +14,17 @@ it.each([
   const city = generateCity(bounds, settings, context, reference);
   const next = reference();
   expect(city.blocks.length).toBeGreaterThan(7);
+  // Lots that take the place of an empty complex are filled after all the planned ones, without a pause.
+  let planned = 0;
   for (const chunkSize of [1, 7, 256, city.blocks.length + 1]) {
     const pause = vi.fn(async () => {});
     const rng = seededRng(seed);
     const actual = await generateCityChunked(bounds, settings, context, rng,
       { minBlocks: 0, chunkSize, budgetMs: Infinity, pause });
-    expect(pause).toHaveBeenCalledTimes(Math.floor(city.blocks.length / chunkSize));
+    if (chunkSize === 1) planned = pause.mock.calls.length;
+    expect(planned).toBeGreaterThan(city.blocks.length * .8);
+    expect(planned).toBeLessThanOrEqual(city.blocks.length);
+    expect(pause).toHaveBeenCalledTimes(Math.floor(planned / chunkSize));
     expect(JSON.stringify(actual)).toBe(JSON.stringify(city));
     expect(rng()).toBe(next);
   }
@@ -75,7 +80,9 @@ it.each([
   const settings = { ...options, layout: 'METROPOLIS', water } as const;
   const pause = vi.fn(async () => {});
   const actual = await generateCityChunked(area, settings, context, seededRng(42), { pause, budgetMs: 0 });
-  expect(pause.mock.calls.length).toBe(shouldPause ? actual.blocks.length : 0);
+  // All but the few lots that take the place of an empty complex.
+  expect(pause.mock.calls.length).toBeGreaterThanOrEqual(shouldPause ? actual.blocks.length * .9 : 0);
+  expect(pause.mock.calls.length).toBeLessThanOrEqual(shouldPause ? actual.blocks.length : 0);
   const expected = generateCity(area, settings, context, seededRng(42));
   expect(JSON.stringify(actual)).toBe(JSON.stringify(expected));
 }, 30000);

@@ -81,10 +81,11 @@ function press(building: RawBuilding[], b: RawBuilding, { axis, side, cut }: Non
 }
 
 /** Pull back the walls that stand on a sidewalk. Lots keep a little less than a sidewalk's width from the street, and
- * a rounded corner takes some more. The rest of the city stays as it was planned. */
-export function clearSidewalks(parts: RawBuilding[], roads: RoadSegment[], sidewalk: number): RawBuilding[] {
+ * a rounded corner takes some more. The rest of the city stays as it was planned.
+ * `walks` is the outline of these sidewalks, where that is known already. */
+export function clearSidewalks(parts: RawBuilding[], roads: RoadSegment[], sidewalk: number, walks?: Loop[]): RawBuilding[] {
   if (!parts.length || !roads.length) return parts;
-  const edges = outlineRoads(roads, { sidewalk }).walks.flatMap(({ points }: Loop) =>
+  const edges = (walks ?? outlineRoads(roads, { sidewalk }).walks).flatMap(({ points }: Loop) =>
     points.map((p, i): Edge => [p, points[(i + 1) % points.length]]));
   // Look up edges by the ground they cross. A long one is in every cell on its way.
   const cell = 20, cells = new Map<string, Edge[]>();

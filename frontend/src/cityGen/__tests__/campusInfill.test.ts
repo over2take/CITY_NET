@@ -65,13 +65,15 @@ it.each(['NONE', 'RIVER'] as const)('adds only clear annexes after parking and c
     { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } },
     { layout: 'METROPOLIS', sectionType: 'MIXED', water, excludeRoads, alleyParking: true, courtDetail: 3, campusInfill },
     { locations: [], roads: [] }, seededRng(42));
-  const base = run();
-  const city = run(3);
+  // The squares on empty blocks come last of all.
+  const own = (c: ReturnType<typeof run>) => ({ ...c, buildings: c.buildings.filter(p => !p.temp_block_id?.startsWith('gen_plaza_')) });
+  const base = own(run());
+  const city = own(run(3));
   const n = base.buildings.length;
   expect({ ...city, buildings: city.buildings.slice(0, n) }).toEqual(base);
   const added = city.buildings.slice(n);
   expect(added.length).toBeGreaterThan(0);
-  expect(run(3).buildings.slice(n)).toEqual(added);
+  expect(own(run(3)).buildings.slice(n)).toEqual(added);
   expect(run(3, true).buildings.some(p => p.temp_block_id?.startsWith('gen_annex_'))).toBe(false);
   for (const p of added) {
     expect(footprintOnRoad(city.roads, p.x, p.z, p.width, p.depth)).toBe(false);
