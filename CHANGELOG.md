@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **No full-size block is left empty by accident.** In METROPOLIS about 1 block in 100 was meant for one large complex, and when a single part of it came too close to a street or the water, the whole block stayed bare. Such
+  a block is now built up in lots like the ones around it, inside areas you drew by hand too. The same seed gives the same streets; saved cities stay as they are.
 - **Small cities are tidier by the water.** In METROPOLIS a short piece of the riverside road could loop off the boulevard and right back, with no land inside it, only bumps and extra curbs. It is now one road. This
   mostly showed in small cities, and in some large ones.
 - **A narrow river gets a bridge too.** A small METROPOLIS city with a river almost never had one, because a bridge had to be at least 20 long. Where nothing else crosses, there is now a short one if it fits.
@@ -264,6 +266,8 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Plazas in METROPOLIS.** A roomy block that nothing fits on gets a square: a monument, a path straight to each street around it, benches and lamps, holo trees in planters and sometimes a stand or two. About 1 city in
+  10 has one, mostly by the water or in an area you drew by hand. The smaller corners by the water come next.
 - **A market under the ramps.** Between the highway and each of its ramps there is now a row of market stalls with awnings, some with a counter, facing the street below. They are real buildings like any other: click one to name it, write notes or give it a battle map.
   A stall is left out where something else stands, and a ramp with room for fewer than three has no market. They come with OVERPASSES in a METROPOLIS that has a highway. The rest of the city stays the same for the same seed, and cities you already have don't change.
 - **Ramps on and off the highway.** Where the highway passes over the avenue it now has four ramps: on each side of the road one comes down just before the avenue and one goes up just after it, so every way on and off is there. Each is one lane,

@@ -23,6 +23,9 @@ import type { LayoutFn } from '../../layouts';
 import type { SiteGroup, StreetsAround } from '../blocks/plazas';
 import { clearSidewalks } from '../blocks/clearSidewalks';
 import { perimeterLots } from '../../lots';
+import { siteLots } from '../blocks/emptySites';
+import { outlineRoads } from '../roads/outline';
+import { plazas } from '../sites/plaza';
 import { LOCAL_STREET_WIDTH, type Bounds, type Block, type GenerateCityContext, type GenerateCityOptions, type OverpassSpec, type RawBuilding, type Rng, type RoadSegment } from '../../types';
 import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon, segmentCrossing, submergedSpans } from '../../water';
 
@@ -196,13 +199,18 @@ export function metropolisShore({ generated, outside }: CityWater, roads: RoadSe
   return [...shore.filter(sea), ...endAt(outside, shore.filter(body => !sea(body)), puddle)];
 }
 
-/** The buildings stand clear of the sidewalks the map draws, also those of an earlier city's streets nearby. */
-export function metropolisFronts(parts: RawBuilding[], roads: RoadSegment[], existing: RoadSegment[], sidewalk: number, bounds: Bounds) {
+/** The city's streets, with those of an earlier city nearby, and the outline of all their sidewalks as the map draws them. */
+export function metropolisWalks(roads: RoadSegment[], existing: RoadSegment[], sidewalk: number, bounds: Bounds) {
   const { minX, maxX, minZ, maxZ } = normalizeBounds(bounds), near = 20;
-  return clearSidewalks(parts, [...roads, ...existing.filter(r =>
+  const streets = [...roads, ...existing.filter(r =>
     Math.max(r.x1, r.x2) > minX - near && Math.min(r.x1, r.x2) < maxX + near &&
-    Math.max(r.z1, r.z2) > minZ - near && Math.min(r.z1, r.z2) < maxZ + near)], sidewalk);
+    Math.max(r.z1, r.z2) > minZ - near && Math.min(r.z1, r.z2) < maxZ + near)];
+  return { streets, sidewalk, walks: outlineRoads(streets, { sidewalk }).walks };
 }
+type Walks = ReturnType<typeof metropolisWalks>;
+
+/** The buildings stand clear of those sidewalks. */
+export const metropolisFronts = (parts: RawBuilding[], { streets, sidewalk, walks }: Walks) => clearSidewalks(parts, streets, sidewalk, walks);
 
 /** The city's own water makes room for its streets once they are final. Water that was there stays as it is. */
 const bankGives = (existing?: GenerateCityContext) => existing && !existing.waterBodies?.length ? 1.5 : 0;
@@ -310,6 +318,12 @@ export function metropolisMarkets({ highway, ramps = [] }: Raised, sidewalk: num
   return highway ? rampMarkets(ramps, highway.strip, { from: 26, to: 56, pitch: 5, rows: [9.8, 9.6, 9.4, 9.2], share: .85, least: 3, sidewalk, headroom: 4 }, around) : [];
 }
 
+/** A square on each block of the city that nothing stands on, where there is room for one. */
+export function metropolisPlazas({ walks }: Walks, bounds: Bounds, spans: OverpassSpec[], around: Omit<Parameters<typeof plazas>[2], 'within' | 'decks'>) {
+  const inside = within(bounds), decks = spans.flatMap(({ points, width }) => points.slice(1).map((p, i) => ({ x1: points[i].x, z1: points[i].z, x2: p.x, z2: p.z, width })));
+  return plazas(walks, { room: 14, margin: 2 }, { ...around, decks, within: p => inside(p, 0) });
+}
+
 /** The boulevard under a highway as buildings face it, which stand 2.5 back from the edge of a street. */
 const FACING_WIDTH = 2 * (HIGHWAY_SETBACK - 2.5);
 
@@ -343,6 +357,7 @@ export const metropolisWithSites = (groups?: SiteGroup[], raise?: (wide: RoadSeg
   const { minX, maxX, minZ, maxZ, width, depth, centerX } = normalizeBounds(bounds);
   const roads: RoadSegment[] = [];
   const blocks: Block[] = [];
+  const cut: Block[] = [];
   if (!width || !depth) return { roads, blocks };
 
   const onLand = (street: RoadSegment) => clipSegmentToLand(street, water).flatMap(dry => clipSegmentToBoundary(dry, boundary));
@@ -444,6 +459,8 @@ export const metropolisWithSites = (groups?: SiteGroup[], raise?: (wide: RoadSeg
           // Level where the highway is, and otherwise along the ramp. It ends short of the blocks across the side streets.
           const last = j === cuts.length - 1, ends = [x0 + 4, x1 - 4], back = standBack && last ? ends.map(standBack) : [];
           const [a, b] = ends.map((x, i) => (rise ? boulevard(x) - sign * back[i] : site.z + sign * site.d / 2) + sign * HIGHWAY_SETBACK);
+          // The middle of a large site is past the drawn edge. What is inside is built in lots.
+          if (large && blocks.length === first) cut.push(site);
           if (blocks.length > first) groups?.push({
             site, first, end: blocks.length, frontage: rise !== 0 && last ? sign : undefined,
             ...(Math.max(...back) > HIGHWAY_SETBACK ? { facing: { x1: ends[0], z1: a, x2: ends[1], z2: b, width: FACING_WIDTH } } : {}),
@@ -451,6 +468,12 @@ export const metropolisWithSites = (groups?: SiteGroup[], raise?: (wide: RoadSeg
         }
       }
     }
+  }
+  // After all others, so those draw the same numbers with these or without.
+  for (const site of cut) {
+    const first = blocks.length;
+    blocks.push(...siteLots(site).filter(lot => pointInPolygon(boundary!, lot.x, lot.z)));
+    if (blocks.length > first) groups?.push({ site, first, end: blocks.length });
   }
   const isLocal = (r: RoadSegment) => r.x1 === r.x2 && r.width === LOCAL_STREET_WIDTH
     && r.x1 > minX && r.x1 < maxX;
