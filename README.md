@@ -955,7 +955,8 @@ CITY_NET/
 │   │   │   │   │   ├── campusInfill.ts # Street-facing satellite offices, service bays and studios on reserved campuses
 │   │   │   │   │   ├── campusLayouts.ts # Corporate site templates, street-facing shops and reserved pedestrian walks
 │   │   │   │   │   ├── courts.ts # Optional entrance terraces, light posts, trees, gatehouses and shelters
-│   │   │   │   │   └── openCourts.ts # Market, Garden and Garage Court plans, pedestrian access and deck placement with resolved garage eligibility
+│   │   │   │   │   ├── openCourts.ts # Market, Garden and Garage Court plans, pedestrian access and deck placement with resolved garage eligibility
+│   │   │   │   │   └── rampMarket.ts # The market between a highway and each of its ramps: a row of stalls clear of legs, ramps, streets, water and buildings
 │   │   │   │   ├── parking/
 │   │   │   │   │   ├── garageCatalog.ts # Shared West Deck and grouped curb placement for all 15 garage designs
 │   │   │   │   │   ├── garageModels.ts # Fourteen standalone garage models with decks, ramps, lifts and bridges
@@ -967,7 +968,7 @@ CITY_NET/
 │   │   │   │   │   └── surfaceParking.ts # Shared parking constraints, frontage offsets, street rows and per-block density
 │   │   │   │   ├── details/
 │   │   │   │   │   ├── detailSettings.ts # ParkingPreset defaults, layout capabilities, available standalone models and active generator and panel settings
-│   │   │   │   │   └── placementReport.ts # Per-run site coordinates and zero-placement guidance including standalone garages
+│   │   │   │   │   └── placementReport.ts # Per-run site coordinates and zero-placement guidance including standalone garages, and the ramp markets
 │   │   │   │   └── presets/
 │   │   │   │       └── metropolis.ts  # Seeded street layout, site groups, and which of the two wide streets goes over the other, as long and as high as there is room for
 │   │   │   ├── metropolis.ts   # Compatibility exports for existing layout callers
@@ -1007,6 +1008,7 @@ CITY_NET/
 │   │   │       ├── flyover.test.ts # World context, ramp clearance, links to the streets, piers, and overpasses in river, coast, lake and hand-drawn cities and around an earlier one
 │   │   │       ├── highway.test.ts # Where a highway fits, its way down to the street at both ends, nothing built under it, campuses, courts and rows facing it, the open street right below it in dry, coast, lake and hand-drawn cities and beside an earlier one, its legs, and its bridges over rivers and lakes with nothing under them
 │   │   │       ├── ramp.test.ts # Where a ramp fits beside a street, its foot, slope and low end, which streets move for it or keep it away, the blocks that stand back for it, and every ramp of whole cities: dry, slanted, coast, river, lake and hand-drawn
+│   │   │       ├── rampMarket.test.ts # Its row at any turn, awnings and counters, what keeps a stall away, gaps, and the markets of whole cities
 │   │   │       ├── corridor.test.ts # Approach fit, pavement edges, junction selection both ways, streets that end at water and streets that end beside a road too low to pass under
 │   │   │       ├── metropolis.test.ts # Repeatable street plans, boulevard clearance, river crossings and block sizes
 │   │   │       ├── frontage.test.ts # Diagonal alignment, assembly transforms, setbacks, clearance and repeatability

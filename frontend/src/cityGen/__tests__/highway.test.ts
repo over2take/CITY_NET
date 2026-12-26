@@ -4,7 +4,7 @@ import { elevationAt, pointToSegmentDist, sampleOverpassPath, type OverpassPoint
 import { generateCity } from '../index';
 import { joinRaised, metropolisRaised, metropolisWithSites, raisedGround } from '../metropolis';
 import { seededRng } from '../rng';
-import type { Block, GenerateCityContext, GenerateCityOptions, GenerateCityResult, Obstacle, RoadSegment } from '../types';
+import type { Block, GenerateCityContext, GenerateCityOptions, GenerateCityResult, Obstacle, RawBuilding, RoadSegment } from '../types';
 import { pointInPolygon, submergedSpans, type Polygon } from '../water';
 import type { SiteGroup } from '../v2/blocks/plazas';
 import { bridgeAccess } from '../v2/crossings/bridge';
@@ -218,11 +218,14 @@ const highwayOf = (city: GenerateCityResult) => {
   return pieces.length ? { ...pieces[0], points: [pieces[0].points[0], pieces[pieces.length - 1].points[1]], ramp_length_end: pieces[pieces.length - 1].ramp_length_end } : undefined;
 };
 
+/** The markets beside it reach a little under it, and stand clear of its legs (rampMarket.test.ts). */
+const isStall = (p: RawBuilding) => !!p.temp_block_id?.startsWith('gen_stall_');
+
 /** Its ground is its own, but for the open street along the middle and those that cross it. */
 function stands(city: GenerateCityResult, name: string) {
   const deck = highwayOf(city)!, [a, b] = deck.points, strip = { ...road(a.x, a.z, b.x, b.z), width: deck.width };
   const ground = footprintOf(strip, 0), length = Math.hypot(b.x - a.x, b.z - a.z);
-  expect(city.buildings.filter(p => !apart(ground, standingOn(p))).map(p => p.name), name + ': under it').toEqual([]);
+  expect(city.buildings.filter(p => !isStall(p) && !apart(ground, standingOn(p))).map(p => p.name), name + ': under it').toEqual([]);
   // Its pieces go on into each other, and every other one is a bridge.
   const pieces = piecesOf(city), lengths = pieces.map(({ points: [p, q] }) => Math.hypot(q.x - p.x, q.z - p.z));
   pieces.slice(1).forEach(({ points: [p] }, i) => expect(p, name).toMatchObject({ x: pieces[i].points[1].x, z: pieces[i].points[1].z }));
