@@ -197,9 +197,12 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
   const [isLocalDragging, setIsLocalDragging] = useState(false);
   /** Held by the mouse: a place written down for it meanwhile, from the move before, is not where it goes. */
   const inHand = useRef(false);
+  /** The button went down on this token, not on the map with the token then in its way. */
+  const pressed = useRef(false);
   useEffect(() => { inHand.current = isLocalDragging; }, [isLocalDragging]);
     useEffect(() => {
         const handleGlobalUp = () => {
+            pressed.current = false;
             setIsLocalDragging((prev) => {
                 if (prev) {
                     if (controls) (controls as any).enabled = true;
@@ -311,6 +314,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
       if (measureMode) return;
       e.stopPropagation();
     dragDist.current = 0;
+    pressed.current = true;
 
     // Only allow dragging if the user is an Admin
     if (!isAdmin) return;
@@ -328,7 +332,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
 
   const handlePointerMove = (e: any) => {
     if (measureMode) return;
-    if (!isAdmin || e.buttons !== 1) return;
+    if (!isAdmin || !pressed.current || e.buttons !== 1) return;
     dragDist.current += Math.abs(e.movementX) + Math.abs(e.movementY);
     if (dragDist.current < CLICK) return;
     const currentRaycaster = e.raycaster || raycaster;
@@ -342,6 +346,8 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
 
   const handlePointerUp = async (e: any) => {
       if (measureMode) return;
+    if (!pressed.current) return;
+    pressed.current = false;
       try { e.target.releasePointerCapture(e.pointerId); } catch (err) {}
     if (controls) (controls as any).enabled = true;
     setIsLocalDragging(false);
@@ -365,9 +371,6 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
     <group visible={false} userData={{ [TOKEN]: true, [NPC_TOKEN]: location.id }}
         ref={(group) => {
             groupRef.current = group as any;
-            if (group) {
-                if (group.position) group.position.copy(visualPos.current);
-            }
             if (isSelected && group) { setTargetObject(group); }
         }}
     >
@@ -409,9 +412,12 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
   const [isLocalDragging, setIsLocalDragging] = useState(false);
   /** Held by the mouse: a place written down for it meanwhile, from the move before, is not where it goes. */
   const inHand = useRef(false);
+  /** The button went down on this token, not on the map with the token then in its way. */
+  const pressed = useRef(false);
   useEffect(() => { inHand.current = isLocalDragging; }, [isLocalDragging]);
   useEffect(() => {
       const handleGlobalUp = () => {
+          pressed.current = false;
           setIsLocalDragging((prev) => {
               if (prev) {
                   if (controls) (controls as any).enabled = true;
@@ -522,6 +528,7 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
       if (measureMode) return;
       e.stopPropagation();
     dragDist.current = 0;
+    pressed.current = true;
     if (!canMove) return;
     pathPoints.current = [{ x: localPos.current.x, z: localPos.current.z }];
     try { e.target.setPointerCapture(e.pointerId); } catch (err) {}
@@ -536,7 +543,7 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
 
   const handlePointerMove = (e: any) => {
     if (measureMode) return;
-    if (!canMove || e.buttons !== 1) return;
+    if (!canMove || !pressed.current || e.buttons !== 1) return;
     dragDist.current += Math.abs(e.movementX) + Math.abs(e.movementY);
     if (dragDist.current < CLICK) return;
     const currentRaycaster = e.raycaster || raycaster;
@@ -550,6 +557,8 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
 
   const handlePointerUp = async (e: any) => {
       if (measureMode) return;
+    if (!pressed.current) return;
+    pressed.current = false;
       try { e.target.releasePointerCapture(e.pointerId); } catch (err) {}
     if (controls) (controls as any).enabled = true;
     setIsLocalDragging(false);
@@ -572,7 +581,6 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
     <group visible={false} userData={{ [TOKEN]: true, [NPC_TOKEN]: location.id }}
         ref={(group) => { 
             groupRef.current = group as any;
-            if (group) if (group.position) group.position.copy(visualPos.current);
             if (isSelected && group) setTargetObject(group);
         }}
     >
@@ -619,9 +627,12 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
   const [isLocalDragging, setIsLocalDragging] = useState(false);
   /** Held by the mouse: a place written down for it meanwhile, from the move before, is not where it goes. */
   const inHand = useRef(false);
+  /** The button went down on this token, not on the map with the token then in its way. */
+  const pressed = useRef(false);
   useEffect(() => { inHand.current = isLocalDragging; }, [isLocalDragging]);
     useEffect(() => {
         const handleGlobalUp = () => {
+            pressed.current = false;
             setIsLocalDragging((prev) => {
                 if (prev) {
                     if (controls) (controls as any).enabled = true;
@@ -747,6 +758,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
       if (measureMode) return;
       e.stopPropagation();
     dragDist.current = 0;
+    pressed.current = true;
 
     // Only allow dragging if the user has management rights (Owner or Admin)
     if (!canManage) return;
@@ -764,7 +776,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
 
   const handlePointerMove = (e: any) => {
     if (measureMode) return;
-    if (!canManage || e.buttons !== 1) return;
+    if (!canManage || !pressed.current || e.buttons !== 1) return;
     dragDist.current += Math.abs(e.movementX) + Math.abs(e.movementY);
     if (dragDist.current < CLICK) return;
     const currentRaycaster = e.raycaster || raycaster;
@@ -778,6 +790,8 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
 
   const handlePointerUp = async (e: any) => {
       if (measureMode) return;
+    if (!pressed.current) return;
+    pressed.current = false;
       try { e.target.releasePointerCapture(e.pointerId); } catch (err) {}
     if (controls) (controls as any).enabled = true;
     setIsLocalDragging(false);
@@ -807,9 +821,6 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
     <group visible={false} userData={{ [TOKEN]: true }}
         ref={(group) => { 
             groupRef.current = group as any;
-            if (group) {
-                if (group.position) group.position.copy(visualPos.current);
-            }
             if (isSelected && group) { setTargetObject(group); } 
         }}
     >

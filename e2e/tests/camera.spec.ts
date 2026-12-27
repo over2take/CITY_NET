@@ -23,9 +23,11 @@ const apartOn = async (one: Page, other: Page) => {
   for (const p of [[0, 0, 0], [60, 10, -40], [-50, 0, 30]]) most = Math.max(most, apart(await seen(one, p), await seen(other, p)));
   return most;
 };
-/** Once the camera has come to rest: the same twice, a third of a second apart. */
+/** A few frames of the map drawn. It moves only as it is drawn, and CI may draw none in a third of a second. */
+const someFrames = (page: Page) => page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise((next) => requestAnimationFrame(next)); });
+/** Once the camera has come to rest: the same twice, a third of a second and a few frames apart. */
 const atRest = async (page: Page) => {
-  await expect.poll(async () => { const was = await pose(page); await page.waitForTimeout(300); const now = await pose(page); return was && now ? apart(was, now) : 99; }, { timeout: 20_000 }).toBeLessThan(0.02);
+  await expect.poll(async () => { const was = await pose(page); await page.waitForTimeout(300); await someFrames(page); const now = await pose(page); return was && now ? apart(was, now) : 99; }, { timeout: 20_000 }).toBeLessThan(0.02);
   return (await pose(page))!;
 };
 /** A drag on the map, which has to have moved it: one that lands on a window moves nothing. Where the camera then is. */
@@ -34,6 +36,8 @@ const drag = async (page: Page, button: 'left' | 'right', from: [number, number]
   await page.mouse.move(...from);
   await page.mouse.down({ button });
   await page.mouse.move(...to, { steps: 8 });
+  // Held as long as a hand would: over between two frames, it moves nothing.
+  await someFrames(page);
   await page.mouse.up({ button });
   const now = await atRest(page);
   expect(apart(was, now), `a ${button} drag`).toBeGreaterThan(3);
