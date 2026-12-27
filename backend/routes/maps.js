@@ -1,7 +1,7 @@
 const express = require('express');
 const { authenticate } = require('../middleware/auth');
 const gmNotes = require('../buildings/gmNotes');
-const bridgeMaps = require('../bridges/battleMaps');
+const savedBattleMaps = require('../buildings/savedBattleMaps');
 const locationShops = require('../shops/locationShops');
 const tokenVitals = require('../tokens/vitals');
 const { columnsOfAll, queueInserts } = require('../buildings/locationRows');
@@ -25,6 +25,16 @@ const setActiveMapName = (db, name) => {
   } else {
     db.run(`DELETE FROM global_settings WHERE key = 'active_map_name'`, () => {});
   }
+};
+
+/** A player's token inside a building or on a bridge stands on this city's battle map, and the next city has places of the same
+ * numbers: it comes back out, onto the city map, or goes if its player has another one. They all have the same health. One that
+ * is off the maps (-1) stays off. */
+const bringPlayersOut = (db) => {
+  const inside = "shape = 'rhombus' AND battle_map_id IS NOT NULL AND battle_map_id <> -1";
+  db.run(`DELETE FROM locations WHERE ${inside} AND EXISTS (SELECT 1 FROM locations other WHERE other.shape = 'rhombus' AND other.owner = locations.owner
+    AND (other.battle_map_id IS NULL OR other.battle_map_id = -1 OR other.id < locations.id))`);
+  db.run(`UPDATE locations SET battle_map_id = NULL, floor_index = NULL WHERE ${inside}`);
 };
 
 module.exports = (db, io, { emitUpdate, recordAction }) => {
@@ -69,12 +79,12 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
                     // And the GM's notes on the bridges.
                     gmNotes.bridges.all(db, (err9, bridgeNotes) => {
                     if (err9) return res.status(500).json({ error: err9.message });
-                    // And the bridges' battle maps.
-                    bridgeMaps.all(db, (err10, battleMaps) => {
+                    // And the battle maps of both.
+                    savedBattleMaps.all(db, (err10, battleMaps) => {
                     if (err10) return res.status(500).json({ error: err10.message });
 
                     viewSettings.read(db, ({ traffic }) => {
-                    const sql = `INSERT INTO saved_maps (name, locations_data, districts_data, roads_data, overpasses_data, water_bodies_data, signs_data, gm_notes_data, shops_data, overpass_gm_notes_data, overpass_battle_maps_data, traffic)
+                    const sql = `INSERT INTO saved_maps (name, locations_data, districts_data, roads_data, overpasses_data, water_bodies_data, signs_data, gm_notes_data, shops_data, overpass_gm_notes_data, battle_maps_data, traffic)
                                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                                  ON CONFLICT(name) DO UPDATE SET
                                    locations_data=excluded.locations_data,
@@ -86,7 +96,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
                                    gm_notes_data=excluded.gm_notes_data,
                                    shops_data=excluded.shops_data,
                                    overpass_gm_notes_data=excluded.overpass_gm_notes_data,
-                                   overpass_battle_maps_data=excluded.overpass_battle_maps_data,
+                                   battle_maps_data=excluded.battle_maps_data,
                                    traffic=excluded.traffic,
                                    timestamp=CURRENT_TIMESTAMP`;
                     db.run(sql, [name, JSON.stringify(locations), JSON.stringify(districts), JSON.stringify(roads), JSON.stringify(overpasses), JSON.stringify(waterBodies), JSON.stringify(signs), JSON.stringify(notes), JSON.stringify(shops), JSON.stringify(bridgeNotes), JSON.stringify(battleMaps), traffic], function(err) {
@@ -108,9 +118,12 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
   });
 
   router.post('/load/:name', authenticate, (req, res) => {
-    db.get('SELECT * FROM saved_maps WHERE name = ?', [req.params.name], (err, row) => {
+    savedBattleMaps.fillOlder(db, (oldErr) => {
+    if (oldErr) return res.status(500).json({ error: oldErr.message });
+    db.get("SELECT *, (SELECT value FROM global_settings WHERE key = 'active_map_name') AS shown FROM saved_maps WHERE name = ?", [req.params.name], (err, row) => {
       if (err) return res.status(500).json({ error: err.message });
       if (!row) return res.status(404).json({ error: 'Map not found' });
+      const again = row.shown === row.name.slice(0, 120);
       setActiveMapName(db, req.params.name);
 
       const locations = JSON.parse(row.locations_data || '[]');
@@ -125,7 +138,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       // Likewise the game's own shops per building (8a7b3c1); none for a map saved before they traveled.
       const shops = JSON.parse(row.shops_data || '[]');
       const bridgeNotes = JSON.parse(row.overpass_gm_notes_data || '[]');
-      const battleMaps = JSON.parse(row.overpass_battle_maps_data || 'null');
+      const battleMaps = JSON.parse(row.battle_maps_data);
 
       // The tables' columns, looked up before anything is queued so the inserts below keep
       // their place in the serialized order - the id sequence is reset after them.
@@ -137,6 +150,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         db.serialize(() => {
           // Delete all locations except live player rhombuses; enemy/friendly tokens are map content and get replaced
           db.run(`DELETE FROM locations WHERE shape IS NULL OR shape != 'rhombus'`);
+          if (!again) bringPlayersOut(db);
           // The removed tokens' NPC links go with them (2026-12-07): the server never turns SQLite's foreign keys on, so
           // nothing else does, and the id sequence is wound back below, so a token loaded or made next under an old number
           // would show the old NPC's sheet. A single token deleted keeps its link, for UNDO.
@@ -186,7 +200,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
             gmNotes.replaceAll(db, notes, () => {
               locationShops.replaceAll(db, shops, () => {
               gmNotes.bridges.replaceAll(db, bridgeNotes, () => {
-              bridgeMaps.replaceAll(db, battleMaps, () => {
+              savedBattleMaps.replaceAll(db, battleMaps, () => {
               // The loaded tokens are new here: no other system has seen them.
               tokenVitals.pruneAfterMapChange(db, () => {
                 emitUpdate({ newMap: true });
@@ -202,14 +216,18 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         });
       });
     });
+    });
   });
 
   router.post('/clear', authenticate, (req, res) => {
+    savedBattleMaps.fillOlder(db, (oldErr) => {
+    if (oldErr) return res.status(500).json({ error: oldErr.message });
     // Wiping the world leaves no map loaded.
     setActiveMapName(db, null);
     db.serialize(() => {
       // Preserve only live player rhombuses; enemy/friendly tokens are map content
       db.run(`DELETE FROM locations WHERE shape IS NULL OR shape != 'rhombus'`);
+      bringPlayersOut(db);
       // The removed tokens' NPC links go with them (2026-12-07): the server never turns SQLite's foreign keys on, so
       // nothing else does, and the id sequence is wound back below, so a token loaded or made next under an old number
       // would show the old NPC's sheet. A single token deleted keeps its link, for UNDO.
@@ -231,7 +249,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       // cleared one had. Its notes must not be waiting for it.
       gmNotes.pruneOrphans(db);
       gmNotes.bridges.pruneOrphans(db);
-      bridgeMaps.removeAll(db);
+      savedBattleMaps.removeAll(db);
       // And which of a game's own shops they were (8a7b3c1).
       locationShops.pruneOrphans(db);
       // Likewise a token's health saved under other systems.
@@ -242,6 +260,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         emitUpdate({ emptied: true });
         res.json({ message: 'Map cleared completely' });
       });
+    });
     });
   });
 

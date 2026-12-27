@@ -103,3 +103,32 @@ test('a player on a battle map comes back to the city when the GM changes the ma
   expect(errors).toEqual([]);
   await context.close();
 });
+
+// Battle maps go with the city they were made in (2026-12-27). Before, they stayed on the server for whichever building had the same number.
+test('a saved city brings its battle maps back, and the city between them has none of its own', async ({ page, request }, info) => {
+  test.setTimeout(120_000);
+  const again = info.retry ? `_${info.retry + 1}` : '';
+  const gm = await gmToken(request), city = `Kept City${again}`;
+  await asGm(request, gm, 'post', '/api/maps/clear');
+  const kept = await buildingWithMap(request, gm, `Kept Arena${again}`);
+  await asGm(request, gm, 'post', '/api/maps/save', { name: city });
+  await asGm(request, gm, 'post', '/api/maps/clear');
+  const bare = `Bare Arena${again}`;
+  await asGm(request, gm, 'post', '/api/locations', { name: bare, description: 'The next city.', shape: 'box', x: 4, y: 0, z: 4, width: 2, height: 2, depth: 2 });
+  const errors = errorsOf(page);
+
+  await signInAsGm(page);
+  await pick(page, bare);
+  await expect(page.getByText(bare, { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'HIDE_STRUCTURE', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^ENTER_BATTLE_MAP/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'CITY_DATA_BASE', exact: true }).click();
+  await page.getByTitle('Populate Map Designation').filter({ hasText: city }).locator('..').getByRole('button', { name: 'LOAD', exact: true }).click();
+  await expect.poll(async () => ((await asGm(request, gm, 'get', '/api/locations')) as { name: string }[]).map((l) => l.name)).toContain(kept);
+  await pick(page, kept);
+  await page.getByRole('button', { name: 'ENTER_BATTLE_MAP (1)' }).click();
+  await expect(page.getByText('BATTLE ADMIN', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'EXIT', exact: true }).click();
+  expect(errors).toEqual([]);
+});

@@ -32,9 +32,8 @@ const SCHEMA = [
   )`,
   'ALTER TABLE saved_maps ADD COLUMN overpass_gm_notes_data TEXT',
   'ALTER TABLE overpasses ADD COLUMN stands TEXT',
-  // The scale of each of its battle maps, as a building keeps them, and a saved map's copy of them all (bridges/battleMaps.js).
+  // The scale of each of its battle maps, as a building keeps them.
   'ALTER TABLE overpasses ADD COLUMN map_scale_multiplier TEXT',
-  'ALTER TABLE saved_maps ADD COLUMN overpass_battle_maps_data TEXT',
 ];
 
 const text = (label) => (value) => {

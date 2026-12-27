@@ -351,11 +351,12 @@ CITY_NET/
 │   │   ├── currencies.js       # A player's money in each of a custom system's currencies: the first, main one is the account above (nothing moves), further ones keep their own balance and debt in `bank_balances`; a currency the system lacks is refused; built-ins have none here
 │   │   └── moneyRules.js       # What the bank allows in one currency (withdraw, borrow, pay debt, the GM's edit), worked out before anything is written: built-ins keep today's bank, a custom currency borrows only with debt on and overdraws only with negative on
 │   ├── bridges/
-│   │   ├── battleMaps.js       # A bridge's battle maps: the number they go by, below zero where no building's is, and keeping them with a saved map. Bridge ids are given out again after a clear, so they go with their bridges then
+│   │   ├── battleMaps.js       # The number a bridge's battle maps go by, below zero where no building's is
 │   │   └── details.js          # What a bridge can be given: a name, a description, who's there, the star and danger marks, and a style, a tower height and a sidewalk, empty for the generator's own choice. Its columns, the GM's notes table, and the checks on a change, and where a picked style stands
 │   ├── buildings/
-│   │   ├── battleMapFiles.js   # Deletes a battle map's picture once nothing uses it: no building, no bridge, no bridge in a saved map
+│   │   ├── battleMapFiles.js   # Deletes a battle map's picture once nothing uses it: no building, no bridge, no saved city
 │   │   ├── gmNotes.js          # The GM's notes on a building or a bridge, each in their own table rather than a column every player downloads. Kept through a single delete so undo brings them back; pruned on a map clear and replaced on a map load, the two places location ids are reused
+│   │   ├── savedBattleMaps.js  # The battle maps and start positions a saved city carries, for its buildings and bridges: swapped on a load or clear, as their numbers are given out again, and given once to cities saved before that
 │   │   ├── locationRows.js     # Putting whole rows back (buildings, roads, overpasses, water) - a saved map loading, a delete or a cleared area being undone - with every column the table has, read from the table. The hand-kept lists it replaced had fallen behind and dropped building types, buy-back rates, AC and more
 │   │   ├── structureTypes.js   # Which of the PREMADE STRUCTURES a building is (structure_type): what it was picked from, else what its generated name says; kept when it is renamed
 │   │   └── photoTypes.js       # What a building photo may be. Requires nothing, so the frontend test holds the file picker's accept list to it
@@ -621,6 +622,7 @@ CITY_NET/
 │       ├── fonts.test.js               # The signs' fonts (8z4a): listed for anyone, kept as sent, a name made safe, the same name replacing, a format or a size refused in the shared words and nothing kept, a delete only in its own folder; in a folder of its own
 │       ├── overpasses.test.js          # Overpass API (GET / POST / DELETE :id, 400 validation)
 │       ├── bridge_battle_maps.test.js  # A bridge's battle maps apart from a building's with the same number, their scales, the picture kept while anything uses it, and all of it coming back with UNDO, a cleared area and a saved map
+│       ├── saved_battle_maps.test.js   # They come back with their city and never in another, older saved cities keep theirs, and players' tokens inside a building come out when the city changes
 │       ├── bridge_details.test.js      # A bridge's name, story, marks, look, photo and GM notes: who may change and read them, and all of it coming back with UNDO, a cleared area and a saved map
 │       ├── player.test.js              # Player auth (register, login, forgot/reset, registration flow); a temporary password readable aloud, different each time, stored only as its hash, and from crypto, never Math.random
 │       ├── roads.test.js               # Road API (GET / POST / DELETE / DELETE :id), the mark on City Gen 2.0 roads, and an older database getting its column

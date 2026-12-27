@@ -242,9 +242,10 @@ describe('what brings a bridge back brings its battle maps back', () => {
     await post('/api/maps/load/harbor');
     await post('/api/maps/load/uptown');
     expect(await names('bridge', bridge)).toEqual([]);
-    // A building's are kept as they always were.
-    expect(await names('building', building)).toEqual(['Penthouse']);
-    expect(await starts(building)).toEqual(['in the building']);
+    // Its buildings' travel the same way (saved_battle_maps.test.js).
+    expect([await names('building', building), await starts(building)]).toEqual([[], []]);
+    await post('/api/maps/load/harbor');
+    expect([await names('building', building), await starts(building)]).toEqual([['Penthouse'], ['in the building']]);
   });
 
   it('a map saved before bridges had any leaves none', async () => {
