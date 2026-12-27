@@ -14,13 +14,13 @@ export function useTokenAnimation(id: number, socket: Socket | null, online: boo
     const appear = () => {
       const since = Date.now();
       setMotion(current => current.phase === 'appearing' ? current : {
-        phase: 'appearing', since, from: tokenFrame(current, since, 1).scaleMult,
+        phase: 'appearing', since, from: tokenFrame(current, since).scaleMult,
       });
     };
     const fade = () => {
       const since = Date.now();
       setMotion(current => current.phase !== 'appearing' ? current : {
-        phase: 'fading', since, from: tokenFrame(current, since, 1).scaleMult,
+        phase: 'fading', since, from: tokenFrame(current, since).scaleMult,
       });
     };
     if (departing || !online) fade();

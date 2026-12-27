@@ -1142,6 +1142,7 @@ CITY_NET/
 │   │   │   ├── MapLoadingSign.tsx      # What a loading map is doing, above every window: its steps, or no answer with TRY AGAIN (hooks/useMapData.ts)
 │   │   │   ├── Rhombuses.tsx           # Player, enemy and friendly token meshes with smooth placement and removal, carries the vehicle badge, drawn always rather than on hover — cover you have to hover to discover is cover nobody accounts for; and the token's conditions as up to four icons above it, then +N, for everyone; a player's token's health bar, vehicle and conditions only while its owner is online, as the token itself; a blinking ! first in a token's condition icons while a hit waits that the viewer may apply, clicked to open its HEALTH (8w2)
 │   │   │   ├── Overpasses.tsx          # Elevated road meshes: City Gen 2.0's bridges with their gates or towers and its overpasses with walls and lamps, the rest as deck tiles, ramps and pillars, + ghost OverpassPreview. A bridge takes a click, glows while picked and has the color of its marks; a road over dry land doesn't
+│   │   │   ├── TokenGem.tsx            # A token's shape: a faint halo, the body, the core seen through it and the edges of both, drawn in that order; only the body is pointed at
 │   │   │   ├── TokenPreview.tsx        # A new enemy or friendly token's outline while the GM places it, on the road above the spot
 │   │   │   ├── GroundGrid.tsx          # The grid lines on the city ground, which go with the camera and never end, drawn first so they never break through water or streets
 │   │   │   ├── MapElements.tsx         # Roads, water, overlays; RoadEraser (segment/path delete with hover highlight)
@@ -2097,7 +2098,8 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │       ├── attackDraw.ts  # One frame of each of the twelve attack animations on a flat canvas (2026-12-22), for the map and the builder's preview
 │   │       ├── attackSight.ts  # How much longer an attack's animation takes over a long way (2026-12-22)
 │   │       ├── tokenDash.ts  # A melee attacker's token drawn dashing to its target and back (2026-12-22), its place never changed
-│   │       ├── tokenMotion.ts # Shared scale, opacity and spin over the token transition; the glide to a token's spot, never past it however long the tab was hidden
+│   │       ├── tokenGem.ts   # The shapes of the tokens, a player's, an enemy's and a friendly's, their colors, and how each turns, beats and fades: by the time, not the frame, its edges fainter the smaller it is on the screen
+│   │       ├── tokenMotion.ts # How much of a token is there, and its spin, over the token transition; the glide to a token's spot, never past it however long the tab was hidden
 │   │       ├── tokenMoves.ts # A token's path told to everyone else and to this browser's own list, and where a token is drawn now
 │   │       ├── rhombusHelpers.ts   # Player token position math
 │   │       ├── dieLabels.ts        # What the tray prints on a face (6c4b2b): its words, or on a system's own die its number and each symbol by its look, painted on a canvas outlined to read on any die (a drawing as its squares, a drawn icon from its paths, an uploaded one through an image)
@@ -2165,6 +2167,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │           ├── attackDraw.test.ts       # Each of the twelve drawn from the attacker to the target, all the way through
 │   │           ├── attackSight.test.ts      # An attack's time by distance
 │   │           ├── tokenDash.test.ts        # The dash: there, the strike, all the way back; short of the target
+│   │           ├── tokenGem.test.ts         # The shapes and cores, as far round in a second on any screen, the colors, white edges when selected, and the edges from far out
 │   │           ├── trayBeside.test.ts       # The tray beside the new character window, as far as the screen allows; left where it is when it isn't over it
 │   │           ├── keyboardPan.test.ts      # WASD for every player and the GM, never the streamer; a key in a box, pick list or slider moves nothing
 │   │           ├── cityArea.test.ts         # An area as the points around it, dragged or drawn, and none until there is one

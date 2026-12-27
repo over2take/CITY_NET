@@ -37,7 +37,7 @@ const point = (x: number, y: number, z: number) => {
 };
 /** What the canvas would give each part it draws. */
 const dress = (container: HTMLElement) => container.querySelectorAll('*').forEach((el) => {
-  Object.assign(el, { position: new THREE.Vector3(), rotation: new THREE.Euler(), scale: new THREE.Vector3(), parent: el.parentElement });
+  Object.assign(el, { position: new THREE.Vector3(), rotation: new THREE.Euler(), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3(), parent: el.parentElement });
   if (el.tagName === 'GROUP') Object.defineProperty(el, 'children', { value: [], configurable: true });
 });
 const run = (seconds: number) => act(() => {
@@ -92,7 +92,7 @@ describe.each(kinds)('the %s token', (_, rest, made) => {
   it('dragged onto a road goes to the spot on it that is pointed at, and up there', () => {
     const container = show(made(loc(30, 20)));
     run(0.1);
-    const grip = container.querySelector('group group, mesh')!;
+    const grip = container.querySelector('mesh[name="token-body"]')!;
     point(30, 0.1 + rest, 20);
     fireEvent.pointerDown(grip);
     point(32, 8.25 + rest, 1);
@@ -113,7 +113,7 @@ describe.each(kinds)('the %s token', (_, rest, made) => {
     vi.advanceTimersByTime(5000);
     dress(container);
     run(0.1);
-    const grip = container.querySelector('group group, mesh')!;
+    const grip = container.querySelector('mesh[name="token-body"]')!;
     point(30, 0.1 + rest, 20);
     fireEvent.pointerDown(grip);
     point(30, 0.1 + rest, 40);
@@ -132,7 +132,7 @@ describe.each(kinds)('the %s token', (_, rest, made) => {
   it('dragged along a road stays under the pointer, and stays put where the pointer is off the map', () => {
     const container = show(made(loc(25, 0)));
     run(0.1);
-    const grip = container.querySelector('group group, mesh')!;
+    const grip = container.querySelector('mesh[name="token-body"]')!;
     // Taken by its middle, which is above where it stands.
     point(25, 8.25 + rest, 0);
     fireEvent.pointerDown(grip);
@@ -149,7 +149,7 @@ describe.each(kinds)('the %s token', (_, rest, made) => {
     // On the street behind the road: the pointer is over the road too.
     const container = show(made(loc(30, -8)));
     run(0.1);
-    const grip = container.querySelector('group group, mesh')!;
+    const grip = container.querySelector('mesh[name="token-body"]')!;
     point(30, 0.1, -8);
     fireEvent.pointerDown(grip);
     move(grip, 6);
