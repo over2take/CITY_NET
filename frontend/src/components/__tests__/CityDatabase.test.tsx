@@ -168,6 +168,12 @@ describe('a map asked for', () => {
     expect(screen.queryByText('LOAD_FAILED')).toBeNull();
   });
 
+  it("NEW_MAP's question closes once it is answered (2026-12-27)", async () => {
+    await press('NEW_MAP', async () => ({ ok: true }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'NEW_MAP' })).toBeEnabled());
+    expect(screen.queryByText('CLEAR_ACTIVE_MAP?')).toBeNull();
+  });
+
   it('NEW_MAP has nothing to load, so no sign; failed, it says so', async () => {
     const fine = await press('NEW_MAP', async () => ({ ok: true }));
     for (const said of Object.values(fine)) expect(said).not.toHaveBeenCalled();

@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Sliders on the GM's dashboard no longer stick out past its edge,** and the red buttons can be read while the mouse is on them.
 - **UNDO no longer crashes the server.** Pressing it after a player's token had left a battle map stopped the server until it was restarted. A token the GM removes can now be put back with UNDO, on the battle map and level it
   was on. One that a player removes, or that goes when the GM enters a battle map, no longer gets in front of the GM's own last change.
 - **UNDO no longer gets stuck.** After hiding a building, or making, changing or deleting a custom die, it refused every time and nothing older could be undone. Hiding and showing can now be undone, dice are left out of it, and
@@ -1230,6 +1231,10 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **A CITY tab in order.** The city generator comes first, with the tools for building by hand in BUILD_CITY, how the map looks in MAP_SETTINGS, and everything that deletes in CLEAN_UP. Each folder opens and shuts and stays the way you left it, and
+  every tool has a ? that says what it does. ADD_ENEMY and ADD_FRIENDLY stay in sight. CUSTOM_STRUCT is now called COMBINE_STRUCTURES, which is what it does.
+- **CLEAR_MAP on the CITY tab.** The same as NEW_MAP in CITY_DATA_BASE, with the same questions first.
+- **DRAW_WATER without two buttons that did nothing.** Water is saved when you let go of the mouse, so SAVE_WATER_BODY and CLEAR_DRAWING had nothing to work on.
 - **Structures and trees are drawn in one color.** The older building styles had red and yellow crates, white balconies, blue windows and gray lots, and every tree was the same green, whatever the theme. They now take the theme's color, or their district's, on the maps you already have too.
 - **The map is lighter to draw.** Every building was drawn a second time, almost see-through, as the box that is clicked. The box is no longer drawn and is still clicked: a fifth to a quarter less work for each frame on a computer without a graphics card, about a tenth on one with.
 - **Bridges and overpasses blend in with the streets.** The lines of everything that belongs to a raised road are now as dim as those of the sidewalks: its edges, walls, rails, legs, pillars, lamps and cables. They were as bright as the buildings, and so many

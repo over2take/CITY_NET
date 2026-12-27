@@ -620,6 +620,7 @@ header {
 .danger-btn:hover {
   background: #ff0000 !important;
   color: #000 !important;
+  text-shadow: none !important; /* A black shadow behind black letters smeared them. */
 }
 
 .highlight {
@@ -1766,3 +1767,29 @@ button.choice-off:disabled {
 }
 .map-loading h3 { margin: 0 0 8px; font-size: .9rem; text-align: left; }
 .map-loading button { margin-top: 10px; }
+
+/* The CITY tab (2026-12-27, components/CityTab.tsx). */
+.admin-panel input[type=range] { box-sizing: border-box; margin-inline: 0; }
+.admin-panel .city-gen-btn { display: block; width: 100%; padding: 16px 10px; background: var(--green); color: var(--black); border: 1px solid var(--green); box-shadow: var(--glow); font-family: inherit; font-size: 1.05rem; font-weight: bold; letter-spacing: 3px; cursor: pointer; }
+.city-gen-btn:hover { filter: none; box-shadow: var(--glow), inset 0 0 0 2px var(--black); }
+.city-gen-btn small { display: block; margin-top: 5px; font-size: .68rem; font-weight: normal; letter-spacing: 0; }
+.city-fold { margin-top: 10px; border: 1px solid var(--dark-green); }
+.city-fold.open { border-color: var(--green); }
+.city-fold-name { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; padding: 9px 10px; background: none; border: 0; color: color-mix(in srgb, var(--cyan) 70%, var(--green)); font-family: inherit; font-size: .8rem; letter-spacing: .06em; text-align: left; cursor: pointer; }
+.city-fold-name small { color: var(--green); font-size: .7rem; letter-spacing: 0; text-align: right; }
+.city-fold-in { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 10px 10px; }
+.city-fold-in > * { grid-column: 1 / -1; min-width: 0; }
+.city-fold-in > .half { grid-column: auto; }
+.city-fold-in h5 { margin: 4px 0 -3px; text-align: left; font-size: .68rem; font-weight: normal; letter-spacing: .08em; color: color-mix(in srgb, var(--green) 70%, transparent); }
+.city-tool { display: flex; align-items: center; gap: 6px; color: var(--cyan); }
+.city-tool .utility-btn { flex: 1; min-width: 0; margin: 0; }
+.city-last { border-top: 1px solid var(--danger); padding-top: 8px; }
+.city-trees { padding: 10px; border: 1px solid var(--green); }
+.city-trees, .city-slide, .city-scale label, .city-box { font-size: .7rem; }
+.city-trees input, .city-slide input { display: block; width: 100%; margin: 6px 0 0; }
+.city-scale label { display: block; margin-bottom: 5px; }
+.city-scale > div { display: flex; gap: 5px; align-items: center; }
+.city-scale input[type=range] { flex: 1; min-width: 0; }
+.city-scale input[type=number] { width: 60px; box-sizing: border-box; background: var(--black); color: var(--green); border: 1px solid var(--green); padding: 5px; }
+.city-boxes { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.city-box { display: flex; align-items: center; gap: 4px; cursor: pointer; }
