@@ -1,3 +1,4 @@
+import type React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup, fireEvent } from '@testing-library/react';
 import * as THREE from 'three';
@@ -9,7 +10,7 @@ import { fiber } from '../../test/fakeFiber';
 vi.mock('@react-three/fiber', () => import('../../test/fakeFiber'));
 
 import { RenderDistanceLimit } from '../RenderDistance';
-import { AboveGround, CameraController, CursorPivotControls, KeepView, KeyboardPan, type KeptView } from '../Camera';
+import { AboveGround, CameraController, CameraOnFoot, CursorPivotControls, KeepView, KeyboardPan, type KeptView } from '../Camera';
 
 let view: View;
 const makeView = (...of: Parameters<typeof makeOne>) => (fiber.current = makeOne(...of));
@@ -334,5 +335,125 @@ describe('back from a battle map', () => {
     render(<KeepView keptRef={kept} />);
     view.run(0.1);
     expect(view.camera.position.distanceTo(new THREE.Vector3(0, 200, 250))).toBeLessThan(1e-6);
+  });
+});
+
+describe('at eye level', () => {
+  const end = vi.fn();
+  const walk = (over: Partial<React.ComponentProps<typeof CameraOnFoot>> = {}) =>
+    <><AboveGround /><CameraOnFoot from={{ x: 40, z: 10 }} onEnd={end} blocks={[]} decks={null} water={[]} {...over} /></>;
+  const place = () => view.camera.position.toArray().map((n) => Math.round(n * 100) / 100);
+  const ahead = () => view.camera.getWorldDirection(new THREE.Vector3());
+
+  it('starts where they stand, level, looking the way the map was', () => {
+    view = makeView();
+    view.controls.setLookAt(100, 200, 0, 0, 0, 0, false);
+    view.run(0.1);
+    render(walk());
+    view.run(0.2);
+    expect(place()).toEqual([40, 2.5, 10]);
+    expect(ahead().distanceTo(new THREE.Vector3(-1, 0, 0))).toBeLessThan(1e-6);
+  });
+
+  it('on the road above them, when they stand on one', () => {
+    view = makeView();
+    render(walk({ decks: [{ x: 40, y: 8, z: 10, ux: 1, uz: 0, grade: 0, back: 9, ahead: 9, half: 5 }] }));
+    view.run(0.2);
+    expect(place()).toEqual([40, 10.5, 10]);
+  });
+
+  it('the keys walk the way they look, by the time passed, and to each side', () => {
+    const go = (code: string, rate: number) => {
+      view = makeView();
+      const { unmount } = render(walk());
+      view.run(0.1);
+      fireEvent.keyDown(window, { code });
+      view.run(1, rate);
+      fireEvent.keyUp(window, { code });
+      view.run(1);
+      const at = place();
+      unmount();
+      return at;
+    };
+    expect(go('KeyW', 60)).toEqual([40, 2.5, -4]);
+    expect(go('KeyW', 30)).toEqual([40, 2.5, -4]);
+    expect(go('ArrowDown', 60)).toEqual([40, 2.5, 24]);
+    expect(go('KeyD', 60)).toEqual([54, 2.5, 10]);
+    expect(go('KeyA', 60)).toEqual([26, 2.5, 10]);
+  });
+
+  it('a wall stops them, and a drag turns the walk with the look', () => {
+    view = makeView();
+    render(walk({ blocks: [{ shape: 'box', x: 40, y: 0, z: 0, width: 10, height: 20, depth: 10 }] }));
+    view.run(0.1);
+    fireEvent.keyDown(window, { code: 'KeyW' });
+    view.run(1);
+    expect(place()[2]).toBeGreaterThan(5.3);
+    // Half the map's width to the left is a quarter turn to the right, the map held to the mouse.
+    press('pointerdown', 1200, 400);
+    press('pointermove', 400, 400, {}, window);
+    press('pointerup', 400, 400, { buttons: 0 }, window);
+    view.run(1);
+    expect(ahead().x).toBeCloseTo(1, 6);
+    expect(place()[0]).toBeGreaterThan(53);
+    // Let go, the mouse turns nothing.
+    press('pointermove', 900, 100, {}, window);
+    view.run(0.1);
+    expect(ahead().x).toBeCloseTo(1, 6);
+  });
+
+  it('looks up and down, never over the top', () => {
+    view = makeView();
+    render(walk());
+    view.run(0.1);
+    press('pointerdown', 800, 100);
+    press('pointermove', 800, 300, {}, window);
+    view.run(0.1);
+    expect(ahead().y).toBeCloseTo(Math.sin(Math.PI / 8), 5);
+    press('pointermove', 800, 9000, {}, window);
+    view.run(0.1);
+    expect(ahead().y).toBeCloseTo(Math.sin(1.4), 5);
+    expect(ahead().z).toBeLessThan(0);
+  });
+
+  it('a button let go off the map is let go', () => {
+    view = makeView();
+    render(walk());
+    view.run(0.1);
+    press('pointerdown', 800, 400);
+    press('pointermove', 1200, 400, { buttons: 0 }, window);
+    press('pointermove', 1300, 400, {}, window);
+    view.run(0.1);
+    expect(ahead().z).toBeCloseTo(-1, 6);
+  });
+
+  it('Esc ends it, before a window can close with it, and not while typing', () => {
+    end.mockClear();
+    view = makeView();
+    render(walk());
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.focus();
+    expect(fireEvent.keyDown(field, { key: 'Escape' })).toBe(true);
+    expect(end).not.toHaveBeenCalled();
+    field.blur();
+    expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(false);
+    expect(end).toHaveBeenCalledTimes(1);
+  });
+
+  it('then the map is seen as it was before', () => {
+    const kept: { current: KeptView } = { current: null };
+    view = makeView();
+    view.controls.setLookAt(120, 90, 60, 10, 0, -30, false);
+    const { rerender } = render(<KeepView keptRef={kept} />);
+    view.run(0.2);
+    const from = view.camera.position.clone(), way = ahead();
+    rerender(walk());
+    view.run(1);
+    expect(view.camera.position.y).toBeCloseTo(2.5, 6);
+    rerender(<KeepView keptRef={kept} />);
+    view.run(0.2);
+    expect(view.camera.position.distanceTo(from)).toBeLessThan(1e-3);
+    expect(ahead().distanceTo(way)).toBeLessThan(1e-6);
   });
 });

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, openHealth } from './helpers';
 
 // A feature's modifier on the token's maximum (7a5a3; decision 10 of the approved mockup
 // docs/mockups/nested-choices.html, 2026-10-28): a player with a 20 HP token, a FIGHTER at level 3,
@@ -35,13 +35,13 @@ test('a feature adding to HP MAX moves the token\'s real maximum, and back when 
   await approvedPlayer(request, gm, player);
   await asGm(request, gm, 'post', '/api/locations', {
     name: player.username, description: '', shape: 'rhombus', owner: player.username, x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1,
-    hp_current: 20, hp_max: 20, hp_temp: 0, battle_map_id: -1, floor_index: -1,
+    hp_current: 20, hp_max: 20, hp_temp: 0,
   });
 
   const context = await browser.newContext({ baseURL: info.project.use.baseURL });
   const mine = await context.newPage();
   await signInAsPlayer(mine, player);
-  await mine.getByRole('button', { name: 'HIT_POINTS', exact: true }).click();
+  await openHealth(mine, player.username);
   await expect(mine.getByText('20 / 20')).toBeVisible();
   await mine.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
   await mine.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();

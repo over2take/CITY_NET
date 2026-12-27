@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { battleSpeed, citySpeed, feedFov, feedZoom, grabHeight, groundUnder, keyMove, lookPoint, viewFromAbove, wholeMapZoom } from '../cameraMoves';
+import { battleSpeed, citySpeed, feedFov, feedZoom, grabHeight, groundUnder, keyMove, lookPoint, onFoot, viewFromAbove, wholeMapZoom, type Block } from '../cameraMoves';
+import type { Decks } from '../decks';
 
 /** How the cameras move, and how the stream's matches the GM's (the user, 2026-12-24). */
 
@@ -127,5 +128,95 @@ describe('the stream shows what the GM sees', () => {
       expect(feed.width / zoom).toBeGreaterThan(gm.width / 6 - 1e-9);
       expect(feed.height / zoom).toBeGreaterThan(gm.height / 6 - 1e-9);
     }
+  });
+});
+
+describe('on foot', () => {
+  const box = (over: Partial<Block> = {}): Block => ({ shape: 'box', x: 20, y: 0, z: 0, width: 10, height: 30, depth: 10, ...over });
+  const around = (blocks: Block[] = [], decks: Decks = null, water: { x: number; z: number }[][] = []) => ({ blocks, decks, water: water.map((points) => ({ points })) });
+  const street = (x: number, z: number) => ({ x, z, floor: 0 });
+  /** A raised road along z = 0: up from x = 0, level at 8 from 20 to 40, down to 60. */
+  const strip = (x: number, y: number, grade: number, reach: number) => ({ x, y, z: 0, ux: 1, uz: 0, grade, back: reach, ahead: reach, half: 3 });
+  const road = [strip(10, 4, 0.4, 10), strip(30, 8, 0, 10), strip(50, 4, -0.4, 10)];
+
+  it('a wall stops them just short of it, and is slid along', () => {
+    expect(onFoot(street(0, 0), 40, 0, around([box()])).x).toBeCloseTo(14.6, 0);
+    expect(onFoot(street(0, 0), 40, 0, around([box()])).x).toBeLessThanOrEqual(14.6);
+    const along = onFoot(street(14.5, 0), 3, 4, around([box()]));
+    expect([along.x, along.z]).toEqual([14.5, expect.closeTo(4, 6)]);
+    const other = onFoot(street(20, 5.5), 4, -3, around([box()]));
+    expect([other.x, other.z]).toEqual([expect.closeTo(24, 6), 5.5]);
+  });
+
+  it('a thin one too, however long the step', () => {
+    expect(onFoot(street(0, 0), 60, 0, around([box({ width: 0.1 })])).x).toBeLessThan(20);
+  });
+
+  it('turned and round ones by their own shape', () => {
+    // A long wall turned a quarter: along z now.
+    const wall = box({ width: 40, depth: 2, rotation: Math.PI / 2 });
+    expect(onFoot(street(0, 15), 40, 0, around([wall])).x).toBeLessThan(18.7);
+    expect(onFoot(street(0, 15), 40, 0, around([{ ...wall, rotation: 0 }])).x).toBeCloseTo(40, 6);
+    // An eighth: its far end is where x grows and z falls.
+    const slant = { ...wall, rotation: Math.PI / 4 };
+    expect(onFoot(street(32, -20), 0, 15, around([slant])).z).toBeLessThan(-10);
+    expect(onFoot(street(32, 20), 0, -15, around([slant])).z).toBeCloseTo(5, 6);
+    expect(onFoot(street(36, -30), 0, 25, around([slant])).z).toBeCloseTo(-5, 6);
+    // The corner of a round one isn't there.
+    expect(onFoot(street(0, 4.5), 40, 0, around([box({ shape: 'cylinder' })])).x).toBeGreaterThan(15.5);
+    expect(onFoot(street(15.8, 4.5), 0, 0.5, around([box({ shape: 'cylinder' })])).z).toBeCloseTo(5, 6);
+    expect(onFoot(street(0, 0), 40, 0, around([box({ shape: 'cylinder' })])).x).toBeLessThan(14.7);
+  });
+
+  it('what is overhead or low enough to step on is no wall', () => {
+    expect(onFoot(street(0, 0), 40, 0, around([box({ y: 6 }), box({ height: 0.5 })])).x).toBeCloseTo(40, 6);
+    expect(onFoot(street(0, 0), 40, 0, around([box({ y: 2 })])).x).toBeLessThan(15);
+    expect(onFoot(street(0, 0), 40, 0, around([box({ height: 1 })])).x).toBeLessThan(15);
+  });
+
+  it('someone put inside a building walks out of it, and not back in or into the next', () => {
+    const two = around([box(), box({ x: 35 })]);
+    const out = onFoot(street(20, 0), 0, 10, two);
+    expect(out.z).toBeCloseTo(10, 6);
+    expect(onFoot(out, 0, -10, two).z).toBeGreaterThan(5.3);
+    expect(onFoot(street(20, 0), 30, 0, two).x).toBeLessThan(30);
+  });
+
+  it('water stops them, but not on a bridge over it, and lets out who is in it', () => {
+    const river = [[{ x: 24, z: -50 }, { x: 36, z: -50 }, { x: 36, z: 50 }, { x: 24, z: 50 }]];
+    expect(onFoot(street(0, 20), 60, 0, around([], road, river)).x).toBeLessThan(24);
+    expect(onFoot(street(-5, 0), 70, 0, around([], road, river)).x).toBeCloseTo(65, 6);
+    const out = onFoot(street(30, 20), 10, 0, around([], road, river));
+    expect(out.x).toBeCloseTo(40, 6);
+  });
+
+  it('up a ramp, along the road and down again, at its height all the way', () => {
+    const at = (dx: number) => onFoot(street(-5, 0), dx, 0, around([], road));
+    expect([at(4).floor, at(15).floor, at(35).floor, at(55).floor, at(70).floor]).toEqual([0, expect.closeTo(4, 6), 8, expect.closeTo(4, 6), 0]);
+  });
+
+  it('never off its side, though along it', () => {
+    const side = onFoot({ x: 25, z: 0, floor: 8 }, 6, 8, around([], road));
+    expect([side.floor, side.x]).toEqual([8, expect.closeTo(31, 6)]);
+    expect(side.z).toBeLessThanOrEqual(3);
+  });
+
+  it('under it on the street, but not where it comes down too low', () => {
+    const under = onFoot(street(30, -10), 0, 20, around([], road));
+    expect([under.z, under.floor]).toEqual([expect.closeTo(10, 6), 0]);
+    expect(onFoot(street(5, -10), 0, 20, around([], road)).z).toBeLessThan(-3);
+    // Its top is over their head there, its underside not.
+    expect(onFoot(street(30, -10), 0, 20, around([], [strip(30, 3.2, 0, 10)])).z).toBeLessThan(-3);
+  });
+
+  it('of two roads over each other, stays on the one it is on', () => {
+    const crossing = [...road, { ...strip(30, 16, 0, 3), half: 50 }];
+    const past = onFoot({ x: 22, z: 0, floor: 8 }, 16, 0, around([], crossing));
+    expect([past.x, past.floor]).toEqual([expect.closeTo(38, 6), 8]);
+  });
+
+  it('standing still changes nothing', () => {
+    const at = street(3, 4);
+    expect(onFoot(at, 0, 0, around([box({ x: 3, z: 4 })]))).toBe(at);
   });
 });

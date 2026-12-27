@@ -37,6 +37,15 @@ describe('NavControlsMenu', () => {
     expect(screen.queryByText('ROTATE / TILT VIEW')).toBeNull();
   });
 
+  it('its last line is there only with somewhere to go', async () => {
+    const onWalk = vi.fn();
+    const { rerender } = render(<NavControlsMenu onToggleHelp={vi.fn()} view="map" />);
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    rerender(<NavControlsMenu onToggleHelp={vi.fn()} view="map" onWalk={onWalk} />);
+    await userEvent.click(screen.getAllByRole('button')[1]);
+    expect(onWalk).toHaveBeenCalledTimes(1);
+  });
+
   it('calls onToggleHelp(false) on back button click', async () => {
     const onToggleHelp = vi.fn();
     render(<NavControlsMenu onToggleHelp={onToggleHelp} view="map" />);

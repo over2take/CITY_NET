@@ -45,7 +45,7 @@ import { BootScreen } from './components/BootScreen';
 import { WhatsNewWindow } from './components/WhatsNewWindow';
 import { createBootSounds, type BootSounds } from './sounds/bootSounds';
 import { useAmbientHum } from './sounds/useAmbientHum';
-import { buildTokenActions, fightTokens, createPlayerTokenRow, hitPointsTarget, linkedHealthTarget, isTokenShape, tokenView, stabilizeHelpers, type TokenViewer } from './components/tokenActions';
+import { buildTokenActions, fightTokens, createPlayerTokenRow, ownHealthTarget, linkedHealthTarget, tokenView, stabilizeHelpers, type TokenViewer } from './components/tokenActions';
 import { sendTargets } from './sheets/sendTo';
 import { healTargets } from './sheets/healTo';
 import { QuickActions } from './components/QuickActions';
@@ -109,6 +109,8 @@ import { getTemplate } from './sheets';
 import { DiceTrayWindow, DiceScene } from './components/DiceTray';
 import { useTrayNotify } from './hooks/useTrayNotify';
 import { useRollFlash } from './hooks/useRollFlash';
+import { useWindowOpen } from './hooks/useWindowOpen';
+import { putBack } from './components/windowFocus';
 import { rollOpensTray } from './utils/rollNotify';
 import { trayBeside } from './utils/trayBeside';
 import { CustomDieBuilder } from './components/CustomDieBuilder';
@@ -150,7 +152,7 @@ import { Signs, AutoSignage, SignArtWindow, placeSigns, signedBuildings, standBe
 import { type RemoteFont } from './utils/fontLoader';
 import type { CityDetails, LayoutType, WaterType, RoundaboutDensity } from './cityGen';
 import { boundsOf } from './cityGen/v2/sites/partSizes';
-import { AboveGround, GlobalCameraCapture, CursorPivotControls, CameraController, KeepView, KeyboardPan, type KeptView } from './components/Camera';
+import { AboveGround, GlobalCameraCapture, CursorPivotControls, CameraController, CameraOnFoot, KeepView, KeyboardPan, type KeptView } from './components/Camera';
 import { CITY_CAMERA, CITY_CONTROLS } from './utils/cameraMoves';
 import { keyboardPanOn } from './utils/keyboardPan';
 import { AdminPanel } from './components/AdminPanel';
@@ -320,13 +322,13 @@ function App() {
   const [tempUserName, setTempUserName] = useState('');
   const [currentController, setCurrentController] = useState<string>('');
   const [activeSidebarMenu, setActiveSidebarMenu] = useState<SidebarMenu>('none');
-  const [isDiceTrayOpen, setIsDiceTrayOpen] = useState(false);
+  const [isDiceTrayOpen, setIsDiceTrayOpen, trayShowing] = useWindowOpen('DICE_TRAY.EXE');
   // The roll that opened the tray (2026-10-31): it arrives before the tray is there to hear it, so the
   // tray is handed it to throw. Read through a ref by the socket handler, which outlives renders.
   const [trayOpener, setTrayOpener] = useState<unknown>(null);
   const trayOpenRef = useRef(false);
   useEffect(() => { trayOpenRef.current = isDiceTrayOpen; }, [isDiceTrayOpen]);
-  const [isCustomDieBuilderOpen, setIsCustomDieBuilderOpen] = useState(false);
+  const [isCustomDieBuilderOpen, setIsCustomDieBuilderOpen] = useWindowOpen('CUSTOM_DIE.EXE');
   const [editingCustomDie, setEditingCustomDie] = useState<CustomDie | null>(null);
   const [customDieBuilderPos, setCustomDieBuilderPos] = useState(() => ({
     x: Math.max(0, window.innerWidth / 2 - 160), y: 80,
@@ -366,13 +368,13 @@ function App() {
     setCustomDiceError(null);
     setEditingCustomDie(die ?? null);
     setIsCustomDieBuilderOpen(true);
-  }, [setCustomDiceError]);
+  }, [setCustomDiceError, setIsCustomDieBuilderOpen]);
 
   const closeCustomDieBuilder = useCallback(() => {
     setCustomDiceError(null);
     setIsCustomDieBuilderOpen(false);
     setEditingCustomDie(null);
-  }, [setCustomDiceError]);
+  }, [setCustomDiceError, setIsCustomDieBuilderOpen]);
 
   const [attackAnimations, setAttackAnimations] = useState<{ id: string; hit: boolean; attackType: 'melee' | 'ranged'; animation?: string | null; damageType?: string | null; attackerPos: { x: number; z: number } | null; attackerToken?: number | null; targetPos: { x: number; z: number }; targetId: number; isBattleMap: boolean }[]>([]);
 
@@ -382,9 +384,9 @@ function App() {
     playing: false, trackId: null, src: null, name: null, position: 0, shuffle: false, loop: false,
   });
   const [musicVolume, setMusicVolume] = useState(() => parseFloat(localStorage.getItem('musicVolume') ?? '0.8'));
-  const [isRadioFeedOpen, setIsRadioFeedOpen] = useState(false);
-  const [isRadioPlayerOpen, setIsRadioPlayerOpen] = useState(false);
-  const [isInitiativeOpen, setIsInitiativeOpen] = useState(false);
+  const [isRadioFeedOpen, setIsRadioFeedOpen, radioFeedShowing] = useWindowOpen('RADIO_LIBRARY.EXE');
+  const [isRadioPlayerOpen, setIsRadioPlayerOpen, radioPlayerShowing] = useWindowOpen('RADIO.EXE');
+  const [isInitiativeOpen, setIsInitiativeOpen, initiativeShowing] = useWindowOpen('INITIATIVE.EXE');
 
   const [radioFeedPos, setRadioFeedPos] = useState(() => ({ x: window.innerWidth / 2 - 176, y: window.innerHeight / 2 - 220 }));
   const [radioPlayerPos, setRadioPlayerPos] = useState(() => ({ x: window.innerWidth / 2 - 176 + 340 + 8, y: window.innerHeight / 2 - 220 }));
@@ -392,12 +394,10 @@ function App() {
 
   useEffect(() => { localStorage.setItem('musicVolume', String(musicVolume)); }, [musicVolume]);
 
-  // Which folder the token window has open, and a request to open one - HIT_POINTS opens
-  // HEALTH. The sequence number makes asking twice for the same folder still count.
-  const [tokenFolder, setTokenFolder] = useState<TokenFolder>('info');
+  // A request to open one of the token window's folders, HEALTH. The sequence number makes asking twice for it still count.
   const [tokenFolderRequest, setTokenFolderRequest] = useState<{ folder: TokenFolder; seq: number } | null>(null);
 
-  const [isNpcLibraryOpen, setIsNpcLibraryOpen] = useState(false);
+  const [isNpcLibraryOpen, setIsNpcLibraryOpen] = useWindowOpen('NPC_LIBRARY.EXE');
   const [npcLibraryPos, setNpcLibraryPos] = useState(() => ({ x: Math.max(60, window.innerWidth / 2 - 380), y: Math.max(16, window.innerHeight / 2 - 330) }));
   /**
    * The builder, taking over the window while open (4a2b): the system open in it (none until the
@@ -459,17 +459,19 @@ function App() {
   const [bankPos, setBankPos] = useState(() => ({ x: window.innerWidth / 2 - 200, y: window.innerHeight / 2 - 150 }));
   const [adminBankPlayer, setAdminBankPlayer] = useState<string | null>(null);
   const [adminBankPos, setAdminBankPos] = useState(() => ({ x: window.innerWidth / 2 - 150, y: window.innerHeight / 2 - 100 }));
-  const [isAdminPayOpen, setIsAdminPayOpen] = useState(false);
+  const [isAdminPayOpen, setIsAdminPayOpen] = useWindowOpen('PAYROLL.EXE');
   const [isAdminXpOpen, setIsAdminXpOpen] = useState(false);
+  /** Its name goes by the game, so it is told when it is asked for again rather than put back by it. */
+  const [xpAsked, setXpAsked] = useState(0);
   // GIVE.EXE (4g4b): the GM handing out items, free.
-  const [isGiveOpen, setIsGiveOpen] = useState(false);
+  const [isGiveOpen, setIsGiveOpen] = useWindowOpen('GIVE.EXE');
   // Who GIVE.EXE ticks on opening: the character whose token's GIVE_ITEM opened it (4g4c).
   const [giveFor, setGiveFor] = useState<string[]>([]);
   const [givePos, setGivePos] = useState(() => ({ x: window.innerWidth / 2 - 380, y: window.innerHeight / 2 - 260 }));
   const [adminXpPos, setAdminXpPos] = useState(() => ({ x: window.innerWidth / 2 - 150, y: window.innerHeight / 2 - 150 }));
   // Where a GM adds to what the shops sell. Opened from the GAME tab, under the buy-back rate.
-  const [isCatalogueOpen, setIsCatalogueOpen] = useState(false);
-  const [isSignArtOpen, setIsSignArtOpen] = useState(false);
+  const [isCatalogueOpen, setIsCatalogueOpen] = useWindowOpen('CATALOGUES.EXE');
+  const [isSignArtOpen, setIsSignArtOpen] = useWindowOpen('SIGN_ART.EXE');
   const [signArtPos, setSignArtPos] = useState(() => ({ x: 20, y: 80 }));
   const [cataloguePos, setCataloguePos] = useState(() => ({ x: window.innerWidth / 2 - 280, y: 80 }));
   const [adminPayPos, setAdminPayPos] = useState(() => ({ x: window.innerWidth / 2 - 150, y: window.innerHeight / 2 - 150 }));
@@ -478,28 +480,28 @@ function App() {
     window.addEventListener('clearUnsavedChanges', handleClear);
     return () => window.removeEventListener('clearUnsavedChanges', handleClear);
   }, []);
-  const [isChatOpen, setIsChatOpen] = useState(false);
+  const [isChatOpen, setIsChatOpen, chatShowing] = useWindowOpen('COMMS.EXE');
   const [hasUnreadChat, setHasUnreadChat] = useState(false);
   // DICE_TRAY.EXE's bell and flash (6c4g): someone else's roll while the tray is shut flashes its
   // buttons till it opens, and it opens on the roll history.
   const [trayBell, setTrayBell] = useTrayNotify(token || playerToken);
-  const rollFlash = useRollFlash(userName, isDiceTrayOpen, trayBell === 'on');
-  const [isBankOpen, setIsBankOpen] = useState(false);
-  const [isSheetOpen, setIsSheetOpen] = useState(false);
-  const [isVehiclesOpen, setIsVehiclesOpen] = useState(false);
+  const rollFlash = useRollFlash(userName, trayShowing, trayBell === 'on');
+  const [isBankOpen, setIsBankOpen, bankShowing] = useWindowOpen('BANK.EXE');
+  const [isSheetOpen, setIsSheetOpen, sheetShowing] = useWindowOpen(`SHEET.EXE · ${userName.toUpperCase()}`);
+  const [isVehiclesOpen, setIsVehiclesOpen, vehiclesShowing] = useWindowOpen('VEHICLES.EXE');
   // MY_CHARACTERS.EXE, and one of theirs put away that VIEW opened (Phase 9).
-  const [isMyCharactersOpen, setIsMyCharactersOpen] = useState(false);
+  const [isMyCharactersOpen, setIsMyCharactersOpen, myCharactersShowing] = useWindowOpen('MY_CHARACTERS.EXE');
   const [myCharactersPos, setMyCharactersPos] = useState(() => ({ x: Math.max(10, window.innerWidth / 2 - 420), y: 70 }));
   const [viewedCharacter, setViewedCharacter] = useState<{ id: number; name: string } | null>(null);
   const [viewedPos, setViewedPos] = useState(() => ({ x: Math.max(10, window.innerWidth / 2 - 180), y: 90 }));
-  const [isEnemyVehiclesOpen, setIsEnemyVehiclesOpen] = useState(false);
+  const [isEnemyVehiclesOpen, setIsEnemyVehiclesOpen, enemyVehiclesShowing] = useWindowOpen('ENEMY_VEHICLES.EXE');
   const [sheetPos, setSheetPos] = useState(() => ({ x: window.innerWidth / 2 - 220, y: 60 }));
-  const [isNewCharacterOpen, setIsNewCharacterOpen] = useState(false);
+  const [isNewCharacterOpen, setIsNewCharacterOpen] = useWindowOpen('NEW_CHARACTER.EXE');
   const [newCharacterPos, setNewCharacterPos] = useState(() => ({ x: window.innerWidth / 2 - 240, y: 80 }));
   // Read by the socket handler when a roll opens the tray, as trayOpenRef is: null while it is shut.
   const newCharacterAt = useRef<{ x: number; y: number } | null>(null);
   const [raiseNewCharacter, setRaiseNewCharacter] = useState(0);
-  const [isLevelUpOpen, setIsLevelUpOpen] = useState(false);
+  const [isLevelUpOpen, setIsLevelUpOpen] = useWindowOpen('LEVEL_UP.EXE');
   const [levelUpPos, setLevelUpPos] = useState(() => ({ x: window.innerWidth / 2 - 200, y: 100 }));
   // As NEW_CHARACTER.EXE's: where LEVEL_UP.EXE is while open, so a health roll's tray (7d5b) opens beside it, not over it.
   const levelUpAt = useRef<{ x: number; y: number } | null>(null);
@@ -521,8 +523,8 @@ function App() {
   }, [userName, locations.length]);
 
   useEffect(() => {
-    if (isChatOpen) setHasUnreadChat(false);
-  }, [isChatOpen]);
+    if (chatShowing) setHasUnreadChat(false);
+  }, [chatShowing]);
 
   const [notification, setNotification] = useState<string | null>(null);
   const [audioEnabled, setAudioEnabled] = useState(() => { const saved = localStorage.getItem('audioEnabled'); return saved !== null ? JSON.parse(saved) : true; });
@@ -726,6 +728,11 @@ function App() {
     if (token) updateDirector({ battleMap: null });
   };
 
+  /** Picked again, the one whose window is minimized has it put back. */
+  const selectPlace = (loc: Location | null) => {
+    if (loc && selectedLocation?.id === loc.id) { putBack('SITE.EXE'); putBack('ID.EXE'); }
+    setSelectedLocation(loc);
+  };
   const handleBuildingClick = (loc: any) => {
     if (measureMode) return;
     // While the signs editor is open, only signs are selectable. The two share the scene
@@ -971,7 +978,7 @@ function App() {
   const [spectatorCount, setSpectatorCount] = useState(0);
   /** How often the server has said it knows who this is: on signing in, and on every reconnect. */
   const [timesKnown, setTimesKnown] = useState(0);
-  const [showDirectorPanel, setShowDirectorPanel] = useState(false);
+  const [showDirectorPanel, setShowDirectorPanel, directorShowing] = useWindowOpen('BROADCAST.EXE');
   const [directorPanelPos, setDirectorPanelPos] = useState(() => ({ x: window.innerWidth - 340, y: 70 }));
 
   // Spectator boot path: no login, no chime, straight to the map.
@@ -995,7 +1002,7 @@ function App() {
     emit,
   } = useSocket({
     userName, token, playerToken, isLoggedIn, isSpectator: IS_SPECTATOR,
-    notificationsEnabled, isChatOpen,
+    notificationsEnabled, isChatOpen: chatShowing,
     onFetchAll: fetchAll,
     onFetchGlobalSettings: fetchGlobalSettings,
     onFetchLocations: fetchLocations,
@@ -1233,6 +1240,12 @@ function App() {
     setIsSheetOpen(true);
   };
   const initiative = useInitiative(socketRef, initiativeSceneKey, initiativeSystem);
+  const initiativeNeedsRoll = !!initiative.state && (
+    // SR6 new round — everyone must reroll
+    !!initiative.state.newRound ||
+    // Initiative just started — player hasn't rolled yet
+    (!token && !initiative.state.combatants.some((c: any) => c.id === `player:${userName}`))
+  );
   // The EACH TURN rolls waiting (8a9c): the GM's, for the tracker's NPC rows and its WAITING ON line.
   const turnAsks = useTurnAsks(socketRef, isAdmin);
   // THIS TURN's pips in the tracker (2026-12-17): asked of the scene the tracker shows.
@@ -1394,6 +1407,12 @@ function App() {
     setNotificationsEnabled(nextState);
     emit('updateNotifications', { userName, enabled: nextState });
   };
+
+  /** At eye level on the city map, from where their own token stands: over once anything else takes the camera. */
+  const [onFoot, setOnFoot] = useState(false);
+  const myToken = IS_SPECTATOR || view === 'battle_map' ? undefined : locations.find((l) => l.shape === 'rhombus' && l.owner === userName && l.battle_map_id == null);
+  const walking = onFoot && !!myToken && !builder && !cameraTarget;
+  if (onFoot && !walking) setOnFoot(false);
 
   // High-performance render list split
   const renderLists = useMemo(() => {
@@ -1745,13 +1764,10 @@ function App() {
     setPendingResets(prev => prev.filter(r => r.requestId !== requestId));
   };
 
-  /** HIT_POINTS: the token window, open on HEALTH - whose, hitPointsTarget() decides. */
+  /** A player's own token's window, open on HEALTH, from their sheet's linked health. */
   const openHealth = () => {
-    const found = hitPointsTarget({ isGm: token !== '', selected: selectedLocation, locations, userName });
-    if (!found) return;
-    if ('notice' in found) { setNotification(found.notice); return; }
-    if (selectedLocation?.id !== found.token.id) setSelectedLocation(found.token);
-    setTokenFolderRequest((r) => ({ folder: 'health', seq: (r?.seq ?? 0) + 1 }));
+    const found = ownHealthTarget(locations, userName);
+    if (found) openHealthAt(found);
   };
   /** The map's ! (8w2): that token's window, open on HEALTH at its waiting hits. */
   const openHealthAt = (loc: Location) => {
@@ -1779,13 +1795,13 @@ function App() {
   // same action, as an effect event so the listener reads the current state without restarting on every render.
   const onSheetTabAsk = useEffectEvent((what: MainWindowAsk) => openSheetWindow(what));
   useEffect(() => (userName ? answerMainWindowAsks(userName, (what) => onSheetTabAsk(what)) : undefined), [userName]);
-  const healthShowing = !!selectedLocation && isTokenShape(selectedLocation.shape) && tokenFolder === 'health';
 
   /**
    * Every window App opens, closed: on TERMINATE_SESSION, and when the GM's panel signs out. One list, so a
    * new window is closed by adding it here once (GIVE.EXE and a dozen others had been left open).
    */
   const closeAllWindows = () => {
+    putBack();
     setIsChatOpen(false);
     setIsDiceTrayOpen(false);
     setTrayOpener(null);
@@ -2018,15 +2034,15 @@ function App() {
               activeMenu={activeSidebarMenu}
               setActiveMenu={setActiveSidebarMenu}
               locations={locations}
-              isBankOpen={isBankOpen}
+              isBankOpen={bankShowing}
               setIsBankOpen={setIsBankOpen}
-              isSheetOpen={isSheetOpen}
+              isSheetOpen={sheetShowing}
               setIsSheetOpen={openSheet}
-              newCharacterWaiting={newCharacter === 'new' || (levelReady && !isSheetOpen)}
-              isMyCharactersOpen={isMyCharactersOpen}
+              newCharacterWaiting={newCharacter === 'new' || (levelReady && !sheetShowing)}
+              isMyCharactersOpen={myCharactersShowing}
               setIsMyCharactersOpen={setIsMyCharactersOpen}
-              isVehiclesOpen={isVehiclesOpen}
-              isEnemyVehiclesOpen={isEnemyVehiclesOpen}
+              isVehiclesOpen={vehiclesShowing}
+              isEnemyVehiclesOpen={enemyVehiclesShowing}
               setIsEnemyVehiclesOpen={setIsEnemyVehiclesOpen}
               setIsVehiclesOpen={setIsVehiclesOpen}
               gameSystem={gameSystem}
@@ -2034,8 +2050,9 @@ function App() {
               onMapLoading={(name) => expectMap('gm', name)}
               onMapPlaced={mapPlaced}
               onMapRefused={mapRefused}
-              onSelect={setSelectedLocation}
+              onSelect={selectPlace}
               onZoom={setCameraTarget}
+              onWalk={myToken && (() => { setCameraTarget(null); setOnFoot(true); })}
               selectedLocation={selectedLocation}
               bridges={bridges}
               selectedBridge={selectedBridge}
@@ -2054,15 +2071,13 @@ function App() {
               setRhombusState={setRhombusState}
               refreshLocations={fetchLocations}
               socketRef={socketRef}
-              isChatOpen={isChatOpen}
+              isChatOpen={chatShowing}
               setIsChatOpen={setIsChatOpen}
               hasUnreadChat={hasUnreadChat}
               hasUnseenRoll={rollFlash.flashing}
               syncRhombusToDB={syncRhombusToDB}
               view={view}
               activeBattleMapData={activeBattleMapData}
-              isHitPointsOpen={healthShowing}
-              setIsHitPointsOpen={(open) => (open ? openHealth() : setSelectedLocation(null))}
               activeUsers={activeUsers}
               setIsDiceTrayOpen={setIsDiceTrayOpen}
               customDice={customDice}
@@ -2073,13 +2088,13 @@ function App() {
               setMeasureMode={setMeasureMode}
               attackPending={attackPending}
               onCancelAttack={() => setAttackPending(null)}
-              isRadioOpen={isAdmin ? isRadioFeedOpen : isRadioPlayerOpen}
+              isRadioOpen={isAdmin ? radioFeedShowing : radioPlayerShowing}
               onToggleRadio={() => {
                 if (isAdmin) {
-                  setIsRadioFeedOpen((v) => !v);
+                  setIsRadioFeedOpen(!radioFeedShowing);
                   if (!isRadioPlayerOpen) setIsRadioPlayerOpen(true);
                 } else {
-                  setIsRadioPlayerOpen((v) => !v);
+                  setIsRadioPlayerOpen(!radioPlayerShowing);
                 }
               }}
               musicPlaying={musicState.playing}
@@ -2092,15 +2107,10 @@ function App() {
               onTextSizeChange={setTextSize}
               renderDistance={renderDistance}
               onRenderDistanceChange={setRenderDistance}
-              isInitiativeOpen={isInitiativeOpen}
-              onToggleInitiative={() => setIsInitiativeOpen((v) => !v)}
+              isInitiativeOpen={initiativeShowing}
+              onToggleInitiative={() => setIsInitiativeOpen(!initiativeShowing)}
               initiativeActive={!!initiative.state}
-              initiativeNeedsRoll={!!initiative.state && (
-                // SR6 new round — everyone must reroll
-                !!initiative.state.newRound ||
-                // Initiative just started — player hasn't rolled yet
-                (!token && !initiative.state.combatants.some((c: any) => c.id === `player:${userName}`))
-              )}
+              initiativeNeedsRoll={initiativeNeedsRoll}
               activeCombats={initiative.activeCombats}
               attackFight={fightTokens(initiative.state?.combatants)}
               onListCombats={initiative.listCombats}
@@ -2161,7 +2171,7 @@ function App() {
                 {view === 'purge_roads' && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: '#ff3300', fontSize: '0.8rem', fontWeight: 'bold', textShadow: '0 0 8px #ff3300', padding: '5px 15px', background: 'rgba(20, 0, 0, 0.6)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300, border: '1px solid #ff3300' }}>{roadEraseMode === 'segment' ? 'ERASER MODE: CLICK SEGMENT TO DELETE' : 'SELECTOR MODE: CLICK SEGMENT TO DELETE PATH'}</div>}
                 {measureMode && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: view === 'battle_map' ? '140px' : '20px', color: '#ff4444', fontSize: '0.8rem', fontWeight: 'bold', textShadow: '0 0 5px var(--danger)', padding: '5px 15px', background: 'rgba(20, 0, 0, 0.6)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300, border: '1px solid #ff4444' }}>{`SYSTEM_ALERT: MAP CAMERA LOCKED // MEASUREMENT ACTIVE`}</div>}
                 <div style={{display: 'flex', gap: '10px'}}>
-                  {token && <button className={`admin-toggle ${spectatorCount > 0 && !showDirectorPanel ? 'unread-flash' : ''}`} onClick={() => setShowDirectorPanel(p => !p)}>{spectatorCount > 0 ? '● BROADCAST' : 'BROADCAST'}</button>}
+                  {token && <button className={`admin-toggle ${spectatorCount > 0 && !directorShowing ? 'unread-flash' : ''}`} onClick={() => setShowDirectorPanel(!directorShowing)}>{spectatorCount > 0 ? '● BROADCAST' : 'BROADCAST'}</button>}
                   {token && <button className={`admin-toggle ${pendingRequests.length > 0 && !showAdminPanel ? 'unread-flash' : ''}`} onClick={() => setShowAdminPanel(!showAdminPanel)}>{showAdminPanel ? 'HIDE_DASHBOARD' : 'SHOW_DASHBOARD'}</button>}
                   {token && pendingRegistrations.length > 0 && (
                     <button className={`admin-toggle unread-flash`} onClick={() => setShowPendingPanel(p => !p)}>
@@ -2214,7 +2224,7 @@ function App() {
                 gameSystem={gameSystem}
                 isAdmin={isAdmin}
                 setIsAdminPayOpen={setIsAdminPayOpen}
-                setIsAdminXpOpen={setIsAdminXpOpen}
+                setIsAdminXpOpen={(open: boolean) => { setIsAdminXpOpen(open); setXpAsked((n) => n + 1); }}
                 setIsGiveOpen={(open: boolean) => { setGiveFor([]); setIsGiveOpen(open); }}
                 setIsCatalogueOpen={setIsCatalogueOpen}
                 isPrimaryAdmin={isPrimaryAdmin}
@@ -2446,6 +2456,7 @@ function App() {
             )}
             {isAdminXpOpen && (
               <AdminXpWindow
+                  raiseOn={xpAsked}
                   pos={adminXpPos}
                   setPos={setAdminXpPos}
                   onClose={() => setIsAdminXpOpen(false)}
@@ -2493,6 +2504,7 @@ function App() {
             />
             {isSheetOpen && (
               <CharacterSheetWindow
+                news={levelReady}
                 pos={sheetPos}
                 setPos={setSheetPos}
                 onClose={() => setIsSheetOpen(false)}
@@ -2610,6 +2622,7 @@ function App() {
                   socket={socketRef.current}
                   token={token}
                   isChatOpen={isChatOpen}
+                  news={hasUnreadChat}
               />
             {/* Hidden audio element for Radio Feed — persists regardless of window visibility */}
             <audio ref={audioRef} style={{ display: 'none' }} loop={musicState.loop} />
@@ -2648,6 +2661,7 @@ function App() {
             {/* ── Initiative Tracker — admin floating window ────────────────────── */}
             {token && isInitiativeOpen && (
               <InitiativeWindow
+                news={initiativeNeedsRoll}
                 state={initiative.state}
                 activeCombats={initiative.activeCombats}
                 sceneKey={initiativeSceneKey}
@@ -2700,6 +2714,7 @@ function App() {
             {/* ── Initiative Tracker — player floating window ────────────────────── */}
             {!token && isInitiativeOpen && initiative.state && (
               <InitiativeWindow
+                news={initiativeNeedsRoll}
                 state={initiative.state}
                 activeCombats={[]}
                 sceneKey={initiativeSceneKey}
@@ -2868,6 +2883,7 @@ function App() {
                     bell={trayBell === 'on'}
                     onToggleBell={() => setTrayBell(trayBell === 'on' ? 'off' : 'on')}
                     openHistory={rollFlash.openOnHistory}
+                    news={rollFlash.flashing}
                     openingRoll={trayOpener}
                     // SEND TO (8b7b): the GM's map and floor, its fight first; only the GM's tray is told a line may be sent.
                     sendTargets={isAdmin ? sendTargets(locations, mapLevel, initiative.state?.combatants, (activeUsers || []).filter((u: { isNPC?: boolean }) => !u.isNPC).map((u: { userName?: string }) => u.userName ?? '').filter(Boolean)) : undefined}
@@ -3140,7 +3156,6 @@ function App() {
                         : attackPending ? `Attack in progress vs ${attackPending.targetName}` : null}
                     gmNotesToken={tokenFolders.gmNotes ? token : undefined}
                     folderRequest={tokenFolderRequest}
-                    onFolderChange={setTokenFolder}
                     tierPicker={isAdmin && isNpc && !sheetHere && tiers && tiers.length > 0
                       ? { tiers, value: genTier, onChange: setGenTier, ...(isCustomSystem(gameSystem) ? { level: genLevel, onLevelChange: setGenLevel } : {}) }
                       : undefined}
@@ -3263,15 +3278,17 @@ function App() {
                 <PerspectiveCamera makeDefault name={CITY_CAMERA} position={[0, 200, 250]} far={reach.see} />
             <RenderDistanceLimit reach={reach} background={THEMES[currentTheme].background} />
             <MapDrawnRef into={npcMapDrop.drawn} decks={decks} />
-            <CameraControls ref={controlsRef} makeDefault enabled={!isDragging && !measureMode && !IS_SPECTATOR} {...CITY_CONTROLS} maxDistance={reach.zoomOut} />
+            <CameraControls ref={controlsRef} makeDefault enabled={!isDragging && !measureMode && !IS_SPECTATOR && !walking} {...CITY_CONTROLS} maxDistance={reach.zoomOut} />
             {!IS_SPECTATOR && <AboveGround />}
-            {!IS_SPECTATOR && <KeepView keptRef={cityView} />}
+            {!IS_SPECTATOR && !walking && <KeepView keptRef={cityView} />}
+            {walking && <CameraOnFoot from={myToken} onEnd={() => setOnFoot(false)} decks={decks} water={waterBodies}
+              blocks={[...renderLists.simple, ...renderLists.interactive.flatMap((of) => [of.loc, ...of.children])]} />}
             {IS_SPECTATOR && <SpectatorCameraRig socket={socketRef.current} controlsRef={controlsRef} directorState={directorState} />}
-            {!IS_SPECTATOR && token !== '' && <AdminCameraBroadcaster socket={socketRef.current} enabled={directorState.cameraMode === 'mirror' && spectatorCount > 0} />}
+            {!IS_SPECTATOR && token !== '' && <AdminCameraBroadcaster socket={socketRef.current} enabled={directorState.cameraMode === 'mirror' && spectatorCount > 0 && !walking} />}
             <OverlapChecker locations={locations} setOverlapIds={setOverlapIds} />
             <GlobalCameraCapture />
-            {!IS_SPECTATOR && <CursorPivotControls onTakeOver={stopZoom} />}
-            <KeyboardPan active={keyboardPanOn({ spectator: IS_SPECTATOR })} onTakeOver={stopZoom} />
+            {!IS_SPECTATOR && !walking && <CursorPivotControls onTakeOver={stopZoom} />}
+            <KeyboardPan active={keyboardPanOn({ spectator: IS_SPECTATOR }) && !walking} onTakeOver={stopZoom} />
             <color attach="background" args={[THEMES[currentTheme].background]} />
             {/* @ts-ignore */}
             {isPlantingTrees && (
@@ -3379,7 +3396,7 @@ function App() {
                 instead of carrying a coloured hotspot wherever a token stood. */}
             <group name="city-tokens">
             {/* Dedicated Player Rhombus Rendering */}
-            {tokenRows.filter(l => l.shape === 'rhombus' && (
+            {tokenRows.filter(l => l.shape === 'rhombus' && !(walking && l.id === myToken.id) && (
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (

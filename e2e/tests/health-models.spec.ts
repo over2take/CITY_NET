@@ -1,9 +1,9 @@
 import { test, expect, type Page, type APIRequestContext, type Browser, type BrowserContext, type TestInfo } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, openHealth } from './helpers';
 
 // Every health model at the table (coverage family 2, e2e/COVERAGE.md; the models from 2g2, the
 // HEALTH folder from the approved mockup docs/mockups/health-windows.html): for each, a custom system
-// running it, a player's token on the map, the player hurting and healing it from HIT_POINTS, and
+// running it, a player's token on the map, the player hurting and healing it from HEALTH, and
 // another player watching from the chat's user list (VIEW_PLAYER_INFO, HEALTH): a picture, never a
 // number or a note, and what their browser is sent holds none either.
 
@@ -45,7 +45,7 @@ const giveSheet = async (page: Page, request: APIRequestContext, token: string, 
   await expect(page.getByLabel('Name', { exact: true })).toBeHidden();
 };
 
-/** One model: its system running, the owner's token (and sheet), both players signed in, the owner on HIT_POINTS. */
+/** One model: its system running, the owner's token (and sheet), both players signed in, the owner on HEALTH. */
 const atTheTable = async (browser: Browser, request: APIRequestContext, info: TestInfo, model: string, health: object, hp: [number, number], { sheet = true } = {}) => {
   const again = info.retry ? `_${info.retry + 1}` : '';
   const ownerName = `e2e_${model}_hurt${again}`;
@@ -56,7 +56,7 @@ const atTheTable = async (browser: Browser, request: APIRequestContext, info: Te
   await approvedPlayer(request, token, { username: lookerName, password: 'e2e-player-password' });
   await asGm(request, token, 'post', '/api/locations', {
     name: ownerName, description: '', shape: 'rhombus', owner: ownerName, x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1,
-    hp_current: hp[0], hp_max: hp[1], hp_temp: 0, battle_map_id: -1, floor_index: -1,
+    hp_current: hp[0], hp_max: hp[1], hp_temp: 0,
   });
   const open = async (username: string, frames?: Frame[]) => {
     const context = await browser.newContext({ baseURL: info.project.use.baseURL });
@@ -69,7 +69,8 @@ const atTheTable = async (browser: Browser, request: APIRequestContext, info: Te
   };
   const owner = await open(ownerName);
   if (sheet) await giveSheet(owner, request, token, ownerName);
-  await owner.getByRole('button', { name: 'HIT_POINTS', exact: true }).click();
+  // Their token goes by the sheet's name once it has one.
+  await openHealth(owner, sheet ? 'Rook' : ownerName);
   await expect(owner.getByRole('tab', { name: /HEALTH/ })).toHaveAttribute('aria-selected', 'true');
   const frames: Frame[] = [];
   const looker = await open(lookerName, frames);

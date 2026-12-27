@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { setSidebarEdge } from './windowFocus';
 import { createPortal } from 'react-dom';
 import { themeRoot } from '../utils/themeRoot';
 import { navControls } from '../utils/navControls';
@@ -157,10 +158,11 @@ function CheckUpdateButton({ token }: { token: string }) {
 interface NavControlsMenuProps {
   onToggleHelp: (val: boolean) => void;
   view: string;
+  onWalk?: () => void;
 }
 
 /** How to move, on the map being looked at (utils/navControls.ts): a battle map isn't turned, and its ⌂ shows all of it. */
-export function NavControlsMenu({ onToggleHelp, view }: NavControlsMenuProps) {
+export function NavControlsMenu({ onToggleHelp, view, onWalk }: NavControlsMenuProps) {
   return (
     <div className="panel sidebar-panel">
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
@@ -174,6 +176,7 @@ export function NavControlsMenu({ onToggleHelp, view }: NavControlsMenuProps) {
             {how.map((line) => <div key={line}>{line}</div>)}
           </div>
         ))}
+        {onWalk && <button type="button" className="nav-last" onClick={onWalk}>JACK_IN</button>}
       </div>
     </div>
   );
@@ -1156,6 +1159,7 @@ interface SidebarProps {
   locations: any[];
   onSelect: (loc: any) => void;
   onZoom: (target: any) => void;
+  onWalk?: () => void;
   /** The map's raised roads, to find a token on one. */
   decks?: Decks;
   /** The map's bridges, for QUICK_ACCESS, and the one that's picked. */
@@ -1189,8 +1193,6 @@ interface SidebarProps {
   syncRhombusToDB: (s: any) => void;
   view: string;
   activeBattleMapData: any;
-  isHitPointsOpen: boolean;
-  setIsHitPointsOpen: (v: boolean) => void;
   activeUsers: any[];
   setIsDiceTrayOpen: (v: any) => void;
   setNotification: (msg: string) => void;
@@ -1241,7 +1243,7 @@ interface SidebarProps {
   onDeleteCustomDie?: (id: number | string) => void;
 }
 
-export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom, decks, bridges, selectedBridge, onSelectBridge, selectedLocation, userName, token, writeToken, onLogout, audioEnabled, setAudioEnabled, masterVolume, setMasterVolume, musicVolume, setMusicVolume, rhombusState, setRhombusState, refreshLocations, socketRef, isChatOpen, setIsChatOpen, hasUnreadChat, hasUnseenRoll = false, syncRhombusToDB, view, activeBattleMapData, isHitPointsOpen, setIsHitPointsOpen, activeUsers, setIsDiceTrayOpen, setNotification, measureMode, setMeasureMode, isBankOpen, setIsBankOpen, isSheetOpen, setIsSheetOpen, newCharacterWaiting, isMyCharactersOpen, setIsMyCharactersOpen, isVehiclesOpen, setIsVehiclesOpen, gameSystem, attackPending, onCancelAttack, isRadioOpen, onToggleRadio, musicPlaying, currencyIcon, currentTheme, onThemeChange, font, onFontChange, textSize, onTextSizeChange, renderDistance, onRenderDistanceChange, isInitiativeOpen, onToggleInitiative, initiativeActive, initiativeNeedsRoll, onRollEnemies, onRollFriendlies, activeCombats, onListCombats, onJumpToScene, onEndCombat, customDice, onOpenCustomDieBuilder, onDeleteCustomDie, attackFight, mapBusy, onMapLoading, onMapPlaced, onMapRefused }: SidebarProps) {
+export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom, onWalk, decks, bridges, selectedBridge, onSelectBridge, selectedLocation, userName, token, writeToken, onLogout, audioEnabled, setAudioEnabled, masterVolume, setMasterVolume, musicVolume, setMusicVolume, rhombusState, setRhombusState, refreshLocations, socketRef, isChatOpen, setIsChatOpen, hasUnreadChat, hasUnseenRoll = false, syncRhombusToDB, view, activeBattleMapData, activeUsers, setIsDiceTrayOpen, setNotification, measureMode, setMeasureMode, isBankOpen, setIsBankOpen, isSheetOpen, setIsSheetOpen, newCharacterWaiting, isMyCharactersOpen, setIsMyCharactersOpen, isVehiclesOpen, setIsVehiclesOpen, gameSystem, attackPending, onCancelAttack, isRadioOpen, onToggleRadio, musicPlaying, currencyIcon, currentTheme, onThemeChange, font, onFontChange, textSize, onTextSizeChange, renderDistance, onRenderDistanceChange, isInitiativeOpen, onToggleInitiative, initiativeActive, initiativeNeedsRoll, onRollEnemies, onRollFriendlies, activeCombats, onListCombats, onJumpToScene, onEndCombat, customDice, onOpenCustomDieBuilder, onDeleteCustomDie, attackFight, mapBusy, onMapLoading, onMapPlaced, onMapRefused }: SidebarProps) {
   /** The rail label under the pointer, positioned from the button it belongs to. */
   const [railTip, setRailTip] = useState<{ label: string; x: number; y: number } | null>(null);
   // A custom system's own words for the rail's labels; today's text otherwise.
@@ -1258,10 +1260,7 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
   const bankIcon = mainCurrency ? mainCurrency.icon ?? mainCurrency.symbol ?? 'credits' : currencyIcon;
   // A custom system with initiative off has no tracker button or panel (3b6a).
   const initiativeOn = parts('initiative');
-  // And with token health off, no HIT_POINTS button (3b6d).
-  const healthOn = parts('token_health');
   const characterControls = `${asLabel(word('character', 'singular', 'CHARACTER'))}_CONTROLS`;
-  const hitPoints = asLabel(word('hp', 'plural', 'HIT POINTS'));
   const userRhombus = locations.find((l: any) => l.shape === 'rhombus' && l.owner === userName && (
     view === 'battle_map' && activeBattleMapData
       ? (l.battle_map_id == activeBattleMapData.locationId && l.floor_index == activeBattleMapData.currentFloorIndex)
@@ -1269,6 +1268,18 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
   ));
   const isSelectedRhombus = selectedLocation?.shape === 'rhombus' || selectedLocation?.shape === 'enemy_rhombus' || selectedLocation?.shape === 'friendly_rhombus';
   const targetRhombus = isSelectedRhombus ? selectedLocation : userRhombus;
+
+  // Windows keep beside it (2026-12-27): told where it ends as its panel opens, not while that slides, or every window is moved 20 times.
+  const barRef = useRef<HTMLDivElement>(null);
+  const panelOpen = activeMenu !== 'none';
+  useLayoutEffect(() => {
+    const wide = (part: string) => barRef.current?.querySelector<HTMLElement>(part)?.offsetWidth ?? 0;
+    const tell = () => setSidebarEdge(wide('.icon-rail') + (panelOpen ? wide('.menu-content') + 1 : 0));
+    tell();
+    window.addEventListener('resize', tell);
+    return () => window.removeEventListener('resize', tell);
+  }, [panelOpen]);
+  useEffect(() => () => setSidebarEdge(0), []);
 
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
   const volumeHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1292,7 +1303,7 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
       // whatever the rest of the app is wearing. See utils/themeRoot.
       themeRoot(),
     )}
-    <div className={`sidebar ${activeMenu !== 'none' ? 'expanded' : ''}`}>
+    <div ref={barRef} className={`sidebar ${activeMenu !== 'none' ? 'expanded' : ''}`}>
       {/* One listener for the whole rail rather than handlers on fourteen buttons: the
           label a button wants is on the button, and the rail reads it on the way past. */}
       <div
@@ -1349,11 +1360,15 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
               <path d="m5.219 11.34l5.96-7.925a1.02 1.02 0 0 1 1.642 0l5.96 7.925c.292.388.292.932 0 1.32l-5.96 7.925a1.02 1.02 0 0 1-1.642 0L5.22 12.66a1.1 1.1 0 0 1 0-1.32" />
             </svg>
           </button>
-          {healthOn && <button className={`rail-btn ${isHitPointsOpen ? 'active' : ''}`} onClick={() => setIsHitPointsOpen(!isHitPointsOpen)} aria-label={hitPoints} data-tip={hitPoints}>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+          {/* Their sheet in one click, where the heart was (the user, 2026-12-27). Named by its window: CHARACTER_CONTROLS has a CHARACTER_SHEET too. */}
+          <button className={`rail-btn ${isSheetOpen ? 'active' : ''} ${newCharacterWaiting && !isSheetOpen ? 'unread-flash' : ''}`} onClick={() => setIsSheetOpen(!isSheetOpen)} aria-label="SHEET.EXE" aria-pressed={isSheetOpen} data-tip="CHARACTER_SHEET">
+            {/* Bootstrap Icons' file-earmark-person, and its -fill while the sheet is open. MIT License, copyright (c) 2019-2024 The Bootstrap Authors. */}
+            <svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor" style={{ stroke: 'none' }}>
+              {isSheetOpen
+                ? <path d="M9.293 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4.707A1 1 0 0 0 13.707 4L10 .293A1 1 0 0 0 9.293 0M9.5 3.5v-2l3 3h-2a1 1 0 0 1-1-1M11 8a3 3 0 1 1-6 0a3 3 0 0 1 6 0m2 5.755V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-.245S4 12 8 12s5 1.755 5 1.755" />
+                : <path d="M11 8a3 3 0 1 1-6 0a3 3 0 0 1 6 0m3 6V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2M9.5 3A1.5 1.5 0 0 0 11 4.5h2v9.255S12 12 8 12s-5 1.755-5 1.755V2a1 1 0 0 1 1-1h5.5z" />}
             </svg>
-          </button>}
+          </button>
           <button
             className={`rail-btn ${activeMenu === 'dice_menu' ? 'active' : ''} ${hasUnseenRoll ? 'unread-flash' : ''}`}
             onClick={() => {
@@ -1499,7 +1514,7 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
         <div className="menu-content">
           {activeMenu === 'system_info' && <SystemInfoMenu userName={userName} token={token} currentTheme={currentTheme} onThemeChange={onThemeChange} font={font} onFontChange={onFontChange} textSize={textSize} onTextSizeChange={onTextSizeChange} renderDistance={renderDistance} onRenderDistanceChange={onRenderDistanceChange} />}
           {activeMenu === 'quick_access' && <QuickAccessMenu decks={decks} bridges={bridges} selectedBridge={selectedBridge} onSelectBridge={onSelectBridge} locations={locations} onSelect={onSelect} onZoom={onZoom} selectedLocation={selectedLocation} isOpen={true} setIsOpen={() => setActiveMenu('none')} view={view} activeUsers={activeUsers} />}
-          {activeMenu === 'nav_controls' && <NavControlsMenu onToggleHelp={() => setActiveMenu('none')} view={view} />}
+          {activeMenu === 'nav_controls' && <NavControlsMenu onToggleHelp={() => setActiveMenu('none')} view={view} onWalk={onWalk && (() => { setActiveMenu('none'); onWalk(); })} />}
           {activeMenu === 'character_controls' && <CharacterControlsMenu rhombusState={rhombusState} setRhombusState={setRhombusState} selectedLocation={selectedLocation} setSelectedLocation={onSelect} refreshLocations={refreshLocations} token={token} userName={userName} locations={locations} socketRef={socketRef} syncRhombusToDB={syncRhombusToDB} view={view} activeBattleMapData={activeBattleMapData} measureMode={measureMode} setMeasureMode={setMeasureMode} isSheetOpen={isSheetOpen} setIsSheetOpen={setIsSheetOpen} newCharacterWaiting={newCharacterWaiting} isMyCharactersOpen={isMyCharactersOpen} setIsMyCharactersOpen={setIsMyCharactersOpen} isVehiclesOpen={isVehiclesOpen} setIsVehiclesOpen={setIsVehiclesOpen} gameSystem={gameSystem} />}
           {activeMenu === 'city_data_base' && <CityDataBaseMenu token={token} emitUpdate={() => {}} mapBusy={mapBusy} onLoading={onMapLoading} onPlaced={onMapPlaced} onRefused={onMapRefused} />}
           {activeMenu === 'dice_menu' && <DiceMenu userName={userName} token={token} writeToken={writeToken} locations={locations} socketRef={socketRef} rhombusState={rhombusState} setIsDiceTrayOpen={setIsDiceTrayOpen} setNotification={setNotification} attackPending={attackPending} onCancelAttack={onCancelAttack} gameSystem={gameSystem} customDice={customDice} onOpenCustomDieBuilder={onOpenCustomDieBuilder} onDeleteCustomDie={onDeleteCustomDie} hasUnseenRoll={hasUnseenRoll} fight={attackFight} />}

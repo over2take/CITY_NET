@@ -1,13 +1,14 @@
 import React, { useRef, useEffect } from 'react';
 import * as THREE from 'three';
-import { battleSpeed, CITY_CAMERA, citySpeed, grabHeight, groundUnder, keyMove, lookPoint, LOWEST, mapControls, MOVE_KEYS, NEAREST } from '../utils/cameraMoves';
+import { battleSpeed, CITY_CAMERA, citySpeed, EYES, grabHeight, groundUnder, keyMove, lookPoint, LOWEST, mapControls, MOVE_KEYS, NEAREST, onFoot, WALK, type Around, type Foot } from '../utils/cameraMoves';
+import { deckAt } from '../utils/decks';
 import { useFrame, useThree } from '@react-three/fiber';
 import { typingIn } from '../utils/keyboardPan';
 
 import type { CameraTarget } from '../types';
 
-/** WASD and the arrow keys: across the ground of the city, or of a battle map. `onTakeOver` when a key takes the camera from a ZOOM TO. */
-export function KeyboardPan({ active, onTakeOver }: { active: boolean; onTakeOver?: () => void }) {
+/** Which of the keys that move the camera are held down, while `active`. */
+function useHeldKeys(active: boolean, onTakeOver?: () => void) {
   const keys = useRef<Set<string>>(new Set());
   const takeOver = useRef(onTakeOver);
   useEffect(() => { takeOver.current = onTakeOver; });
@@ -27,6 +28,12 @@ export function KeyboardPan({ active, onTakeOver }: { active: boolean; onTakeOve
     window.addEventListener('blur', blur);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('focusin', blur); window.removeEventListener('blur', blur); held.clear(); };
   }, [active]);
+  return keys;
+}
+
+/** WASD and the arrow keys: across the ground of the city, or of a battle map. `onTakeOver` when a key takes the camera from a ZOOM TO. */
+export function KeyboardPan({ active, onTakeOver }: { active: boolean; onTakeOver?: () => void }) {
+  const keys = useHeldKeys(active, onTakeOver);
 
   useFrame(({ camera, size, controls }, delta) => {
     const c = mapControls(controls);
@@ -218,6 +225,69 @@ export function KeepView({ keptRef }: { keptRef: React.RefObject<KeptView> }) {
     }
     keptRef.current = { from: camera.position.clone(), to: lookPoint(camera, c.distance) };
   });
+  return null;
+}
+
+/** The city at eye level, from `from`: the same keys walk, a drag looks around, Esc ends it. KeepView has the view from before. */
+export function CameraOnFoot({ from, onEnd, ...around }: Around & { from: { x: number; z: number }; onEnd: () => void }) {
+  const { gl } = useThree();
+  const keys = useHeldKeys(true);
+  const at = useRef<(Foot & { eyes: number }) | null>(null);
+  /** Which way they look: around, and up or down. Set from the camera the first time. */
+  const look = useRef<{ yaw: number; pitch: number } | null>(null);
+  const end = useRef(onEnd);
+  useEffect(() => { end.current = onEnd; });
+
+  useEffect(() => {
+    const canvas = gl.domElement;
+    let held: { x: number; y: number } | null = null;
+    const down = (e: PointerEvent) => { held = { x: e.clientX, y: e.clientY }; };
+    const move = (e: PointerEvent) => {
+      if (!held || !look.current) return;
+      if (!e.buttons) { held = null; return; }
+      // The width of the map is a half turn.
+      const turn = Math.PI / (canvas.getBoundingClientRect().width || 1);
+      look.current = { yaw: look.current.yaw + (e.clientX - held.x) * turn, pitch: THREE.MathUtils.clamp(look.current.pitch + (e.clientY - held.y) * turn, -1.4, 1.4) };
+      held = { x: e.clientX, y: e.clientY };
+    };
+    const up = () => { held = null; };
+    const menu = (e: Event) => e.preventDefault();
+    // Before the windows hear it, which close with it.
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !typingIn(document.activeElement)) { e.preventDefault(); end.current(); } };
+    canvas.addEventListener('pointerdown', down);
+    canvas.addEventListener('contextmenu', menu);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('keydown', key, true);
+    return () => {
+      canvas.removeEventListener('pointerdown', down);
+      canvas.removeEventListener('contextmenu', menu);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('keydown', key, true);
+    };
+  }, [gl]);
+
+  // After the controls work the camera out (they run at -1), before anything reads it.
+  useFrame(({ camera, controls }, delta) => {
+    const c = mapControls(controls);
+    if (!c) return;
+    if (!at.current) { const floor = deckAt(around.decks, from.x, from.z) ?? 0; at.current = { x: from.x, z: from.z, floor, eyes: floor + EYES }; }
+    if (!look.current) { const ahead = camera.getWorldDirection(new THREE.Vector3()); look.current = { yaw: Math.atan2(-ahead.x, -ahead.z), pitch: 0 }; }
+    const { yaw, pitch } = look.current;
+    const time = Math.min(delta, 0.1), move = keyMove(keys.current);
+    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+    let foot: Foot = at.current;
+    if (move) foot = onFoot(foot, (move.right * cos - move.forward * sin) * WALK * time, (-move.right * sin - move.forward * cos) * WALK * time, around);
+    const eyes = THREE.MathUtils.damp(at.current.eyes, foot.floor + EYES, 12, time);
+    at.current = { ...foot, eyes };
+    // As far ahead as the controls may be from what they look at.
+    const [level, far] = [Math.cos(pitch) * 10, Math.sin(pitch) * 10];
+    c.setFocalOffset(0, 0, 0, false);
+    c.setLookAt(foot.x, eyes, foot.z, foot.x - sin * level, eyes + far, foot.z - cos * level, false);
+    c.update(0);
+  }, -0.5);
+
   return null;
 }
 

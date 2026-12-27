@@ -1004,7 +1004,8 @@ header {
   border-bottom: 1px solid var(--dark-green);
 }
 
-.win95-close-btn {
+.win95-close-btn,
+.win95-min-btn {
   background: var(--black);
   border: 1px solid var(--green);
   color: var(--green);
@@ -1018,6 +1019,12 @@ header {
   display: flex;
   justify-content: center;
   align-items: center;
+}
+
+.win95-min-btn:hover {
+  background: var(--green);
+  color: var(--black);
+  border-color: var(--black);
 }
 
 .win95-close-btn:hover {
@@ -1558,6 +1565,24 @@ button.choice-off:disabled {
 
 @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
 .unread-blink { animation: blink 1s linear infinite; }
+
+.nav-last {
+  display: block;
+  width: 100%;
+  padding: 6px 0;
+  border: none;
+  background: none;
+  color: var(--dark-green);
+  font: inherit;
+  letter-spacing: 3px;
+  cursor: default;
+  opacity: 0;
+  animation: nav-last 17s steps(1) infinite;
+}
+.nav-last:hover { border: none; background: none; color: var(--dark-green); box-shadow: none; }
+.nav-last:focus-visible { animation: none; opacity: 1; }
+@keyframes nav-last { 0%, 100% { opacity: 0; } 95% { opacity: 0.7; } 95.8% { opacity: 0; } 97% { opacity: 0.5; } 97.6% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .nav-last { animation: none; } }
 
 .battle-indicator { z-index: 5 !important; }
 

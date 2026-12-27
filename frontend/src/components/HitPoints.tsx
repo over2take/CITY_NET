@@ -26,7 +26,7 @@ export const PersonSVG = ({ color = 'currentColor', style }: { color?: string; s
 
 // Health, two ways: the panel that changes it (your own token, or any token for the GM) and
 // the panel that only shows how someone is doing (anyone else's token). Both live in the
-// token window's HEALTH folder, which is also where the sidebar's HIT_POINTS button goes.
+// token window's HEALTH folder, which is also where a sheet's linked health goes.
 
 const BODY_PARTS = ['head', 'right_arm', 'torso', 'left_arm', 'right_leg', 'left_leg'] as const;
 type BodyPart = typeof BODY_PARTS[number];

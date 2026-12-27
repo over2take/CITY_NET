@@ -74,10 +74,8 @@ interface Props {
     onLevelChange?: (level: number) => void;
   };
 
-  /** Open this folder - HIT_POINTS asks for HEALTH. A new `seq` asks again. */
+  /** Open this folder - a sheet's health asks for HEALTH. A new `seq` asks again. */
   folderRequest?: { folder: TokenFolder; seq: number } | null;
-  /** Told which folder is open, so the sidebar can light HIT_POINTS while HEALTH shows. */
-  onFolderChange?: (folder: TokenFolder) => void;
   /** The running game system, for a custom system's own words (GM NOTES, INITIATIVE SCORE). */
   gameSystem?: string;
 }
@@ -85,7 +83,7 @@ interface Props {
 export function TokenWindow({
   location, title, pos, setPos, onClose, titleControls, portrait, description, actions,
   operator, socket, health, gmHealth, quickActions, attackStatus, gmNotesToken, tierPicker,
-  folderRequest, onFolderChange, gameSystem,
+  folderRequest, gameSystem,
 }: Props) {
   const word = useWords(gameSystem);
   // A custom system with combat off has no defense to show or edit (3b6b).
@@ -112,7 +110,6 @@ export function TokenWindow({
   useEffect(() => {
     if (folderRequest) setOpen(folderRequest.folder);
   }, [folderRequest?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { onFolderChange?.(open); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const kind = location?.shape === 'enemy_rhombus' ? 'ENEMY' : location?.shape === 'friendly_rhombus' ? 'FRIENDLY' : 'PLAYER';
 
@@ -123,6 +120,7 @@ export function TokenWindow({
       setPos={setPos}
       onClose={onClose}
       titleControls={titleControls}
+      raiseOn={folderRequest?.seq}
       preview={<TokenPreview portrait={portrait} shape={location?.shape} />}
       folders={folders}
       open={open}

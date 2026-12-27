@@ -23,7 +23,7 @@ interface CharacterSheetWindowProps {
   userName: string;
   playerToken?: string | null;
   adminToken?: string;
-  /** Open the window that owns a linked field (HIT_POINTS / BANK). */
+  /** Open the window that owns a linked field (HEALTH / BANK). */
   onOpenLink?: (source: SheetLinkSource) => void;
   /** Called when the player rolls from the sheet - App opens the dice tray
    *  so the result is visible. */
@@ -38,9 +38,11 @@ interface CharacterSheetWindowProps {
   onOpenLevelUp?: () => void;
   /** The tab it opens on (2026-12-18): ACTIONS when an attack opened it. */
   opensOn?: string;
+  /** LEVEL UP READY: its title blinks while it is minimized. */
+  news?: boolean;
 }
 
-export function CharacterSheetWindow({ opensOn, pos, setPos, onClose, socket, userName, playerToken, adminToken, onOpenLink, onRolled, onOpenVehicles, currentTheme, onContinueCreating, onOpenLevelUp }: CharacterSheetWindowProps) {
+export function CharacterSheetWindow({ opensOn, news, pos, setPos, onClose, socket, userName, playerToken, adminToken, onOpenLink, onRolled, onOpenVehicles, currentTheme, onContinueCreating, onOpenLevelUp }: CharacterSheetWindowProps) {
   // Every play prop comes from the shared hook, as the standalone tab's do (8s1a): spread whole, never picked.
   const { sheet, template, handleFieldChange, handleFieldsChange, sheetProps } = usePlayerSheet(socket, userName, { onRolled, authToken: adminToken || playerToken });
   // An attack they start turns this to ACTIONS (2026-12-17).
@@ -60,6 +62,7 @@ export function CharacterSheetWindow({ opensOn, pos, setPos, onClose, socket, us
       onClose={onClose}
       // In front on each attack (2026-12-18): over DICE_TRAY.EXE opening with it, as its HIT is what answers it.
       raiseOn={showTab?.at}
+      news={news}
       titleControls={
         <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           {/* Where you are, not what you own — the seating window is the shared record,

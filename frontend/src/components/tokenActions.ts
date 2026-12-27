@@ -308,13 +308,6 @@ const TOKEN_SHAPES = ['rhombus', 'enemy_rhombus', 'friendly_rhombus'];
 export const isTokenShape = (shape: unknown) => TOKEN_SHAPES.includes(shape as string);
 
 /**
- * Whose health the sidebar's HIT_POINTS button opens, in the token window's HEALTH folder.
- *
- * A player's own token - or, before they have placed one, the stand-in quick access shows,
- * where HEALTH offers to make the record. The GM's is the selected token, and with none
- * selected there is nothing to open.
- */
-/**
  * The token a sheet's linked health opens, for the GM's view of a sheet (2026-10-31): a player's
  * own token on the map being viewed, or an NPC's by its token id; or a notice when it has none here.
  */
@@ -325,22 +318,15 @@ export function linkedHealthTarget(locations: any[], who: { username?: string | 
   return token && isTokenShape(token.shape) ? { token } : { notice: `${(who.username || 'THIS NPC').toUpperCase()} HAS NO TOKEN ON THIS MAP` };
 }
 
-export function hitPointsTarget(c: {
-  isGm: boolean;
-  selected: any;
-  locations: any[];
-  userName: string | null;
-}): { token: any } | { notice: string } | null {
-  if (c.isGm) {
-    return c.selected && isTokenShape(c.selected.shape) ? { token: c.selected } : { notice: 'SELECT_A_TOKEN_FIRST' };
-  }
-  if (!c.userName) return null;
-  const own = c.locations.find((l) => l.shape === 'rhombus' && l.owner === c.userName);
-  return {
-    token: own ?? {
-      id: -1, shape: 'rhombus', owner: c.userName, name: c.userName,
-      description: 'OPERATOR_ONLINE — beacon not yet deployed',
-      x: 0, y: 0, z: 0, width: 0, height: 0, depth: 0,
-    },
+/**
+ * Whose health a player's own sheet opens, in the token window's HEALTH folder: their token's, or, before they have placed one, the
+ * stand-in quick access shows, where HEALTH offers to make the record.
+ */
+export function ownHealthTarget(locations: any[], userName: string | null): any {
+  if (!userName) return null;
+  return locations.find((l) => l.shape === 'rhombus' && l.owner === userName) ?? {
+    id: -1, shape: 'rhombus', owner: userName, name: userName,
+    description: 'OPERATOR_ONLINE — beacon not yet deployed',
+    x: 0, y: 0, z: 0, width: 0, height: 0, depth: 0,
   };
 }
