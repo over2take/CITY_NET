@@ -132,6 +132,8 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       columnsOfAll(db, ['locations', 'roads', 'overpasses', 'water_bodies'], (colErr, columns) => {
         if (colErr) return res.status(500).json({ error: colErr.message });
 
+        // Everybody's map waits from here until `newMap` below: what is open for the old one must not write to the new.
+        io.emit('mapChanging');
         db.serialize(() => {
           // Delete all locations except live player rhombuses; enemy/friendly tokens are map content and get replaced
           db.run(`DELETE FROM locations WHERE shape IS NULL OR shape != 'rhombus'`);
@@ -185,7 +187,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
               bridgeMaps.replaceAll(db, battleMaps, () => {
               // The loaded tokens are new here: no other system has seen them.
               tokenVitals.pruneAfterMapChange(db, () => {
-                emitUpdate();
+                emitUpdate({ newMap: true });
                 viewSettings.loadTraffic(db, row.traffic);
                 viewSettings.read(db, (settings) => io.emit('viewSettingsUpdated', settings));
                 res.json({ message: 'Map loaded successfully' });
@@ -232,7 +234,8 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       tokenVitals.pruneAfterMapChange(db);
 
       db.run('SELECT 1', () => {
-        emitUpdate();
+        // Nothing to load, so no loading sign: only what is open for the old map has to close.
+        emitUpdate({ emptied: true });
         res.json({ message: 'Map cleared completely' });
       });
     });

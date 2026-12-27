@@ -524,3 +524,35 @@ describe('active map name', () => {
     expect(await activeMapName(db)).toBeUndefined();
   });
 });
+
+// ─── what everybody is told ───────────────────────────────────────────────────
+
+describe('telling everybody about another map', () => {
+  const listen = () => {
+    const said = [];
+    const app = express();
+    app.use(express.json());
+    app.use('/api/maps', mapsRouteFactory(db, { emit: (event) => said.push(event) }, { emitUpdate: (payload) => said.push(payload), recordAction: () => {} }));
+    const post = (path) => request(app).post(path).set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+    return { said, post };
+  };
+
+  it('says it is changing before it changes, and that it is another map when it is in place', async () => {
+    await seedSavedMap(db, 'city_told', { locations: [{ id: 4, name: 'TOLD', x: 0, y: 0, z: 0, shape: 'box' }] });
+    const { said, post } = listen();
+    expect((await post('/api/maps/load/city_told')).status).toBe(200);
+    expect(said.slice(0, 2)).toEqual(['mapChanging', { newMap: true }]);
+  });
+
+  it('says an emptied map is empty, with nothing to wait for', async () => {
+    const { said, post } = listen();
+    expect((await post('/api/maps/clear')).status).toBe(200);
+    expect(said).toEqual([{ emptied: true }]);
+  });
+
+  it('says nothing of a map it does not have', async () => {
+    const { said, post } = listen();
+    expect((await post('/api/maps/load/no_such_city')).status).toBe(404);
+    expect(said).toEqual([]);
+  });
+});

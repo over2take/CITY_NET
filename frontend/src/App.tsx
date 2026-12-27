@@ -59,6 +59,7 @@ import { HitPointsPanel, HealthReviewPanel } from './components/HitPoints';
 import { SecureLogin } from './components/SecureLogin';
 import { MeasurementTool, MeasurementVisualizer } from './components/MeasurementTool';
 import { CityDataBaseMenu } from './components/CityDatabase';
+import { MapLoadingSign } from './components/MapLoadingSign';
 import { AdminBankWindow, AdminPayWindow, BankWindow, formatBankValue } from './components/BankWindows';
 import type { BankCurrencyAccount } from './sheets/currencies';
 import { AdminXpWindow } from './components/XpWindow';
@@ -181,7 +182,7 @@ function App() {
   const cityView = useRef<KeptView>(null);
   // NPCs dragged from the library onto the map (Phase 9).
   const npcMapDrop = useNpcMapDrop();
-  const { locations, setLocations, districts, setDistricts, roads, setRoads, waterBodies, setWaterBodies, overpasses, signs, fetchLocations, fetchDistricts, fetchRoads, fetchWaterBodies, fetchOverpasses, fetchSigns, fetchAll, setMapAuthToken } = useMapData();
+  const { locations, setLocations, districts, setDistricts, roads, setRoads, waterBodies, setWaterBodies, overpasses, signs, fetchLocations, fetchDistricts, fetchRoads, fetchWaterBodies, fetchOverpasses, fetchSigns, fetchAll, mapLoad, mapsLeft, leaveMap, loadMap, expectMap, mapReplaced, mapPlaced, mapRefused, mapConnection, tryMapAgain, setMapAuthToken } = useMapData();
   /** The bridge in EDIT_BRIDGE with the look that is picked there, on this map alone until it is saved. */
   const [bridgeLook, setBridgeLook] = useState<{ id: number; columns: LookColumns } | null>(null);
   const shownOverpasses = useMemo(() => (bridgeLook ? overpasses.map(o => (o.id === bridgeLook.id ? { ...o, ...bridgeLook.columns } : o)) : overpasses), [overpasses, bridgeLook]);
@@ -245,16 +246,6 @@ function App() {
       isPrimaryAdmin = !payload.isTemporary;
     } catch (e) { }
   }
-
-  // NPC sheets and silhouetted faces come with the map only for the GM, so the list is
-  // fetched again on signing in (to get them) and out (to drop them).
-  const mapListToken = useRef('');
-  useEffect(() => {
-    setMapAuthToken(token);
-    if (token === mapListToken.current) return;
-    mapListToken.current = token;
-    fetchLocations();
-  }, [token, setMapAuthToken, fetchLocations]);
 
   // Check env var status on admin login
   useEffect(() => {
@@ -1009,6 +1000,10 @@ function App() {
     onFetchAll: fetchAll,
     onFetchGlobalSettings: fetchGlobalSettings,
     onFetchLocations: fetchLocations,
+    onMapChanging: () => expectMap('player'),
+    onMapReplaced: mapReplaced,
+    onMapEmptied: leaveMap,
+    onConnection: mapConnection,
     onFetchRoads: fetchRoads,
     onFetchOverpasses: fetchOverpasses,
     onFetchSigns: fetchSigns,
@@ -1372,8 +1367,19 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [directorState.battleMap?.locationId]);
 
+  // NPC sheets and silhouetted faces come with the map only for the GM, so the list is
+  // fetched again on signing in (to get them) and out (to drop them).
+  const mapListToken = useRef('');
   useEffect(() => {
-    if (isLoggedIn) fetchAll();
+    setMapAuthToken(token);
+    if (token === mapListToken.current) return;
+    mapListToken.current = token;
+    // Before that the whole map is still to come (loadMap below), and drawing it here would hold the page up without its sign.
+    if (isLoggedIn) fetchLocations();
+  }, [token, isLoggedIn, setMapAuthToken, fetchLocations]);
+
+  useEffect(() => {
+    if (isLoggedIn) void loadMap();
   }, [isLoggedIn]);
 
   useEffect(() => {
@@ -1866,6 +1872,37 @@ function App() {
       }
   };
 
+  // Another map: its numbers are the old one's again, so a window left open would write to a different building.
+  useEffect(() => {
+    if (mapsLeft === 0) return;
+    if (view === 'battle_map') void exitBattleMap();
+    else setView('list');
+    if (isEditModalOpen) cleanupEditModal();
+    setSelectedLocation(null);
+    setShopLocation(null);
+    setBattleMapsOf(null);
+    setAttackPending(null);
+    setTargetObject(null);
+    setEditId(null);
+    setEditingDistrict(null);
+    setAssigningDistrict(null);
+    setIsBatchSelecting(false);
+    setSelectedIds([]);
+    setDistrictSelection([]);
+    setJoinSelection([]);
+    setRoadSelectionBounds(null);
+    setGenBoundaryTrail([]);
+    setLookingAround(false);
+    setRoadTrail([]);
+    setWaterTrail([]);
+    setSelectedSignId(null);
+    setIsPlacingSign(false);
+    setIsPlantingTrees(false);
+    setIsDragging(false);
+    setCameraTarget(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapsLeft]);
+
   return (
     // The theme for everything drawn from code rather than CSS: the map, and windows such as
     // DICE_TRAY.EXE and the building window's render, which once sat outside it and drew Classic.
@@ -1994,6 +2031,10 @@ function App() {
               setIsEnemyVehiclesOpen={setIsEnemyVehiclesOpen}
               setIsVehiclesOpen={setIsVehiclesOpen}
               gameSystem={gameSystem}
+              mapBusy={mapLoad !== null}
+              onMapLoading={(name) => expectMap('gm', name)}
+              onMapPlaced={mapPlaced}
+              onMapRefused={mapRefused}
               onSelect={setSelectedLocation}
               onZoom={setCameraTarget}
               selectedLocation={selectedLocation}
@@ -2167,6 +2208,7 @@ function App() {
               </div>
             ))}
             {token && showAdminPanel && (
+              <div style={{ display: 'contents' }} inert={mapLoad !== null}>
               <AdminPanel
                 decks={decks}
                 gameSystem={gameSystem}
@@ -2367,6 +2409,7 @@ function App() {
                   ? () => setBuilder({ id: isCustomSystem(gameSystem) ? gameSystem : null, page: 'systems' })
                   : undefined}
                 />
+              </div>
             )}
             {adminBankPlayer && (
               <AdminBankWindow
@@ -3111,7 +3154,8 @@ function App() {
             <div className="bottom-bar"><p>{token ? 'EDITOR_ACTIVE // USE GIZMO TO MANIPULATE DATA_POINT' : <StatusBarText />}</p></div>
           </div>}
             <NpcDropWords into={npcMapDrop.words} />
-            <Canvas shadows frameloop="always" {...npcMapDrop.zone} onPointerDown={() => { if (!rhombusState.active) setActiveSidebarMenu('none'); }} onPointerMissed={() => {}}>
+            <MapLoadingSign load={mapLoad} onTryAgain={tryMapAgain} />
+            <Canvas shadows frameloop="always" style={mapLoad ? { pointerEvents: 'none' } : undefined} {...npcMapDrop.zone} onPointerDown={() => { if (!rhombusState.active) setActiveSidebarMenu('none'); }} onPointerMissed={() => {}}>
               <StreamerVisibilityContext.Provider value={IS_SPECTATOR ? directorState.visibility : ALL_VISIBLE}>
             <CursorPingListener socket={socketRef.current} view={view} activeBattleMapData={activeBattleMapData} pingColor={rhombusState.color || '#00ccff'} />
             <MeasurementTool measureMode={measureMode} socket={socketRef.current} view={view} activeBattleMapData={activeBattleMapData} mapScaleMultiplier={view === 'battle_map'
