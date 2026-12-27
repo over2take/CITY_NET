@@ -10,6 +10,7 @@ import { fiber } from '../../test/fakeFiber';
 vi.mock('@react-three/fiber', () => import('../../test/fakeFiber'));
 
 import { RenderDistanceLimit } from '../RenderDistance';
+import type { TokenPath } from '../../utils/tokenMoves';
 import { AboveGround, CameraController, CameraOnFoot, CursorPivotControls, KeepView, KeyboardPan, type KeptView } from '../Camera';
 
 let view: View;
@@ -341,7 +342,7 @@ describe('back from a battle map', () => {
 describe('at eye level', () => {
   const end = vi.fn();
   const walk = (over: Partial<React.ComponentProps<typeof CameraOnFoot>> = {}) =>
-    <><AboveGround /><CameraOnFoot from={{ x: 40, z: 10 }} onEnd={end} blocks={[]} decks={null} water={[]} {...over} /></>;
+    <><CameraOnFoot from={{ x: 40, z: 10 }} onEnd={end} blocks={[]} decks={null} water={[]} {...over} /></>;
   const place = () => view.camera.position.toArray().map((n) => Math.round(n * 100) / 100);
   const ahead = () => view.camera.getWorldDirection(new THREE.Vector3());
 
@@ -351,7 +352,7 @@ describe('at eye level', () => {
     view.run(0.1);
     render(walk());
     view.run(0.2);
-    expect(place()).toEqual([40, 2.5, 10]);
+    expect(place()).toEqual([40, 1, 10]);
     expect(ahead().distanceTo(new THREE.Vector3(-1, 0, 0))).toBeLessThan(1e-6);
   });
 
@@ -359,7 +360,7 @@ describe('at eye level', () => {
     view = makeView();
     render(walk({ decks: [{ x: 40, y: 8, z: 10, ux: 1, uz: 0, grade: 0, back: 9, ahead: 9, half: 5 }] }));
     view.run(0.2);
-    expect(place()).toEqual([40, 10.5, 10]);
+    expect(place()).toEqual([40, 9, 10]);
   });
 
   it('the keys walk the way they look, by the time passed, and to each side', () => {
@@ -375,11 +376,11 @@ describe('at eye level', () => {
       unmount();
       return at;
     };
-    expect(go('KeyW', 60)).toEqual([40, 2.5, -4]);
-    expect(go('KeyW', 30)).toEqual([40, 2.5, -4]);
-    expect(go('ArrowDown', 60)).toEqual([40, 2.5, 24]);
-    expect(go('KeyD', 60)).toEqual([54, 2.5, 10]);
-    expect(go('KeyA', 60)).toEqual([26, 2.5, 10]);
+    expect(go('KeyW', 60)).toEqual([40, 1, -4]);
+    expect(go('KeyW', 30)).toEqual([40, 1, -4]);
+    expect(go('ArrowDown', 60)).toEqual([40, 1, 24]);
+    expect(go('KeyD', 60)).toEqual([54, 1, 10]);
+    expect(go('KeyA', 60)).toEqual([26, 1, 10]);
   });
 
   it('a wall stops them, and a drag turns the walk with the look', () => {
@@ -400,6 +401,64 @@ describe('at eye level', () => {
     press('pointermove', 900, 100, {}, window);
     view.run(0.1);
     expect(ahead().x).toBeCloseTo(1, 6);
+  });
+
+  it('Shift held is faster, whichever key is let go first', () => {
+    view = makeView();
+    render(walk());
+    view.run(0.1);
+    fireEvent.keyDown(window, { code: 'ShiftLeft', key: 'Shift' });
+    view.run(1);
+    expect(place()).toEqual([40, 1, 10]);
+    fireEvent.keyDown(window, { code: 'KeyW', key: 'W' });
+    view.run(1);
+    expect(place()).toEqual([40, 1, -25]);
+    fireEvent.keyUp(window, { code: 'ShiftRight', key: 'Shift' });
+    view.run(1);
+    expect(place()).toEqual([40, 1, -39]);
+  });
+
+  it('tells the way it went a few times a second, only while it goes, and the rest of it at the end', () => {
+    view = makeView();
+    const moved = vi.fn();
+    render(walk({ onMoved: moved }));
+    view.run(1);
+    expect(moved).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { code: 'KeyW' });
+    view.run(2);
+    fireEvent.keyUp(window, { code: 'KeyW' });
+    // Played back 0.08 s apart: as many places as the time they took.
+    expect(moved.mock.calls.length).toBeGreaterThanOrEqual(4);
+    expect(moved.mock.calls.length).toBeLessThanOrEqual(5);
+    const spots = moved.mock.calls.flatMap(([way]) => way as { x: number; z: number }[]);
+    expect(spots.length).toBeGreaterThan(19);
+    expect(spots.length).toBeLessThan(26);
+    expect(spots.every((s, i) => s.x === 40 && s.z < (spots[i - 1]?.z ?? 10))).toBe(true);
+    // One short step more, too short to have been noted on the way.
+    view.run(0.5);
+    fireEvent.keyDown(window, { code: 'KeyW' });
+    view.run(0.05);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyUp(window, { code: 'KeyW' });
+    expect((moved.mock.calls.at(-1)![0] as { z: number }[]).at(-1)!.z).toBe(view.camera.position.z);
+    expect(moved.mock.invocationCallOrder.at(-1)).toBeLessThan(end.mock.invocationCallOrder.at(-1)!);
+  });
+
+  it('goes along when the GM moves the token, and not with another', () => {
+    view = makeView();
+    const heard = new Set<(p: TokenPath) => void>(), moved = vi.fn();
+    const socket = { on: (_: string, f: (p: TokenPath) => void) => heard.add(f), off: (_: string, f: (p: TokenPath) => void) => heard.delete(f) };
+    const { unmount } = render(walk({ token: 7, socket, onMoved: moved, decks: [{ x: 90, y: 8, z: 10, ux: 1, uz: 0, grade: 0, back: 9, ahead: 9, half: 5 }] }));
+    view.run(0.2);
+    heard.forEach((f) => f({ id: 8, waypoints: [{ x: 90, z: 10 }] }));
+    view.run(1);
+    expect(place()).toEqual([40, 1, 10]);
+    heard.forEach((f) => f({ id: 7, waypoints: [{ x: 60, z: 10 }, { x: 90, z: 10 }] }));
+    view.run(3);
+    expect(place()).toEqual([90, 9, 10]);
+    expect(moved).not.toHaveBeenCalled();
+    unmount();
+    expect(heard.size).toBe(0);
   });
 
   it('looks up and down, never over the top', () => {
@@ -450,7 +509,7 @@ describe('at eye level', () => {
     const from = view.camera.position.clone(), way = ahead();
     rerender(walk());
     view.run(1);
-    expect(view.camera.position.y).toBeCloseTo(2.5, 6);
+    expect(view.camera.position.y).toBeCloseTo(1, 6);
     rerender(<KeepView keptRef={kept} />);
     view.run(0.2);
     expect(view.camera.position.distanceTo(from)).toBeLessThan(1e-3);

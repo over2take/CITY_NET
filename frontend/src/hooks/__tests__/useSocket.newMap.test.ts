@@ -17,11 +17,11 @@ const say = (event: string, data?: unknown) => act(() => listeners[event].forEac
 
 describe('a new map from the server', () => {
   it('is told apart from a change to this one', () => {
-    const nothing = vi.fn(), changing = vi.fn(), replaced = vi.fn(), lists = vi.fn(), battleMaps = vi.fn(), emptied = vi.fn(), connection = vi.fn();
+    const nothing = vi.fn(), changing = vi.fn(), replaced = vi.fn(), lists = vi.fn(), battleMaps = vi.fn(), emptied = vi.fn(), connection = vi.fn(), path = vi.fn();
     renderHook(() => useSocket({
       userName: 'e2e_p', token: '', isLoggedIn: true, notificationsEnabled: false, isChatOpen: false,
       onFetchAll: nothing, onFetchLocations: lists, onFetchRoads: lists, onFetchDistricts: lists, onFetchWaterBodies: lists,
-      onMapChanging: changing, onMapReplaced: replaced, onMapEmptied: emptied, onConnection: connection, onFetchBattleMaps: battleMaps,
+      onMapChanging: changing, onMapReplaced: replaced, onMapEmptied: emptied, onConnection: connection, onTokenPath: path, onFetchBattleMaps: battleMaps,
       onBankUpdate: nothing, onNotification: nothing, onHasUnreadChat: nothing, onTokenUpdate: nothing, onIsAdminUpdate: nothing,
     }));
     const unsaved = () => (window as { hasUnsavedChanges?: boolean }).hasUnsavedChanges;
@@ -45,6 +45,10 @@ describe('a new map from the server', () => {
     expect(replaced).toHaveBeenCalledOnce();
     expect(lists).toHaveBeenCalledTimes(12);
     expect(unsaved()).toBe(false);
+    // A token moved: heard, and nothing asked for again.
+    say('rhombusPath', { id: 1, waypoints: [{ x: 2, z: 3 }] });
+    expect(path.mock.calls).toEqual([[{ id: 1, waypoints: [{ x: 2, z: 3 }] }]]);
+    expect(lists).toHaveBeenCalledTimes(12);
     say('connect');
     say('disconnect');
     expect(connection.mock.calls).toEqual([[true], [false]]);

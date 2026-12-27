@@ -170,7 +170,7 @@ describe('on foot', () => {
 
   it('what is overhead or low enough to step on is no wall', () => {
     expect(onFoot(street(0, 0), 40, 0, around([box({ y: 6 }), box({ height: 0.5 })])).x).toBeCloseTo(40, 6);
-    expect(onFoot(street(0, 0), 40, 0, around([box({ y: 2 })])).x).toBeLessThan(15);
+    expect(onFoot(street(0, 0), 40, 0, around([box({ y: 1.2 })])).x).toBeLessThan(15);
     expect(onFoot(street(0, 0), 40, 0, around([box({ height: 1 })])).x).toBeLessThan(15);
   });
 
@@ -204,9 +204,9 @@ describe('on foot', () => {
   it('under it on the street, but not where it comes down too low', () => {
     const under = onFoot(street(30, -10), 0, 20, around([], road));
     expect([under.z, under.floor]).toEqual([expect.closeTo(10, 6), 0]);
-    expect(onFoot(street(5, -10), 0, 20, around([], road)).z).toBeLessThan(-3);
+    expect(onFoot(street(4, -10), 0, 20, around([], road)).z).toBeLessThan(-3);
     // Its top is over their head there, its underside not.
-    expect(onFoot(street(30, -10), 0, 20, around([], [strip(30, 3.2, 0, 10)])).z).toBeLessThan(-3);
+    expect(onFoot(street(30, -10), 0, 20, around([], [strip(30, 1.8, 0, 10)])).z).toBeLessThan(-3);
   });
 
   it('of two roads over each other, stays on the one it is on', () => {

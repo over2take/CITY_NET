@@ -1,13 +1,14 @@
 import React, { useRef, useEffect } from 'react';
 import * as THREE from 'three';
-import { battleSpeed, CITY_CAMERA, citySpeed, EYES, grabHeight, groundUnder, keyMove, lookPoint, LOWEST, mapControls, MOVE_KEYS, NEAREST, onFoot, WALK, type Around, type Foot } from '../utils/cameraMoves';
-import { deckAt } from '../utils/decks';
+import { battleSpeed, CITY_CAMERA, citySpeed, EYES, grabHeight, groundUnder, keyMove, lookPoint, LOWEST, mapControls, MOVE_KEYS, NEAREST, onFoot, RUN, WALK, type Around, type Foot } from '../utils/cameraMoves';
+import { deckAt, type Spot } from '../utils/decks';
+import type { TokenPath } from '../utils/tokenMoves';
 import { useFrame, useThree } from '@react-three/fiber';
 import { typingIn } from '../utils/keyboardPan';
 
 import type { CameraTarget } from '../types';
 
-/** Which of the keys that move the camera are held down, while `active`. */
+/** Which of the keys that move the camera are held down, and Shift, while `active`. */
 function useHeldKeys(active: boolean, onTakeOver?: () => void) {
   const keys = useRef<Set<string>>(new Set());
   const takeOver = useRef(onTakeOver);
@@ -18,8 +19,8 @@ function useHeldKeys(active: boolean, onTakeOver?: () => void) {
     if (!active) { held.clear(); return; }
     const isTyping = () => typingIn(document.activeElement);
     // With Ctrl, Alt or the Windows key it is the browser's: Ctrl+S, Ctrl+D.
-    const down = (e: KeyboardEvent) => { if (MOVE_KEYS[e.code] && !e.ctrlKey && !e.altKey && !e.metaKey && !isTyping()) { e.preventDefault(); if (!held.has(e.code)) takeOver.current?.(); held.add(e.code); } };
-    const up    = (e: KeyboardEvent) => held.delete(e.code);
+    const down = (e: KeyboardEvent) => { if (e.key === 'Shift') held.add('Shift'); if (MOVE_KEYS[e.code] && !e.ctrlKey && !e.altKey && !e.metaKey && !isTyping()) { e.preventDefault(); if (!held.has(e.code)) takeOver.current?.(); held.add(e.code); } };
+    const up    = (e: KeyboardEvent) => held.delete(e.key === 'Shift' ? 'Shift' : e.code);
     const blur  = () => held.clear();
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
@@ -228,15 +229,41 @@ export function KeepView({ keptRef }: { keptRef: React.RefObject<KeptView> }) {
   return null;
 }
 
-/** The city at eye level, from `from`: the same keys walk, a drag looks around, Esc ends it. KeepView has the view from before. */
-export function CameraOnFoot({ from, onEnd, ...around }: Around & { from: { x: number; z: number }; onEnd: () => void }) {
+/** How often a place on the way is noted, as far apart as they are played back (Rhombuses.tsx), and how often they are told. */
+const NOTED = 0.08, TOLD = 0.4;
+
+/**
+ * The city at eye level, from `from`: the same keys walk, with Shift faster, a drag looks around, Esc ends it. KeepView has the view from before.
+ * `onMoved` with the way gone since the last time, a few times a second. `token` is the one they walk as: moved by someone else, they go along.
+ */
+export function CameraOnFoot({ from, onMoved, onEnd, token, socket, ...around }: Around & {
+  from: Spot; onMoved?: (way: Spot[]) => void; onEnd: () => void; token?: number; socket?: { on: (e: string, f: (p: TokenPath) => void) => unknown; off: (e: string, f: (p: TokenPath) => void) => unknown } | null;
+}) {
   const { gl } = useThree();
   const keys = useHeldKeys(true);
   const at = useRef<(Foot & { eyes: number }) | null>(null);
+  const decks = useRef(around.decks);
+  useEffect(() => { decks.current = around.decks; });
   /** Which way they look: around, and up or down. Set from the camera the first time. */
   const look = useRef<{ yaw: number; pitch: number } | null>(null);
-  const end = useRef(onEnd);
-  useEffect(() => { end.current = onEnd; });
+  const end = useRef(onEnd), tell = useRef(onMoved);
+  useEffect(() => { end.current = onEnd; tell.current = onMoved; });
+  /** The way since it was last told, and the time since the last place on it and since then. */
+  const way = useRef<{ spots: Spot[]; last: Spot; noted: number; told: number }>({ spots: [], last: from, noted: 0, told: 0 });
+  const tellWay = () => { const w = way.current; w.told = 0; if (w.spots.length) { const { spots } = w; w.spots = []; tell.current?.(spots); } };
+  const note = ({ x, z }: Spot) => { const w = way.current; w.noted = 0; if (x !== w.last.x || z !== w.last.z) { w.last = { x, z }; w.spots.push(w.last); } };
+
+  useEffect(() => {
+    if (!socket) return;
+    const moved = ({ id, waypoints }: TokenPath) => {
+      const to = waypoints?.at(-1);
+      if (id !== token || !to || !at.current) return;
+      at.current = { ...at.current, x: to.x, z: to.z, floor: deckAt(decks.current, to.x, to.z) ?? 0 };
+      way.current = { spots: [], last: { x: to.x, z: to.z }, noted: 0, told: 0 };
+    };
+    socket.on('rhombusPath', moved);
+    return () => { socket.off('rhombusPath', moved); };
+  }, [socket, token]);
 
   useEffect(() => {
     const canvas = gl.domElement;
@@ -253,7 +280,7 @@ export function CameraOnFoot({ from, onEnd, ...around }: Around & { from: { x: n
     const up = () => { held = null; };
     const menu = (e: Event) => e.preventDefault();
     // Before the windows hear it, which close with it.
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !typingIn(document.activeElement)) { e.preventDefault(); end.current(); } };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !typingIn(document.activeElement)) { e.preventDefault(); if (at.current) note(at.current); tellWay(); end.current(); } };
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('contextmenu', menu);
     window.addEventListener('pointermove', move);
@@ -278,9 +305,13 @@ export function CameraOnFoot({ from, onEnd, ...around }: Around & { from: { x: n
     const time = Math.min(delta, 0.1), move = keyMove(keys.current);
     const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
     let foot: Foot = at.current;
-    if (move) foot = onFoot(foot, (move.right * cos - move.forward * sin) * WALK * time, (-move.right * sin - move.forward * cos) * WALK * time, around);
+    const pace = (keys.current.has('Shift') ? RUN : WALK) * time;
+    if (move) foot = onFoot(foot, (move.right * cos - move.forward * sin) * pace, (-move.right * sin - move.forward * cos) * pace, around);
     const eyes = THREE.MathUtils.damp(at.current.eyes, foot.floor + EYES, 12, time);
     at.current = { ...foot, eyes };
+    const w = way.current;
+    if ((w.noted += delta) >= NOTED) note(foot);
+    if ((w.told += delta) >= TOLD) tellWay();
     // As far ahead as the controls may be from what they look at.
     const [level, far] = [Math.cos(pitch) * 10, Math.sin(pitch) * 10];
     c.setFocalOffset(0, 0, 0, false);

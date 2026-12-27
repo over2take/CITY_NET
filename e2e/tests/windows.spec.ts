@@ -73,5 +73,11 @@ test('a window keeps beside the sidebar, minimizes, blinks for a message and com
   await expect(rail(mine, 'SHEET.EXE')).toHaveClass(/active/);
   await rail(mine, 'SHEET.EXE').click();
   await expect(windowOf(mine, 'SHEET.EXE')).toHaveCount(0);
+
+  // In a low window every button is still reached: the first sat behind TERMINATE_SESSION (2026-12-27).
+  for (const height of [600, 450]) {
+    await mine.setViewportSize({ width: 1000, height });
+    for (const name of ['QUICK_ACCESS', 'RADIO_FEED', 'NAV_CONTROLS']) await rail(mine, name).click({ trial: true, timeout: 5_000 });
+  }
   for (const page of pages) await page.context().close();
 });

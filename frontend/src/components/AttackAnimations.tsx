@@ -6,6 +6,7 @@ import { DASH, dashOffset, startDash } from '../utils/tokenDash';
 import { stretchOver } from '../utils/attackSight';
 import { drawAttack, type Spot } from '../utils/attackDraw';
 import { animationOf, colorOf } from '../sheets/attackPlays';
+import { drawnAt, type Place } from '../utils/tokenMoves';
 
 // ─── Attack animations ────────────────────────────────────────────────────────
 // Rendered inside the Canvas. App.tsx pushes entries into the queue from
@@ -36,11 +37,8 @@ const MISS_STRINGS = [
   'RESISTED!', 'ABSORBED!', 'GLANCING BLOW!', 'TOO SLOW!', 'NOT A SCRATCH!', 'CLOSE ONE!',
 ];
 
-interface Place { x: number; y?: number; z: number }
-const registry = window as unknown as { activeRhombuses?: Record<number, Place>; rhombusWiggles?: Record<number, number> };
+const registry = window as unknown as { rhombusWiggles?: Record<number, number> };
 
-/** Where a token is on this screen now, or undefined (tokens slide toward their server position, so this is where the mesh is). */
-const drawnAt = (id: number | null | undefined): Place | undefined => (typeof id === 'number' ? registry.activeRhombuses?.[id] : undefined);
 // Prefer the live on-screen position.
 const liveTargetPos = (targetId: number, fallback: { x: number; z: number }): Place => drawnAt(targetId) ?? fallback;
 

@@ -647,7 +647,8 @@ header {
   --rail-icon:        clamp(18px,  2.4vh, 24px);
   --rail-icon-sm:     clamp(15px,  2vh,   20px);
   --rail-system-icon: clamp(26px,  3.5vh, 35px);
-  --rail-gap:         clamp(4px,   2vh,   20px);
+  /* Closer together in a low window, or they don't all fit. */
+  --rail-gap:         clamp(2px, min(2vh, 8vh - 46px), 20px);
   --rail-top-padding: clamp(6px,   1.5vh, 15px);
 }
 
@@ -688,10 +689,12 @@ header {
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  /* Still too many: scrolled, never under the buttons above and below. */
+  justify-content: safe center;
   gap: var(--rail-gap);
   align-items: center;
-  overflow: hidden;
+  overflow: hidden auto;
+  scrollbar-width: none;
 }
 
 /*
@@ -733,6 +736,8 @@ header {
   transition: all 0.2s;
   border-radius: 4px;
 }
+
+.rail-center > * { flex-shrink: 0; }
 
 .rail-btn svg {
   width: var(--rail-icon);

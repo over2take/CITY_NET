@@ -81,8 +81,8 @@ export const battleSpeed = (size: Size, zoom: number) => size.height / zoom / 2;
 
 // ─── On foot ─────────────────────────────────────────────────────────────────
 
-/** How high the eyes are above what is stood on, how fast they go, how near a wall they come, and what is stepped onto or over. */
-export const EYES = 2.5, WALK = 14, BESIDE = 0.4, STEP = 0.8;
+/** How high the eyes are above what is stood on, some two cars', how fast they go, and with Shift, how near a wall they come, and what is stepped onto or over. */
+export const EYES = 1, WALK = 14, RUN = 35, BESIDE = 0.4, STEP = 0.8;
 
 /** As much of a building's part as stands in the way. Its `y` is its foot; turned upright only. */
 export interface Block { shape: string; x: number; y: number; z: number; width: number; height: number; depth: number; rotation?: number | null }

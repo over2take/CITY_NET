@@ -152,6 +152,8 @@ import { Signs, AutoSignage, SignArtWindow, placeSigns, signedBuildings, standBe
 import { type RemoteFont } from './utils/fontLoader';
 import type { CityDetails, LayoutType, WaterType, RoundaboutDensity } from './cityGen';
 import { boundsOf } from './cityGen/v2/sites/partSizes';
+import { useTokenMoves } from './hooks/useTokenMoves';
+import { drawnAt, sendTokenPath } from './utils/tokenMoves';
 import { AboveGround, GlobalCameraCapture, CursorPivotControls, CameraController, CameraOnFoot, KeepView, KeyboardPan, type KeptView } from './components/Camera';
 import { CITY_CAMERA, CITY_CONTROLS } from './utils/cameraMoves';
 import { keyboardPanOn } from './utils/keyboardPan';
@@ -186,6 +188,7 @@ function App() {
   // NPCs dragged from the library onto the map (Phase 9).
   const npcMapDrop = useNpcMapDrop();
   const { locations, setLocations, districts, setDistricts, roads, setRoads, waterBodies, setWaterBodies, overpasses, signs, fetchLocations, fetchDistricts, fetchRoads, fetchWaterBodies, fetchOverpasses, fetchSigns, fetchAll, mapLoad, mapsLeft, leaveMap, loadMap, expectMap, mapReplaced, mapPlaced, mapRefused, mapConnection, tryMapAgain, setMapAuthToken } = useMapData();
+  const { onPath: onTokenPath, settle: settleTokens } = useTokenMoves(locations, setLocations);
   /** The bridge in EDIT_BRIDGE with the look that is picked there, on this map alone until it is saved. */
   const [bridgeLook, setBridgeLook] = useState<{ id: number; columns: LookColumns } | null>(null);
   const shownOverpasses = useMemo(() => (bridgeLook ? overpasses.map(o => (o.id === bridgeLook.id ? { ...o, ...bridgeLook.columns } : o)) : overpasses), [overpasses, bridgeLook]);
@@ -1010,6 +1013,7 @@ function App() {
     onMapReplaced: mapReplaced,
     onMapEmptied: leaveMap,
     onConnection: mapConnection,
+    onTokenPath,
     onFetchRoads: fetchRoads,
     onFetchOverpasses: fetchOverpasses,
     onFetchSigns: fetchSigns,
@@ -1408,11 +1412,13 @@ function App() {
     emit('updateNotifications', { userName, enabled: nextState });
   };
 
-  /** At eye level on the city map, from where their own token stands: over once anything else takes the camera. */
-  const [onFoot, setOnFoot] = useState(false);
+  /** At eye level on the city map, from where their own token stands, which goes along: over once anything else takes the camera. */
+  const [onFoot, setOnFoot] = useState<{ x: number; z: number } | null>(null);
   const myToken = IS_SPECTATOR || view === 'battle_map' ? undefined : locations.find((l) => l.shape === 'rhombus' && l.owner === userName && l.battle_map_id == null);
-  const walking = onFoot && !!myToken && !builder && !cameraTarget;
-  if (onFoot && !walking) setOnFoot(false);
+  const walking = !!onFoot && !!myToken && !builder && !cameraTarget;
+  /** Its new place written down first, or it is drawn again where they set out. */
+  const endWalk = useCallback(() => { settleTokens(); setOnFoot(null); }, [settleTokens]);
+  useEffect(() => (walking ? endWalk : undefined), [walking, endWalk]);
 
   // High-performance render list split
   const renderLists = useMemo(() => {
@@ -2052,7 +2058,7 @@ function App() {
               onMapRefused={mapRefused}
               onSelect={selectPlace}
               onZoom={setCameraTarget}
-              onWalk={myToken && (() => { setCameraTarget(null); setOnFoot(true); })}
+              onWalk={myToken && (() => { const { x, z } = drawnAt(myToken.id) ?? myToken; setCameraTarget(null); setOnFoot({ x, z }); })}
               selectedLocation={selectedLocation}
               bridges={bridges}
               selectedBridge={selectedBridge}
@@ -3279,9 +3285,10 @@ function App() {
             <RenderDistanceLimit reach={reach} background={THEMES[currentTheme].background} />
             <MapDrawnRef into={npcMapDrop.drawn} decks={decks} />
             <CameraControls ref={controlsRef} makeDefault enabled={!isDragging && !measureMode && !IS_SPECTATOR && !walking} {...CITY_CONTROLS} maxDistance={reach.zoomOut} />
-            {!IS_SPECTATOR && <AboveGround />}
+            {!IS_SPECTATOR && !walking && <AboveGround />}
             {!IS_SPECTATOR && !walking && <KeepView keptRef={cityView} />}
-            {walking && <CameraOnFoot from={myToken} onEnd={() => setOnFoot(false)} decks={decks} water={waterBodies}
+            {walking && <CameraOnFoot from={onFoot} token={myToken.id} socket={socketRef.current} onEnd={endWalk}
+              onMoved={(way) => sendTokenPath(socketRef.current, myToken.id, way)} decks={decks} water={waterBodies}
               blocks={[...renderLists.simple, ...renderLists.interactive.flatMap((of) => [of.loc, ...of.children])]} />}
             {IS_SPECTATOR && <SpectatorCameraRig socket={socketRef.current} controlsRef={controlsRef} directorState={directorState} />}
             {!IS_SPECTATOR && token !== '' && <AdminCameraBroadcaster socket={socketRef.current} enabled={directorState.cameraMode === 'mirror' && spectatorCount > 0 && !walking} />}
@@ -3396,7 +3403,7 @@ function App() {
                 instead of carrying a coloured hotspot wherever a token stood. */}
             <group name="city-tokens">
             {/* Dedicated Player Rhombus Rendering */}
-            {tokenRows.filter(l => l.shape === 'rhombus' && !(walking && l.id === myToken.id) && (
+            {tokenRows.filter(l => l.shape === 'rhombus' && !(onFoot && l.id === myToken?.id) && (
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (

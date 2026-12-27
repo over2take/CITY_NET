@@ -7,6 +7,7 @@ import type {
 } from '../types';
 import type { BankCurrencyAccount } from '../sheets/currencies';
 import type { Bridge } from '../utils/bridges';
+import type { TokenPath } from '../utils/tokenMoves';
 import { refreshCustomTemplate } from '../sheets/customTemplates';
 import { CONDITIONS_CHANGED_EVENT } from './useConditionList';
 import type { TrafficLevel } from '../traffic/levels';
@@ -32,6 +33,8 @@ interface UseSocketOptions {
   /** The GM emptied it. Its lists are read again as after any change. */
   onMapEmptied?: () => void;
   onConnection?: (up: boolean) => void;
+  /** Someone moved a token (hooks/useTokenMoves.ts). */
+  onTokenPath?: (path: TokenPath) => void;
   onFetchRoads: () => void;
   onFetchDistricts: () => void;
   onFetchWaterBodies: () => void;
@@ -79,7 +82,7 @@ interface UseSocketOptions {
 
 export function useSocket({
   userName, token, playerToken, isLoggedIn, isSpectator, notificationsEnabled, isChatOpen,
-  onFetchAll, onFetchGlobalSettings, onFetchLocations, onMapChanging, onMapReplaced, onMapEmptied, onConnection, onFetchRoads, onFetchDistricts, onFetchWaterBodies, onFetchOverpasses, onFetchSigns, onFetchBattleMaps, onViewSettingsUpdate,
+  onFetchAll, onFetchGlobalSettings, onFetchLocations, onMapChanging, onMapReplaced, onMapEmptied, onConnection, onTokenPath, onFetchRoads, onFetchDistricts, onFetchWaterBodies, onFetchOverpasses, onFetchSigns, onFetchBattleMaps, onViewSettingsUpdate,
   onBankUpdate, onBalancePaid, onNotification, onHasUnreadChat, onTokenUpdate, onIsAdminUpdate,
   onRegistrationPending, onRegistrationUpdated,
   onPasswordResetRequested, onPasswordResetResolved,
@@ -173,6 +176,7 @@ export function useSocket({
     });
 
     newSocket.on('mapChanging', () => onMapChanging?.());
+    newSocket.on('rhombusPath', (path: TokenPath) => onTokenPath?.(path));
 
     newSocket.on('dataUpdated', (payload: { isRhombusOnly?: boolean; cityBatch?: boolean; newMap?: boolean; emptied?: boolean }) => {
       // Another map in place has nothing unsaved in it, whichever comes first, this or the answer to the GM's own request.
