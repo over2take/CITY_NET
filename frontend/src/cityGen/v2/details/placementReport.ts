@@ -54,6 +54,6 @@ export function placementReport(
   if (active.infill) add('Campus infill', plots('gen_annex_'), 'Infill needs free frontage on standard corporate sites.');
   if (active.openSpots) add('Open spots', plots('gen_open_'), 'Every block is built up.');
   if (assigned) add('Custom structures', roots.filter(p => typeof p.design === 'string' && p.design.startsWith('custom-')),
-    models ? 'Check role, footprint and available sites.' : 'No compatible models loaded. Check + CUSTOM_STRUCT.');
+    models ? 'Check role, footprint and available sites.' : 'No compatible models loaded. Check + COMBINE_STRUCTURES.');
   return rows;
 }

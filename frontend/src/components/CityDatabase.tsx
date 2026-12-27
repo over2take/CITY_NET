@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { SavedMap } from '../types';
+import { askToClear, clearMap, mapUnsaved } from '../utils/clearMap';
 
 interface ConfirmDialogState {
   title: string;
@@ -69,28 +70,17 @@ export function CityDataBaseMenu({ token, mapBusy = false, onLoading, onPlaced, 
     }
   };
 
-  const handleNewMap = async () => {
+  const handleNewMap = () => {
     if (!token) return showAlert('ADMIN_ACCESS_REQUIRED');
 
-    const executeClear = async () => {
+    askToClear(mapUnsaved(), (message, confirmText, go) => {
+      setConfirmDialog({ title: '!! CRITICAL_WARNING !!', message, confirmText, onConfirm: () => { setConfirmDialog(null); go(); } });
+    }, async () => {
       setIsLoading(true);
-      try {
-        const res = await fetch('/api/maps/clear', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
-        if (res.ok) { setMapName(''); window.dispatchEvent(new CustomEvent('clearUnsavedChanges')); }
-        else showAlert('CLEAR_FAILED');
-      } catch (e) { console.error(e); showAlert('CLEAR_FAILED'); }
+      if (await clearMap(token)) setMapName('');
+      else showAlert('CLEAR_FAILED');
       setIsLoading(false);
-    };
-
-    const confirmClear = () => {
-      setConfirmDialog({ title: '!! CRITICAL_WARNING !!', message: 'CLEAR_ACTIVE_MAP?', confirmText: 'PURGE_MAP', onConfirm: () => { setConfirmDialog(null); executeClear(); } });
-    };
-
-    if ((window as any).hasUnsavedChanges) {
-      setConfirmDialog({ title: '!! CRITICAL_WARNING !!', message: 'UNSAVED_CHANGES_DETECTED. PROCEED_WITH_NEW_MAP?', confirmText: 'PROCEED', onConfirm: () => { setConfirmDialog(null); confirmClear(); } });
-    } else {
-      confirmClear();
-    }
+    });
   };
 
   const handleLoad = async (name: string) => {
@@ -107,7 +97,7 @@ export function CityDataBaseMenu({ token, mapBusy = false, onLoading, onPlaced, 
       setIsLoading(false);
     };
 
-    if ((window as any).hasUnsavedChanges) {
+    if (mapUnsaved()) {
       setConfirmDialog({ title: '!! CRITICAL_WARNING !!', message: 'UNSAVED_CHANGES_DETECTED. PROCEED_WITH_LOAD?', confirmText: 'OVERWRITE_CURRENT', onConfirm: () => { setConfirmDialog(null); executeLoad(); } });
     } else {
       executeLoad();

@@ -203,7 +203,7 @@ export function CityDetailControls({ details, active, updateDetails, genExcludeR
           ))}
         </div>
         <p className="city-hint">What is left empty on the blocks gets landing pads, food courts, ball courts, container homes, tanks, holo globes and unfinished towers, by the type of block.</p>
-        <p className="city-hint">Assign roles in + CUSTOM_STRUCT. Placement depends on fit. Density controls attempts.</p>
+        <p className="city-hint">Assign roles in + COMBINE_STRUCTURES. Placement depends on fit. Density controls attempts.</p>
       </> : <p className="city-hint">Metropolis details require MIXED zoning and roads. Your choices are retained. {genExcludeRoads && 'Turn off EXCLUDE_ROADS below.'}</p>}
     </details>
   );

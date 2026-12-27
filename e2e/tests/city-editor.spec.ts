@@ -81,6 +81,7 @@ test('roads drawn on the map: FREE_DRAW and STRAIGHT, an OVERPASS, then the ERAS
   // PURGE_ROADS. The ERASER, to start: a click on the straight road takes that one segment, and one in the free road's
   // middle takes only that one, leaving the path in two.
   expect(free.length, 'segments enough for both halves to have several').toBeGreaterThanOrEqual(4);
+  await page.getByRole('button', { name: 'CLEAN_UP', exact: true }).click();
   await page.getByRole('button', { name: 'PURGE_ROADS', exact: true }).click();
   await expect(page.getByText('ERASER MODE: CLICK SEGMENT TO DELETE')).toBeVisible();
   await clickRoad(page, request, gm, 425, 220, straight, (n) => n === 0);
@@ -146,4 +147,26 @@ test('water drawn on the map: DRAWING_MODE saves the line SMOOTH or AS_DRAWN, an
   expect(turns(smooth)).toBeLessThan(1.5);
   expect(area(smooth) / area(drawn)).toBeGreaterThan(0.95);
   expect(area(smooth) / area(drawn)).toBeLessThan(1.05);
+});
+
+test('CLEAR_MAP in CLEAN_UP: asks about what is not saved, then empties the map and leaves the players on it', async ({ page, request }) => {
+  const gm = await gmToken(request);
+  const names = async () => ((await asGm(request, gm, 'get', '/api/locations')) as { name: string }[]).map((l) => l.name);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAsGm(page);
+  await page.getByRole('button', { name: 'CLEAN_UP', exact: true }).click();
+  const thing = { description: '', x: 0, y: 0, z: 0, width: 4, height: 4, depth: 4 };
+  await asGm(request, gm, 'post', '/api/locations', { ...thing, name: 'CLEARED_TOWER', shape: 'box' });
+  await asGm(request, gm, 'post', '/api/locations', { ...thing, name: 'CLEAR_MAP_PLAYER', shape: 'rhombus', owner: 'CLEAR_MAP_PLAYER' });
+  // The GM's page has heard of both, so it knows that something is not saved.
+  await expect.poll(() => page.evaluate(() => (window as { hasUnsavedChanges?: boolean }).hasUnsavedChanges)).toBe(true);
+  await page.getByRole('button', { name: 'CLEAR_MAP', exact: true }).click();
+  await expect(page.getByText('UNSAVED_CHANGES_DETECTED. PROCEED_WITH_NEW_MAP?')).toBeVisible();
+  await page.getByRole('button', { name: 'PROCEED', exact: true }).click();
+  await expect(page.getByText('CLEAR_ACTIVE_MAP?')).toBeVisible();
+  expect(await names()).toContain('CLEARED_TOWER');
+  await page.getByRole('button', { name: 'PURGE_MAP', exact: true }).click();
+  await expect.poll(names).not.toContain('CLEARED_TOWER');
+  expect(await names()).toContain('CLEAR_MAP_PLAYER');
+  await expect(page.getByRole('button', { name: 'CLEAR_MAP', exact: true })).toBeEnabled();
 });

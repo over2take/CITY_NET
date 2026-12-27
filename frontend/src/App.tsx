@@ -213,7 +213,6 @@ function App() {
   /** The building or bridge whose BATTLE MAPS are open (utils/battlePlaces.ts), or null. */
   const [battleMapsOf, setBattleMapsOf] = useState<number | null>(null);
   const [tempBattleMapScale, setTempBattleMapScale] = useState<number | string | null>(null);
-  const [tempCityMapScale, setTempCityMapScale] = useState<number | string | null>(null);
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>({});
   const fetchGlobalSettings = async () => {
     try {
@@ -2211,6 +2210,7 @@ function App() {
               <div style={{ display: 'contents' }} inert={mapLoad !== null}>
               <AdminPanel
                 decks={decks}
+                mapBusy={mapLoad !== null}
                 gameSystem={gameSystem}
                 isAdmin={isAdmin}
                 setIsAdminPayOpen={setIsAdminPayOpen}
@@ -2229,8 +2229,6 @@ function App() {
                 userName={userName}
                 controlsRef={controlsRef}
                 onLogout={() => { setToken(''); setIsAdmin(false); closeAllWindows(); }}
-                tempCityMapScale={tempCityMapScale}
-                setTempCityMapScale={setTempCityMapScale}
                 globalSettings={globalSettings}
                 fetchGlobalSettings={fetchGlobalSettings}
                 tempBattleMapScale={tempBattleMapScale}

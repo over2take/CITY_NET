@@ -3,7 +3,7 @@ import type { GarageDesign } from '../../cityGen/v2/parking/garageSites';
 import type { RawBuilding } from '../../cityGen/types';
 import { boundsOf } from '../../cityGen/v2/sites/partSizes';
 import React from 'react';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { fireEvent, render, screen, waitFor, cleanup, within } from '@testing-library/react';
 import * as THREE from 'three';
 import userEvent from '@testing-library/user-event';
@@ -15,7 +15,6 @@ vi.mock('../../utils/locationHelpers', () => ({
 
 import { AdminPanel } from '../AdminPanel';
 import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/customTemplates';
-import { smoothWater } from '../../utils/waterShapes';
 import { pointInPolygon } from '../../cityGen';
 import { mapBridges, type BridgeRow } from '../../utils/bridges';
 import { battlePlaceOf } from '../../utils/battlePlaces';
@@ -112,8 +111,6 @@ const baseProps = (): any => ({
   setIsDeployingFriendly: vi.fn(),
   handleSaveDefault: vi.fn(),
   handleLoadDefault: vi.fn(),
-  tempCityMapScale: null,
-  setTempCityMapScale: vi.fn(),
   globalSettings: {},
   fetchGlobalSettings: vi.fn(),
   tempBattleMapScale: null,
@@ -123,6 +120,10 @@ const baseProps = (): any => ({
 });
 
 beforeEach(() => vi.clearAllMocks());
+
+/** CLEAN_UP starts shut. */
+const openCleanUp = () => userEvent.click(screen.getByRole('button', { name: 'CLEAN_UP' }));
+afterEach(() => window.localStorage.removeItem('citynet:gameFolder:clean_up'));
 
 // ─── list view ────────────────────────────────────────────────────────────────
 
@@ -385,9 +386,108 @@ describe('AdminPanel draw_roads view', () => {
 });
 
 describe('AdminPanel list view road tools', () => {
-  it('shows PURGE_ROADS button in list view', () => {
-    render(<AdminPanel {...baseProps()} view="list" />);
-    expect(screen.getByText('PURGE_ROADS')).toBeInTheDocument();
+  it('PURGE_ROADS is in CLEAN_UP and opens its page', async () => {
+    const props = baseProps();
+    render(<AdminPanel {...props} view="list" />);
+    await openCleanUp();
+    await userEvent.click(screen.getByText('PURGE_ROADS'));
+    expect(props.setView).toHaveBeenCalledWith('purge_roads');
+  });
+});
+
+describe('AdminPanel CITY tab (2026-12-27)', () => {
+  type Send = (url: string, init?: RequestInit) => Promise<{ ok: boolean; json: () => Promise<object> }>;
+  const tabProps = () => ({ ...baseProps(), view: 'list', setSelectedLocation: vi.fn(), setSelectedIds: vi.fn(), setIsBatchSelecting: vi.fn(), setRoadTrail: vi.fn(), setWaterTrail: vi.fn(),
+    setDistrictSelection: vi.fn(), setJoinSelection: vi.fn(), setTargetObject: vi.fn(), setBlockBuildings: vi.fn(), setRoadSelectionBounds: vi.fn(), setLookingAround: vi.fn(),
+    fetchWaterBodies: vi.fn(), fetchGlobalSettings: vi.fn(), setEditingDistrict: vi.fn(), setAssigningDistrict: vi.fn() });
+
+  it('the generator is first, then the hand tools, tokens in sight, settings and cleaning up', () => {
+    render(<AdminPanel {...tabProps()} />);
+    const names = screen.getAllByRole('button').map(b => b.getAttribute('aria-label') ?? b.textContent!);
+    const order = ['+ CITY_GEN', 'BUILD_CITY', '+ ADD_NEW_STRUCTURE', '+ CUSTOM_SIGNS (0)', '+ ADD_ENEMY', '+ ADD_FRIENDLY', 'MAP_SETTINGS', 'CLEAN_UP'].map(n => names.indexOf(n));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(-1);
+  });
+
+  it('every tool opens its own page with nothing left in it from last time', async () => {
+    for (const [button, view, emptied, to] of [
+      ['+ CITY_GEN', 'city_gen', 'setRoadSelectionBounds', null], ['+ COMBINE_STRUCTURES', 'join', 'setJoinSelection', []], ['+ BLOCK_GEN', 'generator', 'setBlockBuildings', undefined],
+      ['+ DRAW_ROADS', 'draw_roads', 'setRoadTrail', []], ['+ DRAW_WATER', 'draw_water', 'setWaterTrail', []], ['+ MNG_DISTRICT', 'district', 'setDistrictSelection', []],
+      ['+ CUSTOM_SIGNS (0)', 'signs', null, null], ['+ ADD_NEW_STRUCTURE', 'editor', 'setSelectedLocation', null],
+    ] as const) {
+      const props = tabProps(), { unmount } = render(<AdminPanel {...props} />);
+      await userEvent.click(screen.getByRole('button', { name: button }));
+      expect(props.setView.mock.calls, button).toEqual([[view]]);
+      if (emptied && to !== undefined) expect((props[emptied] as Mock).mock.calls[0], button).toEqual([to]);
+      expect(props.setSelectedLocation.mock.calls, button).toEqual(view === 'signs' ? [] : [[null]]);
+      if (view === 'generator') expect([props.setTargetObject, props.setBlockBuildings].map(f => f.mock.calls.length)).toEqual([1, 1]);
+      unmount();
+    }
+  });
+
+  it('the scale of the map is saved for everyone at APPLY', async () => {
+    const fetched = vi.fn<Send>(async () => ({ ok: true, json: async () => ({}) }));
+    vi.stubGlobal('fetch', fetched);
+    try {
+      const props = tabProps();
+      render(<AdminPanel {...props} globalSettings={{ map_scale_multiplier: 3 }} />);
+      expect(screen.getByRole('spinbutton')).toHaveValue(3);
+      fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '12' } });
+      await userEvent.click(screen.getByRole('button', { name: 'APPLY' }));
+      const [, init] = fetched.mock.calls.find(([url]) => url === '/api/settings')!;
+      expect(JSON.parse(String(init!.body))).toEqual({ key: 'map_scale_multiplier', value: 12 });
+      expect(props.fetchGlobalSettings).toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('PURGE_ALL_WATER asks first, and leaving BATCH_SELECT_DELETE lets the picked ones go', async () => {
+    const fetched = vi.fn<Send>(async () => ({ ok: true, json: async () => ({}) }));
+    vi.stubGlobal('fetch', fetched);
+    try {
+      const props = tabProps(), gone = () => fetched.mock.calls.filter(([url, init]) => url === '/api/water' && init?.method === 'DELETE').length;
+      const { rerender } = render(<AdminPanel {...props} />);
+      await openCleanUp();
+      await userEvent.click(screen.getByRole('button', { name: 'PURGE_ALL_WATER' }));
+      expect([screen.getByText('DELETE ALL WATER?').tagName, gone()]).toEqual(['P', 0]);
+      await userEvent.click(screen.getByRole('button', { name: 'CONFIRM' }));
+      await waitFor(() => expect(props.fetchWaterBodies).toHaveBeenCalled());
+      expect(gone()).toBe(1);
+      expect(screen.queryByText('DELETE ALL WATER?')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'BATCH_SELECT_DELETE' }));
+      expect(props.setSelectedIds).not.toHaveBeenCalled();
+      rerender(<AdminPanel {...props} isBatchSelecting selectedIds={[1, 2]} />);
+      await userEvent.click(screen.getByRole('button', { name: 'CANCEL_SELECTION' }));
+      expect([props.setSelectedIds.mock.calls, props.setIsBatchSelecting.mock.calls]).toEqual([[[[]]], [[true], [false]]]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('CLEAR_MAP asks as NEW_MAP does, both questions when something is not saved, says it failed, and waits for a map that is loading', async () => {
+    let answer: () => ReturnType<Send> = async () => ({ ok: true, json: async () => ({}) });
+    const fetched = vi.fn<Send>(() => answer()), sent = () => fetched.mock.calls.filter(([url]) => url === '/api/maps/clear').length;
+    vi.stubGlobal('fetch', fetched);
+    (window as { hasUnsavedChanges?: boolean }).hasUnsavedChanges = true;
+    try {
+      const props = tabProps(), { rerender } = render(<AdminPanel {...props} />), press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+      await openCleanUp();
+      await press('CLEAR_MAP');
+      await press('CANCEL');
+      expect(screen.queryByText(/UNSAVED_CHANGES_DETECTED/)).toBeNull();
+      await press('CLEAR_MAP');
+      expect(screen.getByText(/UNSAVED_CHANGES_DETECTED/)).toBeInTheDocument();
+      await press('PROCEED');
+      expect(screen.getByText('CLEAR_ACTIVE_MAP?').parentElement).toHaveTextContent(/Players' tokens and saved maps stay/);
+      expect(sent()).toBe(0);
+      let done: (res: Awaited<ReturnType<Send>>) => void = () => {};
+      answer = () => new Promise(r => { done = r; });
+      await press('PURGE_MAP');
+      expect(sent()).toBe(1);
+      expect(screen.getByRole('button', { name: 'CLEAR_MAP' })).toBeDisabled();
+      done({ ok: false, json: async () => ({}) });
+      expect(await screen.findByText('CLEAR_FAILED')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'CLEAR_MAP' })).toBeEnabled();
+      rerender(<AdminPanel {...props} mapBusy />);
+      expect(screen.getByRole('button', { name: 'CLEAR_MAP' })).toBeDisabled();
+    } finally { vi.unstubAllGlobals(); delete (window as { hasUnsavedChanges?: boolean }).hasUnsavedChanges; }
   });
 });
 
@@ -485,11 +585,11 @@ describe('AdminPanel pending requests', () => {
     expect(screen.getByText('PLAYERS')).not.toHaveClass('unread-flash');
     unmount();
     const { rerender: again } = render(<AdminPanel {...baseProps()} />);
-    expect(screen.getByText('PURGE_ROADS')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'CLEAN_UP' })).toBeInTheDocument();
     expect(screen.getByText('PLAYERS')).toHaveTextContent(/^PLAYERS$/);
     expect(screen.getByText('PLAYERS')).not.toHaveClass('unread-flash');
     again(<AdminPanel {...baseProps()} pendingRequests={[makePendingRequest(), { ...makePendingRequest(), userId: 'b', userName: 'VIPER' }]} />);
-    expect(screen.getByText('PURGE_ROADS')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'CLEAN_UP' })).toBeInTheDocument();
     expect(screen.getByText('PLAYERS')).toHaveClass('unread-flash');
     expect(screen.getByText('PLAYERS')).toHaveTextContent('PLAYERS [2]');
   });
@@ -776,20 +876,6 @@ describe('AdminPanel draw_water DRAWING_MODE', () => {
     await userEvent.click(screen.getByRole('button', { name: 'AS_DRAWN' }));
     expect(p.setWaterSmooth).toHaveBeenLastCalledWith(false);
   });
-
-  it('saves the line either way', async () => {
-    const trail = Array.from({ length: 40 }, (_, i) => ({ x: 40 * Math.cos(i / 40 * 2 * Math.PI) + (i % 2), y: 0, z: 40 * Math.sin(i / 40 * 2 * Math.PI) }));
-    const saved: { x: number; z: number }[][] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => { if (init?.body) saved.push(JSON.parse(String(init.body)).points); return { ok: true, json: async () => ({}) }; }));
-    try {
-      for (const waterSmooth of [false, true]) {
-        const { unmount } = render(<AdminPanel {...props({ waterTrail: trail, waterSmooth })} />);
-        await userEvent.click(screen.getByText('SAVE_WATER_BODY'));
-        unmount();
-      }
-      expect(saved).toEqual([trail.map(({ x, z }) => ({ x, z })), smoothWater(trail)]);
-    } finally { vi.unstubAllGlobals(); }
-  });
 });
 
 describe('AdminPanel draw_water undo', () => {
@@ -806,11 +892,10 @@ describe('AdminPanel draw_water undo', () => {
     expect(screen.getByText('⟲ UNDO')).toBeInTheDocument();
   });
 
-  it('keeps CLEAR_DRAWING as a separate control', () => {
-    // CLEAR_DRAWING discards the untraced trail; UNDO reverts the last saved change.
+  it('says it is saved when the button is let go, and has no buttons for what is already done (2026-12-27)', () => {
     render(<AdminPanel {...waterProps()} />);
-    expect(screen.getByText('CLEAR_DRAWING')).toBeInTheDocument();
-    expect(screen.getByText('⟲ UNDO')).toBeInTheDocument();
+    expect(screen.getByText('SAVED WHEN YOU LET GO')).toBeInTheDocument();
+    for (const gone of ['SAVE_WATER_BODY', 'CLEAR_DRAWING']) expect(screen.queryByText(gone)).toBeNull();
   });
 
   it('posts to the same undo endpoint as the main admin header', async () => {

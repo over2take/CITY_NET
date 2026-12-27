@@ -7,7 +7,6 @@ import type { PlacementRow } from '../cityGen/v2/details/placementReport';
 import { CityDetailControls, CityDetailReview, RectangleSize } from './CityDetailControls';
 import { loadCampusModels, savedRoles } from '../utils/campusLibrary';
 import { newChange } from '../utils/oneChange';
-import { smoothWater } from '../utils/waterShapes';
 import { CampusModels, StructureRegistration } from './CampusModels';
 import { alleyPavement, pavedPassage } from '../cityGen/v2/blocks/alleys';
 import { architectureCatalog } from '../cityGen/architectureCatalog';
@@ -75,9 +74,6 @@ import { useParts, partOn, type PartLookup } from '../sheets/parts';
 import { currenciesFor, isUploadedIcon, BUILT_IN_ICONS, type Currency } from '../sheets/currencies';
 import { useCustomTemplate, refreshCustomTemplate, isCustomSystem, customTemplate } from '../sheets/customTemplates';
 import { TokenSwitches } from './TokenSwitches';
-import { TrafficSwitch } from './TrafficSwitch';
-import { LightSettings } from './LightSettings';
-import { OnOff, SignSwitches } from './SignSwitches';
 import { CharacterSwitching } from './CharacterSwitching';
 import { switchRules, choiceRules, builtInChoiceRules, type ChoiceRule } from '../sheets/tableSwitches';
 import { getTemplate } from '../sheets';
@@ -93,6 +89,8 @@ import { siteOf, type LookColumns } from '../utils/bridgeLook';
 import { GameRestsPanel } from './GameRestsPanel';
 import { RefillLuck, RefillPools } from './RefillLuck';
 import { GameFolder } from './GameFolder';
+import { BuildCity, CityGenButton, CleanUp, MapSettings } from './CityTab';
+import { askToClear, clearMap, mapUnsaved } from '../utils/clearMap';
 import { npcsOnMap } from '../sheets/restCalls';
 import { shortfallRule } from '../sheets/moneyText';
 import { SYSTEMS_CHANGED_EVENT } from '../sheets/systemsLibrary';
@@ -238,7 +236,7 @@ function CityAdminPanel({
   assigningDistrict, setAssigningDistrict,
   hoveredStructureId, setHoveredStructureId,
   joinSelection, setJoinSelection, selectedClassification, setSelectedClassification, roadSelectionBounds, setRoadSelectionBounds,
-  roadTrail, setRoadTrail, waterTrail, setWaterTrail, waterSmooth, setWaterSmooth, fetchWaterBodies, roadDrawMode, setRoadDrawMode, snapToGrid, setSnapToGrid, snapRotation, setSnapRotation,
+  roadTrail, setRoadTrail, setWaterTrail, waterSmooth, setWaterSmooth, fetchWaterBodies, roadDrawMode, setRoadDrawMode, snapToGrid, setSnapToGrid, snapRotation, setSnapRotation,
   drawingRoadWidth, setDrawingRoadWidth, isGeneratingMap, setIsGeneratingMap, citySectionType, setCitySectionType,
   roadLayerMode, setRoadLayerMode, overpassHeight, setOverpassHeight, overpassRampLength, setOverpassRampLength,
   overpassSplitRamps, setOverpassSplitRamps, overpassRampLengthStart, setOverpassRampLengthStart, overpassRampLengthEnd, setOverpassRampLengthEnd,
@@ -251,7 +249,7 @@ function CityAdminPanel({
   editorGenParts, setEditorGenParts, editorGenType, setEditorGenType, editorStyleIndex, setEditorStyleIndex,
   isCopyingSize, setIsCopyingSize, isAdmin, isPrimaryAdmin, openBattleMaps,
   isPlantingTrees, setIsPlantingTrees, treeBatchSize, setTreeBatchSize, userName,
-    tempCityMapScale, setTempCityMapScale, globalSettings, fetchGlobalSettings, activeBattleMapData, setIsAdminPayOpen, setIsAdminXpOpen, setIsCatalogueOpen, setIsGiveOpen,
+    mapBusy, globalSettings, fetchGlobalSettings, activeBattleMapData, setIsAdminPayOpen, setIsAdminXpOpen, setIsCatalogueOpen, setIsGiveOpen,
     secureModeEnabled, currentLocBattleMaps, enterBattleMap,
     signs, fetchSigns, remoteFonts, setRemoteFonts, isPlacingSign, setIsPlacingSign, pendingSignPos, setPendingSignPos, selectedSignId, setSelectedSignId, signTransformMode, setSignTransformMode, signTransformActive, setSignTransformActive, handleUpdateSign, signMesh,
     activeUsers, onGrantAccess, onRevokeAccess, onOpenNpcLibrary, onOpenSystems, onToggleHidden,
@@ -349,7 +347,7 @@ function CityAdminPanel({
     if (res.ok) refreshOverpasses?.();
     else setAdminAlert('THE BRIDGE WAS NOT DELETED');
   };
-  const [purgeConfirm, setPurgeConfirm] = useState<{ label: string; onConfirm: () => void } | null>(null);
+  const [purgeConfirm, setPurgeConfirm] = useState<{ label: string; more?: string; yes?: string; onConfirm: () => void } | null>(null);
   const [adminAlert, setAdminAlert] = useState<string | null>(null);
   const [adminTab, setAdminTab] = useState<'city' | 'export' | 'game' | 'players'>(pendingRequests?.length ? 'players' : 'city');
   const [showOfflinePlayers, setShowOfflinePlayers] = useState(false);
@@ -380,6 +378,45 @@ function CityAdminPanel({
 
 
   /** Onto the battle maps of the building or bridge that's picked, when it has any. */
+  /** Opens one of BUILD_CITY's tools. */
+  const openCityTool: Parameters<typeof BuildCity>[0]['onOpen'] = (tool) => {
+    if (tool === 'ADD_NEW_STRUCTURE') return startNew();
+    if (tool === 'CUSTOM_SIGNS') return setView('signs');
+    setSelectedLocation(null);
+    if (tool === 'BLOCK_GEN') {
+      const { tx, tz } = getCenterGroundTarget();
+      setTargetObject({ position: new THREE.Vector3(tx, 0, tz), rotation: new THREE.Euler(), scale: new THREE.Vector3(1,1,1) });
+      setView('generator'); generateBlock();
+    }
+    if (tool === 'DRAW_ROADS') { setRoadTrail([]); setView('draw_roads'); }
+    if (tool === 'DRAW_WATER') { setWaterTrail([]); setView('draw_water'); }
+    if (tool === 'MNG_DISTRICT') { setDistrictSelection([]); setEditingDistrict(null); setAssigningDistrict(null); setView('district'); }
+    if (tool === 'COMBINE_STRUCTURES') { setJoinSelection([]); setView('join'); }
+  };
+
+  const saveCityScale = async (scale: number) => {
+    await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({ key: 'map_scale_multiplier', value: scale }),
+    });
+    fetchGlobalSettings();
+  };
+
+  const purgeWater = async () => {
+    const res = await fetch('/api/water', { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+    if (res.ok) { setAdminAlert("ALL WATER CLEARED"); if (fetchWaterBodies) fetchWaterBodies(); }
+  };
+
+  const [clearing, setClearing] = useState(false);
+  const askClearMap = () => askToClear(mapUnsaved(), (label, yes, onConfirm) => setPurgeConfirm({
+    label, yes, onConfirm, more: "Players' tokens and saved maps stay. Everything else on the map goes, and UNDO can't bring it back.",
+  }), async () => {
+    setClearing(true);
+    if (!await clearMap(token)) setAdminAlert('CLEAR_FAILED');
+    setClearing(false);
+  });
+
   const enterMapOf = (place: number) => currentLocBattleMaps?.length > 0 && (
     <BattleMapsButton style={{ width: '100%', marginTop: '8px' }} onClick={() => enterBattleMap(place)}>ENTER_BATTLE_MAP ({currentLocBattleMaps.length})</BattleMapsButton>
   );
@@ -952,7 +989,7 @@ function CityAdminPanel({
         themeRoot()
       )}
       {purgeConfirm && (
-        <div className="modal-overlay"><div className="panel critical-alert"><h2 className="alert-text">!! CONFIRM !!</h2><p>{purgeConfirm.label}</p><div className="button-group" style={{marginTop: '20px'}}><button className="upload-btn danger-btn" onClick={() => { purgeConfirm.onConfirm(); setPurgeConfirm(null); }}>CONFIRM</button><button className="utility-btn" onClick={() => setPurgeConfirm(null)}>CANCEL</button></div></div></div>
+        <div className="modal-overlay"><div className="panel critical-alert"><h2 className="alert-text">!! CONFIRM !!</h2><p>{purgeConfirm.label}</p>{purgeConfirm.more && <p style={{fontSize: '0.75rem'}}>{purgeConfirm.more}</p>}<div className="button-group" style={{marginTop: '20px'}}><button className="upload-btn danger-btn" onClick={() => { setPurgeConfirm(null); purgeConfirm.onConfirm(); }}>{purgeConfirm.yes ?? 'CONFIRM'}</button><button className="utility-btn" onClick={() => setPurgeConfirm(null)}>CANCEL</button></div></div></div>
       )}
       {deleteTarget && resolvedDeleteTarget && (
         <div className="modal-overlay"><div className="panel critical-alert"><h2 className="alert-text">!! CONFIRM DELETE !!</h2><p>DELETE {locations.filter((l: any) => l.parent_id === resolvedDeleteTarget.id).length > 0 ? 'STRUCTURE GROUP' : 'STRUCTURE'}:</p><p className="highlight">[{isUserDefinedName(resolvedDeleteTarget.name) ? resolvedDeleteTarget.name : getStructLabel(resolvedDeleteTarget)}]</p><div className="button-group" style={{marginTop: '20px'}}><button className="upload-btn danger-btn" onClick={executeDelete}>DELETE</button><button className="utility-btn" onClick={() => setDeleteTarget(null)}>CANCEL</button></div></div></div>
@@ -1020,7 +1057,7 @@ function CityAdminPanel({
                   </div>
                   <button
                     className="upload-btn"
-                    style={{ width: '100%', marginTop: '6px', backgroundColor: selectedLocation.is_hidden ? '#444' : 'transparent', borderColor: '#888', color: '#aaa' }}
+                    style={{ width: '100%', marginTop: '6px', background: selectedLocation.is_hidden ? 'var(--dark-green)' : 'transparent', opacity: 0.75 }}
                     onClick={handleToggleHidden}
                   >
                     {selectedLocation.is_hidden ? 'REVEAL_STRUCTURE' : 'HIDE_STRUCTURE'}
@@ -1049,98 +1086,21 @@ function CityAdminPanel({
               {enterMapOf(battlePlaceOf(selectedBridge.id))}
             </div>
           )}
-          <button className="upload-btn" onClick={startNew}>+ ADD_NEW_STRUCTURE</button>
-          <button className={`utility-btn ${isPlantingTrees ? 'active' : ''}`} onClick={() => setIsPlantingTrees(!isPlantingTrees)} style={{marginTop: '10px', width: '100%'}}>{isPlantingTrees ? 'PLANTING_TREES: ON' : 'PLANTING_TREES: OFF'}</button>
-          {isPlantingTrees && (
-              <div style={{marginTop: '10px', padding: '10px', border: '1px solid var(--green)', background: 'color-mix(in srgb, var(--green) 10%, transparent)'}}>
-                  <label style={{fontSize: '0.7rem', color: 'var(--green)'}}>TREES_PER_CLICK: {treeBatchSize}</label>
-                  <input type="range" min="1" max="20" value={treeBatchSize} onChange={e => setTreeBatchSize(parseInt(e.target.value))} style={{width: '100%'}} />
-              </div>
-          )}
-          <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { 
-                setSelectedLocation(null); 
-                const { tx, tz } = getCenterGroundTarget();
-                setTargetObject({ position: new THREE.Vector3(tx, 0, tz), rotation: new THREE.Euler(), scale: new THREE.Vector3(1,1,1) });
-                setView('generator'); generateBlock(); 
-              }}>+ BLOCK_GEN</button>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setRoadSelectionBounds(null); setLookingAround?.(false); setView('city_gen'); }}>+ CITY_GEN</button>
-          </div>
-          <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setRoadTrail([]); setView('draw_roads'); }}>+ DRAW_ROADS</button>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setWaterTrail([]); setView('draw_water'); }}>+ DRAW_WATER</button>
-          </div>
-          <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setDistrictSelection([]); setEditingDistrict(null); setAssigningDistrict(null); setView('district'); }}>+ MNG_DISTRICT</button>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setJoinSelection([]); setView('join'); }}>+ CUSTOM_STRUCT</button>
-          </div>
+          <CityGenButton onClick={() => { setSelectedLocation(null); setRoadSelectionBounds(null); setLookingAround?.(false); setView('city_gen'); }} />
+          <BuildCity onOpen={openCityTool} planting={isPlantingTrees} onPlanting={setIsPlantingTrees} trees={treeBatchSize} onTrees={setTreeBatchSize} signs={(signs || []).length} />
+          {/* Used while playing, so always in sight. */}
           <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
               <button className="utility-btn enemy-btn" style={{flex: 1}} onClick={startNewEnemy}>+ ADD_ENEMY</button>
               <button className="utility-btn friendly-btn" style={{flex: 1}} onClick={startNewFriendly}>+ ADD_FRIENDLY</button>
           </div>
-          <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => setView('signs')}>+ CUSTOM_SIGNS ({(signs || []).length})</button>
-          <div style={{ marginTop: '10px', borderTop: '1px solid var(--green)', paddingTop: '10px' }}>
-              <label style={{ fontSize: '0.8rem', display: 'block', marginBottom: '5px' }}>
-                  GLOBAL MAP SCALE (FT/UNIT): {tempCityMapScale !== null ? tempCityMapScale : (globalSettings?.map_scale_multiplier || 5)}
-              </label>
-              <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
-                  <input type="range" min="0.1" max="50" step="0.1" 
-                      value={tempCityMapScale !== null ? tempCityMapScale : (globalSettings?.map_scale_multiplier || 5)}
-                      onChange={(e) => setTempCityMapScale(e.target.value)} style={{ flex: 1 }} />
-                  <input type="number" step="0.1" 
-                      value={tempCityMapScale !== null ? tempCityMapScale : (globalSettings?.map_scale_multiplier || 5)}
-                      onChange={(e) => setTempCityMapScale(e.target.value)} style={{ width: '60px', backgroundColor: '#222', color: 'var(--green)', border: '1px solid var(--green)', padding: '5px' }} />
-                  <button className="utility-btn" onClick={() => {
-                      if (tempCityMapScale === null) return;
-                      fetch('/api/settings', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                          body: JSON.stringify({ key: 'map_scale_multiplier', value: !isNaN(parseFloat(tempCityMapScale.toString())) ? parseFloat(tempCityMapScale.toString()) : 5 })
-                      }).then(() => {
-                          setTempCityMapScale(null);
-                          fetchGlobalSettings();
-                      });
-                  }}>APPLY</button>
-              </div>
-          </div>
-
-          <div style={{display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--green)'}}>
-            <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.7rem'}}>
-              <input type="checkbox" checked={renderSidewalks ?? true} onChange={e => setRenderSidewalks(e.target.checked)} />
-              SIDEWALKS
-            </label>
-            <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.7rem'}}>
-              <input type="checkbox" checked={renderSignage ?? false} onChange={e => setRenderSignage(e.target.checked)} />
-              SIGNAGE
-            </label>
-            <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.7rem'}}>
-              <input type="checkbox" checked={streetLights} onChange={e => setStreetLights(e.target.checked)} />
-              STREET LIGHTS
-            </label>
-            <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.7rem'}}
-              title="Show triangle lines on buildings. Turn off to keep only structural edges.">
-              <input type="checkbox" checked={renderMeshLines ?? false} onChange={e => setRenderMeshLines(e.target.checked)} />
-              MESH LINES
-            </label>
-          </div>
-          {renderSignage && (
-            <GameFolder id="signs" name="SIGN SETTINGS">
-              <label style={{fontSize: '0.7rem', opacity: 0.8}}>SIGN_DENSITY: {(signageDensity ?? 1).toFixed(1)}</label>
-              <input type="range" min="0.5" max="5" step="0.5" value={signageDensity ?? 1} onChange={e => setSignageDensity(parseFloat(e.target.value))} style={{width: '100%', boxSizing: 'border-box', margin: 0}} />
-              <SignSwitches banners={bigBanners} onBanners={setBigBanners} moving={movingSigns} onMoving={setMovingSigns} lines={lightLines} onLines={setLightLines} onArt={onOpenSignArt} />
-            </GameFolder>
-          )}
-          {streetLights && <LightSettings density={lightDensity} onDensity={setLightDensity} />}
-          {/* The light of the signs and of the street lights alike. */}
-          {(renderSignage || streetLights) && <OnOff name="GROUND GLOW" on={groundGlow} onPick={setGroundGlow} />}
-          <TrafficSwitch level={traffic} onChange={setTraffic} />
-
-          <button className={`utility-btn ${isBatchSelecting ? 'active' : ''}`} style={{marginTop: '10px', width: '100%'}} onClick={() => { if (isBatchSelecting) setSelectedIds([]); setIsBatchSelecting(!isBatchSelecting); }}>{isBatchSelecting ? 'CANCEL_SELECTION' : 'BATCH_SELECT_DELETE'}</button>
-          {isBatchSelecting && <button className="upload-btn danger-btn" style={{marginTop: '10px'}} onClick={batchDelete}>DELETE_SELECTED ({selectedIds.length})</button>}
-          <div style={{marginTop: '10px', borderTop: '1px solid var(--green)', paddingTop: '10px'}}>
-            <button className="utility-btn danger-btn" style={{width: '100%'}} onClick={() => setView('purge_roads')}>PURGE_ROADS</button>
-            <button className="utility-btn danger-btn" style={{marginTop: '5px', width: '100%'}} onClick={() => setPurgeConfirm({ label: 'DELETE ALL WATER?', onConfirm: async () => { const res = await fetch('/api/water', { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } }); if (res.ok) { setAdminAlert("ALL WATER CLEARED"); if (fetchWaterBodies) fetchWaterBodies(); } } })}>PURGE_ALL_WATER</button>
-          </div>
+          <MapSettings scale={globalSettings?.map_scale_multiplier || 5} onScale={saveCityScale}
+            sidewalks={renderSidewalks} onSidewalks={setRenderSidewalks} meshLines={renderMeshLines} onMeshLines={setRenderMeshLines}
+            signage={renderSignage} onSignage={setRenderSignage} signDensity={signageDensity} onSignDensity={setSignageDensity}
+            banners={bigBanners} onBanners={setBigBanners} moving={movingSigns} onMoving={setMovingSigns} lines={lightLines} onLines={setLightLines} onArt={onOpenSignArt}
+            streetLights={streetLights} onStreetLights={setStreetLights} lightDensity={lightDensity} onLightDensity={setLightDensity} glow={groundGlow} onGlow={setGroundGlow}
+            traffic={traffic} onTraffic={setTraffic} />
+          <CleanUp selecting={isBatchSelecting} onSelecting={(on) => { if (!on) setSelectedIds([]); setIsBatchSelecting(on); }} picked={selectedIds.length} onDeletePicked={batchDelete}
+            onPurgeRoads={() => setView('purge_roads')} onPurgeWater={() => setPurgeConfirm({ label: 'DELETE ALL WATER?', onConfirm: purgeWater })} onClearMap={askClearMap} busy={mapBusy || clearing} />
           {!secureModeEnabled && <button onClick={onLogout} className="logout-btn">EXIT_ADMIN_MODE</button>}
           </> /* end CITY tab */}
 
@@ -1578,15 +1538,8 @@ function CityAdminPanel({
                   <button className={waterSmooth ? '' : 'active'} aria-pressed={!waterSmooth} onClick={() => setWaterSmooth?.(false)}>AS_DRAWN</button>
               </div>
           </div>
-          <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px'}}><p>WATER_POINTS: {waterTrail.length}</p><p style={{opacity: 0.7, marginTop: '5px'}}>HOLD LEFT-CLICK TO TRACE BOUNDARY</p><button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => setWaterTrail([])}>CLEAR_DRAWING</button></div>
-          <button className="upload-btn" style={{marginTop: '15px'}} onClick={async () => {
-                if (waterTrail.length < 3) return setAdminAlert("DRAW A POLYGON WITH AT LEAST 3 POINTS");
-                const points = waterTrail.map((p: any) => ({ x: p.x, z: p.z }));
-                await fetch('/api/water', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ points: waterSmooth ? smoothWater(points) : points }) });
-                setAdminAlert(`WATER BODY SAVED`); fetchWaterBodies(); setView('list'); setWaterTrail([]);
-            }}>SAVE_WATER_BODY</button>
-          {/* Same server-side undo as the main admin header. Distinct from
-              CLEAR_DRAWING above, which only discards the untraced trail. */}
+          <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px'}}><p>HOLD LEFT-CLICK TO TRACE BOUNDARY</p><p style={{opacity: 0.7, marginTop: '5px'}}>SAVED WHEN YOU LET GO</p></div>
+          {/* The same server-side undo as in the panel's header. */}
           <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} disabled={undoing || cityBusy} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>
         </>
       )}
@@ -1934,7 +1887,7 @@ function CityAdminPanel({
 
       {view === 'join' && (
         <>
-          <header style={{marginBottom: '10px'}}><h3>CUSTOM_STRUCTURE</h3><button onClick={() => { setView('list'); setJoinSelection([]); setSelectedClassification(''); }} className="close-btn" style={{position: 'static'}}>X</button></header>
+          <header style={{marginBottom: '10px'}}><h3>COMBINE_STRUCTURES</h3><button onClick={() => { setView('list'); setJoinSelection([]); setSelectedClassification(''); }} className="close-btn" style={{position: 'static'}}>X</button></header>
           <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px', lineHeight: '1.7'}}>
             <p>SELECTION: {joinSelection.length} UNITS</p>
             <p style={{opacity: 0.7}}>Click buildings on the map to group them into a custom structure. The first building selected becomes the group root.</p>
@@ -2109,7 +2062,7 @@ function CityAdminPanel({
                           const maxStyle = customLibrary.length;
                           if (maxStyle === 0) return (
                             <div style={{ marginTop: '8px', fontSize: '0.65rem', opacity: 0.6 }}>
-                              {customLibraryLoading ? 'LOADING...' : 'No custom structures yet. Use CUSTOM_STRUCT → CUSTOM classification to add one.'}
+                              {customLibraryLoading ? 'LOADING...' : 'No custom structures yet. Use COMBINE_STRUCTURES → CUSTOM classification to add one.'}
                             </div>
                           );
                           const currentStyle = editorStyleIndex % maxStyle;
