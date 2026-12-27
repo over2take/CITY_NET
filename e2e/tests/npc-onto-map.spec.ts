@@ -65,7 +65,12 @@ test('NPC_LIBRARY.EXE: three placed at once; one dragged onto the map; one onto 
   // Let go on that token, the other NPC: asked first, since it has a sheet.
   await expect(row(chief)).toContainText('1 TOKEN');
   await drag(page, await middle(grunt), spot);
-  await expect(words).toHaveText(`GIVE THIS TOKEN ${grunt.toUpperCase()}'S SHEET`, { timeout: 15_000 });
+  // Moved about a little, as a hand is: the map answers only when the mouse moves, and the token may still be growing in.
+  await expect(async () => {
+    await page.mouse.move(spot.x + 1, spot.y);
+    await page.mouse.move(spot.x, spot.y);
+    await expect(words).toHaveText(`GIVE THIS TOKEN ${grunt.toUpperCase()}'S SHEET`, { timeout: 500 });
+  }).toPass({ timeout: 15_000 });
   await page.mouse.up();
   await expect(lib.getByRole('alertdialog', { name: 'Change sheet' })).toContainText(`THIS TOKEN ALREADY USES ${chief.toUpperCase()}. GIVE IT ${grunt.toUpperCase()} INSTEAD?`);
   await button('YES, CHANGE IT').click();

@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
-import { signInAsGm, gmToken, asGm } from './helpers';
+import { signInAsGm, gmToken, asGm, someFrames } from './helpers';
 
 // The camera, for real (the user, 2026-12-24: "There is a bug somewhere in that camera"): a zoom from QUICK_ACCESS ends on the place, a
 // battle map is whole on the screen and leaves the city as it was, and the stream shows what the GM sees.
@@ -23,15 +23,16 @@ const apartOn = async (one: Page, other: Page) => {
   for (const p of [[0, 0, 0], [60, 10, -40], [-50, 0, 30]]) most = Math.max(most, apart(await seen(one, p), await seen(other, p)));
   return most;
 };
-/** A few frames of the map drawn. It moves only as it is drawn, and CI may draw none in a third of a second. */
-const someFrames = (page: Page) => page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise((next) => requestAnimationFrame(next)); });
 /** Once the camera has come to rest: the same twice, a third of a second and a few frames apart. */
 const atRest = async (page: Page) => {
   await expect.poll(async () => { const was = await pose(page); await page.waitForTimeout(300); await someFrames(page); const now = await pose(page); return was && now ? apart(was, now) : 99; }, { timeout: 20_000 }).toBeLessThan(0.02);
   return (await pose(page))!;
 };
-/** A drag on the map, which has to have moved it: one that lands on a window moves nothing. Where the camera then is. */
+/** Until the map has the mouse there: not while the city is still loading (its sign is up, and the map takes no presses), nor under a window. */
+const onMap = (page: Page, at: [number, number]) => expect.poll(() => page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, at), { message: 'the map under the mouse', timeout: 20_000 }).toBe('CANVAS');
+/** A drag on the map, which has to have moved it. Where the camera then is. */
 const drag = async (page: Page, button: 'left' | 'right', from: [number, number], to: [number, number]) => {
+  await onMap(page, from);
   const was = await atRest(page);
   await page.mouse.move(...from);
   await page.mouse.down({ button });
