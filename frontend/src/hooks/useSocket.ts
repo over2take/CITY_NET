@@ -26,6 +26,10 @@ interface UseSocketOptions {
   onFetchAll: () => void;
   onFetchGlobalSettings?: () => void;
   onFetchLocations: (source?: 'city') => void;
+  /** The GM is putting another map in place, and then: it is there. */
+  onMapChanging?: () => void;
+  onMapReplaced?: () => void;
+  onConnection?: (up: boolean) => void;
   onFetchRoads: () => void;
   onFetchDistricts: () => void;
   onFetchWaterBodies: () => void;
@@ -73,7 +77,7 @@ interface UseSocketOptions {
 
 export function useSocket({
   userName, token, playerToken, isLoggedIn, isSpectator, notificationsEnabled, isChatOpen,
-  onFetchAll, onFetchGlobalSettings, onFetchLocations, onFetchRoads, onFetchDistricts, onFetchWaterBodies, onFetchOverpasses, onFetchSigns, onFetchBattleMaps, onViewSettingsUpdate,
+  onFetchAll, onFetchGlobalSettings, onFetchLocations, onMapChanging, onMapReplaced, onConnection, onFetchRoads, onFetchDistricts, onFetchWaterBodies, onFetchOverpasses, onFetchSigns, onFetchBattleMaps, onViewSettingsUpdate,
   onBankUpdate, onBalancePaid, onNotification, onHasUnreadChat, onTokenUpdate, onIsAdminUpdate,
   onRegistrationPending, onRegistrationUpdated,
   onPasswordResetRequested, onPasswordResetResolved,
@@ -122,6 +126,7 @@ export function useSocket({
 
     newSocket.on('connect', () => {
       setSocket(newSocket);
+      onConnection?.(true);
       if (isSpectator) {
         newSocket.emit('identify', { spectator: true, userName: 'SPECTATOR' });
         return;
@@ -165,8 +170,16 @@ export function useSocket({
       window.dispatchEvent(new Event(CONDITIONS_CHANGED_EVENT));
     });
 
-    newSocket.on('dataUpdated', (payload: { isRhombusOnly?: boolean; cityBatch?: boolean }) => {
-      if (!payload?.isRhombusOnly) (window as any).hasUnsavedChanges = true;
+    newSocket.on('mapChanging', () => onMapChanging?.());
+
+    newSocket.on('dataUpdated', (payload: { isRhombusOnly?: boolean; cityBatch?: boolean; newMap?: boolean }) => {
+      // Another map in place has nothing unsaved in it, whichever comes first, this or the answer to the GM's own request.
+      if (!payload?.isRhombusOnly) (window as any).hasUnsavedChanges = !payload?.newMap;
+      if (payload?.newMap && onMapReplaced) {
+        onMapReplaced();
+        onFetchBattleMaps?.();
+        return;
+      }
       if (payload?.cityBatch) {
         onFetchLocations('city');
         return;
@@ -272,7 +285,7 @@ export function useSocket({
       onAttackResult?.(data);
     });
     // The server lets a window's attack go with its connection.
-    newSocket.on('disconnect', () => onAttackOver?.());
+    newSocket.on('disconnect', () => { onAttackOver?.(); onConnection?.(false); });
 
     newSocket.on('musicState', (data: any) => onMusicState?.(data));
     newSocket.on('musicLoad', (data: any) => onMusicLoad?.(data));

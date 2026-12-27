@@ -13,12 +13,19 @@ interface ConfirmDialogState {
 interface CityDatabaseProps {
   token: string;
   emitUpdate: () => void;
+  /** A map is loading, this one or another GM's. */
+  mapBusy?: boolean;
+  /** Another map was asked for: its name, or '' for an empty one. */
+  onLoading?: (name: string) => void;
+  /** The server did not do it, or (`lost`) never answered. */
+  onRefused?: (lost: boolean) => void;
 }
 
-export function CityDataBaseMenu({ token, emitUpdate }: CityDatabaseProps) {
+export function CityDataBaseMenu({ token, mapBusy = false, onLoading, onRefused }: CityDatabaseProps) {
   const [maps, setMaps] = useState<SavedMap[]>([]);
   const [mapName, setMapName] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isSending, setIsLoading] = useState(false);
+  const isLoading = isSending || mapBusy;
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
 
   const showAlert = (message: string) => {
@@ -65,10 +72,12 @@ export function CityDataBaseMenu({ token, emitUpdate }: CityDatabaseProps) {
 
     const executeClear = async () => {
       setIsLoading(true);
+      onLoading?.('');
       try {
         const res = await fetch('/api/maps/clear', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
         if (res.ok) { setMapName(''); window.dispatchEvent(new CustomEvent('clearUnsavedChanges')); }
-      } catch (e) { console.error(e); }
+        else { onRefused?.(false); showAlert('CLEAR_FAILED'); }
+      } catch (e) { console.error(e); onRefused?.(true); }
       setIsLoading(false);
     };
 
@@ -88,11 +97,12 @@ export function CityDataBaseMenu({ token, emitUpdate }: CityDatabaseProps) {
 
     const executeLoad = async () => {
       setIsLoading(true);
+      onLoading?.(name);
       try {
         const res = await fetch(`/api/maps/load/${encodeURIComponent(name)}`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
         if (res.ok) { setMapName(name); window.dispatchEvent(new CustomEvent('clearUnsavedChanges')); }
-        else showAlert('LOAD_FAILED');
-      } catch (e) { console.error(e); }
+        else { onRefused?.(false); showAlert('LOAD_FAILED'); }
+      } catch (e) { console.error(e); onRefused?.(true); }
       setIsLoading(false);
     };
 

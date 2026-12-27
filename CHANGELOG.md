@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Loading another map closes what was open for the old one.** A building's or bridge's window, its shop and an unfinished edit stayed open, and saving there could change a different building in the new city. They now close, on a battle map everyone comes back to the city, and the map and the city tools wait until the new one is there. Character sheets, chat and dice stay open and keep working.
+- **A LOAD or NEW_MAP that fails says so.** With the connection lost it only grayed the buttons for a moment. And a map just loaded or emptied is no longer sometimes taken for one with unsaved changes.
 - **Many signs no longer slow the map to a crawl.** Each sign had a picture of its own, drawn again on every frame. All of them now share one picture and go to the screen together. In a 642 × 671 city at the highest SIGN_DENSITY that
   went from 2 frames a second to 144 on the same computer.
 - **Cars stay where they are when the map changes.** Adding or removing one road made every car on the map start over. Those on the other streets now drive on.
@@ -277,6 +279,8 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **A sign while a big map loads.** Opening a city of thousands of buildings, or loading a saved one, left the page still with nothing to say why. A small window above all others now says what it is doing: receiving the map, drawing the streets, drawing the buildings.
+  The GM who pressed LOAD sees the city's name. Players see THE GM IS CHANGING THE MAP. If the server doesn't answer, it says so and tries again by itself, or press TRY AGAIN. A small map shows no sign.
 - **STREET LIGHTS on the dashboard's CITY tab.** Lamps along every street in your theme's color, on both sides of a wide one, with crossings, bus stops and vending machines. They start on, for everyone at the table, and
   older and hand-drawn maps have them too. LIGHT_DENSITY, under LIGHT SETTINGS, takes lamps away or adds them, and the others stay where they are. GROUND GLOW turns off the light they throw and keeps the lamps.
 - **SIGN_ART: your own pictures on the city's signs.** SIGN SETTINGS has a SIGN_ART button that opens SIGN_ART.EXE, with every picture the city uses: banners, screens, posters, tall signs, neon and shop signs. REPLACE hangs a PNG, JPG or WEBP of yours in its place, on every map of the server and for everyone, and takes the camera to a sign that shows it. ⚙ FIT says how it fits: ZOOM TO FIT, FILL, TILE (1 to 6 across) or WHOLE PICTURE. PUT BACK gives a sign the app's picture again, and PUT ALL BACK does it for all of them. Your picture is cut to size in your browser, so players only load a small one. Nothing on the signs moves for you while the window is open.

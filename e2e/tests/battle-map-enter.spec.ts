@@ -79,3 +79,27 @@ test('a player enters a battle map from the building\'s window and leaves it, th
   expect(errors).toEqual([]);
   await context.close();
 });
+
+// The GM puts another city in place meanwhile (2026-12-27): the building the battle map belongs to is gone.
+test('a player on a battle map comes back to the city when the GM changes the map', async ({ browser, request }, info) => {
+  test.setTimeout(120_000);
+  const again = info.retry ? `_${info.retry + 1}` : '';
+  const gm = await gmToken(request);
+  const name = await buildingWithMap(request, gm, `Leveled Arena${again}`);
+  const player = { username: `e2e_leveled${again}`, password: 'e2e-player-password' };
+  await approvedPlayer(request, gm, player);
+
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL });
+  const mine = await context.newPage();
+  const errors = errorsOf(mine);
+  await signInAsPlayer(mine, player);
+  await pick(mine, name);
+  await mine.getByRole('button', { name: 'ENTER BATTLE MAP', exact: true }).click();
+  await expect(mine.getByRole('button', { name: 'EXIT', exact: true })).toBeVisible({ timeout: 15_000 });
+  await asGm(request, gm, 'post', '/api/maps/clear');
+  await expect(mine.getByRole('button', { name: 'EXIT', exact: true })).toHaveCount(0);
+  await expect(mine.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true })).toBeVisible();
+  await expect(mine.locator('.quick-access-panel').getByText(name, { exact: true })).toHaveCount(0);
+  expect(errors).toEqual([]);
+  await context.close();
+});

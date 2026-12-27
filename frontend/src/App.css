@@ -1747,3 +1747,22 @@ button.choice-off:disabled {
   color: var(--notice-color);
   text-shadow: none;
 }
+
+/* The loading sign (2026-12-27): above every window and every box, and nothing under it can be pressed through it. */
+.map-loading {
+  zoom: var(--text-size, 1);
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 90000;
+  box-sizing: border-box;
+  width: min(400px, calc(100% - 32px));
+  background: var(--black);
+  font-size: .75rem;
+  line-height: 1.6;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.map-loading h3 { margin: 0 0 8px; font-size: .9rem; text-align: left; }
+.map-loading button { margin-top: 10px; }
