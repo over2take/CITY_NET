@@ -2059,6 +2059,7 @@ function App() {
               onSelect={selectPlace}
               onZoom={setCameraTarget}
               onWalk={myToken && (() => { const { x, z } = drawnAt(myToken.id) ?? myToken; setCameraTarget(null); setOnFoot({ x, z }); })}
+              onFoot={walking}
               selectedLocation={selectedLocation}
               bridges={bridges}
               selectedBridge={selectedBridge}
@@ -3287,7 +3288,7 @@ function App() {
             <CameraControls ref={controlsRef} makeDefault enabled={!isDragging && !measureMode && !IS_SPECTATOR && !walking} {...CITY_CONTROLS} maxDistance={reach.zoomOut} />
             {!IS_SPECTATOR && !walking && <AboveGround />}
             {!IS_SPECTATOR && !walking && <KeepView keptRef={cityView} />}
-            {walking && <CameraOnFoot from={onFoot} token={myToken.id} socket={socketRef.current} onEnd={endWalk}
+            {walking && <CameraOnFoot from={onFoot} token={myToken.id} socket={socketRef.current} onEnd={endWalk} dragging={isDragging}
               onMoved={(way) => sendTokenPath(socketRef.current, myToken.id, way)} decks={decks} water={waterBodies}
               blocks={[...renderLists.simple, ...renderLists.interactive.flatMap((of) => [of.loc, ...of.children])]} />}
             {IS_SPECTATOR && <SpectatorCameraRig socket={socketRef.current} controlsRef={controlsRef} directorState={directorState} />}

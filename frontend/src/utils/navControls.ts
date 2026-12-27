@@ -24,4 +24,13 @@ const BATTLE_MAP: NavControl[] = [
   { name: 'TOUCH SCREEN', how: ['ONE FINGER: move', 'TWO FINGERS: move, pinch to zoom'] },
 ];
 
-export const navControls = (view: string): NavControl[] => (view === 'battle_map' ? BATTLE_MAP : CITY);
+/** At eye level (CameraOnFoot in Camera.tsx). */
+const ON_FOOT: NavControl[] = [
+  { name: 'LOOK AROUND', how: ['MOVE THE MOUSE'] },
+  { name: 'WALK', how: ['W A S D or ARROW KEYS', 'HOLD SHIFT: run'] },
+  { name: 'MOUSE ON / OFF', how: ['RIGHT-CLICK: frees it to click and open windows', 'RIGHT-CLICK THE MAP: back to looking around'] },
+  { name: 'SPOT / PING LOCATION', how: ['Q KEY: everyone sees it, in the middle of your view, or at your cursor'] },
+  { name: 'BACK TO THE MAP', how: ['ESC'] },
+];
+
+export const navControls = (view: string, onFoot = false): NavControl[] => (onFoot ? ON_FOOT : view === 'battle_map' ? BATTLE_MAP : CITY);

@@ -408,6 +408,13 @@ describe('at eye level', () => {
     const change = (to: Element | null) => { holder = to; document.dispatchEvent(new Event('pointerlockchange')); };
     const ask = vi.fn(async () => change(view.canvas)), release = vi.fn(() => change(null));
     const mouse = (x: number, y: number) => press('pointermove', 800, 450, { buttons: 0, movementX: x, movementY: y });
+    /** A whole right-click as the browser tells it: the menu last, and not with the mouse taken. True if the browser's own menu would open. */
+    const rightClick = (on: Element = view.canvas) => {
+      press('pointerdown', 800, 450, { button: 2, buttons: 2 }, on);
+      const taken = !!holder;
+      press('pointerup', 800, 450, { button: 2, buttons: 0 }, on);
+      return !taken && press('contextmenu', 800, 450, { button: 2, buttons: 0 }, on);
+    };
     const start = async (over = {}) => {
       view = makeView();
       Object.assign(view.canvas, { requestPointerLock: ask });
@@ -448,6 +455,46 @@ describe('at eye level', () => {
       view.run(0.1);
       expect(ahead().x).toBeCloseTo(0, 6);
       expect(ask).toHaveBeenCalledTimes(1);
+    });
+
+    it('a right-click frees it for the map and its windows, and another on the map takes it back', async () => {
+      await start();
+      // As in the app: off, they leave the browser's own menu to it.
+      view.controls.enabled = false;
+      rightClick();
+      expect(holder).toBeNull();
+      expect(end).not.toHaveBeenCalled();
+      const heard = vi.fn();
+      view.canvas.addEventListener('click', heard);
+      press('click', 400, 400);
+      expect(heard).toHaveBeenCalledTimes(1);
+      mouse(250, 0);
+      view.run(0.1);
+      expect(ahead().x).toBeCloseTo(0, 6);
+      // On a window it is the window's.
+      const away = document.body.appendChild(document.createElement('div'));
+      expect(rightClick(away)).toBe(true);
+      expect(ask).toHaveBeenCalledTimes(1);
+      // What is written over the map, a name or a health bar, is the map.
+      const label = view.canvas.parentElement!.appendChild(document.createElement('div'));
+      expect(rightClick(label)).toBe(false);
+      await act(async () => {});
+      expect(holder).toBe(view.canvas);
+      mouse(250, 0);
+      view.run(0.1);
+      expect(ahead().x).toBeCloseTo(Math.sin(0.5), 5);
+      // Then Esc still ends it.
+      change(null);
+      expect(end).toHaveBeenCalledTimes(1);
+    });
+
+    it('a ping then goes to the middle of the view', async () => {
+      view = makeView();
+      view.state.pointer.set(0.7, -0.3);
+      Object.assign(view.canvas, { requestPointerLock: ask });
+      render(walk());
+      await act(async () => {});
+      expect(view.state.pointer.toArray()).toEqual([0, 0]);
     });
 
     it('Esc, which only the browser hears, ends it with the last of the way told', async () => {
@@ -491,7 +538,7 @@ describe('at eye level', () => {
       expect(holder).toBeNull();
     });
 
-    it('refused, a drag looks around, and a click on the map asks again and opens nothing', async () => {
+    it('refused, a drag looks around, and a right-click on the map asks again', async () => {
       ask.mockRejectedValueOnce(new Error('too soon'));
       await start();
       expect(end).not.toHaveBeenCalled();
@@ -499,21 +546,13 @@ describe('at eye level', () => {
       press('pointermove', 400, 400, {}, window);
       view.run(0.1);
       expect(ahead().x).toBeCloseTo(1, 6);
-      const heard = vi.fn();
-      view.canvas.addEventListener('click', heard);
-      const button = document.body.appendChild(document.createElement('button'));
-      button.addEventListener('click', heard);
-      press('click', 5, 5, {}, button);
-      expect(heard).toHaveBeenCalledTimes(1);
-      expect(ask).toHaveBeenCalledTimes(1);
-      press('click', 400, 400);
-      expect(heard).toHaveBeenCalledTimes(1);
-      expect(ask).toHaveBeenCalledTimes(2);
+      // The browser takes a moment, and would open its own menu meanwhile.
+      ask.mockImplementationOnce(async () => { await Promise.resolve(); change(view.canvas); });
+      view.controls.enabled = false;
+      expect(rightClick()).toBe(false);
       await act(async () => {});
-      // The drag it began with is over.
-      mouse(0, 0);
-      view.run(0.1);
-      expect(ahead().x).toBeCloseTo(1, 6);
+      expect(ask).toHaveBeenCalledTimes(2);
+      expect(holder).toBe(view.canvas);
     });
   });
 
@@ -587,6 +626,21 @@ describe('at eye level', () => {
     view.run(0.1);
     expect(ahead().y).toBeCloseTo(Math.sin(1.4), 5);
     expect(ahead().z).toBeLessThan(0);
+  });
+
+  it('a drag turns nothing with a token in hand, nor with another button', () => {
+    view = makeView();
+    const { rerender } = render(walk());
+    view.run(0.1);
+    rerender(walk({ dragging: true }));
+    press('pointerdown', 800, 400);
+    press('pointermove', 1200, 400, {}, window);
+    rerender(walk());
+    press('pointermove', 1300, 400, {}, window);
+    press('pointerdown', 800, 400, { button: 2, buttons: 2 });
+    press('pointermove', 1200, 400, { buttons: 2 }, window);
+    view.run(0.1);
+    expect(ahead().z).toBeCloseTo(-1, 6);
   });
 
   it('a button let go off the map is let go', () => {

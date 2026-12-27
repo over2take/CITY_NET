@@ -45,6 +45,13 @@ describe('NAV_CONTROLS', () => {
     }
   });
 
+  it('at eye level says those of the walk, with every key of it', () => {
+    const said = navControls('map', true).flatMap((c) => c.how).join(' / ');
+    for (const key of Object.keys(MOVE_KEYS).filter((k) => k.startsWith('Key'))) expect(said).toMatch(new RegExp(`\\b${key.slice(3)}\\b`));
+    for (const word of ['ARROW KEYS', 'SHIFT', 'MOVE THE MOUSE', 'RIGHT-CLICK', 'ESC']) expect(said).toContain(word);
+    expect(navControls('map').some((c) => navControls('map', true).includes(c))).toBe(false);
+  });
+
   it('says what fingers do', () => {
     const city = makeView().controls.touches;
     expect([city.one, city.two]).toEqual([ACTION.TOUCH_ROTATE, ACTION.TOUCH_DOLLY_TRUCK]);

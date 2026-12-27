@@ -1572,6 +1572,7 @@ button.choice-off:disabled {
 .unread-blink { animation: blink 1s linear infinite; }
 
 .nav-last {
+  position: relative;
   display: block;
   width: 100%;
   padding: 6px 0;
@@ -1584,8 +1585,10 @@ button.choice-off:disabled {
   opacity: 0;
   animation: nav-last 17s steps(1) infinite;
 }
-.nav-last:hover { border: none; background: none; color: var(--dark-green); box-shadow: none; }
-.nav-last:focus-visible { animation: none; opacity: 1; }
+.nav-last svg { position: absolute; inset: 0; margin: auto; visibility: hidden; }
+.nav-last:hover, .nav-last:focus-visible { border: none; background: none; color: var(--cyan); box-shadow: none; cursor: pointer; animation: none; opacity: 1; }
+.nav-last:hover svg, .nav-last:focus-visible svg { visibility: visible; }
+.nav-last:hover span, .nav-last:focus-visible span { visibility: hidden; }
 @keyframes nav-last { 0%, 100% { opacity: 0; } 95% { opacity: 0.7; } 95.8% { opacity: 0; } 97% { opacity: 0.5; } 97.6% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .nav-last { animation: none; } }
 

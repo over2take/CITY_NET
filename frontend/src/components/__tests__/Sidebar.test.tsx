@@ -42,8 +42,19 @@ describe('NavControlsMenu', () => {
     const { rerender } = render(<NavControlsMenu onToggleHelp={vi.fn()} view="map" />);
     expect(screen.getAllByRole('button')).toHaveLength(1);
     rerender(<NavControlsMenu onToggleHelp={vi.fn()} view="map" onWalk={onWalk} />);
+    expect(screen.getAllByRole('button')[1]).toHaveAccessibleName('JACK_IN');
     await userEvent.click(screen.getAllByRole('button')[1]);
     expect(onWalk).toHaveBeenCalledTimes(1);
+  });
+
+  it('at eye level says only how to move there, and the map\'s again after', () => {
+    const { rerender } = render(<NavControlsMenu onToggleHelp={vi.fn()} view="map" onWalk={vi.fn()} onFoot />);
+    expect(screen.getByText('MOUSE ON / OFF')).toBeInTheDocument();
+    expect(screen.queryByText('ROTATE / TILT VIEW')).toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    rerender(<NavControlsMenu onToggleHelp={vi.fn()} view="map" onWalk={vi.fn()} />);
+    expect(screen.getByText('ROTATE / TILT VIEW')).toBeInTheDocument();
+    expect(screen.queryByText('MOUSE ON / OFF')).toBeNull();
   });
 
   it('calls onToggleHelp(false) on back button click', async () => {

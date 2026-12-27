@@ -234,22 +234,22 @@ const NOTED = 0.08, TOLD = 0.4;
 
 /**
  * The city at eye level, from `from`: the same keys walk, with Shift faster, the mouse looks around, Esc ends it. KeepView has the view from
- * before. The mouse is the map's until then, so nothing is clicked. Where the browser won't give it (a moment after Esc it doesn't), a drag looks
- * around, and a click asks for it again.
+ * before. A right-click frees the mouse, to click things on the map and open windows, and another on the map takes it back. While it is free, and
+ * where the browser won't give it (a moment after Esc it doesn't), a drag looks around, but not with a token in hand (`dragging`).
  * `onMoved` with the way gone since the last time, a few times a second. `token` is the one they walk as: moved by someone else, they go along.
  */
-export function CameraOnFoot({ from, onMoved, onEnd, token, socket, ...around }: Around & {
-  from: Spot; onMoved?: (way: Spot[]) => void; onEnd: () => void; token?: number; socket?: { on: (e: string, f: (p: TokenPath) => void) => unknown; off: (e: string, f: (p: TokenPath) => void) => unknown } | null;
+export function CameraOnFoot({ from, onMoved, onEnd, token, socket, dragging, ...around }: Around & {
+  from: Spot; onMoved?: (way: Spot[]) => void; onEnd: () => void; dragging?: boolean; token?: number; socket?: { on: (e: string, f: (p: TokenPath) => void) => unknown; off: (e: string, f: (p: TokenPath) => void) => unknown } | null;
 }) {
-  const { gl } = useThree();
+  const { gl, pointer } = useThree();
   const keys = useHeldKeys(true);
   const at = useRef<(Foot & { eyes: number }) | null>(null);
   const decks = useRef(around.decks);
   useEffect(() => { decks.current = around.decks; });
   /** Which way they look: around, and up or down. Set from the camera the first time. */
   const look = useRef<{ yaw: number; pitch: number } | null>(null);
-  const end = useRef(onEnd), tell = useRef(onMoved);
-  useEffect(() => { end.current = onEnd; tell.current = onMoved; });
+  const end = useRef(onEnd), tell = useRef(onMoved), inHand = useRef(dragging);
+  useEffect(() => { end.current = onEnd; tell.current = onMoved; inHand.current = dragging; });
   /** The way since it was last told, and the time since the last place on it and since then. */
   const way = useRef<{ spots: Spot[]; last: Spot; noted: number; told: number }>({ spots: [], last: from, noted: 0, told: 0 });
   const tellWay = () => { const w = way.current; w.told = 0; if (w.spots.length) { const { spots } = w; w.spots = []; tell.current?.(spots); } };
@@ -284,25 +284,33 @@ export function CameraOnFoot({ from, onMoved, onEnd, token, socket, ...around }:
     };
     const leave = () => { if (at.current) note(at.current); tellWay(); end.current(); };
     // Esc gives the mouse back and is not told as a key. The browser may also say it is no one's just before it is ours.
-    const changed = () => { if (ours()) had = true; else if (had) leave(); };
-    // Heard before the map, which would take it for a click where the mouse was last seen.
+    const changed = () => {
+      // A ping (CursorPing.tsx) then goes to the middle of the view.
+      if (ours()) { had = true; pointer.set(0, 0); } else if (had) leave();
+    };
+    const free = () => { had = false; document.exitPointerLock(); };
+    // Heard before the map, which would take it for a click where the mouse was last seen. By the button: there is no `contextmenu` with the mouse taken.
     const locked = (e: MouseEvent) => {
+      const right = e.type === 'pointerup' && e.button === 2;
       if (ours()) {
         e.preventDefault(); e.stopPropagation();
         if (e.type === 'pointermove') turn(-e.movementX * LOOK, -e.movementY * LOOK);
-      } else if (e.type === 'click' && e.target === canvas) { e.stopPropagation(); take(); }
+        if (right) free();
+      } else if (e.target instanceof Node && canvas.parentElement?.contains(e.target)) {
+        if (e.type === 'contextmenu') e.preventDefault();
+        if (right) take();
+      }
     };
-    const down = (e: PointerEvent) => { held = { x: e.clientX, y: e.clientY }; };
+    const down = (e: PointerEvent) => { if (e.button === 0) held = { x: e.clientX, y: e.clientY }; };
     const move = (e: PointerEvent) => {
       if (!held) return;
-      if (!e.buttons) { held = null; return; }
+      if (!e.buttons || inHand.current) { held = null; return; }
       // The width of the map is a half turn.
       const each = Math.PI / (canvas.getBoundingClientRect().width || 1);
       turn((e.clientX - held.x) * each, (e.clientY - held.y) * each);
       held = { x: e.clientX, y: e.clientY };
     };
     const up = () => { held = null; };
-    const menu = (e: Event) => e.preventDefault();
     // Before the windows hear it, which close with it.
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !typingIn(document.activeElement)) { e.preventDefault(); leave(); } };
     const mouse = ['pointermove', 'pointerdown', 'pointerup', 'click', 'dblclick', 'contextmenu'] as const;
@@ -310,7 +318,6 @@ export function CameraOnFoot({ from, onMoved, onEnd, token, socket, ...around }:
     document.addEventListener('pointerlockchange', changed);
     take();
     canvas.addEventListener('pointerdown', down);
-    canvas.addEventListener('contextmenu', menu);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     window.addEventListener('keydown', key, true);
@@ -320,12 +327,11 @@ export function CameraOnFoot({ from, onMoved, onEnd, token, socket, ...around }:
       document.removeEventListener('pointerlockchange', changed);
       if (ours()) document.exitPointerLock();
       canvas.removeEventListener('pointerdown', down);
-      canvas.removeEventListener('contextmenu', menu);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('keydown', key, true);
     };
-  }, [gl]);
+  }, [gl, pointer]);
 
   // After the controls work the camera out (they run at -1), before anything reads it.
   useFrame(({ camera, controls }, delta) => {
