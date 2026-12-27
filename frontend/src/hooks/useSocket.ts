@@ -13,7 +13,7 @@ import type { TrafficLevel } from '../traffic/levels';
 import type { SignRules } from '../modules/signs/generated/placeSigns';
 
 /** The map's look, the GM's for everyone (backend/viewSettings.js). A server or a GM's page from before one of the last two leaves it out. */
-interface ViewSettings { renderSignage: boolean; signageDensity: number; renderSidewalks: boolean; renderMeshLines?: boolean; traffic?: TrafficLevel; bigBanners?: SignRules['banners']; movingSigns?: boolean; groundGlow?: boolean; lightLines?: boolean }
+interface ViewSettings { renderSignage: boolean; signageDensity: number; renderSidewalks: boolean; renderMeshLines?: boolean; traffic?: TrafficLevel; bigBanners?: SignRules['banners']; movingSigns?: boolean; groundGlow?: boolean; lightLines?: boolean; streetLights?: boolean; lightDensity?: number }
 
 interface UseSocketOptions {
   userName: string;

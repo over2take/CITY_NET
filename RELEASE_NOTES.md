@@ -20,3 +20,4 @@ CHANGELOG.md has the full list.
 - **Your own look.** Pick your font and text size. Both follow you to another computer, and so does your theme.
 - **Move the map with WASD** or the arrow keys, players too.
 - **New building signs.** Banners, neon and posters, and a building you name has it in lights over the door. SIGN_ART swaps any picture for your own. They start off: turn on SIGNAGE on the dashboard's CITY tab.
+- **Street lights.** Lamps along your streets, with crossings, bus stops and vending machines, on the maps you already have too. The GM sets how many, or turns them off.

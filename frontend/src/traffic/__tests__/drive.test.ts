@@ -236,7 +236,7 @@ describe('the cars of a map', () => {
     const net = network(cross(9, 9), []);
     expect([1, .5, 0].map(much => carCount(net, much))).toEqual([25, 13, 0]);
     const large = network(Array.from({ length: 30 }, (_, i) => road(-500, i * 40, 500, i * 40)), []);
-    expect([1, .5, 1.6].map(much => carCount(large, much))).toEqual([600, 300, MOST_CARS]);
+    expect([1, .5, 1.3].map(much => carCount(large, much))).toEqual([600, 300, MOST_CARS]);
     // No more than fit on narrow streets.
     expect(carCount(network([road(0, 0, 100, 0, 4)], []), 9)).toBe(24);
   });

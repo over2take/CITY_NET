@@ -22,10 +22,13 @@ test('SIDEWALKS, SIGNAGE, MESH LINES and TRAFFIC hold for a player who signs in 
   const sidewalks = page.getByRole('checkbox', { name: 'SIDEWALKS' });
   const signage = page.getByRole('checkbox', { name: 'SIGNAGE' });
   const mesh = page.getByRole('checkbox', { name: 'MESH LINES' });
+  const lights = page.getByRole('checkbox', { name: 'STREET LIGHTS' }), density = page.getByRole('slider', { name: /LIGHT_DENSITY/ });
   const pick = (group: string, name: string) => page.getByRole('group', { name: group }).getByRole('button', { name, exact: true });
   const traffic = (level: string) => pick('TRAFFIC', level);
   await dashboard();
   await expect(mesh).not.toBeChecked();
+  await expect(lights).toBeChecked();
+  await density.fill('80');
   await traffic('QUIET').click();
   await mesh.check();
   await signage.check();
@@ -35,6 +38,7 @@ test('SIDEWALKS, SIGNAGE, MESH LINES and TRAFFIC hold for a player who signs in 
   await pick('GROUND GLOW', 'OFF').click();
   await sidewalks.uncheck();
   await signage.uncheck();
+  await lights.uncheck();
 
   // What the player's browser is told, over either of the connection's ways (polling, then a websocket).
   const told: string[] = [];
@@ -46,18 +50,22 @@ test('SIDEWALKS, SIGNAGE, MESH LINES and TRAFFIC hold for a player who signs in 
   const mine = await theirs.newPage();
   listen(mine);
   await signInAsPlayer(mine, player);
-  await expect.poll(() => told.join('\n'), { timeout: 15_000 }).toContain('["viewSettingsUpdated",{"renderSignage":false,"signageDensity":1,"renderSidewalks":false,"renderMeshLines":true,"traffic":"QUIET","bigBanners":"ALL","movingSigns":false,"groundGlow":false,"lightLines":false}]');
+  await expect.poll(() => told.join('\n'), { timeout: 15_000 }).toContain('["viewSettingsUpdated",{"renderSignage":false,"signageDensity":1,"renderSidewalks":false,"renderMeshLines":true,"traffic":"QUIET","bigBanners":"ALL","movingSigns":false,"groundGlow":false,"lightLines":false,"streetLights":false,"lightDensity":0.8}]');
 
   await page.reload();
   await dashboard();
   await expect(sidewalks).not.toBeChecked({ timeout: 15_000 });
   await expect(signage).not.toBeChecked();
   await expect(mesh).toBeChecked();
+  await expect(lights).not.toBeChecked();
   await expect(traffic('QUIET')).toHaveAttribute('aria-pressed', 'true');
   told.length = 0;
   await mesh.uncheck();
   await expect.poll(() => told.join('\n'), { timeout: 15_000 }).toContain('"renderMeshLines":false');
   // As it was, for whatever runs after.
+  await lights.check();
+  await expect(density).toHaveValue('80');
+  await density.fill('50');
   await signage.check();
   await expect(pick('BIG BANNERS', 'EVERY TOWER')).toHaveAttribute('aria-pressed', 'true');
   await pick('BIG BANNERS', 'SOME').click();

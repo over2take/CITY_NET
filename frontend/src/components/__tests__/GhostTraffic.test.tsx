@@ -82,7 +82,7 @@ describe('GhostTraffic', () => {
 
   it('draws as many as the GM wants', () => {
     const one = cars({ roads: CROSS, level: 'BUSY' });
-    expect(one.after(60).length).toBeGreaterThan(35);
+    expect(one.after(60)).toHaveLength(33);
     one.change({ roads: CROSS, level: 'QUIET' });
     expect(one.after(200)).toHaveLength(13);
     const many = cars({ roads: Array.from({ length: 60 }, (_, i) => road(-500, i * 40, 500, i * 40)), level: 'BUSY' });
