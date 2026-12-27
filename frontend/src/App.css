@@ -1062,9 +1062,9 @@ header {
 .crop-body canvas { position: static; display: block; width: 132px !important; height: 132px !important; }
 .crop-body canvas.crop-city { width: 66px !important; height: 66px !important; margin: 0 auto; }
 .crop-body canvas.crop-big { width: 320px !important; height: auto !important; max-width: 100%; aspect-ratio: 1; box-sizing: border-box; border: 1px solid var(--dark-green); touch-action: none; cursor: grab; }
-.crop-big:active { cursor: grabbing; }
-.crop-big.wand { cursor: crosshair; }
-.crop-big.rub, .crop-big.back { cursor: none; }
+.crop-body canvas.crop-big:active { cursor: grabbing; }
+.crop-body canvas.crop-big.wand { cursor: crosshair; }
+.crop-body canvas.crop-big.rub, .crop-body canvas.crop-big.back { cursor: none; }
 .crop-view { position: relative; width: 320px; max-width: 100%; overflow: hidden; }
 .crop-brush { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); box-sizing: border-box; border: 1px solid var(--cyan); border-radius: 50%; box-shadow: 0 0 0 1px var(--black), inset 0 0 0 1px var(--black); pointer-events: none; }
 .crop-big:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }

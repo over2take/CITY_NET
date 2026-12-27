@@ -103,7 +103,9 @@ test('a player crops their portrait, cuts a background out by hand and starts ag
   await expect(crop(page).getByText('OFF: DO STEP 1 FIRST')).toBeVisible();
   if (process.env.CROP_SHOTS) await crop(page).screenshot({ path: path.join(process.env.CROP_SHOTS, 'shut.png') });
   await expect(crop(page).getByRole('slider', { name: 'HOW FAR DOWN IT COMES OUT' })).toBeDisabled();
+  await expect(picture).toHaveCSS('cursor', 'grab');
   await crop(page).getByRole('button', { name: 'CLICK IT AWAY' }).click();
+  await expect(picture).toHaveCSS('cursor', 'crosshair');
   // Beside the head, on the wall.
   await picture.click({ position: { x: box.width * 0.3, y: box.height * 0.3 } });
   await expect(crop(page).getByRole('slider', { name: 'HOW FAR DOWN IT COMES OUT' })).toBeEnabled();
@@ -138,11 +140,15 @@ test('a player crops their portrait, cuts a background out by hand and starts ag
   await crop(page).getByRole('button', { name: 'RUB OUT' }).click();
   await crop(page).getByRole('slider', { name: 'BRUSH SIZE' }).fill('0.1');
   await picture.hover();
+  // The circle is the pointer, held down too.
+  await expect(picture).toHaveCSS('cursor', 'none');
   const circle = (await crop(page).getByTestId('crop-brush').boundingBox())!;
   expect(Math.abs(circle.width - box.width * 0.1)).toBeLessThan(2);
   expect(Math.abs(circle.x + circle.width / 2 - (await picture.boundingBox())!.x - box.width / 2)).toBeLessThan(2);
   if (process.env.CROP_SHOTS) await crop(page).screenshot({ path: path.join(process.env.CROP_SHOTS, 'brush.png') });
-  await picture.click();
+  await page.mouse.down();
+  await expect(picture).toHaveCSS('cursor', 'none');
+  await page.mouse.up();
   await crop(page).getByRole('button', { name: 'SAVE' }).click();
   await expect(says).toHaveText('SAVED', { timeout: 15_000 });
   const rubbed = await kept();
