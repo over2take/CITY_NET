@@ -9,8 +9,10 @@ import { signInAsGm, signInAsPlayer, skipBoot, gmToken, asGm, approvedPlayer } f
 const hold = async (page: Page, address: string | RegExp) => {
   let release!: () => void;
   const gate = new Promise<void>((done) => { release = done; });
-  await page.route(address, async (route: Route) => { await gate; await route.continue(); });
-  return async () => { release(); await page.unroute(address, undefined); };
+  const held: Promise<void>[] = [];
+  await page.route(address, (route: Route) => { const sent = gate.then(() => route.continue()); held.push(sent); return sent; });
+  // Sent on before the hold is taken off, or Playwright sends them on too.
+  return async () => { release(); await Promise.all(held); await page.unroute(address); };
 };
 /** The building's row in QUICK_ACCESS. */
 const row = async (page: Page, name: string) => {

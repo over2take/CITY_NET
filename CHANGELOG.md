@@ -995,6 +995,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Under the hood (tidying)
 
+- **Playwright 1.66** for the browser journeys, from 1.48. The map loading journey waits for the requests it held before it stops holding them.
 - **Parts switched off, proven in a browser.** The third gap in e2e/COVERAGE.md is closed: a new
   browser test runs a custom system with every part on and checks what each shows, the player's
   BANK and HIT_POINTS buttons, their MAX HEALTH, ARMOR and SAVE_STATS, IMPORT on their sheet, and the
@@ -1429,6 +1430,7 @@ New METROPOLIS cities with MIXED zoning group industry near a freight hub and fa
 
 ### Security
 
+- **Libraries brought up to date.** 47 of the 48 with a known security warning are fixed, among them ones that could have let someone slow down or stop the server with a crafted upload or connection. The one left only unpacks the database's own source during an install, never anything a player sends; its fix breaks installs that have to compile the database.
 - **Temporary passwords that can't be guessed.** RESET in the GM's player list now makes the
   temporary password from the server's secure random source. It came from the browser-grade random
   numbers, which can be worked out from others made around the same time. It is still eight
