@@ -45,10 +45,12 @@ test('an enemy dragged onto an overpass stands on it, for the GM and a player, a
   /** How high it is drawn, its middle half a unit over what it stands on. */
   const height = async (on: Page) => (await drawn(on, id))?.y ?? -1;
   await expect.poll(() => height(page), { timeout: 30_000 }).toBeCloseTo(0.6, 1);
+  /** An enemy is drawn this much over its place, clear of the road (utils/tokenGem.ts, liftOff). */
+  const LIFT = 0.7;
   /** Picked up by its middle and let go with its middle over that spot. */
   const drag = async (to: [number, number, number]) => {
     const { x, y, z } = (await drawn(page, id))!;
-    const [from, end] = [await seen(page, [x, y, z]), await seen(page, to)];
+    const [from, end] = [await seen(page, [x, y + LIFT, z]), await seen(page, [to[0], to[1] + LIFT, to[2]])];
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
     await page.mouse.move((from.x + end.x) / 2, (from.y + end.y) / 2, { steps: 8 });

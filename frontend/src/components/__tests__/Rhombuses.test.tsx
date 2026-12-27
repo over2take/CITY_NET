@@ -281,6 +281,10 @@ describe('the shape of a token (2026-12-27)', () => {
       (vi.mocked(useFrame).mock.calls.at(-1)![0] as any)({ camera: { position: new THREE.Vector3(0, 20, 0) }, clock: { elapsedTime: 0 } }, 1);
       expect(body.parentElement.scale.x).toBeCloseTo(city * by, 5);
       expect(body.parentElement.rotation.y).toBeCloseTo(round, 5);
+      // Clear of what it stands on, and its place as it was.
+      const friendly = round === 3;
+      expect((container.querySelector('group') as any).position.y).toBeCloseTo((friendly ? Math.hypot(0.4, 0.5) * 1.25 : 0.625) * city * by + (friendly ? 0.25 : 0.05), 4);
+      expect((window as any).activeRhombuses[1].y).toBeCloseTo(side > 1 ? side / 2 : side / 4, 5);
       expect(body.material.opacity).toBe(0.8);
       unmount();
     }
@@ -317,10 +321,15 @@ describe('a token moved while the tab was hidden (2026-12-23)', () => {
     });
     rerender(kind({ ...props, location: makeLoc({ x: 50, y: 8, z: -30 }) }));
     const at = (container.querySelector('group') as any).position as THREE.Vector3;
+    // All there: one that has not begun to appear has no place yet.
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
     const frame = (delta: number) => (vi.mocked(useFrame).mock.calls.at(-1)![0] as any)({ camera: { position: new THREE.Vector3(0, 90, 0) }, clock: { elapsedTime: 0 } }, delta);
     frame(0.1);
     expect([at.x, at.z]).toEqual([expect.closeTo(13), expect.closeTo(-7.8)]);
     frame(600);
-    expect([at.x, at.y, at.z]).toEqual([50, 8 + 1 / part, -30]);
+    expect([at.x, at.z]).toEqual([50, -30]);
+    // Its place; it is drawn a little higher (liftOff).
+    expect((window as any).activeRhombuses[1]).toMatchObject({ x: 50, y: 8 + 1 / part, z: -30 });
+    now.mockRestore();
   });
 });

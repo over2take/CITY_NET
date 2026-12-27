@@ -1240,7 +1240,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
-- **Cleaner tokens on the map.** Flat color, clear edges, a faint halo, and a core in every one: a player's turns against its outside, a friendly's glows and beats slowly, an enemy's dark one can be seen now. Each side keeps its own shape and turns as it did, no faster on a fast screen. A selected token has white edges and keeps its color, and an enemy stays red however far out the camera is.
+- **Cleaner tokens on the map.** Flat color, clear edges, a faint halo, and a core in every one: a player's turns against its outside, a friendly's glows and beats slowly, an enemy's dark one can be seen now. Each side keeps its own shape and turns as it did, no faster on a fast screen. A selected token has white edges and keeps its color, and an enemy stays red however far out the camera is. None of them goes through the street, the water or a road any more.
 - **CHARACTER_SHEET on the sidebar.** One click opens your sheet, in place of the heart that opened HIT_POINTS, which your sheet already has. It blinks for a new character or a level up. A token's window still has its HEALTH folder.
 - **Windows stop at the sidebar.** They no longer slide under it. When one of its panels opens, the windows it would cover move over, and go back where they were once it shuts.
 - **CITY_GENERATOR on four short pages.** PLAN has the layout, zoning, area and seed, STREETS the roads, bridges and water, BLOCKS what goes on the blocks, and RESULT what the city got. It was one list about four screens long. The buttons under

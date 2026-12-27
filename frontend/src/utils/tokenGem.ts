@@ -83,12 +83,24 @@ export function turnGem(side: Side, turn: THREE.Object3D, core: THREE.Object3D, 
   } else if (side === 'friendly') {
     // Its tip swings round and it bobs.
     turn.rotation.x = Math.sin(time * 1.5) * Math.PI * 0.2;
-    turn.position.y = Math.sin(time * 3) * 0.2;
+    turn.position.y = Math.sin(time * 3) * BOB;
     core.scale.setScalar(0.92 + Math.sin(time * 2) * 0.26);
   } else {
     core.scale.setScalar(0.9 + Math.sin(time * 4) * 0.16);
   }
 }
+
+/** How far down a token's halo can reach from its middle as it turns, for one 1 across. A friendly's corners hang lowest. */
+const HANGS: Record<Side, number> = { player: 0.625, enemy: 0.625, friendly: Math.hypot(0.4, 0.5) * 1.25 };
+/** How far a friendly bobs. */
+const BOB = 0.2;
+
+/**
+ * How much higher a token `size` across is drawn, its middle `middle` over what it stands on: turning, or grown as the camera goes
+ * further out, it never dips into the street (the user, 2026-12-27). Its place is not changed, only where it is drawn.
+ */
+export const liftOff = (side: Side, size: number, middle: number) =>
+  Math.max(0, HANGS[side] * size + (side === 'friendly' ? BOB : 0) + 0.05 - middle);
 
 /**
  * How clear the edges of a token `size` across are, `far` from the camera: a line is as wide on the screen however far out it is, so on a

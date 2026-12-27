@@ -2098,7 +2098,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │       ├── attackDraw.ts  # One frame of each of the twelve attack animations on a flat canvas (2026-12-22), for the map and the builder's preview
 │   │       ├── attackSight.ts  # How much longer an attack's animation takes over a long way (2026-12-22)
 │   │       ├── tokenDash.ts  # A melee attacker's token drawn dashing to its target and back (2026-12-22), its place never changed
-│   │       ├── tokenGem.ts   # The shapes of the tokens, a player's, an enemy's and a friendly's, their colors, and how each turns, beats and fades: by the time, not the frame, its edges fainter the smaller it is on the screen
+│   │       ├── tokenGem.ts   # The shapes of the tokens, a player's, an enemy's and a friendly's, their colors, and how each turns, beats and fades: by the time, not the frame, its edges fainter the smaller it is on the screen; and how much higher it is drawn so it never dips into the street
 │   │       ├── tokenMotion.ts # How much of a token is there, and its spin, over the token transition; the glide to a token's spot, never past it however long the tab was hidden
 │   │       ├── tokenMoves.ts # A token's path told to everyone else and to this browser's own list, and where a token is drawn now
 │   │       ├── rhombusHelpers.ts   # Player token position math

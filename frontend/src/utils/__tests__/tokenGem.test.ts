@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { edgesFrom, fadeGem, gemColors, gemShapes, SOLID, turnGem, type Side } from '../tokenGem';
+import { edgesFrom, fadeGem, gemColors, gemShapes, liftOff, SOLID, turnGem, type Side } from '../tokenGem';
 
 const SIDES: Side[] = ['player', 'enemy', 'friendly'];
 const spun = (side: Side, frames: number, seconds: number, speed = 1) => {
@@ -89,6 +89,30 @@ describe('how they turn', () => {
     expect(spun('friendly', 1, Math.PI * 3 / 4).core.scale.x).toBeCloseTo(0.66, 6);
     expect(spun('enemy', 1, Math.PI / 8).core.scale.x).toBeCloseTo(1.06, 6);
     expect(spun('enemy', 1, Math.PI * 3 / 8).core.scale.x).toBeCloseTo(0.74, 6);
+  });
+});
+
+describe('over the street', () => {
+  it.each(SIDES)('no part of a %s dips into it, whichever way it has turned and however large it is drawn', (side) => {
+    const p = new THREE.Vector3();
+    const halo = gemShapes(side).halo.attributes.position;
+    let lowest = Infinity;
+    for (const [size, middle] of [[1.875, 0.5], [6, 0.5], [3.75, 1.875]]) {
+      const turn = new THREE.Group(), core = new THREE.Group();
+      for (let i = 0; i < 400; i++) {
+        turnGem(side, turn, core, { seconds: 0.13, time: i * 0.13, speed: 1, size: [size, size, size] });
+        turn.updateMatrix();
+        for (let v = 0; v < halo.count; v++) lowest = Math.min(lowest, middle + liftOff(side, size, middle) + p.fromBufferAttribute(halo, v).applyMatrix4(turn.matrix).y);
+      }
+    }
+    expect(lowest).toBeGreaterThan(0);
+    // Nor does it float far above it.
+    expect(lowest).toBeLessThan(0.4);
+  });
+
+  it('one that is high enough already stays where it is', () => {
+    expect(liftOff('enemy', 1.875, 5)).toBe(0);
+    expect(liftOff('enemy', 0, 0.5)).toBe(0);
   });
 });
 

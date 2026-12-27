@@ -17,7 +17,7 @@ import { useConditionList } from '../hooks/useConditionList';
 import { parseOnToken, shownConditions, mapIcons } from '../sheets/tokenConditions';
 import { ConditionIcon } from './ConditionIcon';
 import { TokenGem } from './TokenGem';
-import { edgesFrom, fadeGem, SIDE_COLOR, turnGem } from '../utils/tokenGem';
+import { edgesFrom, fadeGem, liftOff, SIDE_COLOR, turnGem } from '../utils/tokenGem';
 import { NPC_TOKEN } from '../utils/mapDrop';
 import { aboveToken, allButTokens, reachOf, TOKEN } from '../utils/aboveToken';
 
@@ -282,6 +282,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
     if (!showToken(groupRef.current, location.id, visualPos.current, scaleMult)) return;
 
     const scale = 1.875 * scaleMult * zoomComp * (isBattleMap ? 4 : 1);
+    groupRef.current!.position.y += liftOff('enemy', scale, location.height / 4);
     turnGem('enemy', turnRef.current, coreRef.current, { seconds: delta, time: state.clock.elapsedTime, speed: rotationSpeed, size: [scale, scale, scale] });
     fadeGem(scaleMult, edgesFrom(scale, d), turnRef.current, coreRef.current);
 
@@ -490,6 +491,7 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
     if (!showToken(groupRef.current, location.id, visualPos.current, scaleMult)) return;
 
     const scale = 1.875 * scaleMult * zoomComp * (isBattleMap ? 4 : 1);
+    groupRef.current!.position.y += liftOff('friendly', scale, location.height / 4);
     turnGem('friendly', turnRef.current, coreRef.current, { seconds: delta, time: state.clock.elapsedTime, speed: rotationSpeed, size: [scale, scale, scale] });
     fadeGem(scaleMult, edgesFrom(scale, d), turnRef.current, coreRef.current);
 
@@ -705,6 +707,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
     const zoomComp = Math.max(1, d / 100); 
     aroundRef.current?.scale.setScalar(zoomComp);
     const grown = scaleMult * zoomComp * (isBattleMap ? 2.8 : 1);
+    groupRef.current!.position.y += liftOff('player', Math.max(location.width, location.height, location.depth) * grown, location.height / 2);
     turnGem('player', turnRef.current, coreRef.current, { seconds: delta, time: state.clock.elapsedTime, speed: rotationSpeed, size: [location.width * grown, location.height * grown, location.depth * grown] });
     fadeGem(scaleMult, edgesFrom(location.width * grown, d), turnRef.current, coreRef.current);
 
