@@ -88,20 +88,26 @@ describe('the legs of an overpass', () => {
 });
 
 describe('the lamps of an overpass', () => {
-  it('stand 26 apart, the same on both sides of its middle, and not where it is low', () => {
-    expect(lamps()).toEqual([-65, -39, -13, 13, 39, 65]);
-    expect(lamps([], raised({ height: 4 }))).toEqual([-39, -13, 13, 39]);
+  it('are spread evenly, about 52 apart and at least one, and not where it is low', () => {
+    // 180 long, then 60, 300 and 580.
+    expect(lamps()).toEqual([-60, 0, 60]);
+    const long = (half: number) => overpassLamps([{ x: -half, y: 9, z: 0 }, { x: half, y: 9, z: 0 }], 9, []);
+    expect(long(10)).toEqual([10]);
+    expect(long(30)).toEqual([30]);
+    expect(long(150)).toEqual([25, 75, 125, 175, 225, 275]);
+    expect(long(290)).toHaveLength(11);
+    expect(lamps([], raised({ height: 4 }))).toEqual([0]);
     expect(lamps([], raised({ height: 2 }))).toEqual([]);
   });
 
   it('are left out where they would reach up into another road, also by an arm', () => {
     const over = (x: number, height = 18) => raised({ id: 2, turn: Math.PI / 2, height, half: 60, x });
-    expect(lamps([over(13)])).toEqual([-65, -39, -13, 39, 65]);
+    expect(lamps([over(0)])).toEqual([-60, 60]);
     // Half of its 9 with the sidewalk is 6, and an arm reaches 2.35.
-    expect(lamps([over(13 + 8.5)])).toEqual([-65, -39, -13, 39, 65]);
-    expect(lamps([over(13 + 9.5)])).toEqual([-65, -39, -13, 13, 39, 65]);
+    expect(lamps([over(8.5)])).toEqual([-60, 60]);
+    expect(lamps([over(9.5)])).toEqual([-60, 0, 60]);
     // One that passes below is in nobody's way.
-    expect(lamps([over(13, 5)])).toEqual([-65, -39, -13, 13, 39, 65]);
+    expect(lamps([over(0, 5)])).toEqual([-60, 0, 60]);
   });
 });
 

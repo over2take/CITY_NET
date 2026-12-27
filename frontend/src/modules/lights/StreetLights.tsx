@@ -9,6 +9,7 @@ import { signedBuildings, type SignRow } from '../signs/generated/fromMap';
 import type { SignedBuilding } from '../signs/generated/placeSigns';
 import { lightMeshes } from './lightMesh';
 import { lampsAt, placeLights } from './placeLights';
+import { raisedLamps } from './raisedLamps';
 
 /** The street lights, crossings, bus stops and vending machines of the map. Where they stand is placeLights.ts, and this only draws them. */
 export const StreetLights = React.memo(({ roads, streets, overpasses, water, locations, density, glow }:
@@ -19,7 +20,9 @@ export const StreetLights = React.memo(({ roads, streets, overpasses, water, loc
   // The map has the outlines of its 2.0 streets. With older ones among them they are worked out here for all, once for as long as the roads stay.
   const outlines = useMemo(() => (streets.joined && roads.every(r => r.joined) ? streets.joined : joinStreets(roads, overpasses.flatMap(bridgeLandings))), [roads, streets, overpasses]);
   const all = useMemo(() => placeLights(roads, buildings, overpasses.map(o => ({ points: parseOverpassPoints(o.points), width: o.width })), water.map(waterPoints), outlines), [roads, buildings, overpasses, water, outlines]);
-  const shown = useMemo(() => lightMeshes({ ...all, lamps: lampsAt(all.lamps, density) }, theme, glow), [all, density, theme, glow]);
+  // A raised road has all its lamps whatever LIGHT_DENSITY is: they are a part of it.
+  const raised = useMemo(() => raisedLamps(overpasses), [overpasses]);
+  const shown = useMemo(() => lightMeshes({ ...all, lamps: lampsAt(all.lamps, density), raised }, theme, glow), [all, raised, density, theme, glow]);
   useEffect(() => () => {
     for (const one of shown) {
       one.geometry.dispose();

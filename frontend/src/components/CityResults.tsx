@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { PlacementRow } from '../cityGen/v2/details/placementReport';
 import type { CameraTarget } from '../types';
 
@@ -11,31 +11,24 @@ function ResultLine({ row, onLocate }: { row: PlacementRow; onLocate: (target: C
     setIndex(next);
     onLocate({ pos: [x, 0, z], size: 24, overhead: true });
   }
-  return <div>
-    <button className="utility-btn" disabled={!count} onClick={locate}>
+  return <>
+    <button type="button" className="city-found" disabled={!count} onClick={locate}>
       <strong>{count}</strong> {row.label}{' '}
       {count > 0 && <span>{index < 0 ? 'LOCATE' : (index + 1) + '/' + count}</span>}
     </button>
     {row.hint && <p className="city-hint">{row.hint}</p>}
-  </div>;
+  </>;
 }
 
+/** CITY_GENERATOR's RESULT page: how many of each the last city got, and the way to each. */
 export function CityResults({ report, onLocate }: {
-  report: { rows: PlacementRow[]; seed: number };
+  /** None while the next one is being made. */
+  report?: { rows: PlacementRow[]; seed: number };
   onLocate: (target: CameraTarget) => void;
 }) {
-  const panel = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    if (panel.current) {
-      panel.current.open = true;
-      panel.current.parentElement?.scrollTo?.(0, 0);
-    }
-  }, [report]);
-  return <details ref={panel} className="city-results">
-    <summary>CITY_GENERATED · {report.seed}</summary>
-    <p className="city-hint">{report.rows.length
-      ? 'Last run only. Select a count to cycle through sites overhead.'
-      : 'No detail types selected for this run.'}</p>
+  if (!report) return <p className="city-hint">Being made.</p>;
+  return <>
+    <p className="city-hint">Seed {report.seed}. {report.rows.length ? 'Click a line to go there, again for the next one.' : 'Nothing to count: every setting on BLOCKS is off.'}</p>
     {report.rows.map(row => <ResultLine key={row.label} row={row} onLocate={onLocate} />)}
-  </details>;
+  </>;
 }

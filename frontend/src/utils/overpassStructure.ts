@@ -3,7 +3,7 @@ import type { ThemeColors } from '../theme/themes';
 import { standTowers } from './bridgeTowers';
 import { deckParts, type Station } from './deckParts';
 import { SIDEWALK_WIDTH } from './junctions';
-import { BARRIER, LAMP_TALL, LEG, lampReach, risen, type Legs } from './overpassLook';
+import { BARRIER, LAMP_TALL, LEG, lampReach, risen, standing, type Legs } from './overpassLook';
 import { closedParts, placesIn, type Opening, type RampJoin } from './ramps';
 import { DECK_THICKNESS, type BridgeLook } from './overpassHelpers';
 
@@ -70,8 +70,7 @@ export function overpassStructure({ path, width, look, legs, lamps, joined = [],
   }
 
   const reach = lampReach(width);
-  for (const s of lamps) {
-    if (towers.feet.some(foot => Math.abs(foot - s) < towers.depth + 1)) continue;
+  for (const s of standing(lamps, towers)) {
     const y = deckAt(s) + TOP;
     block(s, 0, y + BARRIER.tall, y + LAMP_TALL, .22, .22);
     bar([at(s, -reach, y + LAMP_TALL), at(s, reach, y + LAMP_TALL)], .18, .16, along);

@@ -85,6 +85,7 @@ import { useEnemyVehicles } from './hooks/useEnemyVehicles';
 import { hasVehicles } from './sheets/vehicleSystems';
 import { viewCenterOf } from './utils/viewCenter';
 import { areaPoints } from './utils/cityArea';
+import { DEFAULT_LAYOUT } from './utils/cityMenu';
 import { CityAreaOutline } from './components/CityAreaOutline';
 import { useNpcMapDrop } from './hooks/useNpcMapDrop';
 import { MapDrawnRef, NpcDropWords } from './components/NpcMapDrop';
@@ -561,10 +562,9 @@ function App() {
   // The generator lets go of the camera once a city is made, with its area still picked (2026-12-25).
   const [lookingAround, setLookingAround] = useState(false);
   const cityArea = useMemo(() => areaPoints(cityGenDrawMode, roadSelectionBounds, genBoundaryTrail), [cityGenDrawMode, roadSelectionBounds, genBoundaryTrail]);
-  // BSP is what generation has always produced, so it stays the default.
   // Hiding the dashboard unmounts the panel. Keep generation settings with the seed.
   const cityDetailState = useState<CityDetails>({});
-  const [cityLayout, setCityLayout] = useState<LayoutType>('BSP');
+  const [cityLayout, setCityLayout] = useState<LayoutType>(DEFAULT_LAYOUT);
   // Blank means roll a fresh one; after generating it holds the seed that was used,
   // so a city worth keeping can be written down.
   // The input is a *request*: blank means roll a fresh seed, so repeated generates

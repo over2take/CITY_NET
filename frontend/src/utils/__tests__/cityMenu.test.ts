@@ -1,0 +1,59 @@
+import { describe, it, expect } from 'vitest';
+import { areaNote, CITY_SETTING_HELP, cityPages, DEFAULT_LAYOUT, LAYOUT_GROUPS, settingNotes } from '../cityMenu';
+import { resolveDetails } from '../../cityGen/v2/details/detailSettings';
+import { LAYOUTS } from '../../cityGen/layouts';
+import { alleyDefaults } from '../../cityGen/v2/blocks/alleyDetails';
+import type { CityDetails } from '../../cityGen/types';
+
+const active = (details: CityDetails) => resolveDetails({ layout: 'METROPOLIS', sectionType: 'MIXED', excludeRoads: false, ...details });
+
+describe('the pages', () => {
+  it('has BLOCKS only for the layout it does something on', () => {
+    expect(cityPages('METROPOLIS')).toEqual(['PLAN', 'STREETS', 'BLOCKS', 'RESULT']);
+    for (const { value } of LAYOUT_GROUPS[1].options) expect(cityPages(value)).toEqual(['PLAN', 'STREETS', 'RESULT']);
+  });
+
+  it('lists every layout there is, once, the default first', () => {
+    const listed = LAYOUT_GROUPS.flatMap(group => group.options.map(o => o.value));
+    expect(listed[0]).toBe(DEFAULT_LAYOUT);
+    expect([...listed].sort()).toEqual([...new Set([...Object.keys(LAYOUTS), 'METROPOLIS'])].sort());
+  });
+
+  it('explains every setting in a sentence', () => {
+    for (const [name, words] of Object.entries(CITY_SETTING_HELP)) expect(words, name).toMatch(/^[A-Z].*\.$/s);
+  });
+});
+
+describe('the line under a setting', () => {
+  it('counts the details of the alleys, and says when there are none', () => {
+    expect(settingNotes.ALLEYS({})).toBe('4 OF 5 DETAILS · 65%');
+    expect(settingNotes.ALLEYS({ alleyDetails: { ...alleyDefaults, vehicles: true, density: 20 } })).toBe('5 OF 5 DETAILS · 20%');
+    expect(settingNotes.ALLEYS({ alleyDetails: { ...alleyDefaults, density: 0 } })).toBe('PLAIN, NO DETAILS');
+    expect(settingNotes.ALLEYS({ alleyDetails: { density: 50, markings: false, utility: false, bins: false, loading: false, vehicles: false } })).toBe('PLAIN, NO DETAILS');
+  });
+
+  it('names only the parking that will be made', () => {
+    const on = { parkingEnabled: true };
+    expect(settingNotes.PARKING(active(on))).toBe('STREET 80% · ALLEYS · GARAGES 25%');
+    expect(settingNotes.PARKING(active({ ...on, alleysEnabled: false, garageDensity: 0 }))).toBe('STREET 80%');
+    expect(settingNotes.PARKING(active({ ...on, surfaceParkingDensity: 0, alleyBays: false, openCourts: true, garageDensity: 0 }))).toBe('GARAGE COURT');
+    expect(settingNotes.PARKING(active({ ...on, streetLots: false, alleyBays: false, parkingGarages: false }))).toBe('NOTHING PICKED: NO PARKING IS MADE');
+    // A preset with no garages that stand alone.
+    expect(settingNotes.PARKING(resolveDetails({ layout: 'METROPOLIS', sectionType: 'MIXED', excludeRoads: false, ...on }, { streetDensity: 50, garageDensity: 25 }))).toBe('STREET 50% · ALLEYS');
+  });
+
+  it('names the courts and campuses, and says when none are picked', () => {
+    expect(settingNotes.OPEN_COURTS(active({ openCourts: true, parkingEnabled: true }))).toBe('MARKET · GARDEN · GARAGE');
+    expect(settingNotes.OPEN_COURTS(active({ openCourts: true, courtKinds: { market: false, garden: false } }))).toBe('NOTHING PICKED: NO COURTS ARE MADE');
+    expect(settingNotes.CAMPUSES(active({ campusLayouts: true, campusKinds: { union: false } }))).toBe('TWIN RIVERS · CASCADE WORKS');
+    expect(settingNotes.CAMPUSES(active({ campusLayouts: true, campusKinds: { twin: false, union: false, cascade: false } }))).toBe('NOTHING PICKED: NONE ARE MADE');
+  });
+});
+
+it('says how big the area is, whichever way it was dragged, or that there is none', () => {
+  const bounds = { min: { x: 100, z: -20.4 }, max: { x: -100.3, z: 160 } };
+  expect(areaNote('rect', bounds, 0)).toBe('200 × 180');
+  expect(areaNote('rect', null, 9)).toBe('NO AREA');
+  expect(areaNote('draw', bounds, 2)).toBe('NO AREA');
+  expect(areaNote('draw', null, 3)).toBe('DRAWN AREA');
+});

@@ -1041,6 +1041,14 @@ describe('AdminPanel export tab help text', () => {
 
 // ─── city generator bounds mode ───────────────────────────────────────────────
 
+/** CITY_GENERATOR's pages, the choices of one setting, and what its cog opens. */
+const page = (name: string) => userEvent.click(screen.getByRole('tab', { name }));
+const setting = (name: string) => within(screen.getByRole('group', { name }));
+const set = (name: string, to: string) => userEvent.click(setting(name).getByRole('button', { name: to }));
+const isSet = (name: string) => setting(name).getAllByRole('button', { pressed: true }).map(b => b.textContent).join();
+const cog = (name: string) => screen.getByRole('button', { name: 'Details of ' + name });
+const details = (name: string) => userEvent.click(cog(name));
+
 describe('AdminPanel city generator bounds mode', () => {
   const genProps = (over: any = {}): any => ({
     ...baseProps(),
@@ -1065,18 +1073,18 @@ describe('AdminPanel city generator bounds mode', () => {
 
   it('prompts to drag while in rectangle mode', () => {
     render(<AdminPanel {...genProps()} />);
-    expect(screen.getByText(/DRAG ON MAP TO SELECT/)).toBeInTheDocument();
+    expect(screen.getByText(/drag on the map/)).toBeInTheDocument();
   });
 
   it('prompts to trace while in draw mode', () => {
     render(<AdminPanel {...genProps({ cityGenDrawMode: 'draw' })} />);
-    expect(screen.getByText(/HOLD LEFT-CLICK TO TRACE/)).toBeInTheDocument();
+    expect(screen.getByText(/draw the area on the map/)).toBeInTheDocument();
   });
 
   it('reports the traced point count once a boundary exists', () => {
     const trail = [{ x: 0, z: 0 }, { x: 10, z: 0 }, { x: 10, z: 10 }, { x: 0, z: 10 }];
     render(<AdminPanel {...genProps({ cityGenDrawMode: 'draw', genBoundaryTrail: trail })} />);
-    expect(screen.getByText(/BOUNDARY_TRACED: 4 POINTS/)).toBeInTheDocument();
+    expect(screen.getByText('4 POINTS DRAWN')).toBeInTheDocument();
   });
 
   it('retains the rectangle when switching to draw', async () => {
@@ -1125,33 +1133,35 @@ describe('AdminPanel layout selector', () => {
   it('offers every layout', () => {
     render(<AdminPanel {...genProps()} />);
     const select = screen.getByLabelText('LAYOUT') as HTMLSelectElement;
-    expect([...select.options].map(o => o.value)).toEqual(['BSP', 'GRID', 'SUPERBLOCK', 'RING', 'VORONOI', 'PERIMETER', 'METROPOLIS']);
+    expect([...select.options].map(o => o.value)).toEqual(['METROPOLIS', 'BSP', 'GRID', 'SUPERBLOCK', 'RING', 'VORONOI', 'PERIMETER']);
   });
 
-  it('groups the original street plans under Legacy and the new generator under 2.0', async () => {
+  it('has the new generator first, under 2.0, and the original street plans under Legacy', async () => {
     const props = genProps();
     render(<AdminPanel {...props} />);
     const select = screen.getByLabelText('LAYOUT') as HTMLSelectElement;
     const groups = [...select.querySelectorAll('optgroup')];
-    expect(groups.map(g => g.label)).toEqual(['Legacy', '2.0']);
-    expect([...groups[0].querySelectorAll('option')].map(o => o.value))
+    expect(groups.map(g => g.label)).toEqual(['2.0', 'Legacy']);
+    expect([...groups[1].querySelectorAll('option')].map(o => o.value))
       .toEqual(['BSP', 'GRID', 'SUPERBLOCK', 'RING', 'VORONOI', 'PERIMETER']);
-    expect([...groups[1].querySelectorAll('option')].map(o => o.value)).toEqual(['METROPOLIS']);
+    expect([...groups[0].querySelectorAll('option')].map(o => o.value)).toEqual(['METROPOLIS']);
     await userEvent.selectOptions(select, 'METROPOLIS');
     expect(props.setCityLayout).toHaveBeenCalledWith('METROPOLIS');
   });
 
-  it('defaults to the organic layout, so generation is unchanged out of the box', () => {
-    render(<AdminPanel {...genProps()} />);
-    expect((screen.getByLabelText('LAYOUT') as HTMLSelectElement).value).toBe('BSP');
+  it('starts on METROPOLIS, the only one marked as the default', () => {
+    render(<AdminPanel {...genProps({ cityLayout: undefined })} />);
+    const select = screen.getByLabelText('LAYOUT') as HTMLSelectElement;
+    expect(select.value).toBe('METROPOLIS');
+    expect([...select.options].filter(o => /DEFAULT/.test(o.textContent!)).map(o => o.value)).toEqual(['METROPOLIS']);
   });
 
   it('describes what each layout produces rather than naming the algorithm', () => {
     render(<AdminPanel {...genProps()} />);
     const select = screen.getByLabelText('LAYOUT') as HTMLSelectElement;
-    expect(select.options[1].textContent).toMatch(/SQUARE BLOCKS/);
-    expect(select.options[2].textContent).toMatch(/TOWER IN PARK/);
-    expect(select.options[3].textContent).toMatch(/BELTWAYS AND SPOKES/);
+    expect(select.options[2].textContent).toMatch(/SQUARE BLOCKS/);
+    expect(select.options[3].textContent).toMatch(/TOWER IN PARK/);
+    expect(select.options[4].textContent).toMatch(/BELTWAYS AND SPOKES/);
   });
 
   it('reports a layout change', async () => {
@@ -1216,7 +1226,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     fireEvent.change(screen.getByLabelText('DEPTH'), { target: { value: '150' } });
     await userEvent.click(screen.getByText('DRAW_AREA'));
     expect(screen.queryByLabelText('WIDTH')).toBeNull();
-    expect(screen.getByText(/BOUNDARY_TRACED: 3/)).toBeInTheDocument();
+    expect(screen.getByText('3 POINTS DRAWN')).toBeInTheDocument();
     await runCityAction('REGENERATE');
     const purges = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('purge-region'))
       .map(([, init]) => JSON.parse(String(init?.body)));
@@ -1269,18 +1279,15 @@ describe('AdminPanel stays on the generator after generating', () => {
     expect(setLookingAround).not.toHaveBeenCalled();
   });
 
-  it('goes between looking around and picking another area with one button, there once there is an area', async () => {
+  it('goes between looking around and picking another area with one button, off until there is an area', async () => {
     const setLookingAround = vi.fn();
     const { rerender } = render(<AdminPanel {...genProps({ roadSelectionBounds: null, setLookingAround })} />);
-    expect(screen.queryByRole('button', { name: /LOOK_AROUND|NEW_AREA/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'LOOK_AROUND' })).toBeDisabled();
     rerender(<AdminPanel {...genProps({ setLookingAround })} />);
-    expect(screen.getByText(/Drag again to move the rectangle/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'LOOK_AROUND' }));
     expect(setLookingAround).toHaveBeenLastCalledWith(true);
     rerender(<AdminPanel {...genProps({ lookingAround: true, setLookingAround })} />);
     expect(screen.queryByRole('button', { name: 'LOOK_AROUND' })).toBeNull();
-    expect(screen.getByText(/NEW_AREA picks another place/)).toBeInTheDocument();
-    expect(screen.queryByText(/Drag again to move the rectangle/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'NEW_AREA' }));
     expect(setLookingAround).toHaveBeenLastCalledWith(false);
   });
@@ -1320,8 +1327,8 @@ describe('AdminPanel stays on the generator after generating', () => {
     release();
     await waitFor(() => expect(generate).toBeEnabled());
     expect(replace).toBeEnabled();
-    expect(screen.getByText('✓ Save buildings and pavement')).toBeVisible();
-    expect(screen.queryByText(/^… Save/)).toBeNull();
+    // What it did is told by the notice and RESULT.
+    expect(screen.queryByText(/^[✓…] /)).toBeNull();
   });
 
   it('names all that one press saves as one change, and each press as another', async () => {
@@ -1382,84 +1389,116 @@ describe('AdminPanel stays on the generator after generating', () => {
     expect(screen.queryByText(/✓ Generate city/)).toBeNull();
     await runCityAction('GENERATE_CITY_GRID');
     expect(screen.queryByText(/Clear generated area/)).toBeNull();
-    expect(screen.getByText('✓ Generate city')).toBeVisible();
+    expect(screen.queryByRole('alert', { name: 'City generation' })).toBeNull();
   });
 
-  it('retains paused parking choices, reports pending changes and restores garage eligibility', async () => {
+  it('keeps parking choices that are paused, says when changes are pending, and gives the garage court back', async () => {
     render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS' })} />);
-    await userEvent.click(screen.getByText('PARKING: OFF'));
-    await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
+    await page('BLOCKS');
+    await set('PARKING', 'ON');
+    await set('OPEN_COURTS', 'ON');
     await runCityAction('GENERATE_CITY_GRID');
     expect(await screen.findByText(/CITY GENERATED:/)).toBeInTheDocument();
-    const garage = screen.getByLabelText('GARAGE COURT');
-    const bays = screen.getByLabelText('ALLEY PARKING');
-    await userEvent.click(screen.getByLabelText('PARKING GARAGES'));
-    expect(garage).toBeDisabled();
-    expect(screen.getByText(/Turn on Parking garages/)).toBeInTheDocument();
+    expect(screen.queryByText(/CHANGES PENDING/)).toBeNull();
+    await page('BLOCKS');
+    await details('PARKING');
+    const tick = (name: string) => screen.getByLabelText(name);
+    await userEvent.click(tick('GARAGES'));
     expect(screen.getByText(/CHANGES PENDING/)).toBeInTheDocument();
-    await userEvent.click(screen.getByText('ALLEYS: ON'));
-    expect(bays).toBeDisabled();
-    expect(screen.getByLabelText('STREET PARKING LOTS')).toBeChecked();
-    await userEvent.click(screen.getByText('ALLEYS: OFF'));
-    expect(bays).toBeChecked();
-    const density = screen.getByRole('slider', { name: /STREET LOT/ });
-    fireEvent.change(density, { target: { value: '45' } });
-    await userEvent.click(screen.getByLabelText('STREET PARKING LOTS'));
-    expect(screen.queryByRole('slider', { name: /STREET LOT/ })).toBeNull();
-    await userEvent.click(bays);
-    expect(screen.getByText(/No parking will generate/)).toBeInTheDocument();
-    await userEvent.click(screen.getByLabelText('PARKING GARAGES'));
-    expect(garage).toBeEnabled();
-    expect(garage).toBeChecked();
-    await userEvent.click(screen.getByLabelText('STREET PARKING LOTS'));
-    expect(screen.getByRole('slider', { name: /STREET LOT/ })).toHaveValue('45');
+    await details('OPEN_COURTS');
+    expect(tick('GARAGE COURT')).toBeDisabled();
+    expect(tick('GARAGE COURT')).not.toBeChecked();
+    expect(screen.getByText('GARAGE COURT needs PARKING with GARAGES.')).toBeInTheDocument();
+    await details('PARKING');
+    await set('ALLEYS', 'OFF');
+    expect(tick('ALLEY PARKING')).toBeDisabled();
+    expect(tick('ALLEY PARKING')).not.toBeChecked();
+    expect(screen.getByText('ALLEY PARKING needs ALLEYS.')).toBeInTheDocument();
+    expect(tick('STREET LOTS')).toBeChecked();
+    await set('ALLEYS', 'ON');
+    expect(tick('ALLEY PARKING')).toBeChecked();
+    expect(screen.queryByText('ALLEY PARKING needs ALLEYS.')).toBeNull();
+    const density = () => screen.queryByRole('slider', { name: /STREET LOT/ });
+    fireEvent.change(density()!, { target: { value: '45' } });
+    await userEvent.click(tick('STREET LOTS'));
+    expect(density()).toBeNull();
+    await userEvent.click(tick('ALLEY PARKING'));
+    expect(screen.getByText('NOTHING PICKED: NO PARKING IS MADE')).toBeInTheDocument();
+    await userEvent.click(tick('GARAGES'));
+    await userEvent.click(tick('STREET LOTS'));
+    expect(density()).toHaveValue('45');
+    await details('OPEN_COURTS');
+    expect(tick('GARAGE COURT')).toBeEnabled();
+    expect(tick('GARAGE COURT')).toBeChecked();
     vi.unstubAllGlobals();
   });
 
   it('keeps garage density independent of street lots and Garage Court', async () => {
     render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS' })} />);
-    await userEvent.click(screen.getByText('PARKING: OFF'));
-    await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
+    await page('BLOCKS');
+    await set('PARKING', 'ON');
+    await set('OPEN_COURTS', 'ON');
     await runCityAction('GENERATE_CITY_GRID');
     expect(await screen.findByText(/CITY GENERATED:/)).toBeInTheDocument();
+    await page('BLOCKS');
+    await details('PARKING');
     const slider = () => screen.getByRole('slider', { name: /GARAGE DENSITY/ });
     expect(slider()).toHaveValue('25');
-    expect(slider()).toHaveAccessibleDescription(/Standalone garages.*Garage Court ignores/);
     fireEvent.change(slider(), { target: { value: '0' } });
     expect(screen.getByText('GARAGE DENSITY · 0%')).toBeInTheDocument();
     expect(screen.getByText(/CHANGES PENDING/)).toBeInTheDocument();
-    expect(screen.getByLabelText('GARAGE COURT')).toBeChecked();
+    expect(screen.getByText('STREET 80% · ALLEYS · GARAGE COURT')).toBeInTheDocument();
     expect(screen.getByRole('slider', { name: /STREET LOT/ })).toHaveValue('80');
-    const toggle = screen.getByLabelText('PARKING GARAGES');
+    const toggle = screen.getByLabelText('GARAGES');
     await userEvent.click(toggle);
     expect(screen.queryByRole('slider', { name: /GARAGE DENSITY/ })).toBeNull();
     await userEvent.click(toggle);
     expect(slider()).toHaveValue('0');
     fireEvent.change(slider(), { target: { value: '100' } });
-    await userEvent.click(screen.getByText('PARKING: ON'));
-    await userEvent.click(screen.getByText('PARKING: OFF'));
+    await set('PARKING', 'OFF');
+    expect(screen.queryByRole('button', { name: 'Details of PARKING' })).toBeNull();
+    expect(screen.queryByRole('slider')).toBeNull();
+    await set('PARKING', 'ON');
     expect(slider()).toHaveValue('100');
-    await userEvent.click(screen.getByText('PARKING OPTIONS'));
-    expect(screen.getByText(/GARAGES 100%.*GARAGE COURT/, { selector: 'summary span' })).toBeVisible();
+    expect(screen.getByText('STREET 80% · ALLEYS · GARAGES 100% · GARAGE COURT')).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
-  it('groups roads above water and leaves both actions outside the collapsible options', async () => {
-    const { container } = render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS' })} />);
-    const sections = container.querySelectorAll('.city-options > details');
-    expect(sections).toHaveLength(3);
-    const rounds = screen.getByText('ROUNDABOUTS');
-    expect(rounds.compareDocumentPosition(screen.getByLabelText('WATER')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    await userEvent.click(screen.getByRole('radio', { name: 'LIGHTS' }));
-    for (const section of Array.from(sections)) {
-      if (section.hasAttribute('open')) await userEvent.click(section.querySelector('summary')!);
-      expect(section).not.toHaveAttribute('open');
-    }
-    for (const name of ['GENERATE_CITY_GRID', 'REGENERATE']) {
-      expect(screen.getByText(name).closest('.city-actions')).toBeTruthy();
-    }
-    await userEvent.click(sections[0].querySelector('summary')!);
-    expect(screen.getByRole('radio', { name: 'LIGHTS' })).toBeChecked();
+  it('goes from the page a city was made on to RESULT by itself, and back there once it is undone', async () => {
+    render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS', citySeed: '731', roadSelectionBounds: { min: { x: -150, z: -150 }, max: { x: 150, z: 150 } } })} />);
+    const tab = (name: string) => screen.getByRole('tab', { name });
+    expect(tab('PLAN')).toHaveAttribute('aria-selected', 'true');
+    expect(tab('RESULT')).toBeDisabled();
+    await page('STREETS');
+    await runCityAction('GENERATE_CITY_GRID');
+    expect(tab('RESULT')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText(/^Seed 731\. Click a line/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^\d+ Alleys( LOCATE)?$/ })).toBeInTheDocument();
+    await page('PLAN');
+    await page('RESULT');
+    expect(screen.getByText(/^Seed 731/)).toBeInTheDocument();
+    await userEvent.click(screen.getByText('⟲ UNDO'));
+    await waitFor(() => expect(tab('PLAN')).toHaveAttribute('aria-selected', 'true'));
+    expect(tab('RESULT')).toBeDisabled();
+    vi.unstubAllGlobals();
+  });
+
+  it('stays on RESULT while the city is made again, and not when that fails', async () => {
+    render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS', citySeed: '731' })} />);
+    await runCityAction('GENERATE_CITY_GRID');
+    const tab = (name: string) => screen.getByRole('tab', { name });
+    let refuse!: () => void;
+    const pending = new Promise<void>(resolve => { refuse = resolve; });
+    vi.stubGlobal('fetch', vi.fn(async () => { await pending; return { ok: false, status: 503, json: async () => [] }; }));
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await userEvent.click(screen.getByText('REGENERATE'));
+    expect(tab('RESULT')).toHaveAttribute('aria-selected', 'true');
+    expect(tab('RESULT')).toBeEnabled();
+    expect(screen.getByText('Being made.')).toBeInTheDocument();
+    refuse();
+    expect(await screen.findByText(/^FAILED · /)).toBeVisible();
+    expect(tab('PLAN')).toHaveAttribute('aria-selected', 'true');
+    errors.mockRestore();
     vi.unstubAllGlobals();
   });
 
@@ -1467,47 +1506,53 @@ describe('AdminPanel stays on the generator after generating', () => {
     const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '731', cityWater: 'NONE',
       roadSelectionBounds: { min: { x: -210, z: -180 }, max: { x: 210, z: 180 } } });
     const { rerender } = render(<AdminPanel {...props} />);
-    expect(screen.getByText('BRIDGES')).toBeInTheDocument();
-    const button = screen.getByRole('button', { name: 'OVERPASSES: ON' });
-    expect(button).toHaveAttribute('aria-pressed', 'true');
+    await page('STREETS');
+    expect(isSet('BRIDGES')).toBe('NORMAL');
+    expect(isSet('OVERPASSES')).toBe('ON');
     const done = async () => (await screen.findByText(/CITY GENERATED:/)).textContent;
     // As many bridges as you like make no overpass, and the other way around.
-    await userEvent.click(within(screen.getByText('BRIDGES').nextElementSibling as HTMLElement).getByRole('button', { name: 'OFF' }));
+    await set('BRIDGES', 'OFF');
     await runCityAction('GENERATE_CITY_GRID');
     expect(await done()).toMatch(/SECTORS \/ 1 HIGHWAY( \/|$)/);
     expect(await done()).not.toContain('BRIDGE');
     await userEvent.click(screen.getByText('ACKNOWLEDGE'));
     expect(screen.queryByText(/CHANGES PENDING/)).toBeNull();
-    await userEvent.click(button);
-    expect(button).toHaveTextContent('OVERPASSES: OFF');
-    expect(button).toHaveAttribute('aria-pressed', 'false');
+    await page('STREETS');
+    await set('OVERPASSES', 'OFF');
+    expect(isSet('OVERPASSES')).toBe('OFF');
     expect(screen.getByText(/CHANGES PENDING/)).toBeInTheDocument();
     await runCityAction('GENERATE_CITY_GRID');
     expect(await done()).not.toMatch(/OVERPASS|HIGHWAY/);
     // Without roads there is nothing to raise, and the older layouts have none.
     rerender(<AdminPanel {...props} genExcludeRoads />);
-    expect(screen.getByRole('button', { name: 'OVERPASSES: OFF' })).toBeDisabled();
+    await page('STREETS');
+    for (const name of ['BRIDGES', 'OVERPASSES', 'ROUNDABOUTS']) for (const b of setting(name).getAllByRole('button')) expect(b).toBeDisabled();
+    for (const name of ['ROADS', 'WATER', 'PARK_PONDS']) for (const b of setting(name).getAllByRole('button')) expect(b).toBeEnabled();
     rerender(<AdminPanel {...props} cityLayout="GRID" />);
-    expect(screen.getByText('BRIDGES')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /OVERPASSES/ })).toBeNull();
+    expect(screen.getByRole('group', { name: 'BRIDGES' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'OVERPASSES' })).toBeNull();
     vi.unstubAllGlobals();
   });
 
-  it('shows layout before dependent options and explains missing detail controls', async () => {
-    const props = genProps({ cityLayout: 'METROPOLIS' });
+  it('keeps what BLOCKS needs one press away when zoning or roads pause it', async () => {
+    const props = genProps({ cityLayout: 'METROPOLIS', setGenExcludeRoads: vi.fn() });
     const { rerender } = render(<AdminPanel {...props} />);
-    const layout = screen.getByLabelText('LAYOUT');
-    expect(layout.compareDocumentPosition(screen.getByText('PARKING: OFF')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText('METROPOLIS · MIXED · ROADS ON')).toBeInTheDocument();
-    expect(screen.getByText('ALLEYS ON · PARKING OFF · COURTS OFF', { selector: 'summary span' })).toBeInTheDocument();
-    expect(screen.getByText('PARKING OFF', { selector: '.city-review p' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'URBAN' }));
+    await set('ZONING', 'URBAN');
     expect(props.setCitySectionType).toHaveBeenCalledWith('URBAN');
+    await page('BLOCKS');
+    await set('PARKING', 'ON');
     rerender(<AdminPanel {...props} genExcludeRoads />);
-    expect(screen.getByText(/Turn off EXCLUDE_ROADS/)).toBeInTheDocument();
-    expect(screen.queryByText('PARKING: OFF')).toBeNull();
+    expect(screen.getByText(/need MIXED zoning and roads. Your choices are kept/)).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'PARKING' })).toBeNull();
+    expect(screen.queryByText('SET ZONING TO MIXED')).toBeNull();
+    await userEvent.click(screen.getByText('TURN ROADS ON'));
+    expect(props.setGenExcludeRoads).toHaveBeenCalledWith(false);
     rerender(<AdminPanel {...props} citySectionType="CORPO" />);
-    expect(screen.getByText(/require MIXED zoning/)).toBeInTheDocument();
+    expect(screen.queryByText('TURN ROADS ON')).toBeNull();
+    await userEvent.click(screen.getByText('SET ZONING TO MIXED'));
+    expect(props.setCitySectionType).toHaveBeenLastCalledWith('MIXED');
+    rerender(<AdminPanel {...props} />);
+    expect(isSet('PARKING')).toBe('ON');
     vi.unstubAllGlobals();
   });
 
@@ -1521,18 +1566,16 @@ describe('AdminPanel stays on the generator after generating', () => {
     }));
     try {
       render(<AdminPanel {...props} />);
-      const choice = within(screen.getByRole('group', { name: 'OPEN SPOTS' }));
-      expect(choice.getAllByRole('button').map(b => b.textContent)).toEqual(['OFF', 'HALF', 'MOST', 'ALL']);
-      expect(choice.getByRole('button', { name: 'MOST' })).toHaveAttribute('aria-pressed', 'true');
-      expect(screen.getByText('OPEN SPOTS MOST')).toBeInTheDocument();
+      await page('BLOCKS');
+      expect(setting('OPEN_SPOTS').getAllByRole('button').map(b => b.textContent)).toEqual(['OFF', 'HALF', 'MOST', 'ALL']);
+      expect(isSet('OPEN_SPOTS')).toBe('MOST');
       await runCityAction('GENERATE_CITY_GRID');
       await screen.findByText(/CITY GENERATED/);
       expect(saved.some(b => b.temp_block_id?.startsWith('gen_open_'))).toBe(true);
       saved.length = 0;
-      await userEvent.click(choice.getByRole('button', { name: 'OFF' }));
-      expect(choice.getByRole('button', { name: 'OFF' })).toHaveAttribute('aria-pressed', 'true');
-      expect(choice.getByRole('button', { name: 'MOST' })).toHaveAttribute('aria-pressed', 'false');
-      expect(screen.getByText('OPEN SPOTS OFF')).toBeInTheDocument();
+      await page('BLOCKS');
+      await set('OPEN_SPOTS', 'OFF');
+      expect(isSet('OPEN_SPOTS')).toBe('OFF');
       await runCityAction('REGENERATE');
       await waitFor(() => expect(saved.length).toBeGreaterThan(100));
       expect(saved.some(b => b.temp_block_id?.startsWith('gen_open_'))).toBe(false);
@@ -1548,17 +1591,22 @@ describe('AdminPanel stays on the generator after generating', () => {
       return visible ? <AdminPanel {...props} cityDetailState={cityDetailState} /> : null;
     }
     const { rerender } = render(<Dashboard visible />);
-    await userEvent.click(screen.getByText('PARKING: OFF'));
+    await page('BLOCKS');
+    await set('PARKING', 'ON');
+    await details('PARKING');
     fireEvent.change(screen.getByRole('slider', { name: /STREET LOT/ }), { target: { value: '65' } });
     fireEvent.change(screen.getByRole('slider', { name: /GARAGE DENSITY/ }), { target: { value: '40' } });
+    await details('TERRACES');
     await userEvent.click(screen.getByRole('radio', { name: 'LIGHTS + TREES' }));
-    fireEvent.change(screen.getByRole('slider', { name: /CAMPUS INFILL/ }), { target: { value: '1' } });
+    await set('INFILL', '1');
     rerender(<Dashboard visible={false} />);
     rerender(<Dashboard visible />);
-    expect(screen.getByRole('slider', { name: /GARAGE DENSITY/ })).toHaveValue('40');
-    expect(screen.getByText('PARKING ON · GARAGES 40% + STREET 65% + ALLEYS')).toBeInTheDocument();
+    await page('BLOCKS');
+    expect(screen.getByText('STREET 65% · ALLEYS · GARAGES 40%')).toBeInTheDocument();
+    expect(screen.getByText('LIGHTS + TREES')).toBeInTheDocument();
+    expect(isSet('INFILL')).toBe('1');
+    await details('TERRACES');
     expect(screen.getByRole('radio', { name: 'LIGHTS + TREES' })).toBeChecked();
-    expect(screen.getByText(/CAMPUS INFILL · UP TO 1/)).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
@@ -1593,7 +1641,7 @@ describe('AdminPanel stays on the generator after generating', () => {
       expect(props.setSelectedClassification).toHaveBeenCalledWith('CUSTOM');
       rerender(<AdminPanel {...props} selectedClassification="CUSTOM" />);
       expect(role()).toHaveValue(assignment);
-      if (assignment === 'civic') expect(screen.getByText(/Enable Market Court/)).toBeInTheDocument();
+      if (assignment === 'civic') expect(screen.getByText(/Enable MARKET COURT/)).toBeInTheDocument();
       expect(localStorage.getItem(key)).toBeNull();
       await userEvent.click(screen.getByText('SAVE_CUSTOM_STRUCTURE'));
       expect(JSON.parse(api.mock.calls[0][1].body)).toEqual({ ids: [9, 11], classification: 'CUSTOM' });
@@ -1647,12 +1695,13 @@ describe('AdminPanel stays on the generator after generating', () => {
       await userEvent.selectOptions(select, 'workshop');
       expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ 19: 'workshop' });
       await userEvent.selectOptions(select, role);
-      if (role === 'civic') expect(screen.getByText(/Enable Market Court/)).toBeInTheDocument();
+      if (role === 'civic') expect(screen.getByText(/Enable MARKET COURT/)).toBeInTheDocument();
       rerender(<AdminPanel {...props} />);
       if (role === 'civic') {
-        await userEvent.click(screen.getByText('ALLEYS: ON'));
-        await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
-        await userEvent.click(screen.getByText('PARKING: OFF'));
+        await page('BLOCKS');
+        await set('ALLEYS', 'OFF');
+        await set('OPEN_COURTS', 'ON');
+        await set('PARKING', 'ON');
       }
       await runCityAction('GENERATE_CITY_GRID');
       expect(await screen.findByText(/CITY GENERATED:/)).toBeInTheDocument();
@@ -1684,14 +1733,15 @@ describe('AdminPanel stays on the generator after generating', () => {
       await userEvent.selectOptions(select, 'headquarters');
       expect(JSON.parse(localStorage.getItem('cityNet.campusRoles.campus-test')!)).toEqual({ 19: 'headquarters' });
       rerender(<AdminPanel {...props} />);
-      await userEvent.click(screen.getByText('CORPORATE CAMPUSES: OFF'));
+      await page('BLOCKS');
+      await set('CAMPUSES', 'ON');
+      await details('CAMPUSES');
       await userEvent.click(screen.getByLabelText('TWIN RIVERS'));
-      await userEvent.click(screen.getByText('CAMPUS LAYOUTS'));
-      expect(screen.getByText('Union Square + Cascade Works', { selector: 'summary span' })).toBeInTheDocument();
+      expect(screen.getByText('UNION SQUARE · CASCADE WORKS')).toBeInTheDocument();
       expect(screen.queryByText('SAVED MODELS')).toBeNull();
       expect(screen.queryByText('CUSTOM MODELS')).toBeNull();
-      await userEvent.click(screen.getByText('CORPORATE CAMPUSES: ON'));
-      await userEvent.click(screen.getByText('CORPORATE CAMPUSES: OFF'));
+      await set('CAMPUSES', 'OFF');
+      await set('CAMPUSES', 'ON');
       expect(screen.getByLabelText('TWIN RIVERS')).not.toBeChecked();
       await runCityAction('GENERATE_CITY_GRID');
       expect(await screen.findByText(/CITY GENERATED:.*CAMPUSES · [1-9]/)).toBeInTheDocument();
@@ -1702,21 +1752,27 @@ describe('AdminPanel stays on the generator after generating', () => {
     }
   });
 
-  it('collapses the layout list without disabling courts or losing choices', async () => {
+  it('opens what a cog holds right under its setting, one at a time, without losing a choice', async () => {
     render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS' })} />);
-    await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
-    const summary = screen.getByText('OPEN COURT LAYOUTS', { selector: 'summary' });
-    const list = summary.closest('details')!;
-    expect(list.open).toBe(true);
+    await page('BLOCKS');
+    await set('OPEN_COURTS', 'ON');
+    expect(cog('OPEN_COURTS')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByLabelText('MARKET COURT')).toBeNull();
+    await details('OPEN_COURTS');
+    expect(cog('OPEN_COURTS')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('group', { name: 'OPEN_COURTS' }).nextElementSibling).toContainElement(screen.getByLabelText('MARKET COURT'));
     await userEvent.click(screen.getByLabelText('MARKET COURT'));
-    await userEvent.click(summary);
-    expect(list.open).toBe(false);
-    expect(summary).toHaveTextContent('OPEN COURT LAYOUTS GARDEN');
-    expect(screen.getByText('OPEN COURTS: ON')).toHaveAttribute('aria-pressed', 'true');
-    await userEvent.click(screen.getByText('PARKING: OFF'));
-    expect(list.open).toBe(false);
-    expect(summary).toHaveTextContent('GARDEN + GARAGE');
-    await userEvent.click(summary);
+    expect(screen.getByText('GARDEN')).toBeInTheDocument();
+    await details('TERRACES');
+    expect(cog('OPEN_COURTS')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByLabelText('MARKET COURT')).toBeNull();
+    expect(screen.getAllByRole('radio').map(r => (r as HTMLInputElement).checked)).toEqual([true, false, false, false]);
+    await details('TERRACES');
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(isSet('OPEN_COURTS')).toBe('ON');
+    await set('PARKING', 'ON');
+    expect(screen.getByText('GARDEN · GARAGE')).toBeInTheDocument();
+    await details('OPEN_COURTS');
     expect(screen.getByLabelText('MARKET COURT')).not.toBeChecked();
     expect(screen.getByLabelText('GARDEN COURT')).toBeChecked();
   });
@@ -1726,8 +1782,10 @@ describe('AdminPanel stays on the generator after generating', () => {
     const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '42', onLocateCity,
       roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     render(<AdminPanel {...props} />);
-    await userEvent.click(screen.getByText('PARKING: OFF'));
-    await userEvent.click(screen.getByLabelText('STREET PARKING LOTS'));
+    await page('BLOCKS');
+    await set('PARKING', 'ON');
+    await details('PARKING');
+    await userEvent.click(screen.getByLabelText('STREET LOTS'));
     await userEvent.click(screen.getByLabelText('ALLEY PARKING'));
     fireEvent.change(screen.getByRole('slider', { name: /GARAGE DENSITY/ }), { target: { value: '100' } });
     const saved: { design: GarageDesign; temp_block_id?: string; rotation_z?: number; parent_id?: number }[][] = [];
@@ -1739,7 +1797,6 @@ describe('AdminPanel stays on the generator after generating', () => {
     try {
       await runCityAction('GENERATE_CITY_GRID');
       const alert = await screen.findByText(/CITY GENERATED:/);
-      expect(screen.getByText('✓ Save building details')).toBeVisible();
       expect(alert).toHaveTextContent('STANDALONE GARAGES · 9');
       expect(alert).not.toHaveTextContent('NO ACTIVE PARKING TYPES');
       const children = saved.slice(1).flat().filter(p => p.temp_block_id?.startsWith('gen_garage_'));
@@ -1767,26 +1824,30 @@ describe('AdminPanel stays on the generator after generating', () => {
       roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     render(<AdminPanel {...props} />);
     // The block of this city's garage court is beside its overpass.
-    await userEvent.click(screen.getByText('OVERPASSES: ON'));
-    expect(screen.queryByLabelText('MARKET COURT')).toBeNull();
-    await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
-    const garage = screen.getByLabelText('GARAGE COURT');
-    expect(garage).toBeDisabled();
+    await page('STREETS');
+    await set('OVERPASSES', 'OFF');
+    await page('BLOCKS');
+    expect(screen.queryByRole('button', { name: 'Details of OPEN_COURTS' })).toBeNull();
+    await set('OPEN_COURTS', 'ON');
+    await details('OPEN_COURTS');
+    const garage = () => screen.getByLabelText('GARAGE COURT');
+    expect(garage()).toBeDisabled();
     expect(screen.getByLabelText('GARDEN COURT')).toBeChecked();
-    await userEvent.click(screen.getByText('PARKING: OFF'));
-    expect(garage).toBeChecked();
-    await userEvent.click(garage);
-    await userEvent.click(screen.getByText('PARKING: ON'));
-    await userEvent.click(screen.getByText('PARKING: OFF'));
-    expect(garage).not.toBeChecked();
-    await userEvent.click(garage);
+    await set('PARKING', 'ON');
+    expect(garage()).toBeChecked();
+    await userEvent.click(garage());
+    await set('PARKING', 'OFF');
+    await set('PARKING', 'ON');
+    expect(garage()).not.toBeChecked();
+    await userEvent.click(garage());
     await userEvent.click(screen.getByLabelText('MARKET COURT'));
-    await userEvent.click(screen.getByText('OPEN COURTS: ON'));
+    await set('OPEN_COURTS', 'OFF');
     expect(screen.queryByLabelText('MARKET COURT')).toBeNull();
-    await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
+    await set('OPEN_COURTS', 'ON');
     expect(screen.getByLabelText('MARKET COURT')).not.toBeChecked();
     await userEvent.click(screen.getByLabelText('MARKET COURT'));
-    await userEvent.click(screen.getByLabelText('STREET PARKING LOTS'));
+    await details('PARKING');
+    await userEvent.click(screen.getByLabelText('STREET LOTS'));
     await userEvent.click(screen.getByLabelText('ALLEY PARKING'));
     const saved: { shape: string; rotation_z?: number; parent_id?: number; temp_block_id: string }[][] = [];
     vi.stubGlobal('fetch', vi.fn(async (url, init) => {
@@ -1821,19 +1882,22 @@ describe('AdminPanel stays on the generator after generating', () => {
     }));
     try {
       render(<AdminPanel {...props} />);
-      await userEvent.click(screen.getByText(/ALLEY DETAILS/));
+      await page('BLOCKS');
+      expect(screen.getByText('4 OF 5 DETAILS · 65%')).toBeInTheDocument();
+      await details('ALLEYS');
       expect(screen.getByLabelText('DELIVERY VEHICLES')).not.toBeChecked();
       await userEvent.click(screen.getByLabelText('DELIVERY VEHICLES'));
       fireEvent.change(screen.getByLabelText(/DETAIL DENSITY/), { target: { value: '100' } });
-      await userEvent.click(screen.getByText('ALLEYS: ON'));
-      expect(screen.queryByText(/ALLEY DETAILS/)).toBeNull();
-      await userEvent.click(screen.getByText('ALLEYS: OFF'));
-      await userEvent.click(screen.getByText(/ALLEY DETAILS/));
+      expect(screen.getByText('5 OF 5 DETAILS · 100%')).toBeInTheDocument();
+      await set('ALLEYS', 'OFF');
+      expect(screen.queryByText(/OF 5 DETAILS/)).toBeNull();
+      expect(screen.queryByLabelText('DELIVERY VEHICLES')).toBeNull();
+      await set('ALLEYS', 'ON');
       expect(screen.getByLabelText('DELIVERY VEHICLES')).toBeChecked();
       expect(screen.getByLabelText(/DETAIL DENSITY/)).toHaveValue('100');
-      expect(screen.getByText('PARKING: OFF')).toBeInTheDocument();
-      await userEvent.click(screen.getByText('CORPORATE CAMPUSES: OFF'));
-      await userEvent.click(screen.getByText('OPEN COURTS: OFF'));
+      expect(isSet('PARKING')).toBe('OFF');
+      await set('CAMPUSES', 'ON');
+      await set('OPEN_COURTS', 'ON');
       await runCityAction('GENERATE_CITY_GRID');
       expect(await screen.findByText(/MARKED · [1-9].*SERVICE PROPS · [1-9]/)).toBeInTheDocument();
       const walks = saved[0].filter(p => p.shape === 'court_walk');
@@ -1849,15 +1913,13 @@ describe('AdminPanel stays on the generator after generating', () => {
     const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '43',
       roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     render(<AdminPanel {...props} />);
-    const toggle = screen.getByRole('button', { name: 'ALLEYS: ON' });
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    await userEvent.click(screen.getByText('PARKING: OFF'));
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    await userEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    expect(toggle).toHaveTextContent('ALLEYS: OFF');
-    expect(screen.getByText('ALLEYS OFF · PARKING ON · COURTS OFF')).toBeInTheDocument();
-    expect(screen.getByText('PARKING: ON')).toBeInTheDocument();
+    await page('BLOCKS');
+    expect(isSet('ALLEYS')).toBe('ON');
+    await set('PARKING', 'ON');
+    expect(isSet('ALLEYS')).toBe('ON');
+    await set('ALLEYS', 'OFF');
+    expect(isSet('ALLEYS')).toBe('OFF');
+    expect(isSet('PARKING')).toBe('ON');
     await runCityAction('GENERATE_CITY_GRID');
     expect(await screen.findByText(/CITY GENERATED:.*ALLEYS OFF.*[1-9]\d* STREET \+ 0 ALLEY-SIDE/)).toBeInTheDocument();
     vi.unstubAllGlobals();
@@ -1867,22 +1929,23 @@ describe('AdminPanel stays on the generator after generating', () => {
     const onLocateCity = vi.fn();
     const props = genProps({ onLocateCity, citySeed: '43', roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     const { rerender } = render(<AdminPanel {...props} />);
-    expect(screen.queryByText(/PARKING/)).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'BLOCKS' })).toBeNull();
     rerender(<AdminPanel {...props} cityLayout="METROPOLIS" />);
-    const infill = screen.getByRole('slider', { name: /CAMPUS INFILL/ });
-    expect((infill as HTMLInputElement).value).toBe('0');
-    fireEvent.change(infill, { target: { value: '3' } });
-    expect(screen.getByText(/CAMPUS INFILL · UP TO 3/)).toBeTruthy();
+    await page('BLOCKS');
+    expect(isSet('INFILL')).toBe('OFF');
+    await set('INFILL', '3');
+    expect(isSet('INFILL')).toBe('3');
+    await details('TERRACES');
     expect(screen.getByRole('radio', { name: 'OPEN' })).toBeChecked();
     await userEvent.click(screen.getByRole('radio', { name: 'LIGHTS + TREES + GATEHOUSE' }));
     expect(screen.getByRole('radio', { name: 'LIGHTS + TREES + GATEHOUSE' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'OPEN' })).not.toBeChecked();
-    await userEvent.click(screen.getByText('PARKING: OFF'));
-    expect(screen.getByText('PARKING: ON')).toBeTruthy();
+    await set('PARKING', 'ON');
+    await details('PARKING');
     const slider = screen.getByRole('slider', { name: /STREET LOT DENSITY/ });
-    expect((slider as HTMLInputElement).value).toBe('80');
+    expect(slider).toHaveValue('80');
     fireEvent.change(slider, { target: { value: '100' } });
-    expect((slider as HTMLInputElement).value).toBe('100');
+    expect(slider).toHaveValue('100');
     const saved: { height: number; y: number; parent_id?: number; temp_block_id: string; shape: string }[][] = [];
     vi.stubGlobal('fetch', vi.fn(async (url, init) => {
       const rows = url === '/api/locations' ? JSON.parse(init.body) : [];
@@ -1968,7 +2031,7 @@ describe('AdminPanel city seed', () => {
 
   it('offers a seed field that defaults to random', () => {
     render(<AdminPanel {...genProps()} />);
-    const field = screen.getByLabelText(/SEED/) as HTMLInputElement;
+    const field = screen.getByRole('textbox', { name: 'SEED' }) as HTMLInputElement;
     expect(field.value).toBe('');
     expect(field.placeholder).toBe('RANDOM');
   });
@@ -1977,13 +2040,13 @@ describe('AdminPanel city seed', () => {
     // A seed is not a city on its own; without saying so it reads as a bug when the
     // same seed over a different area builds something else.
     render(<AdminPanel {...genProps()} />);
-    expect(screen.getByText(/SAME SEED \+ SAME AREA \+ SAME OPTIONS/)).toBeInTheDocument();
+    expect(screen.getByRole('note', { name: /Same seed, same area and same settings make the same city/ })).toBeInTheDocument();
   });
 
   it('reports a typed seed', async () => {
     const props = genProps();
     render(<AdminPanel {...props} />);
-    await userEvent.type(screen.getByLabelText(/SEED/), '7');
+    await userEvent.type(screen.getByRole('textbox', { name: 'SEED' }), '7');
     expect(props.setCitySeed).toHaveBeenCalledWith('7');
   });
 
@@ -2283,23 +2346,25 @@ describe('AdminPanel water selector', () => {
     return mock;
   };
 
-  it('offers every water type', () => {
+  it('offers every water type', async () => {
     render(<AdminPanel {...genProps()} />);
-    const select = screen.getByLabelText('WATER') as HTMLSelectElement;
-    expect([...select.options].map(o => o.value)).toEqual(['NONE', 'RIVER', 'COAST', 'LAKE']);
+    await page('STREETS');
+    expect(setting('WATER').getAllByRole('button').map(b => b.textContent)).toEqual(['NONE', 'RIVER', 'COAST', 'LAKE']);
   });
 
-  it('defaults to none, so existing generation is unchanged', () => {
+  it('defaults to none, so existing generation is unchanged', async () => {
     // NONE doubles as the off switch, rather than a checkbox that could disagree
     // with the selector.
     render(<AdminPanel {...genProps()} />);
-    expect((screen.getByLabelText('WATER') as HTMLSelectElement).value).toBe('NONE');
+    await page('STREETS');
+    expect(isSet('WATER')).toBe('NONE');
   });
 
   it('reports a water choice', async () => {
     const props = genProps();
     render(<AdminPanel {...props} />);
-    await userEvent.selectOptions(screen.getByLabelText('WATER'), 'RIVER');
+    await page('STREETS');
+    await set('WATER', 'RIVER');
     expect(props.setCityWater).toHaveBeenCalledWith('RIVER');
   });
 

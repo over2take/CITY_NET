@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { THEMES, ThemeContext, type ThemeName } from '../../../theme/themes';
 import * as joined from '../../../utils/joinedStreets';
+import type { OverpassRow } from '../../../utils/overpassHelpers';
 import type { SignRow } from '../../signs/generated/fromMap';
 import * as mesh from '../lightMesh';
 import * as place from '../placeLights';
@@ -82,6 +83,17 @@ describe('on the map', () => {
     const places = vi.spyOn(place, 'placeLights');
     rerender(<StreetLights {...props} roads={mixed} streets={joined.mapStreets(mixed)} />);
     expect(places.mock.results.at(-1)!.value.lamps.some((l: place.Lamp) => Math.abs(l.z) > 20)).toBe(true);
+  });
+
+  it('lights the lamps of a raised road too, all of them whatever LIGHT_DENSITY is', () => {
+    const makes = vi.spyOn(mesh, 'lightMeshes'), look = { style: 'plain', sky: 0, banks: [0, 180], walk: false, lanes: 4 };
+    const overpasses = [{ id: 1, points: JSON.stringify([{ x: -90, z: 60, eased: true, look }, { x: 90, z: 60 }]), height: 9, width: 9, ramp_length: 70, ramp_length_start: 70, ramp_length_end: 70, pillar_spacing: 16 }] as unknown as OverpassRow[];
+    const { rerender } = render(<StreetLights {...props} overpasses={overpasses} />), lit = () => makes.mock.calls.at(-1)![0].raised, all = lit()!;
+    expect(all).toHaveLength(6);
+    rerender(<StreetLights {...props} overpasses={overpasses} density={.1} />);
+    expect(lit()).toBe(all);
+    rerender(<StreetLights {...props} />);
+    expect(lit()).toEqual([]);
   });
 
   it('gives back what it drew when it is turned off or drawn again', () => {
