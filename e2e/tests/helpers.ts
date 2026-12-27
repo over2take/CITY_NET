@@ -68,6 +68,14 @@ export const approvedPlayer = async (request: APIRequestContext, token: string, 
   await asGm(request, token, 'post', `/api/player/admin/players/${player.username}/approve`);
 };
 
+/** The dice tray a roll opened over the sheet, put away with Escape once it is there: pressed before, Escape closes the sheet instead. */
+export const closeTray = async (page: Page) => {
+  const tray = page.getByText('DICE_TRAY.EXE', { exact: true });
+  await expect(tray).toBeVisible({ timeout: 15_000 });
+  await page.keyboard.press('Escape');
+  await expect(tray).toBeHidden();
+};
+
 /**
  * A tab of an open character sheet. A built system's starter has STATS (the numbers, and RESTS),
  * CHARACTER (the name and the picks: CLASSES, FEATS), ACTIONS where it has anything to act with, GEAR and NOTES; only the open tab is drawn.

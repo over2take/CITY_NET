@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, openGameSystem, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+import { signInAsGm, signInAsPlayer, openGameSystem, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, closeTray } from './helpers';
 
 // Resting on the sheet (R3b; approved mockup docs/mockups/rest-on-sheet.html, and the user's calls of
 // 2026-10-30 and -31): in a system whose rests are finished on each sheet, a Fighter's RESTS section
@@ -52,7 +52,7 @@ test('a player rests from their sheet, asked first, and finishes a long rest the
   const panel = sheet.getByRole('region', { name: 'Short rest panel' });
   await panel.getByRole('button', { name: 'SPEND 1D10' }).click();
   await expect(panel.getByText('0 OF 1 LEFT')).toBeVisible({ timeout: 15_000 });
-  await sheet.keyboard.press('Escape'); // the dice tray, opened over the sheet for the roll
+  await closeTray(sheet); // the dice tray, opened over the sheet for the roll
   await panel.getByRole('button', { name: 'FINISH SHORT REST' }).click();
   await sheet.getByRole('group', { name: 'Finish the Short rest?' }).getByRole('button', { name: 'FINISH' }).click();
   await expect.poll(async () => (await stored())._uses?.second_wind, { timeout: 15_000 }).toBe(0);

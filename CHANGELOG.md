@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **The next amount typed in the HP box is kept.** Typed while the last DAMAGE or HEAL was still on its way, it was wiped, and the button then did nothing. An amount the server refused is back in the box.
 - **All the sidebar buttons can be reached in a low window.** In one about 600 high, QUICK_ACCESS sat behind TERMINATE_SESSION.
 - **◎ in QUICK_ACCESS goes to where a token is now**, after it was dragged somewhere else. It went to where the token had been when the page was opened or the map last changed.
 - **A saved city keeps its battle maps.** The battle maps of its buildings, with their floors and start positions, now come back when you LOAD it. Before, they stayed on the server for whichever building had the same
