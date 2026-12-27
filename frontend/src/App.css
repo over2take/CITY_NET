@@ -985,6 +985,9 @@ header {
   letter-spacing: 1px;
   text-transform: uppercase;
   text-shadow: 0 0 1px currentColor, 0 0 1px currentColor;
+  /* A long name breaks, rather than push the × off the window. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Every window's title bar is solid: the theme's color with the name knocked out of it,

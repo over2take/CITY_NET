@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A long name no longer pushes the × off a window.** At TEXT SIZE 150% in a wide font, a player's sheet could lose –, × and its open-in-new-tab button past its edge. The name now goes on to a second line.
 - **The NPC library shows a new picture at once**, instead of the next time it is opened.
 - **The next amount typed in the HP box is kept.** Typed while the last DAMAGE or HEAL was still on its way, it was wiped, and the button then did nothing. An amount the server refused is back in the box.
 - **All the sidebar buttons can be reached in a low window.** In one about 600 high, QUICK_ACCESS sat behind TERMINATE_SESSION.
