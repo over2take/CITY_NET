@@ -113,6 +113,7 @@ function makeTestDb() {
 
       // A bridge's name, story and look, and the GM's notes on it: the same SQL db.js runs.
       for (const sql of require('../../bridges/details').SCHEMA) db.run(sql);
+      for (const sql of require('../../buildings/savedBattleMaps').SCHEMA) db.run(sql);
 
       db.run(`CREATE TABLE battle_maps (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

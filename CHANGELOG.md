@@ -9,6 +9,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A saved city keeps its battle maps.** The battle maps of its buildings, with their floors and start positions, now come back when you LOAD it. Before, they stayed on the server for whichever building had the same
+  number, so they could show up in another city, or in a new one after CLEAR_MAP. Cities you saved before the update keep the battle maps they have. A player's token left inside a building also no longer turns up in
+  a building of the next city: it comes back out onto the city map.
 - **Sliders on the GM's dashboard no longer stick out past its edge,** and the red buttons can be read while the mouse is on them.
 - **UNDO no longer crashes the server.** Pressing it after a player's token had left a battle map stopped the server until it was restarted. A token the GM removes can now be put back with UNDO, on the battle map and level it
   was on. One that a player removes, or that goes when the GM enters a battle map, no longer gets in front of the GM's own last change.
