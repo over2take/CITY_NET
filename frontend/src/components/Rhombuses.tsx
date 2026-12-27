@@ -16,6 +16,8 @@ import { useParts } from '../sheets/parts';
 import { useConditionList } from '../hooks/useConditionList';
 import { parseOnToken, shownConditions, mapIcons } from '../sheets/tokenConditions';
 import { ConditionIcon } from './ConditionIcon';
+import { TokenGem } from './TokenGem';
+import { edgesFrom, fadeGem, liftOff, SIDE_COLOR, turnGem } from '../utils/tokenGem';
 import { NPC_TOKEN } from '../utils/mapDrop';
 import { aboveToken, allButTokens, reachOf, TOKEN } from '../utils/aboveToken';
 
@@ -176,8 +178,8 @@ function showToken(group: THREE.Group | null, id: number, position: THREE.Vector
 export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true, decks = null }: any) => {
   // No health bar where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
-  const meshRef = useRef<THREE.Mesh>(null);
-  const coreRef = useRef<THREE.Mesh>(null);
+  const turnRef = useRef<THREE.Group>(null);
+  const coreRef = useRef<THREE.Group>(null);
   const lightRef = useRef<THREE.PointLight>(null);
   const groupRef = useRef<THREE.Group>(null);
   /** What is around the token, its health bar, names and icons: it grows with it as the camera goes further out, or the token swallows it (2026-12-22). */
@@ -248,7 +250,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
   }, [location.x, location.z]);
 
   useFrame((state, delta) => {
-    if (!meshRef.current) return;
+    if (!turnRef.current || !coreRef.current) return;
 
     // Interpolate towards localPos (35% slower + frame-rate independent)
     visualPos.current.x = glide(visualPos.current.x, localPos.current.x, delta);
@@ -276,26 +278,17 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
     const zoomComp = Math.max(1, d / 120);
     aroundRef.current?.scale.setScalar(zoomComp);
     
-    const { baseOpacity, scaleMult, rotationSpeed } = tokenFrame(motion, Date.now(), 0.9);
+    const { scaleMult, rotationSpeed } = tokenFrame(motion, Date.now());
     if (!showToken(groupRef.current, location.id, visualPos.current, scaleMult)) return;
 
-    const battleMapScale = isBattleMap ? 4 : 1;
-    meshRef.current.scale.setScalar(1.875 * scaleMult * zoomComp * battleMapScale);
-    meshRef.current.rotation.y += 0.04 * rotationSpeed;
-    meshRef.current.rotation.z += 0.02 * rotationSpeed;
+    const scale = 1.875 * scaleMult * zoomComp * (isBattleMap ? 4 : 1);
+    groupRef.current!.position.y += liftOff('enemy', scale, location.height / 4);
+    turnGem('enemy', turnRef.current, coreRef.current, { seconds: delta, time: state.clock.elapsedTime, speed: rotationSpeed, size: [scale, scale, scale] });
+    fadeGem(scaleMult, edgesFrom(scale, d), turnRef.current, coreRef.current);
 
-    // Red Pulsing Effect (Dramatic Red to Dark Red)
+    // The light it throws around it beats.
     const pulse = (0.5 + Math.sin(state.clock.elapsedTime * 6) * 0.5);
-    if (meshRef.current.material) {
-        (meshRef.current.material as THREE.MeshBasicMaterial).color.setRGB(0.2 + pulse * 0.8, 0, 0);
-        (meshRef.current.material as any).opacity = baseOpacity;
-    }
-    if (lightRef.current) lightRef.current.intensity = (1.0 + pulse * 4.0) * (baseOpacity / 0.9);
-    
-    if (coreRef.current) {
-        coreRef.current.rotation.y -= 0.06 * rotationSpeed;
-        coreRef.current.scale.setScalar((0.4 + pulse * 0.1) * scaleMult * battleMapScale);
-    }
+    if (lightRef.current) lightRef.current.intensity = (1.0 + pulse * 4.0) * scaleMult;
 
   });
 
@@ -373,26 +366,9 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
             if (isSelected && group) { setTargetObject(group); }
         }}
     >
-      <mesh 
-          ref={meshRef as any}
-          onPointerDown={interactive ? handlePointerDown : undefined}
-          onPointerMove={interactive ? handlePointerMove : undefined}
-          onPointerUp={interactive ? handlePointerUp : undefined}
-          onPointerOver={interactive ? (e) => { e.stopPropagation(); setIsHovered(true); } : undefined}
-          onPointerOut={interactive ? (e) => { e.stopPropagation(); setIsHovered(false); } : undefined}
-      >
-        <octahedronGeometry args={[0.5]} />
-        <meshBasicMaterial color="#ff0000" transparent opacity={0.9} />
-      </mesh>
-      
-      
+      <TokenGem side="enemy" color={SIDE_COLOR.enemy} selected={!!isSelected} turn={turnRef} core={coreRef}
+        hands={interactive ? { onPointerDown: handlePointerDown, onPointerMove: handlePointerMove, onPointerUp: handlePointerUp, onPointerOver: (e) => { e.stopPropagation(); setIsHovered(true); }, onPointerOut: (e) => { e.stopPropagation(); setIsHovered(false); } } : {}} />
 
-      {/* Enemy Core - Pulsing Void */}
-      <mesh ref={coreRef as any} scale={[0.5, 0.5, 0.5]}>
-        <octahedronGeometry args={[0.5]} />
-        <meshBasicMaterial color="#220000" />
-      </mesh>
-      
       {interactive && <group ref={aroundRef}>
         {isAdmin && healthOn && healthBars && (
             <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
@@ -402,7 +378,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
           conditionsOn={conditionsOn} waiting={!!waitingHit} onWaiting={onWaitingHit} color="var(--danger)" name={isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered) ? location.name : null} />
       </group>}
       {/* Red Alert Light */}
-      <pointLight ref={lightRef as any} color="#ff0000" intensity={3} distance={15} decay={2} />
+      <pointLight ref={lightRef as any} color={SIDE_COLOR.enemy} intensity={3} distance={15} decay={2} />
     </group>
   );
 });
@@ -413,7 +389,8 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
   const groupRef = useRef<THREE.Group>(null);
   /** What is around the token, its health bar, names and icons: it grows with it as the camera goes further out, or the token swallows it (2026-12-22). */
   const aroundRef = useRef<THREE.Group>(null);
-  const meshGroupRef = useRef<THREE.Group>(null);
+  const turnRef = useRef<THREE.Group>(null);
+  const coreRef = useRef<THREE.Group>(null);
   const lightRef = useRef<THREE.PointLight>(null);
   const { controls, raycaster } = useThree();
   
@@ -483,8 +460,8 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
   }, [location.x, location.z]);
 
   useFrame((state, delta) => {
-    if (!meshGroupRef.current) return;
-    
+    if (!turnRef.current || !coreRef.current) return;
+
     visualPos.current.x = glide(visualPos.current.x, localPos.current.x, delta);
     visualPos.current.z = glide(visualPos.current.z, localPos.current.z, delta);
     visualPos.current.y = tokenHeight(visualPos.current.y, location.height / 4, decks, location.y, localPos.current, visualPos.current, delta);
@@ -510,30 +487,18 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
     const zoomComp = Math.max(1, d / 120);
     aroundRef.current?.scale.setScalar(zoomComp);
     
-    const { baseOpacity, scaleMult, rotationSpeed } = tokenFrame(motion, Date.now(), 0.9);
+    const { scaleMult, rotationSpeed } = tokenFrame(motion, Date.now());
     if (!showToken(groupRef.current, location.id, visualPos.current, scaleMult)) return;
 
-    const finalScaleMult = scaleMult * zoomComp;
-    const battleMapScale = isBattleMap ? 4 : 1;
-    const scale = 1.875 * finalScaleMult * battleMapScale;
-      
-    meshGroupRef.current.scale.set(scale, scale, scale);
-    const time = state.clock.elapsedTime;
-    meshGroupRef.current.rotation.y += 0.05 * rotationSpeed;
-    meshGroupRef.current.rotation.x = Math.sin(time * 1.5) * Math.PI * 0.2; 
-    meshGroupRef.current.rotation.z += 0.02 * rotationSpeed;
-    meshGroupRef.current.position.y = Math.sin(time * 3) * 0.2;
+    const scale = 1.875 * scaleMult * zoomComp * (isBattleMap ? 4 : 1);
+    groupRef.current!.position.y += liftOff('friendly', scale, location.height / 4);
+    turnGem('friendly', turnRef.current, coreRef.current, { seconds: delta, time: state.clock.elapsedTime, speed: rotationSpeed, size: [scale, scale, scale] });
+    fadeGem(scaleMult, edgesFrom(scale, d), turnRef.current, coreRef.current);
 
+    // The light it throws around it beats.
     const pulse = (0.5 + Math.sin(state.clock.elapsedTime * 6) * 0.5);
-    
-    meshGroupRef.current.children.forEach(child => {
-        if ((child as any).isMesh && (child as any).material) {
-            ((child as any).material as THREE.MeshBasicMaterial).color.setRGB(0, 0.2 + pulse * 0.8, 0.2 + pulse * 0.8);
-            ((child as any).material as any).opacity = baseOpacity;
-        }
-    });
 
-    if (lightRef.current) lightRef.current.intensity = (1.0 + pulse * 4.0) * (baseOpacity / 0.9);
+    if (lightRef.current) lightRef.current.intensity = (1.0 + pulse * 4.0) * scaleMult;
 
   });
 
@@ -605,20 +570,9 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
             if (isSelected && group) setTargetObject(group);
         }}
     >
-      <group
-        ref={meshGroupRef as any}
-        onPointerDown={interactive ? handlePointerDown : undefined}
-        onPointerMove={interactive ? handlePointerMove : undefined}
-        onPointerUp={interactive ? handlePointerUp : undefined}
-        onPointerOver={interactive ? (e) => { e.stopPropagation(); setIsHovered(true); } : undefined}
-        onPointerOut={interactive ? (e) => { e.stopPropagation(); setIsHovered(false); } : undefined}
-      >
-        <mesh>
-          <coneGeometry args={[0.5, 0.8, 4]} />
-          <meshBasicMaterial color="#00ccff" transparent opacity={0.9} />
-        </mesh>
-      </group>
-      
+      <TokenGem side="friendly" color={SIDE_COLOR.friendly} selected={!!isSelected} turn={turnRef} core={coreRef}
+        hands={interactive ? { onPointerDown: handlePointerDown, onPointerMove: handlePointerMove, onPointerUp: handlePointerUp, onPointerOver: (e) => { e.stopPropagation(); setIsHovered(true); }, onPointerOut: (e) => { e.stopPropagation(); setIsHovered(false); } } : {}} />
+
       {interactive && <group ref={aroundRef}>
         {isAdmin && healthOn && healthBars && (
             <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
@@ -627,7 +581,7 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
         <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('friendly', location, isBattleMap, isAdmin && healthOn && healthBars)}
           conditionsOn={conditionsOn} waiting={!!waitingHit} onWaiting={onWaitingHit} color="#00ccff" name={isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered) ? location.name : null} />
       </group>}
-      <pointLight ref={lightRef as any} color="#00ccff" intensity={3} distance={15} decay={2} />
+      <pointLight ref={lightRef as any} color={SIDE_COLOR.friendly} intensity={3} distance={15} decay={2} />
     </group>
   );
 });
@@ -635,9 +589,8 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
 export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, activeUsers, roads, isBattleMap, battleMapPos, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true, decks = null }: any) => {
   // No health bar where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
-  const meshRef = useRef<THREE.Mesh>(null);
-  const glowRef = useRef<THREE.Mesh>(null);
-  const haloRef = useRef<THREE.Mesh>(null);
+  const turnRef = useRef<THREE.Group>(null);
+  const coreRef = useRef<THREE.Group>(null);
   const lightRef = useRef<THREE.PointLight>(null);
   const groupRef = useRef<THREE.Group>(null);
   /** What is around the token, its health bar, names and icons: it grows with it as the camera goes further out, or the token swallows it (2026-12-22). */
@@ -744,45 +697,23 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
 
     const d = Math.sqrt((camPos.x - visualPos.current.x) ** 2 + (camPos.y - visualPos.current.y) ** 2 + (camPos.z - visualPos.current.z) ** 2);
 
-    if (!meshRef.current) return;
-    
-    const isClose = d < 150;
-    if (glowRef.current) glowRef.current.visible = isClose;
-    if (haloRef.current) haloRef.current.visible = isClose;
-    if (lightRef.current) lightRef.current.visible = isClose;
-    
-    const { baseOpacity, scaleMult, rotationSpeed } = tokenFrame(motion, Date.now(), 0.8);
+    if (!turnRef.current || !coreRef.current) return;
+
+    if (lightRef.current) lightRef.current.visible = d < 150;
+
+    const { scaleMult, rotationSpeed } = tokenFrame(motion, Date.now());
     if (!showToken(groupRef.current, location.id, visualPos.current, scaleMult)) return;
 
     const zoomComp = Math.max(1, d / 100); 
     aroundRef.current?.scale.setScalar(zoomComp);
-    const battleMapScale = isBattleMap ? 2.8 : 1;
-    const finalScaleMult = scaleMult * zoomComp * battleMapScale;
+    const grown = scaleMult * zoomComp * (isBattleMap ? 2.8 : 1);
+    groupRef.current!.position.y += liftOff('player', Math.max(location.width, location.height, location.depth) * grown, location.height / 2);
+    turnGem('player', turnRef.current, coreRef.current, { seconds: delta, time: state.clock.elapsedTime, speed: rotationSpeed, size: [location.width * grown, location.height * grown, location.depth * grown] });
+    fadeGem(scaleMult, edgesFrom(location.width * grown, d), turnRef.current, coreRef.current);
 
-    // Player Pulse Effect (Sync with their own color)
+    // The light it throws around it beats.
     const pulse = (0.7 + Math.sin(state.clock.elapsedTime * 4) * 0.3);
-    const rotStepY = 0.02 * rotationSpeed;
-    const rotStepZ = 0.01 * rotationSpeed;
-    
-    meshRef.current.rotation.y += rotStepY;
-    meshRef.current.rotation.z += rotStepZ;
-    if (glowRef.current) {
-      glowRef.current.rotation.copy(meshRef.current.rotation);
-      glowRef.current.scale.set(location.width * 1.2 * finalScaleMult, location.height * 1.2 * finalScaleMult, location.depth * 1.2 * finalScaleMult);
-      if (glowRef.current.material) (glowRef.current.material as any).opacity = (baseOpacity * 0.4) * pulse;
-    }
-
-    if (haloRef.current) {
-      haloRef.current.scale.set(location.width * 1.6 * finalScaleMult, location.height * 1.6 * finalScaleMult, location.depth * 1.6 * finalScaleMult);
-      if (haloRef.current.material) (haloRef.current.material as any).opacity = (baseOpacity * 0.15) * pulse;
-    }
-
-    if (lightRef.current) {
-      lightRef.current.intensity = 2.5 * baseOpacity * pulse;
-    }
-
-    meshRef.current.scale.set(location.width * finalScaleMult, location.height * finalScaleMult, location.depth * finalScaleMult);
-    if (meshRef.current.material) (meshRef.current.material as any).opacity = baseOpacity * pulse;
+    if (lightRef.current) lightRef.current.intensity = 2 * scaleMult * pulse;
   });
 
   useEffect(() => {
@@ -862,22 +793,8 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
             if (isSelected && group) { setTargetObject(group); } 
         }}
     >
-      <mesh 
-          ref={meshRef as any}
-          onPointerDown={interactive ? handlePointerDown : undefined}
-          onPointerMove={interactive ? handlePointerMove : undefined}
-          onPointerUp={interactive ? handlePointerUp : undefined}
-          onPointerOver={interactive ? (e) => { e.stopPropagation(); setIsHovered(true); } : undefined}
-          onPointerOut={interactive ? (e) => { e.stopPropagation(); setIsHovered(false); } : undefined}
-      >
-        <octahedronGeometry args={[0.5]} />
-        <meshBasicMaterial transparent opacity={0.8} color={isSelected ? "#00ffff" : baseColor} />
-        {/* Solid Inner Core */}
-        <mesh scale={[0.4, 0.4, 0.4]}>
-          <octahedronGeometry args={[0.5]} />
-          <meshBasicMaterial color={isSelected ? "#ffffff" : baseColor} />
-        </mesh>
-      </mesh>
+      <TokenGem side="player" color={baseColor} selected={!!isSelected} turn={turnRef} core={coreRef}
+        hands={interactive ? { onPointerDown: handlePointerDown, onPointerMove: handlePointerMove, onPointerUp: handlePointerUp, onPointerOver: (e) => { e.stopPropagation(); setIsHovered(true); }, onPointerOut: (e) => { e.stopPropagation(); setIsHovered(false); } } : {}} />
 
       {interactive && <group ref={aroundRef}>
         {/* What hangs above the token only while it is drawn: its owner offline, it has shrunk to nothing, so its health bar,
@@ -888,17 +805,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
         <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('player', location, isBattleMap, isOnline && streamerVis.showHealthBars && healthOn && healthBars)}
           conditionsOn={conditionsOn} waiting={!!waitingHit} onWaiting={onWaitingHit} color={baseColor} name={isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered) ? location.name : null} />
       </group>}
-      <>
-          <mesh ref={glowRef as any} scale={[1.2, 1.2, 1.2]} raycast={() => null}>
-              <octahedronGeometry args={[0.5]} />
-              <meshBasicMaterial color={baseColor} transparent opacity={0.4} blending={THREE.AdditiveBlending} depthWrite={false} />
-          </mesh>
-          <mesh ref={haloRef as any} scale={[1.6, 1.6, 1.6]} raycast={() => null}>
-              <sphereGeometry args={[0.5, 6, 6]} />
-              <meshBasicMaterial color={baseColor} transparent opacity={0.15} blending={THREE.AdditiveBlending} depthWrite={false} />
-          </mesh>
-          <pointLight ref={lightRef} color={baseColor} intensity={2.5} distance={15} decay={2} />
-      </>
+      <pointLight ref={lightRef} color={baseColor} intensity={2} distance={15} decay={2} />
     </group>
   );
 });

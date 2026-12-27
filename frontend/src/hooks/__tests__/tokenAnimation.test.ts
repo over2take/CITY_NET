@@ -19,18 +19,18 @@ function setup() {
   const hook = renderHook(({ online, departing }) => useTokenAnimation(1, socket, online, departing),
     { initialProps: { online: true, departing: false } });
   const emit = (event: string, id = 1) => act(() => { listeners.get(event)?.({ id }); });
-  const frame = () => tokenFrame(hook.result.current, Date.now(), 0.8);
+  const frame = () => tokenFrame(hook.result.current, Date.now());
   return { ...hook, emit, frame };
 }
 
 it('grows from zero once and stays gone through delayed removal until explicitly placed again', () => {
   const { frame, emit } = setup();
-  expect(frame()).toMatchObject({ scaleMult: 0, baseOpacity: 0 });
+  expect(frame()).toMatchObject({ scaleMult: 0 });
   vi.advanceTimersByTime(1500);
   emit('rhombusAppearing');
   expect(frame().scaleMult).toBe(0.5);
   vi.advanceTimersByTime(1500);
-  expect(frame()).toMatchObject({ scaleMult: 1, baseOpacity: 0.8 });
+  expect(frame()).toMatchObject({ scaleMult: 1 });
   emit('rhombusFading', 2);
   vi.advanceTimersByTime(500);
   expect(frame().scaleMult).toBe(1);
@@ -41,7 +41,7 @@ it('grows from zero once and stays gone through delayed removal until explicitly
   vi.advanceTimersByTime(1500);
   expect(frame().scaleMult).toBe(0);
   vi.advanceTimersByTime(5000);
-  expect(frame()).toMatchObject({ scaleMult: 0, baseOpacity: 0 });
+  expect(frame()).toMatchObject({ scaleMult: 0 });
   emit('rhombusAppearing');
   vi.advanceTimersByTime(3000);
   expect(frame().scaleMult).toBe(1);

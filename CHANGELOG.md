@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **The next amount typed in the HP box is kept.** Typed while the last DAMAGE or HEAL was still on its way, it was wiped, and the button then did nothing. An amount the server refused is back in the box.
 - **All the sidebar buttons can be reached in a low window.** In one about 600 high, QUICK_ACCESS sat behind TERMINATE_SESSION.
 - **◎ in QUICK_ACCESS goes to where a token is now**, after it was dragged somewhere else. It went to where the token had been when the page was opened or the map last changed.
 - **A saved city keeps its battle maps.** The battle maps of its buildings, with their floors and start positions, now come back when you LOAD it. Before, they stayed on the server for whichever building had the same
@@ -1241,6 +1242,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **Cleaner tokens on the map.** Flat color, clear edges, a faint halo, and a core in every one: a player's turns against its outside, a friendly's glows and beats slowly, an enemy's dark one can be seen now. Each side keeps its own shape and turns as it did, no faster on a fast screen. A selected token has white edges and keeps its color, and an enemy stays red however far out the camera is. None of them goes through the street, the water or a road any more.
 - **CHARACTER_SHEET on the sidebar.** One click opens your sheet, in place of the heart that opened HIT_POINTS, which your sheet already has. It blinks for a new character or a level up. A token's window still has its HEALTH folder.
 - **Windows stop at the sidebar.** They no longer slide under it. When one of its panels opens, the windows it would cover move over, and go back where they were once it shuts.
 - **CITY_GENERATOR on four short pages.** PLAN has the layout, zoning, area and seed, STREETS the roads, bridges and water, BLOCKS what goes on the blocks, and RESULT what the city got. It was one list about four screens long. The buttons under

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, closeTray } from './helpers';
 
 // Picks on the form (7c6; approved mockup docs/mockups/new-character.html): a sheet uploaded naming its
 // class and level comes in with them, a class it doesn't meet comes in as it is, said in the preview, one it
@@ -84,7 +84,7 @@ test('an upload replaces a class locked by a roll, and brings the list under its
   await page.getByRole('region', { name: 'Classes' }).getByRole('button', { name: 'ROLL FOR IT' }).click();
   await expect.poll(async () => (await stored())._choices?.classes?.length, { timeout: 15_000 }).toBe(1);
   expect((await stored())._choices.classes[0].locked).toBe(true);
-  await page.keyboard.press('Escape');
+  await closeTray(page);
 
   // Named on the form: the class replaces the locked one, and its weapon lands under the feature it opens.
   await page.getByRole('button', { name: 'IMPORT', exact: true }).click();

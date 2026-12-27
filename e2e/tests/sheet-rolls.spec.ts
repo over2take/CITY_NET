@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, closeTray } from './helpers';
 
 // A custom system's own rolls at the table (6b2; approved mockup docs/mockups/builder-rolls.html,
 // 2026-10-19): a published system running as the game. A player opens their sheet and a die button
@@ -69,9 +69,7 @@ test('a player rolls a custom system\'s rolls from their sheet, picking first wh
   expect(broadcasts[0].total).toBe(broadcasts[0].results['6'].reduce((a, b) => a + b, 0) + 2);
 
   // The dice tray opens in front of the sheet with each roll; Escape puts it away, as a player would.
-  await expect(page.getByText('DICE_TRAY.EXE', { exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByText('DICE_TRAY.EXE', { exact: true })).toHaveCount(0);
+  await closeTray(page);
 
   // GRIT: two rolls, one with ADVANTAGE: the chooser asks first.
   await rolls.nth(0).click();
@@ -88,7 +86,7 @@ test('a player rolls a custom system\'s rolls from their sheet, picking first wh
   expect(broadcasts[1].historyString).toMatch(/^Rook rolled Grit save \(Grit\) \(Advantage\) \[\((\d+, \d+ dropped|\d+ dropped, \d+)\) \| \d+ \+ 3 = \d+\]$/);
   expect(broadcasts[1].results['20']).toHaveLength(2);
   expect(broadcasts[1].total).toBe(Math.max(...broadcasts[1].results['20']) + 3);
-  await page.keyboard.press('Escape');
+  await closeTray(page);
 
   // PUSH adds 2 Stress: the chooser says where it stands, the roll pays it, and the sheet shows it.
   await rolls.nth(0).click();
@@ -98,7 +96,7 @@ test('a player rolls a custom system\'s rolls from their sheet, picking first wh
   await expect.poll(() => broadcasts.length, { timeout: 15_000 }).toBe(3);
   expect(broadcasts[2].historyString).toMatch(/^Rook rolled Grit save \(Grit\) \(Push: \+2 STRESS\) \[\d+ \+ 5 = \d+\]$/);
   await expect(page.getByLabel('Stress', { exact: true })).toHaveValue('3');
-  await page.keyboard.press('Escape');
+  await closeTray(page);
 
   // Another would take it past 4: off, and nothing rolled.
   await rolls.nth(0).click();

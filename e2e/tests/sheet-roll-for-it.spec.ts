@@ -1,5 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, closeTray } from './helpers';
 
 // ROLL FOR IT at the table (7a5b2; approved mockup docs/mockups/nested-choices.html, version 2): a
 // game whose BACKGROUNDS are rolled only. The player can't pick one by hand; ROLL FOR IT rolls on the
@@ -102,7 +102,7 @@ test('a roll locked in: the GM clears it, rolls again, or picks one by hand', as
   await expect(region.getByText(/YOUR GM CAN CLEAR IT FOR ANOTHER GO\.$/)).toBeVisible({ timeout: 15_000 });
   await expect(rollForIt).toHaveCount(0);
   // The tray opened over the sheet, as it does for any roll: they put it away.
-  await sheet.keyboard.press('Escape');
+  await closeTray(sheet);
 
   // The GM opens their sheet.
   await signInAsGm(page);

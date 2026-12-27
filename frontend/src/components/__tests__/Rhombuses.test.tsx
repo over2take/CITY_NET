@@ -238,7 +238,7 @@ describe('what is around a token grows with it as the camera goes further out (2
     const { getByTestId, container } = render(kind({ location: makeLoc(), onClick: vi.fn(), isSelected: true, setTargetObject: vi.fn(), token: 'tok', refreshLocations: vi.fn(), setIsDragging: vi.fn(), socket: makeSocket(), roads: [], isBattleMap: false, measureMode: false }));
     // The page's stand-ins for the map's own objects, given what a frame sets on them.
     container.querySelectorAll<any>('group, mesh, pointlight').forEach((el) => {
-      Object.assign(el, { position: new THREE.Vector3(), scale: new THREE.Vector3(1, 1, 1), rotation: new THREE.Euler() });
+      Object.assign(el, { position: new THREE.Vector3(), scale: new THREE.Vector3(1, 1, 1), rotation: new THREE.Euler(), quaternion: new THREE.Quaternion() });
       Object.defineProperty(el, 'children', { value: [...el.children] });
     });
     const frame = vi.mocked(useFrame).mock.calls.at(-1)![0] as any;
@@ -247,6 +247,48 @@ describe('what is around a token grows with it as the camera goes further out (2
     const sizeAt = (far: number) => { frame({ camera: { position: new THREE.Vector3(0, far, 0) }, clock: { elapsedTime: 0 } }, 0); return around.scale.x; };
     expect(sizeAt(from * 4)).toBeCloseTo(4, 1);
     expect(sizeAt(20)).toBe(1);
+  });
+});
+
+describe('the shape of a token (2026-12-27)', () => {
+  const props = () => ({ onClick: vi.fn(), setTargetObject: vi.fn(), token: 'tok', refreshLocations: vi.fn(), setIsDragging: vi.fn(), socket: makeSocket(), roads: [], isBattleMap: false, measureMode: false, isSelected: false, location: makeLoc() });
+  const player = (more = {}) => <PlayerRhombus {...props()} userName="GHOST" activeUsers={[{ userName: 'GHOST' }]} battleMapPos={null} {...more} />;
+  const kinds: [string, React.ReactElement][] = [['an enemy', <EnemyRhombus {...props()} />], ['a friendly', <FriendlyRhombus {...props()} />], ['a player', player()]];
+
+  it.each(kinds)('%s: halo, body, core, edges, then what holds things behind it back, and only the body is pointed at', (_, token) => {
+    const { container } = render(token);
+    const body = container.querySelector('mesh[name="token-body"]')!;
+    const parts = [...body.parentElement!.children];
+    expect(parts.map((p) => p.tagName.toLowerCase())).toEqual(['mesh', 'mesh', 'group', 'linesegments', 'mesh']);
+    expect(parts.indexOf(body)).toBe(1);
+    expect([...parts[2].children].map((p) => p.tagName.toLowerCase())).toEqual(['mesh', 'linesegments']);
+    expect(container.querySelectorAll('mesh[name="token-body"]')).toHaveLength(1);
+  });
+
+  it.each([['an enemy', EnemyRhombus, 1, 1.875, 2.4], ['a friendly', FriendlyRhombus, 1, 1.875, 3], ['a player', PlayerRhombus, 3.75, 3.75, 1.2]] as [string, any, number, number, number][])('%s: its size on the city map and on a battle map, turning its own way, all there once it has come', (_, Kind, side, city, round) => {
+    const at = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(at);
+    for (const [isBattleMap, by] of [[false, 1], [true, side > 1 ? 2.8 : 4]] as const) {
+      now.mockReturnValue(at);
+      const { container, unmount } = render(<Kind {...props()} userName="GHOST" activeUsers={[{ userName: 'GHOST' }]} location={makeLoc({ width: side, height: side, depth: side })} isBattleMap={isBattleMap} />);
+      container.querySelectorAll<any>('group, mesh, linesegments, pointlight').forEach((el) => {
+        Object.assign(el, { position: new THREE.Vector3(), scale: new THREE.Vector3(1, 1, 1), rotation: new THREE.Euler(), quaternion: new THREE.Quaternion(), material: {} });
+        Object.defineProperty(el, 'children', { value: [...el.children] });
+      });
+      const body = container.querySelector('mesh[name="token-body"]') as any;
+      body.userData = { solid: 0.8 };
+      now.mockReturnValue(at + 60_000);
+      (vi.mocked(useFrame).mock.calls.at(-1)![0] as any)({ camera: { position: new THREE.Vector3(0, 20, 0) }, clock: { elapsedTime: 0 } }, 1);
+      expect(body.parentElement.scale.x).toBeCloseTo(city * by, 5);
+      expect(body.parentElement.rotation.y).toBeCloseTo(round, 5);
+      // Clear of what it stands on, and its place as it was.
+      const friendly = round === 3;
+      expect((container.querySelector('group') as any).position.y).toBeCloseTo((friendly ? Math.hypot(0.4, 0.5) * 1.25 : 0.625) * city * by + (friendly ? 0.25 : 0.05), 4);
+      expect((window as any).activeRhombuses[1].y).toBeCloseTo(side > 1 ? side / 2 : side / 4, 5);
+      expect(body.material.opacity).toBe(0.8);
+      unmount();
+    }
+    now.mockRestore();
   });
 });
 
@@ -274,15 +316,20 @@ describe('a token moved while the tab was hidden (2026-12-23)', () => {
     const props = { onClick: vi.fn(), isSelected: false, setTargetObject: vi.fn(), token: 'tok', refreshLocations: vi.fn(), setIsDragging: vi.fn(), socket: makeSocket(), roads: [], isBattleMap: false, measureMode: false };
     const { container, rerender } = render(kind({ ...props, location: makeLoc() }));
     container.querySelectorAll<any>('group, mesh, pointlight').forEach((el) => {
-      Object.assign(el, { position: new THREE.Vector3(), scale: new THREE.Vector3(1, 1, 1), rotation: new THREE.Euler() });
+      Object.assign(el, { position: new THREE.Vector3(), scale: new THREE.Vector3(1, 1, 1), rotation: new THREE.Euler(), quaternion: new THREE.Quaternion() });
       Object.defineProperty(el, 'children', { value: [...el.children] });
     });
     rerender(kind({ ...props, location: makeLoc({ x: 50, y: 8, z: -30 }) }));
     const at = (container.querySelector('group') as any).position as THREE.Vector3;
+    // All there: one that has not begun to appear has no place yet.
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
     const frame = (delta: number) => (vi.mocked(useFrame).mock.calls.at(-1)![0] as any)({ camera: { position: new THREE.Vector3(0, 90, 0) }, clock: { elapsedTime: 0 } }, delta);
     frame(0.1);
     expect([at.x, at.z]).toEqual([expect.closeTo(13), expect.closeTo(-7.8)]);
     frame(600);
-    expect([at.x, at.y, at.z]).toEqual([50, 8 + 1 / part, -30]);
+    expect([at.x, at.z]).toEqual([50, -30]);
+    // Its place; it is drawn a little higher (liftOff).
+    expect((window as any).activeRhombuses[1]).toMatchObject({ x: 50, y: 8 + 1 / part, z: -30 });
+    now.mockRestore();
   });
 });
