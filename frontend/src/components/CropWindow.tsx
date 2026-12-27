@@ -22,7 +22,7 @@ interface Props {
 }
 
 type Tool = 'move' | 'wand' | 'rub' | 'back';
-const TOOLS: [Tool, string][] = [['move', 'MOVE'], ['wand', 'CLICK IT AWAY'], ['rub', 'RUB OUT'], ['back', 'BRING BACK']];
+const TOOLS: [Tool, string][] = [['move', 'MOVE'], ['wand', 'CLICK IT AWAY'], ['rub', 'ERASE'], ['back', 'RESTORE']];
 const SAYS: Record<Exclude<Tool, 'move'>, string> = {
   wand: 'Click the background. Everything like it that touches goes. Click again for what is left.',
   rub: 'Drag over what should go. The circle is the brush: set its size, or zoom in for the small parts.',
@@ -252,7 +252,7 @@ export function CropWindow({ authToken, whose = '', name, at, onClose, onSaved }
               ))}
             </div>
           </div>
-          <label title={brushing ? undefined : 'For RUB OUT and BRING BACK. Press one of them first.'}>BRUSH SIZE
+          <label title={brushing ? undefined : 'For ERASE and RESTORE. Press one of them first.'}>BRUSH SIZE
             <input type="range" min={BRUSH.min} max={BRUSH.max} step={0.01} value={tip} disabled={!brushing} onChange={(e) => setTip(Number(e.target.value))} />
           </label>
           <div className="crop-tools">

@@ -137,7 +137,7 @@ test('a player crops their portrait, cuts a background out by hand and starts ag
   await expect(says).toHaveText('SAVED', { timeout: 15_000 });
   expect(await kept()).toEqual(cut);
   // Rubbed out in the middle of the ring: what the circle covers, and no more.
-  await crop(page).getByRole('button', { name: 'RUB OUT' }).click();
+  await crop(page).getByRole('button', { name: 'ERASE' }).click();
   await crop(page).getByRole('slider', { name: 'BRUSH SIZE' }).fill('0.1');
   await picture.hover();
   // The circle is the pointer, held down too.
@@ -161,7 +161,7 @@ test('a player crops their portrait, cuts a background out by hand and starts ag
     return [0, 0.03, 0.07].map((by) => g.getImageData(Math.round(x * img.width + by * one), Math.round(y * img.height), 1, 1).data[3]);
   }, rubbed)).toEqual([0, 0, 255]);
   // Brought back, over what was never rubbed out too: whole again, with no trace of the brush's edge.
-  await crop(page).getByRole('button', { name: 'BRING BACK' }).click();
+  await crop(page).getByRole('button', { name: 'RESTORE' }).click();
   for (const size of ['0.2', '0.1', '0.14']) {
     await crop(page).getByRole('slider', { name: 'BRUSH SIZE' }).fill(size);
     await picture.click();

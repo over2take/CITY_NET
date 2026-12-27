@@ -141,12 +141,12 @@ describe('CROP.EXE', () => {
 
   it('rubbed out and brought back along the drag, where the pointer is on the picture', async () => {
     await open();
-    press('RUB OUT');
+    press('ERASE');
     fireEvent.pointerDown(big(), { button: 0, clientX: 160, clientY: 160 });
     fireEvent.pointerMove(big(), { clientX: 160 + 19.584, clientY: 160 });
     fireEvent.pointerUp(big());
     expect(brush).toHaveBeenLastCalledWith(expect.anything(), [50, 50], [expect.closeTo(60, 5), 50], expect.closeTo(6.536, 2), null);
-    press('BRING BACK');
+    press('RESTORE');
     fireEvent.pointerDown(big(), { button: 0, clientX: 160, clientY: 160 });
     expect(brush).toHaveBeenLastCalledWith(expect.anything(), [50, 50], [50, 50], expect.closeTo(6.536, 2), { src: '/p.png' });
     fireEvent.pointerUp(big());
@@ -161,7 +161,7 @@ describe('CROP.EXE', () => {
     expect(circle()).toBeUndefined();
     press('CLICK IT AWAY');
     expect(size()).toBeDisabled();
-    press('BRING BACK');
+    press('RESTORE');
     expect(size()).toBeEnabled();
     expect(circle()).toMatchObject({ width: '8%', left: '50%', top: '50%' });
     fireEvent.pointerMove(big(), { clientX: 80, clientY: 240 });
@@ -179,11 +179,11 @@ describe('CROP.EXE', () => {
   it('START AGAIN is the picture as it was uploaded, with no cut-out', async () => {
     told.portrait_crop = JSON.stringify({ ...CROP, cut: '/cut.png' });
     await open();
-    press('RUB OUT');
+    press('ERASE');
     press('MOVE');
     // Nothing cut, so it stays where it was.
     expect(zoom().value).toBe('1.5');
-    press('RUB OUT');
+    press('ERASE');
     press('START AGAIN');
     expect(copyOf).toHaveBeenLastCalledWith({ src: '/p.png' });
     expect(screen.getByRole('button', { name: 'MOVE' })).toHaveAttribute('aria-pressed', 'true');
