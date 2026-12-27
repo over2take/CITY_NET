@@ -26,14 +26,14 @@ const redactLocation = (row, canRead) => {
   if (canRead) return row;
   const out = { ...row };
   delete out.sheet_data;
-  if (isSilhouetted(out.portrait_shadow_filter)) out.portrait_url = null;
+  if (isSilhouetted(out.portrait_shadow_filter)) { out.portrait_url = null; out.portrait_crop = null; }
   return out;
 };
 
 /** The public token card (name, description, portrait) as this caller may see it. */
 const redactTokenCard = (card, canRead) => {
   if (canRead || !card || !isSilhouetted(card.portrait_shadow_filter)) return card;
-  return { ...card, portrait_url: null };
+  return { ...card, portrait_url: null, portrait_crop: null };
 };
 
 module.exports = { canReadNpcSheets, isSilhouetted, redactLocation, redactTokenCard };

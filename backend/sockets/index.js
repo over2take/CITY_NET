@@ -1492,20 +1492,20 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
               // Auto-create a blank sheet on first open, carrying the portrait
               // over from the player's most recent sheet on another system
               db.get(
-                `SELECT portrait_url FROM character_sheets WHERE username = ? AND is_npc = 0 ORDER BY updated_at DESC`,
+                `SELECT portrait_url, portrait_crop FROM character_sheets WHERE username = ? AND is_npc = 0 ORDER BY updated_at DESC`,
                 [info.userName],
                 (err3, prev) => {
                   const portrait = prev ? prev.portrait_url : null;
                   db.run(
-                    `INSERT INTO character_sheets (username, system, data, portrait_url) VALUES (?, ?, '{}', ?)`,
-                    [info.userName, system, portrait],
+                    `INSERT INTO character_sheets (username, system, data, portrait_url, portrait_crop) VALUES (?, ?, '{}', ?, ?)`,
+                    [info.userName, system, portrait, prev ? prev.portrait_crop : null],
                     function (err4) {
                       if (err4) return;
                       const newId = this.lastID;
                       overlayLinkedData(info.userName, system, {}, (data) => {
                         sendSheet({
                           id: newId, username: info.userName, system,
-                          data, portrait_url: portrait, is_npc: 0,
+                          data, portrait_url: portrait, portrait_crop: prev ? prev.portrait_crop : null, is_npc: 0,
                         });
                       });
                     }

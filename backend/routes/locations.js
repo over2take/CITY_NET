@@ -122,13 +122,14 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
     if (shErr) return res.status(500).json({ error: shErr.message });
     db.all(
       `SELECT l.*, COALESCE(npc_cs.portrait_url, CASE WHEN l.shape = 'rhombus' THEN player_cs.portrait_url END) AS portrait_url,
+              CASE WHEN npc_cs.portrait_url IS NOT NULL THEN npc_cs.portrait_crop WHEN l.shape = 'rhombus' THEN player_cs.portrait_crop END AS portrait_crop,
               npc_cs.data AS sheet_data,
               json_extract(npc_cs.data, '$.portrait_shadow_filter') AS portrait_shadow_filter
        FROM locations l
        LEFT JOIN npc_sheet_links nsl ON nsl.location_id = l.id
        LEFT JOIN character_sheets npc_cs ON npc_cs.id = nsl.sheet_id
        LEFT JOIN (
-         SELECT username, portrait_url FROM character_sheets
+         SELECT username, portrait_url, portrait_crop FROM character_sheets
          WHERE is_npc = 0 AND portrait_url IS NOT NULL AND system = ?
          GROUP BY username
        ) player_cs ON player_cs.username = l.owner`,

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { io } from 'socket.io-client';
 import './App.css';
 import { SheetRenderer } from './components/SheetRenderer';
+import { CropWindow } from './components/CropWindow';
 import { usePlayerSheet, uploadSheetPortrait } from './hooks/usePlayerSheet';
 import { useCustomTemplates } from './hooks/useCustomTemplates';
 import { THEMES } from './theme/themes';
@@ -165,6 +166,8 @@ export default function SheetPage() {
     [adminToken, playerToken],
   );
 
+  const [cropping, setCropping] = useState(false);
+
   const message = !userName
     ? 'NO OPERATOR IDENTITY FOUND — open this page from CHARACTER_SHEET in the main app.'
     : error
@@ -250,11 +253,12 @@ export default function SheetPage() {
               showTab={showTab}
               template={withCreationLocks(template, sheet.data)}
               data={sheet.data}
-              portraitUrl={sheet.portrait_url}
+              portraitUrl={sheet.portrait_url} portraitCrop={sheet.portrait_crop}
               onFieldChange={handleFieldChange}
               onFieldsChange={handleFieldsChange}
               gm={!!adminToken}
               onPortraitUpload={(adminToken || playerToken) ? handlePortraitUpload : undefined}
+              onCropPortrait={(adminToken || playerToken) ? () => setCropping(true) : undefined}
               onLevelUp={() => setLevelUpOpen(true)}
               onOpenLink={(source) => askMain(askOfLink(source))}
               onSectionAction={(id) => { if (id === 'vehicles') askMain('vehicles'); }}
@@ -265,6 +269,9 @@ export default function SheetPage() {
           <div style={{ fontSize: '0.75rem', opacity: 0.7, padding: '30px 0', letterSpacing: '1px' }}>{message}</div>
         )}
       </div>
+      {userName && cropping && (adminToken || playerToken) && sheet?.portrait_url && (
+        <CropWindow key={sheet.portrait_url} authToken={(adminToken || playerToken)!} name={userName} at={{ x: 120, y: 60 }} onClose={() => setCropping(false)} />
+      )}
       {userName && levelUpOpen && (
         <LevelUpWindow pos={levelUpPos} setPos={setLevelUpPos} socket={socket} userName={userName}
           onLeave={() => setLevelUpOpen(false)} onDone={() => setLevelUpOpen(false)} />

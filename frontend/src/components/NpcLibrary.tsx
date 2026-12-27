@@ -89,7 +89,7 @@ const keptShut = (): number[] => { try { const ids = JSON.parse(localStorage.get
 const keptView = (): 'list' | 'icons' => { try { return localStorage.getItem(VIEW_KEY) === 'icons' ? 'icons' : 'list'; } catch { return 'list'; } };
 
 export function NpcLibrary({ token, pos, setPos, onClose, attachLocationId, onOpenNpc, onPlace, tokensOnMap, mainAdmin, socket, onOpenCharacter, system, onMapDrag }: NpcLibraryProps) {
-  const { npcs, kept, failed, load, send } = useNpcs(token, tokensOnMap);
+  const { npcs, kept, failed, load, send } = useNpcs(token, tokensOnMap, socket);
   const { characters, load: loadCharacters } = usePlayerCharacters(token, socket, !!mainAdmin);
   const [find, setFind] = useState('');
   const [picked, setPicked] = useState<number[]>([]);

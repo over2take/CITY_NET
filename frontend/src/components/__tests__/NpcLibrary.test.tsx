@@ -1125,6 +1125,20 @@ describe('right-clicks, names, copies and the keys (2026-12-22)', () => {
   });
 });
 
+describe('a picture changed elsewhere', () => {
+  it('its list is asked for again, and no more once closed (2026-12-27)', async () => {
+    const on = new Map<string, () => void>();
+    const socket = { on: (e: string, f: () => void) => { on.set(e, f); }, off: (e: string, f: () => void) => { if (on.get(e) === f) on.delete(e); }, emit: vi.fn() };
+    const view = await open({ socket });
+    const asked = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/sheets/npcs').length;
+    const before = asked();
+    on.get('npcPictureChanged')!();
+    await waitFor(() => expect(asked()).toBe(before + 1));
+    view.unmount();
+    expect(on.has('npcPictureChanged')).toBe(false);
+  });
+});
+
 describe('every theme', () => {
   it('its colors are the theme\'s: none written in', () => {
     for (const f of ['NpcLibrary.tsx', 'NpcList.tsx', 'PutAwaySheetWindow.tsx', '../utils/npcMenu.ts', '../utils/playerCharacters.ts']) {

@@ -4,6 +4,8 @@ export interface Combatant {
   id: string;
   name: string;
   portraitUrl?: string;
+  /** Where CROP.EXE has the face (utils/portraitCrop.ts). */
+  portraitCrop?: string;
   score: number;
   breakdown?: string;
   diceResults?: Record<string, number[]>;

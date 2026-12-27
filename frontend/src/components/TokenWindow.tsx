@@ -36,7 +36,7 @@ interface Props {
   onClose: () => void;
   titleControls?: React.ReactNode;
   /** The portrait, already decided: an NPC's comes only through its sheet link, silhouette and all. */
-  portrait: { src: string; silhouette: boolean } | null;
+  portrait: { src: string; silhouette: boolean; crop?: unknown } | null;
   description: string;
   actions: TerminalAction[];
 
@@ -161,7 +161,7 @@ export function TokenWindow({
 }
 
 /** The portrait, or a token drawn in the color of its side when there is none. */
-function TokenPreview({ portrait, shape }: { portrait: { src: string; silhouette: boolean } | null; shape?: string }) {
+function TokenPreview({ portrait, shape }: { portrait: { src: string; silhouette: boolean; crop?: unknown } | null; shape?: string }) {
   const frame: React.CSSProperties = {
     width: TERMINAL_PREVIEW.width, height: TERMINAL_PREVIEW.height, flexShrink: 0, overflow: 'hidden', position: 'relative',
     border: '1px solid var(--green)', background: 'var(--black)',
@@ -170,7 +170,7 @@ function TokenPreview({ portrait, shape }: { portrait: { src: string; silhouette
   if (portrait) {
     return (
       <div style={frame} data-testid="token-preview" data-kind="portrait">
-        <TvPortrait src={portrait.src} silhouette={portrait.silhouette} />
+        <TvPortrait src={portrait.src} silhouette={portrait.silhouette} crop={portrait.crop} />
       </div>
     );
   }

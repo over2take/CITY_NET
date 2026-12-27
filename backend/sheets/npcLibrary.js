@@ -18,7 +18,7 @@ const npcListed = ({ data, token_hp_max, ...row }) => {
 };
 
 const rowsOf = (db, system) => q(db, 'all',
-  `SELECT cs.id, cs.npc_label, cs.folder, cs.header_id, cs.portrait_url, cs.updated_at, cs.data,
+  `SELECT cs.id, cs.npc_label, cs.folder, cs.header_id, cs.portrait_url, cs.portrait_crop, cs.updated_at, cs.data,
      (SELECT l.hp_max FROM npc_sheet_links k JOIN locations l ON l.id = k.location_id
        WHERE k.sheet_id = cs.id AND l.hp_max IS NOT NULL ORDER BY k.location_id LIMIT 1) AS token_hp_max,
      (SELECT COUNT(*) FROM npc_sheet_links k JOIN locations l ON l.id = k.location_id WHERE k.sheet_id = cs.id) AS on_map
@@ -55,8 +55,8 @@ const copyNpcs = async (db, system, ids, to, by) => {
     if (sheet.name === name) sheet.name = called;
     if (hp) sheet.hp_max = hp;
     const { lastID } = await q(db, 'run',
-      'INSERT INTO character_sheets (username, system, data, is_npc, npc_label, portrait_url, folder, header_id) VALUES (?, ?, ?, 1, ?, ?, ?, ?)',
-      [by, system, JSON.stringify(sheet), called, row.portrait_url, to ? to.folder : row.folder, to ? to.header_id : row.header_id]);
+      'INSERT INTO character_sheets (username, system, data, is_npc, npc_label, portrait_url, portrait_crop, folder, header_id) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)',
+      [by, system, JSON.stringify(sheet), called, row.portrait_url, row.portrait_crop, to ? to.folder : row.folder, to ? to.header_id : row.header_id]);
     made.push({ id: lastID, npc_label: called });
   }
   if (!made.length) throw fail(404, 'NPC not found');

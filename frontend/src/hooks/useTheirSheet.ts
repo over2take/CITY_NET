@@ -51,7 +51,7 @@ export function useTheirSheet(token: string, socket: any, username: string) {
     const res = await fetch(`/api/sheets/portrait?username=${encodeURIComponent(username)}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
     if (!res.ok) return;
     const { portrait_url } = await res.json();
-    setSheet((prev) => (prev ? { ...prev, portrait_url } : prev));
+    setSheet((prev) => (prev ? { ...prev, portrait_url, portrait_crop: null } : prev));
   }, [token, username]);
 
   return { sheet, template: sheet ? getTemplate(sheet.system) : null, onField, flush, upload };

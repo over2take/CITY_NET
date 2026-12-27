@@ -9,6 +9,8 @@ export interface NpcRow {
   npc_label: string;
   folder: string | null;
   portrait_url: string | null;
+  /** Where CROP.EXE has the face (utils/portraitCrop.ts). */
+  portrait_crop?: string | null;
   updated_at: string;
   /** What a token placed for it starts with (the server's list): a token using it already, else its sheet's; none. */
   hp_max?: number | null;

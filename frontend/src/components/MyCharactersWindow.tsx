@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { DraggableWindow } from './DraggableWindow';
+import { PortraitFace } from './PortraitFace';
 import { SheetExportButton } from './SheetExportButton';
 import { SheetImportButton } from './SheetImportButton';
 import { getTemplate } from '../sheets';
@@ -99,7 +100,7 @@ export function MyCharactersWindow({ socket, system, authToken, pos, setPos, onC
             </div>
           )}
           <div className="my-card-face">
-            {c.portrait ? <img src={c.portrait} alt="" /> : (
+            {c.portrait ? <PortraitFace src={c.portrait} crop={c.crop} /> : (
               <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M6 64c2-15 12-19 26-19s24 4 26 19z" /><path d="M32 10c8 0 12 6 12 14s-5 17-12 17-12-9-12-17 4-14 12-14z" /></svg>
             )}
           </div>

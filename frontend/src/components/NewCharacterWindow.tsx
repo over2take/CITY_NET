@@ -235,7 +235,7 @@ export function FlowWindow({ pos, setPos, sheet, template, onField, act, choose,
         <div style={page}>
           <p style={why}>Who they are. The rest can wait; a name can&apos;t.</p>
           <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-            <BracketPortrait initial={(name.trim() || '?').charAt(0).toUpperCase()} portraitUrl={sheet.portrait_url} size={120}
+            <BracketPortrait initial={(name.trim() || '?').charAt(0).toUpperCase()} portraitUrl={sheet.portrait_url} portraitCrop={sheet.portrait_crop} size={120}
               onUpload={upload} />
             <div style={{ ...page, flex: '1 1 160px', minWidth: 0 }}>
               {whoFields(template).map((f) => (

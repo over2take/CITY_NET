@@ -66,7 +66,7 @@ export function PutAwaySheetWindow({ token, socket, character: { id, username, n
         {token ? `${username.toUpperCase()}'S · ` : ''}PLAY THEM TO CHANGE ANYTHING
       </div>
       {sheet && template ? (
-        <SheetRenderer template={template} data={sheet.data} portraitUrl={sheet.portrait_url} readOnly onFieldChange={() => undefined}
+        <SheetRenderer template={template} data={sheet.data} portraitUrl={sheet.portrait_url} portraitCrop={sheet.portrait_crop} readOnly onFieldChange={() => undefined}
           conditionsOn={sheet.conditions} hiddenTabs={hiddenTabsFor(sheet.system, rules)} />
       ) : (
         <div role={error ? 'alert' : undefined} style={{ fontSize: '0.7rem', opacity: 0.7, padding: 10 }}>{error ? error.toUpperCase() : 'ACCESSING RECORD...'}</div>

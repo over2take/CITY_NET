@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **The NPC library shows a new picture at once**, instead of the next time it is opened.
 - **The next amount typed in the HP box is kept.** Typed while the last DAMAGE or HEAL was still on its way, it was wiped, and the button then did nothing. An amount the server refused is back in the box.
 - **All the sidebar buttons can be reached in a low window.** In one about 600 high, QUICK_ACCESS sat behind TERMINATE_SESSION.
 - **◎ in QUICK_ACCESS goes to where a token is now**, after it was dragged somewhere else. It went to where the token had been when the page was opened or the map last changed.
@@ -293,6 +294,7 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **CROP.EXE: say where the face is in a portrait.** CROP under the portrait on the sheet, for a player on their own and for the GM on anyone's or an NPC's. Drag the picture and zoom it on the token's ring. A picture with a see-through background comes out over the ring by itself. One with a background can have it cut out by hand: CLICK IT AWAY, ERASE, RESTORE, with a brush size and a circle that shows what the brush covers. The window lists the steps, and ticks the first when the background is gone. The uploaded picture is never changed, so START AGAIN always works. The sheet, the initiative tracker, ID.EXE, MY_CHARACTERS and the NPC library show the face as it was cropped. The upload now says a picture with no background is best.
 - **Every window can be minimized.** The – beside its × leaves only its title bar, where it is and as narrow as its name, still there to drag. A double-click on the title does the same. What you typed and where you had scrolled are
   kept, and it goes on working: its title blinks when something new comes in, such as a message, a roll or your turn. Its own button on the sidebar puts it back too.
 - **A save button beside names in NPC_LIBRARY.** Renaming an NPC or a header, or typing a new NPC's name under a header, now has a [>] at the end of the box. Enter still works.

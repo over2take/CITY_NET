@@ -1,4 +1,5 @@
 import React from 'react';
+import { readCrop, squareOf } from '../utils/portraitCrop';
 
 // Glitchy TV/CRT portrait effect: chromatic R/B fringe layers, scanlines,
 // rolling refresh band, and an intermittent glitch jitter. Self-contained —
@@ -7,10 +8,15 @@ import React from 'react';
 // position:relative and an explicit size.
 // silhouette: darkens the image to an ominous shadow figure — lets the GM
 // reuse stock art without players recognizing a repeated character.
-export function TvPortrait({ src, silhouette = false }: { src: string; silhouette?: boolean }) {
-  const imgStyle: React.CSSProperties = {
-    position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover',
-  };
+// crop: where CROP.EXE has the face, as the small cards draw it; none, and it fills its parent.
+export function TvPortrait({ src: whole, silhouette = false, crop: kept }: { src: string; silhouette?: boolean; crop?: unknown }) {
+  const crop = readCrop(kept);
+  const src = crop?.cut ?? whole;
+  const imgStyle: React.CSSProperties = crop
+    ? { position: 'absolute', maxWidth: 'none', ...squareOf(crop) }
+    : { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' };
+  // A square in the middle: all of one coming out over the ring, one with a background to the edges.
+  const box: React.CSSProperties = { position: 'absolute', inset: 0, ...(crop ? { margin: 'auto', aspectRatio: '1', ...(crop.open ? { width: 'auto', height: '100%' } : { width: '100%', height: 'auto' }) } : {}) };
   const dark = silhouette ? ' brightness(0.12) contrast(1.4)' : '';
   return (
     <div className="portrait-tv" style={{ position: 'absolute', inset: 0 }}>
@@ -41,10 +47,12 @@ export function TvPortrait({ src, silhouette = false }: { src: string; silhouett
           to { top: 105%; }
         }
       `}</style>
+      <div style={box}>
       {/* Chromatic fringe: R and B copies offset either side of the base */}
       <img src={src} alt="" aria-hidden style={{ ...imgStyle, filter: `url(#portrait-red)${dark}`, transform: 'translateX(1.5px)', mixBlendMode: 'screen', opacity: 0.85 }} />
       <img src={src} alt="" aria-hidden style={{ ...imgStyle, filter: `url(#portrait-blue)${dark}`, transform: 'translateX(-1.5px)', mixBlendMode: 'screen', opacity: 0.85 }} />
       <img src={src} alt="portrait" style={{ ...imgStyle, filter: dark || undefined, mixBlendMode: 'screen' }} />
+      </div>
       {/* Scanlines + rolling refresh band */}
       <div className="portrait-scanlines" />
       <div className="portrait-rollband" />

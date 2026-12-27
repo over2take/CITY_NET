@@ -28,20 +28,20 @@ const MINE = `shape = 'rhombus' AND owner = ?`;
 
 /** Everyone's sheet in a game, played or put away; one opened and still blank is nobody yet, unless others are put away for them. */
 const everyone = async (db, system) => {
-  const rows = await q(db, 'all', `SELECT id, username, data, portrait_url, 1 AS playing FROM character_sheets WHERE system = ? AND is_npc = 0
-    UNION ALL SELECT id, username, data, portrait_url, 0 FROM put_away_characters WHERE system = ? ORDER BY username COLLATE NOCASE, playing DESC, id`, [system, system]);
+  const rows = await q(db, 'all', `SELECT id, username, data, portrait_url, portrait_crop, 1 AS playing FROM character_sheets WHERE system = ? AND is_npc = 0
+    UNION ALL SELECT id, username, data, portrait_url, portrait_crop, 0 FROM put_away_characters WHERE system = ? ORDER BY username COLLATE NOCASE, playing DESC, id`, [system, system]);
   return rows.map((r) => ({ ...r, data: parse(r.data) }))
     .filter((r, i, all) => Object.keys(r.data).length > 0 || all.some((o) => o.username === r.username && o.id !== r.id));
 };
 
-/** [{ id, username, name, portrait_url, playing, hp_current, hp_max, state }]: a name '' till it has one, `state` dying, stable or dead. */
+/** [{ id, username, name, portrait_url, portrait_crop, playing, hp_current, hp_max, state }]: a name '' till it has one, `state` dying, stable or dead. */
 const listPlayerCharacters = async (db, system) => {
   const out = [];
   for (const c of await everyone(db, system)) {
     const { row } = await healthRow(db, c);
     const down = row && stateOf(row.dying);
     out.push({
-      id: c.id, username: c.username, name: nameOf(system, c.data), portrait_url: c.portrait_url || null, playing: !!c.playing,
+      id: c.id, username: c.username, name: nameOf(system, c.data), portrait_url: c.portrait_url || null, portrait_crop: c.portrait_crop || null, playing: !!c.playing,
       hp_current: row ? row.hp_current : null, hp_max: row ? row.hp_max : null, state: down ? down.state : null,
     });
   }
@@ -129,8 +129,8 @@ const turnIntoNpcs = async (db, system, ids, to, by) => {
     const max = ownMax(system, who.data, token, row);
     if (max) sheet.hp_max = max;
     applyDerived(system, sheet);
-    const { lastID } = await q(db, 'run', 'INSERT INTO character_sheets (username, system, data, is_npc, npc_label, portrait_url, folder, header_id) VALUES (?, ?, ?, 1, ?, ?, ?, ?)',
-      [by, system, JSON.stringify(sheet), called, who.portrait_url, to.folder, to.header_id]);
+    const { lastID } = await q(db, 'run', 'INSERT INTO character_sheets (username, system, data, is_npc, npc_label, portrait_url, portrait_crop, folder, header_id) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)',
+      [by, system, JSON.stringify(sheet), called, who.portrait_url, who.portrait_crop, to.folder, to.header_id]);
     made.push({ id: lastID, npc_label: called });
   }
   if (!made.length) throw fail(404, 'No such character');

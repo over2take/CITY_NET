@@ -13,6 +13,7 @@ export interface PlayerCharacter {
   /** '' till they have one. */
   name: string;
   portrait_url: string | null;
+  portrait_crop?: string | null;
   playing: boolean;
   hp_current: number | null;
   hp_max: number | null;
@@ -35,7 +36,7 @@ export const byPlayer = (all: PlayerCharacter[]): LibraryGroup[] => {
   return [...groups].map(([name, theirs]) => {
     const header = { id: -Math.min(...theirs.map((c) => c.id)), name };
     return { header, rows: theirs.map((c): NpcRow => ({
-      id: c.id, npc_label: characterName(c), folder: c.username, portrait_url: c.portrait_url, updated_at: '', header_id: header.id,
+      id: c.id, npc_label: characterName(c), folder: c.username, portrait_url: c.portrait_url, portrait_crop: c.portrait_crop, updated_at: '', header_id: header.id,
       shown: { hp: healthWords(c), state: stateWords(c), dead: c.state === 'dead' },
     })) };
   });

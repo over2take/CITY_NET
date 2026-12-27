@@ -160,7 +160,7 @@ import { keyboardPanOn } from './utils/keyboardPan';
 import { AdminPanel } from './components/AdminPanel';
 import MapExportController, { type MapExportApi } from './components/MapExportController';
 import type { MapExportOptions } from './hooks/useMapExport';
-import { InitiativeWindow, useInitiative, useTurnAsks, useTurnPips, npcInitiativePortrait } from './modules/initiative';
+import { InitiativeWindow, useInitiative, useTurnAsks, useTurnPips, npcInitiativePortrait, type TrackerFace } from './modules/initiative';
 import { getInitiativeSystem } from './modules/initiative/systems';
 import { SpectatorCameraRig, AdminCameraBroadcaster, SpectatorBattleMapRig, AdminBattleMapBroadcaster, computeBroadcastFraming } from './components/Streamer';
 import { AttackAnimations } from './components/AttackAnimations';
@@ -412,7 +412,7 @@ function App() {
   const [controlledNpc, setControlledNpc] = useState<{ locationId: number; name: string } | null>(null);
   // NPC sheet linked to the currently selected token (admin) - drives
   // GENERATE_SHEET vs OPEN_SHEET on the token menu
-  const [tokenSheetLink, setTokenSheetLink] = useState<{ location_id: number; sheet_id: number; system?: string; npc_label: string; portrait_url?: string | null; sheet_name?: string | null; sheet_description?: string | null; portrait_shadow_filter?: number | null } | null>(null);
+  const [tokenSheetLink, setTokenSheetLink] = useState<{ location_id: number; sheet_id: number; system?: string; npc_label: string; portrait_url?: string | null; portrait_crop?: string | null; sheet_name?: string | null; sheet_description?: string | null; portrait_shadow_filter?: number | null } | null>(null);
   // Admin view of another player's sheet (opened from their token)
   const [openPlayerSheetUser, setOpenPlayerSheetUser] = useState<string | null>(null);
   /** A player's character that is put away, opened by the GM from the NPC library. */
@@ -437,7 +437,7 @@ function App() {
         .then(r => r.ok ? r.json() : null)
         .then(data => {
           if (cancelled) return;
-          setTokenSheetLink(data?.sheet_name || data?.portrait_url ? { location_id: loc.id, sheet_id: 0, npc_label: '', portrait_url: data.portrait_url ?? null, sheet_name: data.sheet_name ?? null, sheet_description: data.sheet_description ?? null, portrait_shadow_filter: data.portrait_shadow_filter ?? null } : null);
+          setTokenSheetLink(data?.sheet_name || data?.portrait_url ? { location_id: loc.id, sheet_id: 0, npc_label: '', portrait_url: data.portrait_url ?? null, portrait_crop: data.portrait_crop ?? null, sheet_name: data.sheet_name ?? null, sheet_description: data.sheet_description ?? null, portrait_shadow_filter: data.portrait_shadow_filter ?? null } : null);
         })
         .catch(() => { if (!cancelled) setTokenSheetLink(null); });
       return () => { cancelled = true; };
@@ -447,7 +447,7 @@ function App() {
       .then(r => r.ok ? r.json() : null)
       .then(data => {
         if (cancelled) return;
-        setTokenSheetLink(data?.sheet_id ? { location_id: loc.id, sheet_id: data.sheet_id, system: data.system ?? undefined, npc_label: data.npc_label, portrait_url: data.portrait_url ?? null, sheet_name: data.sheet_name ?? null, sheet_description: data.sheet_description ?? null, portrait_shadow_filter: data.portrait_shadow_filter ?? null } : null);
+        setTokenSheetLink(data?.sheet_id ? { location_id: loc.id, sheet_id: data.sheet_id, system: data.system ?? undefined, npc_label: data.npc_label, portrait_url: data.portrait_url ?? null, portrait_crop: data.portrait_crop ?? null, sheet_name: data.sheet_name ?? null, sheet_description: data.sheet_description ?? null, portrait_shadow_filter: data.portrait_shadow_filter ?? null } : null);
       })
       .catch(() => { if (!cancelled) setTokenSheetLink(null); });
     return () => { cancelled = true; };
@@ -2153,7 +2153,7 @@ function App() {
                 locations.filter((l: any) => l.shape === 'enemy_rhombus' && inScene(l)).forEach((l: any) => {
                   const sheet = l.sheet_data ? (typeof l.sheet_data === 'string' ? JSON.parse(l.sheet_data) : l.sheet_data) : undefined;
                   const { score, breakdown, diceResults, exploded } = getInitiativeSystem(initiativeSystem).rollNpc(sheet, initiativeRollOptions);
-                  initiative.submitRoll({ id: `npc:${l.id}`, name: l.name || `ENEMY_${l.id}`, portraitUrl: npcInitiativePortrait(l.portrait_url, l.portrait_shadow_filter), score, breakdown, diceResults, exploded, isNpc: true, floorIndex: activeBattleMapData?.currentFloorIndex });
+                  initiative.submitRoll({ id: `npc:${l.id}`, name: l.name || `ENEMY_${l.id}`, ...npcInitiativePortrait(l.portrait_url, l.portrait_shadow_filter, l.portrait_crop), score, breakdown, diceResults, exploded, isNpc: true, floorIndex: activeBattleMapData?.currentFloorIndex });
                 });
               }}
               onRollFriendlies={() => {
@@ -2163,7 +2163,7 @@ function App() {
                 locations.filter((l: any) => l.shape === 'friendly_rhombus' && inScene(l)).forEach((l: any) => {
                   const sheet = l.sheet_data ? (typeof l.sheet_data === 'string' ? JSON.parse(l.sheet_data) : l.sheet_data) : undefined;
                   const { score, breakdown, diceResults, exploded } = getInitiativeSystem(initiativeSystem).rollNpc(sheet, initiativeRollOptions);
-                  initiative.submitRoll({ id: `npc:${l.id}`, name: l.name || `FRIENDLY_${l.id}`, portraitUrl: npcInitiativePortrait(l.portrait_url, l.portrait_shadow_filter), score, breakdown, diceResults, exploded, isNpc: true, isFriendly: true, floorIndex: activeBattleMapData?.currentFloorIndex });
+                  initiative.submitRoll({ id: `npc:${l.id}`, name: l.name || `FRIENDLY_${l.id}`, ...npcInitiativePortrait(l.portrait_url, l.portrait_shadow_filter, l.portrait_crop), score, breakdown, diceResults, exploded, isNpc: true, isFriendly: true, floorIndex: activeBattleMapData?.currentFloorIndex });
                 });
               }}
               />
@@ -2746,6 +2746,7 @@ function App() {
                       id: `player:${userName}`,
                       name: userName,
                       portraitUrl: (userRhombus as any)?.portrait_url ?? undefined,
+                      portraitCrop: (userRhombus as any)?.portrait_crop ?? undefined,
                       score,
                       breakdown,
                       diceResults,
@@ -2857,9 +2858,9 @@ function App() {
                   if (!initiative.state || !initiativeOn) return undefined;
                   const id = openNpcSheet.locationId ? `npc:${openNpcSheet.locationId}` : `npc:sheet:${openNpcSheet.id}`;
                   if (initiative.state.combatants.some(c => c.id === id)) return undefined;
-                  return (portraitUrl: string | undefined) => {
+                  return (face: TrackerFace) => {
                     const { score, breakdown, diceResults, exploded } = getInitiativeSystem(initiativeSystem).rollNpc(openNpcSheet, initiativeRollOptions);
-                    initiative.submitJoin({ id, name: openNpcSheet.npc_label, portraitUrl, score, breakdown, diceResults, exploded, isNpc: true, floorIndex: activeBattleMapData?.currentFloorIndex });
+                    initiative.submitJoin({ id, name: openNpcSheet.npc_label, ...face, score, breakdown, diceResults, exploded, isNpc: true, floorIndex: activeBattleMapData?.currentFloorIndex });
                   };
                 })()}
               />
@@ -3114,9 +3115,9 @@ function App() {
                     // all, so a hidden face is never shown by another route. A player's is
                     // public - it is on their ID card.
                     portrait={isNpc
-                      ? (tokenSheetLink?.portrait_url ? { src: tokenSheetLink.portrait_url, silhouette: Number(tokenSheetLink.portrait_shadow_filter ?? 0) !== 0 } : null)
+                      ? (tokenSheetLink?.portrait_url ? { src: tokenSheetLink.portrait_url, crop: tokenSheetLink.portrait_crop, silhouette: Number(tokenSheetLink.portrait_shadow_filter ?? 0) !== 0 } : null)
                       // A player's from the token list as it is now, not as it was when clicked (2026-12-18: a new picture never showed).
-                      : ((src: string | null | undefined) => (src ? { src, silhouette: false } : null))((locations.find((l) => l.id === selectedLocation.id) ?? selectedLocation).portrait_url)}
+                      : ((l) => (l.portrait_url ? { src: l.portrait_url, crop: l.portrait_crop, silhouette: false } : null))(locations.find((l) => l.id === selectedLocation.id) ?? selectedLocation)}
                     description={tokenSheetLink?.sheet_description || selectedLocation.description || ''}
                     actions={tokenActions}
                     operator={isPlayerRhombus && selectedLocation.owner ? selectedLocation.owner : null}
@@ -3140,7 +3141,7 @@ function App() {
                             initiative.submitRoll({
                               id: `npc:${selectedLocation.id}`,
                               name: npcName,
-                              portraitUrl: npcInitiativePortrait((selectedLocation as any).portrait_url, (selectedLocation as any).portrait_shadow_filter),
+                              ...npcInitiativePortrait(selectedLocation.portrait_url, selectedLocation.portrait_shadow_filter, selectedLocation.portrait_crop),
                               score,
                               breakdown: `MANUAL(${score}) = ${score}`,
                               diceResults: {},

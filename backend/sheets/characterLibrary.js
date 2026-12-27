@@ -43,7 +43,7 @@ const parse = (text) => { try { const d = JSON.parse(text || '{}'); return d && 
 const MINE = `shape = 'rhombus' AND owner = ?`;
 const COLUMNS = FIELDS.join(', ');
 const nameOf = (system, data) => String(data[identity.nameField(system)] ?? '').trim();
-const playedBy = (db, username, system) => get(db, 'SELECT id, data, portrait_url, backdrop_url FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [username, system]);
+const playedBy = (db, username, system) => get(db, 'SELECT id, data, portrait_url, portrait_crop, backdrop_url FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [username, system]);
 /** Their token, the city's first, as their sheet reads its health. */
 const tokenOf = (db, username) => get(db, `SELECT id FROM locations WHERE ${MINE} ORDER BY (battle_map_id IS NULL) DESC, id LIMIT 1`, [username]);
 
@@ -56,20 +56,20 @@ const healthRow = async (db, { id, username, playing }, columns = 'hp_current, h
 };
 
 /**
- * A player's characters in a game, the one being played first, the dead last: [{ id, name, portrait, backdrop, playing, words, making,
+ * A player's characters in a game, the one being played first, the dead last: [{ id, name, portrait, crop, backdrop, playing, words, making,
  * hp_current, hp_max, state }], a name '' till it has one, `state` dying, stable or dead. That one is dead is their player's and the
  * main GM's to know (`knows`); anyone else is told dying.
  */
 const charactersOf = async (db, { system, username, knows = true }) => {
   const played = await playedBy(db, username, system);
-  const away = await all(db, 'SELECT id, data, portrait_url, backdrop_url FROM put_away_characters WHERE username = ? AND system = ? ORDER BY id', [username, system]);
+  const away = await all(db, 'SELECT id, data, portrait_url, portrait_crop, backdrop_url FROM put_away_characters WHERE username = ? AND system = ? ORDER BY id', [username, system]);
   const out = [];
   for (const c of [...(played ? [{ ...played, playing: true }] : []), ...away]) {
     const data = parse(c.data);
     const { row } = await healthRow(db, { ...c, username });
     const down = row && stateOf(row.dying);
     out.push({
-      id: c.id, name: nameOf(system, data), portrait: c.portrait_url || null, backdrop: c.backdrop_url || null, playing: !!c.playing,
+      id: c.id, name: nameOf(system, data), portrait: c.portrait_url || null, crop: c.portrait_crop || null, backdrop: c.backdrop_url || null, playing: !!c.playing,
       words: cardWords(system, data), making: beingMade(system, data), hp_current: row ? row.hp_current : null, hp_max: row ? row.hp_max : null,
       state: !down ? null : down.state === 'dead' && !knows ? 'dying' : down.state,
     });
@@ -126,15 +126,15 @@ const swap = async (db, { system, username, now, to }) => {
     const token = await tokenOf(db, username);
     if (now) {
       if (token) await run(db, `INSERT OR REPLACE INTO character_health (sheet_id, ${COLUMNS}) SELECT ?, ${COLUMNS} FROM locations WHERE id = ?`, [now, token.id]);
-      const was = await get(db, 'SELECT data, portrait_url, backdrop_url, updated_at FROM character_sheets WHERE id = ?', [now]);
-      await run(db, 'INSERT INTO put_away_characters (id, username, system, data, portrait_url, backdrop_url, bank, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [now, username, system, JSON.stringify(putAwayData(parse(was.data))), was.portrait_url, was.backdrop_url, JSON.stringify(await takeMoney(db, username, system)), was.updated_at]);
+      const was = await get(db, 'SELECT data, portrait_url, portrait_crop, backdrop_url, updated_at FROM character_sheets WHERE id = ?', [now]);
+      await run(db, 'INSERT INTO put_away_characters (id, username, system, data, portrait_url, portrait_crop, backdrop_url, bank, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [now, username, system, JSON.stringify(putAwayData(parse(was.data))), was.portrait_url, was.portrait_crop, was.backdrop_url, JSON.stringify(await takeMoney(db, username, system)), was.updated_at]);
       await run(db, 'DELETE FROM character_sheets WHERE id = ?', [now]);
     }
-    const next = to ? await get(db, 'SELECT * FROM put_away_characters WHERE id = ?', [to]) : { id: null, data: '{}', portrait_url: null, backdrop_url: null, bank: '{}' };
+    const next = to ? await get(db, 'SELECT * FROM put_away_characters WHERE id = ?', [to]) : { id: null, data: '{}', portrait_url: null, portrait_crop: null, backdrop_url: null, bank: '{}' };
     const health = to ? await get(db, 'SELECT hp_max FROM character_health WHERE sheet_id = ?', [to]) : null;
     const data = token ? onToken(parse(next.data), token.id, health ? health.hp_max : null) : parse(next.data);
-    const { lastID: id } = await run(db, 'INSERT INTO character_sheets (id, username, system, data, portrait_url, backdrop_url) VALUES (?, ?, ?, ?, ?, ?)', [next.id, username, system, JSON.stringify(data), next.portrait_url, next.backdrop_url]);
+    const { lastID: id } = await run(db, 'INSERT INTO character_sheets (id, username, system, data, portrait_url, portrait_crop, backdrop_url) VALUES (?, ?, ?, ?, ?, ?, ?)', [next.id, username, system, JSON.stringify(data), next.portrait_url, next.portrait_crop, next.backdrop_url]);
     await run(db, 'DELETE FROM put_away_characters WHERE id = ?', [id]);
     await giveMoney(db, username, system, parse(next.bank));
     // A new one has none yet: blanks, as a token has in a game it was never in, and never the last character's.
@@ -201,7 +201,7 @@ const readPutAway = async (db, { system, id, username = null }) => {
   const [data, linked, bank] = [parse(row.data), getLinkedFields(system), parse(row.bank)];
   fillTokenFields(linked, health, data);
   for (const [field, source] of Object.entries(linked)) if (source === 'bank_balance') data[field] = bank.account ? bank.account.balance : 0;
-  return { id: row.id, username: row.username, system, data, portrait_url: row.portrait_url, conditions: health ? publicTokenConditions(health.conditions) : null };
+  return { id: row.id, username: row.username, system, data, portrait_url: row.portrait_url, portrait_crop: row.portrait_crop, conditions: health ? publicTokenConditions(health.conditions) : null };
 };
 
 const switchTo = (db, io, { system, username, id = null, gm = false }) => inTurn(async () => {

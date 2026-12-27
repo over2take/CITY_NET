@@ -3,6 +3,7 @@ import type { Combatant } from '../hooks/useInitiative';
 import type { TurnAsk } from '../../../sheets/turnAsks';
 import type { TurnPips } from '../hooks/useTurnPips';
 import { RowPips } from './RowPips';
+import { PortraitFace } from '../../../components/PortraitFace';
 
 interface Props {
   combatant: Combatant;
@@ -71,7 +72,7 @@ export function InitiativeCombatantRow({ combatant, index, isActive, isAdmin, on
       {/* Portrait */}
       <div style={{ width: 28, height: 28, borderRadius: 2, overflow: 'hidden', flexShrink: 0, background: 'color-mix(in srgb, var(--black) 60%, transparent)', border: '1px solid var(--dark-green)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         {combatant.portraitUrl
-          ? <img src={combatant.portraitUrl} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" />
+          ? <PortraitFace src={combatant.portraitUrl} crop={combatant.portraitCrop} />
           : <span style={{ fontSize: '0.6rem', color: 'var(--green)', opacity: 0.65 }}>{combatant.isNpc ? '◆' : '◈'}</span>
         }
       </div>
