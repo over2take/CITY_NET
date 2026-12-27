@@ -2,9 +2,9 @@ import { uploadCityLocations } from '../cityGen/uploadCityLocations';
 import { alleyDefaults } from '../cityGen/v2/blocks/alleyDetails';
 import { resolveDetails, spotsChosen } from '../cityGen/v2/details/detailSettings';
 import { areaAround } from '../cityGen/v2/roads/waterfront';
-import { CityResults } from './CityResults';
+import { CityGenerator } from './CityGenerator';
 import type { PlacementRow } from '../cityGen/v2/details/placementReport';
-import { CityDetailControls, CityDetailReview, RectangleSize } from './CityDetailControls';
+import { DEFAULT_LAYOUT, hasBlocks } from '../utils/cityMenu';
 import { loadCampusModels, savedRoles } from '../utils/campusLibrary';
 import { newChange } from '../utils/oneChange';
 import { CampusModels, StructureRegistration } from './CampusModels';
@@ -16,7 +16,6 @@ import { architectureParts } from '../cityGen/architecture';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { themeRoot } from '../utils/themeRoot';
 import { viewCenterOf } from '../utils/viewCenter';
-import { areaPoints } from '../utils/cityArea';
 import { BUILDING_TYPES, shopsAvailable, cataloguesAvailable, giveAvailable, isShopIn, typeLabel, typeOn, ownShopsIn, buildingTypeIn } from '../data/buildingTypes';
 import { EmptyShopSteps } from './EmptyShopSteps';
 import { SystemPicker } from './SystemPicker';
@@ -34,31 +33,6 @@ import { joinDrawn } from '../utils/joinedStreets';
 import { generateThemedBuildingsForPlot } from './Buildings';
 import { generateCityChunked, SpatialGrid, seededRng, seedFrom, countGeneratedInRegion, makeRegionTest, type CityDetails, type SectionType, type OverpassDensity, type LayoutType, type WaterType, type RoundaboutDensity } from '../cityGen';
 
-/** Street layouts offered in the generator, with what each one reads as. */
-const LAYOUT_GROUPS: { label: string; options: { value: LayoutType; label: string }[] }[] = [
-  { label: 'Legacy', options: [
-    { value: 'BSP', label: 'ORGANIC — IRREGULAR BLOCKS (DEFAULT)' },
-    { value: 'GRID', label: 'GRID — PLANNED, SQUARE BLOCKS' },
-    { value: 'SUPERBLOCK', label: 'SUPERBLOCK — TOWER IN PARK' },
-    { value: 'RING', label: 'RING — BELTWAYS AND SPOKES' },
-    { value: 'VORONOI', label: 'ORGANIC_CELLS — GREW, NOT PLANNED' },
-    { value: 'PERIMETER', label: 'DOWNTOWN — DENSE BLOCKS, STREET WALL' },
-  ] },
-  { label: '2.0', options: [
-    { value: 'METROPOLIS', label: 'METROPOLIS — MIXED BLOCKS & BOULEVARDS' },
-  ] },
-];
-
-/**
- * Water to generate. NONE is the default and the off switch — the selector doubles as
- * the disable, rather than a checkbox that could disagree with it.
- */
-const WATER_OPTIONS: { value: WaterType; label: string }[] = [
-  { value: 'NONE', label: 'NONE — DRAW YOUR OWN (DEFAULT)' },
-  { value: 'RIVER', label: 'RIVER — DIVIDES THE CITY, BRIDGES IT' },
-  { value: 'COAST', label: 'COAST — WATERFRONT ON ONE EDGE' },
-  { value: 'LAKE', label: 'LAKE — AN OBSTACLE INSIDE IT' },
-];
 import type { BankSoundKey } from './BankWindows';
 import { playCashRegister, playWompWomp, playCalibration, playProudFanfare, playHighRollerSound, CurrencyIcon } from './BankWindows';
 import { SignEditor, type SignData } from '../modules/signs';
@@ -264,21 +238,16 @@ function CityAdminPanel({
 
   const [steps, setSteps] = useState<string[]>([]);
   const [failure, setFailure] = useState<string>();
-  const checklist = React.useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const list = checklist.current;
-    if (list) list.scrollTop = list.scrollHeight;
-  }, [steps, failure]);
   const [cityBusy, setCityBusy] = useState(false);
   const localDetails = useState<CityDetails>({});
   const [details, setDetails]: typeof localDetails = cityDetailState ?? localDetails;
   const roleKey = 'cityNet.campusRoles.' + userName;
   const [modelRoles, setModelRoles] = useState(() => savedRoles(roleKey));
-  const metropolis = cityLayout === 'METROPOLIS';
+  const layout: LayoutType = cityLayout ?? DEFAULT_LAYOUT, metropolis = hasBlocks(layout);
   const generation = {
     ...details, alleyDetails: details.alleyDetails ?? alleyDefaults, openSpots: spotsChosen(details),
     sectionType: citySectionType as SectionType, excludeRoads: !!genExcludeRoads,
-    layout: (cityLayout ?? 'BSP') as LayoutType, water: (cityWater ?? 'NONE') as WaterType,
+    layout, water: (cityWater ?? 'NONE') as WaterType,
     parkPonds: !!cityParkPonds, roundabouts: (cityRoundabouts ?? 'off') as RoundaboutDensity,
   };
   const active = resolveDetails(generation);
@@ -1713,176 +1682,21 @@ function CityAdminPanel({
       )}
 
       {view === 'city_gen' && (
-        <>
-          <header style={{marginBottom: '10px'}}><h3>CITY_GENERATOR</h3><button onClick={() => { setView('list'); setRoadSelectionBounds(null); setGenBoundaryTrail?.([]); }} className="close-btn" style={{position: 'static'}}>X</button></header>
-          <div className="city-flow">
-            <div className="city-options">
-              {report && <CityResults report={report} onLocate={onLocateCity} />}
-              <h4>01 / CITY PLAN</h4>
-              <label htmlFor="city-layout" style={{fontSize: '0.7rem', display: 'block', marginTop: '10px', marginBottom: '4px'}}>LAYOUT</label>
-              <select
-                id="city-layout"
-                value={cityLayout ?? 'BSP'}
-                onChange={e => setCityLayout?.(e.target.value)}
-                style={{width: '100%', backgroundColor: 'var(--black)', color: 'var(--green)', border: '1px solid var(--green)', padding: '4px', fontSize: '0.7rem'}}
-              >
-                {LAYOUT_GROUPS.map(group => (
-                  <optgroup key={group.label} label={group.label}>
-                    {group.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </optgroup>
-                ))}
-              </select>
-              <div className="zone-label">ZONING</div>
-              <div className="button-group zone-options">
-                {['MIXED', 'CORPO', 'URBAN', 'SLUMS', 'INDUSTRIAL'].map(t => (
-                  <button
-                    key={t}
-                    className={citySectionType === t ? 'active' : ''}
-                    aria-pressed={citySectionType === t}
-                    onClick={() => setCitySectionType(t)}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-              {metropolis && <CityDetailControls active={active} details={details}
-                updateDetails={updateDetails} genExcludeRoads={!!genExcludeRoads} />}
-              <details>
-                <summary>ROADS &amp; WATER <span>{genExcludeRoads ? 'NO ROADS' : 'ROADS ON'} · {cityWater === 'NONE' || !cityWater ? 'DRY' : cityWater}</span></summary>
-                <button className={`utility-btn ${genExcludeRoads ? 'active' : ''}`} style={{marginTop: '10px', width: '100%'}} onClick={() => setGenExcludeRoads(!genExcludeRoads)}>{genExcludeRoads ? 'EXCLUDE_ROADS: ON' : 'EXCLUDE_ROADS: OFF'}</button>
-
-                <label style={{fontSize: '0.7rem', marginTop: '10px', display: 'block'}}>BRIDGES</label>
-                <div className="button-group" style={{marginTop: '5px', display: 'flex', flexWrap: 'wrap', gap: '4px'}}>
-                  {(['off', 'sparse', 'normal', 'heavy'] as OverpassDensity[]).map(d => (
-                    <button
-                      key={d}
-                      className={overpassDensity === d ? 'active' : ''}
-                      style={{ flex: '1 1 60px', minWidth: '60px' }}
-                      onClick={() => setOverpassDensity(d)}
-                      disabled={genExcludeRoads}
-                      title="How often a road crossing water is carried over by a bridge. Wide crossings are never bridged."
-                    >
-                      {d.toUpperCase()}
-                    </button>
-                  ))}
-                </div>
-                {metropolis && <button
-                  className={`utility-btn ${raiseStreets ? 'active' : ''}`}
-                  style={{marginTop: '10px', width: '100%'}}
-                  aria-pressed={raiseStreets}
-                  disabled={genExcludeRoads}
-                  title="Where the two widest streets cross, one goes over the other. Needs room for its ramps on dry land, so not every city gets one."
-                  onClick={() => setRaiseStreets(on => !on)}
-                >{raiseStreets ? 'OVERPASSES: ON' : 'OVERPASSES: OFF'}</button>}
-                <label style={{fontSize: '0.7rem', display: 'block', marginTop: '10px', marginBottom: '4px'}}>ROUNDABOUTS</label>
-                <div className="button-group" style={{display: 'flex', flexWrap: 'wrap', gap: '4px'}}>
-                  {(['off', 'sparse', 'normal'] as RoundaboutDensity[]).map(d => (
-                    <button
-                      key={d}
-                      className={(cityRoundabouts ?? 'off') === d ? 'active' : ''}
-                      style={{ flex: '1 1 60px', minWidth: '60px' }}
-                      onClick={() => setCityRoundabouts?.(d)}
-                      disabled={genExcludeRoads}
-                      title="Put roundabouts where major roads meet. Applies to whichever layout is chosen; the island gets a monument or trees."
-                    >
-                      {d.toUpperCase()}
-                    </button>
-                  ))}
-                </div>
-                <label htmlFor="city-water" style={{fontSize: '0.7rem', display: 'block', marginTop: '10px', marginBottom: '4px'}}>WATER</label>
-                <select
-                  id="city-water"
-                  value={cityWater ?? 'NONE'}
-                  onChange={e => setCityWater?.(e.target.value)}
-                  style={{width: '100%', backgroundColor: 'var(--black)', color: 'var(--green)', border: '1px solid var(--green)', padding: '4px', fontSize: '0.7rem'}}
-                >
-                  {WATER_OPTIONS.map(o => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-                <button
-                  className={`utility-btn ${cityParkPonds ? 'active' : ''}`}
-                  style={{marginTop: '8px', width: '100%'}}
-                  title="Give some parks a pond. Independent of WATER — a pond sits inside its own plot and does not reshape the street grid."
-                  onClick={() => setCityParkPonds?.(!cityParkPonds)}
-                >{cityParkPonds ? 'PARK_PONDS: ON' : 'PARK_PONDS: OFF'}</button>
-              </details>
-              <details open>
-                <summary>02 / GENERATION AREA <span>{cityGenDrawMode === 'draw'
-                  ? (genBoundaryTrail?.length || 0) + ' PTS'
-                  : roadSelectionBounds ? Math.round(Math.abs(roadSelectionBounds.max.x - roadSelectionBounds.min.x)) + ' × ' +
-                    Math.round(Math.abs(roadSelectionBounds.max.z - roadSelectionBounds.min.z)) : 'DRAG RECT'}</span></summary>
-                <label htmlFor="city-seed" style={{fontSize: '0.7rem', display: 'block', marginTop: '10px', marginBottom: '4px'}}>SEED <span>(BLANK = RANDOM)</span></label>
-                <div style={{display: 'flex', gap: '6px'}}>
-                  <input
-                    id="city-seed"
-                    value={citySeed ?? ''}
-                    placeholder="RANDOM"
-                    onChange={e => setCitySeed?.(e.target.value)}
-                    style={{flex: 1, backgroundColor: 'var(--black)', color: 'var(--green)', border: '1px solid var(--green)', padding: '4px', fontSize: '0.7rem', fontFamily: 'monospace'}}
-                  />
-                  <button className="utility-btn" title="CLEAR SEED" style={{padding: '2px 10px'}}
-                    onClick={() => setCitySeed?.('')}>🗑</button>
-                </div>
-                {lastCitySeed
-                  ? <p style={{fontSize: '0.65rem', marginTop: '4px'}}>
-                      LAST: <button
-                        onClick={() => setCitySeed?.(String(lastCitySeed))}
-                        title="REUSE THIS SEED"
-                        style={{background: 'none', border: 'none', color: 'var(--green)', textDecoration: 'underline', cursor: 'pointer', padding: 0, fontFamily: 'monospace', fontSize: '0.65rem'}}
-                      >{lastCitySeed}</button>
-                    </p>
-                  : null}
-                <p className="city-hint">SAME SEED + SAME AREA + SAME OPTIONS = SAME CITY</p>
-                <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
-                  <button className={`utility-btn ${cityGenDrawMode !== 'draw' ? 'active' : ''}`} style={{flex: 1}}
-                    aria-pressed={cityGenDrawMode !== 'draw'} onClick={() => { setCityGenDrawMode?.('rect'); setLookingAround?.(false); }}>DRAG_RECT</button>
-                  <button className={`utility-btn ${cityGenDrawMode === 'draw' ? 'active' : ''}`} style={{flex: 1}}
-                    aria-pressed={cityGenDrawMode === 'draw'} onClick={() => { setCityGenDrawMode?.('draw'); setLookingAround?.(false); }}>DRAW_AREA</button>
-                </div>
-                <div className="city-review">{cityGenDrawMode === 'draw'
-                  ? (genBoundaryTrail?.length > 2
-                      ? <><p>BOUNDARY_TRACED: {genBoundaryTrail.length} POINTS</p><button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => { setGenBoundaryTrail?.([]); setLookingAround?.(false); }}>CLEAR_BOUNDARY</button></>
-                      : <p>HOLD LEFT-CLICK TO TRACE GENERATION AREA</p>)
-                  : (roadSelectionBounds ? <p>AREA_SELECTED: {Math.round(Math.abs(roadSelectionBounds.max.x - roadSelectionBounds.min.x))}x{Math.round(Math.abs(roadSelectionBounds.max.z - roadSelectionBounds.min.z))} units</p> : <p>DRAG ON MAP TO SELECT GENERATION AREA</p>)}
-                  {cityGenDrawMode !== 'draw' && roadSelectionBounds &&
-                    <RectangleSize bounds={roadSelectionBounds} onChange={setRoadSelectionBounds} lookingAround={lookingAround} />}
-                  <p>{cityLayout ?? 'BSP'} · {citySectionType} · {genExcludeRoads ? 'BUILDINGS ONLY' : 'ROADS ON'}</p>
-                  <CityDetailReview active={active} details={details} />
-                </div>
-              </details>
-              {/* Same server-side undo as the admin header. Generating leaves the panel
-                  open, so reverting a bad result belongs here rather than three clicks away. */}
-              <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} disabled={undoing || cityBusy} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>
-            </div>
-            <div className="city-actions">
-              {steps.length > 0 && (
-                <div ref={checklist} role={failure ? 'alert' : 'status'} aria-label="City generation"
-                  style={{ fontSize: '.75rem', lineHeight: 1.5, maxHeight: '24vh', overflow: 'auto', overflowWrap: 'anywhere' }}>
-                  {steps.map((label, index) => {
-                    const last = index === steps.length - 1;
-                    if (last && failure) return <div key={label} style={{ color: 'var(--danger)' }}>FAILED · {label} — {failure}</div>;
-                    return <div key={label}>{last && cityBusy ? '…' : '✓'} {label}</div>;
-                  })}
-                </div>
-              )}
-              {lastPlan && lastPlan !== planKey && <p className="city-status" role="status">CHANGES PENDING · Regenerate to update existing blocks.</p>}
-              <p className="city-hint">Generate fills open space. Regenerate replaces generated structures in the area.</p>
-              {/* Here rather than under GENERATION AREA, which the results push out of sight once a city is made. */}
-              {areaPoints(cityGenDrawMode, roadSelectionBounds, genBoundaryTrail) && (
-                <button className="utility-btn" style={{width: '100%', marginTop: '6px'}} onClick={() => setLookingAround?.(!lookingAround)}
-                  title={lookingAround ? 'LOOK STRAIGHT DOWN AGAIN AND PICK ANOTHER AREA' : 'MOVE AND TURN THE MAP, WITH THE AREA KEPT'}>{lookingAround ? 'NEW_AREA' : 'LOOK_AROUND'}</button>
-              )}
-              <div style={{display: 'flex', gap: '8px', marginTop: '6px'}}>
-                <button className="upload-btn" style={{flex: 1, marginTop: 0}}
-                  disabled={cityBusy} onClick={() => runGeneration(false)}>GENERATE_CITY_GRID</button>
-                <button className="upload-btn city-replace" style={{flex: 1, marginTop: 0}}
-                  title="CLEAR THE PREVIOUS GENERATION HERE, THEN BUILD AFRESH"
-                  disabled={cityBusy} onClick={() => runGeneration(true)}>REGENERATE</button>
-              </div>
-            </div>
-          </div>
-        </>
+        <CityGenerator
+          layout={layout} onLayout={to => setCityLayout?.(to)} zoning={generation.sectionType} onZoning={setCitySectionType}
+          mode={cityGenDrawMode === 'draw' ? 'draw' : 'rect'} onMode={mode => { setCityGenDrawMode?.(mode); setLookingAround?.(false); }}
+          bounds={roadSelectionBounds} onBounds={setRoadSelectionBounds}
+          trail={genBoundaryTrail ?? []} onClearTrail={() => { setGenBoundaryTrail?.([]); setLookingAround?.(false); }}
+          seed={citySeed ?? ''} onSeed={seed => setCitySeed?.(seed)} lastSeed={lastCitySeed}
+          roads={!generation.excludeRoads} onRoads={on => setGenExcludeRoads(!on)}
+          bridges={overpassDensity} onBridges={setOverpassDensity} overpasses={raiseStreets} onOverpasses={setRaiseStreets}
+          roundabouts={generation.roundabouts} onRoundabouts={density => setCityRoundabouts?.(density)}
+          water={generation.water} onWater={water => setCityWater?.(water)} ponds={generation.parkPonds} onPonds={on => setCityParkPonds?.(on)}
+          details={details} active={active} updateDetails={updateDetails} report={report} onLocate={onLocateCity}
+          steps={steps} failure={failure} busy={cityBusy} changed={!!lastPlan && lastPlan !== planKey}
+          lookingAround={!!lookingAround} onLookAround={on => setLookingAround?.(on)} onUndo={handleUndo} undoing={undoing}
+          onGenerate={() => runGeneration(false)} onRegenerate={() => runGeneration(true)}
+          onClose={() => { setView('list'); setRoadSelectionBounds(null); setGenBoundaryTrail?.([]); }} />
       )}
 
       {view === 'join' && (
@@ -1892,7 +1706,7 @@ function CityAdminPanel({
             <p>SELECTION: {joinSelection.length} UNITS</p>
             <p style={{opacity: 0.7}}>Click buildings on the map to group them into a custom structure. The first building selected becomes the group root.</p>
           </div>
-          {!joinSelection.length && <div className="city-flow">
+          {!joinSelection.length && <div className="saved-models">
             <CampusModels token={token} storageKey={roleKey} roles={modelRoles} onChange={setModelRoles} />
           </div>}
           <StructureRegistration key={joinSelection[0] ?? 'empty'} ids={joinSelection} locations={locations}

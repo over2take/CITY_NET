@@ -65,7 +65,12 @@ test('a METROPOLIS city from a seed: made, looked around, made again the same, s
 
   // On a laptop's short window the panel's own buttons are all on the screen (they were past its bottom until 2026-12-24).
   await page.getByRole('button', { name: '+ CITY_GEN', exact: true }).click();
-  for (const name of ['GENERATE_CITY_GRID', 'REGENERATE']) await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+  const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+  const setting = (name: string) => page.getByRole('group', { name, exact: true });
+  for (const at of ['BLOCKS', 'STREETS', 'PLAN']) {
+    await tab(at).click();
+    for (const name of ['GENERATE_CITY_GRID', 'REGENERATE']) await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
 
   // The area: dragged out on the map, then its size typed.
   await expect(page.getByText('SYSTEM_PROMPT: LEFT-CLICK + DRAG TO SELECT GENERATION AREA')).toBeVisible();
@@ -73,26 +78,35 @@ test('a METROPOLIS city from a seed: made, looked around, made again the same, s
   await page.mouse.down();
   await page.mouse.move(650, 550, { steps: 8 });
   await page.mouse.up();
-  await expect(page.getByText(/^AREA_SELECTED: \d+x\d+ units$/)).toBeVisible();
+  await expect(page.getByText(/^\d+ × \d+ · METROPOLIS · DRY · SEED RANDOM$/)).toBeVisible();
   await expect(page.getByText('SYSTEM_PROMPT: LEFT-CLICK + DRAG TO SELECT GENERATION AREA')).toBeHidden();
 
   await page.getByLabel('WIDTH', { exact: true }).fill('200');
   await page.getByLabel('DEPTH', { exact: true }).fill('180');
-  await expect(page.getByText('AREA_SELECTED: 200x180 units', { exact: true })).toBeVisible();
 
-  // METROPOLIS, a river, a seed.
-  await page.getByLabel('LAYOUT', { exact: true }).selectOption('METROPOLIS');
-  const water = page.getByLabel('WATER', { exact: true });
-  if (!await water.isVisible()) await page.locator('summary').filter({ hasText: 'ROADS & WATER' }).click();
-  await water.selectOption('RIVER');
-  await page.locator('#city-seed').fill('731');
+  // METROPOLIS, which it starts on, with a river, parking and a seed.
+  await expect(page.getByLabel('LAYOUT', { exact: true })).toHaveValue('METROPOLIS');
+  await page.getByLabel('SEED', { exact: true }).fill('731');
+  await tab('STREETS').click();
+  await setting('WATER').getByRole('button', { name: 'RIVER', exact: true }).click();
+  await tab('BLOCKS').click();
+  await setting('PARKING').getByRole('button', { name: 'ON', exact: true }).click();
+  await page.getByRole('button', { name: 'Details of PARKING' }).click();
+  await page.getByLabel('GARAGES', { exact: true }).uncheck();
+  await expect(setting('PARKING').getByText('STREET 80% · ALLEYS', { exact: true })).toBeVisible();
+  const picked = page.getByText('200 × 180 · METROPOLIS · RIVER · SEED 731', { exact: true });
+  await expect(picked).toBeVisible();
   await page.getByRole('button', { name: 'GENERATE_CITY_GRID', exact: true }).click();
   await generated(page);
   const first = await cityOf(request, gm);
   for (const [i, part] of PARTS.entries()) expect(sizeOf(first)[i], part).toBeGreaterThan(0);
   await expect.poll(() => PARTS.map((part) => given[part]), { timeout: 30_000 }).toEqual(sizeOf(first));
 
-  // With the results, the steps and one button more, all of them are still on the short screen.
+  // It goes to what was made by itself, with a line for each thing that was asked for, and the buttons are still on the short screen.
+  await expect(tab('RESULT')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText(/^Seed 731\. /)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^\d+ Street lots/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^\d+ Standalone garages/ })).toHaveCount(0);
   for (const name of ['NEW_AREA', 'GENERATE_CITY_GRID', 'REGENERATE']) await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
   // The map is free to look around, a drag and a click on it both, and the area is still the one picked.
   const lookedFrom = () => page.evaluate(() => {
@@ -110,12 +124,12 @@ test('a METROPOLIS city from a seed: made, looked around, made again the same, s
   await page.mouse.move(600, 150, { steps: 6 });
   await page.mouse.up({ button: 'right' });
   await expect.poll(async () => Math.abs((await lookedFrom())[2] - above[2])).toBeGreaterThan(0.05);
-  await expect(page.getByText('AREA_SELECTED: 200x180 units', { exact: true })).toBeVisible();
+  await expect(picked).toBeVisible();
   // NEW_AREA looks straight down again to pick another, and LOOK_AROUND goes back with the same one.
   await page.getByRole('button', { name: 'NEW_AREA', exact: true }).click();
   await expect.poll(async () => Math.abs((await lookedFrom())[2] - above[2])).toBeLessThan(0.02);
   await page.getByRole('button', { name: 'LOOK_AROUND', exact: true }).click();
-  await expect(page.getByText('AREA_SELECTED: 200x180 units', { exact: true })).toBeVisible();
+  await expect(picked).toBeVisible();
 
   // REGENERATE asks first, with how many it takes; the same seed gives the same city, down to the last building.
   const asked: string[] = [];

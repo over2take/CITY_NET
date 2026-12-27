@@ -3,13 +3,13 @@ import { useState } from 'react';
 import { isModelPart, libraryModels, roleLabels, type BuildingRole, type LibraryModel, type ModelRoles } from '../cityGen/buildingSelection';
 
 const roleHints: Record<BuildingRole, string> = {
-  residential: 'Open Courts or street rows with Alleys on.',
-  storefront: 'Open Courts, Corporate Campuses or street rows with Alleys on.',
-  civic: 'Enable Market Court under Open Courts for a public building opposite the shops.',
-  workshop: 'Enable Alleys for workshops on deep Balanced street rows.',
-  headquarters: 'Enable Corporate Campuses for headquarters sites.',
-  office: 'Enable Corporate Campuses for office sites.',
-  service: 'Enable Corporate Campuses for service sites.',
+  residential: 'OPEN_COURTS, or street rows with ALLEYS on.',
+  storefront: 'OPEN_COURTS, CAMPUSES, or street rows with ALLEYS on.',
+  civic: 'Enable MARKET COURT under OPEN_COURTS for a public building opposite the shops.',
+  workshop: 'Enable ALLEYS for workshops on deep Balanced street rows.',
+  headquarters: 'Enable CAMPUSES for headquarters sites.',
+  office: 'Enable CAMPUSES for office sites.',
+  service: 'Enable CAMPUSES for service sites.',
 };
 
 export function CampusModels({ token, storageKey, roles, onChange }: {

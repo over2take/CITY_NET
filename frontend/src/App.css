@@ -1655,87 +1655,85 @@ button.choice-off:disabled {
   border-radius: 3px;
 }
 
-/* City generator sections share the active map palette. */
-.admin-panel:has(.city-flow) { display: flex; flex-direction: column; }
-.city-flow { font-size: .74rem; line-height: 1.4; min-height: 0; display: flex; flex-direction: column; }
-.city-options { min-height: 0; overflow-y: auto; padding-right: 6px; }
-.city-results .utility-btn {
-  display: grid;
-  grid-template-columns: 3ch minmax(0, 1fr) auto;
-  gap: 6px;
-  width: 100%;
-  text-align: left;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.city-results .utility-btn span { color: var(--cyan); }
-.city-results .utility-btn:disabled { opacity: 1; border-style: dashed; cursor: default; }
-.city-results .utility-btn:disabled strong { color: var(--warning); }
-.city-options h4:first-child { margin-top: 0; }
-.city-flow .city-actions { flex: none; margin-top: 10px; border-top: 1px solid var(--green); }
-.city-actions button { min-width: 0; overflow-wrap: anywhere; padding-inline: 3px; }
-.city-flow .court-presets { border: 0; margin: 12px 0 0; padding: 0; min-width: 0; }
-.court-presets legend { padding: 0; font-size: .7rem; }
-.court-presets > div { display: grid; gap: 4px; margin-top: 5px; }
-.court-presets label { display: flex; align-items: center; gap: 6px; padding: 6px; cursor: pointer; border: 1px solid var(--dark-green); }
-.court-presets label:has(:checked) { border-color: var(--green); background: var(--dark-green); }
-.city-flow .court-presets input { margin: 0; width: 13px; height: 13px; accent-color: var(--green); }
-.city-flow summary { display: flow-root list-item; }
-.city-options details:not([open]) summary { margin-bottom: 8px; }
-.city-flow h4, .city-flow summary {
-  margin: 14px 0 6px;
-  border-top: 1px solid var(--dark-green);
-  padding-top: 9px;
-  color: var(--cyan);
-  font-size: .74rem;
-  letter-spacing: .06em;
-}
-.city-flow summary { cursor: pointer; }
-.city-flow summary .detail-status { display: block; float: none; margin-top: 4px; }
-.city-flow details[open] > summary .detail-status { display: none; }
-.city-flow summary span { float: right; color: var(--green); letter-spacing: normal; }
-.city-flow select, .city-flow input { min-width: 0; box-sizing: border-box; }
-.city-flow input[type=range] { display: block; padding: 0; margin: 5px 0; cursor: pointer; }
-.city-flow .city-review { margin-top: 10px; border: 1px dashed var(--green); padding: 8px; }
-.city-review p { margin: 2px 0; }
-.city-flow .city-status { color: var(--cyan); }
-.city-flow .city-hint { font-size: .7rem; margin: 8px 0; }
-.city-flow .zone-label { margin: 10px 0 4px; }
-.city-flow .zone-options { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
-.city-flow .zone-options button { grid-column: span 2; }
-.city-flow .zone-options button:nth-child(n+4) { grid-column: span 3; }
-.city-flow .upload-btn { letter-spacing: .05em; font-size: .72rem; }
-.admin-panel:has(.city-flow) { max-width: calc(100vw - 72px); right: 12px !important; }
+/* COMBINE_STRUCTURES' list of saved models. */
+.saved-models { font-size: .74rem; line-height: 1.4; }
+.saved-models summary { display: flow-root list-item; margin: 14px 0 6px; padding-top: 9px; border-top: 1px solid var(--dark-green); color: color-mix(in srgb, var(--cyan) 70%, var(--green)); letter-spacing: .06em; cursor: pointer; }
+.saved-models summary span { float: right; color: var(--green); letter-spacing: normal; }
+.saved-models select { box-sizing: border-box; min-width: 0; }
+.saved-models option { background: var(--black); color: var(--green); }
+.saved-models .city-hint { margin: 8px 0; font-size: .7rem; }
 
-.city-flow .city-size { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
-.city-size .city-hint { grid-column: 1 / -1; margin: 0; }
+/* CITY_GENERATOR (2026-12-27, components/CityGenerator.tsx): one height whatever page is open, so that its buttons stay where they are. */
+.admin-panel:has(.city-menu) {
+  height: min(700px, calc((100dvh - 98px) / var(--text-size, 1) - 42px));
+  max-width: calc(100vw - 72px);
+  right: 12px !important;
+}
+.city-menu { display: flex; flex-direction: column; height: 100%; font-size: .74rem; line-height: 1.4; text-align: left; }
+.city-menu header { flex: none; margin-bottom: 8px; }
+.city-menu header h3 { margin: 0; }
+.city-menu header .close-btn { position: static; }
+.city-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; flex: none; margin-bottom: 6px; }
+.city-tabs button { min-width: 0; padding: 7px 2px; background: none; color: var(--green); border: 1px solid var(--dark-green); border-bottom-color: var(--green); font-family: inherit; font-size: .72rem; letter-spacing: .04em; cursor: pointer; }
+.city-tabs button[aria-selected=true] { background: var(--green); color: var(--black); border-color: var(--green); font-weight: bold; }
+.city-tabs button[aria-selected=true]:hover, .city-choice button[aria-pressed=true]:hover, .city-cog:hover { filter: none; }
+/* Off, but still to be read: what is on the way, and what a city got none of. */
+.city-tabs button:disabled, .city-page .city-found:disabled { border-style: dashed; border-color: var(--dark-green) !important; color: var(--green) !important; cursor: default; }
+.city-tabs button:disabled { opacity: .65; }
+.city-page { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }
+.city-page > .utility-btn { width: 100%; }
+
+.city-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--dark-green); }
+.city-row.tall { grid-template-columns: minmax(0, 1fr); padding: 5px 0; }
+.city-row:last-child { border-bottom: 0; }
+.city-row-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.city-row small { grid-column: 1 / -1; color: var(--cyan); font-size: .66rem; line-height: 1.35; }
+.city-cog { display: grid; place-items: center; flex: none; width: 20px; height: 20px; padding: 0; background: none; color: var(--green); border: 1px solid var(--dark-green); cursor: pointer; }
+.city-cog:hover, .city-cog[aria-expanded=true] { background: var(--green); color: var(--black); }
+.city-choice { display: flex; }
+.city-choice button { margin: 0 0 0 -1px; padding: 5px 7px; background: none; color: var(--green); border: 1px solid var(--green); font-family: inherit; font-size: .66rem; letter-spacing: 0; cursor: pointer; }
+.city-choice button[aria-pressed=true] { background: var(--green); color: var(--black); font-weight: bold; }
+.city-choice.full button { flex: 1; }
+.city-choice.wide { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.city-choice.wide button { grid-column: span 2; margin: 0; }
+.city-choice.wide button:nth-child(n+4) { grid-column: span 3; }
+.city-page select, .city-page input:not([type=checkbox]):not([type=radio]):not([type=range]) { box-sizing: border-box; width: 100%; min-width: 0; padding: 5px; background: var(--black); color: var(--green); border: 1px solid var(--green); font: inherit; font-size: .72rem; }
+.city-page optgroup, .city-page option { background: var(--black); color: var(--green); }
+
+.city-more { margin: 8px 0; padding: 8px; border: 1px solid var(--green); font-size: .7rem; }
+.city-tick { display: flex; align-items: center; gap: 7px; padding: 4px 0; cursor: pointer; }
+.city-tick:has(:disabled) { opacity: .6; cursor: default; }
+.city-tick input { width: 13px; height: 13px; margin: 0; accent-color: var(--green); }
+.city-share { display: block; padding: 4px 0; }
+.city-share input { display: block; width: 100%; padding: 0; margin: 5px 0; accent-color: var(--green); cursor: pointer; }
+.city-page .city-hint { margin: 4px 0; font-size: .68rem; }
+
+.city-size { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: start; margin-top: 4px; text-align: center; font-size: .68rem; }
+.city-size b { padding-top: 4px; font-size: .9rem; font-weight: normal; }
+.city-size span { display: block; margin-top: 3px; }
+/* As much room on the left as the number box's own arrows take on the right, so that the number is over its name. */
+.city-page .city-size input { padding-left: 20px; text-align: center; }
 .city-size input:invalid { border-color: var(--warning); }
-.city-size input { display: block; width: 100%; padding: 5px; margin-top: 3px; font-size: .75rem; }
-.city-flow .court-presets .city-density { display: block; border: 0; padding: 2px 0; }
-.city-flow .city-density input { width: 100%; height: auto; margin-top: 6px; }
-.city-flow .court-presets label:has(:disabled) { cursor: default; opacity: .7; }
-.city-flow .court-presets .city-hint { margin: 3px 0 6px; }
-.city-flow .city-actions .city-status { font-size: .7rem; margin: 7px 0 0; }
+.city-drawn { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; font-size: .7rem; }
+.city-drawn button, .city-seed button { margin: 0; }
+.city-seed { display: flex; gap: 6px; }
+.city-seed button { padding: 2px 10px; }
+.city-last-seed { padding: 0; background: none; border: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 
+.city-page .city-found { display: grid; grid-template-columns: 3ch minmax(0, 1fr) auto; gap: 6px; width: 100%; margin: 4px 0 0; padding: 6px; background: none; color: var(--green); border: 1px solid var(--dark-green); font-family: inherit; font-size: .72rem; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.city-found span { color: var(--cyan); }
+.city-page .city-found:disabled { opacity: 1; }
+.city-found:disabled strong { color: var(--warning); }
+
+.city-foot { flex: none; margin-top: 6px; padding-top: 7px; border-top: 1px solid var(--green); }
+.city-steps { max-height: 24vh; margin-bottom: 6px; overflow: auto; overflow-wrap: anywhere; font-size: .75rem; line-height: 1.5; }
+.city-steps .failed { color: var(--danger); }
+.city-status { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 6px; font-size: .64rem; color: color-mix(in srgb, var(--cyan) 70%, var(--green)); }
+.city-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; }
+.city-pair button { min-width: 0; margin: 0; padding-inline: 3px; font-size: .7rem; letter-spacing: .02em; }
 /* Keep the generator and its portalled result in the active palette. */
-.city-flow optgroup, .city-flow option {
-  background: var(--black);
-  color: var(--green);
-}
-.city-flow .city-replace {
-  background: var(--black);
-  color: var(--danger);
-  border: 1px solid var(--danger);
-  text-shadow: none;
-}
-.city-flow .city-replace:hover {
-  background: var(--danger);
-  color: var(--black);
-  filter: none;
-}
-.city-flow h4, .city-flow summary, .city-flow .city-status {
-  color: color-mix(in srgb, var(--cyan) 70%, var(--green));
-}
+.city-pair .city-replace { background: var(--black); color: var(--danger); border: 1px solid var(--danger); text-shadow: none; }
+.city-pair .city-replace:hover { background: var(--danger); color: var(--black); filter: none; }
 .admin-notice {
   --notice-color: var(--danger);
   color: var(--green);
