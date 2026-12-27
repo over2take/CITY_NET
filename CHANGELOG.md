@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **All the sidebar buttons can be reached in a low window.** In one about 600 high, QUICK_ACCESS sat behind TERMINATE_SESSION.
+- **◎ in QUICK_ACCESS goes to where a token is now**, after it was dragged somewhere else. It went to where the token had been when the page was opened or the map last changed.
 - **A saved city keeps its battle maps.** The battle maps of its buildings, with their floors and start positions, now come back when you LOAD it. Before, they stayed on the server for whichever building had the same
   number, so they could show up in another city, or in a new one after CLEAR_MAP. Cities you saved before the update keep the battle maps they have. A player's token left inside a building also no longer turns up in
   a building of the next city: it comes back out onto the city map.
@@ -290,6 +292,9 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Every window can be minimized.** The – beside its × leaves only its title bar, where it is and as narrow as its name, still there to drag. A double-click on the title does the same. What you typed and where you had scrolled are
+  kept, and it goes on working: its title blinks when something new comes in, such as a message, a roll or your turn. Its own button on the sidebar puts it back too.
+- **A save button beside names in NPC_LIBRARY.** Renaming an NPC or a header, or typing a new NPC's name under a header, now has a [>] at the end of the box. Enter still works.
 - **One UNDO for a whole city.** A generated city took six presses or more to take back, one for each part it was saved in. Now one press takes back all of it, and after REGENERATE the same press brings back the city that
   stood there before, down to its last building. A generation that fails halfway is one UNDO too, and so are PURGE_ALL_OVERPASSES and overpasses drawn together. UNDO waits while a city is still being saved.
 - **A sign while a big map loads.** Opening a city of thousands of buildings, or loading a saved one, left the page still with nothing to say why. A small window above all others now says what it is doing: receiving the map, drawing the streets, drawing the buildings.
@@ -1235,6 +1240,8 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **CHARACTER_SHEET on the sidebar.** One click opens your sheet, in place of the heart that opened HIT_POINTS, which your sheet already has. It blinks for a new character or a level up. A token's window still has its HEALTH folder.
+- **Windows stop at the sidebar.** They no longer slide under it. When one of its panels opens, the windows it would cover move over, and go back where they were once it shuts.
 - **CITY_GENERATOR on four short pages.** PLAN has the layout, zoning, area and seed, STREETS the roads, bridges and water, BLOCKS what goes on the blocks, and RESULT what the city got. It was one list about four screens long. The buttons under
   them stay in the same place, with a line that sums up what is made next. Each setting is one line with a ? that explains it, and a cog opens its details right under it. After GENERATE_CITY_GRID or REGENERATE it goes to RESULT by itself.
 - **METROPOLIS is the layout the generator starts on,** first in the list. The older layouts are under it, and work as they did.

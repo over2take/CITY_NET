@@ -19,7 +19,6 @@ const definition = (name: string, off: string[] = []) => ({
 const playerSees = async (page: Page, on: boolean) => {
   const shown = (locator: ReturnType<Page['getByRole']>) => (on ? expect(locator).toBeVisible() : expect(locator).toHaveCount(0));
   await shown(page.getByRole('button', { name: 'CITY_NET // BANK', exact: true }));
-  await shown(page.getByRole('button', { name: 'HIT_POINTS', exact: true }));
   await page.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
   await page.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
   await sheetTab(page, 'CHARACTER');

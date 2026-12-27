@@ -31,7 +31,7 @@ const show = (over: Partial<React.ComponentProps<typeof BridgeWindow>> = {}) => 
     isPrimaryAdmin={false} token="" {...over} />,
 );
 const panel = () => screen.getByRole('tabpanel');
-const buttons = () => screen.getAllByRole('button').map((b) => b.textContent).filter((t) => t !== '×');
+const buttons = () => screen.getAllByRole('button').map((b) => b.textContent).filter((t) => t && t !== '×');
 
 describe('what everyone reads', () => {
   it('is named after the bridge, with what it is, what is said about it, and who is there', async () => {

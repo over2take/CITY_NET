@@ -290,6 +290,8 @@ interface DiceTrayWindowProps {
    * sheet, the same tray in a plain frame instead of a window to drag or close, its history under the floor.
    */
   docked?: boolean;
+  /** Someone's roll not seen yet: its title blinks while it is minimized. */
+  news?: boolean;
 }
 
 /** A roll line with its final total in bold, to catch the eye (sheets/rollTotal.ts). */
@@ -300,7 +302,7 @@ function BoldTotal({ line }: { line: string }) {
   return <>{split.before}<strong data-testid="roll-total" style={{ fontWeight: 800, ...(split.hit ? { fontSize: '1.3em' } : {}) }}>{split.total}</strong>{split.after}</>;
 }
 
-export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bell, onToggleBell, openHistory = false, openingRoll = null, sendTargets = [], healTargets = [], gm = false, docked = false }: DiceTrayWindowProps) {
+export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bell, onToggleBell, openHistory = false, openingRoll = null, sendTargets = [], healTargets = [], gm = false, docked = false, news }: DiceTrayWindowProps) {
   const theme = useContext(ThemeContext);
   const [motion, setMotion] = useTrayMotion(authToken);
   // Read when a roll arrives, inside the socket handlers set up once.
@@ -539,6 +541,7 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
   return (
     <DraggableWindow
       title="DICE_TRAY.EXE"
+      news={news}
       pos={pos}
       setPos={setPos}
       onClose={onClose}

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer } from './helpers';
+import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, openHealth } from './helpers';
 
 // A condition's NUMBER changed at the table (8d3b; approved mockup docs/mockups/condition-number.html, section 2): a player raises
 // their EXHAUSTION with + on its opened chip in ID.EXE's HEALTH, puts FRIGHTENED on after HOW MANY at 3, and lowers it to 0, which
@@ -22,7 +22,7 @@ test('a condition\'s number: + on the chip, HOW MANY when put on, − to 0 takes
   await approvedPlayer(request, gm, player);
   const id = (await asGm(request, gm, 'post', '/api/locations', {
     name: player.username, description: '', shape: 'rhombus', owner: player.username, x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1,
-    hp_current: 10, hp_max: 10, hp_temp: 0, battle_map_id: -1, floor_index: -1,
+    hp_current: 10, hp_max: 10, hp_temp: 0,
   })).data[0].id;
   await asGm(request, gm, 'put', `/api/locations/${id}/conditions`, { conditions: [{ id: 'exhausted', value: 1 }] });
   const stored = async () => JSON.parse((await asGm(request, gm, 'get', '/api/locations')).find((l: { id: number }) => l.id === id).conditions || '[]');
@@ -30,7 +30,7 @@ test('a condition\'s number: + on the chip, HOW MANY when put on, − to 0 takes
   const context = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 1280, height: 800 } });
   const mine = await context.newPage();
   await signInAsPlayer(mine, player);
-  await mine.getByRole('button', { name: 'HIT_POINTS', exact: true }).click();
+  await openHealth(mine, player.username);
   const conditions = mine.getByRole('tabpanel').getByRole('region', { name: 'Conditions' });
 
   // + on the opened chip: 1 → 2.

@@ -38,6 +38,8 @@ interface Props {
     off: (event: string, fn: (data: XpAwardResult) => void) => void } | null;
   token: string;
   activeUsers: { userName?: string; isNPC?: boolean; isAdmin?: boolean; isTemporaryAdmin?: boolean }[];
+  /** Changes each time it is asked for, open or not. */
+  raiseOn?: number;
   /** The active game system, so a system with no experience says so instead of failing. */
   system?: string;
 }
@@ -55,7 +57,7 @@ const SYSTEMS_WITH_XP = ['cities_without_number'];
 export const xpAvailable = (system: string | undefined | null): boolean =>
   SYSTEMS_WITH_XP.includes(String(system ?? '')) || (isCustomSystem(String(system ?? '')) && (!!getTemplate(String(system)).levels || !!getTemplate(String(system)).spend));
 
-export function AdminXpWindow({ pos, setPos, onClose, socket, token, activeUsers, system }: Props) {
+export function AdminXpWindow({ raiseOn, pos, setPos, onClose, socket, token, activeUsers, system }: Props) {
   const [amount, setAmount] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [outcome, setOutcome] = useState<XpAwardResult | null>(null);
@@ -126,7 +128,7 @@ export function AdminXpWindow({ pos, setPos, onClose, socket, token, activeUsers
   const verb = n < 0 ? 'TAKE' : 'AWARD';
 
   return (
-    <DraggableWindow title={earns ? `${word}.EXE` : 'LEVELS.EXE'} pos={pos} setPos={setPos} onClose={onClose} windowStyle={{ width: '300px' }}>
+    <DraggableWindow title={earns ? `${word}.EXE` : 'LEVELS.EXE'} pos={pos} setPos={setPos} onClose={onClose} raiseOn={raiseOn} windowStyle={{ width: '300px' }}>
       <div style={{ padding: '10px' }}>
         {!supported ? (
           // Cyberpunk RED spends Improvement Points and Shadowrun spends Karma. Both are

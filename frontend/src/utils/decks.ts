@@ -49,12 +49,14 @@ const along = (s: Strip, x: number, z: number): number | null => {
   return a >= -s.back && a <= s.ahead && Math.abs(across) <= s.half * (s.pointed ? 1 + a / s.back : 1) ? a : null;
 };
 
-/** The top of the road above a spot, the higher one where two cross; null if there is none. */
-export const deckAt = (decks: Decks, x: number, z: number): number | null => {
+/** The top of the road above a spot, the higher one where two cross, none of them over `most`; null if there is none. */
+export const deckAt = (decks: Decks, x: number, z: number, most = Infinity): number | null => {
   let top: number | null = null;
   for (const s of decks ?? []) {
     const a = along(s, x, z);
-    if (a !== null) top = Math.max(top ?? -Infinity, s.y + s.grade * a);
+    if (a === null) continue;
+    const y = s.y + s.grade * a;
+    if (y <= most) top = Math.max(top ?? -Infinity, y);
   }
   return top;
 };

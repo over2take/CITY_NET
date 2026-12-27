@@ -14,6 +14,39 @@ const show = (props: Partial<React.ComponentProps<typeof NameBox>> = {}) => {
 const type = (box: HTMLElement, value: string) => fireEvent.change(box, { target: { value } });
 
 describe('NameBox', () => {
+  it('[>] at its end saves it, once, the box keeping the focus until then; faint with nothing to save', () => {
+    const { box, onSave, onDone } = show();
+    const go = screen.getByRole('button', { name: 'Save the name' });
+    type(box, '  ');
+    expect(go).toBeDisabled();
+    type(box, 'Orc');
+    // Not prevented, the press would take the focus and leaving the box would save it first.
+    expect(fireEvent.mouseDown(go)).toBe(false);
+    fireEvent.click(go);
+    fireEvent.blur(box);
+    expect(onSave.mock.calls).toEqual([['Orc']]);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('[>] with again: emptied for the next one, ready to type', () => {
+    const { box, onSave, onDone } = show({ value: '', again: true });
+    type(box, 'Bat');
+    fireEvent.click(screen.getByRole('button', { name: 'Save the name' }));
+    expect(onSave.mock.calls).toEqual([['Bat']]);
+    expect(box).toHaveValue('');
+    expect(document.activeElement).toBe(box);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('a click in it is not one on its row', () => {
+    const row = vi.fn();
+    render(<div onClick={row} onDoubleClick={row}><NameBox label="Row" value="Orc" most={9} onSave={vi.fn()} onDone={vi.fn()} /></div>);
+    fireEvent.click(screen.getByLabelText('Row'));
+    fireEvent.doubleClick(screen.getByLabelText('Row'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save the name' }));
+    expect(row).not.toHaveBeenCalled();
+  });
+
   it('ready to be typed over; Enter saves it once, tidied, though it loses the focus going away', () => {
     const { box, onSave, onDone, outer } = show();
     expect(document.activeElement).toBe(box);

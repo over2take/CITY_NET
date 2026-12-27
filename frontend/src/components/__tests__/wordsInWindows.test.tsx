@@ -61,23 +61,23 @@ describe('the sidebar', () => {
       setMasterVolume: vi.fn(), musicVolume: 1, setMusicVolume: vi.fn(), rhombusState: { color: '#00ff00' }, setRhombusState: vi.fn(),
       refreshLocations: vi.fn(), socketRef: { current: { on: vi.fn(), off: vi.fn(), emit: vi.fn() } }, isChatOpen: false,
       setIsChatOpen: vi.fn(), hasUnreadChat: false, syncRhombusToDB: vi.fn(), view: 'list', activeBattleMapData: null,
-      isHitPointsOpen: false, setIsHitPointsOpen: vi.fn(), activeUsers: [], setIsDiceTrayOpen: vi.fn(), setNotification: vi.fn(),
+      activeUsers: [], setIsDiceTrayOpen: vi.fn(), setNotification: vi.fn(),
       measureMode: false, setMeasureMode: vi.fn(), isBankOpen: false, setIsBankOpen: vi.fn(), isSheetOpen: false,
       setIsSheetOpen: vi.fn(), gameSystem,
     };
     render(<Sidebar {...props} />);
     const label = (name: string) => screen.queryByRole('button', { name })?.getAttribute('data-tip');
-    const out = { hp: label(gameSystem === RENAMED ? 'WOUNDS' : 'HIT_POINTS'), controls: label(gameSystem === RENAMED ? 'OPERATIVE_CONTROLS' : 'CHARACTER_CONTROLS') };
+    const out = { controls: label(gameSystem === RENAMED ? 'OPERATIVE_CONTROLS' : 'CHARACTER_CONTROLS') };
     cleanup();
     return out;
   };
 
   it('reads as today under every built-in system, and a custom one that renamed nothing', () => {
-    for (const system of [...BUILT_INS, PLAIN]) expect(rail(system), system).toEqual({ hp: 'HIT_POINTS', controls: 'CHARACTER_CONTROLS' });
+    for (const system of [...BUILT_INS, PLAIN]) expect(rail(system), system).toEqual({ controls: 'CHARACTER_CONTROLS' });
   });
 
   it('uses a custom system\'s own words, in the label style', () => {
-    expect(rail(RENAMED)).toEqual({ hp: 'WOUNDS', controls: 'OPERATIVE_CONTROLS' });
+    expect(rail(RENAMED)).toEqual({ controls: 'OPERATIVE_CONTROLS' });
   });
 
   it('heads the controls menu the same way', () => {
@@ -108,7 +108,7 @@ describe('the sheet header', () => {
     }
   });
 
-  it('names a custom system\'s own hit points, and the same button the sidebar shows', () => {
+  it('names a custom system\'s own hit points', () => {
     expect(header(RENAMED)).toEqual({ label: 'WND', tip: 'Synced with your token — click to open WOUNDS' });
   });
 });

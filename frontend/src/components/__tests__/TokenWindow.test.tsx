@@ -280,7 +280,7 @@ describe('the picture', () => {
 });
 
 describe('opening a folder on request', () => {
-  it('opens HEALTH when HIT_POINTS asks, and again after switching away', () => {
+  it('opens HEALTH when a sheet asks, and again after switching away', () => {
     const props = { ...baseProps() };
     const { rerender } = render(<TokenWindow {...props} folderRequest={{ folder: 'health', seq: 1 }} />);
     expect(screen.getByRole('tab', { name: 'HEALTH' })).toHaveAttribute('aria-selected', 'true');
@@ -296,11 +296,11 @@ describe('opening a folder on request', () => {
     expect(screen.getByRole('tab', { name: 'HEALTH' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('says which folder is open, so the sidebar can light HIT_POINTS', () => {
-    const onFolderChange = vi.fn();
-    render(<TokenWindow {...baseProps()} onFolderChange={onFolderChange} />);
-    expect(onFolderChange).toHaveBeenLastCalledWith('info');
-    openTab('HEALTH');
-    expect(onFolderChange).toHaveBeenLastCalledWith('health');
+  it('puts the window back if it is minimized', async () => {
+    const props = { ...baseProps() };
+    const { rerender } = render(<TokenWindow {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'MINIMIZE' }));
+    rerender(<TokenWindow {...props} folderRequest={{ folder: 'health', seq: 1 }} />);
+    expect(await screen.findByRole('button', { name: 'MINIMIZE' })).toBeInTheDocument();
   });
 });

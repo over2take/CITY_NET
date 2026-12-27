@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer } from './helpers';
+import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, openHealth } from './helpers';
 
 // A condition's NUMBER at the table, shown (8d3a; approved mockup docs/mockups/condition-number.html, section 2): EXHAUSTION 2 on a
 // player's token and 3 on a friendly NPC's, set through the API. The player sees their chip "EXH 2" in ID.EXE's HEALTH, opened with its
@@ -20,7 +20,7 @@ test('a condition\'s number: on the chip, opened with its words at that number, 
   const place = async (body: Record<string, unknown>) => (await asGm(request, gm, 'post', '/api/locations', {
     description: '', x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1, hp_current: 10, hp_max: 10, hp_temp: 0, ...body,
   })).data[0].id;
-  const mineId = await place({ name: player.username, shape: 'rhombus', owner: player.username, battle_map_id: -1, floor_index: -1 });
+  const mineId = await place({ name: player.username, shape: 'rhombus', owner: player.username });
   // On the city map, as the GM places an NPC there.
   const ogreId = await place({ name: `Ogre${again}`, shape: 'friendly_rhombus', x: 6 });
   await asGm(request, gm, 'put', `/api/locations/${mineId}/conditions`, { conditions: [{ id: 'exhausted', value: 2 }] });
@@ -34,7 +34,7 @@ test('a condition\'s number: on the chip, opened with its words at that number, 
   await expect.poll(async () => (await mine.getByTestId('map-condition-number').allTextContents()).sort(), { timeout: 20_000 }).toEqual(['2', '3']);
 
   // HEALTH: the chip with its number, opened with its name, the number and the words at 2.
-  await mine.getByRole('button', { name: 'HIT_POINTS', exact: true }).click();
+  await openHealth(mine, player.username);
   const conditions = mine.getByRole('tabpanel').getByRole('region', { name: 'Conditions' });
   const chip = conditions.getByRole('button', { name: 'Exhaustion 2', exact: true });
   await expect(chip).toHaveText('EXH2', { timeout: 15_000 });

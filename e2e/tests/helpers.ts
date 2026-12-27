@@ -75,6 +75,17 @@ export const approvedPlayer = async (request: APIRequestContext, token: string, 
 export const sheetTab = (page: Page, tab: 'STATS' | 'CHARACTER' | 'ACTIONS' | 'GEAR' | 'NOTES') =>
   page.getByRole('button', { name: tab, exact: true }).click();
 
+/** HEALTH of a token on the city map, theirs or anyone's: picked in QUICK_ACCESS, as the 3D map needs no clicking then. Leaves its panel shut. */
+export const openHealth = async (page: Page, name: string) => {
+  const rail = page.getByRole('button', { name: 'QUICK_ACCESS', exact: true });
+  await rail.click();
+  const list = page.locator('.quick-access-panel');
+  await list.getByText(/DEFINED_STRUCTURES/).click();
+  await list.getByText(name, { exact: true }).click();
+  await page.getByRole('tab', { name: /HEALTH/ }).click();
+  await rail.click();
+};
+
 /** EQUIP a thing on GEAR, then ACTIONS, where its HIT, DAMAGE, FIRE and USE are (2026-12-17). */
 export const equipAndAct = async (page: Page, name: string) => {
   await page.getByRole('button', { name: `EQUIP ${name}`, exact: true }).click();

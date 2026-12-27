@@ -108,6 +108,27 @@ describe.each(kinds)('the %s token', (_, rest, made) => {
     expect(Math.hypot(end.x - 32, end.z - 1)).toBeLessThan(0.6);
   });
 
+  it('picked up again, stays in the hand when its place from the move before is written down', () => {
+    const { container, rerender } = render(made(loc(30, 20)));
+    vi.advanceTimersByTime(5000);
+    dress(container);
+    run(0.1);
+    const grip = container.querySelector('group group, mesh')!;
+    point(30, 0.1 + rest, 20);
+    fireEvent.pointerDown(grip);
+    point(30, 0.1 + rest, 40);
+    move(grip, 40);
+    rerender(made(loc(30, 24)));
+    dress(container);
+    run(4);
+    expect(places()[1].z).toBeCloseTo(40, 0);
+    fireEvent.pointerUp(grip);
+    // Let go, a new place counts again.
+    rerender(made(loc(30, 30)));
+    run(4);
+    expect(places()[1].z).toBeCloseTo(30, 0);
+  });
+
   it('dragged along a road stays under the pointer, and stays put where the pointer is off the map', () => {
     const container = show(made(loc(25, 0)));
     run(0.1);

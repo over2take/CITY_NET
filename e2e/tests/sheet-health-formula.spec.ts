@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, openHealth } from './helpers';
 
 // MAX HEALTH: A FORMULA (7d4; approved mockup docs/mockups/level-up.html, 2026-11-07): the token's maximum worked out
 // from the sheet. A player with a 20 HP token types their Constitution, and the token's maximum follows the formula,
@@ -18,13 +18,13 @@ test('a stat typed on the sheet moves the token\'s max health by the system\'s f
   await approvedPlayer(request, gm, player);
   await asGm(request, gm, 'post', '/api/locations', {
     name: player.username, description: '', shape: 'rhombus', owner: player.username, x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1,
-    hp_current: 20, hp_max: 20, hp_temp: 0, battle_map_id: -1, floor_index: -1,
+    hp_current: 20, hp_max: 20, hp_temp: 0,
   });
 
   const context = await browser.newContext({ baseURL: info.project.use.baseURL });
   const mine = await context.newPage();
   await signInAsPlayer(mine, player);
-  await mine.getByRole('button', { name: 'HIT_POINTS', exact: true }).click();
+  await openHealth(mine, player.username);
   await expect(mine.getByText('20 / 20')).toBeVisible();
   await mine.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
   await mine.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();

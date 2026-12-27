@@ -5,6 +5,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useTokenAnimation } from '../hooks/useTokenAnimation';
 import { glide, tokenFrame } from '../utils/tokenMotion';
 import { grab, landing, tokenHeight, type Spot } from '../utils/decks';
+import { sendTokenPath } from '../utils/tokenMoves';
 import { dashOffset } from '../utils/tokenDash';
 import { HealthBar } from '../HealthBar';
 import { useStreamerVisibility } from '../context/StreamerVisibilityContext';
@@ -188,6 +189,9 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
   const [isHovered, setIsHovered] = useState(false);
   const streamerHovered = useStreamerHover(socket, location.id, isAdmin, isHovered);
   const [isLocalDragging, setIsLocalDragging] = useState(false);
+  /** Held by the mouse: a place written down for it meanwhile, from the move before, is not where it goes. */
+  const inHand = useRef(false);
+  useEffect(() => { inHand.current = isLocalDragging; }, [isLocalDragging]);
     useEffect(() => {
         const handleGlobalUp = () => {
             setIsLocalDragging((prev) => {
@@ -239,7 +243,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
   }, [location.id, socket]);
 
   useEffect(() => {
-    if (isAnimatingPath.current) return;
+    if (isAnimatingPath.current || inHand.current) return;
     localPos.current = { x: location.x, z: location.z };
   }, [location.x, location.z]);
 
@@ -355,7 +359,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
           const idx = Math.round(i * (pts.length - 1) / 29);
           return pts[idx];
         });
-        socket.emit('moveRhombusPath', { id: location.id, waypoints });
+        sendTokenPath(socket, location.id, waypoints);
     }
   };
 
@@ -421,6 +425,9 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
   const [isHovered, setIsHovered] = useState(false);
   const streamerHovered = useStreamerHover(socket, location.id, isAdmin, isHovered);
   const [isLocalDragging, setIsLocalDragging] = useState(false);
+  /** Held by the mouse: a place written down for it meanwhile, from the move before, is not where it goes. */
+  const inHand = useRef(false);
+  useEffect(() => { inHand.current = isLocalDragging; }, [isLocalDragging]);
   useEffect(() => {
       const handleGlobalUp = () => {
           setIsLocalDragging((prev) => {
@@ -471,7 +478,7 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
   }, [location.id, socket]);
 
   useEffect(() => {
-    if (isAnimatingPath.current) return;
+    if (isAnimatingPath.current || inHand.current) return;
     localPos.current = { x: location.x, z: location.z };
   }, [location.x, location.z]);
 
@@ -586,7 +593,7 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
           const idx = Math.round(i * (pts.length - 1) / 29);
           return pts[idx];
         });
-        socket.emit('moveRhombusPath', { id: location.id, waypoints });
+        sendTokenPath(socket, location.id, waypoints);
     }
   };
 
@@ -647,6 +654,9 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
   const streamerHovered = useStreamerHover(socket, location.id, isAdmin, isHovered);
 
   const [isLocalDragging, setIsLocalDragging] = useState(false);
+  /** Held by the mouse: a place written down for it meanwhile, from the move before, is not where it goes. */
+  const inHand = useRef(false);
+  useEffect(() => { inHand.current = isLocalDragging; }, [isLocalDragging]);
     useEffect(() => {
         const handleGlobalUp = () => {
             setIsLocalDragging((prev) => {
@@ -675,7 +685,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
   ));
 
   useEffect(() => {
-    if (isAnimatingPath.current) return;
+    if (isAnimatingPath.current || inHand.current) return;
     localPos.current = { x: location.x, z: location.z };
   }, [location.x, location.z]);
 
@@ -835,7 +845,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
           const idx = Math.round(i * (pts.length - 1) / 29);
           return pts[idx];
         });
-        socket.emit('moveRhombusPath', { id: location.id, waypoints });
+        sendTokenPath(socket, location.id, waypoints);
     }
   };
 
