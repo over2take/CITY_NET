@@ -6,9 +6,11 @@ import { TvPortrait } from './TvPortrait';
 // R/B chromatic fringe, and an intermittent glitch jitter.
 const PORTRAIT_HINT = 'Best with no background (a see-through PNG or WebP), square, 400×400px or larger. JPG / PNG / WebP / GIF, max 8MB.';
 
-export function BracketPortrait({ initial, portraitUrl, size = 64, onUpload, onCrop, shadowFilter = false, onToggleShadow }: {
+export function BracketPortrait({ initial, portraitUrl, portraitCrop, size = 64, onUpload, onCrop, shadowFilter = false, onToggleShadow }: {
   initial: string;
   portraitUrl?: string | null;
+  /** Where CROP.EXE has the face in it. */
+  portraitCrop?: string | null;
   size?: number;
   onUpload?: (file: File) => void;
   /** Opens CROP.EXE on it. */
@@ -24,7 +26,7 @@ export function BracketPortrait({ initial, portraitUrl, size = 64, onUpload, onC
   const frame = (
     <div style={{ position: 'relative', width: `${size}px`, height: `${size}px`, background: 'color-mix(in srgb, var(--black) 60%, transparent)', flex: '0 0 auto', overflow: 'hidden' }}>
       {portraitUrl ? (
-        <TvPortrait src={portraitUrl} silhouette={shadowFilter} />
+        <TvPortrait src={portraitUrl} crop={portraitCrop} silhouette={shadowFilter} />
       ) : (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--green)', fontSize: `${Math.round(size * 0.38)}px`, letterSpacing: '1px' }}>
           {initial}
@@ -73,7 +75,7 @@ export function BracketPortrait({ initial, portraitUrl, size = 64, onUpload, onC
           </button>
         )}
         {crop && (
-          <button type="button" onClick={crop} title="Where the face is, for the token, the tracker and the cards" style={{
+          <button type="button" onClick={crop} title="Where the face is, for the sheet, the token, the tracker and the cards" style={{
             cursor: 'pointer', background: 'rgba(0,0,0,0.85)', border: '1px solid var(--green)', borderTop: 'none', borderLeft: 'none',
             padding: '4px 6px', color: 'var(--green)', fontSize: '9px', letterSpacing: '1px', fontWeight: 600, whiteSpace: 'nowrap',
           }}>CROP</button>

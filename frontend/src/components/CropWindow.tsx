@@ -207,8 +207,8 @@ export function CropWindow({ authToken, whose = '', name, at, onClose, onSaved }
 
   const ready = !!work && !!crop;
   const says = !ready ? 'OPENING…' : tool !== 'move' ? SAYS[tool] : crop.open
-    ? 'Drag the picture to move it, wheel to zoom. Above the dashed line it comes out over the ring.'
-    : 'This picture has a background, so it stays inside the ring. A picture with no background works best. Upload one, or cut this one out.';
+    ? 'Above the dashed line it comes out over the ring.'
+    : 'This picture has a background, so it stays inside the ring. Upload a PNG or WebP without one to skip step 1.';
   return ReactDOM.createPortal(
     <DraggableWindow title={`CROP.EXE · ${name.toUpperCase()}`} pos={pos} setPos={setPos} onClose={onClose} windowStyle={{ width: 580, maxWidth: '96vw' }} contentStyle={{ maxHeight: '80vh' }}>
       <div className="crop-body">
@@ -223,10 +223,12 @@ export function CropWindow({ authToken, whose = '', name, at, onClose, onSaved }
             <input type="range" min={crop && !crop.open ? 1 : ZOOM.min} max={ZOOM.max} step={0.01} value={crop?.z ?? 1} disabled={!ready}
               onChange={(e) => { const z = Number(e.target.value); change((c) => held({ ...c, z })); }} />
           </label>
-          <label>HOW FAR DOWN IT COMES OUT
+          <label title={ready && !crop.open ? 'Off while the picture has a background: it can only come out over the ring without one.' : undefined}>HOW FAR DOWN IT COMES OUT
             <input type="range" min={LINE.min} max={LINE.max} step={0.02} value={crop?.line ?? 0} disabled={!ready || !crop.open}
               onChange={(e) => { const line = Number(e.target.value); change((c) => held({ ...c, line })); }} />
           </label>
+          {/* Why it is off, right beside it; its room is kept, so the buttons under it stay where they are. */}
+          <small className="crop-why">{ready && !crop.open ? 'OFF: DO STEP 1 FIRST' : ''}</small>
           <div role="group" aria-label="Cut out the background">
             <span>CUT OUT THE BACKGROUND</span>
             <div className="crop-tools">
@@ -240,6 +242,11 @@ export function CropWindow({ authToken, whose = '', name, at, onClose, onSaved }
             <button type="button" className="upload-btn" disabled={!ready || busy} onClick={save}>{busy ? 'SAVING…' : 'SAVE'}</button>
           </div>
         </div>
+        <ol aria-label="How to">
+          <li className={ready && crop.open ? 'done' : undefined}>Press CLICK IT AWAY, then click the background.{ready && crop.open ? ' ✓' : ''}</li>
+          <li>Press MOVE. Drag the face into the ring, and ZOOM in on it.</li>
+          <li>HOW FAR DOWN IT COMES OUT moves the dashed line. SAVE when it looks right.</li>
+        </ol>
         <p role="status" className={said?.wrong ? 'wrong' : undefined}>{said?.words ?? says}</p>
       </div>
     </DraggableWindow>,

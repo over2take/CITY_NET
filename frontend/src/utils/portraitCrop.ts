@@ -66,6 +66,8 @@ export const startingCrop = (picture: Pixels): PortraitCrop => {
 };
 /** How far a cut-out person starts from the bottom of the circle to the top of their head, in circles. */
 const REACH = 1.19;
+/** How far up from there a square picture shows, in circles: as far as CROP.EXE's own picture, so no head seen whole there is cut off here. */
+const ROOM = 1.32;
 
 /** A crop moved or zoomed, kept on the picture: one with a background may never show past its edge. */
 export const held = <T extends PortraitCrop>(crop: T): T => {
@@ -126,9 +128,12 @@ export const clickAway = ({ data, width, height }: Pixels, atX: number, atY: num
  */
 export const squareOf = (crop: PortraitCrop) => {
   const out = comesOut(crop);
-  const size = crop.z / (out ? REACH : 1);
+  const size = crop.z / (out ? ROOM : 1);
   const [w, h] = [Math.max(1, crop.a) * size, Math.max(1, 1 / crop.a) * size];
-  const middle = out ? 1 - 0.5 / REACH : 0.5;
+  const middle = out ? 1 - 0.5 / ROOM : 0.5;
   const pct = (n: number) => `${Math.round(n * 1e4) / 100}%`;
   return { width: pct(w), height: pct(h), left: pct(0.5 - crop.x * w), top: pct(middle - crop.y * h) };
 };
+
+/** Where CROP.EXE opens: right of the portrait on the sheet it came from, which changes with it; further left where the screen ends first. */
+export const besidePortrait = (sheet: { x: number; y: number }, screen = window.innerWidth) => ({ x: Math.max(0, Math.min(sheet.x + 215, screen - 590)), y: sheet.y + 40 });

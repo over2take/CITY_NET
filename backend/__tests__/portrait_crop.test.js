@@ -7,7 +7,7 @@ import sheetsRouteFactory from '../routes/sheets.js';
 import locationsRouteFactory from '../routes/locations.js';
 import { cleanCrop, cutOf, ringColor } from '../sheets/portraitCrop.js';
 import { copyNpcs, listNpcs } from '../sheets/npcLibrary.js';
-import { charactersOf, newCharacter, playCharacter } from '../sheets/characterLibrary.js';
+import { charactersOf, newCharacter, playCharacter, readPutAway } from '../sheets/characterLibrary.js';
 import { listPlayerCharacters } from '../sheets/playerCharacters.js';
 
 // CROP.EXE's answer (2026-12-27): whose they may set, what is kept of it, and that it goes wherever the picture goes and no further.
@@ -171,6 +171,7 @@ describe('a crop goes where its picture goes', () => {
     const crops = async () => Object.fromEntries((await charactersOf(db, { system: 'cwn', username: 'vex' })).map((c) => [c.id, c.crop && JSON.parse(c.crop)]));
     expect(await crops()).toEqual({ [first]: CROP, [second]: null });
     expect((await listPlayerCharacters(db, 'cwn')).filter((c) => c.portrait_crop).map((c) => c.id)).toEqual([first]);
+    expect(JSON.parse((await readPutAway(db, { system: 'cwn', id: first })).portrait_crop)).toEqual(CROP);
     expect((await playCharacter(db, io, { system: 'cwn', username: 'vex', id: first, gm: true })).ok).toBe(true);
     expect(await kept('vex')).toEqual(CROP);
     expect((await all(db, 'SELECT portrait_crop FROM put_away_characters')).map((r) => r.portrait_crop)).toEqual([null]);

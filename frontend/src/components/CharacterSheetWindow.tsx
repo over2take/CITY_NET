@@ -8,6 +8,7 @@ import { VehicleBadgeButton } from './VehicleBadgeButton';
 import type { SheetLinkSource } from '../sheets';
 import { withCreationLocks } from '../sheets/newCharacterFlow';
 import { CropWindow } from './CropWindow';
+import { besidePortrait } from '../utils/portraitCrop';
 import { SheetCreatingLine } from './SheetCreatingLine';
 import { useAttackShowsActions } from '../hooks/useAttackShowsActions';
 
@@ -122,7 +123,7 @@ export function CharacterSheetWindow({ opensOn, news, pos, setPos, onClose, sock
           opensOn={opensOn}
           template={withCreationLocks(template, sheet.data)}
           data={sheet.data}
-          portraitUrl={sheet.portrait_url}
+          portraitUrl={sheet.portrait_url} portraitCrop={sheet.portrait_crop}
           onFieldChange={handleFieldChange}
           onFieldsChange={handleFieldsChange}
           gm={!!adminToken}
@@ -138,7 +139,7 @@ export function CharacterSheetWindow({ opensOn, news, pos, setPos, onClose, sock
       )}
     </DraggableWindow>
     {cropping && signedIn && sheet?.portrait_url && (
-      <CropWindow key={sheet.portrait_url} authToken={signedIn} name={userName} at={{ x: pos.x + 60, y: pos.y + 40 }} onClose={() => setCropping(false)} />
+      <CropWindow key={sheet.portrait_url} authToken={signedIn} name={userName} at={besidePortrait(pos)} onClose={() => setCropping(false)} />
     )}
     </>
   );

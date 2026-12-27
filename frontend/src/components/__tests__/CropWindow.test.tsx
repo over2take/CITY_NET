@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -71,6 +73,10 @@ describe('CROP.EXE', () => {
     expect(screen.getByRole('status')).toHaveTextContent('This picture has a background, so it stays inside the ring.');
     expect([zoom().value, zoom().min]).toEqual(['1', '1']);
     expect(line()).toBeDisabled();
+    expect(line().closest('label')!.title).toMatch(/^Off while the picture has a background/);
+    expect(screen.getByText('OFF: DO STEP 1 FIRST')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Upload a PNG or WebP without one to skip step 1.');
+    expect(screen.getByRole('list', { name: 'How to' })).not.toHaveTextContent('✓');
     fireEvent.change(zoom(), { target: { value: '2' } });
     const { crop, form } = await save();
     expect(crop).toEqual({ x: 0.5, y: 0.5, z: 2, line: 0, a: 1, open: false });
@@ -109,6 +115,9 @@ describe('CROP.EXE', () => {
     fireEvent.pointerDown(big(), { button: 0, clientX: 160, clientY: 200 });
     expect(putPixels).toHaveBeenCalledTimes(1);
     expect(line()).toBeEnabled();
+    expect(line().closest('label')!.title).toBe('');
+    expect(screen.queryByText(/^OFF:/)).toBeNull();
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent!.endsWith('✓'))).toEqual([true, false, false]);
     expect(zoom().value).toBe('1');
     press('MOVE');
     expect(Number(zoom().value)).toBeCloseTo(1.19 / 0.8, 1);
@@ -203,6 +212,19 @@ describe('where the crop shows', () => {
     expect([box().width, box().height]).toEqual(['auto', '100%']);
     rerender(<TvPortrait src="/p.png" crop={{ ...CROP, open: false }} />);
     expect([box().width, box().height]).toEqual(['100%', 'auto']);
+  });
+
+  it('the sheet\'s own portrait shows it too', () => {
+    const { container } = render(<BracketPortrait initial="V" portraitUrl="/p.png" portraitCrop={JSON.stringify({ ...CROP, cut: '/cut.png' })} />);
+    expect([...container.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual(['/cut.png', '/cut.png', '/cut.png']);
+  });
+
+  it('and is handed to every sheet there is, wherever its picture is', () => {
+    for (const f of ['CharacterSheetWindow', 'NpcSheetWindow', 'ControlledNpcSheetWindow', 'PutAwaySheetWindow', 'NewCharacterWindow', '../SheetPage']) {
+      const text = fs.readFileSync(path.join(__dirname, '..', `${f}.tsx`), 'utf8');
+      expect(text.match(/portraitUrl=\{sheet\.portrait_url\}/g), f).toHaveLength(1);
+      expect(text, f).toContain('portraitUrl={sheet.portrait_url} portraitCrop={sheet.portrait_crop}');
+    }
   });
 
   it('CROP is under a portrait there is, for whoever may set it', () => {

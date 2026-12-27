@@ -1505,7 +1505,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                       overlayLinkedData(info.userName, system, {}, (data) => {
                         sendSheet({
                           id: newId, username: info.userName, system,
-                          data, portrait_url: portrait, is_npc: 0,
+                          data, portrait_url: portrait, portrait_crop: prev ? prev.portrait_crop : null, is_npc: 0,
                         });
                       });
                     }

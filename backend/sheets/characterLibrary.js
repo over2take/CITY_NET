@@ -201,7 +201,7 @@ const readPutAway = async (db, { system, id, username = null }) => {
   const [data, linked, bank] = [parse(row.data), getLinkedFields(system), parse(row.bank)];
   fillTokenFields(linked, health, data);
   for (const [field, source] of Object.entries(linked)) if (source === 'bank_balance') data[field] = bank.account ? bank.account.balance : 0;
-  return { id: row.id, username: row.username, system, data, portrait_url: row.portrait_url, conditions: health ? publicTokenConditions(health.conditions) : null };
+  return { id: row.id, username: row.username, system, data, portrait_url: row.portrait_url, portrait_crop: row.portrait_crop, conditions: health ? publicTokenConditions(health.conditions) : null };
 };
 
 const switchTo = (db, io, { system, username, id = null, gm = false }) => inTurn(async () => {

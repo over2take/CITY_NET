@@ -100,6 +100,8 @@ test('a player crops their portrait, cuts a background out by hand and starts ag
   expect(await kept()).toBeNull();
   await sheet.getByRole('button', { name: 'CROP', exact: true }).click();
   await expect(says).toContainText('This picture has a background', { timeout: 15_000 });
+  await expect(crop(page).getByText('OFF: DO STEP 1 FIRST')).toBeVisible();
+  if (process.env.CROP_SHOTS) await crop(page).screenshot({ path: path.join(process.env.CROP_SHOTS, 'shut.png') });
   await expect(crop(page).getByRole('slider', { name: 'HOW FAR DOWN IT COMES OUT' })).toBeDisabled();
   await crop(page).getByRole('button', { name: 'CLICK IT AWAY' }).click();
   // Beside the head, on the wall.
@@ -113,10 +115,15 @@ test('a player crops their portrait, cuts a background out by hand and starts ag
   expect(cut).toMatchObject({ open: true, a: 0.75 });
   expect(await solidAt(page, cut.cut)).toEqual([0, 255]);
   expect(await solidAt(page, (await stored()).portrait_url)).toEqual([255, 255]);
+  // The sheet's own portrait is the crop, on the tab too.
+  const onSheet = sheet.getByRole('img', { name: 'portrait' });
+  await expect(onSheet).toHaveAttribute('src', cut.cut, { timeout: 15_000 });
+  if (process.env.CROP_SHOTS) await page.screenshot({ path: path.join(process.env.CROP_SHOTS, 'after.png') });
 
   // The standalone tab has CROP too, on the picture as it was left.
   await page.keyboard.press('Escape');
   const [tab] = await Promise.all([context.waitForEvent('page'), sheet.getByRole('button', { name: 'Open in new tab' }).click()]);
+  await expect(tab.getByRole('img', { name: 'portrait' })).toHaveAttribute('src', cut.cut, { timeout: 15_000 });
   await tab.getByRole('button', { name: 'CROP', exact: true }).click({ timeout: 15_000 });
   await expect(crop(tab).getByRole('status')).toContainText('comes out over the ring', { timeout: 15_000 });
   await tab.close();
@@ -157,6 +164,7 @@ test('the GM crops an NPC\'s portrait, and the NPC library and the tracker show 
   await zoom.fill('3');
   await crop(page).getByRole('button', { name: 'SAVE' }).click();
   await expect(crop(page).getByRole('status')).toHaveText('SAVED', { timeout: 15_000 });
+  await expect(sheet.getByRole('img', { name: 'portrait' })).toHaveCSS('object-fit', 'fill');
   await expect(row.locator('img')).toHaveCSS('object-fit', 'fill', { timeout: 15_000 });
   const wide = (await row.locator('img').boundingBox())!.width;
   expect(wide).toBeGreaterThan((await row.locator('span', { has: page.locator('img') }).last().boundingBox())!.width * 2);

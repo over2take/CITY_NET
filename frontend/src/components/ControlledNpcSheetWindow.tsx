@@ -94,7 +94,7 @@ export function ControlledNpcSheetWindow({ token, locationId, name, socket, pos,
         <SheetRenderer
           template={template}
           data={sheet.data}
-          portraitUrl={sheet.portrait_url}
+          portraitUrl={sheet.portrait_url} portraitCrop={sheet.portrait_crop}
           readOnly
           useOnly
           npc

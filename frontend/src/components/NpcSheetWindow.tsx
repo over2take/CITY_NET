@@ -18,6 +18,7 @@ import { WhichTokens, type TokenAsked } from './WhichTokens';
 import { useChoicesRefused } from '../hooks/useChoicesRefused';
 import { useRecoveryOpen } from '../hooks/useRecoveryOpen';
 import { CropWindow } from './CropWindow';
+import { besidePortrait } from '../utils/portraitCrop';
 import { npcInitiativePortrait, type TrackerFace } from '../modules/initiative/npcPortrait';
 import { canImport, canImportNpc } from '../sheets/importable';
 import { themeRoot } from '../utils/themeRoot';
@@ -343,7 +344,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
         <SheetRenderer
           template={template}
           data={sheet.data}
-          portraitUrl={sheet.portrait_url}
+          portraitUrl={sheet.portrait_url} portraitCrop={sheet.portrait_crop}
           onFieldChange={handleFieldChange}
           onOpenLink={onOpenLink}
           // GM-only in both modes: the GM sets the values a system keeps for the GM.
@@ -378,7 +379,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
       )}
     </DraggableWindow>
     {cropping && sheet?.portrait_url && (
-      <CropWindow key={sheet.portrait_url} authToken={token} name={playerUsername ?? npcLabel} at={{ x: pos.x + 60, y: pos.y + 40 }} onClose={() => setCropping(false)}
+      <CropWindow key={sheet.portrait_url} authToken={token} name={playerUsername ?? npcLabel} at={besidePortrait(pos)} onClose={() => setCropping(false)}
         whose={playerUsername ? `?username=${encodeURIComponent(playerUsername)}` : `?npc_id=${npcId}`}
         onSaved={(portrait_crop) => setSheet((prev) => (prev ? { ...prev, portrait_crop } : prev))} />
     )}

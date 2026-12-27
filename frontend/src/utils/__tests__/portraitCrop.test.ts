@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clickAway, comesOut, dragged, held, readCrop, seeThrough, squareOf, startingCrop, type Pixels, type PortraitCrop } from '../portraitCrop';
+import { besidePortrait, clickAway, comesOut, dragged, held, readCrop, seeThrough, squareOf, startingCrop, type Pixels, type PortraitCrop } from '../portraitCrop';
 
 // Where a face is in a picture (2026-12-27): read, started, moved, and the background clicked away. Pictures here are drawn by letter.
 
@@ -115,8 +115,16 @@ describe('in a square box', () => {
   });
   it('one coming out over the ring has room for their head: the circle\'s bottom is the box\'s', () => {
     const box = squareOf({ ...CROP, open: true });
-    expect(box.width).toBe('84.03%');
+    expect(box.width).toBe('75.76%');
     expect(parseFloat(box.top) + parseFloat(box.height)).toBeCloseTo(100, 1);
     expect(squareOf({ ...CROP, open: true, line: -1.4 }).width).toBe('100%');
+    // As far up as CROP.EXE shows: half its canvas and half the circle, which is 0.612 of it.
+    expect(100 / parseFloat(box.width)).toBeGreaterThanOrEqual((0.5 + 0.306) / 0.612);
   });
+});
+
+it('CROP.EXE opens beside the portrait, on the screen', () => {
+  expect(besidePortrait({ x: 100, y: 60 }, 1366)).toEqual({ x: 315, y: 100 });
+  expect(besidePortrait({ x: 700, y: 60 }, 1366).x).toBe(776);
+  expect(besidePortrait({ x: 20, y: 60 }, 400).x).toBe(0);
 });

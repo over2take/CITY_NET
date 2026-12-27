@@ -253,7 +253,7 @@ export default function SheetPage() {
               showTab={showTab}
               template={withCreationLocks(template, sheet.data)}
               data={sheet.data}
-              portraitUrl={sheet.portrait_url}
+              portraitUrl={sheet.portrait_url} portraitCrop={sheet.portrait_crop}
               onFieldChange={handleFieldChange}
               onFieldsChange={handleFieldsChange}
               gm={!!adminToken}
