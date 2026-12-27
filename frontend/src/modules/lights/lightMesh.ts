@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { ThemeColors } from '../../theme/themes';
+import { LAMP_TALL } from '../../utils/overpassLook';
 import type { Lights, Spot } from './placeLights';
+import { POOL, type RaisedLamp } from './raisedLamps';
 
 // Every street light and detail on the map in two meshes, so a whole city's go to the screen in two goes: the boxes they are made of, and what is
 // painted or shines on the street. Nothing of it moves, so it costs nothing between frames.
@@ -135,7 +137,7 @@ const WHITE: Color = [1, 1, 1];
 const TALL = 5.8, RISE = .1;
 
 /** Every box and flat piece there is to draw. Without `glow` the lamps are lit and throw no light. */
-export function lightPieces({ lamps, crossings, stops, machines }: Lights, theme: LightColors, glow: boolean): { boxes: Piece[]; flats: Piece[] } {
+export function lightPieces({ lamps, crossings, stops, machines, raised = [] }: Lights & { raised?: RaisedLamp[] }, theme: LightColors, glow: boolean): { boxes: Piece[]; flats: Piece[] } {
   const background = raw(theme.background), border = raw(theme.border), metal = mix(mix(background, border, .75), raw(theme.primary), .16), dark = mix(background, border, .45);
   // Nearly black, darker than any theme's street, so a lamp stands out from the street behind it.
   const pole = mix(background, border, .1);
@@ -162,6 +164,19 @@ export function lightPieces({ lamps, crossings, stops, machines }: Lights, theme
     box(l, [0, TALL - .1 + r * RISE * .62, r * .62], [.19, .07, r * .7], mix(light, WHITE, .55), LIT, -RISE);
     shine(l, r * .72, 13, 10, light);
     if (glow) flats.push({ place: place(l, [0, TALL - .1 + r * RISE * .62, r * .62], [2.8, 2.8, 1]), color: light, way: [GLOW, 1] });
+  }
+  // The lamps on a raised road are part of it, so only their light is made here: around the strip under each end of the arm, and on the road below.
+  for (const l of raised) {
+    const piece = (up: number, size: Color, flat = false) => {
+      at.position.set(l.x, l.y + up, l.z);
+      at.rotation.set(0, l.yaw, l.pitch, 'YZX');
+      if (flat) at.rotateX(-Math.PI / 2);
+      at.scale.set(...size);
+      at.updateMatrix();
+      return at.matrix.clone();
+    };
+    boxes.push({ place: piece(LAMP_TALL - .17, [1.6, .34, .34]), color: mix(light, WHITE, .55), way: [LIT, 0] });
+    if (glow) flats.push({ place: piece(.1, [POOL, l.wide, 1], true), color: light, way: [GROUND, 1] }, { place: piece(LAMP_TALL - .17, [2.8, 2.8, 1]), color: light, way: [GLOW, 1] });
   }
   // Pale paint, or dark where the theme's streets are bright themselves.
   const road = mix(background, border, .7), bright = road[0] * .3 + road[1] * .59 + road[2] * .11 > .4;
@@ -195,7 +210,7 @@ function mesh(pieces: Piece[], geometry: THREE.BufferGeometry, material: THREE.S
   return shown;
 }
 
-export function lightMeshes(lights: Lights, theme: LightColors, glow: boolean): THREE.InstancedMesh[] {
+export function lightMeshes(lights: Parameters<typeof lightPieces>[0], theme: LightColors, glow: boolean): THREE.InstancedMesh[] {
   const { boxes, flats } = lightPieces(lights, theme, glow), uniforms = () => THREE.UniformsUtils.clone(THREE.UniformsLib.fog);
   const solid = mesh(boxes, new THREE.BoxGeometry(1, 1, 1), new THREE.ShaderMaterial({ uniforms: uniforms(), vertexShader: BOX_VERTEX, fragmentShader: BOX_FRAGMENT, fog: true }));
   const flat = mesh(flats, new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: uniforms(), vertexShader: FLAT_VERTEX, fragmentShader: FLAT_FRAGMENT, fog: true, transparent: true, depthWrite: false,

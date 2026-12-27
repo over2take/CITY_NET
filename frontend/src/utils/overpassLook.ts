@@ -102,3 +102,6 @@ export function overpassLamps(path: Station[], width: number, others: OverpassRo
   }
   return lamps.sort((a, b) => a - b);
 }
+
+/** Those of its lamps that no gate or tower of a bridge stands in the way of. */
+export const standing = (lamps: number[], { feet, depth }: { feet: number[]; depth: number }) => lamps.filter(s => feet.every(foot => Math.abs(foot - s) >= depth + 1));

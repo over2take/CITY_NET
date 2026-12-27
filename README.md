@@ -1550,9 +1550,11 @@ CITY_NET/
 │   │   │   ├── lights/                 # The street lights of the city map, worked out from the streets each time and saved nowhere, so older and hand-made maps have them too
 │   │   │   │   ├── placeLights.ts      # Where the lamps, crossings, bus stops and vending machines stand: on a sidewalk, clear of walls, water, corners and raised roads
 │   │   │   │   ├── lightMesh.ts        # All of them as two meshes in the theme's colors, with or without the light they throw
+│   │   │   │   ├── raisedLamps.ts      # Where the light of the lamps on an overpass or a highway falls: on the road below each, up and down its slopes
 │   │   │   │   ├── StreetLights.tsx    # Draws them, placed again only when a street, a building or the water changes
 │   │   │   │   └── __tests__/
 │   │   │   │       ├── placeLights.test.ts   # The spacing, LIGHT_DENSITY that moves none, each rule on a small street, and whole cities with nothing in a wall, in water or on the pavement
+│   │   │   │       ├── raisedLamps.test.ts   # Two lights a lamp, lying on the road whichever way it goes, and none where no lamp stands
 │   │   │   │       └── StreetLights.test.tsx # What is drawn in all 7 themes, GROUND GLOW off, still for a moved token, and let go when turned off
 │   │   │   ├── signs/
 │   │   │   │   ├── hooks/
