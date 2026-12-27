@@ -29,6 +29,8 @@ interface UseSocketOptions {
   /** The GM is putting another map in place, and then: it is there. */
   onMapChanging?: () => void;
   onMapReplaced?: () => void;
+  /** The GM emptied it. Its lists are read again as after any change. */
+  onMapEmptied?: () => void;
   onConnection?: (up: boolean) => void;
   onFetchRoads: () => void;
   onFetchDistricts: () => void;
@@ -77,7 +79,7 @@ interface UseSocketOptions {
 
 export function useSocket({
   userName, token, playerToken, isLoggedIn, isSpectator, notificationsEnabled, isChatOpen,
-  onFetchAll, onFetchGlobalSettings, onFetchLocations, onMapChanging, onMapReplaced, onConnection, onFetchRoads, onFetchDistricts, onFetchWaterBodies, onFetchOverpasses, onFetchSigns, onFetchBattleMaps, onViewSettingsUpdate,
+  onFetchAll, onFetchGlobalSettings, onFetchLocations, onMapChanging, onMapReplaced, onMapEmptied, onConnection, onFetchRoads, onFetchDistricts, onFetchWaterBodies, onFetchOverpasses, onFetchSigns, onFetchBattleMaps, onViewSettingsUpdate,
   onBankUpdate, onBalancePaid, onNotification, onHasUnreadChat, onTokenUpdate, onIsAdminUpdate,
   onRegistrationPending, onRegistrationUpdated,
   onPasswordResetRequested, onPasswordResetResolved,
@@ -172,9 +174,10 @@ export function useSocket({
 
     newSocket.on('mapChanging', () => onMapChanging?.());
 
-    newSocket.on('dataUpdated', (payload: { isRhombusOnly?: boolean; cityBatch?: boolean; newMap?: boolean }) => {
+    newSocket.on('dataUpdated', (payload: { isRhombusOnly?: boolean; cityBatch?: boolean; newMap?: boolean; emptied?: boolean }) => {
       // Another map in place has nothing unsaved in it, whichever comes first, this or the answer to the GM's own request.
-      if (!payload?.isRhombusOnly) (window as any).hasUnsavedChanges = !payload?.newMap;
+      if (!payload?.isRhombusOnly) (window as any).hasUnsavedChanges = !payload?.newMap && !payload?.emptied;
+      if (payload?.emptied) onMapEmptied?.();
       if (payload?.newMap && onMapReplaced) {
         onMapReplaced();
         onFetchBattleMaps?.();

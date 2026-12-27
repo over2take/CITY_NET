@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { useMapData } from '../useMapData';
-import { MANY_ROWS, SIGN_AFTER, SIGN_STAYS, TRY_AGAIN_AFTER } from '../../utils/mapLoading';
+import { MANY_ROWS, SIGN_AFTER, SIGN_STAYS, WORD_WITHIN, TRY_AGAIN_AFTER } from '../../utils/mapLoading';
 
 /** A whole map, behind its sign (2026-12-27). */
 
@@ -249,6 +249,32 @@ describe('another map', () => {
     act(() => result.current.mapReplaced());
     await frames();
     expect(seen).toEqual(['|', '5|', '5|OLD,V', '6|V', '6|NEW,V']);
+  });
+
+  it("the server's answer to the GM is enough, when its word to everybody never comes", async () => {
+    const map = start();
+    act(() => map.current.expectMap('gm', ''));
+    act(() => { void map.current.mapPlaced(); });
+    // What an older server says instead: an ordinary change.
+    act(() => map.current.fetchLocations());
+    await wait(WORD_WITHIN - 1);
+    expect(count('locations')).toBe(0);
+    await wait(SIGN_STAYS + 200);
+    expect(map.current.mapLoad).toBeNull();
+    expect(map.current.locations).toEqual(rows);
+    expect(count('locations')).toBe(1);
+  });
+
+  it('with both it is loaded once, and an answer to an earlier one starts nothing', async () => {
+    const map = start();
+    act(() => map.current.expectMap('gm', 'A'));
+    act(() => { void map.current.mapPlaced(); });
+    act(() => map.current.mapReplaced());
+    await wait(200);
+    act(() => map.current.expectMap('gm', 'B'));
+    await wait(WORD_WITHIN * 2);
+    expect(count('locations')).toBe(1);
+    expect(map.current.mapLoad).toMatchObject({ name: 'B', step: 'place' });
   });
 
   it('refused, it leaves the old map and lets go of the sign', async () => {

@@ -15,13 +15,15 @@ interface CityDatabaseProps {
   emitUpdate: () => void;
   /** A map is loading, this one or another GM's. */
   mapBusy?: boolean;
-  /** Another map was asked for: its name, or '' for an empty one. */
+  /** Another map was asked for, by its name. NEW_MAP has nothing to load, so it says nothing. */
   onLoading?: (name: string) => void;
+  /** The server did it. */
+  onPlaced?: () => void;
   /** The server did not do it, or (`lost`) never answered. */
   onRefused?: (lost: boolean) => void;
 }
 
-export function CityDataBaseMenu({ token, mapBusy = false, onLoading, onRefused }: CityDatabaseProps) {
+export function CityDataBaseMenu({ token, mapBusy = false, onLoading, onPlaced, onRefused }: CityDatabaseProps) {
   const [maps, setMaps] = useState<SavedMap[]>([]);
   const [mapName, setMapName] = useState('');
   const [isSending, setIsLoading] = useState(false);
@@ -72,12 +74,11 @@ export function CityDataBaseMenu({ token, mapBusy = false, onLoading, onRefused 
 
     const executeClear = async () => {
       setIsLoading(true);
-      onLoading?.('');
       try {
         const res = await fetch('/api/maps/clear', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
         if (res.ok) { setMapName(''); window.dispatchEvent(new CustomEvent('clearUnsavedChanges')); }
-        else { onRefused?.(false); showAlert('CLEAR_FAILED'); }
-      } catch (e) { console.error(e); onRefused?.(true); }
+        else showAlert('CLEAR_FAILED');
+      } catch (e) { console.error(e); showAlert('CLEAR_FAILED'); }
       setIsLoading(false);
     };
 
@@ -100,7 +101,7 @@ export function CityDataBaseMenu({ token, mapBusy = false, onLoading, onRefused 
       onLoading?.(name);
       try {
         const res = await fetch(`/api/maps/load/${encodeURIComponent(name)}`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
-        if (res.ok) { setMapName(name); window.dispatchEvent(new CustomEvent('clearUnsavedChanges')); }
+        if (res.ok) { onPlaced?.(); setMapName(name); window.dispatchEvent(new CustomEvent('clearUnsavedChanges')); }
         else { onRefused?.(false); showAlert('LOAD_FAILED'); }
       } catch (e) { console.error(e); onRefused?.(true); }
       setIsLoading(false);

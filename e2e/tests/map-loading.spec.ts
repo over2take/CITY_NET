@@ -91,5 +91,21 @@ test('another city: the sign for the GM and a player, the old building closed, c
   await sign(theirs).getByRole('button', { name: 'TRY AGAIN', exact: true }).click();
   await expect(sign(theirs)).toHaveCount(0);
   await expect(await row(theirs, tower)).toBeVisible();
+
+  // NEW_MAP only empties the map, so there is no sign on either page, however long the server takes (owner, 2026-12-27).
+  for (const p of [page, theirs]) await p.evaluate(() => {
+    const seen = window as unknown as { signSeen: boolean };
+    seen.signSeen = false;
+    new MutationObserver(() => { seen.signSeen ||= !!document.querySelector('.map-loading'); }).observe(document.body, { childList: true, subtree: true });
+  });
+  const emptied = await hold(page, '**/api/maps/clear');
+  await page.getByRole('button', { name: 'NEW_MAP', exact: true }).click();
+  await page.getByRole('button', { name: 'PURGE_MAP', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'NEW_MAP', exact: true })).toBeDisabled();
+  await page.waitForTimeout(700); // longer than the sign would wait
+  await emptied();
+  await expect(theirs.locator('.quick-access-panel').getByText(tower, { exact: true })).toHaveCount(0);
+  await expect(page.getByPlaceholder('MAP_DESIGNATION')).toHaveValue('');
+  for (const p of [page, theirs]) expect(await p.evaluate(() => (window as unknown as { signSeen: boolean }).signSeen)).toBe(false);
   await context.close();
 });

@@ -182,7 +182,7 @@ function App() {
   const cityView = useRef<KeptView>(null);
   // NPCs dragged from the library onto the map (Phase 9).
   const npcMapDrop = useNpcMapDrop();
-  const { locations, setLocations, districts, setDistricts, roads, setRoads, waterBodies, setWaterBodies, overpasses, signs, fetchLocations, fetchDistricts, fetchRoads, fetchWaterBodies, fetchOverpasses, fetchSigns, fetchAll, mapLoad, mapsLeft, loadMap, expectMap, mapReplaced, mapRefused, mapConnection, tryMapAgain, setMapAuthToken } = useMapData();
+  const { locations, setLocations, districts, setDistricts, roads, setRoads, waterBodies, setWaterBodies, overpasses, signs, fetchLocations, fetchDistricts, fetchRoads, fetchWaterBodies, fetchOverpasses, fetchSigns, fetchAll, mapLoad, mapsLeft, leaveMap, loadMap, expectMap, mapReplaced, mapPlaced, mapRefused, mapConnection, tryMapAgain, setMapAuthToken } = useMapData();
   /** The bridge in EDIT_BRIDGE with the look that is picked there, on this map alone until it is saved. */
   const [bridgeLook, setBridgeLook] = useState<{ id: number; columns: LookColumns } | null>(null);
   const shownOverpasses = useMemo(() => (bridgeLook ? overpasses.map(o => (o.id === bridgeLook.id ? { ...o, ...bridgeLook.columns } : o)) : overpasses), [overpasses, bridgeLook]);
@@ -1002,6 +1002,7 @@ function App() {
     onFetchLocations: fetchLocations,
     onMapChanging: () => expectMap('player'),
     onMapReplaced: mapReplaced,
+    onMapEmptied: leaveMap,
     onConnection: mapConnection,
     onFetchRoads: fetchRoads,
     onFetchOverpasses: fetchOverpasses,
@@ -2032,6 +2033,7 @@ function App() {
               gameSystem={gameSystem}
               mapBusy={mapLoad !== null}
               onMapLoading={(name) => expectMap('gm', name)}
+              onMapPlaced={mapPlaced}
               onMapRefused={mapRefused}
               onSelect={setSelectedLocation}
               onZoom={setCameraTarget}

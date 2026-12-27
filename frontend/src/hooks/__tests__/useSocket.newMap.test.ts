@@ -17,11 +17,11 @@ const say = (event: string, data?: unknown) => act(() => listeners[event].forEac
 
 describe('a new map from the server', () => {
   it('is told apart from a change to this one', () => {
-    const nothing = vi.fn(), changing = vi.fn(), replaced = vi.fn(), lists = vi.fn(), battleMaps = vi.fn(), connection = vi.fn();
+    const nothing = vi.fn(), changing = vi.fn(), replaced = vi.fn(), lists = vi.fn(), battleMaps = vi.fn(), emptied = vi.fn(), connection = vi.fn();
     renderHook(() => useSocket({
       userName: 'e2e_p', token: '', isLoggedIn: true, notificationsEnabled: false, isChatOpen: false,
       onFetchAll: nothing, onFetchLocations: lists, onFetchRoads: lists, onFetchDistricts: lists, onFetchWaterBodies: lists,
-      onMapChanging: changing, onMapReplaced: replaced, onConnection: connection, onFetchBattleMaps: battleMaps,
+      onMapChanging: changing, onMapReplaced: replaced, onMapEmptied: emptied, onConnection: connection, onFetchBattleMaps: battleMaps,
       onBankUpdate: nothing, onNotification: nothing, onHasUnreadChat: nothing, onTokenUpdate: nothing, onIsAdminUpdate: nothing,
     }));
     const unsaved = () => (window as { hasUnsavedChanges?: boolean }).hasUnsavedChanges;
@@ -37,6 +37,14 @@ describe('a new map from the server', () => {
     expect(unsaved()).toBe(false);
     expect(battleMaps).toHaveBeenCalledTimes(2);
     expect(lists).toHaveBeenCalledTimes(4);
+    expect(emptied).not.toHaveBeenCalled();
+    // Emptied: read again like any change, with nothing unsaved in it.
+    say('dataUpdated', {});
+    say('dataUpdated', { emptied: true });
+    expect(emptied).toHaveBeenCalledOnce();
+    expect(replaced).toHaveBeenCalledOnce();
+    expect(lists).toHaveBeenCalledTimes(12);
+    expect(unsaved()).toBe(false);
     say('connect');
     say('disconnect');
     expect(connection.mock.calls).toEqual([[true], [false]]);

@@ -2,7 +2,7 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import type { Location, District, Road, WaterBody } from '../types';
 import type { SignData } from '../modules/signs';
 import { isTokenShape } from '../utils/mapExportBounds';
-import { MANY_ROWS, SIGN_AFTER, SIGN_STAYS, TRY_AGAIN_AFTER, buildingsIn, type LoadKind, type MapLoad } from '../utils/mapLoading';
+import { MANY_ROWS, SIGN_AFTER, SIGN_STAYS, WORD_WITHIN, TRY_AGAIN_AFTER, buildingsIn, type LoadKind, type MapLoad } from '../utils/mapLoading';
 
 /** Every change on the map asks for the streets again. The same ones back are not drawn again. */
 const keepSame = <T,>(next: T[]) => (old: T[]) => (JSON.stringify(next) === JSON.stringify(old) ? old : next);
@@ -219,6 +219,12 @@ export function useMapData() {
     const { kind, name } = now.current ?? { kind: 'player' as const, name: '' };
     void loadMap(kind === 'gm' ? 'gm' : 'player', name);
   }, [loadMap]);
+  /** The server answered the GM that it is in place. `dataUpdated` says so too, but a sign that hangs on that alone can stay for good (2026-12-27). */
+  const mapPlaced = useCallback(async () => {
+    const mine = run.current;
+    await wait(WORD_WITHIN);
+    if (mine === run.current && now.current?.step === 'place') mapReplaced();
+  }, [mapReplaced]);
   /** The server refused, and the old map is still the map. Or it never answered (`lost`): whatever is there now is loaded. */
   const mapRefused = useCallback((lost: boolean) => {
     if (now.current?.step !== 'place') return;
@@ -235,7 +241,7 @@ export function useMapData() {
   const tryMapAgain = useCallback(() => { if (now.current) void loadMap(now.current.kind, now.current.name); }, [loadMap]);
 
   return {
-    mapLoad, mapsLeft, loadMap, expectMap, mapReplaced, mapRefused, mapConnection, tryMapAgain,
+    mapLoad, mapsLeft, leaveMap, loadMap, expectMap, mapReplaced, mapPlaced, mapRefused, mapConnection, tryMapAgain,
     locations, setLocations,
     districts, setDistricts,
     roads, setRoads,

@@ -19,6 +19,8 @@ export interface MapLoad {
 export const SIGN_AFTER = 500;
 /** Once up, it is there long enough to be read. */
 export const SIGN_STAYS = 600;
+/** The GM's own request was answered, but the server's word to everybody has not come: it is not waited for longer than this. */
+export const WORD_WITHIN = 1000;
 export const TRY_AGAIN_AFTER = 3000;
 /** Drawing this many can hold the browser up, so the sign is there before it starts, however soon the map came. */
 export const MANY_ROWS = 1500;

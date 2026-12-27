@@ -205,7 +205,6 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
   router.post('/clear', authenticate, (req, res) => {
     // Wiping the world leaves no map loaded.
     setActiveMapName(db, null);
-    io.emit('mapChanging');
     db.serialize(() => {
       // Preserve only live player rhombuses; enemy/friendly tokens are map content
       db.run(`DELETE FROM locations WHERE shape IS NULL OR shape != 'rhombus'`);
@@ -235,7 +234,8 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       tokenVitals.pruneAfterMapChange(db);
 
       db.run('SELECT 1', () => {
-        emitUpdate({ newMap: true });
+        // Nothing to load, so no loading sign: only what is open for the old map has to close.
+        emitUpdate({ emptied: true });
         res.json({ message: 'Map cleared completely' });
       });
     });

@@ -544,10 +544,10 @@ describe('telling everybody about another map', () => {
     expect(said.slice(0, 2)).toEqual(['mapChanging', { newMap: true }]);
   });
 
-  it('says the same of an emptied map', async () => {
+  it('says an emptied map is empty, with nothing to wait for', async () => {
     const { said, post } = listen();
     expect((await post('/api/maps/clear')).status).toBe(200);
-    expect(said).toEqual(['mapChanging', { newMap: true }]);
+    expect(said).toEqual([{ emptied: true }]);
   });
 
   it('says nothing of a map it does not have', async () => {
