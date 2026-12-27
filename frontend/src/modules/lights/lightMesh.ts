@@ -137,6 +137,8 @@ const TALL = 5.8, RISE = .1;
 /** Every box and flat piece there is to draw. Without `glow` the lamps are lit and throw no light. */
 export function lightPieces({ lamps, crossings, stops, machines }: Lights, theme: LightColors, glow: boolean): { boxes: Piece[]; flats: Piece[] } {
   const background = raw(theme.background), border = raw(theme.border), metal = mix(mix(background, border, .75), raw(theme.primary), .16), dark = mix(background, border, .45);
+  // Nearly black, darker than any theme's street, so a lamp stands out from the street behind it.
+  const pole = mix(background, border, .1);
   const light = mix(raw(theme.highlight), WHITE, .3), tints = [theme.highlight, theme.friendly, theme.primary].map(raw);
   const boxes: Piece[] = [], flats: Piece[] = [], at = new THREE.Object3D();
   at.rotation.order = 'YXZ';
@@ -154,9 +156,9 @@ export function lightPieces({ lamps, crossings, stops, machines }: Lights, theme
 
   for (const l of lamps) {
     const r = l.reach;
-    box(l, [0, TALL / 2, 0], [.15, TALL, .15], metal);
-    box(l, [0, .3, 0], [.3, .6, .3], metal);
-    box(l, [0, TALL + r * RISE / 2, r / 2 - .05], [.13, .11, r + .1], metal, PLAIN, -RISE);
+    box(l, [0, TALL / 2, 0], [.15, TALL, .15], pole);
+    box(l, [0, .3, 0], [.3, .6, .3], pole);
+    box(l, [0, TALL + r * RISE / 2, r / 2 - .05], [.13, .11, r + .1], pole, PLAIN, -RISE);
     box(l, [0, TALL - .1 + r * RISE * .62, r * .62], [.19, .07, r * .7], mix(light, WHITE, .55), LIT, -RISE);
     shine(l, r * .72, 13, 10, light);
     if (glow) flats.push({ place: place(l, [0, TALL - .1 + r * RISE * .62, r * .62], [2.8, 2.8, 1]), color: light, way: [GLOW, 1] });

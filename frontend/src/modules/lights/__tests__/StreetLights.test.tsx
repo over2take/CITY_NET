@@ -30,11 +30,13 @@ describe('what is drawn', () => {
     expect(kinds(true)).toEqual([[0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 3], [0, 0, 0, 1, 2]]);
     expect(kinds(false)).toEqual([kinds(true)[0], [2]]);
   });
-  it.each(Object.keys(THEMES) as ThemeName[])('in the colors of %s: a crossing stands out from its street, and a lamp from its pole', name => {
+  it.each(Object.keys(THEMES) as ThemeName[])('in the colors of %s: a crossing and a lamp stand out from their street, and the light from its pole', name => {
     const theme = THEMES[name], { boxes, flats } = mesh.lightPieces(LIGHTS, theme, true), bright = (c: number[]) => c[0] * .3 + c[1] * .59 + c[2] * .11;
     const [back, border] = [theme.background, theme.border].map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)), street = back.map((v, i) => v + (border[i] - v) * .7);
     expect(Math.abs(bright(flats.find(f => f.way[0] === 2)!.color) - bright(street))).toBeGreaterThan(.15);
     expect(bright(boxes[3].color)).toBeGreaterThan(bright(boxes[0].color) + .1);
+    // Its foot, pole and arm are far darker than the street behind them.
+    for (const part of boxes.slice(0, 3)) expect(bright(part.color)).toBeLessThan(bright(street) * .45);
     for (const p of [...boxes, ...flats]) for (const v of p.color) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); }
   });
   it('two meshes for all of it, which no click hits, the flat one after the street and before the cars', () => {
