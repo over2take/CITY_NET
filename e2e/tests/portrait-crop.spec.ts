@@ -134,6 +134,43 @@ test('a player crops their portrait, cuts a background out by hand and starts ag
   await crop(page).getByRole('button', { name: 'SAVE' }).click();
   await expect(says).toHaveText('SAVED', { timeout: 15_000 });
   expect(await kept()).toEqual(cut);
+  // Rubbed out in the middle of the ring: what the circle covers, and no more.
+  await crop(page).getByRole('button', { name: 'RUB OUT' }).click();
+  await crop(page).getByRole('slider', { name: 'BRUSH SIZE' }).fill('0.1');
+  await picture.hover();
+  const circle = (await crop(page).getByTestId('crop-brush').boundingBox())!;
+  expect(Math.abs(circle.width - box.width * 0.1)).toBeLessThan(2);
+  expect(Math.abs(circle.x + circle.width / 2 - (await picture.boundingBox())!.x - box.width / 2)).toBeLessThan(2);
+  if (process.env.CROP_SHOTS) await crop(page).screenshot({ path: path.join(process.env.CROP_SHOTS, 'brush.png') });
+  await picture.click();
+  await crop(page).getByRole('button', { name: 'SAVE' }).click();
+  await expect(says).toHaveText('SAVED', { timeout: 15_000 });
+  const rubbed = await kept();
+  // In the circle and just out of it, 0.03 and 0.07 of the canvas from its middle; the ring's inside is 0.612 of it.
+  expect(await page.evaluate(async ({ cut: src, x, y, z }) => {
+    const img = new Image(); img.src = src; await img.decode();
+    const k = document.createElement('canvas'); k.width = img.width; k.height = img.height;
+    const g = k.getContext('2d')!; g.drawImage(img, 0, 0);
+    const one = Math.min(img.width, img.height) / 0.612 / z;
+    return [0, 0.03, 0.07].map((by) => g.getImageData(Math.round(x * img.width + by * one), Math.round(y * img.height), 1, 1).data[3]);
+  }, rubbed)).toEqual([0, 0, 255]);
+  // Brought back, over what was never rubbed out too: whole again, with no trace of the brush's edge.
+  await crop(page).getByRole('button', { name: 'BRING BACK' }).click();
+  for (const size of ['0.2', '0.1', '0.14']) {
+    await crop(page).getByRole('slider', { name: 'BRUSH SIZE' }).fill(size);
+    await picture.click();
+    await picture.click();
+  }
+  await crop(page).getByRole('button', { name: 'SAVE' }).click();
+  await expect(says).toHaveText('SAVED', { timeout: 15_000 });
+  expect(await page.evaluate(async ({ cut: src, x, y, z }) => {
+    const img = new Image(); img.src = src; await img.decode();
+    const k = document.createElement('canvas'); k.width = img.width; k.height = img.height;
+    const g = k.getContext('2d')!; g.drawImage(img, 0, 0);
+    const far = Math.floor((0.13 * Math.min(img.width, img.height)) / 0.612 / z);
+    const { data } = g.getImageData(Math.round(x * img.width) - far, Math.round(y * img.height), 2 * far, 1);
+    return Math.min(...data.filter((_, i) => i % 4 === 3));
+  }, await kept())).toBeGreaterThan(250);
   await crop(page).getByRole('button', { name: 'START AGAIN' }).click();
   await expect(says).toContainText('This picture has a background');
   await crop(page).getByRole('button', { name: 'SAVE' }).click();

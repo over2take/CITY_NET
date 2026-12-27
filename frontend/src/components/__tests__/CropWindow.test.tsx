@@ -145,12 +145,35 @@ describe('CROP.EXE', () => {
     fireEvent.pointerDown(big(), { button: 0, clientX: 160, clientY: 160 });
     fireEvent.pointerMove(big(), { clientX: 160 + 19.584, clientY: 160 });
     fireEvent.pointerUp(big());
-    expect(brush).toHaveBeenLastCalledWith(expect.anything(), [50, 50], [expect.closeTo(60, 5), 50], null);
+    expect(brush).toHaveBeenLastCalledWith(expect.anything(), [50, 50], [expect.closeTo(60, 5), 50], expect.closeTo(6.536, 2), null);
     press('BRING BACK');
     fireEvent.pointerDown(big(), { button: 0, clientX: 160, clientY: 160 });
-    expect(brush).toHaveBeenLastCalledWith(expect.anything(), [50, 50], [50, 50], { src: '/p.png' });
+    expect(brush).toHaveBeenLastCalledWith(expect.anything(), [50, 50], [50, 50], expect.closeTo(6.536, 2), { src: '/p.png' });
     fireEvent.pointerUp(big());
     expect((await save()).form).toHaveProperty('cut');
+  });
+
+  it('the brush: its circle under the pointer, in the middle till then, and finer the closer in', async () => {
+    await open();
+    const size = () => screen.getByRole('slider', { name: 'BRUSH SIZE' });
+    const circle = () => screen.queryByTestId('crop-brush')?.style;
+    expect(size()).toBeDisabled();
+    expect(circle()).toBeUndefined();
+    press('CLICK IT AWAY');
+    expect(size()).toBeDisabled();
+    press('BRING BACK');
+    expect(size()).toBeEnabled();
+    expect(circle()).toMatchObject({ width: '8%', left: '50%', top: '50%' });
+    fireEvent.pointerMove(big(), { clientX: 80, clientY: 240 });
+    expect(circle()).toMatchObject({ left: '25%', top: '75%' });
+    fireEvent.pointerLeave(big());
+    expect(circle()).toMatchObject({ left: '50%', top: '50%' });
+    fireEvent.change(size(), { target: { value: '0.04' } });
+    fireEvent.change(zoom(), { target: { value: '2' } });
+    expect(circle()!.width).toBe('4%');
+    fireEvent.pointerDown(big(), { button: 0, clientX: 160, clientY: 160 });
+    // Half the size, and twice as close: a quarter of what it was.
+    expect(vi.mocked(brush).mock.lastCall![3]).toBeCloseTo(6.536 / 4, 2);
   });
 
   it('START AGAIN is the picture as it was uploaded, with no cut-out', async () => {

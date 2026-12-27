@@ -25,8 +25,8 @@ type Tool = 'move' | 'wand' | 'rub' | 'back';
 const TOOLS: [Tool, string][] = [['move', 'MOVE'], ['wand', 'CLICK IT AWAY'], ['rub', 'RUB OUT'], ['back', 'BRING BACK']];
 const SAYS: Record<Exclude<Tool, 'move'>, string> = {
   wand: 'Click the background. Everything like it that touches goes. Click again for what is left.',
-  rub: 'Drag over what should go.',
-  back: 'Drag over what should come back.',
+  rub: 'Drag over what should go. The circle is the brush: set its size, or zoom in for the small parts.',
+  back: 'Drag over what should come back. The circle is the brush: set its size, or zoom in for the small parts.',
 };
 
 /** The big canvas, and how much of it is the ring. */
@@ -35,6 +35,9 @@ const SIZE = 640, EDGE = 0.36;
 const PAD = 1.5;
 /** The inside of the ring, as a part of the big canvas. */
 const INSIDE = 2 * EDGE * (1 - BAND);
+
+/** The brush, across, as a part of the big canvas: the same on the screen at any zoom, so zoomed in it does finer work. */
+const BRUSH = { min: 0.02, max: 0.3, start: 0.08 };
 
 /** What is being worked on: the picture, the copy cut from, and its cut-out as it was, new, or none. */
 interface Work { url: string; picture: HTMLImageElement; copy: HTMLCanvasElement; cut: 'none' | 'kept' | 'new'; color: string | null }
@@ -48,6 +51,9 @@ export function CropWindow({ authToken, whose = '', name, at, onClose, onSaved }
   const [tool, setTool] = useState<Tool>('move');
   /** Counts what was cut, as the copy is drawn on in place. */
   const [cuts, setCuts] = useState(0);
+  const [tip, setTip] = useState(BRUSH.start);
+  /** Where on the big canvas the pointer is, as parts of it; none while it is elsewhere. */
+  const [over, setOver] = useState<Spot | null>(null);
   const [said, setSaid] = useState<{ words: string; wrong?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const big = useRef<HTMLCanvasElement>(null);
@@ -124,6 +130,8 @@ export function CropWindow({ authToken, whose = '', name, at, onClose, onSaved }
     const r = big.current!.getBoundingClientRect(), s = pictureScale(work!.copy, crop!, SIZE * EDGE);
     return [(((e.clientX - r.left) / r.width - 0.5) * SIZE) / s + crop!.x * work!.copy.width, (((e.clientY - r.top) / r.height - 0.5) * SIZE) / s + crop!.y * work!.copy.height];
   };
+  /** The brush's radius on the copy. */
+  const reach = () => ((tip / 2) * SIZE) / pictureScale(work!.copy, crop!, SIZE * EDGE);
   /** Something was cut or brought back: whether its background has gone may have changed with it. */
   const wasCut = () => {
     setWork((w) => (w ? { ...w, cut: 'new' } : w));
@@ -154,18 +162,20 @@ export function CropWindow({ authToken, whose = '', name, at, onClose, onSaved }
       return;
     }
     grab.current = { x: e.clientX, y: e.clientY, spot };
-    if (tool !== 'move') { brush(work.copy, spot, spot, tool === 'back' ? work.picture : null); setCuts((n) => n + 1); }
+    if (tool !== 'move') { brush(work.copy, spot, spot, reach(), tool === 'back' ? work.picture : null); setCuts((n) => n + 1); }
   };
   const move = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setOver([(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]);
     const was = grab.current;
     if (!was || !work) return;
     const spot = spotOf(e);
     grab.current = { x: e.clientX, y: e.clientY, spot };
     if (tool === 'move') {
-      const wide = e.currentTarget.getBoundingClientRect().width * INSIDE;
+      const wide = r.width * INSIDE;
       change((c) => dragged(c, (e.clientX - was.x) / wide, (e.clientY - was.y) / wide));
     } else {
-      brush(work.copy, was.spot, spot, tool === 'back' ? work.picture : null);
+      brush(work.copy, was.spot, spot, reach(), tool === 'back' ? work.picture : null);
       setCuts((n) => n + 1);
     }
   };
@@ -206,14 +216,19 @@ export function CropWindow({ authToken, whose = '', name, at, onClose, onSaved }
   };
 
   const ready = !!work && !!crop;
+  const brushing = ready && (tool === 'rub' || tool === 'back');
   const says = !ready ? 'OPENING…' : tool !== 'move' ? SAYS[tool] : crop.open
     ? 'Above the dashed line it comes out over the ring.'
     : 'This picture has a background, so it stays inside the ring. Upload a PNG or WebP without one to skip step 1.';
   return ReactDOM.createPortal(
     <DraggableWindow title={`CROP.EXE · ${name.toUpperCase()}`} pos={pos} setPos={setPos} onClose={onClose} windowStyle={{ width: 580, maxWidth: '96vw' }} contentStyle={{ maxHeight: '80vh' }}>
       <div className="crop-body">
+        <div className="crop-view">
         <canvas ref={big} width={SIZE} height={SIZE} tabIndex={0} role="img" aria-label="The picture, as it will sit on the ring" className={`crop-big ${tool}`}
-          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={keys} />
+          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => setOver(null)} onKeyDown={keys} />
+        {/* What the brush covers: under the pointer, in the middle while its size is set. */}
+        {brushing && <i data-testid="crop-brush" className="crop-brush" style={{ width: `${tip * 100}%`, left: `${(over?.[0] ?? 0.5) * 100}%`, top: `${(over?.[1] ?? 0.5) * 100}%` }} />}
+        </div>
         <div className="crop-side">
           <div style={{ display: 'flex', justifyContent: 'space-around', alignItems: 'end' }}>
             <div style={small}><canvas ref={onMap} width={264} height={264} aria-hidden />BATTLE MAP</div>
@@ -237,6 +252,9 @@ export function CropWindow({ authToken, whose = '', name, at, onClose, onSaved }
               ))}
             </div>
           </div>
+          <label title={brushing ? undefined : 'For RUB OUT and BRING BACK. Press one of them first.'}>BRUSH SIZE
+            <input type="range" min={BRUSH.min} max={BRUSH.max} step={0.01} value={tip} disabled={!brushing} onChange={(e) => setTip(Number(e.target.value))} />
+          </label>
           <div className="crop-tools">
             <button type="button" className="utility-btn" disabled={!ready || busy} onClick={startAgain}>START AGAIN</button>
             <button type="button" className="upload-btn" disabled={!ready || busy} onClick={save}>{busy ? 'SAVING…' : 'SAVE'}</button>

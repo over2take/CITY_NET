@@ -31,9 +31,9 @@ export const pixelsOf = (copy: HTMLCanvasElement) => pen(copy).getImageData(0, 0
 export const putPixels = (copy: HTMLCanvasElement, pixels: ImageData) => pen(copy).putImageData(pixels, 0, 0);
 
 export type Spot = [x: number, y: number];
-/** A stroke of the brush from one spot to the next: rubbed out, or with `back` that part of the picture as it was. */
-export const brush = (copy: HTMLCanvasElement, from: Spot, to: Spot, back: HTMLImageElement | null) => {
-  const g = pen(copy), r = Math.min(copy.width, copy.height) * 0.05;
+/** A stroke of the brush, `r` its radius on the copy, from one spot to the next: rubbed out, or with `back` that part of the picture as it was. */
+export const brush = (copy: HTMLCanvasElement, from: Spot, to: Spot, r: number, back: HTMLImageElement | null) => {
+  const g = pen(copy);
   const steps = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / (r / 3)));
   g.save();
   g.beginPath();
@@ -43,7 +43,9 @@ export const brush = (copy: HTMLCanvasElement, from: Spot, to: Spot, back: HTMLI
     g.arc(x, y, r, 0, Math.PI * 2);
   }
   g.clip();
-  if (back) drawWhole(copy, back); else g.clearRect(0, 0, copy.width, copy.height);
+  g.clearRect(0, 0, copy.width, copy.height);
+  // Added to what the clearing left: along the brush's soft edge the two make up a whole, where drawing over it left a faint line.
+  if (back) { g.imageSmoothingQuality = 'high'; g.globalCompositeOperation = 'lighter'; g.drawImage(back, 0, 0, copy.width, copy.height); }
   g.restore();
 };
 

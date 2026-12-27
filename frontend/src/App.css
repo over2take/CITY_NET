@@ -1063,7 +1063,10 @@ header {
 .crop-body canvas.crop-city { width: 66px !important; height: 66px !important; margin: 0 auto; }
 .crop-body canvas.crop-big { width: 320px !important; height: auto !important; max-width: 100%; aspect-ratio: 1; box-sizing: border-box; border: 1px solid var(--dark-green); touch-action: none; cursor: grab; }
 .crop-big:active { cursor: grabbing; }
-.crop-big.wand, .crop-big.rub, .crop-big.back { cursor: crosshair; }
+.crop-big.wand { cursor: crosshair; }
+.crop-big.rub, .crop-big.back { cursor: none; }
+.crop-view { position: relative; width: 320px; max-width: 100%; overflow: hidden; }
+.crop-brush { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); box-sizing: border-box; border: 1px solid var(--cyan); border-radius: 50%; box-shadow: 0 0 0 1px var(--black), inset 0 0 0 1px var(--black); pointer-events: none; }
 .crop-big:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
 .crop-side { flex: 1 1 190px; min-width: 0; display: flex; flex-direction: column; gap: 9px; line-height: 1.2; }
 .crop-why { display: block; min-height: 1.3em; margin-top: -6px; font-size: 0.65rem; color: var(--warning); }
