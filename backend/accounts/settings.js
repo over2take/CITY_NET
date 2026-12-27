@@ -24,6 +24,8 @@ const SETTINGS = {
   // None until one is picked, as the theme, so the browser's own stands.
   font: { choices: FONTS, start: null },
   textSize: { choices: TEXT_SIZES, start: null },
+  // Whether tokens and their rings move (2026-12-27, SYSTEM_INFO's TOKEN ANIMATION).
+  tokenAnimation: { choices: ['on', 'off'], start: null },
 };
 
 /**

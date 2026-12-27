@@ -397,6 +397,7 @@ CITY_NET/
 │   │   ├── attackSr6.js        # SR6 combat resolution — attack pool (hits/glitch), AR vs Armor Rating DV modifier, potential damage (soak manual)
 │   │   ├── npcPrivacy.js       # What of an NPC's sheet a caller may see. The map list and token card are public, so the sheet and a silhouetted face go only to the GM or a granted editor, who can open the sheet anyway; everyone else gets the token drawn in its side's color
 │   │   ├── portraitCrop.js    # Where a character's face is in their picture (CROP.EXE): a crop held to its limits, its cut-out file, and the color of a token's ring
+│   │   ├── tokenRing.js # The 13 rings a photo token can have, and one as sent held to them; how each is drawn is frontend/src/utils/ringPatterns.ts
 │   │   ├── identity.js         # Sheet = source of truth for player identity: mirrors name/description to tokens, display-name cache for rolls; also drives the vehicle mirror, so every caller that saves a sheet refreshes it
 │   │   ├── vehicleSeats.js     # Seats derived from the book's Crew number — ids are positional (driver, seat2..seatN) so the server needs only the count to validate one. Guns are deliberately not seats: a Tank is crew 3 with 3 hardpoints and can never man every gun and drive at once
 │   │   ├── cyberware.js        # Chrome as rows, and the three ways it arrives. Reads a Companion export from `type` rather than `name` — real exports leave the name blank, which is why the import brought back nothing at all — and takes the humanity cost with it. Also parses the free-text field this replaced, and gathers the printed form's numbered boxes. Nothing here knows where a piece is installed, because no source does. Each row keeps the mods fitted to it (cyberMods), as the sheet's own reading does
@@ -856,6 +857,7 @@ CITY_NET/
 │       ├── system_builder_engine.test.js # The formula language (precedence, functions, 0 for NaN, and a list of script-shaped inputs it refuses), limits, and definitions: dependency order, lookups, conditions, rules, and every mistake reported at once
 │       ├── npc_privacy.test.js         # The map list and token card as anonymous, player and revoked-editor callers see them: no NPC sheet, no silhouetted face, even in the raw response text; the GM and a granted editor still get both
 │       ├── portrait_crop.test.js       # CROP.EXE's answer: whose they may set, what is kept, and that it goes wherever the picture goes, never a silhouetted face to a player
+│       ├── token_ring.test.js # A photo token's ring: whose they may pick, the same list as the map's, on the map and in CROP.EXE, and put away and back with the character
 │       ├── character_file_table.test.js # A character saved and brought in at the table (Phase 9): the maximum without a condition, armor and money in words; over another player's, saved again the same; the log; not in a fight or with a hit waiting; over the socket
 │       ├── character_library.test.js # A player's characters (Phase 9): put away and back exactly as they were; a token gone and another placed; not in a fight or with a hit or a roll waiting; a switch that fails part way leaves everything; those put away worked out again and in WHAT CHANGES
 │       ├── character_library_sockets.test.js # The same at the table: whose they may play; a word still being typed, an attack and the bank stay with the character they were for; a battle map's token has their health
@@ -1101,7 +1103,7 @@ CITY_NET/
 │   │   │   ├── CityGenerator.tsx       # CITY_GENERATOR: its pages PLAN, STREETS, BLOCKS and RESULT, the size typed for a dragged area, and the buttons that stay under every page; goes to RESULT once a city is made
 │   │   │   ├── CityMenuRow.tsx         # One setting on a line: name, ?, cog and choice; the buttons side by side it is picked with
 │   │   │   ├── AdminPanel.tsx          # GM dashboard with shared Mesh Lines and single-run city generation and regeneration — CITY / EXPORT / GAME / PLAYERS tabs (GAME has GIVE_ITEM beside PAY_PLAYERS, and SHOP_CATALOGUES wherever there are shops or GIVE ITEM); CITY_GENERATOR's settings and its run (clear, generate, save, report), drawn by CityGenerator.tsx; CUSTOM type integrates into NEXT_STYLE cycle using cross-map custom_structure_library; data-driven HouseRulesPanel for CP:R, CWN, and SR6; SR6 Edge replenishment (reset all / give 1 to player); a built-in game's own CONDITIONS for the main admin (TableConditionsPanel); a custom game's RESTS for the GM and editors (GameRestsPanel), with the NPCs on the map being viewed; a custom game's own house rules beside the shared ones in HOUSE RULES, one APPLY for all, following the game when it changes. The GAME tab's RESTS and BANK are folders of its own (R2b, GameFolder.tsx), RESTS out of TTRPG_SYSTEM, a line before what the GM hands out; AWARD_EXPERIENCE where XP is spent (7f2c2); AdminPanel itself only picks the battle map's panel or the city's (CityAdminPanel), two components so their hooks never mix; HOUSE RULES offers a custom system's SHOW ENCUMBRANCE, BAND CONDITIONS and APPLY CONDITION MODIFIERS where it has what each switches (8a6b); BUILDING TYPE grouped as FEATURES groups them: the game's own shops first under THIS GAME'S SHOPS, then SHOPS and OTHER BUILDINGS, and shows a type the game hasn't got as it is so saving keeps it (8a7b3a); HOUSE RULES' choices (8b5b): APPLY DAMAGE and WORK OUT RESISTANCES picked from a few, the system's marked and kept as following it
-│   │   │   ├── TokenSwitches.tsx       # TOKEN_HEALTH_BARS and TOKEN_CONDITIONS on the GAME tab, the city's and a battle map's: what tokens have around them on the map, for the whole table
+│   │   │   ├── TokenSwitches.tsx       # TOKEN_STYLE (RHOMBUS or PHOTO), TOKEN_HEALTH_BARS and TOKEN_CONDITIONS on the GAME tab, the city's and a battle map's: how tokens look and what they have around them on the map, for the whole table
 │   │   │   ├── SignSwitches.tsx        # BIG BANNERS, MOVING SIGNS and LIGHT LINES under SIGN_DENSITY, for everyone, and the SIGN_ART button; also the ON / OFF row GROUND GLOW uses
 │   │   │   ├── CityTab.tsx             # The CITY tab's parts: the big + CITY_GEN, BUILD_CITY (the hand tools, each with a ?), MAP_SETTINGS (scale, sidewalks, signs, lights, traffic) and CLEAN_UP (purges and CLEAR_MAP)
 │   │   │   ├── LightSettings.tsx       # LIGHT_DENSITY in its LIGHT SETTINGS folder on the CITY tab, for everyone
@@ -1145,6 +1147,7 @@ CITY_NET/
 │   │   │   ├── Rhombuses.tsx           # Player, enemy and friendly token meshes with smooth placement and removal, carries the vehicle badge, drawn always rather than on hover — cover you have to hover to discover is cover nobody accounts for; and the token's conditions as up to four icons above it, then +N, for everyone; a player's token's health bar, vehicle and conditions only while its owner is online, as the token itself; a blinking ! first in a token's condition icons while a hit waits that the viewer may apply, clicked to open its HEALTH (8w2)
 │   │   │   ├── Overpasses.tsx          # Elevated road meshes: City Gen 2.0's bridges with their gates or towers and its overpasses with walls and lamps, the rest as deck tiles, ramps and pillars, + ghost OverpassPreview. A bridge takes a click, glows while picked and has the color of its marks; a road over dry land doesn't
 │   │   │   ├── TokenGem.tsx            # A token's shape: a faint halo, the body, the core seen through it and the edges of both, drawn in that order; only the body is pointed at
+│   │   │   ├── PhotoToken.tsx # A photo token: whoever it is over their ring, drawn as one, its foot and stem in the city; only the disc is pointed at
 │   │   │   ├── TokenPreview.tsx        # A new enemy or friendly token's outline while the GM places it, on the road above the spot
 │   │   │   ├── GroundGrid.tsx          # The grid lines on the city ground, which go with the camera and never end, drawn first so they never break through water or streets
 │   │   │   ├── MapElements.tsx         # Roads, water, overlays; RoadEraser (segment/path delete with hover highlight)
@@ -1245,6 +1248,7 @@ CITY_NET/
 │   │   │   ├── BuildingWindow.tsx      # A building's info window as a terminal: folders down the left (INFO, RESIDENTS, and GM NOTES for the main admin only), the open one's text on the right, the building in the corner. Up and down arrows or a click switch folders; the caller hands over the buttons that apply. Reads exactly the fields the old window did; one of the game's own shops by its name (8a7b3a)
 │   │   │   ├── BracketPortrait.tsx      # The sheet's targeting-bracket portrait frame, with its upload and CROP: on the sheet's head and NEW_CHARACTER.EXE's WHO THEY ARE
 │   │   │   ├── CropWindow.tsx          # CROP.EXE: where the face is in a portrait, dragged and zoomed on the token's ring, and its background cut out by hand
+│   │   │   ├── TokenRing.tsx # CHARACTER_CONTROLS' TOKEN_RING where tokens are photos: their token as it is, and the 13 rings to pick from, moving
 │   │   │   ├── PortraitFace.tsx        # A small square face as CROP.EXE has it: the tracker, the character cards, the NPC library
 │   │   │   ├── BuyNumbers.tsx          # A point buy in NEW_CHARACTER.EXE (7c3d): the points left, each stat's number, what it cost and what the next costs, a button either way; a stat the GM typed in SET BY GM, costing nothing
 │   │   │   ├── BuildingPreview.tsx     # The corner picture: the GM's photo, else the building's own parts turning as a wireframe in its own small canvas, else the CITY_NET badge; a bridge's too (PlacePreview). The color is read from the theme's CSS variable where it sits - the info windows render outside the ThemeContext provider, so the context alone drew every theme in classic green
@@ -1502,9 +1506,10 @@ CITY_NET/
 │   │   │       ├── SheetAttackPanel.cyber.test.tsx  # Attacking with body weaponry, the only way a player reaches the server's cyberIndex
 │   │   │       ├── AdminPanel.districts.test.tsx    # Districts in three views: ASSIGN only adds, EDIT changes the color and removes one at a time, and nothing empties a district by accident
 │   │   │       ├── AdminPanel.tokencontrol.test.tsx # Handing a friendly NPC to the players running it: what the panel offers, what it sends, and never a grant on a token that can't carry one. The height a token is saved at, and where a new one starts
-│   │   │       ├── TokenSwitches.test.tsx  # Each ticked until switched off, kept for the table; no health bars offered where tokens have no health
+│   │   │       ├── TokenSwitches.test.tsx  # TOKEN_STYLE, RHOMBUS till PHOTO is picked; the others each ticked until switched off, kept for the table; no health bars offered where tokens have no health
 │   │   │       ├── CityTab.test.tsx        # Every tool and its ?, planting trees, each map setting and the scale at APPLY, CLEAN_UP shut at first and what each of its buttons does
 │   │   │       ├── CropWindow.test.tsx     # CROP.EXE's controls and what each save sends; where the crop shows, and who has the button
+│   │   │       ├── TokenRing.test.tsx # TOKEN_RING's pick, sent and put back when refused; who is drawn on a photo token; TOKEN ANIMATION in SYSTEM_INFO
 │   │   │       ├── CityGenerator.test.tsx  # Each setting on its page, RESULT by itself once a city is made, LOCATE, a size that doesn't fit, the line and buttons under every page
 │   │   │       ├── TrafficSwitch.test.tsx  # NORMAL until the server says, and what the GM picks
 │   │   │       ├── GhostTraffic.test.tsx   # The cars as drawn: on their street and in the lanes of a highway, as many as the GM wants, and still where they were when a token moves or a street is added
@@ -1649,6 +1654,7 @@ CITY_NET/
 │   │   │   ├── useBattleMaps.ts    # The battle maps of the building or bridge that's picked, and reading them again; never another's, however late an answer is
 │   │   │   ├── useBuildingClick.ts # Require a matching press before a building can consume a pointer release
 │   │   │   ├── useTokenAnimation.ts # Start and reverse token transitions on placement, removal and reconnect
+│   │   │   ├── useTokenFace.ts # Who is on a photo token, drawn once: their picture as it was cropped, or their first letter
 │   │   │   ├── useTokenMoves.ts # Keeps the list of what is on the map right as tokens move, written down once they stand still
 │   │   │   ├── useTokenRows.ts # Retain deleted token drawings until their exit animation finishes
 │   │   │   ├── useMapData.ts       # Location/district/road/overpass/water body/sign data fetching with trailing city reads and stale response protection. Roads and overpasses that come back unchanged keep their list, so the streets are not drawn again. Sends the GM's sign-in with the location list, held in a ref so signing in does not give fetchLocations a new identity. Loads a whole map behind its sign (mapLoad): asked again when there is no answer, streets drawn before buildings, changes meanwhile asked for after, and mapsLeft going up when what is open for the old map has to close
@@ -1665,6 +1671,7 @@ CITY_NET/
 │   │   │   ├── useTextSize.ts        # The person's TEXT SIZE (2026-12-18), kept as the theme is; TextSizeContext, how much every window and tip grows
 │   │   │   ├── useWindowOpen.ts      # Whether a window is open and showing: opening one that is minimized puts it back (2026-12-27)
 │   │   │   ├── useRenderDistance.ts  # The RENDER DISTANCE of this browser, never kept on the account
+│   │   │   ├── useTokensMove.ts # Whether tokens move on their map, TOKEN ANIMATION, a useAccountSetting; starts OFF where the computer asks for less motion
 │   │   │   ├── useNpcs.ts            # NPC_LIBRARY.EXE's NPCs and folders, asked for as it opens and whenever a token comes or goes or a picture changes (2026-12-22)
 │   │   │   ├── useNpcMapDrop.ts        # The map as somewhere NPCs dragged from the library can be let go, and what letting go does beside the pointer
 │   │   │   ├── usePlayerCharacters.ts # Every player's characters for the GM's library, asked again when a sheet or token changes, once for several (Phase 9)
@@ -2105,6 +2112,10 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │       ├── tokenDash.ts  # A melee attacker's token drawn dashing to its target and back (2026-12-22), its place never changed
 │   │       ├── tokenGem.ts   # The shapes of the tokens, a player's, an enemy's and a friendly's, their colors, and how each turns, beats and fades: by the time, not the frame, its edges fainter the smaller it is on the screen; and how much higher it is drawn so it never dips into the street
 │   │       ├── photoToken.ts # A photo token drawn flat: the ring in the token's own color, and the person over it, inside below the line and out over it above
+│   │       ├── ringPatterns.ts # The 13 patterns of a photo token's ring, each drawn at a moment in the token's own color
+│   │       ├── ringTextures.ts # The rings on the map: one picture for each pattern and color, drawn again some twenty times a second while in sight
+│   │       ├── photoDisc.ts # Where a photo token is: its size, facing the camera, standing on its stem in the city, lying over a battle map
+│   │       ├── tokenLook.ts # How this person's map draws tokens: photos or not, moving or not, and the theme's background
 │   │       ├── portraitCrop.ts # Where a face is in a picture: a crop read, started, moved and held on it, the background clicked away, and the picture in a square box
 │   │       ├── cropPicture.ts # The copy of a picture CROP.EXE cuts from, its brush, and the file it makes
 │   │       ├── tokenMotion.ts # How much of a token is there, and its spin, over the token transition; the glide to a token's spot, never past it however long the tab was hidden
@@ -2177,6 +2188,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │           ├── tokenDash.test.ts        # The dash: there, the strike, all the way back; short of the target
 │   │           ├── tokenGem.test.ts         # The shapes and cores, as far round in a second on any screen, the colors, white edges when selected, and the edges from far out
 │   │           ├── portraitCrop.test.ts     # Where a picture starts, one with a background never past its edge, and what a click on the background clears
+│   │           ├── ringPatterns.test.ts # Each ring the same at the same moment, moving but PLAIN, in the token's color; how often the map draws one; where the disc is
 │   │           ├── trayBeside.test.ts       # The tray beside the new character window, as far as the screen allows; left where it is when it isn't over it
 │   │           ├── keyboardPan.test.ts      # WASD for every player and the GM, never the streamer; a key in a box, pick list or slider moves nothing
 │   │           ├── cityArea.test.ts         # An area as the points around it, dragged or drawn, and none until there is one
@@ -2342,6 +2354,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │       ├── user-font.spec.ts # A FONT picked in SYSTEM_INFO: the text in it, DYSLEXIA FRIENDLY loaded, kept after a refresh and on another computer (2026-12-18)
 │       ├── text-size.spec.ts # TEXT SIZE 150%: SHEET.EXE and the sidebar grown, kept on the screen, its tabs reached and dragged; kept after a refresh; 100% as before (2026-12-18)
 │       ├── sheet-tab-settings.spec.ts # The sheet tab's ⚙: THEME, FONT and TEXT SIZE picked there, the main app following; SYSTEM_INFO's pick reaching the tab (2026-12-18)
+│       ├── photo-tokens.spec.ts # TOKEN_STYLE to PHOTO on the GM's GAME tab, a player's ring on everyone's map, and TOKEN ANIMATION off on theirs alone
 │       ├── size-check.spec.ts # The FONT and TEXT SIZE check: SHEET.EXE on ACTIONS at every size and in each font at 150%, on the screen, nothing spilling, cut off or overlapping, its "?" beside it (2026-12-18)
 │       ├── sheet-vitals.spec.ts # The vitals strip (8s3b): DAMAGE in SHEET.EXE and HEAL on the ⧉ tab moving the token and both sheets; the HP bar opening HEALTH in place on the tab; a condition put on in SHEET.EXE shown on the tab and taken off there, and a long rest taken from the tab's REST ▾ (8s3c); two tracks: STUN picked, damage past its maximum spilling into PHYSICAL, said (8s3d1); the GM taking damage off a player from the box in their view of the sheet, the player's SHEET.EXE following (8s3d2)
 │       ├── sheet-ranks.spec.ts     # A rank on the sheet (7f1c1): Athletics picked as EXPERT, its worth = 7 beside it, a formula reading it at 8, the step and worth kept by the server

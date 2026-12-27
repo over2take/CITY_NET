@@ -10,6 +10,8 @@ interface HealthBarProps {
   isBattleMap?: boolean;
   /** How far the token reaches from its middle, before the zoom: the bar is drawn that much nearer, in front of it. */
   reach?: number;
+  /** On the city map, how far right of the token's middle the bar's own is. */
+  beside?: number;
 }
 
 /** After everything of the map's that is see-through, the tokens and signs (10) among it, or what is drawn next covers it. */
@@ -17,7 +19,7 @@ const OVER_TOKENS = 11;
 /** Drawn at least this much nearer than the token's middle, or its lower end goes into the ground when seen from low down. */
 const NEARER = 4;
 
-export const HealthBar: React.FC<HealthBarProps> = ({ hpCurrent, hpMax, hpTemp = 0, position = [0, 2.0, 0], isBattleMap = false, reach = 1 }) => {
+export const HealthBar: React.FC<HealthBarProps> = ({ hpCurrent, hpMax, hpTemp = 0, position = [0, 2.0, 0], isBattleMap = false, reach = 1, beside = 2.2 }) => {
   const materialRef = useRef<THREE.ShaderMaterial>(null);
   const tempMaterialRef = useRef<THREE.ShaderMaterial>(null);
   
@@ -69,7 +71,7 @@ export const HealthBar: React.FC<HealthBarProps> = ({ hpCurrent, hpMax, hpTemp =
       // Billboard the mesh to always face camera
       vec4 mvPosition = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
       mvPosition.xy += position.xy * size * ${isBattleMap ? '5.0' : '1.0'};
-      mvPosition.x += size * ${isBattleMap ? '0.0' : '2.2'}; // Center on Battle Map, offset on City Map
+      mvPosition.x += size * ${(isBattleMap ? 0 : beside).toFixed(1)}; // Center on Battle Map, offset on City Map
       gl_Position = projectionMatrix * mvPosition;
       // Its place on the screen is its own; its depth is in front of the token, so the token never covers it and a building in front still does.
       vec4 near = projectionMatrix * vec4(mvPosition.xy, mvPosition.z + min(nearer * size, -mvPosition.z * 0.5), 1.0);

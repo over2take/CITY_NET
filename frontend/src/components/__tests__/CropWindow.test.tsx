@@ -7,6 +7,7 @@ import { CropWindow } from '../CropWindow';
 import { PortraitFace } from '../PortraitFace';
 import { TvPortrait } from '../TvPortrait';
 import { BracketPortrait } from '../BracketPortrait';
+import { ringOf } from '../../utils/ringPatterns';
 import { asPng, brush, copyOf, loadPicture, pixelsOf, putPixels } from '../../utils/cropPicture';
 
 // CROP.EXE (2026-12-27) with its pictures stood in for, as there is no canvas here: what it asks, what each control does and what it sends. The
@@ -14,11 +15,13 @@ import { asPng, brush, copyOf, loadPicture, pixelsOf, putPixels } from '../../ut
 
 vi.mock('../../utils/cropPicture', () => ({ loadPicture: vi.fn(), copyOf: vi.fn(), pixelsOf: vi.fn(), putPixels: vi.fn(), brush: vi.fn(), asPng: vi.fn() }));
 
+vi.mock('../../utils/ringPatterns', async (real) => { const own = await real<typeof import('../../utils/ringPatterns')>(); return { ...own, ringOf: vi.fn(own.ringOf) }; });
+
 const WHOLE = { width: 100, height: 100, data: new Uint8ClampedArray(40_000).fill(255) };
 /** A person with nothing round them: all but the top fifth. */
 const CUT_OUT = { ...WHOLE, data: WHOLE.data.map((_, i) => (i < 8_000 ? 0 : 255)) };
 const CROP = { x: 0.4, y: 0.6, z: 1.5, line: 0.2, a: 1, open: true };
-let told: { portrait_url: string; portrait_crop: string | null; color: string | null };
+let told: { portrait_url: string; portrait_crop: string | null; color: string | null; ring?: string | null };
 let answer: { status: number; body: object };
 let sent: { url: string; auth: string; form: Record<string, unknown> }[];
 
@@ -52,6 +55,14 @@ const press = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 const save = async () => { press('SAVE'); await waitFor(() => expect(screen.getByRole('button', { name: 'SAVE' })).toBeEnabled()); const last = sent.at(-1)!; return { ...last, crop: JSON.parse(last.form.crop as string) }; };
 
 describe('CROP.EXE', () => {
+  it('on the ring they picked, PLAIN for none (2026-12-27)', async () => {
+    const paper = new Proxy({ canvas: { width: 100 } } as Record<string, unknown>, { get: (o, k: string) => (k in o ? o[k] : () => ({ addColorStop: () => {} })), set: () => true });
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(paper as never);
+    told.ring = 'hazard';
+    await open();
+    await waitFor(() => expect(ringOf).toHaveBeenLastCalledWith('hazard'));
+  });
+
   it('opens on the crop there is, and saves it for whom it was asked, cut-out kept', async () => {
     told.portrait_crop = JSON.stringify({ ...CROP, cut: '/cut.png' });
     const onSaved = vi.fn();

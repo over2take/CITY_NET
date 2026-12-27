@@ -126,15 +126,15 @@ const swap = async (db, { system, username, now, to }) => {
     const token = await tokenOf(db, username);
     if (now) {
       if (token) await run(db, `INSERT OR REPLACE INTO character_health (sheet_id, ${COLUMNS}) SELECT ?, ${COLUMNS} FROM locations WHERE id = ?`, [now, token.id]);
-      const was = await get(db, 'SELECT data, portrait_url, portrait_crop, backdrop_url, updated_at FROM character_sheets WHERE id = ?', [now]);
-      await run(db, 'INSERT INTO put_away_characters (id, username, system, data, portrait_url, portrait_crop, backdrop_url, bank, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [now, username, system, JSON.stringify(putAwayData(parse(was.data))), was.portrait_url, was.portrait_crop, was.backdrop_url, JSON.stringify(await takeMoney(db, username, system)), was.updated_at]);
+      const was = await get(db, 'SELECT data, portrait_url, portrait_crop, token_ring, backdrop_url, updated_at FROM character_sheets WHERE id = ?', [now]);
+      await run(db, 'INSERT INTO put_away_characters (id, username, system, data, portrait_url, portrait_crop, token_ring, backdrop_url, bank, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [now, username, system, JSON.stringify(putAwayData(parse(was.data))), was.portrait_url, was.portrait_crop, was.token_ring, was.backdrop_url, JSON.stringify(await takeMoney(db, username, system)), was.updated_at]);
       await run(db, 'DELETE FROM character_sheets WHERE id = ?', [now]);
     }
-    const next = to ? await get(db, 'SELECT * FROM put_away_characters WHERE id = ?', [to]) : { id: null, data: '{}', portrait_url: null, portrait_crop: null, backdrop_url: null, bank: '{}' };
+    const next = to ? await get(db, 'SELECT * FROM put_away_characters WHERE id = ?', [to]) : { id: null, data: '{}', portrait_url: null, portrait_crop: null, token_ring: null, backdrop_url: null, bank: '{}' };
     const health = to ? await get(db, 'SELECT hp_max FROM character_health WHERE sheet_id = ?', [to]) : null;
     const data = token ? onToken(parse(next.data), token.id, health ? health.hp_max : null) : parse(next.data);
-    const { lastID: id } = await run(db, 'INSERT INTO character_sheets (id, username, system, data, portrait_url, portrait_crop, backdrop_url) VALUES (?, ?, ?, ?, ?, ?, ?)', [next.id, username, system, JSON.stringify(data), next.portrait_url, next.portrait_crop, next.backdrop_url]);
+    const { lastID: id } = await run(db, 'INSERT INTO character_sheets (id, username, system, data, portrait_url, portrait_crop, token_ring, backdrop_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [next.id, username, system, JSON.stringify(data), next.portrait_url, next.portrait_crop, next.token_ring, next.backdrop_url]);
     await run(db, 'DELETE FROM put_away_characters WHERE id = ?', [id]);
     await giveMoney(db, username, system, parse(next.bank));
     // A new one has none yet: blanks, as a token has in a game it was never in, and never the last character's.

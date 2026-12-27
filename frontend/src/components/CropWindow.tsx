@@ -4,7 +4,8 @@ import { DraggableWindow } from './DraggableWindow';
 import { themeRoot } from '../utils/themeRoot';
 import { clickAway, comesOut, dragged, held, LINE, readCrop, seeThrough, startingCrop, ZOOM, type PortraitCrop } from '../utils/portraitCrop';
 import { asPng, brush, copyOf, loadPicture, pixelsOf, putPixels, type Spot } from '../utils/cropPicture';
-import { BAND, drawPerson, drawPicture, drawRing, inkOf, pictureScale } from '../utils/photoToken';
+import { BAND, drawPerson, drawPicture, inkOf, pictureScale } from '../utils/photoToken';
+import { PAD, ringOf, STILL } from '../utils/ringPatterns';
 
 // CROP.EXE (2026-12-27; approved mockup docs/mockups/photo-tokens.html): where the face is in someone's portrait, dragged and zoomed on the ring of
 // their token, and its background cut out by hand where it has one. The uploaded picture is never changed, so START AGAIN always works.
@@ -31,8 +32,6 @@ const SAYS: Record<Exclude<Tool, 'move'>, string> = {
 
 /** The big canvas, and how much of it is the ring. */
 const SIZE = 640, EDGE = 0.36;
-/** A token drawn small: the ring, and room for whoever comes out over it. */
-const PAD = 1.5;
 /** The inside of the ring, as a part of the big canvas. */
 const INSIDE = 2 * EDGE * (1 - BAND);
 
@@ -40,7 +39,7 @@ const INSIDE = 2 * EDGE * (1 - BAND);
 const BRUSH = { min: 0.02, max: 0.3, start: 0.08 };
 
 /** What is being worked on: the picture, the copy cut from, and its cut-out as it was, new, or none. */
-interface Work { url: string; picture: HTMLImageElement; copy: HTMLCanvasElement; cut: 'none' | 'kept' | 'new'; color: string | null }
+interface Work { url: string; picture: HTMLImageElement; copy: HTMLCanvasElement; cut: 'none' | 'kept' | 'new'; color: string | null; ring?: string | null }
 
 const small: React.CSSProperties = { fontSize: 11, textAlign: 'center' };
 
@@ -76,7 +75,7 @@ export function CropWindow({ authToken, whose = '', name, at, onClose, onSaved }
         const picture = await loadPicture(body.portrait_url);
         const copy = copyOf(picture, kept?.cut ? await loadPicture(kept.cut) : undefined);
         if (gone) return;
-        setWork({ url: body.portrait_url, picture, copy, cut: kept?.cut ? 'kept' : 'none', color: body.color });
+        setWork({ url: body.portrait_url, picture, copy, cut: kept?.cut ? 'kept' : 'none', color: body.color, ring: body.ring });
         setCrop(kept ? held(kept) : startingCrop(pixelsOf(copy)));
       } catch {
         if (!gone) setSaid({ words: 'THE PICTURE COULDN’T BE OPENED', wrong: true });
@@ -106,7 +105,7 @@ export function CropWindow({ authToken, whose = '', name, at, onClose, onSaved }
       g.translate(n / 2, n / 2);
       // All of the picture, faint, so there is something to drag.
       if (whole) { g.globalAlpha = 0.3; drawPicture(g, work.copy, crop, R); g.globalAlpha = 1; }
-      drawRing(g, R, ink);
+      ringOf(work.ring).draw(g, R, ink, STILL);
       drawPerson(g, layer.current, work.copy, crop, R);
       if (whole && comesOut(crop)) {
         g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.setLineDash([10, 8]);

@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { Html } from '@react-three/drei';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useTokenAnimation } from '../hooks/useTokenAnimation';
 import { glide, tokenFrame } from '../utils/tokenMotion';
 import { grab, landing, tokenHeight, type Spot } from '../utils/decks';
@@ -18,6 +18,10 @@ import { parseOnToken, shownConditions, mapIcons } from '../sheets/tokenConditio
 import { ConditionIcon } from './ConditionIcon';
 import { TokenGem } from './TokenGem';
 import { edgesFrom, fadeGem, liftOff, SIDE_COLOR, turnGem } from '../utils/tokenGem';
+import { RHOMBUS_LOOK } from '../utils/tokenLook';
+import { PhotoToken } from './PhotoToken';
+import { useTokenFace } from '../hooks/useTokenFace';
+import { discLift, discReach, poseDisc } from '../utils/photoDisc';
 import { NPC_TOKEN } from '../utils/mapDrop';
 import { aboveToken, allButTokens, reachOf, TOKEN } from '../utils/aboveToken';
 
@@ -175,7 +179,7 @@ function showToken(group: THREE.Group | null, id: number, position: THREE.Vector
   return scale > 0;
 }
 
-export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true, decks = null }: any) => {
+export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true, decks = null, look = RHOMBUS_LOOK }: any) => {
   // No health bar where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
   const turnRef = useRef<THREE.Group>(null);
@@ -283,11 +287,12 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
 
     const scale = 1.875 * scaleMult * zoomComp * (isBattleMap ? 4 : 1);
     groupRef.current!.position.y += liftOff('enemy', scale, location.height / 4);
-    turnGem('enemy', turnRef.current, coreRef.current, { seconds: delta, time: state.clock.elapsedTime, speed: rotationSpeed, size: [scale, scale, scale] });
+    const time = look.moving ? state.clock.elapsedTime : 0;
+    turnGem('enemy', turnRef.current, coreRef.current, { seconds: look.moving ? delta : 0, time, speed: rotationSpeed, size: [scale, scale, scale] });
     fadeGem(scaleMult, edgesFrom(scale, d), turnRef.current, coreRef.current);
 
     // The light it throws around it beats.
-    const pulse = (0.5 + Math.sin(state.clock.elapsedTime * 6) * 0.5);
+    const pulse = (0.5 + Math.sin(time * 6) * 0.5);
     if (lightRef.current) lightRef.current.intensity = (1.0 + pulse * 4.0) * scaleMult;
 
   });
@@ -383,7 +388,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
   );
 });
 
-export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true, decks = null }: any) => {
+export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true, decks = null, look = RHOMBUS_LOOK }: any) => {
   // No health bar where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
   const groupRef = useRef<THREE.Group>(null);
@@ -492,11 +497,12 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
 
     const scale = 1.875 * scaleMult * zoomComp * (isBattleMap ? 4 : 1);
     groupRef.current!.position.y += liftOff('friendly', scale, location.height / 4);
-    turnGem('friendly', turnRef.current, coreRef.current, { seconds: delta, time: state.clock.elapsedTime, speed: rotationSpeed, size: [scale, scale, scale] });
+    const time = look.moving ? state.clock.elapsedTime : 0;
+    turnGem('friendly', turnRef.current, coreRef.current, { seconds: look.moving ? delta : 0, time, speed: rotationSpeed, size: [scale, scale, scale] });
     fadeGem(scaleMult, edgesFrom(scale, d), turnRef.current, coreRef.current);
 
     // The light it throws around it beats.
-    const pulse = (0.5 + Math.sin(state.clock.elapsedTime * 6) * 0.5);
+    const pulse = (0.5 + Math.sin(time * 6) * 0.5);
 
     if (lightRef.current) lightRef.current.intensity = (1.0 + pulse * 4.0) * scaleMult;
 
@@ -586,11 +592,15 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
   );
 });
 
-export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, activeUsers, roads, isBattleMap, battleMapPos, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true, decks = null }: any) => {
+export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, activeUsers, roads, isBattleMap, battleMapPos, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true, decks = null, look = RHOMBUS_LOOK }: any) => {
   // No health bar where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
   const turnRef = useRef<THREE.Group>(null);
   const coreRef = useRef<THREE.Group>(null);
+  /** A photo token's disc and the stem it stands on, and how much of it is there. */
+  const discRef = useRef<THREE.Group>(null);
+  const stemRef = useRef<THREE.Group>(null);
+  const thereRef = useRef(0);
   const lightRef = useRef<THREE.PointLight>(null);
   const groupRef = useRef<THREE.Group>(null);
   /** What is around the token, its health bar, names and icons: it grows with it as the camera goes further out, or the token swallows it (2026-12-22). */
@@ -697,7 +707,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
 
     const d = Math.sqrt((camPos.x - visualPos.current.x) ** 2 + (camPos.y - visualPos.current.y) ** 2 + (camPos.z - visualPos.current.z) ** 2);
 
-    if (!turnRef.current || !coreRef.current) return;
+    if (look.photo ? !discRef.current : !turnRef.current || !coreRef.current) return;
 
     if (lightRef.current) lightRef.current.visible = d < 150;
 
@@ -706,13 +716,20 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
 
     const zoomComp = Math.max(1, d / 100); 
     aroundRef.current?.scale.setScalar(zoomComp);
-    const grown = scaleMult * zoomComp * (isBattleMap ? 2.8 : 1);
-    groupRef.current!.position.y += liftOff('player', Math.max(location.width, location.height, location.depth) * grown, location.height / 2);
-    turnGem('player', turnRef.current, coreRef.current, { seconds: delta, time: state.clock.elapsedTime, speed: rotationSpeed, size: [location.width * grown, location.height * grown, location.depth * grown] });
-    fadeGem(scaleMult, edgesFrom(location.width * grown, d), turnRef.current, coreRef.current);
+    const time = look.moving ? state.clock.elapsedTime : 0;
+    if (look.photo) {
+      thereRef.current = scaleMult;
+      groupRef.current!.position.y += discLift(isBattleMap, zoomComp, location.height / 2);
+      poseDisc(discRef.current!, stemRef.current, state.camera, scaleMult, zoomComp);
+    } else {
+      const grown = scaleMult * zoomComp * (isBattleMap ? 2.8 : 1);
+      groupRef.current!.position.y += liftOff('player', Math.max(location.width, location.height, location.depth) * grown, location.height / 2);
+      turnGem('player', turnRef.current!, coreRef.current!, { seconds: look.moving ? delta : 0, time, speed: rotationSpeed, size: [location.width * grown, location.height * grown, location.depth * grown] });
+      fadeGem(scaleMult, edgesFrom(location.width * grown, d), turnRef.current!, coreRef.current!);
+    }
 
     // The light it throws around it beats.
-    const pulse = (0.7 + Math.sin(state.clock.elapsedTime * 4) * 0.3);
+    const pulse = (0.7 + Math.sin(time * 4) * 0.3);
     if (lightRef.current) lightRef.current.intensity = 2 * scaleMult * pulse;
   });
 
@@ -782,6 +799,9 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
 
   let baseColor = location.color || "#0c2b0c";
   if (location.district_color) baseColor = location.district_color;
+  const face = useTokenFace(look.photo ? { name: location.name || location.owner || '', color: baseColor, portrait_url: location.portrait_url, portrait_crop: location.portrait_crop } : null);
+  const photoReach = look.photo ? discReach(isBattleMap, !!face?.out) : undefined;
+  const hands = interactive ? { onPointerDown: handlePointerDown, onPointerMove: handlePointerMove, onPointerUp: handlePointerUp, onPointerOver: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setIsHovered(true); }, onPointerOut: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setIsHovered(false); } } : {};
 
   return (
     <group visible={false} userData={{ [TOKEN]: true }}
@@ -793,16 +813,18 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
             if (isSelected && group) { setTargetObject(group); } 
         }}
     >
-      <TokenGem side="player" color={baseColor} selected={!!isSelected} turn={turnRef} core={coreRef}
-        hands={interactive ? { onPointerDown: handlePointerDown, onPointerMove: handlePointerMove, onPointerUp: handlePointerUp, onPointerOver: (e) => { e.stopPropagation(); setIsHovered(true); }, onPointerOut: (e) => { e.stopPropagation(); setIsHovered(false); } } : {}} />
+      {look.photo
+        ? <PhotoToken ring={location.token_ring} color={baseColor} background={look.background} face={face?.canvas ?? null} selected={!!isSelected} moving={look.moving} isBattleMap={isBattleMap}
+            disc={discRef} stem={stemRef} there={thereRef} hands={hands} />
+        : <TokenGem side="player" color={baseColor} selected={!!isSelected} turn={turnRef} core={coreRef} hands={hands} />}
 
       {interactive && <group ref={aroundRef}>
         {/* What hangs above the token only while it is drawn: its owner offline, it has shrunk to nothing, so its health bar,
             vehicle and conditions go with it rather than float over an empty spot (the user, 2026-11-25). */}
         {isOnline && streamerVis.showHealthBars && healthOn && healthBars && (
-            <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} reach={Math.max(location.width, location.height, location.depth) / 2} />
+            <HealthBar key={look.photo ? 'photo' : 'gem'} hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} reach={photoReach ?? Math.max(location.width, location.height, location.depth) / 2} beside={look.photo ? 1.3 : undefined} />
         )}
-        <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('player', location, isBattleMap, isOnline && streamerVis.showHealthBars && healthOn && healthBars)}
+        <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('player', location, isBattleMap, isOnline && streamerVis.showHealthBars && healthOn && healthBars, photoReach)}
           conditionsOn={conditionsOn} waiting={!!waitingHit} onWaiting={onWaitingHit} color={baseColor} name={isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered) ? location.name : null} />
       </group>}
       <pointLight ref={lightRef} color={baseColor} intensity={2} distance={15} decay={2} />

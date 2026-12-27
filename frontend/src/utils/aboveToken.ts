@@ -36,9 +36,11 @@ export const allButTokens = (scene: THREE.Object3D) => {
   return front;
 };
 
-/** How far a token is drawn from its middle, before it grows with the distance. On a battle map with its health around it, the ring's edge. */
-export const reachOf = (kind: 'enemy' | 'friendly' | 'player', sides: { width: number; height: number; depth: number }, isBattleMap: boolean, ring: boolean) => {
+/** How far a token is drawn from its middle, before it grows with the distance. On a battle map with its health around it, the ring's edge.
+ * `photo`: how far a photo token does (utils/photoDisc.ts). */
+export const reachOf = (kind: 'enemy' | 'friendly' | 'player', sides: { width: number; height: number; depth: number }, isBattleMap: boolean, ring: boolean, photo?: number) => {
   if (isBattleMap && ring) return 10;
+  if (photo !== undefined) return photo;
   if (kind === 'player') return (Math.max(sides.width, sides.height, sides.depth) / 2) * (isBattleMap ? 2.8 : 1);
   return (kind === 'enemy' ? 0.94 : 1.2) * (isBattleMap ? 4 : 1);
 };

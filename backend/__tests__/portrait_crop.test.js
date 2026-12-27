@@ -110,7 +110,7 @@ describe('PUT /api/sheets/portrait-crop', () => {
 describe('GET /api/sheets/portrait-crop', () => {
   const read = async (auth, query = '') => (await request(app).get(`/api/sheets/portrait-crop${query}`).set('Authorization', auth)).body;
   it('the picture, its crop and the token\'s own color: a player\'s in the city first', async () => {
-    expect(await read(VEX)).toEqual({ portrait_url: FACE, portrait_crop: null, color: null });
+    expect(await read(VEX)).toEqual({ portrait_url: FACE, portrait_crop: null, ring: null, color: null });
     const inside = await token('rhombus', '#111111', 'vex');
     await run(db, 'UPDATE locations SET battle_map_id = 7 WHERE id = ?', [inside]);
     await token('rhombus', '#ff4fd8', 'vex');

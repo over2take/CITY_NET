@@ -1056,6 +1056,14 @@ header {
 .my-card-face { position: relative; width: 68px; height: 68px; flex-shrink: 0; border: 1px solid var(--card); background: color-mix(in srgb, var(--card) 6%, var(--black)); }
 .my-card-face img, .my-card-face svg { display: block; width: 100%; height: 100%; object-fit: cover; fill: currentColor; }
 .my-card-face svg { opacity: 0.35; }
+/* TOKEN_RING: their token as it is, and the rings to pick from. */
+.ring-now { width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 8px; background: none; border: 1px solid var(--green); color: var(--green); font: inherit; font-size: 0.7rem; cursor: pointer; text-align: left; }
+.ring-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 6px; }
+.ring-list button { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 6px 0 5px; background: none; border: 1px solid var(--dark-green); color: var(--green); font: inherit; font-size: 0.55rem; letter-spacing: 0; cursor: pointer; }
+.ring-list button[aria-pressed=true] { border-color: var(--cyan); background: color-mix(in srgb, var(--cyan) 14%, transparent); }
+.ring-now:hover, .ring-list button:hover { border-color: var(--cyan); }
+/* Not the map's canvas, which fills the screen under everything (`canvas`, above). Its edge, for what comes off a ring, lies over what is beside it. */
+.ring-now canvas, .ring-list canvas { position: static; display: block; width: var(--ring) !important; height: var(--ring) !important; margin: calc(var(--ring) * -0.12); pointer-events: none; }
 /* CROP.EXE: the picture on its ring, and what sets it. */
 .crop-body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; padding: 4px; font-size: 12px; text-align: left; color: var(--green); }
 /* Not the map's canvas, which fills the screen under everything (`canvas`, above). */

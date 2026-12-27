@@ -32,6 +32,7 @@ const { mutateSheet, patchSheet } = require('../sheets/mutate');
 const sheetAttack = require('../sheets/attack');
 const headshots = require('../sheets/headshots');
 const { cleanCrop, cutOf, ringColor } = require('../sheets/portraitCrop');
+const { cleanRing } = require('../sheets/tokenRing');
 const identity = require('../sheets/identity');
 const tokenAccess = require('../tokens/tokenAccess');
 const rests = require('../sheets/rests');
@@ -855,14 +856,11 @@ module.exports = (db, io) => {
 
   // CROP.EXE (2026-12-27): where the face is in their picture, for the tracker, the cards and the photo tokens. A player's own; for the GM
   // anyone's, ?username= or ?npc_id=, as for the picture itself. A new picture starts with none.
-  const pictured = (req, res, then) => {
+  const pictured = (req, res, then) => theirs(req, res, (row) => (row && row.portrait_url ? then(row) : res.status(404).json({ error: 'THEY HAVE NO PICTURE' })));
+  const theirs = (req, res, then) => {
     const isAdmin = req.user.role === 'admin' || req.user.isTemporary;
-    const found = (err, row) => {
-      if (err) return res.status(500).json({ error: err.message });
-      if (!row || !row.portrait_url) return res.status(404).json({ error: 'THEY HAVE NO PICTURE' });
-      return then(row);
-    };
-    const columns = 'id, username, is_npc, portrait_url, portrait_crop';
+    const found = (err, row) => (err ? res.status(500).json({ error: err.message }) : then(row));
+    const columns = 'id, username, is_npc, portrait_url, portrait_crop, token_ring';
     if (isAdmin && req.query.npc_id) return db.get(`SELECT ${columns} FROM character_sheets WHERE id = ? AND is_npc = 1`, [req.query.npc_id], found);
     return getGameSystem((err, system) => (err ? found(err) : db.get(`SELECT ${columns} FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0`,
       [isAdmin && req.query.username ? req.query.username : req.user.username, system], found)));
@@ -872,7 +870,7 @@ module.exports = (db, io) => {
       ? ['SELECT l.shape, l.color FROM npc_sheet_links k JOIN locations l ON l.id = k.location_id WHERE k.sheet_id = ? ORDER BY l.id LIMIT 1', row.id]
       : ["SELECT shape, color FROM locations WHERE shape = 'rhombus' AND owner = ? ORDER BY (battle_map_id IS NULL) DESC, id LIMIT 1", row.username];
     db.get(token[0], [token[1]], (err, on) => (err ? res.status(500).json({ error: err.message })
-      : res.json({ portrait_url: row.portrait_url, portrait_crop: row.portrait_crop || null, color: ringColor(on) })));
+      : res.json({ portrait_url: row.portrait_url, portrait_crop: row.portrait_crop || null, ring: row.token_ring || null, color: ringColor(on) })));
   }));
   // The crop, `of` the picture it was made on, and either a new `cut`-out file or `keep_cut` for the one it had.
   router.put('/portrait-crop', authenticatePlayer, upload.single('cut'), (req, res) => {
@@ -890,6 +888,19 @@ module.exports = (db, io) => {
         return res.json({ portrait_crop: kept });
       });
     });
+  });
+
+  // The ring of their photo token (sheets/tokenRing.js): each player's own character's, and for the GM any player's, ?username=.
+  router.get('/token-ring', authenticatePlayer, (req, res) => theirs(req, res, (row) => res.json({ ring: (row && row.token_ring) || null })));
+  router.put('/token-ring', authenticatePlayer, (req, res) => {
+    const ring = cleanRing(req.body && req.body.ring);
+    if (!ring) return res.status(400).json({ error: 'ring is needed' });
+    return theirs(req, res, (row) => (!row || row.is_npc ? res.status(404).json({ error: 'OPEN YOUR CHARACTER SHEET ONCE FIRST' })
+      : db.run('UPDATE character_sheets SET token_ring = ? WHERE id = ?', [ring, row.id], (err) => {
+        if (err) return res.status(500).json({ error: err.message });
+        io.emit('dataUpdated', {});
+        return res.json({ ring });
+      })));
   });
 
   // Set portrait to a bundled stock headshot URL (admin-only).

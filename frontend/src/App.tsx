@@ -8,6 +8,8 @@ import { fontOnContainer } from './sheets/userFonts';
 import { useTextSize, TextSizeContext } from './hooks/useTextSize';
 import { zoomOf } from './sheets/textSize';
 import { useRenderDistance } from './hooks/useRenderDistance';
+import { useTokensMove } from './hooks/useTokensMove';
+import { TokenRing } from './components/TokenRing';
 import { reachOf, START_DISTANCE } from './utils/renderDistance';
 import { RenderDistanceLimit } from './components/RenderDistance';
 import { createPortal } from 'react-dom';
@@ -147,7 +149,7 @@ import { mapStreets } from './utils/joinedStreets';
 import { StreetLights } from './modules/lights/StreetLights';
 import { GroundGrid } from './components/GroundGrid';
 import { Sidewalks } from './components/Sidewalks';
-import { healthBarsShown, tokenConditionsShown } from './sheets/tableSwitches';
+import { healthBarsShown, photoTokens, tokenConditionsShown } from './sheets/tableSwitches';
 import { Signs, AutoSignage, SignArtWindow, placeSigns, signedBuildings, standBefore, useSignArt, useSignEditing, type ArtPlace, type SignData, type SignRules } from './modules/signs';
 import { type RemoteFont } from './utils/fontLoader';
 import type { CityDetails, LayoutType, WaterType, RoundaboutDensity } from './cityGen';
@@ -302,6 +304,7 @@ function App() {
   // The person's TEXT SIZE (2026-12-18): every window and the sidebar's panels grown by it, not the map.
   const [textSize, setTextSize] = useTextSize(token || playerToken);
   const windowZoom = zoomOf(textSize);
+  const [tokenAnimation, setTokenAnimation] = useTokensMove(token || playerToken);
   // How far their city map is drawn (2026-12-26). The stream shows what the GM's camera sees, from as far as it may be.
   const [renderDistance, setRenderDistance] = useRenderDistance();
   const reach = reachOf(IS_SPECTATOR ? START_DISTANCE : renderDistance);
@@ -1414,6 +1417,9 @@ function App() {
 
   /** At eye level on the city map, from where their own token stands, which goes along: over once anything else takes the camera. */
   const [onFoot, setOnFoot] = useState<{ x: number; z: number } | null>(null);
+  const tokenLook = useMemo(() => ({ photo: photoTokens(globalSettings), moving: tokenAnimation === 'on', background: THEMES[currentTheme].background }), [globalSettings, tokenAnimation, currentTheme]);
+  /** Theirs on whichever map it is. */
+  const ownToken = locations.find((l) => l.shape === 'rhombus' && l.owner === userName);
   const myToken = IS_SPECTATOR || view === 'battle_map' ? undefined : locations.find((l) => l.shape === 'rhombus' && l.owner === userName && l.battle_map_id == null);
   const walking = !!onFoot && !!myToken && !builder && !cameraTarget;
   /** Its new place written down first, or it is drawn again where they set out. */
@@ -2112,6 +2118,10 @@ function App() {
               onFontChange={setFont}
               textSize={textSize}
               onTextSizeChange={setTextSize}
+              tokenAnimation={tokenAnimation}
+              onTokenAnimationChange={setTokenAnimation}
+              tokenRing={tokenLook.photo && (token || playerToken) ? <TokenRing authToken={token || playerToken || ''} background={tokenLook.background} moving={tokenLook.moving}
+                who={{ portrait_url: ownToken?.portrait_url, portrait_crop: ownToken?.portrait_crop, name: ownToken?.name || userName, color: rhombusState.color }} /> : undefined}
               renderDistance={renderDistance}
               onRenderDistanceChange={setRenderDistance}
               isInitiativeOpen={initiativeShowing}
@@ -3409,21 +3419,21 @@ function App() {
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (
-              <PlayerRhombus key={loc.id} decks={decks} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} activeUsers={activeUsers} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} conditionsOn={tokenConditionsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
+              <PlayerRhombus key={loc.id} look={tokenLook} decks={decks} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} activeUsers={activeUsers} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} conditionsOn={tokenConditionsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
             ))}
             {/* Dedicated Enemy Rhombus Rendering */}
             {tokenRows.filter(l => l.shape === 'enemy_rhombus' && (
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (
-              <EnemyRhombus key={loc.id} decks={decks} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} conditionsOn={tokenConditionsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
+              <EnemyRhombus key={loc.id} look={tokenLook} decks={decks} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} conditionsOn={tokenConditionsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
             ))}
             {/* Dedicated Friendly NPC Rendering */}
             {tokenRows.filter(l => l.shape === 'friendly_rhombus' && (
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (
-              <FriendlyRhombus key={loc.id} decks={decks} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} conditionsOn={tokenConditionsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
+              <FriendlyRhombus key={loc.id} look={tokenLook} decks={decks} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} conditionsOn={tokenConditionsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
             ))}
             </group>
             {token && view === 'editor' && !editId && (
