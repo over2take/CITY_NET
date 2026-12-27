@@ -11,8 +11,8 @@ interface HealthBarProps {
   isBattleMap?: boolean;
   /** How far the token reaches from its middle, before the zoom: the bar is drawn that much nearer, in front of it. */
   reach?: number;
-  /** A photo token's ring, how far it reaches: its health goes round it (utils/healthArc.ts). */
-  disc?: number;
+  /** How far the token's own edge is from its middle: its health goes round that (utils/healthArc.ts). */
+  edge: number;
 }
 
 /** After everything of the map's that is see-through, the tokens and signs (10) among it, or what is drawn next covers it. */
@@ -20,7 +20,7 @@ const OVER_TOKENS = 11;
 /** Drawn at least this much nearer than the token's middle, or its lower end goes into the ground when seen from low down. */
 const NEARER = 4;
 
-export const HealthBar: React.FC<HealthBarProps> = ({ hpCurrent, hpMax, hpTemp = 0, position = [0, 2.0, 0], isBattleMap = false, reach = 1, disc }) => {
+export const HealthBar: React.FC<HealthBarProps> = ({ hpCurrent, hpMax, hpTemp = 0, position = [0, 2.0, 0], isBattleMap = false, reach = 1, edge }) => {
   const materialRef = useRef<THREE.ShaderMaterial>(null);
   const tempMaterialRef = useRef<THREE.ShaderMaterial>(null);
   
@@ -28,7 +28,7 @@ export const HealthBar: React.FC<HealthBarProps> = ({ hpCurrent, hpMax, hpTemp =
   const hpPercent = Math.max(0, Math.min(1, hpCurrent / safeHpMax));
   const color = new THREE.Color().setHSL(0.33 * hpPercent, 1.0, 0.5);
   
-  const arc = useMemo(() => healthArc(isBattleMap, disc), [isBattleMap, disc]);
+  const arc = useMemo(() => healthArc(isBattleMap, edge), [isBattleMap, edge]);
   const uniforms = useMemo(() => ({
     fillPercentage: { value: hpPercent },
     fillColor: { value: color },
@@ -73,7 +73,6 @@ export const HealthBar: React.FC<HealthBarProps> = ({ hpCurrent, hpMax, hpTemp =
       // Billboard the mesh to always face camera
       vec4 mvPosition = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
       mvPosition.xy += position.xy * size;
-      mvPosition.x += size * ${arc.right.toFixed(1)}; // Right of a rhombus in the city, round anything else
       gl_Position = projectionMatrix * mvPosition;
       // Its place on the screen is its own; its depth is in front of the token, so the token never covers it and a building in front still does.
       vec4 near = projectionMatrix * vec4(mvPosition.xy, mvPosition.z + min(nearer * size, -mvPosition.z * 0.5), 1.0);

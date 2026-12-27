@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { healthArc } from './healthArc';
+import { discOf } from './photoDisc';
 
 // Where what is said of a token on the map (its conditions, its vehicle, its name) is drawn: on the screen, right above the token's edge,
 // however far out the camera is and whatever it looks from. A height above the token in the map's own units left them well clear of it,
@@ -36,11 +38,11 @@ export const allButTokens = (scene: THREE.Object3D) => {
   return front;
 };
 
-/** How far a token is drawn from its middle, before it grows with the distance. On a battle map with its health around it, the ring's edge.
- * `photo`: how far a photo token does (utils/photoDisc.ts). */
-export const reachOf = (kind: 'enemy' | 'friendly' | 'player', sides: { width: number; height: number; depth: number }, isBattleMap: boolean, ring: boolean, photo?: number) => {
-  if (isBattleMap && ring) return 10;
-  if (photo !== undefined) return photo;
-  if (kind === 'player') return (Math.max(sides.width, sides.height, sides.depth) / 2) * (isBattleMap ? 2.8 : 1);
-  return (kind === 'enemy' ? 0.94 : 1.2) * (isBattleMap ? 4 : 1);
+/** How far a token is drawn from its middle, before it grows with the distance. On a battle map with its health
+ * around it (`ring`), as far as that does. `photo`: how far a photo token does (utils/photoDisc.ts). */
+export const reachOf = (kind: 'enemy' | 'friendly' | 'player', sides: { width: number; height: number; depth: number; hp_temp?: number }, isBattleMap: boolean, ring: boolean, photo?: number) => {
+  const shape = kind === 'player' ? (Math.max(sides.width, sides.height, sides.depth) / 2) * (isBattleMap ? 2.8 : 1) : (kind === 'enemy' ? 0.94 : 1.2) * (isBattleMap ? 4 : 1);
+  if (!isBattleMap || !ring) return photo ?? shape;
+  const { health, temp } = healthArc(isBattleMap, photo === undefined ? shape : discOf(isBattleMap));
+  return Math.max(photo ?? shape, ((sides.hp_temp ?? 0) > 0 ? temp : health)[1]);
 };

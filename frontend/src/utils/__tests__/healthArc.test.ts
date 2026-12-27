@@ -1,23 +1,24 @@
 import { describe, it, expect } from 'vitest';
 import { healthArc } from '../healthArc';
 import { DISC } from '../photoDisc';
+import { reachOf } from '../aboveToken';
 
-// A token's health on the map: round a photo token it follows the ring (the user, 2026-12-27); a rhombus has it as it was.
+// A token's health on the map goes round it, as close to a rhombus as to a photo (the user, 2026-12-27).
 
-describe('healthArc', () => {
-  it.each([DISC.city, DISC.battle])('round a photo token of %s: on its own middle, outside the ring, one arc outside the other, all in the square', (disc) => {
-    for (const battle of [false, true]) {
-      const { side, right, health, temp } = healthArc(battle, disc);
-      expect(right).toBe(0);
-      const edges = [disc, ...health, ...temp, side / 2];
+const SIDES = { width: 3.75, height: 3.75, depth: 3.75 };
+describe.each([[false, DISC.city], [true, DISC.battle]])('healthArc, battle map %s', (battle, disc) => {
+  const reaches = [disc, ...(['player', 'enemy', 'friendly'] as const).map((k) => reachOf(k, SIDES, battle, false))];
+  it('outside the token\'s edge, one arc outside the other, all in the square', () => {
+    for (const reach of reaches) {
+      const { side, health, temp } = healthArc(battle, reach);
+      const edges = [reach, ...health, ...temp, side / 2];
       expect(edges).toEqual([...edges].sort((a, b) => a - b));
       expect(new Set(edges).size).toBe(6);
-      // It hugs it: no more than a tenth of the ring between them.
-      expect(health[0] - disc).toBeLessThan(disc * 0.1);
     }
   });
-  it('a rhombus: beside it in the city, round it on a battle map', () => {
-    expect(healthArc(false)).toEqual({ side: 5, right: 2.2, health: [1.75, 2.25], temp: [1.25, 1.6] });
-    expect(healthArc(true)).toEqual({ side: 25, right: 0, health: [8, 10], temp: [6.25, 7.5] });
+  it('as far from every token and as wide on it, and close', () => {
+    const from = (reach: number) => { const { health, temp } = healthArc(battle, reach); return [...health, ...temp].map((r) => (r - reach).toFixed(6)); };
+    for (const reach of reaches) expect(from(reach)).toEqual(from(disc));
+    expect(healthArc(battle, disc).health[0] / disc).toBeLessThan(1.1);
   });
 });

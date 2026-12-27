@@ -376,7 +376,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
 
       {interactive && <group ref={aroundRef}>
         {isAdmin && healthOn && healthBars && (
-            <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
+            <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} edge={reachOf('enemy', location, isBattleMap, false)} />
         )}
 
         <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('enemy', location, isBattleMap, isAdmin && healthOn && healthBars)}
@@ -581,7 +581,7 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
 
       {interactive && <group ref={aroundRef}>
         {isAdmin && healthOn && healthBars && (
-            <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
+            <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} edge={reachOf('friendly', location, isBattleMap, false)} />
         )}
 
         <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('friendly', location, isBattleMap, isAdmin && healthOn && healthBars)}
@@ -822,7 +822,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
         {/* What hangs above the token only while it is drawn: its owner offline, it has shrunk to nothing, so its health bar,
             vehicle and conditions go with it rather than float over an empty spot (the user, 2026-11-25). */}
         {isOnline && streamerVis.showHealthBars && healthOn && healthBars && (
-            <HealthBar key={look.photo ? 'photo' : 'gem'} hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} reach={photoReach ?? Math.max(location.width, location.height, location.depth) / 2} disc={look.photo ? discOf(isBattleMap) : undefined} />
+            <HealthBar key={look.photo ? 'photo' : 'gem'} hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} reach={photoReach ?? Math.max(location.width, location.height, location.depth) / 2} edge={look.photo ? discOf(isBattleMap) : reachOf('player', location, isBattleMap, false)} />
         )}
         <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('player', location, isBattleMap, isOnline && streamerVis.showHealthBars && healthOn && healthBars, photoReach)}
           conditionsOn={conditionsOn} waiting={!!waitingHit} onWaiting={onWaitingHit} color={baseColor} name={isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered) ? location.name : null} />
