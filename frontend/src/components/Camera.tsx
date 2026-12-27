@@ -1,6 +1,6 @@
 import React, { useRef, useEffect } from 'react';
 import * as THREE from 'three';
-import { battleSpeed, CITY_CAMERA, citySpeed, EYES, grabHeight, groundUnder, keyMove, lookPoint, LOWEST, mapControls, MOVE_KEYS, NEAREST, onFoot, RUN, WALK, type Around, type Foot } from '../utils/cameraMoves';
+import { battleSpeed, CITY_CAMERA, citySpeed, EYES, grabHeight, groundUnder, keyMove, LOOK, lookPoint, LOWEST, mapControls, MOVE_KEYS, NEAREST, onFoot, RUN, WALK, type Around, type Foot } from '../utils/cameraMoves';
 import { deckAt, type Spot } from '../utils/decks';
 import type { TokenPath } from '../utils/tokenMoves';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -233,7 +233,9 @@ export function KeepView({ keptRef }: { keptRef: React.RefObject<KeptView> }) {
 const NOTED = 0.08, TOLD = 0.4;
 
 /**
- * The city at eye level, from `from`: the same keys walk, with Shift faster, a drag looks around, Esc ends it. KeepView has the view from before.
+ * The city at eye level, from `from`: the same keys walk, with Shift faster, the mouse looks around, Esc ends it. KeepView has the view from
+ * before. The mouse is the map's until then, so nothing is clicked. Where the browser won't give it (a moment after Esc it doesn't), a drag looks
+ * around, and a click asks for it again.
  * `onMoved` with the way gone since the last time, a few times a second. `token` is the one they walk as: moved by someone else, they go along.
  */
 export function CameraOnFoot({ from, onMoved, onEnd, token, socket, ...around }: Around & {
@@ -265,28 +267,58 @@ export function CameraOnFoot({ from, onMoved, onEnd, token, socket, ...around }:
     return () => { socket.off('rhombusPath', moved); };
   }, [socket, token]);
 
+  /** Still at eye level: the browser may take a moment to give the mouse. */
+  const here = useRef(false);
   useEffect(() => {
     const canvas = gl.domElement;
     let held: { x: number; y: number } | null = null;
+    let had = false;
+    here.current = true;
+    const ours = () => document.pointerLockElement === canvas;
+    const take = async () => {
+      try { await canvas.requestPointerLock?.(); } catch { /* A drag looks around then. */ }
+      if (!here.current && ours()) document.exitPointerLock();
+    };
+    const turn = (yaw: number, pitch: number) => {
+      if (look.current) look.current = { yaw: look.current.yaw + yaw, pitch: THREE.MathUtils.clamp(look.current.pitch + pitch, -1.4, 1.4) };
+    };
+    const leave = () => { if (at.current) note(at.current); tellWay(); end.current(); };
+    // Esc gives the mouse back and is not told as a key. The browser may also say it is no one's just before it is ours.
+    const changed = () => { if (ours()) had = true; else if (had) leave(); };
+    // Heard before the map, which would take it for a click where the mouse was last seen.
+    const locked = (e: MouseEvent) => {
+      if (ours()) {
+        e.preventDefault(); e.stopPropagation();
+        if (e.type === 'pointermove') turn(-e.movementX * LOOK, -e.movementY * LOOK);
+      } else if (e.type === 'click' && e.target === canvas) { e.stopPropagation(); take(); }
+    };
     const down = (e: PointerEvent) => { held = { x: e.clientX, y: e.clientY }; };
     const move = (e: PointerEvent) => {
-      if (!held || !look.current) return;
+      if (!held) return;
       if (!e.buttons) { held = null; return; }
       // The width of the map is a half turn.
-      const turn = Math.PI / (canvas.getBoundingClientRect().width || 1);
-      look.current = { yaw: look.current.yaw + (e.clientX - held.x) * turn, pitch: THREE.MathUtils.clamp(look.current.pitch + (e.clientY - held.y) * turn, -1.4, 1.4) };
+      const each = Math.PI / (canvas.getBoundingClientRect().width || 1);
+      turn((e.clientX - held.x) * each, (e.clientY - held.y) * each);
       held = { x: e.clientX, y: e.clientY };
     };
     const up = () => { held = null; };
     const menu = (e: Event) => e.preventDefault();
     // Before the windows hear it, which close with it.
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !typingIn(document.activeElement)) { e.preventDefault(); if (at.current) note(at.current); tellWay(); end.current(); } };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !typingIn(document.activeElement)) { e.preventDefault(); leave(); } };
+    const mouse = ['pointermove', 'pointerdown', 'pointerup', 'click', 'dblclick', 'contextmenu'] as const;
+    mouse.forEach((type) => window.addEventListener(type, locked, true));
+    document.addEventListener('pointerlockchange', changed);
+    take();
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('contextmenu', menu);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     window.addEventListener('keydown', key, true);
     return () => {
+      here.current = false;
+      mouse.forEach((type) => window.removeEventListener(type, locked, true));
+      document.removeEventListener('pointerlockchange', changed);
+      if (ours()) document.exitPointerLock();
       canvas.removeEventListener('pointerdown', down);
       canvas.removeEventListener('contextmenu', menu);
       window.removeEventListener('pointermove', move);

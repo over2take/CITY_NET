@@ -1,6 +1,6 @@
 import type React from 'react';
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, cleanup, fireEvent } from '@testing-library/react';
 import * as THREE from 'three';
 import { makeView as makeOne, type View } from '../../test/cameraView';
 import { fiber } from '../../test/fakeFiber';
@@ -401,6 +401,120 @@ describe('at eye level', () => {
     press('pointermove', 900, 100, {}, window);
     view.run(0.1);
     expect(ahead().x).toBeCloseTo(1, 6);
+  });
+
+  describe('with the mouse taken', () => {
+    let holder: Element | null = null;
+    const change = (to: Element | null) => { holder = to; document.dispatchEvent(new Event('pointerlockchange')); };
+    const ask = vi.fn(async () => change(view.canvas)), release = vi.fn(() => change(null));
+    const mouse = (x: number, y: number) => press('pointermove', 800, 450, { buttons: 0, movementX: x, movementY: y });
+    const start = async (over = {}) => {
+      view = makeView();
+      Object.assign(view.canvas, { requestPointerLock: ask });
+      const shown = render(walk(over));
+      await act(async () => {});
+      view.run(0.1);
+      return shown;
+    };
+    beforeEach(() => {
+      holder = null;
+      [end, ask, release].forEach((f) => f.mockClear());
+      Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => holder });
+      Object.assign(document, { exitPointerLock: release });
+    });
+    afterEach(() => { Reflect.deleteProperty(document, 'pointerLockElement'); Reflect.deleteProperty(document, 'exitPointerLock'); });
+
+    it('moving it looks around with no button held: right is right, up is up, never over the top', async () => {
+      await start();
+      expect(ask).toHaveBeenCalledTimes(1);
+      mouse(250, 0);
+      view.run(0.1);
+      expect(ahead().x).toBeCloseTo(Math.sin(0.5), 5);
+      mouse(-250, -100);
+      view.run(0.1);
+      expect(ahead().x).toBeCloseTo(0, 5);
+      expect(ahead().y).toBeCloseTo(Math.sin(0.2), 5);
+      mouse(0, -9000);
+      view.run(0.1);
+      expect(ahead().y).toBeCloseTo(Math.sin(1.4), 5);
+    });
+
+    it('nothing on the map is clicked or pointed at', async () => {
+      await start();
+      const heard = vi.fn(), types = ['pointermove', 'pointerdown', 'pointerup', 'click', 'dblclick', 'contextmenu'];
+      types.forEach((type) => view.canvas.addEventListener(type, heard));
+      types.forEach((type) => expect(press(type, 800, 450, { movementX: type === 'pointermove' ? 0 : 90, movementY: 0 })).toBe(false));
+      expect(heard).not.toHaveBeenCalled();
+      view.run(0.1);
+      expect(ahead().x).toBeCloseTo(0, 6);
+      expect(ask).toHaveBeenCalledTimes(1);
+    });
+
+    it('Esc, which only the browser hears, ends it with the last of the way told', async () => {
+      const moved = vi.fn();
+      await start({ onMoved: moved });
+      fireEvent.keyDown(window, { code: 'KeyW' });
+      view.run(0.05);
+      change(null);
+      expect(end).toHaveBeenCalledTimes(1);
+      expect(moved.mock.calls.at(-1)![0].at(-1).z).toBe(view.camera.position.z);
+    });
+
+    it('said to be no one\'s before it is ours, it goes on', async () => {
+      ask.mockImplementationOnce(async () => { change(null); change(view.canvas); });
+      await start();
+      expect(end).not.toHaveBeenCalled();
+      mouse(250, 0);
+      view.run(0.1);
+      expect(ahead().x).toBeCloseTo(Math.sin(0.5), 5);
+    });
+
+    it('is given back when it ends some other way, and the map is clicked again', async () => {
+      const { unmount } = await start();
+      unmount();
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(holder).toBeNull();
+      expect(end).not.toHaveBeenCalled();
+      const heard = vi.fn();
+      view.canvas.addEventListener('click', heard);
+      press('click', 800, 450);
+      expect(heard).toHaveBeenCalledTimes(1);
+      expect(ask).toHaveBeenCalledTimes(1);
+    });
+
+    it('is given back too when it comes only after the end', async () => {
+      let give = () => {};
+      ask.mockImplementationOnce(() => new Promise<void>((done) => { give = () => { change(view.canvas); done(); }; }));
+      const { unmount } = await start();
+      unmount();
+      await act(async () => give());
+      expect(holder).toBeNull();
+    });
+
+    it('refused, a drag looks around, and a click on the map asks again and opens nothing', async () => {
+      ask.mockRejectedValueOnce(new Error('too soon'));
+      await start();
+      expect(end).not.toHaveBeenCalled();
+      press('pointerdown', 1200, 400);
+      press('pointermove', 400, 400, {}, window);
+      view.run(0.1);
+      expect(ahead().x).toBeCloseTo(1, 6);
+      const heard = vi.fn();
+      view.canvas.addEventListener('click', heard);
+      const button = document.body.appendChild(document.createElement('button'));
+      button.addEventListener('click', heard);
+      press('click', 5, 5, {}, button);
+      expect(heard).toHaveBeenCalledTimes(1);
+      expect(ask).toHaveBeenCalledTimes(1);
+      press('click', 400, 400);
+      expect(heard).toHaveBeenCalledTimes(1);
+      expect(ask).toHaveBeenCalledTimes(2);
+      await act(async () => {});
+      // The drag it began with is over.
+      mouse(0, 0);
+      view.run(0.1);
+      expect(ahead().x).toBeCloseTo(1, 6);
+    });
   });
 
   it('Shift held is faster, whichever key is let go first', () => {
