@@ -12,7 +12,7 @@ export const BARRIER = { wide: .4, tall: .85 };
 /** A leg is square, and two of them stand under the road, this far out toward its edges if no street runs along below. A single lane needs only one. */
 export const LEG = { size: 1.3, out: .72 };
 /** From one pair of legs or one lamp to the next. */
-const LEG_GAP = 20, LAMP_GAP = 26;
+const LEG_GAP = 20, LAMP_GAP = 52;
 /** No legs or lamps where the road is lower than this. Under it are its solid ends. */
 const LEG_FROM = 4.5, LAMP_FROM = 2.4;
 export const LAMP_TALL = 6.4;
@@ -93,14 +93,13 @@ export function overpassLegs(path: Station[], width: number, streets: RoadSegmen
 export const goesOn = (path: Station[], others: OverpassRow[]) => [path[0], path[path.length - 1]].map(p => others.some(o =>
   Math.abs(o.height - p.y) < .01 && parseOverpassPoints(o.points).some(q => Math.hypot(q.x - p.x, q.z - p.z) < .01)));
 
-/** Where a lamp stands along the deck, on the wall in its middle. None that would stick up into another road passing over it. */
+/** Where a lamp stands along the deck, on the wall in its middle: evenly spread, about LAMP_GAP apart, so they go on evenly where one road goes on into the next. None that would stick up into another road passing over it. */
 export function overpassLamps(path: Station[], width: number, others: OverpassRow[]): number[] {
-  const { length, top, at } = along(path), above = around(others, lampReach(width) + .5), lamps: number[] = [];
-  for (let out = LAMP_GAP / 2; out < length / 2; out += LAMP_GAP) for (const s of [length / 2 - out, length / 2 + out]) {
+  const { length, top, at } = along(path), above = around(others, lampReach(width) + .5), count = Math.max(1, Math.round(length / LAMP_GAP));
+  return Array.from({ length: count }, (_, i) => length * (i + .5) / count).filter(s => {
     const { x, z } = at(s, 0);
-    if (top(s) >= LAMP_FROM && above.every(road => (deckAt(road, x, z) ?? -Infinity) < top(s))) lamps.push(s);
-  }
-  return lamps.sort((a, b) => a - b);
+    return top(s) >= LAMP_FROM && above.every(road => (deckAt(road, x, z) ?? -Infinity) < top(s));
+  });
 }
 
 /** Those of its lamps that no gate or tower of a bridge stands in the way of. */

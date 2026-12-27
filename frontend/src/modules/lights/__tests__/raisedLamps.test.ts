@@ -17,23 +17,22 @@ const spot = (m: THREE.Matrix4) => { const at = new THREE.Vector3(), size = new 
 describe('the lights of raised roads', () => {
   it('two for each lamp, over the lanes on both sides, at the top of the road there', () => {
     const lights = raisedLamps([raised()]), xs = [...new Set(lights.map(l => Math.round(l.x)))].sort((a, b) => a - b);
-    expect(xs).toEqual([-65, -39, -13, 13, 39, 65].filter(x => xs.includes(x)));
-    expect(xs.length).toBeGreaterThan(3);
+    expect(xs).toEqual([-60, 0, 60]);
     expect(lights).toHaveLength(2 * xs.length);
     // A quarter of the road and its middle wall out, and as wide as the lanes on that side.
     for (const l of lights) { expect(Math.abs(l.z)).toBeCloseTo(2.35); expect(l.wide).toBeCloseTo(4.3); expect(Math.abs(l.z) + l.wide / 2).toBeLessThanOrEqual(4.5 + 1e-9); }
     const at = (x: number) => lights.find(l => Math.round(l.x) === x)!;
-    expect(at(13).y).toBeCloseTo(9.25);
-    expect(at(13).pitch).toBeCloseTo(0, 1);
-    expect(at(-39).pitch).toBeGreaterThan(.1);
-    expect(at(39).pitch).toBeCloseTo(-at(-39).pitch);
+    expect(at(0).y).toBeCloseTo(9.25);
+    expect(at(0).pitch).toBeCloseTo(0);
+    expect(at(-60).pitch).toBeGreaterThan(.1);
+    expect(at(60).pitch).toBeCloseTo(-at(-60).pitch);
   });
 
   it.each([[{ x: -90, z: 0 }, { x: 90, z: 0 }], [{ x: 50, z: 90 }, { x: 50, z: -90 }], [{ x: 60, z: 60 }, { x: -60, z: -66 }]])('its light lies on the road, whichever way it goes and on the slopes (%j to %j)', (from, to) => {
     const row = raised({}, {}, from, to), [{ path }] = savedOverpasses([row], []), length = Math.hypot(to.x - from.x, to.z - from.z), way = { x: (to.x - from.x) / length, z: (to.z - from.z) / length };
     const top = (p: THREE.Vector3) => { const f = ((p.x - from.x) * way.x + (p.z - from.z) * way.z) / length * (path.length - 1), i = Math.floor(f); return path[i].y + (path[i + 1].y - path[i].y) * (f - i) + .25; };
     const pools = flats(row).flats.filter(f => f.way[0] === 0);
-    expect(pools.length).toBeGreaterThan(6);
+    expect(pools).toHaveLength(6);
     for (const { place } of pools) for (const x of [-.25, 0, .25]) for (const y of [-.5, .5]) {
       const p = new THREE.Vector3(x, y, 0).applyMatrix4(place), side = (p.z - from.z) * way.x - (p.x - from.x) * way.z;
       expect(p.y - top(p)).toBeGreaterThan(0);
@@ -59,9 +58,9 @@ describe('the lights of raised roads', () => {
     expect(raisedLamps([raised({ lanes: 1 })])).toEqual([]);
     expect(raisedLamps([{ ...raised(), points: JSON.stringify([{ x: -90, z: 0 }, { x: 90, z: 0 }]) } as unknown as OverpassRow])).toEqual([]);
     const all = raisedLamps([raised()]).length;
-    // Gates at 77 and 103, where two of its lamps would be.
-    expect(raisedLamps([raised({ style: 'gates', banks: [77, 103] })])).toHaveLength(all - 4);
-    const above = { ...raised({}, { height: 14 }, { x: 13, z: -90 }, { x: 13, z: 90 }), id: 2 };
+    // Gates at 30 and 90, where two of its lamps would be.
+    expect(raisedLamps([raised({ style: 'gates', banks: [30, 90] })])).toHaveLength(all - 4);
+    const above = { ...raised({}, { height: 14 }, { x: 0, z: -90 }, { x: 0, z: 90 }), id: 2 };
     expect(raisedLamps([raised(), above]).filter(l => l.y < 10 && Math.abs(l.z) < 3)).toHaveLength(all - 2);
   });
 });

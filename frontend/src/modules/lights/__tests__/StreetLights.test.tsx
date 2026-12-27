@@ -89,7 +89,7 @@ describe('on the map', () => {
     const makes = vi.spyOn(mesh, 'lightMeshes'), look = { style: 'plain', sky: 0, banks: [0, 180], walk: false, lanes: 4 };
     const overpasses = [{ id: 1, points: JSON.stringify([{ x: -90, z: 60, eased: true, look }, { x: 90, z: 60 }]), height: 9, width: 9, ramp_length: 70, ramp_length_start: 70, ramp_length_end: 70, pillar_spacing: 16 }] as unknown as OverpassRow[];
     const { rerender } = render(<StreetLights {...props} overpasses={overpasses} />), lit = () => makes.mock.calls.at(-1)![0].raised, all = lit()!;
-    expect(all.length).toBeGreaterThan(6);
+    expect(all).toHaveLength(6);
     rerender(<StreetLights {...props} overpasses={overpasses} density={.1} />);
     expect(lit()).toBe(all);
     rerender(<StreetLights {...props} />);
