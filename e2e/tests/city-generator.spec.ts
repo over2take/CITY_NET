@@ -128,16 +128,23 @@ test('a METROPOLIS city from a seed: made, looked around, made again the same, s
   expect(plan(again)).toBe(plan(first));
   await tokenStays('REGENERATE');
 
-  // UNDO, a part of the city at a time, back to the one there was: its own rows, not a likeness.
-  for (let i = 0; i < 12 && (await cityOf(request, gm)).locations[0]?.id !== first.locations[0].id; i++) {
+  // UNDO once, and the one there was is back: its own rows, not a likeness.
+  const undo = async () => {
     const undone = page.waitForResponse((res) => res.url().endsWith('/api/undo'));
     await page.getByRole('button', { name: '⟲ UNDO', exact: true }).click();
-    expect((await undone).ok()).toBe(true);
-  }
+    return (await undone).status();
+  };
+  expect(await undo()).toBe(200);
   const back = await cityOf(request, gm);
   expect(plan(back)).toBe(plan(first));
   expect(back.locations.map((l) => l.id)).toEqual(first.locations.map((l) => l.id));
   await tokenStays('UNDO');
+  // Once more, and there is no city at all.
+  expect(await undo()).toBe(200);
+  expect(sizeOf(await cityOf(request, gm))).toEqual([0, 0, 0, 0]);
+  await tokenStays('UNDO of the first');
+  await page.getByRole('button', { name: 'GENERATE_CITY_GRID', exact: true }).click();
+  await generated(page);
 
   // SAVE, NEW_MAP, LOAD: an empty map between, then the same city, bridges' looks and all.
   const name = `RIVER_CITY_${info.retry + 1}`;

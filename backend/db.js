@@ -128,6 +128,9 @@ db.serialize(() => {
     timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
   )`);
 
+  // Entries that are one change, such as a generated city, share this (history.js).
+  db.run(`ALTER TABLE action_history ADD COLUMN change_id TEXT`, () => {});
+
   db.run(`CREATE TABLE IF NOT EXISTS chat_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     sender TEXT NOT NULL,

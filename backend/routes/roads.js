@@ -1,5 +1,6 @@
 const express = require('express');
 const { authenticate } = require('../middleware/auth');
+const { changeOf } = require('../history');
 
 module.exports = (db, io, { emitUpdate, recordAction }) => {
   const router = express.Router();
@@ -21,7 +22,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         if (!err) ids.push(this.lastID);
       }));
       stmt.finalize(() => {
-        if (ids.length > 0) recordAction('road_create', { ids });
+        if (ids.length > 0) recordAction('road_create', { ids }, changeOf(req));
         emitUpdate();
         res.json({ message: `Stored ${roads.length} road segments` });
       });

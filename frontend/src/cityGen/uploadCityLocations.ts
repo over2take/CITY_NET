@@ -26,12 +26,12 @@ function* batches(rows: readonly object[]) {
   if (parts.length) yield '[' + parts.join(',') + ']';
 }
 
-/** Finish every root batch before the caller matches children across plots. */
-export async function uploadCityLocations(rows: readonly object[], token: string, stage: 'Building' | 'Child building') {
+/** Finish every root batch before the caller matches children across plots. `change`: the city's own, for UNDO (utils/oneChange.ts). */
+export async function uploadCityLocations(rows: readonly object[], token: string, stage: 'Building' | 'Child building', change: Record<string, string> = {}) {
   const roots: SavedRoot[] = [];
   for (const body of batches(rows)) {
     const response = await fetch('/api/locations', {
-      method: 'POST', headers: { 'X-City-Batch': '1', 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body,
+      method: 'POST', headers: { ...change, 'X-City-Batch': '1', 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body,
     });
     if (!response.ok) throw new Error(stage + ' creation failed: ' + response.status);
     const result = await response.json();

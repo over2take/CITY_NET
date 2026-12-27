@@ -7,7 +7,7 @@ import { until } from './helpers/until.js';
 import locationsRouteFactory from '../routes/locations.js';
 import adminRouteFactory from '../routes/admin.js';
 import { selectByIds, deleteByIds } from '../bulk.js';
-import { makeRecordAction, pruneHistory, tidyHistory, HISTORY_LIMIT, MAX_PAYLOAD_BYTES } from '../history.js';
+import { makeRecordAction, pruneHistory, tidyHistory, unpack, HISTORY_LIMIT, MAX_PAYLOAD_BYTES, MAX_COPY_BYTES } from '../history.js';
 
 /**
  * A map-sized city, deleted.
@@ -152,6 +152,37 @@ describe('the undo history', () => {
       return s.n === HISTORY_LIMIT && s.hi === HISTORY_LIMIT + 20;
     }, { label: 'history trimmed' });
     expect((await span()).lo).toBe(21);
+  });
+
+  it('counts a change of many entries as one, and keeps or drops it whole', async () => {
+    const record = makeRecordAction(db);
+    const left = async () => (await all(db, 'SELECT change_id, COUNT(*) AS n FROM action_history GROUP BY change_id ORDER BY MIN(id)')).map(r => [r.change_id, r.n]);
+    record('road_create', { ids: [1] }, 'old');
+    record('road_create', { ids: [2] }, 'old');
+    for (let i = 0; i < HISTORY_LIMIT + 30; i++) record('overpass_create', { id: i }, 'city');
+    for (let i = 0; i < HISTORY_LIMIT - 2; i++) record('road_create', { ids: [i] });
+    await until(async () => (await count(db, 'action_history')) === 2 + HISTORY_LIMIT + 30 + HISTORY_LIMIT - 2, { label: 'all recorded' });
+    expect(await left()).toEqual([['old', 2], ['city', HISTORY_LIMIT + 30], [null, HISTORY_LIMIT - 2]]);
+    record('road_create', { ids: [99] });
+    await until(async () => (await left())[0][0] === 'city', { label: 'the oldest gone' });
+    expect(await left()).toEqual([['city', HISTORY_LIMIT + 30], [null, HISTORY_LIMIT - 1]]);
+  });
+
+  it('packs a copy too long for an entry, and gives up on one past the most it copies', async () => {
+    const record = makeRecordAction(db);
+    const big = { data: 'ab'.repeat(MAX_PAYLOAD_BYTES) };
+    // Past what is copied, though it would pack to almost nothing; and one that does not pack.
+    const noise = { data: Array.from({ length: 5e5 }, () => Math.random()) };
+    record('location_delete', big);
+    record('location_delete', { data: 'x'.repeat(MAX_COPY_BYTES) });
+    record('location_delete', noise);
+    record('location_delete', { data: 'small' });
+    await until(async () => (await count(db, 'action_history')) === 4, { label: 'recorded' });
+    const rows = await all(db, 'SELECT payload FROM action_history ORDER BY id');
+    expect(rows.every(r => r.payload.length <= MAX_PAYLOAD_BYTES)).toBe(true);
+    expect(rows.map(r => unpack(r.payload))).toEqual([big, { tooLarge: true }, { tooLarge: true }, { data: 'small' }]);
+    // One that fits is kept as it is, to be read as it is.
+    expect(rows[3].payload).toBe('{"data":"small"}');
   });
 
   it('logs a failed write rather than crashing the server', async () => {

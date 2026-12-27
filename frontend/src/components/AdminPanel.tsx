@@ -6,6 +6,7 @@ import { CityResults } from './CityResults';
 import type { PlacementRow } from '../cityGen/v2/details/placementReport';
 import { CityDetailControls, CityDetailReview, RectangleSize } from './CityDetailControls';
 import { loadCampusModels, savedRoles } from '../utils/campusLibrary';
+import { newChange } from '../utils/oneChange';
 import { smoothWater } from '../utils/waterShapes';
 import { CampusModels, StructureRegistration } from './CampusModels';
 import { alleyPavement, pavedPassage } from '../cityGen/v2/blocks/alleys';
@@ -640,16 +641,24 @@ function CityAdminPanel({
     }
   };
 
+  // The server tells every open map what went back, this one too.
+  const [undoing, setUndoing] = useState(false);
   const handleUndo = async () => {
-    const res = await fetch('/api/undo', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
-    if (res.ok) {
-        const data = await res.json();
+    setUndoing(true);
+    try {
+      const res = await fetch('/api/undo', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+      if (res.ok) {
         refreshLocations();
+        fetchWaterBodies?.();
         setReport(undefined);
-        if (data.type === 'water_create') fetchWaterBodies();
-    } else {
+      } else {
         const err = await res.json();
         setAdminAlert(err.error || "UNDO_FAILED");
+      }
+    } catch {
+      setAdminAlert("UNDO_FAILED");
+    } finally {
+      setUndoing(false);
     }
   };
 
@@ -664,6 +673,8 @@ function CityAdminPanel({
               setCityBusy(true);
               setFailure(undefined);
               setSteps([]);
+              // All it saves, and what it clears first, is one change: one UNDO.
+              const change = newChange();
               // From the first step the map is free to look around, and no drag or click on it loses the area, made or failed.
               const start = (label: string) => { setLookingAround?.(true); setSteps(previous => [...previous, label]); };
               try {
@@ -717,7 +728,7 @@ function CityAdminPanel({
                   start('Clear generated area');
                   const purgeRes = await fetch('/api/locations/purge-region', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                     body: JSON.stringify(drawing ? { polygon: tracedPoints } : { bounds: genBounds }),
                   });
                   if (!purgeRes.ok) throw new Error(`Purge failed: ${purgeRes.status}`);
@@ -765,7 +776,7 @@ function CityAdminPanel({
                 for (const w of newWater) {
                   const wRes = await fetch('/api/water', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                     body: JSON.stringify({ points: w.points, generated: true }),
                   });
                   if (!wRes.ok) throw new Error(`Water creation failed: ${wRes.status}`);
@@ -774,13 +785,13 @@ function CityAdminPanel({
 
                 if (finalRoads.length > 0) {
                   start('Save roads');
-                  const rRes = await fetch('/api/roads', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(finalRoads) });
+                  const rRes = await fetch('/api/roads', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(finalRoads) });
                   if (!rRes.ok) throw new Error(`Road creation failed: ${rRes.status}`);
                 }
 
                 if (newOverpasses.length) start('Save bridges');
                 for (const o of newOverpasses) {
-                  const oRes = await fetch('/api/overpasses', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(o) });
+                  const oRes = await fetch('/api/overpasses', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(o) });
                   if (!oRes.ok) throw new Error(`Overpass creation failed: ${oRes.status}`);
                 }
                 
@@ -791,7 +802,7 @@ function CityAdminPanel({
                   ...rawBuildings.filter(b => !b.parent_name), ...alleys.map(alleyPavement), ...walks,
                 ];
                 if (parts.length) start('Save buildings and pavement');
-                const roots = await uploadCityLocations(parts, token, 'Building');
+                const roots = await uploadCityLocations(parts, token, 'Building', change);
                 if (roots.length) {
                   const children: any[] = [];
                   // Reuse the generator's spatial hash to match each child to a
@@ -829,7 +840,7 @@ function CityAdminPanel({
                   });
 
                   if (children.length) start('Save building details');
-                  await uploadCityLocations(children, token, 'Child building');
+                  await uploadCityLocations(children, token, 'Child building', change);
                 }
 
                 const bridgeNote = raisedNote(newOverpasses, [...worldWater, ...newWater]);
@@ -965,7 +976,7 @@ function CityAdminPanel({
                 FPS: {fps}
               </span>
             </div>
-            <button className="utility-btn" onClick={handleUndo} title="UNDO LAST CHANGE" style={{fontSize: '0.65rem', padding: '2px 8px'}}>⟲ UNDO</button>
+            <button className="utility-btn" onClick={handleUndo} disabled={undoing || cityBusy} title="UNDO LAST CHANGE" style={{fontSize: '0.65rem', padding: '2px 8px'}}>⟲ UNDO</button>
           </div>
 
           {/* Tab bar */}
@@ -1450,8 +1461,9 @@ function CityAdminPanel({
 
                 if (roadLayerMode === 'overpass') {
                   if (overpassPaths.length === 0) return setAdminAlert("NO VALID PATHS DRAWN");
+                  const change = newChange();
                   for (const pts of overpassPaths) {
-                    await fetch('/api/overpasses', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({
+                    await fetch('/api/overpasses', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({
                       points: pts, height: overpassHeight ?? 8, width: roadWidth,
                       ramp_length: overpassRampLength ?? 20,
                       ramp_length_start: overpassSplitRamps ? (overpassRampLengthStart ?? 20) : null,
@@ -1541,7 +1553,8 @@ function CityAdminPanel({
                 <p style={{marginTop: '8px', color: '#ff3300'}}>PURGE ALL {(overpasses || []).length} OVERPASSES?</p>
                 <div style={{display: 'flex', gap: '5px', marginTop: '8px'}}>
                   <button className="upload-btn danger-btn" style={{flex: 1}} onClick={async () => {
-                    await Promise.all((overpasses || []).map((o: any) => fetch(`/api/overpasses/${o.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })));
+                    const change = newChange();
+                    await Promise.all((overpasses || []).map((o: any) => fetch(`/api/overpasses/${o.id}`, { method: 'DELETE', headers: { ...change, Authorization: `Bearer ${token}` } })));
                     setAdminAlert('ALL OVERPASSES PURGED'); refreshOverpasses?.(); setView('list');
                     setOverpassPurgeConfirming(false);
                   }}>CONFIRM</button>
@@ -1574,7 +1587,7 @@ function CityAdminPanel({
             }}>SAVE_WATER_BODY</button>
           {/* Same server-side undo as the main admin header. Distinct from
               CLEAR_DRAWING above, which only discards the untraced trail. */}
-          <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>
+          <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} disabled={undoing || cityBusy} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>
         </>
       )}
 
@@ -1887,7 +1900,7 @@ function CityAdminPanel({
               </details>
               {/* Same server-side undo as the admin header. Generating leaves the panel
                   open, so reverting a bad result belongs here rather than three clicks away. */}
-              <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>
+              <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} disabled={undoing || cityBusy} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>
             </div>
             <div className="city-actions">
               {steps.length > 0 && (

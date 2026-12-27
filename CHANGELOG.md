@@ -9,6 +9,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **UNDO no longer crashes the server.** Pressing it after a player's token had left a battle map stopped the server until it was restarted. A token the GM removes can now be put back with UNDO, on the battle map and level it
+  was on. One that a player removes, or that goes when the GM enters a battle map, no longer gets in front of the GM's own last change.
+- **UNDO no longer gets stuck.** After hiding a building, or making, changing or deleting a custom die, it refused every time and nothing older could be undone. Hiding and showing can now be undone, dice are left out of it, and
+  anything it can't read is said once and skipped.
+- **UNDO no longer reaches into another map.** After loading a map, it could still take back a step of the one before and delete buildings from the one just loaded. It now starts over with every LOAD and NEW_MAP.
+- **REGENERATE on a big city can be undone.** Past roughly 2,500 buildings and parts it was "too large to undo". That now starts at about 19,000, and the same goes for deleting many buildings at once.
+- **UNDO puts back everything about an edit.** A building's sidewalk, signage and armor class stayed as edited, and a deleted sign came back without its font.
 - **Loading another map closes what was open for the old one.** A building's or bridge's window, its shop and an unfinished edit stayed open, and saving there could change a different building in the new city. They now close, on a battle map everyone comes back to the city, and the map and the city tools wait until the new one is there. Character sheets, chat and dice stay open and keep working.
 - **A LOAD or NEW_MAP that fails says so.** With the connection lost it only grayed the buttons for a moment. And a map just loaded or emptied is no longer sometimes taken for one with unsaved changes.
 - **Many signs no longer slow the map to a crawl.** Each sign had a picture of its own, drawn again on every frame. All of them now share one picture and go to the screen together. In a 642 × 671 city at the highest SIGN_DENSITY that
@@ -279,6 +286,8 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **One UNDO for a whole city.** A generated city took six presses or more to take back, one for each part it was saved in. Now one press takes back all of it, and after REGENERATE the same press brings back the city that
+  stood there before, down to its last building. A generation that fails halfway is one UNDO too, and so are PURGE_ALL_OVERPASSES and overpasses drawn together. UNDO waits while a city is still being saved.
 - **A sign while a big map loads.** Opening a city of thousands of buildings, or loading a saved one, left the page still with nothing to say why. A small window above all others now says what it is doing: receiving the map, drawing the streets, drawing the buildings.
   The GM who pressed LOAD sees the city's name. Players see THE GM IS CHANGING THE MAP. If the server doesn't answer, it says so and tries again by itself, or press TRY AGAIN. A small map shows no sign, and neither does NEW_MAP.
 - **STREET LIGHTS on the dashboard's CITY tab.** Lamps along every street in your theme's color, on both sides of a wide one, with crossings, bus stops and vending machines. They start on, for everyone at the table, and

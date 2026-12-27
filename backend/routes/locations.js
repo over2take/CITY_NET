@@ -1,4 +1,5 @@
 const express = require('express');
+const { changeOf } = require('../history');
 const { deleteUnused } = require('../buildings/battleMapFiles');
 const { authenticate, optionalAuthenticate, verifyHeader, isMainAdmin } = require('../middleware/auth');
 const identity = require('../sheets/identity');
@@ -158,7 +159,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       db.run('UPDATE locations SET is_hidden = ? WHERE id = ?', [next, req.params.id], (err2) => {
         if (err2) return res.status(500).json({ error: err2.message });
         emitUpdate();
-        recordAction(req.params.id, next ? 'hidden' : 'revealed');
+        recordAction('location_update_batch', { data: [{ id: Number(req.params.id), old_data: { is_hidden: row.is_hidden } }] });
         res.json({ is_hidden: next });
       });
     });
@@ -373,7 +374,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
                 roads,
                 overpasses,
                 water,
-              });
+              }, changeOf(req));
               emitUpdate();
               res.json({
                 locations: ids.length,
@@ -448,7 +449,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       const results = locations.map((loc, i) => ({ ...loc, id: inserted[i].id }));
       const placed = () => {
       if (results.length > 0) {
-        recordAction('location_create', { ids: results.map(r => r.id) });
+        recordAction('location_create', { ids: results.map(r => r.id) }, changeOf(req));
         results.forEach(loc => {
           if (loc.shape === 'rhombus') io.emit('rhombusAppearing', { id: loc.id, owner: loc.owner });
         });

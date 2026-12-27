@@ -146,6 +146,8 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
           db.run('DELETE FROM overpasses');
           db.run('DELETE FROM water_bodies');
           db.run('DELETE FROM signs');
+          // UNDO is for the map that was: its steps go by number, and the next map uses the same numbers again.
+          db.run('DELETE FROM action_history');
 
           // Every column each building was saved with. The hand-kept list this replaced had
           // fallen behind the table, so a loaded map lost every building's type, buy-back
@@ -217,6 +219,8 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       db.run('DELETE FROM overpasses');
       db.run('DELETE FROM water_bodies');
       db.run('DELETE FROM signs');
+      // UNDO is for the map that was: its steps go by number, and the next map uses the same numbers again.
+      db.run('DELETE FROM action_history');
       db.run('UPDATE sqlite_sequence SET seq = COALESCE((SELECT MAX(id) FROM locations), 0) WHERE name="locations"');
       db.run('UPDATE sqlite_sequence SET seq = 0 WHERE name="districts"');
       db.run('UPDATE sqlite_sequence SET seq = 0 WHERE name="roads"');
