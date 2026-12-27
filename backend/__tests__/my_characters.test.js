@@ -289,14 +289,14 @@ describe('the picture behind a card', () => {
     expect(await backdrops()).toEqual({ Wren: null });
   });
 
-  it('has its column in a database from before there was one', async () => {
+  it('has its column in a database from before there was one, and so has the crop', async () => {
     const old = new sqlite.Database(':memory:');
     const q = (sql) => new Promise((ok) => old.run(sql, () => ok()));
     await q('CREATE TABLE character_sheets (id INTEGER PRIMARY KEY)');
     await q('CREATE TABLE put_away_characters (id INTEGER PRIMARY KEY)');
     for (const sql of [TABLES[0], ...COLUMNS, ...COLUMNS]) await q(sql);
     for (const table of ['character_sheets', 'put_away_characters']) {
-      expect((await all(old, `PRAGMA table_info(${table})`)).map((c) => c.name)).toEqual(['id', 'backdrop_url']);
+      expect((await all(old, `PRAGMA table_info(${table})`)).map((c) => c.name)).toEqual(['id', 'backdrop_url', 'portrait_crop']);
     }
     old.close();
   });

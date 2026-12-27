@@ -10,10 +10,11 @@ const read = async <T,>(token: string, what: 'npcs' | 'npc-folders'): Promise<T[
 };
 
 /**
- * NPC_LIBRARY.EXE's NPCs and folders (2026-12-22), asked for as it opens and each time `again` changes: null until they come.
+ * NPC_LIBRARY.EXE's NPCs and folders (2026-12-22), asked for as it opens, each time `again` changes and as one's picture does: null until they come.
  * `load` asks once more, and `send` is a call to the server as the GM.
  */
-export const useNpcs = (token: string, again?: number) => {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the app's socket is untyped throughout
+export const useNpcs = (token: string, again?: number, socket?: any) => {
   const [npcs, setNpcs] = useState<NpcRow[] | null>(null);
   const [kept, setKept] = useState<KeptFolder[]>([]);
   const [failed, setFailed] = useState(false);
@@ -32,5 +33,11 @@ export const useNpcs = (token: string, again?: number) => {
     });
   }, [token]);
   useEffect(() => { void load(); }, [load, again]);
+  useEffect(() => {
+    if (!socket) return undefined;
+    const changed = () => { void load(); };
+    socket.on('npcPictureChanged', changed);
+    return () => { socket.off('npcPictureChanged', changed); };
+  }, [load, socket]);
   return { npcs, kept, failed, load, send };
 };

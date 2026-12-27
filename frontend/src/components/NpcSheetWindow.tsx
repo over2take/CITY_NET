@@ -17,7 +17,8 @@ import { actsOn, gmActsOn, restsOn, rollsOn, type Which } from '../sheets/playSh
 import { WhichTokens, type TokenAsked } from './WhichTokens';
 import { useChoicesRefused } from '../hooks/useChoicesRefused';
 import { useRecoveryOpen } from '../hooks/useRecoveryOpen';
-import { npcInitiativePortrait } from '../modules/initiative/npcPortrait';
+import { CropWindow } from './CropWindow';
+import { npcInitiativePortrait, type TrackerFace } from '../modules/initiative/npcPortrait';
 import { canImport, canImportNpc } from '../sheets/importable';
 import { themeRoot } from '../utils/themeRoot';
 
@@ -44,7 +45,7 @@ interface NpcSheetWindowProps {
    *  stays live (attacks, HIT_POINTS edits). */
   socket?: any;
   /** When provided, a ROLL INIT button appears in the title bar. */
-  onRollInitiative?: (portraitUrl: string | undefined) => void;
+  onRollInitiative?: (face: TrackerFace) => void;
   /**
    * The NPC's token, when the sheet was opened from one: its roll buttons then roll as the NPC,
    * from its own sheet, named in the log (4b5b4). Before, the GM could not roll from an NPC sheet.
@@ -208,10 +209,11 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
     });
     if (res.ok) {
       const { portrait_url } = await res.json();
-      setSheet(prev => (prev ? { ...prev, portrait_url } : prev));
+      setSheet(prev => (prev ? { ...prev, portrait_url, portrait_crop: null } : prev));
     }
   }, [npcId, playerUsername, token]);
 
+  const [cropping, setCropping] = useState(false);
   const handleSetStockPortrait = useCallback(async (url: string) => {
     const res = await fetch(`/api/sheets/portrait-url`, {
       method: 'POST',
@@ -219,7 +221,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
       body: JSON.stringify(playerUsername ? { username: playerUsername, url } : { npc_id: npcId, url }),
     });
     if (res.ok) {
-      setSheet(prev => (prev ? { ...prev, portrait_url: url } : prev));
+      setSheet(prev => (prev ? { ...prev, portrait_url: url, portrait_crop: null } : prev));
     }
   }, [npcId, playerUsername, token]);
 
@@ -258,7 +260,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
               title="Roll 1d20 and add to initiative (appended to bottom)"
               className="win95-close-btn"
               style={{ fontSize: '9px', width: 'auto', padding: '0 5px' }}
-              onClick={() => onRollInitiative(npcInitiativePortrait(sheet?.portrait_url, sheet?.data?.portrait_shadow_filter as number | undefined))}
+              onClick={() => onRollInitiative(npcInitiativePortrait(sheet?.portrait_url, sheet?.data?.portrait_shadow_filter as number | undefined, sheet?.portrait_crop))}
             >
               ROLL INIT
             </button>
@@ -353,6 +355,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
             onRollAbility: (formula: string, label: string) => socket.emit('rollAbility', { formula, label, location_id: locationId }),
           } : {})}
           onPortraitUpload={handlePortraitUpload}
+          onCropPortrait={() => setCropping(true)}
           portraitShadow={shadowFilter}
           // The vitals box on a player's sheet in the GM's view (8s3d2), the GM's sign-in sent; none on an NPC's.
           vitals={playerUsername && sheet.token !== undefined
@@ -374,6 +377,11 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
         </div>
       )}
     </DraggableWindow>
+    {cropping && sheet?.portrait_url && (
+      <CropWindow key={sheet.portrait_url} authToken={token} name={playerUsername ?? npcLabel} at={{ x: pos.x + 60, y: pos.y + 40 }} onClose={() => setCropping(false)}
+        whose={playerUsername ? `?username=${encodeURIComponent(playerUsername)}` : `?npc_id=${npcId}`}
+        onSaved={(portrait_crop) => setSheet((prev) => (prev ? { ...prev, portrait_crop } : prev))} />
+    )}
     {fillingIn && playerUsername && socket && (
       <FillInForThemWindow key={playerUsername} token={token} socket={socket} username={playerUsername} pos={fillInPos} setPos={setFillInPos} onClose={() => setFillingIn(false)} />
     )}

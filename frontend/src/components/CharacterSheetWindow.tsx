@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import { DraggableWindow } from './DraggableWindow';
 import { SheetRenderer } from './SheetRenderer';
 import { SheetImportButton } from './SheetImportButton';
@@ -7,6 +7,7 @@ import { usePlayerSheet, uploadSheetPortrait } from '../hooks/usePlayerSheet';
 import { VehicleBadgeButton } from './VehicleBadgeButton';
 import type { SheetLinkSource } from '../sheets';
 import { withCreationLocks } from '../sheets/newCharacterFlow';
+import { CropWindow } from './CropWindow';
 import { SheetCreatingLine } from './SheetCreatingLine';
 import { useAttackShowsActions } from '../hooks/useAttackShowsActions';
 
@@ -52,6 +53,9 @@ export function CharacterSheetWindow({ opensOn, news, pos, setPos, onClose, sock
     (file: File) => uploadSheetPortrait(adminToken || playerToken, file),
     [adminToken, playerToken],
   );
+
+  const [cropping, setCropping] = useState(false);
+  const signedIn = adminToken || playerToken;
 
   return (
     <>
@@ -124,6 +128,7 @@ export function CharacterSheetWindow({ opensOn, news, pos, setPos, onClose, sock
           gm={!!adminToken}
           onSectionAction={(id) => { if (id === 'vehicles') onOpenVehicles?.(); }}
           onPortraitUpload={(adminToken || playerToken) ? handlePortraitUpload : undefined}
+          onCropPortrait={signedIn ? () => setCropping(true) : undefined}
           onOpenLink={onOpenLink}
           onLevelUp={onOpenLevelUp}
           {...sheetProps}
@@ -132,6 +137,9 @@ export function CharacterSheetWindow({ opensOn, news, pos, setPos, onClose, sock
         <div style={{ fontSize: '0.7rem', opacity: 0.6, padding: '10px' }}>ACCESSING RECORD...</div>
       )}
     </DraggableWindow>
+    {cropping && signedIn && sheet?.portrait_url && (
+      <CropWindow key={sheet.portrait_url} authToken={signedIn} name={userName} at={{ x: pos.x + 60, y: pos.y + 40 }} onClose={() => setCropping(false)} />
+    )}
     </>
   );
 }

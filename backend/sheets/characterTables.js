@@ -49,7 +49,7 @@ const TABLES = [
     END`,
 ];
 
-/** The picture behind a character's card, for a database from before there was one: run with its error let go. */
-const COLUMNS = ['character_sheets', 'put_away_characters'].map((t) => `ALTER TABLE ${t} ADD COLUMN backdrop_url TEXT`);
+/** The picture behind a character's card, and where the face is in their portrait (portraitCrop.js), for a database from before: run with its error let go. */
+const COLUMNS = ['character_sheets', 'put_away_characters'].flatMap((t) => ['backdrop_url', 'portrait_crop'].map((c) => `ALTER TABLE ${t} ADD COLUMN ${c} TEXT`));
 
 module.exports = { TABLES, COLUMNS };

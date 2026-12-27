@@ -4,13 +4,15 @@ import { TvPortrait } from './TvPortrait';
 // Targeting-bracket portrait frame - the visual identity of the sheet system.
 // Uploaded portraits get a CSS take on the signs' TV shader: scanlines,
 // R/B chromatic fringe, and an intermittent glitch jitter.
-const PORTRAIT_HINT = 'Best results: a square image, 400×400px or larger. JPG / PNG / WebP / GIF, max 8MB.';
+const PORTRAIT_HINT = 'Best with no background (a see-through PNG or WebP), square, 400×400px or larger. JPG / PNG / WebP / GIF, max 8MB.';
 
-export function BracketPortrait({ initial, portraitUrl, size = 64, onUpload, shadowFilter = false, onToggleShadow }: {
+export function BracketPortrait({ initial, portraitUrl, size = 64, onUpload, onCrop, shadowFilter = false, onToggleShadow }: {
   initial: string;
   portraitUrl?: string | null;
   size?: number;
   onUpload?: (file: File) => void;
+  /** Opens CROP.EXE on it. */
+  onCrop?: () => void;
   /** Darken the portrait to a shadow silhouette (hides reused stock art). */
   shadowFilter?: boolean;
   onToggleShadow?: () => void;
@@ -35,8 +37,9 @@ export function BracketPortrait({ initial, portraitUrl, size = 64, onUpload, sha
     </div>
   );
   if (!onUpload && !onToggleShadow) return frame;
+  const crop = portraitUrl ? onCrop : undefined;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: '0 0 auto' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', flex: '0 0 auto', width: `${size}px` }}>
       {frame}
       <div style={{ display: 'flex', gap: '1px' }}>
         {onUpload && (
@@ -69,7 +72,14 @@ export function BracketPortrait({ initial, portraitUrl, size = 64, onUpload, sha
             {shadowFilter ? 'SHADOW ■' : 'SHADOW □'}
           </button>
         )}
+        {crop && (
+          <button type="button" onClick={crop} title="Where the face is, for the token, the tracker and the cards" style={{
+            cursor: 'pointer', background: 'rgba(0,0,0,0.85)', border: '1px solid var(--green)', borderTop: 'none', borderLeft: 'none',
+            padding: '4px 6px', color: 'var(--green)', fontSize: '9px', letterSpacing: '1px', fontWeight: 600, whiteSpace: 'nowrap',
+          }}>CROP</button>
+        )}
       </div>
+      {onUpload && <div style={{ fontSize: '9px', letterSpacing: '1px', textAlign: 'center', padding: '3px 0', opacity: 0.8 }}>BEST WITH NO BACKGROUND</div>}
     </div>
   );
 }

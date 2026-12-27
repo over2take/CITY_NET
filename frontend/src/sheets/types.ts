@@ -355,6 +355,8 @@ export interface CharacterSheet {
   system: string;
   data: SheetData;
   portrait_url: string | null;
+  /** Where CROP.EXE has the face (utils/portraitCrop.ts). */
+  portrait_crop?: string | null;
   is_npc: number;
   npc_label?: string | null;
   /** Envelope fields the server attaches, not stored on the sheet. */
