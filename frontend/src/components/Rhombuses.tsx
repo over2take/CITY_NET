@@ -21,7 +21,7 @@ import { edgesFrom, fadeGem, liftOff, SIDE_COLOR, turnGem } from '../utils/token
 import { RHOMBUS_LOOK } from '../utils/tokenLook';
 import { PhotoToken } from './PhotoToken';
 import { useTokenFace } from '../hooks/useTokenFace';
-import { discLift, discReach, poseDisc } from '../utils/photoDisc';
+import { discLift, discOf, discReach, poseDisc } from '../utils/photoDisc';
 import { NPC_TOKEN } from '../utils/mapDrop';
 import { aboveToken, allButTokens, reachOf, TOKEN } from '../utils/aboveToken';
 
@@ -822,7 +822,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
         {/* What hangs above the token only while it is drawn: its owner offline, it has shrunk to nothing, so its health bar,
             vehicle and conditions go with it rather than float over an empty spot (the user, 2026-11-25). */}
         {isOnline && streamerVis.showHealthBars && healthOn && healthBars && (
-            <HealthBar key={look.photo ? 'photo' : 'gem'} hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} reach={photoReach ?? Math.max(location.width, location.height, location.depth) / 2} beside={look.photo ? 1.3 : undefined} />
+            <HealthBar key={look.photo ? 'photo' : 'gem'} hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} reach={photoReach ?? Math.max(location.width, location.height, location.depth) / 2} disc={look.photo ? discOf(isBattleMap) : undefined} />
         )}
         <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('player', location, isBattleMap, isOnline && streamerVis.showHealthBars && healthOn && healthBars, photoReach)}
           conditionsOn={conditionsOn} waiting={!!waitingHit} onWaiting={onWaitingHit} color={baseColor} name={isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered) ? location.name : null} />

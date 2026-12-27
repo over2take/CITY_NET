@@ -2174,6 +2174,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │       ├── npcLibrary.ts      # NPC_LIBRARY.EXE's rules: FIND (every word in the name, folder or header), its folders (two spellings of a name are one) and the headers in them, sorting, what a click picks, what deleting asks, the token PLACE makes and where each of several goes; the folders' order
 │   │       ├── npcMenu.ts         # What each right-click menu of NPC_LIBRARY.EXE offers: on an NPC, a player's character, a folder, a header or the empty space (2026-12-22)
 │   │       ├── aboveToken.ts           # Where a token's conditions, vehicle and name are drawn: right above its edge on the screen, at any distance and angle; and what can hide them (a building, never another token)
+│   │       ├── healthArc.ts # Where a token's health is drawn: round a photo token's ring, beside a rhombus in the city
 │   │       ├── mapDrop.ts              # NPCs dragged from the library onto the map: where on the ground or a raised road they were let go, and the token there if any
 │   │       ├── playerCharacters.ts # PLAYER CHARACTERS as the library's rows and headers, and the words on them (Phase 9)
 │   │       ├── placeNpc.ts        # PLACE: the token made, then linked to the NPC's sheet, and the map asked again; what went wrong in words
@@ -2219,6 +2220,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │           ├── npcLibrary.test.ts        # FIND, folders and headers, sorting, picking, what deleting asks, the token PLACE makes and where, and PLACE made, linked and said where it goes wrong
 │   │           ├── npcMenu.test.ts           # What each right-click menu offers, and what is left out when it can't be done
 │   │           ├── aboveToken.test.ts      # A token's labels right above its edge from the side, from above and from far out; hidden by a building, never by a token
+│   │           ├── healthArc.test.ts # Outside a photo token's ring and close to it, temporary health outside that; a rhombus's as it was
 │   │           ├── mapDrop.test.ts         # Where an NPC is let go on the map, near and far, on a raised road, and which token is there; the middle of the view
 │   │           ├── playerCharacters.test.ts  # A header each player whose id stays, state and health in words, what REMOVE asks
 │   │           ├── mapExportBounds.test.ts  # Bounds coverage; GPU clamping on both axes, aspect preserved when scaling down
