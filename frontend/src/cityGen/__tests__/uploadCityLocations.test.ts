@@ -10,12 +10,13 @@ it('keeps Unicode batches bounded and returns IDs from every root request in ord
     expect(url).toBe('/api/locations');
     expect(init.headers['X-City-Batch']).toBe('1');
     expect(init.headers.Authorization).toBe('Bearer gm');
+    expect(init.headers['X-Change']).toBe('city');
     expect(new TextEncoder().encode(init.body).length).toBeLessThanOrEqual(1024 * 1024);
     const data = JSON.parse(init.body).map((row: typeof rows[number]) => ({ ...row, id: sent.push(row) }));
     return { ok: true, json: async () => ({ data }) };
   });
   vi.stubGlobal('fetch', api);
-  const roots = await uploadCityLocations(rows, 'gm', 'Building');
+  const roots = await uploadCityLocations(rows, 'gm', 'Building', { 'X-Change': 'city' });
   expect(api).toHaveBeenCalledTimes(3);
   expect(sent).toEqual(rows);
   expect(roots.map(r => r.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);

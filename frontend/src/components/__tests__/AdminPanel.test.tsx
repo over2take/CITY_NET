@@ -1239,6 +1239,56 @@ describe('AdminPanel stays on the generator after generating', () => {
     expect(screen.queryByText(/^… Save/)).toBeNull();
   });
 
+  it('names all that one press saves as one change, and each press as another', async () => {
+    // Every building with its number, as the server answers, so that the parts standing on them are saved too.
+    let id = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => ({
+      ok: true, json: async () => (init?.method === 'POST' && url === '/api/locations'
+        ? { data: JSON.parse(String(init.body)).map((row: object) => ({ ...row, id: ++id })) } : []),
+    })));
+    const saves = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST')
+      .map(([url, init]) => [String(url), (init!.headers as Record<string, string>)['X-Change']]);
+    render(<AdminPanel {...genProps({ cityLayout: 'METROPOLIS', citySeed: '731', cityWater: 'RIVER', roadSelectionBounds: { min: { x: -150, z: -150 }, max: { x: 150, z: 150 } } })} />);
+    await runCityAction('REGENERATE');
+    const first = saves();
+    expect(new Set(first.map(([url]) => url))).toEqual(new Set(['/api/locations/purge-region', '/api/water', '/api/roads', '/api/overpasses', '/api/locations']));
+    expect(vi.mocked(fetch).mock.calls.some(([, init]) => String(init?.body).includes('"parent_id":'))).toBe(true);
+    const names = new Set(first.map(([, name]) => name));
+    expect([...names]).toEqual([expect.stringMatching(/^[\w-]{6,64}$/)]);
+    await runCityAction('REGENERATE');
+    const second = new Set(saves().slice(first.length).map(([, name]) => name));
+    expect(second.size).toBe(1);
+    expect([...second][0]).not.toBe([...names][0]);
+  });
+
+  it('UNDO waits while a city is being saved, and while one is being taken back', async () => {
+    let release!: () => void;
+    let pending = new Promise<void>(resolve => { release = resolve; });
+    vi.stubGlobal('fetch', vi.fn(async () => { await pending; return { ok: true, json: async () => [] }; }));
+    render(<AdminPanel {...genProps()} />);
+    const undo = screen.getByText('⟲ UNDO');
+    await userEvent.click(screen.getByText('GENERATE_CITY_GRID'));
+    expect(undo).toBeDisabled();
+    release();
+    await waitFor(() => expect(undo).toBeEnabled());
+    pending = new Promise<void>(resolve => { release = resolve; });
+    await userEvent.click(undo);
+    expect(undo).toBeDisabled();
+    release();
+    await waitFor(() => expect(undo).toBeEnabled());
+  });
+
+  it.each([
+    ['says why the server would not', async () => ({ ok: false, status: 409, json: async () => ({ error: "The last change can't be undone" }) }), "The last change can't be undone"],
+    ['says so when the server is not there', async () => { throw new Error('offline'); }, 'UNDO_FAILED'],
+  ])('UNDO %s, and can be pressed again', async (_what, answer, says) => {
+    vi.stubGlobal('fetch', vi.fn(answer));
+    render(<AdminPanel {...genProps()} />);
+    await userEvent.click(screen.getByText('⟲ UNDO'));
+    expect(await screen.findByText(says)).toBeVisible();
+    expect(screen.getByText('⟲ UNDO')).toBeEnabled();
+  });
+
   it('keeps a failed purge visible until a new run', async () => {
     vi.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 503 } as Response);
     render(<AdminPanel {...genProps()} />);

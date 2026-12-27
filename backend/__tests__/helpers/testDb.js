@@ -59,7 +59,8 @@ function makeTestDb() {
         -- Nullable with no default on purpose: NULL means "use the global buy-back rate",
         -- which is a different thing from 0, a shop that buys nothing back.
         buyback_pct REAL,
-        photo_url TEXT
+        photo_url TEXT,
+        is_hidden INTEGER DEFAULT 0
       )`);
 
       // Its own table, never a column on locations - see db.js for why.
@@ -187,7 +188,8 @@ function makeTestDb() {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         type TEXT NOT NULL,
         payload TEXT NOT NULL,
-        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+        change_id TEXT
       )`);
 
       db.run(`CREATE TABLE admin (

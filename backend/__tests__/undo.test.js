@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
@@ -6,6 +6,8 @@ import { makeTestDb, get, all, run } from './helpers/testDb.js';
 import adminRouteFactory from '../routes/admin.js';
 import roadsRouteFactory from '../routes/roads.js';
 import locationsRouteFactory from '../routes/locations.js';
+import overpassesRouteFactory from '../routes/overpasses.js';
+import { makeRecordAction, CHANGE_HEADER, MAX_PAYLOAD_BYTES } from '../history.js';
 
 process.env.JWT_SECRET = 'test-secret';
 
@@ -18,17 +20,12 @@ const makeApp = (db) => {
   const app = express();
   app.use(express.json());
   const io = { emit: () => {} };
-  const emitUpdate = () => {};
-  const recordAction = (type, payload, cb) => {
-    db.run(
-      'INSERT INTO action_history (type, payload) VALUES (?, ?)',
-      [type, JSON.stringify(payload)],
-      cb || (() => {})
-    );
-  };
+  const emitUpdate = () => { told += 1; };
+  const recordAction = makeRecordAction(db);
   app.use('/api/admin', adminRouteFactory(db, io, { emitUpdate, recordAction }));
   app.use('/api/roads', roadsRouteFactory(db, io, { emitUpdate, recordAction }));
   app.use('/api/locations', locationsRouteFactory(db, io, { emitUpdate, recordAction }));
+  app.use('/api/overpasses', overpassesRouteFactory(db, io, { emitUpdate, recordAction }));
   return app;
 };
 
@@ -37,8 +34,11 @@ const seedHistory = (db, type, payload) =>
 
 let db;
 let app;
+/** How many times the open maps were told of a change. */
+let told;
 
 beforeEach(async () => {
+  told = 0;
   db = await makeTestDb();
   app = makeApp(db);
 });
@@ -267,16 +267,204 @@ describe('POST /api/admin/undo — overpass_delete', () => {
   });
 });
 
-describe('POST /api/admin/undo — unknown type', () => {
-  it('returns 400 for an unrecognised action type', async () => {
-    await seedHistory(db, 'alien_create', { ids: [1] });
+const send = (method, url, body, change) => {
+  const req = request(app)[method](url).set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+  return (change ? req.set(CHANGE_HEADER, change) : req).send(body);
+};
+const undo = () => send('post', '/api/admin/undo');
+const steps = () => all(db, 'SELECT * FROM action_history ORDER BY id');
+const recorded = (n) => expect.poll(async () => (await steps()).length).toBe(n);
+const world = async () => Object.fromEntries(await Promise.all(['locations', 'roads', 'overpasses', 'water_bodies']
+  .map(async t => [t, await all(db, `SELECT * FROM ${t} ORDER BY id`)])));
 
-    const res = await request(app)
-      .post('/api/admin/undo')
-      .set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+describe('POST /api/admin/undo — a step that can\'t be read', () => {
+  it.each([
+    ['a kind there is no more, such as a custom die', 'custom_die_create', '{"id":1}'],
+    ['a name every object has', 'constructor', '{"id":1}'],
+    // As a token taken off a battle map was recorded: it stopped the server.
+    ['a change without what it was before', 'location_update', '{"data":[{"id":5,"battle_map_id":-1,"floor_index":-1}]}'],
+    ['a batch of them', 'location_update_batch', '{"data":[{"id":5}]}'],
+    ['a new thing without its number', 'location_create', '{}'],
+    ['a deleted one without its copy', 'road_delete_segment', '{"id":3}'],
+    ['a cleared area that is no list', 'region_purge', '{"locations":7}'],
+    ['nothing in it', 'sign_create', 'null'],
+    ['text cut short', 'location_create', '{"ids":[1'],
+    ['a packed copy that is broken', 'region_purge', '{"gz":"AAAA"}'],
+  ])('%s: said once, and the change before it is within reach', async (_what, type, payload) => {
+    const { lastID } = await run(db, 'INSERT INTO roads (x1, z1, x2, z2, width) VALUES (0, 0, 10, 0, 4)');
+    await seedHistory(db, 'road_create', { ids: [lastID] });
+    await run(db, 'INSERT INTO action_history (type, payload) VALUES (?, ?)', [type, payload]);
+    const res = await undo();
+    expect([res.status, res.body.error]).toEqual([409, "The last change can't be undone"]);
+    expect(told).toBe(0);
+    expect(await all(db, 'SELECT * FROM roads')).toHaveLength(1);
+    expect((await undo()).body.type).toBe('road_create');
+    expect(await all(db, 'SELECT * FROM roads')).toEqual([]);
+  });
+});
 
-    expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/unknown action/i);
+describe('POST /api/admin/undo — a whole city', () => {
+  const area = { bounds: { min: { x: -50, z: -50 }, max: { x: 50, z: 50 } } };
+  /** Saved as the generator saves one: water, roads, each bridge, then buildings and their parts. */
+  const city = async (change, at = 0) => {
+    await send('post', '/api/admin/water', { points: [{ x: at, z: 0 }, { x: at + 5, z: 0 }, { x: at + 5, z: 5 }], generated: true }, change);
+    await send('post', '/api/roads', [{ x1: at, z1: 0, x2: at + 9, z2: 0 }, { x1: at, z1: 9, x2: at + 9, z2: 9 }], change);
+    for (const z of [1, 2, 3]) await send('post', '/api/overpasses', { points: [{ x: at, z }, { x: at + 9, z }], height: 8, width: 4, ramp_length: 20 }, change);
+    const { body } = await send('post', '/api/locations', [{ name: 'CORPO', x: at, y: 0, z: 1 }, { name: 'CORPO', x: at, y: 0, z: 9 }], change);
+    await send('post', '/api/locations', [{ name: '', x: at, y: 9, z: 1, parent_id: body.data[0].id }], change);
+  };
+
+  it('goes in one press, however many saves it took, and the open maps are told once', async () => {
+    await send('post', '/api/roads', [{ x1: 200, z1: 0, x2: 209, z2: 0 }]);
+    const before = await world();
+    await city('mfw1-abc');
+    await recorded(8);
+    told = 0;
+    const res = await undo();
+    expect([res.status, res.body.type]).toEqual([200, 'location_create']);
+    expect(await world()).toEqual(before);
+    expect(told).toBe(1);
+    // The road made before it is a change of its own.
+    expect((await steps()).map(s => s.type)).toEqual(['road_create']);
+  });
+
+  it('made again, one press brings back the one there was, down to its numbers', async () => {
+    await city('first');
+    const before = await world();
+    expect((await send('post', '/api/locations/purge-region', area, 'second')).status).toBe(200);
+    await city('second', 10);
+    expect(await world()).not.toEqual(before);
+    await recorded(15);
+    expect((await undo()).status).toBe(200);
+    expect(await world()).toEqual(before);
+    await undo();
+    expect(Object.values(await world()).flat()).toEqual([]);
+  });
+
+  it('a change made since goes first, and one that came between its saves stays', async () => {
+    await send('post', '/api/roads', [{ x1: 0, z1: 0, x2: 9, z2: 0 }], 'city');
+    await recorded(1);
+    await send('post', '/api/roads', [{ x1: 300, z1: 0, x2: 309, z2: 0 }]);
+    await recorded(2);
+    await send('post', '/api/roads', [{ x1: 0, z1: 9, x2: 9, z2: 9 }], 'city');
+    await recorded(3);
+    await send('post', '/api/roads', [{ x1: 400, z1: 0, x2: 409, z2: 0 }]);
+    await recorded(4);
+    const left = async () => (await all(db, 'SELECT x1 FROM roads ORDER BY id')).map(r => r.x1);
+    await undo();
+    expect(await left()).toEqual([0, 300, 0]);
+    await undo();
+    expect(await left()).toEqual([300]);
+  });
+
+  it('DELETE ALL OVERPASSES comes back in one press too', async () => {
+    await city('c');
+    const before = await world();
+    for (const { id } of before.overpasses) await send('delete', `/api/overpasses/${id}`, undefined, 'all');
+    await recorded(10);
+    await undo();
+    expect((await world()).overpasses).toEqual(before.overpasses);
+  });
+
+  it('what stood there before, too large to keep: the new city still goes, and it says so', async () => {
+    await city('big');
+    await run(db, `UPDATE action_history SET payload = '{"tooLarge":true}', type = 'region_purge' WHERE id = (SELECT MIN(id) FROM action_history)`);
+    told = 0;
+    const res = await undo();
+    expect([res.status, res.body]).toEqual([409, { error: 'Only part of the last change could be undone', type: 'location_create', tooLarge: true }]);
+    expect([await all(db, 'SELECT * FROM locations'), await steps(), told]).toEqual([[], [], 1]);
+  });
+
+  it('stopped part way, the next press takes the rest', async () => {
+    await city('c');
+    await recorded(7);
+    await run(db, `CREATE TRIGGER refuse BEFORE DELETE ON roads BEGIN SELECT RAISE(ABORT, 'refused'); END`);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    told = 0;
+    const res = await undo();
+    expect([res.status, res.body.error]).toEqual([500, expect.stringContaining('refused')]);
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
+    expect([(await steps()).map(s => s.type), told]).toEqual([['water_create', 'road_create'], 1]);
+    await run(db, 'DROP TRIGGER refuse');
+    expect((await undo()).status).toBe(200);
+    expect(Object.values(await world()).flat()).toEqual([]);
+  });
+
+  it('a second press while it is being taken back starts nothing', async () => {
+    await send('post', '/api/roads', [{ x1: 200, z1: 0, x2: 209, z2: 0 }]);
+    await city('c');
+    await recorded(8);
+    const both = await Promise.all([undo(), undo()]);
+    expect(both.map(r => r.status).sort()).toEqual([200, 409]);
+    expect(both.find(r => r.status === 409).body.error).toBe('Still undoing the last change');
+    expect(await all(db, 'SELECT * FROM roads')).toHaveLength(1);
+    expect((await undo()).status).toBe(200);
+  });
+
+  it('a name that is none is a change of its own', async () => {
+    for (const name of ['x'.repeat(65), 'a b', '%27']) await send('post', '/api/roads', [{ x1: 0, z1: 0, x2: 9, z2: 0 }], name);
+    await recorded(3);
+    expect((await steps()).map(s => s.change_id)).toEqual([null, null, null]);
+  });
+
+  it('a cleared city past what one entry holds is kept packed, and comes back whole', async () => {
+    await run(db, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
+                   INSERT INTO locations (name, x, y, z, width) SELECT 'CORPO', i % 40, i / 7.0, i % 30, i / 3.0 FROM n`);
+    const before = await world();
+    expect(JSON.stringify(before).length).toBeGreaterThan(MAX_PAYLOAD_BYTES);
+    await send('post', '/api/locations/purge-region', area);
+    await recorded(1);
+    expect((await steps())[0].payload.length).toBeLessThan(MAX_PAYLOAD_BYTES);
+    expect((await undo()).status).toBe(200);
+    expect(await world()).toEqual(before);
+  });
+});
+
+describe('POST /api/admin/undo — changes that did not come back', () => {
+  it('a hidden building is shown again, and the change before it is still within reach', async () => {
+    const { body } = await send('post', '/api/locations', { name: 'Bar', x: 0, y: 0, z: 0 });
+    const id = body.data[0].id;
+    const hidden = async () => (await get(db, 'SELECT is_hidden FROM locations WHERE id = ?', [id]))?.is_hidden;
+    await send('patch', `/api/locations/${id}/toggle-hidden`);
+    expect(await hidden()).toBe(1);
+    await recorded(2);
+    expect((await undo()).status).toBe(200);
+    expect(await hidden()).toBeFalsy();
+    await undo();
+    expect(await hidden()).toBeUndefined();
+  });
+
+  it('everything EDIT_STRUCTURE changes goes back, and what it does not stays', async () => {
+    const { lastID: id } = await run(db, `INSERT INTO locations (name, x, y, z, has_sidewalk, has_signage, melee_ac, hp_current) VALUES ('Bar', 0, 0, 0, 1, 1, 12, 9)`);
+    const before = await get(db, 'SELECT * FROM locations WHERE id = ?', [id]);
+    await send('put', `/api/locations/${id}`, { ...before, name: 'Club', has_sidewalk: 0, has_signage: 0, melee_ac: 15, battle_map_id: 3, floor_index: 1 });
+    await recorded(1);
+    await run(db, 'UPDATE locations SET hp_current = 4 WHERE id = ?', [id]);
+    await undo();
+    expect(await get(db, 'SELECT * FROM locations WHERE id = ?', [id])).toEqual({ ...before, hp_current: 4 });
+  });
+
+  it('a deleted sign comes back with its font and lines, and a changed one goes back', async () => {
+    const sign = { id: 4, text: 'NOODLES', x: 1, y: 2, z: 3, rotation_y: 0.5, font_size: 2, font_family: 'Orbitron', use_tv_filter: 1, lines: '[1]', filter_intensity: 0.4 };
+    await seedHistory(db, 'sign_delete', { id: 4, data: sign });
+    await undo();
+    expect(await get(db, 'SELECT * FROM signs WHERE id = 4')).toMatchObject(sign);
+    await run(db, `UPDATE signs SET text = 'RAMEN', font_family = 'monospace' WHERE id = 4`);
+    await seedHistory(db, 'sign_update', { id: 4, old_data: sign });
+    await undo();
+    expect(await get(db, 'SELECT * FROM signs WHERE id = 4')).toMatchObject(sign);
+    await seedHistory(db, 'sign_create', { id: 4 });
+    await undo();
+    expect(await all(db, 'SELECT * FROM signs')).toEqual([]);
+  });
+
+  it('structures joined come apart, each to the parent it had', async () => {
+    const ids = [];
+    for (const name of ['A', 'B']) ids.push((await run(db, 'INSERT INTO locations (name, x, y, z, parent_id) VALUES (?, 0, 0, 0, 5)', [name])).lastID);
+    await seedHistory(db, 'location_update_batch', { data: [{ id: ids[0], old_data: { parent_id: null } }, { id: ids[1], old_data: { parent_id: 77 } }] });
+    expect((await undo()).status).toBe(200);
+    expect((await all(db, 'SELECT parent_id FROM locations ORDER BY id')).map(r => r.parent_id)).toEqual([null, 77]);
   });
 });
 

@@ -1,6 +1,7 @@
 const express = require('express');
 const { authenticate } = require('../middleware/auth');
 const bridgeDetails = require('../bridges/details');
+const { changeOf } = require('../history');
 
 module.exports = (db, io, { emitUpdate, recordAction }) => {
   const router = express.Router();
@@ -24,7 +25,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       [pointsJson, height, width, ramp_length, ramp_length_start ?? null, ramp_length_end ?? null, pillar_spacing ?? 12],
       function (err) {
         if (err) return res.status(500).json({ error: err.message });
-        recordAction('overpass_create', { id: this.lastID });
+        recordAction('overpass_create', { id: this.lastID }, changeOf(req));
         emitUpdate();
         res.json({ id: this.lastID, message: 'Overpass created' });
       }
@@ -59,7 +60,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       if (!row) return res.status(404).json({ error: 'Overpass not found' });
       db.run('DELETE FROM overpasses WHERE id = ?', [id], (err2) => {
         if (err2) return res.status(500).json({ error: err2.message });
-        recordAction('overpass_delete', { id, data: row });
+        recordAction('overpass_delete', { id, data: row }, changeOf(req));
         emitUpdate();
         res.json({ message: 'Overpass deleted' });
       });

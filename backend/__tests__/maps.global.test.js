@@ -42,6 +42,22 @@ beforeEach(async () => {
 
 // ─── POST /api/maps/load/:name ────────────────────────────────────────────────
 
+describe('the undo history', () => {
+  // Its steps go by number, and the next map uses the same numbers: UNDO would take buildings off the map just loaded.
+  it.each([['load/city_base'], ['clear']])('is for the map there was: gone after %s', async (path) => {
+    await seedSavedMap(db, 'city_base', { locations: [{ id: 1, name: 'Bar', x: 0, y: 0, z: 0, shape: 'box' }] });
+    await run(db, `INSERT INTO action_history (type, payload) VALUES ('location_create', '{"ids":[1]}')`);
+    await request(app).post(`/api/maps/${path}`).set('Authorization', `Bearer ${ADMIN_TOKEN}`).expect(200);
+    expect(await all(db, 'SELECT * FROM action_history')).toEqual([]);
+  });
+
+  it('is kept when the map asked for is not there', async () => {
+    await run(db, `INSERT INTO action_history (type, payload) VALUES ('location_create', '{"ids":[1]}')`);
+    await request(app).post('/api/maps/load/nowhere').set('Authorization', `Bearer ${ADMIN_TOKEN}`).expect(404);
+    expect(await all(db, 'SELECT * FROM action_history')).toHaveLength(1);
+  });
+});
+
 describe('POST /api/maps/load/:name', () => {
   it('clears all non-rhombus locations including named ones', async () => {
     await insertLocation(db, { name: 'Yakuza HQ' });

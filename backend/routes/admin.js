@@ -4,9 +4,8 @@ const jwt = require('jsonwebtoken');
 const { authenticate } = require('../middleware/auth');
 const { CONDITIONS_SETTING, syncAllConditionsOnSheets } = require('../sheets/conditionsOnSheet');
 const { BAND_SETTING, syncAllBandConditions } = require('../sheets/bandConditions');
-const { deleteByIds } = require('../bulk');
-const { insertLocations, insertRows } = require('../buildings/locationRows');
-const bridgeDetails = require('../bridges/details');
+const { undoLast } = require('../undo');
+const { changeOf } = require('../history');
 
 const SECRET = process.env.JWT_SECRET;
 let currentController = 'GM';
@@ -75,116 +74,29 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
     res.json({ missing, all_present: missing.length === 0 });
   });
 
+  // One at a time: a second press while a city is still being taken back would start on it again.
+  let undoing = false;
   router.post('/undo', authenticate, (req, res) => {
-    // By id, not timestamp: timestamps are to the second, so two actions in the same second
-    // came back in either order.
-    db.get('SELECT * FROM action_history ORDER BY id DESC LIMIT 1', [], (err, action) => {
-      if (err) return res.status(500).json({ error: err.message });
-      if (!action) return res.status(400).json({ error: 'No history to undo' });
-
-      const dropAction = (cb) => {
-        db.run('DELETE FROM action_history WHERE id = ?', [action.id], (err) => {
-          if (err) console.error('Failed to remove action from history:', err.message);
-          cb();
-        });
-      };
-      const finishUndo = (err) => {
-        if (err) {
-          console.error(`Undo of "${action.type}" failed:`, err.message);
-          return res.status(500).json({ error: err.message });
-        }
-        dropAction(() => {
-          emitUpdate();
-          res.json({ message: 'Undo successful', type: action.type });
-        });
-      };
-
-      let payload;
-      try { payload = JSON.parse(action.payload); } catch { payload = { tooLarge: true }; }
-
-      // Recorded without its copy (see history.js). Say so once and take it off the history,
-      // so the next undo reaches the change before it rather than repeating this forever.
-      if (payload.tooLarge) {
-        return dropAction(() => res.status(409).json({
-          error: 'The last change was too large to undo',
-          type: action.type,
-          tooLarge: true,
-        }));
+    if (undoing) return res.status(409).json({ error: 'Still undoing the last change' });
+    undoing = true;
+    undoLast(db, (err, done) => {
+      undoing = false;
+      if (err) {
+        console.error('Undo failed:', err.message);
+        // What went back before the one that failed has to show.
+        emitUpdate();
+        return res.status(500).json({ error: err.message });
       }
-
-      const deleteCreated = (table) => deleteByIds(db, [{ table, ids: payload.ids }], finishUndo);
-
-      db.serialize(() => {
-        if (action.type === 'location_create') {
-          deleteCreated('locations');
-        } else if (action.type === 'location_delete') {
-          // Every column the building had, not a hand-kept list of them. The list this
-          // replaced predated building types, buy-back rates, AC, photos and more, and an
-          // undone delete came back without all of them. GM notes are kept through a
-          // single delete for exactly this, so they are already waiting under the same id.
-          insertLocations(db, payload.data, {}, finishUndo);
-        } else if (action.type === 'location_update') {
-          const d = payload.old_data;
-          const sql = `UPDATE locations SET name=?, description=?, npcs=?, x=?, y=?, z=?, width=?, height=?, depth=?, shape=?, color=?, district_name=?, district_color=?, parent_id=?, isFavorite=?, isDanger=?, owner=?, rotation=?, rotation_x=?, rotation_z=?, classification=?, polyCount=?, map_scale_multiplier=? WHERE id=?`;
-          db.run(sql, [d.name, d.description, d.npcs, d.x, d.y, d.z, d.width, d.height, d.depth, d.shape, d.color, d.district_name, d.district_color, d.parent_id, d.isFavorite, d.isDanger, d.owner, d.rotation, d.rotation_x, d.rotation_z, d.classification, d.polyCount, d.map_scale_multiplier, payload.id], finishUndo);
-        } else if (action.type === 'location_update_batch') {
-          db.serialize(() => {
-            payload.data.forEach(item => {
-              const d = item.old_data;
-              const keys = Object.keys(d);
-              const fields = keys.map(k => `${k}=?`).join(',');
-              const params = [...keys.map(k => d[k]), item.id];
-              db.run(`UPDATE locations SET ${fields} WHERE id=?`, params, (e) => {
-                if (e) console.error('Undo of a batch update failed on', item.id, e.message);
-              });
-            });
-          });
-          setTimeout(finishUndo, 100);
-        } else if (action.type === 'road_create') {
-          deleteCreated('roads');
-        } else if (action.type === 'road_delete_all') {
-          insertRows(db, 'roads', payload.data, {}, finishUndo);
-        } else if (action.type === 'road_delete_segment') {
-          insertRows(db, 'roads', [payload.data], {}, finishUndo);
-        } else if (action.type === 'region_purge') {
-          // An area cleared, by hand or before a regenerate: all it took comes back.
-          const tables = [['locations', payload.locations], ['roads', payload.roads],
-            ['overpasses', payload.overpasses], ['water_bodies', payload.water]];
-          const next = (err) => {
-            if (err || !tables.length) return finishUndo(err);
-            const [table, rows] = tables.shift();
-            insertRows(db, table, rows, {}, next);
-          };
-          next();
-        } else if (action.type === 'water_create') {
-          deleteCreated('water_bodies');
-        } else if (action.type === 'overpass_create') {
-          db.run(`DELETE FROM overpasses WHERE id = ?`, [payload.id], finishUndo);
-        } else if (action.type === 'overpass_delete') {
-          // With its name, story and look. The GM's notes were kept, and wait under the same id.
-          insertRows(db, 'overpasses', [payload.data], {}, finishUndo);
-        } else if (action.type === 'overpass_update') {
-          bridgeDetails.update(db, payload.id, payload.old_data, finishUndo);
-        } else if (action.type === 'sign_create') {
-          db.run(`DELETE FROM signs WHERE id = ?`, [payload.id], finishUndo);
-        } else if (action.type === 'sign_delete') {
-          const s = payload.data;
-          db.run(
-            `INSERT INTO signs (id, text, x, y, z, rotation_y, font_size, image_url, use_tv_filter) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [s.id, s.text, s.x, s.y, s.z, s.rotation_y, s.font_size, s.image_url, s.use_tv_filter],
-            finishUndo
-          );
-        } else if (action.type === 'sign_update') {
-          const d = payload.old_data;
-          db.run(
-            `UPDATE signs SET text=?, x=?, y=?, z=?, rotation_y=?, font_size=?, image_url=?, use_tv_filter=? WHERE id=?`,
-            [d.text, d.x, d.y, d.z, d.rotation_y, d.font_size, d.image_url, d.use_tv_filter, payload.id],
-            finishUndo
-          );
-        } else {
-          res.status(400).json({ error: 'Unknown action type' });
-        }
-      });
+      if (!done) return res.status(400).json({ error: 'No history to undo' });
+      const { type, undone, tooLarge, unreadable } = done;
+      if (undone) emitUpdate();
+      if (tooLarge || unreadable) {
+        // Said once: it is off the history, so the next undo reaches the change before it.
+        const error = undone ? 'Only part of the last change could be undone'
+          : tooLarge ? 'The last change was too large to undo' : "The last change can't be undone";
+        return res.status(409).json({ error, type, tooLarge: tooLarge > 0 });
+      }
+      res.json({ message: 'Undo successful', type });
     });
   });
 
@@ -283,7 +195,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       [JSON.stringify(points), generated ? 1 : 0], function(err) {
       if (err) return res.status(500).json({ error: err.message });
       const newId = this.lastID;
-      recordAction('water_create', { ids: [newId] });
+      recordAction('water_create', { ids: [newId] }, changeOf(req));
       emitUpdate();
       res.json({ id: newId, message: 'Water body saved' });
     });

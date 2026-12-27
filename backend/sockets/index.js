@@ -690,7 +690,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       // Look up the real rhombus id so the fade event matches on all clients.
       const lookupCol = data.id ? 'id' : 'owner';
       const lookupVal = data.id || data.owner;
-      db.get(`SELECT id, owner FROM locations WHERE shape = "rhombus" AND ${lookupCol} = ?`, [lookupVal], (err, row) => {
+      db.get(`SELECT id, owner, battle_map_id, floor_index FROM locations WHERE shape = "rhombus" AND ${lookupCol} = ?`, [lookupVal], (err, row) => {
         if (!err && row) {
           io.emit('rhombusFading', { id: row.id, owner: row.owner });
         }
@@ -699,7 +699,10 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           if (data.id) {
             db.run('UPDATE locations SET battle_map_id = -1, floor_index = -1 WHERE id = ? AND shape = "rhombus"', [data.id], function(err2) {
               if (!err2 && this.changes > 0) {
-                recordAction('location_update', { data: [{ id: data.id, battle_map_id: -1, floor_index: -1 }] });
+                // The GM's own REMOVE can be undone. A player's isn't the GM's change, and would sit in front of it.
+                if (row && isAdminSocket(socket)) {
+                  recordAction('location_update_batch', { data: [{ id: row.id, old_data: { battle_map_id: row.battle_map_id, floor_index: row.floor_index } }] });
+                }
                 emitUpdate({ isRhombusOnly: true });
               }
             });
@@ -715,10 +718,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     socket.on('requestInstantRhombusPurge', (data) => {
       console.log(`Instant Purge Requested for ID: ${data.id}`);
       db.run('UPDATE locations SET battle_map_id = -1, floor_index = -1 WHERE id = ? AND shape = "rhombus"', [data.id], function(err) {
-        if (!err && this.changes > 0) {
-          recordAction('location_update', { data: [{ id: data.id, battle_map_id: -1, floor_index: -1 }] });
-          emitUpdate({ isRhombusOnly: true });
-        }
+        // The app's own doing, on the way into a battle map: nothing for UNDO.
+        if (!err && this.changes > 0) emitUpdate({ isRhombusOnly: true });
       });
     });
 
