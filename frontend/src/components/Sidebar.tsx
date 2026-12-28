@@ -1043,7 +1043,8 @@ export function QuickAccessMenu({
   const [showOthers, setShowOthers] = useState(false);
 
   const filteredLocations = locations.filter((l: any) => {
-    if (l.shape === 'enemy_rhombus' || l.battle_map_id != null) return false;
+    // No NPC, whichever side it is on: a friendly listed and an enemy not said which it was (the user, 2026-12-27).
+    if (l.shape === 'enemy_rhombus' || l.shape === 'friendly_rhombus' || l.battle_map_id != null) return false;
     if (l.shape === 'rhombus' && !activeUsers?.some((u: any) => u.userName === l.owner)) return false;
     return true;
   });

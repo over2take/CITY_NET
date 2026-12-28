@@ -1,29 +1,19 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, equipAndAct } from './helpers';
+import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, equipAndAct, clearMap, openNpc } from './helpers';
 
 // APPLY DAMAGE CONFIRM at the table (8b6b1, 8b6b2; approved mockup docs/mockups/waiting-hits.html). A player hits an NPC that
 // RESISTS FIRE with ATTACK and a d20 (AC 0, a HIT), then rolls a Flame Tongue's "4 SLASHING + 6 FIRE DMG": the log says WAITING
 // ON ITS HEALTH and nothing is taken. On the NPC's HEALTH the player, who made it but doesn't play the NPC, reads "1 HIT
 // WAITING · THE GM APPLIES IT". The GM's HEALTH tab says 1 WAITING and its row WOULD TAKE 7 OF 10; APPLY 7 takes 7 off. A
-// second hit the GM DISMISSes: nothing taken. A friendly NPC, as QUICK_ACCESS lists those.
+// second hit the GM DISMISSes: nothing taken.
 
 const SETTINGS = ['apply_damage', 'work_out_resistances', 'hit_totals_gm_only'];
 
-const openToken = async (page: Page, name: string) => {
-  const list = page.locator('.quick-access-panel');
-  // The menu button toggles: pressed till its panel shows.
-  await expect(async () => {
-    if (!(await list.isVisible())) await page.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
-    await expect(list).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 15_000 });
-  if (!(await list.getByText(name, { exact: true }).isVisible())) await list.getByText(/DEFINED_STRUCTURES/).click();
-  await list.getByText(name, { exact: true }).click();
-};
 const window = (page: Page, name: string) => page.locator('.win95-window').filter({ hasText: `ID.EXE · ${name}` });
 
 /** ATTACK on its window and a d20 (a HIT on AC 0), then the Flame Tongue's DAMAGE from ACTIONS. */
 const hitWithFlameTongue = async (page: Page, name: string) => {
-  await openToken(page, name);
+  await openNpc(page, name);
   await page.getByRole('button', { name: '⚔ ATTACK', exact: true }).click();
   await expect(page.getByText(/AWAITING_ROLL/).first()).toBeVisible({ timeout: 15_000 });
   const d20 = page.getByRole('button', { name: 'One more d20', exact: true });
@@ -48,6 +38,7 @@ test('APPLY DAMAGE CONFIRM: the hit waits on the NPC\'s HEALTH, the player told 
   test.setTimeout(200_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
+  await clearMap(request, gm);
   await runningSystem(request, gm, {
     format: 1, name: `Waitfall${again}`, core: { health: { model: 'pool' } },
     stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }] }],
@@ -62,7 +53,7 @@ test('APPLY DAMAGE CONFIRM: the hit waits on the NPC\'s HEALTH, the player told 
   await approvedPlayer(request, gm, player);
   const ghoul = `Marsh Ghoul${again}`;
   const sheet = await asGm(request, gm, 'post', '/api/sheets/npcs', { npc_label: ghoul, data: { name: ghoul, _resistances: [{ kind: 'resist', type: 'fire' }] } });
-  const token = { name: ghoul, description: 'An NPC', shape: 'friendly_rhombus', x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1 };
+  const token = { name: ghoul, description: 'An NPC', shape: 'friendly_rhombus', x: 0, y: 0, z: 125, width: 1, height: 1, depth: 1 };
   const id = (await asGm(request, gm, 'post', '/api/locations', { ...token, hp_current: 20, hp_max: 20, hp_temp: 0 })).data[0].id as number;
   await asGm(request, gm, 'put', `/api/locations/${id}`, { ...token, melee_ac: 0, ranged_ac: 0 });
   await asGm(request, gm, 'post', `/api/sheets/npcs/${sheet.id}/link`, { location_id: id });
@@ -88,14 +79,14 @@ test('APPLY DAMAGE CONFIRM: the hit waits on the NPC\'s HEALTH, the player told 
   await hitWithFlameTongue(mine, ghoul);
   expect(await hp()).toBe(20);
   // The player made it but doesn't play the NPC: told it waits, and who applies it.
-  await openToken(mine, ghoul);
+  await openNpc(mine, ghoul);
   await window(mine, ghoul).getByRole('tab', { name: /HEALTH/ }).click();
   await expect(window(mine, ghoul).getByRole('status', { name: 'Hits waiting' })).toHaveText('1 HIT WAITING · THE GM APPLIES IT', { timeout: 15_000 });
   await expect(window(mine, ghoul).getByRole('button', { name: /^APPLY/ })).toHaveCount(0);
   await window(mine, ghoul).locator('.win95-close-btn', { hasText: '×' }).first().click();
 
   // The GM: HEALTH's tab says how many; its row what it would take; APPLY 7 takes 7 off.
-  await openToken(page, ghoul);
+  await openNpc(page, ghoul);
   const theirs = window(page, ghoul);
   await expect(theirs.getByRole('tab', { name: /HEALTH/ })).toHaveText('HEALTH1 WAITING', { timeout: 15_000 });
   await theirs.getByRole('tab', { name: /HEALTH/ }).click();

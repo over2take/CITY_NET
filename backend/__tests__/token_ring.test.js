@@ -49,16 +49,20 @@ describe('/api/sheets/token-ring', () => {
     const res = await put(VEX, 'hazard', '?username=kit');
     expect([res.status, res.body]).toEqual([200, { ring: 'hazard' }]);
     expect([await kept('vex'), await kept('vex', 'dnd5e'), await kept('kit')]).toEqual(['hazard', 'stars', null]);
-    expect(emitted).toEqual([{ event: 'dataUpdated', payload: {} }]);
+    expect(emitted).toEqual([{ event: 'dataUpdated', payload: { isRhombusOnly: true } }]);
     expect(await read(VEX, '?username=kit')).toEqual({ ring: 'hazard' });
   });
-  it('any player\'s for the GM; an NPC\'s not yet', async () => {
+  it('any player\'s for the GM, and any NPC\'s, which no player can set', async () => {
     expect((await put(GM, 'neon', '?username=kit')).status).toBe(200);
     expect(await kept('kit')).toBe('neon');
     expect(await read(GM, '?username=kit')).toEqual({ ring: 'neon' });
     const { lastID } = await run(db, "INSERT INTO character_sheets (username, system, data, is_npc) VALUES ('gm', 'cwn', '{}', 1)");
-    expect((await put(GM, 'neon', `?npc_id=${lastID}`)).status).toBe(404);
-    expect((await get(db, 'SELECT token_ring FROM character_sheets WHERE id = ?', [lastID])).token_ring).toBeNull();
+    const npcs = async () => (await get(db, 'SELECT token_ring FROM character_sheets WHERE id = ?', [lastID])).token_ring;
+    expect((await put(VEX, 'neon', `?npc_id=${lastID}`)).status).toBe(200);
+    expect([await npcs(), await kept('vex')]).toEqual([null, 'neon']);
+    expect((await put(GM, 'runes', `?npc_id=${lastID}`)).body).toEqual({ ring: 'runes' });
+    expect([await npcs(), await read(GM, `?npc_id=${lastID}`)]).toEqual(['runes', { ring: 'runes' }]);
+    expect(await put(GM, 'runes', '?npc_id=999')).toMatchObject({ status: 404, body: { error: 'NPC not found' } });
   });
   it('refused: signed out, no such ring, and no sheet yet, which reads as none', async () => {
     expect((await request(app).put('/api/sheets/token-ring').send({ ring: 'neon' })).status).toBe(401);

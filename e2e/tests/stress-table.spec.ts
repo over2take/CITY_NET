@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, openGameSystem, sheetTab } from './helpers';
+import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, openGameSystem, sheetTab, clearMap, openNpc } from './helpers';
 
 // Stress and sanity at the table (approved mockup docs/mockups/stress.html, 2026-12-23): on the player's sheet, − and + by a number or dice; its points
 // putting conditions on their token, taking one off again and starting over; what is said told to the player and the GM, never another
@@ -35,6 +35,7 @@ test('a player\'s STRESS and SANITY: their points, what is said and to whom, a f
   test.setTimeout(180_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
+  await clearMap(request, gm);
   await runningSystem(request, gm, SYSTEM(`Dreadtable${again}`));
   const player = { username: `e2e_nervous${again}`, password: 'e2e-player-password' };
   const other = { username: `e2e_calm${again}`, password: 'e2e-player-password' };
@@ -118,6 +119,7 @@ test('an NPC has only what NPCS HAVE IT TOO says, changed on its sheet by the GM
   test.setTimeout(120_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
+  await clearMap(request, gm);
   await runningSystem(request, gm, SYSTEM(`Dreadnpc${again}`));
   const name = `Dread Cultist${again}`;
   const id = (await asGm(request, gm, 'post', '/api/locations',
@@ -127,10 +129,7 @@ test('an NPC has only what NPCS HAVE IT TOO says, changed on its sheet by the GM
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInAsGm(page);
-  await page.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
-  const list = page.locator('.quick-access-panel');
-  if (!(await list.getByText(name, { exact: true }).isVisible())) await list.getByText(/DEFINED_STRUCTURES/).click();
-  await list.getByText(name, { exact: true }).click();
+  await openNpc(page, name);
   await page.getByRole('button', { name: 'OPEN_SHEET', exact: true }).click();
   await sheetTab(page, 'STATS');
   const sanity = page.getByRole('group', { name: 'SANITY', exact: true });

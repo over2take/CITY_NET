@@ -1,21 +1,18 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, equipAndAct } from './helpers';
+import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, equipAndAct, clearMap, openNpc } from './helpers';
 
 // A hit reaching its target (8b5c; approved mockup docs/mockups/damage-pipeline.html, section 5). A player attacks an NPC
 // that RESISTS FIRE with ATTACK from its window, rolls a d20 to hit (its AC 0, so a HIT), then rolls a Flame Tongue's
 // "4 SLASHING + 6 FIRE DMG" from their GEAR: with APPLY DAMAGE AUTO it takes 4 + 3 off the NPC, and the player's log says
 // only that it reached it (HIT TOTALS ON NPCS: GM ONLY, on to start), while the GM's says all of it. The d20 says HIT
 // after its target, the GM's also what it was against (VS AC 0). With the table's
-// APPLY DAMAGE OFF, the next hit is only said. A friendly NPC, as QUICK_ACCESS lists those.
+// APPLY DAMAGE OFF, the next hit is only said.
 
 const SETTINGS = ['apply_damage', 'work_out_resistances', 'hit_totals_gm_only'];
 
-/** ATTACK on a token's window, from QUICK_ACCESS, then a d20 from the DICE_ROLLER: a HIT on AC 0. */
+/** ATTACK on a token's window, then a d20 from the DICE_ROLLER: a HIT on AC 0. */
 const hitWithMelee = async (page: Page, name: string) => {
-  await page.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
-  const list = page.locator('.quick-access-panel');
-  if (!(await list.getByText(name, { exact: true }).isVisible())) await list.getByText(/DEFINED_STRUCTURES/).click();
-  await list.getByText(name, { exact: true }).click();
+  await openNpc(page, name);
   await page.getByRole('button', { name: '⚔ ATTACK', exact: true }).click();
   await expect(page.getByText(/AWAITING_ROLL/).first()).toBeVisible({ timeout: 15_000 });
   // ATTACK opens the DICE_ROLLER itself; opened here only where it didn't.
@@ -39,6 +36,7 @@ test('a HIT\'s Flame Tongue reaches the NPC: FIRE halved and taken off under AUT
   test.setTimeout(180_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
+  await clearMap(request, gm);
   await runningSystem(request, gm, {
     format: 1, name: `Strikefall${again}`, core: { health: { model: 'pool' } },
     stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }] }],
@@ -53,7 +51,7 @@ test('a HIT\'s Flame Tongue reaches the NPC: FIRE halved and taken off under AUT
   await approvedPlayer(request, gm, player);
   const ghoul = `Bog Ghoul${again}`;
   const sheet = await asGm(request, gm, 'post', '/api/sheets/npcs', { npc_label: ghoul, data: { name: ghoul, _resistances: [{ kind: 'resist', type: 'fire' }] } });
-  const token = { name: ghoul, description: 'An NPC', shape: 'friendly_rhombus', x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1 };
+  const token = { name: ghoul, description: 'An NPC', shape: 'friendly_rhombus', x: 0, y: 0, z: 125, width: 1, height: 1, depth: 1 };
   const made = await asGm(request, gm, 'post', '/api/locations', { ...token, hp_current: 20, hp_max: 20, hp_temp: 0 });
   const id = made.data[0].id;
   // AC 0, set as the GM's editor sets it (a new token takes none), so any d20 HITs.

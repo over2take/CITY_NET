@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **An NPC's picture reaches everyone's map at once.** Putting a sheet on a token, taking it off, and turning SHADOW on or off waited for something else on the map to change, so players could go on being sent a face the GM had just hidden.
 - **A battle map no longer holds up the page while its picture loads.** With a large picture or a slow connection, nothing you clicked was answered until it was there. Now the map says LOADING THE MAP… and the rest goes on.
 - **A battle map whose picture can't be loaded no longer leaves the page blank.** The map says so, with TRY AGAIN, and you can still use the page or leave the map. The same goes for animated maps.
 - **A token pressed the moment the mouse reaches it is picked up.** Now and then, more often on a slow computer, the press went past the token and dragged the map instead.
@@ -299,7 +300,8 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
-- **Photo tokens.** TOKEN_STYLE on the dashboard's GAME tab turns every player's token into their portrait on a ring in their token's color, on the city map and on battle maps. RHOMBUS, the spinning shapes, is still the start. The picture sits as CROP.EXE has it, coming out over the ring if they do; with no picture it is their first letter. Enemies and friendlies keep their shapes for now.
+- **The GM picks how each NPC looks on the map.** TOKEN on an NPC's sheet has a color for its token, on the spinning shapes and on photos, and its ring where TOKEN_STYLE is PHOTO. Red and blue are only what enemies and friendlies start with, and RESET puts them back. All the tokens of that sheet have it, and so does a copy of the NPC.
+- **Photo tokens.** TOKEN_STYLE on the dashboard's GAME tab turns every token, a player's, an enemy's or a friendly's, into their portrait on a ring in its color, on the city map and on battle maps. RHOMBUS, the spinning shapes, is still the start. The picture sits as CROP.EXE has it, coming out over the ring if they do; with no picture it is their first letter. An NPC with SHADOW on is a dark shape to the players; the GM sees its face, with a small crossed-out eye on the ring to say so.
 - **13 rings to pick from.** With TOKEN_STYLE on PHOTO, TOKEN_RING in CHARACTER_CONTROLS shows your token and every ring, moving: CIRCUIT, CODE RAIN, NEON, ELECTRIC, RADAR, HAZARD, RUNES, STARS and more. It stays with your character, and CROP.EXE shows it too.
 - **TOKEN ANIMATION, ON or OFF.** In SYSTEM_INFO, each person's own and kept on their account. OFF, rings and spinning shapes hold still on your map. It starts OFF on a computer set to show less motion.
 - **CROP.EXE: say where the face is in a portrait.** CROP under the portrait on the sheet, for a player on their own and for the GM on anyone's or an NPC's. Drag the picture and zoom it on the token's ring. A picture with a see-through background comes out over the ring by itself. One with a background can have it cut out by hand: CLICK IT AWAY, ERASE, RESTORE, with a brush size and a circle that shows what the brush covers. The window lists the steps, and ticks the first when the background is gone. The uploaded picture is never changed, so START AGAIN always works. The sheet, the initiative tracker, ID.EXE, MY_CHARACTERS and the NPC library show the face as it was cropped. The upload now says a picture with no background is best.
@@ -1252,6 +1254,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **QUICK_ACCESS lists no NPCs.** It listed friendlies and left out enemies, so whoever was missing was an enemy. Click an NPC on the map to open it, and the GM has them all in NPC_LIBRARY.EXE.
 - **A token's health goes right around it.** Every token's health bar follows its edge, equally close on all of them, with temporary health in a thinner one outside it. On the city map it stood a token's width away, and on a battle map in one large ring whatever the token's size.
 - **Cleaner tokens on the map.** Flat color, clear edges, a faint halo, and a core in every one: a player's turns against its outside, a friendly's glows and beats slowly, an enemy's dark one can be seen now. Each side keeps its own shape and turns as it did, no faster on a fast screen. A selected token has white edges and keeps its color, and an enemy stays red however far out the camera is. None of them goes through the street, the water or a road any more.
 - **CHARACTER_SHEET on the sidebar.** One click opens your sheet, in place of the heart that opened HIT_POINTS, which your sheet already has. It blinks for a new character or a level up. A token's window still has its HEALTH folder.

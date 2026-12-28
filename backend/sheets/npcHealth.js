@@ -43,8 +43,8 @@ const moveNpcMax = (db, sheetId, by, cb = () => {}) => {
 
 /** The NPC's tokens on the map, for asking which: { id, name, current, max }. */
 const tokensOf = (db, sheetId) => new Promise((ok, no) => db.all(
-  `SELECT l.id, l.name, l.hp_current, l.hp_max, l.hp_temp, l.conditions, l.color FROM npc_sheet_links k JOIN locations l ON l.id = k.location_id
-   WHERE k.sheet_id = ? AND l.shape IN ('enemy_rhombus', 'friendly_rhombus') ORDER BY l.id`, [sheetId], (e, rows) => (e ? no(e) : ok(rows || []))));
+  `SELECT l.id, l.name, l.hp_current, l.hp_max, l.hp_temp, l.conditions, COALESCE(cs.token_color, l.color) AS color FROM npc_sheet_links k JOIN locations l ON l.id = k.location_id
+   JOIN character_sheets cs ON cs.id = k.sheet_id WHERE k.sheet_id = ? AND l.shape IN ('enemy_rhombus', 'friendly_rhombus') ORDER BY l.id`, [sheetId], (e, rows) => (e ? no(e) : ok(rows || []))));
 /** As the GM is asked: which of them. */
 const askOf = (tokens) => tokens.map((t) => ({ id: t.id, name: t.name || 'NPC', current: t.hp_current ?? 0, max: t.hp_max ?? 0 }));
 

@@ -43,7 +43,8 @@ export function BracketPortrait({ initial, portraitUrl, portraitCrop, size = 64,
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: '0 0 auto', width: `${size}px` }}>
       {frame}
-      <div style={{ display: 'flex', gap: '1px' }}>
+      {/* Never wider than the portrait: with all three, UPLOAD leaves its limit to its hint, and in a wide font they go onto a second line. */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1px' }}>
         {onUpload && (
           <label title={PORTRAIT_HINT} style={{
             cursor: 'pointer', background: 'rgba(0, 0, 0, 0.85)', flex: 1,
@@ -57,7 +58,7 @@ export function BracketPortrait({ initial, portraitUrl, portraitCrop, size = 64,
               style={{ display: 'none' }}
               onChange={(e) => { const f = e.target.files?.[0]; if (f) onUpload(f); e.target.value = ''; }}
             />
-            <span style={{ fontSize: '9px', letterSpacing: '1px', color: 'var(--green)', fontWeight: 600, whiteSpace: 'nowrap' }}>UPLOAD · MAX 8MB</span>
+            <span style={{ fontSize: '9px', letterSpacing: '1px', color: 'var(--green)', fontWeight: 600, whiteSpace: 'nowrap' }}>{onToggleShadow && crop ? 'UPLOAD' : 'UPLOAD · MAX 8MB'}</span>
           </label>
         )}
         {onToggleShadow && (

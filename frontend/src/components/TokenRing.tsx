@@ -32,14 +32,15 @@ function Swatch({ id, color, background, moving, size, face }: { id: string; col
 /**
  * CHARACTER_CONTROLS' TOKEN_RING, under TOKEN_COLOR, where the table's tokens are photos (approved mockup docs/mockups/photo-tokens.html): their
  * token as it is now, and on a click the thirteen rings, each moving, in their color. Kept with their character (backend/sheets/tokenRing.js).
+ * `whose`: '' their own, or for the GM '?npc_id=', an NPC's (NpcToken.tsx).
  */
-export function TokenRing({ authToken, who, background, moving }: { authToken: string; who: Someone; background: string; moving: boolean }) {
+export function TokenRing({ authToken, whose = '', who, background, moving }: { authToken: string; whose?: string; who: Someone; background: string; moving: boolean }) {
   const [ring, setRing] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [wrong, setWrong] = useState('');
   const face = useTokenFace(who);
   const ask = async (init?: RequestInit) => {
-    const res = await fetch('/api/sheets/token-ring', { ...init, headers: { Authorization: `Bearer ${authToken}`, 'Content-Type': 'application/json' } });
+    const res = await fetch(`/api/sheets/token-ring${whose}`, { ...init, headers: { Authorization: `Bearer ${authToken}`, 'Content-Type': 'application/json' } });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error);
     return body.ring as string | null;
@@ -49,7 +50,7 @@ export function TokenRing({ authToken, who, background, moving }: { authToken: s
     let gone = false;
     ask().then((r) => { if (!gone) { setRing(r); setWrong(''); } }, () => { if (!gone) setRing(null); });
     return () => { gone = true; };
-  }, [authToken, who.name, who.portrait_url]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [authToken, whose, who.name, who.portrait_url]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = async (id: string) => {
     const was = ring;

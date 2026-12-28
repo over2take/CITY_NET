@@ -18,15 +18,20 @@ import { WhichTokens, type TokenAsked } from './WhichTokens';
 import { useChoicesRefused } from '../hooks/useChoicesRefused';
 import { useRecoveryOpen } from '../hooks/useRecoveryOpen';
 import { CropWindow } from './CropWindow';
+import { NpcToken } from './NpcToken';
 import { besidePortrait } from '../utils/portraitCrop';
 import { npcInitiativePortrait, type TrackerFace } from '../modules/initiative/npcPortrait';
 import { canImport, canImportNpc } from '../sheets/importable';
 import { themeRoot } from '../utils/themeRoot';
+import { RHOMBUS_LOOK, type TokenLook } from '../utils/tokenLook';
 
 // Admin view/edit of an NPC or player sheet. Unlike the player window
 // (socket-based, self-only), this goes through the admin REST routes:
 // NPC mode:    GET/PUT /api/sheets/npcs/:id
 // player mode: GET/PUT /api/sheets/user/:username (set playerUsername)
+
+/** A title bar's button whose strip is open: read on the bar's green as on its black. */
+const PRESSED: React.CSSProperties = { background: 'var(--green)', color: 'var(--black)', outline: '1px solid var(--black)', outlineOffset: '-3px' };
 
 interface NpcSheetWindowProps {
   /** A linked field (HP, cash) opens the window that owns it: the character's health, a player's bank. */
@@ -45,6 +50,9 @@ interface NpcSheetWindowProps {
   /** When provided, the window re-fetches on dataUpdated so linked token HP
    *  stays live (attacks, HIT_POINTS edits). */
   socket?: any;
+  /** How this map draws tokens, for TOKEN, and the side of the one it was opened from. */
+  look?: TokenLook;
+  side?: 'enemy' | 'friendly';
   /** When provided, a ROLL INIT button appears in the title bar. */
   onRollInitiative?: (face: TrackerFace) => void;
   /**
@@ -54,7 +62,7 @@ interface NpcSheetWindowProps {
   locationId?: number;
 }
 
-export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headshots = ALL_HEADSHOTS, pos, setPos, onClose, socket, onRollInitiative, locationId, onOpenLink }: NpcSheetWindowProps) {
+export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headshots = ALL_HEADSHOTS, pos, setPos, onClose, socket, onRollInitiative, locationId, onOpenLink, look = RHOMBUS_LOOK, side }: NpcSheetWindowProps) {
   const apiPath = playerUsername
     ? `/api/sheets/user/${encodeURIComponent(playerUsername)}`
     // The token it was opened from (2026-12-22): one sheet can be on several, and its health, armor and conditions are that one's.
@@ -85,6 +93,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
   const [reloadKey, setReloadKey] = useState(0);
   const [ruleSettings, setRuleSettings] = useState<{ key: string; value: string }[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [tokenOpen, setTokenOpen] = useState(false);
   const [pickerIndex, setPickerIndex] = useState(0);
   const pendingSaves = useRef<Map<string, { timer: ReturnType<typeof setTimeout>; save: () => Promise<void> }>>(new Map());
   // Which character's sheet this is, sent with a change to a player's: they may be playing another by the time it lands.
@@ -270,16 +279,28 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
             <button
               title="Choose a stock NPC headshot"
               className="win95-close-btn"
-              style={{ fontSize: '9px', width: 'auto', padding: '0 5px', background: pickerOpen ? 'color-mix(in srgb, var(--green) 12%, transparent)' : undefined }}
+              style={{ fontSize: '9px', width: 'auto', padding: '0 5px', ...(pickerOpen ? PRESSED : {}) }}
               onClick={() => {
                 if (!pickerOpen && sheet?.portrait_url) {
                   const idx = headshots.indexOf(sheet.portrait_url);
                   if (idx !== -1) setPickerIndex(idx);
                 }
                 setPickerOpen(o => !o);
+                setTokenOpen(false);
               }}
             >
               HEADSHOTS
+            </button>
+          )}
+          {!playerUsername && (
+            <button
+              title="Its token's color and ring"
+              aria-expanded={tokenOpen}
+              className="win95-close-btn"
+              style={{ fontSize: '9px', width: 'auto', padding: '0 5px', ...(tokenOpen ? PRESSED : {}) }}
+              onClick={() => { setTokenOpen(o => !o); setPickerOpen(false); }}
+            >
+              TOKEN
             </button>
           )}
           {template && (
@@ -326,6 +347,11 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
             style={{ background: 'none', border: '1px solid var(--green)', color: 'var(--green)', cursor: 'pointer', padding: '2px 8px', fontSize: '1rem', lineHeight: 1 }}
           >{'>'}</button>
         </div>
+      )}
+      {tokenOpen && !playerUsername && sheet && (
+        <NpcToken key={npcId} authToken={token} npcId={npcId} side={side} look={look} color={sheet.token_color ?? null}
+          onColor={(token_color) => setSheet(prev => (prev ? { ...prev, token_color } : prev))}
+          who={{ name: String(sheet.data.name || npcLabel), portrait_url: sheet.portrait_url, portrait_crop: sheet.portrait_crop, shadow: shadowFilter }} />
       )}
       {which && (
         <WhichTokens what={(which.rest ? template?.resting?.rests.find((r) => r.id === which.rest)?.name ?? 'REST' : 'RECOVERY DICE').toUpperCase()} tokens={which.tokens} several={!!which.rest}

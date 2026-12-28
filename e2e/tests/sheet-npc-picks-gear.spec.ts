@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsGm, gmToken, asGm, runningSystem, sheetTab } from './helpers';
+import { signInAsGm, gmToken, asGm, runningSystem, sheetTab, clearMap, openNpc } from './helpers';
 
 // An NPC's sheet works as a player's (the user, 2026-12-15: "NPC sheets shouldn't be much different from a player's"): the GM opens an
 // Ogre from its token, makes it a Mage though it isn't met, level 3, its Guard worked out from it; on GEAR its Bow is worn and
@@ -9,6 +9,7 @@ test('the GM gives an NPC a class and levels, and it wears, attunes and fires it
   test.setTimeout(120_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
+  await clearMap(request, gm);
   await runningSystem(request, gm, {
     format: 1, name: `Ogregrove${again}`, core: { health: { model: 'pool' } },
     stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'wits', label: 'Wits' }] }],
@@ -30,10 +31,7 @@ test('the GM gives an NPC a class and levels, and it wears, attunes and fires it
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInAsGm(page);
-  await page.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
-  const list = page.locator('.quick-access-panel');
-  if (!(await list.getByText(ogre, { exact: true }).isVisible())) await list.getByText(/DEFINED_STRUCTURES/).click();
-  await list.getByText(ogre, { exact: true }).click();
+  await openNpc(page, ogre);
   await page.getByRole('button', { name: 'OPEN_SHEET', exact: true }).click();
   await sheetTab(page, 'CHARACTER');
   await page.getByRole('group', { name: 'Pick a Class' }).getByRole('button', { name: 'MAGE' }).click();

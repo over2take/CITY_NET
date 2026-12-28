@@ -304,14 +304,24 @@ describe('QuickAccessMenu', () => {
   it('◎ aims at a token up on the raised road it stands on, and picking its row still gives the row as it is (2026-12-24)', () => {
     const [onZoom, onSelect] = [vi.fn(), vi.fn()];
     const decks = mapDecks([{ id: 1, points: [{ x: 0, z: 0 }, { x: 60, z: 0 }], height: 8, width: 6, ramp_length: 20, pillar_spacing: 12 }]);
-    const token = (id: number, name: string, z: number) => ({ id, name, shape: 'friendly_rhombus', x: 30, y: 0.1, z, width: 2, height: 2, depth: 2 });
+    const token = (id: number, name: string, z: number) => ({ id, name, shape: 'rhombus', owner: name, x: 30, y: 0.1, z, width: 2, height: 2, depth: 2 });
     const locations = [token(1, 'Rook', 0), token(2, 'Vesper', 20), { ...token(3, 'Pier', 0), shape: 'box' }];
-    render(<QuickAccessMenu decks={decks} locations={locations} onSelect={onSelect} onZoom={onZoom} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[]} />);
+    render(<QuickAccessMenu decks={decks} locations={locations} onSelect={onSelect} onZoom={onZoom} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[{ userName: 'Rook' }, { userName: 'Vesper' }]} />);
     fireEvent.click(screen.getByText(/DEFINED_STRUCTURES/));
     for (const b of screen.getAllByText('◎')) fireEvent.click(b);
     expect(onZoom.mock.calls.map(([to]) => to.pos[1])).toEqual([expect.closeTo(9.25, 5), expect.closeTo(1.1, 5), expect.closeTo(1.1, 5)]);
     fireEvent.click(screen.getByText('Rook'));
     expect(onSelect).toHaveBeenCalledWith(locations[0]);
+  });
+
+  it('lists no NPC, enemy or friendly, starred and in a district too (2026-12-27)', () => {
+    const npc = (id: number, shape: string, more = {}) => makeLocation({ id, name: `NPC ${id}`, description: 'x', shape, ...more });
+    render(<QuickAccessMenu locations={[npc(1, 'enemy_rhombus'), npc(2, 'friendly_rhombus'), npc(3, 'friendly_rhombus', { isFavorite: 1 }), npc(4, 'friendly_rhombus', { district_name: 'Docks' }), makeLocation({ id: 5, name: 'Pier' })]}
+      onSelect={vi.fn()} onZoom={vi.fn()} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[]} />);
+    for (const h of screen.queryAllByText(/DEFINED_STRUCTURES|STARRED|DISTRICTS/)) fireEvent.click(h);
+    expect(screen.getByText('Pier')).toBeInTheDocument();
+    expect(screen.queryByText(/NPC \d/)).toBeNull();
+    expect(screen.queryByText(/Docks/i)).toBeNull();
   });
 
   it('lists a bridge with a name or a description as a building is, picks it and aims at the middle of it (2026-12-24)', () => {
