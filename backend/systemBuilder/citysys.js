@@ -83,6 +83,15 @@ const buildFile = ({ definition: whole, version, origin }) => {
 };
 
 /**
+ * A file as text: spaced out to be read, unless that is more than readFile takes (spacing nearly doubles a large system), when it is
+ * the same without. So whatever may be published can be installed from its own export.
+ */
+const fileText = (file) => {
+  const spaced = JSON.stringify(file, null, 2);
+  return Buffer.byteLength(spaced, 'utf8') > MAX_BYTES ? JSON.stringify(file) : spaced;
+};
+
+/**
  * Read a file's text. Returns { fatal } when it cannot be installed at all (not a system file,
  * too large, unreadable), otherwise { file: { manifest, definition }, problems }. Problems are
  * the definition's own, as the editor lists them: a file with problems installs as a draft to
@@ -136,4 +145,4 @@ const summarize = (definition) => {
   };
 };
 
-module.exports = { FILE_FORMAT, MAX_BYTES, buildFile, readFile, summarize, hashOf, fileNameFor, appVersion };
+module.exports = { FILE_FORMAT, MAX_BYTES, buildFile, fileText, readFile, summarize, hashOf, fileNameFor, appVersion };

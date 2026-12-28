@@ -102,6 +102,13 @@ describe('a zip made and read back', () => {
   });
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
+  it('holds a large system\'s file without its spacing, so it can be read back', () => {
+    const many = { ...def, items: { list: Array.from({ length: 590 }, (_, i) => ({ id: `thing_${i}`, label: `Thing ${i}`, adds: Array.from({ length: 12 }, () => ({ stat: 'might', formula: '1' })) })) } };
+    const read = zip.readZip(zip.buildZip({ definition: many, version: 1, origin: 'org_ember', root }).bytes);
+    expect(read.fatal).toBe(undefined);
+    expect(citysys.readFile(read.text).file.definition.items.list).toHaveLength(590);
+  });
+
   it('holds the file unchanged, the pictures named for what they are, and IMAGES.txt', () => {
     const made = zip.buildZip({ definition: def, version: 4, origin: 'org_ember', root });
     expect([made.fileName, made.images]).toEqual(['ember-line.zip', 4]);

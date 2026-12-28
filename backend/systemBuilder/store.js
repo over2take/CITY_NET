@@ -302,7 +302,7 @@ const exportSystem = (db, id, options, cb) => {
     const zipped = images ? citysysZip.buildZip({ definition, version: row.version, origin, ...(root ? { root } : {}) }) : null;
     if (zipped) return cb(null, { fileName: zipped.fileName, zip: zipped.bytes });
     const file = citysys.buildFile({ definition: citysysZip.withoutUploads(definition), version: row.version, origin });
-    cb(null, { fileName: citysys.fileNameFor(definition.name), text: JSON.stringify(file, null, 2) });
+    cb(null, { fileName: citysys.fileNameFor(definition.name), text: citysys.fileText(file) });
   });
 };
 
