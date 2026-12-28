@@ -94,6 +94,7 @@ const givenList = require('../sheets/givenList');
 const { givable } = require('../shops/give');
 const shopGive = require('../shops/give');
 const systemDice = require('../dice/systemDice');
+const { withSentAt } = require('../chatTime');
 
 const SECRET = process.env.JWT_SECRET;
 
@@ -502,13 +503,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         sendCatalogues();
       }
 
-      db.all('SELECT * FROM chat_logs ORDER BY timestamp DESC LIMIT 50', (err, rows) => {
-        if (!err) {
-          socket.emit('chatHistory', rows.reverse().map(r => ({
-            ...r,
-            timestamp: new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          })));
-        }
+      db.all('SELECT * FROM chat_logs ORDER BY timestamp DESC, id DESC LIMIT 50', (err, rows) => {
+        if (!err) socket.emit('chatHistory', rows.reverse().map(withSentAt));
       });
 
       socket.emit('musicState', musicState);
@@ -535,10 +531,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       const timestamp = new Date().toISOString();
       db.run('INSERT INTO chat_logs (sender, text, timestamp) VALUES (?, ?, ?)', [data.sender, data.text, timestamp], function(err) {
         if (!err) {
-          io.emit('receiveMessage', {
-            id: this.lastID, ...data,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          });
+          io.emit('receiveMessage', { id: this.lastID, ...data, timestamp });
         }
       });
     });
@@ -622,12 +615,16 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       } catch (err) { console.warn('Unauthorized attempt to delete NPC:', err.message); }
     });
 
+    // As in the global chat: the GM and an editor speak as whoever they like, anyone else as themselves.
     socket.on('sendPrivateMessage', (data) => {
+      const me = userSockets.get(socket.id);
+      if (!me || !data) return;
+      if (data.sender !== me.userName && !me.isAdmin && !elevatedUsers.has(me.userName)) data.sender = me.userName;
       db.run('INSERT INTO private_messages (sender, recipient, text) VALUES (?, ?, ?)', [data.sender, data.recipient, data.text], function(err) {
         if (!err) {
           db.get('SELECT * FROM private_messages WHERE id = ?', [this.lastID], (err, row) => {
             if (row) {
-              const formattedMsg = { ...row, timestamp: new Date(row.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
+              const formattedMsg = withSentAt(row);
               const targetSockets = new Set();
               const involvesNPC = activeNPCs.some(n => n.userName === data.sender || n.userName === data.recipient);
               userSockets.forEach((info, socketId) => {
@@ -641,13 +638,16 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       });
     });
 
+    // Read by the two it is between, and by the GM, whose NPCs' messages are theirs to answer.
     socket.on('getPrivateHistory', (data) => {
-      db.all(`SELECT * FROM private_messages WHERE (sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?) ORDER BY timestamp DESC LIMIT 50`,
+      const me = userSockets.get(socket.id);
+      if (!me || !data || (!me.isAdmin && me.userName !== data.user1 && me.userName !== data.user2)) return;
+      db.all(`SELECT * FROM private_messages WHERE (sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?) ORDER BY timestamp DESC, id DESC LIMIT 50`,
         [data.user1, data.user2, data.user2, data.user1], (err, rows) => {
           if (!err) {
             socket.emit('privateHistory', {
               targetUser: data.originalTab || data.user2,
-              history: rows.reverse().map(r => ({ ...r, timestamp: new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }))
+              history: rows.reverse().map(withSentAt)
             });
           }
         });
