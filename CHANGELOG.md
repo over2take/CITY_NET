@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A battle map no longer holds up the page while its picture loads.** With a large picture or a slow connection, nothing you clicked was answered until it was there. Now the map says LOADING THE MAP… and the rest goes on.
+- **A battle map whose picture can't be loaded no longer leaves the page blank.** The map says so, with TRY AGAIN, and you can still use the page or leave the map. The same goes for animated maps.
 - **A token pressed the moment the mouse reaches it is picked up.** Now and then, more often on a slow computer, the press went past the token and dragged the map instead.
 - **Dragging the map past a token no longer moves the token.** If the mouse was over one while the map was being dragged, that token could shift a little, for everyone.
 - **A long name no longer pushes the × off a window.** At TEXT SIZE 150% in a wide font, a player's sheet could lose –, × and its open-in-new-tab button past its edge. The name now goes on to a second line.
