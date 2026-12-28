@@ -15,6 +15,7 @@ import { InitiativeWindow } from '../modules/initiative';
 import { InitiativeNavPanel } from '../modules/initiative/components/InitiativeNavPanel';
 import type { Bridge } from '../utils/bridges';
 import { isUserDefinedName, getStructLabel, zoomTo } from '../utils/locationHelpers';
+import { said } from '../utils/placeMarks';
 import { isToken } from '../utils/tokenControl';
 import { standAt, type Decks } from '../utils/decks';
 import { CurrencyIcon } from './BankWindows';
@@ -1053,7 +1054,7 @@ export function QuickAccessMenu({
   filteredLocations.forEach((loc: any) => {
     if (loc.district_name) {
       if (!districts[loc.district_name]) districts[loc.district_name] = { color: loc.district_color || '#00ff00', locations: [], center: [0, 0, 0], size: 0 };
-      const isDefined = isUserDefinedName(loc.name) || (loc.description && loc.description.trim() !== "");
+      const isDefined = isUserDefinedName(loc.name) || said(loc.description);
       if (isDefined && !loc.isDanger && !loc.isFavorite) districts[loc.district_name].locations.push(loc);
     }
   });
@@ -1066,7 +1067,7 @@ export function QuickAccessMenu({
     }
   });
 
-  const definedLocations = filteredLocations.filter((l: any) => !l.parent_id && (isUserDefinedName(l.name) || (l.description && l.description.trim() !== "")));
+  const definedLocations = filteredLocations.filter((l: any) => !l.parent_id && (isUserDefinedName(l.name) || said(l.description)));
   const danger = definedLocations.filter((l: any) => l.isDanger);
   const starred = definedLocations.filter((l: any) => l.isFavorite);
   const others = definedLocations.filter((l: any) => !l.isDanger && !l.isFavorite && !l.district_name);
@@ -1266,7 +1267,7 @@ interface SidebarProps {
   onDeleteCustomDie?: (id: number | string) => void;
 }
 
-export function Sidebar({ tokenRing, tokenAnimation, onTokenAnimationChange, activeMenu, setActiveMenu, locations, onSelect, onZoom, onWalk, onFoot, decks, bridges, selectedBridge, onSelectBridge, selectedLocation, userName, token, writeToken, onLogout, audioEnabled, setAudioEnabled, masterVolume, setMasterVolume, musicVolume, setMusicVolume, rhombusState, setRhombusState, refreshLocations, socketRef, isChatOpen, setIsChatOpen, hasUnreadChat, hasUnseenRoll = false, syncRhombusToDB, view, activeBattleMapData, activeUsers, setIsDiceTrayOpen, setNotification, measureMode, setMeasureMode, isBankOpen, setIsBankOpen, isSheetOpen, setIsSheetOpen, newCharacterWaiting, isMyCharactersOpen, setIsMyCharactersOpen, isVehiclesOpen, setIsVehiclesOpen, gameSystem, attackPending, onCancelAttack, isRadioOpen, onToggleRadio, musicPlaying, currencyIcon, currentTheme, onThemeChange, font, onFontChange, textSize, onTextSizeChange, renderDistance, onRenderDistanceChange, isInitiativeOpen, onToggleInitiative, initiativeActive, initiativeNeedsRoll, onRollEnemies, onRollFriendlies, activeCombats, onListCombats, onJumpToScene, onEndCombat, customDice, onOpenCustomDieBuilder, onDeleteCustomDie, attackFight, mapBusy, onMapLoading, onMapPlaced, onMapRefused }: SidebarProps) {
+export function Sidebar({ tokenRing, tokenAnimation, onTokenAnimationChange, activeMenu, setActiveMenu, locations, onSelect, onZoom, onWalk, onFoot, decks, bridges, selectedBridge, onSelectBridge, selectedLocation, userName, token, writeToken, onLogout, audioEnabled, setAudioEnabled, masterVolume, setMasterVolume, musicVolume, setMusicVolume, rhombusState, setRhombusState, refreshLocations, socketRef, isChatOpen, setIsChatOpen, hasUnreadChat, hasUnseenRoll = false, syncRhombusToDB, view, activeBattleMapData, activeUsers, setIsDiceTrayOpen, setNotification, measureMode, setMeasureMode, isBankOpen, setIsBankOpen, isSheetOpen, setIsSheetOpen, newCharacterWaiting, isMyCharactersOpen, setIsMyCharactersOpen, isVehiclesOpen, setIsVehiclesOpen, isEnemyVehiclesOpen, setIsEnemyVehiclesOpen, gameSystem, attackPending, onCancelAttack, isRadioOpen, onToggleRadio, musicPlaying, currencyIcon, currentTheme, onThemeChange, font, onFontChange, textSize, onTextSizeChange, renderDistance, onRenderDistanceChange, isInitiativeOpen, onToggleInitiative, initiativeActive, initiativeNeedsRoll, onRollEnemies, onRollFriendlies, activeCombats, onListCombats, onJumpToScene, onEndCombat, customDice, onOpenCustomDieBuilder, onDeleteCustomDie, attackFight, mapBusy, onMapLoading, onMapPlaced, onMapRefused }: SidebarProps) {
   /** The rail label under the pointer, positioned from the button it belongs to. */
   const [railTip, setRailTip] = useState<{ label: string; x: number; y: number } | null>(null);
   // A custom system's own words for the rail's labels; today's text otherwise.
@@ -1538,7 +1539,7 @@ export function Sidebar({ tokenRing, tokenAnimation, onTokenAnimationChange, act
           {activeMenu === 'system_info' && <SystemInfoMenu userName={userName} token={token} currentTheme={currentTheme} onThemeChange={onThemeChange} font={font} onFontChange={onFontChange} textSize={textSize} onTextSizeChange={onTextSizeChange} tokenAnimation={tokenAnimation} onTokenAnimationChange={onTokenAnimationChange} renderDistance={renderDistance} onRenderDistanceChange={onRenderDistanceChange} />}
           {activeMenu === 'quick_access' && <QuickAccessMenu decks={decks} bridges={bridges} selectedBridge={selectedBridge} onSelectBridge={onSelectBridge} locations={locations} onSelect={onSelect} onZoom={onZoom} selectedLocation={selectedLocation} isOpen={true} setIsOpen={() => setActiveMenu('none')} view={view} activeUsers={activeUsers} />}
           {activeMenu === 'nav_controls' && <NavControlsMenu onToggleHelp={() => setActiveMenu('none')} view={view} onWalk={onWalk} onFoot={onFoot} />}
-          {activeMenu === 'character_controls' && <CharacterControlsMenu tokenRing={tokenRing} rhombusState={rhombusState} setRhombusState={setRhombusState} selectedLocation={selectedLocation} setSelectedLocation={onSelect} refreshLocations={refreshLocations} token={token} userName={userName} locations={locations} socketRef={socketRef} syncRhombusToDB={syncRhombusToDB} view={view} activeBattleMapData={activeBattleMapData} measureMode={measureMode} setMeasureMode={setMeasureMode} isSheetOpen={isSheetOpen} setIsSheetOpen={setIsSheetOpen} newCharacterWaiting={newCharacterWaiting} isMyCharactersOpen={isMyCharactersOpen} setIsMyCharactersOpen={setIsMyCharactersOpen} isVehiclesOpen={isVehiclesOpen} setIsVehiclesOpen={setIsVehiclesOpen} gameSystem={gameSystem} />}
+          {activeMenu === 'character_controls' && <CharacterControlsMenu tokenRing={tokenRing} rhombusState={rhombusState} setRhombusState={setRhombusState} selectedLocation={selectedLocation} setSelectedLocation={onSelect} refreshLocations={refreshLocations} token={token} userName={userName} locations={locations} socketRef={socketRef} syncRhombusToDB={syncRhombusToDB} view={view} activeBattleMapData={activeBattleMapData} measureMode={measureMode} setMeasureMode={setMeasureMode} isSheetOpen={isSheetOpen} setIsSheetOpen={setIsSheetOpen} newCharacterWaiting={newCharacterWaiting} isMyCharactersOpen={isMyCharactersOpen} setIsMyCharactersOpen={setIsMyCharactersOpen} isVehiclesOpen={isVehiclesOpen} setIsVehiclesOpen={setIsVehiclesOpen} isEnemyVehiclesOpen={isEnemyVehiclesOpen} setIsEnemyVehiclesOpen={setIsEnemyVehiclesOpen} gameSystem={gameSystem} />}
           {activeMenu === 'city_data_base' && <CityDataBaseMenu token={token} emitUpdate={() => {}} mapBusy={mapBusy} onLoading={onMapLoading} onPlaced={onMapPlaced} onRefused={onMapRefused} />}
           {activeMenu === 'dice_menu' && <DiceMenu userName={userName} token={token} writeToken={writeToken} locations={locations} socketRef={socketRef} rhombusState={rhombusState} setIsDiceTrayOpen={setIsDiceTrayOpen} setNotification={setNotification} attackPending={attackPending} onCancelAttack={onCancelAttack} gameSystem={gameSystem} customDice={customDice} onOpenCustomDieBuilder={onOpenCustomDieBuilder} onDeleteCustomDie={onDeleteCustomDie} hasUnseenRoll={hasUnseenRoll} fight={attackFight} />}
           {activeMenu === 'initiative_tracker' && initiativeOn && (

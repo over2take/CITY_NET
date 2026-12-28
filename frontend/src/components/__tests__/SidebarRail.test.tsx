@@ -46,6 +46,27 @@ describe('CHARACTER_SHEET on the rail', () => {
   });
 });
 
+describe('ENEMY VEHICLES in CHARACTER_CONTROLS', () => {
+  const button = () => screen.queryByRole('button', { name: 'ENEMY VEHICLES' });
+  const cwn = (over: object = {}) => props({ activeMenu: 'character_controls', gameSystem: 'cities_without_number', isAdmin: true, token: 'tok', setIsEnemyVehiclesOpen: vi.fn(), isEnemyVehiclesOpen: false, ...over });
+  it('is the GM\'s, opens the window and closes it', () => {
+    const p = cwn();
+    const { rerender } = render(<Sidebar {...p} />);
+    fireEvent.click(button()!);
+    expect(p.setIsEnemyVehiclesOpen).toHaveBeenLastCalledWith(true);
+    rerender(<Sidebar {...p} isEnemyVehiclesOpen />);
+    expect(button()).toHaveClass('active');
+    fireEvent.click(button()!);
+    expect(p.setIsEnemyVehiclesOpen).toHaveBeenLastCalledWith(false);
+  });
+  it('is no player\'s, nor in a game with no vehicles', () => {
+    const { rerender } = render(<Sidebar {...cwn({ isAdmin: false, token: '' })} />);
+    expect(button()).toBeNull();
+    rerender(<Sidebar {...cwn({ gameSystem: 'generic' })} />);
+    expect(button()).toBeNull();
+  });
+});
+
 describe('where the sidebar ends', () => {
   it('its rail, with its panel once one is open; nothing once it is gone', () => {
     let rail = 50;

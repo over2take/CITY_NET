@@ -77,3 +77,51 @@ test('NPC_LIBRARY.EXE: three placed at once; one dragged onto the map; one onto 
   await expect(said).toHaveText(`THE TOKEN NOW USES ${grunt.toUpperCase()}'S SHEET`);
   await expect(row(grunt)).toContainText('4 TOKENS');
 });
+
+// Dropped on a battle map nothing had happened: only the city's drawing was asked where the pointer was (2026-12-28).
+test('one dragged onto a battle map is placed on its floor, where it was let go', async ({ page, request }, info) => {
+  test.setTimeout(45_000);
+  const again = info.retry ? `_${info.retry + 1}` : '';
+  const gm = await gmToken(request);
+  await asGm(request, gm, 'put', '/api/sheets/system', { system: 'generic' });
+  const [guard, place] = [`Cellardrop Guard${again}`, `Cellardrop Vault${again}`];
+  await asGm(request, gm, 'post', '/api/sheets/npcs', { npc_label: guard, folder: `Cellardrop${again}`, data: { hp_max: 12 } });
+  const made = await asGm(request, gm, 'post', '/api/locations', { name: place, description: 'A cellar.', shape: 'box', x: 40, y: 0, z: 40, width: 2, height: 2, depth: 2 });
+  const id = made.data[0].id as number;
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const map = await request.post(`/api/locations/${id}/battle_maps`, {
+    headers: { Authorization: `Bearer ${gm}` }, multipart: { designation: 'GROUND', image: { name: 'map.png', mimeType: 'image/png', buffer: png } },
+  });
+  expect(map.ok(), await map.text()).toBe(true);
+
+  await signInAsGm(page);
+  await openGameSystem(page);
+  await page.getByRole('button', { name: 'NPC_LIBRARY', exact: true }).click();
+  const lib = page.locator('.win95-window').filter({ hasText: 'NPC_LIBRARY.EXE' });
+  // Out of the way while the building is found.
+  await lib.getByRole('button', { name: 'MINIMIZE' }).click();
+  await page.getByRole('button', { name: 'CITY', exact: true }).click();
+  await page.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
+  const list = page.locator('.quick-access-panel');
+  await list.getByText(/DEFINED_STRUCTURES/).click();
+  await list.getByText(place, { exact: true }).click();
+  await page.getByRole('button', { name: 'ENTER_BATTLE_MAP (1)' }).click();
+  await expect(page.getByRole('button', { name: 'EXIT', exact: true })).toBeVisible({ timeout: 15_000 });
+  if (await list.isVisible()) await page.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
+
+  await lib.getByRole('button', { name: 'PUT_BACK' }).click();
+  await lib.getByRole('tab', { name: `CELLARDROP${again}, 1` }).click();
+  const row = lib.getByRole('option', { name: guard });
+  const words = page.getByTestId('npc-drop-words');
+  // On the map, left of the window.
+  const box = (await lib.boundingBox())!;
+  const spot = { x: Math.round(box.x * 0.6), y: Math.round(box.y + box.height * 0.75) };
+  await expect.poll(() => page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [spot.x, spot.y])).toBe('CANVAS');
+  const from = (await row.boundingBox())!;
+  await drag(page, { x: from.x + from.width / 2, y: from.y + from.height / 2 }, spot);
+  await expect(words).toHaveText(`PLACE ${guard.toUpperCase()} AS ENEMY`);
+  await page.mouse.up();
+  await expect(lib.getByRole('status', { name: 'Library' })).toHaveText(`${guard.toUpperCase()} PLACED AS AN ENEMY`);
+  const all = await asGm(request, gm, 'get', '/api/locations') as (Token & { battle_map_id: number | null; floor_index: number | null })[];
+  expect(all.filter((l) => l.name === guard).map((l) => [l.battle_map_id, l.floor_index])).toEqual([[id, 0]]);
+});

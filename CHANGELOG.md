@@ -9,6 +9,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Private messages are private on the server too.** It never checked who was asking, so a player who knew how could have read other people's messages, or sent one as somebody else. Now only the two people a conversation is between and the GM can read it, and a message is sent as whoever sent it.
+- **Chat times are right.** Private messages showed the wrong time where the server isn't on UTC, and the global chat showed the server's time. Both now show yours. Messages sent in the same second stay in order, and lines no longer break in the middle of a word.
+- **A big city's streets save quickly.** They were saved one road at a time, so on a slow disk METROPOLIS could look stuck at SAVE ROADS for minutes. Now they are saved together, all of them or none.
+- **Trees planted by hand are green.** They were drawn purple, as a place somebody has written about is. The ones already on your map are green now too, and no longer listed under DEFINED_STRUCTURES.
+- **Pop-up headings can be read on a computer set to light mode.** They were near black on black. The app now looks the same whichever mode the computer is in.
+- **ENEMY VEHICLES is back in CHARACTER_CONTROLS** for the GM, in games with vehicles.
+- **An NPC dragged from NPC_LIBRARY onto a battle map is placed there.** Nothing happened before.
+- **Room for a feature's modifiers.** In a smaller window, the boxes for what a MODIFIER changes and by how much were a few letters wide. The amount now goes on a line of its own.
 - **Critical hits are checked in every game.** The builder didn't point out a mistake in CRITICAL HITS where the game had no CHOICES lists and no items. It does now.
 - **Boxes on the STATS tab with long names or ranks can be read.** A bonus no longer lies over a long name such as Constitution, a rank to pick is shown in full, and a rank a feature raised says its name (PROFICIENT) rather than a number. On the
   CHARACTER tab, a feature that raises many stats keeps its line inside its card.

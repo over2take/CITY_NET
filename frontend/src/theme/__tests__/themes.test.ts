@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { THEMES, ThemeContext } from '../themes';
 
@@ -49,5 +51,13 @@ describe('ThemeContext', () => {
     expect(ThemeContext).toBeDefined();
     const defaultValue = (ThemeContext as any)._currentValue;
     expect(defaultValue.id).toBe('classic');
+  });
+});
+
+describe('a computer set to light mode', () => {
+  it('changes nothing: every theme is dark, and headings drawn for a white page were near black on black (2026-12-28)', () => {
+    const css = ['../../index.css', '../../App.css'].map((file) => readFileSync(resolve(__dirname, file), 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).not.toMatch(/prefers-color-scheme|color-scheme:[^;]*light/);
+    expect(css).toMatch(/--text-h: #f3f4f6;/);
   });
 });
