@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Large games are quick again.** In a game with hundreds of items or options, each change on a character's sheet could take the server several seconds, and nobody else's worked meanwhile. One with 440 items took 7 seconds, and now takes a few hundredths of one. An uploaded sheet is worked out once, where it was once for every box on it. A large game's exported file installs again: over about 290 KB it was refused as too large. Nothing on any sheet comes out different.
 - **Private messages are private on the server too.** It never checked who was asking, so a player who knew how could have read other people's messages, or sent one as somebody else. Now only the two people a conversation is between and the GM can read it, and a message is sent as whoever sent it.
 - **Chat times are right.** Private messages showed the wrong time where the server isn't on UTC, and the global chat showed the server's time. Both now show yours. Messages sent in the same second stay in order, and lines no longer break in the middle of a word.
 - **A big city's streets save quickly.** They were saved one road at a time, so on a slow disk METROPOLIS could look stuck at SAVE ROADS for minutes. Now they are saved together, all of them or none.

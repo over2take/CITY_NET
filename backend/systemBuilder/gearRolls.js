@@ -103,11 +103,13 @@ const dcOf = (definition, data, item, pools = poolsOf(definition, data), line = 
  */
 const spellSaysOf = (definition, data, pools = poolsOf(definition, data)) => {
   const values = effectiveData(definition, data);
-  const names = { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}` };
+  const said = namesOf(definition);
+  const names = { known: (n) => said.has(n), refused: (n) => `@${n}` };
+  const lines = linesOf(data);
   return (item) => {
     if (!item || !isSpell(definition, item)) return {};
     const { text, of, mod, over } = hitFromOf(definition, item) === 'class' ? classHitOf(definition, data, item, names, { pools, values }) : {};
-    const dc = dcOf(definition, data, item, pools);
+    const dc = dcOf(definition, data, item, pools, heldLine(data, item, lines));
     return { ...(text ? { hit: { text, of, mod, over } } : {}), ...(dc !== null ? { dc } : {}) };
   };
 };

@@ -144,7 +144,7 @@ const buildZip = ({ definition, version, origin, root = UPLOADS }) => {
   const file = citysys.buildFile({ definition: kept, version, origin });
   const name = citysys.fileNameFor(definition.name);
   const files = {
-    [name]: strToU8(JSON.stringify(file, null, 2)),
+    [name]: strToU8(citysys.fileText(file)),
     'IMAGES.txt': strToU8(listing(definition.name, placed)),
     ...Object.fromEntries(placed.map((p) => [p.entry, new Uint8Array(p.bytes)])),
   };

@@ -451,12 +451,18 @@ const getMaxPairs = (system) => metaFor(system).maxPairs || {};
 //  - derived:   per-field divisor rules (CP:R Humanity -> EMP)
 //  - recompute: whole-sheet function for systems whose derived fields have
 //    multiple sources (CWN mods, saves, effort maxes)
-const applyDerived = (system, data, changedFieldId) => {
+const applyDerived = (system, data, changedFieldId) => applyDerivedAll(system, data, [changedFieldId]);
+
+// The same after a write of several fields: each one's rule, then the whole sheet once. Once for each field, a large game's
+// upload took seconds. Nothing for no fields.
+const applyDerivedAll = (system, data, changedFieldIds) => {
   const meta = metaFor(system);
   const changed = [];
-  const rule = (meta.derived || {})[changedFieldId];
-  if (rule) {
-    const src = Number(data[changedFieldId]);
+  if (!changedFieldIds.length) return changed;
+  for (const id of changedFieldIds) {
+    const rule = (meta.derived || {})[id];
+    if (!rule) continue;
+    const src = Number(data[id]);
     if (Number.isFinite(src)) {
       data[rule.target] = Math.floor(src / rule.divisor);
       changed.push(rule.target);
@@ -468,6 +474,6 @@ const applyDerived = (system, data, changedFieldId) => {
 
 module.exports = {
   TEMPLATES, DEFAULT_SYSTEM, isValidSystem, isBuiltIn, metaFor, setCustomMeta, filterPublicData, getLinkedFields, getMaxPairs, playerMayEdit, PICKS_KEY,
-  applyDerived, cwnEffectiveAc, cwnImplantAc, cwnMoveBonus, CWN_BASE_MOVE,
+  applyDerived, applyDerivedAll, cwnEffectiveAc, cwnImplantAc, cwnMoveBonus, CWN_BASE_MOVE,
   TOKEN_SOURCES, rangedAcOf, acColumns, HP_TEMP_KEY, fillTokenFields,
 };

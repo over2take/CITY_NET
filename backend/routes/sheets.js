@@ -22,7 +22,7 @@ const npcFolders = require('../sheets/npcFolders');
 const { listNpcs, copyNpcs } = require('../sheets/npcLibrary');
 const playerCharacters = require('../sheets/playerCharacters');
 const {
-  TEMPLATES, DEFAULT_SYSTEM, isValidSystem, isBuiltIn, getLinkedFields, applyDerived, cwnEffectiveAc,
+  TEMPLATES, DEFAULT_SYSTEM, isValidSystem, isBuiltIn, getLinkedFields, applyDerived, applyDerivedAll, cwnEffectiveAc,
   TOKEN_SOURCES, acColumns, fillTokenFields,
 } = require('../sheets/templates');
 const sheetImporters = require('../sheets/importers');
@@ -266,7 +266,7 @@ module.exports = (db, io) => {
             row.id,
             (current) => {
               const next = withHandRows(current, { ...current, ...patch });
-              Object.keys(patch).forEach((f) => applyDerived(system, next, f));
+              applyDerivedAll(system, next, Object.keys(patch));
               const definition = customSystems.definitionOf(system);
               // The GM changing a line from its item (G5a): noted as theirs.
               if (!upload && patch.inventory !== undefined) next.inventory = withChanges(definition, current.inventory, patch.inventory, { by: req.user.username, gm: true });
@@ -621,7 +621,7 @@ module.exports = (db, io) => {
         const merged = withHandRows(stored, { ...stored, ...cleanFields });
         // An NPC's line changed from its item (G5a): the GM's.
         if (cleanFields.inventory !== undefined) merged.inventory = withChanges(definition, stored.inventory, cleanFields.inventory, { by: req.user.username, gm: true });
-        Object.keys(cleanFields).forEach((f) => applyDerived(row.system, merged, f));
+        applyDerivedAll(row.system, merged, Object.keys(cleanFields));
         if (definition) by = maxMove(definition, stored, merged);
         return merged;
       }, done));
