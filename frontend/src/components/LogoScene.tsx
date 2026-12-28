@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { logoSwing } from '../utils/logoSwing';
 
 export function LogoScene({ color = '#00ff00' }: { color?: string }) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -129,14 +130,14 @@ export function LogoScene({ color = '#00ff00' }: { color?: string }) {
     label.position.set(0, -10.9, 0);
     scene.add(label);
 
-    // ── Ambient auto-rotation ─────────────────────────────────────────────
+    // ── Rocking to and fro ───────────────────────────────────────────────
     let raf: number;
     const start = performance.now();
 
     const animate = () => {
       raf = requestAnimationFrame(animate);
       const t = (performance.now() - start) / 1000;
-      root.rotation.y = t * 0.25;
+      root.rotation.y = logoSwing(t);
       gemGroup.rotation.y = t * 0.6;
       gemGroup.position.y = 2.8 + Math.sin(t * 1.2) * 0.18;
       renderer.render(scene, camera);
