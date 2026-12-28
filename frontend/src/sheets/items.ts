@@ -43,7 +43,7 @@ export interface Item {
 export interface ItemInstall { id: string; label: string; against: string; way?: 'adds' | 'takes'; limit: string; weighs?: boolean }
 
 // An item's words are 1000 characters at most, as the server checks them (it said 2000 here until 8aL3b).
-export const LIMITS = { items: 200, slots: 10, count: 20, features: 20, label: 40, description: 1000, installs: 10, cost: 1000 };
+export const LIMITS = { items: 600, slots: 10, count: 20, features: 20, label: 40, description: 1000, installs: 10, cost: 1000 };
 
 const itemsPart = (def: Definition): Obj => (isObject(def.items) ? def.items : {});
 

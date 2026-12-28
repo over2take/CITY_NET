@@ -85,6 +85,21 @@ describe('the setting', () => {
     expect(levelDie(all, fighter)).toBe(8);
     expect(levelDie(all, null)).toBe(8);
     expect([averageOf(10), averageOf(7), averageOf(null)]).toEqual([5, 4, 0]);
+    // ROUNDED UP: the true average, so an odd die's is the same either way.
+    expect([averageOf(6, 'up'), averageOf(10, 'up'), averageOf(12, 'up'), averageOf(7, 'up'), averageOf(null, 'up')]).toEqual([4, 6, 7, 4, 0]);
+  });
+
+  it('THE AVERAGE IS: half the die as when unsaid, or rounded up, told to the browser and carried in the file', () => {
+    const UP = { ...HALE, levels: perLevel({ average: 'up' }) };
+    expect(healthOf(UP).average).toBe('up');
+    expect('average' in healthOf(HALE)).toBe(false);
+    expect('average' in healthOf({ levels: { health: { how: 'level', average: 'half' } } })).toBe(false);
+    expect(problems({ how: 'level', average: 'up' })).toEqual([]);
+    expect(problems({ how: 'level', average: 'half' })).toEqual([]);
+    expect(problems({ how: 'level', average: 'down' })).toEqual(['levels, health, average: HALF THE DIE or ROUNDED UP']);
+    expect(levelsShown(UP).health).toEqual({ gain: 'average', average: 'up', dieOn: 'class', dice: { fighter: 10, wizard: 6 } });
+    const read = citysys.readFile(JSON.stringify(citysys.buildFile({ definition: UP, version: 1, origin: 'sys_abcdefabcdefabcd' })));
+    expect([read.problems, read.file.definition.levels]).toEqual([[], UP.levels]);
   });
 
   it('the browser is told how a level gains it and each class\'s die', () => {
@@ -114,6 +129,20 @@ describe('what it comes to', () => {
     const data = holding([['fighter', 2], ['wizard', 1]], { [HEALTH_LEVELS_KEY]: { 2: { die: 10, took: 5 }, 3: { die: 6, took: 3 } } });
     expect(healthByLevel(HALE, data)).toEqual({ max: 12 + 7 + 5, adds: 2, levels: [{ level: 1, took: 10, die: 10 }, { level: 2, took: 5, die: 10 }, { level: 3, took: 3, die: 6 }] });
     expect(healthByLevel(HALE, holding([['fighter', 3]])).max).toBe(12 + 7 + 7);
+  });
+
+  it('changing THE AVERAGE IS moves the levels kept as an average, both ways, and leaves rolled, set and reroll ones', () => {
+    const UP = { ...HALE, levels: perLevel({ average: 'up' }) };
+    const took = (definition, data) => healthByLevel(definition, data).levels.map((l) => l.took);
+    const kept = { 2: { die: 10, took: 5 }, 3: { die: 10, took: 5, rolled: true }, 4: { die: 10, took: 5, set: true }, 5: { die: 10, took: 5, gained: 7 }, 6: { die: 10, took: 9 } };
+    const data = holding([['fighter', 7]], { [HEALTH_LEVELS_KEY]: kept });
+    // Level 6's is no average of a d10: a roll from before a roll was marked. Level 7 kept nothing.
+    expect(took(HALE, data)).toEqual([10, 5, 5, 5, 5, 9, 5]);
+    expect(took(UP, data)).toEqual([10, 6, 5, 5, 5, 9, 6]);
+    const up = holding([['fighter', 2]], { [HEALTH_LEVELS_KEY]: { 2: { die: 10, took: 6, average: true } } });
+    expect([took(UP, up), took(HALE, up)]).toEqual([[10, 6], [10, 5]]);
+    // A 6 kept with nothing said is a roll while the average is half the die.
+    expect(took(HALE, holding([['fighter', 2]], { [HEALTH_LEVELS_KEY]: { 2: { die: 10, took: 6 } } }))).toEqual([10, 6]);
   });
 
   it('a stat changing recounts every level; never less than 1 in one', () => {
@@ -155,6 +184,11 @@ describe('kept as they go up', () => {
     expect(done.data[HEALTH_LEVELS_KEY]).toEqual({ 2: { die: 10, took: 5 } });
     const next = up(done.data, { kind: 'up', list: 'classes', option: 'wizard' });
     expect(next.data[HEALTH_LEVELS_KEY]).toEqual({ 2: { die: 10, took: 5 }, 3: { die: 6, took: 3 } });
+  });
+
+  it('ROUNDED UP, a level gains it and is marked as the average', () => {
+    const UP = { ...HALE, levels: perLevel({ average: 'up' }) };
+    expect(levelAction(UP, { [XP_KEY]: 9e9, ...holding([['fighter', 1]]) }, { kind: 'up' }).data[HEALTH_LEVELS_KEY]).toEqual({ 2: { die: 10, took: 6, average: true } });
   });
 
   it('a class with no HIT DIE keeps nothing gained from a die', () => {

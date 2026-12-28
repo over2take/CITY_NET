@@ -219,6 +219,11 @@ describe('HEALTH, per level (7d5a)', () => {
     expect(healthGain(tpl(ON), data(), MAGE)).toEqual({ die: 6, average: 3, adds: 0, gained: 3, ...A });
   });
 
+  it('THE AVERAGE IS ROUNDED UP: the true average of the die', () => {
+    expect(healthGain(tpl({ ...ON, average: 'up' }), data(2), SOLDIER)).toMatchObject({ die: 10, average: 6, gained: 8 });
+    expect(healthGain(tpl({ ...ON, average: 'up' }), data(2), MAGE)).toMatchObject({ die: 6, average: 4, gained: 6 });
+  });
+
   it('the level itself has only the die for all; one for all; none', () => {
     expect(healthGain(tpl(ON), data(1), { name: 'LEVEL', level: 3 })?.die).toBeNull();
     expect(healthGain(tpl({ ...ON, dieOn: 'all', die: 8 }), data(1), { name: 'LEVEL', level: 3 })?.die).toBe(8);

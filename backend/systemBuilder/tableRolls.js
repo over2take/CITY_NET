@@ -15,7 +15,7 @@
 // features' modifiers, and the levels (@soldier_level). Costs are paid from the sheet as stored.
 
 const { makeRoll, FATE, SEEN } = require('./rollStyles');
-const { parse, evaluate } = require('./expression');
+const { parse, evaluate, references } = require('./expression');
 const { lookupIn } = require('./derived');
 const { ruleValue } = require('./rules');
 const { ALL_ROLLS } = require('./conditions');
@@ -44,14 +44,25 @@ const fieldsRolledBy = (def, roll) => {
   return out;
 };
 
-/** The formula that is a stat's modifier: one reading only that stat through a table, `mod(@str)`. */
+/**
+ * The formula that is a stat's modifier: one reading only that stat through a table, `mod(@str)`; with none, the one called after it,
+ * `str_mod`, where it reads that stat alone however it is written, `floor((@str - 10) / 2)`.
+ */
 const modifierOf = (def, statId) => {
   const tables = new Set(isPlainObject(def.lookups) ? Object.keys(def.lookups) : []);
   const shape = /^\s*([a-z][a-z0-9_]*)\(\s*@([a-z][a-z0-9_]*)\s*\)\s*$/;
-  return (Array.isArray(def.derived) ? def.derived : []).find((d) => {
+  const formulas = Array.isArray(def.derived) ? def.derived : [];
+  const byTable = formulas.find((d) => {
     const m = isPlainObject(d) && typeof d.formula === 'string' ? shape.exec(d.formula) : null;
     return !!m && m[2] === statId && tables.has(m[1]);
-  })?.id ?? null;
+  });
+  if (byTable) return byTable.id;
+  const named = formulas.find((d) => isPlainObject(d) && d.id === `${statId}_mod` && typeof d.formula === 'string');
+  if (!named) return null;
+  try {
+    const { fields, rules, has } = references(parse(named.formula, (name) => tables.has(name)));
+    return fields.size === 1 && fields.has(statId) && !rules.size && !has.size ? named.id : null;
+  } catch { return null; }
 };
 
 /**

@@ -62,7 +62,7 @@ test('a catalogue held against the game\'s items: one overruling, an exact copy 
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
   await toggle.click();
   await expect(into.getByText('Hand Cannon becomes an item of WEAPONS, 900')).toBeVisible();
-  await expect(into.getByText(/^ITEMS · 3 OF 200 → 4 OF 200/)).toBeVisible();
+  await expect(into.getByText(/^ITEMS · 3 OF 600 → 4 OF 600/)).toBeVisible();
 
   await page.getByRole('button', { name: 'SAVE', exact: true }).click();
   await expect(page.getByText("Saved: WEAPONS ×2. The shops have it now. Hand Cannon added to ITEMS in the builder's draft: PUBLISH the system to keep it.")).toBeVisible({ timeout: 15_000 });

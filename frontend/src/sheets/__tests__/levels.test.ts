@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
-import { BEAT_EXAMPLES, POOL_MOST, withBeat, GAIN_WORDS, withHealthGain, classDice, healthSet, withHealth, withHealthAdds, withHealthDie, withHealthDieOn, withHealthFormula, levelHomeNote,
+import { BEAT_EXAMPLES, POOL_MOST, withBeat, GAIN_WORDS, withHealthGain, withHealthAverage, averageOf, averageWords, classDice, healthSet, withHealth, withHealthAdds, withHealthDie, withHealthDieOn, withHealthFormula, levelHomeNote,
   advancesBy, anyTyped, canAddRange, firstAsTyped, isTyped, levelNotes, levelTable, levelsSet, tidyRanges, topAsTyped, withAdvancement, withFilledAgain,
   withFirst, withRangeAdded, withRangeOff, withRangeTo, withRangeX, withTop, withTyped, xpWord,
 } from '../levels';
@@ -271,6 +271,16 @@ describe('GAINED BY (7d5b)', () => {
     expect(health(withHealthGain(withHealthGain(base, 'roll'), 'average'))).toEqual({ how: 'level' });
     expect(healthSet({ format: 1, name: 'L', levels: { health: { how: 'level', gain: 'cards' } } } as never).gain).toBe('average');
     expect(healthSet(withHealthGain(base, 'reroll')).gain).toBe('reroll');
+  });
+  it('THE AVERAGE IS: ROUNDED UP kept, HALF THE DIE with nothing written; each worked out', () => {
+    expect(health(withHealthAverage(base, 'up'))).toEqual({ how: 'level', average: 'up' });
+    expect(healthSet(withHealthAverage(base, 'up')).average).toBe('up');
+    // Kept through another setting, and taken back off.
+    expect(health(withHealthAverage(withHealthGain(withHealthAverage(base, 'up'), 'roll')))).toEqual({ how: 'level', gain: 'roll' });
+    expect(health(withHealthGain(withHealthAverage(base, 'up'), 'choose'))).toEqual({ how: 'level', gain: 'choose', average: 'up' });
+    expect(averageWords()).toBe('The average: 3 on a D6, 4 on a D8, 5 on a D10, 6 on a D12.');
+    expect(averageWords('up')).toBe('The average: 4 on a D6, 5 on a D8, 6 on a D10, 7 on a D12.');
+    expect([averageOf(7), averageOf(7, 'up')]).toEqual([4, 4]);
   });
   it('each says what it does', () => {
     expect(Object.keys(GAIN_WORDS)).toEqual(['average', 'roll', 'choose', 'reroll', 'beat']);

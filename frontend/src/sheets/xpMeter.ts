@@ -9,7 +9,7 @@ import type { SheetTemplate } from './types';
 export interface LevelsShown {
   top: number; table?: Record<string, number>;
   /** MAX HEALTH: PER LEVEL (7d5a; backend levels.js levelsShown): how a level gains it, and each class's die. */
-  health?: { gain: HealthGainBy; dieOn: 'class' | 'all'; die?: number; dice: Record<string, number>; beat?: BeatShown };
+  health?: { gain: HealthGainBy; average?: 'up'; dieOn: 'class' | 'all'; die?: number; dice: Record<string, number>; beat?: BeatShown };
 }
 /** How a level's health is gained (backend levels.js GAINS): THE PLAYER CHOOSES is 'choose'. */
 export type HealthGainBy = 'average' | 'roll' | 'choose' | 'reroll' | 'beat';

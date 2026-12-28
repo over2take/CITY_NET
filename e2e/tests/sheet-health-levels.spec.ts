@@ -55,6 +55,40 @@ test('a level up adds its average and what each level adds to the token; a stat 
   await context.close();
 });
 
+test('THE AVERAGE IS: ROUNDED UP, a d10 gives 6 a level, said in the window and added to the token', async ({ browser, request }, info) => {
+  test.setTimeout(150_000);
+  const again = info.retry ? `_${info.retry + 1}` : '';
+  const gm = await gmToken(request);
+  await runningSystem(request, gm, {
+    format: 1, name: `Roundfall${again}`, core: { health: { model: 'pool' }, advancement: ['levels'] },
+    choices: [{ id: 'classes', one: 'Class', many: 'Classes', levelled: true, options: [{ id: 'fighter', label: 'Fighter', die: 10 }] }],
+    levels: { top: 5, first: 100, ranges: [{ to: 5, x: 2 }], health: { how: 'level', average: 'up', adds: '2' } },
+  });
+  const player = { username: `e2e_rounded${again}`, password: 'e2e-player-password' };
+  await approvedPlayer(request, gm, player);
+  await asGm(request, gm, 'post', '/api/locations', {
+    name: player.username, description: '', shape: 'rhombus', owner: player.username, x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1,
+    hp_current: 1, hp_max: 1, hp_temp: 0,
+  });
+
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL });
+  const mine = await context.newPage();
+  await signInAsPlayer(mine, player);
+  await openHealth(mine, player.username);
+  await mine.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
+  await mine.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
+  await sheetTab(mine, 'CHARACTER');
+  await mine.getByRole('group', { name: 'Pick a Class' }).getByRole('button', { name: 'FIGHTER' }).click();
+  await expect(mine.getByText('12 / 12')).toBeVisible({ timeout: 15_000 });
+  await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: { _xp: 100 } });
+  await mine.getByRole('button', { name: 'LEVEL UP READY' }).click();
+  await expect(mine.getByText('+8: 6 AVERAGE, +2 EACH LEVEL')).toBeVisible();
+  await mine.getByRole('button', { name: 'NEXT', exact: true }).click();
+  await mine.getByRole('button', { name: 'FINISH', exact: true }).click();
+  await expect(mine.getByText('20 / 20')).toBeVisible({ timeout: 15_000 });
+  await context.close();
+});
+
 test('ROLL: health rolled in the window and kept; the GM clears it, the player rolls again and finishes (7d5b)', async ({ page, browser, request }, info) => {
   test.setTimeout(180_000);
   const again = info.retry ? `_${info.retry + 1}` : '';

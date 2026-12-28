@@ -153,8 +153,8 @@ describe('a section per type', () => {
     expect(read(FILE('[gear]', 'name, words', 'Twin, x'), twice).skipped).toEqual([{ line: 3, message: 'Twin: there are 2 items called that; rename one in the builder first' }]);
     expect(read(FILE('[gear]', 'name, words', ', x', '-, y', `${'x'.repeat(41)}, z`)).skipped.map((s) => s.message)).toEqual(['No name', 'No name', 'xxxxxxxxxxxxxxxxxxxx…: a name is 40 characters at most']);
     expect(read(FILE('[gear]', 'name, words', `Rope, ${'w'.repeat(1001)}`)).skipped).toEqual([{ line: 3, message: 'Rope: the words are longer than 1000 characters' }]);
-    const full = { ...ARMORY, items: { ...ARMORY.items, list: Array.from({ length: 200 }, (_, i) => ({ id: `i${i}`, label: `I${i}` })) } };
-    expect(read(FILE('[gear]', 'name', 'More'), full).skipped).toEqual([{ line: 3, message: 'More: there are 200 items, the most a system holds' }]);
+    const full = { ...ARMORY, items: { ...ARMORY.items, list: Array.from({ length: 600 }, (_, i) => ({ id: `i${i}`, label: `I${i}` })) } };
+    expect(read(FILE('[gear]', 'name', 'More'), full).skipped).toEqual([{ line: 3, message: 'More: there are 600 items, the most a system holds' }]);
   });
 });
 

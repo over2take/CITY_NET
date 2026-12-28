@@ -6,7 +6,7 @@ import {
   MOST_LEVEL, MULTIPLIERS, advancesBy, levelHomeNote, anyTyped, canAddRange, firstAsTyped, isTyped, topAsTyped, levelNotes, levelTable, levelsSet, withAdvancement, withFilledAgain,
   withFirst, withRangeAdded, withRangeOff, withRangeTo, withRangeX, withTop, withTyped, xpWord,
 } from '../sheets/levels';
-import { classDice, healthSet, withBeat, withHealth, withHealthAdds, withHealthDie, withHealthDieOn, withHealthFormula, withHealthGain, BEAT_EXAMPLES, GAIN_WORDS, type HealthGainBy } from '../sheets/levels';
+import { classDice, healthSet, withBeat, withHealth, withHealthAdds, withHealthDie, withHealthDieOn, withHealthFormula, withHealthAverage, withHealthGain, averageWords, BEAT_EXAMPLES, GAIN_WORDS, type HealthGainBy } from '../sheets/levels';
 import { DIE_CHOICES } from '../sheets/recovery';
 import { partIsOn } from '../sheets/wordsFeatures';
 import { useFormulaBox } from '../hooks/useFormulaBox';
@@ -139,6 +139,13 @@ export function LevelsPage({ definition, edit, onGoTo, api }: Props) {
               <option value="reroll">REROLL ALL, KEEP HIGHER</option>
               <option value="beat">ROLL TO BEAT</option>
             </select>
+            {health.gain !== 'beat' && <>
+              <FieldName beside hint={HINTS['levels.healthAverage']} style={small}>THE AVERAGE IS</FieldName>
+              <span role="group" aria-label="The average is" style={segGroup}>
+                <button type="button" aria-pressed={health.average !== 'up'} style={seg(health.average !== 'up')} onClick={() => edit(withHealthAverage(definition))}>HALF THE DIE</button>
+                <button type="button" aria-pressed={health.average === 'up'} style={seg(health.average === 'up')} onClick={() => edit(withHealthAverage(definition, 'up'))}>ROUNDED UP</button>
+              </span>
+            </>}
             {health.gain === 'beat' && <>
               <FieldName beside hint={HINTS['levels.beatWay']} style={small}>WHAT IS ROLLED</FieldName>
               <span role="group" aria-label="What is rolled to beat" style={segGroup}>
@@ -170,6 +177,7 @@ export function LevelsPage({ definition, edit, onGoTo, api }: Props) {
         {health.how === 'formula' && formula.help}
         {health.how === 'level' && adds.help}
         {health.how === 'level' && <p style={why} aria-label="How a level gains it">{GAIN_WORDS[health.gain]}</p>}
+        {health.how === 'level' && health.gain !== 'beat' && <p style={why} aria-label="What the average comes to">{averageWords(health.average)}</p>}
         {health.how === 'level' && health.gain === 'beat' && <p style={why} aria-label="An example">{BEAT_EXAMPLES[health.beatWay]}</p>}
         {health.how === 'level' && health.dieOn === 'class' && (
           <p style={why} aria-label="Each class's die">{dice.length
