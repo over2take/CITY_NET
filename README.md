@@ -1159,7 +1159,7 @@ CITY_NET/
 │   │   │   ├── Sidebar.tsx             # Nav rail — controls, volume, help, geometry tools; initiative button blinks when a roll is needed; exports `hasSheetCombat` + `SheetAttackPanel` (system-agnostic via ATTACK_PANEL_CONFIG); the dice menu's dice under THIS GAME'S DICE (read-only: a game's built-ins, a custom system's own) and THE TABLE'S DICE (CUSTOM_DIE.EXE's, edited and deleted here), in the theme's colors; each standard die's + and − named (One more d20); ATTACK AS on a builder game's map attack box too (8b6a), told to the server; the attack box in the theme's colors, no longer red on red
 │   │   │   ├── SecureLogin.tsx         # Player login, registration, password reset UI; theme picker (saves to localStorage + DB on login); polls registration status until approved
 │   │   │   ├── BootScreen.tsx          # The BIOS-style self test before the login window, once per tab: lines type out, it fades as the login fades in, and only its SKIP button skips it. Reports each line (for the drive clicks) and a click on it (when a browser first allows sound)
-│   │   │   ├── LogoScene.tsx           # Three.js animated login logo (hex badge, wireframe skyline, spinning gem); colour driven by active theme
+│   │   │   ├── LogoScene.tsx           # Three.js animated login logo (hex badge, wireframe skyline, spinning gem), rocking from side to side; colour driven by active theme
 │   │   │   ├── CityDatabase.tsx        # CITY_DATA_BASE: maps saved, loaded and deleted, and NEW_MAP
 │   │   │   ├── DraggableWindow.tsx     # Every window (and NotifyBell, the title bar's bell, which a window may place among its own controls, 6c4g): the solid title bar, dragging kept on screen, and desktop behavior - the front window is focused and the rest drawn inactive, a click anywhere focuses, Esc closes the focused one (not while typing), and each program reopens where it was last left. Titles read PROGRAM.EXE · SUBJECT. Hidden, never closed, while the system builder is open, answering no Esc and kept where it was; a window the builder opens itself (InBuilderContext, 8t2b) is never hidden while the builder is open. It keeps beside the sidebar, its panel open or not, and goes back once that shuts; and it minimizes to its title bar, where it is, its contents kept, the title blinking for something new (2026-12-27)
 │   │   │   │                           #   grown by the person's TEXT SIZE (2026-12-18): drawn at its place divided, never past the screen
@@ -1401,6 +1401,7 @@ CITY_NET/
 │   │   │       ├── RadioPlayer.test.tsx
 │   │   │       ├── Rhombuses.test.tsx
 │   │   │       ├── tokensOnRoads.test.tsx # Each kind of token on a raised road, dragged onto one and along it, clicked without moving; a new one's outline; a player's own put there
+│   │   │       ├── LogoScene.test.tsx    # The login logo rocks to one side and to the other, never round to its back
 │   │   │       ├── SecureLogin.test.tsx  # Login, register, approval polling, password reset, deny flows
 │   │   │       ├── CarryingBlock.test.tsx    # CARRYING drawn on GEAR (8a6a): the count, band, meter, bands, words and condition above INVENTORY; green in the first band; no token said; the number alone without CAN CARRY; nothing without encumbrance or on another tab
 │   │   │       ├── CharacterSheet.test.tsx   # Template registry, renderer, sheet window, weapon rows, death saves
@@ -2183,6 +2184,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │       ├── aboveToken.ts           # Where a token's conditions, vehicle and name are drawn: right above its edge on the screen, at any distance and angle; and what can hide them (a building, never another token)
 │   │       ├── healthArc.ts # Where a token's health is drawn: right outside its edge, as far from every token, temporary health outside that
 │   │       ├── mapDrop.ts              # NPCs dragged from the library onto the map: where on the ground or a raised road they were let go, and the token there if any
+│   │       ├── logoSwing.ts            # Which way the login logo faces: to one side and to the other, never all the way round
 │   │       ├── playerCharacters.ts # PLAYER CHARACTERS as the library's rows and headers, and the words on them (Phase 9)
 │   │       ├── placeNpc.ts        # PLACE: the token made, then linked to the NPC's sheet, and the map asked again; what went wrong in words
 │   │       └── __tests__/
@@ -2229,6 +2231,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │           ├── aboveToken.test.ts      # A token's labels right above its edge from the side, from above and from far out; hidden by a building, never by a token
 │   │           ├── healthArc.test.ts # A token's health outside its edge, as close to a rhombus as to a photo, and as wide
 │   │           ├── mapDrop.test.ts         # Where an NPC is let go on the map, near and far, on a raised road, and which token is there; the middle of the view
+│   │           ├── logoSwing.test.ts       # The logo starts facing you, turns to each side and back, and never hides its front
 │   │           ├── playerCharacters.test.ts  # A header each player whose id stays, state and health in words, what REMOVE asks
 │   │           ├── mapExportBounds.test.ts  # Bounds coverage; GPU clamping on both axes, aspect preserved when scaling down
 │   │           ├── mapExportWatermark.test.ts # Watermark anchor and stacking, scaling floor, filename slugging, download link cleanup

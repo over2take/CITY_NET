@@ -1254,6 +1254,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **The logo on the sign-in screen rocks from side to side** instead of turning all the way round, so CITY_NET never shows you its back.
 - **QUICK_ACCESS lists no NPCs.** It listed friendlies and left out enemies, so whoever was missing was an enemy. Click an NPC on the map to open it, and the GM has them all in NPC_LIBRARY.EXE.
 - **A token's health goes right around it.** Every token's health bar follows its edge, equally close on all of them, with temporary health in a thinner one outside it. On the city map it stood a token's width away, and on a battle map in one large ring whatever the token's size.
 - **Cleaner tokens on the map.** Flat color, clear edges, a faint halo, and a core in every one: a player's turns against its outside, a friendly's glows and beats slowly, an enemy's dark one can be seen now. Each side keeps its own shape and turns as it did, no faster on a fast screen. A selected token has white edges and keeps its color, and an enemy stays red however far out the camera is. None of them goes through the street, the water or a road any more.
