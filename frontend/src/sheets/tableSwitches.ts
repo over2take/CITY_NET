@@ -108,6 +108,10 @@ export const healthBarsShown = (settings: Record<string, string> | null | undefi
 export const SHOW_TOKEN_CONDITIONS = 'show_token_conditions';
 export const tokenConditionsShown = (settings: Record<string, string> | null | undefined): boolean => settings?.[SHOW_TOKEN_CONDITIONS] !== '0';
 
+/** TOKEN_STYLE above them (approved mockup docs/mockups/photo-tokens.html): how the whole table's tokens are drawn. RHOMBUS till the GM picks PHOTO. */
+export const TOKEN_STYLE = 'token_style';
+export const photoTokens = (settings: Record<string, string> | null | undefined): boolean => settings?.[TOKEN_STYLE] === 'photo';
+
 /** Who makes and switches players' characters (the user, 2026-12-22; backend/sheets/characterLibrary.js SWITCHING_SETTING), on the GAME tab. */
 export const CHARACTER_SWITCHING = 'character_switching';
 export const SWITCHING_CHOICES = [

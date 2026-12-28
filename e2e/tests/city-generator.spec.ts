@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type Response } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, asGm, approvedPlayer } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, approvedPlayer, someFrames } from './helpers';
 
 // City Gen 2.0 from the GM's side (CG/city-journey): an area dragged out on the map and given an exact size, a METROPOLIS
 // city with a river made from a seed and sent to a player who is watching, looked around with the area kept, made again the
@@ -117,11 +117,14 @@ test('a METROPOLIS city from a seed: made, looked around, made again the same, s
   await page.mouse.move(650, 400);
   await page.mouse.down();
   await page.mouse.move(450, 300, { steps: 6 });
+  // Held as long as a hand would: the map moves only as it is drawn.
+  await someFrames(page);
   await page.mouse.up();
   await expect.poll(async () => { const at = await lookedFrom(); return Math.hypot(at[0] - above[0], at[1] - above[1]); }).toBeGreaterThan(10);
   await page.mouse.move(600, 300);
   await page.mouse.down({ button: 'right' });
   await page.mouse.move(600, 150, { steps: 6 });
+  await someFrames(page);
   await page.mouse.up({ button: 'right' });
   await expect.poll(async () => Math.abs((await lookedFrom())[2] - above[2])).toBeGreaterThan(0.05);
   await expect(picked).toBeVisible();

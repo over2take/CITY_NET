@@ -14,6 +14,9 @@ export const skipBoot = (page: Page) => page.addInitScript(() => {
   try { sessionStorage.setItem('citynet_booted', '1'); } catch { /* storage refused: the boot plays, as before */ }
 });
 
+/** A few frames of the map drawn. It moves, and hears of what is pressed, only as it is drawn, and CI may draw none in a third of a second. */
+export const someFrames = (page: Page) => page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise((next) => requestAnimationFrame(next)); });
+
 /** Someone signs in on the real sign-in screen (Secure Mode), the GM and players alike. */
 const signIn = async (page: Page, who: { username: string; password: string }) => {
   await skipBoot(page);

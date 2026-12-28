@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, asGm, approvedPlayer } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, approvedPlayer, someFrames } from './helpers';
 
 // Tokens on a raised road of the city map (CG/tokens-on-bridges; owner, 2026-12-24: "always on top"). An enemy dragged from the street onto
 // an overpass is up on it, for the GM and for a player; at the top and on the ramp; and back on the street once dragged off. Its height comes
@@ -45,16 +45,33 @@ test('an enemy dragged onto an overpass stands on it, for the GM and a player, a
   /** How high it is drawn, its middle half a unit over what it stands on. */
   const height = async (on: Page) => (await drawn(on, id))?.y ?? -1;
   await expect.poll(() => height(page), { timeout: 30_000 }).toBeCloseTo(0.6, 1);
-  /** An enemy is drawn this much over its place, clear of the road (utils/tokenGem.ts, liftOff). */
-  const LIFT = 0.7;
+  /** An enemy is drawn this much over its place, clear of the road: it grows as the camera goes further out, and is lifted as much as it
+   * grows (Rhombuses.tsx, EnemyRhombus; utils/tokenGem.ts, liftOff). Aimed at any lower, it depends on how it is turned. */
+  const lift = (at: Place) => page.evaluate(({ x, y, z }) => {
+    const from = (window as unknown as { globalCamera: { position: { x: number; y: number; z: number } } }).globalCamera.position;
+    const across = 1.875 * Math.max(1, Math.hypot(from.x - x, from.y - y, from.z - z) / 120);
+    return 0.625 * across + 0.05 - 0.5;
+  }, at);
   /** Picked up by its middle and let go with its middle over that spot. */
   const drag = async (to: [number, number, number]) => {
+    // Lying still: it glides to where it was let go.
+    await expect.poll(async () => { const [a, l] = [(await drawn(page, id))!, await kept()]; return Math.hypot(a.x - l.x, a.z - l.z); }, { timeout: 20_000 }).toBeLessThan(0.1);
     const { x, y, z } = (await drawn(page, id))!;
-    const [from, end] = [await seen(page, [x, y + LIFT, z]), await seen(page, [to[0], to[1] + LIFT, to[2]])];
-    await page.mouse.move(from.x, from.y);
+    const up = await lift({ x, y, z });
+    const [from, end] = [await seen(page, [x, y + up, z]), await seen(page, [to[0], to[1] + up, to[2]])];
+    // Its name shows once the pointer is on it: before that it may still be growing in, which takes 3 seconds.
+    await expect(async () => {
+      await page.mouse.move(from.x, from.y - 150);
+      await someFrames(page);
+      await page.mouse.move(from.x, from.y);
+      await expect(page.getByText('Span Lurker', { exact: true })).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 20_000 });
+    // As slowly as a hand would: all of it in one frame, the map takes it for nothing.
     await page.mouse.down();
+    await someFrames(page);
     await page.mouse.move((from.x + end.x) / 2, (from.y + end.y) / 2, { steps: 8 });
     await page.mouse.move(end.x, end.y, { steps: 8 });
+    await someFrames(page);
     await page.mouse.up();
     // Saved where it was let go, at the height it had.
     await expect.poll(async () => { const l = await kept(); return Math.hypot(l.x - to[0], l.z - to[2]); }, { timeout: 15_000 }).toBeLessThan(2);

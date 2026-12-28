@@ -26,6 +26,20 @@ export function FontPicker({ font, onChange }: { font: string; onChange: (font: 
   );
 }
 
+/** SYSTEM_INFO's TOKEN ANIMATION row (2026-12-27), under TEXT SIZE: off, tokens and their rings hold still, for this person alone. */
+export function TokenAnimationPicker({ value, onChange }: { value: 'on' | 'off'; onChange: (value: 'on' | 'off') => void }) {
+  return (
+    <div style={{ marginBottom: '20px' }}>
+      <span style={{ opacity: 0.6 }}>TOKEN ANIMATION:</span><br />
+      <select aria-label="Token animation" value={value} onChange={(e) => onChange(e.target.value as 'on' | 'off')}
+        style={{ background: 'transparent', color: 'var(--green)', border: '1px solid var(--green)', padding: '2px', outline: 'none', cursor: 'pointer', fontFamily: 'inherit' }}>
+        <option value="on" style={{ background: 'var(--black)' }}>ON</option>
+        <option value="off" style={{ background: 'var(--black)' }}>OFF</option>
+      </select>
+    </div>
+  );
+}
+
 /** SYSTEM_INFO's TEXT SIZE row (2026-12-18), under FONT: five sizes, every window and the sidebar's panels grown by it. */
 export function TextSizePicker({ size, onChange }: { size: string; onChange: (size: string) => void }) {
   return (

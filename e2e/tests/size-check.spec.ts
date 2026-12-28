@@ -22,7 +22,18 @@ const problemsIn = (win: Locator) => win.evaluate((w) => {
   }
   // Words wider than the button they are on: cut off or spilling out of it.
   for (const b of w.querySelectorAll('button')) if (b.clientWidth && b.scrollWidth > b.clientWidth + 1) out.push(`words past their button: ${name(b)} ${b.scrollWidth} > ${b.clientWidth}`);
-  const buttons = [...w.querySelectorAll('button')].map((b) => ({ b, r: b.getBoundingClientRect() })).filter((x) => x.r.width > 0 && x.r.height > 0);
+  // As much of each as can be seen: one scrolled out of its list is under the tabs, but nobody sees it there or can press it.
+  const seen = (b: Element) => {
+    const { left, top, right, bottom } = b.getBoundingClientRect();
+    const r = { left, top, right, bottom };
+    for (let up = b.parentElement; up && up !== w; up = up.parentElement) {
+      if (getComputedStyle(up).overflowY === 'visible') continue;
+      const u = up.getBoundingClientRect();
+      r.left = Math.max(r.left, u.left); r.top = Math.max(r.top, u.top); r.right = Math.min(r.right, u.right); r.bottom = Math.min(r.bottom, u.bottom);
+    }
+    return r;
+  };
+  const buttons = [...w.querySelectorAll('button')].map((b) => ({ b, r: seen(b) })).filter((x) => x.r.right > x.r.left && x.r.bottom > x.r.top);
   for (let i = 0; i < buttons.length; i++) for (let j = i + 1; j < buttons.length; j++) {
     const a = buttons[i], b = buttons[j];
     if (a.b.contains(b.b) || b.b.contains(a.b)) continue;
@@ -56,7 +67,8 @@ test('SHEET.EXE on ACTIONS at every TEXT SIZE, and in each FONT at 150%: on the 
       ],
     },
   });
-  const player = { username: `e2e_sizecheck${again}`, password: 'e2e-player-password' };
+  const player = { username: `e2e_sizecheck_longname${again}`, password: 'e2e-player-password' };
+  // A long name, with nowhere to break it: the title bar's buttons stay on the window all the same.
   await approvedPlayer(request, gm, player);
   await asGm(request, gm, 'post', '/api/locations', { name: player.username, description: '', shape: 'rhombus', owner: player.username, x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1, hp_current: 10, hp_max: 10, hp_temp: 0 });
 

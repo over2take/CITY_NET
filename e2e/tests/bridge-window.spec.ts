@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, asGm, approvedPlayer } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, approvedPlayer, someFrames } from './helpers';
 
 // A bridge works like a building (CG/bridge-window; owner, 2026-12-24): clicked on the map it opens BRIDGE.EXE, the GM names it and writes about it in
 // the admin panel, and it is then in everyone's QUICK_ACCESS and on the stream while picked. A road raised over dry land is a piece of street, so a click on it does nothing.
@@ -17,11 +17,15 @@ const clickMap = async (page: Page, at: [number, number, number]) => {
   const { x, y } = await seen(page, at);
   await page.mouse.click(x, y);
 };
-/** Where the one token on the map is drawn, once it is. */
+/** The middle of the one token on the map as it is drawn, once it is: a player's, 3.75 across, larger and lifted the further out the camera is
+ * (Rhombuses.tsx, PlayerRhombus; utils/tokenGem.ts, liftOff). */
 const tokenAt = (page: Page) => page.evaluate(() => {
   type Place = { x: number; y: number; z: number };
-  const [at] = Object.values((window as unknown as { activeRhombuses?: Record<number, Place> }).activeRhombuses ?? {});
-  return at && [at.x, at.y, at.z] as [number, number, number];
+  const { activeRhombuses, globalCamera: { position: from } } = window as unknown as { activeRhombuses?: Record<number, Place>; globalCamera: { position: Place } };
+  const [at] = Object.values(activeRhombuses ?? {});
+  if (!at) return undefined;
+  const across = 3.75 * Math.max(1, Math.hypot(from.x - at.x, from.y - at.y, from.z - at.z) / 100);
+  return [at.x, at.y + Math.max(0, 0.625 * across + 0.05 - 3.75 / 2), at.z] as [number, number, number];
 });
 /** Clicked until it answers: a slow machine can still be putting the map up. */
 const clickUntil = (page: Page, at: [number, number, number], what: Locator) => expect(async () => {
@@ -135,14 +139,15 @@ test('a bridge is clicked, named and found like a building, and an overpass is n
   // Putting their token on a bridge with a click is not a click on the bridge.
   await theirs.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
   await theirs.getByRole('button', { name: 'PLACE_MY_TOKEN' }).click();
+  await someFrames(theirs);
   await clickMap(theirs, NEW);
   await expect(theirs.getByRole('button', { name: 'TOKEN_PLACED' })).toBeVisible();
   await settled(theirs);
   await expect(anyWindow(theirs)).toHaveCount(0);
   // Nor is one on the token that now stands there: that opens the token.
   await expect.poll(() => tokenAt(theirs)).toBeTruthy();
-  await clickMap(theirs, (await tokenAt(theirs))!);
-  await expect(theirs.getByText(/^ID\.EXE/)).toBeVisible();
+  // It is still growing in at first.
+  await clickUntil(theirs, (await tokenAt(theirs))!, theirs.getByText(/^ID\.EXE/));
   await expect(anyWindow(theirs)).toHaveCount(0);
 
   // Taken down, it's gone for everyone.

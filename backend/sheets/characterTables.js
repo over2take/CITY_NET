@@ -49,7 +49,7 @@ const TABLES = [
     END`,
 ];
 
-/** The picture behind a character's card, and where the face is in their portrait (portraitCrop.js), for a database from before: run with its error let go. */
-const COLUMNS = ['character_sheets', 'put_away_characters'].flatMap((t) => ['backdrop_url', 'portrait_crop'].map((c) => `ALTER TABLE ${t} ADD COLUMN ${c} TEXT`));
+/** The picture behind a character's card, where the face is in their portrait (portraitCrop.js) and their token's ring (tokenRing.js), for a database from before: run with its error let go. */
+const COLUMNS = ['character_sheets', 'put_away_characters'].flatMap((t) => ['backdrop_url', 'portrait_crop', 'token_ring'].map((c) => `ALTER TABLE ${t} ADD COLUMN ${c} TEXT`));
 
 module.exports = { TABLES, COLUMNS };

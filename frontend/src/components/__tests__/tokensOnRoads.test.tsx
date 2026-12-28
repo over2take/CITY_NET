@@ -129,6 +129,37 @@ describe.each(kinds)('the %s token', (_, rest, made) => {
     expect(places()[1].z).toBeCloseTo(30, 0);
   });
 
+  it('pointed at, is still where it was drawn: a press right then is on it', () => {
+    const container = show(made(loc(30, 20)));
+    run(0.1);
+    const group = container.querySelector('group') as unknown as THREE.Group;
+    const drawn = group.position.clone();
+    // Drawn higher than its place (liftOff), which is what a redraw put it back to until the next picture (2026-12-27).
+    expect(drawn.y).toBeGreaterThan(places()[1].y + 0.01);
+    fireEvent.pointerOver(container.querySelector('mesh[name="token-body"]')!);
+    expect(group.position).toEqual(drawn);
+  });
+
+  it('the map dragged past it leaves it be, and lets go over it without a click', () => {
+    const container = show(made(loc(30, 20)));
+    run(0.1);
+    const grip = container.querySelector('mesh[name="token-body"]')!;
+    const still = () => {
+      point(32, 0.1, 30);
+      move(grip, 40);
+      run(3);
+      fireEvent.pointerUp(grip);
+      expect([places()[1].x, places()[1].z]).toEqual([expect.closeTo(30, 5), expect.closeTo(20, 5)]);
+      expect(onClick).not.toHaveBeenCalled();
+      expect(socket.emit.mock.calls.filter(([n]) => n === 'moveRhombusPath')).toEqual([]);
+    };
+    still();
+    // Nor after a press on it that was let go somewhere else.
+    fireEvent.pointerDown(grip);
+    fireEvent.pointerUp(window);
+    still();
+  });
+
   it('dragged along a road stays under the pointer, and stays put where the pointer is off the map', () => {
     const container = show(made(loc(25, 0)));
     run(0.1);

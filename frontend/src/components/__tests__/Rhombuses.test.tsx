@@ -292,6 +292,71 @@ describe('the shape of a token (2026-12-27)', () => {
   });
 });
 
+describe('TOKEN_STYLE and TOKEN ANIMATION (2026-12-27)', () => {
+  const props = (more = {}) => ({ onClick: vi.fn(), setTargetObject: vi.fn(), token: 'tok', refreshLocations: vi.fn(), setIsDragging: vi.fn(), socket: makeSocket(), roads: [], isBattleMap: false, measureMode: false, isSelected: false, location: makeLoc({ width: 3.75, height: 3.75, depth: 3.75 }), userName: 'GHOST', activeUsers: [{ userName: 'GHOST' }], battleMapPos: null, ...more });
+  const PHOTO = { photo: true, moving: true, background: '#000000' };
+  const alive = (container: HTMLElement) => container.querySelectorAll<any>('group, mesh, linesegments, pointlight').forEach((el) => {
+    Object.assign(el, { position: new THREE.Vector3(), scale: new THREE.Vector3(1, 1, 1), rotation: new THREE.Euler(), quaternion: new THREE.Quaternion(), material: {}, userData: {} });
+    Object.defineProperty(el, 'children', { value: [...el.children] });
+  });
+  /** One frame of everything on the map since it was last cleared: a photo token has its own beside the token's. */
+  const frame = (camera: THREE.Object3D) => vi.mocked(useFrame).mock.calls.forEach(([each]) => (each as any)({ camera, clock: { elapsedTime: 3 } }, 1));
+
+  it.each([[false, 2.4], [true, 7.6]])('a player as a photo, battle map %s: a disc facing the camera, the same size for all, grown with the distance, its name above it', (isBattleMap, r) => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const { container } = render(<PlayerRhombus {...props({ isBattleMap, look: PHOTO })} />);
+    alive(container);
+    const body = container.querySelector('mesh[name="token-body"]')!;
+    const disc = body.parentElement!.parentElement as any;
+    expect(Number(body.parentElement!.getAttribute('scale'))).toBe(r);
+    expect(container.querySelectorAll('ringgeometry')).toHaveLength(isBattleMap ? 0 : 1);
+    expect(container.querySelector('linesegments')).toBeNull();
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, isBattleMap ? 60 : 400, 0); camera.lookAt(0, 0, 0);
+    now.mockReturnValue(1_060_000);
+    frame(camera);
+    expect(disc.quaternion.equals(camera.quaternion)).toBe(true);
+    const grown = disc.scale.x;
+    if (isBattleMap) expect(grown).toBeCloseTo(1, 5); else expect(grown).toBeGreaterThan(3.9);
+    // Its foot on the street, its place on the map as it was.
+    const y = (container.querySelector('group') as any).position.y;
+    expect(y).toBeCloseTo(isBattleMap ? 1.875 : 3.4 * grown, 4);
+    expect((window as any).activeRhombuses[1].y).toBeCloseTo(1.875, 5);
+    now.mockRestore();
+  });
+
+  it('enemies and friendlies stay as they are for now', () => {
+    for (const Kind of [EnemyRhombus, FriendlyRhombus] as any[]) {
+      const { container, unmount } = render(<Kind {...props({ look: PHOTO })} />);
+      expect(container.querySelectorAll('linesegments').length).toBeGreaterThan(0);
+      expect(container.querySelector('ringgeometry')).toBeNull();
+      unmount();
+    }
+  });
+
+  it.each([['an enemy', EnemyRhombus], ['a friendly', FriendlyRhombus], ['a player', PlayerRhombus]] as [string, any][])('%s with TOKEN ANIMATION off: there, and holding still', (_, Kind) => {
+    const now = vi.spyOn(Date, 'now');
+    const turned = [true, false].map((moving) => {
+      vi.mocked(useFrame).mockClear();
+      now.mockReturnValue(1_000_000);
+      const { container, unmount } = render(<Kind {...props({ look: { photo: false, moving, background: '#000000' } })} />);
+      alive(container);
+      const camera = new THREE.PerspectiveCamera();
+      camera.position.set(0, 20, 0);
+      now.mockReturnValue(1_060_000);
+      frame(camera);
+      const turn = container.querySelector('mesh[name="token-body"]')!.parentElement as any;
+      expect(turn.scale.x).toBeGreaterThan(1);
+      const at = turn.rotation.y;
+      frame(camera);
+      unmount();
+      return turn.rotation.y !== at;
+    });
+    expect(turned).toEqual([true, false]);
+    now.mockRestore();
+  });
+});
+
 describe('TOKEN_HEALTH_BARS off (2026-12-22)', () => {
   const kinds: [string, (props: any) => React.ReactElement][] = [
     ['an enemy', (p) => <EnemyRhombus {...p} />], ['a friendly', (p) => <FriendlyRhombus {...p} />],

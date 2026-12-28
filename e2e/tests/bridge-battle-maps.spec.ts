@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, asGm, approvedPlayer } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, approvedPlayer, someFrames } from './helpers';
 import { tracker, nav, gmTracker, startFight } from './initiative';
 
 // Battle maps on bridges (CG/bridge-maps; owner, 2026-12-23: "reuse what we use for buildings", "each bridge should have their own battle maps"). The
@@ -82,7 +82,12 @@ test('the GM puts battle maps on a bridge, and everyone uses them like a buildin
   await expect(floor(theirs, 'LEVEL 1')).toBeVisible();
   // An enemy put down there is on this map, for the player as well.
   await page.getByRole('button', { name: 'ADD_ENEMY', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'STOP_PLACING', exact: true })).toBeVisible();
+  // The map hears of it a moment after the button does, under a frame: sooner than anyone clicks, but not sooner than this.
+  await someFrames(page);
+  const put = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/locations', { timeout: 15_000 });
   await page.mouse.click(600, 420);
+  expect((await put).ok()).toBe(true);
   await expect.poll(enemy).toMatchObject({ battle_map_id: -1 - bridge, floor_index: 1 });
   const { id: lurker } = (await enemy())!;
   await expect.poll(() => theirs.evaluate((id) => !!(window as unknown as { activeRhombuses?: Record<number, unknown> }).activeRhombuses?.[id], lurker)).toBe(true);
