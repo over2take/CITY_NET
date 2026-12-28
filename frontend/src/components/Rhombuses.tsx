@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect, useMemo } from 'react';
+import React, { useRef, useState, useEffect, useMemo, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import { Html } from '@react-three/drei';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
@@ -14,6 +14,7 @@ import { parseVehicleState } from '../types';
 import { canMoveToken } from '../utils/tokenControl';
 import { useParts } from '../sheets/parts';
 import { useConditionList } from '../hooks/useConditionList';
+import { onSaid, saidOver } from '../utils/tokenSays';
 import { parseOnToken, shownConditions, mapIcons } from '../sheets/tokenConditions';
 import { ConditionIcon } from './ConditionIcon';
 import { TokenBody } from './TokenBody';
@@ -103,11 +104,11 @@ function ConditionIcons({ shown: { icons, more, moreNames }, waiting, onWaiting 
 
 /**
  * What is said of a token, right above its edge on the screen (utils/aboveToken.ts), its conditions nearest it, then its vehicle, then its
- * name (`name`, while it is pointed at or selected).
+ * name (`name`, while it is pointed at or selected), and on top what is said over it for a moment (utils/tokenSays.ts: CRITICAL).
  * `conditionsOn`, the table's TOKEN_CONDITIONS: off, no icons, though a waiting hit's ! still shows, being something to do.
  */
 function TokenTags({ location, gameSystem, isBattleMap, reach, conditionsOn, waiting = false, onWaiting, name = null, color }: {
-  location: { vehicle_state?: string | null; conditions?: string | null }; gameSystem?: string; isBattleMap: boolean; reach: number; conditionsOn: boolean;
+  location: { id: number; vehicle_state?: string | null; conditions?: string | null }; gameSystem?: string; isBattleMap: boolean; reach: number; conditionsOn: boolean;
   waiting?: boolean; onWaiting?: () => void; name?: string | null; color: string;
 }) {
   const game = useConditionList(gameSystem);
@@ -117,7 +118,8 @@ function TokenTags({ location, gameSystem, isBattleMap, reach, conditionsOn, wai
   const shown = mapIcons(shownConditions(parseOnToken(conditionsOn ? location.conditions : null), game));
   const vehicle = parseVehicleState(location.vehicle_state);
   const icons = shown.icons.length > 0 || waiting;
-  if (!icons && !vehicle && !name) return null;
+  const word = useSyncExternalStore(onSaid, () => saidOver(location.id));
+  if (!icons && !vehicle && !name && !word) return null;
   return (
     <Html
       // A building in front hides it, a token never does.
@@ -131,6 +133,11 @@ function TokenTags({ location, gameSystem, isBattleMap, reach, conditionsOn, wai
       style={{ pointerEvents: 'none', userSelect: 'none', width: 'max-content', transform: 'translate(-50%, calc(-100% - 5px))' }}
     >
       <div data-testid="token-tags" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+        {/* A condition's box, wide enough for its word. */}
+        {word && <span data-testid="token-says" style={{
+          height: '24px', padding: '0 8px', display: 'grid', placeItems: 'center', boxSizing: 'border-box', border: '1px solid var(--warning)', color: 'var(--warning)',
+          background: 'var(--black)', fontFamily: 'monospace', fontSize: '14px', fontWeight: 'bold', lineHeight: 1, letterSpacing: '1px', textIndent: 0, whiteSpace: 'nowrap',
+        }}>{word}</span>}
         {name && <div style={{ background: 'rgba(0,0,0,0.7)', border: `1px solid ${color}`, padding: '2px 6px', fontSize: '10px', color: '#fff', whiteSpace: 'nowrap', textTransform: 'uppercase', fontFamily: 'monospace', letterSpacing: '1px' }}>{name}</div>}
         {vehicle && <VehicleTag vehicle={vehicle} />}
         {icons && <ConditionIcons shown={shown} waiting={waiting} onWaiting={onWaiting} />}

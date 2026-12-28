@@ -62,7 +62,7 @@ const createAttacksWaiting = () => {
 };
 
 /**
- * The hits waiting, per person, per character: account -> character -> { targetId, until }. One per character, so a new
+ * The hits waiting, per person, per character: account -> character -> { targetId, until, critical }, `critical` where it was one. One per character, so a new
  * hit by one replaces only that one's; `take` hands back a hit still in time and lets it go either way.
  */
 const createHitsWaiting = () => {
@@ -83,6 +83,11 @@ const createHitsWaiting = () => {
       if (!hit) return null;
       this.letGo(userName, key);
       return hit.until < now ? null : hit;
+    },
+    /** Whether the hit still waiting was a critical one, for its damage to roll as one. */
+    isCritical(userName, key, now = Date.now()) {
+      const hit = byPerson.get(userName)?.get(key);
+      return !!hit && hit.critical === true && hit.until >= now;
     },
     drop(userName) { byPerson.delete(userName); },
     has(userName, key) { return !!byPerson.get(userName)?.has(key); },

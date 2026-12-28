@@ -28,10 +28,12 @@ export type TrySheetActions = Pick<PlayerSheetActions, 'onRoll' | 'onGearRoll' |
  * `onMade` (8t5a), each roll made, what kind and its total, for ATTACK IT; it may answer whether a to-hit hit, for a spell's HIT that
  * missed to stop there (2026-12-16).
  */
-export function useTrySheet(api: Api | undefined, definition: Definition, { gm = false, onRolled, conditions = NONE, conditionModifiers = true, onMade, onPoints }: {
+export function useTrySheet(api: Api | undefined, definition: Definition, { gm = false, onRolled, conditions = NONE, conditionModifiers = true, onMade, onPoints, rolledWith }: {
   gm?: boolean; onRolled?: (rolls: TryRoll[]) => void; conditions?: TryCondition[]; conditionModifiers?: boolean; onMade?: (made: TriedMade) => MadeAnswer | Promise<MadeAnswer>;
   /** What a point of stress, sanity or the like did (2026-12-23): its lines, and the conditions as it left them. */
   onPoints?: (points: TriedPoints) => void;
+  /** What each ROLL and gear roll is sent with besides, as they are asked: who ATTACK IT aims at (tryTarget.ts aimedWith). */
+  rolledWith?: () => Record<string, unknown>;
 } = {}) {
   const [sheet, setSheet] = useState<Record<string, unknown>>(() => sampleCharacter(definition));
   const [refused, setRefused] = useState<string | null>(null);
@@ -48,7 +50,8 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
   const send = async (action: TrySheetAction, asGm = gm, quiet = false, aimed = false): Promise<{ tried: TriedSheet | null; error: string | null; hit?: boolean }> => {
     if (!api) return { tried: null, error: 'No server to try it on' };
     const typedAt = typedTimes.current;
-    const r = await api.trySheet(definition, { sheet: current.current, action, gm: asGm, conditions, conditionModifiers });
+    const sent = rolledWith && (action.act === 'roll' || action.act === 'gear') ? { ...action, ...rolledWith() } : action;
+    const r = await api.trySheet(definition, { sheet: current.current, action: sent, gm: asGm, conditions, conditionModifiers });
     if (!r.ok) { if (!quiet) setRefused(r.error); return { tried: null, error: r.error }; }
     const tried = r.value;
     if (!tried.ok) return { tried, error: null };

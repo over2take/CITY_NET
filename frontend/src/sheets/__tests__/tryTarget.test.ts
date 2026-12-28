@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { targetOf, attackAfter, struckTarget, afterStrike, applyWaiting, dismissWaiting, rowWords, attackBonusOf, withWaitingBack, settleBack, ATTACK_WORDS, TRY_WAITING, MOST_WAITING, type TryTarget } from '../tryTarget';
+import { targetOf, aimedWith, attackAfter, struckTarget, afterStrike, applyWaiting, dismissWaiting, rowWords, attackBonusOf, withWaitingBack, settleBack, ATTACK_WORDS, TRY_WAITING, MOST_WAITING, type TryTarget } from '../tryTarget';
 
 /**
  * TRY IT's NPC as a target (8t5a; approved mockup try-it-catch-up): a tier made into something to hit, and ATTACK IT taking the
@@ -42,8 +42,21 @@ describe('ATTACK IT', () => {
     expect(attackAfter(null, { kind: 'roll', total: 20 }, BRUTE, 'Kes')).toEqual({ stage: null });
   });
 
+  it('as the server judged it (criticals.js), over the total: CRITICAL waiting as one, the face that decided it said', () => {
+    const made = (total: number, verdict: { hit: boolean; critical: boolean; because: string | null }) => attackAfter('aim', { kind: 'hit', total, verdict }, BRUTE, 'Kes');
+    expect(made(25, { hit: true, critical: true, because: null })).toEqual({ stage: 'critical', line: 'KES → BRUTE · 25 VS DEFENSE 11 · CRITICAL' });
+    expect(made(3, { hit: true, critical: false, because: 'HIGHEST FACE' })).toEqual({ stage: 'hit', line: 'KES → BRUTE · 3 VS DEFENSE 11 · HIT · HIGHEST FACE' });
+    expect(made(25, { hit: false, critical: false, because: 'LOWEST FACE' })).toEqual({ stage: null, line: 'KES → BRUTE · 25 VS DEFENSE 11 · MISS · LOWEST FACE' });
+    expect(attackAfter('critical', { kind: 'damage', total: 7 }, BRUTE, 'Kes')).toEqual({ stage: null, strike: [{ value: 7 }], what: 'DAMAGE' });
+    expect(attackAfter('critical', { kind: 'roll', total: 7 }, BRUTE, 'Kes')).toEqual({ stage: 'critical' });
+  });
+
+  it('what each roll is sent with: the DEFENSE while it aims, that it was critical after, else nothing', () => {
+    expect([aimedWith('aim', BRUTE), aimedWith('critical', BRUTE), aimedWith('hit', BRUTE), aimedWith(null, BRUTE), aimedWith('aim', null)]).toEqual([{ against: 11 }, { critical: true }, {}, {}, {}]);
+  });
+
   it('says what it waits for', () => {
-    expect(ATTACK_WORDS).toEqual({ aim: 'ROLL THE ATTACK: THE SHEET\'S NEXT ROLL', hit: 'HIT: ROLL ITS DAMAGE FROM ACTIONS' });
+    expect(ATTACK_WORDS).toEqual({ aim: 'ROLL THE ATTACK: THE SHEET\'S NEXT ROLL', hit: 'HIT: ROLL ITS DAMAGE FROM ACTIONS', critical: 'CRITICAL: ROLL ITS DAMAGE FROM ACTIONS' });
   });
 });
 

@@ -382,7 +382,7 @@ function App() {
     setEditingCustomDie(null);
   }, [setCustomDiceError, setIsCustomDieBuilderOpen]);
 
-  const [attackAnimations, setAttackAnimations] = useState<{ id: string; hit: boolean; attackType: 'melee' | 'ranged'; animation?: string | null; damageType?: string | null; attackerPos: { x: number; z: number } | null; attackerToken?: number | null; targetPos: { x: number; z: number }; targetId: number; isBattleMap: boolean }[]>([]);
+  const [attackAnimations, setAttackAnimations] = useState<{ id: string; hit: boolean; critical?: boolean; attackType: 'melee' | 'ranged'; animation?: string | null; damageType?: string | null; attackerPos: { x: number; z: number } | null; attackerToken?: number | null; targetPos: { x: number; z: number }; targetId: number; isBattleMap: boolean }[]>([]);
 
   // Radio Feed
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -1108,6 +1108,7 @@ function App() {
         setAttackAnimations(prev => [...prev, {
           id: Math.random().toString(36).slice(2, 9),
           hit: data.hit,
+          critical: data.critical,
           attackType: data.attackType,
           animation: data.animation,
           damageType: data.damageType,

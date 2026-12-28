@@ -84,7 +84,8 @@ export const damageList = (def: Definition): Listed[] => {
 /** How many damage types a system has, the starter ones included, against the limit of 40. */
 export const damageCount = (def: Definition) => STANDARD.length + Object.keys(storedOf(def)).filter((id) => !standardOf(id)).length;
 
-const withDamage = (def: Definition, damage: Obj): Definition => {
+/** The definition with its damage section put in, none at all where it is empty. */
+export const withDamage = (def: Definition, damage: Obj): Definition => {
   const next: Definition = { ...def };
   if (Object.keys(damage).length) next.damage = damage; else delete next.damage;
   return next;

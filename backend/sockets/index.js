@@ -21,7 +21,8 @@ const { setPrivateSayer, sayPrivately } = require('../utils/privateLines');
 const cyberware = require('../sheets/cyberware');
 const { ownToken } = require('../sheets/ownToken');
 const sheetRolls = require('../sheets/rolls');
-const { linePlays, rollGear, readGearDice, readGearLines } = require('../systemBuilder/gearRolls');
+const { criticalFor, criticalOf, judgeHit, verdictOf, LOWEST } = require('../systemBuilder/criticals');
+const { lineCritical, linePlays, rollGear, readGearDice, readGearLines } = require('../systemBuilder/gearRolls');
 const { withChanges, keepColumns, PLAYERS_GEAR_SETTING } = require('../systemBuilder/uniqueLines');
 const rollEngine = require('../sheets/rollEngine');
 const sheetAttack = require('../sheets/attack');
@@ -895,17 +896,38 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     // An attack picked on the map answered by its to-hit (6c4d2, 8b5c): a d20 in DICE_ROLLER, or a gear line's HIT from the
     // sheet (the user, 2026-12-01). HIT or MISS against what it was aimed at; a HIT waits for its character's damage (8b5c,
     // 8b6a), from now, in place of that character's last; a MISS lets it go. Said in the log (the user, 2026-11-25): the target
-    // and HIT or MISS, what it was against the GM's alone. Gives what each line adds.
-    const settleAttack = (attack, total) => {
-      const hit = total >= attack.ac;
-      if (hit) hitsWaiting.set(attack.userName, characterKey(attack.as), { targetId: attack.targetId, until: Date.now() + HIT_WAITS_MS });
+    // and HIT or MISS, what it was against the GM's alone. Gives what each line adds. Its first die (`die`: { face, sides }) under the
+    // game's criticals (`rule`, criticals.js criticalFor; none, its total alone) may make it CRITICAL, kept with the hit for its damage.
+    const settleAttack = (attack, total, rule = null, die = {}) => {
+      const judged = judgeHit(rule, { total, against: attack.ac, ...die });
+      const { hit, critical } = judged;
+      if (hit) hitsWaiting.set(attack.userName, characterKey(attack.as), { targetId: attack.targetId, critical, until: Date.now() + HIT_WAITS_MS });
       else hitsWaiting.letGo(attack.userName, characterKey(attack.as));
-      const verdict = hit ? 'HIT' : 'MISS';
+      const verdict = verdictOf(judged);
+      // The lowest face missing is everyone's to read; the highest hitting a defense it fell short of, the GM's (criticals.js judgeHit).
+      const because = judged.because ? ` · ${judged.because}` : '';
+      const heard = judged.because === LOWEST ? because : '';
       const aimedAt = ` → ${String(attack.targetName || 'THE TARGET').toUpperCase()}`;
-      return { hit, gmTail: `${aimedAt} · VS ${attack.defense || 'AC'} ${attack.ac} · ${verdict}`, playersTail: `${aimedAt} · ${verdict}`, board: boardOf('TO HIT', verdict) };
+      return { hit, critical, gmTail: `${aimedAt} · VS ${attack.defense || 'AC'} ${attack.ac} · ${verdict}${because}`, playersTail: `${aimedAt} · ${verdict}${heard}`, board: boardOf('TO HIT', verdict) };
     };
-    /** The attack's animation for everyone: from the attacker's token on the target's map to the target, HIT or MISS. */
-    const announceAttack = (attack, hit, total) => {
+    /**
+     * The game's criticals for an attack answered by a plain d20, read on its attacker's sheet (their own, or the NPC's they attack AS), or
+     * on none where they have no sheet; null in a game that says nothing of them, a built-in one always.
+     */
+    const criticalsFor = (attack, cb) => getGameSystem((err, system) => {
+      const definition = err ? null : customSystems.definitionOf(system);
+      if (!criticalOf(definition)) return cb(null);
+      const [sql, params] = attack.as != null
+        ? ['SELECT cs.data FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id WHERE l.location_id = ? AND cs.is_npc = 1 AND cs.system = ?', [attack.as, system]]
+        : ['SELECT data FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [attack.userName, system]];
+      return db.get(sql, params, (e, row) => {
+        let data = {};
+        try { data = JSON.parse((!e && row && row.data) || '{}'); } catch { /* read on none */ }
+        cb(criticalFor(definition, data));
+      });
+    });
+    /** The attack's animation for everyone: from the attacker's token on the target's map to the target, HIT (CRITICAL) or MISS. */
+    const announceAttack = (attack, hit, total, critical = false) => {
       const info = userSockets.get(socket.id);
       // The attacker's rhombus on the same map as the target (players get one rhombus per battle map + world).
       const onBattleMap = attack.targetBattleMapId !== null && attack.targetBattleMapId !== undefined;
@@ -918,6 +940,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       db.get(attackerSql, attackerParams, (posErr, attackerRow) => {
         io.emit('attackResult', {
           hit,
+          critical,
           // The window it was picked in, whose ATTACK ROLL box this ends, wherever it was rolled.
           attackerId: attack.window,
           attackerName: info ? info.userName : 'Unknown',
@@ -944,6 +967,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       let diceTotal = 0;
       const rollParts = [];
       const allRolls = [];
+      let firstDie = {};
 
       for (const [sides, count] of Object.entries(diceCounts)) {
         const s = parseInt(sides);
@@ -954,6 +978,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           for (let i = 0; i < c; i++) {
             const roll = Math.floor(cryptoRng() * s) + 1;
             results[s].push(roll);
+            // With several kinds, the biggest: a d4 beside the d20 is a bonus.
+            if (!(firstDie.sides >= s)) firstDie = { face: roll, sides: s };
             allRolls.push(roll);
             diceTotal += roll;
           }
@@ -975,22 +1001,25 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       if (modTotal !== 0) finalString += ` ${modTotal > 0 ? '+' : '-'} ${Math.abs(modTotal)}`;
       finalString += ` = ${grandTotal}]`;
 
-      const settled = attack ? settleAttack(attack, grandTotal) : null;
-      const hit = !!settled && settled.hit;
-      const history = settled ? `${finalString}${settled.gmTail}` : finalString;
-      const players = settled ? { historyText: `${finalString}${settled.playersTail}`, board: settled.board } : null;
-      const broadcastData = {
-        userName: identity.displayName(userName), account: userName, results, modifiers, color, total: grandTotal, historyString: history,
-        ...(players ? { players } : {}),
+      const say = (rule) => {
+        const settled = attack ? settleAttack(attack, grandTotal, rule, firstDie) : null;
+        const hit = !!settled && settled.hit;
+        const history = settled ? `${finalString}${settled.gmTail}` : finalString;
+        const players = settled ? { historyText: `${finalString}${settled.playersTail}`, board: settled.board } : null;
+        const broadcastData = {
+          userName: identity.displayName(userName), account: userName, results, modifiers, color, total: grandTotal, historyString: history,
+          ...(players ? { players } : {}),
+        };
+        db.run('INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)',
+          [userName, grandTotal, JSON.stringify(results), color, history, players ? players.historyText : null], (err) => {
+            if (err) console.error('Error saving dice roll:', err);
+            const board = settled ? { board: settled.board } : {};
+            emitRoll(io, connections, isGmSocket, withThrow({ ...broadcastData, ...board }));
+            // If this player had a pending attack, resolve it.
+            if (attack) announceAttack(attack, hit, grandTotal, settled.critical);
+          });
       };
-      db.run('INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)',
-        [userName, grandTotal, JSON.stringify(results), color, history, players ? players.historyText : null], (err) => {
-          if (err) console.error('Error saving dice roll:', err);
-          const board = settled ? { board: settled.board } : {};
-          emitRoll(io, connections, isGmSocket, withThrow({ ...broadcastData, ...board }));
-          // If this player had a pending attack, resolve it.
-          if (attack) announceAttack(attack, hit, grandTotal);
-        });
+      if (attack) criticalsFor(attack, say); else say(null);
     });
 
     socket.on('requestCustomDiceRoll', (data) => {
@@ -1927,11 +1956,14 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             try { data = JSON.parse(row.data || '{}'); } catch { return; }
             // A spell's DAMAGE rolled after a cast higher (9d6a2): how many levels above, as CAST answered it.
             const above = Number.isInteger(gear.above) ? gear.above : 0;
-            const made = rollGear(custom0, data, gear.line, gear.column, { rng: cryptoRng, who: identity.displayName(info.userName), forName, above });
-            if (!made.ok) return answer({ ok: false, error: made.error });
             // A waiting attack's to-hit from the sheet (the user, 2026-12-01): a line's HIT, one d20 and what is added, rolled for
             // the character attacking (their own sheet, or the NPC's they attack AS), from the map's window or the sheet's own tab.
             const waitingAttack = pendingAttacks.answeredBy(socket.id, roller, characterKey(tokenId));
+            // The DAMAGE of a critical hit still waiting rolls as one, once (criticals.js); never one aimed by itself, with no hit rolled.
+            const rule = lineCritical(custom0, data, gear.line);
+            const critical = rule && !(gear.aim === true && waitingAttack) && hitsWaiting.isCritical(roller, characterKey(tokenId)) ? rule.does : null;
+            const made = rollGear(custom0, data, gear.line, gear.column, { rng: cryptoRng, who: identity.displayName(info.userName), forName, above, critical });
+            if (!made.ok) return answer({ ok: false, error: made.error });
             // What it plays on the map: MELEE or RANGED, as the weapon or spell attacks (2026-12-22), whatever ⚔ ATTACK was sent as.
             const plays = linePlays(custom0, data, gear.line);
             // A spell cast with no HIT (9d6c3a; approved mockup save-spell-target): its DAMAGE, sent aimed, uses the attack as a HIT
@@ -1944,7 +1976,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             }
             const aimed = isToHit(made) ? waitingAttack : null;
             if (aimed) pendingAttacks.delete(aimed.window);
-            const settled = aimed ? settleAttack(aimed, made.value) : null;
+            const settled = aimed ? settleAttack(aimed, made.value, rule, { face: made.dice[0].rolls[0], sides: made.dice[0].sides }) : null;
             const color = typeof payload.color === 'string' ? payload.color : '#00ff00';
             const heard = gearHeard(made);
             const { results } = heard;
@@ -1972,7 +2004,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 [info.userName, made.value, JSON.stringify(results), color, history, players ? players.historyText : null],
                 function saved(err3) {
                   if (err3) console.error('Error saving gear roll:', err3);
-                  if (aimed) announceAttack({ ...aimed, ...plays }, settled.hit, made.value);
+                  if (aimed) announceAttack({ ...aimed, ...plays }, settled.hit, made.value, settled.critical);
                   answer({ ok: true, hit: settled ? settled.hit : null });
                   // A hit waiting under it (8w1): the line says which roll it is, tied to the hit first so the tray's ask finds it.
                   const rollId = !err3 && hit && hit.waiting ? this.lastID : null;

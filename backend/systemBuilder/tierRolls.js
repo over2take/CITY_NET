@@ -87,25 +87,28 @@ const rollBox = (text, level, rng = cryptoRng) => rollAmount(text, { level: leve
  * rollBox answers. A name with no value counts as 0; a count of dice from a name is held to 0 to
  * LIMITS.dice. Only the dice that counted are told (2026-12-15): `if(@level >= 5, 2d10, 1d10)` rolls one way or the other, and the
  * log showed both with the one not taken added and taken away.
+ * `critical` (criticals.js), a critical's damage: 'twice', every die rolled twice; 'highest', the most the dice could show added, each
+ * said with its `top`; 'total', what it comes to doubled.
  */
-const rollAmount = (text, values, names = TIER_NAMES, rng = cryptoRng) => {
+const rollAmount = (text, values, names = TIER_NAMES, rng = cryptoRng, critical = null) => {
+  const times = critical === 'total' ? 2 : 1;
   if (text === undefined || text === null || (typeof text === 'string' && !text.trim())) return { blank: true };
-  if (typeof text === 'number') return Number.isFinite(text) ? { value: Math.round(text), dice: [] } : { error: 'Not a number' };
+  if (typeof text === 'number') return Number.isFinite(text) ? { value: Math.round(text) * times, dice: [] } : { error: 'Not a number' };
   let prepared;
   try { prepared = prepare(text, names); } catch (err) { return { error: err instanceof ExpressionError ? err.message : 'Not a number, formula or dice' }; }
   const valueOf = (name) => { const n = Number(values && values[name]); return Number.isFinite(n) ? n : 0; };
   const rolled = prepared.dice.map((d) => {
-    const count = Math.max(0, Math.min(LIMITS.dice, typeof d.count === 'object' ? Math.round(valueOf(d.count.name)) : d.count));
+    const count = Math.max(0, Math.min(LIMITS.dice, typeof d.count === 'object' ? Math.round(valueOf(d.count.name)) : d.count)) * (critical === 'twice' ? 2 : 1);
     const rolls = Array.from({ length: count }, () => Math.floor(rng() * d.sides) + 1);
-    return { count, sides: d.sides, rolls };
+    return { count, sides: d.sides, rolls, ...(critical === 'highest' && count ? { top: count * d.sides } : {}) };
   });
   const counted = new Set();
-  const dieRolled = (i) => { counted.add(i); return rolled[i].rolls.reduce((a, b) => a + b, 0); };
+  const dieRolled = (i) => { counted.add(i); return rolled[i].rolls.reduce((a, b) => a + b, rolled[i].top || 0); };
   const value = evaluate(prepared.tree, {
     field: (name) => (/^tier_die_\d+$/.test(name) ? dieRolled(Number(name.slice('tier_die_'.length))) : valueOf(name)),
     rule: () => 0,
   });
-  return { value: Math.round(value), dice: rolled.filter((_, i) => counted.has(i)) };
+  return { value: Math.round(value) * times, dice: rolled.filter((_, i) => counted.has(i)) };
 };
 
 /**

@@ -94,14 +94,14 @@ const said = (name) => String(name).trim().toUpperCase().replace(/\s+/g, ' ');
 /**
  * A DAMAGE value rolled: { value, dice, parts: [{ text, label, type, value, dice }] } or { error }. `types` are the game's
  * damage types (damageTypesOf): a part's words matched by name, any case, become `type` (its id); words the game has no
- * type for are kept as `label`, with no `type`.
+ * type for are kept as `label`, with no `type`. `critical`, what a critical does to each part (tierRolls.js rollAmount).
  */
-const rollDamage = (value, values, names, rng, types = []) => {
+const rollDamage = (value, values, names, rng, types = [], critical = null) => {
   const byName = new Map(types.map((t) => [said(t.name), t]));
   const parts = [];
   for (const p of damageParts(value)) {
     if (!p.text) return { error: p.label ? `Dice before ${p.label.toUpperCase()}` : 'Nothing to roll' };
-    const rolled = rollAmount(p.text, values, names, rng);
+    const rolled = rollAmount(p.text, values, names, rng, critical);
     if ('error' in rolled) return { error: rolled.error };
     if ('blank' in rolled) return { error: 'Nothing to roll' };
     const type = p.label ? byName.get(said(p.label)) : undefined;

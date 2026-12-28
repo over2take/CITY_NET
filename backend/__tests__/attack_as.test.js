@@ -113,11 +113,11 @@ const SYSTEM = {
 const carrying = (name) => JSON.stringify([{ name, qty: 1, enc: '', bundled: false, carry: 'readied', location: '' }]);
 
 let db;
-const setUp = async () => {
+const setUp = async (system = SYSTEM) => {
   db = await makeTestDb();
   await run(db, `CREATE TABLE IF NOT EXISTS dice_rolls (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, total INTEGER, results TEXT, color TEXT, historyString TEXT,
     players_history TEXT, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP)`);
-  const def = JSON.stringify(SYSTEM);
+  const def = JSON.stringify(system);
   await run(db, 'INSERT INTO custom_systems (id, name, draft, published, version) VALUES (?, ?, ?, ?, 1)', [ID, 'Attack As', def, def]);
   await new Promise((resolve) => runtime.load(db, resolve));
   await run(db, 'INSERT INTO global_settings (key, value) VALUES (\'game_system\', ?)', [ID]);
@@ -424,6 +424,108 @@ describe('the to-hit from the sheet', () => {
     expect(await new Promise((resolve) => kes.handlers.requestSheetRoll({ gear: { line: 0, column: 'hit' } }, resolve))).toEqual({ ok: true, hit: false });
     await until(() => results(t).length > 0, { label: 'the attack resolved' });
     expect(results(t).at(-1)).toMatchObject({ hit: false, targetId: t.ogre });
+  });
+});
+
+// Critical hits (criticals.js, 2026-12-28): a game's own rule, at the table. The dice come up as told, in turn, the last over again.
+describe('a critical hit', () => {
+  const GAME = {
+    ...SYSTEM, damage: { apply: 'auto', critical: { is: 'face', at: '20 - @might', does: 'twice', highest: 'hits', lowest: 'misses' } },
+    items: { ...SYSTEM.items, list: [{ ...SYSTEM.items.list[0], values: { damage: '1d4 + 1', hit: '1d20 + 2' } }, { ...SYSTEM.items.list[1], critical: '18', values: { damage: '1d4', hit: '1d20' } }] },
+  };
+  const dice = (...faces) => { const left = [...faces]; vi.spyOn(require_('crypto'), 'randomInt').mockImplementation((min, max) => { const [n, sides] = left.length > 1 ? left.shift() : left[0]; return min + Math.floor(((n - 0.5) / sides) * (max - min)); }); };
+  const start = async (def = GAME, ac = 15) => {
+    const t = await setUp(def);
+    await run(db, 'UPDATE locations SET melee_ac = ?', [ac]);
+    const gm = await t.join('gm', { userName: 'gm', isAdmin: true, token: GM });
+    const result = () => t.shared.filter((e) => e.event === 'attackResult').at(-1).data;
+    /** The NPC's own HIT from its sheet, at Kes: the line that says it. */
+    const swing = async (as) => {
+      const before = gm.heard.filter((e) => e.event === 'attackPending').length;
+      gm.handlers.initiateAttack({ targetId: t.kes, attackType: 'melee' });
+      await until(() => gm.heard.filter((e) => e.event === 'attackPending').length > before, { label: 'the attack waiting' });
+      gm.handlers.attackAs({ locationId: as });
+      await drain(db);
+      const done = t.shared.filter((e) => e.event === 'attackResult').length;
+      gm.handlers.requestSheetRoll({ gear: { line: 0, column: 'hit' }, location_id: as });
+      await until(() => t.shared.filter((e) => e.event === 'attackResult').length > done, { label: 'the attack resolved' });
+      return t.lines().filter((l) => / HIT /.test(l)).at(-1);
+    };
+    return { t, gm, swing, result };
+  };
+
+  it('said, told to the map, and its damage rolled as one, once', async () => {
+    const { t, gm, swing, result } = await start();
+    dice([20, 20], [3, 4], [4, 4], [2, 4]);
+    expect(await swing(t.ogre)).toMatch(/Greataxe HIT for Ogre 1d20 \+ 2 \[20 \+ 2 = 22\] → KES · VS AC 15 · CRITICAL$/);
+    expect(result()).toMatchObject({ hit: true, critical: true });
+    expect(await t.damage(gm, t.ogre)).toMatch(/Greataxe CRITICAL DAMAGE \(DICE TWICE\) for Ogre 1d4 \+ 1 \[\(3, 4\) \+ 1 = 8\] → KES · TAKES 8$/);
+    expect(await t.hp(t.kes)).toBe(12);
+    expect(await t.damage(gm, t.ogre)).toMatch(/Greataxe DAMAGE for Ogre 1d4 \+ 1 \[2 \+ 1 = 3\]$/);
+  });
+
+  it('a plain hit after a critical one is plain', async () => {
+    const { t, gm, swing, result } = await start();
+    dice([20, 20], [15, 20], [3, 4]);
+    await swing(t.ogre);
+    expect(await swing(t.ogre)).toMatch(/· VS AC 15 · HIT$/);
+    expect(result().critical).toBe(false);
+    expect(await t.damage(gm, t.ogre)).toMatch(/Greataxe DAMAGE for Ogre 1d4 \+ 1 \[3 \+ 1 = 4\] → KES/);
+  });
+
+  it('by the weapon\'s own face', async () => {
+    const { t, swing } = await start();
+    dice([18, 20]);
+    expect(await swing(t.goblin)).toMatch(/Shortbow HIT .* · CRITICAL$/);
+    expect(await swing(t.ogre)).toMatch(/Greataxe HIT .* · HIT$/);
+  });
+
+  it('the lowest face misses, everyone told so; the highest hits past the total, the GM alone told why', async () => {
+    const { t, swing, result } = await start(GAME, 1);
+    const kes = await t.join('kes', 'kes');
+    const told = () => kes.heard.filter((e) => e.event === 'diceRollBroadcast' && / HIT /.test(e.data.historyString)).at(-1)?.data.historyString;
+    dice([1, 20]);
+    expect(await swing(t.ogre)).toMatch(/· VS AC 1 · MISS · LOWEST FACE$/);
+    expect(result()).toMatchObject({ hit: false, critical: false });
+    await until(() => /MISS/.test(told() ?? ''), { label: 'Kes told of the miss' });
+    expect(told()).toMatch(/→ KES · MISS · LOWEST FACE$/);
+    await run(db, 'UPDATE locations SET melee_ac = 40');
+    dice([20, 20]);
+    expect(await swing(t.ogre)).toMatch(/· VS AC 40 · CRITICAL · HIGHEST FACE$/);
+    await until(() => /CRITICAL/.test(told() ?? ''), { label: 'Kes told of the hit' });
+    expect(told()).toMatch(/→ KES · CRITICAL$/);
+  });
+
+  it('from DICE_ROLLER\'s d20, read on the attacker\'s sheet: an NPC\'s, the player\'s own, or on none', async () => {
+    const { t, gm, result } = await start();
+    await run(db, "UPDATE character_sheets SET data = json_set(data, '$.might', 2) WHERE username = 'kes' OR npc_label = 'Ogre'");
+    dice([18, 20]);
+    await t.attack(gm, t.kes, t.ogre);
+    expect(result().critical).toBe(true);
+    await t.attack(gm, t.kes, t.goblin);
+    expect(result()).toMatchObject({ hit: true, critical: false });
+    // The GM has no sheet: the game's own number, 20.
+    await t.attack(gm, t.kes);
+    expect(result()).toMatchObject({ hit: true, critical: false });
+    const kes = await t.join('kes', 'kes');
+    await t.attack(kes, t.ogre);
+    expect(result().critical).toBe(true);
+    // A d4 beside the d20 is no face of its own.
+    dice([4, 4], [19, 20]);
+    kes.handlers.initiateAttack({ targetId: t.ogre, attackType: 'melee' });
+    await until(() => kes.heard.filter((e) => e.event === 'attackPending').length === 2, { label: 'the last attack' });
+    const n = t.shared.filter((e) => e.event === 'attackResult').length;
+    kes.handlers.requestDiceRoll({ userName: 'kes', diceCounts: { 4: 1, 20: 1 }, modifiers: [], color: '#0f0' });
+    await until(() => t.shared.filter((e) => e.event === 'attackResult').length > n, { label: 'the last resolved' });
+    expect(result().critical).toBe(true);
+  });
+
+  it('in a game that says nothing of them, the total alone, as ever', async () => {
+    const { t, gm, swing, result } = await start({ ...GAME, damage: { apply: 'auto' } });
+    dice([20, 20], [3, 4]);
+    expect(await swing(t.ogre)).toMatch(/· VS AC 15 · HIT$/);
+    expect(result().critical).toBe(false);
+    expect(await t.damage(gm, t.ogre)).toMatch(/Greataxe DAMAGE for Ogre 1d4 \+ 1 \[3 \+ 1 = 4\] → KES · TAKES 4$/);
   });
 });
 

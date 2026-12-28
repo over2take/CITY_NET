@@ -23,6 +23,7 @@ const { healsOfLine } = require('./healing');
 const { heldLine, itemsHeld } = require('./items');
 const { castersOf } = require('./sharedSlots');
 const { itemAttacks, itemAnimation } = require('./attackWays');
+const { criticalFor, DOES_WORDS } = require('./criticals');
 
 /** A MODIFIER added to dice, as words: "+ 8", "- 2"; none, nothing. */
 const withMod = (text, mod) => (Number.isInteger(mod) && mod ? `${text} ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : text);
@@ -156,23 +157,34 @@ const { damageTypesOf } = require('./damageTypes');
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
 
+/** A DAMAGE's name in the log: CRITICAL first where it is one, and what that does. */
+const criticalLabel = (label, critical) => (critical ? `CRITICAL ${label}${DOES_WORDS[critical]}` : label);
+
 /** The dice of one roll as the log shows them: "(4, 5)" for several, "5" for one, "0" for none. */
 const diceShown = (dice) => dice.map((d) => (d.rolls.length > 1 ? `(${d.rolls.join(', ')})` : String(d.rolls[0] ?? 0))).join(' + ') || '0';
 
+/**
+ * A roll's working as the log shows it, without its brackets: its dice, then what is added. A critical's own (criticals.js): the highest
+ * the dice could show after them, or the whole of it twice.
+ */
+const workingOf = (dice, value, critical = null) => {
+  const once = critical === 'total' ? value / 2 : value;
+  const tops = dice.reduce((n, d) => n + (d.top || 0), 0);
+  const add = once - tops - dice.reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0);
+  const said = `${diceShown(dice)}${tops ? ` + ${tops}` : ''}${add ? ` ${add > 0 ? '+' : '-'} ${Math.abs(add)}` : ''}`;
+  return critical === 'total' ? `(${said}) × 2` : said;
+};
+
 /** A DAMAGE that names its types, rolled part by part (8b2a): as rollGear answers, with `parts`. */
-const rollTyped = (definition, data, text, names, rng, { who, forName, line, type, col, save = null }) => {
-  const rolled = rollDamage(text, effectiveData(definition, data), names, rng, damageTypesOf(definition));
+const rollTyped = (definition, data, text, names, rng, { who, forName, line, type, col, save = null, critical = null }) => {
+  const rolled = rollDamage(text, effectiveData(definition, data), names, rng, damageTypesOf(definition), critical);
   if ('error' in rolled) return { ok: false, error: rolled.error };
   const name = typeof line.name === 'string' && line.name.trim() ? line.name.trim() : (type.one || type.label || type.id);
   const label = (col.label || col.id).toUpperCase();
-  const shown = rolled.parts.map((p) => {
-    const sum = p.dice.reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0);
-    const add = p.value - sum;
-    return `[${diceShown(p.dice)}${add ? ` ${add > 0 ? '+' : '-'} ${Math.abs(add)}` : ''}]`;
-  }).join(' + ');
+  const shown = rolled.parts.map((p) => `[${workingOf(p.dice, p.value, critical)}]`).join(' + ');
   const each = rolled.parts.map((p) => (p.label ? `${p.value} ${p.label}` : String(p.value))).join(' + ');
   const said = `${each} DMG${rolled.parts.length > 1 ? ` (${rolled.value})` : ''}`;
-  const history = `${who} rolled ${name} ${label}${forName ? ` for ${forName}` : ''} ${String(text).trim()} ${shown} = ${said}${save ? saveTail(save, rolled.value, rolled.parts) : ''}`;
+  const history = `${who} rolled ${name} ${criticalLabel(label, critical)}${forName ? ` for ${forName}` : ''} ${String(text).trim()} ${shown} = ${said}${save ? saveTail(save, rolled.value, rolled.parts) : ''}`;
   const sum = rolled.dice.reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0);
   return {
     ok: true, line: name, label, kind: col.kind, text: String(text).trim(), value: rolled.value, dice: rolled.dice, add: rolled.value - sum, history,
@@ -186,9 +198,10 @@ const rollTyped = (definition, data, text, names, rng, { who, forName, line, typ
  * `{ ok: false, error }` where there is nothing of a DAMAGE or DICE column with dice to roll. `who` and `forName` say
  * whose roll it is in the log, as a sheet's other rolls do. `above` (9d6a2): a DAMAGE rolled for a spell cast that many
  * levels above its own adds the line's PER LEVEL ABOVE dice that many times; nothing where it has none. A HEALING (2026-12-15) the
- * same, with `heals`: whether it goes to one, each or is split (healing.js), as the line says, or its item.
+ * same, with `heals`: whether it goes to one, each or is split (healing.js), as the line says, or its item. `critical`: a DAMAGE after a
+ * critical hit, what the game says it does (criticals.js DOES).
  */
-const rollGear = (definition, data, index, column, { rng, who, forName = null, above = 0 }) => {
+const rollGear = (definition, data, index, column, { rng, who, forName = null, above = 0, critical: struck = null }) => {
   const line = linesOf(data)[index];
   if (!Number.isInteger(index) || !isPlainObject(line)) return { ok: false, error: 'No such line' };
   const items = list(isPlainObject(definition.items) ? definition.items.list : undefined).filter(isPlainObject);
@@ -197,6 +210,7 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const type = typesOf(definition).find((t) => t.id === cols.type);
   const col = type && type.columns.find((c) => c.id === column);
   if (!col || !ROLLED_KINDS.includes(col.kind)) return { ok: false, error: 'Not a DAMAGE, HEALING or DICE column' };
+  const critical = col.kind === 'damage' ? struck : null;
   // Its own dice or its item's, where they fit; none is a blank box, nothing to roll.
   const by = (col.kind === 'damage' || col.kind === 'heal') && Number.isInteger(above) && above > 0 ? Math.min(above, MOST_ABOVE) : 0;
   const higher = by ? type.columns.find((c) => c.kind === 'per_level' && typeof cols.values[c.id] === 'string' && cols.values[c.id].trim()) : null;
@@ -219,15 +233,14 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const dc = spell && typeof saveWords === 'string' && saveWords.trim() ? dcOf(definition, data, spell, undefined, line) : null;
   const save = dc !== null ? saveSays(saveWords, dc) : saveWords;
   // A type after the dice is a DAMAGE's alone: a HEALING's words are refused before they get here, as a DICE's are.
-  if (typeof text === 'string' && typed(text)) return rollTyped(definition, data, text, names, rng, { who, forName, line, type, col, save });
-  const rolled = rollAmount(text, effectiveData(definition, data), names, rng);
+  if (typeof text === 'string' && typed(text)) return rollTyped(definition, data, text, names, rng, { who, forName, line, type, col, save, critical });
+  const rolled = rollAmount(text, effectiveData(definition, data), names, rng, critical);
   if ('error' in rolled || 'blank' in rolled) return { ok: false, error: rolled.error || 'Nothing to roll' };
   const sum = rolled.dice.reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0);
   const add = rolled.value - sum;
   const name = typeof line.name === 'string' && line.name.trim() ? line.name.trim() : (type.one || type.label || type.id);
   const label = fromClass ? fromClass.label : (col.label || col.id).toUpperCase();
-  const shown = rolled.dice.map((d) => (d.rolls.length > 1 ? `(${d.rolls.join(', ')})` : String(d.rolls[0] ?? 0))).join(' + ');
-  const history = `${who} rolled ${name} ${label}${forName ? ` for ${forName}` : ''} ${String(text).trim()} [${shown || '0'}${add ? ` ${add > 0 ? '+' : '-'} ${Math.abs(add)}` : ''} = ${rolled.value}]${save ? saveTail(save, rolled.value, null) : ''}`;
+  const history = `${who} rolled ${name} ${criticalLabel(label, critical)}${forName ? ` for ${forName}` : ''} ${String(text).trim()} [${workingOf(rolled.dice, rolled.value, critical)} = ${rolled.value}]${save ? saveTail(save, rolled.value, null) : ''}`;
   return { ok: true, line: name, label, kind: col.kind, text: String(text).trim(), value: rolled.value, dice: rolled.dice, add, history,
     ...(col.kind === 'heal' ? { heals: healsOfLine(line, item) } : {}),
     // Its SAVE's words (9d6c3a), for a hit on a target to wait for the GM's ALL / HALF / NONE.
@@ -343,4 +356,13 @@ const linePlays = (definition, data, index) => {
   return { attackType: itemAttacks(type, own), animation: itemAnimation(type, own), damageType: damage ? damage.id : null };
 };
 
-module.exports = { linePlays, rollGear, readGearDice, readGearLines, workedOf, READ_LINES_LIMIT, classHitOf, dcOf, poolFor, spellSaysOf, saveSays, poolsShown };
+/** The game's criticals as a line of a sheet's gear makes them (criticals.js), its item's own THIS OR HIGHER over the game's; null with none. */
+const lineCritical = (definition, data, index) => {
+  const line = linesOf(data)[index];
+  if (!isPlainObject(line)) return null;
+  const items = list(isPlainObject(definition.items) ? definition.items.list : undefined).filter(isPlainObject);
+  const cols = lineColumns(definition, line, items, { known: () => true, refused: (n) => n });
+  return criticalFor(definition, data, items.find((i) => i.id === cols.item) || null);
+};
+
+module.exports = { workingOf, lineCritical, linePlays, rollGear, readGearDice, readGearLines, workedOf, READ_LINES_LIMIT, classHitOf, dcOf, poolFor, spellSaysOf, saveSays, poolsShown };

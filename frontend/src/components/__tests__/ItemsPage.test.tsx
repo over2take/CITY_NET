@@ -1313,6 +1313,25 @@ describe('ATTACKS (approved mockup weapon-animations, section 3)', () => {
     expect(last().items.list[0]).not.toHaveProperty('animation');
   });
 
+  it('CRITICAL ON, only where the game\'s critical is a face: its own over the game\'s; one left behind shown to be cleared', async () => {
+    const knife = async (more: object) => {
+      const last = open({ ...game({ attacks: 'melee' }), ...more } as never) as unknown as Kept;
+      await userEvent.click(screen.getByRole('tab', { name: 'ITEMS' }));
+      await userEvent.click(within(screen.getByRole('region', { name: 'Items' })).getByRole('button', { name: /^Knife/i }));
+      return last;
+    };
+    const box = () => screen.queryByRole('textbox', { name: 'Knife critical on' }) as HTMLInputElement | null;
+    await knife({});
+    expect(box()).toBeNull();
+    cleanup();
+    const last = await knife({ damage: { critical: { is: 'face', at: '19' } } });
+    expect(box()!.placeholder).toBe('the game\'s: 19');
+    await userEvent.type(box()!, '18');
+    expect((last().items.list[0] as { critical?: string }).critical).toBe('18');
+    await userEvent.clear(box()!);
+    expect(last().items.list[0]).not.toHaveProperty('critical');
+  });
+
   it('on an item: AS ITS TYPE, or its own', async () => {
     const last = open(game({ attacks: 'ranged' })) as unknown as Kept;
     await userEvent.click(screen.getByRole('tab', { name: 'ITEMS' }));

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { DASH, dashOffset, startDash } from '../utils/tokenDash';
+import { sayOver } from '../utils/tokenSays';
 import { stretchOver } from '../utils/attackSight';
 import { drawAttack, type Spot } from '../utils/attackDraw';
 import { animationOf, colorOf } from '../sheets/attackPlays';
@@ -15,11 +16,13 @@ import { drawnAt, type Place } from '../utils/tokenMoves';
 // Hit:  the weapon's animation (sheets/attackPlays.ts), from the attacker to the target, which wiggles. A melee attacker's token dashes in
 //       first and goes back after (utils/tokenDash.ts). Drawn flat over the map by what draws the builder's PREVIEW (utils/attackDraw.ts),
 //       following both tokens, and never too small to see however far out the map is.
+//       A critical one (backend systemBuilder/criticals.js), once it lands, says CRITICAL over the target (utils/tokenSays.ts).
 // Miss: taunt text floats up from the target and fades.
 
 export interface AttackAnimationEntry {
   id: string;
   hit: boolean;
+  critical?: boolean;
   attackType: 'melee' | 'ranged';
   /** Which animation, and the weapon's first damage type for its color; unsaid (a built-in game, a plain d20), as its way starts. */
   animation?: string | null;
@@ -109,6 +112,7 @@ function HitLayer({ entries, onDone }: { entries: AttackAnimationEntry[]; onDone
       if (t >= 1) {
         started.current.delete(entry.id);
         triggerWiggle(entry.targetId);
+        if (entry.critical) sayOver(entry.targetId, 'CRITICAL');
         onDone(entry.id);
         continue;
       }
