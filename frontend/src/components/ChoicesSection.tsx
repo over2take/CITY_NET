@@ -112,7 +112,7 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
         {/* An improvement's time (8L3): each its own line, named by its level. */}
         {f.improvement && f.at !== undefined && <span style={small}>· LV {f.at}</span>}
         {/* What it does, in words, not boxes: boxed, they read as buttons that can't be pressed (the user, 2026-12-09). */}
-        {does.map((d) => <span key={d} style={{ ...small, color: 'var(--cyan)', opacity: 0.8, whiteSpace: 'nowrap' }}><span aria-hidden="true">· </span>{d}</span>)}
+        {does.map((d) => <span key={d} style={{ ...small, color: 'var(--cyan)', opacity: 0.8, textAlign: 'left' }}><span aria-hidden="true">· </span>{d}</span>)}
         {f.uses && use && (
           <UseBoxes label={f.label} use={use} refill={f.uses.refill} can={ctx.canUse} onSpent={(spent) => ctx.ask({ kind: 'use', feature: f.id, spent })} />
         )}

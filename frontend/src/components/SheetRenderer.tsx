@@ -1231,8 +1231,11 @@ function GridSection({ section, allFields, data, readOnly, onFieldChange, onRoll
   const maxIds = new Set(section.fields.filter(f => f.maxField).map(f => f.maxField as string));
   const visible = section.fields.filter(f => !maxIds.has(f.id));
   const numInput: React.CSSProperties = { textAlign: 'center', fontSize: '0.95rem', padding: '2px', background: 'transparent', border: 'none' };
+  // A rank is a name, not a number: smaller, with its worth under it.
+  const rankInput: React.CSSProperties = { ...numInput, fontSize: '0.65rem', flexDirection: 'column', gap: 0, maxWidth: '100%' };
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(82px, 1fr))', gap: '6px' }}>
+    // Boxes with a rank to pick are wider, for its name.
+    <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(${visible.some((f) => f.worthField) ? 112 : 82}px, 1fr))`, gap: '6px' }}>
       {visible.map((field) => {
         const maxField = field.maxField ? allFields.find(f => f.id === field.maxField) : undefined;
         // A list of chips is a row of prose, not a stat box. Rendered by the shared
@@ -1248,19 +1251,20 @@ function GridSection({ section, allFields, data, readOnly, onFieldChange, onRoll
         }
         return (
           <div key={field.id} title={field.hint} style={{ border: '1px solid var(--green)', background: 'color-mix(in srgb, var(--black) 35%, transparent)', textAlign: 'center', display: 'flex', flexDirection: 'column' }}>
-            <div style={{ fontSize: '0.55rem', opacity: 0.65, letterSpacing: '1px', padding: '4px 2px 0', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 3 }}>
-              {field.label}
+            <div style={{ fontSize: '0.55rem', opacity: 0.65, letterSpacing: '1px', padding: '4px 2px 0', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 3 }}>
+              {/* As narrow as its longest word, so what follows it goes under a long name rather than over it. */}
+              <span style={{ flex: '1 1 min-content', maxWidth: 'max-content' }}>{field.label}</span>
               {marks?.states.has(field.id) && <ImproveMark improve={marks.improve} stat={field.id} label={field.label} marked={marks.states.get(field.id) === true} onImprove={marks.onImprove} />}
               {/* A pair's bonus is named on its maximum below, not as a second number by the name. */}
               {/* A number a condition changes shows its changed value as the big number instead (8a5e3). */}
-              {!maxField && effects.fields[field.id]?.delta && !effects.fields[field.id]?.conditions ? <ChromeBadge effect={effects.fields[field.id]} /> : null}
+              {!maxField && effects.fields[field.id]?.delta && !effects.fields[field.id]?.conditions ? <ChromeBadge effect={effects.fields[field.id]} field={field} /> : null}
             </div>
             {maxField ? (
               <PairCells field={field} maxField={maxField} data={data} readOnly={readOnly} onFieldChange={onFieldChange} effects={effects} numInput={numInput} />
             ) : effects.fields[field.id]?.conditions && !field.derived ? (
               <ConditionedNumber field={field} data={data} readOnly={readOnly} onFieldChange={onFieldChange} style={numInput} value={effects.fields[field.id].value} />
             ) : (
-              <FieldInput field={field} data={data} readOnly={readOnly} onFieldChange={onFieldChange} style={numInput} />
+              <FieldInput field={field} data={data} readOnly={readOnly} onFieldChange={onFieldChange} style={field.worthField ? rankInput : numInput} />
             )}
             <ConditionNote effect={effects.fields[field.id]} label={field.label} typed={field.derived ? undefined : effects.fields[field.id]?.base} />
             {maxField && <ConditionNote effect={effects.fields[maxField.id]} label={maxField.label} />}
@@ -1403,16 +1407,18 @@ function ConditionedNumber({ field, data, readOnly, onFieldChange, style, value 
   );
 }
 
-function ChromeBadge({ effect }: { effect: FieldEffect }) {
+function ChromeBadge({ effect, field }: { effect: FieldEffect; field: SheetField }) {
+  // A rank by its name, not its step's number.
+  const said = (step: number) => (field.worthField && field.options?.find((o) => o.value === String(step))?.label) || step;
   return (
     <span
-      title={`${effect.base} → ${effect.value} (${describeSources(effect)})`}
+      title={`${said(effect.base)} → ${said(effect.value)} (${describeSources(effect)})`}
       style={{
         fontSize: '0.6rem', padding: '0 3px', whiteSpace: 'nowrap',
         color: 'var(--cyan)', border: '1px solid var(--dark-green)',
       }}
     >
-      {effect.value}
+      {said(effect.value)}
     </span>
   );
 }
@@ -1445,7 +1451,7 @@ function SkillsSection({ section, data, readOnly, onFieldChange, onRoll, effects
                 <span style={{ color: 'var(--cyan)' }} title={`Skillplug: granted at level-${plugged} while it is loaded`}> ⏺</span>
               )}
             </span>
-            {boost && boost.delta !== 0 && <ChromeBadge effect={boost} />}
+            {boost && boost.delta !== 0 && <ChromeBadge effect={boost} field={field} />}
             <ConditionNote effect={boost} label={field.label} inline />
             <input
               aria-label={field.label}
