@@ -132,3 +132,42 @@ test('a saved city brings its battle maps back, and the city between them has no
   await page.getByRole('button', { name: 'EXIT', exact: true }).click();
   expect(errors).toEqual([]);
 });
+
+// Until 2026-12-27 the page went blank without the picture, and while it was on its way no click on anything was answered.
+test('a battle map whose picture can not be had says so and asks for it again, and while it is on its way everything answers', async ({ page, request }, info) => {
+  test.setTimeout(120_000);
+  const again = info.retry ? `_${info.retry + 1}` : '';
+  const gm = await gmToken(request);
+  const name = await buildingWithMap(request, gm, `Slow Arena${again}`);
+  const errors = errorsOf(page);
+  let gone = true, arrive = () => {};
+  const arrived = new Promise<void>((ok) => { arrive = ok; });
+  await page.route('**/uploads/battle_maps/**', async (route) => {
+    if (gone) return route.fulfill({ status: 404, body: '' });
+    await arrived;
+    return route.fulfill({ contentType: 'image/png', body: PNG });
+  });
+
+  await signInAsGm(page);
+  await pick(page, name);
+  await page.getByRole('button', { name: 'ENTER_BATTLE_MAP (1)' }).click();
+  const trouble = page.getByRole('alert').filter({ hasText: "THE MAP'S PICTURE DID NOT LOAD." });
+  await expect(trouble).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('BATTLE ADMIN', { exact: true })).toBeVisible();
+  gone = false;
+  await trouble.getByRole('button', { name: 'TRY AGAIN' }).click();
+
+  const loading = page.getByText('LOADING THE MAP…', { exact: true });
+  await expect(loading).toBeVisible();
+  await expect(trouble).toHaveCount(0);
+  await page.getByRole('button', { name: 'ADD_ENEMY', exact: true }).click();
+  await page.getByRole('button', { name: 'STOP_PLACING', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'ADD_ENEMY', exact: true })).toBeVisible();
+  await expect(loading).toBeVisible();
+  arrive();
+  await expect(loading).toHaveCount(0);
+  await page.getByRole('button', { name: 'EXIT', exact: true }).click();
+  await expect(page.getByText('BATTLE ADMIN', { exact: true })).toHaveCount(0);
+  // The missing picture itself is told to the console, and nothing else is.
+  expect(errors.filter((e) => !e.startsWith('Could not load '))).toEqual([]);
+});

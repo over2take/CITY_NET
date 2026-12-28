@@ -6,14 +6,14 @@ import { IS_SPECTATOR } from './streamerMode';
 import { isVideoMap } from './battleMapMedia';
 import { useVideoMapTexture } from './hooks/useVideoMapTexture';
 import { GlobalCameraCapture, KeyboardPan } from './components/Camera';
+import { MapPicture, MapWords } from './components/MapPicture';
 import { BATTLE_CONTROLS, mapControls, MAP_HEIGHT, wholeMapZoom } from './utils/cameraMoves';
 import { keyboardPanOn } from './utils/keyboardPan';
 
 // The two kinds of map are separate components rather than one with a branch in it,
-// because `useLoader` suspends and the video path must not — there is no Suspense
-// boundary above this, so a still map that is still loading and a loop that has not
-// started yet cannot be handled the same way. Hooks also cannot be called conditionally,
-// which settles it.
+// because `useLoader` suspends until the picture is there (MapPicture.tsx waits for it) and
+// a video has a texture from the start, so the two can't be handled the same way. Hooks
+// also cannot be called conditionally, which settles it.
 
 const MapPlane = ({ texture, aspect, onMapClick, onShape }: any) => {
   const mapHeight = MAP_HEIGHT;
@@ -45,11 +45,17 @@ const ImageMapPlane = ({ mapUrl, onMapClick, onShape }: any) => {
   return <MapPlane texture={texture} aspect={aspect} onMapClick={onMapClick} onShape={onShape} />;
 };
 
-/** An animated map. Nothing is drawn until the loop has a texture to draw. */
+/** An animated map. It has a plane to click on from the start, with words over it until its first picture is there. */
 const VideoMapPlane = ({ mapUrl, onMapClick, onShape }: any) => {
-  const { texture, aspect } = useVideoMapTexture(mapUrl);
+  const [tries, setTries] = useState(0);
+  const { texture, aspect, state } = useVideoMapTexture(mapUrl, tries);
   if (!texture) return null;
-  return <MapPlane texture={texture} aspect={aspect} onMapClick={onMapClick} onShape={onShape} />;
+  return (
+    <>
+      <MapPlane texture={texture} aspect={aspect} onMapClick={onMapClick} onShape={onShape} />
+      {state !== 'ready' && <MapWords key={state} onTryAgain={state === 'failed' ? () => setTries((n) => n + 1) : undefined} />}
+    </>
+  );
 };
 
 /** Shows the whole map: as it is entered, and when `wanted` (⌂ in QUICK_ACCESS) is asked for on it. A change of floor leaves the view be. */
@@ -85,7 +91,7 @@ export const BattleMapScene = ({ mapUrl, onMapClick, measureMode, controlsRef, w
       <ambientLight intensity={1} />
 
       {/* Map Background */}
-      <Plane mapUrl={mapUrl} onMapClick={onMapClick} onShape={onShape} />
+      <MapPicture url={mapUrl}><Plane mapUrl={mapUrl} onMapClick={onMapClick} onShape={onShape} /></MapPicture>
     </>
   );
 };

@@ -1833,6 +1833,9 @@ button.choice-off:disabled {
 }
 .map-loading h3 { margin: 0 0 8px; font-size: .9rem; text-align: left; }
 .map-loading button { margin-top: 10px; }
+/* The same for a battle map's picture (components/MapPicture.tsx), on the map itself. */
+.map-words { width: max-content; max-width: 300px; background: var(--black); font-size: .75rem; line-height: 1.6; text-align: center; }
+.map-words button { margin-top: 8px; }
 
 /* The CITY tab (2026-12-27, components/CityTab.tsx). */
 .admin-panel input[type=range] { box-sizing: border-box; margin-inline: 0; }

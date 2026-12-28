@@ -27,6 +27,8 @@ export interface VideoMapTexture {
   aspect: number;
   /** True when the browser refused to start playback and is waiting for a gesture. */
   awaitingGesture: boolean;
+  /** Whether there is a picture of it to draw yet, or never will be. */
+  state: 'loading' | 'ready' | 'failed';
 }
 
 /**
@@ -35,11 +37,14 @@ export interface VideoMapTexture {
  * Muted is not a preference — every browser refuses to autoplay a video with sound, and a
  * battle map that needs a click before it moves is a battle map that looks broken. There
  * is no audio on a map loop worth the trade.
+ *
+ * Another `attempt` asks for the file anew.
  */
-export function useVideoMapTexture(url: string): VideoMapTexture {
+export function useVideoMapTexture(url: string, attempt = 0): VideoMapTexture {
   const [texture, setTexture] = useState<THREE.VideoTexture | null>(null);
   const [aspect, setAspect] = useState(1);
   const [awaitingGesture, setAwaitingGesture] = useState(false);
+  const [state, setState] = useState<VideoMapTexture['state']>('loading');
 
   useEffect(() => {
     if (!url) return undefined;
@@ -65,6 +70,9 @@ export function useVideoMapTexture(url: string): VideoMapTexture {
       if (video.videoWidth && video.videoHeight) setAspect(video.videoWidth / video.videoHeight);
     };
     video.addEventListener('loadedmetadata', onMeta);
+    const onData = () => setState('ready'), onError = () => setState('failed');
+    video.addEventListener('loadeddata', onData);
+    video.addEventListener('error', onError);
 
     /** jsdom has no media stack, and a browser may reject the promise. Neither is fatal. */
     const attemptPlay = () => {
@@ -97,6 +105,8 @@ export function useVideoMapTexture(url: string): VideoMapTexture {
 
     return () => {
       video.removeEventListener('loadedmetadata', onMeta);
+      video.removeEventListener('loadeddata', onData);
+      video.removeEventListener('error', onError);
       window.removeEventListener('pointerdown', onGesture);
       document.removeEventListener('visibilitychange', onVisibility);
       video.pause();
@@ -106,8 +116,9 @@ export function useVideoMapTexture(url: string): VideoMapTexture {
       try { video.load(); } catch { /* jsdom */ }
       tex.dispose();
       setTexture(null);
+      setState('loading');
     };
-  }, [url]);
+  }, [url, attempt]);
 
-  return { texture, aspect, awaitingGesture };
+  return { texture, aspect, awaitingGesture, state };
 }
