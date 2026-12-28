@@ -34,6 +34,19 @@ const keptOf = (data) => {
   for (const [level, k] of Object.entries(kept)) if (isPlainObject(k) && Number.isInteger(k.took) && k.took >= 0) out[level] = k.took;
   return out;
 };
+/**
+ * The levels kept as an average, which follow THE AVERAGE IS when the GM changes it: { level: true }. One kept before that could be
+ * changed says only what it took, so it is an average where nothing says otherwise and that is half its die.
+ */
+const averagedOf = (data) => {
+  const kept = isPlainObject(data) && isPlainObject(data[HEALTH_LEVELS_KEY]) ? data[HEALTH_LEVELS_KEY] : {};
+  const out = {};
+  for (const [level, k] of Object.entries(kept)) {
+    if (!isPlainObject(k) || k.rolled === true || k.set === true || Number.isInteger(k.gained)) continue;
+    if (k.average === true || (Number.isInteger(k.die) && k.took === averageOf(k.die))) out[level] = true;
+  }
+  return out;
+};
 /** What a level was kept as adding outright (7d5c): { level: gained }, from a reroll, or a roll to beat that may add nothing. */
 const gainedOf = (data) => {
   const kept = isPlainObject(data) && isPlainObject(data[HEALTH_LEVELS_KEY]) ? data[HEALTH_LEVELS_KEY] : {};
@@ -72,6 +85,7 @@ const healthByLevel = (definition, data) => {
   const die = levelDie(definition, first ? first.option : null);
   const kept = keptOf(sheet);
   const fixed = gainedOf(sheet);
+  const averaged = averagedOf(sheet);
   const dieAt = diesOf(sheet, die);
   const how = howOf(sheet);
   const top = characterLevel(definition, sheet);
@@ -83,7 +97,7 @@ const healthByLevel = (definition, data) => {
   const levels = [{ level: 1, took: one, die, ...(how[1] && how[1].set ? { set: true } : {}), ...based(1) }];
   for (let level = 2; level <= top; level += 1) {
     // Nothing kept, or cleared: the average of that level's own die.
-    levels.push({ level, took: kept[level] ?? averageOf(dieAt(level)), die: dieAt(level), ...(level in fixed ? { gained: fixed[level] } : {}), ...(how[level] || {}), ...based(level) });
+    levels.push({ level, took: averaged[level] ? averageOf(dieAt(level), h.average) : kept[level] ?? averageOf(dieAt(level), h.average), die: dieAt(level), ...(level in fixed ? { gained: fixed[level] } : {}), ...(how[level] || {}), ...based(level) });
   }
   const gained = levels.filter((l) => !l.base).reduce((n, l) => n + (l.gained ?? Math.max(1, l.took + adds)), 0);
   return { max: (base ? base.max : 0) + gained, adds, levels, ...(base ? { base } : {}) };

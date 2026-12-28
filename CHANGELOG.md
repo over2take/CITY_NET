@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A stat's modifier is found however its formula is written.** A roll adding @this_mod or @tie_mod only found one that goes through a table, such as `mod(@str)`, and quietly added 0 for one worked out, such as `floor((@str - 10) / 2)`. With no
+  table one, it now takes the formula named after the stat, `str_mod` for `str`, as long as it reads that stat alone.
 - **An NPC's picture reaches everyone's map at once.** Putting a sheet on a token, taking it off, and turning SHADOW on or off waited for something else on the map to change, so players could go on being sent a face the GM had just hidden.
 - **A battle map no longer holds up the page while its picture loads.** With a large picture or a slow connection, nothing you clicked was answered until it was there. Now the map says LOADING THE MAP… and the rest goes on.
 - **A battle map whose picture can't be loaded no longer leaves the page blank.** The map says so, with TRY AGAIN, and you can still use the page or leave the map. The same goes for animated maps.
@@ -300,6 +302,8 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **THE AVERAGE IS, on the LEVELS page.** Where a level can take the average of its die for health, pick HALF THE DIE (5 on a D10, as it has been) or ROUNDED UP (6 on a D10). Every game stays on HALF THE DIE until its GM changes it. Changing it also
+  changes the levels characters took the average for. Rolled levels, and ones the GM set, stay as they are.
 - **The GM picks how each NPC looks on the map.** TOKEN on an NPC's sheet has a color for its token, on the spinning shapes and on photos, and its ring where TOKEN_STYLE is PHOTO. Red and blue are only what enemies and friendlies start with, and RESET puts them back. All the tokens of that sheet have it, and so does a copy of the NPC.
 - **Photo tokens.** TOKEN_STYLE on the dashboard's GAME tab turns every token, a player's, an enemy's or a friendly's, into their portrait on a ring in its color, on the city map and on battle maps. RHOMBUS, the spinning shapes, is still the start. The picture sits as CROP.EXE has it, coming out over the ring if they do; with no picture it is their first letter. An NPC with SHADOW on is a dark shape to the players; the GM sees its face, with a small crossed-out eye on the ring to say so.
 - **13 rings to pick from.** With TOKEN_STYLE on PHOTO, TOKEN_RING in CHARACTER_CONTROLS shows your token and every ring, moving: CIRCUIT, CODE RAIN, NEON, ELECTRIC, RADAR, HAZARD, RUNES, STARS and more. It stays with your character, and CROP.EXE shows it too.
@@ -1254,6 +1258,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **More room in a game you make.** A system can hold 600 items instead of 200, and 40 lists of choices instead of 20.
 - **The logo on the sign-in screen rocks from side to side** instead of turning all the way round, so CITY_NET never shows you its back.
 - **QUICK_ACCESS lists no NPCs.** It listed friendlies and left out enemies, so whoever was missing was an enemy. Click an NPC on the map to open it, and the GM has them all in NPC_LIBRARY.EXE.
 - **A token's health goes right around it.** Every token's health bar follows its edge, equally close on all of them, with temporary health in a thinner one outside it. On the city map it stood a token's width away, and on a battle map in one large ring whatever the token's size.

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 
 import { ItemsPage } from '../ItemsPage';
 import type { Definition, systemsApi } from '../../sheets/systemsApi';
+import { LIMITS } from '../../sheets/items';
 import { HINTS, TOPICS } from '../../sheets/builderHelp';
 import { BUILDER_PAGES } from '../../sheets/builderSession';
 import { forgetBuilderPlaces } from '../../hooks/useBuilderPlace';
@@ -249,7 +250,7 @@ describe('ITEMS (beside their list since 8aL2)', () => {
   });
 
   it('at the most, no + makes another', () => {
-    open({ ...WORN, items: { list: Array.from({ length: 200 }, (_, i) => ({ id: `i${i}`, label: `I${i}` })) } } as unknown as Definition, 'ITEMS');
+    open({ ...WORN, items: { list: Array.from({ length: LIMITS.items }, (_, i) => ({ id: `i${i}`, label: `I${i}` })) } } as unknown as Definition, 'ITEMS');
     expect((screen.getByRole('button', { name: 'Add a Gear' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

@@ -7,6 +7,7 @@
 
 import { WORKED_KEY, listShown, pickedOf, workedOn, type ChoiceListShown, type FeatureShown, type IncreaseShown, type OptionShown } from './choicesShown';
 import { characterLevel, levelUpOffer, HEALTH_SHOWN_KEY, type BeatShown, type HealthGainBy, type LevelTarget, type LevelUpIncreases, type LevelUpOffer, type LevelUpPick } from './xpMeter';
+import { averageOf } from './levels';
 import type { SheetTemplate } from './types';
 
 export type LevelUpStep = 'which' | 'health' | 'unlocks' | 'spells';
@@ -54,7 +55,7 @@ export const healthGain = (template: SheetTemplate | null | undefined, data: Rec
   const max = typeof shown?.max === 'number' ? shown.max : 0;
   const pool = h.gain === 'beat' && h.beat?.way === 'pool' ? h.beat : null;
   const dice = pool ? pool.count : (Array.isArray(shown?.levels) ? shown!.levels!.filter((l) => typeof l?.die === 'number').length : 0) + (die ? 1 : 0);
-  const average = die ? Math.ceil(die / 2) : 0;
+  const average = die ? averageOf(die, h.average) : 0;
   const place = levelUpOffer(template, data)?.leveling;
   const here = !!place && place.list === target.list && place.option === target.option;
   const rolled = here && typeof place?.health?.roll === 'number' ? place.health.roll : null;

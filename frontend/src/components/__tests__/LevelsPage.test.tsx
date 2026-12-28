@@ -28,7 +28,7 @@ afterEach(cleanup);
 describe('the "?" beside each setting', () => {
   it('has its words, each of them shown', () => {
     open({ levels: { health: { how: 'formula', formula: '10' } } });
-    const perLevel = ['levels.healthDie', 'levels.healthGain', 'levels.healthAdds', 'levels.beatWay', 'levels.beatPool', 'levels.beatGain'];
+    const perLevel = ['levels.healthDie', 'levels.healthGain', 'levels.healthAverage', 'levels.healthAdds', 'levels.beatWay', 'levels.beatPool', 'levels.beatGain'];
     // SPEND XP's (7f2b), with a stat to raise and an option to buy.
     const spending = ['levels.buys', 'levels.buyIn', 'levels.buyCost', 'levels.buyMost', 'levels.buyFrom', 'levels.optionCost', 'levels.wait'];
     // IMPROVE BY USE's (7f3a2).
@@ -41,9 +41,13 @@ describe('the "?" beside each setting', () => {
     }
     cleanup();
     open({ levels: { health: { how: 'level', gain: 'beat' } } });
-    for (const [key, text] of Object.entries(HINTS).filter(([k]) => perLevel.includes(k))) {
+    for (const [key, text] of Object.entries(HINTS).filter(([k]) => perLevel.includes(k) && k !== 'levels.healthAverage')) {
       expect(screen.getByRole('note', { name: text }), key).toBeTruthy();
     }
+    cleanup();
+    // THE AVERAGE IS, wherever a level can take one.
+    open({ levels: { health: { how: 'level' } } });
+    expect(screen.getByRole('note', { name: HINTS['levels.healthAverage'] })).toBeTruthy();
     cleanup();
     open({ core: { advancement: ['spend'] }, spend: { buys: [{ id: 'a', what: 'stat', cost: '1' }, { id: 'b', what: 'option', cost: '1' }] } });
     for (const key of spending) expect(screen.getByRole('note', { name: HINTS[key] }), key).toBeTruthy();
@@ -257,7 +261,17 @@ describe('MAX HEALTH: PER LEVEL (7d5a)', () => {
     expect(screen.queryByRole('combobox', { name: 'The die for every level' })).toBeNull();
     expect(screen.getByText('A class with no HIT DIE gains only what each level adds. Set one on CHOICES.')).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'How health is gained' })).toHaveProperty('value', 'average');
-    expect(screen.getByLabelText('How a level gains it').textContent).toBe('Half the die, rounded up, every time. Nothing to roll.');
+    expect(screen.getByLabelText('How a level gains it').textContent).toBe('The average of the die, every time. Nothing to roll.');
+    // THE AVERAGE IS: half the die to start, or rounded up, with what it comes to under it.
+    const average = screen.getByRole('group', { name: 'The average is' });
+    expect(within(average).getByRole('button', { name: 'HALF THE DIE' })).toHaveProperty('ariaPressed', 'true');
+    expect(screen.getByLabelText('What the average comes to').textContent).toBe('The average: 3 on a D6, 4 on a D8, 5 on a D10, 6 on a D12.');
+    await userEvent.click(within(average).getByRole('button', { name: 'ROUNDED UP' }));
+    expect(within(average).getByRole('button', { name: 'ROUNDED UP' })).toHaveProperty('ariaPressed', 'true');
+    expect(within(average).getByRole('button', { name: 'HALF THE DIE' })).toHaveProperty('ariaPressed', 'false');
+    expect(screen.getByLabelText('What the average comes to').textContent).toBe('The average: 4 on a D6, 5 on a D8, 6 on a D10, 7 on a D12.');
+    await userEvent.click(within(average).getByRole('button', { name: 'HALF THE DIE' }));
+    expect(screen.getByLabelText('What the average comes to').textContent).toMatch(/5 on a D10/);
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How health is gained' }), 'roll');
     expect(screen.getByRole('combobox', { name: 'How health is gained' })).toHaveProperty('value', 'roll');
     expect(screen.getByLabelText('How a level gains it').textContent).toMatch(/^Rolled each level in the tray/);
@@ -268,6 +282,9 @@ describe('MAX HEALTH: PER LEVEL (7d5a)', () => {
     expect(screen.queryByRole('group', { name: 'What is rolled to beat' })).toBeNull();
     // ROLL TO BEAT (7d5d): a pool to start, its dice and what is gained, an example under it; or a die per level.
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How health is gained' }), 'beat');
+    // Nothing is averaged there.
+    expect(screen.queryByRole('group', { name: 'The average is' })).toBeNull();
+    expect(screen.queryByLabelText('What the average comes to')).toBeNull();
     expect(screen.getByLabelText('An example').textContent).toMatch(/^Example: Mörk Borg rolls 6d10/);
     expect((screen.getByRole('textbox', { name: 'Dice in the pool' }) as HTMLInputElement).value).toBe('6');
     await userEvent.clear(screen.getByRole('textbox', { name: 'Dice in the pool' }));

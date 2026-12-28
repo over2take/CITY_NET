@@ -207,8 +207,8 @@ const rolledForAnother = (data, target) => {
 
 /**
  * MAX HEALTH: PER LEVEL (7d5a): the sheet with what the level it reached gained, from the die of the class going up
- * (the die for all for the level itself, there being no class): { data } or { error }. AVERAGE (FIXED) takes half the
- * die; ROLL (7d5b) the roll kept with the place, which it must have but from the GM; THE PLAYER CHOOSES either.
+ * (the die for all for the level itself, there being no class): { data } or { error }. AVERAGE (FIXED) takes the
+ * die's average; ROLL (7d5b) the roll kept with the place, which it must have but from the GM; THE PLAYER CHOOSES either.
  * Nothing kept where health isn't per level.
  */
 const withHealthKept = (definition, before, after, target, gm) => {
@@ -225,7 +225,7 @@ const withHealthKept = (definition, before, after, target, gm) => {
   // A reroll's level adds what took it to its new maximum (7d5c).
   // The GM going up with no roll to beat: the level gains nothing, as an unbeaten roll would.
   if (rolled === null && h.gain === 'beat') return { data: { ...after, [HEALTH_LEVELS_KEY]: { ...kept, [level]: { die, took: 0, gained: 0 } } } };
-  const took = rolled === null ? { took: averageOf(die) }
+  const took = rolled === null ? { took: averageOf(die, h.average), ...(h.average ? { average: true } : {}) }
     : Number.isInteger(health.gained) ? { took: rolled, rolled: true, gained: health.gained } : { took: rolled, rolled: true };
   return { data: { ...after, [HEALTH_LEVELS_KEY]: { ...kept, [level]: { die, ...took } } } };
 };

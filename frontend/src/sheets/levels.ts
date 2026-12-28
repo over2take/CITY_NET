@@ -85,11 +85,17 @@ export const POOL_MOST = 20;
 export interface HealthSet {
   how: HealthHow; formula: string; dieOn: HealthDieOn; die: number | null; adds: string; gain: HealthGainBy;
   beatWay: BeatWay; poolCount: number; poolDie: number; gainDie: number;
+  /** THE AVERAGE IS: ROUNDED UP; unsaid, HALF THE DIE. */
+  average?: 'up';
 }
+/** What a level gains with nothing rolled (backend levels.js averageOf): half the die, or its true average, each rounded up. */
+export const averageOf = (die: number, average?: 'up'): number => Math.ceil((average === 'up' ? die + 1 : die) / 2);
+/** THE AVERAGE IS, on the dice classes have most, for the line under it. */
+export const averageWords = (average?: 'up'): string => `The average: ${[6, 8, 10, 12].map((die) => `${averageOf(die, average)} on a D${die}`).join(', ')}.`;
 const GAINS: HealthGainBy[] = ['average', 'roll', 'choose', 'reroll', 'beat'];
 /** What each way of gaining says, under GAINED BY (7d5b). */
 export const GAIN_WORDS: Record<HealthGainBy, string> = {
-  average: 'Half the die, rounded up, every time. Nothing to roll.',
+  average: 'The average of the die, every time. Nothing to roll.',
   roll: 'Rolled each level in the tray, for the table to see, and kept once rolled. Only the GM clears it.',
   choose: 'Each level, the player takes the average or rolls and keeps what comes up.',
   reroll: 'Each level, every level is rolled again with what each level adds; over the current maximum, that is the new maximum, otherwise +1. As Cities Without Number does.',
@@ -115,6 +121,7 @@ export const healthSet = (d: Definition): HealthSet => {
     poolCount: Number.isInteger(h.pool_count) ? h.pool_count as number : BEAT_DEFAULTS.poolCount,
     poolDie: Number.isInteger(h.pool_die) ? h.pool_die as number : BEAT_DEFAULTS.poolDie,
     gainDie: Number.isInteger(h.gain_die) ? h.gain_die as number : BEAT_DEFAULTS.gainDie,
+    ...(h.average === 'up' ? { average: 'up' as const } : {}),
   };
 };
 const withHealthSet = (d: Definition, h: HealthSet): Definition => {
@@ -122,6 +129,7 @@ const withHealthSet = (d: Definition, h: HealthSet): Definition => {
   const kept = {
     ...(h.formula ? { formula: h.formula } : {}), ...(h.dieOn === 'all' ? { die_on: 'all' } : {}),
     ...(h.die !== null ? { die: h.die } : {}), ...(h.adds ? { adds: h.adds } : {}), ...(h.gain !== 'average' ? { gain: h.gain } : {}),
+    ...(h.average === 'up' ? { average: 'up' } : {}),
     ...(h.beatWay !== BEAT_DEFAULTS.beatWay ? { beat_way: h.beatWay } : {}), ...(h.poolCount !== BEAT_DEFAULTS.poolCount ? { pool_count: h.poolCount } : {}),
     ...(h.poolDie !== BEAT_DEFAULTS.poolDie ? { pool_die: h.poolDie } : {}), ...(h.gainDie !== BEAT_DEFAULTS.gainDie ? { gain_die: h.gainDie } : {}),
   };
@@ -136,6 +144,8 @@ export const withHealthFormula = (d: Definition, formula: string): Definition =>
 export const withHealthDieOn = (d: Definition, dieOn: HealthDieOn): Definition => withHealthSet(d, { ...healthSet(d), dieOn, die: dieOn === 'all' ? healthSet(d).die ?? 8 : healthSet(d).die });
 export const withHealthDie = (d: Definition, die: number): Definition => withHealthSet(d, { ...healthSet(d), die });
 export const withHealthAdds = (d: Definition, adds: string): Definition => withHealthSet(d, { ...healthSet(d), adds });
+/** THE AVERAGE IS: half the die, as when unsaid, or rounded up. */
+export const withHealthAverage = (d: Definition, average?: 'up'): Definition => withHealthSet(d, { ...healthSet(d), average });
 /** How a level's health is gained (7d5b). */
 export const withHealthGain = (d: Definition, gain: HealthGainBy): Definition => withHealthSet(d, { ...healthSet(d), gain });
 /** ROLL TO BEAT's settings (7d5d); a pool from 1 to POOL_MOST dice. */

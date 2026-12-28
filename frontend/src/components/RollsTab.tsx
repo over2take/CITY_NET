@@ -495,7 +495,7 @@ export function RollEditor({ definition, edit, roll, onRemoved, api }: Props & {
           );
         })}
         {!choices.length && <None text="NO STATS OR FORMULAS YET: ADD THEM ON STATS AND FORMULAS" />}
-        <span style={{ ...why, fontSize: 11 }}>In the roll, @this is what is rolled and @this_mod its modifier; a skill&apos;s @tie and @tie_mod are its ability&apos;s.</span>
+        <span style={{ ...why, fontSize: 11 }}>In the roll, @this is what is rolled and @this_mod its modifier; a skill&apos;s @tie and @tie_mod are its ability&apos;s. A modifier is a formula reading that stat alone: through a table, or named after it, as str_mod is for str.</span>
       </section>
       <div><button type="button" className="utility-btn" style={btn} onClick={() => { edit(withoutRoll(definition, roll.id)); onRemoved(); }}>REMOVE ROLL</button></div>
     </div>

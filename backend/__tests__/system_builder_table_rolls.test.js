@@ -85,6 +85,23 @@ describe('what a roll reads', () => {
     expect(modifierOf({ ...HEARTH, derived: [{ id: 'x', formula: 'mod(@str) + 1' }] }, 'str')).toBeNull();
   });
 
+  it('or, with none through a table, the formula called after the stat, reading it alone', () => {
+    const written = (formula, id = 'str_mod', more = []) => modifierOf({ ...HEARTH, derived: [{ id, formula }, ...more] }, 'str');
+    expect(written('floor((@str - 10) / 2)')).toBe('str_mod');
+    expect(written('mod(@str) + 1')).toBe('str_mod');
+    // A table's still comes first, whatever it is called.
+    expect(written('floor((@str - 10) / 2)', 'str_mod', [{ id: 'bonus', formula: 'mod(@str)' }])).toBe('bonus');
+    // Another name, another stat with it, another's alone, a rule, has(), nothing read, or no formula at all.
+    for (const [formula, id] of [['@str * 15', 'carry'], ['@str + @wit'], ['@wit'], ['@str + $soak'], ['@str + has(tough)'], ['3'], ['@str +'], [undefined]]) expect(written(formula, id), String(formula)).toBeNull();
+  });
+
+  it('a check adds a modifier written so, the stat\'s own and the one a skill is tied to', () => {
+    const plain = { ...HEARTH, derived: [{ id: 'str_mod', label: 'Str mod', formula: 'floor((@str - 10) / 2)' }] };
+    const sheet = { ...SHEET, str_mod: 3 };
+    expect(rollField({ definition: plain, data: sheet, fieldId: 'str', rng: d(20, 10), who: 'Kestrel' }).result.total).toBe(13);
+    expect(fieldsFor(plain, sheet, 'fight')('tie_mod')).toBe(3);
+  });
+
   it('@this, @this_mod, @tie and @tie_mod for the field rolled; any other name, the sheet; nothing, 0', () => {
     const fight = fieldsFor(HEARTH, SHEET, 'fight');
     expect(['this', 'this_mod', 'tie', 'tie_mod', 'stress', 'nowhere'].map(fight)).toEqual([2, 0, 16, 1, 4, 0]);
