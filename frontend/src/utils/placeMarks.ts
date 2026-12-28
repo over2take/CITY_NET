@@ -5,7 +5,11 @@ import type { ThemeColors } from '../theme/themes';
 /** The purple of a place with a name or something written about it. */
 const NAMED = '#8800ff';
 
-const said = (text?: string | null) => !!text && text.trim() !== '';
+/** What trees planted by hand were saved with until 2026-12-28, which nobody wrote: it had them drawn purple. */
+const OLD_TREES = 'Holographic Forest Cluster';
+
+/** Whether anybody wrote anything there. */
+export const said = (text?: string | null) => !!text && text.trim() !== '' && text.trim() !== OLD_TREES;
 
 /** Someone wrote about it, or who is there. Its photo and the GM's notes don't count: nobody should see from the map that there are any. */
 export const isDescribed = (place: { description?: string | null; npcs?: string | null }) => said(place.description) || said(place.npcs);

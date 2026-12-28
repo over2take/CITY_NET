@@ -1566,7 +1566,6 @@ function App() {
       
       const root = {
           name: 'PARK',
-          description: 'Holographic Forest Cluster',
           x: cx, y: 0, z: cz,
           width: 1.0, depth: 1.0, height: 0.1,
           color: '#1a5925', shape: 'none', polyCount: 5
@@ -3212,6 +3211,7 @@ function App() {
             {view === 'battle_map' && !IS_SPECTATOR && token !== '' && (
               <AdminBattleMapBroadcaster socket={socketRef.current} enabled={spectatorCount > 0} />
             )}
+            <MapDrawnRef into={npcMapDrop.drawn} decks={view === 'battle_map' ? null : decks} />
             {view === 'battle_map' ? (
               activeBattleMapData && activeBattleMapData.maps[activeBattleMapData.currentFloorIndex] && (
                 <BattleMapScene
@@ -3308,7 +3308,6 @@ function App() {
               <>
                 <PerspectiveCamera makeDefault name={CITY_CAMERA} position={[0, 200, 250]} far={reach.see} />
             <RenderDistanceLimit reach={reach} background={THEMES[currentTheme].background} />
-            <MapDrawnRef into={npcMapDrop.drawn} decks={decks} />
             <CameraControls ref={controlsRef} makeDefault enabled={!isDragging && !measureMode && !IS_SPECTATOR && !walking} {...CITY_CONTROLS} maxDistance={reach.zoomOut} />
             {!IS_SPECTATOR && !walking && <AboveGround />}
             {!IS_SPECTATOR && !walking && <KeepView keptRef={cityView} />}

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { DraggableWindow } from './DraggableWindow';
+import { chatTime } from '../utils/chatTime';
 
 interface ChatWindowProps {
   pos: { x: number; y: number };
@@ -237,11 +238,11 @@ export function ChatWindow({ pos, setPos, onClose, messages, activeUsers, userNa
             >
               {displayMessages.map((msg: any) => (
                 <div key={msg.id || Math.random()} style={{ marginBottom: '10px', opacity: msg.sender === 'SYSTEM' ? 0.6 : 1 }}>
-                  <span style={{ color: 'var(--green)', fontSize: '0.65rem', marginRight: '8px', fontFamily: 'monospace' }}>[{msg.timestamp}]</span>
+                  <span style={{ color: 'var(--green)', fontSize: '0.65rem', marginRight: '8px', fontFamily: 'monospace' }}>[{chatTime(msg.timestamp)}]</span>
                   <span style={{ color: msg.sender === userName ? 'var(--cyan)' : (msg.sender === 'SYSTEM' ? 'var(--danger)' : (myNPCs.includes(msg.sender) ? 'var(--warning)' : 'var(--green)')), fontWeight: 'bold' }}>
                     {msg.sender}:
                   </span>
-                  <span style={{ marginLeft: '8px', wordBreak: 'break-all', color: activeTab === 'GLOBAL' ? '#fff' : '#aaa' }}>{msg.text}</span>
+                  <span style={{ marginLeft: '8px', overflowWrap: 'anywhere', color: activeTab === 'GLOBAL' ? '#fff' : '#aaa' }}>{msg.text}</span>
                 </div>
               ))}
             </div>

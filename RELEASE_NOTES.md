@@ -19,6 +19,6 @@ CHANGELOG.md has the full list.
 - **Your own look.** Pick your font and text size. Both follow you to another computer, and so does your theme.
 - **Easier to get around.** Move the map with WASD or the arrow keys, players too. The – on any window shrinks it to its title bar.
 - **Photo tokens.** Set TOKEN_STYLE on the GAME tab to PHOTO, and every token is a portrait on a ring. Players pick from 13 rings, and the GM picks an NPC's ring and color.
-- **New building signs.** Banners, neon and posters, and a building you name has it in lights over the door. SIGN_ART swaps any picture for your own. They start off: turn on SIGNAGE on the dashboard's CITY tab.
+- **New building signs.** Banners, neon and posters, and a building you name has it in lights over the door. Signs run faster too. SIGN_ART swaps any picture for your own. They start off: turn on SIGNAGE on the dashboard's CITY tab.
 - **Street lights.** Lamps along your streets, with crossings, bus stops and vending machines, on the maps you already have too. The GM sets how many, or turns them off.
 - **A new city generator.** METROPOLIS builds streets that join up, bridges, overpasses, a highway, alleys and plazas, with traffic that turns and gives way. Look around, REGENERATE till you like it, and one UNDO takes it all back.

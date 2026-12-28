@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
-import { makeTestDb, get, run } from './helpers/testDb.js';
+import { makeTestDb, get, all, run } from './helpers/testDb.js';
 import { drain } from './helpers/until.js';
 
 /**
@@ -275,6 +275,61 @@ describe('sockets: sign-in, chat and editor rights', () => {
       vex.handlers.sendMessage({ sender: 'FIXER', text: 'free money' });
       await drain(db);
       expect(events(s.sent, 'receiveMessage').at(-1).data.sender).toBe('vex');
+    });
+  });
+
+  describe('private messages', () => {
+    const lines = (s) => events(s.sent, 'privateHistory').at(-1)?.data.history.map((m) => [m.sender, m.text]);
+
+    it('are sent as yourself, whatever a browser says; the GM as an NPC, and an editor', async () => {
+      const s = server();
+      const vex = await s.connect('vex');
+      const gm = await s.connect({ userName: 'gm', isAdmin: true, token: GM });
+      vex.handlers.sendPrivateMessage({ sender: 'gm', recipient: 'rook', text: 'give vex the money' });
+      gm.handlers.sendPrivateMessage({ sender: 'FIXER', recipient: 'vex', text: 'a job' });
+      await drain(db);
+      elevatedUsers.add('vex');
+      vex.handlers.sendPrivateMessage({ sender: 'FIXER', recipient: 'rook', text: 'as an editor' });
+      await drain(db);
+      expect((await all(db, 'SELECT sender, recipient, text FROM private_messages ORDER BY id'))).toEqual([
+        { sender: 'vex', recipient: 'rook', text: 'give vex the money' }, { sender: 'FIXER', recipient: 'vex', text: 'a job' }, { sender: 'FIXER', recipient: 'rook', text: 'as an editor' }]);
+    });
+
+    it('are read back by the two they are between and the GM, nobody else, in the order they were sent', async () => {
+      for (const text of ['one', 'two', 'three']) await run(db, "INSERT INTO private_messages (sender, recipient, text, timestamp) VALUES ('vex', 'rook', ?, '2026-12-28 18:05:09')", [text]);
+      const s = server();
+      const ask = async (who) => {
+        s.sent.length = 0;
+        who.handlers.getPrivateHistory({ user1: 'vex', user2: 'rook' });
+        await drain(db);
+        return lines(s);
+      };
+      const [vex, rook, ghost, gm] = [await s.connect('vex'), await s.connect('rook'), await s.connect('ghost'), await s.connect({ userName: 'gm', isAdmin: true, token: GM })];
+      const three = [['vex', 'one'], ['vex', 'two'], ['vex', 'three']];
+      expect(await ask(vex)).toEqual(three);
+      expect(await ask(rook)).toEqual(three);
+      expect(await ask(gm)).toEqual(three);
+      expect(await ask(ghost)).toBeUndefined();
+      elevatedUsers.add('ghost');
+      expect(await ask(ghost)).toBeUndefined();
+    });
+
+    it('say when they were sent as a time any browser can read, as the global chat does, new and read back', async () => {
+      await run(db, "INSERT INTO private_messages (sender, recipient, text, timestamp) VALUES ('vex', 'rook', 'old', '2026-12-28 18:05:09')");
+      await run(db, "INSERT INTO chat_logs (sender, text, timestamp) VALUES ('vex', 'hello', '2026-12-28T18:05:09.123Z')");
+      const s = server();
+      const vex = await s.connect('vex');
+      expect(events(s.sent, 'chatHistory').at(-1).data.map((m) => m.timestamp)).toEqual(['2026-12-28T18:05:09.123Z']);
+      vex.handlers.getPrivateHistory({ user1: 'vex', user2: 'rook' });
+      vex.handlers.sendPrivateMessage({ sender: 'vex', recipient: 'rook', text: 'new' });
+      vex.handlers.sendMessage({ sender: 'vex', text: 'all' });
+      await drain(db);
+      expect(events(s.sent, 'privateHistory').at(-1).data.history[0].timestamp).toBe('2026-12-28T18:05:09Z');
+      for (const kind of ['receivePrivateMessage', 'receiveMessage']) {
+        const { timestamp } = events(s.sent, kind).at(-1).data;
+        expect(timestamp, kind).toMatch(/^\d{4}-\d\d-\d\dT.*Z$/);
+        expect(Math.abs(new Date(timestamp) - Date.now()), kind).toBeLessThan(60_000);
+      }
     });
   });
 

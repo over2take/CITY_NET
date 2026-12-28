@@ -1,6 +1,11 @@
 const express = require('express');
 const { authenticate } = require('../middleware/auth');
 const { changeOf } = require('../history');
+const { deleteByIds } = require('../bulk');
+
+// Six values each, and SQLite takes 32,766 in a statement. Each statement is a write to the disk of its own: one a road took 31 seconds for 200
+// of them on a slow disk (2026-12-27), the city looking stuck at "Save roads".
+const ROADS_AT_ONCE = 5000;
 
 module.exports = (db, io, { emitUpdate, recordAction }) => {
   const router = express.Router();
@@ -14,19 +19,28 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
 
   router.post('/', authenticate, (req, res) => {
     const roads = Array.isArray(req.body) ? req.body : [req.body];
-    const sql = `INSERT INTO roads (x1, z1, x2, z2, width, joined) VALUES (?, ?, ?, ?, ?, ?)`;
-    db.serialize(() => {
-      const ids = [];
-      const stmt = db.prepare(sql);
-      roads.forEach(r => stmt.run([r.x1, r.z1, r.x2, r.z2, r.width || 4, r.joined ? 1 : 0], function(err) {
-        if (!err) ids.push(this.lastID);
-      }));
-      stmt.finalize(() => {
+    const ids = [];
+    const store = (from) => {
+      const some = roads.slice(from, from + ROADS_AT_ONCE);
+      if (!some.length) {
         if (ids.length > 0) recordAction('road_create', { ids }, changeOf(req));
         emitUpdate();
-        res.json({ message: `Stored ${roads.length} road segments` });
-      });
-    });
+        return res.json({ message: `Stored ${roads.length} road segments` });
+      }
+      db.all(
+        `INSERT INTO roads (x1, z1, x2, z2, width, joined) VALUES ${some.map(() => '(?, ?, ?, ?, ?, ?)').join(', ')} RETURNING id`,
+        some.flatMap((r) => [r?.x1, r?.z1, r?.x2, r?.z2, r?.width || 4, r?.joined ? 1 : 0]),
+        (err, rows) => {
+          if (!err) {
+            ids.push(...rows.map((row) => row.id));
+            return store(from + some.length);
+          }
+          // All of them or none, so a city never keeps half its streets.
+          deleteByIds(db, [{ table: 'roads', ids }], () => res.status(500).json({ error: err.message }));
+        },
+      );
+    };
+    store(0);
   });
 
   router.delete('/:id', authenticate, (req, res) => {

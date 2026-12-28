@@ -33,6 +33,11 @@ test('the formula box says a formula in words, catches a misspelt name, and writ
   await tough.getByRole('button', { name: /^▸ TOUGH/ }).click();
   const feature = tough.getByRole('group', { name: 'Feature Tough' });
   const amount = feature.getByRole('textbox', { name: 'Modifier 1: by' });
+  // Room to read it in a small window too: at 1280 wide it had 24 pixels, and what it changes 39 (2026-12-28).
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const box of [amount, feature.getByRole('combobox', { name: 'Modifier 1: changes' })]) await expect.poll(async () => (await box.boundingBox())!.width).toBeGreaterThan(100);
+  await page.setViewportSize(size);
   await amount.fill('2 * @lvl');
   const words = feature.getByTestId('formula-words');
   await expect(words).toContainText("@lvl isn't one of this system's names");
